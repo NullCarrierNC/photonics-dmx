@@ -18,7 +18,11 @@ import type { GraphExecutionPolicy } from './GraphExecutionPolicy'
 import type { ExecutionParameters } from './GraphExecutionPolicy'
 import type { RuntimeBroadcaster } from '../../../runtime/broadcaster'
 import { monotonicNowMs } from '../../../../shared/time'
+import { createLogger } from '../../../../shared/logger'
+import { describeHeldLifecycleRun, reportsExpiredRun } from './heldRunReport'
 import type { UnknownValueWarnings } from './valueResolver'
+
+const log = createLogger('GraphExecutionEngine')
 
 /**
  * How long a cue-started or cue-called run may hold the lifecycle slot while frames wait behind it.
@@ -349,7 +353,13 @@ export class GraphExecutionEngine {
   private expireStuckLifecycleRun(dispatch: () => void): boolean {
     const engine = this.nodeEngine
     if (!this.isExecutingCueStarted || !engine) return false
-    if (monotonicNowMs() - this.lifecycleRunStartedAt < LIFECYCLE_RUN_EXPIRY_MS) return false
+    const heldMs = monotonicNowMs() - this.lifecycleRunStartedAt
+    if (heldMs < LIFECYCLE_RUN_EXPIRY_MS) return false
+    if (reportsExpiredRun(this.compiled)) {
+      log.warn(
+        describeHeldLifecycleRun(this.compiled, this.cueId, heldMs, engine.getExecutionState()),
+      )
+    }
     const { cueStartedNodes, cueCalledNodes } = this.splitLifecycleEntryNodes([
       ...this.compiled.eventMap.values(),
     ])
