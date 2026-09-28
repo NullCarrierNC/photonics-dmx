@@ -52,6 +52,11 @@ function localDateKeyFromMs(ms: number): string {
   return `${y}-${m}-${day}`
 }
 
+/** The daily log file a line written at `ms` belongs in. */
+export function dailyLogFilePath(logsDir: string, ms: number): string {
+  return path.join(logsDir, `photonics-${localDateKeyFromMs(ms)}.log`)
+}
+
 function startOfLocalDay(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 }
