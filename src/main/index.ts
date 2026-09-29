@@ -9,6 +9,7 @@ import { Application } from './application'
 import { refuseDebuggingSwitches } from './debuggingSwitches'
 import { serveRendererFromScheme } from './rendererScheme'
 import { createFileLogSink } from './logging/fileLogSink'
+import { startHangWatchdog, type HangWatchdog } from './diagnostics/hangWatchdog'
 import {
   consoleLogSink,
   createLogger,
@@ -36,8 +37,16 @@ if (!app.isPackaged) {
 const STARTUP_ACCOUNT_SCOPES = ['ConfigFile', 'ConfigurationManager', 'copyDefaultData']
 
 let closeFileLog: (() => Promise<void>) | null = null
+let hangWatchdog: HangWatchdog | null = null
+
+/** Stopped with the file log on every way out, since its worker writes to the same file. */
+function stopHangWatchdog(): void {
+  void hangWatchdog?.stop().catch(() => {})
+  hangWatchdog = null
+}
 
 function closeFileLogWithTimeout(): Promise<void> {
+  stopHangWatchdog()
   if (!closeFileLog) {
     return Promise.resolve()
   }
@@ -135,6 +144,7 @@ function onReady(): void {
   startFileLogging(logsDir)
   // Named while the floor is still info, so the log file records where it is.
   log.info(`Writing logs to ${logsDir}`)
+  hangWatchdog = startHangWatchdog(logsDir, path.join(__dirname, 'workers', 'hangWatchdog.js'))
   if (!process.env.PHOTONICS_LOG_LEVEL && app.isPackaged) {
     setMinLogLevel('warn')
     for (const scope of STARTUP_ACCOUNT_SCOPES) {
