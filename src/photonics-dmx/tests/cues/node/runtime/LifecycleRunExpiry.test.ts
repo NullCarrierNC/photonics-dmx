@@ -14,6 +14,7 @@ import type {
   YargEffectDefinition,
 } from '../../../../cues/types/nodeCueTypes'
 import { createSequencerHarness, type SequencerHarness } from '../../../helpers/sequencerHarness'
+import { resetLogConfiguration, setLogSink, type LogEntry } from '../../../../../shared/logger'
 
 /** A set-color that fades over 100 ms and then holds until `waitUntil`, or not at all. */
 function paint(
@@ -62,12 +63,13 @@ const shade: ValueSource = { source: 'variable', name: 'shade' }
 function cueDefinition(
   nodes: NetNodeCueDefinition['nodes'],
   connections: NetNodeCueDefinition['connections'],
+  cueType = CueType.Default,
 ): NetNodeCueDefinition {
   return {
     id: 'waits',
     name: 'Waits for a keyframe',
     kind: 'lighting',
-    cueType: CueType.Default,
+    cueType,
     style: 'secondary',
     variables: [
       { name: 'shade', type: 'color', scope: 'cue', initialValue: 'red' },
@@ -85,7 +87,7 @@ function cueDefinition(
  * A cue-called graph that paints on `layer` and then waits for a keyframe the frames never carry.
  * The first run paints red and every later run paints blue.
  */
-function waitsForKeyframe(layer = 0): NetNodeCueDefinition {
+function waitsForKeyframe(layer = 0, cueType = CueType.Default): NetNodeCueDefinition {
   return cueDefinition(
     {
       events: [{ id: 'called', type: 'event', eventType: 'cue-called' }],
@@ -96,6 +98,7 @@ function waitsForKeyframe(layer = 0): NetNodeCueDefinition {
       { from: 'called', to: 'pick' },
       { from: 'pick', to: 'paint' },
     ],
+    cueType,
   )
 }
 
@@ -314,6 +317,46 @@ describe('a lifecycle run that never completes', () => {
     send()
     harness.advanceBy(200)
     expect(front()).toEqual({ red: 0, blue: 255 })
+  })
+
+  it('warns once, naming the node the expired run was held on', () => {
+    const entries: LogEntry[] = []
+    setLogSink((entry) => entries.push(entry))
+    try {
+      const harness = start(waitsForKeyframe())
+      send()
+      harness.advanceBy(LIFECYCLE_RUN_EXPIRY_MS - 1000)
+      send()
+      expect(entries.filter((e) => e.scope === 'GraphExecutionEngine')).toHaveLength(0)
+
+      harness.advanceBy(2000)
+      send()
+      send()
+    } finally {
+      resetLogConfiguration()
+    }
+    const warnings = entries.filter((e) => e.scope === 'GraphExecutionEngine')
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0].level).toBe('warn')
+    expect(warnings[0].message).toContain('Cue "g:waits" held its lifecycle run for 31.0 s')
+    expect(warnings[0].message).toContain('paint (set-color, wait for none, wait until keyframe)')
+  })
+
+  it('restarts an expired Fallback run without a warning', () => {
+    const entries: LogEntry[] = []
+    setLogSink((entry) => entries.push(entry))
+    let harness: SequencerHarness
+    try {
+      harness = start(waitsForKeyframe(0, CueType.Fallback))
+      send()
+      harness.advanceBy(LIFECYCLE_RUN_EXPIRY_MS + 1000)
+      send()
+      harness.advanceBy(200)
+    } finally {
+      resetLogConfiguration()
+    }
+    expect(entries.filter((e) => e.scope === 'GraphExecutionEngine')).toHaveLength(0)
+    expect(harness.getLightState(harness.frontLightIds[0])?.blue).toBe(255)
   })
 
   it('fades the newest frame in from the look the expired run left showing', () => {
