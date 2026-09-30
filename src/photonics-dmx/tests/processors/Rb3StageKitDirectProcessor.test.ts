@@ -370,6 +370,28 @@ describe('Rb3StageKitDirectProcessor (RB3 network data → menu lighting)', () =
     expect(handled.at(-1)).toMatchObject({ ledColor: '', ledPositions: [] })
   })
 
+  it('keeps the menu look on a repeated Menus state after menu-time teardown packets', async () => {
+    emitGameState(networkListener, 'InGame')
+    emitStageKit(networkListener)
+    emitGameState(networkListener, 'Menus')
+    await Promise.resolve()
+    blackout.mockClear()
+
+    networkListener.emit('stagekit:data', {
+      positions: [],
+      color: 'off',
+      fog: false,
+      leftChannel: 0,
+      rightChannel: 0x07,
+      strobeEffect: 'off',
+      timestamp: Date.now(),
+    })
+    emitGameState(networkListener, 'Menus')
+    await Promise.resolve()
+
+    expect(blackout).not.toHaveBeenCalled()
+  })
+
   it('lights normally from a colour packet right after DisableAll', () => {
     emitGameState(networkListener, 'InGame')
     const handled: CueData[] = []

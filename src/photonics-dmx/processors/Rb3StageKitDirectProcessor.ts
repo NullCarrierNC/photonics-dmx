@@ -255,7 +255,8 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       this._currentGameState = 'InGame'
     }
 
-    if (!this._inSong) {
+    // Menu-time teardown traffic is no evidence of a song.
+    if (!this._inSong && this._currentGameState !== 'Menus') {
       log.info(
         'StageKitDirectProcessor: Received StageKit event while not in song, marking as in song',
       )
