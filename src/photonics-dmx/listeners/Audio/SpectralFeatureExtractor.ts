@@ -40,22 +40,23 @@ export function spectralCentroid(
 }
 
 /**
- * Spectral flatness: geometric mean / arithmetic mean. 0 = tonal, 1 = noise-like.
+ * Spectral flatness: geometric mean / arithmetic mean. 0 = tonal, 1 = noise-like, and 0 for a
+ * silent frame.
  */
 export function spectralFlatness(data: Uint8Array | number[]): number {
   const len = data.length
   let sumLog = 0
   let sum = 0
-  let count = 0
+  let signal = 0
   for (let i = 0; i < len; i++) {
     const mag = (data[i] ?? 0) / 255 + EPSILON
     sumLog += Math.log(mag)
     sum += mag
-    count++
+    signal += data[i] ?? 0
   }
-  if (count === 0 || sum < EPSILON) return 0
-  const geoMean = Math.exp(sumLog / count)
-  const arithMean = sum / count
+  if (signal <= 0) return 0
+  const geoMean = Math.exp(sumLog / len)
+  const arithMean = sum / len
   return arithMean > EPSILON ? Math.min(1, geoMean / arithMean) : 0
 }
 

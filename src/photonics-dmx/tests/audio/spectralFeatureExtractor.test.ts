@@ -54,6 +54,16 @@ describe('SpectralFeatureExtractor', () => {
       data[50] = 255
       expect(spectralFlatness(data)).toBeLessThan(0.5)
     })
+
+    it.each([1, 7, 50, 1024, 2048])('reads a silent %i-bin frame as 0', (bins) => {
+      expect(spectralFlatness(new Uint8Array(bins))).toBe(0)
+    })
+
+    it('reads white noise as flatter than a pure tone', () => {
+      const noise = spectralFlatness(byteSpectrum(whiteNoise()))
+      const tone = spectralFlatness(byteSpectrum(tones([1000])))
+      expect(noise - tone).toBeGreaterThan(0.5)
+    })
   })
 
   describe('spectralRolloff', () => {
