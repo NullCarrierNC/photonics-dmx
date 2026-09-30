@@ -192,6 +192,40 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
     expect(setState).not.toHaveBeenCalled()
   })
 
+  it('holds the white over a mid-flash colour and shows the colour once the flash ends', () => {
+    const writesToF0 = (): Array<{ red: number; green: number; blue: number }> =>
+      setState.mock.calls
+        .filter(([lights]) => (lights as Array<{ id: string }>).some((l) => l.id === 'f0'))
+        .map(([, color]) => color as { red: number; green: number; blue: number })
+
+    proc.applyStrobeEffect('slow')
+    jest.advanceTimersByTime(250)
+    setState.mockClear()
+    proc.applyLightData([0], 'red')
+    jest.advanceTimersByTime(100)
+
+    expect(writesToF0()).toEqual([])
+
+    jest.advanceTimersByTime(100)
+
+    const last = writesToF0().at(-1)
+    expect(last?.red).toBeGreaterThan(0)
+    expect(last?.green).toBe(0)
+    expect(last?.blue).toBe(0)
+  })
+
+  it('reports the lights in the white half of each flash', () => {
+    proc.applyStrobeEffect('slow')
+    const strobed = (): number[] => proc.getActiveLightSummary().strobedLights
+
+    jest.advanceTimersByTime(250)
+    expect(strobed()).toEqual([0, 1])
+    jest.advanceTimersByTime(200)
+    expect(strobed()).toEqual([])
+    jest.advanceTimersByTime(200)
+    expect(strobed()).toEqual([0, 1])
+  })
+
   it('flashes a strobe-row light, leaves a light whose strobe channel chops to it, and darkens the row when the strobe ends', () => {
     const mixed = new Rb3StageKitRigProcessor(
       'rig-1',

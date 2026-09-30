@@ -55,6 +55,7 @@ export class Rb3StageKitRigProcessor {
 
   // Active strobe effects keyed by effect name (`stagekit-strobe-{rigId}-{type}`).
   private activeStrobeEffects = new Map<string, ActiveStrobeEffect>()
+  // DMX light indices in the white half of a flash. Colour writes to them wait for the dark half.
   private strobedLights = new Set<number>()
 
   /**
@@ -356,15 +357,18 @@ export class Rb3StageKitRigProcessor {
     // Each half of a flash starts on a multiple of the interval since the strobe began.
     const elapsed = Math.max(0, monotonicNowMs() - startedAt)
     let isOn = Math.floor(elapsed / interval) % 2 === 1
-    for (const lightIndex of dmxLightIndices) {
-      this.strobedLights.add(lightIndex)
-    }
     const flashing = [...targetLights, ...dedicatedLights]
     if (flashing.length === 0) {
       return
     }
-    if (isOn) {
+    const flashOn = (): void => {
+      for (const lightIndex of dmxLightIndices) {
+        this.strobedLights.add(lightIndex)
+      }
       this.sequencer.setState(flashing, color, 0)
+    }
+    if (isOn) {
+      flashOn()
     }
     const toggle = (): void => {
       if (isOn) {
@@ -378,7 +382,7 @@ export class Rb3StageKitRigProcessor {
         }
         isOn = false
       } else {
-        this.sequencer.setState(flashing, color, 0)
+        flashOn()
         isOn = true
       }
     }
@@ -464,6 +468,7 @@ export class Rb3StageKitRigProcessor {
   }
 
   private applyColorToLight(lightIndex: number, color: RGBIO): void {
+    if (this.strobedLights.has(lightIndex)) return
     const lights = this.lightManager.getLights(['front', 'back'], 'all')
     if (lights && lights[lightIndex]) {
       this.sequencer.setState([lights[lightIndex]], color, 1)
@@ -471,6 +476,7 @@ export class Rb3StageKitRigProcessor {
   }
 
   private turnOffLight(lightIndex: number): void {
+    if (this.strobedLights.has(lightIndex)) return
     const lights = this.lightManager.getLights(['front', 'back'], 'all')
     if (lights && lights[lightIndex]) {
       const blackColor = getColor('black', 'medium')
