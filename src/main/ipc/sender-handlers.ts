@@ -1,5 +1,4 @@
 import { IpcMain } from 'electron'
-import * as os from 'os'
 import { ControllerManager } from '../controllers/ControllerManager'
 import { sendToAllWindows } from '../utils/windowUtils'
 import { ipcError, ipcSuccess } from './ipcResult'
@@ -7,6 +6,7 @@ import { LIGHT, RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { isPlainObject, validateSenderEnablePayload, validateSenderId } from './inputValidation'
 import { createLogger } from '../../shared/logger'
 import { handleInvoke } from './handleInvoke'
+import { listSacnInterfaceChoices } from '../../photonics-dmx/senders/sacnInterfaces'
 
 const log = createLogger('Ipc.Sender')
 
@@ -184,21 +184,11 @@ export function setupSenderHandlers(ipcMain: IpcMain, controllerManager: Control
 
   handleInvoke(ipcMain, LIGHT.GET_NETWORK_INTERFACES, log, async () => {
     try {
-      const networkInterfaces = os.networkInterfaces()
-      const interfaces: Array<{ name: string; value: string; family: string }> = []
-
-      for (const [name, ifaceArray] of Object.entries(networkInterfaces)) {
-        const interfaceList = Array.isArray(ifaceArray) ? ifaceArray : []
-        for (const iface of interfaceList) {
-          if (!iface.internal && !iface.address.startsWith('127.')) {
-            interfaces.push({
-              name: `${name}: ${iface.address}`,
-              value: iface.address,
-              family: iface.family,
-            })
-          }
-        }
-      }
+      const interfaces = listSacnInterfaceChoices().map(({ name, address }) => ({
+        name: `${name}: ${address}`,
+        value: address,
+        family: 'IPv4',
+      }))
 
       return {
         success: true,

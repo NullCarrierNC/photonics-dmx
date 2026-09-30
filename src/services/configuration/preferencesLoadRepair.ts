@@ -4,7 +4,9 @@ import {
   normalizeEnttecProDmxSpeedHz,
   normalizeOpenDmxSpeedHz,
 } from '../../shared/dmxOutputRefresh'
+import { isIPv4 } from 'net'
 import { clampSacnUniverse } from '../../shared/sacnUniverse'
+import { ipv4AddressForInterface } from '../../photonics-dmx/senders/sacnInterfaces'
 import { isPlainObject } from '../../shared/plainObject'
 import { clampClockRateMs } from '../../shared/clockRate'
 import { isBrightness, isColor } from '../../photonics-dmx/types'
@@ -86,10 +88,17 @@ export function healStoredAudioIdleLook(
  * Brings stored sender settings that the drivers cannot use back into range.
  *
  * A universe outside what sACN defines makes the sender throw as it is built, which leaves the
- * output off on this launch and every later one. Returns the preferences it was given when there
- * is nothing to bring back, so a load that changes nothing is not written out again.
+ * output off on this launch and every later one. An sACN interface held as a name or a non-IPv4
+ * address moves onto that interface's IPv4 address, or back to the system choice when this machine
+ * has no such interface. Returns the preferences it was given when there is nothing to bring back,
+ * so a load that changes nothing is not written out again.
+ *
+ * @param report Told which fields were reset, when any were.
  */
-export function healStoredSenderConfigs(prefs: AppPreferences): AppPreferences {
+export function healStoredSenderConfigs(
+  prefs: AppPreferences,
+  report?: (message: string) => void,
+): AppPreferences {
   let next = prefs
 
   const sacn = next?.sacnConfig
@@ -97,6 +106,18 @@ export function healStoredSenderConfigs(prefs: AppPreferences): AppPreferences {
     const universe = clampSacnUniverse(sacn.universe)
     if (universe !== sacn.universe) {
       next = { ...next, sacnConfig: { ...sacn, universe } }
+    }
+  }
+
+  const iface = next?.sacnConfig?.networkInterface
+  if (isPlainObject(next?.sacnConfig) && typeof iface === 'string') {
+    const trimmed = iface.trim()
+    if (trimmed !== '' && !isIPv4(trimmed)) {
+      const address = ipv4AddressForInterface(trimmed)
+      if (address === undefined) {
+        report?.('Reset to default: sacnConfig.networkInterface')
+      }
+      next = { ...next, sacnConfig: { ...next.sacnConfig, networkInterface: address ?? '' } }
     }
   }
 

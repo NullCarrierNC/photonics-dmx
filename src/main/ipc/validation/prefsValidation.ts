@@ -26,7 +26,7 @@ import {
   isStringArray,
 } from './primitives'
 import { validateStageKitPriority, RB3_PROCESSING_MODES } from './cueValidation'
-import { validateHost } from './senderValidation'
+import { validateHost, validateSacnNetworkInterface } from './senderValidation'
 import { validateAudioConfigPayload, validateAudioGameModePayload } from './audioValidation'
 
 /**
@@ -212,9 +212,9 @@ export function validateStoredSacnConfig(value: unknown): ValidationResult<Store
     return { ok: false, error: 'sacnConfig.useUnicast must be a boolean' }
   }
 
-  if (next.networkInterface !== undefined && typeof next.networkInterface !== 'string') {
-    return { ok: false, error: 'sacnConfig.networkInterface must be a string' }
-  }
+  const iface = validateSacnNetworkInterface(next.networkInterface, 'sacnConfig.networkInterface')
+  if (!iface.ok) return iface
+  if (iface.value !== undefined) next.networkInterface = iface.value
 
   if (next.unicastDestination !== undefined) {
     if (typeof next.unicastDestination !== 'string') {
