@@ -2,7 +2,7 @@
  * ProcessorManager tests: direct/cue mode selection, getCurrentMode, getProcessorStats, destroy.
  */
 import { EventEmitter } from 'events'
-import { beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { ProcessorManager, DEFAULT_PROCESSOR_CONFIG } from '../../processors/ProcessorManager'
 import { DmxLightManager } from '../../controllers/DmxLightManager'
 import { ILightingController } from '../../controllers/sequencer/interfaces'
@@ -46,6 +46,10 @@ describe('ProcessorManager', () => {
     ])
 
     manager = new ProcessorManager(chainFanout, { mode: 'direct' })
+  })
+
+  afterEach(() => {
+    manager.destroy()
   })
 
   it('constructs with default config when mode is direct', () => {
@@ -105,5 +109,16 @@ describe('ProcessorManager', () => {
       networkListenerActive: true,
     })
     cueManager.destroy()
+  })
+
+  it('forwards each direct-mode cue once however many listeners it is given', () => {
+    const forwarded: unknown[] = []
+    manager.on('cueHandled', (cueData) => forwarded.push(cueData))
+
+    manager.setNetworkListener(new EventEmitter())
+    manager.setNetworkListener(new EventEmitter())
+    manager.getStageKitDirectProcessor()!.emit('cueHandled', { lightingCue: 'StageKitDirect' })
+
+    expect(forwarded).toHaveLength(1)
   })
 })
