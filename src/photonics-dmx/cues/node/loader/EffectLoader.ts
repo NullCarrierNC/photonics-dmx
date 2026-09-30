@@ -109,8 +109,8 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
       filePath,
       JSON.stringify(content, null, 2),
       options.createOnly ?? false,
+      () => this.loadFile(mode, filePath),
     )
-    await this.loadFile(mode, filePath)
 
     await this.publishChanges()
     return { success: true, path: filePath }

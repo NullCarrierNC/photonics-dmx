@@ -319,11 +319,27 @@ export abstract class BaseNodeFileLoader<
   }
 
   /**
-   * Write a file a save produced, noting what was written for {@link isOwnSave}. A create-only
-   * write refuses a path that already holds a file. Any other write replaces the file whole
-   * through a temp file, and refuses a file the user made read-only.
+   * Write a file a save produced, then register it with `register`. Once that succeeds the write is
+   * noted for {@link isOwnSave}. A create-only write refuses a path that already holds a file. Any
+   * other write replaces the file whole through a temp file, and refuses a file the user made
+   * read-only.
    */
   protected async writeSavedFile(
+    filePath: string,
+    contents: string,
+    createOnly: boolean,
+    register: () => Promise<unknown>,
+  ): Promise<void> {
+    const key = path.resolve(filePath)
+    this.savedContents.delete(key)
+    await this.writeFileContents(filePath, contents, createOnly)
+    this.refusedGroupIds.delete(filePath)
+    await register()
+    // A load that brought the file forward wrote it again and noted that write itself.
+    if (!this.savedContents.has(key)) this.savedContents.set(key, contents)
+  }
+
+  private async writeFileContents(
     filePath: string,
     contents: string,
     createOnly: boolean,
@@ -335,7 +351,6 @@ export abstract class BaseNodeFileLoader<
       await assertWritableIfPresent(filePath)
       await writeFileAtomic(filePath, contents)
     }
-    this.savedContents.set(path.resolve(filePath), contents)
   }
 
   /**
@@ -359,7 +374,9 @@ export abstract class BaseNodeFileLoader<
     }
     if (notes.length === 0) return {}
     try {
-      await this.writeSavedFile(filePath, JSON.stringify(data, null, 2), false)
+      const contents = JSON.stringify(data, null, 2)
+      await this.writeFileContents(filePath, contents, false)
+      this.savedContents.set(path.resolve(filePath), contents)
       return { migrations: [...notes] }
     } catch (error) {
       log.warn('Could not save the brought-forward file', filePath, error)

@@ -22,6 +22,7 @@ import {
 } from './migrateOlderNodeFile'
 import { buildAudioGroup, buildNetGroup, type CueGroupBuildContext } from './cueGroupBuilders'
 import type { EffectReference } from '../../types/nodeCueTypes'
+import type { ICueGroup } from '../../interfaces/INetCueGroup'
 import {
   buildEffectRegistry,
   readEffectFiles,
@@ -138,6 +139,22 @@ export function __resetNodeCueKindStrategiesForTests(): void {
 const strategyForFile = (file: NodeCueFile): NodeCueKindStrategy | undefined =>
   kindStrategies.find((s) => s.claimsFile(file))
 
+/** A file brought forward and validated, with what its build finds collected beside it. */
+interface CheckedCueFile {
+  parsed: unknown
+  changes: NodeFileChanges
+  file: NodeCueFile
+  warnings: string[]
+  compileErrors: string[]
+  compileWarnings: string[]
+}
+
+/** A file's group built and not yet registered, or the kind strategy that builds it. */
+type BuiltGroup =
+  | { strategy: NodeCueKindStrategy }
+  | { audio: AudioNodeCueFile; group: AudioCueGroup }
+  | { net: 'yarg' | 'rb3'; group: ICueGroup }
+
 export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSummary> {
   private fileRegistrations: Map<string, FileRegistration> = new Map()
   private customAudioCueTypes: Set<AudioCueType> = new Set()
@@ -237,8 +254,9 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
   }
 
   /**
-   * Write a file into a mode's folder and load it. A create-only save refuses a filename that is
-   * already taken, and any other save replaces the file at that path.
+   * Build a file's group, then write the file into a mode's folder and register the group. A file
+   * whose group does not build is refused with nothing written or unregistered. A create-only save
+   * refuses a filename that is already taken, and any other save replaces the file at that path.
    */
   public async saveFile(
     mode: NodeCueMode,
@@ -261,12 +279,14 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
 
     this.assertGroupIdFree(filePath, mode, content.group.id, 'Choose a different group ID.')
 
-    await this.writeSavedFile(
-      filePath,
-      JSON.stringify(content, null, 2),
-      options.createOnly ?? false,
-    )
-    await this.loadFile(mode, filePath)
+    const contents = JSON.stringify(content, null, 2)
+    const effectFiles: EffectFilesByMode = new Map()
+    const checked = await this.checkFile(mode, JSON.parse(contents), effectFiles)
+    const built = await this.buildGroup(mode, checked, effectFiles)
+    await this.writeSavedFile(filePath, contents, options.createOnly ?? false, async () => {
+      const displaced = this.claimGroupId(filePath, mode, checked.file.group.id)
+      await this.installFile(filePath, mode, checked, built, displaced)
+    })
 
     await this.publishChanges()
     return { success: true, path: filePath }
@@ -304,27 +324,51 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     filePath: string,
   ): Promise<NodeCueFileSummary> {
     const contents = await fs.readFile(filePath, 'utf-8')
-    const parsed: unknown = JSON.parse(contents)
     const effectFiles = this.effectFilesPass ?? new Map()
+    const checked = await this.checkFile(mode, JSON.parse(contents), effectFiles)
+    const displaced = this.claimGroupId(filePath, mode, checked.file.group.id)
+    const built = await this.buildOrUnregister(filePath, () =>
+      this.buildGroup(mode, checked, effectFiles),
+    )
+    return this.installFile(filePath, mode, checked, built, displaced)
+  }
+
+  /** Bring a parsed file forward onto this build's rules and validate it for its mode. */
+  private async checkFile(
+    mode: NodeCueMode,
+    parsed: unknown,
+    effectFiles: EffectFilesByMode,
+  ): Promise<CheckedCueFile> {
     const changes = await this.migrateOlderFile(parsed, mode, effectFiles)
     migrateLegacyBearings(parsed)
     const validation = validateCueFileForMode(mode, parsed)
-
     if (!validation.valid) {
       throw new Error(validation.errors.join(', '))
     }
-
-    const file = validation.data
-    const displaced = this.claimGroupId(filePath, mode, file.group.id)
     // Per-cue compile failures go on the file's summary, where the cue editor lists them.
-    const compileErrors: string[] = []
-    const compileWarnings: string[] = []
-    await this.registerFile(filePath, mode, file, {
-      compileErrors,
-      compileWarnings,
-      displaced,
-      effectFiles,
-    })
+    return {
+      parsed,
+      changes,
+      file: validation.data,
+      warnings: validation.warnings,
+      compileErrors: [],
+      compileWarnings: [],
+    }
+  }
+
+  /**
+   * Register a checked file's built group and summarize it. `displaced` is the later-named file the
+   * group id is taken from.
+   */
+  private async installFile(
+    filePath: string,
+    mode: NodeCueMode,
+    checked: CheckedCueFile,
+    built: BuiltGroup,
+    displaced?: string,
+  ): Promise<NodeCueFileSummary> {
+    const { parsed, changes, file, compileErrors, compileWarnings } = checked
+    await this.registerFile(filePath, mode, file, built, displaced, compileErrors)
     const saved = await this.writeMigratedFile(filePath, parsed, changes)
 
     const lightingCueCount = file.cues.filter((c) => c.kind === 'lighting').length
@@ -335,7 +379,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
       if (count !== undefined) kindCueCounts[strategy.kind] = count
     }
 
-    const warnings = [...validation.warnings, ...compileWarnings]
+    const warnings = [...checked.warnings, ...compileWarnings]
     for (const warning of warnings) {
       log.warn(`${filePath}: ${warning}`)
     }
@@ -362,24 +406,45 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
   }
 
   /**
-   * Build and register a file's group. `displaced` is the later-named file the group id is taken
-   * from, whose group this one replaces.
+   * Build a file's group without registering it. The group a kind strategy owns is built as the
+   * strategy registers it.
+   */
+  private async buildGroup(
+    mode: NodeCueMode,
+    checked: CheckedCueFile,
+    effectFiles: EffectFilesByMode,
+  ): Promise<BuiltGroup> {
+    const { file, compileErrors, compileWarnings } = checked
+    const strategy = strategyForFile(file)
+    if (strategy) return { strategy }
+    const context = this.buildContext(effectFiles)
+    if (mode === 'audio') {
+      // `mode` decides the file shape, but it is a separate parameter, so nothing here narrows
+      // `file` off the union.
+      const audio = file as AudioNodeCueFile
+      return { audio, group: await buildAudioGroup(audio, compileErrors, context, compileWarnings) }
+    }
+    return {
+      net: mode,
+      group: await buildNetGroup(file as NetNodeCueFile, compileErrors, context, compileWarnings),
+    }
+  }
+
+  /**
+   * Register a file's built group. `displaced` is the later-named file the group id is taken from,
+   * whose group this one replaces.
    */
   private async registerFile(
     filePath: string,
     mode: NodeCueMode,
     file: NodeCueFile,
-    build: {
-      compileErrors: string[]
-      compileWarnings: string[]
-      displaced?: string
-      effectFiles: EffectFilesByMode
-    },
+    built: BuiltGroup,
+    displaced: string | undefined,
+    compileErrors: string[],
   ): Promise<void> {
-    const { compileErrors, compileWarnings, displaced, effectFiles } = build
     const effectFileIds = effectFileIdsOf(file)
-    const strategy = strategyForFile(file)
-    if (strategy) {
+    if ('strategy' in built) {
+      const { strategy } = built
       this.unregisterFile(filePath)
       if (displaced !== undefined) {
         this.takeGroupFrom(displaced, filePath, { mode, groupId: file.group.id, builtIn: false })
@@ -394,40 +459,24 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
       return
     }
 
-    const context = this.buildContext(effectFiles)
-
-    // The group is built while the previous one keeps serving, and swapped in without an await
+    // The group was built while the previous one kept serving, and is swapped in without an await
     // between taking the old group out and putting the new one in, so no cue resolves against a
     // registry that is missing it.
-    if (mode === 'audio') {
-      // Narrowed once for the whole branch: `mode` decides the file shape, but it is a separate
-      // parameter, so nothing else here narrows `file` off the union. The cue loop needs it too,
-      // because `cueTypeId` is the audio cue's identifier and the net cues have no such field.
-      const audioFile = file as AudioNodeCueFile
-      const group = await this.buildOrUnregister(filePath, () =>
-        buildAudioGroup(audioFile, compileErrors, context, compileWarnings),
-      )
-      if (displaced !== undefined) {
-        this.takeGroupFrom(displaced, filePath, { mode, groupId: group.id, builtIn: true })
-      }
-      this.registerAudioGroup(filePath, audioFile, group)
+    const { group } = built
+    if (displaced !== undefined) {
+      this.takeGroupFrom(displaced, filePath, { mode, groupId: group.id, builtIn: true })
+    }
+    if ('audio' in built) {
+      this.registerAudioGroup(filePath, built.audio, built.group)
     } else {
-      // Both net modes compile through the same path and differ only in which registry instance
-      // they load into, which the per-mode map supplies.
-      const group = await this.buildOrUnregister(filePath, () =>
-        buildNetGroup(file as NetNodeCueFile, compileErrors, context, compileWarnings),
-      )
-      if (displaced !== undefined) {
-        this.takeGroupFrom(displaced, filePath, { mode, groupId: group.id, builtIn: true })
-      }
-      const registry = this.options.registries[mode]
+      const registry = this.options.registries[built.net]
       if (this.holdsGroup(filePath, mode, group.id)) {
-        registry.replaceGroup(group)
+        registry.replaceGroup(built.group)
       } else {
         this.unregisterFile(filePath)
-        registry.registerGroup(group)
+        registry.registerGroup(built.group)
       }
-      registry.applyGroupDesignations(file.group, group)
+      registry.applyGroupDesignations(file.group, built.group)
     }
 
     this.fileRegistrations.set(filePath, { mode, groupId: file.group.id, effectFileIds })

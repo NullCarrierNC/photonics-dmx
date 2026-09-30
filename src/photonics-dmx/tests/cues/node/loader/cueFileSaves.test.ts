@@ -1,0 +1,146 @@
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+import {
+  NodeCueLoader,
+  registerNodeCueKindStrategy,
+  __resetNodeCueKindStrategiesForTests,
+} from '../../../../cues/node/loader/NodeCueLoader'
+import type { NodeCueKindStrategy } from '../../../../cues/node/loader/NodeCueLoader'
+import { CueRegistry } from '../../../../cues/registries/CueRegistry'
+import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
+import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
+import { validateNodeCueFile } from '../../../../cues/node/schema/validation'
+import type { NodeCueFile } from '../../../../cues/types/nodeCueTypes'
+
+const ALT1 = path.join(__dirname, '../../../historical/v0.5.5-alpha.5/yarg-alt1.json')
+
+interface CueJson {
+  cueType?: string
+  nodes: { actions: Array<{ color: { brightness: { source: string; value: unknown } } }> }
+}
+
+interface CueFileJson {
+  bundled?: boolean
+  group: { id: string; name: string }
+  cues: CueJson[]
+}
+
+/** The file a save payload carries, checked by the same schema the save handler runs. */
+function asCueFile(json: CueFileJson): NodeCueFile {
+  const result = validateNodeCueFile(json)
+  if (!result.valid) throw new Error(result.errors.join(', '))
+  return result.data
+}
+
+class WatchedNodeCueLoader extends NodeCueLoader {
+  /** Reports a file change the way the directory watcher does. */
+  public reportChange(filePath: string): Promise<void> {
+    return this.handleFileChange(filePath)
+  }
+}
+
+describe('saving a cue file', () => {
+  let baseDir: string
+  let yarg: CueRegistry
+  let loader: WatchedNodeCueLoader
+  let good: NodeCueFile
+  let broken: NodeCueFile
+
+  const onDisk = (name: string): string =>
+    fs.readFileSync(path.join(baseDir, 'node-data', 'cues', 'yarg', name), 'utf-8')
+  const listed = (name: string) =>
+    loader.getSummary().yarg.find((summary) => path.basename(summary.path) === name)
+
+  beforeEach(async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    __resetNodeCueKindStrategiesForTests()
+    baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-file-saves-'))
+    AudioCueRegistry.getInstance().reset()
+    yarg = CueRegistry.create()
+    loader = new WatchedNodeCueLoader({
+      baseDir,
+      registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
+      runtimeBroadcaster: noopRuntimeBroadcaster(),
+    })
+
+    const parsed: CueFileJson = JSON.parse(fs.readFileSync(ALT1, 'utf-8'))
+    await loader.migrateOlderFile(parsed, 'yarg')
+    const dischord = parsed.cues.find((cue) => cue.cueType === 'Dischord')
+    if (!dischord) throw new Error('the library has no Dischord cue')
+    const user = { ...parsed, bundled: false, group: { id: 'user-one', name: 'User one' } }
+    good = asCueFile({ ...user, cues: [dischord] })
+    const failing = structuredClone(dischord)
+    failing.nodes.actions[0].color.brightness = { source: 'literal', value: 'blinding' }
+    broken = asCueFile({ ...user, cues: [failing] })
+    await loader.loadAll()
+  })
+
+  afterEach(async () => {
+    await loader.dispose()
+    __resetNodeCueKindStrategiesForTests()
+    AudioCueRegistry.getInstance().reset()
+    fs.rmSync(baseDir, { recursive: true, force: true })
+    jest.restoreAllMocks()
+  })
+
+  describe('whose cues do not compile', () => {
+    it('leaves the file, its group and its summary as they were', async () => {
+      await loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })
+      const before = onDisk('user-one.json')
+
+      await expect(loader.saveFile('yarg', 'user-one.json', broken)).rejects.toThrow(
+        /'blinding' is not a known Brightness/,
+      )
+
+      expect(onDisk('user-one.json')).toBe(before)
+      expect(yarg.getAllGroups()).toContain('user-one')
+      expect(yarg.getEnabledGroups()).toContain('user-one')
+      expect(listed('user-one.json')?.errors).toBeUndefined()
+    })
+
+    it('keeps a group the user turned off disabled', async () => {
+      await loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })
+      yarg.disableGroup('user-one')
+
+      await expect(loader.saveFile('yarg', 'user-one.json', broken)).rejects.toThrow()
+
+      expect(yarg.getAllGroups()).toContain('user-one')
+      expect(yarg.getEnabledGroups()).not.toContain('user-one')
+    })
+
+    it('writes no new file', async () => {
+      await expect(
+        loader.saveFile('yarg', 'user-one.json', broken, { createOnly: true }),
+      ).rejects.toThrow()
+
+      expect(fs.existsSync(path.join(baseDir, 'node-data', 'cues', 'yarg', 'user-one.json'))).toBe(
+        false,
+      )
+      expect(listed('user-one.json')).toBeUndefined()
+      expect(yarg.getAllGroups()).not.toContain('user-one')
+    })
+  })
+
+  it('loads a written file whose registration failed when the watcher reports it', async () => {
+    const strategy = {
+      kind: 'refusing-kind',
+      claimsFile: () => true,
+      registerFile: jest.fn(async () => {
+        throw new Error('refused by the kind')
+      }),
+      unregisterFile: jest.fn(),
+    } satisfies NodeCueKindStrategy
+    registerNodeCueKindStrategy(strategy)
+
+    await expect(
+      loader.saveFile('yarg', 'user-one.json', good, { createOnly: true }),
+    ).rejects.toThrow('refused by the kind')
+    await loader.reportChange(path.join(baseDir, 'node-data', 'cues', 'yarg', 'user-one.json'))
+
+    expect(strategy.registerFile).toHaveBeenCalledTimes(2)
+    expect(listed('user-one.json')?.errors).toEqual(['refused by the kind'])
+  })
+})
