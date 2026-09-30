@@ -1,5 +1,5 @@
 /**
- * One-time migrations that run once each config file is open, before anything reads them.
+ * Migrations checked at every launch, once each config file is open and before anything reads them.
  *
  * These are shape migrations that `ConfigFile.applyMigration` cannot do on its own, either because
  * they span two files or because they need data the envelope migration has no access to. Each takes
