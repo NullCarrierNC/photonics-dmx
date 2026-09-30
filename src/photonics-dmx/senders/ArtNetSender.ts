@@ -70,8 +70,9 @@ export class ArtNetSender extends DmxTsSender {
     try {
       this.verifySenderStarted()
 
-      if (this.throttleSend(universeBuffer)) {
-        return true
+      const held = this.throttleSend(universeBuffer)
+      if (held) {
+        return await held
       }
 
       // Convert from 1-based DMX indexing to 0-based ArtNet indexing

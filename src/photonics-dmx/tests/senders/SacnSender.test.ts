@@ -58,7 +58,7 @@ describe('SacnSender', () => {
       jest.advanceTimersByTime(1000) // move the mocked clock off 0 (0 doubles as "never sent")
 
       await throttled.send({ 1: 10 }) // leading frame goes out immediately
-      await throttled.send({ 1: 20 }) // within the interval: withheld, not dropped
+      void throttled.send({ 1: 20 }) // within the interval: withheld, not dropped
 
       expect(mockSend).toHaveBeenCalledTimes(1)
       expect(mockSend).not.toHaveBeenCalledWith({ payload: { 1: 20 } })
@@ -149,7 +149,7 @@ describe('SacnSender', () => {
     it('stays within the output rate while the look changes', async () => {
       const started = await startedAt(50, 50)
       for (let frame = 1; frame <= 20; frame++) {
-        await started.send({ 1: frame })
+        void started.send({ 1: frame })
         jest.advanceTimersByTime(10)
       }
       const sent = payloads()
@@ -174,7 +174,7 @@ describe('SacnSender', () => {
       const started = await startedAt(50, 100)
       await started.send({ 1: 1 })
       jest.advanceTimersByTime(5)
-      await started.send({ 1: 2 })
+      void started.send({ 1: 2 })
       jest.advanceTimersByTime(100)
       const sent = payloads()
       expect(sent[0]).toEqual({ 1: 1 })

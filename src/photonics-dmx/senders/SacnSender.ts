@@ -148,8 +148,9 @@ export class SacnSender extends BaseSender {
     try {
       this.verifySenderStarted()
 
-      if (this.throttleSend(universeBuffer)) {
-        return true
+      const held = this.throttleSend(universeBuffer)
+      if (held) {
+        return await held
       }
 
       this.scheduleRefresh(universeBuffer)
