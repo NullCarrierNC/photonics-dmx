@@ -6,6 +6,7 @@ import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../../ipcApi'
 import { ConfigStrobeType, type DmxRig } from '../../../../photonics-dmx/types'
+import { toastsAtom } from '../../hooks/useToast'
 import LightsLayoutRigSection from './LightsLayoutRigSection'
 
 jest.mock(
@@ -39,7 +40,7 @@ function rigNamed(name: string): DmxRig {
   }
 }
 
-function renderSection(rigs: DmxRig[] = []) {
+function renderSectionWithStore(rigs: DmxRig[] = []) {
   const props = {
     rigs,
     activeRigId: null,
@@ -51,8 +52,12 @@ function renderSection(rigs: DmxRig[] = []) {
     onDuplicate: jest.fn(),
     onDelete: jest.fn(),
   }
-  renderWithProviders(<LightsLayoutRigSection {...props} />)
-  return props
+  const { store } = renderWithProviders(<LightsLayoutRigSection {...props} />)
+  return { props, store }
+}
+
+function renderSection(rigs: DmxRig[] = []) {
+  return renderSectionWithStore(rigs).props
 }
 
 beforeEach(() => resetIpcApiMock())
@@ -83,6 +88,27 @@ describe('LightsLayoutRigSection New Rig', () => {
 
     expect(props.onRigsChange).not.toHaveBeenCalled()
     expect(props.setActiveRigId).not.toHaveBeenCalled()
+  })
+})
+
+describe('LightsLayoutRigSection New Rig whose restart fails', () => {
+  it('adds the rig and says the lights did not restart', async () => {
+    jest
+      .mocked(ipcApi.saveDmxRig)
+      .mockResolvedValue({ success: true, restartError: 'sender failed' })
+    const { props, store } = renderSectionWithStore()
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('New Rig'))
+    })
+
+    expect(props.onRigsChange).toHaveBeenCalledTimes(1)
+    expect(store.get(toastsAtom)).toEqual([
+      expect.objectContaining({
+        message: 'Saved, but the lights did not restart. sender failed',
+        type: 'error',
+      }),
+    ])
   })
 })
 

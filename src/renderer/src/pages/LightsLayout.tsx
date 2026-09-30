@@ -24,6 +24,7 @@ import LightsLayoutIntro from './LightsLayout/LightsLayoutIntro'
 import ImportRigModal from './LightsLayout/components/ImportRigModal'
 import { useRigImportExport } from './LightsLayout/useRigImportExport'
 import { getDmxRigs, saveDmxRig } from '../ipcApi'
+import { restartErrorOf, restartFailureMessage } from '../ipc/ipcResult'
 import {
   LIGHT_LAYOUTS,
   isTwoRowPrimaryLayout,
@@ -435,6 +436,12 @@ const LightsLayout = () => {
         setRigs((prev) => prev.map((r) => (r.id === updatedRig.id ? updatedRig : r)))
       }
 
+      const restartError = restartErrorOf(result)
+      if (restartError !== undefined) {
+        log.error('The restart after saving the rig failed:', restartError)
+        showToast(restartFailureMessage(restartError), 'error', 8000)
+        return
+      }
       setShowSuccessMessage(true)
       hideSuccessMessage.set()
     } catch (error) {

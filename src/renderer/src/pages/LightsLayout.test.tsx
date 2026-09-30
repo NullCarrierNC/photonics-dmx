@@ -23,6 +23,7 @@ import {
   lightsLayoutHasUnsavedChangesAtom,
   myDmxLightsAtom,
 } from './../atoms'
+import { toastsAtom } from '../hooks/useToast'
 import {
   ConfigStrobeType,
   DEFAULT_STROBE_CHANNEL_VALUES,
@@ -473,5 +474,28 @@ describe('LightsLayout light count in a rig with dedicated strobes', () => {
     )
 
     expect(channelsOf(saved.config.frontLights[0])).toEqual([11, 12, 13, 14])
+  })
+})
+
+describe('LightsLayout save whose restart fails', () => {
+  it('says the lights did not restart and shows no saved confirmation', async () => {
+    saveDmxRigMock.mockImplementation(async (rig: DmxRig) => {
+      lastSavedRig = rig
+      return { success: true, restartError: 'sender failed' }
+    })
+    const store = renderPage()
+
+    await act(async () => {
+      fireEvent.click(await screen.findByText('Save Changes'))
+    })
+    await waitFor(() => expect(store.get(toastsAtom)).toHaveLength(1))
+
+    expect(store.get(toastsAtom)[0]).toEqual(
+      expect.objectContaining({
+        message: 'Saved, but the lights did not restart. sender failed',
+        type: 'error',
+      }),
+    )
+    expect(screen.queryByText('Changes saved successfully!')).toBeNull()
   })
 })

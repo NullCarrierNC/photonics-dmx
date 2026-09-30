@@ -140,6 +140,27 @@ describe('MyLights editor modal', () => {
     expect(nameInput().value).toBe('Renamed PAR')
   })
 
+  it('closes on a save whose restart fails and says the lights did not restart', async () => {
+    saveMyLights.mockResolvedValueOnce({ success: true, restartError: 'sender failed' })
+    renderPage()
+    fireEvent.click(screen.getByText('Front PAR'))
+    fireEvent.click(screen.getByText('Save'))
+
+    await screen.findByText('Saved, but the lights did not restart. sender failed')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('says the lights did not restart after a delete whose restart fails', async () => {
+    saveMyLights.mockResolvedValueOnce({ success: true, restartError: 'sender failed' })
+    renderPage()
+    fireEvent.click(screen.getByText('Front PAR'))
+    fireEvent.click(screen.getByText('Delete'))
+    await answerPrompt('Delete')
+
+    await screen.findByText('Saved, but the lights did not restart. sender failed')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('closes without prompting when nothing was edited', async () => {
     renderPage()
     fireEvent.click(screen.getByText('Front PAR'))

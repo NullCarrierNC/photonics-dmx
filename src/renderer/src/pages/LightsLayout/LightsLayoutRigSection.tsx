@@ -2,7 +2,8 @@ import React, { useRef, useState } from 'react'
 import type { DmxRig } from '../../../../photonics-dmx/types'
 import { ConfigStrobeType } from '../../../../photonics-dmx/types'
 import { saveDmxRig } from '../../ipcApi'
-import { orThrow } from '../../ipc/ipcResult'
+import { orThrow, restartErrorOf, restartFailureMessage } from '../../ipc/ipcResult'
+import { useToast } from '../../hooks/useToast'
 import { newRigName } from './lightsLayoutHelpers'
 import { createLogger } from '../../../../shared/logger'
 const log = createLogger('LightsLayoutRigSection')
@@ -33,6 +34,7 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
   onDuplicate,
   onDelete,
 }) => {
+  const { showToast } = useToast()
   // A rig save restarts the controllers, so a second click lands inside the first create. The ref
   // turns that click away at once and the state greys the button until the create has finished.
   const creatingRef = useRef(false)
@@ -59,10 +61,14 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
       },
     }
     try {
-      orThrow(await saveDmxRig(newRig))
+      const restartError = restartErrorOf(orThrow(await saveDmxRig(newRig)))
       onRigsChange([...rigs, newRig])
       setActiveRigId(newRig.id)
       setRigName(newRig.name)
+      if (restartError !== undefined) {
+        log.error('The restart after creating the rig failed:', restartError)
+        showToast(restartFailureMessage(restartError), 'error', 8000)
+      }
     } catch (error) {
       log.error('Failed to create new rig:', error)
     }

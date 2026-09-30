@@ -442,3 +442,65 @@ describe('useRigImportExport delete', () => {
     expect(view.result.current.rigs).toEqual([RIG_A, RIG_B])
   })
 })
+
+describe('useRigImportExport saves whose restart fails', () => {
+  const RESTART_FAILED = 'Saved, but the lights did not restart. sender failed'
+
+  beforeEach(() => {
+    jest
+      .mocked(ipcApi.saveDmxRig)
+      .mockResolvedValue({ success: true, restartError: 'sender failed' })
+    jest
+      .mocked(ipcApi.deleteDmxRig)
+      .mockResolvedValue({ success: true, restartError: 'sender failed' })
+  })
+
+  it('selects the imported rig and says the lights did not restart', async () => {
+    jest.mocked(ipcApi.pickRigImportFile).mockResolvedValue(PICKED)
+    const view = renderRigs()
+    await run(view, (h) => h.handleImport())
+    await run(view, (h) => h.commitPendingImport('Club'))
+
+    expect(view.result.current.activeRigId).toBe(savedRig().id)
+    expect(view.showToast).toHaveBeenCalledWith(RESTART_FAILED, 'error', 8000)
+    expect(view.showToast).not.toHaveBeenCalledWith('Layout imported: Club', 'success', 4000)
+  })
+
+  it('says the lights did not restart after saving the imported templates', async () => {
+    jest.mocked(ipcApi.saveDmxRig).mockResolvedValue({ success: true })
+    jest
+      .mocked(ipcApi.saveMyLights)
+      .mockResolvedValue({ success: true, restartError: 'sender failed' })
+    jest.mocked(ipcApi.pickRigImportFile).mockResolvedValue(PICKED)
+    const view = renderRigs()
+    await run(view, (h) => h.handleImport())
+    await run(view, (h) => h.commitPendingImport('Club'))
+
+    expect(view.showToast).toHaveBeenCalledWith(RESTART_FAILED, 'error', 8000)
+  })
+
+  it('selects the duplicate and says the lights did not restart', async () => {
+    const view = renderRigs()
+    await run(view, (h) => h.handleDuplicate())
+
+    expect(view.result.current.activeRigId).toBe(savedRig().id)
+    expect(view.showToast).toHaveBeenCalledWith(RESTART_FAILED, 'error', 8000)
+  })
+
+  it('selects a survivor of a delete and says the lights did not restart', async () => {
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([RIG_B])
+    const view = renderRigs()
+    await run(view, (h) => h.handleDelete())
+
+    expect(view.result.current.activeRigId).toBe('b')
+    expect(view.showToast).toHaveBeenCalledWith(RESTART_FAILED, 'error', 8000)
+  })
+
+  it('says the lights did not restart after clearing the routing of the rig left', async () => {
+    jest.mocked(ipcApi.deleteDmxRig).mockResolvedValue({ success: true })
+    const view = renderRigs({ rigs: [RIG_A, rig('b', 'Rig B', { outputs: ['sacn'] })] })
+    await run(view, (h) => h.handleDelete())
+
+    expect(view.showToast).toHaveBeenCalledWith(RESTART_FAILED, 'error', 8000)
+  })
+})
