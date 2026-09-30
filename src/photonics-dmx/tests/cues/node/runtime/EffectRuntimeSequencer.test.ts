@@ -111,7 +111,7 @@ describe('Effect runtime with real Sequencer', () => {
       harness.sequencer,
       harness.lightManager,
       noopRuntimeBroadcaster(),
-      parameters,
+      new Map(Object.entries(parameters)),
       createCueData(),
       { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
     )

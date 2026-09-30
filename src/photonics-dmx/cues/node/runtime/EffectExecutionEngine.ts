@@ -53,7 +53,7 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
 
   private compiledEffect: CompiledEffect<BaseEventNode>
   private effectVarStore: Map<string, VariableValue> // Effect-local variables
-  private parameterValues: Record<string, VariableValue>
+  private parameterValues: ReadonlyMap<string, VariableValue>
   private callerCueData: CueData | AudioCueData // Cue data from caller
   private onIdleCallback?: () => void // Called when all contexts complete
   /** Prevents re-entrant onIdleCallback when triggerEffect completes synchronously (e.g. persistent raiser re-trigger). */
@@ -88,7 +88,7 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
     sequencer: ILightingController,
     lightManager: DmxLightManager,
     broadcaster: RuntimeBroadcaster,
-    parameterValues: Record<string, VariableValue>,
+    parameterValues: ReadonlyMap<string, VariableValue>,
     callerCueData: CueData | AudioCueData,
     options: EffectExecutionEngineOptions,
   ) {
@@ -286,7 +286,8 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
     for (const paramVar of parameterVars) {
       this.effectVarStore.set(
         paramVar.name,
-        this.parameterValues[paramVar.name] ?? variableValue(paramVar.type, paramVar.initialValue),
+        this.parameterValues.get(paramVar.name) ??
+          variableValue(paramVar.type, paramVar.initialValue),
       )
     }
   }

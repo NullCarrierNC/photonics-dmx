@@ -501,11 +501,11 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
       }
 
       // Each parameter the effect declares, resolved as its declared type.
-      const paramValues: Record<string, VariableValue> = {}
+      const paramValues = new Map<string, VariableValue>()
       for (const [paramName, valueSource] of Object.entries(raiserNode.parameterValues ?? {})) {
         const paramDef = compiledEffect.parameters.get(paramName)
         if (paramDef)
-          paramValues[paramName] = resolveVariableValue(paramDef.type, valueSource, context)
+          paramValues.set(paramName, resolveVariableValue(paramDef.type, valueSource, context))
       }
 
       // Create effect execution engine (share initial-clear policy so first submission in cue or effect uses setEffect)

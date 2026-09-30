@@ -112,8 +112,10 @@ function checkRaiserParameters(
     const effect = effects.getEffect(raiser.effectId)
     if (!effect) continue
     const effectActions = effect.definition.nodes.actions ?? []
+    const passed = raiser.parameterValues ?? {}
     for (const parameter of effect.parameters.values()) {
-      const issue = raiserParameterIssue(parameter, raiser.parameterValues?.[parameter.name], {
+      const source = Object.hasOwn(passed, parameter.name) ? passed[parameter.name] : undefined
+      const issue = raiserParameterIssue(parameter, source, {
         effectActions,
         variables,
         mode,

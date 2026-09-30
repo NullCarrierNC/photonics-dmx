@@ -54,7 +54,7 @@ describe('a rotation over five lights in groups of two', () => {
       sequencer,
       {} as DmxLightManager,
       noopRuntimeBroadcaster(),
-      parameters,
+      new Map(Object.entries(parameters)),
       defaultCueData,
       {
         callerMode: effects.mode === 'audio' ? 'audio' : 'yarg',

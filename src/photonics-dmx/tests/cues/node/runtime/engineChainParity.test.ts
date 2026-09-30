@@ -182,7 +182,7 @@ describe('Chain extraction parity between cue and effect engines', () => {
       effectSequencer,
       effectLightManager,
       noopRuntimeBroadcaster(),
-      {},
+      new Map(),
       cueData(),
       { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
     )

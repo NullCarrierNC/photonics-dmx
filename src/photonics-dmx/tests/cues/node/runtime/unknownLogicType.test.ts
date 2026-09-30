@@ -73,7 +73,7 @@ describe('a logic node whose type has no handler', () => {
         harness.sequencer,
         harness.lightManager,
         noopRuntimeBroadcaster(),
-        {},
+        new Map(),
         { ...defaultCueData },
         {
           callerMode: 'yarg',
