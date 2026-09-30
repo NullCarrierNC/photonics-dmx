@@ -1,4 +1,11 @@
-import type { EditorNodeData } from './types'
+import type { Edge } from 'reactflow'
+import type { ActionNode, LogicNode } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import {
+  actionMayWait,
+  logicMayWait,
+  reaches,
+} from '../../../../../photonics-dmx/cues/node/utils/graphCycles'
+import type { EditorNode, EditorNodeData } from './types'
 
 export type EditorMode = 'cue' | 'effect'
 
@@ -40,4 +47,34 @@ export function isValidEditorEdge(
     return validTargets.includes(targetKind)
   }
   return validSources.includes(sourceKind) && validTargets.includes(targetKind)
+}
+
+/** Whether a node runs straight through to the nodes after it, with nothing that could wait. */
+function runsWithoutWait(node: EditorNode): boolean {
+  switch (node.data.kind) {
+    case 'action':
+      return !actionMayWait(node.data.payload as ActionNode)
+    case 'logic':
+      return !logicMayWait(node.data.payload as LogicNode)
+    case 'event-raiser':
+      return true
+    default:
+      return false
+  }
+}
+
+/**
+ * Whether adding an edge from source to target closes a loop in which no node can wait. An effect
+ * re-enters its actions and raisers within one pass, so it refuses such a loop at save.
+ */
+export function closesLoopWithoutWait(
+  sourceId: string,
+  targetId: string,
+  nodes: readonly EditorNode[],
+  edges: readonly Pick<Edge, 'source' | 'target'>[],
+): boolean {
+  const withoutWait = new Set(nodes.filter(runsWithoutWait).map((node) => node.id))
+  if (!withoutWait.has(sourceId) || !withoutWait.has(targetId)) return false
+  const connections = edges.map((edge) => ({ from: edge.source, to: edge.target }))
+  return reaches(connections, withoutWait, targetId, sourceId)
 }

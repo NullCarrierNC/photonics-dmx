@@ -34,6 +34,8 @@ export class ExecutionContext {
   private visitedNodes: Map<string, number> = new Map() // nodeId -> phase when last visited
   private phase: number = 0
   private activeNodes: Map<string, BlockingNode> = new Map() // Nodes waiting for completion
+  /** How many dispatches of each node have begun and not yet returned on the call stack. */
+  private dispatching: Map<string, number> = new Map()
   /**
    * Depth counter incremented while a synchronous node-dispatch batch is in progress.
    * Prevents premature context disposal when a dead-end branch is encountered before
@@ -103,6 +105,22 @@ export class ExecutionContext {
    */
   public hasVisited(nodeId: string): boolean {
     return this.visitedNodes.get(nodeId) === this.phase
+  }
+
+  /** Record that a node's dispatch has begun, until the matching {@link endDispatch}. */
+  public beginDispatch(nodeId: string): void {
+    this.dispatching.set(nodeId, (this.dispatching.get(nodeId) ?? 0) + 1)
+  }
+
+  public endDispatch(nodeId: string): void {
+    const depth = (this.dispatching.get(nodeId) ?? 0) - 1
+    if (depth > 0) this.dispatching.set(nodeId, depth)
+    else this.dispatching.delete(nodeId)
+  }
+
+  /** Whether a node is still being dispatched further up the current call stack. */
+  public isDispatching(nodeId: string): boolean {
+    return this.dispatching.has(nodeId)
   }
 
   /**

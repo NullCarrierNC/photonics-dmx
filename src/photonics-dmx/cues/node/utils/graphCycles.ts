@@ -1,7 +1,26 @@
-/** Locates loops among a node graph's connections, for file validation. */
-import type { Connection } from '../../types/nodeCueTypes'
+/**
+ * Locates loops among a node graph's connections, and tells which nodes can hold a graph until a
+ * later frame, for file validation, the compilers and the cue editor.
+ */
+import type { ActionNode, Connection, LogicNode, ValueSource } from '../../types/nodeCueTypes'
 
 type Edge = Pick<Connection, 'from' | 'to'>
+
+/**
+ * Whether a timing value is the literal 'none', the only value that is certain not to wait. An
+ * absent value means 'none'.
+ */
+const isLiteralNone = (value: ValueSource | null | undefined): boolean =>
+  value == null || (value.source === 'literal' && value.value === 'none')
+
+/** Whether an action can hold its graph: either of its waits is anything but the literal 'none'. */
+export const actionMayWait = (action: Pick<ActionNode, 'timing'>): boolean =>
+  !isLiteralNone(action.timing?.waitForCondition) ||
+  !isLiteralNone(action.timing?.waitUntilCondition)
+
+/** Whether a logic node can hold its graph, which only a delay does. */
+export const logicMayWait = (logic: Pick<LogicNode, 'logicType'>): boolean =>
+  logic.logicType === 'delay'
 
 /** Adjacency over the edges whose two ends are both in `nodeIds`. */
 function adjacencyWithin(
@@ -104,4 +123,26 @@ export function findLoops(
     if (isLoop) loops.push(loopThrough(start, members, adjacency))
   }
   return loops.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
+}
+
+/** Whether `to` can be reached from `from` along edges between nodes in `nodeIds`. */
+export function reaches(
+  edges: readonly Edge[],
+  nodeIds: ReadonlySet<string>,
+  from: string,
+  to: string,
+): boolean {
+  const adjacency = adjacencyWithin(edges, nodeIds)
+  const seen = new Set([from])
+  const pending = [from]
+  while (pending.length > 0) {
+    const id = pending.pop()!
+    if (id === to) return true
+    for (const next of adjacency.get(id) ?? []) {
+      if (seen.has(next)) continue
+      seen.add(next)
+      pending.push(next)
+    }
+  }
+  return false
 }

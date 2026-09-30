@@ -163,7 +163,8 @@ effects in revisit/reachability rules and entry wiring (see `GraphExecutionPolic
 Effect files run the same graph-level semantic checks as cue files, logic-only cycle detection (`detectCycles`)
 and conditional literal-vs-variable `validValues` checks (`checkConditionalValidValues`), through `checkEffectSemantics`
 in `validation.ts`. Those two checks live in `schema/helpers.ts` with the rest of the shared validation pieces.
-An invalid effect graph is rejected at validation time just like an invalid cue graph.
+An effect also refuses a loop through an action or event raiser in which no node can wait, as an effect re-enters
+those nodes within one pass. An invalid effect graph is rejected at validation time just like an invalid cue graph.
 
 A cue file's envelope accepts the whole net event superset rather than only its own mode's vocabulary, so a file
 that already reads outside its list keeps loading. What that would otherwise hide, an event a mode can never

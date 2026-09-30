@@ -237,10 +237,12 @@ export abstract class BaseNodeExecutionEngine {
   protected shouldSkipVisited(nodeId: string, context: ExecutionContext): boolean {
     if (!context.hasVisited(nodeId)) return false
     if (this.revisitPolicy === 'strict') return true
-    // relaxed: actions and event-raisers may re-enter (blocking handles flow); others skip
+    // relaxed: actions and event-raisers may re-enter (blocking handles flow), others skip. A node
+    // still running further up the stack is skipped too, as reaching it again means a loop in
+    // which nothing waited.
     const isAction = this.compiled.actionMap.has(nodeId)
     const isEventRaiser = this.compiled.eventRaiserMap.has(nodeId)
-    return !(isAction || isEventRaiser)
+    return !(isAction || isEventRaiser) || context.isDispatching(nodeId)
   }
 
   /**
@@ -277,6 +279,16 @@ export abstract class BaseNodeExecutionEngine {
       return
     }
     context.markVisited(nodeId)
+    context.beginDispatch(nodeId)
+    try {
+      this.dispatchNode(nodeId, context)
+    } finally {
+      context.endDispatch(nodeId)
+    }
+  }
+
+  /** Run one node by its type, once {@link executeNode} has let it through. */
+  private dispatchNode(nodeId: string, context: ExecutionContext): void {
     this.emitNodeExecution('activated', nodeId)
 
     const actionNode = this.compiled.actionMap.get(nodeId)
@@ -469,9 +481,9 @@ export abstract class BaseNodeExecutionEngine {
   private fanOutBodyNodeIds = new Map<string, ReadonlySet<string>>()
 
   /**
-   * Fan-out driver for the iteration nodes (for-each-light, led-changed). Delegates to the shared
-   * {@link runFanOutLoop} (also used by LaserGraphExecutor) so the loop protocol lives in one place; the
-   * body-set memo stays on the engine because the compiled graph it keys off is engine-owned.
+   * Fan-out driver for the iteration nodes (for-each-light, led-changed). Delegates to
+   * {@link runFanOutLoop}, which owns the loop protocol. The body-set memo stays on the engine
+   * because the compiled graph it keys off is engine-owned.
    */
   protected runFanOut(
     nodeId: string,

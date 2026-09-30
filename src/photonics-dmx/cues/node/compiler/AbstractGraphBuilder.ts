@@ -6,11 +6,11 @@ import {
   EventRaiserNode,
   EventListenerNode,
   LogicNode,
-  ValueSource,
 } from '../../types/nodeCueTypes'
 import { createLogger } from '../../../../shared/logger'
 import { validateSharedActionNodePayload } from './sharedActionNodeValidation'
 import { CompilationError, CompilationErrorFactory } from './CompilationError'
+import { actionMayWait, logicMayWait } from '../utils/graphCycles'
 
 const log = createLogger('GraphBuilder')
 
@@ -217,10 +217,6 @@ export abstract class AbstractGraphBuilder {
   }
 }
 
-/** Whether a timing value is the literal 'none', the only value that is certain not to wait. */
-const isLiteralNone = (value: ValueSource | undefined): boolean =>
-  value === undefined || (value.source === 'literal' && value.value === 'none')
-
 /**
  * A listener starts a fresh context each time its event is raised, so the revisit guard cannot stop
  * a listener that raises its own event before anything waits. Rejects a graph where a listener can
@@ -250,14 +246,9 @@ function rejectSynchronousRaiseLoops(
 
   const runsSynchronously = (id: string): boolean => {
     const action = actionMap.get(id)
-    if (action) {
-      return (
-        isLiteralNone(action.timing?.waitForCondition) &&
-        isLiteralNone(action.timing?.waitUntilCondition)
-      )
-    }
+    if (action) return !actionMayWait(action)
     const logic = logicMap.get(id)
-    if (logic) return logic.logicType !== 'delay'
+    if (logic) return !logicMayWait(logic)
     return eventRaiserMap.has(id) || eventListenerMap.has(id)
   }
 
