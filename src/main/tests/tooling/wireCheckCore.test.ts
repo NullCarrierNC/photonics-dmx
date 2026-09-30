@@ -41,6 +41,44 @@ describe('wire check core', () => {
     ])
   })
 
+  it('stamps a send with its own universe when it carries one', () => {
+    const rows = recordingRows(
+      {
+        universe: 1,
+        sends: [
+          { ms: 0, universe: 1, buffer: { 1: 9 } },
+          { ms: 0, universe: 2, buffer: { 1: 7 } },
+        ],
+        endMs: 10,
+      },
+      [1],
+    )
+    expect(rows.map((row: { u?: number }) => row.u)).toEqual([1, 2, undefined])
+  })
+
+  it('holds each expectation block to its own universe', () => {
+    const twoUniverses = {
+      ...recording(),
+      sends: [...recording().sends, { ms: 40, universe: 3, buffer: { 1: 0 } }],
+    }
+    const scenario = {
+      channels: '1-2',
+      t0: 'mark:start',
+      expect: [
+        { universe: 2, states: [{ ch: { 1: 255 }, atMs: 10 }] },
+        { universe: 3, states: [{ never: { 1: 255 } }, { ch: { 1: 255 } }] },
+      ],
+    }
+    expect(evaluate(scenario, twoUniverses).check).toEqual({
+      ok: false,
+      lines: [
+        'PASS state 1: reached at 10 ms',
+        'PASS state 1: never shown',
+        'FAIL state 2: never reached {"1":255}',
+      ],
+    })
+  })
+
   it('moves time zero to a mark, or as dmx-log does', () => {
     const rows = recordingRows(recording(), [1, 2])
     expect(rebaseRows(rows, 'mark:start', { start: 30 })[0].ms).toBe(-20)
@@ -106,5 +144,20 @@ describe('wire check core', () => {
       sources: [{ source: 's', perSecond: 21 }],
     })
     expect(slow.check.ok).toBe(false)
+  })
+
+  it('holds wire rows to the blocks for the universe the run forwarded', () => {
+    const scenario = {
+      expect: [
+        { universe: 2, states: [{ ch: { 1: 255 } }] },
+        { universe: 3, states: [{ ch: { 1: 99 } }] },
+      ],
+    }
+    const wireRows = [{ ms: 0, u: 0, ch: { 1: 99 } }]
+    const stats = { sources: [{ source: 's', perSecond: 42 }] }
+    expect(evaluateWire(scenario, recording(), wireRows, stats, 3).check).toEqual({
+      ok: true,
+      lines: ['PASS state 1: reached at 0 ms', 'PASS rate: s sent 42.0 per second'],
+    })
   })
 })

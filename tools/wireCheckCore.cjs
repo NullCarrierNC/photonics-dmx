@@ -10,7 +10,7 @@ const { parseChannelSpec, changeRows, rebase, checkExpectations } = require('./d
 const WIRE_TIME_TOL_MS = 60
 
 const DMX_CHANNELS = 512
-/** The source name the rows carry, since a recording has one sender. */
+/** The source name the rows carry. A recording's senders are told apart by universe. */
 const SOURCE = 'publisher'
 
 /**
@@ -31,14 +31,15 @@ function universeOf(buffer) {
 }
 
 /**
- * The change rows of a recording, ending with dmx-log's end marker at the recording's end.
- * @param {{ universe: number, sends: Array<{ ms: number, buffer: Record<string, number> }>, endMs: number }} recording
+ * The change rows of a recording, ending with dmx-log's end marker at the recording's end. A send
+ * carries its sender's universe, or the recording's when it names none.
+ * @param {{ universe: number, sends: Array<{ ms: number, universe?: number, buffer: Record<string, number> }>, endMs: number }} recording
  * @param {number[]} channels
  */
 function recordingRows(recording, channels) {
   const packets = recording.sends.map((send) => ({
     ms: send.ms,
-    u: recording.universe,
+    u: send.universe ?? recording.universe,
     src: SOURCE,
     dmx: universeOf(send.buffer),
   }))
@@ -67,9 +68,34 @@ function rebaseRows(rows, t0, marks) {
 }
 
 /**
+ * A scenario's expectation blocks as a list, since `expect` gives one block or several.
+ * @param {object | object[] | undefined} expect
+ * @returns {object[]}
+ */
+function expectationBlocks(expect) {
+  if (expect === undefined) return []
+  return Array.isArray(expect) ? expect : [expect]
+}
+
+/**
+ * Holds rows to several expectation blocks, one universe each, as one check.
+ * @param {object[]} rows
+ * @param {object[]} blocks
+ * @param {{ timeTolMs?: number, valueTol?: number }} options
+ * @returns {{ ok: boolean, lines: string[] }}
+ */
+function checkBlocks(rows, blocks, options) {
+  const results = blocks.map((block) => checkExpectations(rows, block, options))
+  return {
+    ok: results.every((result) => result.ok),
+    lines: results.flatMap((result) => result.lines),
+  }
+}
+
+/**
  * The rows of one scenario's recording, rebased, and the result of its expectations.
- * @param {{ channels?: string, t0?: string, expect?: object, timeTolMs?: number, valueTol?: number }} scenario
- * @param {{ universe: number, sends: Array<{ ms: number, buffer: Record<string, number> }>, endMs: number, marks: Record<string, number> }} recording
+ * @param {{ channels?: string, t0?: string, expect?: object | object[], timeTolMs?: number, valueTol?: number }} scenario
+ * @param {{ universe: number, sends: Array<{ ms: number, universe?: number, buffer: Record<string, number> }>, endMs: number, marks: Record<string, number> }} recording
  * @returns {{ rows: object[], check: { ok: boolean, lines: string[] } | null }}
  */
 function evaluate(scenario, recording) {
@@ -78,7 +104,7 @@ function evaluate(scenario, recording) {
   const check =
     scenario.expect === undefined
       ? null
-      : checkExpectations(rows, scenario.expect, {
+      : checkBlocks(rows, expectationBlocks(scenario.expect), {
           timeTolMs: scenario.timeTolMs,
           valueTol: scenario.valueTol,
         })
@@ -131,26 +157,28 @@ function rateLines(stats, rateHz) {
 
 /**
  * The rows dmx-log heard for a loopback run, on the scenario's time zero, and the result of the
- * scenario's expectations and packet rate against them.
- * @param {{ t0?: string, expect?: object, timeTolMs?: number, valueTol?: number, wire?: { rateHz?: { min?: number, max?: number }, timeTolMs?: number } }} scenario
- * @param {{ universe: number, sends: Array<{ ms: number, buffer: Record<string, number> }>, endMs: number, marks: Record<string, number> }} recording
+ * scenario's expectations and packet rate against them. The run forwards the sender recorded on
+ * `universe` (the recording's own by default), so only that universe's sends and blocks apply.
+ * @param {{ t0?: string, expect?: object | object[], timeTolMs?: number, valueTol?: number, wire?: { rateHz?: { min?: number, max?: number }, timeTolMs?: number } }} scenario
+ * @param {{ universe: number, sends: Array<{ ms: number, universe?: number, buffer: Record<string, number> }>, endMs: number, marks: Record<string, number> }} recording
  * @param {Array<{ ms: number }>} wireRows
  * @param {{ sources: Array<{ source: string, perSecond: number }> }} stats
+ * @param {number} [universe]
  * @returns {{ rows: object[], check: { ok: boolean, lines: string[] } }}
  */
-function evaluateWire(scenario, recording, wireRows, stats) {
-  const rows = alignWireRows(wireRows, recording, scenario.t0)
-  const expected =
-    scenario.expect === undefined
-      ? { ok: true, lines: [] }
-      : checkExpectations(
-          rows,
-          { ...scenario.expect, universe: undefined },
-          {
-            timeTolMs: scenario.wire?.timeTolMs ?? WIRE_TIME_TOL_MS,
-            valueTol: scenario.valueTol,
-          },
-        )
+function evaluateWire(scenario, recording, wireRows, stats, universe = recording.universe) {
+  const forwarded = {
+    ...recording,
+    sends: recording.sends.filter((send) => (send.universe ?? recording.universe) === universe),
+  }
+  const rows = alignWireRows(wireRows, forwarded, scenario.t0)
+  const blocks = expectationBlocks(scenario.expect)
+    .filter((block) => (block.universe ?? recording.universe) === universe)
+    .map((block) => ({ ...block, universe: undefined }))
+  const expected = checkBlocks(rows, blocks, {
+    timeTolMs: scenario.wire?.timeTolMs ?? WIRE_TIME_TOL_MS,
+    valueTol: scenario.valueTol,
+  })
   const rates = rateLines(stats, scenario.wire?.rateHz)
   const lines = [...expected.lines, ...rates]
   return { rows, check: { ok: lines.every((line) => !line.startsWith('FAIL')), lines } }

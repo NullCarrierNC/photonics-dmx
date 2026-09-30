@@ -75,7 +75,16 @@ interface Rb3Step {
   mark?: string
 }
 
-export type PlayStep = GameStep | AudioStep | IdleStep | Rb3Step
+/** The DMX Console open on `rig`, sending `buffer`, then time passing. */
+interface ConsoleStep {
+  type: 'console'
+  rig: string
+  buffer: Record<number, number>
+  durationMs: number
+  mark?: string
+}
+
+export type PlayStep = GameStep | AudioStep | IdleStep | Rb3Step | ConsoleStep
 
 const BANK_CHANNEL = {
   red: Rb3RightChannel.RedLeds,
@@ -200,6 +209,11 @@ export async function playStep(run: WireRun, clock: WireClock, step: PlayStep): 
   const start = clock.getCurrentTimeMs()
   const elapsed = (): number => clock.getCurrentTimeMs() - start
   if (step.type === 'idle') {
+    await clock.advance(step.durationMs)
+    return
+  }
+  if (step.type === 'console') {
+    run.console(step.rig, step.buffer)
     await clock.advance(step.durationMs)
     return
   }

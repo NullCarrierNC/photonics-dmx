@@ -15,23 +15,27 @@ import {
 } from '../../listeners/RB3/rb3ePacketParser'
 import { Rb3StageKitCueProcessor } from '../../processors/Rb3StageKitCueProcessor'
 import { Rb3StageKitDirectProcessor } from '../../processors/Rb3StageKitDirectProcessor'
-import type { DmxRig } from '../../types'
+import type { DmxRig, WireSenderId } from '../../types'
 import type { WireClock } from './RealTimeClock'
 import { MANUAL_MOTION_TIMING, holdToLibrary, setManualMotion } from '../manualMotion'
 
-/** One buffer as it left the publisher for the wire, stamped with the virtual clock. */
+/** One buffer as it left the publisher for a wire sender, stamped with the virtual clock. */
 export interface WireSend {
   ms: number
+  wireId: WireSenderId
   buffer: Readonly<Record<number, number>>
 }
 
 export interface WireRunOptions {
-  rig: DmxRig
+  /** The active rigs, each routed by its `outputs`. Cue input drives the first. */
+  rigs: DmxRig[]
+  /** The wire senders switched on. The default is sACN alone. */
+  senders?: WireSenderId[]
   clock: WireClock
-  /** Receives every buffer the publisher sends to its one wire slot. */
+  /** Receives every buffer the publisher sends to a wire sender. */
   onSend: (send: WireSend) => void
   /** Also hands each buffer to a real sender, whose result the publisher sees. */
-  forward?: (buffer: Record<number, number>) => Promise<boolean>
+  forward?: (wireId: WireSenderId, buffer: Record<number, number>) => Promise<boolean>
   /** The publisher's output rate. The app's default is 44 Hz. */
   outputRateHz?: number
   /** The YARG lighting library the registry is limited to. */
@@ -51,9 +55,10 @@ export interface WireRunOptions {
 
 /**
  * One rig as ControllerGraph builds it: a RigChain on the virtual clock in a ChainFanout, cue
- * handlers bound to it, and a DmxPublisher subscribed to the chain whose one wire slot hands every
+ * handlers bound to it, and a DmxPublisher subscribed to the chain whose wire senders hand every
  * buffer to `onSend`. The publisher and every handler share the fanout's strobe state, as in the
- * app. YARG frames go through the real YargNetworkListener, as live YARG input does.
+ * app. YARG frames go through the real YargNetworkListener, as live YARG input does. Further rigs
+ * reach the publisher for routing and the DMX Console, with no chain of their own.
  */
 export class WireRun {
   private readonly chain: RigChain
@@ -69,16 +74,21 @@ export class WireRun {
   private stageKitState: StageKitPersistentState = { strobeState: 'Strobe_Off', fogState: false }
 
   constructor(private readonly options: WireRunOptions) {
-    const { rig, clock, onSend, forward } = options
+    const { rigs, clock, onSend, forward } = options
+    const [rig] = rigs
+    if (!rig) {
+      throw new Error('A wire run needs a rig')
+    }
     this.chain = new RigChain({ rigId: rig.id, rigLabel: rig.name, config: rig.config, clock })
     this.fanout.setChains([this.chain])
+    const wireIds = options.senders ?? ['sacn']
     const senders: PublisherSenders = {
-      getEnabledWireSenders: () => ['sacn'],
+      getEnabledWireSenders: () => wireIds,
       isIpcEnabled: () => false,
       sendIpc: () => {},
-      send: (_wireId, buffer) => {
-        onSend({ ms: clock.getCurrentTimeMs(), buffer: { ...buffer } })
-        return forward ? forward(buffer) : Promise.resolve(true)
+      send: (wireId, buffer) => {
+        onSend({ ms: clock.getCurrentTimeMs(), wireId, buffer: { ...buffer } })
+        return forward ? forward(wireId, buffer) : Promise.resolve(true)
       },
     }
     this.publisher = new DmxPublisher(senders, null, this.fanout.strobeState, {
@@ -87,7 +97,15 @@ export class WireRun {
     this.publisher.setRigChains([
       { rigId: this.chain.rigId, lightStateManager: this.chain.lightStateManager },
     ])
-    this.publisher.updateActiveRigs([rig])
+    this.publisher.updateActiveRigs(rigs)
+  }
+
+  /** Takes the wire with `buffer`, as the DMX Console open on `rigId` sends it. */
+  public console(rigId: string, buffer: Record<number, number>): void {
+    if (!this.options.rigs.some((rig) => rig.id === rigId)) {
+      throw new Error(`The console names rig '${rigId}', which is not active`)
+    }
+    this.publisher.setManualBuffer(buffer)
   }
 
   /** The YARG input, built on first use with the lighting library and motion cue chosen. */

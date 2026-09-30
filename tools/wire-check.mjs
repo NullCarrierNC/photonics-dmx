@@ -13,8 +13,9 @@
  *
  * With --transport the run is in real time and each buffer also goes out through a real sACN or
  * Art-Net sender to 127.0.0.1 on --port, where dmx-log listens. The expectations are then held to
- * what dmx-log heard as well, along with the scenario's `wire.rateHz` packet rate. Run it with the
- * app closed or on a port the app is not using.
+ * what dmx-log heard as well, along with the scenario's `wire.rateHz` packet rate. A scenario with
+ * two senders forwards the one the transport names. Run it with the app closed or on a port the
+ * app is not using.
  *
  * Flags:
  *   --table               print each scenario's rows as a markdown table
@@ -155,6 +156,17 @@ function runHeadless(scenarios) {
   })
 }
 
+/**
+ * The scenario's sender a loopback run forwards, the one the transport names or else its first,
+ * with the universe the recording stamps on it and the one the real sender uses.
+ */
+function forwardedSender(scenario, transport) {
+  const senders = scenario.senders ?? { sacn: scenario.universe ?? 1 }
+  const slot = transport in senders ? transport : Object.keys(senders)[0]
+  const universe = senders[slot]
+  return { slot, recorded: universe, sent: scenario.senders ? universe : scenario.universe }
+}
+
 /** Runs each scenario in real time through a loopback sender, with dmx-log listening. */
 async function runLoopback(scenarios, transport, port) {
   const results = []
@@ -162,14 +174,15 @@ async function runLoopback(scenarios, transport, port) {
     const dir = mkdtempSync(join(tmpdir(), 'wire-check-log-'))
     try {
       const logger = await startLogger({ transport, port, dir })
-      const loopback = { protocol: transport, port, universe: scenario.universe }
+      const { slot, recorded, sent } = forwardedSender(scenario, transport)
+      const loopback = { protocol: transport, port, universe: sent, slot }
       const [result] = await runCues({
         workerPath: require.resolve('./wire-check-worker.cjs'),
         cues: [{ key: file, cue: file, scenario, loopback }],
         cueTimeoutMs: SCENARIO_TIMEOUT_MS,
         startTimeoutMs: START_TIMEOUT_MS,
       })
-      results.push({ ...result, wire: await logger.stop() })
+      results.push({ ...result, wire: { ...(await logger.stop()), universe: recorded } })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -211,7 +224,14 @@ async function main() {
     }
     const sent = evaluate(scenario, result.value)
     const wire =
-      result.wire && evaluateWire(scenario, result.value, result.wire.rows, result.wire.stats)
+      result.wire &&
+      evaluateWire(
+        scenario,
+        result.value,
+        result.wire.rows,
+        result.wire.stats,
+        result.wire.universe,
+      )
     if (out !== undefined) {
       mkdirSync(out, { recursive: true })
       const write = (rows, suffix) =>

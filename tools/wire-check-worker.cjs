@@ -49,7 +49,7 @@ function seededOutsideFileWrites(key, realRandom) {
 
 /**
  * @param {{ name: string, seed?: string }} scenario
- * @param {{ protocol: 'sacn' | 'artnet', port: number, universe?: number } | undefined} loopback
+ * @param {{ protocol: 'sacn' | 'artnet', port: number, universe?: number, slot: string } | undefined} loopback
  */
 async function run(scenario, loopback) {
   appDataDir = mkdtempSync(join(tmpdir(), 'wire-check-'))
@@ -61,7 +61,10 @@ async function run(scenario, loopback) {
     }
     const sender = loopbackSender(loopback)
     await sender.start()
-    return await runWireScenario(scenario, appDataDir, { forward: (buffer) => sender.send(buffer) })
+    return await runWireScenario(scenario, appDataDir, {
+      forward: (wireId, buffer) =>
+        wireId === loopback.slot ? sender.send(buffer) : Promise.resolve(true),
+    })
   } finally {
     Math.random = realRandom
     rmSync(appDataDir, { recursive: true, force: true })

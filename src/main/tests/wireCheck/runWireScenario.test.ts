@@ -3,6 +3,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import type { WireScenario } from '../../wireCheck/wireScenario'
+import { CURRENT_RIGS_SCHEMA_VERSION } from '../../../photonics-dmx/helpers/lightingConfigMigration'
 
 let mockAppData = ''
 
@@ -211,7 +212,7 @@ describe('runWireScenario', () => {
       },
       mockAppData,
       {
-        forward: (buffer) => {
+        forward: (_wireId, buffer) => {
           forwarded.push({ ...buffer })
           return Promise.resolve(true)
         },
@@ -341,6 +342,72 @@ describe('runWireScenario', () => {
     const recording = await runWireScenario({ name: 'motion', rig: heads, ...input }, mockAppData)
     const pans = new Set(recording.sends.map((send) => send.buffer[5]))
     expect(pans.size).toBeGreaterThan(2)
+  })
+
+  /** Two active rigs, each one RGB PAR at 1, routed to every enabled sender. */
+  const twoRigs = (): WireScenario['files'] => {
+    const par = { masterDimmer: 1, red: 2, green: 3, blue: 4 }
+    const rig = (id: string) => ({
+      id,
+      name: id,
+      active: true,
+      config: {
+        numLights: 1,
+        lightLayout: { id: 'front', label: 'Front only' },
+        strobeType: 'None',
+        frontLights: [
+          {
+            id: `${id}-par`,
+            fixtureId: 'par',
+            position: 1,
+            fixture: 'rgb',
+            group: 'front',
+            channels: par,
+          },
+        ],
+        backLights: [],
+        strobeLights: [],
+      },
+    })
+    return {
+      'prefs.json': {},
+      'lights.json': { lights: [{ id: 'par', position: 0, fixture: 'rgb', channels: par }] },
+      'dmxRigs.json': {
+        schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
+        rigs: [rig('rig-1'), rig('rig-2')],
+      },
+    }
+  }
+
+  it('records each sender on its own universe while the console holds the wire', async () => {
+    const recording = await runWireScenario(
+      {
+        name: 'console',
+        files: twoRigs(),
+        senders: { sacn: 1, artnet: 4 },
+        steps: [{ type: 'console', rig: 'rig-1', buffer: { 1: 200 }, durationMs: 100 }],
+      },
+      mockAppData,
+    )
+    expect(
+      recording.sends.map(({ wireId, universe, buffer }) => [wireId, universe, buffer[1]]),
+    ).toEqual([
+      ['sacn', 1, 200],
+      ['artnet', 4, 200],
+    ])
+  })
+
+  it('refuses input steps with more than one active rig', async () => {
+    await expect(
+      runWireScenario(
+        {
+          name: 'two',
+          files: twoRigs(),
+          steps: [{ type: 'yarg', cue: 'Flare_Slow', durationMs: 100 }],
+        },
+        mockAppData,
+      ),
+    ).rejects.toThrow("Scenario 'two': input steps need a single active rig")
   })
 
   it('refuses a scenario with no rig', async () => {
