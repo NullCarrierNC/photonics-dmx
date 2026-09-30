@@ -1028,6 +1028,18 @@ describe('YargNetworkListener', () => {
       expect(cueHandler.stopActiveStrobe).not.toHaveBeenCalled()
     })
 
+    it.each([
+      CueType.Strobe_Slow,
+      CueType.Strobe_Medium,
+      CueType.Strobe_Fast,
+      CueType.Strobe_Fastest,
+      CueType.Strobe_Off,
+    ])('dispatches nothing for %s in the lighting-cue byte', (cue) => {
+      wdListener.processCueData(strobeFrame({ lightingCue: cue, strobeState: 'Strobe_Off' }))
+
+      expect(cueHandler.handleCue.mock.calls.map(([dispatched]) => dispatched)).not.toContain(cue)
+    })
+
     it('leaves a strobe running after 1.9 s of silence', () => {
       wdListener.processCueData(strobeFrame())
       cueHandler.stopActiveStrobe.mockClear()
