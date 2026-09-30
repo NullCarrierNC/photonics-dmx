@@ -139,7 +139,11 @@ describe('EffectLoader.loadAll', () => {
     const audioFile = {
       ...yargFile,
       mode: 'audio',
-      effects: yargFile.effects.map((effect) => ({ ...effect, mode: 'audio' })),
+      effects: yargFile.effects.map((effect) => ({
+        ...effect,
+        mode: 'audio',
+        nodes: { ...effect.nodes, events: [] },
+      })),
     }
     fs.writeFileSync(path.join(audioDir, 'pulse.json'), JSON.stringify(audioFile), 'utf-8')
     fs.symlinkSync(path.join(audioDir, 'pulse.json'), path.join(yargDir, 'linked.json'))

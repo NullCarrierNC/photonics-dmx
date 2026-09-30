@@ -24,6 +24,29 @@ const baseEffect = (
   ...overrides,
 })
 
+const DELAY = { source: 'literal', value: 100 }
+
+const ACTION = {
+  id: 'a1',
+  type: 'action',
+  effectType: 'set-color',
+  target: {
+    groups: { source: 'literal', value: 'front' },
+    filter: { source: 'literal', value: 'all' },
+  },
+  color: {
+    name: { source: 'literal', value: 'red' },
+    brightness: { source: 'literal', value: 'high' },
+  },
+  timing: {
+    waitForCondition: { source: 'literal', value: 'none' },
+    waitForTime: { source: 'literal', value: 0 },
+    duration: { source: 'literal', value: 0 },
+    waitUntilCondition: { source: 'literal', value: 'none' },
+    waitUntilTime: { source: 'literal', value: 0 },
+  },
+}
+
 const effectFile = (
   mode: 'yarg' | 'audio',
   effects: Array<Record<string, unknown>>,
@@ -43,8 +66,8 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
             events: [],
             actions: [],
             logic: [
-              { id: 'l1', type: 'logic', logicType: 'delay' },
-              { id: 'l2', type: 'logic', logicType: 'delay' },
+              { id: 'l1', type: 'logic', logicType: 'delay', delayTime: DELAY },
+              { id: 'l2', type: 'logic', logicType: 'delay', delayTime: DELAY },
             ],
           },
           connections: [
@@ -65,8 +88,8 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
             events: [],
             actions: [],
             logic: [
-              { id: 'l1', type: 'logic', logicType: 'delay' },
-              { id: 'l2', type: 'logic', logicType: 'delay' },
+              { id: 'l1', type: 'logic', logicType: 'delay', delayTime: DELAY },
+              { id: 'l2', type: 'logic', logicType: 'delay', delayTime: DELAY },
             ],
           },
           connections: [
@@ -85,8 +108,8 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
         baseEffect('yarg', {
           nodes: {
             events: [],
-            actions: [{ id: 'a1' }],
-            logic: [{ id: 'l1', type: 'logic', logicType: 'delay' }],
+            actions: [ACTION],
+            logic: [{ id: 'l1', type: 'logic', logicType: 'delay', delayTime: DELAY }],
           },
           connections: [
             { id: 'c1', from: 'l1', to: 'a1' },
@@ -105,8 +128,8 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
             events: [],
             actions: [],
             logic: [
-              { id: 'l1', type: 'logic', logicType: 'delay' },
-              { id: 'l2', type: 'logic', logicType: 'delay' },
+              { id: 'l1', type: 'logic', logicType: 'delay', delayTime: DELAY },
+              { id: 'l2', type: 'logic', logicType: 'delay', delayTime: DELAY },
             ],
           },
           connections: [{ id: 'c1', from: 'l1', to: 'l2' }],
@@ -168,8 +191,8 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
             events: [],
             actions: [],
             logic: [
-              { id: 'l1', type: 'logic', logicType: 'delay' },
-              { id: 'l2', type: 'logic', logicType: 'delay' },
+              { id: 'l1', type: 'logic', logicType: 'delay', delayTime: DELAY },
+              { id: 'l2', type: 'logic', logicType: 'delay', delayTime: DELAY },
             ],
           },
           connections: [
