@@ -83,6 +83,8 @@ export type UseCueCrudParams = {
   setIsDirty: (dirty: boolean) => void
   setCueKind: React.Dispatch<React.SetStateAction<NodeCueKind>>
   loadCueIntoFlow: (cue: AnyCue | AnyEffect | null) => void
+  /** Drops any file read still in flight, so it cannot replace what this hook opens. */
+  supersedeReads: () => void
   rememberLastFilePath: (path: string | null) => void
   refreshFiles: () => Promise<void>
   refreshEffectFiles: () => Promise<void>
@@ -104,6 +106,7 @@ export function useCueCrud({
   setIsDirty,
   setCueKind,
   loadCueIntoFlow,
+  supersedeReads,
   rememberLastFilePath,
   refreshFiles,
   refreshEffectFiles,
@@ -147,6 +150,7 @@ export function useCueCrud({
         return
       }
 
+      supersedeReads()
       if (isInEffectMode) {
         const file = createDefaultEffectFile(effectModeFor(mode))
         file.group.id = metadata.groupId
@@ -245,10 +249,12 @@ export function useCueCrud({
       setFilename,
       setValidationErrors,
       setIsDirty,
+      supersedeReads,
     ],
   )
 
   const handleAddCue = useCallback(() => {
+    supersedeReads()
     if (!editorDoc) {
       // A new document holds the one blank cue the default file carries, and is named after its
       // group until the first save creates the file.
@@ -282,9 +288,11 @@ export function useCueCrud({
     setFilename,
     setSelectedCueId,
     setIsDirty,
+    supersedeReads,
   ])
 
   const handleAddEffect = useCallback(() => {
+    supersedeReads()
     if (!editorDoc) {
       const file = createDefaultEffectFile(effectModeFor(mode))
       const newEffect = file.effects[0]
@@ -306,7 +314,16 @@ export function useCueCrud({
     setSelectedCueId(added.effect.id)
     loadCueIntoFlow(added.effect)
     setIsDirty(true)
-  }, [editorDoc, mode, loadCueIntoFlow, setEditorDoc, setFilename, setSelectedCueId, setIsDirty])
+  }, [
+    editorDoc,
+    mode,
+    loadCueIntoFlow,
+    setEditorDoc,
+    setFilename,
+    setSelectedCueId,
+    setIsDirty,
+    supersedeReads,
+  ])
 
   const removeCue = useCallback(
     (cueId: string) => {
