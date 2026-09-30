@@ -267,7 +267,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       this.clearStrobeEffectsAtPositions(positions)
     } else if (strobeEffect) {
       this.strobeWatchdog.setStrobeRunning(true)
-      // RB3E repeats the packet for as long as the strobe holds, so only the edge is work.
+      // A repeated packet names the strobe already running, so only a change of type starts one.
       if (strobeEffect !== this._currentStrobeType) {
         this.setStrobeType(strobeEffect)
         this.applyStrobeEffect(strobeEffect)
