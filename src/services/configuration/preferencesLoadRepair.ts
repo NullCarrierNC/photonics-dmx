@@ -7,6 +7,7 @@ import {
 import { clampSacnUniverse } from '../../shared/sacnUniverse'
 import { isPlainObject } from '../../shared/plainObject'
 import { clampClockRateMs } from '../../shared/clockRate'
+import { isRb3SwitchTimerBound } from '../../shared/rb3SwitchTimer'
 import { isBrightness, isColor } from '../../photonics-dmx/types'
 import { DEFAULT_AUDIO_IDLE_DETECTION } from '../../photonics-dmx/listeners/Audio/AudioConfig'
 import {
@@ -134,6 +135,14 @@ function cueDomainIsComplete(stored: unknown): boolean {
   )
 }
 
+/** Whether a stored domain carries a switch-timer bound outside the switch timer's range. */
+function hasBadDwell(stored: unknown): boolean {
+  if (!isPlainObject(stored)) return false
+  return [stored.cueDurationMin, stored.cueDurationMax].some(
+    (bound) => bound !== undefined && !isRb3SwitchTimerBound(bound),
+  )
+}
+
 /**
  * A complete domain built from what was stored, with anything absent or the wrong shape taken from
  * the defaults. Every value is freshly allocated, so nothing here aliases DEFAULT_PREFERENCES.
@@ -159,6 +168,11 @@ function repairCueDomain(domain: CueDomain, stored: unknown): CueDomainPrefs {
   if (!isPlainObject(overrides.disabledCues)) {
     delete overrides.disabledCues
   }
+  // A range with a bad bound takes the default range whole, so it stays ordered.
+  if (hasBadDwell(overrides)) {
+    delete overrides.cueDurationMin
+    delete overrides.cueDurationMax
+  }
   return createDefaultCueDomainPrefs(domain, overrides as Partial<CueDomainPrefs>)
 }
 
@@ -170,9 +184,10 @@ function repairCueDomain(domain: CueDomain, stored: unknown): CueDomainPrefs {
  * A domain that is absent, incomplete, or carrying one of those in the wrong shape fails that check
  * and sends the whole prefs.json to corrupt-recovery, which renames it aside and writes defaults.
  * The shortfalls that get here are a domain added to `CUE_DOMAINS` after the file was written, a
- * write interrupted part way, a hand edit, and any future addition to the required list.
+ * write interrupted part way, a hand edit, and any future addition to the required list. A domain
+ * whose switch-timer range has a bound outside 1-600 s takes the default range.
  *
- * Returns the same object when every domain is already complete, because `ConfigFile` compares by
+ * Returns the same object when no domain needs repair, because `ConfigFile` compares by
  * reference to decide whether to persist and a fresh object every load would rewrite the file every
  * launch. A malformed `cueDomains` (not an object at all) is left untouched so a wholly-corrupt
  * file still falls through to validation.
@@ -182,7 +197,9 @@ export function repairCueDomains(prefs: AppPreferences): AppPreferences {
   if (!isPlainObject(domains)) {
     return prefs
   }
-  const needsRepair = CUE_DOMAINS.filter((d) => !cueDomainIsComplete(domains[d]))
+  const needsRepair = CUE_DOMAINS.filter(
+    (d) => !cueDomainIsComplete(domains[d]) || hasBadDwell(domains[d]),
+  )
   if (needsRepair.length === 0) {
     return prefs
   }

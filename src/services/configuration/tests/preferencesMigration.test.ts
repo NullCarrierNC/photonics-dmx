@@ -371,6 +371,39 @@ describe('healStoredClockRate', () => {
 })
 
 describe('repairCueDomains', () => {
+  it.each([
+    { cueDurationMin: 0, cueDurationMax: 20 },
+    { cueDurationMin: 5, cueDurationMax: 0 },
+    { cueDurationMin: -3, cueDurationMax: 2 },
+    { cueDurationMin: 0.001, cueDurationMax: 0.001 },
+    { cueDurationMin: 5, cueDurationMax: 601 },
+  ])('restores the default switch-timer range over a stored range of %o', (range) => {
+    const all = createDefaultCueDomains()
+    const prefs: AppPreferences = {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: { ...all, rb3Motion: { ...all.rb3Motion, probabilityPercent: 70, ...range } },
+    }
+
+    const out = repairCueDomains(prefs)
+
+    expect(out.cueDomains.rb3Motion.cueDurationMin).toBe(5)
+    expect(out.cueDomains.rb3Motion.cueDurationMax).toBe(20)
+    expect(out.cueDomains.rb3Motion.probabilityPercent).toBe(70)
+  })
+
+  it('keeps a stored switch-timer range at the ends of 1-600 s', () => {
+    const all = createDefaultCueDomains()
+    const prefs: AppPreferences = {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: {
+        ...all,
+        rb3Motion: { ...all.rb3Motion, cueDurationMin: 1, cueDurationMax: 600 },
+      },
+    }
+
+    expect(repairCueDomains(prefs)).toBe(prefs)
+  })
+
   it('returns the same object when every cue domain is complete', () => {
     const prefs = { ...DEFAULT_PREFERENCES, cueDomains: createDefaultCueDomains() }
     expect(repairCueDomains(prefs)).toBe(prefs)
