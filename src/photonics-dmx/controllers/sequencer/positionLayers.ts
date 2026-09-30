@@ -2,9 +2,9 @@
  * Layers that aim a moving head and draw no colour, as a set-position move leaves behind. A set
  * that replaces the look keeps them, and the pan/tilt clear after a motion cue drops them.
  */
-import type { RGBIO } from '../../types'
+import { normalizeFixtureConfig, type RGBIO, type TrackedLight } from '../../types'
 import { isPositionOnly } from './lightBlending'
-import type { TransitionData } from './LightTransitionController'
+import type { LightTransitionController, TransitionData } from './LightTransitionController'
 
 type ByLight<T> = Map<string, Map<number, T>>
 
@@ -39,6 +39,27 @@ export function drawsColour(layers: Map<number, RGBIO> | undefined): boolean {
     if (!isPositionOnly(state)) return true
   }
   return false
+}
+
+/**
+ * The start of a transition that aims a head from a state holding no aim. Each axis the end aims
+ * starts where the head points now, or at the fixture's home when nothing aims it.
+ */
+export function withCurrentAim(
+  start: RGBIO,
+  end: RGBIO,
+  light: TrackedLight,
+  controller: Pick<LightTransitionController, 'getFinalLightState'>,
+): RGBIO {
+  const seedPan = end.pan !== undefined && start.pan === undefined
+  const seedTilt = end.tilt !== undefined && start.tilt === undefined
+  if (!seedPan && !seedTilt) return start
+  const now = controller.getFinalLightState(light.id)
+  const home = normalizeFixtureConfig(light.config)
+  const seeded: RGBIO = { ...start }
+  if (seedPan) seeded.pan = now?.pan ?? home.panHome
+  if (seedTilt) seeded.tilt = now?.tilt ?? home.tiltHome
+  return seeded
 }
 
 /** Puts copied layers back into maps that were cleared. */

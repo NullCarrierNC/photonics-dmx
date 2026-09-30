@@ -3,6 +3,7 @@ import { performance } from 'perf_hooks'
 import { EffectTransition, RGBIO } from '../../types'
 import { LightTransitionController } from './LightTransitionController'
 import { isPositionOnly } from './lightBlending'
+import { withCurrentAim } from './positionLayers'
 import { FrameContext, LightEffectState, ILayerManager, ITransitionEngine } from './interfaces'
 import { IEffectManager } from './interfaces'
 import { createLogger } from '../../../shared/logger'
@@ -393,7 +394,7 @@ export class TransitionEngine implements ITransitionEngine {
     this.lightTransitionController.setTransition(
       light.id,
       transition.layer,
-      startState,
+      withCurrentAim(startState, color, light, this.lightTransitionController),
       color,
       transition.transform.duration,
       transition.transform.easing,
