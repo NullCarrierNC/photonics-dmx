@@ -74,6 +74,50 @@ describe('loosenedCoverage', () => {
     ])
   })
 
+  it("names a new path threshold below the base's global floors", () => {
+    const current = config({
+      coverageThreshold: {
+        ...thresholds(77, 80, 73, 77),
+        './src/renderer/': { statements: 0, branches: 0, functions: 0, lines: 0 },
+      },
+    })
+
+    expect(loosenedCoverage(current, config())).toEqual([
+      "./src/renderer/ statements threshold 0 is below the base's global 77",
+      "./src/renderer/ branches threshold 0 is below the base's global 80",
+      "./src/renderer/ functions threshold 0 is below the base's global 73",
+      "./src/renderer/ lines threshold 0 is below the base's global 77",
+    ])
+  })
+
+  it('names a global metric a new glob threshold leaves unset', () => {
+    const current = config({
+      coverageThreshold: { ...thresholds(77, 80, 73, 77), 'src/main/**/*.ts': { lines: 90 } },
+    })
+
+    expect(loosenedCoverage(current, config())).toEqual([
+      "src/main/**/*.ts sets no statements threshold, and the base's global sets 77",
+      "src/main/**/*.ts sets no branches threshold, and the base's global sets 80",
+      "src/main/**/*.ts sets no functions threshold, and the base's global sets 73",
+    ])
+  })
+
+  it('passes a new path threshold at or above the global floors, and one the base has', () => {
+    const strict = { statements: 90, branches: 80, functions: 73, lines: 95 }
+    const base = config({ coverageThreshold: { ...thresholds(77, 80, 73, 77), './a/': strict } })
+    const current = config({
+      coverageThreshold: { ...thresholds(77, 80, 73, 77), './a/': strict, './b/': strict },
+    })
+
+    expect(loosenedCoverage(current, base)).toEqual([])
+    expect(
+      loosenedCoverage(
+        config({ coverageThreshold: { './b/': { lines: 0 } } }),
+        config({ coverageThreshold: {} }),
+      ),
+    ).toEqual([])
+  })
+
   it('names every threshold when the config sets none', () => {
     const current = config()
     delete current.coverageThreshold

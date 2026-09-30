@@ -58,6 +58,20 @@ function stringsIn(value) {
 
 /**
  * @param {Record<string, unknown> | null | undefined} config an evaluated Jest config
+ * @returns {Map<string, Map<string, number>>} each coverageThreshold key's floors by metric
+ */
+function thresholdsByPath(config) {
+  /** @type {Map<string, Map<string, number>>} */
+  const byPath = new Map()
+  for (const [path, metrics] of Object.entries(config?.coverageThreshold ?? {})) {
+    const floors = Object.entries(metrics ?? {}).filter(([, value]) => typeof value === 'number')
+    byPath.set(path, new Map(floors))
+  }
+  return byPath
+}
+
+/**
+ * @param {Record<string, unknown> | null | undefined} config an evaluated Jest config
  * @returns {CoverageSettings} every threshold by `<path> <metric>`, the collectCoverageFrom
  *   entries across the config and its projects (null when none sets any), and the ignore patterns
  *   across them with Jest's default included
@@ -67,11 +81,8 @@ function coverageSettings(config) {
 
   /** @type {Map<string, number>} */
   const thresholds = new Map()
-  const byPath = config?.coverageThreshold ?? {}
-  for (const [path, metrics] of Object.entries(byPath)) {
-    for (const [metric, value] of Object.entries(metrics ?? {})) {
-      if (typeof value === 'number') thresholds.set(`${path} ${metric}`, value)
-    }
+  for (const [path, metrics] of thresholdsByPath(config)) {
+    for (const [metric, value] of metrics) thresholds.set(`${path} ${metric}`, value)
   }
 
   const collecting = scopes.filter((scope) => Array.isArray(scope.collectCoverageFrom))
@@ -94,9 +105,10 @@ function coverageSettings(config) {
  * @param {Record<string, unknown> | null | undefined} current the evaluated config being checked
  * @param {Record<string, unknown> | null | undefined} base the evaluated config it may not loosen,
  *   or null when there is nothing to compare with
- * @returns {string[]} one line per threshold set lower or dropped, per collectCoverageFrom entry
- *   dropped, per exclusion added to collectCoverageFrom, per ignore pattern added and per change
- *   that stops a test running or narrows the run
+ * @returns {string[]} one line per threshold set lower or dropped, per new threshold key below the
+ *   base's global floors, per collectCoverageFrom entry dropped, per exclusion added to
+ *   collectCoverageFrom, per ignore pattern added and per change that stops a test running or
+ *   narrows the run
  */
 function loosenedCoverage(current, base) {
   if (!base) return []
@@ -113,6 +125,8 @@ function loosenedCoverage(current, base) {
       loosened.push(`${key} threshold ${value} is below the base ${floor}`)
     }
   }
+
+  loosened.push(...addedThresholdKeys(current, base))
 
   const collected = now.collectFrom ?? []
   for (const entry of then.collectFrom ?? []) {
@@ -133,6 +147,32 @@ function loosenedCoverage(current, base) {
   }
 
   return [...loosened, ...narrowedTests(current ?? {}, base), ...narrowedRun(current ?? {}, base)]
+}
+
+/**
+ * Jest holds a file a path or glob threshold matches to that key alone and takes it out of the
+ * global total, so a key the base does not have needs every global floor the base sets.
+ * @param {Record<string, unknown> | null | undefined} current
+ * @param {Record<string, unknown>} base
+ * @returns {string[]} one line per global metric a new key leaves unset or sets lower
+ */
+function addedThresholdKeys(current, base) {
+  const then = thresholdsByPath(base)
+  const globalFloors = then.get('global') ?? new Map()
+  /** @type {string[]} */
+  const lines = []
+  for (const [path, floors] of thresholdsByPath(current)) {
+    if (path === 'global' || then.has(path)) continue
+    for (const [metric, floor] of globalFloors) {
+      const value = floors.get(metric)
+      if (value === undefined) {
+        lines.push(`${path} sets no ${metric} threshold, and the base's global sets ${floor}`)
+      } else if (value < floor) {
+        lines.push(`${path} ${metric} threshold ${value} is below the base's global ${floor}`)
+      }
+    }
+  }
+  return lines
 }
 
 /**
