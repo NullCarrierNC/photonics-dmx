@@ -118,6 +118,73 @@ describe('DmxPublisher console output routing', () => {
     publisher.shutdown()
   })
 
+  it('sends the console buffer to a sender that starts while the console is open', () => {
+    const { rigA } = twoRigs()
+    let enabled: WireSenderId[] = ['artnet']
+    const sender = fakeSenderManager({ getEnabledWireSenders: () => enabled })
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager())
+    publisher.setManualBuffer({ 1: 255, 2: 255 }, rigA)
+    expect(lastBufferFor(sender, 'sacn')).toBeUndefined()
+
+    enabled = ['sacn', 'artnet']
+    publisher.onWireSenderStarted('sacn')
+
+    expect(lastBufferFor(sender, 'sacn')).toEqual({ 1: 255, 2: 255 })
+    expect(lastBufferFor(sender, 'artnet')).toBeUndefined()
+    publisher.shutdown()
+  })
+
+  it('sends the current look to a sender that starts while the look holds', () => {
+    const { rigA } = twoRigs()
+    let enabled: WireSenderId[] = []
+    const sender = fakeSenderManager({ getEnabledWireSenders: () => enabled })
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputRateHz: 44,
+    })
+    publisher.updateActiveRigs([rigA])
+    publisher.publish(new Map([['a1', lit()]]))
+
+    enabled = ['sacn']
+    publisher.onWireSenderStarted('sacn')
+
+    expect(lastBufferFor(sender, 'sacn')).toEqual({ 1: 255, 2: 255, 3: 255, 4: 255, 8: 200 })
+    publisher.shutdown()
+  })
+
+  it.each<WireSenderId>(['sacn', 'artnet', 'enttecpro', 'opendmx'])(
+    'sends the held look to %s again when it restarts',
+    (wireId) => {
+      const { rigA } = twoRigs()
+      const sender = fakeSenderManager({ getEnabledWireSenders: () => [wireId] })
+      const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+        outputRateHz: 44,
+      })
+      publisher.updateActiveRigs([{ ...rigA, outputs: undefined }])
+      publisher.publish(new Map([['a1', lit()]]))
+      sender.send.mockClear()
+
+      publisher.onWireSenderStarted(wireId)
+
+      expect(lastBufferFor(sender, wireId)).toEqual({ 1: 255, 2: 255, 3: 255, 4: 255, 8: 200 })
+      publisher.shutdown()
+    },
+  )
+
+  it('sends the console buffer to its sender again when that sender restarts', () => {
+    const { rigA } = twoRigs()
+    const sender = fakeSenderManager({ getEnabledWireSenders: () => ['sacn'] })
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputRateHz: 44,
+    })
+    publisher.setManualBuffer({ 1: 255, 2: 255 }, rigA)
+    sender.send.mockClear()
+
+    publisher.onWireSenderStarted('sacn')
+
+    expect(lastBufferFor(sender, 'sacn')).toEqual({ 1: 255, 2: 255 })
+    publisher.shutdown()
+  })
+
   it('drops a console channel that is not a whole number', () => {
     const sender = fakeSenderManager()
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager())

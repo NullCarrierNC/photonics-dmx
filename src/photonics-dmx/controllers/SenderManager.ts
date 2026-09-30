@@ -40,6 +40,7 @@ export class SenderManager {
   private failedDuringInit: Set<string> = new Set()
   private initializingSenderPorts: Map<string, number | null> = new Map()
   private onSenderEnabledCallback: ((senderId: string) => void) | null = null
+  private onWireSenderStartedCallback: ((wireId: WireSenderId) => void) | null = null
 
   constructor(private readonly ipcOptions: SenderManagerIpcOptions) {
     this.enabledSenders = new Map<string, BaseSender>()
@@ -53,6 +54,14 @@ export class SenderManager {
    */
   public setOnSenderEnabled(callback: (senderId: string) => void): void {
     this.onSenderEnabledCallback = callback
+  }
+
+  /**
+   * Set a callback run with a wire sender's id each time it has started and takes frames, so the
+   * output the other senders carry can reach it.
+   */
+  public setOnWireSenderStarted(callback: ((wireId: WireSenderId) => void) | null): void {
+    this.onWireSenderStartedCallback = callback
   }
 
   /**
@@ -238,6 +247,7 @@ export class SenderManager {
         // Remove from initializing set
         this.initializingSenders.delete(id)
         this.initializingSenderPorts.delete(id)
+        this.notifyWireSenderStarted(id)
       }
     } catch (err) {
       log.error(`Error starting sender with ID "${id}":`, err)
@@ -508,6 +518,19 @@ export class SenderManager {
       this.enabledSenders.delete(senderId)
     }
     return sender
+  }
+
+  /** A callback that throws is logged, and the sender that started stays enabled. */
+  private notifyWireSenderStarted(id: string): void {
+    const wireId = WIRE_SENDER_IDS.find((wire) => wire === id)
+    if (wireId === undefined) {
+      return
+    }
+    try {
+      this.onWireSenderStartedCallback?.(wireId)
+    } catch (err) {
+      log.error('Error sending current output to a started sender:', err)
+    }
   }
 
   // Using an arrow function to ensure correct "this" binding.

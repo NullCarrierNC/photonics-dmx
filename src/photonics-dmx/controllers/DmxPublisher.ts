@@ -405,6 +405,22 @@ export class DmxPublisher {
   }
 
   /**
+   * `wireId` has started and carries nothing yet, whatever its slot last sent. Its slot starts
+   * over and the current output goes out again, the console buffer or the look.
+   */
+  public onWireSenderStarted(wireId: WireSenderId): void {
+    if (this._isShutDown) {
+      return
+    }
+    this._governor.forget(wireId)
+    if (this._manualMode) {
+      this._resendManualBuffer()
+      return
+    }
+    this.publishNow(this._lastPublishedLights)
+  }
+
+  /**
    * Updates the active rigs being published.
    * Only active rigs (where active === true) will be included.
    * @param activeRigs Array of active DMX rigs

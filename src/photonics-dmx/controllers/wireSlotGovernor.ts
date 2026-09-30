@@ -122,11 +122,19 @@ export class WireSlotGovernor {
    * A stale timer that already fired hits a disabled sender, which silently no-ops.
    */
   reconcile(activeIds: Set<WireSenderId>): void {
-    for (const [wireId, slot] of this.slots) {
+    for (const wireId of this.slots.keys()) {
       if (!activeIds.has(wireId)) {
-        this.cancelTrailing(slot)
-        this.slots.delete(wireId)
+        this.forget(wireId)
       }
+    }
+  }
+
+  /** Drops one slot's state and trailing timer, so its next frame goes out on a leading edge. */
+  forget(wireId: WireSenderId): void {
+    const slot = this.slots.get(wireId)
+    if (slot) {
+      this.cancelTrailing(slot)
+      this.slots.delete(wireId)
     }
   }
 

@@ -83,6 +83,7 @@ function makeManager(): Steps {
   const senderLifecycle = {
     ensureSenderManager: jest.fn(),
     setSenderErrorTrackingCallback: jest.fn(),
+    setOnWireSenderStarted: jest.fn(),
     shutdownSenderOnAppExit: jest.fn(async () => {}),
     getSenderManager: jest.fn(),
   } as unknown as SenderLifecycleController

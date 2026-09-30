@@ -60,6 +60,7 @@ function stubSenderLifecycle(): SenderLifecycleController {
   return {
     ensureSenderManager: jest.fn(),
     setSenderErrorTrackingCallback: jest.fn(),
+    setOnWireSenderStarted: jest.fn(),
   } as unknown as SenderLifecycleController
 }
 
