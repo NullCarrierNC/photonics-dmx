@@ -72,6 +72,8 @@ export class Rb3eNetworkListener extends EventEmitter {
   // Packet counter for debugging
   private packetCount = 0
   private runtimeErrorEmitted = false
+  /** Rejects the start whose bind is pending. Null when no bind is in flight. */
+  private startBindReject: ((reason: Error) => void) | null = null
 
   constructor() {
     super()
@@ -84,23 +86,35 @@ export class Rb3eNetworkListener extends EventEmitter {
       log.warn('RB3ENetworkListener is already running.')
       return Promise.resolve()
     }
+    if (this.startBindReject !== null) {
+      log.warn('RB3ENetworkListener start already in progress.')
+      return Promise.reject(new Error('RB3ENetworkListener start already in progress'))
+    }
     log.info(`RB3ENetworkListener: Starting UDP server on port ${PORT}...`)
     this.runtimeErrorEmitted = false
-    this.server = dgram.createSocket('udp4')
-    this.setupServerEvents()
+    const sock = dgram.createSocket('udp4')
+    this.server = sock
+    this.setupServerEvents(sock)
     return new Promise((resolve, reject) => {
-      const sock = this.server!
       const onListening = (): void => {
         sock.off('error', onBindError)
+        this.startBindReject = null
         this.listening = true
         log.info(`RB3ENetworkListener started and listening on port ${PORT}`)
         resolve()
       }
       const onBindError = (err: Error): void => {
         sock.off('listening', onListening)
+        this.startBindReject = null
         this.server = null
         this.listening = false
         reject(err)
+      }
+      // A stop during the bind closes the socket, which never reports listening or an error.
+      this.startBindReject = (reason) => {
+        sock.off('listening', onListening)
+        sock.off('error', onBindError)
+        reject(reason)
       }
       sock.once('listening', onListening)
       sock.once('error', onBindError)
@@ -110,6 +124,9 @@ export class Rb3eNetworkListener extends EventEmitter {
 
   /** Closes the UDP socket once the OS has released the port. */
   public stop(): Promise<void> {
+    const bindReject = this.startBindReject
+    this.startBindReject = null
+    bindReject?.(new Error('RB3ENetworkListener stopped before it started listening'))
     if (!this.server) {
       this.listening = false
       return Promise.resolve()
@@ -118,20 +135,10 @@ export class Rb3eNetworkListener extends EventEmitter {
       const sock = this.server!
       this.server = null
       this.listening = false
-      try {
-        sock.close(() => {
-          log.info('RB3ENetworkListener server closed.')
-          resolve()
-        })
-      } catch (err) {
-        // A socket the error handler already closed throws here. Teardown continues either way,
-        // and a rejection would abort the caller before it clears the rest of the listener state.
-        const code = (err as NodeJS.ErrnoException)?.code
-        if (code !== 'ERR_SOCKET_DGRAM_NOT_RUNNING') {
-          log.warn('RB3ENetworkListener: error during close:', err)
-        }
+      sock.close(() => {
+        log.info('RB3ENetworkListener server closed.')
         resolve()
-      }
+      })
     })
   }
 
@@ -139,12 +146,18 @@ export class Rb3eNetworkListener extends EventEmitter {
     return this.stop()
   }
 
-  private setupServerEvents() {
-    if (!this.server) return
-
-    this.server.on('error', (err) => {
-      if (!this.listening) return // bind failures use start()'s one-shot handler
+  /**
+   * Runtime events for one socket. Each handler acts only while that socket is the live one. A
+   * socket is closed by whichever of stop() and the error handler takes it out of `server`.
+   */
+  private setupServerEvents(sock: dgram.Socket) {
+    sock.on('error', (err) => {
+      // Bind failures use start()'s one-shot handler.
+      if (!this.listening || this.server !== sock) return
       log.error(`Server error:\n${err.stack}`)
+      this.server = null
+      this.listening = false
+      sock.close()
       const message = err instanceof Error ? err.message : String(err)
       if (!this.runtimeErrorEmitted) {
         this.runtimeErrorEmitted = true
@@ -153,20 +166,15 @@ export class Rb3eNetworkListener extends EventEmitter {
           message,
         })
       }
-      const sock = this.server
-      this.server = null
-      this.listening = false
-      sock?.close()
     })
 
-    this.server.on('listening', () => {
-      const address = this.server?.address()
-      if (address) {
-        log.info(`Listening for RB3E events on ${address.address}:${address.port}`)
-      }
+    sock.on('listening', () => {
+      if (this.server !== sock) return
+      const address = sock.address()
+      log.info(`Listening for RB3E events on ${address.address}:${address.port}`)
     })
 
-    this.server.on('message', (msg) => {
+    sock.on('message', (msg) => {
       try {
         this.deserializePacket(msg)
       } catch (error) {

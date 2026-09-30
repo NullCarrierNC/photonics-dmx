@@ -6,7 +6,6 @@
  * blackout, or a processor tick, must not light a rig that is on its way down.
  */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { EventEmitter } from 'events'
 import * as dgram from 'dgram'
 import {
   ListenerCoordinator,
@@ -20,14 +19,14 @@ import {
   fakeLightingController,
   type FakeLightingController,
 } from '../../../photonics-dmx/tests/helpers/fakeLightingController'
+import { FakeUdpSocket } from '../../../photonics-dmx/tests/helpers/fakeUdpSocket'
 
-class FakeUdpSocket extends EventEmitter {
-  public bind = jest.fn((_port: number, cb?: () => void) => {
+/** Binds at once, reporting listening in the same call. */
+class BindingUdpSocket extends FakeUdpSocket {
+  override bind = jest.fn((_port: number, cb?: () => void) => {
     cb?.()
     this.emit('listening')
   })
-  public close = jest.fn((cb?: () => void) => cb?.())
-  public address = jest.fn(() => ({ address: '0.0.0.0', port: 0, family: 'IPv4' }))
 }
 
 jest.mock('dgram', () => ({
@@ -97,7 +96,7 @@ describe('ListenerCoordinator RB3 teardown order', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
-    jest.mocked(dgram.createSocket).mockImplementation(() => new FakeUdpSocket() as never)
+    jest.mocked(dgram.createSocket).mockImplementation(() => new BindingUdpSocket() as never)
     fixture = makeFixture()
   })
 
