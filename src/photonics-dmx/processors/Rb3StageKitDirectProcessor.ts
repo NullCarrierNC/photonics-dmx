@@ -62,6 +62,8 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   private _currentStrobeType: StrobeSpeedSlot | null = null
   // When the running strobe began, which every rig takes its flash phase from.
   private _strobeStartedAt = 0
+  // Last screen RB3E reported, so a repeat of it is not a screen change.
+  private lastScreenName: string | null = null
 
   // Accumulated StageKit LED bank masks (bit i = position i lit). The incoming StageKit events are
   // per-bank, so we accumulate here and emit a full `ledBanks` snapshot each frame, the same shape the
@@ -205,11 +207,18 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   }
 
   /**
-   * RB3E screen names that map to the main menu: drive the same Default menu cue as Menus game state.
-   * Either screen is skipped while that cue is already active, so the menu loop is not restarted.
+   * A screen change releases a running strobe. RB3E screen names that map to the main menu also
+   * drive the same Default menu cue as Menus game state. Either screen is skipped while that cue is
+   * already active, so the menu loop is not restarted.
    */
   private handleScreenNameEvent(event: { screenName: string; timestamp: number }): void {
     const { screenName } = event
+    const changed = screenName !== this.lastScreenName
+    this.lastScreenName = screenName
+    if (changed && this._currentStrobeType !== null) {
+      this.strobeWatchdog.setStrobeRunning(false)
+      this.clearStrobeEffectsAtPositions([])
+    }
     if (screenName !== RB3_MAIN_HUB_SCREEN && screenName !== RB3_SONG_SELECT_SCREEN) {
       return
     }

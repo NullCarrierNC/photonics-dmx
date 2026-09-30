@@ -302,6 +302,50 @@ describe('Rb3StageKitCueProcessor', () => {
     nowSpy.mockRestore()
   })
 
+  it.each(['pause_screen', 'song_select_screen'])(
+    'releases a held strobe when RB3E reports %s',
+    (screenName) => {
+      const { emitter, proc, calls, runtime } = setup(null)
+      emitter.emit('stagekit:data', {
+        positions: [],
+        color: 'off',
+        fog: false,
+        strobeEffect: 'fast',
+        rightChannel: 0x05,
+        timestamp: 0,
+      })
+      calls.length = 0
+
+      emitter.emit('rb3e:screenName', { screenName })
+
+      expect(runtime.stopActiveStrobe).toHaveBeenCalledTimes(1)
+      expect(calls.some((c) => c.cueType === CueType.Strobe_Off)).toBe(true)
+      calls.length = 0
+      proc.tick()
+      expect(calls.some((c) => c.cueType === CueType.Strobe_Fast)).toBe(false)
+    },
+  )
+
+  it('keeps a strobe running when RB3E repeats the screen it started on', () => {
+    const { emitter, proc, calls, runtime } = setup(null)
+    emitter.emit('rb3e:screenName', { screenName: 'pause_screen' })
+    emitter.emit('stagekit:data', {
+      positions: [],
+      color: 'off',
+      fog: false,
+      strobeEffect: 'fast',
+      rightChannel: 0x05,
+      timestamp: 0,
+    })
+
+    emitter.emit('rb3e:screenName', { screenName: 'pause_screen' })
+    calls.length = 0
+    proc.tick()
+
+    expect(runtime.stopActiveStrobe).not.toHaveBeenCalled()
+    expect(calls.some((c) => c.cueType === CueType.Strobe_Fast)).toBe(true)
+  })
+
   it('stops dispatching after stopListening', () => {
     const { emitter, proc, calls } = setup()
     proc.stopListening()

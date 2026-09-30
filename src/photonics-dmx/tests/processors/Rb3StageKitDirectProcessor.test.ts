@@ -707,6 +707,28 @@ describe('StageKit strobe watchdog', () => {
     expect(chainFanout.strobeState.getActive()).toBeNull()
   })
 
+  it.each(['pause_screen', 'song_select_screen'])(
+    'releases a running strobe when RB3E reports %s',
+    (screenName) => {
+      emitStrobe('fast')
+
+      networkListener.emit('rb3e:screenName', { screenName, timestamp: Date.now() })
+
+      expect(processor.getStatus().hasActiveStrobeEffects).toBe(false)
+      expect(chainFanout.strobeState.getActive()).toBeNull()
+    },
+  )
+
+  it('keeps a strobe running when RB3E repeats the screen it started on', () => {
+    networkListener.emit('rb3e:screenName', { screenName: 'pause_screen', timestamp: Date.now() })
+    emitStrobe('fast')
+
+    networkListener.emit('rb3e:screenName', { screenName: 'pause_screen', timestamp: Date.now() })
+
+    expect(processor.getStatus().hasActiveStrobeEffects).toBe(true)
+    expect(chainFanout.strobeState.getActive()).toBe('fast')
+  })
+
   it('starts a fresh strobe after one is cut and the console asks again', () => {
     emitStrobe('fast')
     jest.advanceTimersByTime(WINDOW_MS + 500)
