@@ -91,4 +91,17 @@ describe('effect file node schema', () => {
     )
     expect(result.errors).toEqual([])
   })
+
+  it.each(['yarg', 'audio'] as const)(
+    'refuses a %s effect variable scoped to the cue group',
+    (mode) => {
+      const file = fileWithLogic({ logicType: 'delay', delayTime: lit(10) }, mode)
+      Object.assign(file.effects[0], {
+        variables: [{ name: 'base', type: 'number', scope: 'cue-group', initialValue: 5 }],
+      })
+      expect(validateEffectFileInFolder(mode, file).errors).toEqual([
+        "effect 'Effect': variable 'base' is scoped to the cue group, which an effect does not have. Scope it to the cue.",
+      ])
+    },
+  )
 })
