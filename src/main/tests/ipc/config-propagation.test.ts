@@ -267,6 +267,21 @@ describe('SAVE_PREFS publisher hot-swap', () => {
     expect(mockControllerManager.restartControllers).not.toHaveBeenCalled()
   })
 
+  it('answers a landed save as saved and names the failure when applying it throws', async () => {
+    mockPublisher.setWhiteChannelMixMode.mockImplementationOnce(() => {
+      throw new Error('publisher gone')
+    })
+
+    const result = await handlers.get(CONFIG.SAVE_PREFS)!(
+      {},
+      { whiteChannelMixMode: 'always-rgbw', globalDmxPublishingRateHz: 30 },
+    )
+
+    expect(result).toEqual({ success: true, applyError: 'publisher gone' })
+    expect(mockConfig.updatePreferences).toHaveBeenCalledTimes(1)
+    expect(mockPublisher.setOutputRateHz).toHaveBeenCalledWith(30)
+  })
+
   it('rejects an unknown mode without persisting or applying it', async () => {
     const result = await handlers.get(CONFIG.SAVE_PREFS)!({}, { whiteChannelMixMode: 'rgbw' })
 

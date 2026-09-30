@@ -21,20 +21,24 @@ function restartFailureMessage(restartError: string): string {
   return `Saved, but the lights did not restart. ${restartError}`
 }
 
-/** The restart failure a save answered with beside its success, if any. */
-function restartErrorOf(result: unknown): string | undefined {
-  if (typeof result !== 'object' || result === null || !('restartError' in result)) {
-    return undefined
-  }
-  return typeof result.restartError === 'string' ? result.restartError : undefined
+/** What a panel shows when a write landed and applying it to the running app failed. */
+function applyFailureMessage(applyError: string): string {
+  return `Saved, but the change did not take effect. ${applyError}`
+}
+
+/** The restart or apply failure a save answered with beside its success, if any. */
+function failureBeside(result: unknown, field: 'restartError' | 'applyError'): string | undefined {
+  if (typeof result !== 'object' || result === null) return undefined
+  const value: unknown = Reflect.get(result, field)
+  return typeof value === 'string' ? value : undefined
 }
 
 /**
  * Runs one settings write. Answers what the write landed with, or null when it was refused or
  * threw, in which case `report` has been told what to show.
  *
- * A write that landed and whose controller restart failed still counts as saved, and `report` is
- * told that the lights did not restart.
+ * A write that landed and whose controller restart or live apply failed still counts as saved, and
+ * `report` is told which of them failed.
  *
  * @param what Names the setting in the message a failure reports, e.g. "the ArtNet configuration".
  */
@@ -50,10 +54,15 @@ export async function persistSetting<R>(
       report(saveFailureMessage(what))
       return null
     }
-    const restartError = restartErrorOf(result)
+    const restartError = failureBeside(result, 'restartError')
     if (restartError !== undefined) {
       log.error(`The restart after saving ${what} failed:`, restartError)
       report(restartFailureMessage(restartError))
+    }
+    const applyError = failureBeside(result, 'applyError')
+    if (applyError !== undefined) {
+      log.error(`Applying ${what} after saving it failed:`, applyError)
+      report(applyFailureMessage(applyError))
     }
     return result as Exclude<R, { success: false }>
   } catch (error) {

@@ -165,7 +165,10 @@ export const PREFERENCE_LIVE_APPLY: Record<keyof AppPreferences, LiveApply | typ
     motionEnabled: PERSIST_ONLY,
   }
 
-/** Runs each live apply the saved keys call for, once, after the write has landed. */
+/**
+ * Runs each live apply the saved keys call for, once, after the write has landed. One that throws
+ * leaves the rest to run, and the first failure is thrown once they all have.
+ */
 export function applySavedPreferences(saved: Partial<AppPreferences>, ctx: LiveApplyContext): void {
   const applies = new Set<LiveApply>()
   for (const key of Object.keys(saved) as (keyof AppPreferences)[]) {
@@ -174,7 +177,13 @@ export function applySavedPreferences(saved: Partial<AppPreferences>, ctx: LiveA
       applies.add(entry)
     }
   }
+  const failures: unknown[] = []
   for (const apply of applies) {
-    apply(saved, ctx)
+    try {
+      apply(saved, ctx)
+    } catch (error) {
+      failures.push(error)
+    }
   }
+  if (failures.length > 0) throw failures[0]
 }

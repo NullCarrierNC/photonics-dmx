@@ -7,6 +7,7 @@ import { CONFIG, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { registerAudioMotionConfigHandlers } from '../../ipc/config/audio-motion-handlers'
 import { withCollaboratorGetters } from './managerFacades'
 import { sendToAllWindows } from '../../utils/windowUtils'
+import { CueRegistry } from '../../../photonics-dmx/cues/registries/CueRegistry'
 
 const mockIpcMain = {
   handle: jest.fn() as jest.MockedFunction<(...args: unknown[]) => void>,
@@ -21,9 +22,17 @@ const enableAudio = jest.fn(async () => {})
 const getIsAudioEnabled = jest.fn()
 const updateLiveAudioConfig = jest.fn()
 
+const setMotionEnabledGlobal = jest.fn()
+const setActiveYargMotionCueRef = jest.fn()
+const setActiveRb3MotionCueRef = jest.fn()
+const setActiveAudioMotionCueRef = jest.fn()
+
 const mockConfig = {
   getAudioConfig,
   updateAudioConfig,
+  setPreference: jest.fn(async () => {}),
+  updatePreferences: jest.fn(async () => {}),
+  updateCueDomain: jest.fn(async () => {}),
 }
 
 const mockControllerManager = withCollaboratorGetters({
@@ -31,6 +40,9 @@ const mockControllerManager = withCollaboratorGetters({
   getIsAudioEnabled,
   disableAudio,
   enableAudio,
+  setMotionEnabledGlobal,
+  setActiveYargMotionCueRef,
+  setActiveRb3MotionCueRef,
   getListenerLifecycle: () => ({
     audio: {
       getAudioCueOptions: jest.fn(),
@@ -39,7 +51,7 @@ const mockControllerManager = withCollaboratorGetters({
       setActiveAudioCueType: jest.fn(),
       getAudioGameModeConfig: jest.fn(),
       setAudioGameModeConfig: jest.fn(),
-      setActiveAudioMotionCueRef: jest.fn(),
+      setActiveAudioMotionCueRef,
       updateAudioConfig: updateLiveAudioConfig,
       setBroadcastAudioMirror: jest.fn(),
     },
@@ -64,6 +76,8 @@ jest.mock('../../../photonics-dmx/cues/registries/CueRegistry', () => ({
       getRegisteredMotionGroupIds: jest.fn().mockReturnValue([]),
       setEnabledMotionGroups: jest.fn(),
       setDisabledMotionCues: jest.fn(),
+      setStageKitPriority: jest.fn(),
+      clearConsistencyTracking: jest.fn(),
     }),
   },
 }))
@@ -89,9 +103,13 @@ function stubStoredConfig(stored: Record<string, unknown>, merged?: Record<strin
   getAudioConfig.mockReturnValueOnce(stored).mockReturnValue(merged ?? stored)
 }
 
+beforeEach(() => {
+  jest.clearAllMocks()
+  registerAudioMotionConfigHandlers(mockIpcMain as never, mockControllerManager as never)
+})
+
 describe('SAVE_AUDIO_CONFIG', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
     // clearAllMocks does not drain a mockReturnValueOnce queue, so reset the sequence outright
     // and let each test declare the stored config it needs.
     stubStoredConfig({ deviceId: 'mic-1' }, { deviceId: undefined })
@@ -99,7 +117,6 @@ describe('SAVE_AUDIO_CONFIG', () => {
     updateAudioConfig.mockResolvedValue(undefined)
     disableAudio.mockResolvedValue(undefined)
     enableAudio.mockResolvedValue(undefined)
-    registerAudioMotionConfigHandlers(mockIpcMain as never, mockControllerManager as never)
   })
 
   it('restarts capture when clearing to the system default device', async () => {
@@ -184,6 +201,31 @@ describe('SAVE_AUDIO_CONFIG', () => {
     expect(updateAudioConfig).toHaveBeenCalledWith({ deviceId: 'mic-2' })
   })
 
+  it('answers a landed save as saved and names the failure when enabling audio fails', async () => {
+    stubStoredConfig({ deviceId: 'mic-1' })
+    getIsAudioEnabled.mockReturnValue(false)
+    enableAudio.mockRejectedValueOnce(new Error('controllers held failed'))
+
+    const handler = getHandler(CONFIG.SAVE_AUDIO_CONFIG)
+    const result = await handler(null, { enabled: true })
+
+    expect(result).toEqual({ success: true, applyError: 'controllers held failed' })
+    expect(updateAudioConfig).toHaveBeenCalledWith({ enabled: true })
+  })
+
+  it('answers a landed save as saved and names the failure when the live update throws', async () => {
+    stubStoredConfig({ deviceId: 'mic-1' })
+    updateLiveAudioConfig.mockImplementationOnce(() => {
+      throw new Error('processor gone')
+    })
+
+    const handler = getHandler(CONFIG.SAVE_AUDIO_CONFIG)
+    const result = await handler(null, { sensitivity: 5 })
+
+    expect(result).toEqual({ success: true, applyError: 'processor gone' })
+    expect(updateAudioConfig).toHaveBeenCalledWith({ sensitivity: 5 })
+  })
+
   it('rejects an invalid payload without persisting', async () => {
     const handler = getHandler(CONFIG.SAVE_AUDIO_CONFIG)
     const result = (await handler(null, { sensitivity: 99 })) as SaveResult
@@ -214,5 +256,39 @@ describe('SAVE_AUDIO_CONFIG', () => {
     getIsAudioEnabled.mockReturnValue(true)
     await handler(null, { enabled: true })
     expect(enableAudio).toHaveBeenCalled()
+  })
+})
+
+describe('settings that are written and then applied', () => {
+  it.each([
+    [CONFIG.SET_MOTION_ENABLED, false, setMotionEnabledGlobal],
+    [CONFIG.SET_ACTIVE_YARG_MOTION_CUE, { groupId: 'g', cueId: 'c' }, setActiveYargMotionCueRef],
+    [CONFIG.SET_ACTIVE_RB3_MOTION_CUE, { groupId: 'g', cueId: 'c' }, setActiveRb3MotionCueRef],
+    [CONFIG.SET_ACTIVE_AUDIO_MOTION_CUE, { groupId: 'g', cueId: 'c' }, setActiveAudioMotionCueRef],
+  ])(
+    '%s answers a landed write as saved when applying it throws',
+    async (channel, value, apply) => {
+      apply.mockImplementationOnce(() => {
+        throw new Error('chains gone')
+      })
+
+      expect(await getHandler(channel)(null, value)).toEqual({
+        success: true,
+        applyError: 'chains gone',
+      })
+    },
+  )
+
+  it('set-stage-kit-priority answers a landed write as saved when applying it throws', async () => {
+    const registry = CueRegistry.getInstance()
+    jest.mocked(registry.setStageKitPriority).mockImplementationOnce(() => {
+      throw new Error('registry gone')
+    })
+
+    expect(await getHandler(CONFIG.SET_STAGE_KIT_PRIORITY)(null, 'never')).toEqual({
+      success: true,
+      applyError: 'registry gone',
+    })
+    expect(mockConfig.updatePreferences).toHaveBeenCalledTimes(1)
   })
 })
