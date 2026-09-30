@@ -3,7 +3,12 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import { ControllerManager } from '../controllers/ControllerManager'
 import { sendToAllWindows } from '../utils/windowUtils'
-import { NodeCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
+import type {
+  NodeCueFile,
+  NodeCueKind,
+  NodeCueMode,
+} from '../../photonics-dmx/cues/types/nodeCueTypes'
+import type { CueDomain } from '../../services/configuration/cueDomainTypes'
 import { validateNodeCueFile } from '../../photonics-dmx/cues/node/schema/validation'
 import {
   cueDomainBinding,
@@ -32,24 +37,34 @@ const ensureLoader = (controllerManager: ControllerManager) => {
   return loader
 }
 
+/** The cue domain each mode selects a file's cues in, by the kind of cue. */
+const SAVED_CUE_DOMAINS: Record<NodeCueMode, Record<NodeCueKind, CueDomain>> = {
+  yarg: { lighting: 'yarg', motion: 'yargMotion' },
+  rb3: { lighting: 'rb3', motion: 'rb3Motion' },
+  audio: { lighting: 'audio', motion: 'audioMotion' },
+}
+
 async function persistGroupEnableAfterNodeCueSave(
   controllerManager: ControllerManager,
   mode: NodeCueMode,
-  groupId: string,
+  file: NodeCueFile,
 ): Promise<void> {
   const config = controllerManager.getConfig()
-  const domain = mode === 'yarg' ? 'yarg' : mode === 'rb3' ? 'rb3' : 'audio'
+  const kinds = new Set(file.cues.map((cue) => cue.kind))
 
-  // Saving a group opts it in: seed it into the enabled set, then reconcile against the registry so
-  // other newly-registered groups are auto-enabled, deregistered ids are dropped, and the known
-  // baseline is refreshed.
-  const binding = cueDomainBinding(domain)
-  await serializeCueDomainOp(domain, async () => {
-    await reconcileAndApplyGroups(binding, config, [groupId])
-    binding.afterEnabledChange?.(controllerManager)
-  })
-  if (binding.changedEvent) {
-    sendToAllWindows(binding.changedEvent, undefined)
+  // Saving a group opts it in to each domain its cues serve: seed it into the enabled set, then
+  // reconcile against the registry so other newly-registered groups are auto-enabled, deregistered
+  // ids are dropped, and the known baseline is refreshed.
+  for (const kind of kinds) {
+    const domain = SAVED_CUE_DOMAINS[mode][kind]
+    const binding = cueDomainBinding(domain)
+    await serializeCueDomainOp(domain, async () => {
+      await reconcileAndApplyGroups(binding, config, [file.group.id])
+      binding.afterEnabledChange?.(controllerManager)
+    })
+    if (binding.changedEvent) {
+      sendToAllWindows(binding.changedEvent, undefined)
+    }
   }
 }
 
@@ -93,11 +108,7 @@ export function setupNodeCueHandlers(ipcMain: IpcMain, controllerManager: Contro
       createOnly: payload.createOnly,
     })
     try {
-      await persistGroupEnableAfterNodeCueSave(
-        controllerManager,
-        payload.mode,
-        payload.content.group.id,
-      )
+      await persistGroupEnableAfterNodeCueSave(controllerManager, payload.mode, payload.content)
     } catch (error) {
       // The file is written and loaded by now, so the save stands and the enable failure rides
       // beside it.
