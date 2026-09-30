@@ -216,8 +216,7 @@ describe('a start that its stop overtakes', () => {
     },
   )
 
-  // The RB3 test effect starts without bringing the graph up.
-  it.each(STARTS.filter(({ channel }) => channel !== LIGHT.START_RB3_TEST_EFFECT))(
+  it.each(STARTS)(
     '$channel abandons once $stop arrives while its turn brings the graph up',
     async ({ channel, data, stop }) => {
       let finishInit!: () => void

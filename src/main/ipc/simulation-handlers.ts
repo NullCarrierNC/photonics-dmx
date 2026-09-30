@@ -174,6 +174,36 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
   const refusalAnswer = (refusal: SimulationRefusal): SimulationRefusal => refusal
   const refusedFalse = (): boolean => false
 
+  /**
+   * Starts a domain's test effect once the graph is up. An init that fails, or a refusal that
+   * arises while it runs, is the answer.
+   */
+  const startTestEffect = (domain: NetCueMode, data: unknown) =>
+    runSimulation(
+      refusalAnswer,
+      async (refusalNow) => {
+        const request = validateTestEffectPayload(data)
+        if (!request.ok) {
+          return { success: false, error: request.error }
+        }
+        const { effectId, venueSize, bpm, cueGroup } = request.value
+        log.info(
+          `IPC start-test-effect (${domain}) called with effectId: ${effectId}, venueSize: ${venueSize}, BPM: ${bpm}, cueGroup: ${cueGroup ?? 'none'}`,
+        )
+        if (!controllerManager.getIsInitialized()) {
+          log.info('System not initialized, initializing now before testing effect')
+          await controllerManager.init()
+          const refused = refusalNow()
+          if (refused) return refused
+        }
+        controllerManager
+          .getTestEffectRunner(domain)
+          .startTestEffect(effectId, venueSize, bpm, cueGroup)
+        return { success: true }
+      },
+      'testEffect',
+    )
+
   handleInvoke(ipcMain, LIGHT.GET_AUDIO_CUE_GROUPS, log, async () => {
     try {
       const registry = AudioCueRegistry.getInstance()
@@ -200,29 +230,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
 
   handleInvoke(ipcMain, LIGHT.START_TEST_EFFECT, log, async (_, data: unknown) => {
     try {
-      return await runSimulation(
-        refusalAnswer,
-        async (refusalNow) => {
-          const request = validateTestEffectPayload(data)
-          if (!request.ok) {
-            return { success: false, error: request.error }
-          }
-          const { effectId, venueSize, bpm, cueGroup } = request.value
-          log.info(
-            `IPC start-test-effect called with effectId: ${effectId}, venueSize: ${venueSize}, BPM: ${bpm}, cueGroup: ${cueGroup ?? 'none'}`,
-          )
-          if (!controllerManager.getIsInitialized()) {
-            log.info('System not initialized, initializing now before testing effect')
-            await controllerManager.init()
-            const refused = refusalNow()
-            if (refused) return refused
-          }
-          const runner = controllerManager.getTestEffectRunner('yarg')
-          runner.startTestEffect(effectId, venueSize, bpm, cueGroup)
-          return { success: true }
-        },
-        'testEffect',
-      )
+      return await startTestEffect('yarg', data)
     } catch (error) {
       log.error('Error starting test effect:', error)
       return ipcError(error)
@@ -236,20 +244,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
   // (same guard as every simulate handler).
   handleInvoke(ipcMain, LIGHT.START_RB3_TEST_EFFECT, log, async (_, data: unknown) => {
     try {
-      return await runSimulation(
-        refusalAnswer,
-        async () => {
-          const request = validateTestEffectPayload(data)
-          if (!request.ok) {
-            return { success: false, error: request.error }
-          }
-          const { effectId, venueSize, bpm, cueGroup } = request.value
-          const runner = controllerManager.getTestEffectRunner('rb3')
-          runner.startTestEffect(effectId, venueSize, bpm, cueGroup)
-          return { success: true }
-        },
-        'testEffect',
-      )
+      return await startTestEffect('rb3', data)
     } catch (error) {
       log.error('Error starting RB3 test effect:', error)
       return ipcError(error)
