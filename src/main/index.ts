@@ -52,7 +52,11 @@ function closeFileLogWithTimeout(): Promise<void> {
   }
   const c = closeFileLog
   closeFileLog = null
-  return Promise.race([c(), new Promise<void>((resolve) => setTimeout(resolve, 500))])
+  let timer: NodeJS.Timeout | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, 500)
+  })
+  return Promise.race([c(), timeout]).finally(() => clearTimeout(timer))
 }
 
 // Global reference to application for error handling. Null until `whenReady` builds it.

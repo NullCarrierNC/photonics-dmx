@@ -281,6 +281,27 @@ describe('main startup', () => {
     expect(appExit).toHaveBeenCalledWith(0)
   })
 
+  it('stops the hang watchdog and leaves no timer behind once the log has closed on Quit', async () => {
+    await startUp()
+    expect(startHangWatchdog).toHaveBeenCalledTimes(1)
+
+    jest.useFakeTimers()
+    try {
+      const beforeQuit = appOn.mock.calls.find((c) => c[0] === 'before-quit')?.[1]
+      ;(beforeQuit as (event: { preventDefault: () => void }) => void)({
+        preventDefault: jest.fn(),
+      })
+      await jest.advanceTimersByTimeAsync(0)
+
+      expect(appExit).toHaveBeenCalledWith(0)
+      expect(stopHangWatchdog).toHaveBeenCalledTimes(1)
+      expect(jest.getTimerCount()).toBe(0)
+    } finally {
+      jest.clearAllTimers()
+      jest.useRealTimers()
+    }
+  })
+
   it('keeps the app and its controllers running when a window stays open on Quit', async () => {
     closeWindowsForQuit.mockResolvedValue(false)
     await startUp()
