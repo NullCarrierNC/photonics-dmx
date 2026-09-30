@@ -83,30 +83,18 @@ export class TransitionEngine implements ITransitionEngine {
   }
 
   /**
-   * Helper method to ensure a LightEffectState has a lastEndState
+   * Gives an effect with no lastEndState the one its layer shows now, and returns it.
    * @param effect The effect to ensure has lastEndState
    */
-  private ensureLastEndState(effect: LightEffectState): void {
+  private ensureLastEndState(effect: LightEffectState): RGBIO {
     if (!effect.lastEndState) {
-      // Get the current state for this light on this layer
       const currentState = this.lightTransitionController.getLightState(
         effect.lightId,
         effect.layer,
       )
-      if (currentState) {
-        effect.lastEndState = { ...currentState }
-      } else {
-        // Default black state if no current state exists
-        effect.lastEndState = {
-          red: 0,
-          green: 0,
-          blue: 0,
-          intensity: 0,
-          opacity: 1.0,
-          blendMode: 'replace',
-        }
-      }
+      effect.lastEndState = { ...currentState }
     }
+    return effect.lastEndState
   }
 
   /**
@@ -354,35 +342,11 @@ export class TransitionEngine implements ITransitionEngine {
     transition: EffectTransition,
     currentTime: number,
   ): void {
-    this.ensureLastEndState(activeEffect)
+    // The effect's stored state, so each step fades on from where the one before it ended.
+    const startState = this.ensureLastEndState(activeEffect)
 
     // Since this is a per-light effect, we work with the single light in the transition
     const light = transition.lights[0]
-
-    // First check if there's a saved state in the effect's lastEndState
-    let startState: RGBIO | undefined = undefined
-
-    if (activeEffect.lastEndState) {
-      // Use the effect's stored state if available - this is crucial for smooth transitions
-      startState = activeEffect.lastEndState
-    }
-
-    // If still no state, check the current light state in the controller
-    if (!startState) {
-      startState = this.lightTransitionController.getLightState(light.id, transition.layer)
-    }
-
-    // If all else fails, use a transparent state so new effects fade in cleanly
-    if (!startState) {
-      startState = {
-        red: 0,
-        green: 0,
-        blue: 0,
-        intensity: 0,
-        opacity: 0,
-        blendMode: 'replace',
-      }
-    }
 
     // A colour with no pan/tilt of its own is left as-is: the publisher already parks any undriven
     // axis at the fixture's configured home, so a colour-only transition on a layer above a

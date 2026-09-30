@@ -44,25 +44,6 @@ export class EffectScheduler {
     return this.deps.persistentRuns
   }
 
-  // Reusable default state template
-  private defaultStateTemplate: RGBIO = {
-    red: 0,
-    green: 0,
-    blue: 0,
-    intensity: 0,
-    opacity: 1.0,
-    blendMode: 'replace',
-  }
-
-  /**
-   * Creates a default black state for lights with no previous state.
-   * Returns a copy so each light has its own instance.
-   * @returns A new RGBIO object with black/default values
-   */
-  private createDefaultState(): RGBIO {
-    return { ...this.defaultStateTemplate }
-  }
-
   /**
    * Starts an effect with optimized batch initialization.
    * Pre-computes initial states and immediately sets up transitions for lights
@@ -103,17 +84,11 @@ export class EffectScheduler {
     lights.forEach((light) => {
       // A first transition that waits starts once the held look has gone dark, so it starts from
       // transparent.
-      let initialState: RGBIO | undefined = this.lightTransitionController.getLightState(
+      const initialState = this.lightTransitionController.getLightState(
         light.id,
         layer,
         !firstTransitionWaits(transitions, light.id),
       )
-
-      // If no state exists, use default (create once per light)
-      if (!initialState) {
-        initialState = this.createDefaultState()
-      }
-
       initialStates.set(light.id, initialState)
     })
 
