@@ -193,6 +193,7 @@ const useCueFiles = ({
     setIsDirty,
     setCueKind,
     loadCueIntoFlow,
+    getUpdatedDocument,
     rememberLastFilePath,
     refreshFiles: fileIO.refreshFiles,
     refreshEffectFiles: fileIO.refreshEffectFiles,
