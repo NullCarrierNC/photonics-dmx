@@ -153,7 +153,7 @@ describe('SAVE_AUDIO_CONFIG', () => {
     expect(updateLiveAudioConfig).toHaveBeenCalledWith({ deviceId: 'mic-1', sensitivity: 3 })
   })
 
-  it('persists and broadcasts without touching capture while audio is disabled', async () => {
+  it('hands the controller the config without restarting capture while audio is off', async () => {
     getIsAudioEnabled.mockReturnValue(false)
     stubStoredConfig({ deviceId: 'mic-1' }, { deviceId: 'mic-2' })
 
@@ -168,7 +168,7 @@ describe('SAVE_AUDIO_CONFIG', () => {
     )
     expect(disableAudio).not.toHaveBeenCalled()
     expect(enableAudio).not.toHaveBeenCalled()
-    expect(updateLiveAudioConfig).not.toHaveBeenCalled()
+    expect(updateLiveAudioConfig).toHaveBeenCalledWith({ deviceId: 'mic-2' })
   })
 
   it('reports a warning when the device saves but capture fails to restart', async () => {
