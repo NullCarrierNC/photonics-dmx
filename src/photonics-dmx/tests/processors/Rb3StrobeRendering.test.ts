@@ -80,7 +80,7 @@ async function runStrobe(clockMs: number, type: 'fastest' | 'fast' | 'medium'): 
   await step(200, false)
   rig.applyStrobeEffect(type)
   await step(WINDOW_MS, true)
-  rig.clearStrobeEffectsAtPositions([])
+  rig.clearStrobeEffects()
   await step(500, false)
   const whiteAfterStop = isWhite()
 

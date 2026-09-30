@@ -236,23 +236,9 @@ export class Rb3StageKitRigProcessor {
     }
   }
 
-  public clearStrobeEffectsAtPositions(positions: number[]): void {
-    const effectsToRemove: string[] = []
-    if (positions.length === 0) {
-      for (const [effectName] of this.activeStrobeEffects.entries()) {
-        effectsToRemove.push(effectName)
-      }
-    } else {
-      const targetDmxIndices = this.lightMapper.mapLedPositionsToDmxLights(positions)
-      for (const [effectName, effectData] of this.activeStrobeEffects.entries()) {
-        const hasOverlap = effectData.positions.some((pos) => targetDmxIndices.includes(pos))
-        if (hasOverlap) {
-          log.info(`Rig ${this.rigId}: strobe effect ${effectName} affects target positions`)
-          effectsToRemove.push(effectName)
-        }
-      }
-    }
-    for (const effectName of effectsToRemove) {
+  /** Stop every strobe run on the rig. A StageKit strobe off is a whole-rig command. */
+  public clearStrobeEffects(): void {
+    for (const effectName of [...this.activeStrobeEffects.keys()]) {
       this.stopStrobeEffect(effectName)
     }
   }

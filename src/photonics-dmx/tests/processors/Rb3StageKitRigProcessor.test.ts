@@ -16,6 +16,8 @@ import { Rb3StageKitRigProcessor } from '../../processors/Rb3StageKitRigProcesso
 import { DEFAULT_STAGEKIT_CONFIG } from '../../listeners/RB3/StageKitTypes'
 import { rgbLight, createMockLightingConfig } from '../helpers/testFixtures'
 import { fakeLightingController } from '../helpers/fakeLightingController'
+import { createRb3StreamHarness, type Rb3StreamHarness } from '../helpers/rb3StreamHarness'
+import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
 
 function makeFourLightManager(): DmxLightManager {
   return new DmxLightManager(
@@ -182,27 +184,12 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
 
   it('leaves nothing running after the positions are cleared', () => {
     proc.applyStrobeEffect('medium')
-    proc.clearStrobeEffectsAtPositions([])
+    proc.clearStrobeEffects()
 
     expect(runningStrobes(proc)).toEqual([])
     setState.mockClear()
     jest.advanceTimersByTime(500)
     expect(setState).not.toHaveBeenCalled()
-  })
-
-  it('stops a strobe cleared by an LED position the 4-light rig folds onto its lights', () => {
-    proc.applyStrobeEffect('medium')
-    // A 4-light rig shows LEDs 4 and 5 on lights 0 and 1, the two strobe targets here.
-    proc.clearStrobeEffectsAtPositions([4, 5])
-
-    expect(runningStrobes(proc)).toEqual([])
-  })
-
-  it('keeps a strobe running when the cleared positions miss its lights', () => {
-    proc.applyStrobeEffect('medium')
-    proc.clearStrobeEffectsAtPositions([2, 7])
-
-    expect(runningStrobes(proc)).toEqual(['stagekit-strobe-rig-1-medium'])
   })
 
   it('flashes a strobe-row light, leaves a light whose strobe channel chops to it, and darkens the row when the strobe ends', () => {
@@ -226,7 +213,7 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
     expect(levels('s1')).toEqual([255])
     expect(new Set(levels('s0'))).toEqual(new Set([255, 0]))
 
-    mixed.clearStrobeEffectsAtPositions([])
+    mixed.clearStrobeEffects()
     expect(levels('s0').at(-1)).toBe(0)
     expect(levels('s1').at(-1)).toBe(0)
     mixed.dispose()
@@ -241,4 +228,38 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
     jest.advanceTimersByTime(500)
     expect(setState).not.toHaveBeenCalled()
   })
+})
+
+describe('Rb3StageKitRigProcessor strobe off from the console', () => {
+  let h: Rb3StreamHarness | null = null
+
+  afterEach(() => {
+    h?.cleanup()
+    h = null
+  })
+
+  it.each([0x00, 0x02])(
+    'stops the flashing on a StrobeOff whose LED byte is %i',
+    async (ledByte) => {
+      h = createRb3StreamHarness()
+      h.gameState('InGame')
+      h.stageKit(0xff, Rb3RightChannel.BlueLeds)
+      await h.step(100)
+      h.stageKit(0x00, Rb3RightChannel.StrobeFastest)
+      await h.step(300)
+      h.stageKit(ledByte, Rb3RightChannel.StrobeOff)
+
+      let flips = 0
+      let last: boolean | null = null
+      await h.step(500, () => {
+        const state = h?.lightState(0)
+        const white = !!state && state.red > 200 && state.green > 200 && state.blue > 200
+        if (last !== null && white !== last) flips++
+        last = white
+      })
+
+      expect(flips).toBe(0)
+      expect(h.processor?.getStatus().hasActiveStrobeEffects).toBe(false)
+    },
+  )
 })
