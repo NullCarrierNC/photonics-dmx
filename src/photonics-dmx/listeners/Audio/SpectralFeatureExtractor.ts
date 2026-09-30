@@ -90,11 +90,12 @@ export function spectralRolloff(
 }
 
 /**
- * Spectral crest: max magnitude / mean magnitude (peakiness).
+ * Spectral crest: peakiness, as log(max / mean) over log(bins). 0 for a flat spectrum, 1 when one
+ * bin holds all the energy.
  */
 export function spectralCrest(data: Uint8Array | number[]): number {
   const len = data.length
-  if (len === 0) return 0
+  if (len < 2) return 0
   let max = 0
   let sum = 0
   for (let i = 0; i < len; i++) {
@@ -103,7 +104,7 @@ export function spectralCrest(data: Uint8Array | number[]): number {
     sum += mag
   }
   const mean = sum / len
-  return mean > EPSILON ? Math.min(1, max / mean) : 0
+  return mean > EPSILON ? Math.min(1, Math.log(max / mean) / Math.log(len)) : 0
 }
 
 /**

@@ -41,7 +41,7 @@ export interface AudioLightingData {
   spectralFlatness?: number
   /** Spectral rolloff 0–1 (normalised frequency below which 85% energy sits) */
   spectralRolloff?: number
-  /** Spectral crest 0–1 (peakiness) */
+  /** Spectral crest 0-1 (peakiness): 0 for a flat spectrum, 1 when one bin holds all the energy */
   spectralCrest?: number
   /** Spectral spread 0–1 (bandwidth around centroid) */
   spectralSpread?: number
