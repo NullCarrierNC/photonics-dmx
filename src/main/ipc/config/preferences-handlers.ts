@@ -40,8 +40,13 @@ export function registerPreferencesDiagnosticsConfigHandlers(
       if (!validation.ok) {
         return { success: false, error: validation.error }
       }
+      const masterAtSaveStart = controllerManager.getMasterOutput().getSnapshot()
       await controllerManager.getConfig().updatePreferences(validation.value)
-      applySavedPreferences(validation.value, { controllerManager, onBlackoutShortcutChanged })
+      applySavedPreferences(validation.value, {
+        controllerManager,
+        onBlackoutShortcutChanged,
+        masterAtSaveStart,
+      })
 
       return { success: true }
     } catch (error) {
