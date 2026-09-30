@@ -7,7 +7,8 @@
  * narrows the run, such as testNamePattern, set. The config is evaluated, so what is compared is
  * the config Jest runs with. The Jest command lines in package.json scripts, git hooks and
  * workflows are held to the base's too: a test path pattern or an option that narrows the tests
- * Jest runs, such as --shard, that the base does not pass fails the check.
+ * Jest runs, such as --shard, that the base does not pass fails the check, and so does a script,
+ * hook or workflow that stops running Jest with coverage where the base runs it.
  *
  * The working tree is held to HEAD. With `--pushed`, as the pre-push hook runs it, the refs git is
  * pushing are read from stdin and each pushed commit is held to what the remote already has, or to
@@ -46,6 +47,7 @@ const {
   parsePushedRefs,
   commandLineOverrides,
   narrowedCommandLines,
+  droppedCoverageRuns,
   testCoverageScriptProblems,
   importsOfUncounted,
   coverageIgnoreHints,
@@ -287,6 +289,7 @@ try {
     const lines = [
       ...loosenedCoverage((await current) ?? {}, baseConfig),
       ...narrowedCommandLines(commandTextsAt(at), commandTextsAt(base)),
+      ...droppedCoverageRuns(commandTextsAt(at), commandTextsAt(base)),
     ]
     for (const line of lines) {
       console.error(`${what}: ${line}, against ${against} (${base.slice(0, 8)})`)

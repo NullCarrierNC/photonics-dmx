@@ -7,6 +7,7 @@ const {
   parsePushedRefs,
   commandLineOverrides,
   narrowedCommandLines,
+  droppedCoverageRuns,
   testCoverageScriptProblems,
   importsOfUncounted,
   coverageIgnoreHints,
@@ -560,6 +561,73 @@ describe('narrowedCommandLines', () => {
     ])
 
     expect(narrowedCommandLines(current, base)).toEqual([])
+  })
+})
+
+describe('droppedCoverageRuns', () => {
+  const base = new Map([
+    ['package.json test', 'jest'],
+    ['package.json test:coverage', 'jest --coverage'],
+    ['.husky/pre-push', 'npm run lint:check && npm run test:coverage -- --randomize'],
+    ['.github/workflows/verify.yml', 'npm ci\nnpm run test:coverage -- --randomize'],
+  ])
+  const withEntry = (where: string, text: string): Map<string, string> =>
+    new Map([...base, [where, text]])
+
+  it('passes hooks and workflows that run Jest with coverage as the base does', () => {
+    expect(droppedCoverageRuns(base, base)).toEqual([])
+  })
+
+  it('names a hook that runs the tests without coverage', () => {
+    const current = withEntry('.husky/pre-push', 'npm run lint:check && npm test -- --randomize')
+
+    expect(droppedCoverageRuns(current, base)).toEqual([
+      '.husky/pre-push does not run Jest with coverage, and the base does',
+    ])
+  })
+
+  it('names a workflow that stops running coverage and one that is gone', () => {
+    const current = withEntry('.github/workflows/verify.yml', 'npm ci\nnpm test')
+    const without = new Map([...base].filter(([where]) => where !== '.husky/pre-push'))
+
+    expect(droppedCoverageRuns(current, base)).toEqual([
+      '.github/workflows/verify.yml does not run Jest with coverage, and the base does',
+    ])
+    expect(droppedCoverageRuns(without, base)).toEqual([
+      '.husky/pre-push is gone, and the base runs Jest with coverage there',
+    ])
+  })
+
+  it('names a hook whose coverage run sits in a comment', () => {
+    const current = withEntry('.husky/pre-push', 'npm run lint:check\n# npm run test:coverage')
+
+    expect(droppedCoverageRuns(current, base)).toHaveLength(1)
+  })
+
+  it('follows npm scripts to the Jest command they run', () => {
+    const viaScript = new Map([
+      ...base,
+      ['package.json verify', 'npm run lint:check && npm run test:coverage'],
+      ['.husky/pre-push', 'npm run verify -- --randomize'],
+    ])
+    const direct = withEntry('.husky/pre-push', 'npx jest --coverage --randomize')
+    const offScript = new Map([...viaScript, ['package.json verify', 'npm run test']])
+
+    expect(droppedCoverageRuns(viaScript, base)).toEqual([])
+    expect(droppedCoverageRuns(direct, base)).toEqual([])
+    expect(droppedCoverageRuns(offScript, base)).toEqual([
+      '.husky/pre-push does not run Jest with coverage, and the base does',
+    ])
+  })
+
+  it('names a test:coverage script that stops collecting coverage', () => {
+    const current = withEntry('package.json test:coverage', 'jest --coverage=false')
+
+    expect(droppedCoverageRuns(current, base)).toEqual([
+      'package.json test:coverage does not run Jest with coverage, and the base does',
+      '.husky/pre-push does not run Jest with coverage, and the base does',
+      '.github/workflows/verify.yml does not run Jest with coverage, and the base does',
+    ])
   })
 })
 

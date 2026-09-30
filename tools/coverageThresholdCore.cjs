@@ -2,8 +2,8 @@
  * The coverage ratchet's pure core: reading the settings that decide what coverage measures, how
  * much of it has to pass and which tests run out of an evaluated Jest config, naming each one a
  * config loosens against a base, reading the refs the pre-push hook is given, finding coverage
- * options on a command line, naming the ways Jest command lines narrow the tests they run against a
- * base's, and finding coverage ignore hints in source. The CLI in
+ * options on a command line, naming the ways Jest command lines narrow the tests they run or stop
+ * running coverage against a base's, and finding coverage ignore hints in source. The CLI in
  * coverage-threshold-check.mjs owns git, reading the files, evaluating jest.config.js and the exit
  * code.
  */
@@ -490,6 +490,18 @@ function overridesIn(command) {
 }
 
 /**
+ * @param {string} text shell text, one or more commands
+ * @returns {string[]} each command in it, with shell comments left out
+ */
+function commandsIn(text) {
+  return text
+    .split('\n')
+    .map((line) => line.replace(/(?:^|\s)#.*$/, ''))
+    .join('\n')
+    .split(/&&|\|\||[;|\n]/)
+}
+
+/**
  * The coverage options a script, hook or workflow passes to Jest on its command line, where Jest
  * lays them over jest.config.js.
  * @param {string} text shell text, one or more commands
@@ -498,7 +510,7 @@ function overridesIn(command) {
 function commandLineOverrides(text) {
   /** @type {string[]} */
   const lines = []
-  for (const command of text.split(/&&|\|\||[;|\n]/)) {
+  for (const command of commandsIn(text)) {
     if (!RUNS_JEST.test(command)) continue
     for (const option of overridesIn(command)) {
       lines.push(`\`${command.trim()}\` passes ${option} to Jest`)
@@ -663,7 +675,7 @@ function narrowedCommandLines(current, base) {
   const narrowing = (text) => {
     /** @type {Set<string>} */
     const found = new Set()
-    for (const command of (text ?? '').split(/&&|\|\||[;|\n]/)) {
+    for (const command of commandsIn(text ?? '')) {
       if (!RUNS_JEST.test(command)) continue
       for (const entry of narrowingIn(jestWordsIn(command))) found.add(entry)
     }
@@ -675,6 +687,100 @@ function narrowedCommandLines(current, base) {
     const had = narrowing(base.get(where))
     for (const entry of narrowing(text)) {
       if (!had.has(entry)) lines.push(`${where} passes ${entry} to Jest`)
+    }
+  }
+  return lines
+}
+
+/** npm's names for running a script, and for running the test script. */
+const NPM_RUN = new Set(['run', 'run-script', 'rum', 'urn'])
+const NPM_TEST = new Set(['test', 't', 'tst'])
+
+/**
+ * @param {string} command one shell command
+ * @returns {{ script: string, args: string[] } | null} the npm script it runs and the words npm
+ *   hands that script after `--`, or null when it runs none
+ */
+function npmScriptCall(command) {
+  const words = command
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.replace(/^['"]|['"]$/g, ''))
+  const npm = words.findIndex((word) => /(?:^|\/)npm$/.test(word))
+  if (npm < 0) return null
+  const rest = words.slice(npm + 1)
+  const verb = rest.findIndex((word) => !word.startsWith('-'))
+  if (verb < 0) return null
+  let script = NPM_TEST.has(rest[verb]) ? verb : -1
+  if (NPM_RUN.has(rest[verb])) script = rest.findIndex((w, i) => i > verb && !w.startsWith('-'))
+  if (script < 0) return null
+  const after = rest.slice(script + 1)
+  const handed = after.indexOf('--')
+  return {
+    script: NPM_TEST.has(rest[script]) && script === verb ? 'test' : rest[script],
+    args: handed < 0 ? [] : after.slice(handed + 1),
+  }
+}
+
+/**
+ * @param {string[]} words the words a command hands Jest
+ * @returns {boolean} whether they leave coverage on, the last coverage flag deciding
+ */
+function coverageIn(words) {
+  let on = false
+  for (let i = 0; i < words.length; i++) {
+    const option = /^--([^=]+)(?:=(.*))?$/.exec(words[i])
+    if (!option) continue
+    const { name, negated } = optionNamed(option[1])
+    if (name !== 'coverage') continue
+    let value = option[2]
+    if (value === undefined && /^(?:true|false)$/.test(words[i + 1] ?? '')) value = words[++i]
+    on = negated ? value === 'false' : value !== 'false'
+  }
+  return on
+}
+
+/**
+ * @param {string} text shell text
+ * @param {Map<string, string>} texts shell text by where it lives, which holds the npm scripts by
+ *   `package.json <name>`
+ * @param {Set<string>} [following] the npm scripts already being followed
+ * @returns {boolean} whether it runs Jest with coverage, directly or through npm scripts
+ */
+function runsCoverage(text, texts, following = new Set()) {
+  return commandsIn(text).some((command) => {
+    const call = npmScriptCall(command)
+    if (call !== null) {
+      const body = texts.get(`package.json ${call.script}`)
+      if (body === undefined || following.has(call.script)) return false
+      return runsCoverage(
+        [body, ...call.args].join(' '),
+        texts,
+        new Set([...following, call.script]),
+      )
+    }
+    return /(?:^|[\s/])jest(?:\s|$)/.test(command) && coverageIn(jestWordsIn(command))
+  })
+}
+
+/**
+ * The scripts, hooks and workflows that run Jest with coverage in the base, since those runs are
+ * what hold the thresholds.
+ * @param {Map<string, string>} current shell text by where it lives, such as `package.json test`
+ *   or `.husky/pre-push`
+ * @param {Map<string, string>} base the same, as the base has it
+ * @returns {string[]} one line per place that runs Jest with coverage in the base and not now
+ */
+function droppedCoverageRuns(current, base) {
+  /** @type {string[]} */
+  const lines = []
+  for (const [where, text] of base) {
+    if (!runsCoverage(text, base)) continue
+    const now = current.get(where)
+    if (now === undefined) {
+      lines.push(`${where} is gone, and the base runs Jest with coverage there`)
+    } else if (!runsCoverage(now, current)) {
+      lines.push(`${where} does not run Jest with coverage, and the base does`)
     }
   }
   return lines
@@ -900,6 +1006,7 @@ module.exports = {
   parsePushedRefs,
   commandLineOverrides,
   narrowedCommandLines,
+  droppedCoverageRuns,
   testCoverageScriptProblems,
   importsOfUncounted,
   coverageIgnoreHints,

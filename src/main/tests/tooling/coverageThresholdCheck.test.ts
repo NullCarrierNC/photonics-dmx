@@ -193,6 +193,22 @@ describe('coverage-threshold-check on the tests Jest runs', () => {
     )
   })
 
+  it('fails a pushed hook that runs the tests without coverage', () => {
+    const repo = fixture()
+    const remote = repo.commit({ '.husky/pre-push': 'npm run test:coverage -- --randomize\n' })
+    const head = repo.commit({ '.husky/pre-push': 'npm test -- --randomize\n' })
+
+    const { status, out } = repo.run(
+      undefined,
+      `refs/heads/development ${head} refs/heads/development ${remote}\n`,
+    )
+
+    expect(status).toBe(1)
+    expect(out).toContain(
+      'refs/heads/development: .husky/pre-push does not run Jest with coverage, and the base does, against refs/heads/development on the remote',
+    )
+  })
+
   it('fails a pushed hook that narrows the tests against the remote', () => {
     const repo = fixture()
     const remote = repo.commit({ '.husky/pre-push': 'npm run test:coverage -- --randomize\n' })
