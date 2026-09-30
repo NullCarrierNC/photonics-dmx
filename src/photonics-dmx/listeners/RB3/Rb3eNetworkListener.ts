@@ -19,7 +19,7 @@ const log = createLogger('Rb3eNetworkListener')
 // Use the same port that RB3Enhanced sends to.
 const PORT = 21070
 
-/** The last packet the listener took, kept to drop an identical repeat. */
+/** The last packet the listener took, which the getters read. */
 type ReceivedPacket = { header: Rb3ePacketHeader; payload: Buffer; cueData: CueData }
 
 /**
@@ -239,10 +239,6 @@ export class Rb3eNetworkListener extends EventEmitter {
           return
       }
 
-      // De‐duplicate repeated data
-      if (this.lastData && this.isDataEqual(this.lastData, { header, payload, cueData })) {
-        return
-      }
       this.lastData = { header, payload, cueData }
 
       // Emit the enhanced cue data for external consumers
@@ -262,12 +258,6 @@ export class Rb3eNetworkListener extends EventEmitter {
       log.error('Error processing RB3E packet:', error)
       log.error('Packet buffer:', buffer.toString('hex'))
     }
-  }
-
-  private isDataEqual(data1: ReceivedPacket, data2: ReceivedPacket): boolean {
-    if (data1.header.type !== data2.header.type) return false
-    if (data1.payload.length !== data2.payload.length) return false
-    return data1.payload.equals(data2.payload)
   }
 
   public destroy(): Promise<void> {
