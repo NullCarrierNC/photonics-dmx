@@ -159,7 +159,7 @@ export function extractNetCueDataValue(
       return cueData.timeSinceLastCue ?? 0
     // RB3 StageKit LED / effect state.
     case 'led-color':
-      // Latest packet's bank colour name ('red'|'green'|'blue'|'yellow'), or 'transparent' when nothing
+      // A lit bank's colour name ('red'|'green'|'blue'|'yellow'), or 'transparent' when nothing
       // is lit. 'transparent' is a real palette colour (fully-transparent black), so binding this to a
       // set-color / effect colour param lets a lower layer show through when the StageKit goes dark
       // rather than painting black — and avoids the unknown-name resolver fallback (which maps to blue).

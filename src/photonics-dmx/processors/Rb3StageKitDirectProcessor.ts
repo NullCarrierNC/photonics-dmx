@@ -489,7 +489,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     ) {
       this.ledBanks.update(event.color, event.positions)
     }
-    this.emit('cueHandled', buildStageKitCueData(event, this.ledBanks.snapshot()))
+    this.emit('cueHandled', buildStageKitCueData(event, this.ledBanks))
   }
 
   private handleDisableAll(event: StageKitData): void {
@@ -502,7 +502,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       strobeEffect: event.strobeEffect,
       timestamp: Date.now(),
     })
-    this.emit('cueHandled', buildStageKitCueData(event, this.ledBanks.snapshot()))
+    this.emit('cueHandled', buildStageKitCueData(event, this.ledBanks))
     // RB3E repeats DisableAll as end-of-song teardown traffic even after the player has already
     // backed out to Menus, where the menu pump owns the rig until its next frame repaints it.
     if (this.isDefaultMenuCueRunning()) return
