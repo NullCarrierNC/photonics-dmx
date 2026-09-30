@@ -1,4 +1,4 @@
-import { applyWaitUntil } from './waitUntil'
+import { applyWaitUntil, holdNeedsNoEvent, waitForDelayMs, waitsBeforeStart } from './waitUntil'
 import { performance } from 'perf_hooks'
 import { EffectTransition, RGBIO } from '../../types'
 import { LightTransitionController } from './LightTransitionController'
@@ -347,12 +347,13 @@ export class TransitionEngine implements ITransitionEngine {
     currentTime: number,
   ): void {
     activeEffect.state = 'waitingFor'
-    if (transition.waitForCondition === 'none') {
+    activeEffect.eventsLeft = undefined
+    if (!waitsBeforeStart(transition)) {
       this.startTransition(activeEffect, transition, currentTime)
     } else {
       activeEffect.transitionStartTime = currentTime
       if (transition.waitForCondition === 'delay') {
-        activeEffect.waitEndTime = currentTime + transition.waitForTime
+        activeEffect.waitEndTime = currentTime + waitForDelayMs(transition)
       } else {
         activeEffect.waitEndTime = currentTime
       }
@@ -376,7 +377,7 @@ export class TransitionEngine implements ITransitionEngine {
         const start = this.nextStepStart(activeEffect.waitEndTime, currentTime)
         this.startTransition(activeEffect, transition, start)
       }
-    } else if (transition.waitForCondition === 'none') {
+    } else if (!waitsBeforeStart(transition)) {
       this.startTransition(activeEffect, transition, currentTime)
     }
   }
@@ -503,10 +504,7 @@ export class TransitionEngine implements ITransitionEngine {
       if (currentTime >= activeEffect.waitEndTime) {
         this.finishStep(activeEffect, this.nextStepStart(activeEffect.waitEndTime, currentTime))
       }
-    } else if (
-      transition.waitUntilCondition === 'none' ||
-      transition.waitUntilConditionCount === 0
-    ) {
+    } else if (transition.waitUntilCondition === 'none' || holdNeedsNoEvent(transition)) {
       // A step of no duration takes no time, and shows for one frame.
       this.finishStep(activeEffect, Math.min(currentTime, activeEffect.waitEndTime))
     }

@@ -82,11 +82,7 @@ describe('SongEventHandler reap after a song event', () => {
       handler.onMeasure()
 
       expect(transitionEngine.reapCompletedEffects).not.toHaveBeenCalled()
-      const remaining =
-        kind === 'waitFor'
-          ? effect.transitions[0].waitForConditionCount
-          : effect.transitions[0].waitUntilConditionCount
-      expect(remaining).toBe(2)
+      expect(effect.eventsLeft).toBe(2)
     },
   )
 

@@ -210,10 +210,12 @@ For example, to wait for 3 keyframes before starting:
 
 **Count Values:**
 
-- **`0`**: Don't wait (start/end immediately)
+- **`0`** or less: Don't wait (start/end immediately)
 - **`1`**: Wait for 1 event
 - **`2`**: Wait for 2 events
 - etc.
+
+A `delay` wait multiplies its time by the count, so a 100 ms delay counted 3 waits 300 ms.
 
 Note the `color` object: RGB are, as expected, the primary colour channels. `Intensity` maps to
 the `Master Dimmer` on your DMX fixture.

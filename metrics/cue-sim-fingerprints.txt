@@ -83,7 +83,7 @@ yarg__yarg-alt1__Score 5f9674e3a21e f11124.f11124.f11124.f11124.d71b32.d71b32.d7
 yarg__yarg-alt1__Searchlights 61d7520d4038 a2c560.33af1c.c19cc5.0d870d.f6e3af.6918e4.735bac.961372.d71b32.d71b32 a7fd.e3b0.e3b0.e3b0.0d2c.c70f.f020.07ea.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0
 yarg__yarg-alt1__Silhouettes 52b892fd5f7e d71b32.d71b32.d71b32.d71b32.86c421.86c421.86c421.86c421.d71b32.d71b32 31fd.ed61.e896.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0
 yarg__yarg-alt1__Silhouettes_Spotlight 3827da86d406 4ab637.4ab637.4ab637.4ab637.5637c0.5637c0.5637c0.5637c0.d71b32.d71b32 8a0f.e3b0.f528.77be.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0
-yarg__yarg-alt1__Stomp 7949697bd049 88f772.88f772.88f772.88f772.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32 a7fd.7721.bd2d.e3b0.5f0f.c58e.e3b0.cd9f.7239.e3b0.27c7.1ece.17fd.fdf8.8e06.e3b0.e3b0
+yarg__yarg-alt1__Stomp be449a38597e 0fad74.0fad74.0fad74.0fad74.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32 a7fd.f4e1.6fff.e3b0.5a5f.e3c0.e3b0.4993.7fee.e3b0.27c7.2895.17fd.a1f4.83c7.e3b0.e3b0
 yarg__yarg-alt1__Strobe_Fast 0a4bcb8e1c2b d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.15f494.15f494 cd47.8bb1.b1ca.cd96.c66f.8a56.941c.ff7c.8c7d.ee3a.4011.3f2a.8afe.f42b.7e4a.130e.e3b0
 yarg__yarg-alt1__Strobe_Fastest 8758dce8adb8 d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.2cf69b.2cf69b e65c.9667.3129.580b.7e09.cbe5.5edf.1e3c.7c11.34d1.8050.7a91.e576.f012.7370.e5b7.e3b0
 yarg__yarg-alt1__Strobe_Medium dc6e4e28145e d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.e51d39.e51d39 2ef6.7316.2585.8346.767c.69b0.0082.4864.6586.61bd.511d.53be.045c.3b71.cfb4.5ded.e3b0

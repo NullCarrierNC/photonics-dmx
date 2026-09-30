@@ -44,6 +44,11 @@ export interface LightEffectState {
    * Once a frame has published since, the transition's colour has been shown.
    */
   startFrame?: number
+  /**
+   * How many more events the current wait needs, once it has counted one. Unset before that, when
+   * the transition's own count applies.
+   */
+  eventsLeft?: number
   lastEndState?: RGBIO
   isPersistent?: boolean
   /**
