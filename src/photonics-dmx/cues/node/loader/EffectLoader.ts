@@ -178,13 +178,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
     const file = validation.data
 
     if (!file) {
-      this.removeRegistration(filePath)
-      return {
-        path: filePath,
-        errors: ['Validation returned no data'],
-        mode,
-        updatedAt: Date.now(),
-      } as EffectFileSummary
+      throw new Error('Validation returned no data')
     }
 
     const displaced = this.claimGroupId(filePath, mode, file.group.id)

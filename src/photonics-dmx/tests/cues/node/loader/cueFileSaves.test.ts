@@ -12,7 +12,7 @@ import { CueRegistry } from '../../../../cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { validateNodeCueFile } from '../../../../cues/node/schema/validation'
-import type { NodeCueFile } from '../../../../cues/types/nodeCueTypes'
+import type { NodeCueFile, NodeCueMode } from '../../../../cues/types/nodeCueTypes'
 
 const ALT1 = path.join(__dirname, '../../../historical/v0.5.5-alpha.5/yarg-alt1.json')
 
@@ -38,6 +38,18 @@ class WatchedNodeCueLoader extends NodeCueLoader {
   /** Reports a file change the way the directory watcher does. */
   public reportChange(filePath: string): Promise<void> {
     return this.handleFileChange(filePath)
+  }
+
+  /** Runs `during` once, as the first file of the next directory pass starts to load. */
+  public duringNextPass(during: () => Promise<void>): void {
+    let pending: (() => Promise<void>) | null = during
+    const load = this.loadFile.bind(this)
+    this.loadFile = async (mode: NodeCueMode, filePath: string) => {
+      const run = pending
+      pending = null
+      if (run) await run()
+      return load(mode, filePath)
+    }
   }
 }
 
@@ -142,5 +154,24 @@ describe('saving a cue file', () => {
 
     expect(strategy.registerFile).toHaveBeenCalledTimes(2)
     expect(listed('user-one.json')?.errors).toEqual(['refused by the kind'])
+  })
+
+  it('keeps the summary of a save that lands while every file loads', async () => {
+    await loader.saveFile('yarg', 'a-first.json', {
+      ...good,
+      group: { ...good.group, id: 'a', name: 'A' },
+    })
+    loader.duringNextPass(async () => {
+      await loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })
+    })
+
+    await loader.reload()
+
+    expect(listed('user-one.json')?.groupId).toBe('user-one')
+    expect(listed('a-first.json')?.groupId).toBe('a')
+    expect(loader.getSummary().yarg.map((summary) => path.basename(summary.path))).toEqual([
+      'a-first.json',
+      'user-one.json',
+    ])
   })
 })

@@ -72,6 +72,12 @@ const sameGroupId = <TMode extends string>(
   b: GroupIdClaim<TMode>,
 ): boolean => a.mode === b.mode && a.groupId === b.groupId
 
+/** Orders paths by file name, as a directory pass loads them. */
+const byName = (a: string, b: string): number => {
+  const [nameA, nameB] = [path.basename(a), path.basename(b)]
+  return nameA < nameB ? -1 : nameA > nameB ? 1 : 0
+}
+
 const errorCode = (error: unknown): unknown =>
   typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
 
@@ -225,26 +231,26 @@ export abstract class BaseNodeFileLoader<
     const errors: string[] = []
     const migrations: string[] = []
     const unsaved: string[] = []
-    const summaries: TSummary[] = []
 
+    // Each file's summary goes into the list as it loads, so a save that lands during the pass
+    // keeps its own.
     for (const file of files) {
       const filePath = path.join(dir, file)
       try {
         const summary = await this.loadFile(mode, filePath)
         if (!summary) continue
-        summaries.push(summary)
         for (const note of summary.migrations ?? []) migrations.push(`${file}: ${note}`)
         for (const note of summary.unsaved ?? []) unsaved.push(`${file}: ${note}`)
         loaded++
       } catch (error) {
         failed++
         const message = error instanceof Error ? error.message : String(error)
-        summaries.push(this.makeErrorSummary(mode, filePath, message))
+        this.updateSummary(this.makeErrorSummary(mode, filePath, message))
         errors.push(`${path.basename(file)}: ${message}`)
       }
     }
 
-    this.summaries[mode] = summaries
+    this.summaries[mode].sort((a, b) => byName(a.path, b.path))
     return { loaded, failed, errors, migrations, unsaved }
   }
 
@@ -425,7 +431,7 @@ export abstract class BaseNodeFileLoader<
       this.releasedGroupIds = []
       const waiting = [...this.refusedGroupIds]
         .filter(([, refused]) => released.some((claim) => sameGroupId(claim, refused)))
-        .sort(([a], [b]) => (path.basename(a) < path.basename(b) ? -1 : 1))
+        .sort(([a], [b]) => byName(a, b))
       for (const [filePath, { mode }] of waiting) {
         await this.loadFileRecordingErrors(mode, filePath)
       }
