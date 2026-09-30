@@ -62,9 +62,9 @@ export class MasterOutputState {
   }
 
   /**
-   * The scale the publisher applies to colour and intensity this frame: the dimmer level, or 0
-   * while blacked out. Blackout overrides rather than moving the level, so releasing it restores
-   * the operator's fader position untouched.
+   * The level the publisher applies this frame: the dimmer level, or 0 while blacked out.
+   * Blackout overrides rather than moving the level, so releasing it restores the operator's fader
+   * position untouched.
    */
   public getOutputPercent(): number {
     return this._blackout ? 0 : this._dimmerPercent

@@ -25,6 +25,7 @@ import { WireSlotGovernor } from './wireSlotGovernor'
 import { WireOutputDelay } from './WireOutputDelay'
 import { StrobeStateManager } from './StrobeStateManager'
 import { MASTER_DIMMER_MAX_PERCENT, MasterOutputState } from './MasterOutputState'
+import { hasDimmerChannel } from './masterOutputChannels'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('DmxPublisher')
 
@@ -480,10 +481,10 @@ export class DmxPublisher {
     // intensity values arriving here, so those lights are zeroed individually in the light loop,
     // which is what `suppressedStrobeLightIds` is for. A blackout disarms both as well.
     const masterPercent = this._masterOutput.getOutputPercent()
+    const blackout = this._masterOutput.isBlackoutActive()
     const requestedStrobeSlot = this._strobeStateManager.getActive()
     const strobeSuppressed =
-      requestedStrobeSlot != null &&
-      (!this._masterOutput.isStrobeOutputEnabled() || this._masterOutput.isBlackoutActive())
+      requestedStrobeSlot != null && (!this._masterOutput.isStrobeOutputEnabled() || blackout)
     const activeStrobeSlot = strobeSuppressed ? null : requestedStrobeSlot
 
     // Strobe peak-hold state machine runs once per frame (across all rigs/lights).
@@ -602,18 +603,21 @@ export class DmxPublisher {
         // Global output controls, applied to colour and intensity only, and after the latch above
         // so it still tracks true cue peaks rather than freezing whatever the fader happened to
         // read. Pan, tilt, strobe speed and pinned `fixed` channels are excluded by construction:
-        // they are written below from values this block never touches.
-        if (suppressedStrobeLightIds?.has(lightId) === true) {
+        // they are written below from values this block never touches. A fixture emits colour
+        // times dimmer, so the level scales one of the two and light follows the fader.
+        if (blackout || suppressedStrobeLightIds?.has(lightId) === true) {
           r = 0
           g = 0
           b = 0
           intensity = 0
-        }
-        if (masterPercent !== MASTER_DIMMER_MAX_PERCENT) {
-          r = scaleDmxValueByPercent(r, masterPercent)
-          g = scaleDmxValueByPercent(g, masterPercent)
-          b = scaleDmxValueByPercent(b, masterPercent)
-          intensity = scaleDmxValueByPercent(intensity, masterPercent)
+        } else if (masterPercent !== MASTER_DIMMER_MAX_PERCENT) {
+          if (hasDimmerChannel(dmxLight)) {
+            intensity = scaleDmxValueByPercent(intensity, masterPercent)
+          } else {
+            r = scaleDmxValueByPercent(r, masterPercent)
+            g = scaleDmxValueByPercent(g, masterPercent)
+            b = scaleDmxValueByPercent(b, masterPercent)
+          }
         }
 
         const { panOut, tiltOut } = isMovingHead(dmxLight)
