@@ -379,15 +379,29 @@ describe('LightTransitionController frame loop', () => {
       expect(out.tilt).toBe(33)
     })
 
-    it('republishes and publishes when a generator layer is removed', () => {
+    it('removes a generator layer without publishing, leaving that to the next frame', () => {
       ltc.setGeneratorLayerState('mh', 10, color({ intensity: 0, opacity: 0, pan: 55 }))
       seedLayer('mh', 20, color({ red: 200 }))
       const publishCount = publishes.length
 
       ltc.removeGeneratorLayer('mh', 10)
+      expect(publishes.length).toBe(publishCount)
+      frame()
 
-      expect(published('mh').pan).toBeUndefined()
       expect(publishes.length).toBe(publishCount + 1)
+      expect(publishes.at(-1)?.get('mh')?.pan).toBeUndefined()
+      expect(publishes.at(-1)?.get('mh')?.red).toBe(200)
+    })
+
+    it('darkens a light whose only layer was a removed generator layer', () => {
+      ltc.setGeneratorLayerState('mh', 10, color({ red: 90, pan: 55 }))
+      frame()
+
+      ltc.removeGeneratorLayer('mh', 10)
+      frame()
+
+      expect(published('mh')).toMatchObject({ red: 0, intensity: 0, opacity: 1 })
+      expect(published('mh').pan).toBeUndefined()
     })
 
     it('strips pan and tilt from every layer so the publisher falls back to fixture home', () => {

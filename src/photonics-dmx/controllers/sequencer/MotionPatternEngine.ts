@@ -18,13 +18,23 @@ export class MotionPatternEngine {
   private readonly ltc: LightTransitionController
   private readonly patterns = new Map<string, ActiveMotionPattern>()
   private readonly lastPanMotorDegByPatternLight = new Map<string, number>()
+  /**
+   * Layers a stopped or replaced run drove, by light. Each keeps its last aim until the next frame,
+   * which drops it unless a run drives it by then, so the head goes straight to its new pattern.
+   */
+  private readonly releasedLayers = new Map<string, Set<number>>()
 
   constructor(lightTransitionController: LightTransitionController) {
     this.ltc = lightTransitionController
   }
 
+  /** Starts a run, taking over in place from a run of the same name. */
   public addPattern(pattern: ActiveMotionPattern): void {
+    const previous = this.patterns.get(pattern.name)
     this.patterns.set(pattern.name, pattern)
+    if (previous) {
+      this.release(previous, pattern)
+    }
   }
 
   public removePattern(name: string): void {
@@ -33,10 +43,41 @@ export class MotionPatternEngine {
       return
     }
     this.patterns.delete(name)
+    this.release(run)
+  }
+
+  /** Releases the layers `run` drove, keeping the pan continuity of the lights `next` drives. */
+  private release(run: ActiveMotionPattern, next?: ActiveMotionPattern): void {
+    const kept = new Set(next?.lights.map((light) => light.id))
     for (const light of run.lights) {
-      this.lastPanMotorDegByPatternLight.delete(`${name}:${light.id}`)
-      this.ltc.removeGeneratorLayer(light.id, run.layer)
+      if (!kept.has(light.id)) {
+        this.lastPanMotorDegByPatternLight.delete(`${run.name}:${light.id}`)
+      }
+      const layers = this.releasedLayers.get(light.id) ?? new Set<number>()
+      layers.add(run.layer)
+      this.releasedLayers.set(light.id, layers)
     }
+  }
+
+  /** Drops each released layer that no run drives. */
+  private dropReleasedLayers(): void {
+    for (const [lightId, layers] of this.releasedLayers) {
+      for (const layer of layers) {
+        if (!this.drives(lightId, layer)) {
+          this.ltc.removeGeneratorLayer(lightId, layer)
+        }
+      }
+    }
+    this.releasedLayers.clear()
+  }
+
+  private drives(lightId: string, layer: number): boolean {
+    for (const run of this.patterns.values()) {
+      if (run.layer === layer && run.lights.some((light) => light.id === lightId)) {
+        return true
+      }
+    }
+    return false
   }
 
   public removeAllPatterns(): void {
@@ -44,10 +85,6 @@ export class MotionPatternEngine {
     for (const name of names) {
       this.removePattern(name)
     }
-  }
-
-  public hasPattern(name: string): boolean {
-    return this.patterns.has(name)
   }
 
   /** Active run for idempotent motion-pattern updates (same config + layer + ramp + lights). */
@@ -140,5 +177,6 @@ export class MotionPatternEngine {
         this.ltc.setGeneratorLayerState(light.id, run.layer, state)
       }
     }
+    this.dropReleasedLayers()
   }
 }
