@@ -6,6 +6,7 @@
  * and leaves a process the user cannot see or quit. The file log sink is the first thing in there
  * and it creates its directory up front, which is the throw most likely to happen in the field.
  */
+import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import type { LogEntry } from '../../shared/logger'
 
@@ -24,6 +25,10 @@ const installPermissionHandlers = jest.fn()
 const showErrorBox = jest.fn()
 const appExit = jest.fn()
 const appOn = jest.fn()
+const stopHangWatchdog = jest.fn(async () => {})
+const startHangWatchdog = jest.fn((_logsDir: string, _workerPath: string) => ({
+  stop: stopHangWatchdog,
+}))
 
 let readyResolve: (() => void) | undefined
 const whenReady = jest.fn(
@@ -69,6 +74,11 @@ jest.mock('../rendererScheme', () => ({ serveRendererFromScheme: jest.fn() }))
 
 jest.mock('../logging/fileLogSink', () => ({
   createFileLogSink: (...args: unknown[]) => createFileLogSink(...args),
+}))
+
+jest.mock('../diagnostics/hangWatchdog', () => ({
+  startHangWatchdog: (logsDir: string, workerPath: string) =>
+    startHangWatchdog(logsDir, workerPath),
 }))
 
 jest.mock('../application', () => ({
@@ -142,6 +152,8 @@ describe('main startup', () => {
     showErrorBox.mockReset()
     appExit.mockReset()
     appOn.mockReset()
+    startHangWatchdog.mockClear()
+    stopHangWatchdog.mockClear()
     mockHasInstanceLock = true
     mockSwitches = []
   })
@@ -162,6 +174,10 @@ describe('main startup', () => {
 
     expect(installCsp).toHaveBeenCalled()
     expect(installPermissionHandlers).toHaveBeenCalled()
+    expect(startHangWatchdog).toHaveBeenCalledWith(
+      path.join('/tmp/photonics-startup-test', 'Photonics.rocks', 'logs'),
+      expect.stringMatching(/workers[\\/]hangWatchdog\.js$/),
+    )
     expect(applicationCtor).toHaveBeenCalledTimes(1)
     expect(applicationInit).toHaveBeenCalledTimes(1)
   })
