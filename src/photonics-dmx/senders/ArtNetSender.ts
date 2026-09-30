@@ -73,10 +73,14 @@ export class ArtNetSender extends DmxTsSender {
         () => new ArtnetDriver(this.host, this.options),
       )
       this.dmxnet = { instance: driver.dmxnet, intervals }
+      this.reportDmxnetErrors(driver.dmxnet)
       this.universe = await this.dmx.addUniverse('artnet-universe', driver)
       // dmxnet resends on a fixed timer alongside new frames, which doubles the packet rate while
       // the look changes, and has no setting to turn it off. send() arms the resends instead.
       clearInterval(driver.universe?.interval)
+      if (driver.universe) {
+        driver.universe.socket.on('error', (err) => this.reportLibraryError(err, 'artnet'))
+      }
     } catch (err) {
       this.releaseDmxnet()
       const errorEvent = new SenderError(err, { senderId: 'artnet' })
@@ -91,6 +95,14 @@ export class ArtNetSender extends DmxTsSender {
       await super.stop()
     } finally {
       this.releaseDmxnet()
+    }
+  }
+
+  /** dmxnet's own handler on its listener rethrows every socket error, so it is replaced. */
+  private reportDmxnetErrors(dmxnet: Dmxnet): void {
+    dmxnet.listener4.removeAllListeners('error')
+    for (const socket of [dmxnet.listener4, dmxnet.socket]) {
+      socket.on('error', (err) => this.reportLibraryError(err, 'artnet'))
     }
   }
 

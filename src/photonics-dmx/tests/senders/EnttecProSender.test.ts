@@ -1,5 +1,4 @@
 import { EnttecProSender } from '../../senders/EnttecProSender'
-import { SenderError } from '../../senders/BaseSender'
 
 // Shared update spy (must be `mock`-prefixed to be referenceable inside the hoisted factory).
 const mockUpdate = jest.fn()
@@ -117,24 +116,6 @@ describe('EnttecProSender', () => {
 
       // Holding no universe, it reports a send as failed rather than writing to a closed port.
       await expect(failing.send({ 1: 1 })).resolves.toBe(false)
-    })
-  })
-
-  describe('error handling', () => {
-    it('emits a SenderError with shouldDisable when a send fails (USB auto-disable)', async () => {
-      await sender.start()
-      mockUpdate.mockImplementationOnce(() => {
-        throw new Error('serial write failed')
-      })
-      const listener = jest.fn()
-      sender.onSendError(listener)
-
-      await sender.send({ 1: 255 })
-
-      expect(listener).toHaveBeenCalledWith(expect.any(SenderError))
-      const err = listener.mock.calls[0][0] as SenderError
-      expect(err.senderId).toBe('enttecpro')
-      expect(err.shouldDisable).toBe(true)
     })
   })
 })

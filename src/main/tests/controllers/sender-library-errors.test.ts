@@ -1,0 +1,181 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+
+jest.mock('electron', () => ({
+  app: { getPath: jest.fn(() => '/tmp/photonics-test') },
+}))
+
+jest.mock('../../utils/windowUtils', () => ({
+  sendToAllWindows: jest.fn(),
+  hasBrowserWindows: () => false,
+  mainRuntimeBroadcaster: { emit: jest.fn() },
+}))
+
+jest.mock('dgram', () => {
+  const { FakeUdpSocket } = jest.requireActual<
+    typeof import('../../../photonics-dmx/tests/helpers/fakeDgram')
+  >('../../../photonics-dmx/tests/helpers/fakeDgram')
+  return { Socket: FakeUdpSocket, createSocket: (options: unknown) => new FakeUdpSocket(options) }
+})
+
+jest.mock('serialport', () => {
+  const actual = jest.requireActual<typeof import('serialport')>('serialport')
+  const { openedSerialPorts } = jest.requireActual<
+    typeof import('../../../photonics-dmx/tests/helpers/fakeSerialPort')
+  >('../../../photonics-dmx/tests/helpers/fakeSerialPort')
+  return {
+    ...actual,
+    SerialPort: class extends actual.SerialPortMock {
+      constructor(...args: ConstructorParameters<typeof actual.SerialPortMock>) {
+        super(...args)
+        openedSerialPorts.push(this)
+      }
+    },
+  }
+})
+
+import { SenderLifecycleController } from '../../controllers/SenderLifecycleController'
+import type { ControllerManager } from '../../controllers/ControllerManager'
+import { clearSenderErrorTracking } from '../../senderErrorTracking'
+import type { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
+import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
+import { fakeSockets, type FakeUdpSocket } from '../../../photonics-dmx/tests/helpers/fakeDgram'
+import {
+  MockBinding,
+  openedSerialPorts,
+  unplug,
+} from '../../../photonics-dmx/tests/helpers/fakeSerialPort'
+import { waitFor } from '../../../photonics-dmx/tests/helpers/waitFor'
+import { stubbedManager, stubConfig } from './lifecycleStub'
+
+const ENTTEC_PATH = '/dev/tty.usbserial-EN234567'
+const ARTNET_HOST = '10.0.0.5'
+
+let senders: SenderManager | null = null
+
+/** A running manager with sACN, Art-Net and an Enttec Pro all sending through real senders. */
+async function runningWithThreeSenders(): Promise<{
+  manager: ControllerManager
+  senders: SenderManager
+}> {
+  const senderLifecycle = new SenderLifecycleController(() => stubConfig(), {
+    broadcaster: noopRuntimeBroadcaster(),
+    hasReceivers: () => true,
+  })
+  senderLifecycle.setSenderErrorTrackingCallback(clearSenderErrorTracking)
+  const { manager } = stubbedManager({ senderLifecycle })
+  senders = senderLifecycle.getSenderManager()
+  await senders.enableSender('sacn', 'sacn', { sender: 'sacn', universe: 1 })
+  await senders.enableSender('artnet', 'artnet', {
+    sender: 'artnet',
+    host: ARTNET_HOST,
+    universe: 0,
+    port: 6454,
+  })
+  await senders.enableSender('enttecpro', 'enttecpro', {
+    sender: 'enttecpro',
+    devicePath: ENTTEC_PATH,
+    dmxSpeed: 40,
+  })
+  return { manager, senders }
+}
+
+/** Runs `emit` and hands whatever escapes it to the manager, as the process handler does. */
+function raise(manager: ControllerManager, emit: () => void): void {
+  try {
+    emit()
+  } catch (error) {
+    manager.handleUncaughtException(error)
+  }
+}
+
+function netError(code: string, syscall: string, address: string, port: number): Error {
+  return Object.assign(new Error(`${syscall} ${code} ${address}:${port}`), {
+    code,
+    errno: -1,
+    syscall,
+    address,
+    port,
+  })
+}
+
+const sacnSocket = (): FakeUdpSocket => fakeSockets.find((s) => s.bound === 5568)!
+const artnetListener = (): FakeUdpSocket => fakeSockets.find((s) => s.listenerCount('message') > 0)!
+/** dmxnet opens its broadcast socket straight after its listener. */
+const artnetBroadcastSocket = (): FakeUdpSocket =>
+  fakeSockets[fakeSockets.indexOf(artnetListener()) + 1]
+const artnetUniverseSocket = (): FakeUdpSocket =>
+  fakeSockets.find((s) => s.sends.some((send) => send.address === ARTNET_HOST))!
+
+async function expectOnlyDisabled(
+  manager: ControllerManager,
+  running: SenderManager,
+  disabled: string,
+): Promise<void> {
+  await waitFor(() => !running.isSenderEnabled(disabled))
+  expect(manager.getLifecyclePhase()).toBe('running')
+  expect(running.getEnabledSenders().sort()).toEqual(
+    ['artnet', 'enttecpro', 'sacn'].filter((id) => id !== disabled),
+  )
+}
+
+beforeEach(() => {
+  MockBinding.createPort(ENTTEC_PATH)
+})
+
+afterEach(async () => {
+  await senders?.disableAllSenders()
+  senders = null
+  fakeSockets.length = 0
+  openedSerialPorts.length = 0
+  MockBinding.reset()
+})
+
+describe('a library error on one sender', () => {
+  it('disables sACN alone when its socket cannot bind', async () => {
+    const { manager, senders: running } = await runningWithThreeSenders()
+
+    raise(manager, () =>
+      sacnSocket().emit('error', netError('EADDRINUSE', 'bind', '0.0.0.0', 5568)),
+    )
+
+    await expectOnlyDisabled(manager, running, 'sacn')
+  })
+
+  it('disables Art-Net alone when its listener socket fails', async () => {
+    const { manager, senders: running } = await runningWithThreeSenders()
+
+    raise(manager, () =>
+      artnetListener().emit('error', netError('EADDRINUSE', 'bind', '0.0.0.0', 6454)),
+    )
+
+    await expectOnlyDisabled(manager, running, 'artnet')
+  })
+
+  it('disables Art-Net alone when its broadcast socket fails', async () => {
+    const { manager, senders: running } = await runningWithThreeSenders()
+
+    raise(manager, () =>
+      artnetBroadcastSocket().emit('error', netError('ENETDOWN', 'bind', '0.0.0.0', 0)),
+    )
+
+    await expectOnlyDisabled(manager, running, 'artnet')
+  })
+
+  it('disables Art-Net alone when its universe socket fails', async () => {
+    const { manager, senders: running } = await runningWithThreeSenders()
+
+    raise(manager, () =>
+      artnetUniverseSocket().emit('error', netError('EADDRNOTAVAIL', 'bind', '0.0.0.0', 0)),
+    )
+
+    await expectOnlyDisabled(manager, running, 'artnet')
+  })
+
+  it('disables the Enttec Pro alone when its device is unplugged', async () => {
+    const { manager, senders: running } = await runningWithThreeSenders()
+
+    unplug(openedSerialPorts[0])
+
+    await expectOnlyDisabled(manager, running, 'enttecpro')
+  })
+})
