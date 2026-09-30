@@ -97,7 +97,7 @@
       }
     },
     {
-      "timeMs": 200,
+      "timeMs": 150,
       "events": [],
       "lights": {
         "front-1": {
@@ -173,76 +173,6 @@
         "front-1": {
           "red": 0,
           "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "front-2": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "front-3": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "front-4": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-5": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-6": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-7": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-8": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        }
-      }
-    },
-    {
-      "timeMs": 350,
-      "events": [],
-      "lights": {
-        "front-1": {
-          "red": 0,
-          "green": 0,
           "blue": 255,
           "intensity": 255,
           "opacity": 1,
@@ -307,7 +237,7 @@
       }
     },
     {
-      "timeMs": 500,
+      "timeMs": 450,
       "events": [],
       "lights": {
         "front-1": {
@@ -382,76 +312,6 @@
       "lights": {
         "front-1": {
           "red": 255,
-          "green": 179,
-          "blue": 0,
-          "intensity": 255,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "front-2": {
-          "red": 255,
-          "green": 179,
-          "blue": 0,
-          "intensity": 255,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "front-3": {
-          "red": 255,
-          "green": 179,
-          "blue": 0,
-          "intensity": 255,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "front-4": {
-          "red": 255,
-          "green": 179,
-          "blue": 0,
-          "intensity": 255,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-5": {
-          "red": 255,
-          "green": 179,
-          "blue": 0,
-          "intensity": 255,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-6": {
-          "red": 255,
-          "green": 179,
-          "blue": 0,
-          "intensity": 255,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-7": {
-          "red": 255,
-          "green": 179,
-          "blue": 0,
-          "intensity": 255,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-8": {
-          "red": 255,
-          "green": 179,
-          "blue": 0,
-          "intensity": 255,
-          "opacity": 1,
-          "blendMode": "replace"
-        }
-      }
-    },
-    {
-      "timeMs": 650,
-      "events": [],
-      "lights": {
-        "front-1": {
-          "red": 255,
           "green": 0,
           "blue": 0,
           "intensity": 255,
@@ -517,7 +377,7 @@
       }
     },
     {
-      "timeMs": 800,
+      "timeMs": 700,
       "events": [],
       "lights": {
         "front-1": {
@@ -587,77 +447,7 @@
       }
     },
     {
-      "timeMs": 900,
-      "events": [],
-      "lights": {
-        "front-1": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "front-2": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "front-3": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "front-4": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-5": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-6": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-7": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-8": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        }
-      }
-    },
-    {
-      "timeMs": 950,
+      "timeMs": 850,
       "events": [],
       "lights": {
         "front-1": {
@@ -727,7 +517,7 @@
       }
     },
     {
-      "timeMs": 1100,
+      "timeMs": 1000,
       "events": [],
       "lights": {
         "front-1": {
@@ -797,12 +587,12 @@
       }
     },
     {
-      "timeMs": 1200,
+      "timeMs": 1150,
       "events": [],
       "lights": {
         "front-1": {
           "red": 255,
-          "green": 179,
+          "green": 0,
           "blue": 0,
           "intensity": 255,
           "opacity": 1,
@@ -810,7 +600,7 @@
         },
         "front-2": {
           "red": 255,
-          "green": 179,
+          "green": 0,
           "blue": 0,
           "intensity": 255,
           "opacity": 1,
@@ -818,7 +608,7 @@
         },
         "front-3": {
           "red": 255,
-          "green": 179,
+          "green": 0,
           "blue": 0,
           "intensity": 255,
           "opacity": 1,
@@ -826,7 +616,7 @@
         },
         "front-4": {
           "red": 255,
-          "green": 179,
+          "green": 0,
           "blue": 0,
           "intensity": 255,
           "opacity": 1,
@@ -834,7 +624,7 @@
         },
         "back-5": {
           "red": 255,
-          "green": 179,
+          "green": 0,
           "blue": 0,
           "intensity": 255,
           "opacity": 1,
@@ -842,7 +632,7 @@
         },
         "back-6": {
           "red": 255,
-          "green": 179,
+          "green": 0,
           "blue": 0,
           "intensity": 255,
           "opacity": 1,
@@ -850,7 +640,7 @@
         },
         "back-7": {
           "red": 255,
-          "green": 179,
+          "green": 0,
           "blue": 0,
           "intensity": 255,
           "opacity": 1,
@@ -858,7 +648,7 @@
         },
         "back-8": {
           "red": 255,
-          "green": 179,
+          "green": 0,
           "blue": 0,
           "intensity": 255,
           "opacity": 1,
@@ -871,66 +661,66 @@
       "events": [],
       "lights": {
         "front-1": {
-          "red": 255,
+          "red": 0,
           "green": 0,
           "blue": 0,
-          "intensity": 255,
+          "intensity": 0,
           "opacity": 1,
           "blendMode": "replace"
         },
         "front-2": {
-          "red": 255,
+          "red": 0,
           "green": 0,
           "blue": 0,
-          "intensity": 255,
+          "intensity": 0,
           "opacity": 1,
           "blendMode": "replace"
         },
         "front-3": {
-          "red": 255,
+          "red": 0,
           "green": 0,
           "blue": 0,
-          "intensity": 255,
+          "intensity": 0,
           "opacity": 1,
           "blendMode": "replace"
         },
         "front-4": {
-          "red": 255,
+          "red": 0,
           "green": 0,
           "blue": 0,
-          "intensity": 255,
+          "intensity": 0,
           "opacity": 1,
           "blendMode": "replace"
         },
         "back-5": {
-          "red": 255,
+          "red": 0,
           "green": 0,
           "blue": 0,
-          "intensity": 255,
+          "intensity": 0,
           "opacity": 1,
           "blendMode": "replace"
         },
         "back-6": {
-          "red": 255,
+          "red": 0,
           "green": 0,
           "blue": 0,
-          "intensity": 255,
+          "intensity": 0,
           "opacity": 1,
           "blendMode": "replace"
         },
         "back-7": {
-          "red": 255,
+          "red": 0,
           "green": 0,
           "blue": 0,
-          "intensity": 255,
+          "intensity": 0,
           "opacity": 1,
           "blendMode": "replace"
         },
         "back-8": {
-          "red": 255,
+          "red": 0,
           "green": 0,
           "blue": 0,
-          "intensity": 255,
+          "intensity": 0,
           "opacity": 1,
           "blendMode": "replace"
         }
@@ -943,64 +733,64 @@
         "front-1": {
           "red": 0,
           "green": 0,
-          "blue": 0,
-          "intensity": 0,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "front-2": {
           "red": 0,
           "green": 0,
-          "blue": 0,
-          "intensity": 0,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "front-3": {
           "red": 0,
           "green": 0,
-          "blue": 0,
-          "intensity": 0,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "front-4": {
           "red": 0,
           "green": 0,
-          "blue": 0,
-          "intensity": 0,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "back-5": {
           "red": 0,
           "green": 0,
-          "blue": 0,
-          "intensity": 0,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "back-6": {
           "red": 0,
           "green": 0,
-          "blue": 0,
-          "intensity": 0,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "back-7": {
           "red": 0,
           "green": 0,
-          "blue": 0,
-          "intensity": 0,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "back-8": {
           "red": 0,
           "green": 0,
-          "blue": 0,
-          "intensity": 0,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         }
@@ -1013,134 +803,64 @@
         "front-1": {
           "red": 0,
           "green": 0,
-          "blue": 77,
-          "intensity": 77,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "front-2": {
           "red": 0,
           "green": 0,
-          "blue": 77,
-          "intensity": 77,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "front-3": {
           "red": 0,
           "green": 0,
-          "blue": 77,
-          "intensity": 77,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "front-4": {
           "red": 0,
           "green": 0,
-          "blue": 77,
-          "intensity": 77,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "back-5": {
           "red": 0,
           "green": 0,
-          "blue": 77,
-          "intensity": 77,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "back-6": {
           "red": 0,
           "green": 0,
-          "blue": 77,
-          "intensity": 77,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "back-7": {
           "red": 0,
           "green": 0,
-          "blue": 77,
-          "intensity": 77,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         },
         "back-8": {
           "red": 0,
           "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        }
-      }
-    },
-    {
-      "timeMs": 1500,
-      "events": [],
-      "lights": {
-        "front-1": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "front-2": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "front-3": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "front-4": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-5": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-6": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-7": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
-          "opacity": 1,
-          "blendMode": "replace"
-        },
-        "back-8": {
-          "red": 0,
-          "green": 0,
-          "blue": 77,
-          "intensity": 77,
+          "blue": 255,
+          "intensity": 255,
           "opacity": 1,
           "blendMode": "replace"
         }

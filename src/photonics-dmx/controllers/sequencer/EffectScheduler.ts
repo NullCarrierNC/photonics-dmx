@@ -136,6 +136,7 @@ export class EffectScheduler {
         state: 'waitingFor' as const, // Start in 'waitingFor' instead of 'idle'
         transitionStartTime: currentTime,
         waitEndTime: currentTime,
+        startFrame: this.lightTransitionController.getPublishedFrameCount(),
         isPersistent,
         lastEndState: initialStates.get(light.id), // Pre-computed state
         effectRunId,

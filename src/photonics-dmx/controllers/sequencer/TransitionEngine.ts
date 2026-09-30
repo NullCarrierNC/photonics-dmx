@@ -37,6 +37,13 @@ export class TransitionEngine implements ITransitionEngine {
   private _pendingPanTiltClear = false
 
   /**
+   * When the last pass ran. A step that follows one ending between frames starts from that step's
+   * scheduled end, but never before this, so a step shorter than a frame or a stall carries at most
+   * a frame of lateness into the steps after it.
+   */
+  private _lastPassTime: number | undefined
+
+  /**
    * @constructor
    * @param lightTransitionController The underlying transition controller
    * @param layerManager The layer manager instance
@@ -173,7 +180,11 @@ export class TransitionEngine implements ITransitionEngine {
         // Process state machine - all use the same currentTime
         switch (lightEffect.state) {
           case 'idle':
-            this.prepareTransition(lightEffect, currentTransition, currentTime)
+            this.prepareTransition(
+              lightEffect,
+              currentTransition,
+              Math.min(currentTime, lightEffect.waitEndTime),
+            )
             break
           case 'waitingFor':
             this.handleWaitingFor(lightEffect, currentTransition, currentTime)
@@ -194,6 +205,33 @@ export class TransitionEngine implements ITransitionEngine {
 
     // Clean up unused layers
     this.layerManager.cleanupUnusedLayers(currentTime)
+
+    this._lastPassTime = currentTime
+  }
+
+  /**
+   * When the step after one that ended at `end` starts. Frames notice a step's end late, so the
+   * next step starts from the scheduled end, which keeps a chase at its authored speed.
+   */
+  private nextStepStart(end: number, currentTime: number): number {
+    return Math.min(currentTime, Math.max(end, this._lastPassTime ?? end))
+  }
+
+  /**
+   * Moves an effect on to its next step, which starts at `start`. A step no frame has shown yet,
+   * such as one submitted between frames that ends before the next, shows for this frame and its
+   * successor starts in the next pass.
+   */
+  private finishStep(effect: LightEffectState, start: number): void {
+    effect.currentTransitionIndex += 1
+    effect.state = 'idle'
+    effect.waitEndTime = start
+    const shown =
+      effect.startFrame === undefined ||
+      this.lightTransitionController.getPublishedFrameCount() > effect.startFrame
+    if (shown && effect.currentTransitionIndex < effect.transitions.length) {
+      this.prepareTransition(effect, effect.transitions[effect.currentTransitionIndex], start)
+    }
   }
 
   /**
@@ -335,7 +373,8 @@ export class TransitionEngine implements ITransitionEngine {
   ): void {
     if (transition.waitForCondition === 'delay') {
       if (currentTime >= activeEffect.waitEndTime) {
-        this.startTransition(activeEffect, transition, currentTime)
+        const start = this.nextStepStart(activeEffect.waitEndTime, currentTime)
+        this.startTransition(activeEffect, transition, start)
       }
     } else if (transition.waitForCondition === 'none') {
       this.startTransition(activeEffect, transition, currentTime)
@@ -397,17 +436,21 @@ export class TransitionEngine implements ITransitionEngine {
       color,
       transition.transform.duration,
       transition.transform.easing,
+      undefined,
+      currentTime,
     )
+    activeEffect.startFrame = this.lightTransitionController.getPublishedFrameCount()
+    activeEffect.transitionStartTime = currentTime
 
     if (transition.transform.duration > 0) {
       activeEffect.state = 'transitioning'
-      activeEffect.transitionStartTime = currentTime
       activeEffect.waitEndTime = currentTime + transition.transform.duration
     } else {
       // Duration is 0 — snap to end colour immediately but defer completion to the next
       // frame so the LTC has a chance to blend this layer before it is torn down.
       activeEffect.lastEndState = color
       activeEffect.state = 'waitingUntil'
+      activeEffect.waitEndTime = currentTime
       if (transition.waitUntilCondition === 'none') {
         // Intentionally left as 'waitingUntil' — handleWaitingUntil will advance on the
         // next updateTransitions call, after the current frame's blend pass has run.
@@ -435,11 +478,11 @@ export class TransitionEngine implements ITransitionEngine {
       // Since this is a per-light effect, we just update the lastEndState directly
       activeEffect.lastEndState = transition.transform.color
       activeEffect.state = 'waitingUntil'
+      const end = activeEffect.waitEndTime
       if (transition.waitUntilCondition === 'none') {
-        activeEffect.currentTransitionIndex += 1
-        activeEffect.state = 'idle'
+        this.finishStep(activeEffect, this.nextStepStart(end, currentTime))
       } else {
-        this.holdUntil(activeEffect, transition, currentTime)
+        this.holdUntil(activeEffect, transition, this.nextStepStart(end, currentTime))
       }
     }
   }
@@ -458,15 +501,14 @@ export class TransitionEngine implements ITransitionEngine {
   ): void {
     if (transition.waitUntilCondition === 'delay') {
       if (currentTime >= activeEffect.waitEndTime) {
-        activeEffect.currentTransitionIndex += 1
-        activeEffect.state = 'idle'
+        this.finishStep(activeEffect, this.nextStepStart(activeEffect.waitEndTime, currentTime))
       }
     } else if (
       transition.waitUntilCondition === 'none' ||
       transition.waitUntilConditionCount === 0
     ) {
-      activeEffect.currentTransitionIndex += 1
-      activeEffect.state = 'idle'
+      // A step of no duration takes no time, and shows for one frame.
+      this.finishStep(activeEffect, Math.min(currentTime, activeEffect.waitEndTime))
     }
   }
 }

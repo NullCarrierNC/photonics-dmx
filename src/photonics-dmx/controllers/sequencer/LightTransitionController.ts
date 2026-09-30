@@ -89,6 +89,8 @@ export class LightTransitionController {
    * @param duration The duration of the transition in milliseconds
    * @param easing The easing function to use
    * @param initialState Optional override for the start state (useful for continuing from last state)
+   * @param startTime When the fade began, which is earlier than now for a step that follows one
+   *   ending between frames
    */
   public setTransition(
     lightId: string,
@@ -98,6 +100,7 @@ export class LightTransitionController {
     duration: number,
     easing: string,
     initialState?: RGBIO,
+    startTime: number = performance.now(),
   ): void {
     // CRITICAL: Reject new transitions if we're in the middle of clearing
     // This prevents race conditions where events trigger new transitions during cleanup
@@ -146,7 +149,7 @@ export class LightTransitionController {
       layer,
       startState: effectiveStartState,
       endState: { ...endState },
-      startTime: performance.now(),
+      startTime,
       transition: {
         transform: {
           color: endState,
