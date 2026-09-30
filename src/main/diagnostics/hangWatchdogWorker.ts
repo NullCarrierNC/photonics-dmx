@@ -2,7 +2,12 @@
 
 import { appendFileSync } from 'fs'
 import { workerData } from 'worker_threads'
-import { markerViews, readBlockingCall, readHeartbeat } from '../../shared/blockingCallMarker'
+import {
+  markerViews,
+  monotonicNow,
+  readBlockingCall,
+  readHeartbeat,
+} from '../../shared/blockingCallMarker'
 import { dailyLogFilePath } from '../logging/fileLogSink'
 import { HangMonitor } from './hangMonitor'
 import { probeMainThread } from './mainThreadProbe'
@@ -25,7 +30,7 @@ function write(level: 'warn' | 'info', message: string): void {
 const monitor = new HangMonitor({
   readHeartbeat: () => readHeartbeat(views),
   readBlockingCall: () => readBlockingCall(views),
-  now: Date.now,
+  now: monotonicNow,
   probeMainThread: () =>
     probeMainThread().catch((err: unknown) => ({
       kind: 'unavailable' as const,

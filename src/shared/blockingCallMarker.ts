@@ -2,7 +2,8 @@
  * A shared-memory record of the main thread's heartbeat and of the synchronous call it is inside,
  * which the hang watchdog's worker reads while the main thread cannot answer.
  *
- * Layout: an Int32 heartbeat counter and label length, a Float64 start time, then the label bytes.
+ * Layout: an Int32 heartbeat counter and label length, a Float64 start time on
+ * {@link monotonicNow}, then the label bytes.
  */
 export const MARKER_BUFFER_BYTES = 256
 
@@ -24,6 +25,14 @@ export function markerViews(buffer: SharedArrayBuffer): MarkerViews {
   }
 }
 
+/**
+ * Milliseconds on the process's monotonic clock, which every thread reads alike and which does not
+ * follow the wall clock.
+ */
+export function monotonicNow(): number {
+  return Number(process.hrtime.bigint()) / 1e6
+}
+
 let views: MarkerViews | null = null
 const encoder = new TextEncoder()
 
@@ -43,7 +52,7 @@ export function beatHeart(): void {
  */
 export function markBlockingCall(label: string): void {
   if (!views) return
-  views.startedAt[0] = Date.now()
+  views.startedAt[0] = monotonicNow()
   const { written } = encoder.encodeInto(label, views.label)
   Atomics.store(views.ints, LABEL_LENGTH, written)
 }
