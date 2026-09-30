@@ -24,7 +24,7 @@ function baseDeps(
 
 describe('ConsoleModeController', () => {
   it('stops active simulation on enter, clears previous listeners, and sets manual buffer', async () => {
-    const onConsoleEnter = jest.fn()
+    const onConsoleEnter = jest.fn<() => void>()
     const setManualBuffer = jest.fn()
     const init = jest.fn().mockImplementation(() => Promise.resolve())
     const c = new ConsoleModeController(

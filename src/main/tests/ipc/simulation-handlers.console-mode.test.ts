@@ -1,40 +1,74 @@
-import { describe, expect, it, jest } from '@jest/globals'
-import { withCollaboratorGetters } from './managerFacades'
-import { setupSimulationHandlers } from '../../ipc/simulation-handlers'
+import { afterEach, describe, expect, it, jest } from '@jest/globals'
+
+jest.mock('../../utils/windowUtils', () => ({
+  sendToAllWindows: jest.fn(),
+  hasBrowserWindows: () => false,
+  mainRuntimeBroadcaster: { emit: jest.fn() },
+}))
+
 import { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
+import { TestEffectRunner } from '../../controllers/TestEffectRunner'
+import { setupSimulationHandlers } from '../../ipc/simulation-handlers'
+import { LIGHT } from '../../../shared/ipcChannels'
+import { CueStyle } from '../../../photonics-dmx/cues/interfaces/INetCue'
+import { listenerStub, stubbedManager } from '../controllers/lifecycleStub'
+import { fakeIpcMain, oneChain } from '../helpers/simulationHost'
 
-describe('simulation handlers console integration', () => {
-  it('registers a console-enter callback that stops simulated motion state', () => {
-    const ipcMain = {
-      handle: jest.fn(),
-      on: jest.fn(),
-    } as any
-    // The console-enter callback stops the motion simulator, which drives the chain fanout so
-    // secondary rigs also get their pan/tilt cleared. Stub `schedulePanTiltClear` to verify it.
-    const schedulePanTiltClear = jest.fn()
-    const getChainFanout = jest.fn(() => ({ schedulePanTiltClear }))
-    const motionCueSimulator = new MotionCueSimulator({
-      getChainFanout: getChainFanout as never,
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+describe('console entry', () => {
+  let runner: TestEffectRunner
+
+  afterEach(async () => {
+    await runner.stopTestEffect()
+  })
+
+  function consoleManager() {
+    const fanout = oneChain()
+    const dispatched = { count: 0 }
+    runner = new TestEffectRunner(
+      { getChainFanout: () => fanout, ensureInitialized: async () => {} },
+      {
+        ensureHandlers: () => {},
+        dispatch: () => {
+          dispatched.count++
+        },
+        stopActiveCue: () => {},
+      },
+    )
+    const sim = new MotionCueSimulator({ getChainFanout: () => fanout })
+    const { manager } = stubbedManager({
+      listeners: listenerStub(),
+      testEffectRunner: runner,
+      motionCueSimulator: sim,
+      ownConsoleMode: true,
     })
-    const controllerManager = withCollaboratorGetters({
-      setOnConsoleEnter: jest.fn(),
-      setOnSimulationPreempt: jest.fn(),
-      getChainFanout,
-      getMotionCueSimulator: () => motionCueSimulator,
-      getIsRb3Enabled: () => false,
-      getIsYargEnabled: () => false,
-      getIsAudioEnabled: () => false,
-    } as any)
+    const { ipcMain, invoke } = fakeIpcMain()
+    setupSimulationHandlers(ipcMain, manager)
+    return { manager, invoke, dispatched, sim }
+  }
 
-    setupSimulationHandlers(ipcMain, controllerManager)
+  it('stops a running test effect', async () => {
+    const { manager, invoke, dispatched } = consoleManager()
+    expect(await invoke(LIGHT.START_TEST_EFFECT, { effectId: 'Chorus' })).toEqual({
+      success: true,
+    })
+    await sleep(50)
+    expect(dispatched.count).toBeGreaterThan(0)
 
-    expect(controllerManager.setOnConsoleEnter).toHaveBeenCalledTimes(1)
-    const onConsoleEnter = controllerManager.setOnConsoleEnter.mock.calls[0]?.[0] as
-      | (() => void)
-      | undefined
-    expect(typeof onConsoleEnter).toBe('function')
-    onConsoleEnter?.()
+    expect(await manager.enableConsoleMode('A')).toEqual({ success: true })
+    const atEntry = dispatched.count
+    await sleep(100)
 
-    expect(schedulePanTiltClear).toHaveBeenCalledTimes(1)
+    expect(dispatched.count).toBe(atEntry)
+  })
+
+  it('stops a running motion simulation', async () => {
+    const { manager, sim } = consoleManager()
+    sim.setNetCue('yarg', { id: 'm1', cueId: 'm1', style: CueStyle.Primary, execute: () => {} })
+
+    expect(await manager.enableConsoleMode('A')).toEqual({ success: true })
+
+    expect(sim.hasNetCueActive('yarg')).toBe(false)
   })
 })

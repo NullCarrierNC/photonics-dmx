@@ -32,7 +32,7 @@ describe('simulate channel payloads', () => {
     const motionCueSimulator = new MotionCueSimulator({ getChainFanout: () => fanout })
     const controllerManager = withCollaboratorGetters({
       setOnConsoleEnter: jest.fn(),
-      setOnSimulationPreempt: jest.fn(),
+      addSimulationParticipant: jest.fn(),
       getChainFanout: () => fanout,
       getMotionCueSimulator: () => motionCueSimulator,
       getIsInitialized: () => true,

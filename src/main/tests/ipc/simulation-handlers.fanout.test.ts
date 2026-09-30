@@ -94,7 +94,9 @@ describe('simulation IPC handlers fan out to every active rig chain', () => {
     ensureChainsHaveHandlersForSimulation = jest.fn()
     const controllerManager: SimulationHost = {
       getMotionCueSimulator: () => motionCueSimulator,
-      setOnSimulationPreempt: jest.fn(),
+      addSimulationParticipant: jest.fn<SimulationHost['addSimulationParticipant']>(),
+      preemptSimulation: jest.fn<SimulationHost['preemptSimulation']>(),
+      runSimulation: (request) => request(),
       getIsRb3Enabled: () => false,
       getIsYargEnabled: () => false,
       getIsAudioEnabled: () => false,

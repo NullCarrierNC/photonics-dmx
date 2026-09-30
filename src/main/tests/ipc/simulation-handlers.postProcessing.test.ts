@@ -48,7 +48,7 @@ function setup(
   fanout.setChains([])
   const controllerManager = withCollaboratorGetters({
     setOnConsoleEnter: jest.fn(),
-    setOnSimulationPreempt: jest.fn(),
+    addSimulationParticipant: jest.fn(),
     ensureChainsHaveHandlersForSimulation: jest.fn(),
     getChainFanout: () => fanout,
     getMotionCueSimulator: () => new MotionCueSimulator({ getChainFanout: () => fanout }),

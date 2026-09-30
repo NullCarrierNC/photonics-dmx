@@ -50,6 +50,9 @@ export function withCollaboratorGetters<T extends Record<string, unknown>>(mock:
       },
     })
   }
+  if (!('runSimulation' in m)) {
+    m.runSimulation = (request: () => Promise<unknown>) => request()
+  }
   if (!('getLifecyclePhase' in m)) {
     m.getLifecyclePhase = () => 'running'
   }

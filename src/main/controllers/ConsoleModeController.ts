@@ -120,11 +120,11 @@ export interface ConsoleModeControllerDeps {
  */
 export class ConsoleModeController {
   private consoleRestore: ConsoleListenerSnapshot | null = null
-  private onConsoleEnter: (() => void) | null = null
+  private onConsoleEnter: (() => void | Promise<void>) | null = null
 
   constructor(private readonly deps: ConsoleModeControllerDeps) {}
 
-  public setOnConsoleEnter(callback: (() => void) | null): void {
+  public setOnConsoleEnter(callback: (() => void | Promise<void>) | null): void {
     this.onConsoleEnter = callback
   }
 
@@ -149,7 +149,7 @@ export class ConsoleModeController {
     if (!rig) {
       return { success: false, error: 'Rig not found' }
     }
-    this.onConsoleEnter?.()
+    await this.onConsoleEnter?.()
     if (this.consoleRestore !== null) {
       this.deps.getDmxPublisher()?.setManualBuffer({})
       return { success: true }
