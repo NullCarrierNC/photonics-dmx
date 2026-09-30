@@ -17,9 +17,9 @@ import {
 } from './cueDomainTypes'
 
 /**
- * Fills in top-level preferences the schema requires but the stored file does not carry, from the
- * shipped defaults, so a file predating a newly required key passes validation and keeps the rest
- * of its settings. Returns the input untouched when nothing is missing.
+ * Fills in top-level preferences the schema requires but the stored file does not carry, from a
+ * copy of the shipped defaults, so a file predating a newly required key passes validation and
+ * keeps the rest of its settings. Returns the input untouched when nothing is missing.
  */
 export function seedMissingRequiredPrefs(prefs: AppPreferences): AppPreferences {
   if (prefs == null || typeof prefs !== 'object' || Array.isArray(prefs)) {
@@ -32,7 +32,7 @@ export function seedMissingRequiredPrefs(prefs: AppPreferences): AppPreferences 
   }
   const seeded = { ...stored }
   for (const key of missing) {
-    seeded[key] = (DEFAULT_PREFERENCES as unknown as Record<string, unknown>)[key]
+    seeded[key] = structuredClone((DEFAULT_PREFERENCES as unknown as Record<string, unknown>)[key])
   }
   return seeded as unknown as AppPreferences
 }
