@@ -88,14 +88,14 @@ describe('WindowManager.closeAllWindows', () => {
     expect(saved).toEqual([])
   })
 
-  it('forgets every window, so the next open builds a new one', async () => {
+  it('forgets every window and opens none after it', async () => {
     const { wm } = managerWithAllWindowsOpen()
 
     await wm.closeAllWindows()
-    wm.openCueEditorWindow()
 
+    expect(wm.openCueEditorWindow()).toBeNull()
     expect(wm.getMainWindow()).toBeNull()
-    expect(builtWindows()).toHaveLength(4)
+    expect(builtWindows()).toHaveLength(3)
   })
 
   it('leaves a destroyed window alone', async () => {

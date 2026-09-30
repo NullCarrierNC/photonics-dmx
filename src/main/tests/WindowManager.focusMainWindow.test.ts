@@ -1,5 +1,6 @@
 import { describe, expect, it, jest, beforeEach } from '@jest/globals'
 import {
+  closesLikeAPage,
   createFakeBrowserWindow as mockCreateFakeBrowserWindow,
   type FakeBrowserWindow,
 } from './fakeBrowserWindow'
@@ -87,6 +88,22 @@ describe('WindowManager.focusMainWindow', () => {
     expect(builtWindows()[0].focus).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['a Quit', 'closeWindowsForQuit'],
+    ['a shutdown', 'closeAllWindows'],
+  ] as const)(
+    'builds no window for a second launch while %s closes the windows',
+    async (_, close) => {
+      manager.createMainWindow()
+      closesLikeAPage(builtWindows()[0], false)
+      await manager[close]()
+
+      manager.focusMainWindow()
+
+      expect(builtWindows()).toHaveLength(1)
+    },
+  )
+
   it('opens no main window for audio capture while a Quit closes the windows', async () => {
     await manager.closeWindowsForQuit()
 
@@ -128,5 +145,18 @@ describe.each([
     expect(window.restore.mock.invocationCallOrder[0]).toBeLessThan(
       window.focus.mock.invocationCallOrder[0],
     )
+  })
+
+  it.each([
+    ['a Quit', 'closeWindowsForQuit'],
+    ['a shutdown', 'closeAllWindows'],
+  ] as const)('builds no window while %s closes the windows', async (_, close) => {
+    const manager = new WindowManager()
+    manager.createMainWindow()
+    closesLikeAPage(builtWindows()[0], false)
+    await manager[close]()
+
+    expect(manager[open]()).toBeNull()
+    expect(builtWindows()).toHaveLength(1)
   })
 })

@@ -335,14 +335,14 @@ export class WindowManager {
     window.focus()
   }
 
-  /** Fronts the window open in a role, or creates it. */
-  private openOrFocus(role: WindowRole): BrowserWindow {
+  /** Fronts the window open in a role, or creates it unless a Quit is under way. */
+  private openOrFocus(role: WindowRole): BrowserWindow | null {
     const window = this.openWindow(role)
     if (window) {
       this.front(window)
       return window
     }
-    return this.createWindow(role)
+    return this.quitting ? null : this.createWindow(role)
   }
 
   /**
@@ -355,14 +355,14 @@ export class WindowManager {
   /**
    * Opens the cue editor window (focuses existing)
    */
-  public openCueEditorWindow(): BrowserWindow {
+  public openCueEditorWindow(): BrowserWindow | null {
     return this.openOrFocus('cueEditor')
   }
 
   /**
    * Opens the audio preview window (focuses existing)
    */
-  public openAudioPreviewWindow(): BrowserWindow {
+  public openAudioPreviewWindow(): BrowserWindow | null {
     return this.openOrFocus('audioPreview')
   }
 
@@ -381,15 +381,15 @@ export class WindowManager {
   }
 
   /**
-   * Brings the main window to the front, creating it if there is none.
+   * Brings the main window to the front, creating it if there is none and no Quit is under way.
    */
   public focusMainWindow(): void {
     const window = this.openWindow('main')
-    if (!window) {
+    if (window) {
+      this.front(window)
+    } else if (!this.quitting) {
       this.createMainWindow()
-      return
     }
-    this.front(window)
   }
 
   /** Opens the main window for audio capture, unless one is open or a Quit is under way. */
