@@ -3,7 +3,7 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import { createLogger } from '../../shared/logger'
 import { isPlainObject } from '../ipc/validation/primitives'
-import { writeFileAtomic } from '../../photonics-dmx/helpers/atomicFileWrite'
+import { renameWithRetry, writeFileAtomic } from '../../photonics-dmx/helpers/atomicFileWrite'
 
 const log = createLogger('copyDefaultData')
 
@@ -45,16 +45,19 @@ async function writeJsonAtomic(destPath: string, data: Record<string, unknown>):
  * Rename a file that holds no JSON object out of the way, keeping a timestamped copy.
  *
  * The same shape ConfigFile uses when it recovers a corrupt config: the bytes are kept, so a file
- * the user had edited is recoverable rather than gone.
+ * the user had edited is recoverable. False when the file could not be moved, and it then stays as
+ * it is until a later run can move it.
  */
-async function quarantineCorruptFile(filePath: string): Promise<void> {
+async function quarantineCorruptFile(filePath: string): Promise<boolean> {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
   const asideName = `${filePath}.corrupt-${stamp}`
   try {
-    await fs.rename(filePath, asideName)
+    await renameWithRetry(filePath, asideName)
     log.error(`Seeded file ${filePath} held no JSON object, kept as ${asideName} and seeded again`)
+    return true
   } catch (err) {
-    log.error(`Could not move the unparsable ${filePath} aside, seeding over it:`, err)
+    log.error(`Could not move the unparsable ${filePath} aside, leaving it for the next run:`, err)
+    return false
   }
 }
 
@@ -170,15 +173,13 @@ async function copyDirectory(sourceDir: string, destBase: string): Promise<void>
             // launch from here on, which left the cue dead for the life of the install. Kept
             // rather than overwritten, because the ownership marker is inside the body that would
             // not parse, so there is no telling whether the user had made it theirs.
-            await quarantineCorruptFile(destPath)
-            await writeJsonAtomic(destPath, sourceObj)
+            if (await quarantineCorruptFile(destPath)) await writeJsonAtomic(destPath, sourceObj)
             continue
           }
           // A body that parses to something other than an object holds no cue and no ownership
           // marker either, so it is kept aside and seeded again like one that will not parse.
           if (!isPlainObject(destBody)) {
-            await quarantineCorruptFile(destPath)
-            await writeJsonAtomic(destPath, sourceObj)
+            if (await quarantineCorruptFile(destPath)) await writeJsonAtomic(destPath, sourceObj)
             continue
           }
           const destObj = destBody
