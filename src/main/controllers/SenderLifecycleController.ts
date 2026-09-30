@@ -38,16 +38,12 @@ function isNetworkErrorLike(err: unknown): err is NetworkErrorLike {
   return err !== null && typeof err === 'object' && 'code' in err && 'syscall' in err
 }
 
-const NETWORK_SEND_ERROR_CODES = new Set(['EHOSTUNREACH', 'EHOSTDOWN', 'ENETUNREACH', 'ETIMEDOUT'])
-
-/** A UDP send that the network refused, which a wire sender's socket raises uncaught. */
+/**
+ * A failed UDP send, whatever its code, which a wire sender's library raises uncaught. The sender
+ * it belongs to is found by the port it was sent to.
+ */
 export function isNetworkSendError(err: unknown): err is NetworkErrorLike {
-  return (
-    isNetworkErrorLike(err) &&
-    err.code !== undefined &&
-    NETWORK_SEND_ERROR_CODES.has(err.code) &&
-    err.syscall === 'send'
-  )
+  return isNetworkErrorLike(err) && err.syscall === 'send'
 }
 
 /**

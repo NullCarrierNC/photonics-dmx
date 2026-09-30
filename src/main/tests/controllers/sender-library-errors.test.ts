@@ -171,6 +171,18 @@ describe('a library error on one sender', () => {
     await expectOnlyDisabled(manager, running, 'artnet')
   })
 
+  it.each(['ENETDOWN', 'EADDRNOTAVAIL', 'EHOSTUNREACH'])(
+    'disables Art-Net alone when a transmit fails with %s',
+    async (code) => {
+      const { manager, senders: running } = await runningWithThreeSenders()
+      const transmit = artnetUniverseSocket().sends.find((send) => send.address === ARTNET_HOST)!
+
+      raise(manager, () => transmit.callback?.(netError(code, 'send', ARTNET_HOST, 6454)))
+
+      await expectOnlyDisabled(manager, running, 'artnet')
+    },
+  )
+
   it('disables the Enttec Pro alone when its device is unplugged', async () => {
     const { manager, senders: running } = await runningWithThreeSenders()
 
