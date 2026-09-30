@@ -3,6 +3,7 @@ import {
   ConsoleModeController,
   type ConsoleModeControllerDeps,
 } from '../../controllers/ConsoleModeController'
+import { stubConfig } from './lifecycleStub'
 
 function baseDeps(
   overrides: Partial<ConsoleModeControllerDeps> & Pick<ConsoleModeControllerDeps, 'getConfig'>,
@@ -44,7 +45,7 @@ describe('ConsoleModeController', () => {
     expect(result).toEqual({ success: true })
     expect(init).toHaveBeenCalledTimes(1)
     expect(onConsoleEnter).toHaveBeenCalledTimes(1)
-    expect(setManualBuffer).toHaveBeenCalledWith({})
+    expect(setManualBuffer).toHaveBeenCalledWith({}, { id: 'rig-1' })
   })
 
   it('fails when rig is unknown', async () => {
@@ -145,7 +146,7 @@ describe('ConsoleModeController', () => {
     expect(c.getConsoleRestore()).not.toBeNull()
     setManualBuffer.mockClear()
     c.onControllersReinitializedWhileConsoleOpen()
-    expect(setManualBuffer).toHaveBeenCalledWith({})
+    expect(setManualBuffer).toHaveBeenCalledWith({}, { id: 'rig' })
   })
 
   it('ignores console DMX while console mode is closed', () => {
@@ -179,7 +180,55 @@ describe('ConsoleModeController', () => {
 
     c.sendConsoleDmx({ 1: 255 })
 
-    expect(setManualBuffer).toHaveBeenCalledWith({ 1: 255 })
+    expect(setManualBuffer).toHaveBeenCalledWith({ 1: 255 }, { id: 'rig' })
+  })
+
+  it('sends console DMX on the routing of the rig the console last opened on', async () => {
+    const setManualBuffer = jest.fn()
+    const rigs: Record<string, unknown> = {
+      a: { id: 'a', outputs: ['sacn'] },
+      b: { id: 'b', outputs: ['artnet'] },
+    }
+    const c = new ConsoleModeController(
+      baseDeps({
+        getConfig: () => Object.assign(stubConfig(), { getDmxRig: (id: string) => rigs[id] }),
+        getDmxPublisher: () => ({ setManualBuffer, clearManualBuffer: jest.fn() }),
+      }),
+    )
+    await c.enableConsoleMode('a')
+    c.sendConsoleDmx({ 1: 255 })
+    await c.enableConsoleMode('b')
+    c.sendConsoleDmx({ 2: 255 })
+
+    expect(setManualBuffer.mock.calls).toEqual([
+      [{}, rigs.a],
+      [{ 1: 255 }, rigs.a],
+      [{}, rigs.b],
+      [{ 2: 255 }, rigs.b],
+    ])
+  })
+
+  it("reads the rig's routing again when the controllers come back with the console open", async () => {
+    const setManualBuffer = jest.fn()
+    let stored: unknown = { id: 'a', outputs: ['sacn'] }
+    const c = new ConsoleModeController(
+      baseDeps({
+        getConfig: () => Object.assign(stubConfig(), { getDmxRig: () => stored }),
+        getDmxPublisher: () => ({ setManualBuffer, clearManualBuffer: jest.fn() }),
+      }),
+    )
+    await c.enableConsoleMode('a')
+    stored = { id: 'a', outputs: ['artnet'] }
+    c.onControllersReinitializedWhileConsoleOpen()
+    stored = undefined
+    c.onControllersReinitializedWhileConsoleOpen()
+    c.sendConsoleDmx({ 1: 255 })
+
+    expect(setManualBuffer.mock.calls.slice(1)).toEqual([
+      [{}, { id: 'a', outputs: ['artnet'] }],
+      [{}, { id: 'a', outputs: [] }],
+      [{ 1: 255 }, { id: 'a', outputs: [] }],
+    ])
   })
 
   it('saves nothing when the fixture template is missing', async () => {

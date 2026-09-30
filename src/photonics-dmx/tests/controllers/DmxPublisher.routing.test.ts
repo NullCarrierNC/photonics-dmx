@@ -317,7 +317,7 @@ describe('DmxPublisher per-sender governor isolation', () => {
   it('setManualBuffer emits a `kind: manual` IPC payload alongside the wire broadcast', () => {
     const sender = makeMockSender({ wireSenders: ['sacn'], ipcEnabled: true })
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager())
-    publisher.setManualBuffer({ 1: 200, 2: 64 })
+    publisher.setManualBuffer({ 1: 200, 2: 64 }, { outputs: undefined })
 
     // Wire send went out (clamped & normalised).
     expect(sender.send).toHaveBeenCalledWith('sacn', expect.objectContaining({ 1: 200, 2: 64 }))

@@ -157,6 +157,23 @@ export class WireSlotGovernor {
     }
   }
 
+  /**
+   * An explicit 0 for every channel the slot last carried, which it then forgets, for a slot that
+   * output has left. Null when it carried nothing.
+   */
+  releaseAll(wireId: WireSenderId): Record<number, number> | null {
+    const written = this.slotFor(wireId).lastWrittenChannels
+    if (written.size === 0) {
+      return null
+    }
+    const release: Record<number, number> = {}
+    for (const channel of written) {
+      release[channel] = 0
+    }
+    written.clear()
+    return release
+  }
+
   /** Run this frame's buffer for one slot through the gate. */
   dispatch(wireId: WireSenderId, slot: SenderSlotState): void {
     if (this.minIntervalMs <= 0) {

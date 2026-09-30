@@ -244,7 +244,7 @@ describe('DmxPublisher venue post-processing', () => {
   it('leaves the DMX console buffer untransformed', () => {
     const ctx = setup([PLAIN], { ipc: true })
     ctx.venue.setVenuePostProcessing('BlackAndWhite')
-    ctx.publisher.setManualBuffer({ 2: 255, 3: 0, 4: 0 })
+    ctx.publisher.setManualBuffer({ 2: 255, 3: 0, 4: 0 }, { outputs: undefined })
 
     const payload = ctx.ipcPayloads[ctx.ipcPayloads.length - 1]!
     expect(payload.kind).toBe('manual')
@@ -497,7 +497,7 @@ describe('DmxPublisher bloom bleed', () => {
   it('leaves the DMX console buffer untouched', () => {
     const ctx = setup(ROW, { ipc: true })
     ctx.venue.setVenuePostProcessing('Bloom')
-    ctx.publisher.setManualBuffer({ 2: 255, 6: 0 })
+    ctx.publisher.setManualBuffer({ 2: 255, 6: 0 }, { outputs: undefined })
 
     const payload = ctx.ipcPayloads[ctx.ipcPayloads.length - 1]!
     if (payload.kind !== 'manual') throw new Error('expected a manual payload')

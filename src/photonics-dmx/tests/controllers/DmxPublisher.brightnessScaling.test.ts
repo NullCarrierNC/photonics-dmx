@@ -271,7 +271,7 @@ describe('DmxPublisher brightness scaling', () => {
       { id: 'l1', channels: RGB_CHANNELS, brightnessScaling: { red: 50, green: 50, blue: 50 } },
     ])
 
-    publisher.setManualBuffer({ 1: 255, 2: 255, 3: 255, 4: 255 })
+    publisher.setManualBuffer({ 1: 255, 2: 255, 3: 255, 4: 255 }, { outputs: undefined })
 
     const buffer = sender.send.mock.calls[sender.send.mock.calls.length - 1]![1]
     expect(buffer).toEqual({ 1: 255, 2: 255, 3: 255, 4: 255 })

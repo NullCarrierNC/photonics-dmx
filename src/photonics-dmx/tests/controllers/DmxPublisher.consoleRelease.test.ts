@@ -69,7 +69,10 @@ describe('console channels on a retaining wire sender', () => {
       0,
     )
     await tick(5)
-    publisher.setManualBuffer({ 1: 200, 2: 200, 3: 200, 4: 255, [UNMAPPED]: 255 })
+    publisher.setManualBuffer(
+      { 1: 200, 2: 200, 3: 200, 4: 255, [UNMAPPED]: 255 },
+      { outputs: undefined },
+    )
     expect(universe[UNMAPPED]).toBe(255)
   })
 

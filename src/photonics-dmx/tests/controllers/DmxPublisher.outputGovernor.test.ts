@@ -252,7 +252,7 @@ describe('DmxPublisher output governor', () => {
       ctx.timing.advance(5)
       ctx.publish(rgbio({ red: 6 })) // pending + trailing armed
 
-      ctx.publisher.setManualBuffer({ 1: 200 })
+      ctx.publisher.setManualBuffer({ 1: 200 }, { outputs: undefined })
       const manualCalls = ctx.send.mock.calls.length
       ctx.timing.advance(50) // trailing timer must not fire stale cue data
       expect(ctx.send).toHaveBeenCalledTimes(manualCalls)

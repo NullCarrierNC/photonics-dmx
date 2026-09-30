@@ -102,10 +102,11 @@ export class WireRun {
 
   /** Takes the wire with `buffer`, as the DMX Console open on `rigId` sends it. */
   public console(rigId: string, buffer: Record<number, number>): void {
-    if (!this.options.rigs.some((rig) => rig.id === rigId)) {
+    const rig = this.options.rigs.find((candidate) => candidate.id === rigId)
+    if (!rig) {
       throw new Error(`The console names rig '${rigId}', which is not active`)
     }
-    this.publisher.setManualBuffer(buffer)
+    this.publisher.setManualBuffer(buffer, rig)
   }
 
   /** The YARG input, built on first use with the lighting library and motion cue chosen. */
