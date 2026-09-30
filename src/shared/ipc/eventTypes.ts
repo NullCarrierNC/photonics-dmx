@@ -122,7 +122,8 @@ export interface IpcEventMap {
     variables: Array<{ name: string; value: unknown }>
     timestamp: number
   }
-  [RENDERER_RECEIVE.NODE_EXECUTION]: NodeExecutionPayload
+  /** One frame of node visits, in the order each node lit and went dark. */
+  [RENDERER_RECEIVE.NODE_EXECUTION]: NodeExecutionPayload[]
   [RENDERER_RECEIVE.NODE_CUE_RUNTIME_ERROR]: NodeCueRuntimeErrorPayload
   [RENDERER_RECEIVE.LIFECYCLE_PHASE_CHANGED]: LifecyclePhase
   [RENDERER_RECEIVE.CONSOLE_LEFT]: { reason: string }

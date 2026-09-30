@@ -100,6 +100,7 @@ export {
   setNodeCueDebug,
   validateEffect,
   validateNodeCue,
+  watchNodeExecution,
 } from './ipc/cueAuthoring'
 
 export {

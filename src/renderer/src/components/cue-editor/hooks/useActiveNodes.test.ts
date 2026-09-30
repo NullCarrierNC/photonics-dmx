@@ -2,12 +2,23 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { act, renderHook } from '@testing-library/react'
 import { RENDERER_RECEIVE } from '../../../../../shared/ipcChannels'
+import { resetLogConfiguration, setLogSink, type LogEntry } from '../../../../../shared/logger'
 import { useActiveNodes } from './useActiveNodes'
+import * as ipcApi from '../../../ipcApi'
+import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import {
   emitIpc,
   ipcSubscribers,
   resetIpcListenerStub,
 } from '@renderer/tests/helpers/ipcListenerStub'
+
+jest.mock(
+  '../../../ipcApi',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcApiMock')>(
+      '@renderer/tests/helpers/ipcApiMock',
+    ).ipcApiMock,
+)
 
 jest.mock(
   '../../../utils/ipcHelpers',
@@ -19,7 +30,7 @@ jest.mock(
 
 function emit(type: 'activated' | 'deactivated', cueId: string, nodeId: string): void {
   act(() => {
-    emitIpc(RENDERER_RECEIVE.NODE_EXECUTION, { type, cueId, nodeId, timestamp: 0 })
+    emitIpc(RENDERER_RECEIVE.NODE_EXECUTION, [{ type, cueId, nodeId, timestamp: 0 }])
   })
 }
 
@@ -35,6 +46,7 @@ const FRAME_MS = 20
 beforeEach(() => {
   jest.useFakeTimers()
   resetIpcListenerStub()
+  resetIpcApiMock()
 })
 
 afterEach(() => {
@@ -92,6 +104,66 @@ describe('useActiveNodes', () => {
 
     rerender({ id: null })
     expect(result.current.size).toBe(0)
+  })
+
+  it('lights a node that went on and off within one batch', () => {
+    const { result } = renderHook(() => useActiveNodes('cue-1'))
+    act(() => {
+      emitIpc(RENDERER_RECEIVE.NODE_EXECUTION, [
+        { type: 'activated', cueId: 'cue-1', nodeId: 'n1', timestamp: 0 },
+        { type: 'deactivated', cueId: 'cue-1', nodeId: 'n1', timestamp: 0 },
+      ])
+    })
+    advance(FRAME_MS)
+    expect([...result.current]).toEqual(['n1'])
+
+    advance(300 + FRAME_MS)
+    expect(result.current.size).toBe(0)
+  })
+
+  it('watches node execution while a graph is open', () => {
+    const watch = jest.mocked(ipcApi.watchNodeExecution)
+    const { rerender, unmount } = renderHook(({ id }) => useActiveNodes(id), {
+      initialProps: { id: null as string | null },
+    })
+    expect(watch).not.toHaveBeenCalled()
+
+    rerender({ id: 'cue-1' })
+    expect(watch.mock.calls).toEqual([[true]])
+
+    rerender({ id: 'cue-2' })
+    expect(watch.mock.calls).toEqual([[true]])
+
+    unmount()
+    expect(watch.mock.calls).toEqual([[true], [false]])
+  })
+
+  it('logs a refused or failed watch', async () => {
+    jest.useRealTimers()
+    const entries: LogEntry[] = []
+    setLogSink((entry) => {
+      entries.push(entry)
+    })
+    try {
+      const failure = new Error('window closed')
+      const watch = jest.mocked(ipcApi.watchNodeExecution)
+      watch.mockRejectedValueOnce(failure)
+      watch.mockResolvedValueOnce({ success: false, error: 'refused' })
+      const { unmount } = renderHook(() => useActiveNodes('cue-1'))
+      unmount()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      expect(watch.mock.calls).toEqual([[true], [false]])
+      expect(entries).toHaveLength(2)
+      expect(entries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ level: 'error', data: [failure] }),
+          expect.objectContaining({ level: 'warn', data: ['refused'] }),
+        ]),
+      )
+    } finally {
+      resetLogConfiguration()
+    }
   })
 
   it('stops listening on unmount', () => {

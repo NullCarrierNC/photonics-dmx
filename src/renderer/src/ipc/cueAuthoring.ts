@@ -42,6 +42,9 @@ function asValidation<T extends CueValidation>(result: T | IpcErrorResult): T {
 
 export const setNodeCueDebug = (enabled: boolean) => window.api.invoke(NODE_CUES.SET_DEBUG, enabled)
 
+export const watchNodeExecution = (watching: boolean) =>
+  window.api.invoke(NODE_CUES.WATCH_EXECUTION, watching)
+
 // ---------------------------------------------------------------------------
 // Node cue management
 // ---------------------------------------------------------------------------
