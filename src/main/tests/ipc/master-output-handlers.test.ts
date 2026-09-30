@@ -1,12 +1,15 @@
 /**
  * IPC tests for setupMasterOutputHandlers. The behaviour worth pinning is that every accepted
- * change is followed by a publisher refresh, since that is what makes a blackout reach an idle
- * rig, and that a rejected payload changes nothing.
+ * change reaches the master output's subscribers once, since the publisher's re-emit is what makes
+ * a blackout reach an idle rig, and that a rejected payload changes nothing.
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { LIGHT, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { setupMasterOutputHandlers, toggleMasterBlackout } from '../../ipc/master-output-handlers'
-import { MasterOutputState } from '../../../photonics-dmx/controllers/MasterOutputState'
+import {
+  MasterOutputState,
+  type MasterOutputSnapshot,
+} from '../../../photonics-dmx/controllers/MasterOutputState'
 
 const mockIpcMain = {
   handle: jest.fn() as jest.MockedFunction<(...args: unknown[]) => void>,
@@ -32,15 +35,17 @@ function getHandler(channel: string): (e: unknown, d: unknown) => unknown {
   throw new Error(`no handler for ${channel}`)
 }
 
-function setup(): { master: MasterOutputState; refreshOutput: jest.Mock } {
+/** Handlers over a master output at `initial`, with a subscriber counting what changes after. */
+function setup(initial: Partial<MasterOutputSnapshot> = {}): {
+  master: MasterOutputState
+  changes: jest.Mock
+} {
   const master = new MasterOutputState()
-  const refreshOutput = jest.fn()
-  const controllerManager = {
-    getMasterOutput: () => master,
-    getDmxPublisher: () => ({ refreshOutput }),
-  }
-  setupMasterOutputHandlers(mockIpcMain as never, controllerManager as never)
-  return { master, refreshOutput }
+  master.update(initial)
+  const changes = jest.fn()
+  master.subscribe(changes)
+  setupMasterOutputHandlers(mockIpcMain as never, { getMasterOutput: () => master } as never)
+  return { master, changes }
 }
 
 describe('master output handlers', () => {
@@ -60,9 +65,8 @@ describe('master output handlers', () => {
     })
   })
 
-  it('applies a partial update and refreshes output', async () => {
-    const { master, refreshOutput } = setup()
-    master.setDimmerPercent(80)
+  it('applies a partial update and notifies once', async () => {
+    const { master, changes } = setup({ dimmerPercent: 80 })
 
     const result = await getHandler(LIGHT.SET_MASTER_OUTPUT)({}, { blackout: true })
 
@@ -72,11 +76,11 @@ describe('master output handlers', () => {
     })
     // Omitted fields are untouched, so the fader survives a blackout toggle.
     expect(master.getDimmerPercent()).toBe(80)
-    expect(refreshOutput).toHaveBeenCalledTimes(1)
+    expect(changes).toHaveBeenCalledTimes(1)
   })
 
   it('applies all three fields together', async () => {
-    const { master, refreshOutput } = setup()
+    const { master, changes } = setup()
 
     await getHandler(LIGHT.SET_MASTER_OUTPUT)(
       {},
@@ -88,22 +92,21 @@ describe('master output handlers', () => {
       blackout: true,
       strobeOutputEnabled: false,
     })
-    expect(refreshOutput).toHaveBeenCalledTimes(1)
+    expect(changes).toHaveBeenCalledTimes(1)
   })
 
   it('rejects an out-of-range level without touching state or output', async () => {
-    const { master, refreshOutput } = setup()
-    master.setDimmerPercent(70)
+    const { master, changes } = setup({ dimmerPercent: 70 })
 
     const result = await getHandler(LIGHT.SET_MASTER_OUTPUT)({}, { dimmerPercent: 300 })
 
     expect(result).toMatchObject({ success: false })
     expect(master.getDimmerPercent()).toBe(70)
-    expect(refreshOutput).not.toHaveBeenCalled()
+    expect(changes).not.toHaveBeenCalled()
   })
 
   it('rejects a payload it does not recognise', async () => {
-    const { refreshOutput } = setup()
+    const { changes } = setup()
 
     expect(await getHandler(LIGHT.SET_MASTER_OUTPUT)({}, { nonsense: 1 })).toMatchObject({
       success: false,
@@ -111,21 +114,7 @@ describe('master output handlers', () => {
     expect(await getHandler(LIGHT.SET_MASTER_OUTPUT)({}, 'blackout')).toMatchObject({
       success: false,
     })
-    expect(refreshOutput).not.toHaveBeenCalled()
-  })
-
-  it('still applies the change when no publisher has been built yet', async () => {
-    const master = new MasterOutputState()
-    const controllerManager = {
-      getMasterOutput: () => master,
-      getDmxPublisher: () => null,
-    }
-    setupMasterOutputHandlers(mockIpcMain as never, controllerManager as never)
-
-    const result = await getHandler(LIGHT.SET_MASTER_OUTPUT)({}, { blackout: true })
-
-    expect(result).toMatchObject({ success: true })
-    expect(master.isBlackoutActive()).toBe(true)
+    expect(changes).not.toHaveBeenCalled()
   })
 
   describe('announcing blackout to the other windows', () => {
@@ -142,8 +131,7 @@ describe('master output handlers', () => {
     })
 
     it('says nothing when the write leaves blackout where it was', async () => {
-      const { master } = setup()
-      master.setBlackout(true)
+      setup({ blackout: true })
 
       await getHandler(LIGHT.SET_MASTER_OUTPUT)({}, { blackout: true })
 
@@ -165,14 +153,12 @@ describe('master output handlers', () => {
   describe('toggleMasterBlackout', () => {
     it('inverts what main holds and announces it', () => {
       const master = new MasterOutputState()
-      const refreshOutput = jest.fn()
-      const controllerManager = {
-        getMasterOutput: () => master,
-        getDmxPublisher: () => ({ refreshOutput }),
-      }
+      const changes = jest.fn()
+      master.subscribe(changes)
+      const controllerManager = { getMasterOutput: () => master }
 
       expect(toggleMasterBlackout(controllerManager as never).blackout).toBe(true)
-      expect(refreshOutput).toHaveBeenCalledTimes(1)
+      expect(changes).toHaveBeenCalledTimes(1)
       expect(toggleMasterBlackout(controllerManager as never).blackout).toBe(false)
       expect(sendToAllWindows).toHaveBeenCalledTimes(2)
     })

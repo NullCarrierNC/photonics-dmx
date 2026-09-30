@@ -18,12 +18,9 @@ const log = createLogger('preferenceLiveApply')
 /** The parts of ControllerManager a live apply reaches. */
 export interface LiveApplyTargets {
   getConfig(): Pick<ConfigurationManager, 'getAllPreferences'>
-  getDmxPublisher(): Pick<
-    DmxPublisher,
-    'setOutputRateHz' | 'setWhiteChannelMixMode' | 'refreshOutput'
-  > | null
+  getDmxPublisher(): Pick<DmxPublisher, 'setOutputRateHz' | 'setWhiteChannelMixMode'> | null
   getVenueFrameProcessor(): Pick<VenueFrameProcessor, 'setVenuePostProcessingEnabled'>
-  getMasterOutput(): Pick<MasterOutputState, 'setDimmerPercent' | 'setStrobeOutputEnabled'>
+  getMasterOutput(): Pick<MasterOutputState, 'update'>
   /** Cycles a running RB3 session onto the saved processing mode. */
   applyRb3ProcessingMode(): Promise<void>
 }
@@ -77,15 +74,12 @@ const applyVenuePostProcessing: LiveApply = (saved, { controllerManager }) => {
 
 // The persisted half of the master output controls. The sidebar applies them live through
 // SET_MASTER_OUTPUT before it saves, and a save from any other writer of these prefs applies here.
+// The publisher follows the change.
 const applyMasterOutput: LiveApply = (saved, { controllerManager }) => {
-  const master = controllerManager.getMasterOutput()
-  if (typeof saved.masterDimmerPercent === 'number') {
-    master.setDimmerPercent(saved.masterDimmerPercent)
-  }
-  if (typeof saved.strobeOutputEnabled === 'boolean') {
-    master.setStrobeOutputEnabled(saved.strobeOutputEnabled)
-  }
-  controllerManager.getDmxPublisher()?.refreshOutput()
+  controllerManager.getMasterOutput().update({
+    dimmerPercent: saved.masterDimmerPercent,
+    strobeOutputEnabled: saved.strobeOutputEnabled,
+  })
 }
 
 // Both halves of the blackout shortcut rebind from here: the OS hook in this process, and the

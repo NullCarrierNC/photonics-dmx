@@ -88,7 +88,6 @@ describe('console channels on a retaining wire sender', () => {
   it('leaves that channel dark under the master blackout', async () => {
     publisher.clearManualBuffer()
     master.setBlackout(true)
-    publisher.refreshOutput()
     await tick(5)
     expect(universe[UNMAPPED]).toBe(0)
   })

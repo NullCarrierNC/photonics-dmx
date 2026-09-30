@@ -68,8 +68,9 @@ export interface DmxPublisherOptions {
   frameProcessor?: PublisherFrameProcessor
   /**
    * Master dimmer / blackout / strobe-gate controls. Same ownership rule as `frameProcessor`:
-   * the caller keeps the reference and mutates it, the publisher only reads. Omitting it gives a
-   * private instance at its defaults, which is full output with strobes enabled.
+   * the caller keeps the reference and mutates it, the publisher reads it and re-emits on each
+   * change. Omitting it gives a private instance at its defaults, which is full output with strobes
+   * enabled.
    */
   masterOutput?: MasterOutputState
   /** Milliseconds to hold wire output, read per frame. See {@link WireOutputDelay}. */
@@ -158,6 +159,7 @@ export class DmxPublisher {
   private _frameProcessor: PublisherFrameProcessor
   /** Master dimmer / blackout / strobe gate, read once per frame and never written here. */
   private _masterOutput: MasterOutputState
+  private readonly _unsubscribeMasterOutput: () => void
   /**
    * Most recent light states handed to {@link publishNow}, so {@link refreshOutput} can re-emit
    * the current look when a global control changes. Held by reference: in chain mode this is the
@@ -203,6 +205,7 @@ export class DmxPublisher {
     }
     this._frameProcessor = options.frameProcessor ?? new VenueFrameProcessor()
     this._masterOutput = options.masterOutput ?? new MasterOutputState()
+    this._unsubscribeMasterOutput = this._masterOutput.subscribe(() => this.refreshOutput())
     // The governor sends through the delay, so the hold sits below its rate gate and leaves its
     // dirty-skip and trailing-timer bookkeeping on real time.
     this._wireDelay = new WireOutputDelay(
@@ -373,7 +376,7 @@ export class DmxPublisher {
    * raw buffer through the same gate. The governor reset puts the re-emit on the leading edge
    * rather than waiting out the current rate window.
    */
-  public refreshOutput(): void {
+  private refreshOutput(): void {
     if (this._isShutDown) {
       return
     }
@@ -755,6 +758,7 @@ export class DmxPublisher {
         this._lightStateManager = null
       }
       this._strobeStateManager.off('change', this._onStrobeSlotChange)
+      this._unsubscribeMasterOutput()
       for (const sub of this._chainSubscriptions) {
         sub.lightStateManager.offLightStatesUpdated(sub.handler)
       }

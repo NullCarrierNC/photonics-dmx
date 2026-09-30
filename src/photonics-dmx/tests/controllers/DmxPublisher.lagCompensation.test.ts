@@ -206,7 +206,6 @@ describe('DmxPublisher lag compensation', () => {
       expect(ctx.send).not.toHaveBeenCalled()
 
       ctx.masterOutput.setBlackout(true)
-      ctx.publisher.refreshOutput()
 
       // The blackout lands in the same tick, and the lit frame behind it never arrives.
       expect(ctx.send).toHaveBeenCalledTimes(1)
@@ -223,7 +222,6 @@ describe('DmxPublisher lag compensation', () => {
       ctx.send.mockClear()
 
       ctx.masterOutput.setDimmerPercent(50)
-      ctx.publisher.refreshOutput()
 
       expect(ctx.send).toHaveBeenCalledTimes(1)
     })

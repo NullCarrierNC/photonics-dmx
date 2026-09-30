@@ -10,6 +10,9 @@ export interface MasterOutputSnapshot {
   strobeOutputEnabled: boolean
 }
 
+/** Called with the controls as a change left them. */
+export type MasterOutputListener = (snapshot: MasterOutputSnapshot) => void
+
 /**
  * The global output controls: master dimmer, blackout latch, and the strobe output gate.
  * {@link DmxPublisher} reads these once per frame and applies them at the single point every
@@ -21,11 +24,47 @@ export interface MasterOutputSnapshot {
  *
  * Blackout is deliberately session-only. The dimmer level and the strobe gate persist through
  * AppPreferences and are seeded back in when the controller graph builds.
+ *
+ * Subscribers hear each change that moves a control, once per {@link update}, whoever wrote it.
  */
 export class MasterOutputState {
   private _dimmerPercent: number = DEFAULT_MASTER_DIMMER_PERCENT
   private _blackout: boolean = false
   private _strobeOutputEnabled: boolean = true
+  private readonly _listeners = new Set<MasterOutputListener>()
+
+  /** Calls `listener` after each change that moves a control. Returns its unsubscribe. */
+  public subscribe(listener: MasterOutputListener): () => void {
+    this._listeners.add(listener)
+    return () => {
+      this._listeners.delete(listener)
+    }
+  }
+
+  /** Applies the given controls together, notifying once when any of them moved. */
+  public update(update: Partial<MasterOutputSnapshot>): void {
+    const before = this.getSnapshot()
+    if (update.dimmerPercent !== undefined) {
+      this._setDimmerPercent(update.dimmerPercent)
+    }
+    if (update.blackout !== undefined) {
+      this._blackout = update.blackout
+    }
+    if (update.strobeOutputEnabled !== undefined) {
+      this._strobeOutputEnabled = update.strobeOutputEnabled
+    }
+    const after = this.getSnapshot()
+    if (
+      after.dimmerPercent === before.dimmerPercent &&
+      after.blackout === before.blackout &&
+      after.strobeOutputEnabled === before.strobeOutputEnabled
+    ) {
+      return
+    }
+    for (const listener of [...this._listeners]) {
+      listener(after)
+    }
+  }
 
   public getDimmerPercent(): number {
     return this._dimmerPercent
@@ -36,6 +75,10 @@ export class MasterOutputState {
    * expects an integer percent, and prefs on disk bypass IPC validation.
    */
   public setDimmerPercent(percent: number): void {
+    this.update({ dimmerPercent: percent })
+  }
+
+  private _setDimmerPercent(percent: number): void {
     if (typeof percent !== 'number' || !Number.isFinite(percent)) {
       return
     }
@@ -50,7 +93,7 @@ export class MasterOutputState {
   }
 
   public setBlackout(active: boolean): void {
-    this._blackout = active
+    this.update({ blackout: active })
   }
 
   public isStrobeOutputEnabled(): boolean {
@@ -58,7 +101,7 @@ export class MasterOutputState {
   }
 
   public setStrobeOutputEnabled(enabled: boolean): void {
-    this._strobeOutputEnabled = enabled
+    this.update({ strobeOutputEnabled: enabled })
   }
 
   /**

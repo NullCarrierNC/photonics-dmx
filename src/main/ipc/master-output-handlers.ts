@@ -16,9 +16,9 @@ export interface MasterOutputUpdate {
 }
 
 /**
- * Applies a master output change and tells the publisher to re-emit, returning the state main
- * holds after it. Shared by the IPC handler and the blackout shortcut, so both reach the rig the
- * same way.
+ * Applies a master output change, which the publisher follows, returning the state main holds
+ * after it. Shared by the IPC handler and the blackout shortcut, so both reach the rig the same
+ * way.
  *
  * A blackout change is broadcast to every window, because the writer is often not the sidebar that
  * shows the state: the shortcut writes from any window, and from the main process while the app is
@@ -34,17 +34,7 @@ export function applyMasterOutput(
   const blackoutChanged =
     update.blackout !== undefined && update.blackout !== master.isBlackoutActive()
 
-  if (update.dimmerPercent !== undefined) {
-    master.setDimmerPercent(update.dimmerPercent)
-  }
-  if (update.blackout !== undefined) {
-    master.setBlackout(update.blackout)
-  }
-  if (update.strobeOutputEnabled !== undefined) {
-    master.setStrobeOutputEnabled(update.strobeOutputEnabled)
-  }
-
-  controllerManager.getDmxPublisher()?.refreshOutput()
+  master.update(update)
 
   const snapshot = master.getSnapshot()
   if (blackoutChanged) {
@@ -63,8 +53,8 @@ export function toggleMasterBlackout(controllerManager: ControllerManager): Mast
  * The global output controls: master dimmer, blackout latch and strobe output gate.
  *
  * These write to {@link ControllerManager.getMasterOutput}, which the publisher reads once per
- * frame, then ask the publisher to re-emit. The re-emit is what makes a blackout immediate: cue
- * output is frame-driven, but a rig sitting idle between songs publishes nothing on its own.
+ * frame and re-emits on each change. The re-emit is what makes a blackout immediate: cue output is
+ * frame-driven, but a rig sitting idle between songs publishes nothing on its own.
  *
  * Persistence is deliberately not handled here. The dimmer level and the strobe gate ride
  * SAVE_PREFS from the renderer, which saves once a fader drag ends. Blackout is session-only and

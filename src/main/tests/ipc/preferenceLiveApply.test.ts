@@ -12,11 +12,10 @@ import { validatePreferencesSave } from '../../ipc/inputValidation'
 import { DEFAULT_PREFERENCES } from '../../../services/configuration/configurationDefaults'
 
 function fakeControllerManager() {
-  const master = { setDimmerPercent: jest.fn(), setStrobeOutputEnabled: jest.fn() }
+  const master = { update: jest.fn() }
   const publisher = {
     setOutputRateHz: jest.fn(),
     setWhiteChannelMixMode: jest.fn(),
-    refreshOutput: jest.fn(),
   }
   const venue = { setVenuePostProcessingEnabled: jest.fn() }
   const getAllPreferences = jest.fn(() => DEFAULT_PREFERENCES)
@@ -56,17 +55,16 @@ describe('preference live apply', () => {
     }
   })
 
-  it('refreshes the output once for a save carrying both master controls', () => {
-    const { controllerManager, master, publisher } = fakeControllerManager()
+  it('applies both master controls of a save in one update', () => {
+    const { controllerManager, master } = fakeControllerManager()
 
     applySavedPreferences(
       { masterDimmerPercent: 40, strobeOutputEnabled: false },
       { controllerManager, onBlackoutShortcutChanged: jest.fn() },
     )
 
-    expect(master.setDimmerPercent).toHaveBeenCalledWith(40)
-    expect(master.setStrobeOutputEnabled).toHaveBeenCalledWith(false)
-    expect(publisher.refreshOutput).toHaveBeenCalledTimes(1)
+    expect(master.update).toHaveBeenCalledTimes(1)
+    expect(master.update).toHaveBeenCalledWith({ dimmerPercent: 40, strobeOutputEnabled: false })
   })
 
   it('rebinds the blackout shortcut once for a save carrying key and scope', () => {
