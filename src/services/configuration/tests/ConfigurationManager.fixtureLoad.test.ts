@@ -17,6 +17,7 @@ jest.mock('fs', () => ({
   writeFileSync: jest.fn(),
   mkdirSync: jest.fn(),
   renameSync: jest.fn(),
+  lstatSync: jest.fn(() => ({ isSymbolicLink: () => false })),
 }))
 
 jest.mock('fs/promises', () => ({
@@ -165,7 +166,7 @@ describe('ConfigurationManager fixture loading', () => {
   })
 
   it('moves a lights file aside when it names a fixture type no build wrote', () => {
-    const cm = boot({ lights: [template({ fixture: 'laser' })] })
+    const cm = boot({ lights: [template({ fixture: 'fog-machine' })] })
 
     expect(cm.getUserLights()).toEqual([])
     const moved = (fs.renameSync as jest.Mock).mock.calls.some((c) =>
@@ -173,7 +174,10 @@ describe('ConfigurationManager fixture loading', () => {
     )
     expect(moved).toBe(true)
     expect(reportsFor(cm, 'lights.json')).toEqual([
-      expect.objectContaining({ reason: 'schema', message: expect.stringContaining('laser') }),
+      expect.objectContaining({
+        reason: 'schema',
+        message: expect.stringContaining('fog-machine'),
+      }),
     ])
   })
 

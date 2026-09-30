@@ -1,6 +1,6 @@
 /**
- * File renames and reads retried through transient locks, and whole-file writes made through a temp
- * file.
+ * File renames and reads retried through transient locks, whole-file writes made through a temp
+ * file, and the path a linked file's contents live at.
  */
 import * as fs from 'fs'
 import * as fsPromises from 'fs/promises'
@@ -65,6 +65,31 @@ export async function renameWithRetry(from: string, to: string): Promise<void> {
       )
       await new Promise((resolve) => setTimeout(resolve, delay))
     }
+  }
+}
+
+/** Links followed to reach a file before giving up on a loop. */
+const MAX_LINK_HOPS = 40
+
+/**
+ * The path a file's contents live at: the file itself, or the end of the chain of links it is kept
+ * as, which need not exist yet.
+ */
+export function linkTargetPath(filePath: string): string {
+  let target = filePath
+  for (let hops = 0; isSymbolicLink(target); hops++) {
+    if (hops === MAX_LINK_HOPS) throw new Error(`${filePath} is a loop of links`)
+    target = path.resolve(path.dirname(target), fs.readlinkSync(target))
+  }
+  return target
+}
+
+function isSymbolicLink(filePath: string): boolean {
+  try {
+    return fs.lstatSync(filePath).isSymbolicLink()
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return false
+    throw error
   }
 }
 

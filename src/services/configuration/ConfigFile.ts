@@ -11,6 +11,7 @@ import {
 } from './configCorruptTypes'
 import { migrateStepwise, readEnvelope, type ConfigWithVersion } from './configFileEnvelope'
 import {
+  linkTargetPath,
   readFileSyncWithRetry,
   renameSyncWithRetry,
   renameWithRetry,
@@ -135,15 +136,12 @@ export class ConfigFile<T> {
     let canWriteDefaults = !fs.existsSync(this.filePath)
 
     if (fs.existsSync(this.filePath)) {
-      const dest = corruptBackupFilePath(this.filePath)
       try {
-        renameSyncWithRetry(this.filePath, dest)
+        const stored = linkTargetPath(this.filePath)
+        renameSyncWithRetry(stored, corruptBackupFilePath(stored))
         canWriteDefaults = true
       } catch (e) {
-        log.error(
-          `[Photonics Config] Could not preserve corrupt file by renaming ${this.filePath} → ${dest}:`,
-          e,
-        )
+        log.error(`[Photonics Config] Could not preserve corrupt file ${this.filePath}:`, e)
         canWriteDefaults = false
         this.corruptFileInPlace = true
       }
@@ -395,9 +393,11 @@ export class ConfigFile<T> {
     const content = JSON.stringify(versionedData, null, 2)
     this.ensureConfigDirectory(path.dirname(this.filePath))
     try {
+      // A config file kept as a link is moved aside and written at its target, so the link stays.
+      const stored = linkTargetPath(this.filePath)
       if (this.corruptFileInPlace) {
         try {
-          await renameWithRetry(this.filePath, corruptBackupFilePath(this.filePath))
+          await renameWithRetry(stored, corruptBackupFilePath(stored))
           log.info(
             `[Photonics Config] Moved the corrupt ${path.basename(this.filePath)} aside before saving`,
           )
@@ -407,7 +407,7 @@ export class ConfigFile<T> {
         }
         this.corruptFileInPlace = false
       }
-      await writeFileAtomic(this.filePath, content)
+      await writeFileAtomic(stored, content)
     } catch (error) {
       log.error(`Error saving configuration to ${this.filePath}:`, error)
       throw new Error(`Failed to save configuration: ${error}`)

@@ -14,6 +14,7 @@ jest.mock('fs', () => ({
   writeFileSync: jest.fn(),
   mkdirSync: jest.fn(),
   renameSync: jest.fn(),
+  lstatSync: jest.fn(() => ({ isSymbolicLink: () => false })),
 }))
 
 jest.mock('fs/promises', () => ({
