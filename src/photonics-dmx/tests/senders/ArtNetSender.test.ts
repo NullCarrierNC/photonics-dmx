@@ -29,6 +29,7 @@ jest.mock('dmx-ts', () => ({
   ArtnetDriver: jest.fn().mockImplementation(() => ({
     init: jest.fn().mockResolvedValue(undefined),
     close: jest.fn().mockResolvedValue(undefined),
+    dmxnet: { listener4: { close: jest.fn() }, socket: { close: jest.fn() } },
     universe: { interval: mockDmxnetTimer },
   })),
   IUniverseDriver: jest.fn(),
