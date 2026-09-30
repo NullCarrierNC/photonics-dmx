@@ -12,6 +12,7 @@ import {
   validateDmxRigPayload,
   validateHost,
   validateLightingConfiguration,
+  validateMasterOutputPayload,
   validateMotionSelectionMode,
   validateNumberInRange,
   validateOpenablePath,
@@ -210,13 +211,40 @@ describe('inputValidation', () => {
     it.each([
       ['the minimum', 1, 1],
       ['the maximum', 100, 100],
-      ['a numeric string and coerces it', '50', 50],
     ])('accepts %s', (_label, input, value) => {
       expect(validateNumberInRange(input, 1, 100, 'x')).toEqual({ ok: true, value })
     })
 
     it.each([0, 101, NaN, Infinity])('rejects %p for a 1-100 range', (input) => {
       expect(validateNumberInRange(input, 1, 100, 'x').ok).toBe(false)
+    })
+
+    it.each([null, undefined, '', '50', true, false, [7], {}])(
+      'refuses the non-number %p',
+      (input) => {
+        expect(validateNumberInRange(input, 0, 100, 'x')).toEqual({
+          ok: false,
+          error: 'x must be a number',
+        })
+      },
+    )
+
+    it('rounds to a whole number when asked', () => {
+      expect(validateNumberInRange(6454.5, 1, 65535, 'port', { integer: true })).toEqual({
+        ok: true,
+        value: 6455,
+      })
+    })
+
+    it('holds the rounded number to the range', () => {
+      expect(validateNumberInRange(0.4, 1, 10, 'x', { integer: true }).ok).toBe(false)
+    })
+
+    it.each([
+      ['a master fader', () => validateMasterOutputPayload({ dimmerPercent: null })],
+      ['a stored master fader', () => validatePreferencesPayload({ masterDimmerPercent: null })],
+    ])('refuses %s of null', (_label, validate) => {
+      expect(validate().ok).toBe(false)
     })
   })
 
