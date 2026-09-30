@@ -6,7 +6,8 @@ export interface ConfigWithVersion<T> {
 
 /**
  * A parsed file split into its format version and contents. A file without the envelope is legacy
- * and reads as version 0, with its whole body as the contents.
+ * and reads as version 0, with its whole body as the contents. An object carrying only one of
+ * `version` and `data` is neither, and is unusable.
  */
 export type StoredEnvelope<T> =
   | { ok: true; versioned: true; version: number; data: T }
@@ -24,6 +25,14 @@ function isStoredVersion(version: unknown): version is number {
 
 export function readEnvelope<T>(parsed: unknown): StoredEnvelope<T> {
   if (!isVersionedFormat(parsed)) {
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      ('version' in parsed || 'data' in parsed)
+    ) {
+      const [has, lacks] = 'data' in parsed ? ['data', 'version'] : ['version', 'data']
+      return { ok: false, schemaText: `the file has ${has} but no ${lacks}` }
+    }
     return { ok: true, versioned: false, version: 0, raw: parsed }
   }
   // Migration walks up one whole version at a time, so it needs a whole number to start from.
