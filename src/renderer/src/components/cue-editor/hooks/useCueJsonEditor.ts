@@ -86,6 +86,13 @@ export function useCueJsonEditor({
     return file && { ...editorDoc, file }
   }, [editorDoc, currentCueDefinition, currentEffectDefinition, nodes, edges, reactFlowInstance])
 
+  /** Opens the JSON view on the cue or effect as the canvas shows it, merged into the document. */
+  const openJsonEditor = useCallback(() => {
+    const merged = getUpdatedDocument()
+    if (merged) setEditorDoc(merged)
+    setShowJsonEditor(true)
+  }, [getUpdatedDocument, setEditorDoc])
+
   const handleJsonEditorSave = useCallback(
     (updatedCue: NetNodeCueDefinition | AudioNodeCueDefinition) => {
       if (!editorDoc || editorDoc.mode !== 'cue' || !selectedCueId) return
@@ -180,6 +187,7 @@ export function useCueJsonEditor({
     jsonEditorDirty,
     setJsonEditorDirty,
     closeJsonEditor,
+    openJsonEditor,
     getUpdatedDocument,
     handleJsonEditorSave,
     handleJsonEffectSave,

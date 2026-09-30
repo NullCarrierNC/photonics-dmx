@@ -201,4 +201,42 @@ describe('Cue Editor canvas edits', () => {
 
     expect(notePosition()).toEqual(moved)
   })
+
+  it('shows a moved node in the JSON view, and an unchanged Apply keeps it', async () => {
+    renderWithProviders(<CueEditor />)
+    await openFile('Cue Group')
+    const moved = await moveNote()
+
+    fireEvent.click(screen.getByTitle('Edit cue JSON'))
+    const shown = await waitFor(() =>
+      JSON.parse(document.querySelector('.cm-content')?.textContent ?? ''),
+    )
+    expect(shown.layout.nodePositions['note-1']).toEqual(moved)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Validate' }))
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }))
+    await waitFor(() => noteElement())
+    expect(notePosition()).toEqual(moved)
+    await save(cueSaves)
+
+    expect(savedCueNote(cueSaves, 'cue-a')).toEqual(moved)
+  })
+
+  it('keeps a moved node through an unchanged effect JSON Apply', async () => {
+    renderWithProviders(<CueEditor />)
+    await openEffectFile()
+    const moved = await moveNote()
+
+    fireEvent.click(screen.getByTitle('Edit cue JSON'))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Validate' }))
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }))
+    await waitFor(() => noteElement())
+    expect(notePosition()).toEqual(moved)
+    await save(effectSaves)
+
+    expect(savedEffectNote(effectSaves, 'fx-a')).toEqual(moved)
+  })
 })
