@@ -263,10 +263,10 @@ const ANSWERS: Api = {
   // Game listeners
   getRb3Mode: async () => 'cue',
   getRb3Stats: async () => null,
-  enableYarg: () => {},
-  disableYarg: () => {},
-  enableRb3: () => {},
-  disableRb3: () => {},
+  enableYarg: async () => accepted,
+  disableYarg: async () => accepted,
+  enableRb3: async () => accepted,
+  disableRb3: async () => accepted,
   setListenCueData: () => {},
   setCueStyle: () => {},
 

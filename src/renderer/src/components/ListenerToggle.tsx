@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useAtom, useAtomValue } from 'jotai'
 import {
   yargListenerEnabledAtom,
@@ -5,6 +6,7 @@ import {
   audioListenerEnabledAtom,
 } from '../atoms'
 import { enableYarg, disableYarg, enableRb3, disableRb3 } from '../ipcApi'
+import { wasRefused } from '../ipc/ipcResult'
 import { createLogger } from '../../../shared/logger'
 import { ToggleSwitch } from './controls/ToggleSwitch'
 import { isRunSwitchHeld } from './controls/runSwitchHold'
@@ -47,17 +49,32 @@ const ListenerToggle = ({ listener, notReady = false, disabled = false }: Listen
   const [isEnabled, setIsEnabled] = useAtom(enabledAtom)
   const isOtherEnabled = useAtomValue(otherAtom)
   const isAudioEnabled = useAtomValue(audioListenerEnabledAtom)
-  const held = isRunSwitchHeld(isEnabled, notReady || isOtherEnabled || isAudioEnabled, disabled)
+  const [inFlight, setInFlight] = useState(false)
+  const held = isRunSwitchHeld(
+    isEnabled,
+    notReady || isOtherEnabled || isAudioEnabled,
+    disabled || inFlight,
+  )
 
-  const handleToggle = () => {
-    const newState = !isEnabled
-    setIsEnabled(newState)
-    if (newState) {
-      enable()
-    } else {
-      disable()
-    }
-    log.info(`${name} listener ${newState ? 'enabled' : 'disabled'}`)
+  // The switch moves at once and holds until main answers. A refusal puts it back.
+  const handleToggle = (): void => {
+    const wanted = !isEnabled
+    const verb = wanted ? 'start' : 'stop'
+    setIsEnabled(wanted)
+    setInFlight(true)
+    void (wanted ? enable() : disable())
+      .then(
+        (result) => {
+          if (!wasRefused(result)) return
+          log.error(`${name} listener refused to ${verb}:`, result.error)
+          setIsEnabled(!wanted)
+        },
+        (error) => {
+          log.error(`${name} listener failed to ${verb}:`, error)
+          setIsEnabled(!wanted)
+        },
+      )
+      .finally(() => setInFlight(false))
   }
 
   return (
