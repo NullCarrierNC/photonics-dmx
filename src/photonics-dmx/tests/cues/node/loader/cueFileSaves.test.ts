@@ -174,4 +174,29 @@ describe('saving a cue file', () => {
       'user-one.json',
     ])
   })
+
+  it.each([
+    'rock:heavy',
+    'a<b.json',
+    'what?',
+    'pipe|name',
+    'back\\slash',
+    'tab\tname',
+    'con',
+    'CON.json',
+    'lpt1',
+    'Com9.json',
+  ])('refuses the file name %j, which Windows cannot hold', async (filename) => {
+    await expect(loader.saveFile('yarg', filename, good)).rejects.toThrow(/Invalid filename/)
+    expect(fs.readdirSync(path.join(baseDir, 'node-data', 'cues', 'yarg'))).toEqual([])
+  })
+
+  it.each(['console', 'com10.json', 'rock heavy', 'nul-and-void'])(
+    'accepts the file name %j',
+    async (filename) => {
+      await expect(loader.saveFile('yarg', filename, good)).resolves.toMatchObject({
+        success: true,
+      })
+    },
+  )
 })

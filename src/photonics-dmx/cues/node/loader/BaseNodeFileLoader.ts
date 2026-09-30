@@ -5,6 +5,7 @@ import chokidar, { FSWatcher } from 'chokidar'
 import { realPathOf } from '../../../helpers/realPath'
 import { writeFileAtomic } from '../../../helpers/atomicFileWrite'
 import type { NodeFileChanges } from './migrateOlderNodeFile'
+import { nodeFileName } from './nodeFileName'
 import { createLogger } from '../../../../shared/logger'
 
 const log = createLogger('BaseNodeFileLoader')
@@ -527,14 +528,7 @@ export abstract class BaseNodeFileLoader<
   }
 
   protected sanitizeFilename(filename: string): string {
-    const baseName = path.basename(filename)
-    if (!baseName || baseName === '.' || baseName === '..') {
-      throw new Error('Invalid filename.')
-    }
-    if (baseName !== filename) {
-      throw new Error('Invalid filename. Subdirectories are not allowed.')
-    }
-    return baseName.endsWith('.json') ? baseName : `${baseName}.json`
+    return nodeFileName(filename)
   }
 
   protected resolvePath(targetPath: string): string {
