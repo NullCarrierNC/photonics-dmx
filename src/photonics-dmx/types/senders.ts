@@ -14,7 +14,6 @@ export interface ArtNetSenderConfig extends BaseSenderConfig {
   universe?: number
   net?: number
   subnet?: number
-  subuni?: number
   port?: number
   base_refresh_interval?: number
   /** Max output rate in Hz (0 = no limit). */

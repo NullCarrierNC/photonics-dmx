@@ -13,7 +13,6 @@ export interface ArtNetSenderOptions {
   universe?: number
   net?: number
   subnet?: number
-  subuni?: number
   port?: number
   /** How long (ms) nothing new goes out before the last frame is resent. Default 1000. */
   base_refresh_interval?: number
@@ -28,7 +27,6 @@ export class ArtNetSender extends DmxTsSender {
       universe: 1,
       net: 0,
       subnet: 0,
-      subuni: 0,
       port: 6454,
       base_refresh_interval: 1000,
       maxOutputRate: ARTNET_DEFAULT_MAX_OUTPUT_RATE,

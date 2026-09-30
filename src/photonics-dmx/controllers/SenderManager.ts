@@ -147,7 +147,6 @@ export class SenderManager {
               universe: config.universe ?? 1,
               net: config.net ?? 0,
               subnet: config.subnet ?? 0,
-              subuni: config.subuni ?? 0,
               port: config.port ?? 6454,
               base_refresh_interval: config.base_refresh_interval ?? 1000,
               maxOutputRate: config.maxOutputRate,

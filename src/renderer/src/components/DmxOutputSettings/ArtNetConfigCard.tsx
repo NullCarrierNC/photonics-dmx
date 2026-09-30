@@ -1,13 +1,13 @@
 import React from 'react'
 import CollapsibleSenderCard from './CollapsibleSenderCard'
 import { DraftNumberField, DraftTextField, type CommitOutcome } from '../controls/DraftField'
+import { ART_NET_BOUNDS } from '../../../../shared/artNetAddress'
 
 export interface ArtNetConfig {
   host: string
   net: number
   subnet: number
   universe: number
-  subuni: number
   port: number
   /** Unified refresh rate (Hz); 10–44. */
   refreshRateHz: number
@@ -34,8 +34,8 @@ export const ArtNetConfigCard: React.FC<ArtNetConfigCardProps> = ({
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-2 mb-4">
         ArtNet requires you to specify the host IP address of the ArtNet device you are using.
         <br />
-        Net, subnet, universe, and sub universe are usually 0 unless you&apos;ve modified them. The
-        default port is 6454.
+        Net, subnet and universe are usually 0 unless you&apos;ve modified them. The default port is
+        6454.
       </p>
       <div className="flex items-center gap-2">
         <label className="text-sm font-medium text-gray-700 dark:text-gray-300 w-20 shrink-0">
@@ -59,8 +59,8 @@ export const ArtNetConfigCard: React.FC<ArtNetConfigCardProps> = ({
             value={config.net}
             onCommit={(value) => onConfigChange('net', value)}
             className={`${FIELD_CLASS} w-32`}
-            min={0}
-            max={255}
+            min={ART_NET_BOUNDS.net.min}
+            max={ART_NET_BOUNDS.net.max}
           />
         </div>
         <div className="flex items-center gap-2">
@@ -72,8 +72,8 @@ export const ArtNetConfigCard: React.FC<ArtNetConfigCardProps> = ({
             value={config.subnet}
             onCommit={(value) => onConfigChange('subnet', value)}
             className={`${FIELD_CLASS} w-32`}
-            min={0}
-            max={255}
+            min={ART_NET_BOUNDS.subnet.min}
+            max={ART_NET_BOUNDS.subnet.max}
           />
         </div>
         <div className="flex items-center gap-2">
@@ -85,25 +85,12 @@ export const ArtNetConfigCard: React.FC<ArtNetConfigCardProps> = ({
             value={config.universe}
             onCommit={(value) => onConfigChange('universe', value)}
             className={`${FIELD_CLASS} w-32`}
-            min={0}
-            max={255}
+            min={ART_NET_BOUNDS.universe.min}
+            max={ART_NET_BOUNDS.universe.max}
           />
           <p className="text-xs text-gray-500 dark:text-gray-400 ml-2">
             (ArtNet universes start at 0)
           </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <label className="text-sm font-medium text-gray-700 dark:text-gray-300 w-20 shrink-0">
-            Sub Universe:
-          </label>
-          <DraftNumberField
-            aria-label="Sub Universe"
-            value={config.subuni}
-            onCommit={(value) => onConfigChange('subuni', value)}
-            className={`${FIELD_CLASS} w-32`}
-            min={0}
-            max={255}
-          />
         </div>
       </div>
       <div className="flex items-center gap-2">
@@ -115,8 +102,8 @@ export const ArtNetConfigCard: React.FC<ArtNetConfigCardProps> = ({
           value={config.port}
           onCommit={(port) => onConfigChange('port', port)}
           className={`${FIELD_CLASS} w-32`}
-          min={1024}
-          max={65535}
+          min={ART_NET_BOUNDS.port.min}
+          max={ART_NET_BOUNDS.port.max}
         />
       </div>
       <div className="space-y-1">

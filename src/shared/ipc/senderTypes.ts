@@ -26,7 +26,6 @@ export interface SenderInvokeMap {
       universe: number
       net: number
       subnet: number
-      subuni: number
       port: number
       refreshRateHz?: number
     }

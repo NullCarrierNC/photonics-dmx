@@ -246,7 +246,6 @@ export const artNetConfigAtom = atom((get) => {
     universe: prefs.artNetConfig?.universe || 0,
     net: prefs.artNetConfig?.net || 0,
     subnet: prefs.artNetConfig?.subnet || 0,
-    subuni: prefs.artNetConfig?.subuni || 0,
     port: prefs.artNetConfig?.port || 6454,
     refreshRateHz,
   }

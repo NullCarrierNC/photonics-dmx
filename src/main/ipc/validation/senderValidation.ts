@@ -11,6 +11,7 @@ import type {
   SerialSenderConfig,
   WireSenderId,
 } from '../../../photonics-dmx/types'
+import type { AppPreferences } from '../../../services/configuration/configurationDefaults'
 import type { ValidationResult } from './primitives'
 import { WIRE_SENDER_IDS } from '../../../photonics-dmx/types'
 import {
@@ -20,6 +21,7 @@ import {
   normalizeOpenDmxSpeedHz,
 } from '../../../shared/dmxOutputRefresh'
 import { SACN_UNIVERSE_MAX, SACN_UNIVERSE_MIN } from '../../../shared/sacnUniverse'
+import { ART_NET_BOUNDS, type ArtNetBoundedField } from '../../../shared/artNetAddress'
 import { isPlainObject, isNonEmptyString, validateNumberInRange } from './primitives'
 import {
   MASTER_DIMMER_MAX_PERCENT,
@@ -151,6 +153,179 @@ export function validateHost(value: unknown): ValidationResult<string> {
   return { ok: true, value: host }
 }
 
+/** A host dmxnet can send to, which is four dotted octets. */
+function validateArtNetHost(value: unknown): ValidationResult<string> {
+  if (!isNonEmptyString(value)) {
+    return { ok: false, error: 'Host must be a non-empty string' }
+  }
+  const host = value.trim()
+  if (!net.isIPv4(host)) {
+    return { ok: false, error: 'Host must be an IPv4 address' }
+  }
+  return { ok: true, value: host }
+}
+
+type StoredArtNetConfig = NonNullable<AppPreferences['artNetConfig']>
+type StoredSacnConfig = NonNullable<AppPreferences['sacnConfig']>
+
+/** Undefined and null both mean a settings field was not given. */
+const isGiven = (value: unknown): boolean => value !== undefined && value !== null
+
+function validateRefreshRateHz(value: unknown, fieldName: string): ValidationResult<number> {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return { ok: false, error: `${fieldName} must be a finite number` }
+  }
+  return { ok: true, value: clampDmxOutputRefreshRateHz(value) }
+}
+
+/**
+ * Art-Net settings, held to one set of rules whether they come in an enable payload or from
+ * prefs.json. Fields not given stay out of the result, and an empty host is kept as none set.
+ *
+ * @param prefix Leads each field's name in an error.
+ */
+function validateArtNetSettings(
+  data: Record<string, unknown>,
+  prefix: string,
+): ValidationResult<Partial<StoredArtNetConfig>> {
+  const out: Partial<StoredArtNetConfig> = {}
+  if (isGiven(data.host)) {
+    if (typeof data.host !== 'string') {
+      return { ok: false, error: `${prefix}host must be a string` }
+    }
+    const host =
+      data.host.trim() === '' ? { ok: true as const, value: '' } : validateArtNetHost(data.host)
+    if (!host.ok) {
+      return { ok: false, error: `${prefix}host: ${host.error}` }
+    }
+    out.host = host.value
+  }
+  for (const field of Object.keys(ART_NET_BOUNDS) as ArtNetBoundedField[]) {
+    if (!isGiven(data[field])) continue
+    const { min, max } = ART_NET_BOUNDS[field]
+    const bounded = validateNumberInRange(data[field], min, max, `${prefix}${field}`, {
+      integer: true,
+    })
+    if (!bounded.ok) return bounded
+    out[field] = bounded.value
+  }
+  if (isGiven(data.refreshRateHz)) {
+    const hz = validateRefreshRateHz(data.refreshRateHz, `${prefix}refreshRateHz`)
+    if (!hz.ok) return hz
+    out.refreshRateHz = hz.value
+  }
+  return { ok: true, value: out }
+}
+
+/**
+ * sACN settings, held to one set of rules whether they come in an enable payload or from
+ * prefs.json. Fields not given stay out of the result, and an empty destination or interface is
+ * kept as none set.
+ *
+ * @param prefix Leads each field's name in an error.
+ */
+function validateSacnSettings(
+  data: Record<string, unknown>,
+  prefix: string,
+): ValidationResult<Partial<StoredSacnConfig>> {
+  const out: Partial<StoredSacnConfig> = {}
+  if (isGiven(data.universe)) {
+    const universe = validateNumberInRange(
+      data.universe,
+      SACN_UNIVERSE_MIN,
+      SACN_UNIVERSE_MAX,
+      `${prefix}universe`,
+      { integer: true },
+    )
+    if (!universe.ok) return universe
+    out.universe = universe.value
+  }
+  if (isGiven(data.useUnicast)) {
+    if (typeof data.useUnicast !== 'boolean') {
+      return { ok: false, error: `${prefix}useUnicast must be a boolean` }
+    }
+    out.useUnicast = data.useUnicast
+  }
+  if (isGiven(data.networkInterface)) {
+    if (typeof data.networkInterface !== 'string') {
+      return { ok: false, error: `${prefix}networkInterface must be a string` }
+    }
+    out.networkInterface = data.networkInterface
+  }
+  if (isGiven(data.unicastDestination)) {
+    if (typeof data.unicastDestination !== 'string') {
+      return { ok: false, error: `${prefix}unicastDestination must be a string` }
+    }
+    const destination =
+      data.unicastDestination === ''
+        ? { ok: true as const, value: '' }
+        : validateHost(data.unicastDestination)
+    if (!destination.ok) {
+      return { ok: false, error: `${prefix}unicastDestination: ${destination.error}` }
+    }
+    out.unicastDestination = destination.value
+  }
+  if (isGiven(data.refreshRateHz)) {
+    const hz = validateRefreshRateHz(data.refreshRateHz, `${prefix}refreshRateHz`)
+    if (!hz.ok) return hz
+    out.refreshRateHz = hz.value
+  }
+  return { ok: true, value: out }
+}
+
+/**
+ * The fields of a stored block that a settings check read, replaced by what it returned. A field
+ * given as null leaves the block, since the check reads it as not given.
+ */
+function withSettings(
+  stored: Record<string, unknown>,
+  fields: readonly string[],
+  settings: object,
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...stored }
+  for (const field of fields) {
+    if (next[field] === null) delete next[field]
+  }
+  return { ...next, ...settings }
+}
+
+const ART_NET_FIELDS = ['host', ...Object.keys(ART_NET_BOUNDS), 'refreshRateHz'] as const
+const SACN_FIELDS = [
+  'universe',
+  'useUnicast',
+  'networkInterface',
+  'unicastDestination',
+  'refreshRateHz',
+] as const
+
+/**
+ * Checks a stored Art-Net block, on the way in and again on the way back out, by the rules the
+ * enable payload follows. An empty host is how "not configured" is stored, and restore skips on it.
+ */
+export function validateStoredArtNetConfig(value: unknown): ValidationResult<StoredArtNetConfig> {
+  if (!isPlainObject(value)) {
+    return { ok: false, error: 'artNetConfig must be an object' }
+  }
+  const settings = validateArtNetSettings(value, 'artNetConfig.')
+  if (!settings.ok) return settings
+  const next = withSettings(value, ART_NET_FIELDS, settings.value)
+  return { ok: true, value: next as StoredArtNetConfig }
+}
+
+/**
+ * Checks a stored sACN block, on the way in and again on the way back out, by the rules the enable
+ * payload follows.
+ */
+export function validateStoredSacnConfig(value: unknown): ValidationResult<StoredSacnConfig> {
+  if (!isPlainObject(value)) {
+    return { ok: false, error: 'sacnConfig must be an object' }
+  }
+  const settings = validateSacnSettings(value, 'sacnConfig.')
+  if (!settings.ok) return settings
+  const next = withSettings(value, SACN_FIELDS, settings.value)
+  return { ok: true, value: next as StoredSacnConfig }
+}
+
 const WINDOWS_COM_PORT = /^(?:\\\\\.\\)?COM\d{1,3}$/i
 const SERIAL_DEVICE = /^\/dev\/(?:(?:tty|cu)[\w.:+@-]+|serial\/by-(?:id|path)\/[\w.:+@-]+)$/
 
@@ -193,38 +368,18 @@ export function validateSenderEnablePayload(data: unknown): ValidationResult<Sen
     }
 
     case 'sacn': {
-      const universeNum =
-        data.universe !== undefined && data.universe !== null
-          ? Number(data.universe)
-          : SACN_UNIVERSE_MIN
-      const universeValidation = validateNumberInRange(
-        universeNum,
-        SACN_UNIVERSE_MIN,
-        SACN_UNIVERSE_MAX,
-        'SACN universe',
-      )
-      if (!universeValidation.ok) {
-        return universeValidation
+      const settings = validateSacnSettings(data, 'SACN ')
+      if (!settings.ok) {
+        return settings
       }
-      // The stored config holds its destination to the same rule, and an empty one means none.
-      let unicastDestination: string | undefined
-      if (data.unicastDestination != null && data.unicastDestination !== '') {
-        const destination = validateHost(data.unicastDestination)
-        if (!destination.ok) {
-          return { ok: false, error: `SACN unicast destination: ${destination.error}` }
-        }
-        unicastDestination = destination.value
-      }
+      const sacn = settings.value
       const hz = dmxOutputRefreshRateHzFromUnknownPayload(data as Record<string, unknown>)
       const config: SacnSenderConfig = {
         sender: 'sacn',
-        universe: universeValidation.value,
-        networkInterface:
-          typeof data.networkInterface === 'string' && data.networkInterface.trim() !== ''
-            ? data.networkInterface
-            : undefined,
-        useUnicast: Boolean(data.useUnicast),
-        unicastDestination,
+        universe: sacn.universe ?? SACN_UNIVERSE_MIN,
+        networkInterface: sacn.networkInterface?.trim() || undefined,
+        useUnicast: sacn.useUnicast ?? false,
+        unicastDestination: sacn.unicastDestination || undefined,
         maxOutputRate: hz,
         minRefreshRate: hz,
       }
@@ -288,67 +443,19 @@ export function validateSenderEnablePayload(data: unknown): ValidationResult<Sen
     }
 
     case 'artnet': {
-      const hostValidation = validateHost(
-        typeof data.host === 'string' && data.host.trim() !== '' ? data.host : '127.0.0.1',
-      )
-      if (!hostValidation.ok) {
-        return hostValidation
+      const settings = validateArtNetSettings(data, 'ArtNet ')
+      if (!settings.ok) {
+        return settings
       }
-      const universeValidation = validateNumberInRange(
-        data.universe !== undefined && data.universe !== null ? Number(data.universe) : 0,
-        0,
-        32767,
-        'ArtNet universe',
-      )
-      if (!universeValidation.ok) {
-        return universeValidation
-      }
-      const netValidation = validateNumberInRange(
-        data.net !== undefined && data.net !== null ? Number(data.net) : 0,
-        0,
-        127,
-        'ArtNet net',
-      )
-      if (!netValidation.ok) {
-        return netValidation
-      }
-      const subnetValidation = validateNumberInRange(
-        data.subnet !== undefined && data.subnet !== null ? Number(data.subnet) : 0,
-        0,
-        15,
-        'ArtNet subnet',
-      )
-      if (!subnetValidation.ok) {
-        return subnetValidation
-      }
-      const subuniValidation = validateNumberInRange(
-        data.subuni !== undefined && data.subuni !== null ? Number(data.subuni) : 0,
-        0,
-        15,
-        'ArtNet subuni',
-      )
-      if (!subuniValidation.ok) {
-        return subuniValidation
-      }
-      const portNum =
-        data.port !== undefined && data.port !== null
-          ? Number(data.port)
-          : data.artNetPort !== undefined && data.artNetPort !== null
-            ? Number(data.artNetPort)
-            : 6454
-      const portValidation = validateNumberInRange(portNum, 1, 65535, 'ArtNet port')
-      if (!portValidation.ok) {
-        return portValidation
-      }
+      const artNet = settings.value
       const hz = dmxOutputRefreshRateHzFromUnknownPayload(data as Record<string, unknown>)
       const config: ArtNetSenderConfig = {
         sender: 'artnet',
-        host: hostValidation.value,
-        universe: universeValidation.value,
-        net: netValidation.value,
-        subnet: subnetValidation.value,
-        subuni: subuniValidation.value,
-        port: portValidation.value,
+        host: artNet.host || '127.0.0.1',
+        universe: artNet.universe ?? 0,
+        net: artNet.net ?? 0,
+        subnet: artNet.subnet ?? 0,
+        port: artNet.port ?? 6454,
         base_refresh_interval: artNetBaseRefreshIntervalMs(hz),
         maxOutputRate: hz,
       }

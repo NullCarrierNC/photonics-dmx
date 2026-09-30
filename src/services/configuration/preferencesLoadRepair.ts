@@ -86,8 +86,10 @@ export function healStoredAudioIdleLook(
  * Brings stored sender settings that the drivers cannot use back into range.
  *
  * A universe outside what sACN defines makes the sender throw as it is built, which leaves the
- * output off on this launch and every later one. Returns the preferences it was given when there
- * is nothing to bring back, so a load that changes nothing is not written out again.
+ * output off on this launch and every later one. An Art-Net Sub Universe from 1 to 255 is the
+ * port address's low byte, so it moves into Subnet and Universe, and any other one is dropped.
+ * Returns the preferences it was given when there is nothing to bring back, so a load that changes
+ * nothing is not written out again.
  */
 export function healStoredSenderConfigs(prefs: AppPreferences): AppPreferences {
   let next = prefs
@@ -98,6 +100,15 @@ export function healStoredSenderConfigs(prefs: AppPreferences): AppPreferences {
     if (universe !== sacn.universe) {
       next = { ...next, sacnConfig: { ...sacn, universe } }
     }
+  }
+
+  const artNet = next?.artNetConfig
+  if (isPlainObject(artNet) && 'subuni' in artNet) {
+    const { subuni, ...rest } = artNet
+    const folded = typeof subuni === 'number' && Number.isFinite(subuni) ? Math.round(subuni) : 0
+    const address =
+      folded >= 1 && folded <= 255 ? { subnet: folded >> 4, universe: folded & 15 } : {}
+    next = { ...next, artNetConfig: { ...rest, ...address } }
   }
 
   const enttec = next?.enttecProConfig

@@ -132,6 +132,11 @@ const v5Defaults = {
   'cueDomains.audioMotion.probabilityPercent': 50,
 }
 
+/** The shipped Art-Net block these builds stored, which loads without its Sub Universe of 0. */
+const artNetDefaults = {
+  artNetConfig: { host: '', universe: 0, net: 0, subnet: 0, port: 6454, refreshRateHz: 40 },
+}
+
 const noKind = (file: string): string =>
   `${file}: Cues stored with no kind now read as lighting cues.`
 
@@ -261,7 +266,7 @@ const EXPECTED: Record<string, Expected> = {
     ],
   },
   'v0.5.5-alpha.5': {
-    settings: v5Defaults,
+    settings: { ...v5Defaults, ...artNetDefaults },
     fixtures: {
       templates: templatesToV055,
       layout: [
@@ -290,6 +295,7 @@ const EXPECTED: Record<string, Expected> = {
     retired: ['audio-motion-fast.json', 'tests.json'],
   },
   'v0.6.2-alpha.6': {
+    settings: artNetDefaults,
     fixtures: {
       templates: templatesFromV062,
       layout: [...lightsFromV062, 'strobe[0] strobe masterDimmer=31 strobeChannel=35'],
@@ -305,7 +311,7 @@ const EXPECTED: Record<string, Expected> = {
   },
   'v0.7.0-alpha.7': {
     // The v7 prefs upgrade moves every install onto RB3 cue mode.
-    settings: { 'rb3Prefs.processingMode': 'cue' },
+    settings: { 'rb3Prefs.processingMode': 'cue', ...artNetDefaults },
     fixtures: {
       templates: templatesFromV062,
       layout: lightsFromV062,
@@ -314,7 +320,18 @@ const EXPECTED: Record<string, Expected> = {
     cues: [harmonyEasing, dischordGroups, ...yargStrobeLayers, strobeLayerIn('rb3-stagekit.json')],
   },
   'v0.7.0-alpha.7-user': {
-    settings: { 'rb3Prefs.processingMode': 'cue' },
+    settings: {
+      'rb3Prefs.processingMode': 'cue',
+      // Sub Universe 3 is the address this file sends on, so it loads as Subnet 0, Universe 3.
+      'artNetConfig': {
+        host: expect.any(String),
+        universe: 3,
+        net: 0,
+        subnet: 0,
+        port: 6454,
+        refreshRateHz: 25,
+      },
+    },
     fixtures: {
       templates: [parWithNoMaster.template, ...templatesFromV062.slice(1)],
       layout: lightsFromV062,

@@ -35,7 +35,6 @@ export function loopbackSender(target: LoopbackTarget): BaseSender {
     universe: target.universe ?? 0,
     net: 0,
     subnet: 0,
-    subuni: 0,
     port: target.port,
     base_refresh_interval: artNetBaseRefreshIntervalMs(hz),
     maxOutputRate: hz,
