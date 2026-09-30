@@ -539,14 +539,31 @@ export class EffectScheduler {
 
   /**
    * Restarts the supplied persistent run by re-applying its original
-   * transitions while preserving the shared run identifier.
+   * transitions while preserving the shared run identifier. A light whose slot another effect has
+   * taken since it finished sits this pass out, and a run left with no light ends.
    */
   private restartPersistentRun(run: PersistentEffectRun): void {
     if (!this.persistentRuns.has(run.id)) {
       return
     }
-    run.remainingLights = run.totalLights
-    this.applyEffectTransitions(run.name, run.effect, run.transitionsByLayerAndLight, true, run.id)
+    const free = new Map<number, Map<string, EffectTransition[]>>()
+    let lights = 0
+    run.transitionsByLayerAndLight.forEach((layerMap, layer) => {
+      layerMap.forEach((transitions, lightId) => {
+        const holder =
+          this.layerManager.getActiveEffect(layer, lightId) ??
+          this.layerManager.getQueuedEffect(layer, lightId)
+        if (holder && holder.name !== run.name) return
+        free.set(layer, (free.get(layer) ?? new Map()).set(lightId, transitions))
+        lights += 1
+      })
+    })
+    if (lights === 0) {
+      this.persistentRuns.cancel(run.id)
+      return
+    }
+    run.remainingLights = lights
+    this.applyEffectTransitions(run.name, run.effect, free, true, run.id)
   }
 
   /** Whether an effect of this name is active or queued for any light on any layer. */

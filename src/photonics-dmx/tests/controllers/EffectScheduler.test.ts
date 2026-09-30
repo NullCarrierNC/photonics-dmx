@@ -411,7 +411,7 @@ describe('EffectScheduler', () => {
       expect(fireCompletionCallback).toHaveBeenCalledWith('rescue', true)
     })
 
-    it('starts it when a persistent run restarts into the slot', () => {
+    it('leaves the slot to it when a persistent run restarts, ending a run with no light left', () => {
       const { active, queue } = wireLiveMaps(1)
       const transitions = [transition(1)]
       const runId = persistentRuns.register(
@@ -427,9 +427,10 @@ describe('EffectScheduler', () => {
         effectRunId: runId,
       } as LightEffectState)
 
-      expect(queue.has(light.id)).toBe(false)
-      expect(active.get(light.id)?.name).toBe('sweep')
-      expect(fireCompletionCallback).toHaveBeenCalledWith('pulse', true)
+      expect(queue.get(light.id)?.name).toBe('pulse')
+      expect(active.has(light.id)).toBe(false)
+      expect(persistentRuns.has(runId)).toBe(false)
+      expect(fireCompletionCallback).not.toHaveBeenCalledWith('pulse', true)
     })
   })
 
