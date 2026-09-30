@@ -9,7 +9,9 @@ jest.mock('dgram', () => ({
 
 import { Rb3eNetworkListener } from '../../listeners/RB3/Rb3eNetworkListener'
 import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
-import { buildStageKitPacket } from '../helpers/rb3ePacket'
+import type { StageKitData } from '../../listeners/RB3/rb3eTypes'
+import type { CueData } from '../../cues/types/cueTypes'
+import { buildGameStatePacket, buildStageKitPacket } from '../helpers/rb3ePacket'
 
 class FakeSocket extends EventEmitter {
   bind = jest.fn(() => this.emit('listening'))
@@ -45,5 +47,21 @@ describe('Rb3eNetworkListener events', () => {
     sock.emit('message', packet)
 
     expect(counts).toEqual({ 'stagekit:data': 2, 'rb3eData': 2 })
+  })
+
+  it('starts the song after a menu with the fog and strobe off', () => {
+    const stageKit: StageKitData[] = []
+    const frames: CueData[] = []
+    listener.on('stagekit:data', (data: StageKitData) => stageKit.push(data))
+    listener.on('rb3eData', (data: CueData) => frames.push(data))
+    sock.emit('message', buildStageKitPacket(0, Rb3RightChannel.FogOn))
+    sock.emit('message', buildStageKitPacket(0, Rb3RightChannel.StrobeFast))
+
+    sock.emit('message', buildGameStatePacket(false))
+    sock.emit('message', buildStageKitPacket(0x0f, Rb3RightChannel.RedLeds))
+
+    expect(stageKit.at(-1)?.fog).toBe(false)
+    expect(frames.at(-1)?.fogState).toBe(false)
+    expect(frames.at(-1)?.strobeState).toBe('Strobe_Off')
   })
 })

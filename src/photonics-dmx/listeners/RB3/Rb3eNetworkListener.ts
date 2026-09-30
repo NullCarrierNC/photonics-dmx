@@ -410,6 +410,14 @@ export class Rb3eNetworkListener extends EventEmitter {
 
     log.info(`RB3E_EVENT_STATE => ${gameState}`)
 
+    // A menu ends the song, so its strobe and fog do not carry into the next one.
+    if (gameState === 'Menus') {
+      this._currentStrobeState = 'Strobe_Off'
+      this._currentFogState = false
+      cueData.strobeState = 'Strobe_Off'
+      cueData.fogState = false
+    }
+
     // Emit this packet's parsed data. lastData is assigned only at the end of deserializePacket,
     // so it still holds the previous packet here; read from the cueData parameter instead.
     const event: Rb3GameStateEvent = {
