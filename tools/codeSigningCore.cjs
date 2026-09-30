@@ -1,7 +1,8 @@
 /**
  * The package check's signing rules. No build is signed with a certificate: electron-builder.yml
- * sets mac.identity to null, every script that packages turns identity discovery off, and a
- * packaged binary may carry an ad-hoc signature but never a certificate authority.
+ * sets mac.identity to null and names no key that configures signing, every script that packages
+ * turns identity discovery off, and a packaged binary may carry an ad-hoc signature but never a
+ * certificate authority.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { createRequire } = require('node:module')
@@ -11,21 +12,124 @@ const yaml = createRequire(require.resolve('app-builder-lib'))('js-yaml')
 
 const DISCOVERY_OFF = 'cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder'
 
+/** Config keys that only configure code signing, refused wherever they appear. */
+const SIGNING_DENIED_KEYS = [
+  'entitlements',
+  'entitlementsInherit',
+  'entitlementsLoginHelper',
+  'hardenedRuntime',
+  'provisioningProfile',
+  'sign',
+  'signtoolOptions',
+  'azureSignOptions',
+  'certificateFile',
+  'certificatePassword',
+  'certificateSubjectName',
+  'certificateSha1',
+  'certificateProfileName',
+  'additionalCertificateFile',
+  'codeSigningAccountName',
+  'cscLink',
+  'cscKeyPassword',
+  'cscInstallerLink',
+  'cscInstallerKeyPassword',
+  'forceCodeSigning',
+  'afterSign',
+  'signExts',
+  'signIgnore',
+  'signingHashAlgorithms',
+  'timeStampServer',
+  'rfc3161TimeStampServer',
+  'timestamp',
+  'timestampDigest',
+  'timestampRfc3161',
+  'requirements',
+  'preAutoEntitlements',
+  'gatekeeperAssess',
+  'strictVerify',
+  'binaries',
+  'additionalArguments',
+]
+
+/** Signing keys the config must set to one value, checked by signingConfigProblems. */
+const SIGNING_RULED_KEYS = ['identity', 'notarize']
+
+/** Signing-named keys the deny-list leaves alone, each with the reason it signs nothing. */
+const SIGNING_ALLOWED_KEYS = {
+  signAndEditExecutable: 'false turns resource editing off with signing',
+  signExecutable: 'false turns Windows signing off',
+  verifyUpdateCodeSignature: 'the updater checking a download, not the build signing',
+  resetAdHocDarwinSignature: 'a fuse step that re-signs ad-hoc',
+  winCodeSign: 'the version of the signing toolset, which nothing runs',
+  publisherName: 'outside the denied signing blocks, the updater checking a download',
+  publisher: 'an AppX manifest field',
+  publisherDisplayName: 'an AppX manifest field',
+  identityName: 'an AppX manifest field',
+}
+
+/** Key names the schema test treats as signing, so a new one fails until it is reviewed. */
+const SIGNING_NAME = new RegExp(
+  [
+    'sign',
+    'cert',
+    'csc',
+    'notar',
+    'entitle',
+    'identity',
+    'provision',
+    'harden',
+    'keychain',
+    'timestamp',
+    'publisher',
+    'gatekeeper',
+    'requirement',
+  ].join('|'),
+  'i',
+)
+
+/** Top-level blocks that build a package electron-builder signs. */
+const SIGNED_PACKAGE_BLOCKS = ['mas', 'masDev', 'pkg']
+
+const DENIED = new Set(SIGNING_DENIED_KEYS)
+
+/** Every denied key under `node`, as dotted paths, without descending into one. */
+function deniedPaths(node, path, found) {
+  if (node === null || typeof node !== 'object') return found
+  for (const [key, value] of Object.entries(node)) {
+    const at = Array.isArray(node) ? `${path}[${key}]` : path ? `${path}.${key}` : key
+    if (DENIED.has(key) && !Array.isArray(node)) {
+      found.push(`${at} configures code signing`)
+    } else if (key === 'notarize' && value !== false && !Array.isArray(node)) {
+      found.push(`${at} must be false`)
+    } else {
+      deniedPaths(value, at, found)
+    }
+  }
+  return found
+}
+
 /**
  * @param {string} yamlText contents of electron-builder.yml
- * @returns {string[]} one line per way the config lets a macOS build pick up a certificate
+ * @returns {string[]} one line per way the config lets a build sign with a certificate
  */
 function signingConfigProblems(yamlText) {
-  const mac = yaml.load(yamlText)?.mac
+  const config = yaml.load(yamlText) ?? {}
+  const problems = []
+  const mac = config.mac
   if (mac === null || typeof mac !== 'object' || !Object.hasOwn(mac, 'identity')) {
-    return [
+    problems.push(
       'mac.identity must be set to null, or electron-builder signs with any keychain identity',
-    ]
+    )
+  } else if (mac.identity !== null) {
+    problems.push(`mac.identity must be null, not ${JSON.stringify(mac.identity)}`)
   }
-  if (mac.identity !== null) {
-    return [`mac.identity must be null, not ${JSON.stringify(mac.identity)}`]
+  for (const block of SIGNED_PACKAGE_BLOCKS) {
+    if (Object.hasOwn(config, block)) problems.push(`${block} builds a signed package`)
   }
-  return []
+  const rest = Object.fromEntries(
+    Object.entries(config).filter(([key]) => !SIGNED_PACKAGE_BLOCKS.includes(key)),
+  )
+  return [...problems, ...deniedPaths(rest, '', [])]
 }
 
 /** How a shell chains one command to the next: `&&`, `||`, `;` or a pipe. */
@@ -76,4 +180,14 @@ function isMachO(head) {
   return head.length >= 4 && MACH_O_MAGIC.has(head.subarray(0, 4).toString('hex'))
 }
 
-module.exports = { signingConfigProblems, packagingScriptProblems, signatureAuthorities, isMachO }
+module.exports = {
+  signingConfigProblems,
+  packagingScriptProblems,
+  signatureAuthorities,
+  isMachO,
+  SIGNING_NAME,
+  SIGNING_DENIED_KEYS,
+  SIGNING_RULED_KEYS,
+  SIGNING_ALLOWED_KEYS,
+  SIGNED_PACKAGE_BLOCKS,
+}

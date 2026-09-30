@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const {
@@ -8,6 +8,11 @@ const {
   packagingScriptProblems,
   signatureAuthorities,
   isMachO,
+  SIGNING_NAME,
+  SIGNING_DENIED_KEYS,
+  SIGNING_RULED_KEYS,
+  SIGNING_ALLOWED_KEYS,
+  SIGNED_PACKAGE_BLOCKS,
 } = require('../../../../tools/codeSigningCore.cjs')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -29,6 +34,98 @@ describe('signingConfigProblems', () => {
 
   it('holds the repository electron-builder.yml to no identity', () => {
     expect(signingConfigProblems(readFileSync(join(ROOT, 'electron-builder.yml'), 'utf8'))).toEqual(
+      [],
+    )
+  })
+
+  it.each([
+    ['win.certificateSubjectName', '  certificateSubjectName: Example\n'],
+    ['win.signtoolOptions', '  signtoolOptions:\n    certificateSha1: 0000\n'],
+  ])('reports %s added to a copy of the repository file', (path, lines) => {
+    const repository = readFileSync(join(ROOT, 'electron-builder.yml'), 'utf8')
+    expect(signingConfigProblems(repository.replace('\nwin:\n', `\nwin:\n${lines}`))).toEqual([
+      `${path} configures code signing`,
+    ])
+  })
+
+  it('reports the entitlements and hardened runtime a mac block carries', () => {
+    const yamlText = [
+      'mac:',
+      '  identity: null',
+      '  entitlements: build/entitlements.mac.plist',
+      '  entitlementsInherit: build/entitlements.mac.plist',
+      '  notarize: false',
+      '  hardenedRuntime: true',
+      '',
+    ].join('\n')
+    expect(signingConfigProblems(yamlText)).toEqual([
+      'mac.entitlements configures code signing',
+      'mac.entitlementsInherit configures code signing',
+      'mac.hardenedRuntime configures code signing',
+    ])
+  })
+
+  it.each([
+    ['a custom sign hook under dmg', 'dmg:\n  sign: true\n', 'dmg.sign'],
+    ['a top-level afterSign hook', 'afterSign: scripts/sign.js\n', 'afterSign'],
+    ['forced code signing', 'forceCodeSigning: true\n', 'forceCodeSigning'],
+    ['a certificate link', 'cscLink: cert.p12\n', 'cscLink'],
+    [
+      'a provisioning profile',
+      '  provisioningProfile: a.provisionprofile\n',
+      'mac.provisioningProfile',
+    ],
+    [
+      'a login helper entitlement',
+      '  entitlementsLoginHelper: a.plist\n',
+      'mac.entitlementsLoginHelper',
+    ],
+  ])('reports %s', (_label, extra, path) => {
+    expect(signingConfigProblems(`mac:\n  identity: null\n${extra}`)).toEqual([
+      `${path} configures code signing`,
+    ])
+  })
+
+  it.each(['mas', 'masDev', 'pkg'])('reports a %s block', (block) => {
+    expect(signingConfigProblems(`mac:\n  identity: null\n${block}:\n  category: x\n`)).toEqual([
+      `${block} builds a signed package`,
+    ])
+  })
+
+  it('reports notarize set anything but false', () => {
+    expect(signingConfigProblems('mac:\n  identity: null\n  notarize: true\n')).toEqual([
+      'mac.notarize must be false',
+    ])
+  })
+})
+
+describe('the signing deny-list against the installed electron-builder schema', () => {
+  const schema = JSON.parse(
+    readFileSync(join(dirname(require.resolve('app-builder-lib')), '..', 'scheme.json'), 'utf8'),
+  )
+
+  function propertyNames(node: unknown, names = new Set<string>()): Set<string> {
+    if (node === null || typeof node !== 'object') return names
+    const properties = 'properties' in node ? node.properties : null
+    if (properties !== null && typeof properties === 'object') {
+      for (const name of Object.keys(properties)) names.add(name)
+    }
+    for (const child of Object.values(node)) propertyNames(child, names)
+    return names
+  }
+
+  const names = propertyNames(schema)
+  const reviewed = (): Set<string> =>
+    new Set([...SIGNING_DENIED_KEYS, ...SIGNING_RULED_KEYS, ...Object.keys(SIGNING_ALLOWED_KEYS)])
+
+  it('reviews every signing key the schema names', () => {
+    const known = reviewed()
+    expect([...names].filter((name) => SIGNING_NAME.test(name) && !known.has(name))).toEqual([])
+  })
+
+  it('names only keys the schema has', () => {
+    expect([...reviewed()].filter((name) => !names.has(name))).toEqual([])
+    expect(SIGNED_PACKAGE_BLOCKS.filter((block: string) => !(block in schema.properties))).toEqual(
       [],
     )
   })
