@@ -413,6 +413,36 @@ describe('YargNetworkListener', () => {
 
       notifySongEndSpy.mockRestore()
     })
+
+    it('ends the song before the fade when YARG quits during gameplay', () => {
+      listener.processCueData({ ...defaultCueData, currentScene: 'Menu' })
+      listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
+      cueHandler.handleCue.mockClear()
+
+      deserializePacket(listener, buildYargShutdownPacket())
+
+      expect(cueHandler.notifySongEnd).toHaveBeenCalledTimes(1)
+      expect(cueHandler.notifySongEnd.mock.invocationCallOrder[0]).toBeLessThan(
+        cueHandler.handleCue.mock.invocationCallOrder[0],
+      )
+    })
+
+    it('ends a song once when YARG quits from the score screen that followed it', () => {
+      listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
+      listener.processCueData({ ...defaultCueData, currentScene: 'Score' })
+
+      deserializePacket(listener, buildYargShutdownPacket())
+
+      expect(cueHandler.notifySongEnd).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(['Menu', 'Practice'] as const)('ends no song when YARG quits from %s', (scene) => {
+      listener.processCueData({ ...defaultCueData, currentScene: scene })
+
+      deserializePacket(listener, buildYargShutdownPacket())
+
+      expect(cueHandler.notifySongEnd).not.toHaveBeenCalled()
+    })
   })
 
   describe('datagram version handling', () => {

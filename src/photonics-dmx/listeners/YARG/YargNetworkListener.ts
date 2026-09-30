@@ -321,6 +321,10 @@ export class YargNetworkListener extends EventEmitter {
         case 'shutdown': {
           log.info('YARG shutdown notification (datagram version 0)')
           const last = this.lastData
+          // A quit mid-song ends the song, releasing its once-per-song group and motion locks.
+          if (this.lastScene === 'Gameplay') {
+            this.cueHandler.notifySongEnd()
+          }
           this.resetSessionInputState()
           // The game has gone, so nothing will replace the running look or reach the Fallback.
           // Fade it out as a chart blackout would.
