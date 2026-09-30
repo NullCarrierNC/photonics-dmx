@@ -41,6 +41,9 @@ extraResources:
       - '**/*'
 win:
   executableName: Photonics
+  # Builds are never signed with a certificate. false skips signing every Windows file, the
+  # installer included, and still sets the executable's icon and version details.
+  signExecutable: false
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}

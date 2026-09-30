@@ -18,18 +18,39 @@ const {
 
 const ROOT = join(__dirname, '..', '..', '..', '..')
 
+/** A config that signs nothing, ending in the mac block so indented lines extend it. */
+const UNSIGNED = 'win:\n  signExecutable: false\nmac:\n  identity: null\n'
+
 describe('signingConfigProblems', () => {
-  it('accepts a mac block that sets identity to null', () => {
-    expect(signingConfigProblems('mac:\n  identity: null\n  notarize: false\n')).toEqual([])
+  it('accepts identity null on mac and signing off on Windows', () => {
+    expect(signingConfigProblems(`${UNSIGNED}  notarize: false\n`)).toEqual([])
   })
 
   it.each([
-    ['no mac block', 'appId: com.example\n'],
-    ['a mac block without identity', 'mac:\n  notarize: false\n'],
-    ['a named identity', 'mac:\n  identity: "Someone (ABCDE12345)"\n'],
-    ['ad-hoc signing through electron-builder', 'mac:\n  identity: "-"\n'],
+    ['no mac block', 'win:\n  signExecutable: false\n'],
+    ['a mac block without identity', 'win:\n  signExecutable: false\nmac:\n  notarize: false\n'],
+    [
+      'a named identity',
+      'win:\n  signExecutable: false\nmac:\n  identity: "Someone (ABCDE12345)"\n',
+    ],
+    [
+      'ad-hoc signing through electron-builder',
+      'win:\n  signExecutable: false\nmac:\n  identity: "-"\n',
+    ],
+    ['no win block', 'mac:\n  identity: null\n'],
+    [
+      'a win block that leaves signing on',
+      'win:\n  executableName: Example\nmac:\n  identity: null\n',
+    ],
+    ['Windows signing set on', 'win:\n  signExecutable: true\nmac:\n  identity: null\n'],
   ])('refuses %s', (_label, yamlText) => {
     expect(signingConfigProblems(yamlText)).toHaveLength(1)
+  })
+
+  it('names the Windows setting that signs', () => {
+    expect(
+      signingConfigProblems('win:\n  signExecutable: "false"\nmac:\n  identity: null\n'),
+    ).toEqual(['win.signExecutable must be false, not "false"'])
   })
 
   it('holds the repository electron-builder.yml to no identity', () => {
@@ -50,6 +71,8 @@ describe('signingConfigProblems', () => {
 
   it('reports the entitlements and hardened runtime a mac block carries', () => {
     const yamlText = [
+      'win:',
+      '  signExecutable: false',
       'mac:',
       '  identity: null',
       '  entitlements: build/entitlements.mac.plist',
@@ -81,19 +104,19 @@ describe('signingConfigProblems', () => {
       'mac.entitlementsLoginHelper',
     ],
   ])('reports %s', (_label, extra, path) => {
-    expect(signingConfigProblems(`mac:\n  identity: null\n${extra}`)).toEqual([
+    expect(signingConfigProblems(`${UNSIGNED}${extra}`)).toEqual([
       `${path} configures code signing`,
     ])
   })
 
   it.each(['mas', 'masDev', 'pkg'])('reports a %s block', (block) => {
-    expect(signingConfigProblems(`mac:\n  identity: null\n${block}:\n  category: x\n`)).toEqual([
+    expect(signingConfigProblems(`${UNSIGNED}${block}:\n  category: x\n`)).toEqual([
       `${block} builds a signed package`,
     ])
   })
 
   it('reports notarize set anything but false', () => {
-    expect(signingConfigProblems('mac:\n  identity: null\n  notarize: true\n')).toEqual([
+    expect(signingConfigProblems(`${UNSIGNED}  notarize: true\n`)).toEqual([
       'mac.notarize must be false',
     ])
   })

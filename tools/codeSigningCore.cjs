@@ -52,12 +52,11 @@ const SIGNING_DENIED_KEYS = [
 ]
 
 /** Signing keys the config must set to one value, checked by signingConfigProblems. */
-const SIGNING_RULED_KEYS = ['identity', 'notarize']
+const SIGNING_RULED_KEYS = ['identity', 'notarize', 'signExecutable']
 
 /** Signing-named keys the deny-list leaves alone, each with the reason it signs nothing. */
 const SIGNING_ALLOWED_KEYS = {
   signAndEditExecutable: 'false turns resource editing off with signing',
-  signExecutable: 'false turns Windows signing off',
   verifyUpdateCodeSignature: 'the updater checking a download, not the build signing',
   resetAdHocDarwinSignature: 'a fuse step that re-signs ad-hoc',
   winCodeSign: 'the version of the signing toolset, which nothing runs',
@@ -122,6 +121,14 @@ function signingConfigProblems(yamlText) {
     )
   } else if (mac.identity !== null) {
     problems.push(`mac.identity must be null, not ${JSON.stringify(mac.identity)}`)
+  }
+  const win = config.win
+  if (win === null || typeof win !== 'object' || !Object.hasOwn(win, 'signExecutable')) {
+    problems.push(
+      'win.signExecutable must be set to false, or a Windows build signs with any CSC_LINK set',
+    )
+  } else if (win.signExecutable !== false) {
+    problems.push(`win.signExecutable must be false, not ${JSON.stringify(win.signExecutable)}`)
   }
   for (const block of SIGNED_PACKAGE_BLOCKS) {
     if (Object.hasOwn(config, block)) problems.push(`${block} builds a signed package`)
