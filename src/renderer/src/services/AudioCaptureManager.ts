@@ -583,7 +583,7 @@ export class AudioCaptureManager {
 
     const bandOnsets = this.multibandOnset.processFrame(gatedData)
 
-    const melBands = this.melBandAnalyser?.computeMelBands(gatedData).map((v) => Math.min(1, v))
+    const melBands = this.melBandAnalyser?.computeMelBands(gatedData)
 
     const chromagram = computeChromagram(gatedData, binSize)
     const keyResult = this.keyDetector.detect(chromagram)

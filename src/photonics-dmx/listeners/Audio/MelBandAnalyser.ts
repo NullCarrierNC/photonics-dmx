@@ -69,19 +69,21 @@ export class MelBandAnalyser {
 
   /**
    * Compute mel band energies from FFT magnitude data (0–255).
-   * Returns array of length numBands, each value 0–1 normalised.
+   * Returns array of length numBands, each the band's weighted mean magnitude from 0 to 1.
    */
   computeMelBands(frequencyData: Uint8Array | number[]): number[] {
     const result: number[] = []
     for (let b = 0; b < this.numBands; b++) {
       let sum = 0
+      let weights = 0
       const coeffs = this.filterbank[b]!
       for (let i = 0; i < coeffs.length; i++) {
         const [bin, weight] = coeffs[i]!
         const mag = (frequencyData[bin] ?? 0) / 255
         sum += weight * mag
+        weights += weight
       }
-      result.push(Math.min(1, sum))
+      result.push(weights > 0 ? sum / weights : 0)
     }
     return result
   }
