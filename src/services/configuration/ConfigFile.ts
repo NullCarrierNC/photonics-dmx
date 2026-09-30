@@ -11,6 +11,7 @@ import {
 } from './configCorruptTypes'
 import { migrateStepwise, readEnvelope, type ConfigWithVersion } from './configFileEnvelope'
 import {
+  readFileSyncWithRetry,
   renameSyncWithRetry,
   renameWithRetry,
   writeFileAtomic,
@@ -211,7 +212,7 @@ export class ConfigFile<T> {
 
     let fileContent: string
     try {
-      fileContent = fs.readFileSync(this.filePath, 'utf-8')
+      fileContent = readFileSyncWithRetry(this.filePath)
     } catch (error) {
       log.error(`[Photonics Config] Failed to read ${this.filePath}:`, error)
       // Treat an unreadable file like a parse/schema failure: back it up and surface a
