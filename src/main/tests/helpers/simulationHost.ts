@@ -1,0 +1,62 @@
+import type { IpcMain } from 'electron'
+import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
+import { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
+import type { SimulationHost } from '../../ipc/simulation-handlers'
+
+type InvokeHandler = (event: unknown, ...args: unknown[]) => unknown
+
+/** An ipcMain that keeps the invoke handlers registered on it, and calls one by channel. */
+export function fakeIpcMain(): {
+  ipcMain: IpcMain
+  invoke: (channel: string, ...args: unknown[]) => Promise<unknown>
+} {
+  const handlers = new Map<string, InvokeHandler>()
+  const registrar = {
+    handle: (channel: string, handler: InvokeHandler) => {
+      handlers.set(channel, handler)
+    },
+    on: () => {},
+  }
+  return {
+    ipcMain: registrar as unknown as IpcMain,
+    invoke: async (channel, ...args) => handlers.get(channel)!({}, ...args),
+  }
+}
+
+/**
+ * A simulation host with the graph up, every input off and the lifecycle running. `overrides`
+ * replaces any member.
+ */
+export function simulationHost(overrides: Partial<SimulationHost> = {}): SimulationHost {
+  const fanout = new ChainFanout()
+  return {
+    getMotionCueSimulator: () => new MotionCueSimulator({ getChainFanout: () => fanout }),
+    setOnSimulationPreempt: () => {},
+    getIsRb3Enabled: () => false,
+    getIsYargEnabled: () => false,
+    getIsAudioEnabled: () => false,
+    getLifecyclePhase: () => 'running',
+    getIsInitialized: () => true,
+    init: async () => {},
+    stopTestEffect: async () => {},
+    ensureChainsHaveHandlersForSimulation: () => {},
+    getChainFanout: () => fanout,
+    getConsoleModeController: () => ({ setOnConsoleEnter: () => {} }),
+    getVenueFrameProcessor: () => ({
+      getVenuePostProcessing: () => 'Default',
+      setVenuePostProcessing: () => {},
+    }),
+    getTestEffectRunner: () => ({ startTestEffect: () => {}, setRb3LedState: () => {} }),
+    getListenerLifecycle: () => ({ yargRb3: { getRb3Mode: () => 'none' } }),
+    getSenderLifecycle: () => ({
+      getOutputSenderStatus: () => ({
+        sacn: false,
+        artnet: false,
+        enttecpro: false,
+        opendmx: false,
+        ipc: false,
+      }),
+    }),
+    ...overrides,
+  }
+}

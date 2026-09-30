@@ -14,7 +14,7 @@ import {
 import { createLogger } from '../../shared/logger'
 import { ipcError, restartAfterSave, type IpcSavedResult } from '../ipc/ipcResult'
 import type { IpcErrorResult, IpcSuccessResult, LifecyclePhase } from '../../shared/ipcTypes'
-import { FAULT_HELD_MESSAGE, type ControllerLifecycle } from './ControllerLifecycle'
+import { FAULT_HELD_MESSAGE, phaseRefusal, type ControllerLifecycle } from './ControllerLifecycle'
 
 const log = createLogger('ConsoleModeController')
 
@@ -34,8 +34,9 @@ const CONSOLE_LEFT_AFTER_FAULT_MESSAGE = `The DMX console closed. ${FAULT_HELD_M
  * A graph that is up and `failed` holds an uncaught fault, which only a restart clears.
  */
 function consoleEntryRefusal(phase: LifecyclePhase): string | null {
-  if (phase === 'running' || phase === 'consoleMode') return null
-  return phase === 'failed' ? FAULT_HELD_MESSAGE : CONSOLE_UNAVAILABLE_MESSAGE
+  const refusal = phaseRefusal(phase)
+  if (!refusal) return null
+  return refusal === 'failed' ? FAULT_HELD_MESSAGE : CONSOLE_UNAVAILABLE_MESSAGE
 }
 
 /** The lifecycle surface console entry and exit move the phase through. */

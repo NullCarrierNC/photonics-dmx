@@ -23,6 +23,21 @@ export class LifecycleAbortedError extends Error {
 export const FAULT_HELD_MESSAGE =
   'The lighting controllers stopped after an error. Press Retry on the banner to restart them.'
 
+/** Why work that drives the rig cannot start in a phase: held failed, or restarting or stopping. */
+export type PhaseRefusal = 'failed' | 'unavailable'
+
+/**
+ * Why work that drives the rig cannot start in `phase`, or null when it can. Each caller words its
+ * own answer for the reason.
+ */
+export function phaseRefusal(phase: LifecyclePhase): PhaseRefusal | null {
+  if (phase === 'failed') return 'failed'
+  if (phase === 'restarting' || phase === 'shuttingDown' || phase === 'stopped') {
+    return 'unavailable'
+  }
+  return null
+}
+
 /**
  * The transitions each phase may move to. A transition outside this table is still performed (the
  * running graph knows more than the table does) but logged as a warning so protocol violations

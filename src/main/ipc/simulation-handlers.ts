@@ -2,6 +2,7 @@ import { handleInvoke } from './handleInvoke'
 import { IpcMain } from 'electron'
 import type { ControllerManager } from '../controllers/ControllerManager'
 import type { ConsoleModeController } from '../controllers/ConsoleModeController'
+import { phaseRefusal } from '../controllers/ControllerLifecycle'
 import type { TestEffectRunner } from '../controllers/TestEffectRunner'
 import type { ListenerCoordinator } from '../controllers/ListenerCoordinator'
 import type { SenderLifecycleController } from '../controllers/SenderLifecycleController'
@@ -77,6 +78,9 @@ export type SimulationHost = Pick<
   getSenderLifecycle(): Pick<SenderLifecycleController, 'getOutputSenderStatus'>
 }
 
+/** The answer a simulation request gets when it cannot run. */
+type SimulationRefusal = { success: false; error: string }
+
 /**
  * Set up simulation and test-effect IPC handlers (beat/keyframe/measure/instrument, test effects, system status, audio cues).
  */
@@ -101,18 +105,25 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     })
 
   // Simulation dispatches through the same chains a live input drives, so simulation requests are
-  // refused while YARG, RB3E or audio is enabled, and while the controllers are held failed.
+  // refused while YARG, RB3E or audio is enabled, while the controllers are held failed, and while
+  // they restart or shut down.
   const liveInput = (): 'YARG' | 'RB3E' | 'Audio' | null => {
     if (controllerManager.getIsRb3Enabled()) return 'RB3E'
     if (controllerManager.getIsYargEnabled()) return 'YARG'
     return controllerManager.getIsAudioEnabled() ? 'Audio' : null
   }
-  const simulationRefusal = (): { success: false; error: string } | null => {
+  const unavailable: SimulationRefusal = {
+    success: false,
+    error: 'The lighting controllers are restarting or shutting down. Try again in a moment.',
+  }
+  const simulationRefusal = (): SimulationRefusal | null => {
     const live = liveInput()
     if (live) return { success: false, error: `Disable ${live} before simulating cues` }
-    return controllerManager.getLifecyclePhase() === 'failed'
-      ? { success: false, error: 'Restart the lighting controllers before simulating cues' }
-      : null
+    const refusal = phaseRefusal(controllerManager.getLifecyclePhase())
+    if (refusal === 'failed') {
+      return { success: false, error: 'Restart the lighting controllers before simulating cues' }
+    }
+    return refusal ? unavailable : null
   }
 
   handleInvoke(ipcMain, LIGHT.GET_AUDIO_CUE_GROUPS, log, async () => {
