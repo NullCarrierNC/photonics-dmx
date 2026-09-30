@@ -369,6 +369,39 @@ describe('LightsLayout saves lights the save check accepts', () => {
   })
 })
 
+describe('LightsLayout edits made while a save runs', () => {
+  it('keeps the edit in the editor and the page unsaved once the save answers', async () => {
+    let answerSave!: () => void
+    saveDmxRigMock.mockImplementation(
+      (rig: DmxRig) =>
+        new Promise<{ success: true }>((resolve) => {
+          answerSave = () => {
+            lastSavedRig = rig
+            resolve({ success: true })
+          }
+        }),
+    )
+    const store = renderPage()
+    const save = await screen.findByText('Save Changes')
+    await waitFor(() => expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(false))
+
+    await act(async () => {
+      fireEvent.click(save)
+    })
+    expect(save).toBeDisabled()
+    await act(async () => {
+      fireEvent.click(screen.getByText('count-is-1'))
+    })
+    await waitFor(() => expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(true))
+    await act(async () => answerSave())
+    await waitFor(() => expect(save).toBeEnabled())
+
+    expect(screen.getByText('count-is-2')).toBeInTheDocument()
+    expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(true)
+    expect(lastSavedRig?.config.numLights).toBe(1)
+  })
+})
+
 describe('LightsLayout light count in a rig with dedicated strobes', () => {
   const lightAt = (position: number, master: number, group: 'front' | 'strobe'): RgbLight => ({
     ...initialFront,

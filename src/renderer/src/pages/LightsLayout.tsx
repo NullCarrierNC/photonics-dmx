@@ -297,6 +297,12 @@ const LightsLayout = () => {
     }
   }, [allPrimaryLights, selectedCount, selectedLayout, selectedStrobe])
 
+  // The working config as last rendered, which a save compares against when main answers.
+  const workingConfigRef = useRef(currentLightingConfig)
+  useLayoutEffect(() => {
+    workingConfigRef.current = currentLightingConfig
+  }, [currentLightingConfig])
+
   const savedRig = useMemo(
     () => (activeRigId ? rigs.find((r) => r.id === activeRigId) : undefined),
     [rigs, activeRigId],
@@ -373,6 +379,7 @@ const LightsLayout = () => {
       return
     }
 
+    const sentWorkingConfig = currentLightingConfig
     const updatedConfig = buildRigConfigForSave(
       allPrimaryLights,
       selectedStrobe,
@@ -404,10 +411,13 @@ const LightsLayout = () => {
       // editor's raw config omits. Adopt that shape for both atoms so the editor baseline and the
       // saved rig the dirty check compares stay identical; the unsaved indicator then reflects
       // real edits only. Fall back to the local objects if the re-read fails or the rig is gone.
-      // The editor takes the answer only while it still shows the saved rig, since the user can
-      // pick another rig while main restarts.
+      // The editor takes the answer only while it still shows the saved rig unedited, since the
+      // user can pick another rig or keep editing while main restarts. An edit made meanwhile
+      // stays in the editor and the page stays unsaved against the rig that landed.
       const applyToEditor = (config: LightingConfiguration): void => {
-        if (store.get(activeRigIdAtom) === updatedRig.id) setActiveLightsConfig(config)
+        if (store.get(activeRigIdAtom) !== updatedRig.id) return
+        if (!lightingConfigsEqual(workingConfigRef.current, sentWorkingConfig)) return
+        setActiveLightsConfig(config)
       }
       try {
         const freshRigs = await getDmxRigs()
