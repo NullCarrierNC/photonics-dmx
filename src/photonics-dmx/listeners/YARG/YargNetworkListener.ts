@@ -17,7 +17,11 @@ import type { CueRuntime } from '../../cueHandlers/CueRuntime'
 import { monotonicNowMs } from '../../../shared/time'
 import { MIN_SUPPORTED_DATAGRAM_VERSION, MAX_KNOWN_DATAGRAM_VERSION } from './yargTypes'
 import { parseYargPacket } from './yargPacketParser'
-import { computeInstrumentRisingEdges, shouldForwardFrame } from './yargFrameDispatch'
+import {
+  computeInstrumentRisingEdges,
+  DuplicateDatagramFilter,
+  shouldForwardFrame,
+} from './yargFrameDispatch'
 import { DEFAULT_STROBE_WATCHDOG_MS, StrobeWatchdog } from '../../processors/strobeWatchdog'
 
 const log = createLogger('YargNetworkListener')
@@ -41,6 +45,9 @@ export class YargNetworkListener extends EventEmitter {
 
   /** Timestamp (ms) when we last forwarded a frame to handlers. */
   private lastForwardedAt = 0
+
+  /** Drops a datagram delivered twice, before it is parsed. */
+  private readonly duplicateDatagrams = new DuplicateDatagramFilter()
 
   /** One-shot latch for newer-than-known datagram version warnings. */
   private newerVersionWarningEmitted = false
@@ -114,6 +121,7 @@ export class YargNetworkListener extends EventEmitter {
     const sock = this.server
     return new Promise<void>((resolve, reject) => {
       this.startBindReject = reject
+      this.duplicateDatagrams.reset()
       this.newerVersionWarningEmitted = false
       this.unknownCuesWarned.clear()
       this.resetSessionInputState()
@@ -302,6 +310,9 @@ export class YargNetworkListener extends EventEmitter {
 
   private deserializePacket(buffer: Buffer) {
     try {
+      if (this.duplicateDatagrams.isDuplicate(buffer, monotonicNowMs())) {
+        return
+      }
       const result = parseYargPacket(buffer, this.getMinSupportedDatagramVersion())
 
       switch (result.kind) {
