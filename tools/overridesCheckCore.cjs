@@ -1,7 +1,8 @@
 /**
  * The overrides check's pure core. An override is needed while at least one package asks for a
  * range it narrows. When every dependent's declared range already sits inside the override, npm
- * resolves inside it without one.
+ * resolves inside it without one. Each override also carries a reason in override-reasons.json,
+ * with every dependent it forces outside the range that dependent asks for listed there.
  *
  * Ranges are compared as intervals. Only the forms the overrides here use are understood: exact
  * versions, `^`, `~`, `>=`, `*` and `$name` references to a root dependency. Any other form counts
@@ -134,4 +135,120 @@ function unneededOverrides(manifest, lock) {
   return unneeded
 }
 
-module.exports = { parseRange, isWithin, resolveSpec, unneededOverrides }
+/**
+ * The lock entry a package at `from` loads `name` from, walking up the node_modules folders as
+ * Node does.
+ * @param {Record<string, any>} packages
+ * @param {string} from lock path of the package that asks, '' for the root
+ * @param {string} name
+ * @returns {Record<string, any> | null}
+ */
+function resolvedCopy(packages, from, name) {
+  let base = from
+  for (;;) {
+    const copy = packages[`${base ? `${base}/` : ''}node_modules/${name}`]
+    if (copy) {
+      return copy
+    }
+    if (base === '') {
+      return null
+    }
+    const up = base.lastIndexOf('/node_modules/')
+    base = up < 0 ? '' : base.slice(0, up)
+  }
+}
+
+/** @typedef {{ name: string, dependent: string, asked: string, version: string }} Forced */
+
+/**
+ * The dependents whose copy of an overridden package sits outside the range they ask for. A range
+ * or version this core does not read, or a dependency with no copy in the lock, is left out.
+ * @param {Record<string, any>} manifest package.json
+ * @param {Record<string, any>} lock package-lock.json
+ * @returns {Forced[]}
+ */
+function forcedOutside(manifest, lock) {
+  /** @type {Forced[]} */
+  const forced = []
+  const packages = lock.packages ?? {}
+  for (const name of Object.keys(manifest.overrides ?? {})) {
+    for (const [dependent, meta] of Object.entries(packages)) {
+      for (const field of DEPENDENCY_FIELDS) {
+        const asked = meta?.[field]?.[name]
+        const version = resolvedCopy(packages, dependent, name)?.version
+        if (typeof asked !== 'string' || typeof version !== 'string') {
+          continue
+        }
+        if (parseRange(asked) && parseRange(version) && !isWithin(version, asked)) {
+          forced.push({ name, dependent, asked, version })
+        }
+      }
+    }
+  }
+  return forced
+}
+
+const ADVISORY_ID = /^GHSA(?:-[0-9a-z]{4}){3}$/
+
+/**
+ * What is wrong with the recorded reasons. Every override needs an entry with at least one
+ * GitHub advisory id under `advisories` or a written `incompatibility`. Its `forcedOutside`
+ * allow-list maps each dependent the override forces outside its range to the range it asks for,
+ * so a new or changed forced dependent is named until someone reviews it and lists it.
+ * @param {Record<string, any>} manifest package.json
+ * @param {Record<string, any>} lock package-lock.json
+ * @param {Record<string, any>} reasons override-reasons.json
+ * @returns {string[]}
+ */
+function overrideReasonProblems(manifest, lock, reasons) {
+  /** @type {string[]} */
+  const problems = []
+  const overrides = Object.keys(manifest.overrides ?? {})
+  const forced = forcedOutside(manifest, lock)
+  for (const name of overrides) {
+    const reason = reasons[name]
+    if (!reason || typeof reason !== 'object') {
+      problems.push(`${name} has no reason in override-reasons.json`)
+      continue
+    }
+    const advisories = Array.isArray(reason.advisories) ? reason.advisories : []
+    const advised = advisories.length > 0 && advisories.every((id) => ADVISORY_ID.test(id))
+    const incompatible =
+      typeof reason.incompatibility === 'string' && reason.incompatibility.trim() !== ''
+    if (!advised && !incompatible) {
+      problems.push(`${name} needs GHSA advisory ids under advisories or a written incompatibility`)
+    }
+    const allowed = reason.forcedOutside ?? {}
+    const mine = forced.filter((entry) => entry.name === name)
+    for (const { dependent, asked, version } of mine) {
+      if (allowed[dependent] !== asked) {
+        problems.push(
+          `${name} ${version} is outside what ${dependent} asks ${asked}, ` +
+            'and its forcedOutside list does not name it',
+        )
+      }
+    }
+    for (const [dependent, asked] of Object.entries(allowed)) {
+      if (!mine.some((entry) => entry.dependent === dependent && entry.asked === asked)) {
+        problems.push(
+          `${name} forcedOutside lists ${dependent} at ${asked}, which it does not force`,
+        )
+      }
+    }
+  }
+  for (const name of Object.keys(reasons)) {
+    if (!overrides.includes(name)) {
+      problems.push(`override-reasons.json has a reason for ${name}, which is not overridden`)
+    }
+  }
+  return problems
+}
+
+module.exports = {
+  parseRange,
+  isWithin,
+  resolveSpec,
+  unneededOverrides,
+  forcedOutside,
+  overrideReasonProblems,
+}

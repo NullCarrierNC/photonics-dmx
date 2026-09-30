@@ -6,6 +6,8 @@ const {
   isWithin,
   resolveSpec,
   unneededOverrides,
+  forcedOutside,
+  overrideReasonProblems,
 } = require('../../../../tools/overridesCheckCore.cjs')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -83,5 +85,97 @@ describe('unneededOverrides', () => {
     const manifest = { overrides: { target: '$root' }, devDependencies: { root: '^2.1.0' } }
     expect(unneededOverrides(manifest, lockWith(['2.0.0']))).toEqual([])
     expect(unneededOverrides(manifest, lockWith(['2.2.0']))).toHaveLength(1)
+  })
+})
+
+describe('forcedOutside', () => {
+  const lock = {
+    packages: {
+      'node_modules/three-stdlib': { version: '2.36.1', dependencies: { fflate: '^0.6.9' } },
+      'node_modules/@types/three': { version: '0.180.0', dependencies: { fflate: '~0.8.2' } },
+      'node_modules/fflate': { version: '0.8.3' },
+    },
+  }
+
+  it('names a dependent the override forces outside the range it asks for', () => {
+    expect(forcedOutside({ overrides: { fflate: '^0.8.3' } }, lock)).toEqual([
+      { name: 'fflate', dependent: 'node_modules/three-stdlib', asked: '^0.6.9', version: '0.8.3' },
+    ])
+  })
+
+  it('reads the copy nearest the dependent', () => {
+    const nested = {
+      packages: {
+        ...lock.packages,
+        'node_modules/three-stdlib/node_modules/fflate': { version: '0.6.11' },
+      },
+    }
+    expect(forcedOutside({ overrides: { fflate: '^0.8.3' } }, nested)).toEqual([])
+  })
+
+  it('leaves out a dependent whose range or copy it does not read', () => {
+    const unread = {
+      packages: {
+        'node_modules/a': { version: '1.0.0', dependencies: { fflate: '0.6.x' } },
+        'node_modules/b': { version: '1.0.0', optionalDependencies: { fflate: '^0.6.9' } },
+      },
+    }
+    expect(forcedOutside({ overrides: { fflate: '^0.8.3' } }, unread)).toEqual([])
+  })
+})
+
+describe('overrideReasonProblems', () => {
+  const manifest = { overrides: { fflate: '^0.8.3' } }
+  const lock = {
+    packages: {
+      'node_modules/three-stdlib': { version: '2.36.1', dependencies: { fflate: '^0.6.9' } },
+      'node_modules/fflate': { version: '0.8.3' },
+    },
+  }
+  const advisory = 'GHSA-px8p-9vwx-vf98'
+
+  it('accepts a reason whose allow-list names each dependent forced outside its range', () => {
+    const reasons = {
+      fflate: { advisories: [advisory], forcedOutside: { 'node_modules/three-stdlib': '^0.6.9' } },
+    }
+    expect(overrideReasonProblems(manifest, lock, reasons)).toEqual([])
+  })
+
+  it('names a dependent forced outside its range that the allow-list leaves out', () => {
+    expect(overrideReasonProblems(manifest, lock, { fflate: { advisories: [advisory] } })).toEqual([
+      expect.stringContaining('node_modules/three-stdlib asks ^0.6.9'),
+    ])
+  })
+
+  it('names an allow-list entry for a range the dependent does not ask for', () => {
+    const reasons = {
+      fflate: { advisories: [advisory], forcedOutside: { 'node_modules/three-stdlib': '^0.6.8' } },
+    }
+    expect(overrideReasonProblems(manifest, lock, reasons)).toEqual([
+      expect.stringContaining('node_modules/three-stdlib asks ^0.6.9'),
+      expect.stringContaining('node_modules/three-stdlib at ^0.6.8'),
+    ])
+  })
+
+  it('names an override with no reason and a reason with no override', () => {
+    const reasons = { esbuild: { incompatibility: 'vite asks for a newer esbuild' } }
+    expect(overrideReasonProblems(manifest, lock, reasons)).toEqual([
+      expect.stringContaining('fflate has no reason'),
+      expect.stringContaining('esbuild'),
+    ])
+  })
+
+  it.each([
+    [{}],
+    [{ advisories: [] }],
+    [{ advisories: ['CVE-2026-1'] }],
+    [{ incompatibility: ' ' }],
+  ])('names a reason with no advisory id or incompatibility: %j', (reason) => {
+    const reasons = {
+      fflate: { ...reason, forcedOutside: { 'node_modules/three-stdlib': '^0.6.9' } },
+    }
+    expect(overrideReasonProblems(manifest, lock, reasons)).toEqual([
+      expect.stringContaining('fflate'),
+    ])
   })
 })
