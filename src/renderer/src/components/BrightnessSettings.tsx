@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { useAtom } from 'jotai'
 import { lightingPrefsAtom } from '../atoms'
 import { persistPrefs } from '../ipc/persistPrefs'
@@ -15,18 +15,31 @@ const BrightnessSettings: React.FC = () => {
   })
   const [isLoaded, setIsLoaded] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const stored = prefs.brightness
+  const prefsLoaded = Object.keys(prefs).length > 0
+  // The levels last taken from preferences. Only different stored levels move the sliders, so a
+  // drag survives another preference landing or the same levels being read again.
+  const synced = useRef<typeof stored>(undefined)
 
-  // Load brightness settings from preferences
   useEffect(() => {
-    if (prefs.brightness) {
+    if (stored) {
+      const last = synced.current
+      const same =
+        last !== undefined &&
+        last.low === stored.low &&
+        last.medium === stored.medium &&
+        last.high === stored.high &&
+        last.max === stored.max
+      synced.current = stored
+      if (same) return
       // eslint-disable-next-line react-hooks/set-state-in-effect -- sync from async-loaded prefs
-      setLocalBrightness(prefs.brightness)
+      setLocalBrightness(stored)
       setIsLoaded(true)
-    } else if (Object.keys(prefs).length > 0) {
+    } else if (prefsLoaded) {
       // If preferences are loaded but brightness is not set, use defaults
       setIsLoaded(true)
     }
-  }, [prefs.brightness, prefs])
+  }, [stored, prefsLoaded])
 
   // The slider previews as it moves and saves when the user lets go, so one drag is one write
   // rather than one per tick.
