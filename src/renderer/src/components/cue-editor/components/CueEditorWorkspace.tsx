@@ -209,7 +209,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
           onSelectEffectFile={(fileSummary) =>
             guardJsonEditorNavigation(() => selectEffectFile(fileSummary))
           }
-          onReload={handleReload}
+          onReload={() => guardJsonEditorNavigation(handleReload)}
           onAddCue={handleAddCue}
           onAddEffect={handleAddEffect}
           onRemoveCue={removeCue}

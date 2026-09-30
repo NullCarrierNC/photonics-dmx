@@ -239,4 +239,24 @@ describe('Cue Editor canvas edits', () => {
 
     expect(savedEffectNote(effectSaves, 'fx-a')).toEqual(moved)
   })
+
+  it.each(['Reload', 'Import Cue File', 'New Cue File'])(
+    'asks before %s replaces a moved node, and Cancel keeps it',
+    async (label) => {
+      renderWithProviders(<CueEditor />)
+      await openFile('Cue Group')
+      const moved = await moveNote()
+      const invokes = jest.mocked(window.api.invoke).mock.calls.length
+
+      fireEvent.click(screen.getByRole('button', { name: label }))
+      const prompt = screen.getByRole('alertdialog')
+      expect(prompt).toHaveTextContent('You have unsaved changes. Discard them?')
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Cancel' }))
+
+      expect(jest.mocked(window.api.invoke).mock.calls).toHaveLength(invokes)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(notePosition()).toEqual(moved)
+      expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+    },
+  )
 })
