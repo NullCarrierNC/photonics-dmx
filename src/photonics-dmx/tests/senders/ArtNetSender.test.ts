@@ -253,6 +253,20 @@ describe('ArtNetSender', () => {
       await stopped(sender)
     })
 
+    it('keeps resending a held look after one resend fails', async () => {
+      const sender = await started()
+      await sender.send({ 1: 10 })
+      mockUpdate.mockImplementationOnce(() => {
+        throw new Error('send ENETUNREACH 10.0.0.5:6454')
+      })
+      jest.advanceTimersByTime(20)
+
+      jest.advanceTimersByTime(40)
+
+      expect(mockUpdate.mock.calls).toEqual([[{ 0: 10 }], [{ 0: 10 }], [{ 0: 10 }], [{ 0: 10 }]])
+      await stopped(sender)
+    })
+
     it('stays within the output rate while the look changes', async () => {
       const sender = await started()
       for (let frame = 1; frame <= 20; frame++) {

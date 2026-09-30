@@ -157,7 +157,7 @@ export class SacnSender extends BaseSender {
       await this.sender!.send({ payload: universeBuffer })
       return true
     } catch (err: unknown) {
-      this.cancelRefresh()
+      // The resend stays armed, so a look that stops changing is still tried again.
       log.error('SacnSender error:', err)
       this.emitSenderError(this.toSenderError(err, 'sacn'))
       return false

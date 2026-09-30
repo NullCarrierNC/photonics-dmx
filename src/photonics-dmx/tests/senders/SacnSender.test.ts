@@ -158,6 +158,23 @@ describe('SacnSender', () => {
       await started.stop()
     })
 
+    it('keeps resending a held look after one resend fails', async () => {
+      const started = await startedAt(50, 50)
+      await started.send({ 1: 10 })
+      mockSend.mockRejectedValueOnce(
+        Object.assign(new Error('getaddrinfo EAI_AGAIN node.local'), {
+          code: 'EAI_AGAIN',
+          syscall: 'getaddrinfo',
+        }) as Parameters<jest.Mock['mockRejectedValueOnce']>[0],
+      )
+      await jest.advanceTimersByTimeAsync(20)
+
+      await jest.advanceTimersByTimeAsync(40)
+
+      expect(payloads()).toEqual([{ 1: 10 }, { 1: 10 }, { 1: 10 }, { 1: 10 }])
+      await started.stop()
+    })
+
     it('resends the frame as sent, not the buffer the caller reuses', async () => {
       const started = await startedAt(50, 50)
       const buffer: Record<number, number> = { 1: 10 }
