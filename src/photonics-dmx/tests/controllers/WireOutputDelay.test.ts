@@ -1,33 +1,22 @@
 import { describe, expect, it } from '@jest/globals'
 import { WireOutputDelay } from '../../controllers/WireOutputDelay'
 
-/** A sender that records each universe it is handed, with timers on a hand-driven clock. */
-function delayedWire(initialDelayMs: number) {
+/** Timers on a hand-driven clock. */
+function handClock() {
   let nowMs = 0
-  let delayMs = initialDelayMs
   let nextId = 1
   const timers = new Map<number, { due: number; run: () => void }>()
-  const sent: number[] = []
-  const wire = new WireOutputDelay(
-    {
-      send: (_wireId, buffer) => {
-        sent.push(buffer[1])
-        return Promise.resolve(true)
-      },
+  const timing = {
+    now: () => nowMs,
+    setTimer: (run: () => void, ms: number) => {
+      const id = nextId++
+      timers.set(id, { due: nowMs + ms, run })
+      return id as never
     },
-    {
-      now: () => nowMs,
-      setTimer: (run, ms) => {
-        const id = nextId++
-        timers.set(id, { due: nowMs + ms, run })
-        return id as never
-      },
-      clearTimer: (handle) => {
-        timers.delete(handle as unknown as number)
-      },
+    clearTimer: (handle: ReturnType<typeof setTimeout>) => {
+      timers.delete(handle as unknown as number)
     },
-    () => delayMs,
-  )
+  }
   const advanceTo = (ms: number): void => {
     nowMs = ms
     for (const [id, timer] of [...timers]) {
@@ -37,6 +26,24 @@ function delayedWire(initialDelayMs: number) {
       }
     }
   }
+  return { timing, advanceTo }
+}
+
+/** A sender that records each universe it is handed, with timers on a hand-driven clock. */
+function delayedWire(initialDelayMs: number) {
+  let delayMs = initialDelayMs
+  const { timing, advanceTo } = handClock()
+  const sent: number[] = []
+  const wire = new WireOutputDelay(
+    {
+      send: (_wireId, buffer) => {
+        sent.push(buffer[1])
+        return Promise.resolve(true)
+      },
+    },
+    timing,
+    () => delayMs,
+  )
   return {
     wire,
     sent,
@@ -113,5 +120,74 @@ describe('WireOutputDelay', () => {
     advanceTo(200)
 
     await expect(Promise.all([first, second])).resolves.toEqual([true, true])
+  })
+
+  describe('with tagged frames', () => {
+    function taggedWire(delayMs: number) {
+      const { timing, advanceTo } = handClock()
+      const sent: Array<[string, number, string]> = []
+      const wire = new WireOutputDelay<string>(
+        {
+          send: (wireId, buffer, tag) => {
+            sent.push([wireId, buffer[1], tag])
+            return Promise.resolve(true)
+          },
+        },
+        timing,
+        () => delayMs,
+      )
+      return { wire, sent, advanceTo }
+    }
+
+    it('hands each frame on with its tag', () => {
+      const { wire, sent, advanceTo } = taggedWire(100)
+
+      void wire.send('sacn', { 1: 10 }, 'a')
+      advanceTo(100)
+
+      expect(sent).toEqual([['sacn', 10, 'a']])
+    })
+
+    it('resends the frame each listed wire was last handed, leaving held frames held', () => {
+      const { wire, sent, advanceTo } = taggedWire(100)
+      void wire.send('sacn', { 1: 10 }, 'a')
+      void wire.send('artnet', { 1: 20 }, 'b')
+      advanceTo(100)
+      void wire.send('sacn', { 1: 30 }, 'c')
+      sent.length = 0
+
+      wire.resendDelivered(['sacn', 'artnet', 'enttecpro'])
+
+      expect(sent).toEqual([
+        ['sacn', 10, 'a'],
+        ['artnet', 20, 'b'],
+      ])
+      advanceTo(200)
+      expect(sent[2]).toEqual(['sacn', 30, 'c'])
+    })
+
+    it('resends a copy of a frame sent straight out', () => {
+      const { wire, sent } = taggedWire(0)
+      const buffer = { 1: 10 }
+      void wire.send('sacn', buffer, 'a')
+      buffer[1] = 99
+      sent.length = 0
+
+      wire.resendDelivered(['sacn'])
+
+      expect(sent).toEqual([['sacn', 10, 'a']])
+    })
+
+    it('forgets the frame of a wire left out of retain', () => {
+      const { wire, sent } = taggedWire(0)
+      void wire.send('sacn', { 1: 10 }, 'a')
+      void wire.send('artnet', { 1: 20 }, 'b')
+      sent.length = 0
+
+      wire.retain(new Set(['artnet'] as const))
+      wire.resendDelivered(['sacn', 'artnet'])
+
+      expect(sent).toEqual([['artnet', 20, 'b']])
+    })
   })
 })

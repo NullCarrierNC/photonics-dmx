@@ -35,6 +35,8 @@ export interface WireRunOptions {
   forward?: (buffer: Record<number, number>) => Promise<boolean>
   /** The publisher's output rate. The app's default is 44 Hz. */
   outputRateHz?: number
+  /** How long the publisher holds wire output. The default is 0. */
+  lagCompensationMs?: number
   /** The YARG lighting library the registry is limited to. */
   yargLibrary?: string
   /** The audio library the audio registry is limited to. */
@@ -89,6 +91,7 @@ export class WireRun {
     this.publisher = new DmxPublisher(senders, null, this.fanout.strobeState, {
       outputRateHz: options.outputRateHz ?? 44,
       masterOutput: this.masterOutput,
+      getLagCompensationMs: () => options.lagCompensationMs ?? 0,
     })
     this.publisher.setRigChains([
       { rigId: this.chain.rigId, lightStateManager: this.chain.lightStateManager },

@@ -67,9 +67,11 @@ Audio is calibrated separately because an AV chain rarely delays sound and pictu
 amount. With nothing listening, the Cue Simulator or the Console is driving and the video value
 applies, since both are watched on a display.
 
-Nothing that an operator expects to act at once is held: the master blackout, the master dimmer and
-the strobe gate all re-emit through `refreshOutput`, which drops held frames and sends immediately,
-and the shutdown blackout goes straight at the sender.
+Nothing that an operator expects to act at once is held. The master blackout and dimmer apply as each
+frame leaves the delay, and `refreshOutput` sends the frame the wire shows again under them, so held
+frames keep their timing. The strobe gate applies as a frame is computed, so a change to it drops
+held frames and sends the current look immediately. The shutdown blackout goes straight at the
+sender.
 
 ## Processing Architecture
 

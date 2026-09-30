@@ -154,6 +154,7 @@ export async function runWireScenario(
         forward: (buffer) =>
           recordingSends && mode.forward ? mode.forward(buffer) : Promise.resolve(true),
         outputRateHz: scenario.outputRateHz,
+        lagCompensationMs: scenario.lagCompensationMs,
         yargLibrary: scenario.yargLibrary,
         audioLibrary: scenario.audioLibrary,
         rb3Library: scenario.rb3Library,

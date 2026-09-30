@@ -1,6 +1,14 @@
 import { describe, expect, it } from '@jest/globals'
-import { hasDimmerChannel } from '../../controllers/masterOutputChannels'
+import {
+  applyMasterToFrame,
+  buildMasterChannelPlan,
+  CONSOLE_CHANNEL_PLAN,
+  hasDimmerChannel,
+  MasterOutputPlans,
+} from '../../controllers/masterOutputChannels'
+import { MasterOutputState } from '../../controllers/MasterOutputState'
 import { rgbLight } from '../helpers/testFixtures'
+import type { DmxLight, WireSenderId } from '../../types'
 
 describe('hasDimmerChannel', () => {
   it('holds for a master address of its own', () => {
@@ -27,5 +35,100 @@ describe('hasDimmerChannel', () => {
       extraChannels: [{ type: 'white', channel: 4 }],
     })
     expect(hasDimmerChannel(light)).toBe(false)
+  })
+})
+
+const DIMMER_HEAD = rgbLight({
+  channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 5 },
+  extraChannels: [
+    { type: 'white', channel: 6 },
+    { type: 'fixed', channel: 7, value: 200 },
+  ],
+})
+const RGB_ONLY = rgbLight({
+  channels: { masterDimmer: 11, red: 11, green: 12, blue: 13 },
+  extraChannels: [{ type: 'amber', channel: 14 }],
+})
+
+function master(percent: number, blackout = false): MasterOutputState {
+  const state = new MasterOutputState()
+  state.setDimmerPercent(percent)
+  state.setBlackout(blackout)
+  return state
+}
+
+describe('buildMasterChannelPlan', () => {
+  it('levels the dimmer of a fixture that has one and the colour of one that has none', () => {
+    const plan = buildMasterChannelPlan([DIMMER_HEAD, RGB_ONLY])
+
+    expect([...plan.level].sort((a, b) => a - b)).toEqual([1, 11, 12, 13, 14])
+    expect([...plan.blackoutOnly].sort((a, b) => a - b)).toEqual([2, 3, 4, 5, 6])
+    expect(plan.wholeUniverse).toBe(false)
+  })
+})
+
+describe('applyMasterToFrame', () => {
+  const plan = buildMasterChannelPlan([DIMMER_HEAD, RGB_ONLY])
+  const frame = { 1: 255, 2: 200, 3: 100, 4: 40, 5: 150, 6: 60, 7: 200, 11: 200, 12: 100, 14: 80 }
+
+  it('hands the frame back untouched at full output', () => {
+    expect(applyMasterToFrame(frame, plan, master(100))).toBe(frame)
+  })
+
+  it('scales the level channels', () => {
+    expect(applyMasterToFrame(frame, plan, master(50))).toEqual({
+      ...frame,
+      1: 128,
+      11: 100,
+      12: 50,
+      14: 40,
+    })
+  })
+
+  it('zeroes every channel but aim and pinned ones on blackout', () => {
+    const out = applyMasterToFrame(frame, plan, master(50, true))
+
+    expect(out).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 200, 11: 0, 12: 0, 14: 0 })
+    expect(frame[1]).toBe(255)
+  })
+
+  it('leaves a console frame at its values and blacks out the whole universe', () => {
+    expect(applyMasterToFrame({ 1: 200 }, CONSOLE_CHANNEL_PLAN, master(50))).toEqual({ 1: 200 })
+
+    const dark = applyMasterToFrame({ 1: 200 }, CONSOLE_CHANNEL_PLAN, master(100, true))
+    expect(Object.keys(dark)).toHaveLength(512)
+    expect(Object.values(dark).every((value) => value === 0)).toBe(true)
+  })
+})
+
+describe('MasterOutputPlans', () => {
+  function planned(outputs: WireSenderId[] | undefined, ...fixtures: DmxLight[]) {
+    return {
+      rig: { outputs },
+      manager: { getAllDmxLights: () => new Map(fixtures.map((f) => [f.id, f])) },
+    }
+  }
+
+  it('plans each wire slot over the rigs routed to it', () => {
+    const plans = new MasterOutputPlans(master(50))
+    plans.setRigs(
+      new Map([
+        ['a', planned(undefined, { ...DIMMER_HEAD, id: 'd' })],
+        ['b', planned(['artnet'], { ...RGB_ONLY, id: 'r' })],
+      ]),
+    )
+
+    expect([...plans.slot('sacn').level]).toEqual([1])
+    expect([...plans.slot('artnet').level].sort((a, b) => a - b)).toEqual([1, 11, 12, 13, 14])
+  })
+
+  it('applies each rig plan to its preview buffer', () => {
+    const plans = new MasterOutputPlans(master(50))
+    plans.setRigs(new Map([['a', planned(undefined, DIMMER_HEAD)]]))
+
+    expect(plans.preview({ kind: 'rigs', rigBuffers: { a: { 1: 255, 2: 200 } } })).toEqual({
+      kind: 'rigs',
+      rigBuffers: { a: { 1: 128, 2: 200 } },
+    })
   })
 })

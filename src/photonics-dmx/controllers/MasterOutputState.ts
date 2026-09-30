@@ -12,8 +12,7 @@ export interface MasterOutputSnapshot {
 
 /**
  * The global output controls: master dimmer, blackout latch, and the strobe output gate.
- * {@link DmxPublisher} reads these once per frame and applies them at the single point every
- * published colour passes through.
+ * {@link DmxPublisher} applies them to every frame it sends.
  *
  * Owned by ControllerManager and injected the way VenueFrameProcessor is, rather than held on the
  * publisher, because a controller restart rebuilds the publisher: state living there would
@@ -62,8 +61,8 @@ export class MasterOutputState {
   }
 
   /**
-   * The level the publisher applies this frame: the dimmer level, or 0 while blacked out.
-   * Blackout overrides rather than moving the level, so releasing it restores the operator's fader
+   * The level the publisher applies to a frame: the dimmer level, or 0 while blacked out.
+   * Blackout overrides without moving the level, so releasing it restores the operator's fader
    * position untouched.
    */
   public getOutputPercent(): number {

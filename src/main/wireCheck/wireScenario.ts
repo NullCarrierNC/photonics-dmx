@@ -67,6 +67,8 @@ export interface WireScenario {
   /** Cue library files laid over a copy of the bundled node data, by path under `node-data`. */
   cueFiles?: Record<string, unknown>
   outputRateHz?: number
+  /** Lag compensation, the milliseconds wire output is held. The default is 0. */
+  lagCompensationMs?: number
   /** The universe the recording is stamped with. The default is 1. */
   universe?: number
   /** Seeds Math.random for the run. The default is the scenario name. */
