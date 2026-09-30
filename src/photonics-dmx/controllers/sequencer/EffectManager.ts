@@ -323,9 +323,9 @@ export class EffectManager implements IEffectManager {
 
     if (policy.mode === 'set') {
       const grouped = this.effectTransformer.groupTransitionsByLayerAndLight(effect.transitions)
-      if (policy.layer0RepeatQueues && grouped.has(0) && this._lastCalled0LayerEffect === name) {
-        // A repeated layer-0 set of the same effect retires its previous run and queues the new
-        // one, so the scene is not cleared on every re-trigger.
+      if (policy.layer0RepeatRestarts && grouped.has(0) && this._lastCalled0LayerEffect === name) {
+        // A repeated layer-0 set of the same effect removes its layer-0 run and starts the new one
+        // at once, so the scene is not cleared on every re-trigger.
         this.removeEffect(name, 0)
       } else {
         this.removeAllEffects(true)
