@@ -9,6 +9,7 @@ import { setupCueSelectionPrefsHandlers } from './cue-selection-prefs-handlers'
 import { setupMotionGroupHandlers } from './motion-group-handlers'
 import { setupMotionRuntimeHandlers } from './motion-runtime-handlers'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
+import { createCueStateFilter } from './cueStateUpdates'
 
 /**
  * Set up light-related IPC handlers.
@@ -16,7 +17,9 @@ import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
  * and registers the cue state update callback.
  */
 export function setupLightHandlers(ipcMain: IpcMain, controllerManager: ControllerManager): void {
+  const shouldSend = createCueStateFilter()
   const sendCueStateUpdate = (cueState: CueStateUpdate) => {
+    if (!shouldSend(cueState)) return
     const registry = CueRegistry.getInstance()
     const group = registry.getGroup(cueState.groupId)
     const groupName = group ? group.name : null
