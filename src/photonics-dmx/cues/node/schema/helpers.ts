@@ -9,6 +9,7 @@ import {
 } from '../../types/nodeCueTypes'
 import { NetEventType, NET_EVENT_TYPES as NET_EVENT_TYPES_SOURCE } from '../../../types'
 import { AUDIO_EVENT_OPTIONS_WITH_NONE_DELAY } from '../../../constants/options'
+import { findLoops } from '../utils/graphCycles'
 
 // All event types for YARG event nodes (includes system events + song events)
 export const NET_EVENT_TYPES: NetEventType[] = [...NET_EVENT_TYPES_SOURCE]
@@ -60,64 +61,16 @@ export const extractStructuredErrors = (
   }))
 }
 
-/**
- * Detects circular dependencies that would cause infinite synchronous execution.
- * Only logic-only cycles are reported; cycles that include at least one action node
- * are allowed because the runtime advances phase on action completion, so the loop
- * breaks across async boundaries.
- */
+/** Reports each loop made of logic nodes alone, found among `nodeIds` with the actions left out. */
 export const detectCycles = (
   connections: Connection[],
   nodeIds: Set<string>,
   actionIds: Set<string>,
 ): string[] => {
-  const errors: string[] = []
-
-  const actionToAction = new Map<string, string[]>()
-  for (const conn of connections) {
-    if (nodeIds.has(conn.from) && nodeIds.has(conn.to)) {
-      const existing = actionToAction.get(conn.from) ?? []
-      existing.push(conn.to)
-      actionToAction.set(conn.from, existing)
-    }
-  }
-
-  const visited = new Set<string>()
-  const recursionStack = new Set<string>()
-
-  const dfs = (nodeId: string, path: string[]): boolean => {
-    visited.add(nodeId)
-    recursionStack.add(nodeId)
-
-    const neighbours = actionToAction.get(nodeId) ?? []
-    for (const neighbour of neighbours) {
-      if (!visited.has(neighbour)) {
-        if (dfs(neighbour, [...path, neighbour])) {
-          return true
-        }
-      } else if (recursionStack.has(neighbour)) {
-        const cycleStart = path.indexOf(neighbour)
-        const cycle = cycleStart >= 0 ? path.slice(cycleStart) : path
-        cycle.push(neighbour)
-        const cycleHasAction = cycle.some((id) => actionIds.has(id))
-        if (!cycleHasAction) {
-          errors.push(`Circular dependency detected: ${cycle.join(' → ')}`)
-        }
-        return true
-      }
-    }
-
-    recursionStack.delete(nodeId)
-    return false
-  }
-
-  for (const nodeId of nodeIds) {
-    if (!visited.has(nodeId)) {
-      dfs(nodeId, [nodeId])
-    }
-  }
-
-  return errors
+  const logicIds = new Set([...nodeIds].filter((id) => !actionIds.has(id)))
+  return findLoops(connections, logicIds).map(
+    (loop) => `Circular dependency detected: ${loop.join(' → ')}`,
+  )
 }
 
 /**
