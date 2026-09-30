@@ -134,17 +134,18 @@ const LightsLayout = () => {
   }, [selectedCount])
 
   /**
-   * Adds one light addressed clear of `placed`. Callers pass the list they are building, not the
-   * committed state, so several lights added in a single pass each land on their own channels.
-   * Reports back when the universe ran out of room, which the caller surfaces once.
+   * Adds one light addressed clear of `placed` and `others`. Callers pass the list they are
+   * building, so several lights added in a single pass each land on their own channels. Reports
+   * back when the universe ran out of room, which the caller surfaces once.
    */
   const createLightInstance = useCallback(
     (
       group: 'front' | 'back' | 'strobe',
       placed: DmxLight[],
+      others: DmxLight[] = [],
       fixtures: typeof myFixtures = myFixtures,
     ) => {
-      return createDmxLightInstance(group, placed, fixtures)
+      return createDmxLightInstance(group, placed, fixtures, others)
     },
     [myFixtures],
   )
@@ -187,7 +188,9 @@ const LightsLayout = () => {
         if (myFixtures.length > 0 && selectedCount) {
           const firstFixture = myFixtures[0]
           for (let i = 0; i < selectedCount; i++) {
-            const { light, addressCapped } = createLightInstance('front', updated, [firstFixture])
+            const { light, addressCapped } = createLightInstance('front', updated, strobeLights, [
+              firstFixture,
+            ])
             if (addressCapped) universeFullRef.current = true
             updated.push(light)
           }
@@ -196,7 +199,7 @@ const LightsLayout = () => {
         // Adjust the count only for non-strobe lights.
         if (selectedCount) {
           while (updated.length < selectedCount) {
-            const { light, addressCapped } = createLightInstance('front', updated)
+            const { light, addressCapped } = createLightInstance('front', updated, strobeLights)
             if (addressCapped) universeFullRef.current = true
             updated.push(light)
           }

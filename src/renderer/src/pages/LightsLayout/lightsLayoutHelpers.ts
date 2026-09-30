@@ -117,13 +117,17 @@ export function nextMasterDimmerForNewLight(
 
 /**
  * Create one new `DmxLight` row for the layout editor from the user's fixture list, addressed clear
- * of `existingLights`. Callers adding several in a pass must include the ones they have just built,
- * or each new light is addressed as though it were the first.
+ * of `existingLights` and `otherLights`. Callers adding several in a pass include the ones they
+ * have just built in `existingLights`.
+ *
+ * `existingLights` also sets the new light's position and which template it takes. `otherLights`
+ * are rows it only has to stay clear of, such as the dedicated strobes beside a primary light.
  */
 export function createDmxLightInstance(
   group: 'front' | 'back' | 'strobe',
   existingLights: DmxLight[],
   myFixtures: SavedFixture[],
+  otherLights: DmxLight[] = [],
 ): { light: DmxLight & { group: 'front' | 'back' | 'strobe' }; addressCapped: boolean } {
   if (myFixtures.length === 0) {
     throw new Error('myFixtures must be non-empty to create a light instance')
@@ -132,7 +136,7 @@ export function createDmxLightInstance(
   const templateIndex = totalExisting % myFixtures.length
   const selectedFixture = myFixtures[templateIndex]
   const { master: newMasterDimmer, capped: addressCapped } = nextMasterDimmerForNewLight(
-    existingLights,
+    [...existingLights, ...otherLights],
     selectedFixture,
   )
   const templateChannels = selectedFixture.channels

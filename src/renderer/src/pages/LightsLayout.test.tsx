@@ -55,7 +55,15 @@ const saveDmxRigMock = jest.mocked(ipcApi.saveDmxRig)
 // Presentational children are irrelevant to the save/dirty flow; stub them to keep the test focused.
 jest.mock('../components/LightLayoutPreview', () => ({ __esModule: true, default: () => null }))
 jest.mock('../components/Toast', () => ({ __esModule: true, default: () => null }))
-jest.mock('./LightsLayout/LightsLayoutForm', () => ({ __esModule: true, default: () => null }))
+// The form is one button that raises the light count by one, as picking the next count does.
+jest.mock('./LightsLayout/LightsLayoutForm', () => ({
+  __esModule: true,
+  default: (props: { selectedCount: number | null; setSelectedCount: (n: number) => void }) => (
+    <button type="button" onClick={() => props.setSelectedCount((props.selectedCount ?? 0) + 1)}>
+      {`count-is-${String(props.selectedCount)}`}
+    </button>
+  ),
+}))
 jest.mock('./LightsLayout/LightChannelAssignmentSection', () => ({
   __esModule: true,
   default: () => null,
@@ -358,5 +366,79 @@ describe('LightsLayout saves lights the save check accepts', () => {
       expect.objectContaining({ fixture: FixtureTypes.RGB, isStrobeEnabled: true }),
     ])
     expect(faultsInSavedLights()).toEqual([])
+  })
+})
+
+describe('LightsLayout light count in a rig with dedicated strobes', () => {
+  const lightAt = (position: number, master: number, group: 'front' | 'strobe'): RgbLight => ({
+    ...initialFront,
+    id: `${group}-${position}`,
+    position,
+    group,
+    isStrobeEnabled: group === 'strobe',
+    channels: { masterDimmer: master, red: master + 1, green: master + 2, blue: master + 3 },
+  })
+
+  const channelsOf = (light: DmxLight): number[] => Object.values(light.channels)
+
+  async function raiseCountAndSave(rig: DmxRig, countShown: string): Promise<DmxRig> {
+    getDmxRigsMock.mockImplementation(async () => [lastSavedRig ?? rig])
+    getDmxRigMock.mockImplementation(async () => lastSavedRig ?? rig)
+    renderWithProviders(<LightsLayout />, {
+      seed: (set) => {
+        set(activeRigIdAtom, rig.id)
+        set(dmxRigsAtom, [rig])
+        set(activeDmxLightsConfigAtom, rig.config)
+        set(myDmxLightsAtom, [fixture])
+        set(lightingPrefsAtom, {})
+      },
+    })
+    const save = await screen.findByText('Save Changes')
+    await act(async () => {
+      fireEvent.click(screen.getByText(countShown))
+    })
+    await act(async () => {
+      fireEvent.click(save)
+    })
+    await waitFor(() => expect(lastSavedRig).not.toBeNull())
+    return lastSavedRig!
+  }
+
+  it('addresses a light added to the count clear of the strobe lights', async () => {
+    const saved = await raiseCountAndSave(
+      {
+        ...initialRig,
+        config: {
+          ...initialRig.config,
+          numLights: 4,
+          strobeType: ConfigStrobeType.Dedicated,
+          frontLights: [1, 2, 3, 4].map((i) => lightAt(i, 1 + (i - 1) * 10, 'front')),
+          strobeLights: [lightAt(5, 41, 'strobe')],
+        },
+      },
+      'count-is-4',
+    )
+
+    const added = saved.config.frontLights.find((light) => light.position === 5)!
+    expect(channelsOf(added)).toEqual([51, 52, 53, 54])
+    expect(channelsOf(saved.config.strobeLights[0])).toEqual([41, 42, 43, 44])
+  })
+
+  it('addresses the first light of an empty count clear of the strobe lights', async () => {
+    const saved = await raiseCountAndSave(
+      {
+        ...initialRig,
+        config: {
+          ...initialRig.config,
+          numLights: 0,
+          strobeType: ConfigStrobeType.Dedicated,
+          frontLights: [],
+          strobeLights: [lightAt(1, 1, 'strobe')],
+        },
+      },
+      'count-is-null',
+    )
+
+    expect(channelsOf(saved.config.frontLights[0])).toEqual([11, 12, 13, 14])
   })
 })
