@@ -77,6 +77,25 @@ async function keepReplacedFile(filePath: string, version: number): Promise<bool
 }
 
 /**
+ * Whether `name` in `destDir` is the same file as a shipped name that differs from it only in case,
+ * which it is on a volume that folds case.
+ */
+async function isShippedUnderAnotherCase(
+  destDir: string,
+  name: string,
+  shipped: ReadonlySet<string>,
+): Promise<boolean> {
+  const stat = (file: string) => fs.stat(path.join(destDir, file)).catch(() => null)
+  const own = await stat(name)
+  for (const shippedName of shipped) {
+    if (shippedName.toLowerCase() !== name.toLowerCase()) continue
+    const other = await stat(shippedName)
+    if (own && other && own.dev === other.dev && own.ino === other.ino) return true
+  }
+  return false
+}
+
+/**
  * Set aside each seeded JSON file in `destDir` that the build does not ship, named
  * `<name>.retired-<time>`. Only files still carrying the shipped marker go, so a file the user has
  * made theirs stays, and the copy keeps any hand edits to one that has not.
@@ -86,6 +105,7 @@ async function retireUnshippedFiles(destDir: string, shipped: ReadonlySet<string
   for (const entry of entries) {
     const name = entry.name
     if (!entry.isFile() || !name.toLowerCase().endsWith('.json') || shipped.has(name)) continue
+    if (await isShippedUnderAnotherCase(destDir, name, shipped)) continue
     const filePath = path.join(destDir, name)
     let data: unknown
     try {
