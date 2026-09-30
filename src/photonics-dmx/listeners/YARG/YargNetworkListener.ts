@@ -49,8 +49,9 @@ export class YargNetworkListener extends EventEmitter {
   /** Drops a datagram delivered twice, before it is parsed. */
   private readonly duplicateDatagrams = new DuplicateDatagramFilter()
 
-  /** One-shot latch for newer-than-known datagram version warnings. */
+  /** One-shot latches for datagram version warnings and errors, re-armed on start. */
   private newerVersionWarningEmitted = false
+  private olderVersionErrorEmitted = false
 
   /** Unknown lighting cue values already warned about this session, each warned about once. */
   private readonly unknownCuesWarned = new Set<string>()
@@ -123,6 +124,7 @@ export class YargNetworkListener extends EventEmitter {
       this.startBindReject = reject
       this.duplicateDatagrams.reset()
       this.newerVersionWarningEmitted = false
+      this.olderVersionErrorEmitted = false
       this.unknownCuesWarned.clear()
       this.resetSessionInputState()
       sock.bind(PORT, () => {
@@ -341,6 +343,10 @@ export class YargNetworkListener extends EventEmitter {
             return
           }
           if (result.reason === 'version-too-old') {
+            if (this.olderVersionErrorEmitted) {
+              return
+            }
+            this.olderVersionErrorEmitted = true
             log.error(result.detail)
             this.emit('yarg-error', {
               type: 'datagram-version-mismatch',

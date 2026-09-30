@@ -470,6 +470,29 @@ describe('YargNetworkListener', () => {
 
       await strictListener.shutdown()
     })
+
+    it('reports an older datagram version once per listener session', async () => {
+      listener = new YargNetworkListenerMinV2(cueHandler)
+      const onError = jest.fn()
+      listener.on('yarg-error', onError)
+      const oldPackets = (): void => {
+        for (let i = 0; i < 20; i++) {
+          deserializePacket(
+            listener,
+            buildYargPacket({ datagramVersion: 1, bpm: 120 + i, playerStarPower: [] }),
+          )
+        }
+      }
+
+      await listener.start()
+      oldPackets()
+      expect(onError).toHaveBeenCalledTimes(1)
+
+      await listener.stop()
+      await listener.start()
+      oldPackets()
+      expect(onError).toHaveBeenCalledTimes(2)
+    })
   })
 
   describe('beat-byte decode', () => {
