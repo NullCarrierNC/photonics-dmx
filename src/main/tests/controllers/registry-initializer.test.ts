@@ -1,12 +1,42 @@
-import { afterEach, describe, expect, it, jest } from '@jest/globals'
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 
 // ConfigFile and the loaders resolve their base directory from app.getPath('appData').
 jest.mock('electron', () => ({
   app: { getPath: jest.fn(() => '/tmp/photonics-test') },
 }))
 import { CueRegistry } from '../../../photonics-dmx/cues/registries/CueRegistry'
+import { EffectLoader } from '../../../photonics-dmx/cues/node/loader/EffectLoader'
+import { NodeCueLoader } from '../../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import { RegistryInitializer } from '../../controllers/RegistryInitializer'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
+
+const EMPTY_LOAD = { loaded: 0, failed: 0, errors: [], migrations: [], unsaved: [] }
+
+/** An initializer that keeps the loaders it is handed, as the controller graph does. */
+function loaderHoldingInitializer() {
+  const held: { effect: EffectLoader | null; nodeCue: NodeCueLoader | null } = {
+    effect: null,
+    nodeCue: null,
+  }
+  const init = new RegistryInitializer({
+    getConfig: () => {
+      throw new Error('the loaders read no preferences')
+    },
+    runtimeBroadcaster: noopRuntimeBroadcaster(),
+    sendToAllWindows: () => {},
+    pushValidationError: () => {},
+    refreshAudioCueSelection: () => {},
+    getNodeCueLoader: () => held.nodeCue,
+    setNodeCueLoader: (loader) => {
+      held.nodeCue = loader
+    },
+    getEffectLoader: () => held.effect,
+    setEffectLoader: (loader) => {
+      held.effect = loader
+    },
+  })
+  return { init, held }
+}
 
 describe('RegistryInitializer', () => {
   afterEach(() => {
@@ -116,4 +146,40 @@ describe('RegistryInitializer', () => {
 
     expect(registry.setStageKitPriority).toHaveBeenCalledWith('random')
   })
+})
+
+describe.each([
+  { name: 'effect', Loader: EffectLoader, start: 'initializeEffectLoader' },
+  { name: 'node cue', Loader: NodeCueLoader, start: 'initializeNodeCueLoader' },
+] as const)('RegistryInitializer $name loader', ({ Loader, start }) => {
+  beforeEach(() => {
+    for (const LoaderClass of [EffectLoader, NodeCueLoader]) {
+      jest.spyOn(LoaderClass.prototype, 'loadAll').mockResolvedValue(EMPTY_LOAD)
+      jest.spyOn(LoaderClass.prototype, 'startWatching').mockResolvedValue(undefined)
+      jest.spyOn(LoaderClass.prototype, 'dispose').mockResolvedValue(undefined)
+    }
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it.each(['loadAll', 'startWatching'] as const)(
+    'loads again on a retry after its first %s failed',
+    async (failing) => {
+      jest
+        .mocked(Loader.prototype[failing])
+        .mockRejectedValueOnce(new Error('cue folder unreadable'))
+      const { init, held } = loaderHoldingInitializer()
+
+      await expect(init[start]()).rejects.toThrow('cue folder unreadable')
+      const loadsBeforeRetry = jest.mocked(Loader.prototype.loadAll).mock.calls.length
+      await init[start]()
+
+      expect(jest.mocked(Loader.prototype.loadAll).mock.calls.length).toBe(loadsBeforeRetry + 1)
+      expect(jest.mocked(Loader.prototype.dispose)).toHaveBeenCalledTimes(1)
+      expect(held.effect).not.toBeNull()
+      if (start === 'initializeNodeCueLoader') expect(held.nodeCue).not.toBeNull()
+    },
+  )
 })

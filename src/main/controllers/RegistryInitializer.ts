@@ -18,7 +18,15 @@ import type { CueDomain } from '../../services/configuration/cueDomainTypes'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import type { CueFileLoadReport } from '../../shared/ipcTypes'
 import { createLogger } from '../../shared/logger'
+import type { BaseLoadResult } from '../../photonics-dmx/cues/node/loader/BaseNodeFileLoader'
 const log = createLogger('RegistryInitializer')
+
+/** What {@link RegistryInitializer} needs from a loader to load its files and watch them. */
+interface StartableLoader {
+  loadAll(): Promise<BaseLoadResult>
+  startWatching(): Promise<void>
+  dispose(): Promise<void>
+}
 
 export interface RegistryInitializerContext {
   getConfig: () => ConfigurationManager
@@ -54,22 +62,8 @@ export class RegistryInitializer {
 
     const baseDir = path.join(app.getPath('appData'), 'Photonics.rocks')
     const effectLoader = new EffectLoader({ baseDir })
+    await this.loadAndWatch(effectLoader, 'EffectLoader', 'effect')
     this.ctx.setEffectLoader(effectLoader)
-
-    const summary = await effectLoader.loadAll()
-    log.info(`[EffectLoader] Loaded ${summary.loaded} files with ${summary.failed} failures.`)
-    summary.errors.forEach((err) => log.error('[EffectLoader]', err))
-    summary.migrations.forEach((note) => log.info('[EffectLoader]', note))
-    summary.unsaved.forEach((note) => log.warn('[EffectLoader]', note))
-    if (summary.errors.length > 0 || summary.migrations.length > 0 || summary.unsaved.length > 0) {
-      this.ctx.pushValidationError({
-        source: 'effect',
-        errors: summary.errors,
-        migrations: summary.migrations,
-        unsaved: summary.unsaved,
-      })
-    }
-    await effectLoader.startWatching()
 
     // Only the cue files that reference a changed effect file are loaded again.
     let knownEffects = effectLoader.getSummary()
@@ -109,26 +103,40 @@ export class RegistryInitializer {
       effectLoader: this.ctx.getEffectLoader() ?? undefined,
       runtimeBroadcaster: this.ctx.runtimeBroadcaster,
     })
+    await this.loadAndWatch(nodeCueLoader, 'NodeCueLoader', 'node-cue')
     this.ctx.setNodeCueLoader(nodeCueLoader)
-
-    const summary = await nodeCueLoader.loadAll()
-    log.info(`[NodeCueLoader] Loaded ${summary.loaded} files with ${summary.failed} failures.`)
-    summary.errors.forEach((err) => log.error('[NodeCueLoader]', err))
-    summary.migrations.forEach((note) => log.info('[NodeCueLoader]', note))
-    summary.unsaved.forEach((note) => log.warn('[NodeCueLoader]', note))
-    if (summary.errors.length > 0 || summary.migrations.length > 0 || summary.unsaved.length > 0) {
-      this.ctx.pushValidationError({
-        source: 'node-cue',
-        errors: summary.errors,
-        migrations: summary.migrations,
-        unsaved: summary.unsaved,
-      })
-    }
-    await nodeCueLoader.startWatching()
 
     nodeCueLoader.on('changed', (payload: NodeCueListSummary) => {
       this.ctx.sendToAllWindows(RENDERER_RECEIVE.NODE_CUES_CHANGED, payload)
       this.ctx.refreshAudioCueSelection()
     })
+  }
+
+  /**
+   * Loads every file, reports what the load found, and starts watching. A loader whose load or
+   * watch fails is disposed and the error thrown, so the next build starts a fresh one.
+   */
+  private async loadAndWatch(
+    loader: StartableLoader,
+    label: string,
+    source: CueFileLoadReport['source'],
+  ): Promise<void> {
+    try {
+      const summary = await loader.loadAll()
+      log.info(`[${label}] Loaded ${summary.loaded} files with ${summary.failed} failures.`)
+      summary.errors.forEach((err) => log.error(`[${label}]`, err))
+      summary.migrations.forEach((note) => log.info(`[${label}]`, note))
+      summary.unsaved.forEach((note) => log.warn(`[${label}]`, note))
+      const { errors, migrations, unsaved } = summary
+      if (errors.length > 0 || migrations.length > 0 || unsaved.length > 0) {
+        this.ctx.pushValidationError({ source, errors, migrations, unsaved })
+      }
+      await loader.startWatching()
+    } catch (error) {
+      await loader.dispose().catch((disposeError: unknown) => {
+        log.error(`[${label}] Could not stop the loader that failed to start:`, disposeError)
+      })
+      throw error
+    }
   }
 }
