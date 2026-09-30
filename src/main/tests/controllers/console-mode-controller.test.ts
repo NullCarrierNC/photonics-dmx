@@ -133,6 +133,19 @@ describe('ConsoleModeController', () => {
     expect(c.getConsoleRestore()).toBeNull()
   })
 
+  it('releases the publisher on a disable with no console open', async () => {
+    const clearManualBuffer = jest.fn()
+    const c = new ConsoleModeController(
+      baseDeps({
+        getConfig: stubConfig,
+        getDmxPublisher: () => ({ setManualBuffer: jest.fn(), clearManualBuffer }),
+      }),
+    )
+
+    expect(await c.disableConsoleMode()).toEqual({ success: true })
+    expect(clearManualBuffer).toHaveBeenCalledTimes(1)
+  })
+
   it('onControllersReinitializedWhileConsoleOpen reasserts empty manual buffer when console is active', async () => {
     const setManualBuffer = jest.fn()
     const c = new ConsoleModeController(

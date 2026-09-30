@@ -348,10 +348,11 @@ export class DmxPublisher {
     }
   }
 
-  /**
-   * Resume cue-driven output from {@link LightStatesUpdated}.
-   */
+  /** Resume cue-driven output. Does nothing when no console buffer holds the output. */
   public clearManualBuffer(): void {
+    if (!this._manualMode) {
+      return
+    }
     this._manualMode = false
     // Resume cue output at the leading edge (next frame sends immediately).
     this._resetGovernorAllSlots()

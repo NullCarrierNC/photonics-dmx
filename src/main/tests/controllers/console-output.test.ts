@@ -28,6 +28,11 @@ import {
 } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import { listenerStub, senderLifecycleStub, stubConfig } from './lifecycleStub'
 
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Long enough for the clock and the publisher to put several frames on the wire. */
+const FRAMES_MS = 120
+
 describe('DMX console output through the controllers', () => {
   let manager: ControllerManager
   let senders: ReturnType<typeof senderLifecycleStub>
@@ -98,5 +103,45 @@ describe('DMX console output through the controllers', () => {
     onStarted('sacn')
 
     expect(universes.get('sacn')).toMatchObject({ 1: 200, 4: 255 })
+  })
+
+  it('hands cue output back after a disable lands while the entry pauses YARG', async () => {
+    let yargEnabled = true
+    let releasePause!: () => void
+    let pauseStarted!: () => void
+    const paused = new Promise<void>((resolve) => {
+      pauseStarted = resolve
+    })
+    listeners.yargRb3.getIsYargEnabled.mockImplementation(() => yargEnabled)
+    listeners.yargRb3.disableYarg.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          pauseStarted()
+          releasePause = () => {
+            yargEnabled = false
+            resolve()
+          }
+        }),
+    )
+
+    const entry = manager.enableConsoleMode('A')
+    await paused
+    expect(await manager.disableConsoleMode()).toEqual({ success: true })
+    releasePause()
+    await entry
+    expect(await manager.disableConsoleMode()).toEqual({ success: true })
+
+    const lights = manager.getDmxLightManager()!.getLights(['front'], ['all'])
+    manager
+      .getLightingController()!
+      .setState(
+        lights,
+        { red: 255, green: 0, blue: 0, intensity: 255, opacity: 1, blendMode: 'replace' },
+        0,
+      )
+    await sleep(FRAMES_MS)
+
+    expect(manager.getLifecyclePhase()).toBe('running')
+    expect(universes.get('artnet')).toMatchObject({ 2: 255 })
   })
 })

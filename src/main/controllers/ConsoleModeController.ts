@@ -194,12 +194,10 @@ export class ConsoleModeController {
   public async disableConsoleMode(): Promise<
     { success: true } | { success: false; error: string }
   > {
-    if (this.consoleRestore === null) {
-      return { success: true }
-    }
+    // Released with or without console state to restore, so no manual buffer outlives a disable.
+    this.deps.getDmxPublisher()?.clearManualBuffer()
     this.consoleRestore = null
     this.consoleRig = null
-    this.deps.getDmxPublisher()?.clearManualBuffer()
     return { success: true }
   }
 
@@ -214,9 +212,8 @@ export class ConsoleModeController {
    * Drive the wire from the console.
    *
    * Gated on console mode being open, because `setManualBuffer` latches the publisher into manual
-   * output and only `disableConsoleMode` lifts it, which returns early when it has no console
-   * state to restore. Ungated, one stray message from a renderer would freeze cue output for the
-   * rest of the session with nothing reporting it. Refused too while the controllers are held
+   * output and only `disableConsoleMode` lifts it. A message that arrives with the console closed
+   * is logged and dropped, so cue output keeps running. Refused too while the controllers are held
    * failed, as the fault response has taken the wire dark.
    */
   public sendConsoleDmx(buffer: Record<number, number>): void {
