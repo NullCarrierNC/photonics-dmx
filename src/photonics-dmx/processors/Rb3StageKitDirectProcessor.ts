@@ -217,7 +217,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     this.lastScreenName = screenName
     if (changed && this._currentStrobeType !== null) {
       this.strobeWatchdog.setStrobeRunning(false)
-      this.clearStrobeEffectsAtPositions([])
+      this.clearStrobeEffects()
     }
     if (screenName !== RB3_MAIN_HUB_SCREEN && screenName !== RB3_SONG_SELECT_SCREEN) {
       return
