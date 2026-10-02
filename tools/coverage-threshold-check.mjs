@@ -14,7 +14,7 @@
  * the working tree is also held to where HEAD meets its upstream or `development`. Either way, a
  * `COVERAGE_BASE_REF` adds where HEAD meets that ref as one more base, which is how CI names the
  * commit a push or pull request starts from. The all-zero id a new branch or a tag push gives holds
- * HEAD to where it meets `development`, or to the release tag before HEAD when HEAD is on
+ * HEAD to the release tag before it, and to where it meets `development` when HEAD is not on
  * `development`. A base that cannot be found fails the check, and a base commit with no
  * jest.config.js is skipped with a note.
  *
@@ -182,37 +182,39 @@ if (process.argv.includes('--pushed')) {
 }
 
 /**
- * The base COVERAGE_BASE_REF gives. An all-zero id names no commit, so HEAD is held to where it
- * meets `development`, and when HEAD is on `development` already, to the release tag before it.
+ * The bases COVERAGE_BASE_REF gives. An all-zero id names no commit, so HEAD is held to the
+ * release tag before it, and to where it meets `development` when HEAD is not on `development`.
  * @param {string} named
- * @returns {{ base: string | null, against: string }}
+ * @returns {Array<{ base: string | null, against: string }>}
  */
-function namedBase(named) {
+function namedBases(named) {
   if (!isMissingCommit(named)) {
-    return {
-      base: commitOf(named) === null ? null : mergeBase('HEAD', [named]),
-      against: 'where HEAD meets COVERAGE_BASE_REF',
-    }
+    return [
+      {
+        base: commitOf(named) === null ? null : mergeBase('HEAD', [named]),
+        against: 'where HEAD meets COVERAGE_BASE_REF',
+      },
+    ]
   }
+  const bases = []
   const branchBase = mergeBase('HEAD', MAINLINE)
   if (branchBase !== commitOf('HEAD')) {
-    return { base: branchBase, against: 'where HEAD meets development' }
+    bases.push({ base: branchBase, against: 'where HEAD meets development' })
   }
   const release = git(['describe', '--tags', '--abbrev=0', '--match', 'v*', 'HEAD^'])
-  return {
-    base: release === null ? null : commitOf(release),
-    against: `the release before HEAD${release ? ` (${release})` : ''}`,
+  const releaseBase = release === null ? null : commitOf(release)
+  if (releaseBase !== null || bases.length === 0) {
+    bases.push({
+      base: releaseBase,
+      against: `the release before HEAD${release ? ` (${release})` : ''}`,
+    })
   }
+  return bases
 }
 
 const named = process.env.COVERAGE_BASE_REF
-if (named) {
-  comparisons.push({
-    what: 'the working tree',
-    at: null,
-    current: workingTree,
-    ...namedBase(named),
-  })
+for (const base of named ? namedBases(named) : []) {
+  comparisons.push({ what: 'the working tree', at: null, current: workingTree, ...base })
 }
 
 /** Where a git hook or a workflow lives, the places beside package.json that run Jest. */

@@ -385,9 +385,9 @@ function cueVersionProblems(files) {
  * hook gives them, each pushed commit is held to what the remote already has, or to where it meets
  * its upstream or development when the remote has nothing for it yet. A named base, which CI gives
  * as the commit a push or pull request starts from, also holds the working tree to where HEAD meets
- * it. An all-zero named base names no commit, so HEAD on development's tip is held to the release
- * before it, as the coverage guard holds it. A base that cannot be found is a problem, so the guard
- * never passes having compared nothing.
+ * it. An all-zero named base, which a new branch or a tag push gives, names no commit, so the
+ * working tree is also held to the release tag before HEAD, as the coverage guard holds it. A base
+ * that cannot be found is a problem, so the guard never passes having compared nothing.
  * @param {VersionBaseInput} input
  * @returns {{ bases: VersionBase[], problems: string[] }}
  */
@@ -436,7 +436,7 @@ function cueVersionBases({
       }
     }
   }
-  if (namedBase && isMissingCommit(namedBase) && branchBase('HEAD', 'HEAD') === commitOf('HEAD')) {
+  if (namedBase && isMissingCommit(namedBase)) {
     const release = releaseBefore()
     const base = release === null ? null : commitOf(release)
     if (base) {
@@ -446,7 +446,7 @@ function cueVersionBases({
         base,
         against: `the release before HEAD (${release})`,
       })
-    } else {
+    } else if (branchBase('HEAD', 'HEAD') === commitOf('HEAD')) {
       problems.push(
         'CUE_VERSION_BASE_REF names no commit, and HEAD is on development with no release before it to compare bundled files with',
       )

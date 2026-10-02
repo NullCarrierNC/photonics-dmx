@@ -14,6 +14,7 @@ const {
   compareFingerprints,
   describeMove,
   cueVersionProblems,
+  cueVersionBases,
 } = require('../../../../tools/cueSimCore.cjs')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -241,5 +242,50 @@ describe('cueVersion guard', () => {
     expect(cueVersionProblems([{ path, base: file(3, 'red'), current: '{' }])).toEqual([
       expect.stringContaining(path),
     ])
+  })
+})
+
+describe('cueVersion bases', () => {
+  const ZERO = '0'.repeat(40)
+  const HEAD = 'a'.repeat(40)
+  const BRANCH_BASE = 'b'.repeat(40)
+  const RELEASE = 'c'.repeat(40)
+  const input = (overrides: Record<string, unknown> = {}) => ({
+    pushed: null,
+    namedBase: ZERO,
+    hasCommit: () => true,
+    branchBase: () => BRANCH_BASE,
+    mergeBase: (_commit: string, other: string) => other,
+    commitOf: (ref: string) => ({ HEAD, 'v1.0.0': RELEASE })[ref] ?? null,
+    releaseBefore: () => 'v1.0.0',
+    ...overrides,
+  })
+  const release = {
+    what: 'the working tree',
+    commit: null,
+    base: RELEASE,
+    against: 'the release before HEAD (v1.0.0)',
+  }
+
+  it('holds HEAD off development to the release before it when CI names no commit', () => {
+    const { bases, problems } = cueVersionBases(input())
+
+    expect(bases).toContainEqual(release)
+    expect(bases).toContainEqual(expect.objectContaining({ base: BRANCH_BASE }))
+    expect(problems).toEqual([])
+  })
+
+  it('holds HEAD on development to the release before it when CI names no commit', () => {
+    const { bases, problems } = cueVersionBases(input({ branchBase: () => HEAD }))
+
+    expect(bases).toContainEqual(release)
+    expect(problems).toEqual([])
+  })
+
+  it('holds HEAD off development to its branch base when there is no release before it', () => {
+    const { bases, problems } = cueVersionBases(input({ releaseBefore: () => null }))
+
+    expect(bases).toEqual([expect.objectContaining({ base: BRANCH_BASE })])
+    expect(problems).toEqual([])
   })
 })

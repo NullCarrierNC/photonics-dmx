@@ -128,6 +128,22 @@ describe('coverage-threshold-check against the base CI names', () => {
     )
   })
 
+  it('holds a tag off development to the release tag before it', () => {
+    const repo = fixture()
+    repo.git('tag', 'v1.0.0')
+    repo.git('branch', 'main')
+    repo.commit({ 'jest.config.js': jestConfig(70) })
+    repo.git('checkout', '-q', 'main')
+    repo.git('merge', '-q', '--no-ff', '--no-edit', 'development')
+
+    const { status, out } = repo.run(ZERO)
+
+    expect(status).toBe(1)
+    expect(out).toContain(
+      'the working tree: global statements threshold 70 is below the base 80, against the release before HEAD (v1.0.0)',
+    )
+  })
+
   it('fails a tag on development with no release before it', () => {
     const repo = fixture()
     repo.commit({ 'src/index.ts': 'export const two = 2\n' })

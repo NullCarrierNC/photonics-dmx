@@ -184,6 +184,20 @@ describe('cueVersion guard on development', () => {
     expect(result.status).toBe(0)
   })
 
+  it('holds a tag off development to the release before it when CI names no commit', () => {
+    commitLibrary(3, 'Red')
+    git('tag', 'v0.1.0')
+    git('branch', 'main')
+    commitLibrary(3, 'Blue')
+    git('checkout', '--quiet', 'main')
+    git('merge', '--quiet', '--no-ff', '--no-edit', 'development')
+
+    const result = check({ baseRef: ZERO })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('against the release before HEAD (v0.1.0)')
+  })
+
   it('holds a branch to where it meets development when CI names no commit', () => {
     commitLibrary(3, 'Red')
     git('checkout', '--quiet', '-b', 'feature')
