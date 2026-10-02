@@ -95,4 +95,13 @@ describe('effect raiser parameters at load', () => {
     const { warnings } = await loadWarnings('constructor', { constructor: lit('mauve') })
     expect(warnings).toHaveLength(1)
   })
+
+  it('warns for a parameter the effect does not declare', async () => {
+    expect(await loadWarnings('color', { colr: lit('blue') })).toEqual({
+      errors: [],
+      warnings: [
+        "cue 'Default': effect raiser 'Paint' passes 'colr', which effect 'Colour effect' does not declare, so the effect never reads it.",
+      ],
+    })
+  })
 })

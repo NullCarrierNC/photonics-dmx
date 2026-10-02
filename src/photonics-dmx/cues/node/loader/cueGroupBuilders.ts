@@ -97,7 +97,8 @@ function assertHasCues(
 
 /**
  * Collects what the cue value rules find in the parameters each effect raiser passes, checked
- * against the parameters the raised effect declares and the action fields each one feeds.
+ * against the parameters the raised effect declares and the action fields each one feeds, and
+ * warns for each parameter passed that the effect does not declare.
  * @throws NodeCueCompilationError for the first finding the rules call an error
  */
 function checkRaiserParameters(
@@ -124,6 +125,12 @@ function checkRaiserParameters(
       const finding = `effect raiser '${raiser.label ?? raiser.id}' parameter '${parameter.name}': ${issue.message}.`
       if (issue.severity === 'error') throw new NodeCueCompilationError(finding)
       warnings.push(`${label}: ${finding}`)
+    }
+    for (const name of Object.keys(passed)) {
+      if (effect.parameters.has(name)) continue
+      warnings.push(
+        `${label}: effect raiser '${raiser.label ?? raiser.id}' passes '${name}', which effect '${effect.definition.name}' does not declare, so the effect never reads it.`,
+      )
     }
   }
 }
