@@ -178,7 +178,7 @@ describe('an event raised again while its own listeners run', () => {
       harness.sequencer,
       harness.lightManager,
       noopRuntimeBroadcaster(),
-      {},
+      new Map(),
       cueData(),
       {
         callerMode: 'yarg',

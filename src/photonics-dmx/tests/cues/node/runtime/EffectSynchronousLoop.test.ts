@@ -79,7 +79,7 @@ describe('an effect loop that runs without waiting', () => {
       harness.sequencer,
       harness.lightManager,
       noopRuntimeBroadcaster(),
-      {},
+      new Map(),
       cueData(),
       {
         callerMode: 'yarg',
