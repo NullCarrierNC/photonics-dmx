@@ -327,9 +327,9 @@ describe('DmxPublisher lag compensation', () => {
     })
 
     it('blacks out console output at once and each held console frame as it leaves', () => {
-      ctx.publisher.setManualBuffer({ 1: 200, 2: 100 })
+      ctx.publisher.setManualBuffer({ 1: 200, 2: 100 }, { outputs: undefined })
       ctx.timing.advance(LAG_MS)
-      ctx.publisher.setManualBuffer({ 1: 150, 2: 50 })
+      ctx.publisher.setManualBuffer({ 1: 150, 2: 50 }, { outputs: undefined })
       ctx.send.mockClear()
 
       ctx.masterOutput.setBlackout(true)
