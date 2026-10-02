@@ -6,7 +6,7 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { createHash } = require('node:crypto')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- a sibling tool core
-const { isMissingCommit } = require('./coverageThresholdCore.cjs')
+const { isMissingCommit, namedBases } = require('./coverageThresholdCore.cjs')
 
 /**
  * The rig, tempo and length every cue runs with, the width of a fingerprint window, and when a row
@@ -380,16 +380,16 @@ function cueVersionProblems(files) {
  */
 
 /**
- * What the cueVersion guard compares bundled files against. Without the refs of a push, the
- * working tree is held to where HEAD meets its upstream or development. With them, as the pre-push
- * hook gives them, each pushed commit is held to what the remote already has, or to where it meets
- * its upstream or development when the remote has nothing for it yet. A named base, which CI gives
- * as the commit a push or pull request starts from, also holds the working tree to where HEAD meets
- * it. An all-zero named base, which a new branch or a tag push gives, names no commit, so the
- * working tree is also held to the release tag before HEAD, as the coverage guard holds it. A base
- * that cannot be found is a problem, so the guard never passes having compared nothing.
+ * What the cueVersion guard compares bundled files against. Without the refs of a push, the working
+ * tree is held to where HEAD meets its upstream or development. With them, as the pre-push hook
+ * gives them, each pushed commit is held to what the remote already has, or to where it meets its
+ * upstream or development when the remote has nothing for it yet. A named base, which CI gives as
+ * the commit it last passed on for a push or the target of a pull request, also holds the working
+ * tree to the bases namedBases in coverageThresholdCore.cjs gives, as the coverage guard holds it.
+ * A base that cannot be found is a problem, so the guard never passes having compared nothing.
  * @param {VersionBaseInput} input
- * @returns {{ bases: VersionBase[], problems: string[] }}
+ * @returns {{ bases: VersionBase[], problems: string[], notes: string[] }} `notes` says when a
+ *   named base was read as the all-zero id
  */
 function cueVersionBases({
   pushed,
@@ -436,38 +436,27 @@ function cueVersionBases({
       }
     }
   }
-  if (namedBase && isMissingCommit(namedBase)) {
-    const release = releaseBefore()
-    const base = release === null ? null : commitOf(release)
-    if (base) {
-      bases.push({
-        what: 'the working tree',
-        commit: null,
-        base,
-        against: `the release before HEAD (${release})`,
-      })
-    } else if (branchBase('HEAD', 'HEAD') === commitOf('HEAD')) {
-      problems.push(
-        'CUE_VERSION_BASE_REF names no commit, and HEAD is on development with no release before it to compare bundled files with',
-      )
+  /** @type {string[]} */
+  const notes = []
+  if (namedBase) {
+    const named = namedBases({
+      named: namedBase,
+      variable: 'CUE_VERSION_BASE_REF',
+      hasCommit,
+      mergeBase,
+      commitOf,
+      releaseBefore,
+    })
+    if (named.note) notes.push(named.note)
+    for (const { base, against } of named.bases) {
+      if (base) bases.push({ what: 'the working tree', commit: null, base, against })
+      else
+        problems.push(
+          `the working tree: found no commit at ${against} to compare bundled files with`,
+        )
     }
   }
-  if (namedBase && !isMissingCommit(namedBase)) {
-    const base = hasCommit(namedBase) ? mergeBase('HEAD', namedBase) : null
-    if (base) {
-      bases.push({
-        what: 'the working tree',
-        commit: null,
-        base,
-        against: 'where HEAD meets CUE_VERSION_BASE_REF',
-      })
-    } else {
-      problems.push(
-        `CUE_VERSION_BASE_REF names ${namedBase.slice(0, 8)}, which this clone does not have in HEAD's history`,
-      )
-    }
-  }
-  return { bases, problems }
+  return { bases, problems, notes }
 }
 
 /**

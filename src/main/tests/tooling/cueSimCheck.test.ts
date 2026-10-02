@@ -68,7 +68,7 @@ function check(options: { args?: string[]; stdin?: string; baseRef?: string } = 
       },
     },
   )
-  return { status: result.status, stderr: result.stderr }
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr }
 }
 
 const LIST = 'metrics/cue-sim-fingerprints.txt'
@@ -198,6 +198,31 @@ describe('cueVersion guard on development', () => {
     expect(result.stderr).toContain('against the release before HEAD (v0.1.0)')
   })
 
+  it('holds development to the release before HEAD when CI names a commit this clone lacks', () => {
+    commitLibrary(3, 'Red')
+    git('tag', 'v0.1.0')
+    commitLibrary(3, 'Blue')
+
+    const result = check({ baseRef: 'f'.repeat(40) })
+
+    expect(result.status).toBe(1)
+    expect(result.stdout).toContain(
+      'CUE_VERSION_BASE_REF names ffffffff, which this clone does not have',
+    )
+    expect(result.stderr).toContain('against the release before HEAD (v0.1.0)')
+  })
+
+  it('accepts a raised cueVersion when CI names a commit this clone lacks', () => {
+    commitLibrary(3, 'Red')
+    git('tag', 'v0.1.0')
+    commitLibrary(4, 'Blue')
+
+    const result = check({ baseRef: 'f'.repeat(40) })
+
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
+  })
+
   it('holds a branch to where it meets development when CI names no commit', () => {
     commitLibrary(3, 'Red')
     git('checkout', '--quiet', '-b', 'feature')
@@ -281,22 +306,13 @@ describe('cueVersion guard without a base', () => {
     expect(result.stderr).toContain('which this clone does not have')
   })
 
-  it('refuses a CI base this clone does not have', () => {
-    commitLibrary(3, 'Red')
-
-    const result = check({ baseRef: 'f'.repeat(40) })
-
-    expect(result.status).toBe(1)
-    expect(result.stderr).toContain('CUE_VERSION_BASE_REF names ffffffff')
-  })
-
   it('refuses development with no release before HEAD when CI names no commit', () => {
     commitLibrary(3, 'Red')
 
     const result = check({ baseRef: ZERO })
 
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('CUE_VERSION_BASE_REF names no commit')
+    expect(result.stderr).toContain('found no commit at the release before HEAD')
   })
 
   it('refuses a working tree with no branch base to compare with', () => {

@@ -13,6 +13,10 @@ jobs:
     name: lint, format, typecheck, and audit (windows)
     runs-on: windows-latest
     timeout-minutes: 30
+    # Reading the run history finds the commit CI last passed on.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -64,19 +68,29 @@ jobs:
       - name: Referenced paths are tracked
         run: npm run paths:check
 
-      # The cueVersion guard holds bundled files to the branch as it stood before the push, or to
-      # the target of a pull request, as the coverage guard below does.
+      # The target of a pull request, or the last commit CI passed on for the pushed branch, so a
+      # push that fails these checks is still held to them on every push after it. A tag, or a
+      # branch CI has not passed on, gives the all-zero id, which the guards read as the release
+      # before HEAD, as they read a commit this clone does not have.
+      - name: Find the commit the push checks compare with
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          REF_TYPE: ${{ github.ref_type }}
+          BRANCH: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: node tools/ci-push-base.mjs
+
       - name: Bundled cue timelines and cueVersions
         run: npm run cue-sim:check
         env:
-          CUE_VERSION_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CUE_VERSION_BASE_REF: ${{ steps.base.outputs.sha }}
 
-      # The branch as it stood before the push, or the target of a pull request, so a threshold
-      # lowered on development itself is still held to what development had.
       - name: Coverage settings do not loosen
         run: npm run coverage:check
         env:
-          COVERAGE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          COVERAGE_BASE_REF: ${{ steps.base.outputs.sha }}
 
       - name: Security audit
         run: npm run audit:check

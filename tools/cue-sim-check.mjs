@@ -96,7 +96,11 @@ function contentAt(ref, path) {
  *   cueVersion bump
  */
 function checkCueVersions() {
-  const { bases, problems: baseProblems } = cueVersionBases({
+  const {
+    bases,
+    problems: baseProblems,
+    notes,
+  } = cueVersionBases({
     pushed: process.argv.includes('--pushed') ? parsePushedRefs(readFileSync(0, 'utf8')) : null,
     namedBase: process.env.CUE_VERSION_BASE_REF,
     hasCommit: (sha) => git(['cat-file', '-e', `${sha}^{commit}`]) !== null,
@@ -106,6 +110,7 @@ function checkCueVersions() {
     releaseBefore: () =>
       git(['describe', '--tags', '--abbrev=0', '--match', 'v*', 'HEAD^'])?.trim() || null,
   })
+  for (const note of notes) console.log(note)
   /** @type {string[]} */
   const versionProblems = []
   for (const { what, commit, base, against } of bases) {

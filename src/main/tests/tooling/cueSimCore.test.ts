@@ -256,7 +256,7 @@ describe('cueVersion bases', () => {
     namedBase: ZERO,
     hasCommit: () => true,
     branchBase: () => BRANCH_BASE,
-    mergeBase: (_commit: string, other: string) => other,
+    mergeBase: (_commit: string, other: string) => (other === 'development' ? BRANCH_BASE : other),
     commitOf: (ref: string) => ({ HEAD, 'v1.0.0': RELEASE })[ref] ?? null,
     releaseBefore: () => 'v1.0.0',
     ...overrides,
@@ -277,7 +277,9 @@ describe('cueVersion bases', () => {
   })
 
   it('holds HEAD on development to the release before it when CI names no commit', () => {
-    const { bases, problems } = cueVersionBases(input({ branchBase: () => HEAD }))
+    const { bases, problems } = cueVersionBases(
+      input({ branchBase: () => HEAD, mergeBase: () => HEAD }),
+    )
 
     expect(bases).toContainEqual(release)
     expect(problems).toEqual([])
@@ -286,8 +288,18 @@ describe('cueVersion bases', () => {
   it('holds HEAD off development to its branch base when there is no release before it', () => {
     const { bases, problems } = cueVersionBases(input({ releaseBefore: () => null }))
 
-    expect(bases).toEqual([expect.objectContaining({ base: BRANCH_BASE })])
+    expect(bases.map(({ base }: { base: string }) => base)).toEqual([BRANCH_BASE, BRANCH_BASE])
     expect(problems).toEqual([])
+  })
+
+  it('holds HEAD to the release before it when CI names a commit the clone lacks', () => {
+    const { bases, problems, notes } = cueVersionBases(
+      input({ namedBase: 'f'.repeat(40), hasCommit: () => false }),
+    )
+
+    expect(bases).toContainEqual(release)
+    expect(problems).toEqual([])
+    expect(notes).toEqual([expect.stringContaining('CUE_VERSION_BASE_REF names ffffffff')])
   })
 })
 

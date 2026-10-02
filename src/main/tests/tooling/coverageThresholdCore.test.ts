@@ -5,6 +5,7 @@ const {
   loosenedCoverage,
   isMissingCommit,
   parsePushedRefs,
+  namedBases,
   commandLineOverrides,
   narrowedCommandLines,
   testCoverageScriptProblems,
@@ -348,6 +349,56 @@ describe('isMissingCommit', () => {
     expect(isMissingCommit('')).toBe(true)
     expect(isMissingCommit(undefined)).toBe(true)
     expect(isMissingCommit('a19a212d4f815a46458285dcdbcfcca57608964a')).toBe(false)
+  })
+})
+
+describe('namedBases', () => {
+  const ZERO = '0'.repeat(40)
+  const HEAD = 'a'.repeat(40)
+  const MAINLINE = 'b'.repeat(40)
+  const RELEASE = 'c'.repeat(40)
+  const NAMED = 'd'.repeat(40)
+  const mainline = { base: MAINLINE, against: 'where HEAD meets development' }
+  const release = { base: RELEASE, against: 'the release before HEAD (v1.0.0)' }
+  const input = (overrides: Record<string, unknown> = {}) => ({
+    named: ZERO,
+    variable: 'BASE_REF',
+    hasCommit: (sha: string) => sha === NAMED,
+    mergeBase: (_commit: string, other: string) =>
+      ({ development: MAINLINE, [NAMED]: NAMED })[other] ?? null,
+    commitOf: (ref: string) => ({ HEAD, 'v1.0.0': RELEASE })[ref] ?? null,
+    releaseBefore: () => 'v1.0.0',
+    ...overrides,
+  })
+
+  it('holds HEAD to where it meets a named commit the clone has', () => {
+    expect(namedBases(input({ named: NAMED }))).toEqual({
+      bases: [{ base: NAMED, against: 'where HEAD meets BASE_REF' }],
+      note: null,
+    })
+  })
+
+  it('holds HEAD off development to where it meets development and the release before it', () => {
+    expect(namedBases(input())).toEqual({ bases: [mainline, release], note: null })
+  })
+
+  it('holds HEAD on development to the release before it', () => {
+    const onDevelopment = input({ mergeBase: () => HEAD })
+
+    expect(namedBases(onDevelopment)).toEqual({ bases: [release], note: null })
+  })
+
+  it('finds no base for HEAD on development with no release before it', () => {
+    const bare = input({ mergeBase: () => HEAD, releaseBefore: () => null })
+
+    expect(namedBases(bare).bases).toEqual([{ base: null, against: 'the release before HEAD' }])
+  })
+
+  it('reads a named commit the clone does not have as the all-zero id, with a note', () => {
+    const { bases, note } = namedBases(input({ named: 'e'.repeat(40) }))
+
+    expect(bases).toEqual([mainline, release])
+    expect(note).toContain('BASE_REF names eeeeeeee, which this clone does not have')
   })
 })
 
