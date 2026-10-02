@@ -385,6 +385,7 @@ export function CueGroupsPanel<G extends CueGroupRowData, C extends CueRowData>(
         return (
           <CueGroupRow
             key={group.id}
+            domainKey={domain.key}
             groupId={group.id}
             name={group.name}
             description={group.description}

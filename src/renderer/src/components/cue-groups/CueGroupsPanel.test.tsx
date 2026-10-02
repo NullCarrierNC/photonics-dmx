@@ -304,4 +304,19 @@ describe('CueGroupsPanel', () => {
     expect(domain.setEnabled).toHaveBeenCalledTimes(2)
     expect(domain.setEnabled).toHaveBeenLastCalledWith(['alpha', 'beta'])
   })
+
+  it('keeps element ids unique when two domains on one page list the same group', async () => {
+    renderWithProviders(
+      <>
+        <CueGroupsPanel domain={{ ...fakeDomain(), key: 'yarg' }} />
+        <CueGroupsPanel domain={{ ...fakeDomain(), key: 'motion-yarg' }} />
+      </>,
+    )
+    await waitFor(() =>
+      expect(screen.getAllByRole('checkbox', { name: 'Enable Alpha' })).toHaveLength(2),
+    )
+
+    const ids = Array.from(document.querySelectorAll('[id]'), (element) => element.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
 })

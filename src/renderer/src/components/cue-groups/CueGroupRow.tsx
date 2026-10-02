@@ -10,6 +10,8 @@ export interface CueGroupRowError {
 }
 
 export interface CueGroupRowProps {
+  /** The domain listing the row, so rows of two domains on one page keep their own ids. */
+  domainKey: string
   /** Stable id for ARIA wiring (`headerButtonId`/`panelId` are derived from it). */
   groupId: string
   /** Used as the heading text and the accessible name source for the row. */
@@ -43,6 +45,7 @@ export interface CueGroupRowProps {
  */
 export function CueGroupRow(props: CueGroupRowProps): React.ReactElement {
   const {
+    domainKey,
     groupId,
     name,
     description,
@@ -60,9 +63,9 @@ export function CueGroupRow(props: CueGroupRowProps): React.ReactElement {
     children,
   } = props
 
-  const headerButtonId = `cue-group-${groupId}-header-button`
-  const titleId = `cue-group-${groupId}-title`
-  const panelId = `cue-group-${groupId}-panel`
+  const headerButtonId = `${domainKey}-cue-group-${groupId}-header-button`
+  const titleId = `${domainKey}-cue-group-${groupId}-title`
+  const panelId = `${domainKey}-cue-group-${groupId}-panel`
 
   return (
     <div
