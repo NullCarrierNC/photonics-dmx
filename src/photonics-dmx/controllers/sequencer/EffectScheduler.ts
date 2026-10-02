@@ -2,6 +2,7 @@ import { applyWaitUntil, firstTransitionWaits, waitForDelayMs, waitsBeforeStart 
 import { Effect, EffectTransition, RGBIO, TrackedLight } from '../../types'
 import { IEffectTransformer, ILayerManager, LightEffectState } from './interfaces'
 import { LightTransitionController } from './LightTransitionController'
+import { transparentColor } from './lightBlending'
 import { withCurrentAim } from './positionLayers'
 import { PersistentEffectRun, PersistentRunRegistry } from './PersistentRunRegistry'
 import { createLogger } from '../../../shared/logger'
@@ -128,7 +129,7 @@ export class EffectScheduler {
         // that would win the blend and drag the head to home for the transition's duration.
         const color = firstTransition.transform.color
 
-        const start = initialStates.get(light.id) ?? this.createDefaultState()
+        const start = initialStates.get(light.id) ?? transparentColor()
         // Set transition directly on the controller
         this.lightTransitionController.setTransition(
           light.id,
