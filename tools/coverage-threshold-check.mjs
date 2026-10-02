@@ -48,6 +48,7 @@ const {
   commandLineOverrides,
   narrowedCommandLines,
   droppedCoverageRuns,
+  shellTextOf,
   testCoverageScriptProblems,
   importsOfUncounted,
   coverageIgnoreHints,
@@ -239,8 +240,8 @@ const commandTexts = new Map()
 /**
  * The shell text that can run Jest, as a commit or the working tree has it.
  * @param {string | null} at a commit, or null for the working tree
- * @returns {Map<string, string>} each package.json script by `package.json <name>`, and each git
- *   hook and workflow by its path
+ * @returns {Map<string, string>} each package.json script by `package.json <name>`, each git hook
+ *   by its path, and each workflow's run steps by its path
  */
 function commandTextsAt(at) {
   const key = at ?? ''
@@ -263,7 +264,7 @@ function commandTextsAt(at) {
   for (const [name, command] of Object.entries(scripts)) texts.set(`package.json ${name}`, command)
   for (const path of listed.filter((file) => HOOKS_AND_WORKFLOWS.test(file))) {
     const text = read(path)
-    if (text !== null) texts.set(path, text)
+    if (text !== null) texts.set(path, shellTextOf(path, text))
   }
   commandTexts.set(key, texts)
   return texts

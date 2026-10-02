@@ -14,6 +14,9 @@ const ts = require('typescript')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { createRequire } = require('node:module')
 
+/** js-yaml as electron-builder resolves it, the loader the other tooling cores read YAML with. */
+const yaml = createRequire(require.resolve('app-builder-lib'))('js-yaml')
+
 /**
  * Jest's command line options as its own parser reads them, from the jest-cli that jest runs.
  * @type {Record<string, { type?: string, alias?: string | string[] }>}
@@ -491,14 +494,44 @@ function overridesIn(command) {
 
 /**
  * @param {string} text shell text, one or more commands
- * @returns {string[]} each command in it, with shell comments left out
+ * @returns {string[]} each command in it, a line a backslash continues joined to the next and shell
+ *   comments left out
  */
 function commandsIn(text) {
   return text
+    .replace(/\s*\\\r?\n\s*/g, ' ')
     .split('\n')
     .map((line) => line.replace(/(?:^|\s)#.*$/, ''))
     .join('\n')
     .split(/&&|\|\||[;|\n]/)
+}
+
+/**
+ * @param {unknown} node part of a parsed workflow
+ * @returns {string[]} every `run` step under it
+ */
+function runStepsIn(node) {
+  if (Array.isArray(node)) return node.flatMap(runStepsIn)
+  if (node === null || typeof node !== 'object') return []
+  return Object.entries(node).flatMap(([key, value]) =>
+    key === 'run' && typeof value === 'string' ? [value] : runStepsIn(value),
+  )
+}
+
+/**
+ * The shell a script, hook or workflow runs. A workflow's run steps are read as YAML reads them,
+ * so a folded block is one command, and a workflow that does not parse is read as written.
+ * @param {string} path where the text lives, such as `package.json test` or `.husky/pre-push`
+ * @param {string} text the script, hook or workflow
+ * @returns {string}
+ */
+function shellTextOf(path, text) {
+  if (!/^\.github\/workflows\//.test(path)) return text
+  try {
+    return runStepsIn(yaml.load(text)).join('\n')
+  } catch {
+    return text
+  }
 }
 
 /**
@@ -1007,6 +1040,7 @@ module.exports = {
   commandLineOverrides,
   narrowedCommandLines,
   droppedCoverageRuns,
+  shellTextOf,
   testCoverageScriptProblems,
   importsOfUncounted,
   coverageIgnoreHints,

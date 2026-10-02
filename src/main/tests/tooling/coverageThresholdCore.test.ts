@@ -8,6 +8,7 @@ const {
   commandLineOverrides,
   narrowedCommandLines,
   droppedCoverageRuns,
+  shellTextOf,
   testCoverageScriptProblems,
   importsOfUncounted,
   coverageIgnoreHints,
@@ -456,6 +457,14 @@ describe('commandLineOverrides', () => {
     ).toEqual([])
   })
 
+  it('reads a command a backslash continues onto the next line as one', () => {
+    const hook = 'npm run lint:check && npm run test:coverage -- \\\n  --coverageThreshold={}'
+
+    expect(commandLineOverrides(hook)).toEqual([
+      '`npm run test:coverage -- --coverageThreshold={}` passes --coverageThreshold to Jest',
+    ])
+  })
+
   it('leaves out commands that do not run Jest', () => {
     expect(
       commandLineOverrides("bash -c 'echo --config'\nnode tools/check.mjs --config x"),
@@ -561,6 +570,41 @@ describe('narrowedCommandLines', () => {
     ])
 
     expect(narrowedCommandLines(current, base)).toEqual([])
+  })
+})
+
+describe('shellTextOf', () => {
+  const workflow = '.github/workflows/verify.yml'
+  const steps = (...runs: string[]): string =>
+    ['jobs:', '  test:', '    steps:', ...runs.map((run) => `      - ${run}`)].join('\n')
+  const base = (): Map<string, string> =>
+    new Map([[workflow, shellTextOf(workflow, steps('run: npm run test:coverage'))]])
+
+  it('reads a folded workflow step as one command', () => {
+    const folded = steps('run: >-\n          npm run test:coverage --\n          --shard=1/2')
+
+    expect(
+      narrowedCommandLines(new Map([[workflow, shellTextOf(workflow, folded)]]), base()),
+    ).toEqual([`${workflow} passes --shard=1/2 to Jest`])
+  })
+
+  it('reads a step a backslash continues as one command', () => {
+    const continued = steps(
+      'run: |\n          npm ci\n          npm run test:coverage -- \\\n            --coverageThreshold={}',
+    )
+
+    expect(commandLineOverrides(shellTextOf(workflow, continued))).toHaveLength(1)
+  })
+
+  it("reads only a workflow's run steps", () => {
+    const text = steps("name: 'npm test -- --shard=1/2'", 'run: npm run test:coverage')
+
+    expect(shellTextOf(workflow, text)).toBe('npm run test:coverage')
+  })
+
+  it('reads a hook or a script as written', () => {
+    expect(shellTextOf('.husky/pre-push', 'npm run lint:check\n')).toBe('npm run lint:check\n')
+    expect(shellTextOf('package.json test', 'jest')).toBe('jest')
   })
 })
 
