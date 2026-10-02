@@ -198,6 +198,7 @@ describe('pushGateSteps', () => {
         'npm run lint:check',
         'npm run format:check',
         'npx electron-vite build',
+        'npm run bundle-deps:check',
         'npm run knip:budget',
         'npm run cue-sim:check',
         'npm run coverage:check',
@@ -205,5 +206,16 @@ describe('pushGateSteps', () => {
         'npm run test:coverage -- --randomize',
       ]),
     )
+  })
+
+  it('runs every npm script the CI source checks run', () => {
+    const repository = join(__dirname, '../../../..')
+    const workflow = readFileSync(join(repository, '.github/workflows/verify.yml'), 'utf8')
+    const ci = [...workflow.matchAll(/^\s+run: (npm run [\w:-]+)\s*$/gm)].map((match) => match[1])
+    const hook = readFileSync(join(repository, '.husky/pre-push'), 'utf8')
+    const names = pushGateSteps(hook).steps.map((step: Step) => step.name)
+
+    expect(ci).toContain('npm run bundle-deps:check')
+    expect(names).toEqual(expect.arrayContaining(ci))
   })
 })

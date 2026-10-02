@@ -37,6 +37,7 @@
     "postinstall": "electron-builder install-app-deps",
     "build:unpack": "npm run build && cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --dir",
     "package:check": "node tools/packaged-files-check.mjs",
+    "bundle-deps:check": "node tools/bundle-dev-deps-check.mjs",
     "build:win": "npm run build && cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --win --publish never",
     "build:mac": "npm run build && electron-builder install-app-deps && cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --publish never",
     "build:linux": "npm run build && cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --linux --publish never",

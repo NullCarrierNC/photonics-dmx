@@ -11,7 +11,7 @@
  * hardened fuses fuseConfigCore.cjs names, and any further fuse it sets is checked the same way.
  *
  * It also checks app.asar.unpacked and the packaged defaults, with the rules in
- * packagedContentCore.cjs.
+ * packagedContentCore.cjs, and that the bundle it packed requires no dev-only package as it loads.
  *
  * No build is signed with a certificate. The signing config and every packaging script are held to
  * that, and each Mach-O file in a packaged macOS app may carry an ad-hoc signature and nothing more.
@@ -47,6 +47,7 @@ const {
   signatureAuthorities,
   isMachO,
 } = require('./codeSigningCore.cjs')
+const { builtBundleProblems } = require('./bundleDevDepsCore.cjs')
 const { getCurrentFuseWire, FuseV1Options } = fuses
 
 /** What a packaged build holds at the top level of its archive. */
@@ -253,6 +254,19 @@ const configIssues = fuseConfigProblems(EXPECTED_FUSES)
 if (configIssues.length > 0) {
   console.error('electron-builder.yml does not harden the Electron fuses')
   for (const issue of configIssues) {
+    console.error(`  ${issue}`)
+  }
+  process.exit(1)
+}
+
+const bundle = builtBundleProblems('.')
+if (bundle.missing.length > 0) {
+  console.error(`No ${bundle.missing.join(' or ')}. Build first, for example: npm run build:unpack`)
+  process.exit(1)
+}
+if (bundle.problems.length > 0) {
+  console.error('The bundle requires a package a packaged build leaves out')
+  for (const issue of bundle.problems) {
     console.error(`  ${issue}`)
   }
   process.exit(1)
