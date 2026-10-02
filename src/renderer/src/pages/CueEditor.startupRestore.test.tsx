@@ -71,6 +71,7 @@ beforeEach(() => {
         : copyOf(other),
     [EFFECTS.READ]: () => effectFileOf(effect('fx', 'Effect')),
     [NODE_CUES.GET_CUE_TYPES]: () => [],
+    [NODE_CUES.WATCH_EXECUTION]: () => ({ success: true }),
     [NODE_CUES.VALIDATE]: ({ content }) => ({
       valid: true,
       data: content ?? other,

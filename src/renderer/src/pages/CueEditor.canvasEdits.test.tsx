@@ -68,6 +68,7 @@ beforeEach(() => {
     [NODE_CUES.READ]: () => JSON.parse(JSON.stringify(cueFile)),
     [EFFECTS.READ]: () => JSON.parse(JSON.stringify(effectFile)),
     [NODE_CUES.GET_CUE_TYPES]: () => [],
+    [NODE_CUES.WATCH_EXECUTION]: () => ({ success: true }),
     [NODE_CUES.VALIDATE]: ({ content }) => ({
       valid: true,
       data: content ?? cueFile,
