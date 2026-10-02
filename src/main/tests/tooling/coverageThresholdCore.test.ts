@@ -10,6 +10,7 @@ const {
   droppedCoverageRuns,
   shellTextOf,
   testCoverageScriptProblems,
+  jestViewProblems,
   importsOfUncounted,
   coverageIgnoreHints,
 } = require('../../../../tools/coverageThresholdCore.cjs')
@@ -685,6 +686,37 @@ describe('testCoverageScriptProblems', () => {
       'test:coverage (`jest`) does not run Jest with --coverage',
     ])
     expect(testCoverageScriptProblems({})).toEqual(['package.json has no test:coverage script'])
+  })
+})
+
+describe('jestViewProblems', () => {
+  const view = (lines: number, roots = ['/repo/src']) => ({
+    globalConfig: {
+      coverageThreshold: thresholds(77, 80, 73, lines),
+      collectCoverageFrom: ['src/**/*.ts'],
+      coverageProvider: 'v8',
+      onlyChanged: false,
+    },
+    configs: [{ displayName: { name: 'engine', color: 'white' }, roots }],
+  })
+
+  it('passes a config Jest reads as the guard does', () => {
+    expect(jestViewProblems(view(77), view(77))).toEqual([])
+  })
+
+  it('names a threshold Jest reads lower than the guard', () => {
+    expect(jestViewProblems(view(77), view(0))).toEqual([
+      'coverageThreshold is {"global":{"statements":77,"branches":80,"functions":73,"lines":0}} under Jest, and {"global":{"statements":77,"branches":80,"functions":73,"lines":77}} as the guard reads it',
+    ])
+  })
+
+  it('names a project setting and a project count Jest reads differently', () => {
+    expect(jestViewProblems(view(77), view(77, ['/repo/src/main']))).toEqual([
+      'project 1 roots is ["/repo/src/main"] under Jest, and ["/repo/src"] as the guard reads it',
+    ])
+    expect(jestViewProblems(view(77), { ...view(77), configs: [...view(77).configs, {}] })).toEqual(
+      ['the project count is 2 under Jest, and 1 as the guard reads it'],
+    )
   })
 })
 

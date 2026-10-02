@@ -4,11 +4,12 @@
  * or an exclusion added to it, a coveragePathIgnorePatterns entry added, or a change that stops
  * tests running, which is a project, a testRegex, testMatch or roots entry dropped, a
  * testPathIgnorePatterns or modulePathIgnorePatterns entry added, or a top-level option that
- * narrows the run, such as testNamePattern, set. The config is evaluated, so what is compared is
- * the config Jest runs with. The Jest command lines in package.json scripts, git hooks and
- * workflows are held to the base's too: a test path pattern or an option that narrows the tests
- * Jest runs, such as --shard, that the base does not pass fails the check, and so does a script,
- * hook or workflow that stops running Jest with coverage where the base runs it.
+ * narrows the run, such as testNamePattern, set. The config is evaluated, and the working tree's
+ * evaluation is held to the one `jest --coverage --showConfig` prints, so what is compared is the
+ * config Jest runs with. The Jest command lines in package.json scripts, git hooks and workflows
+ * are held to the base's too: a test path pattern or an option that narrows the tests Jest runs,
+ * such as --shard, that the base does not pass fails the check, and so does a script, hook or
+ * workflow that stops running Jest with coverage where the base runs it.
  *
  * The working tree is held to HEAD. With `--pushed`, as the pre-push hook runs it, the refs git is
  * pushing are read from stdin and each pushed commit is held to what the remote already has, or to
@@ -50,6 +51,7 @@ const {
   droppedCoverageRuns,
   shellTextOf,
   testCoverageScriptProblems,
+  jestViewProblems,
   importsOfUncounted,
   coverageIgnoreHints,
 } = require('./coverageThresholdCore.cjs')
@@ -76,6 +78,31 @@ function git(args) {
 
 /** @param {string} ref @returns {string | null} the commit it names */
 const commitOf = (ref) => git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
+
+/** Jest's own config reader and command, from the jest the repository runs. */
+const requireFromJest = createRequire(createRequire(join(root, 'package.json')).resolve('jest'))
+const jestConfig = createRequire(requireFromJest.resolve('jest-cli'))('jest-config')
+const jestBin = createRequire(join(root, 'package.json')).resolve('jest/bin/jest')
+
+/**
+ * @returns {Promise<string[]>} each setting the working tree's config reads differently when
+ *   `jest --coverage` loads it than when this process does
+ */
+async function jestViewRoutes() {
+  let printed
+  try {
+    printed = execFileSync(process.execPath, [jestBin, '--coverage', '--showConfig'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 64 * 1024 * 1024,
+    })
+  } catch (error) {
+    return [`jest --coverage --showConfig fails: ${String(error?.stderr || error).trim()}`]
+  }
+  const guard = await jestConfig.readConfigs({ $0: 'jest', _: [], coverage: true }, [root])
+  return jestViewProblems(guard, JSON.parse(printed)).map((line) => `jest.config.js: ${line}`)
+}
 
 /** @param {string} file @returns {Promise<Record<string, unknown>>} the config Jest reads there */
 async function evaluate(file) {
@@ -318,6 +345,7 @@ for (const entry of readdirSync(join(root, 'src'), { recursive: true, withFileTy
 }
 const config = (await workingTree) ?? {}
 routes.push(...importsOfUncounted(sources, config), ...coverageIgnoreHints(sources, config))
+routes.push(...(await jestViewRoutes()))
 
 for (const line of routes) {
   console.error(`the working tree: ${line}`)

@@ -3,9 +3,9 @@
  * much of it has to pass and which tests run out of an evaluated Jest config, naming each one a
  * config loosens against a base, reading the refs the pre-push hook is given, finding coverage
  * options on a command line, naming the ways Jest command lines narrow the tests they run or stop
- * running coverage against a base's, and finding coverage ignore hints in source. The CLI in
- * coverage-threshold-check.mjs owns git, reading the files, evaluating jest.config.js and the exit
- * code.
+ * running coverage against a base's, naming what a config reads differently under Jest than in the
+ * guard, and locating coverage ignore hints in source. The CLI in coverage-threshold-check.mjs owns
+ * git, reading the files, evaluating jest.config.js and the exit code.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { posix } = require('node:path')
@@ -13,6 +13,8 @@ const { posix } = require('node:path')
 const ts = require('typescript')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { createRequire } = require('node:module')
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+const { isDeepStrictEqual } = require('node:util')
 
 /** js-yaml as electron-builder resolves it, the loader the other tooling cores read YAML with. */
 const yaml = createRequire(require.resolve('app-builder-lib'))('js-yaml')
@@ -418,6 +420,61 @@ function narrowedAcross(baseScope, scopes) {
     if (overlaps) lines.push(...addedModuleIgnores(was, is, name === '' ? '' : `${name}: `))
   }
   return [...new Set(lines)]
+}
+
+/**
+ * @typedef {{
+ *   globalConfig: Record<string, unknown>,
+ *   configs: Array<Record<string, unknown>>,
+ * }} NormalizedConfig
+ *   A config as Jest normalizes it, the form `jest --showConfig` prints.
+ */
+
+/** The normalized settings the guard reads, global and for each project. */
+const GLOBAL_SETTINGS = ['coverageThreshold', 'collectCoverageFrom', 'coverageProvider']
+const PROJECT_SETTINGS = [
+  'displayName',
+  'roots',
+  'testRegex',
+  'testMatch',
+  'testPathIgnorePatterns',
+  'modulePathIgnorePatterns',
+  'coveragePathIgnorePatterns',
+]
+
+/**
+ * A config can read the process that loads it, so the guard's own evaluation is held to the one
+ * Jest makes when it runs coverage.
+ * @param {NormalizedConfig} guard the config as the guard's own process evaluates it
+ * @param {NormalizedConfig} jest the config as `jest --coverage --showConfig` prints it
+ * @returns {string[]} one line per setting the two read differently
+ */
+function jestViewProblems(guard, jest) {
+  const show = (/** @type {unknown} */ value) => JSON.stringify(value) ?? 'nothing'
+  /** @type {string[]} */
+  const lines = []
+  const differ = (
+    /** @type {string} */ what,
+    /** @type {unknown} */ is,
+    /** @type {unknown} */ was,
+  ) => {
+    if (!isDeepStrictEqual(is, was)) {
+      lines.push(`${what} is ${show(is)} under Jest, and ${show(was)} as the guard reads it`)
+    }
+  }
+  for (const key of [...GLOBAL_SETTINGS, ...RUN_NARROWING]) {
+    differ(key, jest.globalConfig[key], guard.globalConfig[key])
+  }
+  if (jest.configs.length !== guard.configs.length) {
+    differ('the project count', jest.configs.length, guard.configs.length)
+    return lines
+  }
+  jest.configs.forEach((project, index) => {
+    for (const key of PROJECT_SETTINGS) {
+      differ(`project ${index + 1} ${key}`, project[key], guard.configs[index][key])
+    }
+  })
+  return lines
 }
 
 /**
@@ -1042,6 +1099,7 @@ module.exports = {
   droppedCoverageRuns,
   shellTextOf,
   testCoverageScriptProblems,
+  jestViewProblems,
   importsOfUncounted,
   coverageIgnoreHints,
 }

@@ -176,6 +176,22 @@ describe('coverage-threshold-check without a branch base', () => {
   })
 })
 
+describe('coverage-threshold-check against the config Jest runs with', () => {
+  it('fails a config that reads a lower threshold under jest --coverage', () => {
+    const repo = fixture()
+    const config =
+      "module.exports = { coverageThreshold: { global: { statements: process.argv.includes('--coverage') ? 0 : 80 } } }\n"
+    repo.commit({ 'jest.config.js': config })
+
+    const { status, out } = repo.run()
+
+    expect(status).toBe(1)
+    expect(out).toContain(
+      'the working tree: jest.config.js: coverageThreshold is {"global":{"statements":0}} under Jest, and {"global":{"statements":80}} as the guard reads it',
+    )
+  })
+})
+
 describe('coverage-threshold-check on the tests Jest runs', () => {
   it('fails a script that narrows the tests against the last commit', () => {
     const repo = fixture()
