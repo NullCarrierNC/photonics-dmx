@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 15,
+  "cueVersion": 16,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
@@ -7146,6 +7146,39 @@
             "assignTo": "intervalMs"
           },
           {
+            "id": "cue-skv2-strobe-slow-half",
+            "type": "logic",
+            "logicType": "math",
+            "operator": "divide",
+            "left": {
+              "source": "variable",
+              "name": "intervalMs"
+            },
+            "right": {
+              "source": "literal",
+              "value": 2
+            },
+            "assignTo": "halfMs"
+          },
+          {
+            "id": "cue-skv2-strobe-slow-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "halfMs"
+            },
+            "min": {
+              "source": "literal",
+              "value": 20
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "holdMs"
+          },
+          {
             "id": "cue-skv2-strobe-slow-gap",
             "type": "logic",
             "logicType": "math",
@@ -7155,8 +7188,8 @@
               "name": "intervalMs"
             },
             "right": {
-              "source": "literal",
-              "value": 40
+              "source": "variable",
+              "name": "holdMs"
             },
             "assignTo": "gapMs"
           }
@@ -7198,8 +7231,8 @@
                 "value": 0
               },
               "holdTime": {
-                "source": "literal",
-                "value": 40
+                "source": "variable",
+                "name": "holdMs"
               },
               "durationIn": {
                 "source": "literal",
@@ -7241,6 +7274,14 @@
         },
         {
           "from": "cue-skv2-strobe-slow-int",
+          "to": "cue-skv2-strobe-slow-half"
+        },
+        {
+          "from": "cue-skv2-strobe-slow-half",
+          "to": "cue-skv2-strobe-slow-hold"
+        },
+        {
+          "from": "cue-skv2-strobe-slow-hold",
           "to": "cue-skv2-strobe-slow-gap"
         },
         {
@@ -7274,9 +7315,17 @@
             "x": 0,
             "y": 600
           },
-          "cue-skv2-strobe-slow-gap": {
+          "cue-skv2-strobe-slow-half": {
             "x": 0,
             "y": 750
+          },
+          "cue-skv2-strobe-slow-hold": {
+            "x": 0,
+            "y": 900
+          },
+          "cue-skv2-strobe-slow-gap": {
+            "x": 0,
+            "y": 1050
           },
           "cue-skv2-strobe-slow-flash": {
             "x": 280,
@@ -7319,10 +7368,24 @@
           "isParameter": false
         },
         {
+          "name": "halfMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 62.5,
+          "isParameter": false
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 62.5,
+          "isParameter": false
+        },
+        {
           "name": "gapMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 85,
+          "initialValue": 62.5,
           "isParameter": false
         }
       ],
@@ -7401,6 +7464,39 @@
             "assignTo": "intervalMs"
           },
           {
+            "id": "cue-skv2-strobe-medium-half",
+            "type": "logic",
+            "logicType": "math",
+            "operator": "divide",
+            "left": {
+              "source": "variable",
+              "name": "intervalMs"
+            },
+            "right": {
+              "source": "literal",
+              "value": 2
+            },
+            "assignTo": "halfMs"
+          },
+          {
+            "id": "cue-skv2-strobe-medium-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "halfMs"
+            },
+            "min": {
+              "source": "literal",
+              "value": 20
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "holdMs"
+          },
+          {
             "id": "cue-skv2-strobe-medium-gap",
             "type": "logic",
             "logicType": "math",
@@ -7410,8 +7506,8 @@
               "name": "intervalMs"
             },
             "right": {
-              "source": "literal",
-              "value": 40
+              "source": "variable",
+              "name": "holdMs"
             },
             "assignTo": "gapMs"
           }
@@ -7453,8 +7549,8 @@
                 "value": 0
               },
               "holdTime": {
-                "source": "literal",
-                "value": 40
+                "source": "variable",
+                "name": "holdMs"
               },
               "durationIn": {
                 "source": "literal",
@@ -7496,6 +7592,14 @@
         },
         {
           "from": "cue-skv2-strobe-medium-int",
+          "to": "cue-skv2-strobe-medium-half"
+        },
+        {
+          "from": "cue-skv2-strobe-medium-half",
+          "to": "cue-skv2-strobe-medium-hold"
+        },
+        {
+          "from": "cue-skv2-strobe-medium-hold",
           "to": "cue-skv2-strobe-medium-gap"
         },
         {
@@ -7529,9 +7633,17 @@
             "x": 0,
             "y": 600
           },
-          "cue-skv2-strobe-medium-gap": {
+          "cue-skv2-strobe-medium-half": {
             "x": 0,
             "y": 750
+          },
+          "cue-skv2-strobe-medium-hold": {
+            "x": 0,
+            "y": 900
+          },
+          "cue-skv2-strobe-medium-gap": {
+            "x": 0,
+            "y": 1050
           },
           "cue-skv2-strobe-medium-flash": {
             "x": 280,
@@ -7574,10 +7686,24 @@
           "isParameter": false
         },
         {
+          "name": "halfMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 62.5,
+          "isParameter": false
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 62.5,
+          "isParameter": false
+        },
+        {
           "name": "gapMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 85,
+          "initialValue": 62.5,
           "isParameter": false
         }
       ],
@@ -7656,6 +7782,39 @@
             "assignTo": "intervalMs"
           },
           {
+            "id": "cue-skv2-strobe-fast-half",
+            "type": "logic",
+            "logicType": "math",
+            "operator": "divide",
+            "left": {
+              "source": "variable",
+              "name": "intervalMs"
+            },
+            "right": {
+              "source": "literal",
+              "value": 2
+            },
+            "assignTo": "halfMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fast-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "halfMs"
+            },
+            "min": {
+              "source": "literal",
+              "value": 20
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "holdMs"
+          },
+          {
             "id": "cue-skv2-strobe-fast-gap",
             "type": "logic",
             "logicType": "math",
@@ -7665,8 +7824,8 @@
               "name": "intervalMs"
             },
             "right": {
-              "source": "literal",
-              "value": 40
+              "source": "variable",
+              "name": "holdMs"
             },
             "assignTo": "gapMs"
           }
@@ -7708,8 +7867,8 @@
                 "value": 0
               },
               "holdTime": {
-                "source": "literal",
-                "value": 40
+                "source": "variable",
+                "name": "holdMs"
               },
               "durationIn": {
                 "source": "literal",
@@ -7751,6 +7910,14 @@
         },
         {
           "from": "cue-skv2-strobe-fast-int",
+          "to": "cue-skv2-strobe-fast-half"
+        },
+        {
+          "from": "cue-skv2-strobe-fast-half",
+          "to": "cue-skv2-strobe-fast-hold"
+        },
+        {
+          "from": "cue-skv2-strobe-fast-hold",
           "to": "cue-skv2-strobe-fast-gap"
         },
         {
@@ -7784,9 +7951,17 @@
             "x": 0,
             "y": 600
           },
-          "cue-skv2-strobe-fast-gap": {
+          "cue-skv2-strobe-fast-half": {
             "x": 0,
             "y": 750
+          },
+          "cue-skv2-strobe-fast-hold": {
+            "x": 0,
+            "y": 900
+          },
+          "cue-skv2-strobe-fast-gap": {
+            "x": 0,
+            "y": 1050
           },
           "cue-skv2-strobe-fast-flash": {
             "x": 280,
@@ -7829,10 +8004,24 @@
           "isParameter": false
         },
         {
+          "name": "halfMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 62.5,
+          "isParameter": false
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 62.5,
+          "isParameter": false
+        },
+        {
           "name": "gapMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 85,
+          "initialValue": 62.5,
           "isParameter": false
         }
       ],
@@ -7911,6 +8100,39 @@
             "assignTo": "intervalMs"
           },
           {
+            "id": "cue-skv2-strobe-fastest-half",
+            "type": "logic",
+            "logicType": "math",
+            "operator": "divide",
+            "left": {
+              "source": "variable",
+              "name": "intervalMs"
+            },
+            "right": {
+              "source": "literal",
+              "value": 2
+            },
+            "assignTo": "halfMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fastest-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "halfMs"
+            },
+            "min": {
+              "source": "literal",
+              "value": 20
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "holdMs"
+          },
+          {
             "id": "cue-skv2-strobe-fastest-gap",
             "type": "logic",
             "logicType": "math",
@@ -7920,8 +8142,8 @@
               "name": "intervalMs"
             },
             "right": {
-              "source": "literal",
-              "value": 40
+              "source": "variable",
+              "name": "holdMs"
             },
             "assignTo": "gapMs"
           }
@@ -7963,8 +8185,8 @@
                 "value": 0
               },
               "holdTime": {
-                "source": "literal",
-                "value": 40
+                "source": "variable",
+                "name": "holdMs"
               },
               "durationIn": {
                 "source": "literal",
@@ -8006,6 +8228,14 @@
         },
         {
           "from": "cue-skv2-strobe-fastest-int",
+          "to": "cue-skv2-strobe-fastest-half"
+        },
+        {
+          "from": "cue-skv2-strobe-fastest-half",
+          "to": "cue-skv2-strobe-fastest-hold"
+        },
+        {
+          "from": "cue-skv2-strobe-fastest-hold",
           "to": "cue-skv2-strobe-fastest-gap"
         },
         {
@@ -8039,9 +8269,17 @@
             "x": 0,
             "y": 600
           },
-          "cue-skv2-strobe-fastest-gap": {
+          "cue-skv2-strobe-fastest-half": {
             "x": 0,
             "y": 750
+          },
+          "cue-skv2-strobe-fastest-hold": {
+            "x": 0,
+            "y": 900
+          },
+          "cue-skv2-strobe-fastest-gap": {
+            "x": 0,
+            "y": 1050
           },
           "cue-skv2-strobe-fastest-flash": {
             "x": 280,
@@ -8084,10 +8322,24 @@
           "isParameter": false
         },
         {
+          "name": "halfMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 62.5,
+          "isParameter": false
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 62.5,
+          "isParameter": false
+        },
+        {
           "name": "gapMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 85,
+          "initialValue": 62.5,
           "isParameter": false
         }
       ],
