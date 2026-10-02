@@ -20,7 +20,8 @@ jest.mock('fs', () => {
 import { ConfigurationManager } from '../ConfigurationManager'
 import { CURRENT_RIGS_SCHEMA_VERSION } from '../../../photonics-dmx/helpers/lightingConfigMigration'
 
-const V042 = path.join(__dirname, '../../../photonics-dmx/tests/historical/v0.4.2')
+const HISTORICAL = path.join(__dirname, '../../../photonics-dmx/tests/historical')
+const V042 = path.join(HISTORICAL, 'v0.4.2')
 
 const renameSyncMock = jest.mocked(fs.renameSync)
 const realRenameSync = jest.requireActual<typeof fs>('fs').renameSync
@@ -117,5 +118,49 @@ describe('the legacy lightsLayout.json at launch', () => {
     const cm = launchWithMoveAsideRefused()
 
     expect(cm.getDmxRigs()).toEqual([])
+  })
+
+  it('builds the first rig on two rows from the front-back layout of a build before rigs', async () => {
+    const dir = freshConfigDir()
+    for (const file of ['lights.json', 'lightsLayout.json']) {
+      fs.copyFileSync(path.join(HISTORICAL, 'v0.0.35-Alpha3', file), path.join(dir, file))
+    }
+
+    const cm = new ConfigurationManager()
+    await settle()
+
+    const stored = JSON.parse(fs.readFileSync(rigsPath(dir), 'utf8')).data
+    expect(cm.getDmxRigs().map((rig) => rig.config.lightLayout.id)).toEqual(['two-rows'])
+    expect(stored.schemaVersion).toBe(CURRENT_RIGS_SCHEMA_VERSION)
+    expect(stored.rigs[0].config.lightLayout.id).toBe('two-rows')
+  })
+})
+
+describe('a corrupt dmxRigs.json left in place at launch', () => {
+  const CORRUPT = '{ "version": 1, "data": { not json'
+
+  it('stays in place through the launch', async () => {
+    const dir = freshConfigDir()
+    fs.writeFileSync(rigsPath(dir), CORRUPT)
+
+    const cm = launchWithMoveAsideRefused()
+    await settle()
+
+    const [event] = cm.drainConfigCorruptRecovery().filter((e) => e.fileName === 'dmxRigs.json')
+    expect(event).toMatchObject({ reason: 'parse', leftInPlace: true })
+    expect(fs.readFileSync(rigsPath(dir), 'utf8')).toBe(CORRUPT)
+    expect(backupsOf(dir)).toEqual([])
+  })
+
+  it('is moved aside by the next rig save', async () => {
+    const dir = freshConfigDir()
+    fs.writeFileSync(rigsPath(dir), CORRUPT)
+    const cm = launchWithMoveAsideRefused()
+
+    await cm.deleteDmxRig('no-such-rig')
+
+    const backups = backupsOf(dir)
+    expect(backups).toHaveLength(1)
+    expect(fs.readFileSync(path.join(dir, backups[0]), 'utf8')).toBe(CORRUPT)
   })
 })

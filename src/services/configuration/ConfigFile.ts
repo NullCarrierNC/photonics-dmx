@@ -556,9 +556,12 @@ export class ConfigFile<T> {
    * but wrong for a migration — every reader between startup and the write landing would get the
    * legacy shape the rest of the app no longer understands. A failed write is logged and left for
    * the next launch to retry, since the in-memory shape is the correct one either way.
+   *
+   * A file held in place, corrupt or from a newer build, stays as it is on disk.
    */
   applyLoadMigration(newData: T): void {
     this.data = newData
+    if (this.corruptFileInPlace || this.newerVersionOnDisk !== null) return
     this.save(newData).catch((err) =>
       log.error(`Failed to persist migrated configuration to ${this.filePath}:`, err),
     )

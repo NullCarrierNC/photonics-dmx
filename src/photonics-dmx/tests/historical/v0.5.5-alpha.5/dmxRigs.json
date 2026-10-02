@@ -89,6 +89,7 @@
           "strobeLights": []
         }
       }
-    ]
+    ],
+    "schemaVersion": 1
   }
 }

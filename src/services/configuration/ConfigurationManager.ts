@@ -19,7 +19,10 @@ import {
   loadLightingLayoutFixtures,
   loadUserLightsFixtures,
 } from './fixtureLoading'
-import { migrateDmxRigsConfig } from '../../photonics-dmx/helpers/lightingConfigMigration'
+import {
+  CURRENT_RIGS_SCHEMA_VERSION,
+  migrateDmxRigsConfig,
+} from '../../photonics-dmx/helpers/lightingConfigMigration'
 import { syncRigsConfigWithUserLights } from '../../photonics-dmx/helpers/rigTemplateSync'
 
 import {
@@ -58,6 +61,7 @@ const DEFAULT_LIGHTING_LAYOUT: LightingConfiguration = {
 
 const DEFAULT_DMX_RIGS: DmxRigsConfig = {
   rigs: [],
+  schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
 }
 
 /**
