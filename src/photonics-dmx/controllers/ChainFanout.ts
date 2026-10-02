@@ -7,6 +7,7 @@ import type { SongEventCondition } from './sequencer/interfaces'
 import { RigChain } from './RigChain'
 import { StrobeStateManager } from './StrobeStateManager'
 import { ChainCueRuntime } from './ChainCueRuntime'
+import { forEachRig } from './forEachRig'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
 import type { MotionCueChangePayload } from '../../shared/ipc/common'
 
@@ -27,7 +28,8 @@ function noMotionCue(): MotionCueChangePayload {
  * surface is broader than the cue-handler interface the YARG side uses.
  *
  * Chains without a handler for a given event class (e.g. a chain whose YARG listener hasn't
- * been enabled yet) are skipped silently for that event.
+ * been enabled yet) are skipped silently for that event. A rig that throws is logged while the
+ * others still get the event.
  */
 export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   private chains: RigChain[] = []
@@ -136,21 +138,25 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   /** Advance every chain's action-timing waits gated on a song-event condition (RB3 led/fog edges).
    *  Goes straight to each sequencer - the condition is already resolved, so no cue handler is needed. */
   public handleSongEvent(condition: SongEventCondition): void {
-    for (const c of this.chains) c.sequencer.handleSongEvent(condition)
+    forEachRig(this.chains, 'handling a song event', (c) => c.sequencer.handleSongEvent(condition))
   }
 
   // ── Audio ─────────────────────────────────────────────────────────────────────────────
 
   public audioSetMotionEnabled(enabled: boolean): void {
-    for (const c of this.chains) c.audioCueHandler?.setMotionEnabled(enabled)
+    forEachRig(this.chains, 'switching motion', (c) => c.audioCueHandler?.setMotionEnabled(enabled))
   }
 
   public audioSetManualMotionRef(ref: AudioMotionCueRef | null): void {
-    for (const c of this.chains) c.audioCueHandler?.setManualMotionRef(ref)
+    forEachRig(this.chains, 'setting the manual motion cue', (c) =>
+      c.audioCueHandler?.setManualMotionRef(ref),
+    )
   }
 
   public audioResetMotionTracking(): void {
-    for (const c of this.chains) c.audioCueHandler?.resetMotionTracking()
+    forEachRig(this.chains, 'resetting motion tracking', (c) =>
+      c.audioCueHandler?.resetMotionTracking(),
+    )
   }
 
   public audioIsMotionLayerEnabled(): boolean {
@@ -170,15 +176,15 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   ): void {
     // One token per call, so every chain applies the same motion decision.
     const dispatchToken = {}
-    for (const c of this.chains) {
+    forEachRig(this.chains, 'syncing the audio cue slots', (c) =>
       c.audioCueHandler?.syncSlots(
         primaryCueType,
         secondaryCueType,
         strobeCueType,
         gameModeActive,
         dispatchToken,
-      )
-    }
+      ),
+    )
   }
 
   public async audioHandleData(
@@ -208,27 +214,29 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   }
 
   public audioStop(): void {
-    for (const c of this.chains) c.audioCueHandler?.stop()
+    forEachRig(this.chains, 'stopping audio', (c) => c.audioCueHandler?.stop())
   }
 
   public audioClearCurrentCue(): void {
-    for (const c of this.chains) c.audioCueHandler?.clearCurrentCue()
+    forEachRig(this.chains, 'clearing the audio cue', (c) => c.audioCueHandler?.clearCurrentCue())
   }
 
   public audioDestroy(): void {
-    for (const c of this.chains) c.audioCueHandler?.destroy()
+    forEachRig(this.chains, 'destroying the audio handler', (c) => c.audioCueHandler?.destroy())
   }
 
   /** Notify every chain's sequencer of an incoming beat (audio path triggers this when a
    *  beat is detected in the audio frame). */
   public audioOnBeat(): void {
-    for (const c of this.chains) c.sequencer.onBeat()
+    forEachRig(this.chains, 'handling a beat', (c) => c.sequencer.onBeat())
   }
 
   /** Remove a layered effect from every chain's sequencer. Used by the audio processor to
    *  clean up frequency-band layers when audio stops. */
   public audioRemoveEffectByLayer(layer: number, shouldRemoveTransitions = false): void {
-    for (const c of this.chains) c.sequencer.removeEffectByLayer(layer, shouldRemoveTransitions)
+    forEachRig(this.chains, 'removing a layer', (c) =>
+      c.sequencer.removeEffectByLayer(layer, shouldRemoveTransitions),
+    )
   }
 
   // ── Direct-sequencer fanout (used by simulation / test-effect paths) ─────────────────
@@ -239,33 +247,39 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   // direct-sequencer surface that mirrors the audio path's `audioOnBeat` / `audioRemove*`.
 
   public onBeat(): void {
-    for (const c of this.chains) c.sequencer.onBeat()
+    forEachRig(this.chains, 'handling a beat', (c) => c.sequencer.onBeat())
   }
 
   public onMeasure(): void {
-    for (const c of this.chains) c.sequencer.onMeasure()
+    forEachRig(this.chains, 'handling a measure', (c) => c.sequencer.onMeasure())
   }
 
   public onKeyframe(): void {
-    for (const c of this.chains) c.sequencer.onKeyframe()
+    forEachRig(this.chains, 'handling a keyframe', (c) => c.sequencer.onKeyframe())
   }
 
   /** Schedule the next-frame pan/tilt clear on every chain's sequencer. Used when a motion
    *  cue stops without a replacement so fixtures fall back to their home position. */
   public schedulePanTiltClear(): void {
-    for (const c of this.chains) c.sequencer.schedulePanTiltClear()
+    forEachRig(this.chains, 'scheduling the pan/tilt clear', (c) =>
+      c.sequencer.schedulePanTiltClear(),
+    )
   }
 
   /** Cancel a pending pan/tilt clear on every chain's sequencer. Used when a new motion
    *  cue starts before the deferred clear fires. */
   public cancelPanTiltClear(): void {
-    for (const c of this.chains) c.sequencer.cancelPanTiltClear()
+    forEachRig(this.chains, 'cancelling the pan/tilt clear', (c) =>
+      c.sequencer.cancelPanTiltClear(),
+    )
   }
 
   /** Stop the currently-active cue for one domain on every chain's handler (no-op for chains
    *  without a handler attached). Mirrors `CueHandler.stopActiveCue`. */
   public stopActiveCue(domain: NetCueMode = 'yarg'): void {
-    for (const c of this.chains) c.cueHandlers[domain]?.stopActiveCue()
+    forEachRig(this.chains, 'stopping the active cue', (c) =>
+      c.cueHandlers[domain]?.stopActiveCue(),
+    )
   }
 
   /**
@@ -285,16 +299,16 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
    * above every cue layer and survives the blackout paths that wipe layers underneath it.
    */
   public muteLighting(on: boolean): void {
-    for (const c of this.chains) c.sequencer.holdOcclusion(on)
+    forEachRig(this.chains, 'muting the lights', (c) => c.sequencer.holdOcclusion(on))
   }
 
   // ── RB3 menu (Rb3MenuCueDispatch) ─────────────────────────────────────────────────────
 
   public playMenuFrame(): void {
-    for (const c of this.chains) c.rb3MenuCueHandler?.playMenuFrame()
+    forEachRig(this.chains, 'playing the menu frame', (c) => c.rb3MenuCueHandler?.playMenuFrame())
   }
 
   public clear(): void {
-    for (const c of this.chains) c.rb3MenuCueHandler?.clear()
+    forEachRig(this.chains, 'clearing the menu', (c) => c.rb3MenuCueHandler?.clear())
   }
 }

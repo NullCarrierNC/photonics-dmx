@@ -9,6 +9,8 @@ import type { CueHandler } from '../../cueHandlers/CueHandler'
 import type { AudioCueHandler } from '../../cueHandlers/AudioCueHandler'
 import type { Rb3MenuCueHandler } from '../../cueHandlers/Rb3MenuCueHandler'
 import type { Sequencer } from '../../controllers/sequencer/Sequencer'
+import { DrumNoteType, InstrumentNoteType, type CueData } from '../../cues/types/cueTypes'
+import type { AudioCueType } from '../../cues/types/audioCueTypes'
 
 function makeChainStub(rigId: string, isPrimary: boolean): RigChain {
   const sequencer = {
@@ -20,6 +22,7 @@ function makeChainStub(rigId: string, isPrimary: boolean): RigChain {
     blackout: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
     removeEffectByLayer: jest.fn(),
     holdOcclusion: jest.fn(),
+    handleSongEvent: jest.fn(),
   } as unknown as Sequencer
   const yarg = {
     notifySongStart: jest.fn(),
@@ -38,6 +41,7 @@ function makeChainStub(rigId: string, isPrimary: boolean): RigChain {
     resetSessionState: jest.fn(),
     stopActiveStrobe: jest.fn(),
     stopActiveCue: jest.fn(),
+    requestMotionRepick: jest.fn(),
   } as unknown as CueHandler
   const audio = {
     setMotionEnabled: jest.fn(),
@@ -249,5 +253,130 @@ describe('ChainFanout', () => {
     fanout.muteLighting(false)
     expect(a.sequencer.holdOcclusion).toHaveBeenLastCalledWith(false)
     expect(b.sequencer.holdOcclusion).toHaveBeenLastCalledWith(false)
+  })
+})
+
+describe('ChainFanout with a rig that throws', () => {
+  it.each<[string, (fanout: ChainFanout) => unknown, (chain: RigChain) => unknown]>([
+    ['notifySongStart', (f) => f.notifySongStart(), (c) => c.cueHandlers.yarg!.notifySongStart],
+    ['notifySongEnd', (f) => f.notifySongEnd(), (c) => c.cueHandlers.yarg!.notifySongEnd],
+    ['handleBeat', (f) => f.handleBeat(), (c) => c.cueHandlers.yarg!.handleBeat],
+    ['handleMeasure', (f) => f.handleMeasure(), (c) => c.cueHandlers.yarg!.handleMeasure],
+    [
+      'handleKeyframeFirst',
+      (f) => f.handleKeyframeFirst(),
+      (c) => c.cueHandlers.yarg!.handleKeyframeFirst,
+    ],
+    [
+      'handleKeyframeNext',
+      (f) => f.handleKeyframeNext(),
+      (c) => c.cueHandlers.yarg!.handleKeyframeNext,
+    ],
+    [
+      'handleKeyframePrevious',
+      (f) => f.handleKeyframePrevious(),
+      (c) => c.cueHandlers.yarg!.handleKeyframePrevious,
+    ],
+    ['stopActiveStrobe', (f) => f.stopActiveStrobe(), (c) => c.cueHandlers.yarg!.stopActiveStrobe],
+    [
+      'resetSessionState',
+      (f) => f.resetSessionState(),
+      (c) => c.cueHandlers.yarg!.resetSessionState,
+    ],
+    [
+      'handleDrumNote',
+      (f) => f.handleDrumNote(DrumNoteType.RedDrum, {} as CueData),
+      (c) => c.cueHandlers.yarg!.handleDrumNote,
+    ],
+    [
+      'handleGuitarNote',
+      (f) => f.handleGuitarNote(InstrumentNoteType.Green, {} as CueData),
+      (c) => c.cueHandlers.yarg!.handleGuitarNote,
+    ],
+    [
+      'handleBassNote',
+      (f) => f.handleBassNote(InstrumentNoteType.Green, {} as CueData),
+      (c) => c.cueHandlers.yarg!.handleBassNote,
+    ],
+    [
+      'handleKeysNote',
+      (f) => f.handleKeysNote(InstrumentNoteType.Green, {} as CueData),
+      (c) => c.cueHandlers.yarg!.handleKeysNote,
+    ],
+    [
+      'handleVocalNote',
+      (f) => f.handleVocalNote({} as CueData),
+      (c) => c.cueHandlers.yarg!.handleVocalNote,
+    ],
+    [
+      'requestMotionRepick',
+      (f) => f.cueRuntime('yarg').requestMotionRepick(),
+      (c) => c.cueHandlers.yarg!.requestMotionRepick,
+    ],
+    ['handleSongEvent', (f) => f.handleSongEvent('fog-on'), (c) => c.sequencer.handleSongEvent],
+    [
+      'runtime handleSongEvent',
+      (f) => f.cueRuntime('rb3').handleSongEvent('fog-on'),
+      (c) => c.sequencer.handleSongEvent,
+    ],
+    ['stopActiveCue', (f) => f.stopActiveCue(), (c) => c.cueHandlers.yarg!.stopActiveCue],
+    ['onBeat', (f) => f.onBeat(), (c) => c.sequencer.onBeat],
+    ['onMeasure', (f) => f.onMeasure(), (c) => c.sequencer.onMeasure],
+    ['onKeyframe', (f) => f.onKeyframe(), (c) => c.sequencer.onKeyframe],
+    [
+      'schedulePanTiltClear',
+      (f) => f.schedulePanTiltClear(),
+      (c) => c.sequencer.schedulePanTiltClear,
+    ],
+    ['cancelPanTiltClear', (f) => f.cancelPanTiltClear(), (c) => c.sequencer.cancelPanTiltClear],
+    ['muteLighting', (f) => f.muteLighting(true), (c) => c.sequencer.holdOcclusion],
+    [
+      'audioSetMotionEnabled',
+      (f) => f.audioSetMotionEnabled(true),
+      (c) => c.audioCueHandler!.setMotionEnabled,
+    ],
+    [
+      'audioSetManualMotionRef',
+      (f) => f.audioSetManualMotionRef(null),
+      (c) => c.audioCueHandler!.setManualMotionRef,
+    ],
+    [
+      'audioResetMotionTracking',
+      (f) => f.audioResetMotionTracking(),
+      (c) => c.audioCueHandler!.resetMotionTracking,
+    ],
+    [
+      'audioSyncSlots',
+      (f) => f.audioSyncSlots('BasicWash' as AudioCueType, null),
+      (c) => c.audioCueHandler!.syncSlots,
+    ],
+    ['audioStop', (f) => f.audioStop(), (c) => c.audioCueHandler!.stop],
+    [
+      'audioClearCurrentCue',
+      (f) => f.audioClearCurrentCue(),
+      (c) => c.audioCueHandler!.clearCurrentCue,
+    ],
+    ['audioDestroy', (f) => f.audioDestroy(), (c) => c.audioCueHandler!.destroy],
+    ['audioOnBeat', (f) => f.audioOnBeat(), (c) => c.sequencer.onBeat],
+    [
+      'audioRemoveEffectByLayer',
+      (f) => f.audioRemoveEffectByLayer(3),
+      (c) => c.sequencer.removeEffectByLayer,
+    ],
+    ['playMenuFrame', (f) => f.playMenuFrame(), (c) => c.rb3MenuCueHandler!.playMenuFrame],
+    ['clear', (f) => f.clear(), (c) => c.rb3MenuCueHandler!.clear],
+  ])('%s reaches every other rig', (_, call, target) => {
+    const a = makeChainStub('a', true)
+    const b = makeChainStub('b', false)
+    a.cueHandlers.rb3 = a.cueHandlers.yarg
+    b.cueHandlers.rb3 = b.cueHandlers.yarg
+    jest.mocked(target(a) as () => void).mockImplementation(() => {
+      throw new Error('rig a failed')
+    })
+    const fanout = new ChainFanout()
+    fanout.setChains([a, b])
+
+    expect(() => call(fanout)).not.toThrow()
+    expect(target(b)).toHaveBeenCalledTimes(1)
   })
 })

@@ -5,6 +5,7 @@ import type { CueHandler } from '../cueHandlers/CueHandler'
 import type { SongEventCondition } from './sequencer/interfaces'
 import { ChainFanout } from './ChainFanout'
 import { createLogger } from '../../shared/logger'
+import { forEachRig } from './forEachRig'
 
 const log = createLogger('ChainCueRuntime')
 
@@ -14,7 +15,8 @@ const log = createLogger('ChainCueRuntime')
  * same rigs without sharing cue state. Song-event edges go straight to each sequencer, since the
  * condition is already resolved and needs no handler.
  *
- * Chains without a handler for this domain are skipped silently.
+ * Chains without a handler for this domain are skipped silently, and a rig that throws is logged
+ * while the others still get the event.
  */
 export class ChainCueRuntime implements CueRuntime {
   /** Rig and cue pairs whose failure is reported, so a cue failing on every frame logs once. */
@@ -35,36 +37,38 @@ export class ChainCueRuntime implements CueRuntime {
     return out
   }
 
-  private handlers(): CueHandler[] {
-    return this.rigHandlers().map(({ handler }) => handler)
-  }
-
   public notifySongStart(): void {
-    for (const h of this.handlers()) h.notifySongStart()
+    forEachRig(this.rigHandlers(), 'starting a song', ({ handler }) => handler.notifySongStart())
   }
 
   public notifySongEnd(): void {
-    for (const h of this.handlers()) h.notifySongEnd()
+    forEachRig(this.rigHandlers(), 'ending a song', ({ handler }) => handler.notifySongEnd())
   }
 
   public handleBeat(): void {
-    for (const h of this.handlers()) h.handleBeat()
+    forEachRig(this.rigHandlers(), 'handling a beat', ({ handler }) => handler.handleBeat())
   }
 
   public handleMeasure(): void {
-    for (const h of this.handlers()) h.handleMeasure()
+    forEachRig(this.rigHandlers(), 'handling a measure', ({ handler }) => handler.handleMeasure())
   }
 
   public handleKeyframeFirst(): void {
-    for (const h of this.handlers()) h.handleKeyframeFirst()
+    forEachRig(this.rigHandlers(), 'handling a keyframe', ({ handler }) =>
+      handler.handleKeyframeFirst(),
+    )
   }
 
   public handleKeyframeNext(): void {
-    for (const h of this.handlers()) h.handleKeyframeNext()
+    forEachRig(this.rigHandlers(), 'handling a keyframe', ({ handler }) =>
+      handler.handleKeyframeNext(),
+    )
   }
 
   public handleKeyframePrevious(): void {
-    for (const h of this.handlers()) h.handleKeyframePrevious()
+    forEachRig(this.rigHandlers(), 'handling a keyframe', ({ handler }) =>
+      handler.handleKeyframePrevious(),
+    )
   }
 
   public async handleCue(cueType: CueType, parameters: CueData): Promise<void> {
@@ -88,43 +92,63 @@ export class ChainCueRuntime implements CueRuntime {
   }
 
   public stopActiveCue(): void {
-    for (const h of this.handlers()) h.stopActiveCue()
+    forEachRig(this.rigHandlers(), 'stopping the active cue', ({ handler }) =>
+      handler.stopActiveCue(),
+    )
   }
 
   public stopActiveStrobe(): void {
-    for (const h of this.handlers()) h.stopActiveStrobe()
+    forEachRig(this.rigHandlers(), 'stopping the active strobe', ({ handler }) =>
+      handler.stopActiveStrobe(),
+    )
   }
 
   public resetSessionState(): void {
-    for (const h of this.handlers()) h.resetSessionState()
+    forEachRig(this.rigHandlers(), 'resetting the session', ({ handler }) =>
+      handler.resetSessionState(),
+    )
   }
 
   public handleDrumNote(noteType: DrumNoteType, data: CueData): void {
-    for (const h of this.handlers()) h.handleDrumNote(noteType, data)
+    forEachRig(this.rigHandlers(), 'handling a drum note', ({ handler }) =>
+      handler.handleDrumNote(noteType, data),
+    )
   }
 
   public handleGuitarNote(noteType: InstrumentNoteType, data: CueData): void {
-    for (const h of this.handlers()) h.handleGuitarNote(noteType, data)
+    forEachRig(this.rigHandlers(), 'handling a guitar note', ({ handler }) =>
+      handler.handleGuitarNote(noteType, data),
+    )
   }
 
   public handleBassNote(noteType: InstrumentNoteType, data: CueData): void {
-    for (const h of this.handlers()) h.handleBassNote(noteType, data)
+    forEachRig(this.rigHandlers(), 'handling a bass note', ({ handler }) =>
+      handler.handleBassNote(noteType, data),
+    )
   }
 
   public handleKeysNote(noteType: InstrumentNoteType, data: CueData): void {
-    for (const h of this.handlers()) h.handleKeysNote(noteType, data)
+    forEachRig(this.rigHandlers(), 'handling a keys note', ({ handler }) =>
+      handler.handleKeysNote(noteType, data),
+    )
   }
 
   public handleVocalNote(data: CueData): void {
-    for (const h of this.handlers()) h.handleVocalNote(data)
+    forEachRig(this.rigHandlers(), 'handling a vocal note', ({ handler }) =>
+      handler.handleVocalNote(data),
+    )
   }
 
   public handleSongEvent(condition: SongEventCondition): void {
-    for (const c of this.fanout.getChains()) c.sequencer.handleSongEvent(condition)
+    forEachRig(this.fanout.getChains(), 'handling a song event', (c) =>
+      c.sequencer.handleSongEvent(condition),
+    )
   }
 
   public requestMotionRepick(): void {
     const token = {}
-    for (const h of this.handlers()) h.requestMotionRepick(token)
+    forEachRig(this.rigHandlers(), 'repicking motion', ({ handler }) =>
+      handler.requestMotionRepick(token),
+    )
   }
 }
