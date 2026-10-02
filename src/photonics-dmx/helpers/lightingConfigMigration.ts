@@ -282,7 +282,9 @@ export function migrateDmxRigsConfig(input: DmxRigsConfig): {
   // stamped at v1 or beyond has already had it applied — anything still named `front-back` at
   // that point is intentional user-authored data and must be preserved across future schema bumps.
   const renameMigrationApplied = (input.schemaVersion ?? 0) >= 1
-  const atCurrentVersion = input.schemaVersion === CURRENT_RIGS_SCHEMA_VERSION
+  // A newer build's stamp is kept, never brought down to this build's.
+  const stamped = Math.max(input.schemaVersion ?? 0, CURRENT_RIGS_SCHEMA_VERSION)
+  const atCurrentVersion = input.schemaVersion === stamped
 
   const nextRigs = input.rigs.map((rig) => {
     const { config, changed } = migrateLightingConfiguration(rig.config, {
@@ -302,7 +304,7 @@ export function migrateDmxRigsConfig(input: DmxRigsConfig): {
     config: {
       ...input,
       rigs: nextRigs,
-      schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
+      schemaVersion: stamped,
     },
     changed: true,
   }

@@ -164,3 +164,57 @@ describe('a corrupt dmxRigs.json left in place at launch', () => {
     expect(fs.readFileSync(path.join(dir, backups[0]), 'utf8')).toBe(CORRUPT)
   })
 })
+
+describe('a dmxRigs.json from a newer rigs schema', () => {
+  const NEWER_SCHEMA = CURRENT_RIGS_SCHEMA_VERSION + 1
+
+  function newerRigsText(): string {
+    const [stage] = JSON.parse(fs.readFileSync(path.join(V042, 'dmxRigs.json'), 'utf8')).data.rigs
+    stage.config.frontLights[0].futureField = { beamAngle: 12 }
+    return JSON.stringify({ version: 1, data: { schemaVersion: NEWER_SCHEMA, rigs: [stage] } })
+  }
+
+  it('uses its rigs and saves nothing over it', async () => {
+    const dir = freshConfigDir()
+    copyV042(dir, ['lights.json'])
+    const text = newerRigsText()
+    fs.writeFileSync(rigsPath(dir), text)
+
+    const cm = new ConfigurationManager()
+    await settle()
+
+    expect(cm.getDmxRigs().map((rig) => rig.name)).toEqual(['Stage'])
+    expect(fs.readFileSync(rigsPath(dir), 'utf8')).toBe(text)
+    expect(cm.drainConfigCorruptRecovery()).toContainEqual(
+      expect.objectContaining({ fileName: 'dmxRigs.json', reason: 'newerVersion' }),
+    )
+  })
+
+  it('runs on no rigs and keeps the file when it holds a fixture type this build lacks', async () => {
+    const dir = freshConfigDir()
+    const rigs = JSON.parse(newerRigsText())
+    rigs.data.rigs[0].config.frontLights[0].fixture = 'future-type'
+    const text = JSON.stringify(rigs)
+    fs.writeFileSync(rigsPath(dir), text)
+
+    const cm = new ConfigurationManager()
+    await settle()
+
+    expect(cm.getDmxRigs()).toEqual([])
+    expect(fs.readFileSync(rigsPath(dir), 'utf8')).toBe(text)
+    expect(backupsOf(dir)).toEqual([])
+  })
+
+  it('refuses a rig save and keeps the file as the newer build wrote it', async () => {
+    const dir = freshConfigDir()
+    copyV042(dir, ['lights.json'])
+    const text = newerRigsText()
+    fs.writeFileSync(rigsPath(dir), text)
+    const cm = new ConfigurationManager()
+
+    await expect(cm.deleteDmxRig(cm.getDmxRigs()[0].id)).rejects.toThrow(/newer version/)
+
+    expect(cm.getDmxRigs()).toHaveLength(1)
+    expect(fs.readFileSync(rigsPath(dir), 'utf8')).toBe(text)
+  })
+})

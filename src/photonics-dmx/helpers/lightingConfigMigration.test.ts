@@ -252,6 +252,26 @@ describe('migrateDmxRigsConfig', () => {
     expect(config.rigs[0]!.config.numLights).toBe(3)
   })
 
+  it('keeps the schemaVersion a newer build stamped', () => {
+    const newer = CURRENT_RIGS_SCHEMA_VERSION + 1
+    const rig: DmxRig = {
+      id: 'r1',
+      name: 'Rig',
+      active: true,
+      config: {
+        ...emptyMigratedConfig,
+        numLights: 4,
+        frontLights: [rgbLight('a', 'front'), rgbLight('b', 'front'), rgbLight('c', 'front')],
+      },
+    }
+    const input = { rigs: [], schemaVersion: newer }
+
+    expect(migrateDmxRigsConfig(input)).toEqual({ config: input, changed: false })
+    expect(migrateDmxRigsConfig({ rigs: [rig], schemaVersion: newer }).config.schemaVersion).toBe(
+      newer,
+    )
+  })
+
   it('stamps schemaVersion on first load even when rigs array is empty', () => {
     const { config, changed } = migrateDmxRigsConfig({ rigs: [] })
     expect(changed).toBe(true)

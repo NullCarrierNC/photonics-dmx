@@ -100,6 +100,26 @@ describe('ConfigFile holding a file from a newer build', () => {
     expect(fs.readFileSync(filePath, 'utf8')).toBe(text)
   })
 
+  it('holds a file whose data carries a version above the one this build reads', async () => {
+    const { filename, filePath, text } = storedFile({
+      version: 1,
+      data: { strobeType: 'Dedicated', shape: 3 },
+    })
+    const recoveries: ConfigCorruptInfo[] = []
+
+    const cf = new ConfigFile<Layout>(filename, { strobeType: 'None' }, 1, {
+      validate: validateLayout,
+      onCorruptRecovery: (info) => recoveries.push(info),
+      dataVersion: { of: (data) => (data as { shape?: number }).shape, readsUpTo: 2 },
+    })
+    cf.applyLoadMigration({ strobeType: 'None' })
+
+    expect(recoveries.map((r) => r.reason)).toEqual(['newerVersion'])
+    expect(recoveries[0].message).toContain('format 3, this version reads up to 2')
+    await expect(cf.update({ strobeType: 'None' })).rejects.toThrow('newer version')
+    expect(fs.readFileSync(filePath, 'utf8')).toBe(text)
+  })
+
   it('moves a current-version file this build cannot validate aside', async () => {
     const { filename, filePath } = storedFile({
       version: 1,

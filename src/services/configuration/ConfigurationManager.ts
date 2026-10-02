@@ -64,6 +64,13 @@ const DEFAULT_DMX_RIGS: DmxRigsConfig = {
   schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
 }
 
+/** The rigs schema a stored rigs file was stamped with, if it carries one. */
+function rigsSchemaVersion(data: unknown): number | undefined {
+  return isPlainObject(data) && typeof data.schemaVersion === 'number'
+    ? data.schemaVersion
+    : undefined
+}
+
 /**
  * Simplified configuration manager using file-based organization
  */
@@ -109,12 +116,14 @@ export class ConfigurationManager {
     })
     // The ConfigFile envelope version stays at 1, and rig migrations run at load through a separate
     // internal schemaVersion (migrateDmxRigsConfig) because they need the userLights library to
-    // realign each rig against its template, which ConfigFile.applyMigration has no access to.
+    // realign each rig against its template, which ConfigFile.applyMigration has no access to. A
+    // schemaVersion above this build's holds the file as one from a newer build.
     this.dmxRigs = new ConfigFile('dmxRigs.json', DEFAULT_DMX_RIGS, 1, {
       onCorruptRecovery: onCorrupt,
       validate: validateDmxRigsData,
       normalizeLoaded: (data, reportRepair) =>
         loadDmxRigsFixtures(data, this.getUserLights(), reportRepair),
+      dataVersion: { of: rigsSchemaVersion, readsUpTo: CURRENT_RIGS_SCHEMA_VERSION },
     })
 
     runStartupMigrations({
