@@ -70,16 +70,16 @@ describe('preference live apply', () => {
   })
 
   it('leaves master controls alone for a save of the values live when it started', () => {
-    const { controllerManager, master, publisher } = fakeControllerManager()
+    const { controllerManager, master } = fakeControllerManager()
 
     applySavedPreferences(
       { masterDimmerPercent: 100, strobeOutputEnabled: true },
       { controllerManager, onBlackoutShortcutChanged: jest.fn(), masterAtSaveStart: FULL },
     )
 
-    expect(master.setDimmerPercent).not.toHaveBeenCalled()
-    expect(master.setStrobeOutputEnabled).not.toHaveBeenCalled()
-    expect(publisher.refreshOutput).not.toHaveBeenCalled()
+    for (const [update] of master.update.mock.calls) {
+      expect(update).toEqual({})
+    }
   })
 
   it('rebinds the blackout shortcut once for a save carrying key and scope', () => {

@@ -210,15 +210,9 @@ export class WireRun {
     this.rb3Input.emit('stagekit:data', data)
   }
 
-  /** Sets the master dimmer level and the blackout latch, then re-emits, as the sidebar does. */
+  /** Sets the master dimmer level and the blackout latch, as the sidebar does. */
   public setMasterOutput(update: { dimmerPercent?: number; blackout?: boolean }): void {
-    if (update.dimmerPercent !== undefined) {
-      this.masterOutput.setDimmerPercent(update.dimmerPercent)
-    }
-    if (update.blackout !== undefined) {
-      this.masterOutput.setBlackout(update.blackout)
-    }
-    this.publisher.refreshOutput()
+    this.masterOutput.update(update)
   }
 
   /** Raises a beat on the rig's sequencer, as the audio processor does on a detected beat. */

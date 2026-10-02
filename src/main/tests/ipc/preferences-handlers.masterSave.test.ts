@@ -21,7 +21,8 @@ type Handler = (event: unknown, payload: unknown) => Promise<unknown>
  */
 function setup() {
   const master = new MasterOutputState()
-  const refreshOutput = jest.fn()
+  const changes = jest.fn()
+  master.subscribe(changes)
   let prefs: Record<string, unknown> = { masterDimmerPercent: 100, strobeOutputEnabled: true }
   const writes: Array<() => void> = []
   const config = {
@@ -38,7 +39,6 @@ function setup() {
   const controllerManager = {
     getConfig: () => config,
     getMasterOutput: () => master,
-    getDmxPublisher: () => ({ refreshOutput }),
   } as never
   jest.mocked(ipcMain.handle).mockClear()
   registerPreferencesDiagnosticsConfigHandlers(ipcMain, controllerManager, () => {})
@@ -47,7 +47,7 @@ function setup() {
     jest.mocked(ipcMain.handle).mock.calls.find(([c]) => c === channel)![1] as Handler
   return {
     master,
-    refreshOutput,
+    changes,
     savePrefs: handler(CONFIG.SAVE_PREFS),
     setMaster: handler(LIGHT.SET_MASTER_OUTPUT),
     landWrite: () => writes.shift()!(),
@@ -84,14 +84,15 @@ describe('a master output save landing after a newer live change', () => {
   })
 
   it('applies a saved level that differs from the live one when the save started', async () => {
-    const { master, refreshOutput, savePrefs, landWrite } = setup()
+    const { master, changes, savePrefs, landWrite } = setup()
     master.setDimmerPercent(80)
+    changes.mockClear()
 
     const save = savePrefs({}, { masterDimmerPercent: 30 })
     landWrite()
     await save
 
     expect(master.getDimmerPercent()).toBe(30)
-    expect(refreshOutput).toHaveBeenCalledTimes(1)
+    expect(changes).toHaveBeenCalledTimes(1)
   })
 })

@@ -109,9 +109,7 @@ describe('DmxPublisher console output routing', () => {
     publisher.setManualBuffer({ 1: 255 }, rigA)
 
     master.setBlackout(true)
-    publisher.refreshOutput()
     master.setBlackout(false)
-    publisher.refreshOutput()
 
     expect(lastBufferFor(sender, 'sacn')).toEqual({ 1: 255 })
     expect(lastBufferFor(sender, 'artnet')).toBeUndefined()

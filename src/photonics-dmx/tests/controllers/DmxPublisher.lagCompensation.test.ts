@@ -273,7 +273,6 @@ describe('DmxPublisher lag compensation', () => {
         if (move) {
           const before = ctx.wire.length
           move()
-          ctx.publisher.refreshOutput()
           for (let i = before; i < ctx.wire.length; i++) moveSends.add(i)
         }
         const red = t / 10 + 1
@@ -331,7 +330,6 @@ describe('DmxPublisher lag compensation', () => {
       ctx.send.mockClear()
 
       ctx.masterOutput.setBlackout(true)
-      ctx.publisher.refreshOutput()
       ctx.timing.advance(LAG_MS)
 
       expect(ctx.send).toHaveBeenCalledTimes(2)
@@ -344,7 +342,6 @@ describe('DmxPublisher lag compensation', () => {
       ctx.publish(rgbio({ red: 255, intensity: 255 }))
 
       ctx.masterOutput.setDimmerPercent(50)
-      ctx.publisher.refreshOutput()
 
       const calls = ctx.sendIpc.mock.calls
       const last = calls[calls.length - 1]![0] as DmxValuesPayload
@@ -360,7 +357,6 @@ describe('DmxPublisher lag compensation', () => {
       ctx.publish(rgbio({ red: 255, intensity: 255 }))
 
       ctx.masterOutput.setStrobeOutputEnabled(false)
-      ctx.publisher.refreshOutput()
 
       expect(ctx.send).toHaveBeenCalledTimes(1)
       ctx.timing.advance(LAG_MS * 2)
