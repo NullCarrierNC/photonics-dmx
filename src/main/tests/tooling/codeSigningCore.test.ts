@@ -1,5 +1,7 @@
-import { describe, expect, it } from '@jest/globals'
-import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it } from '@jest/globals'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -8,11 +10,14 @@ const {
   packagingScriptProblems,
   signatureAuthorities,
   isMachO,
+  authenticodeState,
+  authenticodeProblems,
   SIGNING_NAME,
   SIGNING_DENIED_KEYS,
   SIGNING_RULED_KEYS,
   SIGNING_ALLOWED_KEYS,
   SIGNED_PACKAGE_BLOCKS,
+  VENDOR_SIGNED_ELECTRON,
 } = require('../../../../tools/codeSigningCore.cjs')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -256,5 +261,129 @@ describe('isMachO', () => {
   it('rejects other files and anything shorter than a magic number', () => {
     expect(isMachO(Buffer.from('{"name":"x"}'))).toBe(false)
     expect(isMachO(Buffer.from('cffa', 'hex'))).toBe(false)
+  })
+})
+
+/** A minimal PE file: DOS header, PE signature, COFF header and optional header directories. */
+function peFile({ plus = false, securitySize = 0, directories = 16 } = {}): Buffer {
+  const pe = 0x80
+  const optional = pe + 24
+  const directoriesAt = optional + (plus ? 112 : 96)
+  const bytes = Buffer.alloc(directoriesAt + directories * 8 + 64)
+  bytes.write('MZ', 0, 'latin1')
+  bytes.writeUInt32LE(pe, 0x3c)
+  bytes.write('PE\0\0', pe, 'latin1')
+  bytes.writeUInt16LE(plus ? 0x20b : 0x10b, optional)
+  bytes.writeUInt32LE(directories, directoriesAt - 4)
+  if (directories > 4) {
+    bytes.writeUInt32LE(securitySize > 0 ? bytes.length : 0, directoriesAt + 32)
+    bytes.writeUInt32LE(securitySize, directoriesAt + 36)
+  }
+  return bytes
+}
+
+describe('authenticodeState', () => {
+  it.each([
+    ['an unsigned PE32 file', 'unsigned', peFile()],
+    ['an unsigned PE32+ file', 'unsigned', peFile({ plus: true })],
+    ['a PE32 file with a security directory', 'signed', peFile({ securitySize: 0x2000 })],
+    ['a PE32+ file with a security directory', 'signed', peFile({ plus: true, securitySize: 8 })],
+    ['a PE file with too few directories to hold one', 'unsigned', peFile({ directories: 4 })],
+    ['a Mach-O file', 'not-pe', Buffer.from('cffaedfe'.padEnd(256, '0'), 'hex')],
+    ['a text file', 'not-pe', Buffer.from('MZ is how this line starts')],
+    ['a file shorter than a DOS header', 'not-pe', Buffer.from('MZ')],
+  ])('reads %s as %s', (_label, state, bytes) => {
+    expect(authenticodeState(bytes)).toBe(state)
+  })
+
+  it('reads a DOS header whose PE signature is missing as unreadable', () => {
+    const bytes = peFile()
+    bytes.write('XX', 0x80, 'latin1')
+    expect(authenticodeState(bytes)).toBe('unreadable')
+  })
+
+  it('reads a PE file cut off before its security directory as unreadable', () => {
+    expect(authenticodeState(peFile({ securitySize: 8 }).subarray(0, 0x80 + 24 + 100))).toBe(
+      'unreadable',
+    )
+  })
+})
+
+describe('authenticodeProblems', () => {
+  let build = ''
+
+  afterEach(() => {
+    if (build) rmSync(build, { recursive: true, force: true })
+    build = ''
+  })
+
+  function write(path: string, bytes: Buffer): string {
+    const full = join(build, path)
+    mkdirSync(dirname(full), { recursive: true })
+    writeFileSync(full, bytes)
+    return full
+  }
+
+  function signedBuild(): void {
+    build = mkdtempSync(join(tmpdir(), 'authenticode-'))
+    write('Photonics.exe', peFile({ plus: true }))
+    write('ffmpeg.dll', peFile({ plus: true, securitySize: 8 }))
+    write('resources/app.asar.unpacked/x/x.node', peFile({ securitySize: 8 }))
+    write('LICENSE', Buffer.from('MIT'))
+  }
+
+  it('fails every signed Windows binary by its path, and passes the unsigned ones', () => {
+    signedBuild()
+    expect(authenticodeProblems(build).sort()).toEqual([
+      'ffmpeg.dll is signed with a certificate',
+      'resources/app.asar.unpacked/x/x.node is signed with a certificate',
+    ])
+  })
+
+  it('passes an unsigned build', () => {
+    build = mkdtempSync(join(tmpdir(), 'authenticode-'))
+    write('Photonics.exe', peFile({ plus: true }))
+    write('ffmpeg.dll', peFile({ plus: true }))
+    expect(authenticodeProblems(build)).toEqual([])
+  })
+
+  it('passes a vendor-signed DLL whose content is on the reviewed list', () => {
+    build = mkdtempSync(join(tmpdir(), 'authenticode-'))
+    write('Photonics.exe', peFile({ plus: true }))
+    const dll = write('d3dcompiler_47.dll', peFile({ plus: true, securitySize: 0x2000 }))
+    const allowed = new Set([createHash('sha256').update(readFileSync(dll)).digest('hex')])
+
+    expect(authenticodeProblems(build)).toEqual(['d3dcompiler_47.dll is signed with a certificate'])
+    expect(authenticodeProblems(build, allowed)).toEqual([])
+  })
+
+  it('passes a signed file whose content is on the reviewed list', () => {
+    signedBuild()
+    const dll = readFileSync(join(build, 'ffmpeg.dll'))
+    const allowed = new Set([createHash('sha256').update(dll).digest('hex')])
+    expect(authenticodeProblems(build, allowed)).toEqual([
+      'resources/app.asar.unpacked/x/x.node is signed with a certificate',
+    ])
+  })
+
+  it('fails a signed file one byte away from a reviewed one', () => {
+    build = mkdtempSync(join(tmpdir(), 'authenticode-'))
+    const bytes = peFile({ plus: true, securitySize: 0x2000 })
+    const allowed = new Set([createHash('sha256').update(bytes).digest('hex')])
+    bytes[bytes.length - 1] ^= 1
+    write('d3dcompiler_47.dll', bytes)
+
+    expect(authenticodeProblems(build, allowed)).toEqual([
+      'd3dcompiler_47.dll is signed with a certificate',
+    ])
+  })
+})
+
+describe('the vendor-signed allow-list', () => {
+  it('was read from the Electron version the lockfile pins', () => {
+    const lock: { packages: Record<string, { version: string }> } = JSON.parse(
+      readFileSync(join(ROOT, 'package-lock.json'), 'utf8'),
+    )
+    expect(lock.packages['node_modules/electron'].version).toBe(VENDOR_SIGNED_ELECTRON)
   })
 })

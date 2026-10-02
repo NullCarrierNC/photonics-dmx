@@ -1,11 +1,18 @@
 /**
  * The package check's signing rules. No build is signed with a certificate: electron-builder.yml
  * sets mac.identity to null and names no key that configures signing, every script that packages
- * goes through tools/package-unsigned.mjs, and a packaged binary may carry an ad-hoc signature but
- * never a certificate authority.
+ * goes through tools/package-unsigned.mjs, a packaged Mach-O file may carry an ad-hoc signature but
+ * never a certificate authority, and a packaged Windows binary carries no Authenticode signature
+ * unless Electron ships it signed by its vendor.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+const { createHash } = require('node:crypto')
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+const { closeSync, openSync, readdirSync, readFileSync, readSync } = require('node:fs')
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { createRequire } = require('node:module')
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+const { join, relative } = require('node:path')
 
 /** js-yaml as electron-builder resolves it, so the file reads here the way a build reads it. */
 const yaml = createRequire(require.resolve('app-builder-lib'))('js-yaml')
@@ -182,14 +189,114 @@ function isMachO(head) {
   return head.length >= 4 && MACH_O_MAGIC.has(head.subarray(0, 4).toString('hex'))
 }
 
+/** The Electron release VENDOR_SIGNED_SHA256 was read from, which the lockfile has to pin. */
+const VENDOR_SIGNED_ELECTRON = '43.7.6'
+
+/**
+ * SHA-256 of the files Electron's win32-x64 release ships with a vendor's Authenticode signature,
+ * each reviewed by hand. Keyed by content, so a file signed here cannot pass under an allowed name.
+ */
+const VENDOR_SIGNED_SHA256 = new Set([
+  // d3dcompiler_47.dll, signed by Microsoft, Electron 43.7.6
+  'a05f99734f7c4822fefc12b367af21fd0976ed6608752fb1e1e80b6ece7ecbbb',
+  // dxil.dll, signed by Microsoft, Electron 43.7.6
+  '77e039c905030a641e53658a008b74e90635a5ea9b6b79eabd0f2003bdfca59a',
+])
+
+/** The data directory entry that records a PE file's Authenticode signature. */
+const SECURITY_DIRECTORY = 4
+
+/** Where the data directories start in a PE32 and a PE32+ optional header, by its magic number. */
+const DIRECTORIES_AT = { 0x10b: 96, 0x20b: 112 }
+
+/**
+ * @param {Buffer} head the start of a file, its PE headers included
+ * @returns {'not-pe' | 'unsigned' | 'signed' | 'unreadable'} whether the file is a Windows binary
+ *   and whether it carries an Authenticode signature. A file that starts like one but whose
+ *   headers do not read as PE is unreadable.
+ */
+function authenticodeState(head) {
+  if (head.length < 64 || head.readUInt16LE(0) !== 0x5a4d) return 'not-pe'
+  const pe = head.readUInt32LE(0x3c)
+  if (pe + 26 > head.length || head.readUInt32LE(pe) !== 0x00004550) return 'unreadable'
+  const optional = pe + 24
+  const directoriesAt = DIRECTORIES_AT[head.readUInt16LE(optional)]
+  if (directoriesAt === undefined || optional + directoriesAt > head.length) return 'unreadable'
+  const directories = optional + directoriesAt
+  if (head.readUInt32LE(directories - 4) <= SECURITY_DIRECTORY) return 'unsigned'
+  const entry = directories + SECURITY_DIRECTORY * 8
+  if (entry + 8 > head.length) return 'unreadable'
+  return head.readUInt32LE(entry + 4) > 0 ? 'signed' : 'unsigned'
+}
+
+/** How much of each file authenticodeState reads, which holds the headers of any usual PE file. */
+const PE_HEAD_BYTES = 64 * 1024
+
+/** The first `bytes` bytes of a file, or all of it when shorter. */
+function readHead(file, bytes) {
+  const fd = openSync(file, 'r')
+  try {
+    const head = Buffer.alloc(bytes)
+    return head.subarray(0, readSync(fd, head, 0, bytes, 0))
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/**
+ * @param {string} file a file on disk
+ * @param {string} name how a problem names it
+ * @param {Set<string>} [allowed] SHA-256 of vendor-signed files to pass
+ * @returns {string | null} what is wrong when the file is a Windows binary that carries an
+ *   Authenticode signature, or whose headers do not read
+ */
+function authenticodeProblem(file, name, allowed = VENDOR_SIGNED_SHA256) {
+  const state = authenticodeState(readHead(file, PE_HEAD_BYTES))
+  if (state === 'unreadable')
+    return `${name} starts like a Windows binary but its headers do not read`
+  if (state !== 'signed') return null
+  const hash = createHash('sha256').update(readFileSync(file)).digest('hex')
+  return allowed.has(hash) ? null : `${name} is signed with a certificate`
+}
+
+/**
+ * @param {string} dir a Windows build folder, such as dist/win-unpacked
+ * @param {Set<string>} [allowed] SHA-256 of vendor-signed files to pass
+ * @returns {string[]} authenticodeProblem for every file under `dir`, by path relative to it
+ */
+function authenticodeProblems(dir, allowed = VENDOR_SIGNED_SHA256) {
+  const problems = []
+  const walk = (folder) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const full = join(folder, entry.name)
+      if (entry.isDirectory()) {
+        walk(full)
+      } else if (entry.isFile()) {
+        const problem = authenticodeProblem(
+          full,
+          relative(dir, full).split('\\').join('/'),
+          allowed,
+        )
+        if (problem) problems.push(problem)
+      }
+    }
+  }
+  walk(dir)
+  return problems
+}
+
 module.exports = {
   signingConfigProblems,
   packagingScriptProblems,
   signatureAuthorities,
   isMachO,
+  authenticodeState,
+  authenticodeProblem,
+  authenticodeProblems,
   SIGNING_NAME,
   SIGNING_DENIED_KEYS,
   SIGNING_RULED_KEYS,
   SIGNING_ALLOWED_KEYS,
   SIGNED_PACKAGE_BLOCKS,
+  VENDOR_SIGNED_ELECTRON,
 }
