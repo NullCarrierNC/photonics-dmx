@@ -109,6 +109,27 @@ describe('MotionSelectionState', () => {
     expect(state.getRandomMotionCue(getGroup, null)).toBeNull()
   })
 
+  it('enables a group it registers again when the group was enabled as it went', () => {
+    state.setEnabledMotionGroups(['g1', 'g2'], () => true)
+    state.onUnregisterGroup('g2', 1)
+    state.onRegisterGroup('g2', 1)
+    expect(state.getEnabledMotionGroups()).toEqual(['g1', 'g2'])
+  })
+
+  it('leaves a group it registers again disabled when the group was disabled as it went', () => {
+    state.setEnabledMotionGroups(['g1'], () => true)
+    state.onUnregisterGroup('g2', 1)
+    state.onUnregisterGroup('g1', 2)
+    state.onRegisterGroup('g2', 1)
+    expect(state.getEnabledMotionGroups()).toEqual([])
+  })
+
+  it('enables a group that registers again with motion programs when none is enabled', () => {
+    state.onUnregisterGroup('g2', 0)
+    state.onRegisterGroup('g2', 1)
+    expect(state.getEnabledMotionGroups()).toEqual(['g2'])
+  })
+
   it('returns null when enabled groups have no motion maps and default is missing', () => {
     state.setEnabledMotionGroups(['g1'], () => true)
     groups.set('g1', { motionCues: new Map() })
