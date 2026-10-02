@@ -81,6 +81,38 @@ describe('unneededOverrides', () => {
     expect(unneededOverrides({ overrides: { target: '^1.2.0' } }, lockWith(['1.x']))).toEqual([])
   })
 
+  it('names an override the lock resolves inside every dependent range without it', () => {
+    const lock = {
+      packages: {
+        ...lockWith(['^1.0.0', '>= 1.1.0']).packages,
+        'node_modules/target': { version: '1.3.0' },
+      },
+    }
+    expect(unneededOverrides({ overrides: { target: '^1.2.0' } }, lock)).toEqual([
+      expect.stringContaining('target: the lock resolves'),
+    ])
+  })
+
+  it('keeps an override that holds a dependent outside the range it asks for', () => {
+    const lock = {
+      packages: {
+        ...lockWith(['^1.0.0', '^2.0.0']).packages,
+        'node_modules/target': { version: '2.1.0' },
+      },
+    }
+    expect(unneededOverrides({ overrides: { target: '^2.1.0' } }, lock)).toEqual([])
+  })
+
+  it('keeps an override when a dependent copy is a version it does not read', () => {
+    const lock = {
+      packages: {
+        ...lockWith(['^1.0.0']).packages,
+        'node_modules/target': { version: '1.3.0-beta.1' },
+      },
+    }
+    expect(unneededOverrides({ overrides: { target: '^1.2.0' } }, lock)).toEqual([])
+  })
+
   it('compares a $ reference against the root range it names', () => {
     const manifest = { overrides: { target: '$root' }, devDependencies: { root: '^2.1.0' } }
     expect(unneededOverrides(manifest, lockWith(['2.0.0']))).toEqual([])

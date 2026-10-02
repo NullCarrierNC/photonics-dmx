@@ -1,8 +1,10 @@
 /**
  * The overrides check's pure core. An override is needed while at least one package asks for a
  * range it narrows. When every dependent's declared range already sits inside the override, npm
- * resolves inside it without one. Each override also carries a reason in override-reasons.json,
- * with every dependent it forces outside the range that dependent asks for listed there.
+ * resolves inside it without one. When every dependent's copy in the lock already sits inside the
+ * range that dependent asks for, the lock resolves the same without it. Each override also carries
+ * a reason in override-reasons.json, with every dependent it forces outside the range that
+ * dependent asks for listed there.
  *
  * Ranges are compared as intervals. Only the forms the overrides here use are understood: exact
  * versions, `^`, `~`, `>=`, `*` and `$name` references to a root dependency. Any other form counts
@@ -118,11 +120,14 @@ function unneededOverrides(manifest, lock) {
     const spec = resolveSpec(raw, manifest)
     /** @type {string[]} */
     const asked = []
-    for (const meta of Object.values(packages)) {
+    let heldInside = true
+    for (const [dependent, meta] of Object.entries(packages)) {
       for (const field of DEPENDENCY_FIELDS) {
         const range = meta?.[field]?.[name]
         if (typeof range === 'string') {
           asked.push(range)
+          const version = resolvedCopy(packages, dependent, name)?.version
+          heldInside &&= typeof version === 'string' && isWithin(version, range)
         }
       }
     }
@@ -130,6 +135,10 @@ function unneededOverrides(manifest, lock) {
       unneeded.push(`${name}: nothing in the lock depends on it`)
     } else if (asked.every((range) => isWithin(range, spec))) {
       unneeded.push(`${name}: every dependent already asks for a range inside ${spec}`)
+    } else if (heldInside) {
+      unneeded.push(
+        `${name}: the lock resolves every dependent inside the range it asks for without it`,
+      )
     }
   }
   return unneeded
