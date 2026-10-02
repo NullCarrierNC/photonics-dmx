@@ -76,6 +76,27 @@ describe('bundled cues stay inside their mode vocabulary', () => {
   }
 })
 
+describe('bundled node files', () => {
+  const nodeData = path.dirname(CUE_ROOT)
+  const files = fs
+    .readdirSync(nodeData, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.json'))
+
+  it('ship no debugger node', () => {
+    expect(files.length).toBeGreaterThan(0)
+    const offenders = files.flatMap((file) => {
+      const parsed: { cues?: CueJson[]; effects?: CueJson[] } = JSON.parse(
+        fs.readFileSync(path.join(nodeData, file), 'utf8'),
+      )
+      return [...(parsed.cues ?? []), ...(parsed.effects ?? [])]
+        .flatMap((item) => item.nodes?.logic ?? [])
+        .filter((node) => node.logicType === 'debugger')
+        .map(() => file)
+    })
+    expect(offenders).toEqual([])
+  })
+})
+
 /** Every .ts under the engine, excluding tests. */
 function engineSources(dir = SRC, acc: string[] = []): string[] {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
