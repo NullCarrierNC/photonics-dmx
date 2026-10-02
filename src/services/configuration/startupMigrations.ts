@@ -71,19 +71,18 @@ export function normalizeStraySenderFlatKeys(preferences: PreferencesConfigFile)
 }
 
 /**
- * Migrates existing lighting layout to a default DMX rig
+ * Builds the first rig from the lighting layout of a build that predates rigs. It runs only at the
+ * launch that finds no rigs file at all, so a rigs file emptied by the user, or set aside as
+ * corrupt, never brings the old layout back.
  */
 export function migrateToDmxRigs(
   lightingLayout: ConfigFile<LightingConfiguration>,
   dmxRigs: ConfigFile<DmxRigsConfig>,
 ): void {
-  const currentRigs = dmxRigs.get()
-  const rigs = Array.isArray(currentRigs?.rigs) ? currentRigs.rigs : []
-
-  // If rigs already exist, no migration needed
-  if (rigs.length > 0) {
+  if (dmxRigs.wasFoundAtLoad()) {
     return
   }
+  const currentRigs = dmxRigs.get()
 
   // Check if we have an existing layout to migrate
   const existingLayout = lightingLayout.get() ?? ({} as LightingConfiguration)

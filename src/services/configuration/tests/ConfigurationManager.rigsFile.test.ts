@@ -1,0 +1,121 @@
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+
+const mockGetPath = jest.fn()
+jest.mock('electron', () => ({
+  app: { getPath: (n: string) => mockGetPath(n) },
+}))
+
+// A launch's move-aside of a corrupt file is refused the way a lock held past the retries refuses
+// it, while the tests that need it are building the manager.
+jest.mock('fs', () => {
+  const actual = jest.requireActual('fs')
+  return {
+    ...actual,
+    renameSync: jest.fn((from: string, to: string) => actual.renameSync(from, to)),
+  }
+})
+
+import { ConfigurationManager } from '../ConfigurationManager'
+import { CURRENT_RIGS_SCHEMA_VERSION } from '../../../photonics-dmx/helpers/lightingConfigMigration'
+
+const V042 = path.join(__dirname, '../../../photonics-dmx/tests/historical/v0.4.2')
+
+const renameSyncMock = jest.mocked(fs.renameSync)
+const realRenameSync = jest.requireActual<typeof fs>('fs').renameSync
+
+const createdDirs: string[] = []
+
+function freshConfigDir(): string {
+  const appData = fs.mkdtempSync(path.join(os.tmpdir(), 'photonics-rigs-file-'))
+  createdDirs.push(appData)
+  mockGetPath.mockImplementation((name: string) => (name === 'appData' ? appData : os.tmpdir()))
+  const dir = path.join(appData, 'Photonics.rocks')
+  fs.mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+/** Gives the writes a launch queues time to land. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+}
+
+const rigsPath = (dir: string): string => path.join(dir, 'dmxRigs.json')
+
+const backupsOf = (dir: string): string[] =>
+  fs.readdirSync(dir).filter((f) => f.startsWith('dmxRigs.corrupt-'))
+
+function copyV042(dir: string, files: string[]): void {
+  for (const file of files) fs.copyFileSync(path.join(V042, file), path.join(dir, file))
+}
+
+function launchWithMoveAsideRefused(): ConfigurationManager {
+  renameSyncMock.mockImplementation(() => {
+    throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' })
+  })
+  try {
+    return new ConfigurationManager()
+  } finally {
+    renameSyncMock.mockImplementation((from, to) => realRenameSync(from, to))
+  }
+}
+
+afterAll(() => {
+  for (const d of createdDirs) fs.rmSync(d, { recursive: true, force: true })
+})
+
+describe('the legacy lightsLayout.json at launch', () => {
+  it('builds no rig from it once dmxRigs.json has been written with no rigs', async () => {
+    const dir = freshConfigDir()
+    copyV042(dir, ['lightsLayout.json'])
+    const rigsText = JSON.stringify({
+      version: 1,
+      data: { rigs: [], schemaVersion: CURRENT_RIGS_SCHEMA_VERSION },
+    })
+    fs.writeFileSync(rigsPath(dir), rigsText)
+
+    const cm = new ConfigurationManager()
+    await settle()
+
+    expect(cm.getDmxRigs()).toEqual([])
+    expect(fs.readFileSync(rigsPath(dir), 'utf8')).toBe(rigsText)
+  })
+
+  it('gives back no rig at the next launch once every rig is deleted', async () => {
+    const dir = freshConfigDir()
+    copyV042(dir, ['dmxRigs.json', 'lights.json', 'lightsLayout.json', 'prefs.json'])
+    const first = new ConfigurationManager()
+    const rigs = first.getDmxRigs()
+    expect(rigs.map((rig) => rig.name)).toEqual(['Stage'])
+    for (const rig of rigs) await first.deleteDmxRig(rig.id)
+    await settle()
+
+    const next = new ConfigurationManager()
+
+    expect(next.getDmxRigs()).toEqual([])
+    expect(next.getActiveRigs()).toEqual([])
+  })
+
+  it('builds no rig from it when dmxRigs.json is corrupt and moved aside', async () => {
+    const dir = freshConfigDir()
+    copyV042(dir, ['lightsLayout.json'])
+    fs.writeFileSync(rigsPath(dir), '{ "version": 1, "data": { not json')
+
+    const cm = new ConfigurationManager()
+    await settle()
+
+    expect(cm.getDmxRigs()).toEqual([])
+    expect(backupsOf(dir)).toHaveLength(1)
+  })
+
+  it('builds no rig from it when a corrupt dmxRigs.json is left in place', () => {
+    const dir = freshConfigDir()
+    copyV042(dir, ['lightsLayout.json'])
+    fs.writeFileSync(rigsPath(dir), '{ "version": 1, "data": { not json')
+
+    const cm = launchWithMoveAsideRefused()
+
+    expect(cm.getDmxRigs()).toEqual([])
+  })
+})

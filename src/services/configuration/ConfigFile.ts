@@ -77,6 +77,7 @@ export class ConfigFile<T> {
   private readonly validate: ConfigDataValidCheck<T> | undefined
   private readonly onCorruptRecovery: ((info: ConfigCorruptInfo) => void) | undefined
   private readonly normalizeLoaded: ((data: T, reportRepair: ConfigRepairReport) => T) | undefined
+  private readonly foundAtLoad: boolean
   // Serializes saves so only one writeFile+rename is in flight per file at a time,
   // avoiding concurrent renames racing the same destination.
   private saveChain: Promise<void> = Promise.resolve()
@@ -112,6 +113,7 @@ export class ConfigFile<T> {
     this.onCorruptRecovery = hooks.onCorruptRecovery
     this.normalizeLoaded = hooks.normalizeLoaded
     this.ensureConfigDirectory(configDir)
+    this.foundAtLoad = fs.existsSync(this.filePath)
     this.data = this.load()
   }
 
@@ -560,6 +562,11 @@ export class ConfigFile<T> {
     this.save(newData).catch((err) =>
       log.error(`Failed to persist migrated configuration to ${this.filePath}:`, err),
     )
+  }
+
+  /** Whether the file was on disk when this build opened it, even corrupt or unreadable. */
+  wasFoundAtLoad(): boolean {
+    return this.foundAtLoad
   }
 
   /**
