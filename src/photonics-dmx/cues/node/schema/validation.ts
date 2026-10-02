@@ -29,6 +29,7 @@ import type { EffectMode } from '../../types/nodeCueTypes'
 import type { StructuredValidationError } from './helpers'
 import { getCueDomain } from '../../domains'
 import { checkContinuousCueCalledWaits } from './audioEventPolicyCheck'
+import { checkHandlerOwnedCueTypes } from './handlerOwnedCueCheck'
 import { checkLightArrayAndGroupTexts } from './lightArrayTextCheck'
 import {
   actionLiteralIssues,
@@ -102,6 +103,7 @@ export function __resetCueSemanticChecksForTests(): void {
   registerCueSemanticCheck(checkInitialValues)
   registerCueSemanticCheck(checkLogicLiteralWarnings)
   registerCueSemanticCheck(checkLightArrayAndGroupTexts)
+  registerCueSemanticCheck(checkHandlerOwnedCueTypes)
 }
 
 /**
@@ -227,6 +229,7 @@ registerCueSemanticCheck(checkArrayCompares)
 registerCueSemanticCheck(checkInitialValues)
 registerCueSemanticCheck(checkLogicLiteralWarnings)
 registerCueSemanticCheck(checkLightArrayAndGroupTexts)
+registerCueSemanticCheck(checkHandlerOwnedCueTypes)
 
 function runCueFileValidation<T extends NodeCueFile>(
   spec: CueFileValidationSpec<T>,
