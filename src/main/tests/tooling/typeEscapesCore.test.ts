@@ -1,18 +1,51 @@
 import { describe, expect, it } from '@jest/globals'
+import { resolve } from 'node:path'
+import * as ts from 'typescript'
 
 type TypeEscapes = {
   casts: number
   directives: number
   neverCasts: number
+  uncheckedCasts: number
   otherDoubleCasts: number
   castHelpers: Array<{ name: string; line: number }>
 }
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { countTypeEscapes } = require('../../../../tools/typeEscapesCore.cjs') as {
-  countTypeEscapes: (text: string, fileName: string) => TypeEscapes
+const { typeEscapesIn } = require('../../../../tools/typeEscapesCore.cjs') as {
+  typeEscapesIn: (source: ts.SourceFile, checker: ts.TypeChecker) => TypeEscapes
 }
 /* eslint-enable @typescript-eslint/no-require-imports */
+
+/** A snippet is typed with the standard library and no ambient packages. */
+const SNIPPET_OPTIONS: ts.CompilerOptions = {
+  noEmit: true,
+  strict: true,
+  target: ts.ScriptTarget.ES2022,
+  lib: ['lib.es2022.d.ts'],
+  types: [],
+  jsx: ts.JsxEmit.Preserve,
+}
+/** The parsed library files, shared by every snippet's program. */
+const libraryFiles = new Map<string, ts.SourceFile | undefined>()
+
+/** The escapes in a snippet, typed as a program of its own. */
+function countTypeEscapes(text: string, fileName: string): TypeEscapes {
+  const host = ts.createCompilerHost(SNIPPET_OPTIONS, true)
+  const readLibrary = host.getSourceFile.bind(host)
+  const isText = (name: string): boolean => resolve(name) === resolve(fileName)
+  host.getSourceFile = (name, languageVersion) => {
+    if (isText(name)) return ts.createSourceFile(fileName, text, languageVersion, true)
+    if (!libraryFiles.has(name)) libraryFiles.set(name, readLibrary(name, languageVersion))
+    return libraryFiles.get(name)
+  }
+  const fileExists = host.fileExists.bind(host)
+  host.fileExists = (name) => isText(name) || fileExists(name)
+  const program = ts.createProgram([fileName], SNIPPET_OPTIONS, host)
+  const source = program.getSourceFile(fileName)
+  if (source === undefined) throw new Error(`${fileName} did not load into its program`)
+  return typeEscapesIn(source, program.getTypeChecker())
+}
 
 describe('countTypeEscapes', () => {
   it('counts a cast through unknown or any', () => {
@@ -84,6 +117,45 @@ describe('countTypeEscapes', () => {
 
   it('counts a @ts-nocheck that turns checking off for the file', () => {
     expect(countTypeEscapes('// @ts-nocheck\nconst a: string = 1\n', 'a.ts').directives).toBe(1)
+  })
+})
+
+describe('countTypeEscapes on unchecked casts', () => {
+  it('counts a single cast to any', () => {
+    expect(countTypeEscapes('declare const x: number; const y = x as any', 'a.ts')).toMatchObject({
+      casts: 0,
+      uncheckedCasts: 1,
+    })
+  })
+
+  it('counts a cast of a value the checker types as any or unknown', () => {
+    const text = [
+      'declare const u: unknown',
+      'const a = u as number',
+      'function read(value: unknown) { return value as string }',
+      "const b = JSON.parse('1') as number",
+      'const c = <string>u',
+    ].join('\n')
+
+    expect(countTypeEscapes(text, 'a.ts')).toMatchObject({ casts: 0, uncheckedCasts: 4 })
+  })
+
+  it('leaves out a typed value, a counted chain, a cast to unknown or never and an unknown name', () => {
+    const text = [
+      'declare const n: number',
+      'declare const u: unknown',
+      'const a = n as 1',
+      'const b = u as unknown as string',
+      'const c = n as unknown',
+      'const d = u as never',
+      'const e = missing as string',
+    ].join('\n')
+
+    expect(countTypeEscapes(text, 'a.ts')).toMatchObject({
+      casts: 1,
+      neverCasts: 1,
+      uncheckedCasts: 0,
+    })
   })
 })
 
@@ -162,6 +234,7 @@ describe('countTypeEscapes beyond the budget', () => {
       casts: 1,
       directives: 1,
       neverCasts: 0,
+      uncheckedCasts: 0,
       otherDoubleCasts: 0,
       castHelpers: [],
     })
