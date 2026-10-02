@@ -166,6 +166,28 @@ function packagingScriptProblems(scripts) {
   return problems
 }
 
+/** The step a packaging job runs before it packages, which refuses a signing credential. */
+const SIGNING_ENV_CHECK = 'node tools/package-unsigned.mjs --check'
+
+/** A step command that packages: a packaging script, a matrix build, or electron-builder. */
+const PACKAGES = /build:(?:mac|win|linux|unpack)\b|matrix\.build|electron-builder|package-unsigned/
+
+/**
+ * @param {string} yamlText a GitHub workflow
+ * @returns {string[]} one line per job that packages before running SIGNING_ENV_CHECK
+ */
+function workflowSigningProblems(yamlText) {
+  const problems = []
+  for (const [job, spec] of Object.entries(yaml.load(yamlText)?.jobs ?? {})) {
+    const runs = (spec?.steps ?? []).map((step) => String(step?.run ?? '').trim())
+    const packs = runs.findIndex((run) => run !== SIGNING_ENV_CHECK && PACKAGES.test(run))
+    if (packs >= 0 && !runs.slice(0, packs).includes(SIGNING_ENV_CHECK)) {
+      problems.push(`${job} packages before running ${SIGNING_ENV_CHECK}`)
+    }
+  }
+  return problems
+}
+
 /**
  * @param {string} codesignOutput what `codesign -dvv` prints for one file
  * @returns {string[]} the certificate authorities its signature names, empty for an ad-hoc or
@@ -293,6 +315,7 @@ module.exports = {
   authenticodeState,
   authenticodeProblem,
   authenticodeProblems,
+  workflowSigningProblems,
   SIGNING_NAME,
   SIGNING_DENIED_KEYS,
   SIGNING_RULED_KEYS,

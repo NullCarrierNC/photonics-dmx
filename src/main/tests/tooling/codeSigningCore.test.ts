@@ -12,6 +12,7 @@ const {
   isMachO,
   authenticodeState,
   authenticodeProblems,
+  workflowSigningProblems,
   SIGNING_NAME,
   SIGNING_DENIED_KEYS,
   SIGNING_RULED_KEYS,
@@ -225,6 +226,43 @@ describe('packagingScriptProblems', () => {
     const { scripts } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
     expect(packagingScriptProblems(scripts)).toEqual([])
   })
+})
+
+describe('workflowSigningProblems', () => {
+  const job = (steps: string[]): string =>
+    `jobs:\n  build:\n    steps:\n${steps.map((run) => `      - run: ${run}\n`).join('')}`
+
+  it('accepts a job that checks for signing credentials before it packages', () => {
+    const workflow = job(['npm ci', 'node tools/package-unsigned.mjs --check', 'npm run build:mac'])
+    expect(workflowSigningProblems(workflow)).toEqual([])
+  })
+
+  it.each([
+    ['a packaging script', 'npm run build:win'],
+    ['a matrix build', '${{ matrix.build }}'],
+    ['electron-builder', 'npx electron-builder --dir'],
+  ])('names a job that runs %s before the check', (_label, run) => {
+    expect(workflowSigningProblems(job(['npm ci', run]))).toEqual([
+      'build packages before running node tools/package-unsigned.mjs --check',
+    ])
+  })
+
+  it('names a job that checks only after it packages', () => {
+    const workflow = job(['npm run build:mac', 'node tools/package-unsigned.mjs --check'])
+    expect(workflowSigningProblems(workflow)).toHaveLength(1)
+  })
+
+  it('leaves a job that does not package alone', () => {
+    expect(workflowSigningProblems(job(['npm ci', 'npx electron-vite build']))).toEqual([])
+  })
+
+  it.each(['release.yml', 'build.yml', 'verify.yml', 'ci.yml'])(
+    'holds the repository %s to the check before packaging',
+    (file) => {
+      const workflow = readFileSync(join(ROOT, '.github', 'workflows', file), 'utf8')
+      expect(workflowSigningProblems(workflow)).toEqual([])
+    },
+  )
 })
 
 describe('signatureAuthorities', () => {
