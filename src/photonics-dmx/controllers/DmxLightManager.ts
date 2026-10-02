@@ -90,11 +90,12 @@ export class DmxLightManager {
   }
 
   /**
-   * Initializes the _dmxLights map by mapping each light's ID to its corresponding DmxLight object.
-   * An `unplaced` light has no place in the universe, so it has no fixture here and the publisher
-   * writes nothing for it. Cues still target it.
+   * Refills the _dmxLights map from the configuration, keyed by light ID. An `unplaced` light has
+   * no place in the universe, so it has no fixture here and the publisher writes nothing for it.
+   * Cues still target it.
    */
   private initializeDmxLights(): void {
+    this._dmxLights.clear()
     const allDmxLights = [
       ...this.config.frontLights,
       ...this.config.backLights,
