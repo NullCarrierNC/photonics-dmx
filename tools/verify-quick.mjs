@@ -1,12 +1,13 @@
 /**
  * A check of the staged changes for bulk commit runs. Every run formats and lints the changed
- * files and runs the type-escape and size budgets, the referenced-paths check and the coverage
- * guard. A change verifyQuickCore.cjs can judge adds a typecheck of the projects it touches and its
- * related tests. Any other change takes the full set, which adds the whole typecheck, the any
- * budget and every test. A package file change adds the lockfile and overrides checks, and a
- * bundled data or fingerprint change the cue sim check. The knip budget, the bundle and the audit
- * run only under `--full`, which runs the pre-push hook's own chain over the working tree, less
- * the check that reads the refs of a push, and is what to run at the end of a batch.
+ * files and runs the type-escape and size budgets, the referenced-paths check, the coverage guard
+ * and the signing tests. A change verifyQuickCore.cjs can judge adds a typecheck of the projects
+ * it touches and its related tests. Any other change takes the full set, which adds the whole
+ * typecheck, the any budget and every test. A package file change adds the lockfile and
+ * overrides checks, and a bundled data or fingerprint change the cue sim check. The knip budget,
+ * the bundle and the audit run only under `--full`, which runs the pre-push hook's own chain over
+ * the working tree, less the check that reads the refs of a push, and is what to run at the end of
+ * a batch.
  *
  * Usage: node tools/verify-quick.mjs [--full] [--range <from>..<to>]
  */
@@ -90,14 +91,15 @@ if (plan.cueSim) step('cue sim', npm, ['run', 'cue-sim:check'])
 
 if (plan.mode === 'full') {
   step('jest', npx, ['jest', '--ci', '--randomize', `--maxWorkers=${workers}`])
-} else if (plan.testFiles.length > 0) {
-  step('related jest', npx, [
+} else {
+  step('related and signing jest', npx, [
     'jest',
     '--ci',
     '--passWithNoTests',
     `--maxWorkers=${workers}`,
     '--findRelatedTests',
     ...plan.testFiles,
+    ...plan.signingTests,
   ])
 }
 console.log(`verify:quick: ${plan.mode} set passed`)
