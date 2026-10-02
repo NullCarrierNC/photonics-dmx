@@ -155,11 +155,10 @@ describe('the signing deny-list against the installed electron-builder schema', 
 })
 
 describe('packagingScriptProblems', () => {
-  it('accepts a packaging command that turns identity discovery off', () => {
+  it('accepts a packaging command that goes through the wrapper', () => {
     expect(
       packagingScriptProblems({
-        'build:mac':
-          'npm run build && electron-builder install-app-deps && cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac',
+        'build:mac': 'electron-builder install-app-deps && node tools/package-unsigned.mjs --mac',
       }),
     ).toEqual([])
   })
@@ -170,11 +169,14 @@ describe('packagingScriptProblems', () => {
     )
   })
 
-  it('names a packaging command that leaves identity discovery on', () => {
-    expect(
-      packagingScriptProblems({ 'build:unpack': 'npm run build && electron-builder --dir' }),
-    ).toEqual([
-      'build:unpack runs "electron-builder --dir" without CSC_IDENTITY_AUTO_DISCOVERY=false',
+  it.each([
+    ['electron-builder --dir'],
+    ['cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --dir'],
+    ['npx electron-builder --win'],
+    ['node node_modules/electron-builder/cli.js --mac'],
+  ])('names %s', (command) => {
+    expect(packagingScriptProblems({ 'build:unpack': `npm run build && ${command}` })).toEqual([
+      `build:unpack runs "${command}" outside tools/package-unsigned.mjs`,
     ])
   })
 
@@ -195,13 +197,13 @@ describe('packagingScriptProblems', () => {
       'electron-builder --dir',
     ],
     [
-      'an or after a guarded command',
-      'cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --dir || electron-builder --mac',
+      'an or after the wrapper',
+      'node tools/package-unsigned.mjs --dir || electron-builder --mac',
       'electron-builder --mac',
     ],
   ])('names a packaging command after %s', (_label, script, command) => {
     expect(packagingScriptProblems({ pack: script })).toEqual([
-      `pack runs "${command}" without CSC_IDENTITY_AUTO_DISCOVERY=false`,
+      `pack runs "${command}" outside tools/package-unsigned.mjs`,
     ])
   })
 
@@ -210,11 +212,11 @@ describe('packagingScriptProblems', () => {
     ['runs a second electron-builder', 'electron-builder install-app-deps electron-builder --mac'],
   ])('names a command that %s', (_label, script) => {
     expect(packagingScriptProblems({ pack: script })).toEqual([
-      `pack runs "${script}" without CSC_IDENTITY_AUTO_DISCOVERY=false`,
+      `pack runs "${script}" outside tools/package-unsigned.mjs`,
     ])
   })
 
-  it('holds every repository script that packages to identity discovery off', () => {
+  it('holds every repository script that packages to the wrapper', () => {
     const { scripts } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
     expect(packagingScriptProblems(scripts)).toEqual([])
   })

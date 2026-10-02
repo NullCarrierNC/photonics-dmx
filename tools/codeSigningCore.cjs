@@ -1,16 +1,14 @@
 /**
  * The package check's signing rules. No build is signed with a certificate: electron-builder.yml
  * sets mac.identity to null and names no key that configures signing, every script that packages
- * turns identity discovery off, and a packaged binary may carry an ad-hoc signature but never a
- * certificate authority.
+ * goes through tools/package-unsigned.mjs, and a packaged binary may carry an ad-hoc signature but
+ * never a certificate authority.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { createRequire } = require('node:module')
 
 /** js-yaml as electron-builder resolves it, so the file reads here the way a build reads it. */
 const yaml = createRequire(require.resolve('app-builder-lib'))('js-yaml')
-
-const DISCOVERY_OFF = 'cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder'
 
 /** Config keys that only configure code signing, refused wherever they appear. */
 const SIGNING_DENIED_KEYS = [
@@ -144,9 +142,9 @@ const COMMAND_SEPARATOR = /&&|\|\||;|\|/
 
 /**
  * @param {Record<string, string>} scripts package.json scripts
- * @returns {string[]} one line per script command that runs electron-builder to package without
- *   turning identity discovery off. A command that is `electron-builder install-app-deps` alone
- *   only rebuilds native modules, so it is exempt.
+ * @returns {string[]} one line per script command that runs electron-builder other than through
+ *   tools/package-unsigned.mjs. A command that is `electron-builder install-app-deps` alone only
+ *   rebuilds native modules, so it is exempt.
  */
 function packagingScriptProblems(scripts) {
   const problems = []
@@ -154,11 +152,8 @@ function packagingScriptProblems(scripts) {
     for (const command of script.split(COMMAND_SEPARATOR).map((part) => part.trim())) {
       const runs = command.match(/\belectron-builder\b/g)?.length ?? 0
       if (runs === 0) continue
-      const single = runs === 1
-      if (single && command.startsWith('electron-builder install-app-deps')) continue
-      if (!single || !command.startsWith(DISCOVERY_OFF)) {
-        problems.push(`${name} runs "${command}" without CSC_IDENTITY_AUTO_DISCOVERY=false`)
-      }
+      if (runs === 1 && command.startsWith('electron-builder install-app-deps')) continue
+      problems.push(`${name} runs "${command}" outside tools/package-unsigned.mjs`)
     }
   }
   return problems
