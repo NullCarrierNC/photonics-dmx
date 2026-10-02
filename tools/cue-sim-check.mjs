@@ -1,10 +1,11 @@
 /**
  * Runs every bundled cue through the simulator, each motion cue beside a steady lighting cue on
  * moving heads, and holds each timeline's fingerprint to metrics/cue-sim-fingerprints.txt, and
- * refuses a bundled cue or effect file changed without a higher cueVersion or a merge that records
- * fingerprints neither parent holds. The bases it compares with are cueVersionBases' in
- * cueSimCore.cjs: `--pushed` reads the refs of a push from stdin, and CI names its base in
- * `CUE_VERSION_BASE_REF`. `--write` rewrites the fingerprint list.
+ * refuses a bundled cue or effect file changed without a higher cueVersion, a file the base does
+ * not have held to its own previous copy, or a merge that records fingerprints neither parent
+ * holds. The bases it compares with are cueVersionBases' in cueSimCore.cjs: `--pushed` reads the
+ * refs of a push from stdin, and CI names its base in `CUE_VERSION_BASE_REF`. `--write` rewrites
+ * the fingerprint list.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -25,6 +26,7 @@ const {
   describeMove,
   cueVersionProblems,
   cueVersionBases,
+  priorCopy,
   fingerprintMergeProblems,
 } = require('./cueSimCore.cjs')
 const { parsePushedRefs } = require('./coverageThresholdCore.cjs')
@@ -73,6 +75,21 @@ function branchBase(commit, ref) {
   return null
 }
 
+/** @param {string} base @param {string} tip @param {string} path */
+function lastChange(base, tip, path) {
+  return git(['log', '-1', '--format=%H', `${base}..${tip}`, '--', path])?.trim() || null
+}
+
+/** @param {string} commit */
+function parentOf(commit) {
+  return git(['rev-parse', '--verify', '--quiet', `${commit}^1`])?.trim() || null
+}
+
+/** @param {string} ref @param {string} path */
+function contentAt(ref, path) {
+  return git(['show', `${ref}:${path}`])
+}
+
 /**
  * @returns {{ bases: object[], baseProblems: string[], versionProblems: string[] }} the bases the
  *   guard compares with, those it could not, and bundled files changed since a base without a
@@ -97,20 +114,24 @@ function checkCueVersions() {
       baseProblems.push(`${what}: git could not diff it against ${against} (${base.slice(0, 8)})`)
       continue
     }
-    const files = diff
-      .split('\n')
-      .filter((path) => path.endsWith('.json'))
-      .map((path) => ({
-        path,
-        base: git(['show', `${base}:${path}`]),
-        current: commit
-          ? git(['show', `${commit}:${path}`])
-          : existsSync(join(root, path))
-            ? readFileSync(join(root, path), 'utf8')
-            : null,
-      }))
-    for (const problem of cueVersionProblems(files)) {
-      versionProblems.push(`${what}: ${problem}, against ${against} (${base.slice(0, 8)})`)
+    for (const path of diff.split('\n').filter((line) => line.endsWith('.json'))) {
+      const current = commit
+        ? git(['show', `${commit}:${path}`])
+        : existsSync(join(root, path))
+          ? readFileSync(join(root, path), 'utf8')
+          : null
+      const atBase = git(['show', `${base}:${path}`])
+      const prior =
+        atBase === null && current !== null
+          ? priorCopy({ path, base, commit, current, lastChange, parentOf, contentAt })
+          : null
+      const file = { path, base: prior?.content ?? atBase, current }
+      const held = prior
+        ? `its copy at ${prior.at.slice(0, 8)}, which ${against} does not hold`
+        : `${against} (${base.slice(0, 8)})`
+      for (const problem of cueVersionProblems([file])) {
+        versionProblems.push(`${what}: ${problem}, against ${held}`)
+      }
     }
   }
   return { bases, baseProblems, versionProblems }

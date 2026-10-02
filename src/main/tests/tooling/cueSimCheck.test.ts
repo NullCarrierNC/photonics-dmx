@@ -40,11 +40,11 @@ function git(...args: string[]): string {
   ).trim()
 }
 
-/** Commits the test library with this cueVersion and group name, and returns the commit. */
-function commitLibrary(cueVersion: number, name: string): string {
+/** Commits a library with this cueVersion and group name, and returns the commit. */
+function commitLibrary(cueVersion: number, name: string, path = LIBRARY): string {
   const library = { cueVersion, group: { id: 'yarg-test', name }, cues: [] }
-  writeFileSync(join(repo, LIBRARY), `${JSON.stringify(library, null, 2)}\n`)
-  git('add', LIBRARY)
+  writeFileSync(join(repo, path), `${JSON.stringify(library, null, 2)}\n`)
+  git('add', path)
   git('commit', '--quiet', '--no-verify', '-m', `${name} ${cueVersion}`)
   return git('rev-parse', 'HEAD')
 }
@@ -207,6 +207,64 @@ describe('cueVersion guard on development', () => {
 
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('against the branch base')
+  })
+})
+
+describe('cueVersion guard on a file the base does not have', () => {
+  const ADDED = 'resources/defaults/node-data/cues/yarg/yarg-added.json'
+
+  it('refuses a new file edited without a bump in its second commit', () => {
+    commitLibrary(3, 'Red')
+    git('checkout', '--quiet', '-b', 'feature')
+    const added = commitLibrary(1, 'Red', ADDED)
+    const local = commitLibrary(1, 'Blue', ADDED)
+
+    const result = check({ args: ['--pushed'], stdin: pushLine('feature', local, ZERO) })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(
+      `refs/heads/feature: ${ADDED}: content changed but cueVersion is 1, not above the base's 1, against its copy at ${added.slice(0, 8)}`,
+    )
+  })
+
+  it('refuses a working tree edit to a new file without a bump', () => {
+    commitLibrary(3, 'Red')
+    git('checkout', '--quiet', '-b', 'feature')
+    commitLibrary(1, 'Red', ADDED)
+    writeFileSync(
+      join(repo, ADDED),
+      JSON.stringify({ cueVersion: 1, group: { id: 'yarg-test', name: 'Blue' } }),
+    )
+
+    const result = check()
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(`${ADDED}: content changed but cueVersion is 1`)
+    expect(result.stderr).toContain('against its copy at HEAD')
+  })
+
+  it('accepts a new file whose later edits raise the cueVersion', () => {
+    commitLibrary(3, 'Red')
+    git('checkout', '--quiet', '-b', 'feature')
+    commitLibrary(1, 'Red', ADDED)
+    commitLibrary(2, 'Blue', ADDED)
+    const local = commitLibrary(3, 'Green', ADDED)
+
+    const result = check({ args: ['--pushed'], stdin: pushLine('feature', local, ZERO) })
+
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
+  })
+
+  it('accepts a new file added in one commit', () => {
+    commitLibrary(3, 'Red')
+    git('checkout', '--quiet', '-b', 'feature')
+    const local = commitLibrary(1, 'Red', ADDED)
+
+    const result = check({ args: ['--pushed'], stdin: pushLine('feature', local, ZERO) })
+
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
   })
 })
 

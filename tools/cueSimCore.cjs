@@ -471,6 +471,39 @@ function cueVersionBases({
 }
 
 /**
+ * @typedef {{
+ *   path: string,
+ *   base: string,
+ *   commit: string | null,
+ *   current: string,
+ *   lastChange: (base: string, tip: string, path: string) => string | null,
+ *   parentOf: (commit: string) => string | null,
+ *   contentAt: (ref: string, path: string) => string | null,
+ * }} PriorCopyInput
+ *   `commit` is the commit whose copy is `current`, or null for the working tree. `lastChange`
+ *   names the last commit after `base` up to `tip` that changed the file, `parentOf` a commit's
+ *   first parent, and `contentAt` reads the file as a commit holds it, or null when it holds none.
+ */
+
+/**
+ * The copy a bundled file the base does not have is held to: HEAD's when the working tree changes
+ * it, or else the one before the last commit since the base that changed it.
+ * @param {PriorCopyInput} input
+ * @returns {{ at: string, content: string } | null} the commit that holds that copy, or HEAD, and
+ *   its text, or null when the file has no copy since the base before the one checked
+ */
+function priorCopy({ path, base, commit, current, lastChange, parentOf, contentAt }) {
+  if (commit === null) {
+    const head = contentAt('HEAD', path)
+    if (head !== null && head !== current) return { at: 'HEAD', content: head }
+  }
+  const last = lastChange(base, commit ?? 'HEAD', path)
+  const parent = last === null ? null : parentOf(last)
+  const content = parent === null ? null : contentAt(parent, path)
+  return parent === null || content === null ? null : { at: parent, content }
+}
+
+/**
  * @typedef {{ sha: string, parents: string[] }} MergeCommit
  * @typedef {{
  *   bases: VersionBase[],
@@ -538,5 +571,6 @@ module.exports = {
   describeMove,
   cueVersionProblems,
   cueVersionBases,
+  priorCopy,
   fingerprintMergeProblems,
 }

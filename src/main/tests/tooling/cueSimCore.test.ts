@@ -15,6 +15,7 @@ const {
   describeMove,
   cueVersionProblems,
   cueVersionBases,
+  priorCopy,
 } = require('../../../../tools/cueSimCore.cjs')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -287,5 +288,33 @@ describe('cueVersion bases', () => {
 
     expect(bases).toEqual([expect.objectContaining({ base: BRANCH_BASE })])
     expect(problems).toEqual([])
+  })
+})
+
+describe('prior copy of a file the base does not have', () => {
+  const path = 'resources/defaults/node-data/cues/yarg/yarg-added.json'
+  const copies: Record<string, string> = { HEAD: 'edited', second: 'added' }
+  const input = (overrides: Record<string, unknown> = {}) => ({
+    path,
+    base: 'base',
+    commit: 'third',
+    current: 'edited again',
+    lastChange: () => 'third',
+    parentOf: (commit: string) => ({ third: 'second', second: 'first' })[commit] ?? null,
+    contentAt: (ref: string) => copies[ref] ?? null,
+    ...overrides,
+  })
+
+  it('is the copy before the last commit since the base that changed it', () => {
+    expect(priorCopy(input())).toEqual({ at: 'second', content: 'added' })
+  })
+
+  it("is HEAD's copy when the working tree changes it", () => {
+    expect(priorCopy(input({ commit: null }))).toEqual({ at: 'HEAD', content: 'edited' })
+  })
+
+  it('is none for a file added in its only commit since the base', () => {
+    expect(priorCopy(input({ lastChange: () => 'second' }))).toBeNull()
+    expect(priorCopy(input({ lastChange: () => null }))).toBeNull()
   })
 })
