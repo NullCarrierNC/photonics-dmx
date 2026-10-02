@@ -15,20 +15,26 @@ const log = createLogger('LightTransitionController')
 /** Absolute floor for the orphan cutoff, before a transition's own duration extends it. */
 export const MIN_TRANSITION_AGE_MS = 5000
 
+/** A channel clamped to 0-`max`, with a value that is not a number read as 0. */
+function clampChannel(value: number, max: number): number {
+  return Number.isNaN(value) ? 0 : Math.max(0, Math.min(max, value))
+}
+
 /**
  * Returns the state with every channel forced back into its valid range and an unrecognised blend
- * mode replaced by `replace`.
+ * mode replaced by `replace`. A pan or tilt that is not a number is dropped, so the head keeps the
+ * aim the layers below give it.
  */
 export function correctLightState(state: RGBIO): RGBIO {
   // Ensure all required properties exist and are valid
   const corrected = { ...state }
 
   // Clamp RGB values to valid range (0-255)
-  corrected.red = Math.max(0, Math.min(255, corrected.red ?? 0))
-  corrected.green = Math.max(0, Math.min(255, corrected.green ?? 0))
-  corrected.blue = Math.max(0, Math.min(255, corrected.blue ?? 0))
-  corrected.intensity = Math.max(0, Math.min(255, corrected.intensity ?? 0))
-  corrected.opacity = Math.max(0, Math.min(1, corrected.opacity ?? 1))
+  corrected.red = clampChannel(corrected.red ?? 0, 255)
+  corrected.green = clampChannel(corrected.green ?? 0, 255)
+  corrected.blue = clampChannel(corrected.blue ?? 0, 255)
+  corrected.intensity = clampChannel(corrected.intensity ?? 0, 255)
+  corrected.opacity = clampChannel(corrected.opacity ?? 1, 1)
 
   // Ensure blend mode is valid
   if (!isBlendMode(corrected.blendMode)) {
@@ -36,11 +42,11 @@ export function correctLightState(state: RGBIO): RGBIO {
   }
 
   // Validate optional pan/tilt values (normalised 0-100 % of fixture range)
-  if (corrected.pan !== undefined) {
-    corrected.pan = Math.max(0, Math.min(100, corrected.pan))
-  }
-  if (corrected.tilt !== undefined) {
-    corrected.tilt = Math.max(0, Math.min(100, corrected.tilt))
+  for (const axis of ['pan', 'tilt'] as const) {
+    const value = corrected[axis]
+    if (value === undefined) continue
+    if (Number.isNaN(value)) delete corrected[axis]
+    else corrected[axis] = clampChannel(value, 100)
   }
 
   return corrected
