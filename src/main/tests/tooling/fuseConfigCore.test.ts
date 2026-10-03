@@ -1,4 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
+import { FuseV1Options } from '@electron/fuses'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { readElectronFuses, fuseConfigProblems } = require('../../../../tools/fuseConfigCore.cjs')
@@ -130,5 +133,17 @@ describe('fuseConfigProblems', () => {
       EnableCookieEncryption: true,
     })
     expect(fuseConfigProblems(readElectronFuses(set, KNOWN))).toEqual([])
+  })
+})
+
+describe('the repository electron-builder.yml', () => {
+  const fuseNames = Object.keys(FuseV1Options).filter((key) => Number.isNaN(Number(key)))
+  const repository = readFileSync(
+    join(__dirname, '..', '..', '..', '..', 'electron-builder.yml'),
+    'utf8',
+  )
+
+  it('sets the hardened fuses', () => {
+    expect(fuseConfigProblems(readElectronFuses(repository, fuseNames))).toEqual([])
   })
 })
