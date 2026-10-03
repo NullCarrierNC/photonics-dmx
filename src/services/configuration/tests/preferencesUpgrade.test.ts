@@ -358,3 +358,40 @@ describe('PreferencesConfigFile required-key seeding', () => {
     expect(prefs.clockRate).toBe(7)
   })
 })
+
+/** The paths under `value` that hold one of the objects or arrays inside DEFAULT_PREFERENCES. */
+function pathsSharedWithDefaults(value: unknown): string[] {
+  const defaults = new Set<unknown>()
+  const collect = (node: unknown): void => {
+    if (typeof node !== 'object' || node === null) return
+    defaults.add(node)
+    Object.values(node).forEach(collect)
+  }
+  collect(DEFAULT_PREFERENCES)
+  const shared: string[] = []
+  const walk = (node: unknown, at: string): void => {
+    if (typeof node !== 'object' || node === null) return
+    if (defaults.has(node)) shared.push(at)
+    for (const [key, child] of Object.entries(node)) walk(child, `${at}.${key}`)
+  }
+  walk(value, 'prefs')
+  return shared
+}
+
+describe('PreferencesConfigFile loaded values', () => {
+  it.each([
+    [
+      'a same-version file missing cueDomains',
+      7,
+      { effectDebounce: 5, complex: true, clockRate: 20, cueConsistencyWindow: 1000 },
+    ],
+    ['a version 3 file', 3, { effectDebounce: 5, complex: true, clockRate: 20 }],
+    ['a version 5 file', 5, { effectDebounce: 5, complex: true, clockRate: 20 }],
+  ])('share no object with the defaults after loading %s', (_, version, data) => {
+    seedPrefs(freshAppData(), version, data)
+
+    const prefs = new PreferencesConfigFile().get()
+
+    expect(pathsSharedWithDefaults(prefs)).toEqual([])
+  })
+})

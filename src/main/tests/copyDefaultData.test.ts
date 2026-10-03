@@ -6,9 +6,30 @@ jest.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => appRoot },
 }))
 
+jest.mock('fs/promises', () => {
+  const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
+  return { ...actual, rename: jest.fn(actual.rename) }
+})
+
 let appRoot: string
 
+import * as fsPromises from 'fs/promises'
 import { copyDefaultData } from '../utils/copyDefaultData'
+
+const renameMock = jest.mocked(fsPromises.rename)
+const realRename = jest.requireActual<typeof import('fs/promises')>('fs/promises').rename
+
+/** Refuses the moves toward a `.corrupt-` name, the first `times` of them or every one. */
+function refuseMoveAside(times = Infinity): void {
+  let refused = 0
+  renameMock.mockImplementation(async (from, to) => {
+    if (String(to).includes('.corrupt-') && refused < times) {
+      refused++
+      throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
+    }
+    return realRename(from, to)
+  })
+}
 
 /** A project root holding `resources/defaults`, which is where a development run reads from. */
 function seedSource(files: Record<string, string>): void {
@@ -38,6 +59,7 @@ describe('copyDefaultData', () => {
   afterEach(() => {
     fs.rmSync(tmp, { recursive: true, force: true })
     jest.restoreAllMocks()
+    renameMock.mockImplementation(realRename)
   })
 
   it('seeds a bundled file that is not there yet', async () => {
@@ -172,6 +194,38 @@ describe('copyDefaultData', () => {
     expect(kept).toHaveLength(1)
     expect(fs.readFileSync(path.join(appData, kept[0]), 'utf-8')).toBe('null')
     expect(fs.existsSync(path.join(appData, 'b-cue.json'))).toBe(true)
+  })
+
+  it.each([
+    ['will not parse', '{ "bundled": true, "marker": "my edits", }'],
+    ['is not an object', 'null'],
+  ])('leaves a seeded file that %s in place when it cannot be moved aside', async (_, body) => {
+    seedSource({
+      'cue.json': JSON.stringify({ cueVersion: 9, marker: 'shipped' }),
+      'other.json': JSON.stringify({ cueVersion: 1, marker: 'sibling' }),
+    })
+    fs.writeFileSync(path.join(appData, 'cue.json'), body)
+    refuseMoveAside()
+
+    await copyDefaultData(appRoot, appData)
+
+    expect(fs.readFileSync(path.join(appData, 'cue.json'), 'utf-8')).toBe(body)
+    expect(fs.readdirSync(appData).sort()).toEqual(['cue.json', 'other.json'])
+  })
+
+  it('moves a seeded file that will not parse aside through a transient lock', async () => {
+    seedSource({ 'cue.json': JSON.stringify({ cueVersion: 9, marker: 'shipped' }) })
+    const body = '{ "bundled": true, "marker": "my edits", }'
+    fs.writeFileSync(path.join(appData, 'cue.json'), body)
+    refuseMoveAside(1)
+
+    await copyDefaultData(appRoot, appData)
+
+    const written = JSON.parse(fs.readFileSync(path.join(appData, 'cue.json'), 'utf-8'))
+    expect(written.marker).toBe('shipped')
+    const kept = fs.readdirSync(appData).filter((f) => f.startsWith('cue.json.corrupt-'))
+    expect(kept).toHaveLength(1)
+    expect(fs.readFileSync(path.join(appData, kept[0]), 'utf-8')).toBe(body)
   })
 
   it('carries on past a bundled file whose body is not an object', async () => {

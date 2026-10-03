@@ -186,10 +186,22 @@ describe('a prefs.json written by a newer version', () => {
   })
 })
 
-describe('a prefs.json whose data is null', () => {
-  it('moves it aside and starts from the defaults', async () => {
+describe('a prefs.json holding no usable settings', () => {
+  const storedPrefs = { ...structuredClone(DEFAULT_PREFERENCES), clockRate: 33 }
+  it.each([
+    ...[0, 1, 2, 3, 4, 5, 6, 7].map((version) => [
+      `data null at version ${version}`,
+      JSON.stringify({ version, data: null }),
+    ]),
+    ['data a list at version 3', JSON.stringify({ version: 3, data: [storedPrefs] })],
+    ['data a string at version 5', JSON.stringify({ version: 5, data: 'prefs' })],
+    ['a bare null', 'null'],
+    ['a bare list', JSON.stringify([storedPrefs])],
+    ['data with no version', JSON.stringify({ data: storedPrefs })],
+    ['a version with no data', JSON.stringify({ version: 7, ...storedPrefs })],
+  ])('moves %s aside and starts from the defaults', async (_, text) => {
     const dir = freshConfigDir()
-    fs.writeFileSync(path.join(dir, 'prefs.json'), JSON.stringify({ version: 7, data: null }))
+    fs.writeFileSync(path.join(dir, 'prefs.json'), text)
 
     const cm = new ConfigurationManager()
     await cm.setPreference('complex', false)
@@ -198,7 +210,9 @@ describe('a prefs.json whose data is null', () => {
       expect.objectContaining({ fileName: 'prefs.json', reason: 'schema' }),
     ])
     expect(cm.getPreference('clockRate')).toBe(DEFAULT_PREFERENCES.clockRate)
-    expect(fs.readdirSync(dir).filter((f) => f.startsWith('prefs.corrupt-'))).toHaveLength(1)
+    const backups = fs.readdirSync(dir).filter((f) => f.startsWith('prefs.corrupt-'))
+    expect(backups).toHaveLength(1)
+    expect(fs.readFileSync(path.join(dir, backups[0]), 'utf8')).toBe(text)
     expect(readData(dir, 'prefs.json')).toMatchObject({ complex: false })
   })
 })

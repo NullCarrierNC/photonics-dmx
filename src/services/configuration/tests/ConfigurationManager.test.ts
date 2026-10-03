@@ -15,6 +15,7 @@ jest.mock('fs', () => ({
   writeFileSync: jest.fn(),
   mkdirSync: jest.fn(),
   renameSync: jest.fn(),
+  lstatSync: jest.fn(() => ({ isSymbolicLink: () => false })),
 }))
 
 jest.mock('fs/promises', () => ({
@@ -432,7 +433,7 @@ describe('ConfigurationManager', () => {
       expect(reported.some((r) => r.fileName === 'prefs.json' && r.reason === 'read')).toBe(true)
     })
 
-    it('does not write default prefs to disk if preserving the corrupt file by rename fails', () => {
+    it('keeps the corrupt prefs file and writes no defaults when the move aside fails', async () => {
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
           return '{ "broken": true'
@@ -462,10 +463,14 @@ describe('ConfigurationManager', () => {
       })
       ;(fsPromises.writeFile as jest.Mock).mockClear()
       new ConfigurationManager()
-      const prefsWrites = (fsPromises.writeFile as jest.Mock).mock.calls.filter((c) =>
-        String(c[0]).toLowerCase().includes('prefs'),
-      )
-      expect(prefsWrites).toHaveLength(0)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const writesTo = (name: string): unknown[][] =>
+        (fsPromises.writeFile as jest.Mock).mock.calls.filter((c) =>
+          String(c[0]).includes(`.${name}.tmp.`),
+        )
+      // The legacy layout's upgrade save queues at load too, so its write shows the queue has run.
+      expect(writesTo('lightsLayout.json')).toHaveLength(1)
+      expect(writesTo('prefs.json')).toHaveLength(0)
     })
 
     it('renames a valid JSON file that fails schema validation, uses defaults, and reports recovery', () => {

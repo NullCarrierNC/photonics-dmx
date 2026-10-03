@@ -1,5 +1,6 @@
 /**
- * File renames retried through transient locks, and whole-file writes made through a temp file.
+ * File renames and reads retried through transient locks, whole-file writes made through a temp
+ * file, and the path a linked file's contents live at.
  */
 import * as fs from 'fs'
 import * as fsPromises from 'fs/promises'
@@ -8,26 +9,35 @@ import { createLogger } from '../../shared/logger'
 
 const log = createLogger('atomicFileWrite')
 
-/** Rename failures another process holding the file can cause, which a short wait clears. */
-const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'ENOTEMPTY'])
-const RENAME_RETRY_DELAYS_MS = [10, 20, 40, 80, 160]
+/** Failures another process holding the file can cause, which a short wait clears. */
+const TRANSIENT_LOCK_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'ENOTEMPTY'])
+const LOCK_RETRY_DELAYS_MS = [10, 20, 40, 80, 160]
 
-function isTransientRenameFailure(error: unknown, attempt: number): boolean {
+function isTransientLockFailure(error: unknown, attempt: number): boolean {
   const code = (error as NodeJS.ErrnoException)?.code
-  return !!code && TRANSIENT_RENAME_CODES.has(code) && attempt < RENAME_RETRY_DELAYS_MS.length
+  return !!code && TRANSIENT_LOCK_CODES.has(code) && attempt < LOCK_RETRY_DELAYS_MS.length
+}
+
+/** Runs a synchronous file operation, waiting out a transient failure in place. */
+function retrySync<R>(operation: () => R): R {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return operation()
+    } catch (error) {
+      if (!isTransientLockFailure(error, attempt)) throw error
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_RETRY_DELAYS_MS[attempt])
+    }
+  }
 }
 
 /** The load path is synchronous, so its move-aside waits out a transient failure in place. */
 export function renameSyncWithRetry(from: string, to: string): void {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      fs.renameSync(from, to)
-      return
-    } catch (error) {
-      if (!isTransientRenameFailure(error, attempt)) throw error
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RENAME_RETRY_DELAYS_MS[attempt])
-    }
-  }
+  retrySync(() => fs.renameSync(from, to))
+}
+
+/** Reads a text file on the synchronous load path, waiting out a transient failure in place. */
+export function readFileSyncWithRetry(filePath: string): string {
+  return retrySync(() => fs.readFileSync(filePath, 'utf-8'))
 }
 
 /**
@@ -45,16 +55,41 @@ export async function renameWithRetry(from: string, to: string): Promise<void> {
       await fsPromises.rename(from, to)
       return
     } catch (error) {
-      if (!isTransientRenameFailure(error, attempt)) {
+      if (!isTransientLockFailure(error, attempt)) {
         throw error
       }
-      const delay = RENAME_RETRY_DELAYS_MS[attempt]
+      const delay = LOCK_RETRY_DELAYS_MS[attempt]
       const code = (error as NodeJS.ErrnoException).code
       log.warn(
-        `Rename of ${to} hit ${code}, retrying in ${delay}ms (attempt ${attempt + 1}/${RENAME_RETRY_DELAYS_MS.length})`,
+        `Rename of ${to} hit ${code}, retrying in ${delay}ms (attempt ${attempt + 1}/${LOCK_RETRY_DELAYS_MS.length})`,
       )
       await new Promise((resolve) => setTimeout(resolve, delay))
     }
+  }
+}
+
+/** Links followed to reach a file before giving up on a loop. */
+const MAX_LINK_HOPS = 40
+
+/**
+ * The path a file's contents live at: the file itself, or the end of the chain of links it is kept
+ * as, which need not exist yet.
+ */
+export function linkTargetPath(filePath: string): string {
+  let target = filePath
+  for (let hops = 0; isSymbolicLink(target); hops++) {
+    if (hops === MAX_LINK_HOPS) throw new Error(`${filePath} is a loop of links`)
+    target = path.resolve(path.dirname(target), fs.readlinkSync(target))
+  }
+  return target
+}
+
+function isSymbolicLink(filePath: string): boolean {
+  try {
+    return fs.lstatSync(filePath).isSymbolicLink()
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return false
+    throw error
   }
 }
 

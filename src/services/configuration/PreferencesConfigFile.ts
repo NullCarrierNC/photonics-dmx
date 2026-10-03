@@ -16,6 +16,7 @@ import {
 } from './preferencesLoadRepair'
 import { validateAppPreferencesData } from './configDataValidators'
 import { repairInvalidPreferenceFields } from './preferencesFieldRepair'
+import { isPlainObject } from '../../shared/plainObject'
 
 /**
  * App preferences (prefs.json) with v3 → v4 migration into `cueDomains`, a one-time v4 → v5 refresh
@@ -53,14 +54,20 @@ export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
     fromVersion: number,
     toVersion: number,
   ): AppPreferences {
+    // Settings that are not an object hold nothing to carry forward, so the load sets the file
+    // aside and reports it.
+    if (!isPlainObject(data)) {
+      throw new Error(`prefs data at version ${fromVersion} is not an object`)
+    }
+    // The migrations build on the defaults they are given, so each step gets its own copy.
     if (fromVersion === 3 && toVersion === 4) {
-      return migratePrefsV3ToV4(data as unknown, DEFAULT_PREFERENCES)
+      return migratePrefsV3ToV4(data as unknown, structuredClone(DEFAULT_PREFERENCES))
     }
     if (fromVersion === 4 && toVersion === 5) {
-      return migratePrefsV4ToV5(data as unknown, DEFAULT_PREFERENCES)
+      return migratePrefsV4ToV5(data as unknown, structuredClone(DEFAULT_PREFERENCES))
     }
     if (fromVersion === 5 && toVersion === 6) {
-      return migratePrefsV5ToV6(data as unknown, DEFAULT_PREFERENCES)
+      return migratePrefsV5ToV6(data as unknown, structuredClone(DEFAULT_PREFERENCES))
     }
     if (fromVersion === 6 && toVersion === 7) {
       return migratePrefsV6ToV7(data)
