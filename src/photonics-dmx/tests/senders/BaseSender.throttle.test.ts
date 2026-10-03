@@ -10,6 +10,8 @@ const INTERVAL_MS = 25
 /** Records every frame that gets past the throttle, copied at the moment it goes out. */
 class RecordingSender extends BaseSender {
   readonly sent: Array<Record<number, number>> = []
+  /** Whether the next frame that goes out fails. */
+  failNext = false
 
   constructor(minIntervalMs: number) {
     super()
@@ -26,10 +28,14 @@ class RecordingSender extends BaseSender {
   }
 
   public async send(universeBuffer: Record<number, number>): Promise<boolean> {
-    if (!this.throttleSend(universeBuffer)) {
-      this.sent.push({ ...universeBuffer })
+    const held = this.throttleSend(universeBuffer)
+    if (held) {
+      return held
     }
-    return true
+    this.sent.push({ ...universeBuffer })
+    const delivered = !this.failNext
+    this.failNext = false
+    return delivered
   }
 
   public getUniverse(): number {
@@ -70,7 +76,7 @@ describe('BaseSender send throttle', () => {
     const sender = new RecordingSender(INTERVAL_MS)
     await sender.send({ 1: 10 })
     now += 10
-    await sender.send({ 1: 20 })
+    void sender.send({ 1: 20 })
     expect(sender.sent).toEqual([{ 1: 10 }])
   })
 
@@ -78,8 +84,8 @@ describe('BaseSender send throttle', () => {
     const sender = new RecordingSender(INTERVAL_MS)
     await sender.send({ 1: 10 })
     now += 10
-    await sender.send({ 1: 20 })
-    await sender.send({ 1: 30 })
+    void sender.send({ 1: 20 })
+    void sender.send({ 1: 30 })
     now += 15
     jest.advanceTimersByTime(15)
     expect(sender.sent).toEqual([{ 1: 10 }, { 1: 30 }])
@@ -94,7 +100,7 @@ describe('BaseSender send throttle', () => {
     await sender.send({ 1: 10 })
     now += 10
     const frame = { 1: 20 }
-    await sender.send(frame)
+    void sender.send(frame)
     frame[1] = 99
     now += 15
     jest.advanceTimersByTime(15)
@@ -105,7 +111,7 @@ describe('BaseSender send throttle', () => {
     const sender = new RecordingSender(INTERVAL_MS)
     await sender.send({ 1: 10 })
     now += 10
-    await sender.send({ 1: 20 })
+    void sender.send({ 1: 20 })
     // Past the interval, with the flush timer still pending.
     now += 30
     await sender.send({ 1: 40 })
@@ -117,12 +123,64 @@ describe('BaseSender send throttle', () => {
     const sender = new RecordingSender(INTERVAL_MS)
     await sender.send({ 1: 10 })
     now += 10
-    await sender.send({ 1: 20 })
+    void sender.send({ 1: 20 })
     await sender.stop()
     expect(jest.getTimerCount()).toBe(0)
 
     now += 1
     await sender.send({ 1: 30 })
     expect(sender.sent).toEqual([{ 1: 10 }, { 1: 30 }])
+  })
+})
+
+describe('what a held frame answers', () => {
+  it.each([true, false])('answers with its flush, which delivered: %s', async (delivered) => {
+    const sender = new RecordingSender(INTERVAL_MS)
+    await sender.send({ 1: 10 })
+    now += 10
+    const held = sender.send({ 1: 20 })
+
+    sender.failNext = !delivered
+    now += 15
+    await jest.advanceTimersByTimeAsync(15)
+
+    await expect(held).resolves.toBe(delivered)
+  })
+
+  it('answers every frame the flush replaced with the flush', async () => {
+    const sender = new RecordingSender(INTERVAL_MS)
+    await sender.send({ 1: 10 })
+    now += 10
+    const older = sender.send({ 1: 20 })
+    const newer = sender.send({ 1: 30 })
+
+    sender.failNext = true
+    now += 15
+    await jest.advanceTimersByTimeAsync(15)
+
+    await expect(Promise.all([older, newer])).resolves.toEqual([false, false])
+  })
+
+  it('answers delivered once a newer frame goes out in its place', async () => {
+    const sender = new RecordingSender(INTERVAL_MS)
+    await sender.send({ 1: 10 })
+    now += 10
+    const held = sender.send({ 1: 20 })
+
+    now += 30
+    await sender.send({ 1: 40 })
+
+    await expect(held).resolves.toBe(true)
+  })
+
+  it('answers undelivered when a stop drops it', async () => {
+    const sender = new RecordingSender(INTERVAL_MS)
+    await sender.send({ 1: 10 })
+    now += 10
+    const held = sender.send({ 1: 20 })
+
+    await sender.stop()
+
+    await expect(held).resolves.toBe(false)
   })
 })

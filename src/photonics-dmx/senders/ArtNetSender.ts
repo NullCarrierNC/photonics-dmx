@@ -141,8 +141,9 @@ export class ArtNetSender extends DmxTsSender {
     try {
       this.verifySenderStarted()
 
-      if (this.throttleSend(universeBuffer)) {
-        return true
+      const held = this.throttleSend(universeBuffer)
+      if (held) {
+        return await held
       }
 
       // Convert from 1-based DMX indexing to 0-based ArtNet indexing
@@ -156,7 +157,7 @@ export class ArtNetSender extends DmxTsSender {
       this.universe!.update(convertedBuffer)
       return true
     } catch (err: unknown) {
-      this.cancelRefresh()
+      // The resend stays armed, so a look that stops changing is still tried again.
       log.error('ArtNetSender error:', err)
       this.emitSenderError(this.toSenderError(err, 'artnet'))
       return false

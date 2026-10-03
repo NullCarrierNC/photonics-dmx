@@ -102,24 +102,34 @@ describe('ArtNetSender', () => {
       await expect(artNetSender.send({ 1: 255 })).resolves.toBe(true)
     })
 
-    it('says a frame the throttle held back still counts as delivered', async () => {
-      // The trailing flush puts it on the wire, so the publisher's cache is right either way.
-      const throttled = new ArtNetSender('127.0.0.1', {
-        universe: 1,
-        net: 0,
-        subnet: 0,
-        subuni: 0,
-        port: 6454,
-        base_refresh_interval: 1000,
-        maxOutputRate: 40,
-      })
-      await throttled.start()
-      await throttled.send({ 1: 1 })
+    it.each([true, false])(
+      'answers a held frame once its flush has gone out, which delivered: %s',
+      async (delivered) => {
+        const throttled = new ArtNetSender('127.0.0.1', {
+          universe: 1,
+          net: 0,
+          subnet: 0,
+          subuni: 0,
+          port: 6454,
+          base_refresh_interval: 1000,
+          maxOutputRate: 40,
+        })
+        await throttled.start()
+        await throttled.send({ 1: 1 })
+        if (!delivered) {
+          mockUpdate.mockImplementationOnce(() => {
+            throw new Error('Channel must be between 0 and 512')
+          })
+        }
 
-      await expect(throttled.send({ 1: 2 })).resolves.toBe(true)
+        const held = throttled.send({ 1: 2 })
+        expect(mockUpdate).not.toHaveBeenCalledWith({ 0: 2 })
 
-      await throttled.stop()
-    })
+        await expect(held).resolves.toBe(delivered)
+        expect(mockUpdate).toHaveBeenLastCalledWith({ 0: 2 })
+        await throttled.stop()
+      },
+    )
   })
 
   describe('stop', () => {
@@ -164,7 +174,7 @@ describe('ArtNetSender', () => {
         jest.advanceTimersByTime(1000) // move the mocked clock off 0 (0 doubles as "never sent")
 
         await throttled.send({ 1: 10 }) // leading frame goes out immediately
-        await throttled.send({ 1: 20 }) // within the interval: withheld, not dropped
+        void throttled.send({ 1: 20 }) // within the interval: withheld, not dropped
         expect(mockUpdate).toHaveBeenCalledTimes(1)
         expect(mockUpdate).toHaveBeenCalledWith({ 0: 10 })
 
@@ -185,7 +195,7 @@ describe('ArtNetSender', () => {
         jest.advanceTimersByTime(1000) // move the mocked clock off 0 (0 doubles as "never sent")
 
         await throttled.send({ 1: 10 })
-        await throttled.send({ 1: 20 }) // withheld
+        void throttled.send({ 1: 20 }) // withheld
         const stopping = throttled.stop()
         await jest.advanceTimersByTimeAsync(500) // run stop's internal delays + any stray flush timer
         await stopping
@@ -248,10 +258,24 @@ describe('ArtNetSender', () => {
       await stopped(sender)
     })
 
+    it('keeps resending a held look after one resend fails', async () => {
+      const sender = await started()
+      await sender.send({ 1: 10 })
+      mockUpdate.mockImplementationOnce(() => {
+        throw new Error('send ENETUNREACH 10.0.0.5:6454')
+      })
+      jest.advanceTimersByTime(20)
+
+      jest.advanceTimersByTime(40)
+
+      expect(mockUpdate.mock.calls).toEqual([[{ 0: 10 }], [{ 0: 10 }], [{ 0: 10 }], [{ 0: 10 }]])
+      await stopped(sender)
+    })
+
     it('stays within the output rate while the look changes', async () => {
       const sender = await started()
       for (let frame = 1; frame <= 20; frame++) {
-        await sender.send({ 1: frame })
+        void sender.send({ 1: frame })
         jest.advanceTimersByTime(10)
       }
       const sent = mockUpdate.mock.calls.map((call) => call[0])

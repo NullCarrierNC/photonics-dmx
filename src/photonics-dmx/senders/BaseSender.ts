@@ -38,6 +38,12 @@ export class SenderError {
   }
 }
 
+function answer(callers: Array<(delivered: boolean) => void>, delivered: boolean): void {
+  for (const resolve of callers) {
+    resolve(delivered)
+  }
+}
+
 export abstract class BaseSender {
   /**
    * Starts the sender.
@@ -52,9 +58,9 @@ export abstract class BaseSender {
   /**
    * Put one frame on the wire, reporting whether it got there.
    *
-   * True also covers a frame the throttle withheld, because the trailing flush will deliver it and
-   * the wire ends up holding that buffer either way. Reporting those as failures would make the
-   * publisher's governor drop its dirty-skip cache on every throttled frame.
+   * A frame the throttle holds answers once its trailing flush has been sent, with that send's
+   * result. A held frame that a newer send replaces answers true, since the newer frame reports
+   * for the wire, and one dropped by a stop answers false.
    *
    * @param universeBuffer Pre-built universe buffer (channel -> value mapping).
    */
@@ -123,19 +129,20 @@ export abstract class BaseSender {
   /** Latest frame withheld by the throttle, flushed on the trailing edge. */
   private pendingBuffer: Record<number, number> | null = null
   private flushTimer: ReturnType<typeof setTimeout> | null = null
+  /** Callers waiting on the held frame, answered when it goes out or is replaced or dropped. */
+  private heldFrameCallers: Array<(delivered: boolean) => void> = []
 
   /**
-   * Whether this frame should be withheld.
+   * Holds this frame when it falls inside the rate window, returning its eventual result, or
+   * returns null when the caller should send it now.
    *
-   * Returns true when the throttle has taken the frame, in which case the caller must not send:
-   * the newest frame is held and a single timer is armed to flush it, so the last frame of a burst
-   * still reaches the wire rather than being dropped. The frame is copied because the publisher
-   * reuses and mutates its slot buffer in place, so holding it by reference would let the trailing
-   * flush send a newer frame than the one that was withheld.
+   * The newest held frame is kept and a single timer is armed to flush it, so the last frame of a
+   * burst still reaches the wire. The frame is copied, since the publisher reuses its slot buffer,
+   * so the flush sends the frame that was withheld.
    */
-  protected throttleSend(universeBuffer: Record<number, number>): boolean {
+  protected throttleSend(universeBuffer: Record<number, number>): Promise<boolean> | null {
     if (this.minIntervalMs <= 0) {
-      return false
+      return null
     }
     const now = performance.now()
     const elapsed = now - this.lastSendTimeMs
@@ -147,18 +154,26 @@ export abstract class BaseSender {
         this.flushTimer = setTimeout(() => {
           this.flushTimer = null
           const buffer = this.pendingBuffer
+          const callers = this.takeHeldFrameCallers()
           this.pendingBuffer = null
           if (buffer) {
-            void this.send(buffer)
+            void this.send(buffer).then((delivered) => answer(callers, delivered))
           }
         }, this.minIntervalMs - elapsed)
       }
-      return true
+      return new Promise((resolve) => this.heldFrameCallers.push(resolve))
     }
     this.lastSendTimeMs = now
     // A frame going out now supersedes any queued trailing frame.
     this.pendingBuffer = null
-    return false
+    answer(this.takeHeldFrameCallers(), true)
+    return null
+  }
+
+  private takeHeldFrameCallers(): Array<(delivered: boolean) => void> {
+    const callers = this.heldFrameCallers
+    this.heldFrameCallers = []
+    return callers
   }
 
   /** Drop a queued trailing frame and its timer. Used on stop, so a stopped sender stays quiet. */
@@ -169,6 +184,7 @@ export abstract class BaseSender {
     }
     this.pendingBuffer = null
     this.lastSendTimeMs = 0
+    answer(this.takeHeldFrameCallers(), false)
   }
 
   // --- Resending the held look, shared by the network senders ---

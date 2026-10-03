@@ -58,7 +58,7 @@ describe('SacnSender', () => {
       jest.advanceTimersByTime(1000) // move the mocked clock off 0 (0 doubles as "never sent")
 
       await throttled.send({ 1: 10 }) // leading frame goes out immediately
-      await throttled.send({ 1: 20 }) // within the interval: withheld, not dropped
+      void throttled.send({ 1: 20 }) // within the interval: withheld, not dropped
 
       expect(mockSend).toHaveBeenCalledTimes(1)
       expect(mockSend).not.toHaveBeenCalledWith({ payload: { 1: 20 } })
@@ -149,12 +149,29 @@ describe('SacnSender', () => {
     it('stays within the output rate while the look changes', async () => {
       const started = await startedAt(50, 50)
       for (let frame = 1; frame <= 20; frame++) {
-        await started.send({ 1: frame })
+        void started.send({ 1: frame })
         jest.advanceTimersByTime(10)
       }
       const sent = payloads()
       expect(sent.length).toBeLessThanOrEqual(11)
       sent.slice(1).forEach((payload, i) => expect(payload).not.toEqual(sent[i]))
+      await started.stop()
+    })
+
+    it('keeps resending a held look after one resend fails', async () => {
+      const started = await startedAt(50, 50)
+      await started.send({ 1: 10 })
+      mockSend.mockRejectedValueOnce(
+        Object.assign(new Error('getaddrinfo EAI_AGAIN node.local'), {
+          code: 'EAI_AGAIN',
+          syscall: 'getaddrinfo',
+        }) as Parameters<jest.Mock['mockRejectedValueOnce']>[0],
+      )
+      await jest.advanceTimersByTimeAsync(20)
+
+      await jest.advanceTimersByTimeAsync(40)
+
+      expect(payloads()).toEqual([{ 1: 10 }, { 1: 10 }, { 1: 10 }, { 1: 10 }])
       await started.stop()
     })
 
@@ -174,7 +191,7 @@ describe('SacnSender', () => {
       const started = await startedAt(50, 100)
       await started.send({ 1: 1 })
       jest.advanceTimersByTime(5)
-      await started.send({ 1: 2 })
+      void started.send({ 1: 2 })
       jest.advanceTimersByTime(100)
       const sent = payloads()
       expect(sent[0]).toEqual({ 1: 1 })
