@@ -48,6 +48,9 @@ const REAL_TIMING: PublisherTiming = {
   clearTimer: (handle) => clearTimeout(handle),
 }
 
+/** The routing console output follows: the `outputs` of the rig the console is open on. */
+export type ManualOutputRig = Pick<DmxRig, 'outputs'>
+
 /** Optional construction options. Omitting `outputRateHz` leaves the governor disabled. */
 export interface DmxPublisherOptions {
   /**
@@ -102,7 +105,7 @@ interface IpcGovernor {
  * **Wire routing.** Each `DmxRig` may declare an `outputs: WireSenderId[]` whitelist; the
  * publisher builds one buffer per enabled wire-sender slot and writes a rig's channels only
  * into the slots it is routed to. A rig with `outputs === undefined` publishes to every enabled
- * wire sender (legacy default).
+ * wire sender (legacy default). The DMX Console follows the routing of the rig it is open on.
  *
  * **IPC preview.** The IPC channel does not participate in `outputs` routing. The publisher
  * builds one channel buffer per active rig, keyed by rig id, and forwards the whole map to the
@@ -166,6 +169,8 @@ export class DmxPublisher {
   private _lastPublishedLights: ReadonlyMap<string, Readonly<RGBIO>> = new Map()
   /** Last buffer given to {@link setManualBuffer}, pre-gate, for the same reason. */
   private _lastManualBuffer: Record<number, number> | null = null
+  /** The routing {@link _lastManualBuffer} was sent with. */
+  private _manualRig: ManualOutputRig | null = null
   /** Re-pointed per rig rather than rebuilt. */
   private _frameContext: PublisherFrameContext = { nowMs: 0, rigId: '' }
   /** Reused across every fixture in a frame so the colour stage allocates nothing. */
@@ -294,21 +299,22 @@ export class DmxPublisher {
 
   /**
    * DMX Console: send a raw universe buffer and take over output until {@link clearManualBuffer}.
-   * Console mode broadcasts the same buffer to every enabled wire slot (routing applies to cue
-   * output only — the console isn't rig-aware) and emits a `kind: 'manual'` IPC payload so the
-   * console page sees its own loopback.
+   * The buffer goes to the wire senders `rig` is routed to, and every other enabled sender releases
+   * the channels it last carried. A `kind: 'manual'` IPC payload lets the console page see its own
+   * loopback.
    *
    * Values reach the wire exactly as given, with no brightness scaling: the console is a raw
    * per-channel takeover, and calibration depends on reading back the number you typed. The master
    * dimmer is excluded for that reason. Blackout is not: it is a safety control, and a console path
    * that kept emitting through it would not be a blackout.
    */
-  public setManualBuffer(buffer: Record<number, number>): void {
+  public setManualBuffer(buffer: Record<number, number>, rig: ManualOutputRig): void {
     if (this._isShutDown) {
       return
     }
     this._manualMode = true
     this._lastManualBuffer = buffer
+    this._manualRig = rig
     this._resetGovernorAllSlots()
 
     const normalised = normaliseUniverseBuffer(buffer)
@@ -318,9 +324,18 @@ export class DmxPublisher {
         : normalised
 
     const writeWires = (): void => {
-      for (const wireId of this._sender.getEnabledWireSenders()) {
-        this._governor.markWritten(wireId, out)
-        void this._wireDelay.send(wireId, out)
+      const enabled = this._sender.getEnabledWireSenders()
+      const targets = this._resolveRigOutputs(rig, enabled)
+      for (const wireId of enabled) {
+        if (targets.includes(wireId)) {
+          this._governor.markWritten(wireId, out)
+          void this._wireDelay.send(wireId, out)
+          continue
+        }
+        const release = this._governor.releaseAll(wireId)
+        if (release !== null) {
+          void this._wireDelay.send(wireId, release)
+        }
       }
     }
     if (this._masterOutput.isBlackoutActive()) {
@@ -333,10 +348,11 @@ export class DmxPublisher {
     }
   }
 
-  /**
-   * Resume cue-driven output from {@link LightStatesUpdated}.
-   */
+  /** Resume cue-driven output. Does nothing when no console buffer holds the output. */
   public clearManualBuffer(): void {
+    if (!this._manualMode) {
+      return
+    }
     this._manualMode = false
     // Resume cue output at the leading edge (next frame sends immediately).
     this._resetGovernorAllSlots()
@@ -382,13 +398,27 @@ export class DmxPublisher {
     // reaching for any of them means now, not once the output delay has run down.
     this._wireDelay.emitNow(() => {
       if (this._manualMode) {
-        if (this._lastManualBuffer !== null) {
-          this.setManualBuffer(this._lastManualBuffer)
-        }
+        this._resendManualBuffer()
         return
       }
       this.publishNow(this._lastPublishedLights)
     })
+  }
+
+  /**
+   * `wireId` has started and carries nothing yet, whatever its slot last sent. Its slot starts
+   * over and the current output goes out again, the console buffer or the look.
+   */
+  public onWireSenderStarted(wireId: WireSenderId): void {
+    if (this._isShutDown) {
+      return
+    }
+    this._governor.forget(wireId)
+    if (this._manualMode) {
+      this._resendManualBuffer()
+      return
+    }
+    this.publishNow(this._lastPublishedLights)
   }
 
   /**
@@ -672,7 +702,10 @@ export class DmxPublisher {
    *  - `outputs: [...]`      → listed senders intersected with currently-enabled wire senders;
    *                             entries naming a disabled sender are silently dropped.
    */
-  private _resolveRigOutputs(rig: DmxRig, enabledWireSenders: WireSenderId[]): WireSenderId[] {
+  private _resolveRigOutputs(
+    rig: ManualOutputRig,
+    enabledWireSenders: WireSenderId[],
+  ): WireSenderId[] {
     if (rig.outputs === undefined) {
       return enabledWireSenders.slice()
     }
@@ -736,6 +769,13 @@ export class DmxPublisher {
       this._ipc.trailingTimer = null
     }
     this._ipc.pending = null
+  }
+
+  /** Sends the last console buffer again, on the routing it was sent with. */
+  private _resendManualBuffer(): void {
+    if (this._lastManualBuffer !== null && this._manualRig !== null) {
+      this.setManualBuffer(this._lastManualBuffer, this._manualRig)
+    }
   }
 
   /** Reset governor state so cue output resumes cleanly on a leading edge. */

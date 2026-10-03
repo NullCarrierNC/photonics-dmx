@@ -357,7 +357,7 @@ describe('DmxPublisher blackout', () => {
 
     // The console is a raw per-channel takeover and calibration depends on reading back the number
     // that was typed, so the fader is excluded by design.
-    publisher.setManualBuffer({ 1: 200, 2: 100 })
+    publisher.setManualBuffer({ 1: 200, 2: 100 }, { outputs: undefined })
     expect(wire()[1]).toBe(200)
     expect(wire()[2]).toBe(100)
 

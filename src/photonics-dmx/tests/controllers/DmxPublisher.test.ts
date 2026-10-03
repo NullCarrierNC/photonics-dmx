@@ -252,7 +252,7 @@ describe('DmxPublisher', () => {
 
   it('setManualBuffer with empty map sends full-universe blackout (512 channels at 0)', () => {
     mockSenderManager.send.mockClear()
-    publisher.setManualBuffer({})
+    publisher.setManualBuffer({}, { outputs: undefined })
     // Console mode broadcasts to every enabled slot; our mock advertises one ('sacn').
     expect(mockSenderManager.send).toHaveBeenCalledTimes(1)
     const [slotId, sent] = jest.mocked(mockSenderManager.send).mock.calls[0]
@@ -269,7 +269,7 @@ describe('DmxPublisher', () => {
     publisher.updateActiveRigs([{ id: 'r1', name: 'R1', active: true, config }])
     mockSenderManager.send.mockClear()
 
-    publisher.setManualBuffer({ 1: 128, 2: 64 })
+    publisher.setManualBuffer({ 1: 128, 2: 64 }, { outputs: undefined })
     expect(mockSenderManager.send).toHaveBeenCalledWith(
       'sacn',
       expect.objectContaining({ 1: 128, 2: 64 }),
@@ -295,7 +295,7 @@ describe('DmxPublisher', () => {
     publisher.shutdown()
     mockSenderManager.send.mockClear()
 
-    publisher.setManualBuffer({ 1: 255, 2: 255 })
+    publisher.setManualBuffer({ 1: 255, 2: 255 }, { outputs: undefined })
 
     expect(mockSenderManager.send).not.toHaveBeenCalled()
   })

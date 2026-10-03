@@ -15,10 +15,13 @@ import { VirtualTime } from '../../photonics-dmx/sim/VirtualTime'
 import { RealTimeClock, type WireClock } from '../../photonics-dmx/sim/wire/RealTimeClock'
 import { WireRun, type WireSend } from '../../photonics-dmx/sim/wire/WireRun'
 import { playStep } from '../../photonics-dmx/sim/wire/playStep'
-import type { DmxLight } from '../../photonics-dmx/types'
+import type { DmxLight, WireSenderId } from '../../photonics-dmx/types'
 import { rigFiles, scenarioProblems, type WireScenario } from './wireScenario'
 
 const BUNDLED = path.resolve(__dirname, '../../../resources/defaults')
+
+/** Steps that drive cue input, which reaches the first rig's chain only. */
+const INPUT_STEPS = new Set(['yarg', 'audio', 'rb3'])
 
 /**
  * How far the virtual clock runs before a scenario starts. The app's monotonic clock is never near
@@ -26,11 +29,14 @@ const BUNDLED = path.resolve(__dirname, '../../../resources/defaults')
  */
 const VIRTUAL_START_MS = 10_000
 
+/** One send as recorded, stamped with the universe of the sender it went to. */
+type RecordedSend = WireSend & { universe: number }
+
 /** What a scenario sent to the wire, on the virtual clock from 0 ms. */
 interface WireRecording {
   name: string
   universe: number
-  sends: WireSend[]
+  sends: RecordedSend[]
   /** The time each step's mark started, by mark name. */
   marks: Record<string, number>
   endMs: number
@@ -77,7 +83,16 @@ async function loadCueLibraries(baseDir: string): Promise<void> {
 
 interface WireRunMode {
   /** Hands each publisher buffer to a real sender as well, and runs in real time. */
-  forward?: (buffer: Record<number, number>) => Promise<boolean>
+  forward?: (wireId: WireSenderId, buffer: Record<number, number>) => Promise<boolean>
+}
+
+/** The scenario's wire senders and the universe each is stamped with. */
+function scenarioSenders(scenario: WireScenario): Map<WireSenderId, number> {
+  const { sacn, artnet } = scenario.senders ?? { sacn: scenario.universe ?? 1 }
+  const senders = new Map<WireSenderId, number>()
+  if (sacn !== undefined) senders.set('sacn', sacn)
+  if (artnet !== undefined) senders.set('artnet', artnet)
+  return senders
 }
 
 /**
@@ -127,28 +142,38 @@ export async function runWireScenario(
       endMs: 0,
       rigStarts: [],
     }
+    const senders = scenarioSenders(scenario)
     // The last teardown blacks the publisher out, which is the end of the run, not its output.
     let recordingSends = true
     const startRig = (): WireRun => {
-      const rig = config.getActiveRigs()[0]
-      if (!rig) {
+      const rigs = config.getActiveRigs()
+      if (rigs.length === 0) {
         throw new Error(`Scenario '${scenario.name}' has no active rig`)
+      }
+      if (rigs.length > 1 && scenario.steps.some((step) => INPUT_STEPS.has(step.type))) {
+        throw new Error(`Scenario '${scenario.name}': input steps need a single active rig`)
       }
       recording.rigStarts.push({
         atMs: now(),
-        lights: [...rig.config.frontLights, ...rig.config.backLights].map(({ id, channels }) => ({
-          id,
-          channels,
-        })),
+        lights: rigs.flatMap((rig) =>
+          [...rig.config.frontLights, ...rig.config.backLights].map(({ id, channels }) => ({
+            id,
+            channels,
+          })),
+        ),
       })
       return new WireRun({
-        rig,
+        rigs,
+        senders: [...senders.keys()],
         clock,
         onSend: (send) => {
-          if (recordingSends) recording.sends.push({ ...send, ms: send.ms - origin })
+          if (recordingSends) {
+            const universe = senders.get(send.wireId) ?? recording.universe
+            recording.sends.push({ ...send, ms: send.ms - origin, universe })
+          }
         },
-        forward: (buffer) =>
-          recordingSends && mode.forward ? mode.forward(buffer) : Promise.resolve(true),
+        forward: (wireId, buffer) =>
+          recordingSends && mode.forward ? mode.forward(wireId, buffer) : Promise.resolve(true),
         outputRateHz: scenario.outputRateHz,
         yargLibrary: scenario.yargLibrary,
         audioLibrary: scenario.audioLibrary,

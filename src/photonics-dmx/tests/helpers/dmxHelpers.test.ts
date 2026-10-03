@@ -18,6 +18,10 @@ describe('normaliseUniverseBuffer', () => {
     expect(normaliseUniverseBuffer({ 0: 10, 513: 20, 5: 30 })).toEqual({ 5: 30 })
   })
 
+  it('drops a channel that is not a whole number', () => {
+    expect(normaliseUniverseBuffer({ 1.5: 200, 2: 100 })).toEqual({ 2: 100 })
+  })
+
   it('rounds values into 0 to 255', () => {
     expect(normaliseUniverseBuffer({ 1: -5, 2: 300, 3: 12.6 })).toEqual({ 1: 0, 2: 255, 3: 13 })
   })

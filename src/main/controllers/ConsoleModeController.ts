@@ -15,6 +15,7 @@ import { createLogger } from '../../shared/logger'
 import { ipcError, restartAfterSave, type IpcSavedResult } from '../ipc/ipcResult'
 import type { IpcErrorResult, IpcSuccessResult, LifecyclePhase } from '../../shared/ipcTypes'
 import { FAULT_HELD_MESSAGE, type ControllerLifecycle } from './ControllerLifecycle'
+import type { ManualOutputRig } from '../../photonics-dmx/controllers/DmxPublisher'
 
 const log = createLogger('ConsoleModeController')
 
@@ -98,7 +99,7 @@ export interface ConsoleModeControllerDeps {
   getConfig: () => ConfigurationManager
   ensureInitialized: () => Promise<void>
   getDmxPublisher: () => {
-    setManualBuffer: (buffer: Record<number, number>) => void
+    setManualBuffer: (buffer: Record<number, number>, rig: ManualOutputRig) => void
     clearManualBuffer: () => void
   } | null
   getListenerSnapshot: () => ListenerChannelSnapshot
@@ -119,6 +120,8 @@ export interface ConsoleModeControllerDeps {
  */
 export class ConsoleModeController {
   private consoleRestore: ConsoleListenerSnapshot | null = null
+  /** The rig the console is open on, whose routing its output follows. */
+  private consoleRig: DmxRig | null = null
   private onConsoleEnter: (() => void) | null = null
 
   constructor(private readonly deps: ConsoleModeControllerDeps) {}
@@ -131,10 +134,17 @@ export class ConsoleModeController {
     return this.consoleRestore
   }
 
+  /**
+   * A restart can follow a save of the console's rig, so its routing is read again. A rig deleted
+   * meanwhile reaches no sender.
+   */
   public onControllersReinitializedWhileConsoleOpen(): void {
-    if (this.consoleRestore !== null) {
-      this.deps.getDmxPublisher()?.setManualBuffer({})
+    if (this.consoleRestore === null || this.consoleRig === null) {
+      return
     }
+    const rig = this.deps.getConfig().getDmxRig(this.consoleRig.id)
+    this.consoleRig = rig ?? { ...this.consoleRig, outputs: [] }
+    this.deps.getDmxPublisher()?.setManualBuffer({}, this.consoleRig)
   }
 
   /**
@@ -149,8 +159,9 @@ export class ConsoleModeController {
       return { success: false, error: 'Rig not found' }
     }
     this.onConsoleEnter?.()
+    this.consoleRig = rig
     if (this.consoleRestore !== null) {
-      this.deps.getDmxPublisher()?.setManualBuffer({})
+      this.deps.getDmxPublisher()?.setManualBuffer({}, rig)
       return { success: true }
     }
     const s = this.deps.getListenerSnapshot()
@@ -170,9 +181,10 @@ export class ConsoleModeController {
     // wire keeps the fault's blackout.
     if (this.deps.getLifecyclePhase() === 'failed') {
       this.consoleRestore = null
+      this.consoleRig = null
       return { success: false, error: FAULT_HELD_MESSAGE }
     }
-    this.deps.getDmxPublisher()?.setManualBuffer({})
+    this.deps.getDmxPublisher()?.setManualBuffer({}, rig)
     return { success: true }
   }
 
@@ -182,11 +194,10 @@ export class ConsoleModeController {
   public async disableConsoleMode(): Promise<
     { success: true } | { success: false; error: string }
   > {
-    if (this.consoleRestore === null) {
-      return { success: true }
-    }
-    this.consoleRestore = null
+    // Released with or without console state to restore, so no manual buffer outlives a disable.
     this.deps.getDmxPublisher()?.clearManualBuffer()
+    this.consoleRestore = null
+    this.consoleRig = null
     return { success: true }
   }
 
@@ -201,13 +212,12 @@ export class ConsoleModeController {
    * Drive the wire from the console.
    *
    * Gated on console mode being open, because `setManualBuffer` latches the publisher into manual
-   * output and only `disableConsoleMode` lifts it, which returns early when it has no console
-   * state to restore. Ungated, one stray message from a renderer would freeze cue output for the
-   * rest of the session with nothing reporting it. Refused too while the controllers are held
+   * output and only `disableConsoleMode` lifts it. A message that arrives with the console closed
+   * is logged and dropped, so cue output keeps running. Refused too while the controllers are held
    * failed, as the fault response has taken the wire dark.
    */
   public sendConsoleDmx(buffer: Record<number, number>): void {
-    if (this.consoleRestore === null) {
+    if (this.consoleRestore === null || this.consoleRig === null) {
       log.warn('Ignoring console DMX: console mode is not open')
       return
     }
@@ -215,7 +225,7 @@ export class ConsoleModeController {
       log.warn('Ignoring console DMX: the lighting controllers are held failed')
       return
     }
-    this.deps.getDmxPublisher()?.setManualBuffer(buffer)
+    this.deps.getDmxPublisher()?.setManualBuffer(buffer, this.consoleRig)
   }
 
   public async setConsoleFixtureConfig(payload: {

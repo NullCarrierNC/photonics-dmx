@@ -1,0 +1,187 @@
+{
+  "name": "Check 7: the DMX Console reaches only the sender of the rig it is open on",
+  "files": {
+    "prefs.json": {},
+    "lights.json": {
+      "lights": [
+        {
+          "id": "tpl-par",
+          "position": 0,
+          "fixture": "rgb",
+          "label": "PAR",
+          "name": "PAR",
+          "isStrobeEnabled": false,
+          "channels": {
+            "masterDimmer": 1,
+            "red": 2,
+            "green": 3,
+            "blue": 4
+          }
+        }
+      ]
+    },
+    "dmxRigs.json": {
+      "schemaVersion": 8,
+      "rigs": [
+        {
+          "id": "rig-a",
+          "name": "Rig A",
+          "active": true,
+          "outputs": ["sacn"],
+          "config": {
+            "numLights": 1,
+            "lightLayout": {
+              "id": "front",
+              "label": "Front only"
+            },
+            "strobeType": "None",
+            "frontLights": [
+              {
+                "id": "A",
+                "fixtureId": "tpl-par",
+                "position": 1,
+                "fixture": "rgb",
+                "label": "PAR",
+                "name": "PAR",
+                "isStrobeEnabled": false,
+                "group": "front",
+                "universe": 1,
+                "mount": "floor",
+                "channels": {
+                  "masterDimmer": 1,
+                  "red": 2,
+                  "green": 3,
+                  "blue": 4
+                }
+              }
+            ],
+            "backLights": [],
+            "strobeLights": []
+          }
+        },
+        {
+          "id": "rig-b",
+          "name": "Rig B",
+          "active": true,
+          "outputs": ["artnet"],
+          "config": {
+            "numLights": 1,
+            "lightLayout": {
+              "id": "front",
+              "label": "Front only"
+            },
+            "strobeType": "None",
+            "frontLights": [
+              {
+                "id": "B",
+                "fixtureId": "tpl-par",
+                "position": 1,
+                "fixture": "rgb",
+                "label": "PAR",
+                "name": "PAR",
+                "isStrobeEnabled": false,
+                "group": "front",
+                "universe": 1,
+                "mount": "floor",
+                "channels": {
+                  "masterDimmer": 1,
+                  "red": 2,
+                  "green": 3,
+                  "blue": 4
+                }
+              }
+            ],
+            "backLights": [],
+            "strobeLights": []
+          }
+        }
+      ]
+    }
+  },
+  "senders": {
+    "sacn": 1,
+    "artnet": 2
+  },
+  "steps": [
+    {
+      "type": "console",
+      "rig": "rig-b",
+      "buffer": {
+        "1": 50,
+        "5": 200
+      },
+      "durationMs": 300,
+      "mark": "rig-b"
+    },
+    {
+      "type": "console",
+      "rig": "rig-a",
+      "buffer": {
+        "1": 255,
+        "2": 255
+      },
+      "durationMs": 500,
+      "mark": "rig-a"
+    },
+    {
+      "type": "console",
+      "rig": "rig-a",
+      "buffer": {
+        "1": 255,
+        "2": 0,
+        "3": 255
+      },
+      "durationMs": 500
+    }
+  ],
+  "channels": "1-8",
+  "t0": "mark:rig-a",
+  "expect": [
+    {
+      "universe": 1,
+      "states": [
+        {
+          "label": "the console on rig A",
+          "ch": {
+            "1-2": 255,
+            "3-5": 0
+          },
+          "atMs": 0,
+          "holdMs": 450
+        },
+        {
+          "label": "a slider edit on rig A",
+          "ch": {
+            "1": 255,
+            "2": 0,
+            "3": 255
+          },
+          "atMs": 500,
+          "holdMs": 450
+        }
+      ]
+    },
+    {
+      "universe": 2,
+      "states": [
+        {
+          "label": "the console on rig B",
+          "ch": {
+            "1": 50,
+            "5": 200
+          },
+          "atMs": -300,
+          "holdMs": 250
+        },
+        {
+          "label": "rig B takes nothing from the console on rig A",
+          "always": {
+            "1-8": 0
+          },
+          "fromMs": 30,
+          "toMs": 1000
+        }
+      ]
+    }
+  ]
+}

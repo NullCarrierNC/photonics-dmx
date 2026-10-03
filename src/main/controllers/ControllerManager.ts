@@ -132,8 +132,8 @@ export class ControllerManager {
   /** Phase state, the op queue, and the in-flight restart and shutdown memos. */
   private readonly lifecycle: ControllerLifecycle
   /**
-   * Invoked during restart and shutdown teardown so process-scoped consumers (a test effect, the
-   * laser sim) drop state tied to the engine being torn down. A list, so consumers never overwrite
+   * Invoked during restart and shutdown teardown so process-scoped consumers (the test effect
+   * runners) drop state tied to the engine being torn down. A list, so consumers never overwrite
    * each other.
    */
   private readonly onControllerRestartListeners: Array<() => void> = []
@@ -260,6 +260,9 @@ export class ControllerManager {
     // re-attached because a restart can hand the lifecycle a fresh SenderManager. Both setters
     // are idempotent.
     this.senderLifecycle.setSenderErrorTrackingCallback(clearSenderErrorTracking)
+    this.senderLifecycle.setOnWireSenderStarted((wireId) =>
+      this.getDmxPublisher()?.onWireSenderStarted(wireId),
+    )
     const brightnessConfig = this.config.getPreference('brightness')
     if (brightnessConfig) {
       setGlobalBrightnessConfig(brightnessConfig)

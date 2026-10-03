@@ -61,7 +61,7 @@ interface Ctx {
   setLag: (ms: number) => void
 }
 
-function setup(options: { sendResult?: boolean } = {}): Ctx {
+function setup(options: { sendResult?: boolean; outputRateHz?: number } = {}): Ctx {
   const mockSenderManager = fakeSenderManager({
     send: () => Promise.resolve(options.sendResult ?? true),
     isIpcEnabled: () => true,
@@ -74,7 +74,7 @@ function setup(options: { sendResult?: boolean } = {}): Ctx {
     mockSenderManager,
     new LightStateManager(),
     new StrobeStateManager(),
-    { timing, masterOutput, getLagCompensationMs: () => lagMs },
+    { timing, masterOutput, getLagCompensationMs: () => lagMs, outputRateHz: options.outputRateHz },
   )
   const rig: DmxRig = {
     id: 'rig-1',
@@ -186,6 +186,20 @@ describe('DmxPublisher lag compensation', () => {
 
       const reds = ctx.send.mock.calls.map((call) => call[1][2])
       expect(reds).toEqual([10, 20])
+    })
+
+    it('sends the held look to a sender that restarts, after the delay', () => {
+      ctx = setup({ outputRateHz: 44 })
+      ctx.setLag(LAG_MS)
+      ctx.publish(rgbio({ red: 255, intensity: 255 }))
+      ctx.timing.advance(LAG_MS)
+      ctx.send.mockClear()
+
+      ctx.publisher.onWireSenderStarted('sacn')
+      expect(ctx.send).not.toHaveBeenCalled()
+      ctx.timing.advance(LAG_MS)
+
+      expect(ctx.send).toHaveBeenCalledWith('sacn', expect.objectContaining({ 1: 255, 2: 255 }))
     })
 
     it('leaves no timer armed once the queue drains', () => {

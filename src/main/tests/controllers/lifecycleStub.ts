@@ -5,6 +5,7 @@ import type { ControllerGraph } from '../../controllers/ControllerGraph'
 import type { TestEffectRunner } from '../../controllers/TestEffectRunner'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import type { LifecyclePhase } from '../../../shared/ipcTypes'
+import type { WireSenderId } from '../../../photonics-dmx/types'
 
 /**
  * A lifecycle already sitting in `phase`, for a manager built by {@link stubbedManager} or a suite
@@ -106,6 +107,7 @@ export function senderLifecycleStub() {
     getSenderManager: jest.fn(),
     ensureSenderManager: jest.fn(),
     setSenderErrorTrackingCallback: jest.fn(),
+    setOnWireSenderStarted: jest.fn((_callback: (wireId: WireSenderId) => void) => {}),
     handleUncaughtException: jest.fn((_error: unknown, _isInitialized: () => boolean) => false),
   }
 }

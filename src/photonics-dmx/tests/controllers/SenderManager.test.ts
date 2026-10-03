@@ -1,8 +1,28 @@
 import { SenderManager } from '../../controllers/SenderManager'
+import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import type { BaseSender } from '../../senders/BaseSender'
 import { EnttecProSender } from '../../senders/EnttecProSender'
+import type { DmxRig, RGBIO } from '../../types'
+import { createMockLightingConfig, rgbLight } from '../helpers/testFixtures'
 
 jest.mock('../../senders/EnttecProSender', () => ({ EnttecProSender: jest.fn() }))
+
+/** Every payload each sACN socket was asked to send, one list per socket the library opened. */
+const mockSacnSockets: Array<Array<Record<number, number>>> = []
+
+jest.mock('sacn', () => ({
+  Sender: jest.fn(() => {
+    const payloads: Array<Record<number, number>> = []
+    mockSacnSockets.push(payloads)
+    return {
+      send: async (packet: { payload: Record<number, number> }) => {
+        payloads.push({ ...packet.payload })
+      },
+      close: () => {},
+    }
+  }),
+}))
 
 /**
  * Stands in for the Enttec Pro driver with a start() the test settles by hand, recording the rate
@@ -204,6 +224,90 @@ describe('SenderManager.restartSender on a sender still starting', () => {
 
     expect(enttec.speeds).toEqual([40])
     expect(mgr.isSenderEnabled('enttecpro')).toBe(false)
+  })
+})
+
+describe('SenderManager started-sender callback', () => {
+  const config = { sender: 'enttecpro' as const, devicePath: 'COM3', dmxSpeed: 40 }
+
+  it('runs with the id of a wire sender once it has started', async () => {
+    const enttec = controllableEnttec()
+    const mgr = makeManager()
+    const started = jest.fn(() => {
+      expect(mgr.getEnabledWireSenders()).toEqual(['enttecpro'])
+    })
+    mgr.setOnWireSenderStarted(started)
+
+    const enabling = mgr.enableSender('enttecpro', 'enttecpro', config)
+    await flush()
+    expect(started).not.toHaveBeenCalled()
+    enttec.settleStart(0)
+    await enabling
+
+    expect(started).toHaveBeenCalledWith('enttecpro')
+  })
+
+  it('leaves a sender enabled when the callback throws', async () => {
+    const enttec = controllableEnttec()
+    const mgr = makeManager()
+    mgr.setOnWireSenderStarted(() => {
+      throw new Error('publisher gone')
+    })
+
+    const enabling = mgr.enableSender('enttecpro', 'enttecpro', config)
+    await flush()
+    enttec.settleStart(0)
+
+    await expect(enabling).resolves.toBeUndefined()
+    expect(mgr.isSenderEnabled('enttecpro')).toBe(true)
+  })
+})
+
+describe('SenderManager restarting sACN under a held look', () => {
+  const config = { sender: 'sacn' as const, universe: 1 }
+  const rig: DmxRig = {
+    id: 'rig-1',
+    name: 'Rig',
+    active: true,
+    config: createMockLightingConfig({
+      frontLights: [
+        rgbLight({ id: 'front-1', channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 } }),
+      ],
+    }),
+  }
+  const red: RGBIO = {
+    red: 255,
+    green: 0,
+    blue: 0,
+    intensity: 255,
+    opacity: 1,
+    blendMode: 'replace',
+  }
+  let mgr: SenderManager
+  let publisher: DmxPublisher
+
+  beforeEach(() => {
+    mockSacnSockets.length = 0
+    mgr = makeManager()
+    publisher = new DmxPublisher(mgr, null, new StrobeStateManager(), { outputRateHz: 44 })
+    publisher.updateActiveRigs([rig])
+    mgr.setOnWireSenderStarted((wireId) => publisher.onWireSenderStarted(wireId))
+  })
+
+  afterEach(async () => {
+    publisher.shutdown()
+    await mgr.shutdown()
+  })
+
+  it('puts the look on the socket that replaces the restarted one', async () => {
+    await mgr.enableSender('sacn', 'sacn', config)
+    publisher.publish(new Map([['front-1', red]]))
+
+    await mgr.restartSender('sacn', config)
+    await flush()
+
+    expect(mockSacnSockets).toHaveLength(2)
+    expect(mockSacnSockets[1]).toContainEqual(expect.objectContaining({ 1: 255, 2: 255 }))
   })
 })
 

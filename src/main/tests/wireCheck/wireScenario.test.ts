@@ -28,7 +28,7 @@ describe('wire scenarios', () => {
     ).toEqual([
       'name must be a non-empty string',
       'give exactly one of files and rig',
-      'steps[0].type must be one of yarg, audio, rb3, idle, saveTemplates',
+      'steps[0].type must be one of yarg, audio, rb3, idle, console, saveTemplates',
       'steps[1].durationMs must be above 0',
     ])
     expect(scenarioProblems({ name: 'x', files: {}, steps: [] })).toEqual([
@@ -36,6 +36,31 @@ describe('wire scenarios', () => {
     ])
     expect(
       scenarioProblems({ name: 'x', files: {}, steps: [{ type: 'saveTemplates', templates: [] }] }),
+    ).toEqual([])
+  })
+
+  it('needs a rig and a buffer on a console step, and a universe for each sender', () => {
+    expect(
+      scenarioProblems({
+        name: 'x',
+        files: {},
+        senders: { sacn: 1, enttecpro: 2 },
+        steps: [
+          { type: 'console', buffer: { 1: 255 }, durationMs: 10 },
+          { type: 'console', rig: 'rig-1', buffer: { 1: 255 }, durationMs: 10 },
+        ],
+      }),
+    ).toEqual([
+      'senders must give sacn or artnet a universe from 0 to 63999',
+      'steps[0] must name a rig and give a buffer',
+    ])
+    expect(
+      scenarioProblems({
+        name: 'x',
+        files: {},
+        senders: { sacn: 1, artnet: 0 },
+        steps: [{ type: 'idle', durationMs: 10 }],
+      }),
     ).toEqual([])
   })
 

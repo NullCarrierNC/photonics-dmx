@@ -5,6 +5,7 @@ import {
   type SenderManagerIpcOptions,
 } from '../../photonics-dmx/controllers/SenderManager'
 import { SenderError, SenderId } from '../../photonics-dmx/senders/BaseSender'
+import type { WireSenderId } from '../../photonics-dmx/types'
 import { createSenderErrorHandler } from './senderErrorHandler'
 import { sendToAllWindows } from '../utils/windowUtils'
 import {
@@ -78,6 +79,7 @@ export class SenderLifecycleController {
   private senderManager: SenderManager | null
   private readonly senderErrorHandler: (error: SenderError) => void
   private senderErrorTrackingCallback: ((senderId: string) => void) | null = null
+  private wireSenderStartedCallback: ((wireId: WireSenderId) => void) | null = null
 
   constructor(
     private readonly getConfig: () => ConfigurationManager,
@@ -98,6 +100,7 @@ export class SenderLifecycleController {
       if (this.senderErrorTrackingCallback) {
         this.senderManager.setOnSenderEnabled(this.senderErrorTrackingCallback)
       }
+      this.senderManager.setOnWireSenderStarted(this.wireSenderStartedCallback)
     }
   }
 
@@ -135,6 +138,12 @@ export class SenderLifecycleController {
     this.senderErrorTrackingCallback = callback
     this.ensureSenderManager()
     this.senderManager!.setOnSenderEnabled(callback)
+  }
+
+  /** Run `callback` each time a wire sender starts, on this manager and any that replaces it. */
+  public setOnWireSenderStarted(callback: (wireId: WireSenderId) => void): void {
+    this.wireSenderStartedCallback = callback
+    this.getSenderManager().setOnWireSenderStarted(callback)
   }
 
   public async shutdownSenderOnAppExit(): Promise<void> {

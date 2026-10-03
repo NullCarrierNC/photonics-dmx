@@ -122,11 +122,19 @@ export class WireSlotGovernor {
    * A stale timer that already fired hits a disabled sender, which silently no-ops.
    */
   reconcile(activeIds: Set<WireSenderId>): void {
-    for (const [wireId, slot] of this.slots) {
+    for (const wireId of this.slots.keys()) {
       if (!activeIds.has(wireId)) {
-        this.cancelTrailing(slot)
-        this.slots.delete(wireId)
+        this.forget(wireId)
       }
+    }
+  }
+
+  /** Drops one slot's state and trailing timer, so its next frame goes out on a leading edge. */
+  forget(wireId: WireSenderId): void {
+    const slot = this.slots.get(wireId)
+    if (slot) {
+      this.cancelTrailing(slot)
+      this.slots.delete(wireId)
     }
   }
 
@@ -155,6 +163,23 @@ export class WireSlotGovernor {
     for (const key of Object.keys(slot.buffer)) {
       slot.lastWrittenChannels.add(Number(key))
     }
+  }
+
+  /**
+   * An explicit 0 for every channel the slot last carried, which it then forgets, for a slot that
+   * output has left. Null when it carried nothing.
+   */
+  releaseAll(wireId: WireSenderId): Record<number, number> | null {
+    const written = this.slotFor(wireId).lastWrittenChannels
+    if (written.size === 0) {
+      return null
+    }
+    const release: Record<number, number> = {}
+    for (const channel of written) {
+      release[channel] = 0
+    }
+    written.clear()
+    return release
   }
 
   /** Run this frame's buffer for one slot through the gate. */

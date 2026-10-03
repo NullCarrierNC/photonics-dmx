@@ -39,9 +39,15 @@ export interface RigSpec {
   strobeType?: 'None' | 'Dedicated' | 'AllCapable'
 }
 
+/** States one universe should show, held against the recording by dmx-log's checker. */
+interface WireExpectation {
+  states: unknown[]
+  universe?: number
+}
+
 /**
  * A rig, an input script and what the wire should show. `files` or `rig` gives the config the
- * app loads, and `expect` is held against the recording by dmx-log's checker.
+ * app loads, and each `expect` block is held against its universe of the recording.
  */
 export interface WireScenario {
   name: string
@@ -61,6 +67,11 @@ export interface WireScenario {
   outputRateHz?: number
   /** The universe the recording is stamped with. The default is 1. */
   universe?: number
+  /**
+   * The wire senders switched on, each with the universe its sends are stamped with. The default
+   * is sACN alone on `universe`. Input steps need a single active rig, console steps take any.
+   */
+  senders?: { sacn?: number; artnet?: number }
   /** Seeds Math.random for the run. The default is the scenario name. */
   seed?: string
   steps: ScenarioStep[]
@@ -68,14 +79,14 @@ export interface WireScenario {
   channels?: string
   /** Where 0 ms sits: `first-change`, `first-packet` or `mark:<name>`. */
   t0?: string
-  expect?: { states: unknown[]; universe?: number }
+  expect?: WireExpectation | WireExpectation[]
   timeTolMs?: number
   valueTol?: number
   /** For `wire:check --transport`: the packet rate dmx-log must hear, and its time tolerance. */
   wire?: { rateHz?: { min?: number; max?: number }; timeTolMs?: number }
 }
 
-const STEP_TYPES = new Set(['yarg', 'audio', 'rb3', 'idle', 'saveTemplates'])
+const STEP_TYPES = new Set(['yarg', 'audio', 'rb3', 'idle', 'console', 'saveTemplates'])
 
 /** The problems that stop `raw` from being run as a scenario, or none. */
 export function scenarioProblems(raw: unknown): string[] {
@@ -89,6 +100,9 @@ export function scenarioProblems(raw: unknown): string[] {
   if ((raw.files === undefined) === (raw.rig === undefined)) {
     problems.push('give exactly one of files and rig')
   }
+  if (raw.senders !== undefined && !validSenders(raw.senders)) {
+    problems.push('senders must give sacn or artnet a universe from 0 to 63999')
+  }
   if (!Array.isArray(raw.steps) || raw.steps.length === 0) {
     problems.push('steps must be a non-empty list')
   } else {
@@ -97,10 +111,28 @@ export function scenarioProblems(raw: unknown): string[] {
         problems.push(`steps[${index}].type must be one of ${[...STEP_TYPES].join(', ')}`)
       } else if (step.type !== 'saveTemplates' && !(Number(step.durationMs) > 0)) {
         problems.push(`steps[${index}].durationMs must be above 0`)
+      } else if (
+        step.type === 'console' &&
+        (typeof step.rig !== 'string' || !isPlainObject(step.buffer))
+      ) {
+        problems.push(`steps[${index}] must name a rig and give a buffer`)
       }
     })
   }
   return problems
+}
+
+function validSenders(senders: unknown): boolean {
+  if (!isPlainObject(senders) || Object.keys(senders).length === 0) {
+    return false
+  }
+  return Object.entries(senders).every(
+    ([id, universe]) =>
+      (id === 'sacn' || id === 'artnet') &&
+      Number.isInteger(universe) &&
+      Number(universe) >= 0 &&
+      Number(universe) <= 63999,
+  )
 }
 
 const LAYOUTS = {
