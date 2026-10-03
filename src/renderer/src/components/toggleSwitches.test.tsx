@@ -2,12 +2,13 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
-import { ipcApiMock, resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
+import { ipcApiMock, refused, resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import {
   audioListenerEnabledAtom,
   rb3eListenerEnabledAtom,
   yargListenerEnabledAtom,
 } from '../atoms'
+import * as ipcApi from '../ipcApi'
 import ListenerToggle from './ListenerToggle'
 import AudioToggle from './AudioToggle'
 import AudioSmoothingSettings from './AudioSmoothingSettings'
@@ -108,16 +109,63 @@ describe('toggle switches', () => {
   it.each([
     ['yarg', 'Enable YARG', 'enableYarg', 'disableYarg'],
     ['rb3', 'Enable RB3E', 'enableRb3', 'disableRb3'],
-  ] as const)('turns the %s listener on and off', (listener, name, enableCall, disableCall) => {
+  ] as const)(
+    'turns the %s listener on and off',
+    async (listener, name, enableCall, disableCall) => {
+      renderWithProviders(<ListenerToggle listener={listener} />)
+
+      fireEvent.click(switchNamed(name))
+      expect(ipcApiMock[enableCall]).toHaveBeenCalledTimes(1)
+      expect(switchNamed(name)).toHaveAttribute('aria-checked', 'true')
+      await waitFor(() => expect(switchNamed(name)).toBeEnabled())
+
+      fireEvent.click(switchNamed(name))
+      expect(ipcApiMock[disableCall]).toHaveBeenCalledTimes(1)
+      expect(switchNamed(name)).toHaveAttribute('aria-checked', 'false')
+    },
+  )
+
+  it.each([
+    ['yarg', 'Enable YARG', 'enableYarg'],
+    ['rb3', 'Enable RB3E', 'enableRb3'],
+  ] as const)('holds the %s switch until main answers', async (listener, name, enableCall) => {
+    let answer!: () => void
+    jest
+      .mocked(ipcApiMock[enableCall])
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (answer = () => resolve({ success: true }))),
+      )
     renderWithProviders(<ListenerToggle listener={listener} />)
 
     fireEvent.click(switchNamed(name))
-    expect(ipcApiMock[enableCall]).toHaveBeenCalledTimes(1)
+    expect(switchNamed(name)).toBeDisabled()
+
+    answer()
+    await waitFor(() => expect(switchNamed(name)).toBeEnabled())
     expect(switchNamed(name)).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it.each([
+    ['yarg', 'Enable YARG', 'enableYarg'],
+    ['rb3', 'Enable RB3E', 'enableRb3'],
+  ] as const)('puts the %s switch back when main refuses', async (listener, name, enableCall) => {
+    jest.mocked(ipcApi[enableCall]).mockResolvedValueOnce(refused('shutting down'))
+    renderWithProviders(<ListenerToggle listener={listener} />)
 
     fireEvent.click(switchNamed(name))
-    expect(ipcApiMock[disableCall]).toHaveBeenCalledTimes(1)
-    expect(switchNamed(name)).toHaveAttribute('aria-checked', 'false')
+
+    await waitFor(() => expect(switchNamed(name)).toHaveAttribute('aria-checked', 'false'))
+  })
+
+  it('turns the switch back on when main refuses the stop', async () => {
+    jest.mocked(ipcApi.disableYarg).mockRejectedValueOnce(new Error('channel gone'))
+    renderWithProviders(<ListenerToggle listener="yarg" />, {
+      seed: (set) => set(yargListenerEnabledAtom, true),
+    })
+
+    fireEvent.click(switchNamed('Enable YARG'))
+
+    await waitFor(() => expect(switchNamed('Enable YARG')).toHaveAttribute('aria-checked', 'true'))
   })
 
   it.each([

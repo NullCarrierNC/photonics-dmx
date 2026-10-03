@@ -13,6 +13,22 @@ export type Rb3RunningMode = ProcessingMode | 'none'
 
 export interface ListenerInvokeMap {
   // ---- Cue / listeners ----
+  [CUE.YARG_LISTENER_ENABLED]: {
+    request: void
+    response: IpcSuccessResult | IpcErrorResult
+  }
+  [CUE.YARG_LISTENER_DISABLED]: {
+    request: void
+    response: IpcSuccessResult | IpcErrorResult
+  }
+  [CUE.RB3E_LISTENER_ENABLED]: {
+    request: void
+    response: IpcSuccessResult | IpcErrorResult
+  }
+  [CUE.RB3E_LISTENER_DISABLED]: {
+    request: void
+    response: IpcSuccessResult | IpcErrorResult
+  }
   [CUE.DISABLE_YARG]: {
     request: void
     response: IpcSuccessResult | IpcErrorResult

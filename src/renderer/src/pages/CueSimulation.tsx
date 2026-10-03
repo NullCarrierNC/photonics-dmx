@@ -42,6 +42,7 @@ import {
   stopMotionCueSimulation,
 } from '../ipcApi'
 import { useDmxPreview } from '@renderer/hooks/useDmxPreview'
+import { isLifecycleBusy, useLifecyclePhase } from '@renderer/hooks/useLifecyclePhase'
 import { createLogger } from '../../../shared/logger'
 import {
   instrumentNotePayload,
@@ -73,6 +74,10 @@ const CueSimulation: React.FC = () => {
   const [isYargEnabled] = useAtom(yargListenerEnabledAtom)
   // A live listener owns the rig chains, and main refuses every simulation while one runs.
   const liveInput = isRb3Enabled ? 'RB3E' : isYargEnabled ? 'YARG' : null
+  // Main refuses a simulation outside a running graph too, so the actions hold until it runs.
+  const controllersBusy = isLifecycleBusy(useLifecyclePhase())
+  const locked = liveInput !== null || controllersBusy
+  const [startRefusal, setStartRefusal] = useState<string | null>(null)
   const [lightingPrefs] = useAtom(lightingPrefsAtom)
   const advancedModeEnabled = lightingPrefs.advancedModeEnabled ?? false
   const venuePostProcessingEnabled = lightingPrefs.venuePostProcessingEnabled ?? true
@@ -193,9 +198,13 @@ const CueSimulation: React.FC = () => {
       )
       if (!result.success) {
         log.error('Failed to start test effect:', result.error)
+        setStartRefusal(result.error ?? 'Main refused it')
+      } else {
+        setStartRefusal(null)
       }
     } catch (error) {
       log.error('Error starting test effect:', error)
+      setStartRefusal(error instanceof Error ? error.message : String(error))
     }
   }
 
@@ -467,8 +476,13 @@ const CueSimulation: React.FC = () => {
               {liveInput} is enabled and owns the lights. Disable {liveInput} to simulate cues.
             </div>
           )}
+          {startRefusal && (
+            <p className="mt-4 text-sm text-red-600 dark:text-red-400" role="alert">
+              Could not start the test cue: {startRefusal}
+            </p>
+          )}
           <CueSimulationActions
-            disabled={!selectedEffect || !selectedGroupId || liveInput !== null}
+            disabled={!selectedEffect || !selectedGroupId || locked}
             onTestEffect={() => void handleTestEffect()}
             onStopTestEffect={() => void handleStopTestEffect()}
             onSimulateBeat={() => void handleSimulateBeat()}
@@ -476,14 +490,16 @@ const CueSimulation: React.FC = () => {
             onSimulateKeyframe={() => void handleSimulateKeyframe()}
             showSongSimulation={selectedRegistryType !== 'RB3E'}
           />
-          {selectedRegistryType === 'RB3E' && !liveInput && <StageKitLedPanel />}
+          {selectedRegistryType === 'RB3E' && !liveInput && (
+            <StageKitLedPanel disabled={controllersBusy} />
+          )}
           {/* RB3 mode has no instrument-note song events — LED state drives it instead. */}
           {selectedRegistryType !== 'RB3E' && (
             <CueSimulationInstrument
               selectedInstrument={selectedInstrument}
               onInstrumentChange={setSelectedInstrument}
               onSimulateNote={(noteType) => void handleSimulateInstrumentNote(noteType)}
-              disabled={!selectedGroupId || liveInput !== null}
+              disabled={!selectedGroupId || locked}
             />
           )}
           {/* Post-processing is a YARG venue signal, so RB3 mode has nothing to drive it, and the
@@ -492,13 +508,13 @@ const CueSimulation: React.FC = () => {
             <CueSimulationPostProcessing
               selectedState={selectedPostProcessing}
               onStateChange={(state) => void handlePostProcessingChange(state)}
-              disabled={liveInput !== null}
+              disabled={locked}
             />
           )}
           {advancedModeEnabled && (
             <CueSimulationMotion
               platform={selectedRegistryType === 'RB3E' ? 'rb3' : 'yarg'}
-              disabled={liveInput !== null}
+              disabled={locked}
             />
           )}
         </>

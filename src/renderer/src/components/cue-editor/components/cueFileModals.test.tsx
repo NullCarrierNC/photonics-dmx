@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
-import { fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import NewFileModal from './NewFileModal'
 import ImportCueFileModal from './ImportCueFileModal'
@@ -25,8 +25,11 @@ function renderNewFile(existing: string[] = [], existingFiles: string[] = []) {
   return onSave
 }
 
-function renderImport(existingGroups: string[] = [], existingFiles: string[] = []) {
-  const onSave = jest.fn()
+function renderImport(
+  existingGroups: string[] = [],
+  existingFiles: string[] = [],
+  onSave = jest.fn<(filename: string, groupId: string) => Promise<void>>(async () => {}),
+) {
   renderWithProviders(
     <ImportCueFileModal
       isOpen
@@ -136,5 +139,29 @@ describe('ImportCueFileModal', () => {
       'true',
     )
     expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
+  })
+
+  it('holds Import until the import answers', async () => {
+    let answer!: () => void
+    const onSave = renderImport(
+      [],
+      [],
+      jest.fn<(filename: string, groupId: string) => Promise<void>>(
+        () => new Promise<void>((resolve) => (answer = resolve)),
+      ),
+    )
+    const importButton = screen.getByRole('button', { name: 'Import' })
+
+    fireEvent.click(importButton)
+    fireEvent.click(importButton)
+    fireEvent.keyDown(screen.getByLabelText('Save as filename', { exact: false }), {
+      key: 'Enter',
+      metaKey: true,
+    })
+
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(importButton).toBeDisabled()
+    await act(async () => answer())
+    expect(importButton).toBeEnabled()
   })
 })

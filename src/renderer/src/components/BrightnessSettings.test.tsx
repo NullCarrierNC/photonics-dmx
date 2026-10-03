@@ -3,11 +3,11 @@
  * The brightness levels every cue colour is scaled by. One drag or one typed number is one write.
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { refused, resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
-import { lightingPrefsAtom } from '../atoms'
+import { lightingPrefsAtom, type LightingPreferences } from '../atoms'
 import BrightnessSettings from './BrightnessSettings'
 
 jest.mock(
@@ -20,11 +20,11 @@ jest.mock(
 
 const savePrefs = jest.mocked(ipcApi.savePrefs)
 
-function renderPanel(): void {
-  renderWithProviders(<BrightnessSettings />, {
+function renderPanel() {
+  return renderWithProviders(<BrightnessSettings />, {
     seed: (set) =>
       set(lightingPrefsAtom, { brightness: { low: 40, medium: 100, high: 180, max: 255 } }),
-  })
+  }).store
 }
 
 describe('BrightnessSettings', () => {
@@ -91,5 +91,34 @@ describe('BrightnessSettings', () => {
 
     await screen.findByRole('alert')
     expect(box).toHaveValue(40)
+  })
+
+  it.each([
+    [
+      'another preference changes',
+      (prefs: LightingPreferences) => ({ ...prefs, advancedModeEnabled: true }),
+    ],
+    [
+      'the stored levels arrive again',
+      (prefs: LightingPreferences) => ({ ...prefs, brightness: { ...prefs.brightness! } }),
+    ],
+  ])('keeps a drag in progress when %s', (_change, change) => {
+    const store = renderPanel()
+    const slider = screen.getAllByRole('slider')[0]
+
+    fireEvent.change(slider, { target: { value: '90' } })
+    act(() => store.set(lightingPrefsAtom, change(store.get(lightingPrefsAtom))))
+
+    expect(slider).toHaveValue('90')
+  })
+
+  it('shows levels another window stored', () => {
+    const store = renderPanel()
+
+    act(() =>
+      store.set(lightingPrefsAtom, { brightness: { low: 10, medium: 100, high: 180, max: 255 } }),
+    )
+
+    expect(screen.getAllByRole('slider')[0]).toHaveValue('10')
   })
 })

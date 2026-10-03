@@ -240,6 +240,23 @@ describe('LagCompensationSettings', () => {
     expect(savePrefs).toHaveBeenLastCalledWith({ videoLagCompensationMs: 210 })
   })
 
+  it('stores the delay the slider shows after a step and back inside one write', async () => {
+    const answers: (() => void)[] = []
+    savePrefs.mockImplementation(
+      () => new Promise((resolve) => answers.push(() => resolve({ success: true }))),
+    )
+    renderWith({ videoLagCompensationMs: 50 })
+
+    fireEvent.change(slider(GAME), { target: { value: '51' } })
+    fireEvent.keyUp(slider(GAME), { key: 'ArrowRight' })
+    fireEvent.change(slider(GAME), { target: { value: '50' } })
+    fireEvent.keyUp(slider(GAME), { key: 'ArrowLeft' })
+    for (const answer of answers) await act(async () => answer())
+
+    expect(savePrefs).toHaveBeenLastCalledWith({ videoLagCompensationMs: 50 })
+    expect(slider(GAME).value).toBe('50')
+  })
+
   it('writes a held change when the card goes away', async () => {
     const { unmount } = renderWithProviders(<LagCompensationSettings />, {
       seed: (set) => set(lightingPrefsAtom, {}),

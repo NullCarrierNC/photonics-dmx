@@ -75,7 +75,9 @@ export function useDebouncedSave<T>(
       return
     }
     held.current = null
-    const last = written.current
+    // A write in flight is what main holds next, so a value is compared with it before the last
+    // one that landed.
+    const last = attempt.current ?? written.current
     const same = isEqualRef.current
     if (last !== null && same !== undefined && same(last.value, pending.value)) {
       return
@@ -83,9 +85,14 @@ export function useDebouncedSave<T>(
     attempt.current = pending
     writeRef.current(pending.value).then(
       (landed) => {
-        if (landed !== false && attempt.current === pending) written.current = pending
+        if (attempt.current !== pending) return
+        attempt.current = null
+        if (landed !== false) written.current = pending
       },
-      (error) => log.error('A debounced save failed', error),
+      (error) => {
+        if (attempt.current === pending) attempt.current = null
+        log.error('A debounced save failed', error)
+      },
     )
   }, [clearTimer])
 

@@ -156,6 +156,51 @@ describe('useDebouncedSave', () => {
     expect(write).toHaveBeenCalledTimes(2)
   })
 
+  it('writes a value moved back to the stored one while another write is in flight', async () => {
+    const answers: ((landed: boolean) => void)[] = []
+    const write = jest.fn<(value: number) => Promise<boolean>>(
+      () => new Promise((resolve) => answers.push(resolve)),
+    )
+    const { result } = renderHook(() =>
+      useDebouncedSave(write, { quietMs: 100, isEqual: (a: number, b: number) => a === b }),
+    )
+
+    act(() => {
+      result.current.seed(5)
+      result.current.saveSoon(6)
+      result.current.flush()
+    })
+    act(() => {
+      result.current.saveSoon(5)
+      result.current.flush()
+    })
+    expect(write.mock.calls.map(([value]) => value)).toEqual([6, 5])
+
+    await act(async () => answers.forEach((answer) => answer(true)))
+    act(() => {
+      result.current.saveSoon(5)
+      result.current.flush()
+    })
+    expect(write).toHaveBeenCalledTimes(2)
+  })
+
+  it('writes nothing for the value a write in flight carries', () => {
+    const write = jest.fn<(value: number) => Promise<boolean>>(() => new Promise(() => {}))
+    const { result } = renderHook(() =>
+      useDebouncedSave(write, { quietMs: 100, isEqual: (a: number, b: number) => a === b }),
+    )
+
+    act(() => {
+      result.current.seed(5)
+      result.current.saveSoon(6)
+      result.current.flush()
+      result.current.saveSoon(6)
+      result.current.flush()
+    })
+
+    expect(write).toHaveBeenCalledTimes(1)
+  })
+
   it('takes a per-burst quiet window', () => {
     const write = jest.fn<(value: number) => Promise<undefined>>(async () => undefined)
     const { result } = renderHook(() => useDebouncedSave(write, { quietMs: 1000 }))

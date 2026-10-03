@@ -378,9 +378,7 @@ const CueEditor: React.FC = () => {
           existingGroupIds={existingGroupIdsForImportModal}
           existingFilenamesLower={existingFilenamesLowerForImportModal}
           onCancel={clearPendingImport}
-          onSave={(saveFilename, groupId) => {
-            void commitPendingImport(saveFilename, groupId)
-          }}
+          onSave={commitPendingImport}
         />
       )}
 

@@ -5,10 +5,6 @@ import { accepted, ipcApiMock, resetIpcApiMock } from './ipcApiMock'
 
 /** Exports that send to main and return nothing. */
 const SENDS = [
-  'enableYarg',
-  'disableYarg',
-  'enableRb3',
-  'disableRb3',
   'setCueStyle',
   'setListenCueData',
   'reportUnsavedChanges',
@@ -34,12 +30,17 @@ describe('ipcApiMock default answers', () => {
     expect(ipcApiMock[name]()).toBeUndefined()
   })
 
-  it.each(['savePrefs', 'setClockRate', 'startTestEffect'])(
-    '%s resolves an accepted write',
-    async (name) => {
-      await expect(ipcApiMock[name]()).resolves.toEqual(accepted)
-    },
-  )
+  it.each([
+    'savePrefs',
+    'setClockRate',
+    'startTestEffect',
+    'enableYarg',
+    'disableYarg',
+    'enableRb3',
+    'disableRb3',
+  ])('%s resolves an accepted write', async (name) => {
+    await expect(ipcApiMock[name]()).resolves.toEqual(accepted)
+  })
 
   it('answers every other export with a value', async () => {
     const unanswered: string[] = []

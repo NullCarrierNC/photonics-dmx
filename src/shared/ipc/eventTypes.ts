@@ -25,10 +25,6 @@ import type { Rb3GameModeSchedulePayload } from '../../photonics-dmx/processors/
 import type { DmxValuesPayload, LifecyclePhase, MotionCueChangePayload } from './common'
 
 export interface IpcSendMap {
-  [CUE.YARG_LISTENER_ENABLED]: void
-  [CUE.YARG_LISTENER_DISABLED]: void
-  [CUE.RB3E_LISTENER_ENABLED]: void
-  [CUE.RB3E_LISTENER_DISABLED]: void
   [CUE.SET_LISTEN_CUE_DATA]: boolean
   [CUE.CUE_STYLE]: 'simple' | 'complex'
   [LIGHT.CONSOLE_SEND_DMX]: Record<number, number>

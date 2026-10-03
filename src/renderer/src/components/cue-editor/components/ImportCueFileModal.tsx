@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import type { EffectMode, NodeCueMode } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import { CueFileField, CueFileModal, GroupIdField, isGroupIdTaken } from './CueFileModal'
 
@@ -11,7 +11,8 @@ type Props = {
   existingGroupIds: ReadonlySet<string>
   existingFilenamesLower: ReadonlySet<string>
   onCancel: () => void
-  onSave: (filename: string, groupId: string) => void
+  /** Resolves once the import has answered, and Import holds until then. */
+  onSave: (filename: string, groupId: string) => Promise<void>
 }
 
 function ensureJsonBasename(raw: string): string {
@@ -35,6 +36,8 @@ const ImportCueFileModal: React.FC<Props> = ({
 }) => {
   const [filename, setFilename] = useState(() => ensureJsonBasename(sourceBasename))
   const [groupId, setGroupId] = useState(() => defaultGroupId)
+  const [importing, setImporting] = useState(false)
+  const importingRef = useRef(false)
 
   const normalizedFilename = ensureJsonBasename(filename)
   const filenameTaken = existingFilenamesLower.has(normalizedFilename.toLowerCase())
@@ -43,12 +46,22 @@ const ImportCueFileModal: React.FC<Props> = ({
 
   if (!isOpen) return null
 
+  const submit = (): void => {
+    if (importingRef.current) return
+    importingRef.current = true
+    setImporting(true)
+    void onSave(normalizedFilename, groupId.trim()).finally(() => {
+      importingRef.current = false
+      setImporting(false)
+    })
+  }
+
   return (
     <CueFileModal
       title={`Import ${fileTypeLabel} File (${mode.toUpperCase()})`}
       actionLabel="Import"
-      canSubmit={Boolean(groupId.trim()) && !filenameTaken && !groupIdTaken}
-      onSubmit={() => onSave(normalizedFilename, groupId.trim())}
+      canSubmit={!importing && Boolean(groupId.trim()) && !filenameTaken && !groupIdTaken}
+      onSubmit={submit}
       onCancel={onCancel}>
       <CueFileField
         label="Save as filename"
