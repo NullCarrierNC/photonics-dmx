@@ -9,7 +9,7 @@ interface LightSettingsModalProps {
   light: DmxFixture | null
   onChange: (light: DmxFixture | null) => void
   onSave: () => void
-  /** Holds Save while the library write is in flight. */
+  /** Holds Save and Delete while a library write is in flight. */
   saving?: boolean
   /** Backdrop click, Escape and the Cancel button all route here. */
   onCancel: () => void
@@ -70,7 +70,8 @@ const LightSettingsModal: React.FC<LightSettingsModalProps> = ({
           <button
             type="button"
             onClick={onDelete}
-            className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 text-sm">
+            disabled={saving}
+            className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 disabled:opacity-50 text-sm">
             Delete
           </button>
         )}

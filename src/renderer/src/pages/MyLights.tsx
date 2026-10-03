@@ -152,7 +152,7 @@ const MyLights = () => {
   }
 
   const handleDelete = async () => {
-    if (!currentLight?.id) return
+    if (!currentLight?.id || saving) return
     const confirmed = await confirm({
       title: 'Confirm Delete',
       message: 'Are you sure you want to delete this light?',
@@ -164,7 +164,11 @@ const MyLights = () => {
     const previousLibrary = myLights
     const updatedMyLights = myLights.filter((light) => light.id !== currentLight.id)
     setMyLights(updatedMyLights)
-    if (!(await persistLibrary(updatedMyLights, previousLibrary))) return
+    setSaving(true)
+    const deleted = await persistLibrary(updatedMyLights, previousLibrary).finally(() =>
+      setSaving(false),
+    )
+    if (!deleted) return
     closeEditor()
   }
 
