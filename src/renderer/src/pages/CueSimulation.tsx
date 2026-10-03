@@ -122,6 +122,7 @@ const CueSimulation: React.FC = () => {
   // while nothing has happened since.
   const testCueRunningRef = useRef(false)
   const testCueGenerationRef = useRef(0)
+  const [testCueStops, setTestCueStops] = useState(0)
 
   useEffect(() => {
     if (!advancedModeEnabled) {
@@ -226,6 +227,7 @@ const CueSimulation: React.FC = () => {
       if (await stopTestEffect()) {
         testCueRunningRef.current = false
         testCueGenerationRef.current += 1
+        setTestCueStops((stops) => stops + 1)
       }
     } catch (error) {
       log.error('Error stopping test effect:', error)
@@ -515,8 +517,13 @@ const CueSimulation: React.FC = () => {
             onSimulateKeyframe={() => void handleSimulateKeyframe()}
             showSongSimulation={selectedRegistryType !== 'RB3E'}
           />
+          {/* Main resets the simulated LEDs on every stop and whenever the controllers go down, so
+              the panel starts dark again after either. */}
           {selectedRegistryType === 'RB3E' && !liveInput && (
-            <StageKitLedPanel disabled={controllersBusy} />
+            <StageKitLedPanel
+              key={`${testCueStops}:${controllersBusy}`}
+              disabled={controllersBusy}
+            />
           )}
           {/* RB3 mode has no instrument-note song events — LED state drives it instead. */}
           {selectedRegistryType !== 'RB3E' && (

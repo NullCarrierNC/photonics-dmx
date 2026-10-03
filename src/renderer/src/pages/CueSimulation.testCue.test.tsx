@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { installWindowApi, type WindowApiAnswers } from '@renderer/tests/helpers/windowApiStub'
+import { emitIpc } from '@renderer/tests/helpers/ipcListenerStub'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import {
   audioListenerEnabledAtom,
@@ -17,7 +18,15 @@ import {
   storingSettings,
   verseGroup,
 } from '@renderer/tests/helpers/cueSimulationAnswers'
-import { CONFIG, LIGHT } from '../../../shared/ipcChannels'
+import { CONFIG, LIGHT, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+
+jest.mock(
+  '../utils/ipcHelpers',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcListenerStub')>(
+      '@renderer/tests/helpers/ipcListenerStub',
+    ).ipcListenerStub,
+)
 
 jest.mock('@renderer/hooks/useDmxPreview', () => ({
   useDmxPreview: () => ({ selectedRig: null, rigConfig: null }),
@@ -66,6 +75,7 @@ function answering(registryType: 'YARG' | 'RB3E'): TestCueState {
     state.stops += 1
     return true
   }
+  answers[LIGHT.SET_RB3_SIM_LED_STATE] = () => ({ success: true })
   installWindowApi(answers)
   return state
 }
@@ -169,5 +179,37 @@ describe('Cue Simulation test cue', () => {
     })
 
     expect(main.stops).toBe(0)
+  })
+
+  it('shows the LEDs dark after Stop, as main holds them', async () => {
+    const main = answering('RB3E')
+    renderPage()
+    await startTestCue(main)
+    const led = button('Red LED 1')
+    await act(async () => {
+      fireEvent.click(led)
+    })
+    expect(button('Red LED 1')).toHaveAttribute('aria-pressed', 'true')
+
+    await act(async () => {
+      fireEvent.click(button('Stop Test Cue'))
+    })
+
+    await waitFor(() => expect(button('Red LED 1')).toHaveAttribute('aria-pressed', 'false'))
+  })
+
+  it('shows the LEDs dark after the controllers restart', async () => {
+    const main = answering('RB3E')
+    renderPage()
+    await startTestCue(main)
+    await act(async () => {
+      fireEvent.click(button('Red LED 1'))
+    })
+    expect(button('Red LED 1')).toHaveAttribute('aria-pressed', 'true')
+
+    act(() => emitIpc(RENDERER_RECEIVE.LIFECYCLE_PHASE_CHANGED, 'restarting'))
+    act(() => emitIpc(RENDERER_RECEIVE.LIFECYCLE_PHASE_CHANGED, 'running'))
+
+    expect(button('Red LED 1')).toHaveAttribute('aria-pressed', 'false')
   })
 })
