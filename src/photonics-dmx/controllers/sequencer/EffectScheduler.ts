@@ -178,7 +178,7 @@ export class EffectScheduler {
    * run identifier when the effect is persistent. An entry already waiting on a slot starts first,
    * so this call queues behind it or evicts it as it does a running effect. A queued entry this
    * call drops never runs, so its waiter is told once the name is neither running nor queued
-   * anywhere.
+   * anywhere. A persistent run that loses a light here goes on with its other lights.
    */
   public applyEffectTransitions(
     name: string,
@@ -188,6 +188,7 @@ export class EffectScheduler {
     effectRunId?: string,
   ): void {
     const displaced = new Set<string>()
+    const emptiedRuns = new Set<PersistentEffectRun>()
     transitionsByLayerAndLight.forEach((layerMap, layer) => {
       layerMap.forEach((transitionsForLight, lightId) => {
         const targetLight = transitionsForLight[0].lights.find((l) => l.id === lightId)
@@ -223,12 +224,10 @@ export class EffectScheduler {
             const queued = this.layerManager.getQueuedEffect(layer, lightId)
             if (queued) {
               displaced.add(queued.name)
-              if (queued.effectRunId) {
-                this.persistentRuns.cancel(queued.effectRunId)
-              }
+              this.persistentRuns.takeLight(queued.effectRunId, emptiedRuns)
             }
             this.layerManager.removeQueuedEffect(layer, lightId)
-            this.removeEffectForLight(layer, lightId, false, displaced)
+            this.removeEffectForLight(layer, lightId, false, displaced, emptiedRuns)
             this.startEffect(
               name,
               effect,
@@ -253,6 +252,7 @@ export class EffectScheduler {
       })
     })
 
+    this.restartEmptiedRuns(emptiedRuns)
     this.fireForUnscheduled(displaced)
   }
 
@@ -261,7 +261,8 @@ export class EffectScheduler {
    * and queued effect on that slot and starts the new transitions immediately, easing from the
    * light's current state. A displaced active or queued effect under a different name never
    * reaches `onLightEffectComplete`, so its waiter is told here instead, once per name and only
-   * once the name is neither running nor queued anywhere.
+   * once the name is neither running nor queued anywhere. A persistent run of another name that
+   * loses a light here goes on with its other lights.
    */
   public replaceEffectTransitions(
     name: string,
@@ -271,6 +272,7 @@ export class EffectScheduler {
     effectRunId?: string,
   ): void {
     const evicted = new Set<string>()
+    const emptiedRuns = new Set<PersistentEffectRun>()
     transitionsByLayerAndLight.forEach((layerMap, layer) => {
       layerMap.forEach((transitionsForLight, lightId) => {
         const targetLight = transitionsForLight[0].lights.find((l) => l.id === lightId)
@@ -282,23 +284,16 @@ export class EffectScheduler {
         }
 
         const activeEffect = this.layerManager.getActiveEffect(layer, lightId)
-        if (activeEffect) {
-          if (activeEffect.effectRunId) {
-            this.persistentRuns.cancel(activeEffect.effectRunId)
+        for (const held of [activeEffect, this.layerManager.getQueuedEffect(layer, lightId)]) {
+          if (held?.name === name) {
+            this.persistentRuns.cancel(held.effectRunId)
+          } else if (held) {
+            evicted.add(held.name)
+            this.persistentRuns.takeLight(held.effectRunId, emptiedRuns)
           }
-          if (activeEffect.name !== name) {
-            evicted.add(activeEffect.name)
-          }
-          this.layerManager.removeActiveEffect(layer, lightId)
         }
-        const queued = this.layerManager.getQueuedEffect(layer, lightId)
-        if (queued) {
-          if (queued.effectRunId) {
-            this.persistentRuns.cancel(queued.effectRunId)
-          }
-          if (queued.name !== name) {
-            evicted.add(queued.name)
-          }
+        if (activeEffect) {
+          this.layerManager.removeActiveEffect(layer, lightId)
         }
         this.layerManager.removeQueuedEffect(layer, lightId)
 
@@ -314,6 +309,7 @@ export class EffectScheduler {
       })
     })
 
+    this.restartEmptiedRuns(emptiedRuns)
     this.fireForUnscheduled(evicted)
   }
 
@@ -367,14 +363,17 @@ export class EffectScheduler {
    *   its own effect, instead of telling their waiters here. A waiter can submit an effect onto the
    *   slot as it hears, so a caller midway through claiming that slot passes this and calls
    *   {@link fireForUnscheduled} afterwards.
+   * @param emptiedRuns When given, the light only leaves its persistent run's pass, and a run left
+   *   with no light running is collected here for the caller to restart once it holds the slot.
    */
   public removeEffectForLight(
     layer: number,
     lightId: string,
     shouldRemoveTransitions: boolean,
     evictedInto?: Set<string>,
+    emptiedRuns?: Set<PersistentEffectRun>,
   ): void {
-    this.removeEffectsForLights(layer, [lightId], shouldRemoveTransitions, evictedInto)
+    this.removeEffectsForLights(layer, [lightId], shouldRemoveTransitions, evictedInto, emptiedRuns)
   }
 
   private removeEffectsForLights(
@@ -382,6 +381,7 @@ export class EffectScheduler {
     lightIds: string[],
     shouldRemoveTransitions: boolean,
     evictedInto?: Set<string>,
+    emptiedRuns?: Set<PersistentEffectRun>,
   ): void {
     const activeEffects = this.layerManager.getActiveEffects().get(layer)
     if (!activeEffects) return
@@ -395,8 +395,10 @@ export class EffectScheduler {
       if (effectState) {
         evicted.add(effectState.name)
       }
-      if (effectState?.effectRunId) {
-        this.persistentRuns.cancel(effectState.effectRunId)
+      if (emptiedRuns) {
+        this.persistentRuns.takeLight(effectState?.effectRunId, emptiedRuns)
+      } else {
+        this.persistentRuns.cancel(effectState?.effectRunId)
       }
       // Remove the effect from active effects
       this.layerManager.removeActiveEffect(layer, lightId)
@@ -543,8 +545,8 @@ export class EffectScheduler {
 
   /**
    * Restarts the supplied persistent run by re-applying its original
-   * transitions while preserving the shared run identifier. A light whose slot another effect has
-   * taken since it finished sits this pass out, and a run left with no light ends.
+   * transitions while preserving the shared run identifier. A light whose slot another effect holds
+   * sits this pass out, and a run left with no light ends.
    */
   private restartPersistentRun(run: PersistentEffectRun): void {
     if (!this.persistentRuns.has(run.id)) {
@@ -568,6 +570,11 @@ export class EffectScheduler {
     }
     run.remainingLights = lights
     this.applyEffectTransitions(run.name, run.effect, free, true, run.id)
+  }
+
+  /** Restarts each run a submission left with no light running, once it holds its slots. */
+  private restartEmptiedRuns(runs: Set<PersistentEffectRun>): void {
+    runs.forEach((run) => this.restartPersistentRun(run))
   }
 
   /** Whether an effect of this name is active or queued for any light on any layer. */

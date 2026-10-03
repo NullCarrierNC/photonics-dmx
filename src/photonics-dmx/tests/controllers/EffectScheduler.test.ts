@@ -263,17 +263,15 @@ describe('EffectScheduler', () => {
       expect(layerManager.addActiveEffect).toHaveBeenCalledTimes(1)
     })
 
-    it('cancels a queued persistent run before displacing the active effect', () => {
+    it('ends a queued persistent run whose only light it takes', () => {
+      const { active, queue } = wireLiveMaps(1)
       const queuedRunId = persistentRuns.register(
         'held',
         effectWith([]),
         groupByLayerAndLight([transition(1)]),
       )
-      layerManager.getActiveEffect.mockReturnValue({
-        name: 'held',
-        lightId: light.id,
-      } as unknown as LightEffectState)
-      layerManager.getQueuedEffect.mockReturnValue({
+      active.set(light.id, { name: 'held', lightId: light.id } as unknown as LightEffectState)
+      queue.set(light.id, {
         name: 'held',
         effect: effectWith([transition(1)]),
         isPersistent: true,
@@ -290,7 +288,8 @@ describe('EffectScheduler', () => {
       )
 
       expect(persistentRuns.has(queuedRunId!)).toBe(false)
-      expect(layerManager.removeQueuedEffect).toHaveBeenCalledWith(1, light.id)
+      expect(queue.has(light.id)).toBe(false)
+      expect(active.get(light.id)?.name).toBe('usurper')
     })
 
     it('tells the waiter of a queued entry it drops from behind a different active effect', () => {
@@ -477,13 +476,14 @@ describe('EffectScheduler', () => {
   })
 
   describe('replaceEffectTransitions', () => {
-    it('cancels the active run and slot, then starts immediately', () => {
+    it('ends the run whose only light it takes, then starts immediately', () => {
+      const { active } = wireLiveMaps(1)
       const runId = persistentRuns.register(
         'old',
         effectWith([]),
         groupByLayerAndLight([transition(1)]),
       )
-      layerManager.getActiveEffect.mockReturnValue({
+      active.set(light.id, {
         name: 'old',
         lightId: light.id,
         effectRunId: runId,
@@ -538,17 +538,15 @@ describe('EffectScheduler', () => {
       expect(fireCompletionCallback).not.toHaveBeenCalled()
     })
 
-    it('cancels a queued successor run on the displaced slot', () => {
+    it('ends a queued successor run whose only light it takes', () => {
+      const { active, queue } = wireLiveMaps(1)
       const queuedRunId = persistentRuns.register(
         'old',
         effectWith([]),
         groupByLayerAndLight([transition(1)]),
       )
-      layerManager.getActiveEffect.mockReturnValue({
-        name: 'old',
-        lightId: light.id,
-      } as unknown as LightEffectState)
-      layerManager.getQueuedEffect.mockReturnValue({
+      active.set(light.id, { name: 'old', lightId: light.id } as unknown as LightEffectState)
+      queue.set(light.id, {
         name: 'old',
         effect: effectWith([transition(1)]),
         isPersistent: true,
