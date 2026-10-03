@@ -46,6 +46,8 @@ interface GameStep {
 interface AudioStep {
   type: 'audio'
   cue: string
+  /** The audio strobe cue the frames carry. Omitted, none. */
+  strobe?: string
   level: AudioLevel
   /** Raises a detected beat at this tempo. Omitted, no beat is detected. */
   bpm?: number
@@ -244,7 +246,7 @@ export async function playStep(run: WireRun, clock: WireClock, step: PlayStep): 
     step.type === 'audio'
       ? new AudioFrameDriver(
           run.audio(),
-          () => ({ cue: step.cue, secondary: null, strobe: null, bpm, level }),
+          () => ({ cue: step.cue, secondary: null, strobe: step.strobe ?? null, bpm, level }),
           () => run.beat(),
         )
       : null

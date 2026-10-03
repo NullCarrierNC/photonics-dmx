@@ -525,6 +525,127 @@ describe('DmxPublisher strobe output gate', () => {
   })
 })
 
+describe('DmxPublisher strobe output gate as a strobe ends', () => {
+  const WHITE = rgbio({ red: 255, green: 255, blue: 255, intensity: 255 })
+  const BLUE = rgbio({ blue: 255, intensity: 120 })
+  const STROBE_GROUP_LIGHT: LightSpec = {
+    id: 'strobe1',
+    channels: RGB_CHANNELS,
+    isStrobeEnabled: true,
+    inStrobeGroup: true,
+  }
+  const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+  /** A rig whose one front light is also its strobe light, as on an AllCapable rig. */
+  function strobeRig(rigId: string, lightId: string, address: number): DmxRig {
+    const light = makeLight({
+      id: lightId,
+      channels: { masterDimmer: address, red: address + 1, green: address + 2, blue: address + 3 },
+      isStrobeEnabled: true,
+    })
+    const rig = makeRig([])
+    return {
+      ...rig,
+      id: rigId,
+      config: { ...rig.config, numLights: 1, frontLights: [light], strobeLights: [light] },
+    }
+  }
+
+  /** One chain per rig, as the app runs them, with strobes disabled. */
+  function chains(rigs: DmxRig[]) {
+    const master = new MasterOutputState()
+    master.setStrobeOutputEnabled(false)
+    const strobeManager = new StrobeStateManager()
+    const sender = fakeSenderManager()
+    const publisher = new DmxPublisher(sender, null, strobeManager, { masterOutput: master })
+    const lsms = rigs.map(() => new LightStateManager())
+    publisher.setRigChains(rigs.map((rig, i) => ({ rigId: rig.id, lightStateManager: lsms[i]! })))
+    publisher.updateActiveRigs(rigs)
+    /** A frame from rig `i`'s chain, as its clock tick publishes one. */
+    const frame = (i: number, lightId: string, state: RGBIO): void => {
+      lsms[i]!.setLightState(lightId, state)
+      lsms[i]!.publishLightStates()
+    }
+    const wire = (): Record<number, number> => sender.send.mock.calls.at(-1)![1]
+    return { master, strobeManager, sender, publisher, frame, wire }
+  }
+
+  it('keeps the strobe light dark when the slot is released before the next frame', async () => {
+    const { strobeManager, publisher, frame, wire } = chains([strobeRig('rig-1', 's1', 1)])
+    strobeManager.setActive('fast', 'net')
+    frame(0, 's1', WHITE)
+    await flush()
+
+    strobeManager.setActive(null, 'net')
+    await flush()
+
+    expect(wire()).toMatchObject({ 1: 0, 2: 0, 3: 0, 4: 0 })
+    publisher.shutdown()
+  })
+
+  it('shows the look on the first frame after the strobe ends', async () => {
+    const { strobeManager, publisher, frame, wire } = chains([strobeRig('rig-1', 's1', 1)])
+    strobeManager.setActive('fast', 'net')
+    frame(0, 's1', WHITE)
+    strobeManager.setActive(null, 'net')
+    await flush()
+
+    frame(0, 's1', BLUE)
+    await flush()
+
+    expect(wire()).toMatchObject({ 1: 120, 2: 0, 4: 255 })
+    publisher.shutdown()
+  })
+
+  it('keeps the last flash dark when strobes are disabled before the next frame', async () => {
+    const { master, strobeManager, publisher, frame, wire } = chains([strobeRig('rig-1', 's1', 1)])
+    master.setStrobeOutputEnabled(true)
+    strobeManager.setActive('fast', 'net')
+    frame(0, 's1', WHITE)
+    strobeManager.setActive(null, 'net')
+    await flush()
+
+    master.setStrobeOutputEnabled(false)
+
+    expect(wire()).toMatchObject({ 1: 0, 2: 0, 3: 0, 4: 0 })
+    publisher.shutdown()
+  })
+
+  it("holds each rig's flash dark until that rig's own next frame", async () => {
+    const { strobeManager, publisher, frame, wire } = chains([
+      strobeRig('rig-1', 's1', 1),
+      strobeRig('rig-2', 's2', 11),
+    ])
+    strobeManager.setActive('fast', 'net')
+    frame(0, 's1', WHITE)
+    frame(1, 's2', WHITE)
+    strobeManager.setActive(null, 'net')
+    await flush()
+
+    frame(0, 's1', BLUE)
+    await flush()
+
+    expect(wire()).toMatchObject({ 1: 120, 4: 255, 11: 0, 12: 0, 13: 0, 14: 0 })
+    publisher.shutdown()
+  })
+
+  it('keeps the strobe light dark when the slot is released on a single light stream', async () => {
+    const master = new MasterOutputState()
+    master.setStrobeOutputEnabled(false)
+    const strobeManager = new StrobeStateManager()
+    const { publisher, wire } = setup([STROBE_GROUP_LIGHT], master, strobeManager)
+    strobeManager.setActive('fast', 'net')
+    publisher.publish(new Map([['strobe1', WHITE]]))
+
+    strobeManager.setActive(null, 'net')
+    await flush()
+
+    expect(wire()).toMatchObject({ 1: 0, 2: 0, 3: 0, 4: 0 })
+    publisher.publish(new Map([['strobe1', BLUE]]))
+    expect(wire()).toMatchObject({ 1: 120, 4: 255 })
+  })
+})
+
 describe('DmxPublisher following the master output', () => {
   const STROBE_LIGHT: LightSpec = {
     id: 'l1',

@@ -2,7 +2,7 @@ import { EventEmitter } from 'events'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { RigChain } from '../../controllers/RigChain'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
-import { MasterOutputState } from '../../controllers/MasterOutputState'
+import { MasterOutputState, type MasterOutputSnapshot } from '../../controllers/MasterOutputState'
 import type { PublisherSenders } from '../../controllers/SenderManager'
 import { CueHandler } from '../../cueHandlers/CueHandler'
 import { AudioCueHandler } from '../../cueHandlers/AudioCueHandler'
@@ -210,8 +210,8 @@ export class WireRun {
     this.rb3Input.emit('stagekit:data', data)
   }
 
-  /** Sets the master dimmer level and the blackout latch, as the sidebar does. */
-  public setMasterOutput(update: { dimmerPercent?: number; blackout?: boolean }): void {
+  /** Sets the master dimmer level, the blackout latch and the strobe gate, as the sidebar does. */
+  public setMasterOutput(update: Partial<MasterOutputSnapshot>): void {
     this.masterOutput.update(update)
   }
 
