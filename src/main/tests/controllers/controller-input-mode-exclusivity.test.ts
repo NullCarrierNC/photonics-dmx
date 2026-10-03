@@ -128,6 +128,21 @@ describe('one input drives the rig at a time', () => {
     },
   )
 
+  it.each([
+    ['YARG', 'enableYarg', ['disableAudio']],
+    ['RB3', 'enableRb3', ['disableAudio']],
+    ['audio', 'enableAudio', ['disableYarg', 'disableRb3']],
+  ] as const)('switches the other inputs off before %s starts', async (_, enable, disables) => {
+    const { manager, mocks } = makeManager()
+
+    await manager[enable]()
+
+    const enabledAt = mocks[enable].mock.invocationCallOrder[0]!
+    for (const disable of disables) {
+      expect(mocks[disable].mock.invocationCallOrder[0]).toBeLessThan(enabledAt)
+    }
+  })
+
   it('switches both listeners off when audio is enabled', async () => {
     const { manager, mocks } = makeManager()
 

@@ -10,10 +10,9 @@ export type StrobeOwner = 'net' | 'audio'
  * the strobe slot, and the {@link DmxPublisher} consults {@link getActive} each publish tick. The
  * app's one instance lives on its ChainFanout and is handed to both.
  *
- * The slot remembers who took it. Audio and the net domains can run at once, and each ends its own
- * cues without knowing about the other, so an unqualified release would let one of them stop a
- * strobe the other is still running. Taking the slot is not restricted, since a starting strobe is
- * a deliberate act and the later one wins.
+ * The slot remembers who took it, and a release from any other owner leaves it alone. Audio never
+ * runs beside YARG or RB3, since enabling any one input disables the others first. Taking the slot
+ * is not restricted, since a starting strobe is a deliberate act and the later one wins.
  *
  * Implemented as a small typed event emitter; consumers may subscribe to "change" if they need
  * push semantics, but the default usage is poll-per-frame.

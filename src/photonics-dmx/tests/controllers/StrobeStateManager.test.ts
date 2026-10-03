@@ -32,8 +32,6 @@ describe('StrobeStateManager', () => {
   })
 
   it('leaves a strobe alone when the other domain ends its cue', () => {
-    // Audio and the net domains run at once and each ends its own cues without knowing about the
-    // other, so a release only counts from whoever holds the slot.
     const mgr = new StrobeStateManager()
     mgr.setActive('fastest', 'net')
 
@@ -59,18 +57,6 @@ describe('StrobeStateManager', () => {
     mgr.setActive('medium', 'audio')
 
     expect(mgr.getActive()).toBe('medium')
-  })
-
-  it('hands the slot back to its new holder to release', () => {
-    const mgr = new StrobeStateManager()
-    mgr.setActive('slow', 'net')
-    mgr.setActive('medium', 'audio')
-
-    mgr.setActive(null, 'net')
-    expect(mgr.getActive()).toBe('medium')
-
-    mgr.setActive(null, 'audio')
-    expect(mgr.getActive()).toBeNull()
   })
 
   it('reset gives up the slot whoever holds it', () => {
