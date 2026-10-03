@@ -1,7 +1,8 @@
 /**
  * `normalizeLoaded` hooks that load every fixture in the lights, layout and rigs files through
  * `fixtureParsing`. Values reset and keys dropped are reported in one message each per file. A
- * fixture of a type no build wrote fails the load, which sends the file through corrupt-file recovery.
+ * fixture of a type this build lacks holds the file in place as a newer build's, and any other
+ * fixture that cannot be read fails the load, which sends the file through corrupt-file recovery.
  */
 import equal from 'fast-deep-equal'
 import { isSavedFixture } from '../../photonics-dmx/types'
@@ -17,8 +18,19 @@ import {
   type FixtureFaultKind,
   type FixtureFaultReport,
 } from '../../photonics-dmx/helpers/fixtureParsing'
-import type { ConfigRepairReport } from './configCorruptTypes'
+import { NewerDataError, type ConfigRepairReport } from './configCorruptTypes'
 import type { UserLightsConfig } from './startupMigrations'
+
+/**
+ * The `schemaVersion` this build stamps on the lights and layout files, and the highest it reads in
+ * them. A build that adds a fixture type or a fixture field moves it up.
+ */
+export const FIXTURE_FILES_SCHEMA_VERSION = 1
+
+/** A lights or layout file's data as this build stores it. */
+export function stampFixtureFile<T extends object>(data: T): T {
+  return { ...data, schemaVersion: FIXTURE_FILES_SCHEMA_VERSION }
+}
 
 /** How many faults a repair report names before it counts the rest. */
 const FAULTS_NAMED = 5
@@ -31,7 +43,7 @@ function loadList<T>(
 ): T[] {
   const loaded = parseFixtureList(raw, path, load, faults)
   if (!loaded.ok) {
-    throw new Error(loaded.error)
+    throw loaded.unknownType ? new NewerDataError(loaded.error) : new Error(loaded.error)
   }
   return loaded.value
 }

@@ -15,9 +15,11 @@ import {
   DmxRigsConfig,
 } from '../../photonics-dmx/types'
 import {
+  FIXTURE_FILES_SCHEMA_VERSION,
   loadDmxRigsFixtures,
   loadLightingLayoutFixtures,
   loadUserLightsFixtures,
+  stampFixtureFile,
 } from './fixtureLoading'
 import {
   CURRENT_RIGS_SCHEMA_VERSION,
@@ -65,8 +67,8 @@ const DEFAULT_DMX_RIGS: DmxRigsConfig = {
   schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
 }
 
-/** The rigs schema a stored rigs file was stamped with, if it carries one. */
-function rigsSchemaVersion(data: unknown): number | undefined {
+/** The schema a stored lights, layout or rigs file was stamped with, if it carries one. */
+function storedSchemaVersion(data: unknown): number | undefined {
   return isPlainObject(data) && typeof data.schemaVersion === 'number'
     ? data.schemaVersion
     : undefined
@@ -104,16 +106,24 @@ export class ConfigurationManager {
       this.onRecoveryQueued?.()
     }
 
+    const fixtureFilesVersion = {
+      of: storedSchemaVersion,
+      readsUpTo: FIXTURE_FILES_SCHEMA_VERSION,
+      stamp: stampFixtureFile,
+    }
+
     this.preferences = new PreferencesConfigFile({ onCorruptRecovery: onCorrupt })
     this.userLights = new ConfigFile('lights.json', DEFAULT_USER_LIGHTS, 1, {
       onCorruptRecovery: onCorrupt,
       validate: validateUserLightsData,
       normalizeLoaded: loadUserLightsFixtures,
+      dataVersion: fixtureFilesVersion,
     })
     this.lightingLayout = new ConfigFile('lightsLayout.json', DEFAULT_LIGHTING_LAYOUT, 1, {
       onCorruptRecovery: onCorrupt,
       validate: validateLightingLayoutData,
       normalizeLoaded: loadLightingLayoutFixtures,
+      dataVersion: fixtureFilesVersion,
     })
     // The ConfigFile envelope version stays at 1, and rig migrations run at load through a separate
     // internal schemaVersion (migrateDmxRigsConfig) because they need the userLights library to
@@ -124,7 +134,7 @@ export class ConfigurationManager {
       validate: validateDmxRigsData,
       normalizeLoaded: (data, reportRepair) =>
         loadDmxRigsFixtures(data, this.getUserLights(), reportRepair),
-      dataVersion: { of: rigsSchemaVersion, readsUpTo: CURRENT_RIGS_SCHEMA_VERSION },
+      dataVersion: { of: storedSchemaVersion, readsUpTo: CURRENT_RIGS_SCHEMA_VERSION },
     })
 
     runStartupMigrations({

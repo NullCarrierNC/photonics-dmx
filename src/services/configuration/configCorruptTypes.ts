@@ -20,6 +20,12 @@ export type ConfigCorruptReason =
   | 'repairCopied'
 
 /**
+ * Thrown by a ConfigFile `normalizeLoaded` hook for data only a newer build writes, such as a
+ * fixture type this build lacks. Its message names what it found.
+ */
+export class NewerDataError extends Error {}
+
+/**
  * What a load-time repair did: `reset` put stored values back to their defaults, and `dropped`
  * removed keys this build gives no meaning to.
  */

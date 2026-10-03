@@ -4,6 +4,7 @@ import * as path from 'path'
 import * as fsPromises from 'fs/promises'
 import {
   corruptBackupFilePath,
+  NewerDataError,
   repairedCopyFilePath,
   type ConfigCorruptInfo,
   type ConfigCorruptReason,
@@ -49,28 +50,38 @@ export type ConfigFileHooks<T> = {
    *
    * `reportRepair` tells the corrupt-recovery hook that stored values were put back to their
    * defaults, or that keys were dropped, with a message naming them. It is passed on only once the
-   * repaired data passes `validate`, since a file that fails is set aside whole.
+   * repaired data passes `validate`, since a file that fails is set aside whole. A hook that throws
+   * {@link NewerDataError} holds the file in place as one from a newer build.
    */
   normalizeLoaded?: (data: T, reportRepair: ConfigRepairReport) => T
   /**
    * A version the data carries inside an envelope whose own version stays put while the shape
-   * moves on. Data stamped above `readsUpTo` is held as a file from a newer build.
+   * moves on. Data stamped above `readsUpTo` is held as a file from a newer build. `stamp`, when
+   * set, puts this build's version on the data each write stores.
    */
-  dataVersion?: { of: (data: unknown) => number | undefined; readsUpTo: number }
+  dataVersion?: {
+    of: (data: unknown) => number | undefined
+    readsUpTo: number
+    stamp?: (data: NoInfer<T>) => NoInfer<T>
+  }
 }
 
 type RecoveryDetail = { parseOrMigrateError?: unknown; schemaText?: string }
 
-/** The version a newer build stamped on a file, and the highest this build reads. */
-type NewerStamp = { version: number; readsUpTo: number }
+/** What marks a file as a newer build's: the format it is stamped with, or data only it writes. */
+type NewerFile = { detail: string }
+
+const newerFormat = (format: number, readsUpTo: number): NewerFile => ({
+  detail: `format ${format}, this version reads up to ${readsUpTo}`,
+})
 
 /**
  * A stored file's text read into data, or why it could not be. `newer` is set when a newer build
- * stamped the file, which stays in place, read-only.
+ * wrote the file, which stays in place, read-only.
  */
 type DecodedFile<T> =
-  | { ok: true; data: T; needsPersist: boolean; newer?: NewerStamp }
-  | { ok: false; reason: ConfigCorruptReason; detail: RecoveryDetail; newer?: NewerStamp }
+  | { ok: true; data: T; needsPersist: boolean; newer?: NewerFile }
+  | { ok: false; reason: ConfigCorruptReason; detail: RecoveryDetail; newer?: NewerFile }
 
 /**
  * Handles individual configuration file operations
@@ -93,8 +104,8 @@ export class ConfigFile<T> {
   private corruptFileInPlace = false
   /** Set when a hand repair was adopted and no whole-file replacement has copied it yet. */
   private repairNotCopied = false
-  /** The version of a file written by a newer build, which no write replaces. */
-  private newerVersionOnDisk: number | null = null
+  /** What marks the file on disk as a newer build's, which no write replaces. */
+  private newerVersionOnDisk: string | null = null
   // Serializes every update and read-modify-write turn. `saveChain` only orders the writes, which
   // is not enough on its own: a write publishes `this.data` after it resolves, so a caller that
   // reads while one is in flight starts from the pre-write value and its later write wins.
@@ -258,13 +269,13 @@ export class ConfigFile<T> {
    * A file from a newer build is never saved over, so it keeps the version the newer build stamped.
    * Its settings are in use when this build can read them, and defaults are otherwise.
    */
-  private holdNewerFile({ version, readsUpTo }: NewerStamp, settingsInUse: boolean): void {
-    this.newerVersionOnDisk = version
+  private holdNewerFile({ detail }: NewerFile, settingsInUse: boolean): void {
+    this.newerVersionOnDisk = detail
     const fileName = path.basename(this.filePath)
     const inUse = settingsInUse
       ? 'Its settings are in use'
       : 'This version cannot read its settings, so defaults are in use'
-    const message = `Written by a newer version of Photonics (format ${version}, this version reads up to ${readsUpTo}). ${inUse}, and changes are not saved to it while this version runs.`
+    const message = `Written by a newer version of Photonics (${detail}). ${inUse}, and changes are not saved to it while this version runs.`
     log.warn(`[Photonics Config] ${fileName}: ${message}`)
     this.onCorruptRecovery?.({
       fileName,
@@ -298,7 +309,7 @@ export class ConfigFile<T> {
     const version = envelope.version
     // A newer build's file is held whatever this build makes of its shape.
     const stamp = this.newerStamp(version, envelope.versioned ? envelope.data : envelope.raw)
-    const newer = stamp ? { newer: stamp } : {}
+    let newer: { newer?: NewerFile } = stamp ? { newer: stamp } : {}
 
     let data: T
     let migratedNeedsPersist = false
@@ -335,6 +346,7 @@ export class ConfigFile<T> {
         `[Photonics Config] Migration or shape handling failed for ${this.filePath}:`,
         error,
       )
+      if (!stamp && error instanceof NewerDataError) newer = { newer: { detail: error.message } }
       return { ok: false, reason: 'schema', detail: { parseOrMigrateError: error }, ...newer }
     }
 
@@ -352,12 +364,12 @@ export class ConfigFile<T> {
   }
 
   /** How a newer build stamped the file, on its envelope or inside its data, if one did. */
-  private newerStamp(version: number, data: unknown): NewerStamp | undefined {
-    if (version > this.currentVersion) return { version, readsUpTo: this.currentVersion }
+  private newerStamp(version: number, data: unknown): NewerFile | undefined {
+    if (version > this.currentVersion) return newerFormat(version, this.currentVersion)
     const inner = this.dataVersion
     const stamped = inner?.of(data)
     return inner && stamped !== undefined && stamped > inner.readsUpTo
-      ? { version: stamped, readsUpTo: inner.readsUpTo }
+      ? newerFormat(stamped, inner.readsUpTo)
       : undefined
   }
 
@@ -403,12 +415,12 @@ export class ConfigFile<T> {
   private async writeAtomic(data: T): Promise<void> {
     if (this.newerVersionOnDisk !== null) {
       throw new Error(
-        `Failed to save configuration: ${path.basename(this.filePath)} is from a newer version of Photonics (format ${this.newerVersionOnDisk}) and is kept as it is`,
+        `Failed to save configuration: ${path.basename(this.filePath)} is from a newer version of Photonics (${this.newerVersionOnDisk}) and is kept as it is`,
       )
     }
     const versionedData: ConfigWithVersion<T> = {
       version: this.currentVersion,
-      data: data,
+      data: this.dataVersion?.stamp?.(data) ?? data,
     }
     const content = JSON.stringify(versionedData, null, 2)
     this.ensureConfigDirectory(path.dirname(this.filePath))
