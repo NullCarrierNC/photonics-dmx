@@ -89,6 +89,17 @@ const SOURCES = [
   audio,
 ]
 
+/**
+ * Each StageKit speed's half period in a run at 44 Hz output, where it is at least two sends. A
+ * flash comes on at odd multiples of it from the strobe's start.
+ */
+const STAGEKIT_SPEEDS = [
+  { speed: 'slow', halfPeriodMs: 200 },
+  { speed: 'medium', halfPeriodMs: 100 },
+  { speed: 'fast', halfPeriodMs: 50 },
+  { speed: 'fastest', halfPeriodMs: 2000 / 44 },
+] as const
+
 /** Whether U shows any red after `mark`. None of the looks here has red, and a flash does. */
 async function strobeLightShowsAfter(
   source: Source,
@@ -147,6 +158,46 @@ describe('Strobes Disabled through the end of a strobe', () => {
           source.strobeOff,
         ]
         if (await strobeLightShowsAfter(source, steps, 'disabled')) flashed.push(strobeMs)
+      }
+
+      expect(flashed).toEqual([])
+    },
+  )
+
+  it.each(STAGEKIT_SPEEDS)(
+    'keeps the strobe light dark when an RB3 direct $speed strobe ends just after a flash',
+    async ({ speed, halfPeriodMs }) => {
+      const source = rb3('direct')
+      const flashOnMs = Math.ceil(3 * halfPeriodMs)
+      // Strobe Off alone, and with a colour bank in the same moment.
+      const endings: WireScenario['steps'] = [
+        source.strobeOff,
+        {
+          type: 'rb3',
+          stageKit: [
+            { atMs: 0, strobe: 'off' },
+            { atMs: 0, bank: 'blue', leds: 0x0f },
+          ],
+          durationMs: 300,
+        },
+      ]
+      const flashed: string[] = []
+      for (const [ending, strobeOff] of endings.entries()) {
+        for (let afterMs = 0; afterMs <= 12; afterMs++) {
+          const steps: WireScenario['steps'] = [
+            { type: 'master', strobeOutputEnabled: false, mark: 'disabled' },
+            source.look,
+            {
+              type: 'rb3',
+              stageKit: [{ atMs: 0, strobe: speed }],
+              durationMs: flashOnMs + afterMs,
+            },
+            strobeOff,
+          ]
+          if (await strobeLightShowsAfter(source, steps, 'disabled')) {
+            flashed.push(`ending ${ending} at +${afterMs} ms`)
+          }
+        }
       }
 
       expect(flashed).toEqual([])

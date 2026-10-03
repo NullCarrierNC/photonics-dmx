@@ -1,0 +1,170 @@
+{
+  "name": "With strobes disabled, an RB3 direct Strobe Off as a flash lands keeps the strobe lights dark",
+  "rb3Mode": "direct",
+  "rig": {
+    "strobeType": "AllCapable",
+    "templates": [
+      {
+        "id": "par-unset",
+        "fixture": "rgb",
+        "label": "PAR unset",
+        "strobeValues": {
+          "slow": 64,
+          "medium": 128,
+          "fast": 192,
+          "fastest": 255
+        },
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4,
+          "strobeChannel": 0
+        }
+      },
+      {
+        "id": "par-strobe",
+        "fixture": "rgb",
+        "label": "PAR strobe",
+        "strobeValues": {
+          "slow": 64,
+          "medium": 128,
+          "fast": 192,
+          "fastest": 255
+        },
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4,
+          "strobeChannel": 5
+        }
+      },
+      {
+        "id": "par",
+        "fixture": "rgb",
+        "label": "PAR",
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4
+        }
+      }
+    ],
+    "lights": [
+      {
+        "id": "U",
+        "template": "par-unset",
+        "group": "front",
+        "address": 1,
+        "strobe": true
+      },
+      {
+        "id": "H",
+        "template": "par-strobe",
+        "group": "front",
+        "address": 5,
+        "strobe": true
+      },
+      {
+        "id": "N",
+        "template": "par",
+        "group": "front",
+        "address": 10
+      },
+      {
+        "id": "M",
+        "template": "par",
+        "group": "front",
+        "address": 14
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "master",
+      "strobeOutputEnabled": false,
+      "mark": "disabled"
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "bank": "blue",
+          "leds": 255
+        }
+      ],
+      "durationMs": 300
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "medium"
+        }
+      ],
+      "durationMs": 500
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        }
+      ],
+      "durationMs": 400
+    },
+    {
+      "type": "master",
+      "strobeOutputEnabled": true,
+      "mark": "enabled"
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "medium"
+        }
+      ],
+      "durationMs": 500
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        }
+      ],
+      "durationMs": 300
+    }
+  ],
+  "channels": "1-17",
+  "t0": "mark:disabled",
+  "expect": {
+    "states": [
+      {
+        "label": "no flash and no strobe channel while strobes are disabled",
+        "always": {
+          "2-3": 0,
+          "6-7": 0,
+          "9": 0
+        },
+        "fromMs": 0,
+        "toMs": 1200
+      },
+      {
+        "label": "the strobe flashes once strobes are enabled",
+        "ch": {
+          "1-4": 255,
+          "9": 128
+        }
+      }
+    ]
+  }
+}

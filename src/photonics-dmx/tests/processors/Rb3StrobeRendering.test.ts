@@ -13,6 +13,7 @@ import { ManualTestClock } from '../helpers/sequencerHarness'
 import { rgbLight, createMockLightingConfig } from '../helpers/testFixtures'
 import { Rb3StageKitRigProcessor } from '../../processors/Rb3StageKitRigProcessor'
 import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
+import type { RGBIO } from '../../types'
 import { createRb3StreamHarness, type Rb3StreamHarness } from '../helpers/rb3StreamHarness'
 
 const WINDOW_MS = 2000
@@ -117,6 +118,74 @@ describe('RB3 strobe against the frame it renders in', () => {
 
     expect(run.flashes).toBeGreaterThanOrEqual(32)
     expect(run.whiteAfterStop).toBe(false)
+  })
+})
+
+/**
+ * A medium strobe on f1 over a blue rig, stopped `flashFrames` frames and then `afterMs` after its
+ * first flash comes on. Returns what f1 shows on a frame `frameAfterMs` after the stop.
+ */
+function shownAfterStrobeStops(
+  flashFrames: number,
+  afterMs: number,
+  frameAfterMs: number,
+): RGBIO | null {
+  jest.useFakeTimers({ doNotFake: ['performance'] })
+  let now = 1
+  const clockNow = jest.spyOn(performance, 'now').mockImplementation(() => now)
+  const front = Array.from({ length: 4 }, (_, index) =>
+    rgbLight({ id: `f${index + 1}`, group: 'front', position: index + 1, isStrobeEnabled: !index }),
+  )
+  const lightManager = new DmxLightManager(
+    createMockLightingConfig({
+      numLights: 4,
+      frontLights: front,
+      backLights: [],
+      strobeLights: [front[0]],
+    }),
+  )
+  const clock = new ManualTestClock(10)
+  const lightStateManager = new LightStateManager()
+  const sequencer = new Sequencer(new LightTransitionController(lightStateManager), clock)
+  const rig = new Rb3StageKitRigProcessor('rig-a', lightManager, sequencer, { enabled: true })
+  const wait = (ms: number): void => {
+    now += ms
+    jest.advanceTimersByTime(ms)
+  }
+  const frame = (ms: number): void => {
+    wait(ms)
+    clock.tick(ms)
+  }
+
+  try {
+    rig.applyLightData([0, 1, 2, 3, 4, 5, 6, 7], 'blue')
+    for (let tick = 0; tick < 20; tick++) frame(10)
+    rig.applyStrobeEffect('medium')
+    for (let tick = 0; tick < 9; tick++) frame(10)
+    wait(10)
+    for (let tick = 0; tick < flashFrames; tick++) frame(10)
+    wait(afterMs)
+    rig.clearStrobeEffects()
+    frame(frameAfterMs)
+    return lightStateManager.getLightState('f1')
+  } finally {
+    rig.dispose()
+    sequencer.shutdown()
+    clockNow.mockRestore()
+  }
+}
+
+describe('RB3 strobe end against the frame', () => {
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('shows the colour underneath when the strobe stops before its flash reaches a frame', () => {
+    expect(shownAfterStrobeStops(0, 5, 5)).toMatchObject({ red: 0, green: 0, blue: 255 })
+  })
+
+  it('shows the colour underneath on a frame half a millisecond after the strobe stops', () => {
+    expect(shownAfterStrobeStops(2, 0, 0.5)).toMatchObject({ red: 0, green: 0, blue: 255 })
   })
 })
 

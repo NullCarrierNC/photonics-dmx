@@ -467,11 +467,15 @@ export class Rb3StageKitRigProcessor {
     this.pendingUpdates.get(lightIndex)!.timeout = timeout
   }
 
+  /**
+   * A colour lands in one step. A fade starts from the colour the last frame showed, which just
+   * after a strobe ends is still the flash.
+   */
   private applyColorToLight(lightIndex: number, color: RGBIO): void {
     if (this.strobedLights.has(lightIndex)) return
     const lights = this.lightManager.getLights(['front', 'back'], 'all')
     if (lights && lights[lightIndex]) {
-      this.sequencer.setState([lights[lightIndex]], color, 1)
+      this.sequencer.setState([lights[lightIndex]], color, 0)
     }
   }
 
@@ -480,7 +484,7 @@ export class Rb3StageKitRigProcessor {
     const lights = this.lightManager.getLights(['front', 'back'], 'all')
     if (lights && lights[lightIndex]) {
       const blackColor = getColor('black', 'medium')
-      this.sequencer.setState([lights[lightIndex]], blackColor, 1)
+      this.sequencer.setState([lights[lightIndex]], blackColor, 0)
     }
   }
 
