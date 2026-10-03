@@ -504,8 +504,9 @@ export function validatePreferencesPayload(
   }
 
   if ('audioGameMode' in cleaned) {
-    // updatePreferences replaces this key wholesale, so validating the payload against the defaults
-    // yields the complete config that gets stored.
+    // The payload is completed from the defaults, which lets min be checked against max, and
+    // updatePreferences merges that whole config over the stored one, so a field the payload leaves
+    // out goes back to its default.
     const g = validateAudioGameModePayload(cleaned.audioGameMode, DEFAULT_AUDIO_GAME_MODE)
     if (!g.ok) return g
     cleaned.audioGameMode = g.value
