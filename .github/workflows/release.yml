@@ -13,6 +13,9 @@ jobs:
   # fails here instead of publishing an installer.
   verify:
     uses: ./.github/workflows/verify.yml
+    permissions:
+      contents: read
+      actions: read
 
   build-macos:
     name: Build macOS

@@ -14,6 +14,8 @@ const {
   compareFingerprints,
   describeMove,
   cueVersionProblems,
+  cueVersionBases,
+  priorCopy,
 } = require('../../../../tools/cueSimCore.cjs')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -241,5 +243,90 @@ describe('cueVersion guard', () => {
     expect(cueVersionProblems([{ path, base: file(3, 'red'), current: '{' }])).toEqual([
       expect.stringContaining(path),
     ])
+  })
+})
+
+describe('cueVersion bases', () => {
+  const ZERO = '0'.repeat(40)
+  const HEAD = 'a'.repeat(40)
+  const BRANCH_BASE = 'b'.repeat(40)
+  const RELEASE = 'c'.repeat(40)
+  const input = (overrides: Record<string, unknown> = {}) => ({
+    pushed: null,
+    namedBase: ZERO,
+    hasCommit: () => true,
+    branchBase: () => BRANCH_BASE,
+    mergeBase: (_commit: string, other: string) => (other === 'development' ? BRANCH_BASE : other),
+    commitOf: (ref: string) => ({ HEAD, 'v1.0.0': RELEASE })[ref] ?? null,
+    releaseBefore: () => 'v1.0.0',
+    ...overrides,
+  })
+  const release = {
+    what: 'the working tree',
+    commit: null,
+    base: RELEASE,
+    against: 'the release before HEAD (v1.0.0)',
+  }
+
+  it('holds HEAD off development to the release before it when CI names no commit', () => {
+    const { bases, problems } = cueVersionBases(input())
+
+    expect(bases).toContainEqual(release)
+    expect(bases).toContainEqual(expect.objectContaining({ base: BRANCH_BASE }))
+    expect(problems).toEqual([])
+  })
+
+  it('holds HEAD on development to the release before it when CI names no commit', () => {
+    const { bases, problems } = cueVersionBases(
+      input({ branchBase: () => HEAD, mergeBase: () => HEAD }),
+    )
+
+    expect(bases).toContainEqual(release)
+    expect(problems).toEqual([])
+  })
+
+  it('holds HEAD off development to its branch base when there is no release before it', () => {
+    const { bases, problems } = cueVersionBases(input({ releaseBefore: () => null }))
+
+    expect(bases.map(({ base }: { base: string }) => base)).toEqual([BRANCH_BASE, BRANCH_BASE])
+    expect(problems).toEqual([])
+  })
+
+  it('holds HEAD to the release before it when CI names a commit the clone lacks', () => {
+    const { bases, problems, notes } = cueVersionBases(
+      input({ namedBase: 'f'.repeat(40), hasCommit: () => false }),
+    )
+
+    expect(bases).toContainEqual(release)
+    expect(problems).toEqual([])
+    expect(notes).toEqual([expect.stringContaining('CUE_VERSION_BASE_REF names ffffffff')])
+  })
+})
+
+describe('prior copy of a file the base does not have', () => {
+  const path = 'resources/defaults/node-data/cues/yarg/yarg-added.json'
+  const copies: Record<string, string> = { HEAD: 'edited', second: 'added' }
+  const input = (overrides: Record<string, unknown> = {}) => ({
+    path,
+    base: 'base',
+    commit: 'third',
+    current: 'edited again',
+    lastChange: () => 'third',
+    parentOf: (commit: string) => ({ third: 'second', second: 'first' })[commit] ?? null,
+    contentAt: (ref: string) => copies[ref] ?? null,
+    ...overrides,
+  })
+
+  it('is the copy before the last commit since the base that changed it', () => {
+    expect(priorCopy(input())).toEqual({ at: 'second', content: 'added' })
+  })
+
+  it("is HEAD's copy when the working tree changes it", () => {
+    expect(priorCopy(input({ commit: null }))).toEqual({ at: 'HEAD', content: 'edited' })
+  })
+
+  it('is none for a file added in its only commit since the base', () => {
+    expect(priorCopy(input({ lastChange: () => 'second' }))).toBeNull()
+    expect(priorCopy(input({ lastChange: () => null }))).toBeNull()
   })
 })

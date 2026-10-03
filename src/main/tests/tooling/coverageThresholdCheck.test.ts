@@ -90,15 +90,29 @@ function fixture(branch = 'development') {
 }
 
 describe('coverage-threshold-check against the base CI names', () => {
-  it('fails when COVERAGE_BASE_REF names a commit the clone does not have', () => {
+  it('holds HEAD to the release before it when COVERAGE_BASE_REF names a commit the clone lacks', () => {
     const repo = fixture()
+    repo.git('tag', 'v1.0.0')
+    repo.commit({ 'jest.config.js': jestConfig(70) })
 
-    const { status, out } = repo.run('deadbeefdeadbeefdeadbeefdeadbeefdeadbeef')
+    const { status, out } = repo.run('deadbeef'.repeat(5))
 
     expect(status).toBe(1)
+    expect(out).toContain('COVERAGE_BASE_REF names deadbeef, which this clone does not have')
     expect(out).toContain(
-      'the working tree: found no commit at where HEAD meets COVERAGE_BASE_REF to compare with',
+      'the working tree: global statements threshold 70 is below the base 80, against the release before HEAD (v1.0.0)',
     )
+  })
+
+  it('passes against the release before HEAD when COVERAGE_BASE_REF names a commit the clone lacks', () => {
+    const repo = fixture()
+    repo.git('tag', 'v1.0.0')
+    repo.commit({ 'jest.config.js': jestConfig(85) })
+
+    const { status, out } = repo.run('deadbeef'.repeat(5))
+
+    expect(status).toBe(0)
+    expect(out).toContain('the release before HEAD (v1.0.0)')
   })
 
   it('holds a new branch to where it meets development', () => {
@@ -119,6 +133,22 @@ describe('coverage-threshold-check against the base CI names', () => {
     repo.git('tag', 'v1.0.0')
     repo.commit({ 'jest.config.js': jestConfig(70) })
     repo.git('tag', 'v1.1.0')
+
+    const { status, out } = repo.run(ZERO)
+
+    expect(status).toBe(1)
+    expect(out).toContain(
+      'the working tree: global statements threshold 70 is below the base 80, against the release before HEAD (v1.0.0)',
+    )
+  })
+
+  it('holds a tag off development to the release tag before it', () => {
+    const repo = fixture()
+    repo.git('tag', 'v1.0.0')
+    repo.git('branch', 'main')
+    repo.commit({ 'jest.config.js': jestConfig(70) })
+    repo.git('checkout', '-q', 'main')
+    repo.git('merge', '-q', '--no-ff', '--no-edit', 'development')
 
     const { status, out } = repo.run(ZERO)
 

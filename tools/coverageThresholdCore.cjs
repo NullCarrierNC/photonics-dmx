@@ -5,7 +5,8 @@
  * options on a command line, naming the ways Jest command lines narrow the tests they run or stop
  * running coverage against a base's, naming what a config reads differently under Jest than in the
  * guard, and locating coverage ignore hints in source. The CLI in coverage-threshold-check.mjs owns
- * git, reading the files, evaluating jest.config.js and the exit code.
+ * git, reading the files, evaluating jest.config.js and the exit code. namedBases is shared with
+ * the cueVersion guard.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { posix } = require('node:path')
@@ -506,6 +507,54 @@ function parsePushedRefs(text) {
     refs.push({ localRef, localSha, remoteRef, remoteSha })
   }
   return refs
+}
+
+/**
+ * @typedef {{
+ *   named: string,
+ *   variable: string,
+ *   hasCommit: (sha: string) => boolean,
+ *   mergeBase: (commit: string, other: string) => string | null,
+ *   commitOf: (ref: string) => string | null,
+ *   releaseBefore: () => string | null,
+ * }} NamedBaseInput
+ *   `named` is the commit CI names in the environment variable `variable`, and `releaseBefore`
+ *   names the last release tag before HEAD, or null when there is none
+ */
+
+/**
+ * The bases a commit CI names holds the working tree to. A commit the clone has gives where HEAD
+ * meets it. The all-zero id a tag or a new branch gives, and a commit the clone does not have,
+ * which a rewrite of CI's last passing commit leaves, give the release tag before HEAD, and where
+ * HEAD meets development when HEAD is not on development. A null base is one not found.
+ * @param {NamedBaseInput} input
+ * @returns {{ bases: Array<{ base: string | null, against: string }>, note: string | null }}
+ *   `note` says when a commit the clone does not have was read as the all-zero id
+ */
+function namedBases({ named, variable, hasCommit, mergeBase, commitOf, releaseBefore }) {
+  if (!isMissingCommit(named) && hasCommit(named)) {
+    return {
+      bases: [{ base: mergeBase('HEAD', named), against: `where HEAD meets ${variable}` }],
+      note: null,
+    }
+  }
+  const note = isMissingCommit(named)
+    ? null
+    : `${variable} names ${named.slice(0, 8)}, which this clone does not have, so HEAD is held to the release before it, as for a tag or a new branch`
+  const bases = []
+  const mainline = mergeBase('HEAD', 'development') ?? mergeBase('HEAD', 'origin/development')
+  if (mainline !== null && mainline !== commitOf('HEAD')) {
+    bases.push({ base: mainline, against: 'where HEAD meets development' })
+  }
+  const release = releaseBefore()
+  const releaseBase = release === null ? null : commitOf(release)
+  if (releaseBase !== null || bases.length === 0) {
+    bases.push({
+      base: releaseBase,
+      against: `the release before HEAD${release ? ` (${release})` : ''}`,
+    })
+  }
+  return { bases, note }
 }
 
 /**
@@ -1094,6 +1143,7 @@ module.exports = {
   loosenedCoverage,
   isMissingCommit,
   parsePushedRefs,
+  namedBases,
   commandLineOverrides,
   narrowedCommandLines,
   droppedCoverageRuns,

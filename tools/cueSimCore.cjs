@@ -6,7 +6,7 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { createHash } = require('node:crypto')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- a sibling tool core
-const { isMissingCommit } = require('./coverageThresholdCore.cjs')
+const { isMissingCommit, namedBases } = require('./coverageThresholdCore.cjs')
 
 /**
  * The rig, tempo and length every cue runs with, the width of a fingerprint window, and when a row
@@ -380,16 +380,16 @@ function cueVersionProblems(files) {
  */
 
 /**
- * What the cueVersion guard compares bundled files against. Without the refs of a push, the
- * working tree is held to where HEAD meets its upstream or development. With them, as the pre-push
- * hook gives them, each pushed commit is held to what the remote already has, or to where it meets
- * its upstream or development when the remote has nothing for it yet. A named base, which CI gives
- * as the commit a push or pull request starts from, also holds the working tree to where HEAD meets
- * it. An all-zero named base names no commit, so HEAD on development's tip is held to the release
- * before it, as the coverage guard holds it. A base that cannot be found is a problem, so the guard
- * never passes having compared nothing.
+ * What the cueVersion guard compares bundled files against. Without the refs of a push, the working
+ * tree is held to where HEAD meets its upstream or development. With them, as the pre-push hook
+ * gives them, each pushed commit is held to what the remote already has, or to where it meets its
+ * upstream or development when the remote has nothing for it yet. A named base, which CI gives as
+ * the commit it last passed on for a push or the target of a pull request, also holds the working
+ * tree to the bases namedBases in coverageThresholdCore.cjs gives, as the coverage guard holds it.
+ * A base that cannot be found is a problem, so the guard never passes having compared nothing.
  * @param {VersionBaseInput} input
- * @returns {{ bases: VersionBase[], problems: string[] }}
+ * @returns {{ bases: VersionBase[], problems: string[], notes: string[] }} `notes` says when a
+ *   named base was read as the all-zero id
  */
 function cueVersionBases({
   pushed,
@@ -436,38 +436,60 @@ function cueVersionBases({
       }
     }
   }
-  if (namedBase && isMissingCommit(namedBase) && branchBase('HEAD', 'HEAD') === commitOf('HEAD')) {
-    const release = releaseBefore()
-    const base = release === null ? null : commitOf(release)
-    if (base) {
-      bases.push({
-        what: 'the working tree',
-        commit: null,
-        base,
-        against: `the release before HEAD (${release})`,
-      })
-    } else {
-      problems.push(
-        'CUE_VERSION_BASE_REF names no commit, and HEAD is on development with no release before it to compare bundled files with',
-      )
+  /** @type {string[]} */
+  const notes = []
+  if (namedBase) {
+    const named = namedBases({
+      named: namedBase,
+      variable: 'CUE_VERSION_BASE_REF',
+      hasCommit,
+      mergeBase,
+      commitOf,
+      releaseBefore,
+    })
+    if (named.note) notes.push(named.note)
+    for (const { base, against } of named.bases) {
+      if (base) bases.push({ what: 'the working tree', commit: null, base, against })
+      else
+        problems.push(
+          `the working tree: found no commit at ${against} to compare bundled files with`,
+        )
     }
   }
-  if (namedBase && !isMissingCommit(namedBase)) {
-    const base = hasCommit(namedBase) ? mergeBase('HEAD', namedBase) : null
-    if (base) {
-      bases.push({
-        what: 'the working tree',
-        commit: null,
-        base,
-        against: 'where HEAD meets CUE_VERSION_BASE_REF',
-      })
-    } else {
-      problems.push(
-        `CUE_VERSION_BASE_REF names ${namedBase.slice(0, 8)}, which this clone does not have in HEAD's history`,
-      )
-    }
+  return { bases, problems, notes }
+}
+
+/**
+ * @typedef {{
+ *   path: string,
+ *   base: string,
+ *   commit: string | null,
+ *   current: string,
+ *   lastChange: (base: string, tip: string, path: string) => string | null,
+ *   parentOf: (commit: string) => string | null,
+ *   contentAt: (ref: string, path: string) => string | null,
+ * }} PriorCopyInput
+ *   `commit` is the commit whose copy is `current`, or null for the working tree. `lastChange`
+ *   names the last commit after `base` up to `tip` that changed the file, `parentOf` a commit's
+ *   first parent, and `contentAt` reads the file as a commit holds it, or null when it holds none.
+ */
+
+/**
+ * The copy a bundled file the base does not have is held to: HEAD's when the working tree changes
+ * it, or else the one before the last commit since the base that changed it.
+ * @param {PriorCopyInput} input
+ * @returns {{ at: string, content: string } | null} the commit that holds that copy, or HEAD, and
+ *   its text, or null when the file has no copy since the base before the one checked
+ */
+function priorCopy({ path, base, commit, current, lastChange, parentOf, contentAt }) {
+  if (commit === null) {
+    const head = contentAt('HEAD', path)
+    if (head !== null && head !== current) return { at: 'HEAD', content: head }
   }
-  return { bases, problems }
+  const last = lastChange(base, commit ?? 'HEAD', path)
+  const parent = last === null ? null : parentOf(last)
+  const content = parent === null ? null : contentAt(parent, path)
+  return parent === null || content === null ? null : { at: parent, content }
 }
 
 /**
@@ -538,5 +560,6 @@ module.exports = {
   describeMove,
   cueVersionProblems,
   cueVersionBases,
+  priorCopy,
   fingerprintMergeProblems,
 }
