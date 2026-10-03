@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, jest } from '@jest/globals'
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 
 const mockIpcMain = {
   on: jest.fn(),
@@ -20,8 +20,24 @@ import type { ConfigurationManager } from '../../../services/configuration/Confi
 import { DEFAULT_AUDIO_CONFIG } from '../../../photonics-dmx/listeners/Audio/AudioConfig'
 import { createDefaultCueDomains } from '../../../services/configuration/cueDomainTypes'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import { AudioCueProcessor } from '../../../photonics-dmx/processors/AudioCueProcessor'
+import type {
+  AudioConfig,
+  AudioGameModeConfig,
+} from '../../../photonics-dmx/listeners/Audio/AudioTypes'
 
-function makeController(setPreference: () => Promise<void>): {
+interface StoredAudio {
+  audio: AudioConfig
+  gameMode: AudioGameModeConfig
+}
+
+function makeController(
+  setPreference: () => Promise<void>,
+  stored: StoredAudio = {
+    audio: DEFAULT_AUDIO_CONFIG,
+    gameMode: { enabled: false, cueDurationMin: 5, cueDurationMax: 20 },
+  },
+): {
   controller: AudioController
   sendToAllWindows: jest.Mock
 } {
@@ -43,8 +59,11 @@ function makeController(setPreference: () => Promise<void>): {
     cueDomains: createDefaultCueDomains(),
   }
   const config = {
-    getAudioConfig: () => DEFAULT_AUDIO_CONFIG,
-    getAudioGameModeConfig: () => ({ enabled: false, cueDurationMin: 5, cueDurationMax: 20 }),
+    getAudioConfig: () => stored.audio,
+    getAudioGameModeConfig: () => stored.gameMode,
+    setAudioGameModeConfig: async (gameMode: AudioGameModeConfig) => {
+      stored.gameMode = gameMode
+    },
     getPreference: (key: string) => prefs[key],
     setPreference,
   } as unknown as ConfigurationManager
@@ -144,5 +163,66 @@ describe('AudioController enable and disable', () => {
     expect(controller.getIsAudioEnabled()).toBe(false)
     expect(mockIpcMain.removeListener).toHaveBeenCalled()
     expect((controller as unknown as { audioProcessor: unknown }).audioProcessor).toBeNull()
+  })
+
+  describe('settings saved while an enable is under way', () => {
+    let storePreference!: () => void
+    let stored: StoredAudio
+    let made: ReturnType<typeof makeController>
+
+    beforeEach(() => {
+      stored = {
+        audio: DEFAULT_AUDIO_CONFIG,
+        gameMode: { enabled: false, cueDurationMin: 5, cueDurationMax: 20 },
+      }
+      made = makeController(
+        () =>
+          new Promise<void>((resolve) => {
+            storePreference = resolve
+          }),
+        stored,
+      )
+      controller = made.controller
+    })
+
+    afterEach(() => {
+      jest.restoreAllMocks()
+    })
+
+    it('applies an audio config saved mid-enable to the processor', async () => {
+      const updateConfig = jest.spyOn(AudioCueProcessor.prototype, 'updateConfig')
+      const enabling = controller!.enableAudioInternal()
+      await Promise.resolve()
+      stored.audio = { ...DEFAULT_AUDIO_CONFIG, sensitivity: 3 }
+      const updating = controller!.updateAudioConfig(stored.audio)
+      storePreference()
+      await Promise.all([enabling, updating])
+
+      expect(updateConfig).toHaveBeenLastCalledWith(expect.objectContaining({ sensitivity: 3 }))
+    })
+
+    it('starts Game Mode switched on mid-enable', async () => {
+      const enabling = controller!.enableAudioInternal()
+      await Promise.resolve()
+      const switching = controller!.setAudioGameModeConfig({ ...stored.gameMode, enabled: true })
+      await Promise.resolve()
+      storePreference()
+      await Promise.all([enabling, switching])
+
+      expect(controller!.isAudioGameModeActive()).toBe(true)
+    })
+
+    it('hands the windows the audio config saved mid-enable', async () => {
+      const enabling = controller!.enableAudioInternal()
+      await Promise.resolve()
+      stored.audio = { ...DEFAULT_AUDIO_CONFIG, deviceId: 'mic-2' }
+      storePreference()
+      await enabling
+
+      expect(made.sendToAllWindows).toHaveBeenCalledWith(
+        RENDERER_RECEIVE.AUDIO_ENABLE,
+        expect.objectContaining({ deviceId: 'mic-2' }),
+      )
+    })
   })
 })

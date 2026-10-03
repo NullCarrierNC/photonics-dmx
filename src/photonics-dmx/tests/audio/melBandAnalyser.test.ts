@@ -3,6 +3,13 @@
  */
 
 import { MelBandAnalyser } from '../../listeners/Audio/MelBandAnalyser'
+import {
+  byteSpectrum,
+  TEST_FFT_SIZE,
+  TEST_SAMPLE_RATE,
+  tones,
+  whiteNoise,
+} from '../helpers/audioSignal'
 
 const SAMPLE_RATE = 44100
 const FFT_SIZE = 2048
@@ -31,6 +38,26 @@ describe('MelBandAnalyser', () => {
     const sumLow = bandsLow.slice(0, 6).reduce((a, b) => a + b, 0)
     const sumHigh = bandsHigh.slice(0, 6).reduce((a, b) => a + b, 0)
     expect(sumLow).toBeGreaterThan(sumHigh)
+  })
+
+  it('reads a flat spectrum at its own level in every band', () => {
+    const analyser = new MelBandAnalyser(TEST_SAMPLE_RATE, TEST_FFT_SIZE, 24)
+    const bands = analyser.computeMelBands(new Uint8Array(TEST_FFT_SIZE / 2).fill(40))
+    bands.forEach((v) => expect(v).toBeCloseTo(40 / 255, 10))
+  })
+
+  it('reads louder white noise higher in every band', () => {
+    const analyser = new MelBandAnalyser(TEST_SAMPLE_RATE, TEST_FFT_SIZE, 24)
+    const loud = analyser.computeMelBands(byteSpectrum(whiteNoise(0.5)))
+    const quiet = analyser.computeMelBands(byteSpectrum(whiteNoise(0.05)))
+    loud.forEach((v, band) => expect(v).toBeGreaterThan(quiet[band]!))
+  })
+
+  it('keeps a full-scale 1 kHz tone to the bands around 1 kHz', () => {
+    const analyser = new MelBandAnalyser(TEST_SAMPLE_RATE, TEST_FFT_SIZE, 24)
+    const bands = analyser.computeMelBands(byteSpectrum(tones([1000], 1)))
+    expect(bands.filter((v) => v > 0).length).toBeLessThanOrEqual(3)
+    expect(bands.every((v) => v < 1)).toBe(true)
   })
 
   it('returns zero bands for silent input', () => {

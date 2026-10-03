@@ -40,22 +40,23 @@ export function spectralCentroid(
 }
 
 /**
- * Spectral flatness: geometric mean / arithmetic mean. 0 = tonal, 1 = noise-like.
+ * Spectral flatness: geometric mean / arithmetic mean. 0 = tonal, 1 = noise-like, and 0 for a
+ * silent frame.
  */
 export function spectralFlatness(data: Uint8Array | number[]): number {
   const len = data.length
   let sumLog = 0
   let sum = 0
-  let count = 0
+  let signal = 0
   for (let i = 0; i < len; i++) {
     const mag = (data[i] ?? 0) / 255 + EPSILON
     sumLog += Math.log(mag)
     sum += mag
-    count++
+    signal += data[i] ?? 0
   }
-  if (count === 0 || sum < EPSILON) return 0
-  const geoMean = Math.exp(sumLog / count)
-  const arithMean = sum / count
+  if (signal <= 0) return 0
+  const geoMean = Math.exp(sumLog / len)
+  const arithMean = sum / len
   return arithMean > EPSILON ? Math.min(1, geoMean / arithMean) : 0
 }
 
@@ -90,11 +91,12 @@ export function spectralRolloff(
 }
 
 /**
- * Spectral crest: max magnitude / mean magnitude (peakiness).
+ * Spectral crest: peakiness, as log(max / mean) over log(bins). 0 for a flat spectrum, 1 when one
+ * bin holds all the energy.
  */
 export function spectralCrest(data: Uint8Array | number[]): number {
   const len = data.length
-  if (len === 0) return 0
+  if (len < 2) return 0
   let max = 0
   let sum = 0
   for (let i = 0; i < len; i++) {
@@ -103,7 +105,7 @@ export function spectralCrest(data: Uint8Array | number[]): number {
     sum += mag
   }
   const mean = sum / len
-  return mean > EPSILON ? Math.min(1, max / mean) : 0
+  return mean > EPSILON ? Math.min(1, Math.log(max / mean) / Math.log(len)) : 0
 }
 
 /**

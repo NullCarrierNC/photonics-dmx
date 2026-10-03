@@ -153,7 +153,8 @@ export class AudioController {
       // The Audio Preview window can switch audio on with the main window closed. A main window
       // opened here misses the announcement below and picks the running audio up once it loads.
       this.openCaptureWindow?.()
-      this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_ENABLE, audioConfig)
+      // Read again, since a save can land while the enable awaits.
+      this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_ENABLE, this.deps.config.getAudioConfig())
       log.info('Sent audio:enable to renderer')
       this.isAudioEnabled = true
       this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED, { enabled: true })
@@ -206,16 +207,18 @@ export class AudioController {
   }
 
   /**
-   * Applies an already-persisted config to the running processor. Persistence belongs to the
-   * caller: a write here races the caller's write and puts the runtime-only `enabled` flag on
-   * disk.
+   * Applies an already-persisted config to the running processor, after any enable or disable
+   * under way. Persistence belongs to the caller: a write here races the caller's write and puts
+   * the runtime-only `enabled` flag on disk.
    */
-  public updateAudioConfig(config: AudioConfig): void {
-    if (!this.isAudioEnabled || !this.audioProcessor) {
-      return
-    }
-    this.audioProcessor.updateConfig(config)
-    log.info('AudioCueProcessor configuration updated')
+  public updateAudioConfig(config: AudioConfig): Promise<void> {
+    return this.serialize(async () => {
+      if (!this.isAudioEnabled || !this.audioProcessor) {
+        return
+      }
+      this.audioProcessor.updateConfig(config)
+      log.info('AudioCueProcessor configuration updated')
+    })
   }
 
   public refreshAudioCueSelection(): void {
@@ -237,18 +240,22 @@ export class AudioController {
 
   public async setAudioGameModeConfig(config: AudioGameModeConfig): Promise<void> {
     await this.deps.config.setAudioGameModeConfig(config)
-    if (!this.audioProcessor || !this.isAudioEnabled) {
-      return
-    }
-    if (config.enabled) {
-      if (this.audioProcessor.isGameModeEnabled()) {
-        this.audioProcessor.updateGameModeConfig(config)
-      } else {
-        this.audioProcessor.enableGameMode(config)
+    // Applied after any enable or disable under way, which may have read the config before this.
+    await this.serialize(async () => {
+      const processor = this.audioProcessor
+      if (!processor || !this.isAudioEnabled) {
+        return
       }
-    } else if (this.audioProcessor.isGameModeEnabled()) {
-      this.audioProcessor.disableGameMode()
-    }
+      if (config.enabled) {
+        if (processor.isGameModeEnabled()) {
+          processor.updateGameModeConfig(config)
+        } else {
+          processor.enableGameMode(config)
+        }
+      } else if (processor.isGameModeEnabled()) {
+        processor.disableGameMode()
+      }
+    })
   }
 
   public getActiveSecondaryCueType(): AudioCueType | null {

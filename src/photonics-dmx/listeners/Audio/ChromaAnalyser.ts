@@ -22,7 +22,7 @@ export function computeChromagram(frequencyData: Uint8Array | number[], binSize:
     const freqHz = (i + 0.5) * binSize
     if (freqHz < 20) continue
     const semitonesFromA4 = 12 * Math.log2(freqHz / A4_HZ)
-    const pitchClass = (Math.round(semitonesFromA4) + 9 + 12) % 12
+    const pitchClass = (((Math.round(semitonesFromA4) + 9) % 12) + 12) % 12
     chroma[pitchClass] += mag
   }
   const max = Math.max(...chroma, 1e-10)

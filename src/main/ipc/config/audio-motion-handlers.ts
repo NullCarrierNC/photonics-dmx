@@ -244,23 +244,21 @@ export function registerAudioMotionConfigHandlers(
       sendToAllWindows(RENDERER_RECEIVE.AUDIO_CONFIG_UPDATE, updatedConfig)
       log.info('Sent audio:config-update to renderer')
 
-      if (controllerManager.getIsAudioEnabled()) {
-        if (deviceChanged) {
-          log.info('Device changed, restarting audio capture...')
-          try {
-            await controllerManager.disableAudio()
-            await controllerManager.enableAudio()
-          } catch (error) {
-            log.error('Failed to restart audio with new device:', error)
-            // The selection is saved, so keep it rather than reverting, but tell the renderer
-            // that capture is not running on it.
-            warning = `Saved, but audio capture failed to restart: ${
-              error instanceof Error ? error.message : String(error)
-            }`
-          }
-        } else {
-          audioOf(controllerManager).updateAudioConfig(updatedConfig)
+      if (deviceChanged && controllerManager.getIsAudioEnabled()) {
+        log.info('Device changed, restarting audio capture...')
+        try {
+          await controllerManager.disableAudio()
+          await controllerManager.enableAudio()
+        } catch (error) {
+          log.error('Failed to restart audio with new device:', error)
+          // The selection stays saved, and the renderer hears that capture is not running on it.
+          warning = `Saved, but audio capture failed to restart: ${
+            error instanceof Error ? error.message : String(error)
+          }`
         }
+      } else {
+        // The controller applies it once any enable under way finishes, and ignores it while off.
+        await audioOf(controllerManager).updateAudioConfig(updatedConfig)
       }
 
       if (validatedUpdates.enabled !== undefined) {

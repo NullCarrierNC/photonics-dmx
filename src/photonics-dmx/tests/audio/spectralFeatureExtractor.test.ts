@@ -11,7 +11,9 @@ import {
   spectralSpread,
   zeroCrossingRate,
   extractAll,
+  extractBandFeatures,
 } from '../../listeners/Audio/SpectralFeatureExtractor'
+import { byteSpectrum, tones, TEST_BIN_SIZE, whiteNoise } from '../helpers/audioSignal'
 
 const SAMPLE_RATE = 44100
 const FFT_SIZE = 2048
@@ -52,6 +54,16 @@ describe('SpectralFeatureExtractor', () => {
       data[50] = 255
       expect(spectralFlatness(data)).toBeLessThan(0.5)
     })
+
+    it.each([1, 7, 50, 1024, 2048])('reads a silent %i-bin frame as 0', (bins) => {
+      expect(spectralFlatness(new Uint8Array(bins))).toBe(0)
+    })
+
+    it('reads white noise as flatter than a pure tone', () => {
+      const noise = spectralFlatness(byteSpectrum(whiteNoise()))
+      const tone = spectralFlatness(byteSpectrum(tones([1000])))
+      expect(noise - tone).toBeGreaterThan(0.5)
+    })
   })
 
   describe('spectralRolloff', () => {
@@ -73,11 +85,40 @@ describe('SpectralFeatureExtractor', () => {
       expect(spectralCrest(data)).toBe(0)
     })
 
-    it('returns high value for peaky spectrum', () => {
-      const data = new Uint8Array(1024)
-      for (let i = 0; i < 1024; i++) data[i] = 10
-      data[100] = 255
-      expect(spectralCrest(data)).toBeGreaterThan(0.5)
+    it('reads 0 for a flat spectrum and 1 when one bin holds all the energy', () => {
+      const flat = new Uint8Array(1024).fill(100)
+      const single = new Uint8Array(1024)
+      single[100] = 255
+      expect(spectralCrest(flat)).toBeCloseTo(0, 10)
+      expect(spectralCrest(single)).toBeCloseTo(1, 10)
+    })
+
+    it('reads a peaky spectrum above a flat one', () => {
+      const flat = new Uint8Array(1024).fill(100)
+      const peaky = new Uint8Array(1024).fill(10)
+      peaky[100] = 255
+      expect(spectralCrest(peaky)).toBeGreaterThan(spectralCrest(flat))
+    })
+
+    it('reads a pure tone as peakier than white noise', () => {
+      const tone = spectralCrest(byteSpectrum(tones([1000])))
+      const noise = spectralCrest(byteSpectrum(whiteNoise()))
+      expect(tone - noise).toBeGreaterThan(0.5)
+    })
+
+    it('reads band crest higher for a tone in the band than for noise across it', () => {
+      const band = (data: Uint8Array): number =>
+        extractBandFeatures(
+          data,
+          TEST_BIN_SIZE,
+          Math.floor(300 / TEST_BIN_SIZE),
+          Math.ceil(3000 / TEST_BIN_SIZE),
+          300,
+          3000,
+        ).crest
+      expect(band(byteSpectrum(tones([1000])))).toBeGreaterThan(
+        band(byteSpectrum(whiteNoise())) + 0.5,
+      )
     })
   })
 

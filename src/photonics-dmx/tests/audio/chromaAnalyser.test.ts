@@ -34,6 +34,22 @@ describe('ChromaAnalyser', () => {
     expect(chroma[9]).toBe(1)
   })
 
+  it.each([
+    [41.2, 4],
+    [55, 9],
+    [65.41, 0],
+    [82.41, 4],
+    [100, 7],
+    [110, 9],
+  ])('folds a bin at %f Hz into pitch class %i', (hz, pitchClass) => {
+    const binSize = 0.5
+    const data = new Uint8Array(1024)
+    data[Math.round(hz / binSize - 0.5)] = 255
+    const chroma = computeChromagram(data, binSize)
+    expect(chroma[pitchClass]).toBe(1)
+    expect(chroma.reduce((sum, c) => sum + c, 0)).toBe(1)
+  })
+
   it('ignores bin 0 (below 20 Hz)', () => {
     const data = new Uint8Array(1024)
     data[0] = 255
