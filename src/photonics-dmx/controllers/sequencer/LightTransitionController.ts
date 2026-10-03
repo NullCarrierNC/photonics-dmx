@@ -143,6 +143,11 @@ export class LightTransitionController {
     ) {
       effectiveStartState.opacity = 0
     }
+    // A layer that shows nothing fades in its own end colour, so only the opacity ramps.
+    if (effectiveStartState.opacity === 0) {
+      const { red, green, blue, intensity } = endState
+      Object.assign(effectiveStartState, { red, green, blue, intensity })
+    }
 
     // Prepare transition data
     const data: TransitionData = {

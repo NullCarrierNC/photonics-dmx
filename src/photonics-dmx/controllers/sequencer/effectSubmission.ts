@@ -21,10 +21,10 @@ export interface SubmissionPolicy {
   /** Run the blackout gate before transition validation (setEffect's historical order). */
   blackoutFirst: boolean
   /**
-   * For 'set' mode: a repeated layer-0 submission of the same name retires that effect's previous
-   * run and queues the new one instead of clearing every layer.
+   * For 'set' mode: a repeated layer-0 submission of the same name removes that effect's layer-0
+   * run and starts the new one at once, and leaves every other layer as it is.
    */
-  layer0RepeatQueues: boolean
+  layer0RepeatRestarts: boolean
   /** Verb pair for the blackout and duplicate-name log lines. */
   verb: {
     imperative: 'add' | 'set' | 'replace' | 'update'
@@ -39,7 +39,7 @@ export const ADD_EFFECT: SubmissionPolicy = {
   blockDuplicateName: false,
   blackout: 'cancel',
   blackoutFirst: false,
-  layer0RepeatQueues: false,
+  layer0RepeatRestarts: false,
   verb: { imperative: 'add', progressive: 'adding' },
   blackoutCancelLog: 'Add cancelling blackout',
 }
@@ -49,7 +49,7 @@ export const REPLACE_EFFECT: SubmissionPolicy = {
   blockDuplicateName: false,
   blackout: 'cancel',
   blackoutFirst: false,
-  layer0RepeatQueues: false,
+  layer0RepeatRestarts: false,
   verb: { imperative: 'replace', progressive: 'replacing' },
   blackoutCancelLog: 'Replace cancelling blackout',
 }
@@ -59,7 +59,7 @@ export const UPDATE_EFFECT: SubmissionPolicy = {
   blockDuplicateName: false,
   blackout: 'cancel',
   blackoutFirst: false,
-  layer0RepeatQueues: false,
+  layer0RepeatRestarts: false,
   verb: { imperative: 'update', progressive: 'updating' },
   blackoutCancelLog: 'Update cancelling blackout',
 }
@@ -75,7 +75,7 @@ export const SET_EFFECT: SubmissionPolicy = {
   blockDuplicateName: false,
   blackout: 'cancel',
   blackoutFirst: true,
-  layer0RepeatQueues: true,
+  layer0RepeatRestarts: true,
   verb: { imperative: 'set', progressive: 'setting' },
   blackoutCancelLog: 'Cancelling blackout for setEffect',
 }
@@ -85,7 +85,7 @@ export const ADD_EFFECT_UNBLOCKED_NAME: SubmissionPolicy = {
   blockDuplicateName: true,
   blackout: 'refuse',
   blackoutFirst: false,
-  layer0RepeatQueues: false,
+  layer0RepeatRestarts: false,
   verb: { imperative: 'add', progressive: 'adding' },
   blackoutCancelLog: 'Add cancelling blackout',
 }
@@ -95,7 +95,7 @@ export const SET_EFFECT_UNBLOCKED_NAME: SubmissionPolicy = {
   blockDuplicateName: true,
   blackout: 'refuse',
   blackoutFirst: false,
-  layer0RepeatQueues: false,
+  layer0RepeatRestarts: false,
   verb: { imperative: 'set', progressive: 'setting' },
   blackoutCancelLog: 'Cancelling blackout for setEffect',
 }

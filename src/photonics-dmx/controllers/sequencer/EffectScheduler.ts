@@ -45,25 +45,6 @@ export class EffectScheduler {
     return this.deps.persistentRuns
   }
 
-  // Reusable default state template
-  private defaultStateTemplate: RGBIO = {
-    red: 0,
-    green: 0,
-    blue: 0,
-    intensity: 0,
-    opacity: 1.0,
-    blendMode: 'replace',
-  }
-
-  /**
-   * Creates a default black state for lights with no previous state.
-   * Returns a copy so each light has its own instance.
-   * @returns A new RGBIO object with black/default values
-   */
-  private createDefaultState(): RGBIO {
-    return { ...this.defaultStateTemplate }
-  }
-
   /**
    * Starts an effect with optimized batch initialization.
    * Pre-computes initial states and immediately sets up transitions for lights
@@ -104,17 +85,11 @@ export class EffectScheduler {
     lights.forEach((light) => {
       // A first transition that waits starts once the held look has gone dark, so it starts from
       // transparent.
-      let initialState: RGBIO | undefined = this.lightTransitionController.getLightState(
+      const initialState = this.lightTransitionController.getLightState(
         light.id,
         layer,
         !firstTransitionWaits(transitions, light.id),
       )
-
-      // If no state exists, use default (create once per light)
-      if (!initialState) {
-        initialState = this.createDefaultState()
-      }
-
       initialStates.set(light.id, initialState)
     })
 
@@ -567,14 +542,31 @@ export class EffectScheduler {
 
   /**
    * Restarts the supplied persistent run by re-applying its original
-   * transitions while preserving the shared run identifier.
+   * transitions while preserving the shared run identifier. A light whose slot another effect has
+   * taken since it finished sits this pass out, and a run left with no light ends.
    */
   private restartPersistentRun(run: PersistentEffectRun): void {
     if (!this.persistentRuns.has(run.id)) {
       return
     }
-    run.remainingLights = run.totalLights
-    this.applyEffectTransitions(run.name, run.effect, run.transitionsByLayerAndLight, true, run.id)
+    const free = new Map<number, Map<string, EffectTransition[]>>()
+    let lights = 0
+    run.transitionsByLayerAndLight.forEach((layerMap, layer) => {
+      layerMap.forEach((transitions, lightId) => {
+        const holder =
+          this.layerManager.getActiveEffect(layer, lightId) ??
+          this.layerManager.getQueuedEffect(layer, lightId)
+        if (holder && holder.name !== run.name) return
+        free.set(layer, (free.get(layer) ?? new Map()).set(lightId, transitions))
+        lights += 1
+      })
+    })
+    if (lights === 0) {
+      this.persistentRuns.cancel(run.id)
+      return
+    }
+    run.remainingLights = lights
+    this.applyEffectTransitions(run.name, run.effect, free, true, run.id)
   }
 
   /** Whether an effect of this name is active or queued for any light on any layer. */

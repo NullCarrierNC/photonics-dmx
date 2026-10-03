@@ -173,4 +173,29 @@ describe('stepTransition', () => {
     expect(state.red).toBe(255)
     expect(state.pan).toBe(100)
   })
+
+  it('turns a channel that is not a number into 0 and drops an aim that is not one', () => {
+    const { state } = stepTransition(
+      transition(
+        color({ red: NaN, opacity: NaN, pan: NaN }),
+        color({ red: NaN, opacity: NaN, pan: NaN }),
+        1000,
+      ),
+      START_TIME + 500,
+    )
+    expect(state.red).toBe(0)
+    expect(state.opacity).toBe(0)
+    expect(state.pan).toBeUndefined()
+  })
+
+  it.each(['__proto__', 'toString', 'constructor'])(
+    'eases linearly for an easing named %s',
+    (easing) => {
+      const { state } = stepTransition(
+        transition(color({ red: 0 }), color({ red: 200 }), 1000, easing),
+        START_TIME + 500,
+      )
+      expect(state.red).toBe(100)
+    },
+  )
 })

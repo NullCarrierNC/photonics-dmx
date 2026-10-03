@@ -128,7 +128,7 @@ describe('LightTransitionController', () => {
       expect(lightTransitionController.getLightState(lightId, layer)).toEqual(override)
     })
 
-    it('starts from black when nothing supplies a start state', () => {
+    it('starts from its end colour at opacity 0 when nothing supplies a start state', () => {
       lightTransitionController.setTransition(
         'test-light',
         1,
@@ -139,10 +139,10 @@ describe('LightTransitionController', () => {
       )
 
       expect(lightTransitionController.getLightState('test-light', 1)).toEqual({
-        red: 0,
+        red: 255,
         green: 0,
         blue: 0,
-        intensity: 0,
+        intensity: 255,
         opacity: 0.0,
         blendMode: 'replace',
       })

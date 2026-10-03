@@ -62,3 +62,37 @@ describe('an effect re-submitted under its own name while it runs', () => {
     expect(accepted.slice(1)).toEqual([false, false, false, false, false, false, false])
   })
 })
+
+describe('a repeated set of the same layer-0 effect', () => {
+  let harness: SequencerHarness
+
+  beforeEach(() => {
+    harness = createSequencerHarness({ frontCount: 1, backCount: 0 })
+  })
+
+  afterEach(() => harness.cleanup())
+
+  const GREEN: RGBIO = { ...RED, red: 0, green: 255 }
+
+  const look = (color: RGBIO): ReturnType<typeof getEffectSingleColor> => {
+    const lights = harness.lightManager.getLights(['front'], 'all')
+    const base = getEffectSingleColor({ color, duration: 1000, lights, layer: 0 })
+    const upper = getEffectSingleColor({ color, duration: 1000, lights, layer: 1 })
+    return { ...base, transitions: [...base.transitions, ...upper.transitions] }
+  }
+
+  const running = (layer: number): RGBIO | undefined =>
+    harness.sequencer.getActiveEffectsForLight(harness.allLightIds[0]).get(layer)?.transitions[0]
+      .transform.color
+
+  it('restarts its layer-0 pass at once and queues behind the pass on another layer', () => {
+    harness.sequencer.setEffect('look', look(RED))
+    for (let elapsed = 0; elapsed < 500; elapsed += 10) harness.advanceBy(10)
+
+    harness.sequencer.setEffect('look', look(GREEN))
+    harness.advanceBy(10)
+
+    expect(running(0)?.green).toBe(255)
+    expect(running(1)?.red).toBe(255)
+  })
+})

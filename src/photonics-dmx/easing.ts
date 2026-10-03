@@ -152,7 +152,5 @@ export const EASING_MAP: Record<string, EasingFunction> = {
  * @param easingType The easing type (can be enum value or string)
  * @returns The corresponding easing function
  */
-export const getEasingFunction = (easingType: EasingType | string): EasingFunction => {
-  const easingKey = typeof easingType === 'string' ? easingType : easingType
-  return EASING_MAP[easingKey] || linear
-}
+export const getEasingFunction = (easingType: EasingType | string): EasingFunction =>
+  Object.hasOwn(EASING_MAP, easingType) ? EASING_MAP[easingType] : linear
