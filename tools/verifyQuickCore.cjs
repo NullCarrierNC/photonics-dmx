@@ -22,6 +22,9 @@
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/
 const FORMATTED = /\.(?:[cm]?[jt]s|[jt]sx|json|md|ya?ml|css)$/
 
+/** The files the lockfile and overrides checks read. */
+const DEPENDENCY_INPUTS = /^(?:package(?:-lock)?\.json|tools\/override-reasons\.json)$/
+
 /** Bundled data the cue sim check simulates, and the fingerprints it holds the timelines to. */
 const CUE_SIM_INPUTS = /^(?:resources\/|metrics\/cue-sim-fingerprints\.txt$)/
 
@@ -90,7 +93,7 @@ function planChecks(changes) {
     typecheckProjects: ['node', 'web', 'test'].filter((project) => projects.has(project)),
     testFiles: present.filter((path) => path.startsWith('src/') && CODE.test(path)),
     signingTests: SIGNING_TESTS,
-    dependencyChecks: changes.some(({ path }) => /^package(?:-lock)?\.json$/.test(path)),
+    dependencyChecks: changes.some(({ path }) => DEPENDENCY_INPUTS.test(path)),
     cueSim: changes.some(({ path }) => CUE_SIM_INPUTS.test(path)),
   }
 }

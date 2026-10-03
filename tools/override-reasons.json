@@ -1,0 +1,33 @@
+{
+  "esbuild": {
+    "advisories": ["GHSA-67mh-4wv8-2f99"],
+    "forcedOutside": { "node_modules/electron-vite": "^0.24.2" }
+  },
+  "three-mesh-bvh": {
+    "incompatibility": "three-mesh-bvh 0.7 is deprecated as incompatible with current three.js releases",
+    "forcedOutside": { "node_modules/@react-three/drei": "^0.7.8" }
+  },
+  "js-yaml": {
+    "advisories": [
+      "GHSA-2883-xcg3-v3hh",
+      "GHSA-5p4m-2wfm-xmqj",
+      "GHSA-52cp-r559-cp3m",
+      "GHSA-h67p-54hq-rp68"
+    ],
+    "forcedOutside": { "node_modules/@istanbuljs/load-nyc-config": "^3.13.1" }
+  },
+  "jest-mock": {
+    "incompatibility": "jest-environment-jsdom 30.0.0 pins jest-mock 30.0.0, a second copy older than the one jest runs",
+    "forcedOutside": {
+      "node_modules/@jest/environment-jsdom-abstract": "30.0.0",
+      "node_modules/@jest/environment-jsdom-abstract/node_modules/@jest/environment": "30.0.0",
+      "node_modules/@jest/environment-jsdom-abstract/node_modules/@jest/fake-timers": "30.0.0",
+      "node_modules/jest-environment-jsdom/node_modules/@jest/environment": "30.0.0",
+      "node_modules/jest-environment-jsdom/node_modules/@jest/fake-timers": "30.0.0"
+    }
+  },
+  "fflate": {
+    "advisories": ["GHSA-px8p-9vwx-vf98"],
+    "forcedOutside": { "node_modules/three-stdlib": "^0.6.9" }
+  }
+}

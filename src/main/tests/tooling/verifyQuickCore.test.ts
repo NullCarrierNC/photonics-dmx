@@ -89,8 +89,9 @@ describe('planChecks', () => {
     )
   })
 
-  it('runs the dependency checks only when a package file changes', () => {
+  it('runs the dependency checks only when a package file or the override reasons change', () => {
     expect(plan(modified('package-lock.json')).dependencyChecks).toBe(true)
+    expect(plan(modified('tools/override-reasons.json')).dependencyChecks).toBe(true)
     expect(plan(modified('src/main/menu.ts')).dependencyChecks).toBe(false)
   })
 

@@ -29,7 +29,7 @@ jobs:
       - name: Verify lockfile matches package.json
         run: npm run lockfile:check
 
-      - name: Every override still narrows a dependency
+      - name: Every override still narrows a dependency and has its reason
         run: npm run overrides:check
 
       - name: Install dependencies
