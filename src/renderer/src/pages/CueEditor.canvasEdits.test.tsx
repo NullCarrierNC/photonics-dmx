@@ -1,0 +1,262 @@
+/** @jest-environment jsdom */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
+import { installWindowApi } from '@renderer/tests/helpers/windowApiStub'
+import {
+  cue,
+  cueFileOf,
+  cueSummary,
+  effect,
+  effectFileOf,
+  effectSummary,
+} from '@renderer/tests/helpers/cueEditorFiles'
+import { EFFECTS, NODE_CUES } from '../../../shared/ipcChannels'
+import type {
+  EffectFile,
+  NetNodeCueDefinition,
+  NodeCueFile,
+  YargEffectDefinition,
+} from '../../../photonics-dmx/cues/types/nodeCueTypes'
+import CueEditor from './CueEditor'
+
+jest.mock('reactflow/dist/style.css', () => ({}))
+
+beforeAll(() => {
+  // React Flow measures its pane, and jsdom has no ResizeObserver.
+  globalThis.ResizeObserver = class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+})
+
+const note = { id: 'note-1', type: 'notes' as const, note: 'Move me' }
+const withNote = <D extends NetNodeCueDefinition | YargEffectDefinition>(definition: D): D => ({
+  ...definition,
+  nodes: { ...definition.nodes, notes: [note] },
+  layout: { nodePositions: { 'note-1': { x: 0, y: 0 } } },
+})
+
+const cueFile = cueFileOf(withNote(cue('cue-a', 'lighting', 'A')), cue('cue-b', 'lighting', 'B'))
+const effectFile = effectFileOf(withNote(effect('fx-a', 'A')), effect('fx-b', 'B'))
+const cuePath = '/cues/g.json'
+const effectPath = '/effects/g.json'
+
+let cueSaves: NodeCueFile[] = []
+let effectSaves: EffectFile[] = []
+
+beforeEach(() => {
+  localStorage.clear()
+  cueSaves = []
+  effectSaves = []
+  installWindowApi({
+    [NODE_CUES.LIST]: () => ({
+      yarg: [
+        cueSummary(
+          { mode: 'yarg', groupId: 'Cue Group', path: cuePath },
+          { cueCount: 2, lightingCueCount: 2 },
+        ),
+      ],
+      audio: [],
+      rb3: [],
+    }),
+    [EFFECTS.LIST]: () => ({
+      yarg: [effectSummary({ mode: 'yarg', groupId: 'Effect Group', path: effectPath })],
+      audio: [],
+    }),
+    [NODE_CUES.READ]: () => JSON.parse(JSON.stringify(cueFile)),
+    [EFFECTS.READ]: () => JSON.parse(JSON.stringify(effectFile)),
+    [NODE_CUES.GET_CUE_TYPES]: () => [],
+    [NODE_CUES.VALIDATE]: ({ content }) => ({
+      valid: true,
+      data: content ?? cueFile,
+      errors: [],
+      mode: 'yarg',
+    }),
+    [EFFECTS.VALIDATE]: ({ content }) => ({
+      valid: true,
+      data: content ?? effectFile,
+      errors: [],
+      mode: 'yarg',
+    }),
+    [NODE_CUES.SAVE]: ({ content }) => {
+      cueSaves.push(content)
+      return { success: true, path: cuePath }
+    },
+    [EFFECTS.SAVE]: ({ content }) => {
+      effectSaves.push(content)
+      return { success: true, path: effectPath }
+    },
+  })
+})
+
+afterEach(() => cleanup())
+
+function noteElement(): HTMLElement {
+  const element = document.querySelector<HTMLElement>('.react-flow__node[data-id="note-1"]')
+  if (!element) throw new Error('The note is not on the canvas')
+  return element
+}
+
+/** Where the canvas draws the note, read from its transform. */
+function notePosition(): { x: number; y: number } {
+  const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(noteElement().style.transform)
+  if (!match) throw new Error(`Unreadable transform '${noteElement().style.transform}'`)
+  return { x: Number(match[1]), y: Number(match[2]) }
+}
+
+/** Opens the named file from the sidebar and waits for its first graph on the canvas. */
+async function openFile(groupName: string): Promise<void> {
+  fireEvent.click(await screen.findByText(groupName))
+  await waitFor(() => noteElement())
+}
+
+async function openEffectFile(): Promise<void> {
+  fireEvent.click(screen.getByRole('switch'))
+  await openFile('Effect Group')
+}
+
+/** Drags the note across the canvas with the mouse, as the author does. */
+async function moveNote(): Promise<{ x: number; y: number }> {
+  await act(async () => {
+    fireEvent.mouseDown(noteElement(), { clientX: 10, clientY: 10, button: 0, view: window })
+    fireEvent.mouseMove(window, { clientX: 60, clientY: 90, buttons: 1, view: window })
+    fireEvent.mouseMove(window, { clientX: 110, clientY: 190, buttons: 1, view: window })
+    fireEvent.mouseUp(window, { clientX: 110, clientY: 190, view: window })
+    // The drag swallows the click that ends it until the next task.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  const moved = notePosition()
+  expect(moved).not.toEqual({ x: 0, y: 0 })
+  return moved
+}
+
+/** Clicks Save and waits for the file to reach main. */
+async function save(saves: unknown[]): Promise<void> {
+  const before = saves.length
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(saves).toHaveLength(before + 1))
+}
+
+function savedCueNote(saves: NodeCueFile[], id: string): unknown {
+  const saved = saves.at(-1)?.cues.find((c) => c.id === id)
+  return saved?.layout?.nodePositions?.['note-1']
+}
+
+function savedEffectNote(saves: EffectFile[], id: string): unknown {
+  const saved = saves.at(-1)?.effects.find((e) => e.id === id)
+  return saved?.layout?.nodePositions?.['note-1']
+}
+
+describe('Cue Editor canvas edits', () => {
+  it('saves a moved node after Add Cue', async () => {
+    renderWithProviders(<CueEditor />)
+    await openFile('Cue Group')
+    const moved = await moveNote()
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Cue' }))
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+    await save(cueSaves)
+
+    expect(cueSaves.at(-1)?.cues).toHaveLength(3)
+    expect(savedCueNote(cueSaves, 'cue-a')).toEqual(moved)
+  })
+
+  it('saves a moved node after Add Effect', async () => {
+    renderWithProviders(<CueEditor />)
+    await openEffectFile()
+    const moved = await moveNote()
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Effect' }))
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+    await save(effectSaves)
+
+    expect(effectSaves.at(-1)?.effects).toHaveLength(3)
+    expect(savedEffectNote(effectSaves, 'fx-a')).toEqual(moved)
+  })
+
+  it('saves a moved node after another cue is removed', async () => {
+    renderWithProviders(<CueEditor />)
+    await openFile('Cue Group')
+    const moved = await moveNote()
+
+    fireEvent.click(screen.getAllByTitle('Remove cue')[1])
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
+    await save(cueSaves)
+
+    expect(cueSaves.at(-1)?.cues.map((c) => c.id)).toEqual(['cue-a'])
+    expect(savedCueNote(cueSaves, 'cue-a')).toEqual(moved)
+  })
+
+  it('asks before selecting another cue, and Cancel keeps the moved node', async () => {
+    renderWithProviders(<CueEditor />)
+    await openFile('Cue Group')
+    const moved = await moveNote()
+
+    fireEvent.click(screen.getByRole('button', { name: 'B' }))
+    const prompt = screen.getByRole('alertdialog')
+    expect(prompt).toHaveTextContent('You have unsaved changes. Discard them?')
+    fireEvent.click(within(prompt).getByRole('button', { name: 'Cancel' }))
+
+    expect(notePosition()).toEqual(moved)
+  })
+
+  it('shows a moved node in the JSON view, and an unchanged Apply keeps it', async () => {
+    renderWithProviders(<CueEditor />)
+    await openFile('Cue Group')
+    const moved = await moveNote()
+
+    fireEvent.click(screen.getByTitle('Edit cue JSON'))
+    const shown = await waitFor(() =>
+      JSON.parse(document.querySelector('.cm-content')?.textContent ?? ''),
+    )
+    expect(shown.layout.nodePositions['note-1']).toEqual(moved)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Validate' }))
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }))
+    await waitFor(() => noteElement())
+    expect(notePosition()).toEqual(moved)
+    await save(cueSaves)
+
+    expect(savedCueNote(cueSaves, 'cue-a')).toEqual(moved)
+  })
+
+  it('keeps a moved node through an unchanged effect JSON Apply', async () => {
+    renderWithProviders(<CueEditor />)
+    await openEffectFile()
+    const moved = await moveNote()
+
+    fireEvent.click(screen.getByTitle('Edit cue JSON'))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Validate' }))
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }))
+    await waitFor(() => noteElement())
+    expect(notePosition()).toEqual(moved)
+    await save(effectSaves)
+
+    expect(savedEffectNote(effectSaves, 'fx-a')).toEqual(moved)
+  })
+
+  it.each(['Reload', 'Import Cue File', 'New Cue File'])(
+    'asks before %s replaces a moved node, and Cancel keeps it',
+    async (label) => {
+      renderWithProviders(<CueEditor />)
+      await openFile('Cue Group')
+      const moved = await moveNote()
+      const invokes = jest.mocked(window.api.invoke).mock.calls.length
+
+      fireEvent.click(screen.getByRole('button', { name: label }))
+      const prompt = screen.getByRole('alertdialog')
+      expect(prompt).toHaveTextContent('You have unsaved changes. Discard them?')
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Cancel' }))
+
+      expect(jest.mocked(window.api.invoke).mock.calls).toHaveLength(invokes)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(notePosition()).toEqual(moved)
+      expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+    },
+  )
+})

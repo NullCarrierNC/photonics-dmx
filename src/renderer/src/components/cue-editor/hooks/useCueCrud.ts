@@ -83,6 +83,8 @@ export type UseCueCrudParams = {
   setIsDirty: (dirty: boolean) => void
   setCueKind: React.Dispatch<React.SetStateAction<NodeCueKind>>
   loadCueIntoFlow: (cue: AnyCue | AnyEffect | null) => void
+  /** The open document with the canvas merged in, or null when no cue or effect is open. */
+  getUpdatedDocument: () => EditorDocument | null
   rememberLastFilePath: (path: string | null) => void
   refreshFiles: () => Promise<void>
   refreshEffectFiles: () => Promise<void>
@@ -104,6 +106,7 @@ export function useCueCrud({
   setIsDirty,
   setCueKind,
   loadCueIntoFlow,
+  getUpdatedDocument,
   rememberLastFilePath,
   refreshFiles,
   refreshEffectFiles,
@@ -262,14 +265,16 @@ export function useCueCrud({
       return
     }
 
-    if (editorDoc.mode === 'effect') {
+    // The canvas edits of the open cue go into the file before the canvas shows the new cue.
+    const current = getUpdatedDocument() ?? editorDoc
+    if (current.mode === 'effect') {
       log.warn('Cannot add cue in effect mode')
       return
     }
 
     // The new cue joins the open file, so it takes that file's shape.
-    const added = withBlankCue(editorDoc.file, cueKind)
-    setEditorDoc({ ...editorDoc, file: added.file })
+    const added = withBlankCue(current.file, cueKind)
+    setEditorDoc({ ...current, file: added.file })
     setSelectedCueId(added.cue.id)
     loadCueIntoFlow(added.cue)
     setIsDirty(true)
@@ -277,6 +282,7 @@ export function useCueCrud({
     editorDoc,
     mode,
     cueKind,
+    getUpdatedDocument,
     loadCueIntoFlow,
     setEditorDoc,
     setFilename,
@@ -296,17 +302,27 @@ export function useCueCrud({
       return
     }
 
-    if (editorDoc.mode === 'cue') {
+    const current = getUpdatedDocument() ?? editorDoc
+    if (current.mode === 'cue') {
       log.warn('Cannot add effect in cue mode')
       return
     }
 
-    const added = withBlankEffect(editorDoc.file)
-    setEditorDoc({ ...editorDoc, file: added.file })
+    const added = withBlankEffect(current.file)
+    setEditorDoc({ ...current, file: added.file })
     setSelectedCueId(added.effect.id)
     loadCueIntoFlow(added.effect)
     setIsDirty(true)
-  }, [editorDoc, mode, loadCueIntoFlow, setEditorDoc, setFilename, setSelectedCueId, setIsDirty])
+  }, [
+    editorDoc,
+    mode,
+    getUpdatedDocument,
+    loadCueIntoFlow,
+    setEditorDoc,
+    setFilename,
+    setSelectedCueId,
+    setIsDirty,
+  ])
 
   const removeCue = useCallback(
     (cueId: string) => {

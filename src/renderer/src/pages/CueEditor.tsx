@@ -260,9 +260,9 @@ const CueEditor: React.FC = () => {
         onCuePlatformChange={(p) => guardJsonEditorNavigation(() => handleCuePlatformChange(p))}
         onCueKindChange={(k) => guardJsonEditorNavigation(() => handleCueKindChange(k))}
         onEffectToggle={(e) => guardJsonEditorNavigation(() => handleEffectToggle(e))}
-        onNewFile={() => setShowNewFileModal(true)}
+        onNewFile={() => guardJsonEditorNavigation(() => setShowNewFileModal(true))}
         onSave={() => void handleSave()}
-        onImport={() => void handleImport()}
+        onImport={() => guardJsonEditorNavigation(() => void handleImport())}
         onExport={() => void handleExport()}
         onDelete={() => setShowDeleteConfirm(true)}
         canSave={!!(editorDoc?.mode === 'effect' ? currentEffectDefinition : currentCueDefinition)}

@@ -178,6 +178,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
   const {
     showJsonEditor,
     setShowJsonEditor,
+    openJsonEditor,
     setJsonEditorDirty,
     handleJsonEditorSave,
     handleJsonEffectSave,
@@ -208,7 +209,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
           onSelectEffectFile={(fileSummary) =>
             guardJsonEditorNavigation(() => selectEffectFile(fileSummary))
           }
-          onReload={handleReload}
+          onReload={() => guardJsonEditorNavigation(handleReload)}
           onAddCue={handleAddCue}
           onAddEffect={handleAddEffect}
           onRemoveCue={removeCue}
@@ -324,7 +325,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
                     addEffectRaiserNode={addEffectRaiserNode}
                     addEffectListenerNode={addEffectListenerNode}
                     addNotesNode={addNotesNode}
-                    onJsonToggle={() => setShowJsonEditor(true)}
+                    onJsonToggle={openJsonEditor}
                     onGraphPrettify={handleGraphPrettify}
                   />
                 </WarningNodesContext.Provider>
