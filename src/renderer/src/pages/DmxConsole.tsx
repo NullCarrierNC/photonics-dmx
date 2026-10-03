@@ -176,7 +176,8 @@ const DmxConsole: React.FC = () => {
 
   const pushConsoleBuffer = useCallback((next: Record<number, number>) => {
     setConsoleBuffer(next)
-    sendConsoleDmx(next)
+    const rigId = selectedRigIdRef.current
+    if (rigId) sendConsoleDmx(rigId, next)
   }, [])
 
   const handleToggleConsole = async () => {
@@ -235,7 +236,7 @@ const DmxConsole: React.FC = () => {
       const seed = buildConsoleFixedSeed(selectedRig.config, myLights)
       setConsoleEnabled(true)
       setConsoleBuffer(seed)
-      sendConsoleDmx(seed)
+      sendConsoleDmx(rigId, seed)
     } else {
       setOpenRigId(null)
       setActionError(result.error)

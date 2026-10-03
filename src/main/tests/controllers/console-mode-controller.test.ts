@@ -174,7 +174,7 @@ describe('ConsoleModeController', () => {
       }),
     )
 
-    c.sendConsoleDmx({ 1: 255 })
+    c.sendConsoleDmx('rig', { 1: 255 })
 
     expect(setManualBuffer).not.toHaveBeenCalled()
   })
@@ -191,9 +191,25 @@ describe('ConsoleModeController', () => {
     await c.enableConsoleMode('rig')
     setManualBuffer.mockClear()
 
-    c.sendConsoleDmx({ 1: 255 })
+    c.sendConsoleDmx('rig', { 1: 255 })
 
     expect(setManualBuffer).toHaveBeenCalledWith({ 1: 255 }, { id: 'rig' })
+  })
+
+  it('drops console DMX numbered for any rig but the one the console is open on', async () => {
+    const setManualBuffer = jest.fn()
+    const c = new ConsoleModeController(
+      baseDeps({
+        getConfig: () => Object.assign(stubConfig(), { getDmxRig: () => ({ id: 'rig' }) }),
+        getDmxPublisher: () => ({ setManualBuffer, clearManualBuffer: jest.fn() }),
+      }),
+    )
+    await c.enableConsoleMode('rig')
+    setManualBuffer.mockClear()
+
+    c.sendConsoleDmx('other-rig', { 100: 255 })
+
+    expect(setManualBuffer).not.toHaveBeenCalled()
   })
 
   it('sends console DMX on the routing of the rig the console last opened on', async () => {
@@ -209,9 +225,9 @@ describe('ConsoleModeController', () => {
       }),
     )
     await c.enableConsoleMode('a')
-    c.sendConsoleDmx({ 1: 255 })
+    c.sendConsoleDmx('a', { 1: 255 })
     await c.enableConsoleMode('b')
-    c.sendConsoleDmx({ 2: 255 })
+    c.sendConsoleDmx('b', { 2: 255 })
 
     expect(setManualBuffer.mock.calls).toEqual([
       [{}, rigs.a],
@@ -235,7 +251,7 @@ describe('ConsoleModeController', () => {
     c.onControllersReinitializedWhileConsoleOpen()
     stored = undefined
     c.onControllersReinitializedWhileConsoleOpen()
-    c.sendConsoleDmx({ 1: 255 })
+    c.sendConsoleDmx('a', { 1: 255 })
 
     expect(setManualBuffer.mock.calls.slice(1)).toEqual([
       [{}, { id: 'a', outputs: ['artnet'] }],

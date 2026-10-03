@@ -356,6 +356,11 @@ describe('DmxConsole rig change while an enable is in flight', () => {
 
     expect(channelBoxes()).toContain('1')
     expect(channelBoxes()).not.toContain('101')
+    const slider = screen.getAllByRole('slider')[0]
+    fireEvent.change(slider, { target: { value: '255' } })
+    for (const [rigId] of jest.mocked(ipcApi.sendConsoleDmx).mock.calls) {
+      expect(rigId).toBe(rig.id)
+    }
   })
 })
 
@@ -402,7 +407,7 @@ describe('DmxConsole channel remap', () => {
     box.parentElement!.querySelector('input[type="range"]') as HTMLInputElement
 
   const lastBuffer = (): Record<number, number> =>
-    jest.mocked(ipcApi.sendConsoleDmx).mock.calls.at(-1)![0] as Record<number, number>
+    jest.mocked(ipcApi.sendConsoleDmx).mock.calls.at(-1)![1]
 
   function moveChannel(box: HTMLInputElement, to: number): void {
     fireEvent.change(box, { target: { value: String(to) } })

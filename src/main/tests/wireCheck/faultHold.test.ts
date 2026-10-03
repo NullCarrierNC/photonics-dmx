@@ -164,13 +164,13 @@ describe('rig check 6: a fault holds the universe dark', () => {
     const m = manager as Manager
     const consoleMode = m.getConsoleModeController()
     expect(await settle(m.enableConsoleMode('rig-1'))).toEqual({ success: true })
-    consoleMode.sendConsoleDmx({ 1: 200, 2: 255, 5: 128, 7: 64, 100: 255 })
+    consoleMode.sendConsoleDmx('rig-1', { 1: 200, 2: 255, 5: 128, 7: 64, 100: 255 })
     await watch(200)
     expect(lit()).toEqual({ 1: 200, 2: 255, 5: 128, 7: 64, 100: 255 })
 
     m.handleUncaughtException(new Error('rig check fault'))
     const during = await watch(1500)
-    consoleMode.sendConsoleDmx({ 1: 255, 2: 255, 100: 255 })
+    consoleMode.sendConsoleDmx('rig-1', { 1: 255, 2: 255, 100: 255 })
     await watch(200)
 
     expect(litRows(during.slice(1))).toEqual([])

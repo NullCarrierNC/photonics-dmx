@@ -50,17 +50,17 @@ export function setupConsoleHandlers(ipcMain: IpcMain, controllerManager: Contro
   })
 
   ipcMain.on(LIGHT.CONSOLE_SEND_DMX, (_, data: unknown) => {
-    if (!isPlainObject(data)) {
+    if (!isPlainObject(data) || typeof data.rigId !== 'string' || !isPlainObject(data.buffer)) {
       return
     }
     const buffer: Record<number, number> = {}
-    for (const [k, v] of Object.entries(data)) {
+    for (const [k, v] of Object.entries(data.buffer)) {
       const ch = Number(k)
       if (Number.isFinite(ch) && typeof v === 'number' && Number.isFinite(v)) {
         buffer[ch] = v
       }
     }
-    controllerManager.getConsoleModeController().sendConsoleDmx(buffer)
+    controllerManager.getConsoleModeController().sendConsoleDmx(data.rigId, buffer)
   })
 
   handleInvoke(ipcMain, LIGHT.CONSOLE_SET_FIXTURE_CONFIG, log, async (_, data: unknown) => {

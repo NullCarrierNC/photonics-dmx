@@ -95,7 +95,7 @@ describe('DMX console output through the controllers', () => {
 
   it('puts the console frame on a wire sender that starts while the console is open', async () => {
     expect(await manager.enableConsoleMode('A')).toEqual({ success: true })
-    manager.getConsoleModeController().sendConsoleDmx({ 1: 200, 4: 255 })
+    manager.getConsoleModeController().sendConsoleDmx('A', { 1: 200, 4: 255 })
     expect(universes.get('sacn')).toBeUndefined()
 
     enabled = ['artnet', 'sacn']
