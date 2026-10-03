@@ -3,7 +3,18 @@ import * as fsPromises from 'fs/promises'
 import * as os from 'os'
 import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { writeFileAtomic } from './atomicFileWrite'
+import { readFileSyncWithRetry, renameSyncWithRetry, writeFileAtomic } from './atomicFileWrite'
+import {
+  MARKER_BUFFER_BYTES,
+  attachMarkerBuffer,
+  markerViews,
+  readBlockingCall,
+} from '../../shared/blockingCallMarker'
+
+jest.mock('fs', () => {
+  const actual = jest.requireActual<typeof import('fs')>('fs')
+  return { ...actual, renameSync: jest.fn(actual.renameSync) }
+})
 
 jest.mock('fs/promises', () => {
   const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
@@ -53,5 +64,33 @@ describe('writeFileAtomic', () => {
 
     expect(fs.readFileSync(filePath, 'utf-8')).toBe('{"old":true}')
     expect(fs.readdirSync(dir)).toEqual(['lib.json'])
+  })
+})
+
+describe('synchronous file calls', () => {
+  const buffer = new SharedArrayBuffer(MARKER_BUFFER_BYTES)
+  const insideNow = (): string | undefined => readBlockingCall(markerViews(buffer))?.label
+
+  beforeEach(() => attachMarkerBuffer(buffer))
+
+  afterEach(() => attachMarkerBuffer(null))
+
+  it('marks a rename for the hang watchdog while it runs', () => {
+    const inside: Array<string | undefined> = []
+    jest.mocked(fs.renameSync).mockImplementationOnce(() => {
+      inside.push(insideNow())
+    })
+
+    renameSyncWithRetry('/config/prefs.json', '/config/prefs.json.corrupt')
+
+    expect(inside).toEqual(['rename prefs.json.corrupt'])
+    expect(insideNow()).toBeUndefined()
+  })
+
+  it('clears the mark when a read fails', () => {
+    const missing = path.join(os.tmpdir(), 'atomic-write-missing', 'prefs.json')
+
+    expect(() => readFileSyncWithRetry(missing)).toThrow('ENOENT')
+    expect(insideNow()).toBeUndefined()
   })
 })

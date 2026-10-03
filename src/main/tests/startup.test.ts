@@ -219,6 +219,51 @@ describe('main startup', () => {
     expect(appExit).toHaveBeenCalledWith(1)
   })
 
+  it('names the startup error box to the hang watchdog while it is open', async () => {
+    const marker = await import('../../shared/blockingCallMarker')
+    const buffer = new SharedArrayBuffer(marker.MARKER_BUFFER_BYTES)
+    marker.attachMarkerBuffer(buffer)
+    const inside: Array<string | undefined> = []
+    showErrorBox.mockImplementation(() => {
+      inside.push(marker.readBlockingCall(marker.markerViews(buffer))?.label)
+    })
+    applicationCtor.mockImplementation(() => {
+      throw new Error('appData is unwritable')
+    })
+
+    await startUp()
+    marker.attachMarkerBuffer(null)
+
+    expect(inside).toEqual(['the startup error box'])
+  })
+
+  it('clears the startup error box mark when the box throws', async () => {
+    const marker = await import('../../shared/blockingCallMarker')
+    const buffer = new SharedArrayBuffer(marker.MARKER_BUFFER_BYTES)
+    marker.attachMarkerBuffer(buffer)
+    const markedOnReport: Array<string | undefined> = []
+    createFileLogSink.mockReturnValue({
+      sink: jest.fn((entry: { message: string }) => {
+        if (entry.message === 'Failed to initialize application:') {
+          markedOnReport.push(marker.readBlockingCall(marker.markerViews(buffer))?.label)
+        }
+      }),
+      close: jest.fn(async () => {}),
+    })
+    showErrorBox.mockImplementationOnce(() => {
+      throw new Error('no display')
+    })
+    applicationCtor.mockImplementation(() => {
+      throw new Error('appData is unwritable')
+    })
+
+    await startUp()
+    await new Promise((resolve) => setImmediate(resolve))
+    marker.attachMarkerBuffer(null)
+
+    expect(markedOnReport).toEqual([undefined, undefined])
+  })
+
   it('stops a packaged launch with --remote-debugging-port before building anything', async () => {
     mockIsPackaged = true
     mockSwitches = ['remote-debugging-port']

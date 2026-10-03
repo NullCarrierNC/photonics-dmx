@@ -6,6 +6,7 @@ import * as fs from 'fs'
 import * as fsPromises from 'fs/promises'
 import * as path from 'path'
 import { createLogger } from '../../shared/logger'
+import { clearBlockingCall, markBlockingCall } from '../../shared/blockingCallMarker'
 
 const log = createLogger('atomicFileWrite')
 
@@ -18,26 +19,34 @@ function isTransientLockFailure(error: unknown, attempt: number): boolean {
   return !!code && TRANSIENT_LOCK_CODES.has(code) && attempt < LOCK_RETRY_DELAYS_MS.length
 }
 
-/** Runs a synchronous file operation, waiting out a transient failure in place. */
-function retrySync<R>(operation: () => R): R {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return operation()
-    } catch (error) {
-      if (!isTransientLockFailure(error, attempt)) throw error
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_RETRY_DELAYS_MS[attempt])
+/**
+ * Runs a synchronous file operation, waiting out a transient failure in place. The main thread is
+ * held for all of it, so the hang watchdog is told the call by `label`.
+ */
+function retrySync<R>(label: string, operation: () => R): R {
+  markBlockingCall(label)
+  try {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return operation()
+      } catch (error) {
+        if (!isTransientLockFailure(error, attempt)) throw error
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_RETRY_DELAYS_MS[attempt])
+      }
     }
+  } finally {
+    clearBlockingCall()
   }
 }
 
 /** The load path is synchronous, so its move-aside waits out a transient failure in place. */
 export function renameSyncWithRetry(from: string, to: string): void {
-  retrySync(() => fs.renameSync(from, to))
+  retrySync(`rename ${path.basename(to)}`, () => fs.renameSync(from, to))
 }
 
 /** Reads a text file on the synchronous load path, waiting out a transient failure in place. */
 export function readFileSyncWithRetry(filePath: string): string {
-  return retrySync(() => fs.readFileSync(filePath, 'utf-8'))
+  return retrySync(`read ${path.basename(filePath)}`, () => fs.readFileSync(filePath, 'utf-8'))
 }
 
 /**

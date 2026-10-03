@@ -11,9 +11,14 @@ const HOUR_MS = 60 * 60 * 1000
 
 let mockWorkerData: HangWatchdogWorkerData
 const mockAppendFileSync = jest.fn()
+const mockReadFileSync = jest.fn()
 
 jest.mock('worker_threads', () => ({ workerData: mockWorkerData }))
-jest.mock('fs', () => ({ ...jest.requireActual<object>('fs'), appendFileSync: mockAppendFileSync }))
+jest.mock('fs', () => ({
+  ...jest.requireActual<object>('fs'),
+  appendFileSync: mockAppendFileSync,
+  readFileSync: (...args: unknown[]) => mockReadFileSync(...args),
+}))
 jest.mock('../../diagnostics/mainThreadProbe', () => ({
   probeMainThread: () => Promise.resolve({ kind: 'native' }),
 }))
@@ -67,6 +72,26 @@ describe('hang watchdog worker', () => {
 
     expect(loggedLines()).toEqual([
       '[warn] [HangWatchdog] Main thread blocked for 3.0 s inside driver open (entered 3.0 s ago). It did not answer the inspector, so it is inside native code.',
+    ])
+  })
+
+  it('names the configuration file the main thread is stuck reading', async () => {
+    // The reset module graph holds its own marker, which the read marks through.
+    const marker = await import('../../../shared/blockingCallMarker')
+    marker.attachMarkerBuffer(mockWorkerData.buffer)
+    const { readFileSyncWithRetry } = await import('../../../photonics-dmx/helpers/atomicFileWrite')
+    for (let i = 0; i < 4; i++) await poll(true)
+    mockReadFileSync.mockImplementationOnce(() => {
+      jest.advanceTimersByTime(3000)
+      return '{}'
+    })
+
+    readFileSyncWithRetry('/config/prefs.json')
+    await jest.advanceTimersByTimeAsync(0)
+    marker.attachMarkerBuffer(null)
+
+    expect(loggedLines()).toEqual([
+      '[warn] [HangWatchdog] Main thread blocked for 3.0 s inside read prefs.json (entered 3.0 s ago). It did not answer the inspector, so it is inside native code.',
     ])
   })
 })

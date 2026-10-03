@@ -10,6 +10,7 @@ import { refuseDebuggingSwitches } from './debuggingSwitches'
 import { serveRendererFromScheme } from './rendererScheme'
 import { createFileLogSink } from './logging/fileLogSink'
 import { startHangWatchdog, type HangWatchdog } from './diagnostics/hangWatchdog'
+import { clearBlockingCall, markBlockingCall } from '../shared/blockingCallMarker'
 import {
   consoleLogSink,
   createLogger,
@@ -65,10 +66,16 @@ let applicationInstance: Application | null = null
 /** Tell the user why there is no window, then stop. */
 function reportStartupFailure(err: unknown): void {
   log.error('Failed to initialize application:', err)
-  dialog.showErrorBox(
-    'Photonics could not start',
-    `${err instanceof Error ? err.message : String(err)}\n\nLogs: ${path.join(app.getPath('appData'), 'Photonics.rocks', 'logs')}`,
-  )
+  // The box holds the main thread until it is dismissed.
+  markBlockingCall('the startup error box')
+  try {
+    dialog.showErrorBox(
+      'Photonics could not start',
+      `${err instanceof Error ? err.message : String(err)}\n\nLogs: ${path.join(app.getPath('appData'), 'Photonics.rocks', 'logs')}`,
+    )
+  } finally {
+    clearBlockingCall()
+  }
   app.exit(1)
 }
 

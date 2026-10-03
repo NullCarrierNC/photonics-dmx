@@ -64,11 +64,11 @@ describe('HangMonitor', () => {
 
   it('names the blocking call the main thread is inside', async () => {
     const { state, lines, monitor } = harness({ kind: 'native' })
-    state.call = { label: 'Helios GetStatus', startedAt: 500 }
+    state.call = { label: 'read prefs.json', startedAt: 500 }
     state.now = 4000
     await monitor.poll()
     expect(lines[0].message).toBe(
-      'Main thread blocked for 4.0 s inside Helios GetStatus (entered 3.5 s ago). It did not answer the inspector, so it is inside native code.',
+      'Main thread blocked for 4.0 s inside read prefs.json (entered 3.5 s ago). It did not answer the inspector, so it is inside native code.',
     )
   })
 
