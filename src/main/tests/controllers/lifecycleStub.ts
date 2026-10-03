@@ -2,6 +2,7 @@ import { jest } from '@jest/globals'
 import { ControllerLifecycle } from '../../controllers/ControllerLifecycle'
 import { ControllerManager } from '../../controllers/ControllerManager'
 import type { ControllerGraph } from '../../controllers/ControllerGraph'
+import type { SenderLifecycleController } from '../../controllers/SenderLifecycleController'
 import type { TestEffectRunner } from '../../controllers/TestEffectRunner'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import type { LifecyclePhase } from '../../../shared/ipcTypes'
@@ -125,6 +126,8 @@ export interface StubbedManagerOptions {
   graph?: ControllerGraph
   listeners?: ReturnType<typeof listenerStub>
   senders?: ReturnType<typeof senderLifecycleStub>
+  /** A real sender lifecycle in place of the `senders` stub, for suites that drive real senders. */
+  senderLifecycle?: SenderLifecycleController
   consoleMode?: ReturnType<typeof consoleModeStub>
   /** Let the manager build its own console controller over the stub listeners. */
   ownConsoleMode?: boolean
@@ -167,7 +170,7 @@ export function stubbedManager(options: StubbedManagerOptions = {}): StubbedMana
     graph,
     collaborators: {
       listenerLifecycle: listeners,
-      senderLifecycle: senders,
+      senderLifecycle: options.senderLifecycle ?? senders,
       ...(options.ownConsoleMode ? {} : { consoleMode }),
       motionCueSimulator: { reset: jest.fn() },
       testEffectRunner: options.testEffectRunner ?? testEffects(),

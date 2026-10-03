@@ -102,6 +102,14 @@ export abstract class BaseSender {
     this.errorEmitter.emit('SenderError', error)
   }
 
+  /**
+   * Reports an error a library raised on its own socket or serial port. It is marked to disable
+   * this sender, so a failing device takes down its own output and nothing else.
+   */
+  protected reportLibraryError(err: unknown, senderId: SenderId): void {
+    this.emitSenderError(new SenderError(err, { senderId, shouldDisable: true }))
+  }
+
   /** Remove all registered send-error listeners. Used on stop/teardown. */
   protected removeAllSendErrorListeners(): void {
     this.errorEmitter.removeAllListeners('SenderError')

@@ -5,6 +5,23 @@ import { DmxTsSender } from './DmxTsSender'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('EnttecProSender')
 
+/** The Enttec Pro driver, reporting errors on the serial port it opens. */
+class ReportingEnttecProDriver extends EnttecUSBDMXProDriver {
+  constructor(
+    port: string,
+    options: ConstructorParameters<typeof EnttecUSBDMXProDriver>[1],
+    private readonly onPortError: (err: Error) => void,
+  ) {
+    super(port, options)
+  }
+
+  override init(): Promise<void> {
+    const opening = super.init()
+    this.serialPort.on('error', this.onPortError)
+    return opening
+  }
+}
+
 export class EnttecProSender extends DmxTsSender {
   private dmxUniverse: number
 
@@ -21,7 +38,9 @@ export class EnttecProSender extends DmxTsSender {
   public async start(): Promise<void> {
     this.universe = await this.dmx.addUniverse(
       this.universeName,
-      new EnttecUSBDMXProDriver(this.port, this.options),
+      new ReportingEnttecProDriver(this.port, this.options, (err) =>
+        this.reportLibraryError(err, 'enttecpro'),
+      ),
     )
   }
 
@@ -46,10 +65,8 @@ export class EnttecProSender extends DmxTsSender {
       return true
     } catch (err) {
       log.error('EnttecProSender error:', err)
-      // Disable the sender on failure so the user gets a true on/off indicator and can
-      // re-enable once corrected. dmx-ts does not surface the driver's async serial-write
-      // errors (the SerialPort is private and not re-emitted), so this synchronous catch is
-      // the only error signal available for the Enttec Pro.
+      // update() only copies into the driver's buffer, so this is a send with no universe. A
+      // failed serial write arrives on the port's error event.
       const errorEvent = new SenderError(err, { senderId: 'enttecpro', shouldDisable: true })
       this.emitSenderError(errorEvent)
       return false

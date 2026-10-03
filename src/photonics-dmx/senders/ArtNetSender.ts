@@ -21,7 +21,34 @@ export interface ArtNetSenderOptions {
   maxOutputRate?: number
 }
 
+type Dmxnet = ArtnetDriver['dmxnet']
+type Interval = ReturnType<typeof setInterval>
+
+/**
+ * Builds a value, recording the intervals it starts. dmxnet starts one in its constructor and keeps
+ * no handle to it, so the sender holds it for stop to clear.
+ */
+function recordingIntervals<T>(build: () => T): { value: T; intervals: Interval[] } {
+  const realSetInterval = globalThis.setInterval
+  const intervals: Interval[] = []
+  globalThis.setInterval = new Proxy(realSetInterval, {
+    apply(target, thisArg, args) {
+      const interval: Interval = Reflect.apply(target, thisArg, args)
+      intervals.push(interval)
+      return interval
+    },
+  })
+  try {
+    return { value: build(), intervals }
+  } finally {
+    globalThis.setInterval = realSetInterval
+  }
+}
+
 export class ArtNetSender extends DmxTsSender {
+  /** The dmxnet instance under the driver, with the intervals it started. */
+  private dmxnet: { instance: Dmxnet; intervals: Interval[] } | null = null
+
   constructor(
     private host: string = '127.0.0.1',
     private options: ArtNetSenderOptions = {
@@ -42,15 +69,59 @@ export class ArtNetSender extends DmxTsSender {
 
   public async start(): Promise<void> {
     try {
-      const driver = new ArtnetDriver(this.host, this.options)
+      const { value: driver, intervals } = recordingIntervals(
+        () => new ArtnetDriver(this.host, this.options),
+      )
+      this.dmxnet = { instance: driver.dmxnet, intervals }
+      this.reportDmxnetErrors(driver.dmxnet)
       this.universe = await this.dmx.addUniverse('artnet-universe', driver)
       // dmxnet resends on a fixed timer alongside new frames, which doubles the packet rate while
       // the look changes, and has no setting to turn it off. send() arms the resends instead.
       clearInterval(driver.universe?.interval)
+      if (driver.universe) {
+        driver.universe.socket.on('error', (err) => this.reportLibraryError(err, 'artnet'))
+      }
     } catch (err) {
+      this.releaseDmxnet()
       const errorEvent = new SenderError(err, { senderId: 'artnet' })
       this.emitSenderError(errorEvent)
       throw err // Re-throw to allow SenderManager to handle it
+    }
+  }
+
+  /** Stops the universe as every dmx-ts sender does, then closes what dmxnet opened. */
+  public override async stop(): Promise<void> {
+    try {
+      await super.stop()
+    } finally {
+      this.releaseDmxnet()
+    }
+  }
+
+  /** dmxnet's own handler on its listener rethrows every socket error, so it is replaced. */
+  private reportDmxnetErrors(dmxnet: Dmxnet): void {
+    dmxnet.listener4.removeAllListeners('error')
+    for (const socket of [dmxnet.listener4, dmxnet.socket]) {
+      socket.on('error', (err) => this.reportLibraryError(err, 'artnet'))
+    }
+  }
+
+  /** Closes dmxnet's listener and broadcast sockets and clears the interval it started. */
+  private releaseDmxnet(): void {
+    if (!this.dmxnet) {
+      return
+    }
+    const { instance, intervals } = this.dmxnet
+    this.dmxnet = null
+    for (const interval of intervals) {
+      clearInterval(interval)
+    }
+    for (const socket of [instance.listener4, instance.socket]) {
+      try {
+        socket.close()
+      } catch (err) {
+        log.warn('dmxnet socket was already closed:', err)
+      }
     }
   }
 

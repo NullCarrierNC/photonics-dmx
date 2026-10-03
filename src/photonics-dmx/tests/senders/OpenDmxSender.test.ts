@@ -98,6 +98,24 @@ describe('OpenDmxSender', () => {
     expect((listener.mock.calls[0][0] as SenderError).senderId).toBe('opendmx')
   })
 
+  it('reports a device error as one that disables the sender', async () => {
+    let onError: ((err: Error) => void) | undefined
+    const reporting = new OpenDmxSender('/dev/ttyUSB0', { dmxSpeed: 40 }, 'uni1', 0, (_p, opts) => {
+      onError = opts.onError
+      return { start: async () => {}, writeChannels: () => {}, stop: async () => {} }
+    })
+    const listener = jest.fn()
+    reporting.onSendError(listener)
+    await reporting.start()
+
+    onError?.(Object.assign(new Error('Device gone'), { code: 'EIO' }))
+
+    expect(listener).toHaveBeenCalledWith(
+      expect.objectContaining({ senderId: 'opendmx', shouldDisable: true }),
+    )
+    await reporting.stop()
+  })
+
   it('a single transient write failure reports a non-disabling error', async () => {
     const listener = jest.fn()
     sender.onSendError(listener)

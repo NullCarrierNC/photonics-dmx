@@ -4,6 +4,7 @@ import { hzToThrottleIntervalMs } from '../../shared/dmxOutputRefresh'
 import { blackoutUniverse } from '../helpers/dmxHelpers'
 import { BaseSender } from './BaseSender'
 import { Sender } from 'sacn'
+import { Socket } from 'dgram'
 import * as os from 'os'
 
 const log = createLogger('SacnSender')
@@ -97,6 +98,17 @@ export class SacnSender extends BaseSender {
     }
 
     this.sender = new Sender(senderOptions)
+    this.reportSocketErrors(this.sender)
+  }
+
+  /** sacn binds its socket as it is built and listens for none of that socket's errors. */
+  private reportSocketErrors(sender: Sender): void {
+    const socket: unknown = sender['socket']
+    if (socket instanceof Socket) {
+      socket.on('error', (err) => this.reportLibraryError(err, 'sacn'))
+    } else {
+      log.warn('The sacn sender has no socket to watch, so its socket errors go unreported')
+    }
   }
 
   private getNetworkInterfaceAddress(

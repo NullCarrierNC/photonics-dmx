@@ -26,11 +26,16 @@ jest.mock('dmx-ts', () => ({
     on: jest.fn(),
     close: jest.fn().mockResolvedValue(undefined),
   })),
-  ArtnetDriver: jest.fn().mockImplementation(() => ({
-    init: jest.fn().mockResolvedValue(undefined),
-    close: jest.fn().mockResolvedValue(undefined),
-    universe: { interval: mockDmxnetTimer },
-  })),
+  ArtnetDriver: jest.fn().mockImplementation(() => {
+    const { EventEmitter } = jest.requireActual<typeof import('events')>('events')
+    const socket = () => Object.assign(new EventEmitter(), { close: jest.fn() })
+    return {
+      init: jest.fn().mockResolvedValue(undefined),
+      close: jest.fn().mockResolvedValue(undefined),
+      dmxnet: { listener4: socket(), socket: socket() },
+      universe: { interval: mockDmxnetTimer, socket: socket() },
+    }
+  }),
   IUniverseDriver: jest.fn(),
 }))
 
