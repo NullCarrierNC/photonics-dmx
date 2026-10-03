@@ -37,11 +37,15 @@ export function denyWebContentsWillNavigate(webContents: WebContents): void {
 /**
  * Whether the renderer is allowed to hold `permission`.
  *
- * Audio capture drives the audio-reactive cues, so the microphone is asked for in normal use. It is
- * the only one: nothing here captures video, reads a location or talks to a HID or serial device
- * through the web APIs, and DMX hardware is reached from the main process instead.
+ * Audio capture drives the audio-reactive cues, so the microphone is asked for in normal use, and
+ * the cue editor's Debug Panel copies text with a sanitized clipboard write. Those are the only
+ * ones: nothing here reads the clipboard, captures video, reads a location or talks to a HID or
+ * serial device through the web APIs, and DMX hardware is reached from the main process instead.
  */
 function isGrantablePermission(permission: string, mediaTypes: readonly string[]): boolean {
+  if (permission === 'clipboard-sanitized-write') {
+    return true
+  }
   if (permission !== 'media') {
     return false
   }

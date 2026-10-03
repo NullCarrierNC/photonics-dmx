@@ -84,6 +84,13 @@ describe('renderer session permissions', () => {
     expect(check('media', { mediaType: 'audio' })).toBe(true)
   })
 
+  it('grants the sanitized clipboard write the Debug Panel copies with', () => {
+    const { request, check } = installed()
+
+    expect(request('clipboard-sanitized-write')).toBe(true)
+    expect(check('clipboard-sanitized-write')).toBe(true)
+  })
+
   it('refuses the camera even alongside the microphone', () => {
     const { request } = installed()
 
