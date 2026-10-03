@@ -145,6 +145,24 @@ describe('timed blackout', () => {
     expect(anyLit()).toBe(false)
   })
 
+  it('drops the queue of a layer whose effects all ended in the frame an instant blackout lands', () => {
+    const [queuedOn, waitedOn] = harness.lightManager.getLights(['front'], 'all')
+    const onLayer3 = (light: typeof queuedOn, duration: number) =>
+      getEffectSingleColor({ color: WHITE, duration, lights: [light], layer: 3 })
+    harness.sequencer.addEffectUnblockedNameWithCallback('waited', onLayer3(waitedOn, 50), () => {
+      void harness.sequencer.blackout(0)
+    })
+    harness.sequencer.addEffect('queued', onLayer3(queuedOn, 50))
+    harness.sequencer.addEffect('queued', onLayer3(queuedOn, 2000))
+
+    for (let elapsed = 0; elapsed < 600; elapsed += 10) {
+      harness.advanceBy(10)
+    }
+
+    expect(harness.sequencer.getActiveEffectsForLight(queuedOn.id).get(3)).toBeUndefined()
+    expect(anyLit()).toBe(false)
+  })
+
   it('leaves a look that starts after an instant blackout alone', async () => {
     lightEverything('settled-look')
 

@@ -52,9 +52,8 @@ describe('SystemEffectsController', () => {
       cleanupUnusedLayers: jest.fn(),
       getBlackoutLayersUnder: jest.fn().mockReturnValue(255),
       getActiveEffects: jest.fn().mockReturnValue(new Map()),
-      getAllLayers: jest.fn().mockReturnValue([0, 200, 255]),
-      removeActiveEffect: jest.fn(),
-      removeQueuedEffect: jest.fn(),
+      clearAllActiveEffects: jest.fn(),
+      clearAllQueuedEffects: jest.fn(),
     } as unknown as jest.Mocked<LayerManager>
 
     // Create mock for Clock
@@ -203,8 +202,8 @@ describe('SystemEffectsController', () => {
       await jest.advanceTimersByTimeAsync(500)
       await done
 
-      expect(layerManager.removeActiveEffect).toHaveBeenCalled()
-      expect(layerManager.removeQueuedEffect).toHaveBeenCalled()
+      expect(layerManager.clearAllActiveEffects).toHaveBeenCalled()
+      expect(layerManager.clearAllQueuedEffects).toHaveBeenCalled()
       expect(onComplete).toHaveBeenCalledTimes(1)
       expect(systemEffectsController.isBlackoutActive()).toBe(false)
     })
@@ -220,8 +219,8 @@ describe('SystemEffectsController', () => {
 
       // The effect wipe and the base-layer forced black belong to a COMPLETED blackout only —
       // after a cancel, whatever cue started since owns the lights.
-      expect(layerManager.removeActiveEffect).not.toHaveBeenCalled()
-      expect(layerManager.removeQueuedEffect).not.toHaveBeenCalled()
+      expect(layerManager.clearAllActiveEffects).not.toHaveBeenCalled()
+      expect(layerManager.clearAllQueuedEffects).not.toHaveBeenCalled()
       const baseLayerWrites = (
         lightTransitionController.setTransition as jest.Mock
       ).mock.calls.filter((call) => call[1] === 0)
@@ -243,7 +242,7 @@ describe('SystemEffectsController', () => {
       await jest.advanceTimersByTimeAsync(500)
       await second
 
-      expect(layerManager.removeActiveEffect).toHaveBeenCalled()
+      expect(layerManager.clearAllActiveEffects).toHaveBeenCalled()
       expect(onComplete).toHaveBeenCalledTimes(1)
       expect(systemEffectsController.isBlackoutActive()).toBe(false)
     })
@@ -285,7 +284,7 @@ describe('SystemEffectsController', () => {
 
       expect(jest.getTimerCount()).toBe(0)
       await jest.advanceTimersByTimeAsync(2000)
-      expect(layerManager.removeActiveEffect).not.toHaveBeenCalled()
+      expect(layerManager.clearAllActiveEffects).not.toHaveBeenCalled()
     })
   })
 
