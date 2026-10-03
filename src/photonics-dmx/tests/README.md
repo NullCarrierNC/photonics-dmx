@@ -18,7 +18,7 @@ whole source rather than only the files a test happens to import.
 | `controllers/` | Sequencer, EffectManager, LayerManager, LightTransitionController, TransitionEngine, Clock, DmxPublisher, ChainFanout, RigChain, blending and motion |
 | `cues/`        | Cue registries and selection, cue lifecycle, and the node system under `node/` (compiler, loader, runtime, utils)                                    |
 | `cueHandlers/` | CueHandler, CompositeCueRuntime, Rb3MenuCueHandler                                                                                                   |
-| `audio/`       | Beat detection, chroma and mel band analysis, key detection, spectral features                                                                       |
+| `audio/`       | Beat detection, chroma analysis, key detection, spectral features                                                                                    |
 | `senders/`     | IpcSender, ArtNetSender, SacnSender, EnttecProSender, OpenDmxSender, usleep                                                                          |
 | `listeners/`   | YARG and RB3E network listeners, and both packet parsers                                                                                             |
 | `processors/`  | ProcessorManager, the RB3 direct, cue and game modes, and the audio processor                                                                        |

@@ -50,8 +50,6 @@ export interface AudioLightingData {
   /** Zero-crossing rate 0–1 (percussive vs sustained) */
   zeroCrossingRate?: number
 
-  /** Mel band energies (perceptually spaced), normalised 0–1 */
-  melBands?: number[]
   /** 12 pitch class energies (C=0 … B=11), normalised max 1 */
   chromagram?: number[]
   /** Detected key e.g. "C major", "A minor" */

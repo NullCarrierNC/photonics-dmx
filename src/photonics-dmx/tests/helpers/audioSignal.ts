@@ -4,8 +4,8 @@
  * noise gate.
  */
 
-export const TEST_SAMPLE_RATE = 48000
-export const TEST_FFT_SIZE = 4096
+const TEST_SAMPLE_RATE = 48000
+const TEST_FFT_SIZE = 4096
 export const TEST_BIN_SIZE = TEST_SAMPLE_RATE / TEST_FFT_SIZE
 
 const MIN_DB = -100

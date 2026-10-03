@@ -254,6 +254,12 @@ describe('AudioCaptureManager analysis frames', () => {
     expect(store.get(audioDataAtom)).not.toBeNull()
   })
 
+  it('publishes a frame without mel bands', async () => {
+    await started()
+
+    expect(sendAudioData.mock.calls[0][0]).not.toHaveProperty('melBands')
+  })
+
   it('keeps running after a frame', async () => {
     await started()
 
