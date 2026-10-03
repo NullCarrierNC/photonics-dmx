@@ -75,6 +75,18 @@ describe('renderer scheme', () => {
     )
   })
 
+  it.each(['photonics://renderer/index.html?window=console', 'photonics://renderer/'])(
+    'serves %s with the production content security policy',
+    async (url) => {
+      const policy = (await rendererResponse(url, rendererDir)).headers.get(
+        'content-security-policy',
+      )
+
+      expect(policy).toMatch(/(^|; )default-src 'self'(;|$)/)
+      expect(policy).toMatch(/(^|; )script-src 'self'(;|$)/)
+    },
+  )
+
   it('answers 404 for a missing file and a folder', async () => {
     expect((await get('photonics://renderer/assets/missing.js')).status).toBe(404)
     expect((await get('photonics://renderer/assets')).status).toBe(404)

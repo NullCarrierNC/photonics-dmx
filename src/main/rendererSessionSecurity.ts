@@ -1,7 +1,8 @@
 import { session, type WebContents } from 'electron'
 import { is } from '@electron-toolkit/utils'
 
-const PRODUCTION_RENDERER_CSP =
+/** The policy for the built renderer, which the renderer scheme also sends with its pages. */
+export const PRODUCTION_RENDERER_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:"
 
 const DEVELOPMENT_RENDERER_CSP =

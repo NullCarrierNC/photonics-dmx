@@ -1,6 +1,7 @@
 import { readFile, realpath, stat } from 'fs/promises'
 import { extname, isAbsolute, join, relative, resolve } from 'path'
 import { app, protocol } from 'electron'
+import { PRODUCTION_RENDERER_CSP } from './rendererSessionSecurity'
 
 /**
  * The scheme a built renderer loads from. A page under file:// can read any local file its script
@@ -80,7 +81,8 @@ function notFound(): Response {
 
 /**
  * The response to one request on the scheme: the file with its content type, or 404 for anything
- * that is not a file inside `rendererDir`, a link that points out of it included.
+ * that is not a file inside `rendererDir`, a link that points out of it included. A page carries
+ * the production content security policy in its own headers.
  */
 export async function rendererResponse(url: string, rendererDir: string): Promise<Response> {
   const file = rendererFileFor(url, rendererDir)
@@ -92,8 +94,14 @@ export async function rendererResponse(url: string, rendererDir: string): Promis
     if (!isInside(await realpath(rendererDir), real) || !(await stat(real)).isFile()) {
       return notFound()
     }
-    const type = CONTENT_TYPES[extname(real).toLowerCase()] ?? 'application/octet-stream'
-    return new Response(await readFile(real), { status: 200, headers: { 'content-type': type } })
+    const extension = extname(real).toLowerCase()
+    const headers: Record<string, string> = {
+      'content-type': CONTENT_TYPES[extension] ?? 'application/octet-stream',
+    }
+    if (extension === '.html') {
+      headers['content-security-policy'] = PRODUCTION_RENDERER_CSP
+    }
+    return new Response(await readFile(real), { status: 200, headers })
   } catch {
     return notFound()
   }
