@@ -154,6 +154,7 @@ export {
   disableConsole,
   enableConsole,
   getClockRate,
+  getConsoleActive,
   getMasterOutput,
   getRunningMotionCue,
   getStageKitPriority,

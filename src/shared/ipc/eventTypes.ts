@@ -123,6 +123,7 @@ export interface IpcEventMap {
   [RENDERER_RECEIVE.NODE_CUE_RUNTIME_ERROR]: NodeCueRuntimeErrorPayload
   [RENDERER_RECEIVE.LIFECYCLE_PHASE_CHANGED]: LifecyclePhase
   [RENDERER_RECEIVE.CONSOLE_LEFT]: { reason: string }
+  [RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED]: boolean
 }
 
 export type IpcEventChannel = keyof IpcEventMap

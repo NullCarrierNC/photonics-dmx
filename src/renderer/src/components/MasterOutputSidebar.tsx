@@ -3,6 +3,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { lightingPrefsAtom } from '../atoms'
 import { persistPrefs } from '../ipc/persistPrefs'
 import { useCommitOnRelease } from '../hooks/useCommitOnRelease'
+import { useConsoleActive } from '../hooks/useConsoleActive'
 import { useToast } from '../hooks/useToast'
 import { applyMasterOutputAtom, masterOutputAtom, toggleBlackoutAtom } from '../state/masterOutput'
 
@@ -12,11 +13,12 @@ export const MASTER_OUTPUT_SIDEBAR_WIDTH_PX = 99
 // Fixed height because a label can wrap onto a different number of lines when it toggles, and a
 // fixed button keeps the other one where it is under the pointer.
 const TOGGLE_BASE =
-  'w-full min-h-[3rem] flex items-center justify-center text-center rounded border-2 px-1 py-2 text-[11px] font-bold leading-tight focus:outline-none focus:ring-2 focus:ring-blue-500'
+  'w-full min-h-[3rem] flex items-center justify-center text-center rounded border-2 px-1 py-2 text-[11px] font-bold leading-tight focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed'
 
 /** Red marks the state needing the operator's attention: strobes live, or the rig blacked out. */
-const TOGGLE_ALERT = 'bg-red-600 border-transparent text-white hover:bg-red-700'
-const TOGGLE_SAFE = 'border-green-500 text-green-600 dark:text-green-400 hover:bg-green-500/10'
+const TOGGLE_ALERT = 'bg-red-600 border-transparent text-white enabled:hover:bg-red-700'
+const TOGGLE_SAFE =
+  'border-green-500 text-green-600 dark:text-green-400 enabled:hover:bg-green-500/10'
 
 /** Every 10%, with the long marks at 0, 50 and 100. */
 const FADER_TICKS = Array.from({ length: 11 }, (_, i) => i % 5 === 0)
@@ -58,6 +60,7 @@ const MasterOutputSidebar: React.FC = () => {
   const setMaster = useSetAtom(masterOutputAtom)
   const applyLive = useSetAtom(applyMasterOutputAtom)
   const toggleBlackout = useSetAtom(toggleBlackoutAtom)
+  const consoleActive = useConsoleActive()
   const { showToast } = useToast()
   // The sidebar is too narrow for a message of its own, so a refused save reports as a toast.
   const reportFailure = useCallback(
@@ -160,13 +163,16 @@ const MasterOutputSidebar: React.FC = () => {
         <button
           type="button"
           onClick={toggleStrobe}
+          disabled={consoleActive}
           // Pressed means "output is being held back", matching the blackout button above, so the
           // two read the same way to a screen reader despite their labels reading opposite ways.
           aria-pressed={!strobeEnabled}
           title={
-            strobeEnabled
-              ? 'Strobe cues are being sent to the rig'
-              : 'Strobe cues are held back from the rig'
+            consoleActive
+              ? 'The strobe toggle is disabled when the console is enabled.'
+              : strobeEnabled
+                ? 'Strobe cues are being sent to the rig'
+                : 'Strobe cues are held back from the rig'
           }
           className={`${TOGGLE_BASE} ${strobeEnabled ? TOGGLE_ALERT : TOGGLE_SAFE}`}>
           {strobeEnabled ? 'Strobes Enabled' : 'Strobes Disabled'}

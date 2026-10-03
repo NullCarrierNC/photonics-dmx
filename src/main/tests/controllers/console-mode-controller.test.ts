@@ -1,9 +1,10 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import {
   ConsoleModeController,
+  enterConsoleMode,
   type ConsoleModeControllerDeps,
 } from '../../controllers/ConsoleModeController'
-import { stubConfig } from './lifecycleStub'
+import { lifecycleAt, stubConfig } from './lifecycleStub'
 
 function baseDeps(
   overrides: Partial<ConsoleModeControllerDeps> & Pick<ConsoleModeControllerDeps, 'getConfig'>,
@@ -19,6 +20,7 @@ function baseDeps(
     pauseAudio: () => Promise.resolve(),
     restartControllers: () => Promise.resolve(),
     announceConsoleLeft: () => {},
+    announceConsoleActive: () => {},
     ...overrides,
   }
 }
@@ -242,6 +244,61 @@ describe('ConsoleModeController', () => {
       [{}, { id: 'a', outputs: [] }],
       [{ 1: 255 }, { id: 'a', outputs: [] }],
     ])
+  })
+
+  it('counts the console active from its request, while it waits behind a restart, until it closes', async () => {
+    const announceConsoleActive = jest.fn<(active: boolean) => void>()
+    const c = new ConsoleModeController(baseDeps({ getConfig: stubConfig, announceConsoleActive }))
+    const lifecycle = lifecycleAt('running')
+    let finishRestart = (): void => {}
+    const restart = lifecycle.runSharedRestart(
+      () => new Promise<void>((resolve) => (finishRestart = resolve)),
+    )
+
+    const entry = enterConsoleMode(lifecycle, c, 'rig', () => Promise.resolve())
+    await Promise.resolve()
+    expect(c.isConsoleActive()).toBe(true)
+    expect(announceConsoleActive.mock.calls).toEqual([[true]])
+
+    finishRestart()
+    await restart
+    expect(await entry).toEqual({ success: true })
+    expect(c.isConsoleActive()).toBe(true)
+
+    await c.disableConsoleMode()
+    expect(c.isConsoleActive()).toBe(false)
+    expect(announceConsoleActive.mock.calls).toEqual([[true], [false]])
+  })
+
+  it.each([
+    {
+      failure: 'a fault during the entry',
+      deps: { getLifecyclePhase: () => 'failed' as const },
+      init: () => Promise.resolve(),
+    },
+    {
+      failure: 'a rig that is gone',
+      deps: { getConfig: () => Object.assign(stubConfig(), { getDmxRig: () => undefined }) },
+      init: () => Promise.resolve(),
+    },
+    {
+      failure: 'a graph build that throws',
+      deps: {},
+      init: () => Promise.reject(new Error('build failed')),
+    },
+  ])('counts the console inactive once $failure ends its entry', async ({ deps, init }) => {
+    const announceConsoleActive = jest.fn<(active: boolean) => void>()
+    const c = new ConsoleModeController(
+      baseDeps({ getConfig: stubConfig, announceConsoleActive, ...deps }),
+    )
+
+    const answer = await enterConsoleMode(lifecycleAt('running'), c, 'rig', init).catch(() => ({
+      success: false,
+    }))
+
+    expect(answer).toMatchObject({ success: false })
+    expect(c.isConsoleActive()).toBe(false)
+    expect(announceConsoleActive.mock.calls).toEqual([[true], [false]])
   })
 
   it('saves nothing when the fixture template is missing', async () => {

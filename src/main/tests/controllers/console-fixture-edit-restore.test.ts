@@ -134,6 +134,7 @@ async function editPanHome(writesLeft: Record<string, number>) {
       restarts++
     },
     announceConsoleLeft: () => {},
+    announceConsoleActive: () => {},
   })
   const result = await controller.setConsoleFixtureConfig({
     rigId: 'rig-1',
