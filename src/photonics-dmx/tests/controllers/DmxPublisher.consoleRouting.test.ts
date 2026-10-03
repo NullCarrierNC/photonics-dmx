@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals'
+import { afterEach, describe, expect, it, jest } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
 import { MasterOutputState } from '../../controllers/MasterOutputState'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
@@ -181,6 +181,36 @@ describe('DmxPublisher console output routing', () => {
 
     expect(lastBufferFor(sender, 'sacn')).toEqual({ 1: 255, 2: 255 })
     publisher.shutdown()
+  })
+
+  describe('with lag compensation on', () => {
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it("zeroes another rig's sender when strobes are toggled while its release is held", () => {
+      jest.useFakeTimers()
+      const { rigA, rigB } = twoRigs()
+      const master = new MasterOutputState()
+      const sender = fakeSenderManager({ getEnabledWireSenders: () => ['sacn', 'artnet'] })
+      const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+        masterOutput: master,
+        getLagCompensationMs: () => 200,
+      })
+      publisher.updateActiveRigs([rigA, rigB])
+      publisher.publish(new Map([['b1', lit()]]))
+      jest.advanceTimersByTime(250)
+      expect(lastBufferFor(sender, 'artnet')).toEqual({ 5: 255, 6: 255, 7: 255, 8: 255 })
+
+      publisher.setManualBuffer({ 1: 255 }, rigA)
+      jest.advanceTimersByTime(50)
+      master.setStrobeOutputEnabled(false)
+      jest.advanceTimersByTime(1000)
+
+      expect(lastBufferFor(sender, 'artnet')).toEqual({ 5: 0, 6: 0, 7: 0, 8: 0 })
+      expect(lastBufferFor(sender, 'sacn')).toEqual({ 1: 255 })
+      publisher.shutdown()
+    })
   })
 
   it('drops a console channel that is not a whole number', () => {
