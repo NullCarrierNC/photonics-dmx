@@ -4,10 +4,7 @@ import type { CueRuntime } from '../cueHandlers/CueRuntime'
 import type { CueHandler } from '../cueHandlers/CueHandler'
 import type { SongEventCondition } from './sequencer/interfaces'
 import { ChainFanout } from './ChainFanout'
-import { createLogger } from '../../shared/logger'
-import { forEachRig } from './forEachRig'
-
-const log = createLogger('ChainCueRuntime')
+import { forEachRig, RigCueFailures } from './forEachRig'
 
 /**
  * Dispatch surface for one net domain, fanning each event to that domain's cue handler on every
@@ -19,8 +16,7 @@ const log = createLogger('ChainCueRuntime')
  * while the others still get the event.
  */
 export class ChainCueRuntime implements CueRuntime {
-  /** Rig and cue pairs whose failure is reported, so a cue failing on every frame logs once. */
-  private readonly reportedFailures = new Set<string>()
+  private readonly failures = new RigCueFailures()
 
   constructor(
     private readonly fanout: ChainFanout,
@@ -80,15 +76,7 @@ export class ChainCueRuntime implements CueRuntime {
     const results = await Promise.allSettled(
       rigs.map(({ handler }) => handler.handleCue(cueType, parameters, dispatchToken)),
     )
-    results.forEach((result, index) => {
-      const key = `${rigs[index].rigId}:${cueType}`
-      if (result.status === 'fulfilled') {
-        this.reportedFailures.delete(key)
-      } else if (!this.reportedFailures.has(key)) {
-        this.reportedFailures.add(key)
-        log.error(`Rig ${rigs[index].rigId} could not run ${cueType}:`, result.reason)
-      }
-    })
+    results.forEach((result, index) => this.failures.settle(rigs[index].rigId, cueType, result))
   }
 
   public stopActiveCue(): void {

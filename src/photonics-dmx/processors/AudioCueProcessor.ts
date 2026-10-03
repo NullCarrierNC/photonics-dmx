@@ -265,17 +265,15 @@ export class AudioCueProcessor {
     }
     this.lightingSuppressed = false
 
-    this.chainFanout
-      .audioHandleData(
-        processedData,
-        this.config,
-        primary,
-        baseSecondary,
-        strobe,
-        this.config.bands.length,
-        gameModeActive,
-      )
-      .catch((err) => log.error('AudioCueProcessor: handleAudioData error', err))
+    void this.chainFanout.audioHandleData(
+      processedData,
+      this.config,
+      primary,
+      baseSecondary,
+      strobe,
+      this.config.bands.length,
+      gameModeActive,
+    )
   }
 
   /**

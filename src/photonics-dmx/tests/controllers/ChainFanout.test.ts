@@ -2,7 +2,7 @@
  * ChainFanout tests: a single listener event reaches every chain's matching cue handler
  * exactly once, and per-rig effect operations land on per-rig sequencers.
  */
-import { describe, expect, it, jest } from '@jest/globals'
+import { afterEach, describe, expect, it, jest } from '@jest/globals'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import type { RigChain } from '../../controllers/RigChain'
 import type { CueHandler } from '../../cueHandlers/CueHandler'
@@ -11,6 +11,8 @@ import type { Rb3MenuCueHandler } from '../../cueHandlers/Rb3MenuCueHandler'
 import type { Sequencer } from '../../controllers/sequencer/Sequencer'
 import { DrumNoteType, InstrumentNoteType, type CueData } from '../../cues/types/cueTypes'
 import type { AudioCueType } from '../../cues/types/audioCueTypes'
+import type { AudioConfig, AudioLightingData } from '../../listeners/Audio/AudioTypes'
+import { resetLogConfiguration, setLogSink } from '../../../shared/logger'
 
 function makeChainStub(rigId: string, isPrimary: boolean): RigChain {
   const sequencer = {
@@ -378,5 +380,82 @@ describe('ChainFanout with a rig that throws', () => {
 
     expect(() => call(fanout)).not.toThrow()
     expect(target(b)).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ChainFanout audio data with a rig whose cue fails', () => {
+  const sendAudio = (
+    fanout: ChainFanout,
+    primary = 'BasicWash',
+    secondary: string | null = null,
+    strobe: string | null = null,
+  ): Promise<void> =>
+    fanout.audioHandleData(
+      {} as AudioLightingData,
+      {} as AudioConfig,
+      primary as AudioCueType,
+      secondary as AudioCueType | null,
+      strobe as AudioCueType | null,
+      3,
+      false,
+    )
+
+  const setup = () => {
+    const a = makeChainStub('rig-a', true)
+    const b = makeChainStub('rig-b', false)
+    const failing = jest.mocked(a.audioCueHandler!.handleAudioData)
+    failing.mockRejectedValue(new Error('cue would not load'))
+    const fanout = new ChainFanout()
+    fanout.setChains([a, b])
+    const errors: string[] = []
+    setLogSink((entry) => {
+      if (entry.level === 'error') errors.push(entry.message)
+    })
+    return { fanout, failing, sibling: b.audioCueHandler!.handleAudioData, errors }
+  }
+
+  afterEach(() => resetLogConfiguration())
+
+  it('reports the failing rig once and dispatches the other rigs', async () => {
+    const { fanout, sibling, errors } = setup()
+
+    await sendAudio(fanout)
+    await sendAudio(fanout)
+
+    expect(sibling).toHaveBeenCalledTimes(2)
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toContain('rig-a')
+    expect(errors[0]).toContain('BasicWash')
+  })
+
+  it('reports the failure again after the rig has run its cues', async () => {
+    const { fanout, failing, errors } = setup()
+
+    await sendAudio(fanout)
+    failing.mockResolvedValueOnce(undefined)
+    await sendAudio(fanout)
+    await sendAudio(fanout)
+
+    expect(errors).toHaveLength(2)
+  })
+
+  it('reports a different failing primary on the same rig', async () => {
+    const { fanout, errors } = setup()
+
+    await sendAudio(fanout)
+    await sendAudio(fanout, 'Strobe')
+
+    expect(errors).toHaveLength(2)
+  })
+
+  it('reports a failing primary once across secondary and strobe changes', async () => {
+    const { fanout, errors } = setup()
+
+    await sendAudio(fanout)
+    await sendAudio(fanout, 'BasicWash', 'Sparkle')
+    await sendAudio(fanout, 'BasicWash', 'Sparkle', 'Strobe')
+    await sendAudio(fanout, 'BasicWash', null, 'Strobe')
+
+    expect(errors).toHaveLength(1)
   })
 })

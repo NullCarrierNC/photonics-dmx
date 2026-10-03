@@ -40,3 +40,21 @@ export async function forEachRigInTurn<R extends PerRig>(
     }
   }
 }
+
+/**
+ * Logs a rig's failed run of a cue once, and again only after that rig has run it cleanly, so a cue
+ * that fails on every dispatch logs once.
+ */
+export class RigCueFailures {
+  private readonly reported = new Set<string>()
+
+  public settle(rigId: string, cue: string, result: PromiseSettledResult<unknown>): void {
+    const key = `${rigId}:${cue}`
+    if (result.status === 'fulfilled') {
+      this.reported.delete(key)
+    } else if (!this.reported.has(key)) {
+      this.reported.add(key)
+      log.error(`Rig ${rigId} could not run ${cue}:`, result.reason)
+    }
+  }
+}
