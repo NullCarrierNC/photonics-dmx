@@ -8,6 +8,7 @@ import {
   isCueType,
   isMenuSideCueType,
   isNonDrivingCueType,
+  isStrobeCueType,
   InstrumentNoteType,
   DrumNoteType,
   type PostProcessing,
@@ -389,7 +390,9 @@ export class YargNetworkListener extends EventEmitter {
       // of its own. Dropping a cue touches no fallback state, so the window keeps running
       // for a chart that never sends one.
       const staleMenuCue = YargCueData.currentScene === 'Gameplay' && isMenuSideCueType(cueType)
-      if (!staleMenuCue) {
+      // Strobes ride the strobe byte, whose edges and silence watchdog stop them, so a strobe
+      // value in the lighting-cue byte is dropped the same way.
+      if (!staleMenuCue && !isStrobeCueType(cueType)) {
         // Fallback window: real cues and the first blackout/no-cue of a run reset the window.
         // A continuing run of non-driving cues does not, so songs that only stream blackouts
         // fall through to the Fallback poller.

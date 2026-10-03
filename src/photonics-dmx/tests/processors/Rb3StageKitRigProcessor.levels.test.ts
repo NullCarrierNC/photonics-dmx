@@ -95,7 +95,7 @@ describe('Rb3StageKitRigProcessor light levels', () => {
     await step(100)
     rig.applyStrobeEffect('medium')
     await step(1000)
-    rig.clearStrobeEffectsAtPositions([])
+    rig.clearStrobeEffects()
     await step(500)
 
     expect(level('f2')).toBe(100)

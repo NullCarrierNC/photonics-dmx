@@ -93,7 +93,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     this.config = { ...DEFAULT_STAGEKIT_CONFIG, ...stageKitConfig }
     this.strobeWatchdog = new StrobeWatchdog(this.config.strobeWatchdogMs ?? 0, () => {
       log.warn('StageKitDirectProcessor: strobe outlived its packets, cutting it.')
-      this.clearStrobeEffectsAtPositions([])
+      this.clearStrobeEffects()
     })
     this.buildRigProcessors()
   }
@@ -264,7 +264,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
 
     if (strobeEffect === 'off') {
       this.strobeWatchdog.setStrobeRunning(false)
-      this.clearStrobeEffectsAtPositions(positions)
+      this.clearStrobeEffects()
     } else if (strobeEffect) {
       this.strobeWatchdog.setStrobeRunning(true)
       // RB3E repeats the packet for as long as the strobe holds, so only the edge is work.
@@ -398,13 +398,13 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     this.chainFanout.strobeState.setActive(strobeType, 'net')
   }
 
-  private clearStrobeEffectsAtPositions(positions: number[]): void {
+  private clearStrobeEffects(): void {
     this.setStrobeType(null)
     for (const rig of this.rigs.values()) {
       try {
-        rig.clearStrobeEffectsAtPositions(positions)
+        rig.clearStrobeEffects()
       } catch (error) {
-        log.error(`Rig ${rig.rigId}: clearStrobeEffectsAtPositions failed:`, error)
+        log.error(`Rig ${rig.rigId}: clearStrobeEffects failed:`, error)
       }
     }
   }
@@ -494,7 +494,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
 
   private handleDisableAll(event: StageKitData): void {
     this.strobeWatchdog.setStrobeRunning(false)
-    this.clearStrobeEffectsAtPositions([])
+    this.clearStrobeEffects()
     this.ledBanks.reset()
     this.emit('stagekit:processed', {
       positions: event.positions,
