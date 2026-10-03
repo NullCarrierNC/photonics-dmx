@@ -274,6 +274,91 @@ describe('DmxConsole rig choice', () => {
   })
 })
 
+describe('DmxConsole rig change while an enable is in flight', () => {
+  const otherRig: DmxRig = {
+    ...rig,
+    id: 'rig-2',
+    name: 'Rig two',
+    config: {
+      ...rig.config,
+      frontLights: [
+        rgbLight({
+          id: 'light-9',
+          name: 'Other 1',
+          label: 'Other 1',
+          position: 1,
+          fixtureId: 'fixture-9',
+          universe: 1,
+          channels: { masterDimmer: 100, red: 101, green: 102, blue: 103 },
+        }),
+      ],
+    },
+  }
+  let openConsole: (result: { success: true }) => void = () => undefined
+
+  beforeEach(() => {
+    resetIpcApiMock()
+    localStorage.clear()
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([rig, otherRig])
+    jest
+      .mocked(ipcApi.getDmxRig)
+      .mockImplementation(async (id: string) => (id === otherRig.id ? otherRig : rig))
+    jest.mocked(ipcApi.enableConsole).mockReturnValue(
+      new Promise((resolve) => {
+        openConsole = resolve
+      }),
+    )
+  })
+
+  afterEach(() => {
+    jest.clearAllMocks()
+    localStorage.clear()
+  })
+
+  function renderAdvanced(): ReturnType<typeof renderWithProviders> {
+    return renderWithProviders(<DmxConsole />, {
+      seed: (set) => {
+        set(lightingPrefsAtom, { advancedModeEnabled: true })
+        set(previewRigIdAtom, rig.id)
+      },
+    })
+  }
+
+  async function clickEnable(): Promise<HTMLSelectElement> {
+    const toggle = await screen.findByRole('button', { name: 'Enable console' })
+    await waitFor(() => expect(toggle).toBeEnabled())
+    fireEvent.click(toggle)
+    await screen.findByRole('option', { name: 'Rig two' })
+    return screen.getByRole<HTMLSelectElement>('combobox')
+  }
+
+  const channelBoxes = (): string[] =>
+    screen.getAllByRole<HTMLInputElement>('spinbutton').map((box) => box.value)
+
+  it('holds the rig choice until main answers the enable', async () => {
+    renderAdvanced()
+    const select = await clickEnable()
+
+    expect(select).toBeDisabled()
+    await act(async () => openConsole({ success: true }))
+
+    await screen.findByRole('button', { name: 'Disable console' })
+    expect(select).toBeEnabled()
+  })
+
+  it('keeps the rig an enable is for when the preview rig moves', async () => {
+    const { store } = renderAdvanced()
+    await clickEnable()
+
+    act(() => store.set(previewRigIdAtom, otherRig.id))
+    await act(async () => openConsole({ success: true }))
+    await screen.findByRole('button', { name: 'Disable console' })
+
+    expect(channelBoxes()).toContain('1')
+    expect(channelBoxes()).not.toContain('101')
+  })
+})
+
 describe('DmxConsole channel remap', () => {
   const front = (id: string, name: string, position: number, channels: RgbDmxChannels): DmxLight =>
     rgbLight({

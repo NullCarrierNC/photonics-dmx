@@ -53,11 +53,16 @@ const DmxConsole: React.FC = () => {
   const advancedModeEnabled = prefs.advancedModeEnabled ?? false
   const [consoleChoice, setConsoleChoice] = useAtom(consoleRigIdAtom)
   const previewRigId = useAtomValue(previewRigIdAtom)
-  const selectedRigId = consoleRigIdFor(
-    consoleChoice,
-    previewRigId,
-    rigs.map((r) => r.id),
-  )
+  // The rig the console is open on, or opening for. The page shows that rig until the console
+  // closes, whatever the preview rig does meanwhile.
+  const [openRigId, setOpenRigId] = useState<string | null>(null)
+  const selectedRigId =
+    openRigId ??
+    consoleRigIdFor(
+      consoleChoice,
+      previewRigId,
+      rigs.map((r) => r.id),
+    )
   // Templates drive which channels are displayed (so e.g. a newly-added Strobe Channel surfaces
   // without needing to re-save the rig); per-light DMX channel numbers still come from the rig.
   const [myLights] = useAtom(myDmxLightsAtom)
@@ -162,6 +167,7 @@ const DmxConsole: React.FC = () => {
     return registerIpcListener(RENDERER_RECEIVE.CONSOLE_LEFT, ({ reason }) => {
       if (!consoleEnabledRef.current) return
       setConsoleEnabled(false)
+      setOpenRigId(null)
       setConsoleBuffer({})
       setChannelOverrides({})
       setActionError(reason)
@@ -184,6 +190,7 @@ const DmxConsole: React.FC = () => {
         const result = await disableConsole()
         if (result.success) {
           setConsoleEnabled(false)
+          setOpenRigId(null)
           setConsoleBuffer({})
           setChannelOverrides({})
         } else {
@@ -204,8 +211,10 @@ const DmxConsole: React.FC = () => {
     if (enableInFlightRef.current) return
     enableTokenRef.current += 1
     const token = enableTokenRef.current
-    const pending = enableConsole(selectedRigId)
+    const rigId = selectedRigId
+    const pending = enableConsole(rigId)
     enableInFlightRef.current = pending
+    setOpenRigId(rigId)
     setEnabling(true)
     const answer = await pending.then(
       (result) => ({ result }),
@@ -216,6 +225,7 @@ const DmxConsole: React.FC = () => {
     setEnabling(false)
     if ('error' in answer) {
       log.error('Failed to enter DMX console mode', answer.error)
+      setOpenRigId(null)
       setActionError(messageFor(answer.error))
       return
     }
@@ -227,6 +237,7 @@ const DmxConsole: React.FC = () => {
       setConsoleBuffer(seed)
       sendConsoleDmx(seed)
     } else {
+      setOpenRigId(null)
       setActionError(result.error)
     }
   }
@@ -252,6 +263,7 @@ const DmxConsole: React.FC = () => {
       setConsoleEnabled(false)
       setConsoleBuffer({})
     }
+    setOpenRigId(null)
     setChannelOverrides({})
     setConsoleChoice(nextId)
   }
@@ -462,6 +474,7 @@ const DmxConsole: React.FC = () => {
             rigs={rigs}
             selectedRigId={selectedRigId}
             onChange={(id) => void handleRigSelect(id)}
+            disabled={enabling}
             showInactiveSuffix
           />
         )}
