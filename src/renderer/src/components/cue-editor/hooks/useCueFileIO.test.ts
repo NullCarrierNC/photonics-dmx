@@ -557,6 +557,35 @@ describe('useCueFileIO revertCurrentFileToDisk', () => {
     expect(setSelectedCueId).toHaveBeenCalledWith('cue-motion-a')
     expect(loadCueIntoFlow).toHaveBeenCalledWith(expect.objectContaining({ id: 'cue-motion-a' }))
   })
+
+  it('resolves to the document read from disk', async () => {
+    readNodeCueFile.mockResolvedValue(mixedFile())
+    const { rendered } = setup(openDoc('cue-motion-b'))
+
+    let reverted: Awaited<ReturnType<typeof rendered.result.current.revertCurrentFileToDisk>> = null
+    await act(async () => {
+      reverted = await rendered.result.current.revertCurrentFileToDisk()
+    })
+
+    expect(reverted).toEqual({ doc: { mode: 'cue', path: SAVED_PATH, file: mixedFile() } })
+  })
+
+  it('reports a failed read and leaves the edits in place', async () => {
+    readNodeCueFile.mockRejectedValue(new Error('disk gone'))
+    const { rendered, setEditorDoc, setIsDirty, onSaveError } = setup(openDoc('cue-motion-b'))
+
+    let reverted: Awaited<ReturnType<typeof rendered.result.current.revertCurrentFileToDisk>> = {
+      doc: null,
+    }
+    await act(async () => {
+      reverted = await rendered.result.current.revertCurrentFileToDisk()
+    })
+
+    expect(reverted).toBeNull()
+    expect(setEditorDoc).not.toHaveBeenCalled()
+    expect(setIsDirty).not.toHaveBeenCalled()
+    expect(onSaveError).toHaveBeenCalledWith(expect.stringContaining('disk gone'))
+  })
 })
 
 describe('useCueFileIO with another file opened meanwhile', () => {

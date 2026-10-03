@@ -35,6 +35,13 @@ type EditorCueOrEffect =
   | AudioEffectDefinition
   | null
 
+/** The cue or effect `id` names in `doc`, or null when the document holds none by that id. */
+function findItem(doc: EditorDocument | null, id: string): EditorCueOrEffect {
+  if (!doc) return null
+  if (doc.mode === 'effect') return doc.file.effects.find((e) => e.id === id) ?? null
+  return doc.file.cues.find((c) => c.id === id) ?? null
+}
+
 /** The document, file lists and metadata callbacks the workspace panels read and write. */
 export interface WorkspaceFiles {
   mode: NodeCueMode
@@ -78,8 +85,11 @@ export interface CueEditorWorkspaceProps {
   errorNodeIds: Set<string>
   warningNodeIds: Set<string>
   warningMessages: Parameters<typeof CueEditorWarnings>[0]['warnings']
-  /** Run an action, prompting first when the editor holds unsaved work. */
-  guardJsonEditorNavigation: (action: () => void) => void
+  /**
+   * Run an action against the open document, prompting first when the editor holds unsaved work.
+   * After a Discard the action gets the document reverted from disk.
+   */
+  guardJsonEditorNavigation: (action: (doc: EditorDocument | null) => void) => void
 }
 
 /**
@@ -214,10 +224,12 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
           onAddEffect={handleAddEffect}
           onRemoveCue={removeCue}
           onRemoveEffect={removeEffect}
-          onSelectCue={(cue) =>
-            guardJsonEditorNavigation(() => {
-              setSelectedCueId(cue?.id ?? null)
-              loadCueIntoFlow(cue as EditorCueOrEffect)
+          onSelectCue={(cueId) =>
+            guardJsonEditorNavigation((doc) => {
+              const item = findItem(doc, cueId)
+              if (!item) return
+              setSelectedCueId(item.id)
+              loadCueIntoFlow(item)
             })
           }
         />

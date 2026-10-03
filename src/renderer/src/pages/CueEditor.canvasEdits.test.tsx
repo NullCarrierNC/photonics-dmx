@@ -150,6 +150,15 @@ function savedEffectNote(saves: EffectFile[], id: string): unknown {
   return saved?.layout?.nodePositions?.['note-1']
 }
 
+/** Clicks the named cue or effect in the sidebar and chooses Discard at the prompt. */
+async function selectAndDiscard(name: string): Promise<void> {
+  fireEvent.click(screen.getByRole('button', { name }))
+  const prompt = screen.getByRole('alertdialog')
+  await act(async () => {
+    fireEvent.click(within(prompt).getByRole('button', { name: 'Discard' }))
+  })
+}
+
 describe('Cue Editor canvas edits', () => {
   it('saves a moved node after Add Cue', async () => {
     renderWithProviders(<CueEditor />)
@@ -260,4 +269,47 @@ describe('Cue Editor canvas edits', () => {
       expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
     },
   )
+
+  it('Discard after Add Cue puts the moved node back, and Save writes the saved position', async () => {
+    renderWithProviders(<CueEditor />)
+    await openFile('Cue Group')
+    await moveNote()
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Cue' }))
+
+    await selectAndDiscard('A')
+    await waitFor(() => expect(notePosition()).toEqual({ x: 0, y: 0 }))
+    expect(screen.getByText('All changes saved')).toBeInTheDocument()
+    await save(cueSaves)
+
+    expect(cueSaves.at(-1)?.cues).toHaveLength(2)
+    expect(savedCueNote(cueSaves, 'cue-a')).toEqual({ x: 0, y: 0 })
+  })
+
+  it('Discard after Add Effect puts the moved node back, and Save writes the saved position', async () => {
+    renderWithProviders(<CueEditor />)
+    await openEffectFile()
+    await moveNote()
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Effect' }))
+
+    await selectAndDiscard('A')
+    await waitFor(() => expect(notePosition()).toEqual({ x: 0, y: 0 }))
+    await save(effectSaves)
+
+    expect(effectSaves.at(-1)?.effects).toHaveLength(2)
+    expect(savedEffectNote(effectSaves, 'fx-a')).toEqual({ x: 0, y: 0 })
+  })
+
+  it('Discard from the JSON view puts the moved node back, and Save writes the saved position', async () => {
+    renderWithProviders(<CueEditor />)
+    await openFile('Cue Group')
+    await moveNote()
+    fireEvent.click(screen.getByTitle('Edit cue JSON'))
+    await waitFor(() => expect(document.querySelector('.cm-content')).not.toBeNull())
+
+    await selectAndDiscard('A')
+    await waitFor(() => expect(notePosition()).toEqual({ x: 0, y: 0 }))
+    await save(cueSaves)
+
+    expect(savedCueNote(cueSaves, 'cue-a')).toEqual({ x: 0, y: 0 })
+  })
 })

@@ -2,26 +2,38 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, jest } from '@jest/globals'
 import { useCueEditorNavigation } from './useCueEditorNavigation'
+import type { EditorDocument } from '../lib/types'
+import { cue, cueFileOf } from '@renderer/tests/helpers/cueEditorFiles'
 
 type Args = Parameters<typeof useCueEditorNavigation>[0]
+
+const openDoc: EditorDocument = {
+  mode: 'cue',
+  path: '/cues/g.json',
+  file: cueFileOf(cue('cue-a', 'lighting', 'A')),
+}
+const diskDoc: EditorDocument = { ...openDoc, file: cueFileOf(cue('cue-a', 'lighting', 'A')) }
 
 const setup = (overrides: Partial<Args> = {}) => {
   const handleModeChange = jest.fn()
   const setCueKind = jest.fn()
   const closeJsonEditor = jest.fn()
   const setIsDirty = jest.fn()
-  const revertCurrentFileToDisk = jest.fn(() => Promise.resolve())
+  const revertCurrentFileToDisk = jest.fn<Args['revertCurrentFileToDisk']>(() =>
+    Promise.resolve({ doc: diskDoc }),
+  )
 
   const args: Args = {
     mode: 'yarg',
     cueKind: 'lighting',
     isEffectMode: false,
+    editorDoc: openDoc,
     isDirty: false,
     jsonEditorDirty: false,
     setCueKind,
     handleModeChange,
     closeJsonEditor,
-    revertCurrentFileToDisk: revertCurrentFileToDisk as () => Promise<void>,
+    revertCurrentFileToDisk,
     setIsDirty,
     ...overrides,
   }
@@ -113,7 +125,7 @@ describe('useCueEditorNavigation', () => {
 
       act(() => rendered.result.current.guardJsonEditorNavigation(action))
 
-      expect(action).toHaveBeenCalledTimes(1)
+      expect(action).toHaveBeenCalledWith(openDoc)
       expect(closeJsonEditor).toHaveBeenCalledTimes(1)
       expect(rendered.result.current.pendingNavigation).toBeNull()
     })
@@ -151,8 +163,27 @@ describe('useCueEditorNavigation', () => {
 
       expect(revertCurrentFileToDisk).toHaveBeenCalledTimes(1)
       expect(action).toHaveBeenCalledTimes(1)
+      expect(action).toHaveBeenCalledWith(diskDoc)
       expect(closeJsonEditor).toHaveBeenCalled()
       expect(setIsDirty).toHaveBeenCalledWith(false)
+      expect(rendered.result.current.pendingNavigation).toBeNull()
+    })
+
+    it('a failed revert drops the parked action and keeps the dirty state', async () => {
+      const { rendered, revertCurrentFileToDisk, closeJsonEditor, setIsDirty } = setup({
+        isDirty: true,
+      })
+      revertCurrentFileToDisk.mockResolvedValue(null)
+      const action = jest.fn()
+      act(() => rendered.result.current.guardJsonEditorNavigation(action))
+
+      await act(async () => {
+        await rendered.result.current.handleDiscardNavigation()
+      })
+
+      expect(action).not.toHaveBeenCalled()
+      expect(closeJsonEditor).not.toHaveBeenCalled()
+      expect(setIsDirty).not.toHaveBeenCalled()
       expect(rendered.result.current.pendingNavigation).toBeNull()
     })
 

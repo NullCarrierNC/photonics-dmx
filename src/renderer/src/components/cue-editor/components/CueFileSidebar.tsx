@@ -3,14 +3,7 @@ import ConfirmModal from '../../ConfirmModal'
 import { FaTrash } from 'react-icons/fa'
 import type { NodeCueFileSummary } from '../../../../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import type { EffectFileSummary } from '../../../../../photonics-dmx/cues/node/loader/EffectLoader'
-import type {
-  NodeCueMode,
-  NodeCueKind,
-  NetNodeCueDefinition,
-  AudioNodeCueDefinition,
-  YargEffectDefinition,
-  AudioEffectDefinition,
-} from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import type { NodeCueMode, NodeCueKind } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { EditorDocument } from '../lib/types'
 
 type Props = {
@@ -28,14 +21,7 @@ type Props = {
   onAddEffect: () => void
   onRemoveCue: (cueId: string) => void
   onRemoveEffect: (effectId: string) => void
-  onSelectCue: (
-    cue:
-      | NetNodeCueDefinition
-      | AudioNodeCueDefinition
-      | YargEffectDefinition
-      | AudioEffectDefinition
-      | null,
-  ) => void
+  onSelectCue: (cueId: string) => void
 }
 
 const CueFileSidebar: React.FC<Props> = ({
@@ -162,7 +148,7 @@ const CueFileSidebar: React.FC<Props> = ({
             <div key={item.id} className="flex items-center gap-2">
               <button
                 className={`flex-1 text-left px-2 py-1 rounded border ${selectedCueId === item.id ? 'border-blue-500 bg-blue-50 dark:bg-blue-900 dark:border-blue-400' : 'border-gray-200 dark:border-gray-700'}`}
-                onClick={() => onSelectCue(item)}>
+                onClick={() => onSelectCue(item.id)}>
                 {item.name}
               </button>
               <button

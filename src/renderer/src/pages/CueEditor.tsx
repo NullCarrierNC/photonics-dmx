@@ -175,6 +175,7 @@ const CueEditor: React.FC = () => {
     mode,
     cueKind,
     isEffectMode,
+    editorDoc,
     isDirty,
     jsonEditorDirty: showJsonEditor && jsonEditorDirty,
     setCueKind,
