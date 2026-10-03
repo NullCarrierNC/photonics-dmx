@@ -30,7 +30,7 @@ export class SystemEffectsController implements ISystemEffectsController {
    * @constructor
    * @param lightTransitionController The underlying transition controller
    * @param layerManager The layer manager instance
-   * @param stopMotion Stops the motion patterns when a blackout's wipe lands
+   * @param stopMotion Stops the motion patterns, holding their aim, when a blackout's wipe lands
    */
   constructor(
     lightTransitionController: LightTransitionController,
