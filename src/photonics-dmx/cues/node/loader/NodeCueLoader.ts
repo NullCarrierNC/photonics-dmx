@@ -17,9 +17,9 @@ import { migrateLegacyBearings } from './migrateLegacyBearings'
 import {
   migrateOlderNodeFile,
   type EffectFileRenames,
-  type EffectLookup,
   type NodeFileChanges,
 } from './migrateOlderNodeFile'
+import { readCueFileRaisers } from './readRaisersByEffects'
 import { buildAudioGroup, buildNetGroup, type CueGroupBuildContext } from './cueGroupBuilders'
 import type { EffectReference } from '../../types/nodeCueTypes'
 import type { ICueGroup } from '../../interfaces/INetCueGroup'
@@ -139,11 +139,16 @@ export function __resetNodeCueKindStrategiesForTests(): void {
 const strategyForFile = (file: NodeCueFile): NodeCueKindStrategy | undefined =>
   kindStrategies.find((s) => s.claimsFile(file))
 
-/** A file brought forward and validated, with what its build finds collected beside it. */
+/**
+ * A file brought forward and validated, with what its build finds collected beside it. `parsed` is
+ * what a load writes back, and `file` what the group builds from.
+ */
 interface CheckedCueFile {
   parsed: unknown
   changes: NodeFileChanges
   file: NodeCueFile
+  /** What the raisers pass that the effects read differently, which is never written back. */
+  raisedReads: string[]
   warnings: string[]
   compileErrors: string[]
   compileWarnings: string[]
@@ -213,7 +218,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     const { filePath: resolvedPath, mode } = this.resolveExistingCueFilePath(filePath)
     const data = await fs.readFile(resolvedPath, 'utf-8')
     const parsed: unknown = JSON.parse(data)
-    await this.migrateOlderFile(parsed, mode)
+    this.migrateOlderFile(parsed, mode)
     migrateLegacyBearings(parsed)
     const validation = validateCueFileForMode(mode, parsed)
 
@@ -226,22 +231,14 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
 
   /**
    * Rewrite a parsed cue file in place onto what this build reads, renaming its raisers' parameters
-   * as the effect files they raise from were renamed and checking its raisers against those effects.
-   * The mode is the file's own when the caller gives none. Returns the notes of what changed.
+   * as the effect files they raise from were renamed. The mode is the file's own when the caller
+   * gives none. Returns the notes of what changed.
    */
-  public async migrateOlderFile(
-    parsed: unknown,
-    mode?: NodeCueMode,
-    effectFiles: EffectFilesByMode = this.effectFilesPass ?? new Map(),
-  ): Promise<NodeFileChanges> {
-    const { effectLoader } = this.options
+  public migrateOlderFile(parsed: unknown, mode?: NodeCueMode): NodeFileChanges {
     const declared = typeof parsed === 'object' && parsed !== null && 'mode' in parsed
     const fileMode = mode ?? this.getModes().find((m) => declared && parsed.mode === m)
-    if (!effectLoader || !fileMode) return migrateOlderNodeFile(parsed)
-    const files = await readEffectFiles(effectLoader, fileMode, effectFiles)
-    const effects: EffectLookup = (effectFileId, effectId) =>
-      files.get(effectFileId)?.effects.find((effect) => effect.id === effectId)
-    return migrateOlderNodeFile(parsed, this.effectFileRenames(fileMode), effects)
+    if (!this.options.effectLoader || !fileMode) return migrateOlderNodeFile(parsed)
+    return migrateOlderNodeFile(parsed, this.effectFileRenames(fileMode))
   }
 
   /**
@@ -339,17 +336,23 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     parsed: unknown,
     effectFiles: EffectFilesByMode,
   ): Promise<CheckedCueFile> {
-    const changes = await this.migrateOlderFile(parsed, mode, effectFiles)
+    const changes = this.migrateOlderFile(parsed, mode)
     migrateLegacyBearings(parsed)
     const validation = validateCueFileForMode(mode, parsed)
     if (!validation.valid) {
       throw new Error(validation.errors.join(', '))
     }
+    const { effectLoader } = this.options
+    const effects = effectLoader ? await readEffectFiles(effectLoader, mode, effectFiles) : null
+    const raised = readCueFileRaisers(mode, validation.data, (effectFileId, effectId) =>
+      effects?.get(effectFileId)?.effects.find((effect) => effect.id === effectId),
+    )
     // Per-cue compile failures go on the file's summary, where the cue editor lists them.
     return {
       parsed,
       changes,
-      file: validation.data,
+      file: raised.file,
+      raisedReads: raised.notes,
       warnings: validation.warnings,
       compileErrors: [],
       compileWarnings: [],
@@ -367,9 +370,11 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     built: BuiltGroup,
     displaced?: string,
   ): Promise<NodeCueFileSummary> {
-    const { parsed, changes, file, compileErrors, compileWarnings } = checked
+    const { parsed, changes, file, raisedReads, compileErrors, compileWarnings } = checked
     await this.registerFile(filePath, mode, file, built, displaced, compileErrors)
     const saved = await this.writeMigratedFile(filePath, parsed, changes)
+    const reads = `Reads raiser values by the effects as they are now and is left as it is on disk: ${raisedReads.join(' ')}`
+    const unsaved = [...(saved.unsaved ?? []), ...(raisedReads.length > 0 ? [reads] : [])]
 
     const lightingCueCount = file.cues.filter((c) => c.kind === 'lighting').length
     const motionCueCount = file.cues.filter((c) => c.kind === 'motion').length
@@ -398,7 +403,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
       errors: compileErrors.length > 0 ? compileErrors : undefined,
       warnings: warnings.length > 0 ? warnings : undefined,
       migrations: saved.migrations,
-      unsaved: saved.unsaved,
+      unsaved: unsaved.length > 0 ? unsaved : undefined,
     }
 
     this.updateSummary(summary)

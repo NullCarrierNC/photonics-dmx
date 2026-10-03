@@ -79,7 +79,7 @@ describe('saving a cue file', () => {
     })
 
     const parsed: CueFileJson = JSON.parse(fs.readFileSync(ALT1, 'utf-8'))
-    await loader.migrateOlderFile(parsed, 'yarg')
+    loader.migrateOlderFile(parsed, 'yarg')
     const dischord = parsed.cues.find((cue) => cue.cueType === 'Dischord')
     if (!dischord) throw new Error('the library has no Dischord cue')
     const user = { ...parsed, bundled: false, group: { id: 'user-one', name: 'User one' } }

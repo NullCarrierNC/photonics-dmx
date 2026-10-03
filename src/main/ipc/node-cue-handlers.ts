@@ -199,7 +199,7 @@ export function setupNodeCueHandlers(ipcMain: IpcMain, controllerManager: Contro
       return { success: false, error: 'That file is not valid JSON.' }
     }
     // A file an older build wrote comes in on the current rules, as it would when loaded.
-    await ensureLoader(controllerManager).migrateOlderFile(parsed)
+    ensureLoader(controllerManager).migrateOlderFile(parsed)
     const validation = validateNodeCueFile(parsed)
     if (!validation.valid) {
       return { success: false, error: validation.errors.join(', ') }
