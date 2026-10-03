@@ -53,6 +53,9 @@ jobs:
       - name: Bundle
         run: npx electron-vite build
 
+      - name: The bundle requires no dev-only package as it loads
+        run: npm run bundle-deps:check
+
       - name: Explicit any budget
         run: npm run any:budget
 
