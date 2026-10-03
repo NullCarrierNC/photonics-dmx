@@ -75,6 +75,17 @@ describe('direct state submission', () => {
 
     expect(shown()).toBe('0,0,0,0')
   })
+
+  it('shows the latest state when the one before it has not reached a frame', () => {
+    harness.sequencer.setState(lights, RED, 0)
+    for (let frame = 0; frame < 3; frame++) harness.advanceBy(FRAME_MS)
+
+    harness.sequencer.setState(lights, WHITE, 0)
+    harness.sequencer.setState(lights, GREEN, 0)
+    harness.advanceBy(FRAME_MS)
+
+    expect(shown()).toBe('0,255,0,255')
+  })
 })
 
 describe('direct state submission across lights', () => {
