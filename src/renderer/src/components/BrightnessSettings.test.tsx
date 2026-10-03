@@ -93,6 +93,37 @@ describe('BrightnessSettings', () => {
     expect(box).toHaveValue(40)
   })
 
+  it('shows the saved level again when a slider save is refused', async () => {
+    savePrefs.mockResolvedValue(refused('read only'))
+    renderPanel()
+    const slider = screen.getAllByRole('slider')[0]
+
+    fireEvent.change(slider, { target: { value: '90' } })
+    fireEvent.pointerUp(slider)
+
+    await screen.findByRole('alert')
+    expect(slider).toHaveValue('40')
+    expect(screen.getByLabelText('Low level')).toHaveValue(40)
+  })
+
+  it('shows the saved levels again when Reset to Defaults is refused', async () => {
+    savePrefs.mockResolvedValue(refused('read only'))
+    renderWithProviders(<BrightnessSettings />, {
+      seed: (set) =>
+        set(lightingPrefsAtom, { brightness: { low: 10, medium: 20, high: 30, max: 40 } }),
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to Defaults' }))
+
+    await screen.findByRole('alert')
+    expect(screen.getAllByRole<HTMLInputElement>('slider').map((slider) => slider.value)).toEqual([
+      '10',
+      '20',
+      '30',
+      '40',
+    ])
+  })
+
   it.each([
     [
       'another preference changes',

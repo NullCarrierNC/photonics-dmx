@@ -5,14 +5,11 @@ import { persistPrefs } from '../ipc/persistPrefs'
 import { DraftNumberField } from './controls/DraftField'
 import { useCommitOnRelease } from '../hooks/useCommitOnRelease'
 
+const DEFAULT_BRIGHTNESS = { low: 40, medium: 100, high: 180, max: 255 }
+
 const BrightnessSettings: React.FC = () => {
   const [prefs, setPrefs] = useAtom(lightingPrefsAtom)
-  const [localBrightness, setLocalBrightness] = useState({
-    low: 40,
-    medium: 100,
-    high: 180,
-    max: 255,
-  })
+  const [localBrightness, setLocalBrightness] = useState(DEFAULT_BRIGHTNESS)
   const [isLoaded, setIsLoaded] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const stored = prefs.brightness
@@ -47,8 +44,12 @@ const BrightnessSettings: React.FC = () => {
     setLocalBrightness((prev) => ({ ...prev, [level]: value }))
   }
 
+  /** A refused save shows the stored levels again, or the defaults when none are stored. */
+  const showStoredLevels = (): void => {
+    setLocalBrightness(synced.current ?? DEFAULT_BRIGHTNESS)
+  }
+
   const handleBrightnessChange = async (level: keyof typeof localBrightness, value: number) => {
-    const previous = localBrightness
     const newBrightness = { ...localBrightness, [level]: value }
     setLocalBrightness(newBrightness)
     setSaveError(null)
@@ -59,28 +60,23 @@ const BrightnessSettings: React.FC = () => {
         brightness: newBrightness,
       }))
     } else {
-      setLocalBrightness(previous)
+      showStoredLevels()
     }
   }
 
   const handleResetToDefaults = async () => {
-    const defaultBrightness = {
-      low: 40,
-      medium: 100,
-      high: 180,
-      max: 255,
-    }
-
-    setLocalBrightness(defaultBrightness)
+    setLocalBrightness(DEFAULT_BRIGHTNESS)
     setSaveError(null)
 
     if (
-      await persistPrefs({ brightness: defaultBrightness }, 'the brightness levels', setSaveError)
+      await persistPrefs({ brightness: DEFAULT_BRIGHTNESS }, 'the brightness levels', setSaveError)
     ) {
       setPrefs((prev) => ({
         ...prev,
-        brightness: defaultBrightness,
+        brightness: DEFAULT_BRIGHTNESS,
       }))
+    } else {
+      showStoredLevels()
     }
   }
 
