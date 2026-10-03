@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RENDERER_RECEIVE } from '../../../../../shared/ipcChannels'
 import { addIpcListener, removeIpcListener } from '../../../utils/ipcHelpers'
 import { watchNodeExecution } from '../../../ipcApi'
@@ -32,6 +32,7 @@ export function useActiveNodes(currentGraphId: string | null): Set<string> {
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const rafRef = useRef<number | null>(null)
   const pendingRef = useRef<Map<string, 'activated' | 'deactivated'>>(new Map())
+  const graphIdRef = useRef(currentGraphId)
 
   const flushPending = useCallback(() => {
     rafRef.current = null
@@ -53,7 +54,7 @@ export function useActiveNodes(currentGraphId: string | null): Set<string> {
 
   const handleNodeVisit = useCallback(
     (payload: NodeExecutionPayload) => {
-      if (payload.cueId !== currentGraphId) return
+      if (payload.cueId !== graphIdRef.current) return
 
       const { type, nodeId } = payload
 
@@ -78,7 +79,7 @@ export function useActiveNodes(currentGraphId: string | null): Set<string> {
         timersRef.current.set(nodeId, timer)
       }
     },
-    [currentGraphId, flushPending],
+    [flushPending],
   )
 
   const handleNodeExecution = useCallback(
@@ -100,14 +101,16 @@ export function useActiveNodes(currentGraphId: string | null): Set<string> {
     return () => removeIpcListener(RENDERER_RECEIVE.NODE_EXECUTION, handleNodeExecution)
   }, [handleNodeExecution])
 
-  useEffect(() => {
-    if (!currentGraphId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset when graph unmounts
-      setActiveNodeIds(new Set())
-      for (const t of timersRef.current.values()) clearTimeout(t)
-      timersRef.current.clear()
-      pendingRef.current.clear()
-    }
+  // A graph opened, switched to or closed starts with nothing lit, and the timers and queued
+  // changes of the one before it go. This runs as the change commits, so every node reported from
+  // then on is checked against the new graph.
+  useLayoutEffect(() => {
+    graphIdRef.current = currentGraphId
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset when the graph changes
+    setActiveNodeIds((prev) => (prev.size === 0 ? prev : new Set()))
+    for (const t of timersRef.current.values()) clearTimeout(t)
+    timersRef.current.clear()
+    pendingRef.current.clear()
   }, [currentGraphId])
 
   useEffect(() => {

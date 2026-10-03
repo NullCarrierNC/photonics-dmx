@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { act, renderHook } from '@testing-library/react'
+import { useLayoutEffect } from 'react'
 import { RENDERER_RECEIVE } from '../../../../../shared/ipcChannels'
 import { resetLogConfiguration, setLogSink, type LogEntry } from '../../../../../shared/logger'
 import { useActiveNodes } from './useActiveNodes'
@@ -104,6 +105,45 @@ describe('useActiveNodes', () => {
 
     rerender({ id: null })
     expect(result.current.size).toBe(0)
+  })
+
+  it('starts each graph opened in turn with nothing lit', () => {
+    const { result, rerender } = renderHook(({ id }) => useActiveNodes(id), {
+      initialProps: { id: 'cue-a' },
+    })
+    emit('activated', 'cue-a', 'n1')
+    advance(FRAME_MS)
+
+    rerender({ id: 'cue-b' })
+    emit('deactivated', 'cue-a', 'n1')
+    advance(1000)
+    expect(result.current.size).toBe(0)
+
+    rerender({ id: 'cue-a' })
+    advance(5000)
+    expect(result.current.size).toBe(0)
+  })
+
+  it('lights a node of the new graph reported as the switch commits', () => {
+    const { result, rerender } = renderHook(
+      ({ id }) => {
+        const active = useActiveNodes(id)
+        useLayoutEffect(() => {
+          if (id !== 'cue-b') return
+          emitIpc(RENDERER_RECEIVE.NODE_EXECUTION, [
+            { type: 'activated', cueId: 'cue-a', nodeId: 'n1', timestamp: 0 },
+            { type: 'activated', cueId: 'cue-b', nodeId: 'n2', timestamp: 0 },
+          ])
+        }, [id])
+        return active
+      },
+      { initialProps: { id: 'cue-a' } },
+    )
+
+    rerender({ id: 'cue-b' })
+    advance(FRAME_MS)
+
+    expect([...result.current]).toEqual(['n2'])
   })
 
   it('lights a node that went on and off within one batch', () => {
