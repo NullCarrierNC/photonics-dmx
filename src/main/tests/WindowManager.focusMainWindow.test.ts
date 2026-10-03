@@ -112,6 +112,17 @@ describe('WindowManager.focusMainWindow', () => {
     expect(builtWindows()).toHaveLength(0)
   })
 
+  it('names the main window as the one capturing audio while it is open', () => {
+    expect(manager.mainWindowContentsId()).toBeNull()
+
+    manager.createMainWindow()
+    const [window] = builtWindows()
+    expect(manager.mainWindowContentsId()).toBe(window.webContents.id)
+
+    window.destroyed = true
+    expect(manager.mainWindowContentsId()).toBeNull()
+  })
+
   it('forgets the main window once it closes', () => {
     manager.createMainWindow()
     const [window] = builtWindows()

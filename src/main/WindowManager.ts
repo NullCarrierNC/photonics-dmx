@@ -373,6 +373,11 @@ export class WindowManager {
     this.openWindow('audioPreview')?.webContents.send(RENDERER_RECEIVE.AUDIO_DATA_MIRROR, data)
   }
 
+  /** The web contents id of the open main window, where audio capture runs, or null for none. */
+  public mainWindowContentsId(): number | null {
+    return this.openWindow('main')?.webContents.id ?? null
+  }
+
   /**
    * Gets the main window instance
    */

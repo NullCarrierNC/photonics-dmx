@@ -36,7 +36,7 @@ restart and teardown routines each live in their own module.
 | `SenderLifecycleController`   | SenderManager wiring, persisted output restore after restarts, sender errors                                                                      |
 | `RegistryInitializer`         | Cue/effect loader startup, registry hydration, validation error fan-out                                                                           |
 | `ConsoleModeController`       | Exclusive DMX console buffer mode and console channel updates                                                                                     |
-| `AudioController`             | Receives renderer audio frames on `RENDERER_SEND.AUDIO_DATA` and validates them; pushes audio enable/disable, config and strobe state out         |
+| `AudioController`             | Takes the capture window's frames on `RENDERER_SEND.AUDIO_DATA` and validates them, pushes audio enable/disable, config and strobe state out      |
 | `MotionCueSimulator`          | Motion cue state for Cue Simulation, reset when the graph rebuilds                                                                                |
 | `TestEffectRunner`            | Interval-driven cue firing for Cue Simulation, one per net domain via `getTestEffectRunner(domain)`                                               |
 | `cueRuntimeDomains.ts`        | Per-domain wiring rows: which registry, handler and motion preferences each net cue mode uses                                                     |

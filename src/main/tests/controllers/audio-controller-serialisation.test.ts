@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 
+type FrameListener = (event: { sender: { id: number } }, data: unknown) => void
+
 const mockIpcMain = {
-  on: jest.fn(),
+  on: jest.fn<(channel: string, listener: FrameListener) => void>(),
   removeListener: jest.fn(),
   handle: jest.fn(),
 }
@@ -19,7 +21,7 @@ import type { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLigh
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import { DEFAULT_AUDIO_CONFIG } from '../../../photonics-dmx/listeners/Audio/AudioConfig'
 import { createDefaultCueDomains } from '../../../services/configuration/cueDomainTypes'
-import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import { RENDERER_RECEIVE, RENDERER_SEND } from '../../../shared/ipcChannels'
 import { AudioCueProcessor } from '../../../photonics-dmx/processors/AudioCueProcessor'
 import type {
   AudioConfig,
@@ -163,6 +165,42 @@ describe('AudioController enable and disable', () => {
     expect(controller.getIsAudioEnabled()).toBe(false)
     expect(mockIpcMain.removeListener).toHaveBeenCalled()
     expect((controller as unknown as { audioProcessor: unknown }).audioProcessor).toBeNull()
+  })
+
+  describe('audio frames', () => {
+    const CAPTURE_WINDOW = 7
+    const frame = { timestamp: 1, overallLevel: 0.5, bpm: 120, beatDetected: false, energy: 0.3 }
+
+    /** Delivers a frame to the listener audio registered, as if `senderId` sent it. */
+    const sendFrame = (senderId: number) => {
+      const registered = mockIpcMain.on.mock.calls.filter(
+        ([channel]) => channel === RENDERER_SEND.AUDIO_DATA,
+      )
+      const listener = registered[registered.length - 1][1]
+      listener({ sender: { id: senderId } }, frame)
+    }
+
+    let mirrored: jest.Mock
+
+    beforeEach(async () => {
+      controller = makeController(() => Promise.resolve()).controller
+      controller.setCaptureContentsId(() => CAPTURE_WINDOW)
+      mirrored = jest.fn()
+      controller.setBroadcastAudioMirror(mirrored)
+      await controller.enableAudioInternal()
+    })
+
+    it('takes a frame from the window capturing audio', () => {
+      sendFrame(CAPTURE_WINDOW)
+
+      expect(mirrored).toHaveBeenCalledTimes(1)
+    })
+
+    it('drops a frame from any other window', () => {
+      sendFrame(CAPTURE_WINDOW + 1)
+
+      expect(mirrored).not.toHaveBeenCalled()
+    })
   })
 
   describe('settings saved while an enable is under way', () => {
