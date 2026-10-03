@@ -3,21 +3,68 @@ import type { WaitCondition } from '../../types/songEvents'
 import type { LightEffectState } from './interfaces'
 
 /**
- * How long a `delay` wait lasts. A count of zero means no wait at all rather than one period.
+ * How many times a counted wait runs, for `waitFor` and `waitUntil` alike. An unset count is once,
+ * and a count of 0 or less is no wait. An event wait rounds up, so 2.5 waits three events, and a
+ * delay multiplies its time by the count.
  */
-function delayWaitMs(transition: EffectTransition): number {
-  const count = transition.waitUntilConditionCount ?? 1
-  return count > 0 ? count * transition.waitUntilTime : 0
+function waitRepeats(count: number | undefined): number {
+  if (count === undefined) return 1
+  return count > 0 ? count : 0
+}
+
+/** How many events a wait counted `count` times needs. */
+function eventsToWait(count: number | undefined): number {
+  return Math.ceil(waitRepeats(count))
+}
+
+/** How long a delay wait of `time` counted `count` times lasts. */
+function delayMs(time: number, count: number | undefined): number {
+  const ms = waitRepeats(count) * time
+  return ms > 0 ? ms : 0
+}
+
+/** How long a transition waiting on a delay waits before it starts. */
+export function waitForDelayMs(transition: EffectTransition): number {
+  return delayMs(transition.waitForTime, transition.waitForConditionCount)
+}
+
+/** Whether a transition waits for anything before it starts. */
+export function waitsBeforeStart(transition: EffectTransition): boolean {
+  switch (transition.waitForCondition) {
+    case 'none':
+      return false
+    case 'delay':
+      return waitForDelayMs(transition) > 0
+    default:
+      return eventsToWait(transition.waitForConditionCount) > 0
+  }
+}
+
+/** Whether a light's first transition waits before it starts. */
+export function firstTransitionWaits(transitions: EffectTransition[], lightId: string): boolean {
+  const first = transitions.find((t) => t.lights.some((l) => l.id === lightId))
+  return first !== undefined && waitsBeforeStart(first)
+}
+
+/** Whether a hold until an event needs none of its events. */
+export function holdNeedsNoEvent(transition: EffectTransition): boolean {
+  return eventsToWait(transition.waitUntilConditionCount) === 0
 }
 
 /**
- * Whether a light's first transition waits before it starts. A zero-length delay starts in the
- * frame it is submitted, so it does not count.
+ * Counts one event towards a wait counted `count` times. The tally lives on the effect, so its
+ * transitions keep their authored counts.
+ *
+ * @returns true when the wait is over.
  */
-export function firstTransitionWaits(transitions: EffectTransition[], lightId: string): boolean {
-  const first = transitions.find((t) => t.lights.some((l) => l.id === lightId))
-  if (!first || first.waitForCondition === 'none') return false
-  return !(first.waitForCondition === 'delay' && first.waitForTime <= 0)
+export function countWaitEvent(effect: LightEffectState, count: number | undefined): boolean {
+  const left = (effect.eventsLeft ?? eventsToWait(count)) - 1
+  if (left > 0) {
+    effect.eventsLeft = left
+    return false
+  }
+  effect.eventsLeft = undefined
+  return true
 }
 
 /**
@@ -71,15 +118,16 @@ export function applyWaitUntil(
   publishedFrames: number,
   prepare?: PrepareTransition,
 ): boolean {
-  if (transition.waitUntilCondition !== 'delay' && transition.waitUntilConditionCount === 0) {
-    // An event-type condition counted zero times needs no event, so move on now.
+  effect.eventsLeft = undefined
+  if (transition.waitUntilCondition !== 'delay' && holdNeedsNoEvent(transition)) {
     advancePastTransition(effect, currentTime, prepare)
     return true
   }
 
   effect.transitionStartTime = currentTime
   if (transition.waitUntilCondition === 'delay') {
-    effect.waitEndTime = currentTime + delayWaitMs(transition)
+    effect.waitEndTime =
+      currentTime + delayMs(transition.waitUntilTime, transition.waitUntilConditionCount)
     return false
   }
 
@@ -91,9 +139,8 @@ export function applyWaitUntil(
 }
 
 /**
- * Counts one occurrence of the event a held transition waits until. A positive count ends the hold
- * on the occurrence that brings it to zero or below, so 2.5 waits three. An uncounted, zero or
- * negative one ends on the first.
+ * Counts one occurrence of the event a held transition waits until, ending the hold on the last
+ * one its count needs.
  *
  * A beat or measure counts only once a frame has published since the hold began, so a step started
  * or submitted in the frame of a beat shows until the next one. A transition waiting to start
@@ -111,11 +158,7 @@ export function countHoldEvent(
   if (effect.holdSinceFrame !== undefined && publishedFrames <= effect.holdSinceFrame) {
     return false
   }
-  const count = transition.waitUntilConditionCount
-  if (count !== undefined && count > 0) {
-    transition.waitUntilConditionCount = count - 1
-    if (count - 1 > 0) return false
-  }
+  if (!countWaitEvent(effect, transition.waitUntilConditionCount)) return false
   advancePastTransition(effect, currentTime, prepare)
   return true
 }

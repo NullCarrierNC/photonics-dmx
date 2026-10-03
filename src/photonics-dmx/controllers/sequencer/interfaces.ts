@@ -39,6 +39,16 @@ export interface LightEffectState {
    * holding until a beat or measure. Unset for any other hold.
    */
   holdSinceFrame?: number
+  /**
+   * The light transition controller's published frame count when the current transition started.
+   * Once a frame has published since, the transition's colour has been shown.
+   */
+  startFrame?: number
+  /**
+   * How many more events the current wait needs, once it has counted one. Unset before that, when
+   * the transition's own count applies.
+   */
+  eventsLeft?: number
   lastEndState?: RGBIO
   isPersistent?: boolean
   /**

@@ -1,4 +1,5 @@
 import { ConfigurationManager } from '../ConfigurationManager'
+import { CLOCK_RATE_MS_MAX } from '../../../shared/clockRate'
 import { ConfigStrobeType, FixtureTypes, type RgbFixture } from '../../../photonics-dmx/types'
 
 // Mock electron app
@@ -117,6 +118,13 @@ describe('ConfigurationManager', () => {
 
       await configManager.updateCueDomain('yargMotion', { selectionMode: 'withinSong' })
       expect(configManager.getMotionGroupSelectionMode()).toBe('perCueChange')
+    })
+
+    test('holds a clock rate to the clock rate window, rounded', async () => {
+      await configManager.setClockRate(100)
+      expect(configManager.getPreference('clockRate')).toBe(CLOCK_RATE_MS_MAX)
+      await configManager.setClockRate(10.4)
+      expect(configManager.getPreference('clockRate')).toBe(10)
     })
 
     test('keeps a motion selection mode the domain does take', async () => {

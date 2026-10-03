@@ -1,4 +1,5 @@
 import { createLogger } from '../../../shared/logger'
+import { CLOCK_RATE_MS_DEFAULT, clampClockRateMs } from '../../../shared/clockRate'
 const log = createLogger('Clock')
 
 /** A tick whose callbacks run longer than this multiple of the interval is flagged as an overrun. */
@@ -8,13 +9,10 @@ const OVERRUN_FACTOR = 2
  * Lag beyond this many tick intervals counts as a stall rather than jitter: the clock resyncs to the
  * wall clock and drops the missed deadlines instead of firing one tick per missed interval at zero
  * delay. A multiple rather than a fixed millisecond value because the interval is user-configurable
- * (1-100ms), so a flat bound would be twitchy at one end and useless at the other. Five intervals is
- * 50ms at the default rate, well clear of ordinary GC and event-loop jitter.
+ * (1-50 ms), so a flat bound would be twitchy at one end and useless at the other. Five intervals
+ * is 50ms at the default rate, well clear of ordinary GC and event-loop jitter.
  */
 const MAX_CATCHUP_TICKS = 5
-
-/** Tick interval used when the caller supplies a non-finite one. */
-const DEFAULT_INTERVAL_MS = 10
 
 /**
  * What a sequencer or rig chain needs from its clock, so the headless simulator's virtual time and
@@ -64,12 +62,12 @@ export class Clock implements ClockSource {
   /** Subscribers currently throwing, so a persistent fault reports once rather than per tick. */
   private faultedCallbacks: Set<(deltaTime: number) => void> = new Set()
 
-  constructor(intervalMs: number = 10) {
+  constructor(intervalMs: number = CLOCK_RATE_MS_DEFAULT) {
     // Math.min/max propagate NaN, and a NaN interval makes setTimeout fire on its 1ms floor, so the
     // clock free-runs at roughly 840Hz and the overrun watchdog (a `>` against NaN) never reports it.
     // The interval comes from the clockRate preference, so a non-finite value has to land somewhere.
-    const requested = Number.isFinite(intervalMs) ? intervalMs : DEFAULT_INTERVAL_MS
-    this.intervalMs = Math.max(1, Math.min(100, requested)) // Clamp between 1-100ms
+    const requested = Number.isFinite(intervalMs) ? intervalMs : CLOCK_RATE_MS_DEFAULT
+    this.intervalMs = clampClockRateMs(requested)
     this.startTime = this.getCurrentTime()
     this.lastUpdateTime = this.startTime
   }

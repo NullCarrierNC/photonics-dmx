@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, jest } from '@jest/globals'
 import { Clock } from '../../controllers/sequencer/Clock'
+import { CLOCK_RATE_MS_MAX, CLOCK_RATE_MS_MIN } from '../../../shared/clockRate'
 import { setLogSink, resetLogConfiguration, type LogEntry } from '../../../shared/logger'
 
 describe('Clock', () => {
@@ -289,16 +290,17 @@ describe('Clock', () => {
       paced.destroy()
     })
 
-    it('clamps the interval to the 1-100ms range and still ticks', () => {
-      // 0 clamps up to 1ms, 1000 clamps down to 100ms. Neither should stall.
+    it('holds the interval to the clock rate window, rounded, and ticks', () => {
       const tooFast = new Clock(0)
       const tooSlow = new Clock(1000)
+      expect(tooFast.getIntervalMs()).toBe(CLOCK_RATE_MS_MIN)
+      expect(tooSlow.getIntervalMs()).toBe(CLOCK_RATE_MS_MAX)
+      expect(new Clock(10.4).getIntervalMs()).toBe(10)
       tooFast.start()
       tooSlow.start()
       jest.advanceTimersByTime(200)
       expect(tooFast.getTickCount()).toBeGreaterThan(0)
       expect(tooSlow.getTickCount()).toBeGreaterThan(0)
-      // The 1ms clock ticks far more often than the 100ms clock.
       expect(tooFast.getTickCount()).toBeGreaterThan(tooSlow.getTickCount())
       tooFast.destroy()
       tooSlow.destroy()

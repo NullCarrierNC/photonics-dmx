@@ -1,4 +1,4 @@
-import { applyWaitUntil, firstTransitionWaits } from './waitUntil'
+import { applyWaitUntil, firstTransitionWaits, waitForDelayMs, waitsBeforeStart } from './waitUntil'
 import { Effect, EffectTransition, RGBIO, TrackedLight } from '../../types'
 import { IEffectTransformer, ILayerManager, LightEffectState } from './interfaces'
 import { LightTransitionController } from './LightTransitionController'
@@ -137,6 +137,7 @@ export class EffectScheduler {
         state: 'waitingFor' as const, // Start in 'waitingFor' instead of 'idle'
         transitionStartTime: currentTime,
         waitEndTime: currentTime,
+        startFrame: this.lightTransitionController.getPublishedFrameCount(),
         isPersistent,
         lastEndState: initialStates.get(light.id), // Pre-computed state
         effectRunId,
@@ -145,7 +146,7 @@ export class EffectScheduler {
       // Get the first transition
       const firstTransition = lightTransitions[0]
 
-      if (firstTransition.waitForCondition === 'none') {
+      if (!waitsBeforeStart(firstTransition)) {
         // A colour with no pan/tilt of its own is left as-is: the publisher already parks any
         // undriven axis at the fixture's configured home, so a colour-only transition on a layer
         // above a position or motion layer does not need to (and must not) carry a pan/tilt value
@@ -187,7 +188,7 @@ export class EffectScheduler {
         }
       } else if (firstTransition.waitForCondition === 'delay') {
         // Set up delay-based waiting
-        lightEffect.waitEndTime = currentTime + firstTransition.waitForTime
+        lightEffect.waitEndTime = currentTime + waitForDelayMs(firstTransition)
       }
 
       // Add the effect to the layer manager

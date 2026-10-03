@@ -32,6 +32,7 @@ import { type AppPreferences } from './configurationDefaults'
 import { type CueDomain, type CueDomainPrefs, mergePartialCueDomains } from './cueDomainTypes'
 import { runStartupMigrations, type UserLightsConfig } from './startupMigrations'
 import { isPlainObject } from '../../shared/plainObject'
+import { clampClockRateMs } from '../../shared/clockRate'
 import { createLogger } from '../../shared/logger'
 
 const log = createLogger('ConfigurationManager')
@@ -297,10 +298,9 @@ export class ConfigurationManager {
     await this.updateCueDomain('audioMotion', { probabilityPercent: clamped })
   }
 
-  /** Clamps to 1–100 ms. */
+  /** Holds the rate to the clock rate window, rounded to whole milliseconds. */
   async setClockRate(rate: number): Promise<void> {
-    const clampedRate = Math.max(1, Math.min(100, rate))
-    await this.setPreference('clockRate', clampedRate)
+    await this.setPreference('clockRate', clampClockRateMs(rate))
   }
 
   // User Lights Methods
