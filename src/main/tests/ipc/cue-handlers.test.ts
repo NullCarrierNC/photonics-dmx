@@ -54,7 +54,7 @@ const mockControllerManager = withCollaboratorGetters({
   startTestEffect: jest.fn(),
   stopTestEffect: jest.fn(),
   setOnConsoleEnter: jest.fn(),
-  setOnSimulationPreempt: jest.fn(),
+  addSimulationParticipant: jest.fn(),
 })
 
 // Mock implementation with descriptions

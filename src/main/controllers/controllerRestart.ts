@@ -20,6 +20,8 @@ export interface ControllerRestartContext {
   init(): Promise<void>
   isInitialized(): boolean
   setInitialized(value: boolean): void
+  /** Stops every simulation participant, before a restored input takes the rig chains. */
+  stopSimulations(): Promise<void>
   /** Snapshot of the restart-teardown callbacks registered with the manager. */
   restartTeardownListeners(): ReadonlyArray<() => void>
 }
@@ -78,8 +80,8 @@ export async function runControllerRestart(ctx: ControllerRestartContext): Promi
     // so a stale strobe slot never drives hardware-strobe-channel lights after an input switch.
     ctx.graph.resetStrobeState()
 
-    // Drop process-scoped state bound to the engine/registry being rebuilt (e.g. an active laser sim
-    // cue + its render tick). Each callback is wrapped so one consumer's failure can neither abort the
+    // Drop process-scoped state bound to the engine/registry being rebuilt (e.g. a running test
+    // effect). Each callback is wrapped so one consumer's failure can neither abort the
     // restart nor skip the others. Iterate a snapshot so a listener that unregisters during the loop
     // cannot shift the array under the iterator and skip its neighbour.
     for (const listener of ctx.restartTeardownListeners()) {
@@ -140,6 +142,7 @@ export async function runControllerRestart(ctx: ControllerRestartContext): Promi
     // A fault that arose during this restart holds the graph failed, so the inputs it snapshotted
     // stay off.
     if (!ctx.lifecycle.faultedSince(faultMark)) {
+      if (wasYargEnabled || wasRb3Enabled || wasAudioEnabled) await ctx.stopSimulations()
       if (wasYargEnabled) {
         // Drive the listener directly: the public toggles are queued lifecycle ops and would
         // deadlock behind this restart's own queue slot.

@@ -517,14 +517,16 @@ export async function cycleRb3OntoSavedMode(
     config: Pick<ConfigurationManager, 'getPreference'>
     isInitialized: () => boolean
     init: () => Promise<void>
+    stopSimulations: () => Promise<void>
   },
 ): Promise<void> {
   await deps.lifecycle.runQueuedChange('RB3 mode change', async () => {
     if (!rb3.getIsRb3Enabled() || deps.lifecycle.isFaulted()) return
     const saved = normalizeRb3ProcessingMode(deps.config.getPreference('rb3Prefs')?.processingMode)
     if (rb3.getRb3Mode() === saved) return
-    // RB3 already holds the rig: audio is off and no simulation can have started.
+    // RB3 already holds the rig, so audio is off.
     await rb3.disableRb3()
+    await deps.stopSimulations()
     await rb3.enableRb3(deps.isInitialized(), deps.init)
   })
 }

@@ -37,8 +37,11 @@ describe('ControllerManager on an uncaught exception', () => {
   it('stops a running motion simulation', async () => {
     const { manager } = faultedManager()
     let simulating = true
-    manager.setOnSimulationPreempt(() => {
-      simulating = false
+    manager.addSimulationParticipant({
+      name: 'motion simulation',
+      stop: () => {
+        simulating = false
+      },
     })
 
     manager.handleUncaughtException(new Error('frame path threw'))

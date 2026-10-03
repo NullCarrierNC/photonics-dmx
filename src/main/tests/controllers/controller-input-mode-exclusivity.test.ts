@@ -114,8 +114,8 @@ describe('one input drives the rig at a time', () => {
     'ends a running simulation before %s takes the rig',
     async (_, enable, listenerEnable) => {
       const { manager, mocks } = makeManager()
-      const preempt = jest.fn()
-      manager.setOnSimulationPreempt(preempt)
+      const preempt = jest.fn<() => void>()
+      manager.addSimulationParticipant({ name: 'motion simulation', stop: preempt })
 
       await manager[enable]()
 

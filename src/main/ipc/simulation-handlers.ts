@@ -2,6 +2,7 @@ import { handleInvoke } from './handleInvoke'
 import { IpcMain } from 'electron'
 import type { ControllerManager } from '../controllers/ControllerManager'
 import type { ConsoleModeController } from '../controllers/ConsoleModeController'
+import { LifecycleAbortedError, phaseRefusal } from '../controllers/ControllerLifecycle'
 import type { TestEffectRunner } from '../controllers/TestEffectRunner'
 import type { ListenerCoordinator } from '../controllers/ListenerCoordinator'
 import type { SenderLifecycleController } from '../controllers/SenderLifecycleController'
@@ -54,7 +55,9 @@ interface SimulatedMotionCue<TData> {
 export type SimulationHost = Pick<
   ControllerManager,
   | 'getMotionCueSimulator'
-  | 'setOnSimulationPreempt'
+  | 'addSimulationParticipant'
+  | 'preemptSimulation'
+  | 'runSimulation'
   | 'getIsRb3Enabled'
   | 'getIsYargEnabled'
   | 'getIsAudioEnabled'
@@ -77,6 +80,12 @@ export type SimulationHost = Pick<
   getSenderLifecycle(): Pick<SenderLifecycleController, 'getOutputSenderStatus'>
 }
 
+/** The answer a simulation request gets when it cannot run. */
+type SimulationRefusal = { success: false; error: string }
+
+/** The simulations the Cue Simulation page starts and stops on their own. */
+type SimulationKind = 'testEffect' | 'motion'
+
 /**
  * Set up simulation and test-effect IPC handlers (beat/keyframe/measure/instrument, test effects, system status, audio cues).
  */
@@ -87,10 +96,16 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     sendMotionSimCleared(sim.stop())
   }
 
-  controllerManager.getConsoleModeController().setOnConsoleEnter(stopMotionSimAndNotify)
+  // The console takes the wire, so its entry stops every simulation as an input's enable does.
+  controllerManager
+    .getConsoleModeController()
+    .setOnConsoleEnter(() => controllerManager.preemptSimulation())
   // Enabling an input hands it the rig chains. Stop any running simulation with the same teardown,
   // so the renderer's motion-sim state clears too.
-  controllerManager.setOnSimulationPreempt(stopMotionSimAndNotify)
+  controllerManager.addSimulationParticipant({
+    name: 'motion simulation',
+    stop: stopMotionSimAndNotify,
+  })
 
   // Every simulated frame reports the venue effect output is actually getting, the same way a real
   // YARG frame does. The publisher holds it, so the preview cannot disagree with the lights.
@@ -101,19 +116,93 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     })
 
   // Simulation dispatches through the same chains a live input drives, so simulation requests are
-  // refused while YARG, RB3E or audio is enabled, and while the controllers are held failed.
+  // refused while YARG, RB3E or audio is enabled, while the controllers are held failed, and while
+  // they restart or shut down.
   const liveInput = (): 'YARG' | 'RB3E' | 'Audio' | null => {
     if (controllerManager.getIsRb3Enabled()) return 'RB3E'
     if (controllerManager.getIsYargEnabled()) return 'YARG'
     return controllerManager.getIsAudioEnabled() ? 'Audio' : null
   }
-  const simulationRefusal = (): { success: false; error: string } | null => {
+  const unavailable: SimulationRefusal = {
+    success: false,
+    error: 'The lighting controllers are restarting or shutting down. Try again in a moment.',
+  }
+  const simulationRefusal = (): SimulationRefusal | null => {
     const live = liveInput()
     if (live) return { success: false, error: `Disable ${live} before simulating cues` }
-    return controllerManager.getLifecyclePhase() === 'failed'
-      ? { success: false, error: 'Restart the lighting controllers before simulating cues' }
-      : null
+    const refusal = phaseRefusal(controllerManager.getLifecyclePhase())
+    if (refusal === 'failed') {
+      return { success: false, error: 'Restart the lighting controllers before simulating cues' }
+    }
+    return refusal ? unavailable : null
   }
+
+  // A stop runs at once while a start waits its turn on the lifecycle queue, so the stops of each
+  // simulation are counted, and a start abandons once a stop of its kind arrives after it asked.
+  const stops: Record<SimulationKind, number> = { testEffect: 0, motion: 0 }
+  const stoppedBeforeStart: SimulationRefusal = {
+    success: false,
+    error: 'The simulation was stopped before it started.',
+  }
+
+  /**
+   * Runs a simulation request on the lifecycle queue, answering `refused` when the refusal holds
+   * as it arrives or once its turn comes, or a shutdown begins while it waits. The request reads
+   * the refusal again through `refusalNow` after any await of its own. A start passes its `kind`,
+   * and a stop of that kind refuses it from then on.
+   */
+  const runSimulation = async <T, R>(
+    refused: (refusal: SimulationRefusal) => R,
+    request: (refusalNow: () => SimulationRefusal | null) => Promise<T | R>,
+    kind?: SimulationKind,
+  ): Promise<T | R> => {
+    const stopsAtRequest = kind ? stops[kind] : 0
+    const refusalNow = (): SimulationRefusal | null =>
+      kind && stops[kind] !== stopsAtRequest ? stoppedBeforeStart : simulationRefusal()
+    const early = simulationRefusal()
+    if (early) return refused(early)
+    try {
+      return await controllerManager.runSimulation(async () => {
+        const refusal = refusalNow()
+        return refusal ? refused(refusal) : request(refusalNow)
+      })
+    } catch (error) {
+      if (error instanceof LifecycleAbortedError) return refused(unavailable)
+      throw error
+    }
+  }
+  const refusalAnswer = (refusal: SimulationRefusal): SimulationRefusal => refusal
+  const refusedFalse = (): boolean => false
+
+  /**
+   * Starts a domain's test effect once the graph is up. An init that fails, or a refusal that
+   * arises while it runs, is the answer.
+   */
+  const startTestEffect = (domain: NetCueMode, data: unknown) =>
+    runSimulation(
+      refusalAnswer,
+      async (refusalNow) => {
+        const request = validateTestEffectPayload(data)
+        if (!request.ok) {
+          return { success: false, error: request.error }
+        }
+        const { effectId, venueSize, bpm, cueGroup } = request.value
+        log.info(
+          `IPC start-test-effect (${domain}) called with effectId: ${effectId}, venueSize: ${venueSize}, BPM: ${bpm}, cueGroup: ${cueGroup ?? 'none'}`,
+        )
+        if (!controllerManager.getIsInitialized()) {
+          log.info('System not initialized, initializing now before testing effect')
+          await controllerManager.init()
+          const refused = refusalNow()
+          if (refused) return refused
+        }
+        controllerManager
+          .getTestEffectRunner(domain)
+          .startTestEffect(effectId, venueSize, bpm, cueGroup)
+        return { success: true }
+      },
+      'testEffect',
+    )
 
   handleInvoke(ipcMain, LIGHT.GET_AUDIO_CUE_GROUPS, log, async () => {
     try {
@@ -141,23 +230,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
 
   handleInvoke(ipcMain, LIGHT.START_TEST_EFFECT, log, async (_, data: unknown) => {
     try {
-      const refused = simulationRefusal()
-      if (refused) return refused
-      const request = validateTestEffectPayload(data)
-      if (!request.ok) {
-        return { success: false, error: request.error }
-      }
-      const { effectId, venueSize, bpm, cueGroup } = request.value
-      log.info(
-        `IPC start-test-effect called with effectId: ${effectId}, venueSize: ${venueSize}, BPM: ${bpm}, cueGroup: ${cueGroup ?? 'none'}`,
-      )
-      if (!controllerManager.getIsInitialized()) {
-        log.info('System not initialized, initializing now before testing effect')
-        await controllerManager.init()
-      }
-      const runner = controllerManager.getTestEffectRunner('yarg')
-      runner.startTestEffect(effectId, venueSize, bpm, cueGroup)
-      return { success: true }
+      return await startTestEffect('yarg', data)
     } catch (error) {
       log.error('Error starting test effect:', error)
       return ipcError(error)
@@ -171,16 +244,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
   // (same guard as every simulate handler).
   handleInvoke(ipcMain, LIGHT.START_RB3_TEST_EFFECT, log, async (_, data: unknown) => {
     try {
-      const refused = simulationRefusal()
-      if (refused) return refused
-      const request = validateTestEffectPayload(data)
-      if (!request.ok) {
-        return { success: false, error: request.error }
-      }
-      const { effectId, venueSize, bpm, cueGroup } = request.value
-      const runner = controllerManager.getTestEffectRunner('rb3')
-      runner.startTestEffect(effectId, venueSize, bpm, cueGroup)
-      return { success: true }
+      return await startTestEffect('rb3', data)
     } catch (error) {
       log.error('Error starting RB3 test effect:', error)
       return ipcError(error)
@@ -189,22 +253,22 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
 
   handleInvoke(ipcMain, LIGHT.SET_RB3_SIM_LED_STATE, log, async (_, data: unknown) => {
     try {
-      const refused = simulationRefusal()
-      if (refused) return refused
-      // Clamp each bank to a valid 8-bit mask, reading non-numeric input as 0.
-      const mask = (v: unknown): number => {
-        const n = typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : 0
-        return Math.max(0, Math.min(255, n))
-      }
-      const banks = isPlainObject(data) ? data : {}
-      controllerManager.getTestEffectRunner('rb3').setRb3LedState({
-        red: mask(banks.red),
-        green: mask(banks.green),
-        blue: mask(banks.blue),
-        yellow: mask(banks.yellow),
-        fog: banks.fog === true,
+      return await runSimulation(refusalAnswer, async () => {
+        // Clamp each bank to a valid 8-bit mask, reading non-numeric input as 0.
+        const mask = (v: unknown): number => {
+          const n = typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : 0
+          return Math.max(0, Math.min(255, n))
+        }
+        const banks = isPlainObject(data) ? data : {}
+        controllerManager.getTestEffectRunner('rb3').setRb3LedState({
+          red: mask(banks.red),
+          green: mask(banks.green),
+          blue: mask(banks.blue),
+          yellow: mask(banks.yellow),
+          fog: banks.fog === true,
+        })
+        return { success: true }
       })
-      return { success: true }
     } catch (error) {
       log.error('Error setting RB3 simulation LED state:', error)
       return ipcError(error)
@@ -212,6 +276,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
   })
 
   handleInvoke(ipcMain, LIGHT.STOP_TEST_EFFECT, log, async () => {
+    stops.testEffect++
     try {
       await controllerManager.stopTestEffect()
       return true
@@ -223,21 +288,23 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
 
   // Drives the same publisher state the YARG listener feeds, so a real packet arriving later
   // simply takes over. Answers false for a throw too, since the renderer reads a boolean.
-  handleInvoke(ipcMain, LIGHT.SIMULATE_POST_PROCESSING, log, async (_, data: unknown) => {
-    if (simulationRefusal() || !controllerManager.getIsInitialized()) return false
-    const state = isPlainObject(data) ? data.state : undefined
-    if (!isPostProcessingState(state)) {
-      log.warn(`Ignoring unknown post-processing state: ${String(state)}`)
-      return false
-    }
-    try {
-      controllerManager.getVenueFrameProcessor().setVenuePostProcessing(state)
-      return true
-    } catch (error) {
-      log.error('Error simulating post-processing:', error)
-      return false
-    }
-  })
+  handleInvoke(ipcMain, LIGHT.SIMULATE_POST_PROCESSING, log, (_, data: unknown) =>
+    runSimulation(refusedFalse, async () => {
+      if (!controllerManager.getIsInitialized()) return false
+      const state = isPlainObject(data) ? data.state : undefined
+      if (!isPostProcessingState(state)) {
+        log.warn(`Ignoring unknown post-processing state: ${String(state)}`)
+        return false
+      }
+      try {
+        controllerManager.getVenueFrameProcessor().setVenuePostProcessing(state)
+        return true
+      } catch (error) {
+        log.error('Error simulating post-processing:', error)
+        return false
+      }
+    }),
+  )
 
   /** The timing events the simulate buttons fire, and what each tells the chains. */
   const SIMULATED_TIMING = [
@@ -273,47 +340,48 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
       log,
       // Answers true once the event fired and false for anything else, a throw included, since the
       // renderer reads the answer as a boolean.
-      async (_, data: unknown) => {
-        if (simulationRefusal() || !controllerManager.getIsInitialized()) return false
-        const context = validateSimulationContextPayload(data)
-        if (!context.ok) {
-          log.warn(`Refusing a simulated ${timing.what}: ${context.error}`)
-          return false
-        }
-        const request = context.value
-        try {
-          // Make sure every chain has a YARG handler so the fanout `handleCue` actually
-          // reaches secondary rigs even when no real network listener has run.
-          controllerManager.ensureChainsHaveHandlersForSimulation('yarg')
-          const fanout = controllerManager.getChainFanout()
-
-          const mockCueData = simCueData({
-            ...(data !== undefined && {
-              venueSize: request.venueSize ?? 'Small',
-              bpm: request.bpm ?? 120,
-              effectId: request.effectId,
-              simulationCueGroup: request.cueGroup,
-            }),
-            beat: timing.beat,
-            keyframe: timing.keyframe,
-          })
-
-          if (request.effectId) {
-            try {
-              await fanout.handleCue(request.effectId, mockCueData)
-            } catch (error) {
-              log.error(`Error handling cue in simulate ${timing.what}:`, error)
-            }
+      (_, data: unknown) =>
+        runSimulation(refusedFalse, async () => {
+          if (!controllerManager.getIsInitialized()) return false
+          const context = validateSimulationContextPayload(data)
+          if (!context.ok) {
+            log.warn(`Refusing a simulated ${timing.what}: ${context.error}`)
+            return false
           }
-          sendToAllWindows(RENDERER_RECEIVE.CUE_HANDLED, mockCueData)
-          await sim.runAll(mockCueData)
-          timing.fire(fanout)
-          return true
-        } catch (error) {
-          log.error(`Error simulating a ${timing.what}:`, error)
-          return false
-        }
-      },
+          const request = context.value
+          try {
+            // Make sure every chain has a YARG handler so the fanout `handleCue` actually
+            // reaches secondary rigs even when no real network listener has run.
+            controllerManager.ensureChainsHaveHandlersForSimulation('yarg')
+            const fanout = controllerManager.getChainFanout()
+
+            const mockCueData = simCueData({
+              ...(data !== undefined && {
+                venueSize: request.venueSize ?? 'Small',
+                bpm: request.bpm ?? 120,
+                effectId: request.effectId,
+                simulationCueGroup: request.cueGroup,
+              }),
+              beat: timing.beat,
+              keyframe: timing.keyframe,
+            })
+
+            if (request.effectId) {
+              try {
+                await fanout.handleCue(request.effectId, mockCueData)
+              } catch (error) {
+                log.error(`Error handling cue in simulate ${timing.what}:`, error)
+              }
+            }
+            sendToAllWindows(RENDERER_RECEIVE.CUE_HANDLED, mockCueData)
+            await sim.runAll(mockCueData)
+            timing.fire(fanout)
+            return true
+          } catch (error) {
+            log.error(`Error simulating a ${timing.what}:`, error)
+            return false
+          }
+        }),
     )
   }
 
@@ -325,60 +393,60 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
       }
       const { instrument, noteType, venueSize = 'Small', bpm = 120, cueGroup } = payload.value
       const effectId = payload.value.effectId
-      const refused = simulationRefusal()
-      if (refused) return refused
-      if (!controllerManager.getIsInitialized()) {
-        return { success: false, error: 'Lighting system not initialized' }
-      }
-      controllerManager.ensureChainsHaveHandlersForSimulation('yarg')
-      const fanout = controllerManager.getChainFanout()
+      return await runSimulation(refusalAnswer, async () => {
+        if (!controllerManager.getIsInitialized()) {
+          return { success: false, error: 'Lighting system not initialized' }
+        }
+        controllerManager.ensureChainsHaveHandlersForSimulation('yarg')
+        const fanout = controllerManager.getChainFanout()
 
-      const mockCueData = simCueData({
-        venueSize,
-        bpm,
-        effectId: effectId ?? undefined,
-        beat: 'Unknown',
-        keyframe: 'Unknown',
-        simulationCueGroup: cueGroup,
+        const mockCueData = simCueData({
+          venueSize,
+          bpm,
+          effectId: effectId ?? undefined,
+          beat: 'Unknown',
+          keyframe: 'Unknown',
+          simulationCueGroup: cueGroup,
+        })
+        switch (instrument) {
+          case 'guitar': {
+            const normalizedNote = String(noteType) as InstrumentNoteType
+            mockCueData.guitarNotes = [normalizedNote]
+            fanout.handleGuitarNote(normalizedNote, mockCueData)
+            break
+          }
+          case 'bass': {
+            const normalizedNote = String(noteType) as InstrumentNoteType
+            mockCueData.bassNotes = [normalizedNote]
+            fanout.handleBassNote(normalizedNote, mockCueData)
+            break
+          }
+          case 'keys': {
+            const normalizedNote = String(noteType) as InstrumentNoteType
+            mockCueData.keysNotes = [normalizedNote]
+            fanout.handleKeysNote(normalizedNote, mockCueData)
+            break
+          }
+          case 'drums': {
+            const normalizedNote = String(noteType) as DrumNoteType
+            mockCueData.drumNotes = [normalizedNote]
+            fanout.handleDrumNote(normalizedNote, mockCueData)
+            break
+          }
+          default:
+            log.warn(`Unknown instrument: ${instrument}`)
+            return { success: false, error: `Unknown instrument: ${instrument}` }
+        }
+
+        // Run the current test cue with CueData that includes the note so the node graph
+        // runs the instrument-event branch (e.g. drum-red).
+        if (effectId && cueGroup) {
+          await fanout.handleCue(effectId, mockCueData)
+        }
+
+        sendToAllWindows(RENDERER_RECEIVE.CUE_HANDLED, mockCueData)
+        return { success: true }
       })
-      switch (instrument) {
-        case 'guitar': {
-          const normalizedNote = String(noteType) as InstrumentNoteType
-          mockCueData.guitarNotes = [normalizedNote]
-          fanout.handleGuitarNote(normalizedNote, mockCueData)
-          break
-        }
-        case 'bass': {
-          const normalizedNote = String(noteType) as InstrumentNoteType
-          mockCueData.bassNotes = [normalizedNote]
-          fanout.handleBassNote(normalizedNote, mockCueData)
-          break
-        }
-        case 'keys': {
-          const normalizedNote = String(noteType) as InstrumentNoteType
-          mockCueData.keysNotes = [normalizedNote]
-          fanout.handleKeysNote(normalizedNote, mockCueData)
-          break
-        }
-        case 'drums': {
-          const normalizedNote = String(noteType) as DrumNoteType
-          mockCueData.drumNotes = [normalizedNote]
-          fanout.handleDrumNote(normalizedNote, mockCueData)
-          break
-        }
-        default:
-          log.warn(`Unknown instrument: ${instrument}`)
-          return { success: false, error: `Unknown instrument: ${instrument}` }
-      }
-
-      // Run the current test cue with CueData that includes the note so the node graph
-      // runs the instrument-event branch (e.g. drum-red).
-      if (effectId && cueGroup) {
-        await fanout.handleCue(effectId, mockCueData)
-      }
-
-      sendToAllWindows(RENDERER_RECEIVE.CUE_HANDLED, mockCueData)
-      return { success: true }
     } catch (error) {
       log.error('Error simulating instrument note:', error)
       return ipcError(error)
@@ -397,43 +465,49 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     cueDataFor: (groupId: string) => TData,
     remember: (cue: TCue) => void,
   ) {
-    const refused = simulationRefusal()
-    if (refused) return refused
-    if (!isPlainObject(data)) {
-      return ipcError(new Error('Invalid motion simulation payload'))
-    }
-    const groupId = data.groupId
-    const cueId = data.cueId
-    if (!isNonEmptyString(groupId) || !isNonEmptyString(cueId)) {
-      return ipcError(new Error('groupId and cueId are required'))
-    }
-    if (!controllerManager.getIsInitialized()) {
-      await controllerManager.init()
-    }
-    const fanout = controllerManager.getChainFanout()
-    if (fanout.getChains().length === 0) {
-      return ipcError(new Error('Lighting system not available'))
-    }
-    const group = findGroup(groupId)
-    if (!group) {
-      return ipcError(new Error(`${label} motion group not found: ${groupId}`))
-    }
-    const cue = group.motionCues?.get(cueId)
-    if (!cue) {
-      return ipcError(new Error(`${label} motion cue not found: ${groupId}/${cueId}`))
-    }
-    sendMotionSimCleared(sim.clearActive())
-    // Cancel pending pan/tilt clears on every chain, so a secondary rig does not clear pan/tilt
-    // mid-motion after the previous simulation stopped.
-    fanout.cancelPanTiltClear()
-    const cueData = cueDataFor(groupId)
-    // The cue instance is shared, and each chain's call binds a per-sequencer engine internally.
-    for (const chain of fanout.getChains()) {
-      await cue.execute(cueData, chain.sequencer, chain.dmxLightManager)
-    }
-    remember(cue)
-    sendMotionSimStarted(domain, { groupId, cueId })
-    return { success: true as const }
+    return runSimulation(
+      refusalAnswer,
+      async (refusalNow) => {
+        if (!isPlainObject(data)) {
+          return ipcError(new Error('Invalid motion simulation payload'))
+        }
+        const groupId = data.groupId
+        const cueId = data.cueId
+        if (!isNonEmptyString(groupId) || !isNonEmptyString(cueId)) {
+          return ipcError(new Error('groupId and cueId are required'))
+        }
+        if (!controllerManager.getIsInitialized()) {
+          await controllerManager.init()
+          const refused = refusalNow()
+          if (refused) return refused
+        }
+        const fanout = controllerManager.getChainFanout()
+        if (fanout.getChains().length === 0) {
+          return ipcError(new Error('Lighting system not available'))
+        }
+        const group = findGroup(groupId)
+        if (!group) {
+          return ipcError(new Error(`${label} motion group not found: ${groupId}`))
+        }
+        const cue = group.motionCues?.get(cueId)
+        if (!cue) {
+          return ipcError(new Error(`${label} motion cue not found: ${groupId}/${cueId}`))
+        }
+        sendMotionSimCleared(sim.clearActive())
+        // Cancel pending pan/tilt clears on every chain, so a secondary rig does not clear pan/tilt
+        // mid-motion after the previous simulation stopped.
+        fanout.cancelPanTiltClear()
+        const cueData = cueDataFor(groupId)
+        // The cue instance is shared. Each chain's call binds a per-sequencer engine internally.
+        for (const chain of fanout.getChains()) {
+          await cue.execute(cueData, chain.sequencer, chain.dmxLightManager)
+        }
+        remember(cue)
+        sendMotionSimStarted(domain, { groupId, cueId })
+        return { success: true as const }
+      },
+      'motion',
+    )
   }
 
   const netMotionCueData = (groupId: string): CueData =>
@@ -474,7 +548,8 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
   )
 
   handleInvoke(ipcMain, LIGHT.STOP_MOTION_CUE_SIMULATION, log, async () => {
-    sendMotionSimCleared(sim.stop())
+    stops.motion++
+    stopMotionSimAndNotify()
     return { success: true as const }
   })
 

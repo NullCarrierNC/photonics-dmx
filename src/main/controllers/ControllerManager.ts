@@ -28,6 +28,7 @@ import {
 } from './ConsoleModeController'
 import { cycleRb3OntoSavedMode } from './ListenerCoordinator'
 import { RegistryInitializer } from './RegistryInitializer'
+import { SimulationParticipants, type SimulationParticipant } from './SimulationParticipants'
 import { ControllerLifecycle, LifecycleAbortedError } from './ControllerLifecycle'
 import { ControllerGraph } from './ControllerGraph'
 import { runControllerRestart } from './controllerRestart'
@@ -117,7 +118,7 @@ export class ControllerManager {
   private readonly graph: ControllerGraph
 
   private pendingValidationErrors: CueFileLoadReport[] = []
-  private onSimulationPreempt: (() => void) | null = null
+  private readonly simulations = new SimulationParticipants()
 
   private readonly testEffectRunner: TestEffectRunner
   /** RB3 cue-mode twin of {@link testEffectRunner}: dispatches through the RB3 chain runtime. */
@@ -157,6 +158,7 @@ export class ControllerManager {
       this.testEffectRunner.cancel()
       this.rb3TestEffectRunner.cancel()
     })
+    this.simulations.add({ name: 'test effect', stop: () => this.stopTestEffect() })
     this.graph =
       deps.graph ??
       new ControllerGraph({
@@ -283,12 +285,16 @@ export class ControllerManager {
   }
 
   /**
-   * Stop the simulations. Every input enable runs this first, as the input owns the rig chains, and
-   * so does the fault response.
+   * Stop every simulation participant. Each path that brings an input up runs this as its last step
+   * before the input takes the rig chains, and so do console entry and the fault response.
    */
-  public async preemptSimulation(): Promise<void> {
-    await this.stopTestEffect()
-    this.onSimulationPreempt?.()
+  public preemptSimulation(): Promise<void> {
+    return this.simulations.stopAll()
+  }
+
+  /** Runs a simulation request on the lifecycle queue. Refused once a shutdown has begun. */
+  public runSimulation<T>(request: () => Promise<T>): Promise<T> {
+    return this.lifecycle.runQueuedChange('Simulation', request)
   }
 
   /**
@@ -298,8 +304,8 @@ export class ControllerManager {
    */
   public async enableYarg(): Promise<void> {
     await this.lifecycle.runQueuedEnable(async () => {
-      await this.preemptSimulation()
       await this.listenerLifecycle.audio.disableAudio()
+      await this.preemptSimulation()
       await this.listenerLifecycle.yargRb3.enableYarg(this.isInitialized, () => this.init())
     })
   }
@@ -314,8 +320,8 @@ export class ControllerManager {
   /** Enable Rb3 listener. */
   public async enableRb3(): Promise<void> {
     await this.lifecycle.runQueuedEnable(async () => {
-      await this.preemptSimulation()
       await this.listenerLifecycle.audio.disableAudio()
+      await this.preemptSimulation()
       await this.listenerLifecycle.yargRb3.enableRb3(this.isInitialized, () => this.init())
     })
   }
@@ -413,9 +419,9 @@ export class ControllerManager {
     }
   }
 
-  /** Called when an input takes over the rig chains, so running simulations stop. */
-  public setOnSimulationPreempt(callback: (() => void) | null): void {
-    this.onSimulationPreempt = callback
+  /** Adds a simulation every input stops before it takes the rig chains. Returns its removal. */
+  public addSimulationParticipant(participant: SimulationParticipant): () => void {
+    return this.simulations.add(participant)
   }
 
   public getCueHandler(): CueHandler | null {
@@ -511,6 +517,7 @@ export class ControllerManager {
       setInitialized: (value) => {
         this.isInitialized = value
       },
+      stopSimulations: () => this.preemptSimulation(),
       restartTeardownListeners: () => [...(this.onControllerRestartListeners ?? [])],
     })
   }
@@ -518,9 +525,9 @@ export class ControllerManager {
   /** Enable audio listener and processor. */
   public async enableAudio(): Promise<void> {
     await this.lifecycle.runQueuedEnable(async () => {
-      await this.preemptSimulation()
       await this.listenerLifecycle.yargRb3.disableYarg()
       await this.listenerLifecycle.yargRb3.disableRb3()
+      await this.preemptSimulation()
       await this.listenerLifecycle.audio.enableAudio(this.isInitialized, () => this.init())
     })
   }
@@ -550,6 +557,7 @@ export class ControllerManager {
       config: this.config,
       isInitialized: () => this.isInitialized,
       init: () => this.init(),
+      stopSimulations: () => this.preemptSimulation(),
     })
   }
 

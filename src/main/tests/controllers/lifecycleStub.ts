@@ -4,6 +4,7 @@ import { ControllerManager } from '../../controllers/ControllerManager'
 import type { ControllerGraph } from '../../controllers/ControllerGraph'
 import type { SenderLifecycleController } from '../../controllers/SenderLifecycleController'
 import type { TestEffectRunner } from '../../controllers/TestEffectRunner'
+import type { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import type { LifecyclePhase } from '../../../shared/ipcTypes'
 import type { WireSenderId } from '../../../photonics-dmx/types'
@@ -131,8 +132,10 @@ export interface StubbedManagerOptions {
   consoleMode?: ReturnType<typeof consoleModeStub>
   /** Let the manager build its own console controller over the stub listeners. */
   ownConsoleMode?: boolean
-  /** The YARG test-effect runner, when a suite drives a real one. */
-  testEffectRunner?: TestEffectRunner
+  /** The YARG test-effect runner, when a suite drives a real one or watches its stops. */
+  testEffectRunner?: Pick<TestEffectRunner, 'cancel' | 'stopTestEffect'>
+  /** The motion simulator, when a suite stops a real one. */
+  motionCueSimulator?: MotionCueSimulator
   /**
    * Stands in for the graph build. Brings the lifecycle to running unless a suite says otherwise.
    */
@@ -172,7 +175,7 @@ export function stubbedManager(options: StubbedManagerOptions = {}): StubbedMana
       listenerLifecycle: listeners,
       senderLifecycle: options.senderLifecycle ?? senders,
       ...(options.ownConsoleMode ? {} : { consoleMode }),
-      motionCueSimulator: { reset: jest.fn() },
+      motionCueSimulator: options.motionCueSimulator ?? { reset: jest.fn() },
       testEffectRunner: options.testEffectRunner ?? testEffects(),
       rb3TestEffectRunner: testEffects(),
       registryInit: options.ownInit?.registryInit ?? {},
