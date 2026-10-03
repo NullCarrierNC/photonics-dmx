@@ -13,6 +13,12 @@ import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { validateNodeCueFile } from '../../../../cues/node/schema/validation'
 import type { NodeCueFile, NodeCueMode } from '../../../../cues/types/nodeCueTypes'
+import { failFolderFlush, restoreFolderFlush } from '../../../helpers/failingFolderFlush'
+
+jest.mock('fs/promises', () => {
+  const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
+  return { ...actual, open: jest.fn(actual.open) }
+})
 
 const ALT1 = path.join(__dirname, '../../../historical/v0.5.5-alpha.5/yarg-alt1.json')
 
@@ -91,6 +97,7 @@ describe('saving a cue file', () => {
   })
 
   afterEach(async () => {
+    restoreFolderFlush()
     await loader.dispose()
     __resetNodeCueKindStrategiesForTests()
     AudioCueRegistry.getInstance().reset()
@@ -154,6 +161,19 @@ describe('saving a cue file', () => {
 
     expect(strategy.registerFile).toHaveBeenCalledTimes(2)
     expect(listed('user-one.json')?.errors).toEqual(['refused by the kind'])
+  })
+
+  it('registers a save whose folder flush failed and knows its change as its own', async () => {
+    const yargDir = path.join(baseDir, 'node-data', 'cues', 'yarg')
+    const changes = jest.fn()
+    loader.on('changed', changes)
+    failFolderFlush(yargDir)
+
+    await loader.saveFile('yarg', 'user-one.json', good)
+    await loader.reportChange(path.join(yargDir, 'user-one.json'))
+
+    expect(yarg.getAllGroups()).toContain('user-one')
+    expect(changes).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the summary of a save that lands while every file loads', async () => {

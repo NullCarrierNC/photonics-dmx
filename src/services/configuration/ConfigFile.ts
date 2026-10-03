@@ -598,6 +598,12 @@ export class ConfigFile<T> {
     )
   }
 
+  /** Resolves once every update, change and save queued so far has finished, landed or not. */
+  async settled(): Promise<void> {
+    await this.mutateChain
+    await this.saveChain
+  }
+
   /** Whether the file was on disk when this build opened it, even corrupt or unreadable. */
   wasFoundAtLoad(): boolean {
     return this.foundAtLoad

@@ -24,6 +24,9 @@ jest.mock('fs/promises', () => ({
   writeFile: jest.fn().mockResolvedValue(undefined),
   rename: jest.fn().mockResolvedValue(undefined),
   unlink: jest.fn().mockResolvedValue(undefined),
+  open: jest.fn(() =>
+    Promise.resolve({ sync: () => Promise.resolve(), close: () => Promise.resolve() }),
+  ),
 }))
 
 import * as fs from 'fs'

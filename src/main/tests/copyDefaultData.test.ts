@@ -8,13 +8,17 @@ jest.mock('electron', () => ({
 
 jest.mock('fs/promises', () => {
   const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
-  return { ...actual, rename: jest.fn(actual.rename) }
+  return { ...actual, rename: jest.fn(actual.rename), open: jest.fn(actual.open) }
 })
 
 let appRoot: string
 
 import * as fsPromises from 'fs/promises'
 import { copyDefaultData } from '../utils/copyDefaultData'
+import {
+  failFolderFlush,
+  restoreFolderFlush,
+} from '../../photonics-dmx/tests/helpers/failingFolderFlush'
 
 const renameMock = jest.mocked(fsPromises.rename)
 const realRename = jest.requireActual<typeof import('fs/promises')>('fs/promises').rename
@@ -60,6 +64,7 @@ describe('copyDefaultData', () => {
     fs.rmSync(tmp, { recursive: true, force: true })
     jest.restoreAllMocks()
     renameMock.mockImplementation(realRename)
+    restoreFolderFlush()
   })
 
   it('seeds a bundled file that is not there yet', async () => {
@@ -70,6 +75,18 @@ describe('copyDefaultData', () => {
     const written = JSON.parse(fs.readFileSync(path.join(appData, 'good.json'), 'utf-8'))
     expect(written.bundled).toBe(true)
     expect(written.group.id).toBe('g')
+  })
+
+  it('seeds every file into a folder whose flush fails', async () => {
+    seedSource({
+      'a.json': JSON.stringify({ cueVersion: 1, group: { id: 'a' } }),
+      'b.json': JSON.stringify({ cueVersion: 1, group: { id: 'b' } }),
+    })
+    failFolderFlush(appData)
+
+    await expect(copyDefaultData(appRoot, appData)).resolves.toBeUndefined()
+
+    expect(fs.readdirSync(appData).sort()).toEqual(['a.json', 'b.json'])
   })
 
   it('carries on past a bundled file it cannot read', async () => {

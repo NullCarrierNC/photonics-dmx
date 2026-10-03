@@ -1,0 +1,26 @@
+import * as fsPromises from 'fs/promises'
+import * as path from 'path'
+import { jest } from '@jest/globals'
+
+const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
+
+/**
+ * Makes every flush of `folder` fail with EIO. A suite mocks `fs/promises` with an `open` that
+ * wraps the real one, and every other path opens and flushes as usual.
+ */
+export function failFolderFlush(folder: string): void {
+  jest.mocked(fsPromises.open).mockImplementation(async (target, flags, mode) => {
+    const handle = await actual.open(target, flags, mode)
+    if (path.resolve(String(target)) === path.resolve(folder)) {
+      handle.sync = async () => {
+        throw Object.assign(new Error('EIO: i/o error, fsync'), { code: 'EIO' })
+      }
+    }
+    return handle
+  })
+}
+
+/** Opens and flushes every path as the real `fs/promises` does. */
+export function restoreFolderFlush(): void {
+  jest.mocked(fsPromises.open).mockImplementation(actual.open)
+}

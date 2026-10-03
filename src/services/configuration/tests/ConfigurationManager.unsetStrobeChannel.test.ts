@@ -52,6 +52,9 @@ jest.mock('fs/promises', () => ({
   writeFile: jest.fn(() => Promise.resolve(undefined)),
   rename: jest.fn(() => Promise.resolve(undefined)),
   unlink: jest.fn(() => Promise.resolve(undefined)),
+  open: jest.fn(() =>
+    Promise.resolve({ sync: () => Promise.resolve(), close: () => Promise.resolve() }),
+  ),
 }))
 
 /** A PAR template whose "Strobe Channel?" option is on with no channel number yet. */

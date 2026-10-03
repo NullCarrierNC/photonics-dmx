@@ -7,31 +7,61 @@ import { writeFileAtomic } from './atomicFileWrite'
 
 jest.mock('fs/promises', () => {
   const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
-  return { ...actual, writeFile: jest.fn(actual.writeFile) }
+  return {
+    ...actual,
+    writeFile: jest.fn(actual.writeFile),
+    open: jest.fn(actual.open),
+    rename: jest.fn(actual.rename),
+  }
 })
 
+const actualFs = jest.requireActual<typeof import('fs/promises')>('fs/promises')
 const writeFileMock = jest.mocked(fsPromises.writeFile)
-const realWriteFile = jest.requireActual<typeof import('fs/promises')>('fs/promises').writeFile
+const openMock = jest.mocked(fsPromises.open)
+const renameMock = jest.mocked(fsPromises.rename)
 
-/** A disk that fills partway through a write: half the contents land, then the write fails. */
-function fillDiskPartway(): void {
-  writeFileMock.mockImplementationOnce(async (target, data) => {
-    await realWriteFile(target, String(data).slice(0, String(data).length / 2))
-    throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+/** Each flush and rename the write makes, in order, by the base name of its path. */
+let steps: string[] = []
+
+type HandleEdit = (handle: fsPromises.FileHandle, opened: string) => void
+
+/** Opens real handles, records their flushes, and lets `edit` change each handle it opens. */
+function recordSteps(edit: HandleEdit = () => {}): void {
+  openMock.mockImplementation(async (target, flags) => {
+    const handle = await actualFs.open(target, flags)
+    const opened = path.basename(String(target))
+    const sync = handle.sync.bind(handle)
+    handle.sync = async () => {
+      steps.push(`flush ${opened}`)
+      await sync()
+    }
+    edit(handle, opened)
+    return handle
   })
+  renameMock.mockImplementation(async (from, to) => {
+    steps.push(`rename to ${path.basename(String(to))}`)
+    await actualFs.rename(from, to)
+  })
+}
+
+function failWith(code: string): Error {
+  return Object.assign(new Error(`${code}: failed`), { code })
 }
 
 describe('writeFileAtomic', () => {
   let dir: string
+  const realPlatform = process.platform
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atomic-write-'))
+    steps = []
+    recordSteps()
   })
 
   afterEach(() => {
+    jest.restoreAllMocks()
+    Object.defineProperty(process, 'platform', { value: realPlatform })
     fs.rmSync(dir, { recursive: true, force: true })
-    writeFileMock.mockReset()
-    writeFileMock.mockImplementation(realWriteFile)
   })
 
   it('replaces the file with the new contents whole', async () => {
@@ -47,11 +77,150 @@ describe('writeFileAtomic', () => {
   it('leaves the file as it was and no temp file when the disk fills mid-write', async () => {
     const filePath = path.join(dir, 'lib.json')
     fs.writeFileSync(filePath, '{"old":true}')
-    fillDiskPartway()
+    writeFileMock.mockImplementationOnce(async (target, data) => {
+      await actualFs.writeFile(target, String(data).slice(0, String(data).length / 2))
+      throw failWith('ENOSPC')
+    })
 
     await expect(writeFileAtomic(filePath, '{"new":true,"more":"data"}')).rejects.toThrow('ENOSPC')
 
     expect(fs.readFileSync(filePath, 'utf-8')).toBe('{"old":true}')
     expect(fs.readdirSync(dir)).toEqual(['lib.json'])
+  })
+
+  it('flushes the temp file before the rename and the folder after it', async () => {
+    const filePath = path.join(dir, 'lib.json')
+
+    await writeFileAtomic(filePath, '{"new":true}')
+
+    expect(steps).toEqual([
+      expect.stringMatching(/^flush \.lib\.json\.tmp\./),
+      'rename to lib.json',
+      `flush ${path.basename(dir)}`,
+    ])
+  })
+
+  it('leaves the file as it was and no temp file when the temp file cannot be flushed', async () => {
+    const filePath = path.join(dir, 'lib.json')
+    fs.writeFileSync(filePath, '{"old":true}')
+    recordSteps((handle) => {
+      handle.sync = async () => {
+        throw failWith('EIO')
+      }
+    })
+
+    await expect(writeFileAtomic(filePath, '{"new":true}')).rejects.toThrow('EIO')
+
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe('{"old":true}')
+    expect(fs.readdirSync(dir)).toEqual(['lib.json'])
+  })
+
+  it('opens no folder on Windows', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    const filePath = path.join(dir, 'lib.json')
+
+    await writeFileAtomic(filePath, '{"new":true}')
+
+    expect(steps).toEqual([
+      expect.stringMatching(/^flush \.lib\.json\.tmp\./),
+      'rename to lib.json',
+    ])
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe('{"new":true}')
+  })
+
+  it("lands the write when a transient lock refuses the temp file's first reopen", async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const filePath = path.join(dir, 'lib.json')
+    fs.writeFileSync(filePath, '{"old":true}')
+    let refused = 0
+    openMock.mockImplementation(async (target, flags) => {
+      if (path.basename(String(target)).startsWith('.lib.json.tmp.') && refused++ === 0) {
+        throw failWith('EBUSY')
+      }
+      return actualFs.open(target, flags)
+    })
+
+    await writeFileAtomic(filePath, '{"new":true}')
+
+    expect(refused).toBe(2)
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe('{"new":true}')
+    expect(fs.readdirSync(dir)).toEqual(['lib.json'])
+  })
+
+  it('lands the write on a file system whose folder flush answers EINVAL, with no warning', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    recordSteps((handle, opened) => {
+      if (opened !== path.basename(dir)) return
+      handle.sync = async () => {
+        throw failWith('EINVAL')
+      }
+    })
+    const filePath = path.join(dir, 'lib.json')
+
+    await writeFileAtomic(filePath, '{"new":true}')
+
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe('{"new":true}')
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it.each(['ENOTSUP', 'EOPNOTSUPP'])(
+    'lands the write on a file system that refuses to open a folder with %s, with no warning',
+    async (code) => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+      openMock.mockImplementation(async (target, flags) => {
+        if (path.resolve(String(target)) === path.resolve(dir)) throw failWith(code)
+        return actualFs.open(target, flags)
+      })
+      const filePath = path.join(dir, 'lib.json')
+
+      await writeFileAtomic(filePath, '{"new":true}')
+
+      expect(fs.readFileSync(filePath, 'utf-8')).toBe('{"new":true}')
+      expect(warn).not.toHaveBeenCalled()
+    },
+  )
+
+  it('lands the write and warns, naming the file, when the folder flush fails', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    recordSteps((handle, opened) => {
+      if (opened !== path.basename(dir)) return
+      handle.sync = async () => {
+        throw failWith('EIO')
+      }
+    })
+    const filePath = path.join(dir, 'lib.json')
+
+    await writeFileAtomic(filePath, '{"new":true}')
+
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe('{"new":true}')
+    expect(fs.readdirSync(dir)).toEqual(['lib.json'])
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/lib\.json.*EIO/))
+  })
+
+  it('warns once for each folder whose flush keeps failing', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'atomic-write-other-'))
+    const folders = new Set([path.basename(dir), path.basename(other)])
+    recordSteps((handle, opened) => {
+      if (!folders.has(opened)) return
+      handle.sync = async () => {
+        throw failWith('EIO')
+      }
+    })
+
+    try {
+      await writeFileAtomic(path.join(dir, 'lib.json'), '{"n":1}')
+      await writeFileAtomic(path.join(dir, 'lib.json'), '{"n":2}')
+      await writeFileAtomic(path.join(dir, 'other.json'), '{"n":3}')
+      await writeFileAtomic(path.join(other, 'lib.json'), '{"n":4}')
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true })
+    }
+
+    expect(fs.readFileSync(path.join(dir, 'lib.json'), 'utf-8')).toBe('{"n":2}')
+    expect(warn.mock.calls.map(([line]) => String(line))).toEqual([
+      expect.stringContaining(path.join(dir, 'lib.json')),
+      expect.stringContaining(path.join(other, 'lib.json')),
+    ])
   })
 })

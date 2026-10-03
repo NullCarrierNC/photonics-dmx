@@ -92,6 +92,12 @@ export class ConfigurationManager {
     return out
   }
 
+  /** Resolves once every settings file has finished the saves queued so far, landed or not. */
+  public async settled(): Promise<void> {
+    const files = [this.preferences, this.userLights, this.lightingLayout, this.dmxRigs]
+    await Promise.all(files.map((file) => file.settled()))
+  }
+
   /**
    * Called each time a recovery event is queued after startup, so a running window can collect it.
    * Startup's own events wait for the window's first collection.
