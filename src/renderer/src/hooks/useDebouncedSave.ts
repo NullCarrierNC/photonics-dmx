@@ -46,9 +46,11 @@ export function useDebouncedSave<T>(
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const held = useRef<{ value: T } | null>(null)
   const written = useRef<{ value: T } | null>(null)
-  // The write still waiting on its answer. Only it may record what landed, and a seed or a later
-  // write takes that from it.
+  // The write still waiting on its answer, which is what main holds next.
   const attempt = useRef<{ value: T } | null>(null)
+  // The write that may record what landed. A seed or a later write takes that from it, and only a
+  // later write replaces `attempt`.
+  const recorder = useRef<{ value: T } | null>(null)
 
   // Held in a ref so the unmount write uses the current writer, not the one from the first render.
   const writeRef = useRef(write)
@@ -83,14 +85,20 @@ export function useDebouncedSave<T>(
       return
     }
     attempt.current = pending
+    recorder.current = pending
+    // Ends this write's turn, and says whether it may record what landed.
+    const settled = (): boolean => {
+      if (attempt.current === pending) attempt.current = null
+      if (recorder.current !== pending) return false
+      recorder.current = null
+      return true
+    }
     writeRef.current(pending.value).then(
       (landed) => {
-        if (attempt.current !== pending) return
-        attempt.current = null
-        if (landed !== false) written.current = pending
+        if (settled() && landed !== false) written.current = pending
       },
       (error) => {
-        if (attempt.current === pending) attempt.current = null
+        settled()
         log.error('A debounced save failed', error)
       },
     )
@@ -114,7 +122,7 @@ export function useDebouncedSave<T>(
   )
 
   const seed = useCallback((value: T): void => {
-    attempt.current = null
+    recorder.current = null
     written.current = { value }
   }, [])
 

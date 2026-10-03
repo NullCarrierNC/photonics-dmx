@@ -257,6 +257,27 @@ describe('LagCompensationSettings', () => {
     expect(slider(GAME).value).toBe('50')
   })
 
+  it('stores a step back to a delay that landed while a newer write is in flight', async () => {
+    const answers: (() => void)[] = []
+    savePrefs.mockImplementation(
+      () => new Promise((resolve) => answers.push(() => resolve({ success: true }))),
+    )
+    const store = renderWith({ videoLagCompensationMs: 50 })
+
+    fireEvent.change(slider(GAME), { target: { value: '51' } })
+    fireEvent.keyUp(slider(GAME), { key: 'ArrowRight' })
+    fireEvent.change(slider(GAME), { target: { value: '52' } })
+    fireEvent.keyUp(slider(GAME), { key: 'ArrowRight' })
+    await act(async () => answers[0]())
+    fireEvent.change(slider(GAME), { target: { value: '51' } })
+    fireEvent.keyUp(slider(GAME), { key: 'ArrowLeft' })
+    for (const answer of answers.slice(1)) await act(async () => answer())
+
+    expect(savePrefs).toHaveBeenLastCalledWith({ videoLagCompensationMs: 51 })
+    expect(store.get(lightingPrefsAtom).videoLagCompensationMs).toBe(51)
+    expect(slider(GAME).value).toBe('51')
+  })
+
   it('writes a held change when the card goes away', async () => {
     const { unmount } = renderWithProviders(<LagCompensationSettings />, {
       seed: (set) => set(lightingPrefsAtom, {}),
