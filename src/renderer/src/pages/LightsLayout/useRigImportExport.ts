@@ -304,10 +304,18 @@ export function useRigImportExport({
       const remaining = rigs.filter((r) => r.id !== activeRigId)
       // Collapsing to a single rig hides the routing UI elsewhere; strip the survivor's outputs.
       let clearedRes: unknown
+      let clearFailure: string | undefined
       if (remaining.length === 1) {
         const cleared = clearRigOutputs(remaining[0])
         if (cleared !== remaining[0]) {
-          clearedRes = await saveDmxRig(cleared)
+          try {
+            const clearRes = await saveDmxRig(cleared)
+            clearedRes = clearRes
+            if (!clearRes.success) clearFailure = clearRes.error
+          } catch (error) {
+            log.error('Failed to clear the routing of the rig left:', error)
+            clearFailure = error instanceof Error ? error.message : String(error)
+          }
         }
       }
 
@@ -330,6 +338,14 @@ export function useRigImportExport({
         setActiveLightsConfig(remaining[0].config)
       }
 
+      if (clearFailure !== undefined) {
+        showToast(
+          `Rig deleted: ${target.name}, but the output routing of ${remaining[0].name} could not be cleared. ${clearFailure}`,
+          'error',
+          8000,
+        )
+        return
+      }
       reportLanded(showToast, [res, clearedRes], `Rig deleted: ${target.name}`)
     } catch (error) {
       log.error('Failed to delete rig:', error)

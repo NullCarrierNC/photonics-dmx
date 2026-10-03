@@ -434,6 +434,29 @@ describe('useRigImportExport delete', () => {
     expect(view.result.current.activeRigId).toBe('b')
   })
 
+  it.each([
+    ['is refused', () => Promise.resolve({ success: false as const, error: 'locked' })],
+    ['throws', () => Promise.reject(new Error('locked'))],
+  ])(
+    'selects the rig left and says its routing stays when clearing it %s',
+    async (_how, answer) => {
+      const routed = rig('b', 'Rig B', { outputs: ['sacn'] })
+      jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([routed])
+      jest.mocked(ipcApi.saveDmxRig).mockImplementation(answer)
+      const view = renderRigs({ rigs: [RIG_A, routed] })
+      await run(view, (h) => h.handleDelete())
+
+      expect(view.result.current.rigs).toEqual([routed])
+      expect(view.result.current.activeRigId).toBe('b')
+      expect(view.showToast).toHaveBeenCalledWith(
+        'Rig deleted: Rig A, but the output routing of Rig B could not be cleared. locked',
+        'error',
+        8000,
+      )
+      expect(view.showToast).toHaveBeenCalledTimes(1)
+    },
+  )
+
   it('reports a refused delete and keeps the rigs', async () => {
     jest.mocked(ipcApi.deleteDmxRig).mockResolvedValue({ success: false, error: 'locked' })
     const view = renderRigs()
