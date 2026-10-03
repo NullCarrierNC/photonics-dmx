@@ -2,7 +2,8 @@ import { IpcMain, dialog } from 'electron'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { ControllerManager } from '../controllers/ControllerManager'
-import { sendToAllWindows } from '../utils/windowUtils'
+import { nodeExecutionTelemetry, sendToAllWindows } from '../utils/windowUtils'
+import { onRendererGone } from '../utils/rendererGone'
 import { NodeCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
 import { validateNodeCueFile } from '../../photonics-dmx/cues/node/schema/validation'
 import {
@@ -60,7 +61,28 @@ export function setupNodeCueHandlers(ipcMain: IpcMain, controllerManager: Contro
     }
     const loader = ensureLoader(controllerManager)
     loader.setDebugEnabled(enabled)
+    nodeExecutionTelemetry.setDebugEnabled(loader.isDebugEnabled())
     return { success: true, enabled: loader.isDebugEnabled() }
+  })
+
+  // A window's watches end with its page, when the page closes, reloads or stops running, whether
+  // or not it closed them first.
+  const watchingWindows = new Set<number>()
+  handleInvoke(ipcMain, NODE_CUES.WATCH_EXECUTION, log, async (event, watching: unknown) => {
+    if (typeof watching !== 'boolean') {
+      return ipcError('Watch flag must be true or false')
+    }
+    const { sender } = event
+    const windowId = sender.id
+    if (watching && !watchingWindows.has(windowId)) {
+      watchingWindows.add(windowId)
+      onRendererGone(sender, () => {
+        watchingWindows.delete(windowId)
+        nodeExecutionTelemetry.forget(windowId)
+      })
+    }
+    nodeExecutionTelemetry.watch(windowId, watching)
+    return { success: true }
   })
 
   handleInvoke(ipcMain, NODE_CUES.LIST, log, async () => {

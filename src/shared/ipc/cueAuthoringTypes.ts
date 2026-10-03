@@ -28,6 +28,11 @@ export interface CueAuthoringInvokeMap {
     request: boolean
     response: { success: true; enabled: boolean } | IpcErrorResult
   }
+  /** Open (`true`) or close one watch of node execution for the asking window. */
+  [NODE_CUES.WATCH_EXECUTION]: {
+    request: boolean
+    response: { success: true } | IpcErrorResult
+  }
   [NODE_CUES.LIST]: {
     request: void
     response: NodeCueListSummary | IpcErrorResult

@@ -6,6 +6,7 @@
 // ---- Node cues ----
 export const NODE_CUES = {
   SET_DEBUG: 'node-cues:set-debug',
+  WATCH_EXECUTION: 'node-cues:watch-execution',
   LIST: 'node-cues:list',
   RELOAD: 'node-cues:reload',
   READ: 'node-cues:read',

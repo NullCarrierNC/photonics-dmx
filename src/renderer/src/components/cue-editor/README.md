@@ -65,7 +65,7 @@ The editor communicates with the main process via:
 
 It also subscribes to main to renderer push channels for live feedback:
 
-- **`RENDERER_RECEIVE.NODE_EXECUTION`** - Node activation/deactivation events emitted by the runtime engines; consumed by `useActiveNodes` to highlight currently-running nodes in the canvas.
+- **`RENDERER_RECEIVE.NODE_EXECUTION`** - Node activation/deactivation events from the runtime engines, one batch per frame, sent only while a window watches through `NODE_CUES.WATCH_EXECUTION` or node-cue debug is on. `useActiveNodes` watches while a graph is open and highlights currently-running nodes in the canvas.
 - **`RENDERER_RECEIVE.NODE_CUE_RUNTIME_ERROR`** - Per-node runtime errors emitted by the runtime engines (`NodeExecutionEngine` / `EffectExecutionEngine`, both via their shared `BaseNodeExecutionEngine`, plus `BaseAudioNodeCue`) and surfaced in `DebugPanel`; consumed by `useErrorNodes` to flag failing nodes.
 - **`RENDERER_RECEIVE.DEBUG_LOG`** - Values tapped by a `debugger` logic node, shown in `DebugPanel`.
 - **`RENDERER_RECEIVE.NODE_CUES_CHANGED`** and **`EFFECTS_CHANGED`** - The loader's file watcher, so the file list follows edits made outside the editor.

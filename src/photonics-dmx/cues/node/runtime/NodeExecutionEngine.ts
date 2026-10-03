@@ -671,6 +671,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
 
   /** Flush any node activations that never deactivated so the UI doesn't leave nodes lit. */
   protected override onCancelStart(): void {
+    if (!this.sendsNodeExecution()) this.pendingActivations.clear()
     for (const nodeId of this.pendingActivations) {
       this.runtimeEmit(RENDERER_RECEIVE.NODE_EXECUTION, {
         type: 'deactivated',

@@ -207,6 +207,7 @@ const ANSWERS: Api = {
 
   // Node cue and effect files
   setNodeCueDebug: async (enabled) => ({ success: true, enabled }),
+  watchNodeExecution: async () => accepted,
   listNodeCueFiles: async () => ({ yarg: [], audio: [], rb3: [] }),
   reloadNodeCueFiles: async () => ({
     loaded: 0,

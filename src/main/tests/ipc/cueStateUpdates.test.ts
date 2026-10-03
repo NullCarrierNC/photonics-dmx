@@ -1,0 +1,54 @@
+import { describe, expect, it } from '@jest/globals'
+import { CUE_STATE_REPEAT_MS, createCueStateFilter } from '../../ipc/cueStateUpdates'
+import type { CueStateUpdate } from '../../../photonics-dmx/cues/registries/CueRegistry'
+import { CueType } from '../../../photonics-dmx/cues/types/cueTypes'
+
+const update = (overrides: Partial<CueStateUpdate> = {}): CueStateUpdate => ({
+  cueType: CueType.Verse,
+  groupId: 'g1',
+  isFallback: false,
+  cueStyle: 'primary',
+  counter: 1,
+  limit: 0,
+  ...overrides,
+})
+
+function setup() {
+  let now = 0
+  const filter = createCueStateFilter(() => now)
+  return { filter, advance: (ms: number) => (now += ms) }
+}
+
+describe('cue state updates', () => {
+  it('sends the same state once however many rigs and frames resolve it', () => {
+    const { filter } = setup()
+    const sent = Array.from({ length: 60 }, (_, i) => filter(update({ counter: i + 1 })))
+    expect(sent.filter(Boolean)).toHaveLength(1)
+  })
+
+  it.each([
+    ['cue type', { cueType: CueType.Chorus }],
+    ['group', { groupId: 'g2' }],
+    ['fallback flag', { isFallback: true }],
+  ])('sends at once when the %s changes', (_case, change) => {
+    const { filter } = setup()
+    filter(update())
+    expect(filter(update(change))).toBe(true)
+  })
+
+  it('repeats an unchanged state while the cue keeps running', () => {
+    const { filter, advance } = setup()
+    filter(update())
+    advance(CUE_STATE_REPEAT_MS - 1)
+    expect(filter(update())).toBe(false)
+    advance(1)
+    expect(filter(update())).toBe(true)
+  })
+
+  it('tracks the primary and secondary roles apart', () => {
+    const { filter } = setup()
+    filter(update())
+    expect(filter(update({ cueStyle: 'secondary' }))).toBe(true)
+    expect(filter(update())).toBe(false)
+  })
+})

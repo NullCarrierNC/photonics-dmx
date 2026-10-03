@@ -222,8 +222,20 @@ export abstract class BaseNodeExecutionEngine {
     })
   }
 
+  /**
+   * Whether node execution messages go anywhere: always to runtime callbacks, and to the
+   * broadcaster only while it wants them.
+   */
+  protected sendsNodeExecution(): boolean {
+    return (
+      this.runtimeCallbacks !== undefined ||
+      this.broadcaster.wants?.(RENDERER_RECEIVE.NODE_EXECUTION) !== false
+    )
+  }
+
   protected emitNodeExecution(type: 'activated' | 'deactivated', nodeId: string): void {
     this.trackActivation(type, nodeId)
+    if (!this.sendsNodeExecution()) return
     this.runtimeEmit(RENDERER_RECEIVE.NODE_EXECUTION, {
       type,
       cueId: this.getEmitCueId(),
