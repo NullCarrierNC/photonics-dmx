@@ -1,6 +1,7 @@
 import { CueType } from '../types/cueTypes'
 import { INetCue, CueStyle } from '../interfaces/INetCue'
 import type { LightingCueGroupCatalog } from './CueGroupCatalog'
+import { keepsSelection } from './cueHoldRule'
 import { createLogger } from '../../../shared/logger'
 import { monotonicNowMs } from '../../../shared/time'
 
@@ -490,17 +491,13 @@ export class CueSelectionPolicy {
   }
 
   /**
-   * Whether a cue type called again keeps the group it last got. A cue type that is still the one
-   * its role is playing is held and always keeps its group, whatever the window and however far
-   * apart its keepalives arrive. The window decides only a cue type the chart calls again after
-   * another cue: inside it the group is reused, and at 0 or past it a new one is rolled.
+   * Whether a cue type called again keeps the group it last got, by {@link keepsSelection}. It is
+   * held while it is still the cue type its role is playing, however far apart its keepalives come.
    */
   private withinConsistencyWindow(cueType: CueType, groupId: string, sinceLastMs: number): boolean {
     const cue = this.catalog.cueFrom(groupId, cueType)
-    if (cue !== null && this.roleFor(cue).lastCueName === cueType) {
-      return true
-    }
-    return sinceLastMs < this.cueConsistencyWindow
+    const held = cue !== null && this.roleFor(cue).lastCueName === cueType
+    return keepsSelection(held, sinceLastMs, this.cueConsistencyWindow)
   }
 
   /** Record the execution of a cue for consistency tracking. */
