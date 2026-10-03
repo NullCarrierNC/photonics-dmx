@@ -71,7 +71,7 @@ export function positionsToMask(positions: number[]): number {
  * The colour of LED position `index` (0..7) as a palette name - the per-position analogue of the global
  * `led-color` (which reports only the dominant bank across all positions). Priority red > green > blue >
  * yellow when a position is lit in more than one bank (the rare overlap case), `'transparent'` when unlit,
- * so binding it to a laser/effect colour lets a dark position show through rather than paint black.
+ * so binding it to an effect colour lets a dark position show through rather than paint black.
  */
 export function ledColorAt(
   frame: Partial<CueData> | undefined,

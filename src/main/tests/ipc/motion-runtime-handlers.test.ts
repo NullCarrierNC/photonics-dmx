@@ -67,7 +67,7 @@ describe('GET_RUNNING_MOTION_CUE', () => {
   })
 
   it('refuses a domain it does not know', async () => {
-    await expect(handler({}, { domain: 'laser' })).resolves.toEqual(
+    await expect(handler({}, { domain: 'stage' })).resolves.toEqual(
       expect.objectContaining({ success: false }),
     )
     await expect(handler({}, 'yarg')).resolves.toEqual(expect.objectContaining({ success: false }))

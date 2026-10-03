@@ -127,7 +127,7 @@ describe('rig import', () => {
         {
           id: 't1',
           position: 0,
-          fixture: 'laser',
+          fixture: 'fog-machine',
           label: 'L',
           name: 'L',
           isStrobeEnabled: false,
@@ -136,6 +136,6 @@ describe('rig import', () => {
       ]),
     )
 
-    expect(result).toEqual({ success: false, error: expect.stringContaining('laser') })
+    expect(result).toEqual({ success: false, error: expect.stringContaining('fog-machine') })
   })
 })

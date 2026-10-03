@@ -85,13 +85,13 @@ describe('cue schema registry', () => {
       net: kindSchema('lighting', 'cueType'),
       audio: kindSchema('lighting', 'cueTypeId'),
     })
-    registerKindSchema('laser', {
-      net: kindSchema('laser', 'cueType'),
-      audio: kindSchema('laser', 'cueTypeId'),
+    registerKindSchema('pyro', {
+      net: kindSchema('pyro', 'cueType'),
+      audio: kindSchema('pyro', 'cueTypeId'),
     })
 
     const validate = validatorFor('yarg')
-    expect(validate(file('yarg', [{ id: 'a', kind: 'laser', cueType: 'Chorus' }]))).toBe(true)
+    expect(validate(file('yarg', [{ id: 'a', kind: 'pyro', cueType: 'Chorus' }]))).toBe(true)
     expect(validate(file('yarg', [{ id: 'b', kind: 'lighting', cueType: 'Chorus' }]))).toBe(true)
   })
 
@@ -104,9 +104,9 @@ describe('cue schema registry', () => {
 
     // The compiled validator cannot grow a kind, so this has to be loud rather than a no-op.
     expect(() =>
-      registerKindSchema('laser', {
-        net: kindSchema('laser', 'cueType'),
-        audio: kindSchema('laser', 'cueTypeId'),
+      registerKindSchema('pyro', {
+        net: kindSchema('pyro', 'cueType'),
+        audio: kindSchema('pyro', 'cueTypeId'),
       }),
     ).toThrow(/registered after/i)
   })
@@ -139,16 +139,16 @@ describe('the shipped registration path', () => {
     const cueFiles = await import('../../../cues/node/schema/cueFiles')
 
     expect(() =>
-      registerKindSchema('laser', {
-        net: kindSchema('laser', 'cueType'),
-        audio: kindSchema('laser', 'cueTypeId'),
+      registerKindSchema('pyro', {
+        net: kindSchema('pyro', 'cueType'),
+        audio: kindSchema('pyro', 'cueTypeId'),
       }),
     ).not.toThrow()
 
     // And the kind it registered is in the validator the shipped accessor hands back.
     const validate = cueFiles.validateYargSchema()
     expect(
-      validate(file('yarg', [{ id: 'c1', kind: 'laser', cueType: 'Chorus' }]) as unknown as object),
+      validate(file('yarg', [{ id: 'c1', kind: 'pyro', cueType: 'Chorus' }]) as unknown as object),
     ).toBe(true)
   })
 })
