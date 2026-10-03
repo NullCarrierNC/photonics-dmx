@@ -105,11 +105,13 @@ describe('the bundled YARG beat-counting motion cues', () => {
     return heads
   }
 
+  const home = DEFAULT_MOVING_HEAD_FIXTURE_CONFIG.panHome
+
   it.each([
     ['with a lighting cue', lightingCue],
     ['with no lighting cue', null],
   ])(
-    'Cross Beat Half moves on the first beat and every second beat after it %s',
+    'Cross Beat Half eases off home on the first beat and swings every second beat after it %s',
     async (_label, lighting) => {
       jest.spyOn(CueRegistry.getInstance(), 'getCueImplementation').mockReturnValue(lighting)
       handler = new CueHandler(harness.lightManager, harness.sequencer, {
@@ -121,9 +123,13 @@ describe('the bundled YARG beat-counting motion cues', () => {
 
       for (const pans of heads) {
         const panAt = (t: number): number | undefined => pans.find((sample) => sample.t === t)?.pan
-        // The first beat aims the head, and it holds that bearing until the third beat.
-        expect(panAt(100)).toBe(panAt(900))
-        expect(panAt(100)).not.toBe(panAt(1900))
+        // The first beat eases the head off home over two beats to its first bearing.
+        const first = panAt(1000)!
+        for (const t of [100, 500]) {
+          expect(Math.abs(panAt(t)! - home)).toBeGreaterThan(0)
+          expect(Math.abs(panAt(t)! - home)).toBeLessThan(Math.abs(first - home))
+        }
+        expect(first).not.toBe(panAt(1900))
         const swings = midSwings(pans).filter((t) => t > 200)
         expect(Math.round(swings[0]! / 500)).toBe(3)
         const beatsApart = swings.slice(1).map((swing, i) => Math.round((swing - swings[i]!) / 500))
@@ -132,7 +138,7 @@ describe('the bundled YARG beat-counting motion cues', () => {
     },
   )
 
-  it('Searchlights wanders from the first beat', async () => {
+  it('Searchlights eases off home from the first beat', async () => {
     jest
       .spyOn(CueRegistry.getInstance(), 'getRandomMotionCue')
       .mockReturnValue(bundledMotionCue('motion-searchlights'))
@@ -144,12 +150,13 @@ describe('the bundled YARG beat-counting motion cues', () => {
 
     const heads = await play(1900)
 
-    // The first beat sends each head off home, and the next wander waits for the fifth beat.
-    const home = DEFAULT_MOVING_HEAD_FIXTURE_CONFIG.panHome
-    const offHome = heads.filter((pans) => pans.find((sample) => sample.t === 250)?.pan !== home)
+    // The first beat starts each head wandering off home, one move eased over four beats.
+    const offHome = heads.filter((pans) => pans.find((sample) => sample.t === 1900)?.pan !== home)
     expect(offHome.length).toBeGreaterThan(0)
     for (const pans of heads) {
-      expect(new Set(pans.filter((sample) => sample.t >= 250).map((s) => s.pan)).size).toBe(1)
+      const steps = pans.slice(1).map((sample, i) => sample.pan - pans[i]!.pan)
+      expect(steps.every((step) => step >= 0) || steps.every((step) => step <= 0)).toBe(true)
+      expect(Math.max(...steps.map(Math.abs))).toBeLessThan(1)
     }
   })
 })

@@ -354,12 +354,16 @@ export class LightTransitionController {
   }
 
   /**
-   * Clears all transitions and merges, immediately forcing black states.
+   * Clears all transitions and merges, immediately forcing black states. Position-only layers and
+   * the moves heading to one stay, so the heads hold their aim.
    */
   public immediateBlackout(): void {
+    const aims = copyAims(this._currentLayerStates, this._transitionsByLight)
     this._transitionsByLight.clear()
     this._currentLayerStates.clear()
     this._heldLook.clear()
+    restoreLayers(this._currentLayerStates, aims.states)
+    restoreLayers(this._transitionsByLight, aims.transitions)
 
     // Immediately push black to all known lights
     const allLightIds = this._lightStateManager.getTrackedLightIds()

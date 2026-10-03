@@ -62,6 +62,7 @@ export class Sequencer implements ILightingController {
     this.systemEffectsController = new SystemEffectsController(
       this.lightTransitionController,
       this.layerManager,
+      () => this.stopMotionPatterns(),
     )
     this.effectManager = new EffectManager(
       this.layerManager,
@@ -274,6 +275,16 @@ export class Sequencer implements ILightingController {
   public removeAllEffects(): void {
     this.motionPatternEngine.removeAllPatterns()
     this.effectManager.removeAllEffects()
+    this.notifyMotionPatternsCleared()
+  }
+
+  /** Removes every motion pattern, then tells the pattern subscribers. */
+  private stopMotionPatterns(): void {
+    this.motionPatternEngine.removeAllPatterns()
+    this.notifyMotionPatternsCleared()
+  }
+
+  private notifyMotionPatternsCleared(): void {
     for (const listener of Array.from(this.motionPatternsClearedListeners)) {
       listener()
     }

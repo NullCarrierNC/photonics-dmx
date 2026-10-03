@@ -30,9 +30,13 @@ export class SystemEffectsController implements ISystemEffectsController {
    * @constructor
    * @param lightTransitionController The underlying transition controller
    * @param layerManager The layer manager instance
-   * @param timeoutManager The timeout manager
+   * @param stopMotion Stops the motion patterns when a blackout's wipe lands
    */
-  constructor(lightTransitionController: LightTransitionController, layerManager: ILayerManager) {
+  constructor(
+    lightTransitionController: LightTransitionController,
+    layerManager: ILayerManager,
+    private readonly stopMotion: () => void = () => {},
+  ) {
     this.lightTransitionController = lightTransitionController
     this.layerManager = layerManager
   }
@@ -114,10 +118,8 @@ export class SystemEffectsController implements ISystemEffectsController {
       // Set transitions for all lights
       const transitionPromises = allLightIds.map((lightId) => {
         return new Promise<void>((resolve) => {
-          // Get current light state to check for existing pan/tilt values
-          const currentLightState = this.lightTransitionController.getFinalLightState(lightId)
-
-          // Create a base blackout color without pan/tilt
+          // The fade carries no pan or tilt, so the aim below it keeps blending and a moving head
+          // follows its motion through the fade.
           const blackoutColor: RGBIO = {
             red: 0,
             green: 0,
@@ -127,16 +129,6 @@ export class SystemEffectsController implements ISystemEffectsController {
             blendMode: 'replace',
           }
 
-          // Only preserve pan/tilt for fixtures that already have them
-          if (currentLightState && currentLightState.pan !== undefined) {
-            blackoutColor.pan = currentLightState.pan
-          }
-
-          if (currentLightState && currentLightState.tilt !== undefined) {
-            blackoutColor.tilt = currentLightState.tilt
-          }
-
-          // Create a blackout transition that only preserves existing pan/tilt values
           const blackoutTransition: Transition = {
             transform: {
               color: blackoutColor,
@@ -149,10 +141,14 @@ export class SystemEffectsController implements ISystemEffectsController {
           // Fade from the light's current blended output, not its layer-0 state: a colour effect
           // on a higher layer (or no layer-0 state at all) would otherwise pop or snap to black at
           // the start of the fade instead of dimming smoothly from what is actually on screen.
+          const showing =
+            this.lightTransitionController.getFinalLightState(lightId) ??
+            this.lightTransitionController.getLightState(lightId, 0)
+          const { pan: _pan, tilt: _tilt, ...fadeFrom } = showing
           this.lightTransitionController.setTransition(
             lightId,
             BLACKOUT_LAYER,
-            currentLightState ?? this.lightTransitionController.getLightState(lightId, 0),
+            fadeFrom,
             blackoutTransition.transform.color,
             blackoutTransition.transform.duration,
             blackoutTransition.transform.easing,
@@ -212,7 +208,7 @@ export class SystemEffectsController implements ISystemEffectsController {
 
   /**
    * Drops every effect, queue and layer state and publishes black, keeping each moving head's
-   * pan/tilt. Ends both the instant blackout and a completed fade.
+   * pan/tilt, and stops the motion patterns. Ends both the instant blackout and a completed fade.
    */
   private wipeToBlack(): void {
     for (const layer of this.layerManager.getAllLayers()) {
@@ -220,6 +216,7 @@ export class SystemEffectsController implements ISystemEffectsController {
       this.layerManager.removeQueuedEffect(layer, 'all')
     }
     this.lightTransitionController.immediateBlackout()
+    this.stopMotion()
     this.onBlackoutCompleteCallback?.()
   }
 

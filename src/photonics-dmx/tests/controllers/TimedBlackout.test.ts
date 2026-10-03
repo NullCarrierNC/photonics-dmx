@@ -1,10 +1,11 @@
 /**
  * The timed blackout against a real sequencer.
  */
-import { afterEach, beforeEach, describe, expect, it } from '@jest/globals'
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { createSequencerHarness, type SequencerHarness } from '../helpers/sequencerHarness'
 import { getEffectSingleColor } from '../../effects/effectSingleColor'
 import type { RGBIO } from '../../types'
+import type { ResolvedMotionPatternSetting } from '../../cues/node/compiler/ActionEffectFactory'
 
 const WHITE: RGBIO = {
   red: 255,
@@ -247,5 +248,114 @@ describe('timed blackout', () => {
       harness.advanceBy(20)
       expect(anyLit()).toBe(false)
     }
+  })
+})
+
+describe('timed blackout on moving heads', () => {
+  const MOTION_LAYER = 120
+  const nod: ResolvedMotionPatternSetting = {
+    pattern: 'linear-sweep',
+    speedHz: 1,
+    sizeDeg: 40,
+    fanSpreadDeg: 0,
+    panWaveform: 'sine',
+    tiltWaveform: 'sine',
+    panAmplitudeDeg: 0,
+    tiltAmplitudeDeg: 40,
+    panPhaseOffsetDeg: 0,
+    panFreqMultiplier: 1,
+    tiltFreqMultiplier: 1,
+    linearSweepAxis: 'vertical',
+    gimbalCompensation: false,
+    bearingDeg: 180,
+    reverse: false,
+  }
+  let harness: SequencerHarness
+
+  beforeEach(() => {
+    harness = createSequencerHarness({ frontCount: 1, backCount: 0, movingHead: true })
+  })
+
+  afterEach(() => harness.cleanup())
+
+  const lights = (): ReturnType<SequencerHarness['lightManager']['getLights']> =>
+    harness.lightManager.getLights(['front'], 'all')
+  const head = (): RGBIO | null => harness.getLightState(harness.frontLightIds[0])
+
+  const lightAndNod = (): void => {
+    harness.sequencer.setEffect(
+      'look',
+      getEffectSingleColor({ color: WHITE, duration: 0, lights: lights() }),
+    )
+    harness.sequencer.addMotionPattern('nod', nod, lights(), MOTION_LAYER, 0)
+    harness.advanceBy(100)
+  }
+
+  it('keeps a motion pattern moving the heads through the fade', async () => {
+    lightAndNod()
+
+    const done = harness.sequencer.blackout(300)
+    const tilts = new Set<number | undefined>()
+    for (let elapsed = 0; elapsed < 300; elapsed += 50) {
+      harness.advanceBy(50)
+      tilts.add(head()?.tilt)
+    }
+    await done
+
+    expect(tilts.size).toBeGreaterThan(3)
+    expect(tilts.has(undefined)).toBe(false)
+  })
+
+  it('keeps a held aim through the fade', async () => {
+    harness.sequencer.setEffect(
+      'look',
+      getEffectSingleColor({ color: WHITE, duration: 0, lights: lights() }),
+    )
+    harness.sequencer.addEffect(
+      'aim',
+      getEffectSingleColor({
+        color: { ...WHITE, intensity: 0, opacity: 0, pan: 70, tilt: 30 },
+        duration: 0,
+        lights: lights(),
+        layer: MOTION_LAYER,
+      }),
+    )
+    harness.advanceBy(50)
+
+    const done = harness.sequencer.blackout(100)
+    harness.advanceBy(50)
+    expect(head()).toMatchObject({ pan: 70, tilt: 30 })
+    harness.advanceBy(60)
+    await done
+    harness.advanceBy(10)
+
+    expect(head()).toMatchObject({ pan: 70, tilt: 30, intensity: 0 })
+  })
+
+  it('stops motion patterns and tells their listeners when the fade lands', async () => {
+    lightAndNod()
+    const cleared = jest.fn()
+    harness.sequencer.onMotionPatternsCleared(cleared)
+
+    const done = harness.sequencer.blackout(100)
+    harness.advanceBy(110)
+    expect(harness.sequencer.getMotionPattern('nod')).toBeDefined()
+    await done
+    harness.advanceBy(10)
+
+    expect(harness.sequencer.getMotionPattern('nod')).toBeUndefined()
+    expect(cleared).toHaveBeenCalledTimes(1)
+    expect(head()?.intensity).toBe(0)
+  })
+
+  it('stops motion patterns on an instant blackout', async () => {
+    lightAndNod()
+    const cleared = jest.fn()
+    harness.sequencer.onMotionPatternsCleared(cleared)
+
+    await harness.sequencer.blackout(0)
+
+    expect(harness.sequencer.getMotionPattern('nod')).toBeUndefined()
+    expect(cleared).toHaveBeenCalledTimes(1)
   })
 })
