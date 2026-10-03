@@ -96,6 +96,8 @@ export class Rb3StageKitCueProcessor {
   private started = false
   // Last song-span value (started && !inMenu); syncSongSpan fires song notifications on its edges.
   private wasInSong = false
+  // Last screen RB3E reported, so a repeat of it is not a screen change.
+  private lastScreenName: string | null = null
 
   private listener: EventEmitter | null = null
   private keepaliveTimer: ReturnType<typeof setInterval> | null = null
@@ -200,12 +202,16 @@ export class Rb3StageKitCueProcessor {
     }
   }
 
+  private cutStrobe(): void {
+    log.warn('Rb3StageKitCueProcessor: strobe outlived its packets, cutting it.')
+    this.releaseStrobe()
+  }
+
   /**
    * Drop the strobe the keepalive has been sustaining. The slot is stopped as well as the state
    * cleared, so the next tick has nothing to re-dispatch and the slot goes dark with it.
    */
-  private cutStrobe(): void {
-    log.warn('Rb3StageKitCueProcessor: strobe outlived its packets, cutting it.')
+  private releaseStrobe(): void {
     this.strobeState = 'Strobe_Off'
     this.runtime.stopActiveStrobe()
     void this.runtime.handleCue(CueType.Strobe_Off, this.buildFrame())
@@ -222,9 +228,14 @@ export class Rb3StageKitCueProcessor {
     this.syncSongSpan()
   }
 
-  /** RB3E hub / song-select screens drive the same menu look as direct mode; other screens are
-   *  ignored. */
+  /** A screen change releases a held strobe. RB3E hub / song-select screens also drive the same
+   *  menu look as direct mode. */
   private handleScreenName(data: { screenName: string }): void {
+    const changed = data.screenName !== this.lastScreenName
+    this.lastScreenName = data.screenName
+    if (changed && this.strobeState !== 'Strobe_Off') {
+      this.releaseStrobe()
+    }
     if (data.screenName !== RB3_MAIN_HUB_SCREEN && data.screenName !== RB3_SONG_SELECT_SCREEN) {
       return
     }
