@@ -112,6 +112,11 @@ export function useCueFileIO({
     openDocRef.current = editorDoc
   }, [editorDoc])
 
+  /** Drops every read in flight, for an action that opens something without reading a file. */
+  const supersedeReads = useCallback((): void => {
+    selectRequestRef.current += 1
+  }, [])
+
   /** Whether nothing was selected since `token` was issued and the document is still `path`. */
   const isStillOpen = useCallback(
     (token: number, mode: EditorDocument['mode'], path: string): boolean => {
@@ -515,6 +520,7 @@ export function useCueFileIO({
   ])
 
   return {
+    supersedeReads,
     selectFile,
     selectEffectFile,
     handleSave,

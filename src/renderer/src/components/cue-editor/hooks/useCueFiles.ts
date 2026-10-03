@@ -194,6 +194,7 @@ const useCueFiles = ({
     setCueKind,
     loadCueIntoFlow,
     getUpdatedDocument,
+    supersedeReads: fileIO.supersedeReads,
     rememberLastFilePath,
     refreshFiles: fileIO.refreshFiles,
     refreshEffectFiles: fileIO.refreshEffectFiles,
@@ -395,6 +396,7 @@ const useCueFiles = ({
   const handleModeChange = useCallback(
     (nextMode: string) => {
       const { isEffect, cueMode, nextKind, modeKey } = resolveModeTarget(nextMode)
+      fileIO.supersedeReads()
 
       setMode(cueMode)
       if (!isEffect) {

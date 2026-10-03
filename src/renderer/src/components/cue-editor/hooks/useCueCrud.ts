@@ -85,6 +85,8 @@ export type UseCueCrudParams = {
   loadCueIntoFlow: (cue: AnyCue | AnyEffect | null) => void
   /** The open document with the canvas merged in, or null when no cue or effect is open. */
   getUpdatedDocument: () => EditorDocument | null
+  /** Drops any file read still in flight, so it cannot replace what this hook opens. */
+  supersedeReads: () => void
   rememberLastFilePath: (path: string | null) => void
   refreshFiles: () => Promise<void>
   refreshEffectFiles: () => Promise<void>
@@ -107,6 +109,7 @@ export function useCueCrud({
   setCueKind,
   loadCueIntoFlow,
   getUpdatedDocument,
+  supersedeReads,
   rememberLastFilePath,
   refreshFiles,
   refreshEffectFiles,
@@ -150,6 +153,7 @@ export function useCueCrud({
         return
       }
 
+      supersedeReads()
       if (isInEffectMode) {
         const file = createDefaultEffectFile(effectModeFor(mode))
         file.group.id = metadata.groupId
@@ -248,10 +252,12 @@ export function useCueCrud({
       setFilename,
       setValidationErrors,
       setIsDirty,
+      supersedeReads,
     ],
   )
 
   const handleAddCue = useCallback(() => {
+    supersedeReads()
     if (!editorDoc) {
       // A new document holds the one blank cue the default file carries, and is named after its
       // group until the first save creates the file.
@@ -288,9 +294,11 @@ export function useCueCrud({
     setFilename,
     setSelectedCueId,
     setIsDirty,
+    supersedeReads,
   ])
 
   const handleAddEffect = useCallback(() => {
+    supersedeReads()
     if (!editorDoc) {
       const file = createDefaultEffectFile(effectModeFor(mode))
       const newEffect = file.effects[0]
@@ -322,6 +330,7 @@ export function useCueCrud({
     setFilename,
     setSelectedCueId,
     setIsDirty,
+    supersedeReads,
   ])
 
   const removeCue = useCallback(
