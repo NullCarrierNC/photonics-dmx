@@ -9,7 +9,6 @@ import {
 import type { DmxValuesPayload } from '../../shared/ipcTypes'
 import { DmxLightManager } from './DmxLightManager'
 import { blackoutUniverse, normaliseUniverseBuffer } from '../helpers/dmxHelpers'
-import { scaleDmxValueByPercent } from '../helpers/brightnessScaling'
 import { resolveMovingHeadAxes, StrobePeakLatch } from './publisherLightOutput'
 import { FixtureChannelWriter, strobeChannelChops, type LightOutput } from './fixtureChannelWriter'
 import type { PublisherSenders } from './SenderManager'
@@ -24,7 +23,13 @@ import { VenueFrameProcessor } from './VenueFrameProcessor'
 import { WireSlotGovernor } from './wireSlotGovernor'
 import { WireOutputDelay } from './WireOutputDelay'
 import { StrobeStateManager } from './StrobeStateManager'
-import { MASTER_DIMMER_MAX_PERCENT, MasterOutputState } from './MasterOutputState'
+import { MasterOutputState } from './MasterOutputState'
+import {
+  applyMasterToFrame,
+  CONSOLE_CHANNEL_PLAN,
+  MasterOutputPlans,
+  type MasterChannelPlan,
+} from './masterOutputChannels'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('DmxPublisher')
 
@@ -171,6 +176,12 @@ export class DmxPublisher {
   private _lastManualBuffer: Record<number, number> | null = null
   /** The routing {@link _lastManualBuffer} was sent with. */
   private _manualRig: ManualOutputRig | null = null
+  /** Latest preview payload before the master output, so a control change can re-send it. */
+  private _lastIpcPayload: DmxValuesPayload | null = null
+  /** The strobe gate the last published frame was computed under. */
+  private _framesStrobeGate = true
+  /** What the master output acts on in each rig's and each wire slot's frame. */
+  private readonly _masterPlans: MasterOutputPlans
   /** Re-pointed per rig rather than rebuilt. */
   private _frameContext: PublisherFrameContext = { nowMs: 0, rigId: '' }
   /** Reused across every fixture in a frame so the colour stage allocates nothing. */
@@ -182,8 +193,11 @@ export class DmxPublisher {
   private _timing: PublisherTiming = REAL_TIMING
   /** Per-wire-sender governor + working buffer state. */
   private readonly _governor: WireSlotGovernor
-  /** Holds wire frames for the output delay, leaving the IPC preview immediate. */
-  private readonly _wireDelay: WireOutputDelay
+  /**
+   * Holds wire frames for the output delay, leaving the IPC preview immediate. The master output
+   * applies as each frame leaves it, so a control change reaches frames already held.
+   */
+  private readonly _wireDelay: WireOutputDelay<MasterChannelPlan>
   /** Lightweight rate cap for the IPC preview path (separate from wire-slot governor). */
   private _ipc: IpcGovernor = { lastSendTimeMs: 0, pending: null, trailingTimer: null }
 
@@ -208,14 +222,25 @@ export class DmxPublisher {
     }
     this._frameProcessor = options.frameProcessor ?? new VenueFrameProcessor()
     this._masterOutput = options.masterOutput ?? new MasterOutputState()
+    this._masterPlans = new MasterOutputPlans(this._masterOutput)
     // The governor sends through the delay, so the hold sits below its rate gate and leaves its
     // dirty-skip and trailing-timer bookkeeping on real time.
-    this._wireDelay = new WireOutputDelay(
-      { send: (wireId, buffer) => this._sender.send(wireId, buffer) },
+    this._wireDelay = new WireOutputDelay<MasterChannelPlan>(
+      {
+        send: (wireId, buffer, plan) =>
+          this._sender.send(wireId, applyMasterToFrame(buffer, plan, this._masterOutput)),
+      },
       this._timing,
       options.getLagCompensationMs ?? ((): number => 0),
     )
-    this._governor = new WireSlotGovernor(this._wireDelay, this._timing, this._minIntervalMs)
+    this._governor = new WireSlotGovernor(
+      {
+        send: (wireId, buffer) =>
+          this._wireDelay.send(wireId, buffer, this._masterPlans.slot(wireId)),
+      },
+      this._timing,
+      this._minIntervalMs,
+    )
 
     this.publish = this.publish.bind(this)
     if (this._lightStateManager) {
@@ -318,30 +343,20 @@ export class DmxPublisher {
     this._resetGovernorAllSlots()
 
     const normalised = normaliseUniverseBuffer(buffer)
-    const out =
-      this._masterOutput.isBlackoutActive() || Object.keys(normalised).length === 0
-        ? this._immediateBlackoutData
-        : normalised
+    const out = Object.keys(normalised).length === 0 ? this._immediateBlackoutData : normalised
 
-    const writeWires = (): void => {
-      const enabled = this._sender.getEnabledWireSenders()
-      const targets = this._resolveRigOutputs(rig, enabled)
-      for (const wireId of enabled) {
-        if (targets.includes(wireId)) {
-          this._governor.markWritten(wireId, out)
-          void this._wireDelay.send(wireId, out)
-          continue
-        }
-        const release = this._governor.releaseAll(wireId)
-        if (release !== null) {
-          void this._wireDelay.send(wireId, release)
-        }
+    const enabled = this._sender.getEnabledWireSenders()
+    const targets = this._resolveRigOutputs(rig, enabled)
+    for (const wireId of enabled) {
+      if (targets.includes(wireId)) {
+        this._governor.markWritten(wireId, out)
+        void this._wireDelay.send(wireId, out, CONSOLE_CHANNEL_PLAN)
+        continue
       }
-    }
-    if (this._masterOutput.isBlackoutActive()) {
-      this._wireDelay.emitNow(writeWires)
-    } else {
-      writeWires()
+      const release = this._governor.releaseAll(wireId)
+      if (release !== null) {
+        void this._wireDelay.send(wireId, release, this._masterPlans.slot(wireId))
+      }
     }
     if (this._sender.isIpcEnabled()) {
       this._dispatchIpc({ kind: 'manual', buffer: out })
@@ -385,24 +400,37 @@ export class DmxPublisher {
   /**
    * Re-emit the current look after {@link MasterOutputState} changed. A running show would pick a
    * new level up on its next frame anyway, but a rig idle between songs publishes nothing, and a
-   * blackout that waited for the next cue would not be a blackout. Console mode re-sends its last
-   * raw buffer through the same gate. The governor reset puts the re-emit on the leading edge
-   * rather than waiting out the current rate window.
+   * blackout that waited for the next cue would not be a blackout.
+   *
+   * The level and blackout apply as frames leave the output delay, so the frame each wire shows
+   * goes out again under them and held frames keep their timing. The strobe gate applies as a
+   * frame is computed, so a change to it drops held frames and publishes the current look now.
+   * Console mode re-sends its last raw buffer through the same gate.
    */
   public refreshOutput(): void {
     if (this._isShutDown) {
       return
     }
-    this._resetGovernorAllSlots()
-    // Blackout, master dimmer and the strobe gate all re-emit through here, and an operator
-    // reaching for any of them means now, not once the output delay has run down.
-    this._wireDelay.emitNow(() => {
-      if (this._manualMode) {
-        this._resendManualBuffer()
-        return
-      }
-      this.publishNow(this._lastPublishedLights)
-    })
+    const strobeGate = this._masterOutput.isStrobeOutputEnabled()
+    if (strobeGate !== this._framesStrobeGate) {
+      this._framesStrobeGate = strobeGate
+      // The governor reset puts the re-emit on the leading edge.
+      this._resetGovernorAllSlots()
+      this._wireDelay.emitNow(() => {
+        if (this._manualMode) {
+          this._resendManualBuffer()
+          return
+        }
+        this.publishNow(this._lastPublishedLights)
+      })
+      return
+    }
+    this._wireDelay.resendDelivered(this._sender.getEnabledWireSenders())
+    if (this._lastIpcPayload !== null && this._sender.isIpcEnabled()) {
+      this._cancelTrailingIpc()
+      this._ipc.lastSendTimeMs = this._timing.now()
+      this._sender.sendIpc(this._masterPlans.preview(this._lastIpcPayload))
+    }
   }
 
   /**
@@ -463,6 +491,8 @@ export class DmxPublisher {
     // report again rather than staying suppressed for the life of the process.
     this._channelWriter.resetFaultReports()
 
+    this._masterPlans.setRigs(this._rigManagers)
+
     // A dropped rig's channels are released on the next frame, so publish one now rather than
     // waiting for a light state that may never arrive if the rig set is now empty.
     if (removedAny && !this._manualMode) {
@@ -482,7 +512,9 @@ export class DmxPublisher {
     // 1. Snapshot the set of currently-enabled wire-sender slots and reconcile state.
     const enabledWireSenders = this._sender.getEnabledWireSenders()
     const ipcEnabled = this._sender.isIpcEnabled()
-    this._governor.reconcile(new Set(enabledWireSenders))
+    const enabledSet = new Set(enabledWireSenders)
+    this._governor.reconcile(enabledSet)
+    this._wireDelay.retain(enabledSet)
 
     // If nobody's listening on the wire and IPC is off, there's nothing to do.
     if (enabledWireSenders.length === 0 && !ipcEnabled) {
@@ -502,18 +534,17 @@ export class DmxPublisher {
     // buffer is sparse).
     const ipcRigBuffers: Record<string, Record<number, number>> = {}
 
-    // 3. Global output controls, read once for the whole frame.
+    // 3. The strobe gate, read once for the whole frame. The master level and blackout apply as
+    //    the frame leaves the output delay.
     //
     // The strobe gate has to disarm two independent mechanisms. Treating the slot as inactive
     // covers the hardware strobe-speed channel, which is driven from `activeStrobeSlot` below. It
     // does NOT cover the opacity-driven flash: the blender has already folded that into the rgb /
     // intensity values arriving here, so those lights are zeroed individually in the light loop,
-    // which is what `suppressedStrobeLightIds` is for. A blackout disarms both as well.
-    const masterPercent = this._masterOutput.getOutputPercent()
+    // which is what `suppressedStrobeLightIds` is for.
+    this._framesStrobeGate = this._masterOutput.isStrobeOutputEnabled()
     const requestedStrobeSlot = this._strobeStateManager.getActive()
-    const strobeSuppressed =
-      requestedStrobeSlot != null &&
-      (!this._masterOutput.isStrobeOutputEnabled() || this._masterOutput.isBlackoutActive())
+    const strobeSuppressed = requestedStrobeSlot != null && !this._framesStrobeGate
     const activeStrobeSlot = strobeSuppressed ? null : requestedStrobeSlot
 
     // Strobe peak-hold state machine runs once per frame (across all rigs/lights).
@@ -629,21 +660,14 @@ export class DmxPublisher {
         b = held.blue
         intensity = held.intensity
 
-        // Global output controls, applied to colour and intensity only, and after the latch above
-        // so it still tracks true cue peaks rather than freezing whatever the fader happened to
-        // read. Pan, tilt, strobe speed and pinned `fixed` channels are excluded by construction:
-        // they are written below from values this block never touches.
+        // The strobe gate zeroes colour and intensity only, after the latch above so it still
+        // tracks true cue peaks. Pan, tilt, strobe speed and pinned `fixed` channels are written
+        // below from values this block never touches.
         if (suppressedStrobeLightIds?.has(lightId) === true) {
           r = 0
           g = 0
           b = 0
           intensity = 0
-        }
-        if (masterPercent !== MASTER_DIMMER_MAX_PERCENT) {
-          r = scaleDmxValueByPercent(r, masterPercent)
-          g = scaleDmxValueByPercent(g, masterPercent)
-          b = scaleDmxValueByPercent(b, masterPercent)
-          intensity = scaleDmxValueByPercent(intensity, masterPercent)
         }
 
         const { panOut, tiltOut } = isMovingHead(dmxLight)
@@ -729,8 +753,9 @@ export class DmxPublisher {
    * its entries.
    */
   private _dispatchIpc(payload: DmxValuesPayload): void {
+    this._lastIpcPayload = payload
     if (this._minIntervalMs <= 0) {
-      this._sender.sendIpc(payload)
+      this._sender.sendIpc(this._masterPlans.preview(payload))
       return
     }
 
@@ -739,7 +764,7 @@ export class DmxPublisher {
     if (this._ipc.lastSendTimeMs === 0 || elapsed >= this._minIntervalMs) {
       this._cancelTrailingIpc()
       this._ipc.lastSendTimeMs = now
-      this._sender.sendIpc(payload)
+      this._sender.sendIpc(this._masterPlans.preview(payload))
       return
     }
 
@@ -760,7 +785,7 @@ export class DmxPublisher {
     }
     this._ipc.pending = null
     this._ipc.lastSendTimeMs = this._timing.now()
-    this._sender.sendIpc(pending)
+    this._sender.sendIpc(this._masterPlans.preview(pending))
   }
 
   private _cancelTrailingIpc(): void {

@@ -28,7 +28,7 @@ describe('wire scenarios', () => {
     ).toEqual([
       'name must be a non-empty string',
       'give exactly one of files and rig',
-      'steps[0].type must be one of yarg, audio, rb3, idle, console, saveTemplates',
+      'steps[0].type must be one of yarg, audio, rb3, idle, console, saveTemplates, master',
       'steps[1].durationMs must be above 0',
     ])
     expect(scenarioProblems({ name: 'x', files: {}, steps: [] })).toEqual([
@@ -36,6 +36,9 @@ describe('wire scenarios', () => {
     ])
     expect(
       scenarioProblems({ name: 'x', files: {}, steps: [{ type: 'saveTemplates', templates: [] }] }),
+    ).toEqual([])
+    expect(
+      scenarioProblems({ name: 'x', files: {}, steps: [{ type: 'master', dimmerPercent: 50 }] }),
     ).toEqual([])
   })
 

@@ -114,8 +114,13 @@ function setup(
 const RGB_CHANNELS = { masterDimmer: 1, red: 2, green: 3, blue: 4 }
 const STROBE_VALUES = { slow: 50, medium: 100, fast: 150, fastest: 200 }
 
+/** Light a fixture emits on one colour, which is that channel times its dimmer when it has one. */
+function emitted(buffer: Record<number, number>, colour: number, dimmer?: number): number {
+  return dimmer === undefined ? buffer[colour]! : (buffer[colour]! * buffer[dimmer]!) / 255
+}
+
 describe('DmxPublisher master dimmer', () => {
-  it('scales colour and intensity on both the wire and the preview', () => {
+  it('dims a fixture with a dimmer channel through that channel alone', () => {
     const master = new MasterOutputState()
     master.setDimmerPercent(50)
     const { publisher, wire, ipc } = setup([{ id: 'l1', channels: RGB_CHANNELS }], master)
@@ -126,9 +131,51 @@ describe('DmxPublisher master dimmer', () => {
 
     // Unlike the per-fixture brightness trim, the master reaches the preview too: it is the
     // operator's own level, so the preview would be lying if it showed full output.
-    expect(wire()).toEqual({ 1: 128, 2: 100, 3: 50, 4: 20 })
-    expect(ipc()).toEqual({ 1: 128, 2: 100, 3: 50, 4: 20 })
+    expect(wire()).toEqual({ 1: 128, 2: 200, 3: 100, 4: 40 })
+    expect(ipc()).toEqual({ 1: 128, 2: 200, 3: 100, 4: 40 })
+    expect(emitted(wire(), 2, 1) / 200).toBeCloseTo(0.5, 2)
   })
+
+  it('dims a fixture whose master address is one of its colour channels through its colour', () => {
+    const master = new MasterOutputState()
+    master.setDimmerPercent(50)
+    const { publisher, wire, ipc } = setup(
+      [{ id: 'l1', channels: { masterDimmer: 2, red: 2, green: 3, blue: 4 } }],
+      master,
+    )
+
+    publisher.publish(
+      new Map<string, RGBIO>([['l1', rgbio({ red: 200, green: 100, blue: 40, intensity: 255 })]]),
+    )
+
+    expect(wire()).toEqual({ 2: 100, 3: 50, 4: 20 })
+    expect(ipc()).toEqual({ 2: 100, 3: 50, 4: 20 })
+  })
+
+  it.each([25, 50, 75])(
+    'gives fixtures with and without a dimmer channel the same share of light at %i%%',
+    (percent) => {
+      const master = new MasterOutputState()
+      master.setDimmerPercent(percent)
+      const { publisher, wire } = setup(
+        [
+          { id: 'dimmer', channels: RGB_CHANNELS },
+          { id: 'rgb', channels: { masterDimmer: 12, red: 12, green: 13, blue: 14 } },
+        ],
+        master,
+      )
+
+      publisher.publish(
+        new Map<string, RGBIO>([
+          ['dimmer', rgbio({ red: 255, intensity: 255 })],
+          ['rgb', rgbio({ red: 255, intensity: 255 })],
+        ]),
+      )
+
+      expect(emitted(wire(), 2, 1) / 255).toBeCloseTo(percent / 100, 2)
+      expect(emitted(wire(), 12) / 255).toBeCloseTo(percent / 100, 2)
+    },
+  )
 
   it('leaves pan and tilt alone', () => {
     const master = new MasterOutputState()
@@ -165,7 +212,6 @@ describe('DmxPublisher master dimmer', () => {
     const buffer = dimmed.wire()
 
     expect(buffer[1]).toBe(50)
-    expect(buffer[2]).toBe(50)
     // Aim is position, not output. A fader must not steer the fixture.
     expect(buffer[5]).toBe(undimmed[5])
     expect(buffer[6]).toBe(undimmed[6])
@@ -189,7 +235,7 @@ describe('DmxPublisher master dimmer', () => {
 
     // Channel 8 selects a fixture mode. Scaling it would reprogram the light, not dim it.
     expect(wire()[8]).toBe(200)
-    expect(wire()[2]).toBe(20)
+    expect(wire()[1]).toBe(20)
   })
 
   it('leaves the hardware strobe-speed channel alone', () => {
@@ -241,13 +287,13 @@ describe('DmxPublisher master dimmer', () => {
     // Off-phase of the flash: the latch replays the peak, which is then dimmed by the same 50%.
     publisher.publish(new Map<string, RGBIO>([['l1', rgbio({ red: 0, intensity: 0 })]]))
 
-    expect(wire()[2]).toBe(100)
+    expect(wire()[1]).toBe(100)
 
     // Raising the fader mid-strobe reveals the full stored peak, which it could not do if the
     // latch had captured the already-dimmed value.
     master.setDimmerPercent(100)
     publisher.publish(new Map<string, RGBIO>([['l1', rgbio({ red: 0, intensity: 0 })]]))
-    expect(wire()[2]).toBe(200)
+    expect(wire()[1]).toBe(200)
   })
 })
 
@@ -324,15 +370,15 @@ describe('DmxPublisher blackout', () => {
     const { publisher, wire } = setup([{ id: 'l1', channels: RGB_CHANNELS }], master)
 
     publisher.publish(new Map<string, RGBIO>([['l1', rgbio({ red: 200, intensity: 200 })]]))
-    expect(wire()[2]).toBe(80)
+    expect(wire()[1]).toBe(80)
 
     master.setBlackout(true)
     publisher.refreshOutput()
-    expect(wire()[2]).toBe(0)
+    expect(wire()[1]).toBe(0)
 
     master.setBlackout(false)
     publisher.refreshOutput()
-    expect(wire()[2]).toBe(80)
+    expect(wire()[1]).toBe(80)
   })
 
   it('re-emits on an idle rig rather than waiting for the next cue', () => {
@@ -483,6 +529,6 @@ describe('DmxPublisher strobe output gate', () => {
     )
 
     expect(wire()[2]).toBe(0)
-    expect(wire()[12]).toBe(100)
+    expect(wire()[11]).toBe(100)
   })
 })

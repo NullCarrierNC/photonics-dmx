@@ -44,6 +44,7 @@ const mockVenueFrameProcessor = {
 const mockMasterOutput = {
   setDimmerPercent: jest.fn(),
   setStrobeOutputEnabled: jest.fn(),
+  getSnapshot: jest.fn(() => ({ dimmerPercent: 100, blackout: false, strobeOutputEnabled: true })),
 }
 
 const mockControllerManager = withCollaboratorGetters({

@@ -117,8 +117,9 @@ export interface AppPreferences {
   /** When false, YARG's venue post-processing leaves DMX colour output untouched. */
   venuePostProcessingEnabled?: boolean
   /**
-   * Master dimmer, as a percent of full output, applied to every published colour and intensity.
-   * The blackout latch that sits beside it in the UI is session-only and deliberately absent here.
+   * Master dimmer, as a percent of full output, applied to each fixture's dimmer channel, or to its
+   * colour when it has none. The blackout latch that sits beside it in the UI is session-only and
+   * absent here.
    */
   masterDimmerPercent?: number
   /** When false, strobe cues are held back from the rig: no flash, no hardware strobe channel. */

@@ -2,6 +2,7 @@ import { EventEmitter } from 'events'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { RigChain } from '../../controllers/RigChain'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { MasterOutputState } from '../../controllers/MasterOutputState'
 import type { PublisherSenders } from '../../controllers/SenderManager'
 import { CueHandler } from '../../cueHandlers/CueHandler'
 import { AudioCueHandler } from '../../cueHandlers/AudioCueHandler'
@@ -38,6 +39,8 @@ export interface WireRunOptions {
   forward?: (wireId: WireSenderId, buffer: Record<number, number>) => Promise<boolean>
   /** The publisher's output rate. The app's default is 44 Hz. */
   outputRateHz?: number
+  /** How long the publisher holds wire output. The default is 0. */
+  lagCompensationMs?: number
   /** The YARG lighting library the registry is limited to. */
   yargLibrary?: string
   /** The audio library the audio registry is limited to. */
@@ -51,6 +54,8 @@ export interface WireRunOptions {
   rb3Mode?: 'cue' | 'direct'
   /** A manual motion cue from the input's own motion library, or none to leave motion off. */
   motion?: { groupId: string; cueId: string } | null
+  /** The master output controls, when they outlive the run. A run has its own otherwise. */
+  masterOutput?: MasterOutputState
 }
 
 /**
@@ -64,6 +69,7 @@ export class WireRun {
   private readonly chain: RigChain
   private readonly fanout = new ChainFanout()
   private readonly publisher: DmxPublisher
+  private readonly masterOutput: MasterOutputState
   private yargHandler: CueHandler | null = null
   private audioHandler: AudioCueHandler | null = null
   private listener: YargNetworkListener | null = null
@@ -91,8 +97,11 @@ export class WireRun {
         return forward ? forward(wireId, buffer) : Promise.resolve(true)
       },
     }
+    this.masterOutput = options.masterOutput ?? new MasterOutputState()
     this.publisher = new DmxPublisher(senders, null, this.fanout.strobeState, {
       outputRateHz: options.outputRateHz ?? 44,
+      masterOutput: this.masterOutput,
+      getLagCompensationMs: () => options.lagCompensationMs ?? 0,
     })
     this.publisher.setRigChains([
       { rigId: this.chain.rigId, lightStateManager: this.chain.lightStateManager },
@@ -199,6 +208,17 @@ export class WireRun {
     const { data, state } = parseStageKitData(left, right, this.stageKitState, Date.now())
     this.stageKitState = state
     this.rb3Input.emit('stagekit:data', data)
+  }
+
+  /** Sets the master dimmer level and the blackout latch, then re-emits, as the sidebar does. */
+  public setMasterOutput(update: { dimmerPercent?: number; blackout?: boolean }): void {
+    if (update.dimmerPercent !== undefined) {
+      this.masterOutput.setDimmerPercent(update.dimmerPercent)
+    }
+    if (update.blackout !== undefined) {
+      this.masterOutput.setBlackout(update.blackout)
+    }
+    this.publisher.refreshOutput()
   }
 
   /** Raises a beat on the rig's sequencer, as the audio processor does on a detected beat. */

@@ -9,7 +9,15 @@ interface SaveTemplatesStep {
   mark?: string
 }
 
-type ScenarioStep = PlayStep | SaveTemplatesStep
+/** The Global Output sidebar: a master dimmer level, the blackout latch, or both, set at once. */
+interface MasterStep {
+  type: 'master'
+  dimmerPercent?: number
+  blackout?: boolean
+  mark?: string
+}
+
+type ScenarioStep = PlayStep | SaveTemplatesStep | MasterStep
 
 /** A fixture template for {@link RigSpec}. Channels are the template's own numbers. */
 interface TemplateSpec {
@@ -65,6 +73,8 @@ export interface WireScenario {
   /** Cue library files laid over a copy of the bundled node data, by path under `node-data`. */
   cueFiles?: Record<string, unknown>
   outputRateHz?: number
+  /** Lag compensation, the milliseconds wire output is held. The default is 0. */
+  lagCompensationMs?: number
   /** The universe the recording is stamped with. The default is 1. */
   universe?: number
   /**
@@ -86,7 +96,9 @@ export interface WireScenario {
   wire?: { rateHz?: { min?: number; max?: number }; timeTolMs?: number }
 }
 
-const STEP_TYPES = new Set(['yarg', 'audio', 'rb3', 'idle', 'console', 'saveTemplates'])
+const STEP_TYPES = new Set(['yarg', 'audio', 'rb3', 'idle', 'console', 'saveTemplates', 'master'])
+/** Steps that act at once, taking no time of their own. */
+const INSTANT_STEPS = new Set(['saveTemplates', 'master'])
 
 /** The problems that stop `raw` from being run as a scenario, or none. */
 export function scenarioProblems(raw: unknown): string[] {
@@ -109,7 +121,7 @@ export function scenarioProblems(raw: unknown): string[] {
     raw.steps.forEach((step: unknown, index) => {
       if (!isPlainObject(step) || typeof step.type !== 'string' || !STEP_TYPES.has(step.type)) {
         problems.push(`steps[${index}].type must be one of ${[...STEP_TYPES].join(', ')}`)
-      } else if (step.type !== 'saveTemplates' && !(Number(step.durationMs) > 0)) {
+      } else if (!INSTANT_STEPS.has(step.type) && !(Number(step.durationMs) > 0)) {
         problems.push(`steps[${index}].durationMs must be above 0`)
       } else if (
         step.type === 'console' &&

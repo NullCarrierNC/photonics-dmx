@@ -16,6 +16,7 @@ import { RealTimeClock, type WireClock } from '../../photonics-dmx/sim/wire/Real
 import { WireRun, type WireSend } from '../../photonics-dmx/sim/wire/WireRun'
 import { playStep } from '../../photonics-dmx/sim/wire/playStep'
 import type { DmxLight, WireSenderId } from '../../photonics-dmx/types'
+import { MasterOutputState } from '../../photonics-dmx/controllers/MasterOutputState'
 import { rigFiles, scenarioProblems, type WireScenario } from './wireScenario'
 
 const BUNDLED = path.resolve(__dirname, '../../../resources/defaults')
@@ -99,7 +100,8 @@ function scenarioSenders(scenario: WireScenario): Map<WireSenderId, number> {
  * Runs a scenario the way the app runs a rig: its config files load through the real
  * ConfigurationManager, and each step drives the rig's cue handlers on a virtual clock while the
  * publisher's sends are recorded. A `saveTemplates` step saves through My Lights' path and
- * restarts the rig, as the app's controllers restart on a template save. With `forward`, the run
+ * restarts the rig, as the app's controllers restart on a template save. A `master` step sets the
+ * master output controls as the Global Output sidebar does. With `forward`, the run
  * is on the app's real clock so a real sender keeps the app's pace.
  *
  * `app.getPath('appData')` must return `appDataDir`: the CLI worker and the tests stub electron
@@ -145,6 +147,8 @@ export async function runWireScenario(
     const senders = scenarioSenders(scenario)
     // The last teardown blacks the publisher out, which is the end of the run, not its output.
     let recordingSends = true
+    // Outlives each rig restart, as the app's does.
+    const masterOutput = new MasterOutputState()
     const startRig = (): WireRun => {
       const rigs = config.getActiveRigs()
       if (rigs.length === 0) {
@@ -175,11 +179,13 @@ export async function runWireScenario(
         forward: (wireId, buffer) =>
           recordingSends && mode.forward ? mode.forward(wireId, buffer) : Promise.resolve(true),
         outputRateHz: scenario.outputRateHz,
+        lagCompensationMs: scenario.lagCompensationMs,
         yargLibrary: scenario.yargLibrary,
         audioLibrary: scenario.audioLibrary,
         rb3Library: scenario.rb3Library,
         rb3Mode: scenario.rb3Mode,
         motion: scenario.motion ?? null,
+        masterOutput,
       })
     }
 
@@ -188,6 +194,10 @@ export async function runWireScenario(
       for (const step of scenario.steps) {
         if (step.mark !== undefined) {
           recording.marks[step.mark] = now()
+        }
+        if (step.type === 'master') {
+          run.setMasterOutput(step)
+          continue
         }
         if (step.type !== 'saveTemplates') {
           await playStep(run, clock, step)

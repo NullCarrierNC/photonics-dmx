@@ -11,6 +11,8 @@ import {
 import { validatePreferencesSave } from '../../ipc/inputValidation'
 import { DEFAULT_PREFERENCES } from '../../../services/configuration/configurationDefaults'
 
+const FULL = { dimmerPercent: 100, blackout: false, strobeOutputEnabled: true }
+
 function fakeControllerManager() {
   const master = { setDimmerPercent: jest.fn(), setStrobeOutputEnabled: jest.fn() }
   const publisher = {
@@ -61,12 +63,25 @@ describe('preference live apply', () => {
 
     applySavedPreferences(
       { masterDimmerPercent: 40, strobeOutputEnabled: false },
-      { controllerManager, onBlackoutShortcutChanged: jest.fn() },
+      { controllerManager, onBlackoutShortcutChanged: jest.fn(), masterAtSaveStart: FULL },
     )
 
     expect(master.setDimmerPercent).toHaveBeenCalledWith(40)
     expect(master.setStrobeOutputEnabled).toHaveBeenCalledWith(false)
     expect(publisher.refreshOutput).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves master controls alone for a save of the values live when it started', () => {
+    const { controllerManager, master, publisher } = fakeControllerManager()
+
+    applySavedPreferences(
+      { masterDimmerPercent: 100, strobeOutputEnabled: true },
+      { controllerManager, onBlackoutShortcutChanged: jest.fn(), masterAtSaveStart: FULL },
+    )
+
+    expect(master.setDimmerPercent).not.toHaveBeenCalled()
+    expect(master.setStrobeOutputEnabled).not.toHaveBeenCalled()
+    expect(publisher.refreshOutput).not.toHaveBeenCalled()
   })
 
   it('rebinds the blackout shortcut once for a save carrying key and scope', () => {
@@ -75,7 +90,7 @@ describe('preference live apply', () => {
 
     applySavedPreferences(
       { blackoutShortcutKey: 'backquote', blackoutShortcutScope: 'focused' },
-      { controllerManager, onBlackoutShortcutChanged },
+      { controllerManager, onBlackoutShortcutChanged, masterAtSaveStart: FULL },
     )
 
     expect(onBlackoutShortcutChanged).toHaveBeenCalledTimes(1)
@@ -86,7 +101,7 @@ describe('preference live apply', () => {
 
     applySavedPreferences(
       { rb3Prefs: { processingMode: 'cue' } },
-      { controllerManager, onBlackoutShortcutChanged: jest.fn() },
+      { controllerManager, onBlackoutShortcutChanged: jest.fn(), masterAtSaveStart: FULL },
     )
 
     expect(applyRb3ProcessingMode).toHaveBeenCalledTimes(1)
@@ -100,7 +115,11 @@ describe('preference live apply', () => {
       ),
     )
 
-    applySavedPreferences(persistOnly, { controllerManager, onBlackoutShortcutChanged: jest.fn() })
+    applySavedPreferences(persistOnly, {
+      controllerManager,
+      onBlackoutShortcutChanged: jest.fn(),
+      masterAtSaveStart: FULL,
+    })
 
     expect(Object.keys(persistOnly).length).toBeGreaterThan(0)
     expect(touched()).toBe(0)

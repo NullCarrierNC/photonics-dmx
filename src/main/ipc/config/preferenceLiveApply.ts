@@ -1,5 +1,8 @@
 import type { DmxPublisher } from '../../../photonics-dmx/controllers/DmxPublisher'
-import type { MasterOutputState } from '../../../photonics-dmx/controllers/MasterOutputState'
+import type {
+  MasterOutputSnapshot,
+  MasterOutputState,
+} from '../../../photonics-dmx/controllers/MasterOutputState'
 import type { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import type { AppPreferences } from '../../../services/configuration/configurationDefaults'
@@ -32,6 +35,8 @@ export interface LiveApplyContext {
   controllerManager: LiveApplyTargets
   /** Rebinds the application's system-wide blackout shortcut. */
   onBlackoutShortcutChanged: (binding: BlackoutShortcutBinding) => void
+  /** The master output controls as they stood when the save started. */
+  masterAtSaveStart: MasterOutputSnapshot
 }
 
 /**
@@ -76,16 +81,29 @@ const applyVenuePostProcessing: LiveApply = (saved, { controllerManager }) => {
 }
 
 // The persisted half of the master output controls. The sidebar applies them live through
-// SET_MASTER_OUTPUT before it saves, and a save from any other writer of these prefs applies here.
-const applyMasterOutput: LiveApply = (saved, { controllerManager }) => {
+// SET_MASTER_OUTPUT before it saves, so a saved value that was live when the save started is
+// already applied, and a newer live change may have replaced it while the write was on its way to
+// disk. Only a value that differs, which a save from any other writer carries, applies here.
+const applyMasterOutput: LiveApply = (saved, { controllerManager, masterAtSaveStart }) => {
   const master = controllerManager.getMasterOutput()
-  if (typeof saved.masterDimmerPercent === 'number') {
+  let changed = false
+  if (
+    typeof saved.masterDimmerPercent === 'number' &&
+    saved.masterDimmerPercent !== masterAtSaveStart.dimmerPercent
+  ) {
     master.setDimmerPercent(saved.masterDimmerPercent)
+    changed = true
   }
-  if (typeof saved.strobeOutputEnabled === 'boolean') {
+  if (
+    typeof saved.strobeOutputEnabled === 'boolean' &&
+    saved.strobeOutputEnabled !== masterAtSaveStart.strobeOutputEnabled
+  ) {
     master.setStrobeOutputEnabled(saved.strobeOutputEnabled)
+    changed = true
   }
-  controllerManager.getDmxPublisher()?.refreshOutput()
+  if (changed) {
+    controllerManager.getDmxPublisher()?.refreshOutput()
+  }
 }
 
 // Both halves of the blackout shortcut rebind from here: the OS hook in this process, and the
