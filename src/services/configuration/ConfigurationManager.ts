@@ -19,7 +19,10 @@ import {
   loadLightingLayoutFixtures,
   loadUserLightsFixtures,
 } from './fixtureLoading'
-import { migrateDmxRigsConfig } from '../../photonics-dmx/helpers/lightingConfigMigration'
+import {
+  CURRENT_RIGS_SCHEMA_VERSION,
+  migrateDmxRigsConfig,
+} from '../../photonics-dmx/helpers/lightingConfigMigration'
 import { syncRigsConfigWithUserLights } from '../../photonics-dmx/helpers/rigTemplateSync'
 
 import {
@@ -59,6 +62,14 @@ const DEFAULT_LIGHTING_LAYOUT: LightingConfiguration = {
 
 const DEFAULT_DMX_RIGS: DmxRigsConfig = {
   rigs: [],
+  schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
+}
+
+/** The rigs schema a stored rigs file was stamped with, if it carries one. */
+function rigsSchemaVersion(data: unknown): number | undefined {
+  return isPlainObject(data) && typeof data.schemaVersion === 'number'
+    ? data.schemaVersion
+    : undefined
 }
 
 /**
@@ -106,12 +117,14 @@ export class ConfigurationManager {
     })
     // The ConfigFile envelope version stays at 1, and rig migrations run at load through a separate
     // internal schemaVersion (migrateDmxRigsConfig) because they need the userLights library to
-    // realign each rig against its template, which ConfigFile.applyMigration has no access to.
+    // realign each rig against its template, which ConfigFile.applyMigration has no access to. A
+    // schemaVersion above this build's holds the file as one from a newer build.
     this.dmxRigs = new ConfigFile('dmxRigs.json', DEFAULT_DMX_RIGS, 1, {
       onCorruptRecovery: onCorrupt,
       validate: validateDmxRigsData,
       normalizeLoaded: (data, reportRepair) =>
         loadDmxRigsFixtures(data, this.getUserLights(), reportRepair),
+      dataVersion: { of: rigsSchemaVersion, readsUpTo: CURRENT_RIGS_SCHEMA_VERSION },
     })
 
     runStartupMigrations({
@@ -313,26 +326,11 @@ export class ConfigurationManager {
   }
 
   /**
-   * Saves the fixture templates and realigns every rig to them. A rig write that fails puts the
-   * previous templates back, so a failed save leaves both files as they were. Returns true when at
-   * least one rig changed.
+   * Saves the fixture templates and realigns every rig to them. Returns true when at least one rig
+   * changed. A failed save leaves both files as they were, see {@link writeTemplatesAndSyncRigs}.
    */
   async saveUserLights(lights: DmxFixture[]): Promise<boolean> {
-    const previous = this.userLights.get()
-    await this.userLights.update({ lights })
-    try {
-      return await this.syncRigsWithUserLights()
-    } catch (error) {
-      await this.userLights
-        .update(previous)
-        .catch((restoreError) =>
-          log.error(
-            '[Photonics Config] Could not put the previous fixture templates back:',
-            restoreError,
-          ),
-        )
-      throw error
-    }
+    return this.writeTemplatesAndSyncRigs((current) => ({ ...current, lights }))
   }
 
   /**
@@ -343,7 +341,7 @@ export class ConfigurationManager {
     fixtureId: string,
     change: (fixture: DmxFixture) => DmxFixture,
   ): Promise<void> {
-    await this.userLights.mutate((current) => {
+    await this.writeTemplatesAndSyncRigs((current) => {
       const index = current.lights.findIndex((f) => f.id === fixtureId)
       if (index < 0) {
         return current
@@ -352,7 +350,36 @@ export class ConfigurationManager {
       lights[index] = change(lights[index])
       return { ...current, lights }
     })
-    await this.syncRigsWithUserLights()
+  }
+
+  /**
+   * Writes the templates `change` makes from the stored ones, then realigns every rig to them. A
+   * rig write that fails puts the previous templates back, unless another write has replaced the
+   * templates since. Returns true when at least one rig changed.
+   */
+  private async writeTemplatesAndSyncRigs(
+    change: (current: UserLightsConfig) => UserLightsConfig,
+  ): Promise<boolean> {
+    let previous: UserLightsConfig | undefined
+    let written: UserLightsConfig | undefined
+    await this.userLights.mutate((current) => {
+      previous = current
+      written = change(current)
+      return written
+    })
+    try {
+      return await this.syncRigsWithUserLights()
+    } catch (error) {
+      await this.userLights
+        .mutate((current) => (current === written && previous ? previous : current))
+        .catch((restoreError) =>
+          log.error(
+            '[Photonics Config] Could not put the previous fixture templates back:',
+            restoreError,
+          ),
+        )
+      throw error
+    }
   }
 
   /**

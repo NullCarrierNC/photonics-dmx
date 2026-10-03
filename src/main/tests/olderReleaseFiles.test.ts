@@ -58,7 +58,7 @@ interface Expected {
    * Every other setting is the stored one, or its default where the file has none.
    */
   settings?: Record<string, unknown>
-  /** The fixture templates, layout and rigs as loaded, one line per fixture. */
+  /** The templates, layout and rigs as loaded, one line per fixture, and each rig's layout. */
   fixtures?: LoadedFixtures
   /** Settings file repairs, as `<file>: <reason>: <message>`. */
   config?: string[]
@@ -217,7 +217,7 @@ const parWithNoMaster = {
   rig: 'front[0] rgb masterDimmer=1 red=0 green=0 blue=0',
 }
 
-const NO_FIXTURES: LoadedFixtures = { templates: [], layout: [], rigs: {} }
+const NO_FIXTURES: LoadedFixtures = { templates: [], layout: [], rigs: {}, rigLayouts: {} }
 
 const EXPECTED: Record<string, Expected> = {
   'v0.0.22-alpha.1-fix': {
@@ -225,6 +225,7 @@ const EXPECTED: Record<string, Expected> = {
       templates: templatesToV055,
       layout: layoutToV042,
       rigs: { 'Default Rig': rigToV042 },
+      rigLayouts: { 'Default Rig': 'two-rows' },
     },
   },
   'v0.0.33-Alpha2': {
@@ -233,6 +234,7 @@ const EXPECTED: Record<string, Expected> = {
       templates: templatesToV055,
       layout: [...layoutToV042, strobeRow.layout],
       rigs: { 'Default Rig': [...rigToV042, strobeRow.rig] },
+      rigLayouts: { 'Default Rig': 'two-rows' },
     },
     config: strobeRowRepairs.layout(true),
   },
@@ -242,6 +244,7 @@ const EXPECTED: Record<string, Expected> = {
       templates: templatesToV055,
       layout: layoutToV042,
       rigs: { 'Default Rig': rigToV042 },
+      rigLayouts: { 'Default Rig': 'two-rows' },
     },
   },
   'v0.4.2': {
@@ -250,6 +253,7 @@ const EXPECTED: Record<string, Expected> = {
       templates: templatesToV055,
       layout: [...layoutToV042, strobeRow.layout],
       rigs: { Stage: [...rigToV042, strobeRow.rig] },
+      rigLayouts: { Stage: 'two-rows' },
     },
     config: [...strobeRowRepairs.layout(true), strobeRowRepairs.rig],
     cues: [
@@ -281,6 +285,7 @@ const EXPECTED: Record<string, Expected> = {
           'back[0] strobe masterDimmer=21 strobeChannel=22',
         ],
       },
+      rigLayouts: { Stage: 'front-back' },
     },
     cues: [harmonyEasing, ...yargStrobeLayers],
     retired: ['audio-motion-fast.json', 'yarg-motion-fast.json'],
@@ -300,6 +305,7 @@ const EXPECTED: Record<string, Expected> = {
       templates: templatesFromV062,
       layout: [...lightsFromV062, 'strobe[0] strobe masterDimmer=31 strobeChannel=35'],
       rigs: { Stage: [...lightsFromV062, `${strobeRow.rig} strobeChannel=35`] },
+      rigLayouts: { Stage: 'front-back' },
     },
     retired: ['audio-motion-fast.json'],
     config: [...strobeRowRepairs.layout(false), strobeRowRepairs.rig],
@@ -316,6 +322,7 @@ const EXPECTED: Record<string, Expected> = {
       templates: templatesFromV062,
       layout: lightsFromV062,
       rigs: { Stage: lightsFromV062 },
+      rigLayouts: { Stage: 'front-back' },
     },
     cues: [harmonyEasing, dischordGroups, ...yargStrobeLayers, strobeLayerIn('rb3-stagekit.json')],
   },
@@ -336,6 +343,7 @@ const EXPECTED: Record<string, Expected> = {
       templates: [parWithNoMaster.template, ...templatesFromV062.slice(1)],
       layout: lightsFromV062,
       rigs: { Stage: [parWithNoMaster.rig, ...lightsFromV062.slice(1)] },
+      rigLayouts: { Stage: 'front-back' },
     },
     cues: [
       "my-alt1.json: Unknown easing 'sin-out' in 'Harmony' now reads sinInOut.",
@@ -356,6 +364,7 @@ const EXPECTED: Record<string, Expected> = {
             `front[${i}] rgb masterDimmer=${master} red=${master + 1} green=${master + 2} blue=${master + 3}`,
         ),
       },
+      rigLayouts: { Main: 'front' },
     },
     effects: [
       "my-effects.json: Variable names must use letters, digits and underscores: 'beat-count' is now 'beat_count'.",
@@ -368,6 +377,8 @@ interface LoadedFixtures {
   layout: string[]
   /** Keyed by rig name. */
   rigs: Record<string, string[]>
+  /** Each rig's layout id, keyed by rig name. */
+  rigLayouts: Record<string, string>
 }
 
 const CHANNEL_ORDER = ['masterDimmer', 'red', 'green', 'blue', 'pan', 'tilt', 'strobeChannel']
@@ -392,6 +403,9 @@ function loadedFixtures(manager: ConfigurationManager): LoadedFixtures {
     layout: describeRows(manager.getLightingLayout()),
     rigs: Object.fromEntries(
       manager.getDmxRigs().map((rig) => [rig.name, describeRows(rig.config)]),
+    ),
+    rigLayouts: Object.fromEntries(
+      manager.getDmxRigs().map((rig) => [rig.name, rig.config.lightLayout.id]),
     ),
   }
 }

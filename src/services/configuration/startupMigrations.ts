@@ -33,8 +33,7 @@ export interface UserLightsConfig {
 /**
  * The rig-config migrations (mount backfill, light count) for the standalone lighting layout, which
  * is still served to the renderer and seeds the default rig on first run. The legacy `front-back`
- * rename is skipped, since that was the rigs' v1 migration and a layout naming `front-back` means
- * the current semantic.
+ * rename is left to the rigs' v1 migration, which applies it to the rig this layout seeds.
  */
 export function migrateLightingLayoutFixtureSchema(
   lightingLayout: ConfigFile<LightingConfiguration>,
@@ -71,17 +70,15 @@ export function normalizeStraySenderFlatKeys(preferences: PreferencesConfigFile)
 }
 
 /**
- * Migrates existing lighting layout to a default DMX rig
+ * Builds the first rig from the lighting layout of a build that predates rigs. It runs only at the
+ * launch that finds no rigs file at all, so a rigs file emptied by the user, or set aside as
+ * corrupt, never brings the old layout back.
  */
 export function migrateToDmxRigs(
   lightingLayout: ConfigFile<LightingConfiguration>,
   dmxRigs: ConfigFile<DmxRigsConfig>,
 ): void {
-  const currentRigs = dmxRigs.get()
-  const rigs = Array.isArray(currentRigs?.rigs) ? currentRigs.rigs : []
-
-  // If rigs already exist, no migration needed
-  if (rigs.length > 0) {
+  if (dmxRigs.wasFoundAtLoad()) {
     return
   }
 
@@ -110,7 +107,8 @@ export function migrateToDmxRigs(
       config: safeLayout,
     }
 
-    dmxRigs.applyLoadMigration({ ...currentRigs, rigs: [defaultRig] })
+    // Unstamped, so the rigs migration applies the legacy `front-back` rename to it.
+    dmxRigs.applyLoadMigration({ rigs: [defaultRig] })
     log.info('[Photonics Config] Migrated existing layout to default DMX rig')
   }
 }

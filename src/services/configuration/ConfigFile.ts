@@ -50,20 +50,25 @@ export type ConfigFileHooks<T> = {
    * repaired data passes `validate`, since a file that fails is set aside whole.
    */
   normalizeLoaded?: (data: T, reportRepair: ConfigRepairReport) => T
+  /**
+   * A version the data carries inside an envelope whose own version stays put while the shape
+   * moves on. Data stamped above `readsUpTo` is held as a file from a newer build.
+   */
+  dataVersion?: { of: (data: unknown) => number | undefined; readsUpTo: number }
 }
 
 type RecoveryDetail = { parseOrMigrateError?: unknown; schemaText?: string }
 
-/** A stored file's text read into data, or why it could not be. */
+/** The version a newer build stamped on a file, and the highest this build reads. */
+type NewerStamp = { version: number; readsUpTo: number }
+
+/**
+ * A stored file's text read into data, or why it could not be. `newer` is set when a newer build
+ * stamped the file, which stays in place, read-only.
+ */
 type DecodedFile<T> =
-  | { ok: true; data: T; version: number; needsPersist: boolean }
-  | {
-      ok: false
-      reason: ConfigCorruptReason
-      detail: RecoveryDetail
-      /** Set when a newer build stamped the file, which stays in place, read-only. */
-      newerVersion?: number
-    }
+  | { ok: true; data: T; needsPersist: boolean; newer?: NewerStamp }
+  | { ok: false; reason: ConfigCorruptReason; detail: RecoveryDetail; newer?: NewerStamp }
 
 /**
  * Handles individual configuration file operations
@@ -77,6 +82,8 @@ export class ConfigFile<T> {
   private readonly validate: ConfigDataValidCheck<T> | undefined
   private readonly onCorruptRecovery: ((info: ConfigCorruptInfo) => void) | undefined
   private readonly normalizeLoaded: ((data: T, reportRepair: ConfigRepairReport) => T) | undefined
+  private readonly dataVersion: ConfigFileHooks<T>['dataVersion']
+  private readonly foundAtLoad: boolean
   // Serializes saves so only one writeFile+rename is in flight per file at a time,
   // avoiding concurrent renames racing the same destination.
   private saveChain: Promise<void> = Promise.resolve()
@@ -111,7 +118,9 @@ export class ConfigFile<T> {
     this.validate = hooks.validate
     this.onCorruptRecovery = hooks.onCorruptRecovery
     this.normalizeLoaded = hooks.normalizeLoaded
+    this.dataVersion = hooks.dataVersion
     this.ensureConfigDirectory(configDir)
+    this.foundAtLoad = fs.existsSync(this.filePath)
     this.data = this.load()
   }
 
@@ -221,15 +230,15 @@ export class ConfigFile<T> {
 
     const decoded = this.decode(fileContent)
     if (!decoded.ok) {
-      if (decoded.newerVersion !== undefined) {
-        this.holdNewerFile(decoded.newerVersion, false)
+      if (decoded.newer !== undefined) {
+        this.holdNewerFile(decoded.newer, false)
         return this.freshDefaults()
       }
       return this.recoverToDefault(decoded.reason, decoded.detail)
     }
 
-    if (decoded.version > this.currentVersion) {
-      this.holdNewerFile(decoded.version, true)
+    if (decoded.newer !== undefined) {
+      this.holdNewerFile(decoded.newer, true)
     } else if (decoded.needsPersist) {
       this.save(decoded.data).catch((err) =>
         log.error(`[Photonics Config] Failed to save migrated data to ${this.filePath}:`, err),
@@ -250,13 +259,13 @@ export class ConfigFile<T> {
    * A file from a newer build is never saved over, so it keeps the version the newer build stamped.
    * Its settings are in use when this build can read them, and defaults are otherwise.
    */
-  private holdNewerFile(version: number, settingsInUse: boolean): void {
+  private holdNewerFile({ version, readsUpTo }: NewerStamp, settingsInUse: boolean): void {
     this.newerVersionOnDisk = version
     const fileName = path.basename(this.filePath)
     const inUse = settingsInUse
       ? 'Its settings are in use'
       : 'This version cannot read its settings, so defaults are in use'
-    const message = `Written by a newer version of Photonics (format ${version}, this version reads up to ${this.currentVersion}). ${inUse}, and changes are not saved to it while this version runs.`
+    const message = `Written by a newer version of Photonics (format ${version}, this version reads up to ${readsUpTo}). ${inUse}, and changes are not saved to it while this version runs.`
     log.warn(`[Photonics Config] ${fileName}: ${message}`)
     this.onCorruptRecovery?.({
       fileName,
@@ -289,7 +298,8 @@ export class ConfigFile<T> {
 
     const version = envelope.version
     // A newer build's file is held whatever this build makes of its shape.
-    const newer = version > this.currentVersion ? { newerVersion: version } : {}
+    const stamp = this.newerStamp(version, envelope.versioned ? envelope.data : envelope.raw)
+    const newer = stamp ? { newer: stamp } : {}
 
     let data: T
     let migratedNeedsPersist = false
@@ -339,7 +349,17 @@ export class ConfigFile<T> {
     }
 
     for (const repair of repairs) this.onCorruptRecovery?.(repair)
-    return { ok: true, data, version, needsPersist: migratedNeedsPersist }
+    return { ok: true, data, needsPersist: migratedNeedsPersist, ...newer }
+  }
+
+  /** How a newer build stamped the file, on its envelope or inside its data, if one did. */
+  private newerStamp(version: number, data: unknown): NewerStamp | undefined {
+    if (version > this.currentVersion) return { version, readsUpTo: this.currentVersion }
+    const inner = this.dataVersion
+    const stamped = inner?.of(data)
+    return inner && stamped !== undefined && stamped > inner.readsUpTo
+      ? { version: stamped, readsUpTo: inner.readsUpTo }
+      : undefined
   }
 
   /**
@@ -538,12 +558,12 @@ export class ConfigFile<T> {
       this.corruptFileInPlace = false
       this.repairNotCopied = true
       log.info(`[Photonics Config] Adopted the repaired ${path.basename(this.filePath)}`)
-      if (decoded.version > this.currentVersion) {
-        this.holdNewerFile(decoded.version, true)
+      if (decoded.newer !== undefined) {
+        this.holdNewerFile(decoded.newer, true)
       }
-    } else if (decoded.newerVersion !== undefined) {
+    } else if (decoded.newer !== undefined) {
       this.corruptFileInPlace = false
-      this.holdNewerFile(decoded.newerVersion, false)
+      this.holdNewerFile(decoded.newer, false)
     }
   }
 
@@ -554,12 +574,20 @@ export class ConfigFile<T> {
    * but wrong for a migration — every reader between startup and the write landing would get the
    * legacy shape the rest of the app no longer understands. A failed write is logged and left for
    * the next launch to retry, since the in-memory shape is the correct one either way.
+   *
+   * A file held in place, corrupt or from a newer build, stays as it is on disk.
    */
   applyLoadMigration(newData: T): void {
     this.data = newData
+    if (this.corruptFileInPlace || this.newerVersionOnDisk !== null) return
     this.save(newData).catch((err) =>
       log.error(`Failed to persist migrated configuration to ${this.filePath}:`, err),
     )
+  }
+
+  /** Whether the file was on disk when this build opened it, even corrupt or unreadable. */
+  wasFoundAtLoad(): boolean {
+    return this.foundAtLoad
   }
 
   /**

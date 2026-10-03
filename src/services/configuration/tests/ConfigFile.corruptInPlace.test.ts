@@ -123,3 +123,23 @@ describe('ConfigFile hand repair of a corrupt file left in place', () => {
     })
   })
 })
+
+describe('ConfigFile load-time migration over a corrupt file left in place', () => {
+  it('keeps the file as it is on disk and the migrated data in memory', async () => {
+    const filename = `lights-${Date.now()}-${fileCounter++}.json`
+    const filePath = path.join(configDir, filename)
+    const corrupt = '{ "version": 1, "data": { not json'
+    fs.writeFileSync(filePath, corrupt)
+    renameSyncMock.mockImplementation(() => {
+      throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' })
+    })
+    const cf = new ConfigFile<Lights>(filename, { lights: [] }, 1)
+    renameSyncMock.mockImplementation((from, to) => realRenameSync(from, to))
+
+    cf.applyLoadMigration({ lights: [{ id: 'migrated' }] })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(cf.get()).toEqual({ lights: [{ id: 'migrated' }] })
+    expect(fs.readFileSync(filePath, 'utf8')).toBe(corrupt)
+  })
+})
