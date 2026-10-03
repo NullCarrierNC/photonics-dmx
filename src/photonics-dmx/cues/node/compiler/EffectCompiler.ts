@@ -10,6 +10,7 @@ import {
 } from '../../types/nodeCueTypes'
 import { AbstractGraphBuilder, CompiledGraphBase } from './AbstractGraphBuilder'
 import { CompilationError } from './CompilationError'
+import { actionMayWait, findLoops, logicMayWait } from '../utils/graphCycles'
 
 /**
  * Error thrown by {@link EffectCompiler} when an effect graph is invalid. A
@@ -117,6 +118,28 @@ export class EffectCompiler extends AbstractGraphBuilder {
         unreachableSuffix: 'any entry point',
       },
     )
+
+    // Effect-specific policy: an effect re-enters its actions and event raisers within one pass, so
+    // a loop through one needs a node in it that waits.
+    const raiserIds = eventRaisers.map((raiser) => raiser.id)
+    const synchronousIds = new Set([
+      ...logic.filter((node) => !logicMayWait(node)).map((node) => node.id),
+      ...actions.filter((action) => !actionMayWait(action)).map((action) => action.id),
+      ...raiserIds,
+    ])
+    const reentrantIds = new Set([...actions.map((action) => action.id), ...raiserIds])
+    const [loop] = findLoops(definition.connections, synchronousIds, reentrantIds)
+    if (loop) {
+      throw new EffectCompilationError(`Loop with nothing that waits: ${loop.join(' → ')}`)
+    }
+
+    // Effect-specific policy: an effect keeps every variable in its own store and has no cue group.
+    const groupScoped = definition.variables?.find((variable) => variable.scope === 'cue-group')
+    if (groupScoped) {
+      throw new EffectCompilationError(
+        `variable '${groupScoped.name}' is scoped to the cue group, which an effect does not have. Scope it to the cue.`,
+      )
+    }
 
     return {
       definition,

@@ -6,8 +6,15 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { EffectLoader } from '../../../../cues/node/loader/EffectLoader'
-import type { YargEffectFile } from '../../../../cues/types/nodeCueTypes'
+import { EffectLoader, type EffectFileSummary } from '../../../../cues/node/loader/EffectLoader'
+import { buildEffectRegistry } from '../../../../cues/node/loader/effectRegistryBuilder'
+import type { EffectRegistry } from '../../../../cues/node/runtime/EffectRegistry'
+import type {
+  ActionNode,
+  ValueSource,
+  YargEffectDefinition,
+  YargEffectFile,
+} from '../../../../cues/types/nodeCueTypes'
 
 function minimalYargEffectFixture(groupId: string): YargEffectFile {
   return {
@@ -330,6 +337,116 @@ describe('EffectLoader compile errors surface on the summary', () => {
       "effect 'Test Effect': variable 'tint' initial value 'mauve' is not a known Color and plays as blue.",
     ])
   })
+})
+
+describe('EffectLoader with one effect that cannot run', () => {
+  let tmpDir: string
+  let loader: EffectLoader
+
+  const lit = (value: string | number): ValueSource => ({ source: 'literal', value })
+  const paint = (id: string): ActionNode => ({
+    id,
+    type: 'action',
+    effectType: 'set-color',
+    target: { groups: lit('front'), filter: lit('all') },
+    color: { name: lit('red'), brightness: lit('high') },
+    timing: {
+      waitForCondition: lit('none'),
+      waitForTime: lit(0),
+      duration: lit(0),
+      waitUntilCondition: lit('none'),
+      waitUntilTime: lit(0),
+    },
+  })
+  /** An effect whose entry runs `path` in order, looping back to the first when `loops`. */
+  const effect = (
+    id: string,
+    name: string,
+    path: string[],
+    loops = false,
+  ): YargEffectDefinition => ({
+    id,
+    name,
+    mode: 'yarg',
+    nodes: {
+      events: [],
+      actions: path.map(paint),
+      effectListeners: [{ id: 'entry', type: 'effect-listener' }],
+    },
+    connections: [
+      { from: 'entry', to: path[0] },
+      ...path.slice(1).map((to, i) => ({ from: path[i], to })),
+      ...(loops ? [{ from: path[path.length - 1], to: path[0] }] : []),
+    ],
+  })
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'effect-loader-one-bad-'))
+    loader = new EffectLoader({ baseDir: tmpDir })
+  })
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  })
+
+  /** Puts a file holding a good effect and `bad` in place, by a load from disk or a save. */
+  const holdWith = async (
+    how: 'load' | 'save',
+    bad: YargEffectDefinition,
+  ): Promise<EffectFileSummary | undefined> => {
+    const file: YargEffectFile = {
+      version: 1,
+      mode: 'yarg',
+      group: { id: 'grp-mixed', name: 'Mixed' },
+      effects: [effect('good', 'Good', ['A']), bad],
+    }
+    if (how === 'save') {
+      await loader.saveFile('yarg', 'mixed.json', file)
+    } else {
+      const yargDir = path.join(tmpDir, 'node-data', 'effects', 'yarg')
+      fs.mkdirSync(yargDir, { recursive: true })
+      fs.writeFileSync(path.join(yargDir, 'mixed.json'), JSON.stringify(file), 'utf-8')
+      await loader.loadAll()
+    }
+    return loader.getSummary().yarg.find((s) => s.path.endsWith('mixed.json'))
+  }
+
+  const registryFor = async (): Promise<EffectRegistry> => {
+    const references = ['good', 'bad'].map((effectId) => ({
+      effectFileId: 'grp-mixed',
+      effectId,
+      name: effectId,
+    }))
+    return buildEffectRegistry(loader, references, 'yarg', new Map())
+  }
+
+  it.each(['load', 'save'] as const)(
+    'takes the file on %s and lists an effect whose actions loop with nothing that waits',
+    async (how) => {
+      const summary = await holdWith(how, effect('bad', 'Loop', ['A', 'B'], true))
+
+      expect(summary?.effectCount).toBe(2)
+      expect(summary?.errors).toEqual(["Effect 'Loop': Loop with nothing that waits: A → B → A"])
+      const registry = await registryFor()
+      expect(registry.getEffectIds()).toEqual(['good'])
+    },
+  )
+
+  it.each(['load', 'save'] as const)(
+    'takes the file on %s and lists an effect with a variable scoped to the cue group',
+    async (how) => {
+      const scoped = effect('bad', 'Scoped', ['A'])
+      scoped.variables = [{ name: 'base', type: 'number', scope: 'cue-group', initialValue: 5 }]
+      const summary = await holdWith(how, scoped)
+
+      expect(summary?.effectCount).toBe(2)
+      expect(summary?.errors).toEqual([
+        "Effect 'Scoped': variable 'base' is scoped to the cue group, which an effect does not have. Scope it to the cue.",
+      ])
+      const registry = await registryFor()
+      expect(registry.getEffectIds()).toEqual(['good'])
+    },
+  )
 })
 
 class WatchedEffectLoader extends EffectLoader {

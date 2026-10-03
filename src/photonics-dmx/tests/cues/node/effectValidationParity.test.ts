@@ -3,6 +3,7 @@ import {
   validateAudioEffectFile,
   validateEffectFile,
 } from '../../../cues/node/schema/validation'
+import { EffectCompiler } from '../../../cues/node/compiler/EffectCompiler'
 
 /**
  * Parity coverage: effect-file validation now runs the SAME semantic checks the
@@ -186,6 +187,7 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
       loop: string[],
     ): Record<string, unknown> =>
       baseEffect(mode, {
+        events: [{ name: 'step' }, { name: 'tick' }],
         nodes: {
           events: [],
           actions: [],
@@ -199,22 +201,29 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
         ],
       })
 
+    /** Validates a file holding `effect`, then compiles the effect on its own. */
+    const compileValidated = (mode: 'yarg' | 'audio', effect: Record<string, unknown>) => {
+      const result = validateEffectFile(effectFile(mode, [effect]))
+      expect(result.errors).toEqual([])
+      if (!result.data) throw new Error('no validated file')
+      const [validated] = result.data.effects
+      return () => EffectCompiler.compile(validated)
+    }
+
     it.each(['yarg', 'audio'] as const)(
-      'rejects an effect whose actions loop in %s mode',
+      'refuses to compile a %s effect whose actions loop',
       (mode) => {
-        const file = effectFile(mode, [
+        const compile = compileValidated(
+          mode,
           loopEffect(mode, { actions: [action('A'), action('B')] }, ['A', 'B']),
-        ])
-        const result = validateEffectFile(file)
-        expect(result.valid).toBe(false)
-        expect(result.errors).toEqual([
-          "effect 'Effect One': Loop with nothing that waits: A → B → A",
-        ])
+        )
+        expect(compile).toThrow('Loop with nothing that waits: A → B → A')
       },
     )
 
-    it('rejects a loop through an event raiser and a logic node', () => {
-      const file = effectFile('yarg', [
+    it('refuses to compile a loop through an event raiser and a logic node', () => {
+      const compile = compileValidated(
+        'yarg',
         loopEffect(
           'yarg',
           {
@@ -234,25 +243,24 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
           },
           ['A', 'R', 'M'],
         ),
-      ])
-      const result = validateYargEffectFile(file)
-      expect(result.errors).toEqual([
-        "effect 'Effect One': Loop with nothing that waits: A → R → M → A",
-      ])
+      )
+      expect(compile).toThrow('Loop with nothing that waits: A → R → M → A')
     })
 
     it.each([
       ['a beat', lit('beat')],
       ['a variable', { source: 'variable', name: 'wait' }],
-    ])('accepts a loop through an action that waits for %s', (_case, waitUntil) => {
-      const file = effectFile('yarg', [
+    ])('compiles a loop through an action that waits for %s', (_case, waitUntil) => {
+      const compile = compileValidated(
+        'yarg',
         loopEffect('yarg', { actions: [action('A', waitUntil), action('B')] }, ['A', 'B']),
-      ])
-      expect(validateYargEffectFile(file).errors).toEqual([])
+      )
+      expect(compile).not.toThrow()
     })
 
-    it('accepts a loop through a delay', () => {
-      const file = effectFile('yarg', [
+    it('compiles a loop through a delay', () => {
+      const compile = compileValidated(
+        'yarg',
         loopEffect(
           'yarg',
           {
@@ -262,8 +270,8 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
           },
           ['A', 'D', 'R'],
         ),
-      ])
-      expect(validateYargEffectFile(file).errors).toEqual([])
+      )
+      expect(compile).not.toThrow()
     })
   })
 

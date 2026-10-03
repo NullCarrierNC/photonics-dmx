@@ -28,7 +28,6 @@ import type {
 import type { EffectMode } from '../../types/nodeCueTypes'
 import type { StructuredValidationError } from './helpers'
 import { getCueDomain } from '../../domains'
-import { actionMayWait, findLoops, logicMayWait } from '../utils/graphCycles'
 import { checkContinuousCueCalledWaits } from './audioEventPolicyCheck'
 import { checkHandlerOwnedCueTypes } from './handlerOwnedCueCheck'
 import { checkLightArrayAndGroupTexts } from './lightArrayTextCheck'
@@ -444,49 +443,20 @@ export interface EffectValidationResult<T = EffectFile> {
  * conditional literal-vs-variable validValues checks. Reuses the shared
  * {@link detectCycles} and {@link checkConditionalValidValues} helpers so effect
  * files reach parity with cue files (errors prefixed with the effect name via
- * the helpers' `cueName` parameter). Effects also refuse a loop through an action
- * or event raiser with nothing in it that waits, as effects re-enter those nodes
- * within one pass.
+ * the helpers' `cueName` parameter).
  */
 const checkEffectSemantics = (effect: EffectDefinition, semanticErrors: string[]): void => {
   // `nodes`/`connections` are schema-nullable on effect definitions, so guard.
   const logicNodes = effect.nodes?.logic ?? []
-  const actionNodes = effect.nodes?.actions ?? []
-  const raiserIds = (effect.nodes?.eventRaisers ?? []).map((raiser) => raiser.id)
   const connections = effect.connections ?? []
 
   // Check for circular dependencies (only logic-only cycles are invalid)
   const cycleErrors = detectCycles(connections, logicNodes)
   semanticErrors.push(...cycleErrors.map((e) => `effect '${effect.name}': ${e}`))
 
-  const synchronousIds = new Set([
-    ...logicNodes.filter((node) => !logicMayWait(node)).map((node) => node.id),
-    ...actionNodes.filter((action) => !actionMayWait(action)).map((action) => action.id),
-    ...raiserIds,
-  ])
-  const reentrantIds = new Set([...actionNodes.map((action) => action.id), ...raiserIds])
-  for (const loop of findLoops(connections, synchronousIds, reentrantIds)) {
-    semanticErrors.push(
-      `effect '${effect.name}': Loop with nothing that waits: ${loop.join(' → ')}`,
-    )
-  }
-
   // Check conditional nodes: literal vs variable validValues
   const effectVarDefs: VariableDefinition[] = effect.variables ?? []
   checkConditionalValidValues(effect.name, 'effect', logicNodes, effectVarDefs, semanticErrors)
-}
-
-/**
- * An effect keeps every variable in its own store and has no cue group, so a variable scoped to the
- * cue group has nowhere to live.
- */
-const checkEffectVariableScopes = (effect: EffectDefinition, semanticErrors: string[]): void => {
-  for (const variable of effect.variables ?? []) {
-    if (variable.scope !== 'cue-group') continue
-    semanticErrors.push(
-      `effect '${effect.name}': variable '${variable.name}' is scoped to the cue group, which an effect does not have. Scope it to the cue.`,
-    )
-  }
 }
 
 /**
@@ -530,7 +500,6 @@ function validateEffectFileForMode<T extends EffectFile>(
 
   for (const effect of file.effects) {
     checkEffectSemantics(effect, semanticErrors)
-    checkEffectVariableScopes(effect, semanticErrors)
   }
 
   if (semanticErrors.length > 0) {
