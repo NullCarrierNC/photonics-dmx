@@ -7,7 +7,10 @@ const {
   parsePushedRefs,
   commandLineOverrides,
   narrowedCommandLines,
+  droppedCoverageRuns,
+  shellTextOf,
   testCoverageScriptProblems,
+  jestViewProblems,
   importsOfUncounted,
   coverageIgnoreHints,
 } = require('../../../../tools/coverageThresholdCore.cjs')
@@ -72,6 +75,50 @@ describe('loosenedCoverage', () => {
       'global lines threshold is gone, and the base sets 77',
       './src/main/ lines threshold is gone, and the base sets 90',
     ])
+  })
+
+  it("names a new path threshold below the base's global floors", () => {
+    const current = config({
+      coverageThreshold: {
+        ...thresholds(77, 80, 73, 77),
+        './src/renderer/': { statements: 0, branches: 0, functions: 0, lines: 0 },
+      },
+    })
+
+    expect(loosenedCoverage(current, config())).toEqual([
+      "./src/renderer/ statements threshold 0 is below the base's global 77",
+      "./src/renderer/ branches threshold 0 is below the base's global 80",
+      "./src/renderer/ functions threshold 0 is below the base's global 73",
+      "./src/renderer/ lines threshold 0 is below the base's global 77",
+    ])
+  })
+
+  it('names a global metric a new glob threshold leaves unset', () => {
+    const current = config({
+      coverageThreshold: { ...thresholds(77, 80, 73, 77), 'src/main/**/*.ts': { lines: 90 } },
+    })
+
+    expect(loosenedCoverage(current, config())).toEqual([
+      "src/main/**/*.ts sets no statements threshold, and the base's global sets 77",
+      "src/main/**/*.ts sets no branches threshold, and the base's global sets 80",
+      "src/main/**/*.ts sets no functions threshold, and the base's global sets 73",
+    ])
+  })
+
+  it('passes a new path threshold at or above the global floors, and one the base has', () => {
+    const strict = { statements: 90, branches: 80, functions: 73, lines: 95 }
+    const base = config({ coverageThreshold: { ...thresholds(77, 80, 73, 77), './a/': strict } })
+    const current = config({
+      coverageThreshold: { ...thresholds(77, 80, 73, 77), './a/': strict, './b/': strict },
+    })
+
+    expect(loosenedCoverage(current, base)).toEqual([])
+    expect(
+      loosenedCoverage(
+        config({ coverageThreshold: { './b/': { lines: 0 } } }),
+        config({ coverageThreshold: {} }),
+      ),
+    ).toEqual([])
   })
 
   it('names every threshold when the config sets none', () => {
@@ -411,6 +458,14 @@ describe('commandLineOverrides', () => {
     ).toEqual([])
   })
 
+  it('reads a command a backslash continues onto the next line as one', () => {
+    const hook = 'npm run lint:check && npm run test:coverage -- \\\n  --coverageThreshold={}'
+
+    expect(commandLineOverrides(hook)).toEqual([
+      '`npm run test:coverage -- --coverageThreshold={}` passes --coverageThreshold to Jest',
+    ])
+  })
+
   it('leaves out commands that do not run Jest', () => {
     expect(
       commandLineOverrides("bash -c 'echo --config'\nnode tools/check.mjs --config x"),
@@ -519,6 +574,108 @@ describe('narrowedCommandLines', () => {
   })
 })
 
+describe('shellTextOf', () => {
+  const workflow = '.github/workflows/verify.yml'
+  const steps = (...runs: string[]): string =>
+    ['jobs:', '  test:', '    steps:', ...runs.map((run) => `      - ${run}`)].join('\n')
+  const base = (): Map<string, string> =>
+    new Map([[workflow, shellTextOf(workflow, steps('run: npm run test:coverage'))]])
+
+  it('reads a folded workflow step as one command', () => {
+    const folded = steps('run: >-\n          npm run test:coverage --\n          --shard=1/2')
+
+    expect(
+      narrowedCommandLines(new Map([[workflow, shellTextOf(workflow, folded)]]), base()),
+    ).toEqual([`${workflow} passes --shard=1/2 to Jest`])
+  })
+
+  it('reads a step a backslash continues as one command', () => {
+    const continued = steps(
+      'run: |\n          npm ci\n          npm run test:coverage -- \\\n            --coverageThreshold={}',
+    )
+
+    expect(commandLineOverrides(shellTextOf(workflow, continued))).toHaveLength(1)
+  })
+
+  it("reads only a workflow's run steps", () => {
+    const text = steps("name: 'npm test -- --shard=1/2'", 'run: npm run test:coverage')
+
+    expect(shellTextOf(workflow, text)).toBe('npm run test:coverage')
+  })
+
+  it('reads a hook or a script as written', () => {
+    expect(shellTextOf('.husky/pre-push', 'npm run lint:check\n')).toBe('npm run lint:check\n')
+    expect(shellTextOf('package.json test', 'jest')).toBe('jest')
+  })
+})
+
+describe('droppedCoverageRuns', () => {
+  const base = new Map([
+    ['package.json test', 'jest'],
+    ['package.json test:coverage', 'jest --coverage'],
+    ['.husky/pre-push', 'npm run lint:check && npm run test:coverage -- --randomize'],
+    ['.github/workflows/verify.yml', 'npm ci\nnpm run test:coverage -- --randomize'],
+  ])
+  const withEntry = (where: string, text: string): Map<string, string> =>
+    new Map([...base, [where, text]])
+
+  it('passes hooks and workflows that run Jest with coverage as the base does', () => {
+    expect(droppedCoverageRuns(base, base)).toEqual([])
+  })
+
+  it('names a hook that runs the tests without coverage', () => {
+    const current = withEntry('.husky/pre-push', 'npm run lint:check && npm test -- --randomize')
+
+    expect(droppedCoverageRuns(current, base)).toEqual([
+      '.husky/pre-push does not run Jest with coverage, and the base does',
+    ])
+  })
+
+  it('names a workflow that stops running coverage and one that is gone', () => {
+    const current = withEntry('.github/workflows/verify.yml', 'npm ci\nnpm test')
+    const without = new Map([...base].filter(([where]) => where !== '.husky/pre-push'))
+
+    expect(droppedCoverageRuns(current, base)).toEqual([
+      '.github/workflows/verify.yml does not run Jest with coverage, and the base does',
+    ])
+    expect(droppedCoverageRuns(without, base)).toEqual([
+      '.husky/pre-push is gone, and the base runs Jest with coverage there',
+    ])
+  })
+
+  it('names a hook whose coverage run sits in a comment', () => {
+    const current = withEntry('.husky/pre-push', 'npm run lint:check\n# npm run test:coverage')
+
+    expect(droppedCoverageRuns(current, base)).toHaveLength(1)
+  })
+
+  it('follows npm scripts to the Jest command they run', () => {
+    const viaScript = new Map([
+      ...base,
+      ['package.json verify', 'npm run lint:check && npm run test:coverage'],
+      ['.husky/pre-push', 'npm run verify -- --randomize'],
+    ])
+    const direct = withEntry('.husky/pre-push', 'npx jest --coverage --randomize')
+    const offScript = new Map([...viaScript, ['package.json verify', 'npm run test']])
+
+    expect(droppedCoverageRuns(viaScript, base)).toEqual([])
+    expect(droppedCoverageRuns(direct, base)).toEqual([])
+    expect(droppedCoverageRuns(offScript, base)).toEqual([
+      '.husky/pre-push does not run Jest with coverage, and the base does',
+    ])
+  })
+
+  it('names a test:coverage script that stops collecting coverage', () => {
+    const current = withEntry('package.json test:coverage', 'jest --coverage=false')
+
+    expect(droppedCoverageRuns(current, base)).toEqual([
+      'package.json test:coverage does not run Jest with coverage, and the base does',
+      '.husky/pre-push does not run Jest with coverage, and the base does',
+      '.github/workflows/verify.yml does not run Jest with coverage, and the base does',
+    ])
+  })
+})
+
 describe('testCoverageScriptProblems', () => {
   it('passes a test:coverage script that runs Jest with coverage', () => {
     expect(testCoverageScriptProblems({ 'test:coverage': 'jest --coverage' })).toEqual([])
@@ -529,6 +686,37 @@ describe('testCoverageScriptProblems', () => {
       'test:coverage (`jest`) does not run Jest with --coverage',
     ])
     expect(testCoverageScriptProblems({})).toEqual(['package.json has no test:coverage script'])
+  })
+})
+
+describe('jestViewProblems', () => {
+  const view = (lines: number, roots = ['/repo/src']) => ({
+    globalConfig: {
+      coverageThreshold: thresholds(77, 80, 73, lines),
+      collectCoverageFrom: ['src/**/*.ts'],
+      coverageProvider: 'v8',
+      onlyChanged: false,
+    },
+    configs: [{ displayName: { name: 'engine', color: 'white' }, roots }],
+  })
+
+  it('passes a config Jest reads as the guard does', () => {
+    expect(jestViewProblems(view(77), view(77))).toEqual([])
+  })
+
+  it('names a threshold Jest reads lower than the guard', () => {
+    expect(jestViewProblems(view(77), view(0))).toEqual([
+      'coverageThreshold is {"global":{"statements":77,"branches":80,"functions":73,"lines":0}} under Jest, and {"global":{"statements":77,"branches":80,"functions":73,"lines":77}} as the guard reads it',
+    ])
+  })
+
+  it('names a project setting and a project count Jest reads differently', () => {
+    expect(jestViewProblems(view(77), view(77, ['/repo/src/main']))).toEqual([
+      'project 1 roots is ["/repo/src/main"] under Jest, and ["/repo/src"] as the guard reads it',
+    ])
+    expect(jestViewProblems(view(77), { ...view(77), configs: [...view(77).configs, {}] })).toEqual(
+      ['the project count is 2 under Jest, and 1 as the guard reads it'],
+    )
   })
 })
 

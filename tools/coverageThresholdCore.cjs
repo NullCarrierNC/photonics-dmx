@@ -2,10 +2,10 @@
  * The coverage ratchet's pure core: reading the settings that decide what coverage measures, how
  * much of it has to pass and which tests run out of an evaluated Jest config, naming each one a
  * config loosens against a base, reading the refs the pre-push hook is given, finding coverage
- * options on a command line, naming the ways Jest command lines narrow the tests they run against a
- * base's, and finding coverage ignore hints in source. The CLI in
- * coverage-threshold-check.mjs owns git, reading the files, evaluating jest.config.js and the exit
- * code.
+ * options on a command line, naming the ways Jest command lines narrow the tests they run or stop
+ * running coverage against a base's, naming what a config reads differently under Jest than in the
+ * guard, and locating coverage ignore hints in source. The CLI in coverage-threshold-check.mjs owns
+ * git, reading the files, evaluating jest.config.js and the exit code.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { posix } = require('node:path')
@@ -13,6 +13,11 @@ const { posix } = require('node:path')
 const ts = require('typescript')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { createRequire } = require('node:module')
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+const { isDeepStrictEqual } = require('node:util')
+
+/** js-yaml as electron-builder resolves it, the loader the other tooling cores read YAML with. */
+const yaml = createRequire(require.resolve('app-builder-lib'))('js-yaml')
 
 /**
  * Jest's command line options as its own parser reads them, from the jest-cli that jest runs.
@@ -58,6 +63,20 @@ function stringsIn(value) {
 
 /**
  * @param {Record<string, unknown> | null | undefined} config an evaluated Jest config
+ * @returns {Map<string, Map<string, number>>} each coverageThreshold key's floors by metric
+ */
+function thresholdsByPath(config) {
+  /** @type {Map<string, Map<string, number>>} */
+  const byPath = new Map()
+  for (const [path, metrics] of Object.entries(config?.coverageThreshold ?? {})) {
+    const floors = Object.entries(metrics ?? {}).filter(([, value]) => typeof value === 'number')
+    byPath.set(path, new Map(floors))
+  }
+  return byPath
+}
+
+/**
+ * @param {Record<string, unknown> | null | undefined} config an evaluated Jest config
  * @returns {CoverageSettings} every threshold by `<path> <metric>`, the collectCoverageFrom
  *   entries across the config and its projects (null when none sets any), and the ignore patterns
  *   across them with Jest's default included
@@ -67,11 +86,8 @@ function coverageSettings(config) {
 
   /** @type {Map<string, number>} */
   const thresholds = new Map()
-  const byPath = config?.coverageThreshold ?? {}
-  for (const [path, metrics] of Object.entries(byPath)) {
-    for (const [metric, value] of Object.entries(metrics ?? {})) {
-      if (typeof value === 'number') thresholds.set(`${path} ${metric}`, value)
-    }
+  for (const [path, metrics] of thresholdsByPath(config)) {
+    for (const [metric, value] of metrics) thresholds.set(`${path} ${metric}`, value)
   }
 
   const collecting = scopes.filter((scope) => Array.isArray(scope.collectCoverageFrom))
@@ -94,9 +110,10 @@ function coverageSettings(config) {
  * @param {Record<string, unknown> | null | undefined} current the evaluated config being checked
  * @param {Record<string, unknown> | null | undefined} base the evaluated config it may not loosen,
  *   or null when there is nothing to compare with
- * @returns {string[]} one line per threshold set lower or dropped, per collectCoverageFrom entry
- *   dropped, per exclusion added to collectCoverageFrom, per ignore pattern added and per change
- *   that stops a test running or narrows the run
+ * @returns {string[]} one line per threshold set lower or dropped, per new threshold key below the
+ *   base's global floors, per collectCoverageFrom entry dropped, per exclusion added to
+ *   collectCoverageFrom, per ignore pattern added and per change that stops a test running or
+ *   narrows the run
  */
 function loosenedCoverage(current, base) {
   if (!base) return []
@@ -113,6 +130,8 @@ function loosenedCoverage(current, base) {
       loosened.push(`${key} threshold ${value} is below the base ${floor}`)
     }
   }
+
+  loosened.push(...addedThresholdKeys(current, base))
 
   const collected = now.collectFrom ?? []
   for (const entry of then.collectFrom ?? []) {
@@ -133,6 +152,32 @@ function loosenedCoverage(current, base) {
   }
 
   return [...loosened, ...narrowedTests(current ?? {}, base), ...narrowedRun(current ?? {}, base)]
+}
+
+/**
+ * Jest holds a file a path or glob threshold matches to that key alone and takes it out of the
+ * global total, so a key the base does not have needs every global floor the base sets.
+ * @param {Record<string, unknown> | null | undefined} current
+ * @param {Record<string, unknown>} base
+ * @returns {string[]} one line per global metric a new key leaves unset or sets lower
+ */
+function addedThresholdKeys(current, base) {
+  const then = thresholdsByPath(base)
+  const globalFloors = then.get('global') ?? new Map()
+  /** @type {string[]} */
+  const lines = []
+  for (const [path, floors] of thresholdsByPath(current)) {
+    if (path === 'global' || then.has(path)) continue
+    for (const [metric, floor] of globalFloors) {
+      const value = floors.get(metric)
+      if (value === undefined) {
+        lines.push(`${path} sets no ${metric} threshold, and the base's global sets ${floor}`)
+      } else if (value < floor) {
+        lines.push(`${path} ${metric} threshold ${value} is below the base's global ${floor}`)
+      }
+    }
+  }
+  return lines
 }
 
 /**
@@ -378,6 +423,61 @@ function narrowedAcross(baseScope, scopes) {
 }
 
 /**
+ * @typedef {{
+ *   globalConfig: Record<string, unknown>,
+ *   configs: Array<Record<string, unknown>>,
+ * }} NormalizedConfig
+ *   A config as Jest normalizes it, the form `jest --showConfig` prints.
+ */
+
+/** The normalized settings the guard reads, global and for each project. */
+const GLOBAL_SETTINGS = ['coverageThreshold', 'collectCoverageFrom', 'coverageProvider']
+const PROJECT_SETTINGS = [
+  'displayName',
+  'roots',
+  'testRegex',
+  'testMatch',
+  'testPathIgnorePatterns',
+  'modulePathIgnorePatterns',
+  'coveragePathIgnorePatterns',
+]
+
+/**
+ * A config can read the process that loads it, so the guard's own evaluation is held to the one
+ * Jest makes when it runs coverage.
+ * @param {NormalizedConfig} guard the config as the guard's own process evaluates it
+ * @param {NormalizedConfig} jest the config as `jest --coverage --showConfig` prints it
+ * @returns {string[]} one line per setting the two read differently
+ */
+function jestViewProblems(guard, jest) {
+  const show = (/** @type {unknown} */ value) => JSON.stringify(value) ?? 'nothing'
+  /** @type {string[]} */
+  const lines = []
+  const differ = (
+    /** @type {string} */ what,
+    /** @type {unknown} */ is,
+    /** @type {unknown} */ was,
+  ) => {
+    if (!isDeepStrictEqual(is, was)) {
+      lines.push(`${what} is ${show(is)} under Jest, and ${show(was)} as the guard reads it`)
+    }
+  }
+  for (const key of [...GLOBAL_SETTINGS, ...RUN_NARROWING]) {
+    differ(key, jest.globalConfig[key], guard.globalConfig[key])
+  }
+  if (jest.configs.length !== guard.configs.length) {
+    differ('the project count', jest.configs.length, guard.configs.length)
+    return lines
+  }
+  jest.configs.forEach((project, index) => {
+    for (const key of PROJECT_SETTINGS) {
+      differ(`project ${index + 1} ${key}`, project[key], guard.configs[index][key])
+    }
+  })
+  return lines
+}
+
+/**
  * @param {string | null | undefined} sha
  * @returns {boolean} true for the all-zero id git gives a ref that does not exist, or no id at all
  */
@@ -450,6 +550,48 @@ function overridesIn(command) {
 }
 
 /**
+ * @param {string} text shell text, one or more commands
+ * @returns {string[]} each command in it, a line a backslash continues joined to the next and shell
+ *   comments left out
+ */
+function commandsIn(text) {
+  return text
+    .replace(/\s*\\\r?\n\s*/g, ' ')
+    .split('\n')
+    .map((line) => line.replace(/(?:^|\s)#.*$/, ''))
+    .join('\n')
+    .split(/&&|\|\||[;|\n]/)
+}
+
+/**
+ * @param {unknown} node part of a parsed workflow
+ * @returns {string[]} every `run` step under it
+ */
+function runStepsIn(node) {
+  if (Array.isArray(node)) return node.flatMap(runStepsIn)
+  if (node === null || typeof node !== 'object') return []
+  return Object.entries(node).flatMap(([key, value]) =>
+    key === 'run' && typeof value === 'string' ? [value] : runStepsIn(value),
+  )
+}
+
+/**
+ * The shell a script, hook or workflow runs. A workflow's run steps are read as YAML reads them,
+ * so a folded block is one command, and a workflow that does not parse is read as written.
+ * @param {string} path where the text lives, such as `package.json test` or `.husky/pre-push`
+ * @param {string} text the script, hook or workflow
+ * @returns {string}
+ */
+function shellTextOf(path, text) {
+  if (!/^\.github\/workflows\//.test(path)) return text
+  try {
+    return runStepsIn(yaml.load(text)).join('\n')
+  } catch {
+    return text
+  }
+}
+
+/**
  * The coverage options a script, hook or workflow passes to Jest on its command line, where Jest
  * lays them over jest.config.js.
  * @param {string} text shell text, one or more commands
@@ -458,7 +600,7 @@ function overridesIn(command) {
 function commandLineOverrides(text) {
   /** @type {string[]} */
   const lines = []
-  for (const command of text.split(/&&|\|\||[;|\n]/)) {
+  for (const command of commandsIn(text)) {
     if (!RUNS_JEST.test(command)) continue
     for (const option of overridesIn(command)) {
       lines.push(`\`${command.trim()}\` passes ${option} to Jest`)
@@ -623,7 +765,7 @@ function narrowedCommandLines(current, base) {
   const narrowing = (text) => {
     /** @type {Set<string>} */
     const found = new Set()
-    for (const command of (text ?? '').split(/&&|\|\||[;|\n]/)) {
+    for (const command of commandsIn(text ?? '')) {
       if (!RUNS_JEST.test(command)) continue
       for (const entry of narrowingIn(jestWordsIn(command))) found.add(entry)
     }
@@ -635,6 +777,100 @@ function narrowedCommandLines(current, base) {
     const had = narrowing(base.get(where))
     for (const entry of narrowing(text)) {
       if (!had.has(entry)) lines.push(`${where} passes ${entry} to Jest`)
+    }
+  }
+  return lines
+}
+
+/** npm's names for running a script, and for running the test script. */
+const NPM_RUN = new Set(['run', 'run-script', 'rum', 'urn'])
+const NPM_TEST = new Set(['test', 't', 'tst'])
+
+/**
+ * @param {string} command one shell command
+ * @returns {{ script: string, args: string[] } | null} the npm script it runs and the words npm
+ *   hands that script after `--`, or null when it runs none
+ */
+function npmScriptCall(command) {
+  const words = command
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.replace(/^['"]|['"]$/g, ''))
+  const npm = words.findIndex((word) => /(?:^|\/)npm$/.test(word))
+  if (npm < 0) return null
+  const rest = words.slice(npm + 1)
+  const verb = rest.findIndex((word) => !word.startsWith('-'))
+  if (verb < 0) return null
+  let script = NPM_TEST.has(rest[verb]) ? verb : -1
+  if (NPM_RUN.has(rest[verb])) script = rest.findIndex((w, i) => i > verb && !w.startsWith('-'))
+  if (script < 0) return null
+  const after = rest.slice(script + 1)
+  const handed = after.indexOf('--')
+  return {
+    script: NPM_TEST.has(rest[script]) && script === verb ? 'test' : rest[script],
+    args: handed < 0 ? [] : after.slice(handed + 1),
+  }
+}
+
+/**
+ * @param {string[]} words the words a command hands Jest
+ * @returns {boolean} whether they leave coverage on, the last coverage flag deciding
+ */
+function coverageIn(words) {
+  let on = false
+  for (let i = 0; i < words.length; i++) {
+    const option = /^--([^=]+)(?:=(.*))?$/.exec(words[i])
+    if (!option) continue
+    const { name, negated } = optionNamed(option[1])
+    if (name !== 'coverage') continue
+    let value = option[2]
+    if (value === undefined && /^(?:true|false)$/.test(words[i + 1] ?? '')) value = words[++i]
+    on = negated ? value === 'false' : value !== 'false'
+  }
+  return on
+}
+
+/**
+ * @param {string} text shell text
+ * @param {Map<string, string>} texts shell text by where it lives, which holds the npm scripts by
+ *   `package.json <name>`
+ * @param {Set<string>} [following] the npm scripts already being followed
+ * @returns {boolean} whether it runs Jest with coverage, directly or through npm scripts
+ */
+function runsCoverage(text, texts, following = new Set()) {
+  return commandsIn(text).some((command) => {
+    const call = npmScriptCall(command)
+    if (call !== null) {
+      const body = texts.get(`package.json ${call.script}`)
+      if (body === undefined || following.has(call.script)) return false
+      return runsCoverage(
+        [body, ...call.args].join(' '),
+        texts,
+        new Set([...following, call.script]),
+      )
+    }
+    return /(?:^|[\s/])jest(?:\s|$)/.test(command) && coverageIn(jestWordsIn(command))
+  })
+}
+
+/**
+ * The scripts, hooks and workflows that run Jest with coverage in the base, since those runs are
+ * what hold the thresholds.
+ * @param {Map<string, string>} current shell text by where it lives, such as `package.json test`
+ *   or `.husky/pre-push`
+ * @param {Map<string, string>} base the same, as the base has it
+ * @returns {string[]} one line per place that runs Jest with coverage in the base and not now
+ */
+function droppedCoverageRuns(current, base) {
+  /** @type {string[]} */
+  const lines = []
+  for (const [where, text] of base) {
+    if (!runsCoverage(text, base)) continue
+    const now = current.get(where)
+    if (now === undefined) {
+      lines.push(`${where} is gone, and the base runs Jest with coverage there`)
+    } else if (!runsCoverage(now, current)) {
+      lines.push(`${where} does not run Jest with coverage, and the base does`)
     }
   }
   return lines
@@ -860,7 +1096,10 @@ module.exports = {
   parsePushedRefs,
   commandLineOverrides,
   narrowedCommandLines,
+  droppedCoverageRuns,
+  shellTextOf,
   testCoverageScriptProblems,
+  jestViewProblems,
   importsOfUncounted,
   coverageIgnoreHints,
 }
