@@ -14,11 +14,10 @@ import { DEFAULT_PREFERENCES } from '../../../services/configuration/configurati
 const FULL = { dimmerPercent: 100, blackout: false, strobeOutputEnabled: true }
 
 function fakeControllerManager() {
-  const master = { setDimmerPercent: jest.fn(), setStrobeOutputEnabled: jest.fn() }
+  const master = { update: jest.fn() }
   const publisher = {
     setOutputRateHz: jest.fn(),
     setWhiteChannelMixMode: jest.fn(),
-    refreshOutput: jest.fn(),
   }
   const venue = { setVenuePostProcessingEnabled: jest.fn() }
   const getAllPreferences = jest.fn(() => DEFAULT_PREFERENCES)
@@ -58,17 +57,16 @@ describe('preference live apply', () => {
     }
   })
 
-  it('refreshes the output once for a save carrying both master controls', () => {
-    const { controllerManager, master, publisher } = fakeControllerManager()
+  it('applies both master controls of a save in one update', () => {
+    const { controllerManager, master } = fakeControllerManager()
 
     applySavedPreferences(
       { masterDimmerPercent: 40, strobeOutputEnabled: false },
       { controllerManager, onBlackoutShortcutChanged: jest.fn(), masterAtSaveStart: FULL },
     )
 
-    expect(master.setDimmerPercent).toHaveBeenCalledWith(40)
-    expect(master.setStrobeOutputEnabled).toHaveBeenCalledWith(false)
-    expect(publisher.refreshOutput).toHaveBeenCalledTimes(1)
+    expect(master.update).toHaveBeenCalledTimes(1)
+    expect(master.update).toHaveBeenCalledWith({ dimmerPercent: 40, strobeOutputEnabled: false })
   })
 
   it('leaves master controls alone for a save of the values live when it started', () => {

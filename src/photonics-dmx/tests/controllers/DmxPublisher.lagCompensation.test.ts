@@ -231,7 +231,6 @@ describe('DmxPublisher lag compensation', () => {
       ctx.send.mockClear()
 
       ctx.masterOutput.setBlackout(true)
-      ctx.publisher.refreshOutput()
 
       expect(ctx.send).toHaveBeenCalledTimes(1)
       expect(ctx.send.mock.calls[0]![1]).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0 })
@@ -247,7 +246,6 @@ describe('DmxPublisher lag compensation', () => {
       ctx.send.mockClear()
 
       ctx.masterOutput.setDimmerPercent(50)
-      ctx.publisher.refreshOutput()
 
       expect(ctx.send).toHaveBeenCalledTimes(1)
     })

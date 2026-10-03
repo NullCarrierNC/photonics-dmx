@@ -321,7 +321,6 @@ describe('DmxPublisher blackout', () => {
     expect(lit[2]).toBe(255)
 
     master.setBlackout(true)
-    publisher.refreshOutput()
     const dark = wire()
 
     expect(dark[1]).toBe(0)
@@ -356,11 +355,9 @@ describe('DmxPublisher blackout', () => {
     expect(wire()[7]).toBe(STROBE_VALUES.fast)
 
     master.setBlackout(true)
-    publisher.refreshOutput()
     expect(wire()[7]).toBe(0)
 
     master.setBlackout(false)
-    publisher.refreshOutput()
     expect(wire()[7]).toBe(STROBE_VALUES.fast)
   })
 
@@ -373,11 +370,9 @@ describe('DmxPublisher blackout', () => {
     expect(wire()[1]).toBe(80)
 
     master.setBlackout(true)
-    publisher.refreshOutput()
     expect(wire()[1]).toBe(0)
 
     master.setBlackout(false)
-    publisher.refreshOutput()
     expect(wire()[1]).toBe(80)
   })
 
@@ -390,7 +385,6 @@ describe('DmxPublisher blackout', () => {
 
     // Nothing publishes between songs, so the blackout has to push a frame of its own.
     master.setBlackout(true)
-    publisher.refreshOutput()
 
     expect(sender.send.mock.calls.length).toBeGreaterThan(sendsWhileLit)
     expect(wire()[2]).toBe(0)
@@ -409,12 +403,10 @@ describe('DmxPublisher blackout', () => {
 
     // Blackout is a safety control, so it applies here too.
     master.setBlackout(true)
-    publisher.refreshOutput()
     expect(wire()[1]).toBe(0)
     expect(wire()[2]).toBe(0)
 
     master.setBlackout(false)
-    publisher.refreshOutput()
     expect(wire()[1]).toBe(200)
   })
 })
@@ -530,5 +522,68 @@ describe('DmxPublisher strobe output gate', () => {
 
     expect(wire()[2]).toBe(0)
     expect(wire()[11]).toBe(100)
+  })
+})
+
+describe('DmxPublisher following the master output', () => {
+  const STROBE_LIGHT: LightSpec = {
+    id: 'l1',
+    channels: { ...RGB_CHANNELS, strobeChannel: 7 },
+    isStrobeEnabled: true,
+    strobeValues: STROBE_VALUES,
+    inStrobeGroup: true,
+  }
+
+  function lit() {
+    const strobeManager = new StrobeStateManager()
+    const ctx = setup([STROBE_LIGHT], new MasterOutputState(), strobeManager)
+    strobeManager.setActive('fast', 'net')
+    ctx.publisher.publish(new Map<string, RGBIO>([['l1', rgbio({ red: 200, intensity: 200 })]]))
+    ctx.sender.send.mockClear()
+    return ctx
+  }
+
+  it.each<[string, (master: MasterOutputState) => void, Record<number, number>]>([
+    ['the dimmer level', (master) => master.setDimmerPercent(40), { 1: 80 }],
+    ['blackout', (master) => master.setBlackout(true), { 1: 0, 2: 0, 7: 0 }],
+    ['the strobe gate', (master) => master.setStrobeOutputEnabled(false), { 1: 0, 2: 0, 7: 0 }],
+  ])('re-emits when %s changes', (_control, change, expected) => {
+    const { master, sender, wire } = lit()
+
+    change(master)
+
+    expect(sender.send).toHaveBeenCalledTimes(1)
+    expect(wire()).toMatchObject(expected)
+  })
+
+  it('re-emits when blackout is released', () => {
+    const { master, sender, wire } = lit()
+    master.setBlackout(true)
+    sender.send.mockClear()
+
+    master.setBlackout(false)
+
+    expect(sender.send).toHaveBeenCalledTimes(1)
+    expect(wire()).toMatchObject({ 1: 200, 7: STROBE_VALUES.fast })
+  })
+
+  it('sends nothing for a control set to the value it already has', () => {
+    const { master, sender } = lit()
+
+    master.setDimmerPercent(100)
+    master.setBlackout(false)
+    master.setStrobeOutputEnabled(true)
+
+    expect(sender.send).not.toHaveBeenCalled()
+  })
+
+  it('sends nothing once shut down', () => {
+    const { master, publisher, sender } = lit()
+    publisher.shutdown()
+    sender.send.mockClear()
+
+    master.setBlackout(true)
+
+    expect(sender.send).not.toHaveBeenCalled()
   })
 })

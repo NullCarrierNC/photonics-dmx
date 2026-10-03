@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals'
+import { describe, expect, it, jest } from '@jest/globals'
 import {
   DEFAULT_MASTER_DIMMER_PERCENT,
   MasterOutputState,
@@ -60,5 +60,56 @@ describe('MasterOutputState', () => {
 
     expect(state.isStrobeOutputEnabled()).toBe(false)
     expect(state.getOutputPercent()).toBe(50)
+  })
+
+  describe('subscribers', () => {
+    it('hear each change with the controls it left', () => {
+      const state = new MasterOutputState()
+      const listener = jest.fn()
+      state.subscribe(listener)
+
+      state.setDimmerPercent(40)
+      state.setBlackout(true)
+      state.setStrobeOutputEnabled(false)
+
+      expect(listener.mock.calls).toEqual([
+        [{ dimmerPercent: 40, blackout: false, strobeOutputEnabled: true }],
+        [{ dimmerPercent: 40, blackout: true, strobeOutputEnabled: true }],
+        [{ dimmerPercent: 40, blackout: true, strobeOutputEnabled: false }],
+      ])
+    })
+
+    it('hear an update of several controls once', () => {
+      const state = new MasterOutputState()
+      const listener = jest.fn()
+      state.subscribe(listener)
+
+      state.update({ dimmerPercent: 25, blackout: true, strobeOutputEnabled: false })
+
+      expect(listener).toHaveBeenCalledTimes(1)
+    })
+
+    it('hear nothing when a write leaves every control where it was', () => {
+      const state = new MasterOutputState()
+      const listener = jest.fn()
+      state.subscribe(listener)
+
+      state.update({ dimmerPercent: 100, blackout: false, strobeOutputEnabled: true })
+      state.setDimmerPercent(140)
+      state.setDimmerPercent(Number.NaN)
+
+      expect(listener).not.toHaveBeenCalled()
+    })
+
+    it('hear nothing once unsubscribed', () => {
+      const state = new MasterOutputState()
+      const listener = jest.fn()
+      const unsubscribe = state.subscribe(listener)
+
+      unsubscribe()
+      state.setBlackout(true)
+
+      expect(listener).not.toHaveBeenCalled()
+    })
   })
 })

@@ -21,12 +21,9 @@ const log = createLogger('preferenceLiveApply')
 /** The parts of ControllerManager a live apply reaches. */
 export interface LiveApplyTargets {
   getConfig(): Pick<ConfigurationManager, 'getAllPreferences'>
-  getDmxPublisher(): Pick<
-    DmxPublisher,
-    'setOutputRateHz' | 'setWhiteChannelMixMode' | 'refreshOutput'
-  > | null
+  getDmxPublisher(): Pick<DmxPublisher, 'setOutputRateHz' | 'setWhiteChannelMixMode'> | null
   getVenueFrameProcessor(): Pick<VenueFrameProcessor, 'setVenuePostProcessingEnabled'>
-  getMasterOutput(): Pick<MasterOutputState, 'setDimmerPercent' | 'setStrobeOutputEnabled'>
+  getMasterOutput(): Pick<MasterOutputState, 'update'>
   /** Cycles a running RB3 session onto the saved processing mode. */
   applyRb3ProcessingMode(): Promise<void>
 }
@@ -83,27 +80,23 @@ const applyVenuePostProcessing: LiveApply = (saved, { controllerManager }) => {
 // The persisted half of the master output controls. The sidebar applies them live through
 // SET_MASTER_OUTPUT before it saves, so a saved value that was live when the save started is
 // already applied, and a newer live change may have replaced it while the write was on its way to
-// disk. Only a value that differs, which a save from any other writer carries, applies here.
+// disk. Only a value that differs, which a save from any other writer carries, applies here. The
+// publisher follows the change.
 const applyMasterOutput: LiveApply = (saved, { controllerManager, masterAtSaveStart }) => {
-  const master = controllerManager.getMasterOutput()
-  let changed = false
+  const update: Partial<MasterOutputSnapshot> = {}
   if (
     typeof saved.masterDimmerPercent === 'number' &&
     saved.masterDimmerPercent !== masterAtSaveStart.dimmerPercent
   ) {
-    master.setDimmerPercent(saved.masterDimmerPercent)
-    changed = true
+    update.dimmerPercent = saved.masterDimmerPercent
   }
   if (
     typeof saved.strobeOutputEnabled === 'boolean' &&
     saved.strobeOutputEnabled !== masterAtSaveStart.strobeOutputEnabled
   ) {
-    master.setStrobeOutputEnabled(saved.strobeOutputEnabled)
-    changed = true
+    update.strobeOutputEnabled = saved.strobeOutputEnabled
   }
-  if (changed) {
-    controllerManager.getDmxPublisher()?.refreshOutput()
-  }
+  controllerManager.getMasterOutput().update(update)
 }
 
 // Both halves of the blackout shortcut rebind from here: the OS hook in this process, and the
