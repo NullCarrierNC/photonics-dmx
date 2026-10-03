@@ -47,6 +47,19 @@ export class MotionSelectionState<TCue> {
     }
   }
 
+  /**
+   * A group rebuilt under its id keeps its enabled state while it has motion programs. One that
+   * gains them registers as a motion group, and one that loses them leaves as one.
+   */
+  onReplaceGroup(groupId: string, previousMotionCount: number, motionCount: number): void {
+    if (previousMotionCount > 0 && motionCount > 0) return
+    if (previousMotionCount > 0) {
+      this.onUnregisterGroup(groupId, previousMotionCount)
+    } else {
+      this.onRegisterGroup(groupId, motionCount)
+    }
+  }
+
   onUnregisterGroup(groupId: string, motionCount: number): void {
     if (motionCount > 0) {
       this.unregisteredEnabled.set(groupId, this.enabledMotionGroups.has(groupId))
@@ -56,6 +69,14 @@ export class MotionSelectionState<TCue> {
       this.motionLockedGroupId = null
       this.motionLockedCueId = null
     }
+  }
+
+  /** Move the enabled state held for a group that left to the id it registers under next. */
+  renameHeld(fromId: string, toId: string): void {
+    const held = this.unregisteredEnabled.get(fromId)
+    if (held === undefined) return
+    this.unregisteredEnabled.delete(fromId)
+    this.unregisteredEnabled.set(toId, held)
   }
 
   setMotionSelectionMode(mode: MotionGroupSelectionMode): void {

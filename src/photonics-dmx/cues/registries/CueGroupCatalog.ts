@@ -129,6 +129,14 @@ export class CueGroupCatalog<K extends string, V, G extends CatalogGroup<K, V>> 
     return true
   }
 
+  /** Move the membership held for a group that left to the id it registers under next. */
+  public renameHeld(fromId: string, toId: string): void {
+    const held = this.unregisteredMembership.get(fromId)
+    if (held === undefined) return
+    this.unregisteredMembership.delete(fromId)
+    this.unregisteredMembership.set(toId, held)
+  }
+
   /**
    * Swap a rebuilt group in under an id that is already registered. It keeps its place and its
    * enabled and active membership. The designations pointing at it are dropped, as an unregister

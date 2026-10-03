@@ -55,7 +55,7 @@ function motionFile(mode: NodeCueMode, groupId: string, broken = false) {
 }
 
 describe.each(['yarg', 'rb3', 'audio'] as const)(
-  '%s: a motion library that stops building and is fixed',
+  '%s: motion library selection across a reload',
   (mode) => {
     let baseDir: string
     let loader: NodeCueLoader
@@ -95,7 +95,7 @@ describe.each(['yarg', 'rb3', 'audio'] as const)(
       jest.restoreAllMocks()
     })
 
-    it('is back in motion selection once it loads again', async () => {
+    it('is back in motion selection once a library that stopped building is fixed', async () => {
       write('u-motion.json', motionFile(mode, 'motion-u', true))
       await loader.reload()
       expect(registry.getEnabledMotionGroups()).toEqual(['motion-a'])
@@ -106,6 +106,52 @@ describe.each(['yarg', 'rb3', 'audio'] as const)(
       expect(registry.getEnabledMotionGroups()).toEqual(['motion-a', 'motion-u'])
       const pick = { groupId: 'motion-u', cueId: 'motion-u-move' }
       expect(registry.getMotionCueImplementation(pick)).not.toBeNull()
+    })
+
+    it('keeps every motion library off through a rebuild', async () => {
+      registry.setEnabledMotionGroups([])
+
+      await loader.reload()
+
+      expect(registry.getEnabledMotionGroups()).toEqual([])
+    })
+
+    it('keeps a library that is off out of selection when it rebuilds', async () => {
+      registry.setEnabledMotionGroups(['motion-a'])
+
+      await loader.reload()
+
+      expect(registry.getEnabledMotionGroups()).toEqual(['motion-a'])
+    })
+
+    it('keeps a library that is off out of selection when its group id changes', async () => {
+      registry.setEnabledGroups(['motion-a'])
+      registry.setEnabledMotionGroups(['motion-a'])
+
+      write('u-motion.json', motionFile(mode, 'motion-v'))
+      await loader.reload()
+
+      expect(registry.getAllGroups()).toContain('motion-v')
+      expect(registry.getEnabledGroups()).toEqual(['motion-a'])
+      expect(registry.getEnabledMotionGroups()).toEqual(['motion-a'])
+    })
+
+    it('keeps a library that is on in selection when its group id changes', async () => {
+      write('u-motion.json', motionFile(mode, 'motion-v'))
+      await loader.reload()
+
+      expect(registry.getEnabledGroups()).toEqual(['motion-a', 'motion-v'])
+      expect(registry.getEnabledMotionGroups()).toEqual(['motion-a', 'motion-v'])
+    })
+
+    it('keeps every motion library off when a group id changes', async () => {
+      registry.setEnabledMotionGroups([])
+
+      write('u-motion.json', motionFile(mode, 'motion-v'))
+      await loader.reload()
+
+      expect(registry.getAllGroups()).toContain('motion-v')
+      expect(registry.getEnabledMotionGroups()).toEqual([])
     })
   },
 )
