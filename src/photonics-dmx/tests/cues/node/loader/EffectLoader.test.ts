@@ -180,6 +180,15 @@ describe('EffectLoader.saveFile group id uniqueness', () => {
     })
   })
 
+  it('refuses a file name Windows cannot hold', async () => {
+    await expect(
+      loader.saveFile('yarg', 'rock:heavy', minimalYargEffectFixture('rock:heavy')),
+    ).rejects.toThrow(/Invalid filename/)
+    await expect(loader.saveFile('yarg', 'aux', minimalYargEffectFixture('aux'))).rejects.toThrow(
+      /Invalid filename/,
+    )
+  })
+
   it('refuses a create-only save over an existing file and leaves it as it was', async () => {
     await loader.saveFile('yarg', 'show.json', minimalYargEffectFixture('friday-show'))
     const target = path.join(tmpDir, 'node-data', 'effects', 'yarg', 'show.json')

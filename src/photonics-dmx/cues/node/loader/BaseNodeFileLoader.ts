@@ -5,6 +5,7 @@ import chokidar, { FSWatcher } from 'chokidar'
 import { realPathOf } from '../../../helpers/realPath'
 import { writeFileAtomic } from '../../../helpers/atomicFileWrite'
 import type { NodeFileChanges } from './migrateOlderNodeFile'
+import { nodeFileName } from './nodeFileName'
 import { createLogger } from '../../../../shared/logger'
 
 const log = createLogger('BaseNodeFileLoader')
@@ -71,6 +72,12 @@ const sameGroupId = <TMode extends string>(
   a: GroupIdClaim<TMode>,
   b: GroupIdClaim<TMode>,
 ): boolean => a.mode === b.mode && a.groupId === b.groupId
+
+/** Orders paths by file name, as a directory pass loads them. */
+const byName = (a: string, b: string): number => {
+  const [nameA, nameB] = [path.basename(a), path.basename(b)]
+  return nameA < nameB ? -1 : nameA > nameB ? 1 : 0
+}
 
 const errorCode = (error: unknown): unknown =>
   typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
@@ -225,26 +232,26 @@ export abstract class BaseNodeFileLoader<
     const errors: string[] = []
     const migrations: string[] = []
     const unsaved: string[] = []
-    const summaries: TSummary[] = []
 
+    // Each file's summary goes into the list as it loads, so a save that lands during the pass
+    // keeps its own.
     for (const file of files) {
       const filePath = path.join(dir, file)
       try {
         const summary = await this.loadFile(mode, filePath)
         if (!summary) continue
-        summaries.push(summary)
         for (const note of summary.migrations ?? []) migrations.push(`${file}: ${note}`)
         for (const note of summary.unsaved ?? []) unsaved.push(`${file}: ${note}`)
         loaded++
       } catch (error) {
         failed++
         const message = error instanceof Error ? error.message : String(error)
-        summaries.push(this.makeErrorSummary(mode, filePath, message))
+        this.updateSummary(this.makeErrorSummary(mode, filePath, message))
         errors.push(`${path.basename(file)}: ${message}`)
       }
     }
 
-    this.summaries[mode] = summaries
+    this.summaries[mode].sort((a, b) => byName(a.path, b.path))
     return { loaded, failed, errors, migrations, unsaved }
   }
 
@@ -319,11 +326,27 @@ export abstract class BaseNodeFileLoader<
   }
 
   /**
-   * Write a file a save produced, noting what was written for {@link isOwnSave}. A create-only
-   * write refuses a path that already holds a file. Any other write replaces the file whole
-   * through a temp file, and refuses a file the user made read-only.
+   * Write a file a save produced, then register it with `register`. Once that succeeds the write is
+   * noted for {@link isOwnSave}. A create-only write refuses a path that already holds a file. Any
+   * other write replaces the file whole through a temp file, and refuses a file the user made
+   * read-only.
    */
   protected async writeSavedFile(
+    filePath: string,
+    contents: string,
+    createOnly: boolean,
+    register: () => Promise<unknown>,
+  ): Promise<void> {
+    const key = path.resolve(filePath)
+    this.savedContents.delete(key)
+    await this.writeFileContents(filePath, contents, createOnly)
+    this.refusedGroupIds.delete(filePath)
+    await register()
+    // A load that brought the file forward wrote it again and noted that write itself.
+    if (!this.savedContents.has(key)) this.savedContents.set(key, contents)
+  }
+
+  private async writeFileContents(
     filePath: string,
     contents: string,
     createOnly: boolean,
@@ -335,7 +358,6 @@ export abstract class BaseNodeFileLoader<
       await assertWritableIfPresent(filePath)
       await writeFileAtomic(filePath, contents)
     }
-    this.savedContents.set(path.resolve(filePath), contents)
   }
 
   /**
@@ -359,7 +381,9 @@ export abstract class BaseNodeFileLoader<
     }
     if (notes.length === 0) return {}
     try {
-      await this.writeSavedFile(filePath, JSON.stringify(data, null, 2), false)
+      const contents = JSON.stringify(data, null, 2)
+      await this.writeFileContents(filePath, contents, false)
+      this.savedContents.set(path.resolve(filePath), contents)
       return { migrations: [...notes] }
     } catch (error) {
       log.warn('Could not save the brought-forward file', filePath, error)
@@ -408,7 +432,7 @@ export abstract class BaseNodeFileLoader<
       this.releasedGroupIds = []
       const waiting = [...this.refusedGroupIds]
         .filter(([, refused]) => released.some((claim) => sameGroupId(claim, refused)))
-        .sort(([a], [b]) => (path.basename(a) < path.basename(b) ? -1 : 1))
+        .sort(([a], [b]) => byName(a, b))
       for (const [filePath, { mode }] of waiting) {
         await this.loadFileRecordingErrors(mode, filePath)
       }
@@ -504,14 +528,7 @@ export abstract class BaseNodeFileLoader<
   }
 
   protected sanitizeFilename(filename: string): string {
-    const baseName = path.basename(filename)
-    if (!baseName || baseName === '.' || baseName === '..') {
-      throw new Error('Invalid filename.')
-    }
-    if (baseName !== filename) {
-      throw new Error('Invalid filename. Subdirectories are not allowed.')
-    }
-    return baseName.endsWith('.json') ? baseName : `${baseName}.json`
+    return nodeFileName(filename)
   }
 
   protected resolvePath(targetPath: string): string {
