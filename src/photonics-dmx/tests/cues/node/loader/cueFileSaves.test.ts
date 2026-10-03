@@ -186,17 +186,32 @@ describe('saving a cue file', () => {
     'CON.json',
     'lpt1',
     'Com9.json',
+    'CONIN$',
+    'conout$.json',
+    'COM¹',
+    'com².json',
+    'LPT³',
+    'COM0',
+    'lpt0.json',
+    'CON ',
+    'nul  .json',
+    'COM1 .tar.json',
   ])('refuses the file name %j, which Windows cannot hold', async (filename) => {
     await expect(loader.saveFile('yarg', filename, good)).rejects.toThrow(/Invalid filename/)
     expect(fs.readdirSync(path.join(baseDir, 'node-data', 'cues', 'yarg'))).toEqual([])
   })
 
-  it.each(['console', 'com10.json', 'rock heavy', 'nul-and-void'])(
-    'accepts the file name %j',
-    async (filename) => {
-      await expect(loader.saveFile('yarg', filename, good)).resolves.toMatchObject({
-        success: true,
-      })
-    },
-  )
+  it.each([
+    'console',
+    'com10.json',
+    'rock heavy',
+    'nul-and-void',
+    'conin',
+    'com⁴.json',
+    'con sole',
+  ])('accepts the file name %j', async (filename) => {
+    await expect(loader.saveFile('yarg', filename, good)).resolves.toMatchObject({
+      success: true,
+    })
+  })
 })

@@ -19,8 +19,9 @@ export function nodeFileName(filename: string): string {
     )
   }
   const named = baseName.endsWith('.json') ? baseName : `${baseName}.json`
-  // Windows opens a device for these names whatever extension follows them.
-  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(named)) {
+  // Windows opens a device for these names whatever extension follows them, and reads the name
+  // without the spaces that end it. The ports take a digit or a superscript 1, 2 or 3.
+  if (/^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9\u00b9\u00b2\u00b3]) *\./i.test(named)) {
     throw new Error(`Invalid filename. '${named}' is a device name on Windows.`)
   }
   return named
