@@ -18,6 +18,33 @@ export interface LedBankMasks {
 
 const EMPTY_BANKS: LedBankMasks = { red: 0, green: 0, blue: 0, yellow: 0 }
 
+const BANK_ORDER = ['red', 'green', 'blue', 'yellow'] as const
+
+type LedBank = (typeof BANK_ORDER)[number]
+
+function isLedBank(color: string): color is LedBank {
+  return (BANK_ORDER as readonly string[]).includes(color)
+}
+
+/**
+ * The bank a frame's `ledColor` names: the one the latest lighting packet lit while it stays lit,
+ * else the first lit bank, else 'off'.
+ */
+export function litBankColour(banks: LedBankMasks, latestLit: string): LedBank | 'off' {
+  if (isLedBank(latestLit) && banks[latestLit] !== 0) return latestLit
+  return BANK_ORDER.find((bank) => banks[bank] !== 0) ?? 'off'
+}
+
+/** Every position lit in any bank, ascending, which is what a frame's `ledPositions` lists. */
+export function litPositions(banks: LedBankMasks): number[] {
+  const mask = (banks.red | banks.green | banks.blue | banks.yellow) & 0xff
+  const positions: number[] = []
+  for (let i = 0; i < 8; i++) {
+    if (mask & (1 << i)) positions.push(i)
+  }
+  return positions
+}
+
 /**
  * Accumulates per-bank StageKit events into one snapshot: a colour sets that bank to its positions
  * and empty positions clear only that bank. Strobe/fog packets carry `color: 'off'` and must not
@@ -25,19 +52,27 @@ const EMPTY_BANKS: LedBankMasks = { red: 0, green: 0, blue: 0, yellow: 0 }
  */
 export class LedBankAccumulator {
   private masks: LedBankMasks = { ...EMPTY_BANKS }
+  private latestLit: LedBank | 'off' = 'off'
 
   public reset(): void {
     this.masks = { ...EMPTY_BANKS }
+    this.latestLit = 'off'
   }
 
   public update(color: string, positions: number[]): void {
-    if (color === 'red' || color === 'green' || color === 'blue' || color === 'yellow') {
+    if (isLedBank(color)) {
       this.masks[color] = positionsToMask(positions)
+      if (this.masks[color] !== 0) this.latestLit = color
     }
   }
 
   public snapshot(): LedBankMasks {
     return { ...this.masks }
+  }
+
+  /** The bank a frame's `ledColor` names (see {@link litBankColour}). */
+  public ledColor(): LedBank | 'off' {
+    return litBankColour(this.masks, this.latestLit)
   }
 }
 
@@ -57,8 +92,10 @@ function strobeStateFor(strobeEffect: StageKitData['strobeEffect']): CueData['st
 }
 
 /** Gameplay frame for one StageKit event, carrying the accumulated bank snapshot. */
-export function buildStageKitCueData(event: StageKitData, ledBanks: LedBankMasks): CueData {
-  const { positions, color, strobeEffect, fog } = event
+export function buildStageKitCueData(event: StageKitData, leds: LedBankAccumulator): CueData {
+  const { strobeEffect, fog } = event
+  const ledBanks = leds.snapshot()
+  const ledColor = leds.ledColor()
 
   return {
     ...defaultCueData,
@@ -88,8 +125,8 @@ export function buildStageKitCueData(event: StageKitData, ledBanks: LedBankMasks
     beat: 'Strong',
     keyframe: 'Off',
     bonusEffect: false,
-    ledColor: color === 'off' ? '' : color,
-    ledPositions: positions,
+    ledColor: ledColor === 'off' ? '' : ledColor,
+    ledPositions: litPositions(ledBanks),
     ledBanks,
     rb3Platform: 'RB3E',
     rb3BuildTag: '',

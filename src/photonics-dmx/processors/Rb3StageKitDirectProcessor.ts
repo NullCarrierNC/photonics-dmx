@@ -264,7 +264,8 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       this._currentGameState = 'InGame'
     }
 
-    if (!this._inSong) {
+    // Menu-time teardown traffic is no evidence of a song.
+    if (!this._inSong && this._currentGameState !== 'Menus') {
       log.info(
         'StageKitDirectProcessor: Received StageKit event while not in song, marking as in song',
       )
@@ -276,7 +277,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       this.clearStrobeEffects()
     } else if (strobeEffect) {
       this.strobeWatchdog.setStrobeRunning(true)
-      // RB3E repeats the packet for as long as the strobe holds, so only the edge is work.
+      // A repeated packet names the strobe already running, so only a change of type starts one.
       if (strobeEffect !== this._currentStrobeType) {
         this.setStrobeType(strobeEffect)
         this.applyStrobeEffect(strobeEffect)
@@ -498,7 +499,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     ) {
       this.ledBanks.update(event.color, event.positions)
     }
-    this.emit('cueHandled', buildStageKitCueData(event, this.ledBanks.snapshot()))
+    this.emit('cueHandled', buildStageKitCueData(event, this.ledBanks))
   }
 
   private handleDisableAll(event: StageKitData): void {
@@ -511,7 +512,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       strobeEffect: event.strobeEffect,
       timestamp: Date.now(),
     })
-    this.emit('cueHandled', buildStageKitCueData(event, this.ledBanks.snapshot()))
+    this.emit('cueHandled', buildStageKitCueData(event, this.ledBanks))
     // RB3E repeats DisableAll as end-of-song teardown traffic even after the player has already
     // backed out to Menus, where the menu pump owns the rig until its next frame repaints it.
     if (this.isDefaultMenuCueRunning()) return

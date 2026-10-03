@@ -39,6 +39,7 @@ import {
   CUE_CONSISTENCY_WINDOW_MS_MIN,
   clampCueConsistencyWindowMs,
 } from '../../../shared/cueConsistencyWindow'
+import { RB3_SWITCH_TIMER_SEC_MAX, RB3_SWITCH_TIMER_SEC_MIN } from '../../../shared/rb3SwitchTimer'
 
 const log = createLogger('CueConsistencySettings')
 
@@ -297,7 +298,20 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
 
   const handleRb3DurationChange = useCallback(
     (min: number, max: number) => {
-      const range = { min: Math.max(0, Math.min(600, min)), max: Math.max(0, Math.min(600, max)) }
+      const clamp = (sec: number): number =>
+        Math.max(RB3_SWITCH_TIMER_SEC_MIN, Math.min(RB3_SWITCH_TIMER_SEC_MAX, sec))
+      const range = { min: clamp(min), max: clamp(max) }
+      const showStoredRange = async (): Promise<void> => {
+        try {
+          const reload = await getRb3MotionCueDuration()
+          if (reload.success) {
+            setRb3MotionDurationMin(reload.min)
+            setRb3MotionDurationMax(reload.max)
+          }
+        } catch (error) {
+          log.error('Failed to re-read RB3 motion duration:', error)
+        }
+      }
       return queueWrite(async () => {
         try {
           const result = await setRb3MotionCueDuration(range)
@@ -305,14 +319,11 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
             setRb3MotionDurationMin(result.min)
             setRb3MotionDurationMax(result.max)
           } else if (!result.success) {
-            const reload = await getRb3MotionCueDuration()
-            if (reload.success) {
-              setRb3MotionDurationMin(reload.min)
-              setRb3MotionDurationMax(reload.max)
-            }
+            await showStoredRange()
           }
         } catch (error) {
           log.error('Failed to save RB3 motion duration:', error)
+          await showStoredRange()
         }
       })
     },
@@ -511,8 +522,8 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
           <div className="flex items-center space-x-3">
             <DraftNumberField
               id="rb3-motion-duration"
-              min={0}
-              max={600}
+              min={RB3_SWITCH_TIMER_SEC_MIN}
+              max={RB3_SWITCH_TIMER_SEC_MAX}
               step={1}
               value={rb3MotionDurationMin}
               onCommit={(value) => {
@@ -525,8 +536,8 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
             <span className="text-sm text-gray-600 dark:text-gray-400">to</span>
             <DraftNumberField
               aria-label="RB3 motion switch timer upper bound"
-              min={0}
-              max={600}
+              min={RB3_SWITCH_TIMER_SEC_MIN}
+              max={RB3_SWITCH_TIMER_SEC_MAX}
               step={1}
               value={rb3MotionDurationMax}
               onCommit={(value) => {

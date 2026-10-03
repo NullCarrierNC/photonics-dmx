@@ -13,6 +13,7 @@ import { RB3_STROBE_WATCHDOG_MS } from '../listeners/RB3/StageKitTypes'
 import { Rb3MenuFramePump } from './rb3MenuAnimation'
 import { isActiveGameplayPacket } from './rb3GameplayEvidence'
 import { Rb3GameModeManager, Rb3GameModeSchedulePayload } from './Rb3GameModeManager'
+import { litBankColour, litPositions } from './rb3StageKitCueData'
 import { createLogger } from '../../shared/logger'
 import { StrobeWatchdog } from './strobeWatchdog'
 
@@ -89,6 +90,7 @@ export class Rb3StageKitCueProcessor {
   private banks: Record<ColourBank, number> = { red: 0, green: 0, blue: 0, yellow: 0 }
   private fogState = false
   private strobeState: StrobeState = 'Strobe_Off'
+  // The bank the latest lighting packet lit, which ledColor names while it stays lit.
   private lastColour: ColourBank | 'off' = 'off'
   private inMenu = false
   // Gameplay evidence gate: the keepalive stays silent until the first StageKit packet (or an InGame
@@ -329,7 +331,7 @@ export class Rb3StageKitCueProcessor {
     // processor's updateColorBank replace semantics); the other three banks persist.
     if ((COLOUR_BANKS as readonly string[]).includes(data.color)) {
       this.banks[data.color as ColourBank] = data.leftChannel & 0xff
-      this.lastColour = data.color as ColourBank
+      if (this.banks[data.color as ColourBank] !== 0) this.lastColour = data.color as ColourBank
     }
     // color 'off' with no strobe (a fog / no-op packet) leaves the banks as-is, like direct mode.
 
@@ -371,11 +373,6 @@ export class Rb3StageKitCueProcessor {
    *  stamps that from its own history). */
   private buildFrame(): CueData {
     const banks = { ...this.banks }
-    const aggregate = ledAggregateMask({ ledBanks: banks })
-    const positions: number[] = []
-    for (let i = 0; i < 8; i++) {
-      if (aggregate & (1 << i)) positions.push(i)
-    }
     return {
       ...defaultCueData,
       currentScene: 'Gameplay',
@@ -383,8 +380,8 @@ export class Rb3StageKitCueProcessor {
       fogState: this.fogState,
       strobeState: this.strobeState,
       ledBanks: banks,
-      ledColor: aggregate === 0 ? 'off' : this.lastColour,
-      ledPositions: positions,
+      ledColor: litBankColour(banks, this.lastColour),
+      ledPositions: litPositions(banks),
       // Force the game-mode-selected primary group (empty pool -> unset -> normal selection).
       preferredCueGroup: this.gameModeManager?.getActivePrimaryGroupId() || undefined,
     }

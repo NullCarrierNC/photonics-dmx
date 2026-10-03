@@ -130,6 +130,46 @@ describe('CueConsistencySettings number fields', () => {
       expect(mocks.setRb3MotionCueDuration).toHaveBeenCalledWith({ min: 9, max: 20 }),
     )
   })
+
+  it('saves a switch timer bound of zero as one second', async () => {
+    await renderPanel({ motionGloballyEnabled: true })
+    const lower = control<HTMLInputElement>('rb3-motion-duration')
+
+    fireEvent.change(lower, { target: { value: '0' } })
+    fireEvent.blur(lower)
+
+    await waitFor(() =>
+      expect(mocks.setRb3MotionCueDuration).toHaveBeenCalledWith({ min: 1, max: 20 }),
+    )
+  })
+})
+
+describe('CueConsistencySettings switch timer refusals', () => {
+  it('puts the stored range back when the save is refused', async () => {
+    mocks.setRb3MotionCueDuration.mockReturnValueOnce(fail({}))
+    await renderPanel({ motionGloballyEnabled: true })
+
+    fireEvent.change(control('rb3-motion-duration'), { target: { value: '9' } })
+    await act(async () => {
+      fireEvent.blur(control('rb3-motion-duration'))
+    })
+
+    expect(mocks.setRb3MotionCueDuration).toHaveBeenCalledWith({ min: 9, max: 20 })
+    expect(control<HTMLInputElement>('rb3-motion-duration').value).toBe('5')
+  })
+
+  it('puts the stored range back when the save throws', async () => {
+    mocks.setRb3MotionCueDuration.mockImplementationOnce(() => Promise.reject(new Error('refused')))
+    await renderPanel({ motionGloballyEnabled: true })
+
+    fireEvent.change(control('rb3-motion-duration'), { target: { value: '9' } })
+    await act(async () => {
+      fireEvent.blur(control('rb3-motion-duration'))
+    })
+
+    expect(mocks.setRb3MotionCueDuration).toHaveBeenCalledWith({ min: 9, max: 20 })
+    expect(control<HTMLInputElement>('rb3-motion-duration').value).toBe('5')
+  })
 })
 
 describe('CueConsistencySettings load', () => {

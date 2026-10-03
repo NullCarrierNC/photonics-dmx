@@ -97,4 +97,17 @@ describe('RB3 motion preference IPC', () => {
     expect(res).toMatchObject({ success: false })
     expect(mockConfig.updateCueDomain).not.toHaveBeenCalled()
   })
+
+  it.each([
+    { min: 0, max: 20 },
+    { min: 5, max: 0 },
+    { min: -1, max: 20 },
+    { min: 0.001, max: 0.001 },
+    { min: 0.5, max: 20 },
+    { min: 5, max: 601 },
+  ])('rejects a switch-timer range with a bound outside 1-600 s: %o', async (range) => {
+    const res = await handlers.get(LIGHT.SET_RB3_MOTION_CUE_DURATION)!({}, range)
+    expect(res).toMatchObject({ success: false })
+    expect(mockConfig.updateCueDomain).not.toHaveBeenCalled()
+  })
 })

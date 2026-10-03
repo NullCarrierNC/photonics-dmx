@@ -125,10 +125,10 @@ export type CueData = {
   previousFrame?: Partial<CueData>
 
   // Optional RB3E-specific properties.
-  // `ledColor` / `ledPositions` describe the MOST RECENT StageKit packet (its colour bank + lit
-  // positions). `ledBanks` is the persistent per-colour-bank state the RB3 cue-mode processor
-  // maintains across packets (each value an 8-bit position mask), read by the led-* events and
-  // cue-data properties. See ledAggregateMask / isLedOn.
+  // `ledBanks` is the persistent per-colour-bank StageKit state the RB3 processors maintain across
+  // packets (each value an 8-bit position mask), read by the led-* events and cue-data properties.
+  // `ledColor` names a lit bank, the one the latest lighting packet lit while it stays lit, and
+  // `ledPositions` lists every lit position. See ledAggregateMask / isLedOn.
   ledColor?: string | null
   ledPositions?: number[]
   ledBanks?: { red: number; green: number; blue: number; yellow: number }

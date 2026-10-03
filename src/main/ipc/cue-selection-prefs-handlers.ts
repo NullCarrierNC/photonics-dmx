@@ -17,6 +17,7 @@ import {
   type CueDomain,
 } from '../../services/configuration/cueDomainTypes'
 import { createLogger } from '../../shared/logger'
+import { RB3_SWITCH_TIMER_SEC_MAX, RB3_SWITCH_TIMER_SEC_MIN } from '../../shared/rb3SwitchTimer'
 const log = createLogger('cue-selection-prefs-handlers')
 
 /**
@@ -212,8 +213,9 @@ export function setupCueSelectionPrefsHandlers(
 
   handleInvoke(ipcMain, LIGHT.SET_RB3_MOTION_CUE_DURATION, log, async (_, range: unknown) => {
     const r = range as { min?: unknown; max?: unknown }
-    const minV = validateNumberInRange(r?.min, 0, 600, 'rb3MotionCueDurationMin')
-    const maxV = validateNumberInRange(r?.max, 0, 600, 'rb3MotionCueDurationMax')
+    const [lo, hi] = [RB3_SWITCH_TIMER_SEC_MIN, RB3_SWITCH_TIMER_SEC_MAX]
+    const minV = validateNumberInRange(r?.min, lo, hi, 'rb3MotionCueDurationMin')
+    const maxV = validateNumberInRange(r?.max, lo, hi, 'rb3MotionCueDurationMax')
     if (!minV.ok) return ipcError(new Error(minV.error))
     if (!maxV.ok) return ipcError(new Error(maxV.error))
     // Keep the range ordered so the countdown draw never inverts.

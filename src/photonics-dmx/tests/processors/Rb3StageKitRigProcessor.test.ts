@@ -5,9 +5,9 @@
  * that rejects, the rejection must be caught (not left unhandled) and the pending-updates entry
  * must still be cleared so the light isn't stuck pending forever.
  *
- * A strobe run owns a setInterval. RB3E repeats a strobe packet for as long as the strobe holds, so
- * a rig holds one run per type and a new type replaces the old one, and every stop path leaves the
- * interval cancelled.
+ * A strobe run owns a setInterval. A rig holds one run per type, so a repeated packet addresses the
+ * run already going, a new type replaces the old one, and every stop path leaves the interval
+ * cancelled.
  */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { DmxLightManager } from '../../controllers/DmxLightManager'

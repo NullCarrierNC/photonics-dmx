@@ -111,6 +111,21 @@ describe('Rb3StageKitCueProcessor', () => {
     expect(frame.ledColor).toBe('off')
   })
 
+  it.each([
+    ['red then blue, red cleared', ['red', 'blue'], 'red', 'blue'],
+    ['blue then red, red cleared', ['blue', 'red'], 'red', 'blue'],
+    ['red then blue, blue cleared', ['red', 'blue'], 'blue', 'red'],
+  ] as const)('names a lit bank in ledColor after %s', (_label, lit, cleared, expected) => {
+    const { emitter, calls } = setup()
+    emitter.emit('stagekit:data', colourPacket(lit[0], [0], RC[lit[0]]))
+    emitter.emit('stagekit:data', colourPacket(lit[1], [1], RC[lit[1]]))
+    emitter.emit('stagekit:data', colourPacket(cleared, [], RC[cleared]))
+
+    const frame = lastRb3(calls)!
+    expect(frame.ledColor).toBe(expected)
+    expect(frame.ledPositions).toEqual([lit.indexOf(expected)])
+  })
+
   it('routes strobe commands to the strobe cue and leaves banks intact', () => {
     const { emitter, calls } = setup()
     emitter.emit('stagekit:data', colourPacket('green', [3], RC.green))

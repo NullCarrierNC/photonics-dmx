@@ -30,8 +30,7 @@ export interface ProcessorManagerConfig {
   stageKitConfig?: Partial<StageKitConfig>
   debug?: boolean
   /** Cue-mode dispatch surface. Defaults to an RB3 chain runtime over the fanout so cue mode
-   *  drives the RB3 handler slot; the coordinator passes its own runtime and the laser branch
-   *  wraps it with its tee. */
+   *  drives the RB3 handler slot. The coordinator passes its own runtime. */
   cueRuntime?: CueRuntime
   /** RB3 primary-cue dwell range (seconds) from the rb3Motion prefs; passed through to the cue
    *  processor so it can drive the LED-1-gated primary-cue switch (which also re-rolls motion). */
@@ -128,9 +127,6 @@ export class ProcessorManager extends EventEmitter {
       return
     }
 
-    // Set up event listeners for processors
-    this.setupProcessorEventListeners()
-
     if (this.config.mode === 'cue') {
       this.startCueMode()
     } else {
@@ -152,6 +148,10 @@ export class ProcessorManager extends EventEmitter {
         this.cueHandler, // Pass cue handler for menu state handling
         this.config.getDmxOutputRateHz,
       )
+      // One subscription for the processor's life, however often a listener is attached.
+      this.stageKitDirectProcessor.on('cueHandled', (cueData: CueData) => {
+        this.emitCueData(cueData)
+      })
       log.info('ProcessorManager: StageKitDirectProcessor created successfully')
     } else {
       log.info('ProcessorManager: Using existing StageKitDirectProcessor')
@@ -160,11 +160,6 @@ export class ProcessorManager extends EventEmitter {
         this.stageKitDirectProcessor.setCueHandler(this.cueHandler)
       }
     }
-
-    // Listen for cue data events from the processor
-    this.stageKitDirectProcessor.on('cueHandled', (cueData: CueData) => {
-      this.emitCueData(cueData)
-    })
 
     log.info('ProcessorManager: Starting StageKitDirectProcessor listening...')
     this.stageKitDirectProcessor.startListening(this.networkListener!)
@@ -245,18 +240,6 @@ export class ProcessorManager extends EventEmitter {
       stageKitProcessorActive:
         this.config.mode === 'cue' ? !!this.stageKitCueProcessor : !!this.stageKitDirectProcessor,
       networkListenerActive: !!this.networkListener,
-    }
-  }
-
-  /**
-   * Set up event listeners for processors
-   */
-  private setupProcessorEventListeners(): void {
-    // Set up event listeners for StageKit direct processor
-    if (this.stageKitDirectProcessor) {
-      this.stageKitDirectProcessor.on('cueHandled', (cueData: CueData) => {
-        this.emitCueData(cueData)
-      })
     }
   }
 

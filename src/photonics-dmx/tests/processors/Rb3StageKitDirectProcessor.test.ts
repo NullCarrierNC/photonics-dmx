@@ -354,6 +354,44 @@ describe('Rb3StageKitDirectProcessor (RB3 network data → menu lighting)', () =
     expect(setEffect).toHaveBeenCalledWith(MENU_BASE, expect.any(Object), true)
   })
 
+  it('reports every lit position and a lit bank as the banks change', () => {
+    emitGameState(networkListener, 'InGame')
+    const handled: CueData[] = []
+    processor.on('cueHandled', (d: CueData) => handled.push(d))
+
+    networkListener.emit('stagekit:data', { positions: [0], color: 'red', timestamp: Date.now() })
+    networkListener.emit('stagekit:data', { positions: [1], color: 'blue', timestamp: Date.now() })
+    expect(handled.at(-1)).toMatchObject({ ledColor: 'blue', ledPositions: [0, 1] })
+
+    networkListener.emit('stagekit:data', { positions: [], color: 'blue', timestamp: Date.now() })
+    expect(handled.at(-1)).toMatchObject({ ledColor: 'red', ledPositions: [0] })
+
+    networkListener.emit('stagekit:data', { positions: [], color: 'red', timestamp: Date.now() })
+    expect(handled.at(-1)).toMatchObject({ ledColor: '', ledPositions: [] })
+  })
+
+  it('keeps the menu look on a repeated Menus state after menu-time teardown packets', async () => {
+    emitGameState(networkListener, 'InGame')
+    emitStageKit(networkListener)
+    emitGameState(networkListener, 'Menus')
+    await Promise.resolve()
+    blackout.mockClear()
+
+    networkListener.emit('stagekit:data', {
+      positions: [],
+      color: 'off',
+      fog: false,
+      leftChannel: 0,
+      rightChannel: 0x07,
+      strobeEffect: 'off',
+      timestamp: Date.now(),
+    })
+    emitGameState(networkListener, 'Menus')
+    await Promise.resolve()
+
+    expect(blackout).not.toHaveBeenCalled()
+  })
+
   it('lights normally from a colour packet right after DisableAll', () => {
     emitGameState(networkListener, 'InGame')
     const handled: CueData[] = []

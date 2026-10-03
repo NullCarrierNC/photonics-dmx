@@ -1,4 +1,3 @@
-import { EventEmitter } from 'events'
 import * as dgram from 'dgram'
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
 import {
@@ -12,22 +11,33 @@ import type { CueRuntime } from '../../../photonics-dmx/cueHandlers/CueRuntime'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { fakeLightingController } from '../../../photonics-dmx/tests/helpers/fakeLightingController'
+import { FakeUdpSocket } from '../../../photonics-dmx/tests/helpers/fakeUdpSocket'
+import { stubbedManager } from './lifecycleStub'
 
-class FakeUdpSocket extends EventEmitter {
-  bind = jest.fn((_port: number, cb?: () => void) => {
+jest.mock('electron', () => ({
+  app: { getPath: jest.fn(() => '/tmp/photonics-test') },
+}))
+
+jest.mock('../../utils/windowUtils', () => ({
+  sendToAllWindows: jest.fn(),
+  hasBrowserWindows: () => false,
+  mainRuntimeBroadcaster: { emit: jest.fn() },
+}))
+
+/** Binds at once, reporting listening in the same call. */
+class BindingUdpSocket extends FakeUdpSocket {
+  override bind = jest.fn((_port: number, cb?: () => void) => {
     cb?.()
     this.emit('listening')
   })
-  close = jest.fn((cb?: () => void) => cb?.())
-  address = jest.fn(() => ({ address: '0.0.0.0', port: 21070 }))
 }
 
 jest.mock('dgram', () => ({
-  createSocket: jest.fn(() => new FakeUdpSocket()),
+  createSocket: jest.fn(() => new BindingUdpSocket()),
 }))
 
 /** Fails at runtime in the same tick it starts listening, before the awaiting enable resumes. */
-class FailsOnceListeningSocket extends FakeUdpSocket {
+class FailsOnceListeningSocket extends BindingUdpSocket {
   override bind = jest.fn((_port: number, cb?: () => void) => {
     cb?.()
     this.emit('listening')
@@ -105,6 +115,12 @@ afterEach(async () => {
   }
 })
 
+/** The socket the most recently started listener bound. */
+function lastSocket(): FakeUdpSocket {
+  const sockets = jest.mocked(dgram.createSocket).mock.results
+  return sockets[sockets.length - 1].value as unknown as FakeUdpSocket
+}
+
 /** A blackout promise the test resolves by hand, so a teardown can be paused mid-flight. */
 function deferredBlackout(): { blackout: () => Promise<void>; resolve: () => void } {
   let resolve!: () => void
@@ -126,9 +142,7 @@ describe('ListenerCoordinator YARG runtime socket failure', () => {
     removeAllEffects.mockClear()
     blackout.mockClear()
 
-    const sockets = (dgram.createSocket as unknown as jest.Mock).mock.results
-    const socket = sockets[sockets.length - 1].value as FakeUdpSocket
-    socket.emit('error', new Error('runtime failure'))
+    lastSocket().emit('error', new Error('runtime failure'))
     await new Promise((r) => setImmediate(r))
 
     expect(lc.getIsYargEnabled()).toBe(false)
@@ -138,6 +152,37 @@ describe('ListenerCoordinator YARG runtime socket failure', () => {
 })
 
 describe('ListenerCoordinator RB3 runtime socket failure', () => {
+  it.each(['direct', 'cue'] as const)(
+    'closes the socket once and keeps the controllers running in %s mode',
+    async (mode) => {
+      const { manager } = stubbedManager()
+      const deps = makeDeps({ mode })
+      const lc = coordinator(deps)
+      await lc.enableRb3Internal()
+      const socket = lastSocket()
+
+      // A throw from a socket's error handler reaches the process as an uncaught exception.
+      let thrown: unknown = null
+      try {
+        socket.emit('error', new Error('recvmsg EHOSTUNREACH'))
+      } catch (error) {
+        thrown = error
+        manager.handleUncaughtException(error)
+      }
+      await new Promise((r) => setImmediate(r))
+
+      expect(thrown).toBeNull()
+      expect(manager.getLifecyclePhase()).toBe('running')
+      expect(socket.close).toHaveBeenCalledTimes(1)
+      expect(lc.getIsRb3Enabled()).toBe(false)
+      expect(deps.sendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.RB3_ERROR, {
+        type: 'runtime-error',
+        message: 'recvmsg EHOSTUNREACH',
+        autoDisabled: true,
+      })
+    },
+  )
+
   it('blackouts rigs when auto-disabling after a post-bind runtime error', async () => {
     const deps = makeDeps()
     const lc = coordinator(deps)
