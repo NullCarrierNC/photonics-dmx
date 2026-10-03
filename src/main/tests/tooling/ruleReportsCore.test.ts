@@ -48,6 +48,26 @@ describe('tallyRuleReports', () => {
     expect(tally.unjustified).toEqual(['/repo/src/b.ts:7'])
   })
 
+  it('counts only the files a filter includes', () => {
+    const reports = [
+      { filePath: '/repo/src/a.ts', messages: [{ ruleId: RULE, line: 1 }] },
+      {
+        filePath: '/repo/src/tests/a.test.ts',
+        messages: [{ ruleId: RULE, line: 1 }],
+        suppressedMessages: [suppressed(2, '')],
+      },
+    ]
+
+    expect(tallyRuleReports(reports, RULE, (path: string) => path.includes('/tests/'))).toEqual({
+      count: 2,
+      unjustified: ['/repo/src/tests/a.test.ts:2'],
+    })
+    expect(tallyRuleReports(reports, RULE, (path: string) => !path.includes('/tests/'))).toEqual({
+      count: 1,
+      unjustified: [],
+    })
+  })
+
   it('reads a report with no suppressed list as having none', () => {
     const tally = tallyRuleReports([{ filePath: '/repo/src/c.ts', messages: [] }], RULE)
 

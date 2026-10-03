@@ -1,7 +1,8 @@
 /**
  * The type-escape budget's pure core: counting, in one source file, the casts that pass through
- * `unknown`, `any` or `never` and the comment directives that switch type checking off, and finding
- * the reported-only escapes the budget does not hold. type-escape-budget.mjs owns the walk.
+ * `unknown`, `any` or `never`, the casts the checker cannot check and the comment directives that
+ * switch type checking off, and naming the reported-only escapes the budget does not hold.
+ * type-escape-budget.mjs owns the walk and the programs that type each file.
  *
  * The file is parsed, so the same words in a comment, a string or a template are not counted.
  */
@@ -117,10 +118,29 @@ function bodyIsParameterCast(fn) {
 }
 
 /**
+ * @param {import('typescript').Node} node a cast
+ * @param {import('typescript').TypeChecker} checker
+ * @returns {boolean} true for a single cast to `any`, or a cast out of a value the checker types
+ *   as `any` or `unknown` to a type other than `unknown` or `never`. A chain through a top type is
+ *   the budgeted count's, and a name the checker cannot resolve is left out.
+ */
+function isUncheckedCast(node, checker) {
+  if (castsThroughTopType(node)) return false
+  if (node.type.kind === ts.SyntaxKind.AnyKeyword) return !isCastOperand(node)
+  if (node.type.kind === ts.SyntaxKind.UnknownKeyword) return false
+  if (node.type.kind === ts.SyntaxKind.NeverKeyword) return false
+  const type = checker.getTypeAtLocation(unwrapParens(node.expression))
+  if (type.flags & ts.TypeFlags.Unknown) return true
+  return (type.flags & ts.TypeFlags.Any) !== 0 && type.intrinsicName !== 'error'
+}
+
+/**
  * @typedef {object} TypeEscapes
  * @property {number} casts casts through `unknown`, `any` or `never`, which the budget holds
  * @property {number} directives `@ts-expect-error`, `@ts-ignore` and `@ts-nocheck` directives
  * @property {number} neverCasts single casts to `never`, which fit any typed slot
+ * @property {number} uncheckedCasts single casts to `any`, and casts out of a value typed `any` or
+ *   `unknown`
  * @property {number} otherDoubleCasts chains of casts through a middle type other than `unknown`,
  *   `any` or `never`, such as `{}`, `object`, `Partial<T>` or an alias
  * @property {Array<{ name: string, line: number }>} castHelpers named functions whose body only
@@ -128,14 +148,14 @@ function bodyIsParameterCast(fn) {
  */
 
 /**
- * @param {string} text
- * @param {string} fileName decides how the file is parsed, so a .tsx file reads as JSX
+ * @param {import('typescript').SourceFile} source a file of a program
+ * @param {import('typescript').TypeChecker} checker that program's checker
  * @returns {TypeEscapes}
  */
-function countTypeEscapes(text, fileName) {
-  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true)
+function typeEscapesIn(source, checker) {
   let casts = 0
   let neverCasts = 0
+  let uncheckedCasts = 0
   let otherDoubleCasts = 0
   /** @type {Array<{ name: string, line: number }>} */
   const castHelpers = []
@@ -143,6 +163,7 @@ function countTypeEscapes(text, fileName) {
   /** @param {import('typescript').Node} node */
   const visit = (node) => {
     if (castsThroughTopType(node)) casts++
+    if (isCast(node) && isUncheckedCast(node, checker)) uncheckedCasts++
     if (isCast(node) && !isCastOperand(node)) {
       const chain = castChain(node)
       if (chain.length === 1) {
@@ -165,7 +186,7 @@ function countTypeEscapes(text, fileName) {
   // @ts-nocheck as a checkJs directive that turns checking off.
   const directives =
     (source.commentDirectives ?? []).length + (source.checkJsDirective?.enabled === false ? 1 : 0)
-  return { casts, directives, neverCasts, otherDoubleCasts, castHelpers }
+  return { casts, directives, neverCasts, uncheckedCasts, otherDoubleCasts, castHelpers }
 }
 
-module.exports = { countTypeEscapes }
+module.exports = { typeEscapesIn }

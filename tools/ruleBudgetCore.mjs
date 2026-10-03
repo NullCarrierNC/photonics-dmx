@@ -11,7 +11,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { join, dirname, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
@@ -22,10 +22,10 @@ const { budgetVerdict } = require('./countBudgetCore.cjs')
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /**
- * How many times the rule reports across src/, a report an `eslint-disable` hides included, and
- * where a disable gives no reason.
+ * ESLint's JSON report across src/.
+ * @param {string | null} everywhere a rule to switch on in every file, whatever the config says
  */
-function countReports(ruleId) {
+function lintReports(everywhere) {
   // Which files are linted is the flat config's to decide, so only src/ is named here.
   const args = [
     'eslint',
@@ -35,6 +35,7 @@ function countReports(ruleId) {
     '--no-error-on-unmatched-pattern',
     '--max-warnings',
     '1000000',
+    ...(everywhere === null ? [] : ['--rule', `"${everywhere}: warn"`]),
   ]
   // ESLint exits non-zero when anything reports as an error, and still writes its JSON, so the
   // report is read either way rather than the count depending on how a rule is configured.
@@ -52,7 +53,7 @@ function countReports(ruleId) {
       throw err
     }
   }
-  return tallyRuleReports(JSON.parse(raw), ruleId)
+  return JSON.parse(raw)
 }
 
 /**
@@ -63,9 +64,16 @@ function countReports(ruleId) {
  * @param {string} options.budgetFile Path under metrics/, relative to the repository root.
  * @param {string} options.label What the count is called on screen, e.g. "Explicit any".
  * @param {string} options.note One line written into the budget file saying how to lower it.
+ * @param {RegExp} [options.tests] The test files, by their path from the repository root. When
+ *   given, the rule is on in every file and the tests are held to a count of their own.
  */
-export function runRuleBudget({ ruleId, budgetFile, label, note }) {
-  const { count, unjustified } = countReports(ruleId)
+export function runRuleBudget({ ruleId, budgetFile, label, note, tests }) {
+  const reports = lintReports(tests === undefined ? null : ruleId)
+  const inTests = (/** @type {string} */ path) =>
+    tests !== undefined && tests.test(relative(root, path).split(sep).join('/'))
+  const source = tallyRuleReports(reports, ruleId, (path) => !inTests(path))
+  const tested = tallyRuleReports(reports, ruleId, inTests)
+  const unjustified = [...source.unjustified, ...tested.unjustified]
 
   if (unjustified.length > 0) {
     for (const where of unjustified) {
@@ -75,11 +83,19 @@ export function runRuleBudget({ ruleId, budgetFile, label, note }) {
     process.exit(1)
   }
 
+  const counted = `\`npx eslint src\` messages for ${ruleId}, suppressed ones included.`
+  if (tests === undefined) {
+    runCountBudget({ count: source.count, budgetFile, label, counted, note })
+    return
+  }
   runCountBudget({
-    count,
+    counts: new Map([
+      ['source', source.count],
+      ['tests', tested.count],
+    ]),
     budgetFile,
     label,
-    counted: `\`npx eslint src\` messages for ${ruleId}, suppressed ones included.`,
+    counted: `${counted} The rule is on in tests too. source counts the files outside tests, tests the test files and the helpers beside them.`,
     note,
   })
 }

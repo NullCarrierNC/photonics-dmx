@@ -1,35 +1,61 @@
 /**
  * Counts casts through `unknown`, `any` or `never` and the comment directives that switch type
- * checking off, and single casts to `never`, in every source under `src/` with the tests included,
- * against metrics/type-escape-budget.txt. Double casts through other middle types and helpers
- * whose body is a cast are reported beside them and never fail the check.
+ * checking off, single casts to `never`, and casts the checker cannot check, in every source under
+ * `src/` with the tests included, against metrics/type-escape-budget.txt. Each file is typed by the
+ * tsconfig project that holds it. Double casts through other middle types and helpers whose body
+ * is a cast are reported beside them and never fail the check.
  */
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join, dirname, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { runCountBudget } from './ruleBudgetCore.mjs'
 
 const require = createRequire(import.meta.url)
-const { countTypeEscapes } = require('./typeEscapesCore.cjs')
+const ts = require('typescript')
+const { typeEscapesIn } = require('./typeEscapesCore.cjs')
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 /** Script and TypeScript sources, in every module flavour. */
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/
+/** The projects the typecheck runs, which between them type every source file under src/. */
+const PROJECTS = ['tsconfig.node.json', 'tsconfig.web.json', 'tsconfig.test.json']
+
+/** @param {string} name @returns {import('typescript').Program} */
+function projectProgram(name) {
+  const { config } = ts.readConfigFile(join(root, name), ts.sys.readFile)
+  const parsed = ts.parseJsonConfigFileContent(config, ts.sys, root)
+  return ts.createProgram({
+    rootNames: parsed.fileNames,
+    options: { ...parsed.options, noEmit: true },
+  })
+}
+
+const files = readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile() && SOURCE.test(entry.name))
+  .map((entry) => join(entry.parentPath ?? entry.path, entry.name))
+const programs = PROJECTS.filter((name) => existsSync(join(root, name))).map(projectProgram)
+const programOf = (/** @type {string} */ path) => programs.find((p) => p.getSourceFile(path))
+// A file no project holds is typed with the others like it, on the compiler's defaults.
+const unheld = files.filter((path) => programOf(path) === undefined)
+if (unheld.length > 0) {
+  programs.push(ts.createProgram(unheld, { allowJs: true, noEmit: true, strict: true }))
+}
 
 let count = 0
 let neverCasts = 0
+let uncheckedCasts = 0
 let otherDoubleCasts = 0
 /** @type {string[]} */
 const castHelpers = []
-for (const entry of readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true })) {
-  if (!entry.isFile() || !SOURCE.test(entry.name)) {
-    continue
-  }
-  const path = join(entry.parentPath ?? entry.path, entry.name)
-  const escapes = countTypeEscapes(readFileSync(path, 'utf8'), path)
+for (const path of files) {
+  const program = programOf(path)
+  const source = program?.getSourceFile(path)
+  if (program === undefined || source === undefined) throw new Error(`${path} has no program`)
+  const escapes = typeEscapesIn(source, program.getTypeChecker())
   count += escapes.casts + escapes.directives
   neverCasts += escapes.neverCasts
+  uncheckedCasts += escapes.uncheckedCasts
   otherDoubleCasts += escapes.otherDoubleCasts
   for (const { name, line } of escapes.castHelpers) {
     castHelpers.push(`${relative(root, path)}:${line} ${name}`)
@@ -45,10 +71,11 @@ runCountBudget({
   counts: new Map([
     ['escapes', count],
     ['never-casts', neverCasts],
+    ['unchecked-casts', uncheckedCasts],
   ]),
   budgetFile: 'metrics/type-escape-budget.txt',
   label: 'Type',
   counted:
-    'escapes are casts through unknown, any or never, and @ts-expect-error, @ts-ignore and @ts-nocheck directives. never-casts are single casts to never. Both under src/ with the tests included.',
+    'escapes are casts through unknown, any or never, and @ts-expect-error, @ts-ignore and @ts-nocheck directives. never-casts are single casts to never. unchecked-casts are single casts to any and casts of a value typed any or unknown. All under src/ with the tests included.',
   note: 'Lower these when removing type escapes or casts to never. Do not raise them without a deliberate pass.',
 })
