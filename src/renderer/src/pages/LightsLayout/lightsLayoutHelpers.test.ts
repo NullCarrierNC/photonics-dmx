@@ -151,6 +151,16 @@ describe('createDmxLightInstance', () => {
     expect(masterOf(place([one], wideTemplate))).toBe(21)
   })
 
+  it('addresses clear of other lights, taking position and template from its own rows', () => {
+    const own = place([], rgbTemplate)
+    const strobe = rgbLight({ channels: { masterDimmer: 11, red: 12, green: 13, blue: 14 } })
+    const { light } = createDmxLightInstance('front', [own], [rgbTemplate, wideTemplate], [strobe])
+
+    expect(masterOf(light)).toBe(21)
+    expect(light.position).toBe(2)
+    expect(light.fixtureId).toBe('tpl-wide')
+  })
+
   it('packs after a hand-edited address rather than under it', () => {
     const moved = rgbLight({ channels: { masterDimmer: 100, red: 2, green: 3, blue: 103 } })
     expect(masterOf(place([moved], rgbTemplate))).toBe(111)

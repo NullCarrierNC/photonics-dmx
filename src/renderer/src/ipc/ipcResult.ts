@@ -15,6 +15,19 @@ export function wasRefused(result: unknown): result is { error?: string } {
   )
 }
 
+/** The restart failure a save answered with beside its success, if any. */
+export function restartErrorOf(result: unknown): string | undefined {
+  if (typeof result !== 'object' || result === null || !('restartError' in result)) {
+    return undefined
+  }
+  return typeof result.restartError === 'string' ? result.restartError : undefined
+}
+
+/** What a page shows when a save landed and the controller restart after it failed. */
+export function restartFailureMessage(restartError: string): string {
+  return `Saved, but the lights did not restart. ${restartError}`
+}
+
 /** Whether a channel answered that the user dismissed its file dialog. */
 export function wasCancelled(result: unknown): boolean {
   return wasRefused(result) && (result as { cancelled?: unknown }).cancelled === true

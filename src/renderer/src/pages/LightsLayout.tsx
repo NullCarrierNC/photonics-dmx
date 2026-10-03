@@ -24,6 +24,7 @@ import LightsLayoutIntro from './LightsLayout/LightsLayoutIntro'
 import ImportRigModal from './LightsLayout/components/ImportRigModal'
 import { useRigImportExport } from './LightsLayout/useRigImportExport'
 import { getDmxRigs, saveDmxRig } from '../ipcApi'
+import { restartErrorOf, restartFailureMessage } from '../ipc/ipcResult'
 import {
   LIGHT_LAYOUTS,
   isTwoRowPrimaryLayout,
@@ -134,17 +135,18 @@ const LightsLayout = () => {
   }, [selectedCount])
 
   /**
-   * Adds one light addressed clear of `placed`. Callers pass the list they are building, not the
-   * committed state, so several lights added in a single pass each land on their own channels.
-   * Reports back when the universe ran out of room, which the caller surfaces once.
+   * Adds one light addressed clear of `placed` and `others`. Callers pass the list they are
+   * building, so several lights added in a single pass each land on their own channels. Reports
+   * back when the universe ran out of room, which the caller surfaces once.
    */
   const createLightInstance = useCallback(
     (
       group: 'front' | 'back' | 'strobe',
       placed: DmxLight[],
+      others: DmxLight[] = [],
       fixtures: typeof myFixtures = myFixtures,
     ) => {
-      return createDmxLightInstance(group, placed, fixtures)
+      return createDmxLightInstance(group, placed, fixtures, others)
     },
     [myFixtures],
   )
@@ -187,7 +189,9 @@ const LightsLayout = () => {
         if (myFixtures.length > 0 && selectedCount) {
           const firstFixture = myFixtures[0]
           for (let i = 0; i < selectedCount; i++) {
-            const { light, addressCapped } = createLightInstance('front', updated, [firstFixture])
+            const { light, addressCapped } = createLightInstance('front', updated, strobeLights, [
+              firstFixture,
+            ])
             if (addressCapped) universeFullRef.current = true
             updated.push(light)
           }
@@ -196,7 +200,7 @@ const LightsLayout = () => {
         // Adjust the count only for non-strobe lights.
         if (selectedCount) {
           while (updated.length < selectedCount) {
-            const { light, addressCapped } = createLightInstance('front', updated)
+            const { light, addressCapped } = createLightInstance('front', updated, strobeLights)
             if (addressCapped) universeFullRef.current = true
             updated.push(light)
           }
@@ -294,6 +298,12 @@ const LightsLayout = () => {
     }
   }, [allPrimaryLights, selectedCount, selectedLayout, selectedStrobe])
 
+  // The working config as last rendered, which a save compares against when main answers.
+  const workingConfigRef = useRef(currentLightingConfig)
+  useLayoutEffect(() => {
+    workingConfigRef.current = currentLightingConfig
+  }, [currentLightingConfig])
+
   const savedRig = useMemo(
     () => (activeRigId ? rigs.find((r) => r.id === activeRigId) : undefined),
     [rigs, activeRigId],
@@ -370,6 +380,7 @@ const LightsLayout = () => {
       return
     }
 
+    const sentWorkingConfig = currentLightingConfig
     const updatedConfig = buildRigConfigForSave(
       allPrimaryLights,
       selectedStrobe,
@@ -401,10 +412,13 @@ const LightsLayout = () => {
       // editor's raw config omits. Adopt that shape for both atoms so the editor baseline and the
       // saved rig the dirty check compares stay identical; the unsaved indicator then reflects
       // real edits only. Fall back to the local objects if the re-read fails or the rig is gone.
-      // The editor takes the answer only while it still shows the saved rig, since the user can
-      // pick another rig while main restarts.
+      // The editor takes the answer only while it still shows the saved rig unedited, since the
+      // user can pick another rig or keep editing while main restarts. An edit made meanwhile
+      // stays in the editor and the page stays unsaved against the rig that landed.
       const applyToEditor = (config: LightingConfiguration): void => {
-        if (store.get(activeRigIdAtom) === updatedRig.id) setActiveLightsConfig(config)
+        if (store.get(activeRigIdAtom) !== updatedRig.id) return
+        if (!lightingConfigsEqual(workingConfigRef.current, sentWorkingConfig)) return
+        setActiveLightsConfig(config)
       }
       try {
         const freshRigs = await getDmxRigs()
@@ -422,6 +436,12 @@ const LightsLayout = () => {
         setRigs((prev) => prev.map((r) => (r.id === updatedRig.id ? updatedRig : r)))
       }
 
+      const restartError = restartErrorOf(result)
+      if (restartError !== undefined) {
+        log.error('The restart after saving the rig failed:', restartError)
+        showToast(restartFailureMessage(restartError), 'error', 8000)
+        return
+      }
       setShowSuccessMessage(true)
       hideSuccessMessage.set()
     } catch (error) {

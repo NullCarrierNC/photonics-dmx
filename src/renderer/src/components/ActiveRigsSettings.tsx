@@ -4,7 +4,7 @@ import { activeRigIdAtom, dmxRigsAtom, lightingPrefsAtom } from '../atoms'
 import { DmxRig, WIRE_SENDER_IDS, WireSenderId } from '../../../photonics-dmx/types'
 import { getDmxRigs, saveDmxRig, deleteDmxRig } from '../ipcApi'
 import { persistPrefs } from '../ipc/persistPrefs'
-import { wasRefused } from '../ipc/ipcResult'
+import { restartFailureMessage, wasRefused } from '../ipc/ipcResult'
 import type { IpcErrorResult, IpcSavedResult } from '../../../shared/ipcTypes'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('ActiveRigsSettings')
@@ -123,7 +123,7 @@ const ActiveRigsSettings: React.FC = () => {
     }
     if (result.restartError) {
       log.error(`The restart after the write to ${what} failed:`, result.restartError)
-      setSaveError(`Saved, but the lights did not restart. ${result.restartError}`)
+      setSaveError(restartFailureMessage(result.restartError))
     }
     return true
   }

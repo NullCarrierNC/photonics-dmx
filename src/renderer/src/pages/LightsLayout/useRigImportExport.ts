@@ -16,7 +16,7 @@ import {
   deleteDmxRig,
 } from '../../ipcApi'
 import type { ImportRigSummary } from './components/ImportRigModal'
-import { wasCancelled } from '../../ipc/ipcResult'
+import { restartErrorOf, restartFailureMessage, wasCancelled } from '../../ipc/ipcResult'
 import type { ToastType } from '../../hooks/useToast'
 import type { ConfirmOptions } from '../../hooks/useConfirm'
 import { createLogger } from '../../../../shared/logger'
@@ -67,6 +67,20 @@ interface UseRigImportExportParams {
   showToast: ShowToast
   /** Programmatic confirm dialog, used for the destructive delete. */
   confirm: (options: ConfirmOptions) => Promise<boolean>
+}
+
+/**
+ * Shows the success message of a create or delete, or in its place that the lights did not restart
+ * when a controller restart after any of its saves failed.
+ */
+function reportLanded(showToast: ShowToast, results: unknown[], success: string): void {
+  const restartError = results.map(restartErrorOf).find((error) => error !== undefined)
+  if (restartError === undefined) {
+    showToast(success, 'success', 4000)
+    return
+  }
+  log.error('The restart after a rig write failed:', restartError)
+  showToast(restartFailureMessage(restartError), 'error', 8000)
 }
 
 export function useRigImportExport({
@@ -184,6 +198,7 @@ export function useRigImportExport({
       const pending = pendingImport
       try {
         // Persist new templates first so the rig's fixtureIds resolve when the rig is saved.
+        let templatesRes: unknown
         if (pending.templatesToAdd.length > 0) {
           const nextLibrary = [...myFixtureLibrary, ...pending.templatesToAdd]
           const res = await saveMyLights(nextLibrary)
@@ -191,6 +206,7 @@ export function useRigImportExport({
             showToast(res.error || 'Failed to import light templates.', 'error', 5000)
             return
           }
+          templatesRes = res
           setMyFixtureLibrary(nextLibrary)
         }
 
@@ -207,7 +223,7 @@ export function useRigImportExport({
 
         await selectSavedRig(newRig)
         setPendingImport(null)
-        showToast(`Layout imported: ${newRig.name}`, 'success', 4000)
+        reportLanded(showToast, [templatesRes, rigRes], `Layout imported: ${newRig.name}`)
       } catch (error) {
         log.error('Failed to import layout:', error)
         showToast('Failed to import layout.', 'error', 5000)
@@ -249,7 +265,7 @@ export function useRigImportExport({
         return
       }
       await selectSavedRig(newRig)
-      showToast(`Rig duplicated: ${newRig.name}`, 'success', 4000)
+      reportLanded(showToast, [res], `Rig duplicated: ${newRig.name}`)
     } catch (error) {
       log.error('Failed to duplicate rig:', error)
       showToast('Failed to duplicate layout.', 'error', 5000)
@@ -287,10 +303,11 @@ export function useRigImportExport({
 
       const remaining = rigs.filter((r) => r.id !== activeRigId)
       // Collapsing to a single rig hides the routing UI elsewhere; strip the survivor's outputs.
+      let clearedRes: unknown
       if (remaining.length === 1) {
         const cleared = clearRigOutputs(remaining[0])
         if (cleared !== remaining[0]) {
-          await saveDmxRig(cleared)
+          clearedRes = await saveDmxRig(cleared)
         }
       }
 
@@ -313,7 +330,7 @@ export function useRigImportExport({
         setActiveLightsConfig(remaining[0].config)
       }
 
-      showToast(`Rig deleted: ${target.name}`, 'success', 4000)
+      reportLanded(showToast, [res, clearedRes], `Rig deleted: ${target.name}`)
     } catch (error) {
       log.error('Failed to delete rig:', error)
       showToast('Failed to delete rig.', 'error', 5000)

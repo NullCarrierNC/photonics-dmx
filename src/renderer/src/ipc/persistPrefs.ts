@@ -6,7 +6,7 @@
  */
 import type { AppPreferences } from '../../../shared/ipcTypes'
 import { savePrefs } from '../ipcApi'
-import { wasRefused } from './ipcResult'
+import { restartErrorOf, restartFailureMessage, wasRefused } from './ipcResult'
 import { createLogger } from '../../../shared/logger'
 
 const log = createLogger('persistPrefs')
@@ -14,19 +14,6 @@ const log = createLogger('persistPrefs')
 /** What a panel shows when a write of `what` was refused or threw. */
 export function saveFailureMessage(what: string): string {
   return `Could not save ${what}.`
-}
-
-/** What a panel shows when a write landed and the controller restart after it failed. */
-function restartFailureMessage(restartError: string): string {
-  return `Saved, but the lights did not restart. ${restartError}`
-}
-
-/** The restart failure a save answered with beside its success, if any. */
-function restartErrorOf(result: unknown): string | undefined {
-  if (typeof result !== 'object' || result === null || !('restartError' in result)) {
-    return undefined
-  }
-  return typeof result.restartError === 'string' ? result.restartError : undefined
 }
 
 /**

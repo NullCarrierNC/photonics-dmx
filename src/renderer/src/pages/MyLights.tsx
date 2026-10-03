@@ -8,6 +8,7 @@ import { DmxFixture, DmxRig, FixtureTypes, isSavedFixture } from '../../../photo
 import { dmxRigsAtom, myDmxLightsAtom, sortedMyDmxLightsAtom } from '@renderer/atoms'
 import { unassignedBaseChannelLabels } from '../components/lightChannelDisplay'
 import { saveMyLights } from '../ipcApi'
+import { restartErrorOf, restartFailureMessage } from '../ipc/ipcResult'
 import { useToast } from '../hooks/useToast'
 import { useConfirm } from '../hooks/useConfirm'
 import { useUnloadGuard } from '../hooks/useUnloadGuard'
@@ -74,12 +75,20 @@ const MyLights = () => {
 
   /**
    * Writes the library, putting `previous` back and saying so if the write is refused or throws.
-   * The caller has already applied the new library optimistically.
+   * The caller has already applied the new library optimistically. A write that landed and whose
+   * controller restart failed counts as saved, and says the lights did not restart.
    */
   const persistLibrary = async (next: DmxFixture[], previous: DmxFixture[]): Promise<boolean> => {
     try {
       const result = await saveMyLights(next)
-      if (result.success) return true
+      if (result.success) {
+        const restartError = restartErrorOf(result)
+        if (restartError !== undefined) {
+          log.error('The restart after saving the light library failed:', restartError)
+          showToast(restartFailureMessage(restartError), 'error', 8000)
+        }
+        return true
+      }
       showToast(result.error, 'error', 5000)
     } catch (error) {
       log.error('Failed to save the light library', error)
