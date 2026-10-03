@@ -35,7 +35,10 @@ export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
         repairInvalidPreferenceFields(
           healStoredAudioIdleLook(
             healStoredClockRate(
-              healStoredSenderConfigs(repairCueDomains(seedMissingRequiredPrefs(data))),
+              healStoredSenderConfigs(
+                repairCueDomains(seedMissingRequiredPrefs(data)),
+                reportRepair,
+              ),
             ),
             reportRepair,
           ),

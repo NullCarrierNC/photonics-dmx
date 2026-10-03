@@ -151,6 +151,27 @@ export function validateHost(value: unknown): ValidationResult<string> {
   return { ok: true, value: host }
 }
 
+/**
+ * An sACN network interface, held as one of its IPv4 addresses. Absent or empty means the system
+ * picks the interface.
+ */
+export function validateSacnNetworkInterface(
+  value: unknown,
+  fieldName: string,
+): ValidationResult<string | undefined> {
+  if (value === undefined) {
+    return { ok: true, value: undefined }
+  }
+  if (typeof value !== 'string') {
+    return { ok: false, error: `${fieldName} must be a string` }
+  }
+  const address = value.trim()
+  if (address !== '' && !net.isIPv4(address)) {
+    return { ok: false, error: `${fieldName} must be an IPv4 address` }
+  }
+  return { ok: true, value: address }
+}
+
 const WINDOWS_COM_PORT = /^(?:\\\\\.\\)?COM\d{1,3}$/i
 const SERIAL_DEVICE = /^\/dev\/(?:(?:tty|cu)[\w.:+@-]+|serial\/by-(?:id|path)\/[\w.:+@-]+)$/
 
@@ -215,14 +236,18 @@ export function validateSenderEnablePayload(data: unknown): ValidationResult<Sen
         }
         unicastDestination = destination.value
       }
+      const iface = validateSacnNetworkInterface(
+        data.networkInterface ?? undefined,
+        'SACN network interface',
+      )
+      if (!iface.ok) {
+        return iface
+      }
       const hz = dmxOutputRefreshRateHzFromUnknownPayload(data as Record<string, unknown>)
       const config: SacnSenderConfig = {
         sender: 'sacn',
         universe: universeValidation.value,
-        networkInterface:
-          typeof data.networkInterface === 'string' && data.networkInterface.trim() !== ''
-            ? data.networkInterface
-            : undefined,
+        networkInterface: iface.value || undefined,
         useUnicast: Boolean(data.useUnicast),
         unicastDestination,
         maxOutputRate: hz,

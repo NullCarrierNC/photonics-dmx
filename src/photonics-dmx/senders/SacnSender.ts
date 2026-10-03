@@ -5,7 +5,7 @@ import { blackoutUniverse } from '../helpers/dmxHelpers'
 import { BaseSender, SenderError } from './BaseSender'
 import { Sender } from 'sacn'
 import { Socket } from 'dgram'
-import * as os from 'os'
+import { isLocalIPv4Address } from './sacnInterfaces'
 
 const log = createLogger('SacnSender')
 
@@ -27,6 +27,7 @@ function isLookupFailure(err: unknown): boolean {
 
 export interface SacnConfig {
   universe?: number
+  /** The IPv4 address of the interface to send from. Absent lets the system choose. */
   networkInterface?: string
   useUnicast?: boolean
   unicastDestination?: string
@@ -92,16 +93,12 @@ export class SacnSender extends BaseSender {
       },
     }
 
-    // Only add iface if we have a specific interface selected (not auto-detect)
+    // The chosen interface is held as its IPv4 address, which the library binds multicast to.
     if (networkInterface) {
-      const networkInterfaces = os.networkInterfaces()
-      const iface = this.getNetworkInterfaceAddress(networkInterface, networkInterfaces)
-
-      if (!iface) {
-        throw new Error(`Network interface '${networkInterface}' not found`)
+      if (!isLocalIPv4Address(networkInterface)) {
+        throw new Error(`Network interface address '${networkInterface}' not found`)
       }
-
-      senderOptions.iface = iface
+      senderOptions.iface = networkInterface
     }
 
     // Add unicast destination if specified
@@ -121,32 +118,6 @@ export class SacnSender extends BaseSender {
     } else {
       log.warn('The sacn sender has no socket to watch, so its socket errors go unreported')
     }
-  }
-
-  private getNetworkInterfaceAddress(
-    interfaceName: string,
-    networkInterfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]>,
-  ): string | undefined {
-    const interfaces = networkInterfaces[interfaceName]
-    if (!interfaces) {
-      return undefined
-    }
-
-    // Find the first IPv4 address that's not internal
-    for (const iface of interfaces) {
-      if (iface.family === 'IPv4' && !iface.internal) {
-        return iface.address
-      }
-    }
-
-    // Fallback to first IPv4 address (even if internal)
-    for (const iface of interfaces) {
-      if (iface.family === 'IPv4') {
-        return iface.address
-      }
-    }
-
-    return undefined
   }
 
   public async stop(): Promise<void> {

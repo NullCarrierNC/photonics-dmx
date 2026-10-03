@@ -320,6 +320,37 @@ describe('inputValidation', () => {
       if (result.ok) expect(result.value.sender).toBe(payload.sender)
     })
 
+    describe('sACN network interface', () => {
+      const sacn = (networkInterface: unknown) =>
+        validateSenderEnablePayload({ sender: 'sacn', universe: 1, networkInterface })
+
+      it('accepts an interface as its IPv4 address', () => {
+        const result = sacn('10.0.0.5')
+        expect(result.ok && result.value.sender === 'sacn' && result.value.networkInterface).toBe(
+          '10.0.0.5',
+        )
+      })
+
+      it.each([
+        ['empty', ''],
+        ['absent', undefined],
+        ['null', null],
+      ])('reads an %s interface as the system choice', (_label, value) => {
+        const result = sacn(value)
+        expect(result.ok && result.value.sender === 'sacn' && result.value.networkInterface).toBe(
+          undefined,
+        )
+      })
+
+      it.each([
+        ['an interface name', 'en0'],
+        ['an IPv6 address', 'fe80::1'],
+        ['a number', 7],
+      ])('refuses %s', (_label, value) => {
+        expect(sacn(value).ok).toBe(false)
+      })
+    })
+
     describe('sACN unicast destination', () => {
       const sacn = (unicastDestination: unknown) =>
         validateSenderEnablePayload({ sender: 'sacn', useUnicast: true, unicastDestination })
@@ -841,7 +872,7 @@ describe('inputValidation', () => {
 
       it('rejects a layout light whose fixture type is unknown', () => {
         expect(
-          validateLightingConfiguration(layoutWith(fixtureWith({ fixture: 'laser' }))).ok,
+          validateLightingConfiguration(layoutWith(fixtureWith({ fixture: 'fog-machine' }))).ok,
         ).toBe(false)
       })
     })
@@ -1133,6 +1164,15 @@ describe('inputValidation', () => {
         sacnConfig: { unicastDestination: 'not a host!' },
       })
       expect(r.ok).toBe(false)
+    })
+
+    it.each(['10.0.0.5', ''])('keeps a stored sACN interface of %p', (networkInterface) => {
+      const r = validatePreferencesPayload({ sacnConfig: { networkInterface } })
+      expect(r.ok && r.value.sacnConfig?.networkInterface).toBe(networkInterface)
+    })
+
+    it.each(['en0', 'fe80::1'])('refuses a stored sACN interface of %p', (networkInterface) => {
+      expect(validatePreferencesPayload({ sacnConfig: { networkInterface } }).ok).toBe(false)
     })
 
     it.each([1, 63999])('accepts a sACN universe of %p', (universe) => {
