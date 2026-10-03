@@ -272,6 +272,25 @@ describe('copyDefaultData', () => {
     expect(fs.readdirSync(appData).filter((f) => f.includes('.retired-'))).toEqual([])
   })
 
+  it('keeps a seeded file whose name differs from the shipped one only in case', async () => {
+    seedSource({ 'lib.json': JSON.stringify({ cueVersion: 3, group: { id: 'lib' } }) })
+    const upper = JSON.stringify({ cueVersion: 3, bundled: true, group: { id: 'lib' } })
+    fs.writeFileSync(path.join(appData, 'Lib.json'), upper)
+    const foldsCase = fs.existsSync(path.join(appData, 'lib.json'))
+
+    await copyDefaultData(appRoot, appData)
+    await copyDefaultData(appRoot, appData)
+
+    const listed = fs.readdirSync(appData)
+    if (foldsCase) {
+      expect(listed).toEqual(['Lib.json'])
+      expect(fs.readFileSync(path.join(appData, 'Lib.json'), 'utf-8')).toBe(upper)
+    } else {
+      expect(listed.filter((name) => !name.includes('.retired-')).sort()).toEqual(['lib.json'])
+      expect(retiredCopies(appData, 'Lib.json')).toHaveLength(1)
+    }
+  })
+
   it('retires nothing in a folder the build seeds no files into', async () => {
     seedSource({ 'cues/kept.json': JSON.stringify({}) })
     fs.mkdirSync(path.join(appData, 'cues'), { recursive: true })

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 5,
+  "cueVersion": 6,
   "mode": "yarg",
   "group": {
     "id": "yarg-alt1",
@@ -2073,18 +2073,6 @@
               "source": "literal",
               "value": 0
             }
-          },
-          {
-            "id": "logic-37d084d6-8c29-4ea2-b0e0-e879b61d4f59",
-            "type": "logic",
-            "logicType": "debugger",
-            "label": "debugger",
-            "outputs": [],
-            "message": {
-              "source": "literal",
-              "value": "True"
-            },
-            "variablesToLog": ["counter"]
           }
         ],
         "eventRaisers": [],
@@ -2147,12 +2135,8 @@
         },
         {
           "from": "logic-61136960-406e-4a7d-8fde-148855136a73",
-          "to": "logic-37d084d6-8c29-4ea2-b0e0-e879b61d4f59",
+          "to": "logic-87a1f1ad-1b18-4582-9257-2b9cdf24bf11",
           "fromPort": "true"
-        },
-        {
-          "from": "logic-37d084d6-8c29-4ea2-b0e0-e879b61d4f59",
-          "to": "logic-87a1f1ad-1b18-4582-9257-2b9cdf24bf11"
         },
         {
           "from": "logic-d3293cd0-9b7c-47aa-bb99-d332eb7be74d",
@@ -2220,10 +2204,6 @@
           "logic-87a1f1ad-1b18-4582-9257-2b9cdf24bf11": {
             "x": 342.8030094445362,
             "y": 930.385898052557
-          },
-          "logic-37d084d6-8c29-4ea2-b0e0-e879b61d4f59": {
-            "x": 272.5706091006891,
-            "y": 810.8712170900806
           }
         },
         "viewport": {
