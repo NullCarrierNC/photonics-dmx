@@ -16,6 +16,23 @@ function post(session: Session, method: string, params?: object): Promise<unknow
   })
 }
 
+/** The promise's value, or `late` when {@link ANSWER_MS} passes first. */
+async function answerWithin<T, L>(promise: Promise<T>, late: L): Promise<T | L> {
+  let timer: NodeJS.Timeout | undefined
+  const deadline = new Promise<L>((resolve) => {
+    timer = setTimeout(() => resolve(late), ANSWER_MS)
+  })
+  try {
+    return await Promise.race([promise, deadline])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function unavailable(err: unknown): MainThreadProbe {
+  return { kind: 'unavailable', reason: err instanceof Error ? err.message : String(err) }
+}
+
 /**
  * A frame as `name (file:line:column)`. The packaged main bundle is minified onto one line, so the
  * column is what places a frame in it.
@@ -32,23 +49,23 @@ function frameLabel(frame: Debugger.CallFrame): string {
  *
  * The inspector reaches the main thread through V8 interrupts, which a JavaScript or microtask loop
  * still takes and a native call does not. The pause is only sent once `Debugger.enable` has been
- * answered, so a thread stuck in native code is never left with a pause to land on later. Once
- * sent, the pause is always answered before the main thread runs anything else, and it is resumed
- * at once.
+ * answered, so a thread stuck in native code is never left with a pause to land on later. A thread
+ * that enters a native call between the two answers the pause only when the call returns, so an
+ * unanswered pause counts as native too, and the thread is resumed whenever the pause lands.
  */
 export async function probeMainThread(): Promise<MainThreadProbe> {
   const session = new Session()
   try {
     session.connectToMainThread()
   } catch (err) {
-    return { kind: 'unavailable', reason: err instanceof Error ? err.message : String(err) }
+    return unavailable(err)
   }
 
   const enabled = post(session, 'Debugger.enable')
-  const answered = await Promise.race([
+  const answered = await answerWithin(
     enabled.then(() => true),
-    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ANSWER_MS)),
-  ])
+    false,
+  )
   if (!answered) {
     // Disconnect once the thread comes back, so the enable it answers late is undone with it.
     void enabled.finally(() => session.disconnect()).catch(() => {})
@@ -68,17 +85,16 @@ export async function probeMainThread(): Promise<MainThreadProbe> {
       resolve(frames)
     })
   })
-  try {
-    await post(session, 'Debugger.pause')
-  } catch (err) {
-    await release()
-    return { kind: 'unavailable', reason: err instanceof Error ? err.message : String(err) }
-  }
-  // A thread that left its loop for a native call before reaching the pause answers it only once
-  // that call returns. Report it as native now, and the listener still resumes it then.
-  const frames = await Promise.race([
-    paused,
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), ANSWER_MS)),
-  ])
-  return frames ? { kind: 'javascript', frames } : { kind: 'native' }
+  const pause = post(session, 'Debugger.pause').then(
+    () => paused.then((frames) => ({ frames })),
+    (error: unknown) => {
+      void release()
+      return { error }
+    },
+  )
+  const outcome = await answerWithin(pause, null)
+  if (!outcome) return { kind: 'native' }
+  return 'frames' in outcome
+    ? { kind: 'javascript', frames: outcome.frames }
+    : unavailable(outcome.error)
 }
