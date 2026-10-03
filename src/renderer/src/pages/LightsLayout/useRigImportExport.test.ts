@@ -11,6 +11,7 @@ import * as ipcApi from '../../ipcApi'
 import {
   ConfigStrobeType,
   FixtureTypes,
+  type DmxFixture,
   type DmxLight,
   type DmxRig,
   type LightingConfiguration,
@@ -87,7 +88,6 @@ function renderRigs(options: Options = {}) {
   const showToast = jest.fn<(message: string, type?: string, duration?: number) => void>()
   const confirm = jest.fn(async (_request: ConfirmOptions) => options.confirmed ?? true)
   const onBeforeDiscardingUnsaved = jest.fn(async () => options.proceed ?? true)
-  const setMyFixtureLibrary = jest.fn()
   const view = renderHook(() => {
     const [rigs, setRigs] = useState(options.rigs ?? [RIG_A, RIG_B])
     const [activeRigId, setActiveRigId] = useState<string | null>(
@@ -95,11 +95,13 @@ function renderRigs(options: Options = {}) {
     )
     const [rigName, setRigName] = useState('')
     const [config, setActiveLightsConfig] = useState<LightingConfiguration | null>(null)
+    const [library, setLibrary] = useState<DmxFixture[]>([TEMPLATE])
     return {
       rigs,
       activeRigId,
       rigName,
       config,
+      library,
       ...useRigImportExport({
         rigs,
         setRigs,
@@ -107,8 +109,8 @@ function renderRigs(options: Options = {}) {
         setActiveRigId,
         setRigName,
         setActiveLightsConfig,
-        myFixtureLibrary: [TEMPLATE],
-        setMyFixtureLibrary,
+        myFixtureLibrary: library,
+        setMyFixtureLibrary: setLibrary,
         onBeforeDiscardingUnsaved,
         isDirty: options.isDirty ?? false,
         showToast,
@@ -116,7 +118,7 @@ function renderRigs(options: Options = {}) {
       }),
     }
   })
-  return { ...view, showToast, confirm, onBeforeDiscardingUnsaved, setMyFixtureLibrary }
+  return { ...view, showToast, confirm, onBeforeDiscardingUnsaved }
 }
 
 type View = ReturnType<typeof renderRigs>
@@ -320,6 +322,19 @@ describe('useRigImportExport commit', () => {
 
     expect(view.showToast).toHaveBeenCalledWith('bad rig', 'error', 5000)
     expect(view.result.current.pendingImport).not.toBeNull()
+  })
+
+  it('adds the new templates once when the import is retried after a refused rig save', async () => {
+    const view = await pickedView()
+    jest.mocked(ipcApi.saveDmxRig).mockResolvedValueOnce({ success: false, error: 'locked' })
+    await run(view, (h) => h.commitPendingImport('Club'))
+    await run(view, (h) => h.commitPendingImport('Club'))
+
+    expect(
+      jest.mocked(ipcApi.saveMyLights).mock.calls.map(([lib]) => lib.map((t) => t.id)),
+    ).toEqual([['t1', 't2']])
+    expect(view.result.current.library.map((t) => t.id)).toEqual(['t1', 't2'])
+    expect(view.result.current.pendingImport).toBeNull()
   })
 
   it('selects the local copy when the saved rigs cannot be read back', async () => {

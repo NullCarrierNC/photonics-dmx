@@ -197,10 +197,14 @@ export function useRigImportExport({
       if (!pendingImport) return
       const pending = pendingImport
       try {
-        // Persist new templates first so the rig's fixtureIds resolve when the rig is saved.
+        // Persist new templates first so the rig's fixtureIds resolve when the rig is saved. A
+        // retry after a refused rig save finds them in the library already.
+        const missing = pending.templatesToAdd.filter(
+          (template) => !myFixtureLibrary.some((held) => held.id === template.id),
+        )
         let templatesRes: unknown
-        if (pending.templatesToAdd.length > 0) {
-          const nextLibrary = [...myFixtureLibrary, ...pending.templatesToAdd]
+        if (missing.length > 0) {
+          const nextLibrary = [...myFixtureLibrary, ...missing]
           const res = await saveMyLights(nextLibrary)
           if (!res.success) {
             showToast(res.error || 'Failed to import light templates.', 'error', 5000)
