@@ -30,6 +30,7 @@ import type { StructuredValidationError } from './helpers'
 import { getCueDomain } from '../../domains'
 import { actionMayWait, findLoops, logicMayWait } from '../utils/graphCycles'
 import { checkContinuousCueCalledWaits } from './audioEventPolicyCheck'
+import { checkHandlerOwnedCueTypes } from './handlerOwnedCueCheck'
 import { checkLightArrayAndGroupTexts } from './lightArrayTextCheck'
 import {
   actionLiteralIssues,
@@ -103,6 +104,7 @@ export function __resetCueSemanticChecksForTests(): void {
   registerCueSemanticCheck(checkInitialValues)
   registerCueSemanticCheck(checkLogicLiteralWarnings)
   registerCueSemanticCheck(checkLightArrayAndGroupTexts)
+  registerCueSemanticCheck(checkHandlerOwnedCueTypes)
 }
 
 /**
@@ -228,6 +230,7 @@ registerCueSemanticCheck(checkArrayCompares)
 registerCueSemanticCheck(checkInitialValues)
 registerCueSemanticCheck(checkLogicLiteralWarnings)
 registerCueSemanticCheck(checkLightArrayAndGroupTexts)
+registerCueSemanticCheck(checkHandlerOwnedCueTypes)
 
 function runCueFileValidation<T extends NodeCueFile>(
   spec: CueFileValidationSpec<T>,
@@ -480,6 +483,19 @@ const checkEffectSemantics = (effect: EffectDefinition, semanticErrors: string[]
 }
 
 /**
+ * An effect keeps every variable in its own store and has no cue group, so a variable scoped to the
+ * cue group has nowhere to live.
+ */
+const checkEffectVariableScopes = (effect: EffectDefinition, semanticErrors: string[]): void => {
+  for (const variable of effect.variables ?? []) {
+    if (variable.scope !== 'cue-group') continue
+    semanticErrors.push(
+      `effect '${effect.name}': variable '${variable.name}' is scoped to the cue group, which an effect does not have. Scope it to the cue.`,
+    )
+  }
+}
+
+/**
  * Validate YARG Effect File (schema + semantic, parity with cue validation).
  */
 /**
@@ -520,6 +536,7 @@ function validateEffectFileForMode<T extends EffectFile>(
 
   for (const effect of file.effects) {
     checkEffectSemantics(effect, semanticErrors)
+    checkEffectVariableScopes(effect, semanticErrors)
   }
 
   if (semanticErrors.length > 0) {

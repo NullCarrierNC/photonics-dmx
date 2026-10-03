@@ -7,6 +7,8 @@ import type {
 } from '../../types/nodeCueTypes'
 import { ajv } from './helpers'
 import { stringIdSchema, variableDefinitionSchema } from './primitives'
+import { nodeBuckets } from './cueSchemaBuilder'
+import { audioEventItems, netEventItems } from './cueFiles'
 
 const effectGroupMetaSchema: JSONSchemaType<EffectGroupMeta> = {
   type: 'object',
@@ -23,9 +25,9 @@ const effectGroupMetaSchema: JSONSchemaType<EffectGroupMeta> = {
  * An effect file envelope for one effect tree. The two trees on disk differ only by the `mode` const,
  * which appears on the file and again on each effect it carries, so both come from here.
  *
- * The effect bodies stay loosely typed (`additionalProperties: true`, `nodes` as a bare object): a
- * graph is validated when the effect compiler builds it, not by this envelope. An effect's
- * variables are checked here against the variable definition schema.
+ * An effect's nodes are checked against the node buckets a cue graph uses, with the tree's own
+ * event shape, and its variables against the variable definition schema. The graph's shape (entry
+ * points, reachability) is checked when the effect compiler builds it.
  */
 const buildEffectFileSchema = (mode: EffectMode): Record<string, unknown> => ({
   type: 'object',
@@ -47,7 +49,10 @@ const buildEffectFileSchema = (mode: EffectMode): Record<string, unknown> => ({
           name: { type: 'string', minLength: 1 },
           mode: { type: 'string', const: mode },
           description: { type: 'string', nullable: true },
-          nodes: { type: 'object', nullable: true },
+          nodes: {
+            ...nodeBuckets(mode === 'yarg' ? netEventItems : audioEventItems, 0),
+            nullable: true,
+          },
           connections: { type: 'array', nullable: true },
           layout: { type: 'object', nullable: true },
           variables: { type: 'array', nullable: true, items: variableDefinitionSchema },

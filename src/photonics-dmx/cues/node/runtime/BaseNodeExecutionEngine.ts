@@ -422,7 +422,10 @@ export abstract class BaseNodeExecutionEngine {
     // default: no-op
   }
 
-  /** Look up a variable in the context's stores (cue: cue-level then group-level; effect: both are the parameter store). */
+  /**
+   * Look up a variable in the context's stores, cue-level then group-level. An effect keeps its
+   * variables in the cue-level store and has an empty group store.
+   */
   protected lookupVar(varName: string, context: ExecutionContext): VariableValue | undefined {
     return context.cueLevelVarStore.get(varName) ?? context.groupLevelVarStore.get(varName)
   }

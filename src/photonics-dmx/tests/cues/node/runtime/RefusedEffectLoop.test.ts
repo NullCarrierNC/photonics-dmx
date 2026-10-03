@@ -77,7 +77,7 @@ describe('an effect action loop the sequencer refuses', () => {
       h.sequencer,
       h.lightManager,
       noopRuntimeBroadcaster(),
-      {},
+      new Map(),
       { ...defaultCueData },
       { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
     )

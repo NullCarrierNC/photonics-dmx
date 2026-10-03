@@ -11,6 +11,10 @@ import type {
 import type { NetEventType } from '../../../../../photonics-dmx/types'
 import { AUDIO_EVENT_OPTIONS, YARG_EVENT_OPTIONS } from './options'
 import { createId } from './cueDefaults'
+import {
+  isCueType,
+  isHandlerOwnedCueType,
+} from '../../../../../photonics-dmx/cues/types/cueTypeCatalog'
 
 /**
  * Run `update` over the cue with id `cueId`, keeping the file's own net-or-audio shape.
@@ -136,20 +140,15 @@ const getTextColorForBg = (name: string): string => {
 
 // 'RB3' is the fixed always-active RB3 gameplay cue, authored only on the RB3 editor platform;
 // it must never surface in the YARG "Game Event Trigger" picker.
-const HIDDEN_CUE_TYPES = new Set([
-  'NoCue',
-  'UnknownCue',
-  'Strobe',
-  'DisableAll',
-  'Strobe_Off',
-  'RB3',
-])
+const HIDDEN_CUE_TYPES = new Set(['UnknownCue', 'Strobe', 'DisableAll', 'RB3'])
 
-/** Returns false for internal/system cue types that should never appear in the UI selector. */
+/**
+ * Returns false for internal/system cue types that should never appear in the UI selector, and
+ * for those the cue handler plays itself, which no library cue can answer.
+ */
 function isCueTypeSelectable(type: string): boolean {
   if (HIDDEN_CUE_TYPES.has(type)) return false
-  if (type.startsWith('Keyframe_')) return false
-  return true
+  return !(isCueType(type) && isHandlerOwnedCueType(type))
 }
 
 /**

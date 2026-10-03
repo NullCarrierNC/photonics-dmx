@@ -11,10 +11,10 @@ import { audioEventSchema, audioTriggerSchema, netEventSchema } from './nodes'
 import { stringIdSchema, variableDefinitionSchema } from './primitives'
 import { buildCueSchema } from './cueSchemaBuilder'
 
-const netEventItems = netEventSchema
+export const netEventItems = netEventSchema
 // audio-trigger first: the same shape is rejected by audioEventSchema (wrong enum, extra props,
 // missing triggerMode), so the looser trigger variant has to be tried before it.
-const audioEventItems = {
+export const audioEventItems = {
   anyOf: [audioTriggerSchema, audioEventSchema],
 } as unknown as JSONSchemaType<AudioEventNodeUnion>
 

@@ -322,19 +322,39 @@ function logicColorFields(node: LogicNode, variables: DeclaredVariables): LogicC
   }
 }
 
+/** The path of each value in a logic node, or part of one, that reads a nameless variable. */
+function unnamedVariableFields(value: unknown, path: string): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) => unnamedVariableFields(item, `${path}[${index}]`))
+  }
+  if (value === null || typeof value !== 'object') return []
+  if ('source' in value && value.source === 'variable' && 'name' in value && value.name === '') {
+    return [path]
+  }
+  return Object.entries(value).flatMap(([key, item]) =>
+    unnamedVariableFields(item, path ? `${path}.${key}` : key),
+  )
+}
+
 /**
- * Each issue the rules find in a logic node's literals, named by the field holding it. `variables`
- * are those the node's graph declares.
+ * Each issue the rules find in a logic node's literals, named by the field holding it, and each
+ * field reading a variable with no name, which fails every run: the file loads with a warning for
+ * it. `variables` are those the node's graph declares.
  */
 export function logicLiteralIssues(
   node: LogicNode,
   variables: DeclaredVariables,
 ): { field: string; issue: ValueIssue }[] {
-  return logicColorFields(node, variables).flatMap(({ field, source, list }) => {
+  const unnamed = unnamedVariableFields(node, '').map((field) => ({
+    field,
+    issue: warning('names no variable'),
+  }))
+  const literals = logicColorFields(node, variables).flatMap(({ field, source, list }) => {
     if (source?.source !== 'literal') return []
     const issue = list ? colorListIssue(source.value) : literalIssue('color', source.value)
     return issue ? [{ field, issue }] : []
   })
+  return [...unnamed, ...literals]
 }
 
 /**

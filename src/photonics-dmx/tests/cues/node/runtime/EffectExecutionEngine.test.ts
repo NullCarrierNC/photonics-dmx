@@ -141,7 +141,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(Object.entries(parameterValues)),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -206,7 +206,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(Object.entries(parameterValues)),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -325,7 +325,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(Object.entries(parameterValues)),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -424,7 +424,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(Object.entries(parameterValues)),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -550,7 +550,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(Object.entries(parameterValues)),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -719,7 +719,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(Object.entries(parameterValues)),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -836,7 +836,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        parameterValues,
+        new Map(Object.entries(parameterValues)),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -934,7 +934,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        {},
+        new Map(),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -1033,7 +1033,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        {},
+        new Map(),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -1106,7 +1106,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        {},
+        new Map(),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -1180,7 +1180,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        {},
+        new Map(),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -1202,7 +1202,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        {},
+        new Map(),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -1304,7 +1304,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        { lights: { type: 'light-array', value: lights } },
+        new Map([['lights', { type: 'light-array', value: lights }]]),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -1341,7 +1341,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        { lights: { type: 'light-array', value: lights } },
+        new Map([['lights', { type: 'light-array', value: lights }]]),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -1384,7 +1384,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        { lights: { type: 'light-array', value: lights } },
+        new Map([['lights', { type: 'light-array', value: lights }]]),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
@@ -1468,7 +1468,7 @@ describe('EffectExecutionEngine', () => {
         mockSequencer,
         mockLightManager,
         broadcaster,
-        {},
+        new Map(),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )

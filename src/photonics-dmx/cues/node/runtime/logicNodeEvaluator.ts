@@ -75,13 +75,15 @@ export function evaluateLogicNode(
 
   // The table is keyed by the union's discriminant, so each entry's parameter is its own narrowed
   // variant. Indexing with a general `logicType` widens that to an intersection TypeScript cannot
-  // call, hence the one cast here. A node whose `logicType` is not in the table (malformed data
-  // that passed validation) carries on down every edge.
-  const handler = LOGIC_NODE_HANDLERS[logicNode.logicType] as
-    | ((node: LogicNode, handlerCtx: HandlerCtx) => string[])
-    | undefined
-  if (!handler) {
+  // call, hence the one cast here. Only the table's own keys name a handler, never a member every
+  // object inherits. A node whose `logicType` is not one of them (malformed data that passed
+  // validation) carries on down every edge.
+  if (!Object.hasOwn(LOGIC_NODE_HANDLERS, logicNode.logicType)) {
     return next()
   }
+  const handler = LOGIC_NODE_HANDLERS[logicNode.logicType] as (
+    node: LogicNode,
+    handlerCtx: HandlerCtx,
+  ) => string[]
   return handler(logicNode, ctx)
 }

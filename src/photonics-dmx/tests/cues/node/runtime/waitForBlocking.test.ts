@@ -183,7 +183,7 @@ function makeEffectEngine(
     sequencer,
     makeMockLightManager(),
     noopRuntimeBroadcaster(),
-    {},
+    new Map(),
     cueData(),
     { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
   )
