@@ -5,28 +5,7 @@
  * it built.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
-const { signingConfigProblems } = require('./codeSigningCore.cjs')
-
-/** Environment variables electron-builder reads a certificate, identity or notary login from. */
-const SIGNING_ENV = [
-  'CSC_LINK',
-  'CSC_KEY_PASSWORD',
-  'CSC_NAME',
-  'CSC_KEYCHAIN',
-  'CSC_INSTALLER_LINK',
-  'CSC_INSTALLER_KEY_PASSWORD',
-  'WIN_CSC_LINK',
-  'WIN_CSC_KEY_PASSWORD',
-  'APPLE_ID',
-  'APPLE_ID_PASSWORD',
-  'APPLE_APP_SPECIFIC_PASSWORD',
-  'APPLE_TEAM_ID',
-  'APPLE_API_KEY',
-  'APPLE_API_KEY_ID',
-  'APPLE_API_ISSUER',
-  'APPLE_KEYCHAIN',
-  'APPLE_KEYCHAIN_PROFILE',
-]
+const { signingConfigProblems, SIGNING_ENV } = require('./codeSigningCore.cjs')
 
 /** Passed on every run, so a config edit alone cannot turn signing on. */
 const SIGNING_OFF_ARGS = ['--config.mac.identity=null', '--config.win.signExecutable=false']
