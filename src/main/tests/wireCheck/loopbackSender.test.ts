@@ -25,7 +25,6 @@ describe('loopbackSender', () => {
       universe: 3,
       net: 0,
       subnet: 0,
-      subuni: 0,
       port: 5600,
       base_refresh_interval: 23,
       maxOutputRate: 44,

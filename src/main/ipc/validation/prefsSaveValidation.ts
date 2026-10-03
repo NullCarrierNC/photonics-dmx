@@ -38,7 +38,6 @@ const NESTED_PREFERENCE_FIELDS = {
     universe: true,
     net: true,
     subnet: true,
-    subuni: true,
     port: true,
     refreshRateHz: true,
   } satisfies FieldList<Shape<'artNetConfig'>>,

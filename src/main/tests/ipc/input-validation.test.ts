@@ -12,6 +12,7 @@ import {
   validateDmxRigPayload,
   validateHost,
   validateLightingConfiguration,
+  validateMasterOutputPayload,
   validateMotionSelectionMode,
   validateNumberInRange,
   validateOpenablePath,
@@ -210,13 +211,93 @@ describe('inputValidation', () => {
     it.each([
       ['the minimum', 1, 1],
       ['the maximum', 100, 100],
-      ['a numeric string and coerces it', '50', 50],
     ])('accepts %s', (_label, input, value) => {
       expect(validateNumberInRange(input, 1, 100, 'x')).toEqual({ ok: true, value })
     })
 
     it.each([0, 101, NaN, Infinity])('rejects %p for a 1-100 range', (input) => {
       expect(validateNumberInRange(input, 1, 100, 'x').ok).toBe(false)
+    })
+
+    it.each([null, undefined, '', '50', true, false, [7], {}])(
+      'refuses the non-number %p',
+      (input) => {
+        expect(validateNumberInRange(input, 0, 100, 'x')).toEqual({
+          ok: false,
+          error: 'x must be a number',
+        })
+      },
+    )
+
+    it('rounds to a whole number when asked', () => {
+      expect(validateNumberInRange(6454.5, 1, 65535, 'port', { integer: true })).toEqual({
+        ok: true,
+        value: 6455,
+      })
+    })
+
+    it('holds the rounded number to the range', () => {
+      expect(validateNumberInRange(0.4, 1, 10, 'x', { integer: true }).ok).toBe(false)
+    })
+
+    it.each([
+      ['a master fader', () => validateMasterOutputPayload({ dimmerPercent: null })],
+      ['a stored master fader', () => validatePreferencesPayload({ masterDimmerPercent: null })],
+    ])('refuses %s of null', (_label, validate) => {
+      expect(validate().ok).toBe(false)
+    })
+  })
+
+  describe('a network sender config by IPC and from the file', () => {
+    /** Each field `settings` gives a value, as each path returned it. */
+    function sameFields(settings: Record<string, unknown>, a: object, b: object): void {
+      for (const [key, value] of Object.entries(settings)) {
+        if (value === null) continue
+        expect([key, (a as Record<string, unknown>)[key]]).toEqual([
+          key,
+          (b as Record<string, unknown>)[key],
+        ])
+      }
+    }
+
+    it.each<Record<string, unknown>>([
+      { host: '10.0.0.5', port: 6454.5 },
+      { host: '10.0.0.5', universe: 1.4, net: 2, subnet: 3 },
+      { host: '10.0.0.5', universe: 16 },
+      { host: '10.0.0.5', universe: '3' },
+      { host: '10.0.0.5', net: null },
+      { host: 'lighting-desk.local' },
+      { host: '10.0.0.5', refreshRateHz: 'fast' },
+    ])('reads the Art-Net settings %p the same way', (settings) => {
+      const ipc = validateSenderEnablePayload({ sender: 'artnet', ...settings })
+      const stored = validatePreferencesPayload({ artNetConfig: settings })
+
+      expect(ipc.ok).toBe(stored.ok)
+      if (ipc.ok && stored.ok) {
+        sameFields(settings, ipc.value, stored.value.artNetConfig!)
+      }
+    })
+
+    it.each<Record<string, unknown>>([
+      { universe: 1.5 },
+      { universe: '2' },
+      { useUnicast: 'false' },
+      { useUnicast: true, unicastDestination: '10.0.0.5' },
+      { unicastDestination: 'not a host!' },
+      { networkInterface: 7 },
+    ])('reads the sACN settings %p the same way', (settings) => {
+      const ipc = validateSenderEnablePayload({ sender: 'sacn', ...settings })
+      const stored = validatePreferencesPayload({ sacnConfig: settings })
+
+      expect(ipc.ok).toBe(stored.ok)
+      if (ipc.ok && stored.ok) {
+        sameFields(settings, ipc.value, stored.value.sacnConfig!)
+      }
+    })
+
+    it('rounds an Art-Net port it is sent', () => {
+      const result = validateSenderEnablePayload({ sender: 'artnet', port: 6454.5 })
+      expect(result.ok && result.value.sender === 'artnet' && result.value.port).toBe(6455)
     })
   })
 
@@ -1100,7 +1181,6 @@ describe('inputValidation', () => {
           universe: 0,
           net: 0,
           subnet: 0,
-          subuni: 0,
           port: 6454,
           refreshRateHz: 3,
         },
@@ -1134,8 +1214,6 @@ describe('inputValidation', () => {
     it.each([
       ['10.0.0.5', '10.0.0.5'],
       ['  10.0.0.5  ', '10.0.0.5'],
-      ['fe80::1', 'fe80::1'],
-      ['lighting-desk.local', 'lighting-desk.local'],
       ['', ''],
     ])('accepts the Art-Net host %p and stores it trimmed as %p', (host, stored) => {
       const r = validatePreferencesPayload({ artNetConfig: { host } })
@@ -1143,16 +1221,22 @@ describe('inputValidation', () => {
       if (r.ok) expect(r.value.artNetConfig?.host).toBe(stored)
     })
 
+    it.each(['fe80::1', 'lighting-desk.local', '10.0.0'])(
+      'refuses the Art-Net host %p, which dmxnet cannot send to',
+      (host) => {
+        expect(validatePreferencesPayload({ artNetConfig: { host } }).ok).toBe(false)
+      },
+    )
+
     it('accepts every Art-Net addressing field at the top of its range', () => {
-      const inRange = { universe: 32767, net: 127, subnet: 15, subuni: 15, port: 65535 }
+      const inRange = { universe: 15, net: 127, subnet: 15, port: 65535 }
       expect(validatePreferencesPayload({ artNetConfig: inRange }).ok).toBe(true)
     })
 
     it.each([
-      ['universe', 32768],
+      ['universe', 16],
       ['net', 128],
       ['subnet', 16],
-      ['subuni', 16],
       ['port', 0],
     ])('rejects an out-of-range Art-Net %s of %p', (field, value) => {
       const r = validatePreferencesPayload({ artNetConfig: { [field]: value } })

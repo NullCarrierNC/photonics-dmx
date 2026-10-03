@@ -13,7 +13,6 @@ const OPTIONS: ArtNetSenderOptions = {
   universe: 0,
   net: 0,
   subnet: 0,
-  subuni: 0,
   port: 6454,
   base_refresh_interval: 1000,
   maxOutputRate: 44,

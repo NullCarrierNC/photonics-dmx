@@ -284,7 +284,7 @@ describe('DmxOutputSettings sender startup payloads', () => {
   it('hands ArtNet its resolved network config', async () => {
     await renderPanel({
       dmxOutputConfig: outputConfig(),
-      artNetConfig: { host: '10.0.0.5', universe: 0, net: 0, subnet: 0, subuni: 0, port: 6454 },
+      artNetConfig: { host: '10.0.0.5', universe: 0, net: 0, subnet: 0, port: 6454 },
     })
 
     fireEvent.click(screen.getByLabelText('ArtNet'))
@@ -296,7 +296,6 @@ describe('DmxOutputSettings sender startup payloads', () => {
         universe: 0,
         net: 0,
         subnet: 0,
-        subuni: 0,
         port: 6454,
         refreshRateHz: DMX_OUTPUT_REFRESH_RATE_HZ_DEFAULT,
       }),
@@ -850,7 +849,6 @@ describe('DmxOutputSettings ArtNet configuration', () => {
           universe: 0,
           net: 0,
           subnet: 0,
-          subuni: 0,
           port: 6454,
           refreshRateHz: DMX_OUTPUT_REFRESH_RATE_HZ_DEFAULT,
         },

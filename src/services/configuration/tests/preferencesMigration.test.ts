@@ -339,6 +339,33 @@ describe('healStoredSenderConfigs', () => {
   })
 })
 
+describe('a stored Art-Net Sub Universe', () => {
+  const withArtNet = (artNetConfig: Record<string, unknown>): AppPreferences =>
+    ({ ...DEFAULT_PREFERENCES, artNetConfig }) as AppPreferences
+  const stored = { host: '10.0.0.5', net: 2, subnet: 1, universe: 3, port: 6454 }
+
+  it.each([
+    [3, 0, 3],
+    [42, 2, 10],
+    [255, 15, 15],
+  ])('moves a Sub Universe of %p into Subnet %p and Universe %p', (subuni, subnet, universe) => {
+    const out = healStoredSenderConfigs(withArtNet({ ...stored, subuni }))
+
+    expect(out.artNetConfig).toEqual({ ...stored, subnet, universe })
+  })
+
+  it.each([0, 256, -1, 'three', null])('drops a Sub Universe of %p', (subuni) => {
+    const out = healStoredSenderConfigs(withArtNet({ ...stored, subuni }))
+
+    expect(out.artNetConfig).toEqual(stored)
+  })
+
+  it('returns the same object when nothing stored a Sub Universe', () => {
+    const prefs = withArtNet(stored)
+    expect(healStoredSenderConfigs(prefs)).toBe(prefs)
+  })
+})
+
 describe('a healed sACN universe starts a sender', () => {
   it('heals a stored zero into a universe the enable payload accepts', () => {
     const prefs = {

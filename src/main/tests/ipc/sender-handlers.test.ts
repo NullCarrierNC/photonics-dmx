@@ -231,7 +231,6 @@ describe('setupSenderHandlers', () => {
         universe: 1,
         net: 0,
         subnet: 0,
-        subuni: 0,
         port: 6454,
         maxOutputRate: 40,
         base_refresh_interval: 25,
@@ -245,7 +244,6 @@ describe('setupSenderHandlers', () => {
         universe: 1,
         net: 0,
         subnet: 0,
-        subuni: 0,
         port: 6454,
       })) as { success: boolean }
 
@@ -264,7 +262,6 @@ describe('setupSenderHandlers', () => {
           universe: 1,
           net: 0,
           subnet: 0,
-          subuni: 0,
           port: 6454,
         },
       })
@@ -276,7 +273,6 @@ describe('setupSenderHandlers', () => {
         universe: 1,
         net: 0,
         subnet: 0,
-        subuni: 0,
         port: 6454,
       })) as { success: boolean }
 

@@ -43,6 +43,8 @@ export {
   validateHost,
   validateSerialDevicePath,
   validateSenderEnablePayload,
+  validateStoredArtNetConfig,
+  validateStoredSacnConfig,
   validateMasterOutputPayload,
 } from './validation/senderValidation'
 
@@ -64,11 +66,7 @@ export {
 
 export { validateOpenablePath, validatePathUnderAllowedRoots } from './validation/pathValidation'
 
-export {
-  validatePreferencesPayload,
-  validateStoredArtNetConfig,
-  validateStoredSacnConfig,
-} from './validation/prefsValidation'
+export { validatePreferencesPayload } from './validation/prefsValidation'
 export { validatePreferencesSave } from './validation/prefsSaveValidation'
 
 export {

@@ -233,7 +233,6 @@ export class SenderLifecycleController {
             universe: ac.universe,
             net: ac.net,
             subnet: ac.subnet,
-            subuni: ac.subuni,
             port: ac.port,
             base_refresh_interval: artNetBaseRefreshIntervalMs(hz),
             maxOutputRate: hz,

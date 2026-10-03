@@ -53,7 +53,6 @@ export interface AppPreferences {
     universe: number
     net: number
     subnet: number
-    subuni: number
     port: number
     /** Unified refresh rate (Hz); drives sender cap and protocol refresh. */
     refreshRateHz?: number
@@ -265,7 +264,6 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
     universe: 0,
     net: 0,
     subnet: 0,
-    subuni: 0,
     port: 6454,
     refreshRateHz: DMX_OUTPUT_REFRESH_RATE_HZ_DEFAULT,
   },

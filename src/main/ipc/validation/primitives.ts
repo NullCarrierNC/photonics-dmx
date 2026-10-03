@@ -16,16 +16,21 @@ export function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0
 }
 
+/**
+ * A finite number from `min` to `max`. With `integer`, the number is rounded to the nearest whole
+ * one first, and the rounded number is held to the range and returned.
+ */
 export function validateNumberInRange(
   value: unknown,
   min: number,
   max: number,
   fieldName: string,
+  options: { integer?: boolean } = {},
 ): ValidationResult<number> {
-  const num = Number(value)
-  if (!Number.isFinite(num)) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
     return { ok: false, error: `${fieldName} must be a number` }
   }
+  const num = options.integer ? Math.round(value) : value
   if (num < min || num > max) {
     return { ok: false, error: `${fieldName} must be between ${min} and ${max}` }
   }

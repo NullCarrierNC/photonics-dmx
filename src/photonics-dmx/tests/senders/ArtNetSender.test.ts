@@ -47,7 +47,6 @@ describe('ArtNetSender', () => {
       universe: 1,
       net: 0,
       subnet: 0,
-      subuni: 0,
       port: 6454,
       base_refresh_interval: 1000,
     })
@@ -72,7 +71,6 @@ describe('ArtNetSender', () => {
         universe: 2,
         net: 1,
         subnet: 1,
-        subuni: 1,
         port: 6455,
         base_refresh_interval: 1000,
       })
@@ -109,7 +107,6 @@ describe('ArtNetSender', () => {
           universe: 1,
           net: 0,
           subnet: 0,
-          subuni: 0,
           port: 6454,
           base_refresh_interval: 1000,
           maxOutputRate: 40,

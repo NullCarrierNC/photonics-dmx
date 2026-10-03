@@ -10,7 +10,7 @@ jest.mock('electron', () => ({
 import { PreferencesConfigFile } from '../PreferencesConfigFile'
 import { DEFAULT_PREFERENCES, type AppPreferences } from '../configurationDefaults'
 import { healStoredSenderConfigs } from '../preferencesLoadRepair'
-import { validateStoredSacnConfig } from '../../../main/ipc/validation/prefsValidation'
+import { validateStoredSacnConfig } from '../../../main/ipc/validation/senderValidation'
 import { fakeNetworkInterfaces } from '../../../photonics-dmx/tests/helpers/fakeNetworkInterfaces'
 
 const withInterface = (networkInterface: string): AppPreferences => ({

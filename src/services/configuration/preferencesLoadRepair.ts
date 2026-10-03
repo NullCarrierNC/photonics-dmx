@@ -90,8 +90,10 @@ export function healStoredAudioIdleLook(
  * A universe outside what sACN defines makes the sender throw as it is built, which leaves the
  * output off on this launch and every later one. An sACN interface held as a name or a non-IPv4
  * address moves onto that interface's IPv4 address, or back to the system choice when this machine
- * has no such interface. Returns the preferences it was given when there is nothing to bring back,
- * so a load that changes nothing is not written out again.
+ * has no such interface. An Art-Net Sub Universe from 1 to 255 is the port address's low byte, so
+ * it moves into Subnet and Universe, and any other one is dropped. Returns the preferences it was
+ * given when there is nothing to bring back, so a load that changes nothing is not written out
+ * again.
  *
  * @param report Told which fields were reset, when any were.
  */
@@ -119,6 +121,15 @@ export function healStoredSenderConfigs(
       }
       next = { ...next, sacnConfig: { ...next.sacnConfig, networkInterface: address ?? '' } }
     }
+  }
+
+  const artNet = next?.artNetConfig
+  if (isPlainObject(artNet) && 'subuni' in artNet) {
+    const { subuni, ...rest } = artNet
+    const folded = typeof subuni === 'number' && Number.isFinite(subuni) ? Math.round(subuni) : 0
+    const address =
+      folded >= 1 && folded <= 255 ? { subnet: folded >> 4, universe: folded & 15 } : {}
+    next = { ...next, artNetConfig: { ...rest, ...address } }
   }
 
   const enttec = next?.enttecProConfig

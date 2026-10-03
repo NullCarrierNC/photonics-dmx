@@ -650,7 +650,7 @@ describe('SenderLifecycleController.restoreRunningSenders', () => {
         enttecProEnabled: true,
         openDmxEnabled: true,
       },
-      artNetConfig: { host: '', universe: 1, net: 0, subnet: 0, subuni: 0, port: 6454 },
+      artNetConfig: { host: '', universe: 1, net: 0, subnet: 0, port: 6454 },
       enttecProConfig: { port: '' },
       openDmxConfig: { port: '', dmxSpeed: 40 },
     })
@@ -703,7 +703,6 @@ describe('SenderLifecycleController.restoreRunningSenders', () => {
         universe: 1,
         net: 0,
         subnet: 0,
-        subuni: 0,
         port: 6454,
       },
     })
@@ -743,7 +742,7 @@ describe('SenderLifecycleController.restoreRunningSenders', () => {
         useUnicast: false,
         unicastDestination: '',
       },
-      artNetConfig: { host: '127.0.0.1', universe: 1, net: 0, subnet: 0, subuni: 0, port: 6454 },
+      artNetConfig: { host: '127.0.0.1', universe: 1, net: 0, subnet: 0, port: 6454 },
       enttecProConfig: { port: '/dev/tty.usbserial-ENTTEC' },
       openDmxConfig: { port: '/dev/tty.usbserial-OPEN', dmxSpeed: 40 },
     })

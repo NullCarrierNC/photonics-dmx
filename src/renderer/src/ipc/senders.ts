@@ -23,7 +23,6 @@ export const updateArtNetConfig = (config: {
   universe: number
   net: number
   subnet: number
-  subuni: number
   port: number
   refreshRateHz?: number
 }) => window.api.invoke(LIGHT.UPDATE_ARTNET_CONFIG, config)
