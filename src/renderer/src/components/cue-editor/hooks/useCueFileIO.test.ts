@@ -253,6 +253,34 @@ describe('useCueFileIO handleSave', () => {
     lastStoredFilePathRef: { current: SAVED_PATH },
   })
 
+  it('sends one save at a time', async () => {
+    let answer = (): void => {}
+    const answered = new Promise<{ success: true; path: string }>((resolve) => {
+      answer = () => resolve({ success: true, path: SAVED_PATH })
+    })
+    const save = jest.mocked(ipcApi.saveNodeCueFile)
+    save.mockReturnValueOnce(answered)
+    const { rendered } = setup(openCueDoc())
+
+    let first: Promise<boolean> = Promise.resolve(false)
+    let second: boolean | undefined
+    await act(async () => {
+      first = rendered.result.current.handleSave()
+      second = await rendered.result.current.handleSave()
+    })
+    expect(second).toBe(false)
+    expect(save).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      answer()
+      await first
+    })
+    await act(async () => {
+      await rendered.result.current.handleSave()
+    })
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
   it('leaves the file dirty when it was edited while the save ran', async () => {
     jest.mocked(ipcApi.validateNodeCue).mockResolvedValue({ valid: true, errors: [] } as never)
     jest

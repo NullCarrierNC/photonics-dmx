@@ -249,7 +249,7 @@ export function useCueFileIO({
     ],
   )
 
-  const handleSave = useCallback(async (): Promise<boolean> => {
+  const saveDocument = useCallback(async (): Promise<boolean> => {
     const snapshot = editorDoc ? getUpdatedDocument() : null
     if (!editorDoc || !snapshot) {
       onSaveError?.(
@@ -335,6 +335,17 @@ export function useCueFileIO({
     onSaveError,
     setValidationErrors,
   ])
+
+  // A Save while another runs sends nothing. An edit made meanwhile keeps the document dirty, so
+  // the next Save sends it.
+  const saveRunningRef = useRef(false)
+  const handleSave = useCallback((): Promise<boolean> => {
+    if (saveRunningRef.current) return Promise.resolve(false)
+    saveRunningRef.current = true
+    return saveDocument().finally(() => {
+      saveRunningRef.current = false
+    })
+  }, [saveDocument])
 
   const handleDelete = useCallback(async () => {
     if (!editorDoc?.path) return
