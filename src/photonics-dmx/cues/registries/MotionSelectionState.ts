@@ -17,6 +17,13 @@ export class MotionSelectionState<TCue> {
   private readonly enabledMotionGroups = new Set<string>()
   private readonly disabledMotionCues = new Map<string, Set<string>>()
 
+  /**
+   * Whether each group with motion programs was enabled when it was unregistered, restored if the
+   * same id registers again, so a library that fails to build and loads again keeps the state the
+   * user gave it.
+   */
+  private readonly unregisteredEnabled = new Map<string, boolean>()
+
   reset(): void {
     this.disabledMotionCues.clear()
     this.motionSelectionMode = 'perCueChange'
@@ -24,16 +31,26 @@ export class MotionSelectionState<TCue> {
     this.motionLockedGroupId = null
     this.motionLockedCueId = null
     this.enabledMotionGroups.clear()
+    this.unregisteredEnabled.clear()
   }
 
-  /** When a group is registered with motion programs and no motion group is enabled yet, enable this group. */
+  /**
+   * A group registered with motion programs takes back the enabled state it had when it was
+   * unregistered. A new one is enabled when no motion group is enabled yet.
+   */
   onRegisterGroup(groupId: string, motionCount: number): void {
-    if (motionCount > 0 && this.enabledMotionGroups.size === 0) {
+    const wasEnabled = this.unregisteredEnabled.get(groupId)
+    this.unregisteredEnabled.delete(groupId)
+    if (motionCount === 0) return
+    if (wasEnabled ?? this.enabledMotionGroups.size === 0) {
       this.enabledMotionGroups.add(groupId)
     }
   }
 
-  onUnregisterGroup(groupId: string): void {
+  onUnregisterGroup(groupId: string, motionCount: number): void {
+    if (motionCount > 0) {
+      this.unregisteredEnabled.set(groupId, this.enabledMotionGroups.has(groupId))
+    }
     this.enabledMotionGroups.delete(groupId)
     if (this.motionLockedGroupId === groupId) {
       this.motionLockedGroupId = null

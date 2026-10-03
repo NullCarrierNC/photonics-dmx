@@ -44,8 +44,8 @@ export class MotionCueAccess<K extends string, V, G extends MotionCapableGroup<K
   }
 
   /** Drop motion tracking for an unregistered group. */
-  public onUnregisterGroup(groupId: string): void {
-    this.motionState.onUnregisterGroup(groupId)
+  public onUnregisterGroup(group: G): void {
+    this.motionState.onUnregisterGroup(group.id, group.motionCues?.size ?? 0)
   }
 
   public setMotionSelectionMode(mode: MotionGroupSelectionMode): void {

@@ -117,7 +117,7 @@ export class CueRegistry {
       return false
     }
     releaseGroupFrom(group)
-    this.motion.onUnregisterGroup(groupId)
+    this.motion.onUnregisterGroup(group)
     this.selection.clearGroupConsistencyTracking(groupId)
     return true
   }

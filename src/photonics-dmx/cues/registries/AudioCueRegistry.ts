@@ -85,7 +85,7 @@ export class AudioCueRegistry {
     releaseGroupFrom(group)
 
     this.cueDetailsCache.delete(groupId)
-    this.motion.onUnregisterGroup(groupId)
+    this.motion.onUnregisterGroup(group)
     return true
   }
 
