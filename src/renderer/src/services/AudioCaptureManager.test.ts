@@ -24,12 +24,17 @@ import { AudioCaptureManager } from './AudioCaptureManager'
 class FakeAnalyser {
   fftSize = 2048
   smoothingTimeConstant = 1
+  minDecibels = -100
+  maxDecibels = -30
   byteLevel = 0
+  /** The byte each bin reads in place of `byteLevel`. */
+  binByte: ((bin: number) => number) | null = null
   get frequencyBinCount(): number {
     return this.fftSize / 2
   }
   getByteFrequencyData(target: Uint8Array): void {
-    target.fill(this.byteLevel)
+    if (this.binByte) for (let i = 0; i < target.length; i++) target[i] = this.binByte(i)
+    else target.fill(this.byteLevel)
   }
   getFloatTimeDomainData(target: Float32Array): void {
     target.fill(this.byteLevel / 255)
@@ -252,6 +257,21 @@ describe('AudioCaptureManager analysis frames', () => {
     stepFrame()
 
     expect(store.get(audioDataAtom)).not.toBeNull()
+  })
+
+  it("decodes flatness with the analyser's decibel range, over gated bins", async () => {
+    analyser.maxDecibels = -20
+    analyser.binByte = (bin) => (bin % 2 === 0 ? 50 : 70)
+    const ratio = 10 ** ((20 * 80) / 255 / 10)
+    const twoLevelFlatness = (2 * Math.sqrt(ratio)) / (1 + ratio)
+
+    await started()
+
+    const frame = sendAudioData.mock.calls[0][0]
+    expect(frame.spectralFlatness).toBeCloseTo(twoLevelFlatness, 6)
+    const bands = Object.values(frame.bandSpectralFeatures ?? {})
+    expect(bands.length).toBeGreaterThan(0)
+    for (const band of bands) expect(band.flatness).toBeCloseTo(twoLevelFlatness, 1)
   })
 
   it('publishes a frame without mel bands', async () => {

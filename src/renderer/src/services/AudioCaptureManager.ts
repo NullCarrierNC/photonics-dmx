@@ -405,7 +405,7 @@ export class AudioCaptureManager {
     const timeDomainArray = this.timeDomainBuffer
     this.analyser.getFloatTimeDomainData(timeDomainArray)
 
-    // Calculate frequency bands and include raw FFT data (byte data is linear 0-255, IPC-safe)
+    // Calculate bands and include raw FFT data (dB bytes, minDecibels at 0 to maxDecibels at 255)
     const audioData = this.calculateFrequencyBands(dataArray, timeDomainArray)
 
     // Always send to main process via IPC (full frame rate)
@@ -548,7 +548,14 @@ export class AudioCaptureManager {
       }
     }
 
-    const spectral = extractAll(gatedData, timeDomainData, binSize, sampleRate)
+    const spectral = extractAll(
+      gatedData,
+      timeDomainData,
+      binSize,
+      sampleRate,
+      frequencyData,
+      this.analyser,
+    )
 
     const bandSpectralFeatures: Record<
       string,
@@ -564,6 +571,8 @@ export class AudioCaptureManager {
         endBin,
         band.minHz,
         band.maxHz,
+        frequencyData,
+        this.analyser,
       )
     }
 
