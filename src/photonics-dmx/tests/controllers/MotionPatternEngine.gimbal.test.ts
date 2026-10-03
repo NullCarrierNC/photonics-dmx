@@ -951,7 +951,7 @@ it('includes the light id in axis clamp warnings', () => {
   engine.advanceFrame({ frameStartTime: 250, deltaTime: 16, frameIndex: 1 })
 
   expect(warn).toHaveBeenCalledWith(
-    expect.stringContaining('[motion-pattern] light rear-clamp tilt clamped'),
+    expect.stringContaining("[motion-pattern] 'clamp-test' light rear-clamp tilt clamped"),
   )
   warn.mockRestore()
 })

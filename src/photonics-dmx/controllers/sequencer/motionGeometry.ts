@@ -10,11 +10,8 @@ import {
   logicalPanDir,
   shouldMirrorTiltForStageRelative,
 } from '../../helpers/dmxHelpers'
-import { createLogger } from '../../../shared/logger'
 import { logicalPanPercentFromMotorDeg, pickAliasedPanMotorDeg } from '../../helpers/panMotorAlias'
 import { reflectBearingUsDs } from '../../helpers/stageDirections'
-
-const log = createLogger('MotionPatternEngine')
 
 export const TWO_PI = Math.PI * 2
 const DEG_TO_RAD = Math.PI / 180
@@ -422,15 +419,15 @@ export function evaluateWaveform(type: WaveformType, phase: number): number {
   }
 }
 
-function clampPercentAxis(axis: 'pan' | 'tilt', raw: number, lightId: string): number {
-  const clamped = Math.max(0, Math.min(100, raw))
-  if (raw < -1e-6 || raw > 100 + 1e-6) {
-    log.warn(
-      `[motion-pattern] light ${lightId} ${axis} clamped from ${raw.toFixed(2)}% to ${clamped.toFixed(2)}%.`,
-    )
-  }
-  return clamped
+/** Logical pan/tilt percentages, with the raw value of each axis that had to be clamped. */
+export interface AbsolutePanTilt {
+  pan: number
+  tilt: number
+  chosenPanMotorDeg: number
+  clampedFrom: { pan?: number; tilt?: number }
 }
+
+const isOutOfRange = (raw: number): boolean => raw < -1e-6 || raw > 100 + 1e-6
 
 /**
  * Converts stage-relative degree offsets (waveform path) or actual motor-space offsets
@@ -445,10 +442,9 @@ export function offsetDegToAbsolutePercent(
   panOffsetDeg: number,
   tiltOffsetDeg: number,
   fixtureConfig: TrackedLight['config'],
-  lightId: string,
   preferredPanMotorDeg: number,
   gimbalMode = false,
-): { pan: number; tilt: number; chosenPanMotorDeg: number } {
+): AbsolutePanTilt {
   const c = normalizeFixtureConfig(fixtureConfig)
   const panDir = logicalPanDir(c)
   const panHomeDeg = (c.panHome / 100) * c.panRangeDeg
@@ -466,9 +462,13 @@ export function offsetDegToAbsolutePercent(
   const tiltDir = !gimbalMode && shouldMirrorTiltForStageRelative(c) ? -1 : 1
   const tiltRaw = c.tiltHome + tiltDir * degreeOffsetToPercent(tiltOffsetDeg, c.tiltRangeDeg)
   return {
-    pan: clampPercentAxis('pan', panRaw, lightId),
-    tilt: clampPercentAxis('tilt', tiltRaw, lightId),
+    pan: Math.max(0, Math.min(100, panRaw)),
+    tilt: Math.max(0, Math.min(100, tiltRaw)),
     chosenPanMotorDeg,
+    clampedFrom: {
+      ...(isOutOfRange(panRaw) && { pan: panRaw }),
+      ...(isOutOfRange(tiltRaw) && { tilt: tiltRaw }),
+    },
   }
 }
 

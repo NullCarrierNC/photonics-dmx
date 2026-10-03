@@ -3,13 +3,17 @@ import { normalizeFixtureConfig, RGBIO } from '../../types'
 import type { ResolvedMotionPatternSetting } from '../../cues/node/compiler/ActionEffectFactory'
 import type { ActiveMotionPattern, FrameContext } from './interfaces'
 import { LightTransitionController } from './LightTransitionController'
+import { createLogger } from '../../../shared/logger'
 import {
+  type AbsolutePanTilt,
   TWO_PI,
   evaluateWaveform,
   fanPhaseOffsetRad,
   gimbalCompensatedPanTiltOffsetsDeg,
   offsetDegToAbsolutePercent,
 } from './motionGeometry'
+
+const log = createLogger('MotionPatternEngine')
 
 /**
  * Per-frame parametric pan/tilt; writes transparent RGB layers with pan/tilt into LTC.
@@ -23,6 +27,8 @@ export class MotionPatternEngine {
    * which drops it unless a run drives it by then, so the head goes straight to its new pattern.
    */
   private readonly releasedLayers = new Map<string, Set<number>>()
+  /** The `lightId:axis` keys of each run whose axis is past its range and has been warned about. */
+  private readonly reportedClamps = new WeakMap<ActiveMotionPattern, Set<string>>()
 
   constructor(lightTransitionController: LightTransitionController) {
     this.ltc = lightTransitionController
@@ -153,14 +159,15 @@ export class MotionPatternEngine {
           tiltOffsetDeg = ramp * cfg.tiltAmplitudeDeg * tiltOsc
         }
 
-        const { pan, tilt, chosenPanMotorDeg } = offsetDegToAbsolutePercent(
+        const aim = offsetDegToAbsolutePercent(
           panOffsetDeg,
           tiltOffsetDeg,
           light.config,
-          light.id,
           preferredPanMotorDeg,
           gimbalMode,
         )
+        const { pan, tilt, chosenPanMotorDeg } = aim
+        this.reportClamps(run, light.id, aim)
         this.lastPanMotorDegByPatternLight.set(continuityKey, chosenPanMotorDeg)
 
         const state: RGBIO = {
@@ -178,5 +185,30 @@ export class MotionPatternEngine {
       }
     }
     this.dropReleasedLayers()
+  }
+
+  /**
+   * Warns once per run, light and axis each time the pattern pushes an axis past its range. The
+   * pattern runs every frame and the file log has a daily byte cap, so an episode gets one line.
+   */
+  private reportClamps(run: ActiveMotionPattern, lightId: string, aim: AbsolutePanTilt): void {
+    let reported = this.reportedClamps.get(run)
+    for (const axis of ['pan', 'tilt'] as const) {
+      const key = `${lightId}:${axis}`
+      const raw = aim.clampedFrom[axis]
+      if (raw === undefined) {
+        reported?.delete(key)
+        continue
+      }
+      if (!reported) {
+        reported = new Set()
+        this.reportedClamps.set(run, reported)
+      }
+      if (reported.has(key)) continue
+      reported.add(key)
+      log.warn(
+        `[motion-pattern] '${run.name}' light ${lightId} ${axis} clamped from ${raw.toFixed(2)}% to ${aim[axis].toFixed(2)}%.`,
+      )
+    }
   }
 }
