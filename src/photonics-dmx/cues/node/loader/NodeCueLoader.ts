@@ -277,27 +277,31 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     const sanitizedName = this.sanitizeFilename(filename)
     const filePath = this.resolveInDir(targetDir, sanitizedName)
 
-    this.assertGroupIdFree(filePath, mode, content.group.id, 'Choose a different group ID.')
+    return this.queueForFile(filePath, async () => {
+      this.assertGroupIdFree(filePath, mode, content.group.id, 'Choose a different group ID.')
 
-    const contents = JSON.stringify(content, null, 2)
-    const effectFiles: EffectFilesByMode = new Map()
-    const checked = await this.checkFile(mode, JSON.parse(contents), effectFiles)
-    const built = await this.buildGroup(mode, checked, effectFiles)
-    await this.writeSavedFile(filePath, contents, options.createOnly ?? false, async () => {
-      const displaced = this.claimGroupId(filePath, mode, checked.file.group.id)
-      await this.installFile(filePath, mode, checked, built, displaced)
+      const contents = JSON.stringify(content, null, 2)
+      const effectFiles: EffectFilesByMode = new Map()
+      const checked = await this.checkFile(mode, JSON.parse(contents), effectFiles)
+      const built = await this.buildGroup(mode, checked, effectFiles)
+      await this.writeSavedFile(filePath, contents, options.createOnly ?? false, async () => {
+        const displaced = this.claimGroupId(filePath, mode, checked.file.group.id)
+        await this.installFile(filePath, mode, checked, built, displaced)
+      })
+
+      await this.publishChanges()
+      return { success: true, path: filePath }
     })
-
-    await this.publishChanges()
-    return { success: true, path: filePath }
   }
 
   public async deleteFile(filePath: string): Promise<{ success: boolean }> {
     const { filePath: resolvedPath } = this.resolveExistingCueFilePath(filePath)
-    await fs.rm(resolvedPath, { force: true })
-    this.forgetFile(resolvedPath)
-    await this.publishChanges()
-    return { success: true }
+    return this.queueForFile(resolvedPath, async () => {
+      await fs.rm(resolvedPath, { force: true })
+      this.forgetFile(resolvedPath)
+      await this.publishChanges()
+      return { success: true }
+    })
   }
 
   public getAvailableCueTypes(

@@ -127,6 +127,9 @@ export abstract class BaseNodeFileLoader<
   /** Group ids a file let go of since the last change was reported. */
   private releasedGroupIds: GroupIdClaim<TMode>[] = []
 
+  /** The last save or delete queued for each file with one still to settle, by resolved path. */
+  private readonly fileQueues = new Map<string, Promise<unknown>>()
+
   /**
    * @param baseDir application base directory
    * @param subDir  segment under `node-data` that scopes this loader's roots,
@@ -323,6 +326,21 @@ export abstract class BaseNodeFileLoader<
       const message = error instanceof Error ? error.message : String(error)
       this.updateSummary(this.makeErrorSummary(mode, filePath, message))
     }
+  }
+
+  /**
+   * Run a save or delete of `filePath` after the ones already queued for it, so they land on disk
+   * and in the registry in the order they were sent. A refused one does not hold up the next.
+   */
+  protected queueForFile<T>(filePath: string, op: () => Promise<T>): Promise<T> {
+    const key = path.resolve(filePath)
+    const run = (this.fileQueues.get(key) ?? Promise.resolve()).then(op)
+    const settled = run.catch(() => undefined)
+    this.fileQueues.set(key, settled)
+    void settled.then(() => {
+      if (this.fileQueues.get(key) === settled) this.fileQueues.delete(key)
+    })
+    return run
   }
 
   /**

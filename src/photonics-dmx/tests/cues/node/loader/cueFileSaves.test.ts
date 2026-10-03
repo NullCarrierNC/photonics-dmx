@@ -40,6 +40,46 @@ class WatchedNodeCueLoader extends NodeCueLoader {
     return this.handleFileChange(filePath)
   }
 
+  /** Called on each turn that reaches a file's queue once {@link holdNextWrite} is armed. */
+  private onQueue: (() => void) | null = null
+
+  protected override queueForFile<T>(filePath: string, op: () => Promise<T>): Promise<T> {
+    this.onQueue?.()
+    return super.queueForFile(filePath, op)
+  }
+
+  /**
+   * Holds the next save just before it writes, until `release` is called. `next` settles once
+   * another save or delete waits in the file's queue behind it, or reaches a write of its own.
+   */
+  public holdNextWrite(): { release: () => void; next: Promise<void> } {
+    let release = (): void => {}
+    let arrive = (): void => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const next = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    let queued = 0
+    // The held save is the first to reach the queue.
+    this.onQueue = () => {
+      if (++queued === 2) arrive()
+    }
+    const write = this.writeSavedFile.bind(this)
+    let held = true
+    this.writeSavedFile = async (...args) => {
+      if (held) {
+        held = false
+        await gate
+      } else {
+        arrive()
+      }
+      return write(...args)
+    }
+    return { release, next }
+  }
+
   /** Runs `during` once, as the first file of the next directory pass starts to load. */
   public duringNextPass(during: () => Promise<void>): void {
     let pending: (() => Promise<void>) | null = during
@@ -131,6 +171,65 @@ describe('saving a cue file', () => {
       expect(fs.existsSync(path.join(baseDir, 'node-data', 'cues', 'yarg', 'user-one.json'))).toBe(
         false,
       )
+      expect(listed('user-one.json')).toBeUndefined()
+      expect(yarg.getAllGroups()).not.toContain('user-one')
+    })
+  })
+
+  describe('sent while another save of the file runs', () => {
+    const second = (): NodeCueFile => ({ ...good, group: { ...good.group, name: 'Second save' } })
+
+    beforeEach(async () => {
+      await loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })
+    })
+
+    it('lands after it, on disk and in the summary', async () => {
+      const { release, next } = loader.holdNextWrite()
+      const first = loader.saveFile('yarg', 'user-one.json', good)
+      const later = loader.saveFile('yarg', 'user-one.json', second())
+      await next
+      release()
+      await Promise.all([first, later])
+
+      expect(JSON.parse(onDisk('user-one.json')).group.name).toBe('Second save')
+      expect(listed('user-one.json')?.groupName).toBe('Second save')
+    })
+
+    it('runs once the earlier save is refused', async () => {
+      const { release } = loader.holdNextWrite()
+      const refused = loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })
+      const later = loader.saveFile('yarg', 'user-one.json', second())
+      release()
+
+      await expect(refused).rejects.toThrow(/already exists/)
+      await expect(later).resolves.toMatchObject({ success: true })
+      expect(listed('user-one.json')?.groupName).toBe('Second save')
+    })
+
+    it('keeps no queue for the file once its saves and delete have settled', async () => {
+      const { release } = loader.holdNextWrite()
+      const saves = [
+        loader.saveFile('yarg', 'user-one.json', good),
+        loader.saveFile('yarg', 'user-one.json', second()),
+        loader.deleteFile(path.join(baseDir, 'node-data', 'cues', 'yarg', 'user-one.json')),
+      ]
+      release()
+      await Promise.all(saves)
+      await new Promise((resolve) => setImmediate(resolve))
+
+      expect(loader['fileQueues'].size).toBe(0)
+    })
+
+    it('leaves a file deleted after it gone', async () => {
+      const { release } = loader.holdNextWrite()
+      const saved = loader.saveFile('yarg', 'user-one.json', second())
+      const deleted = loader.deleteFile(
+        path.join(baseDir, 'node-data', 'cues', 'yarg', 'user-one.json'),
+      )
+      release()
+      await Promise.all([saved, deleted])
+
+      expect(fs.readdirSync(path.join(baseDir, 'node-data', 'cues', 'yarg'))).toEqual([])
       expect(listed('user-one.json')).toBeUndefined()
       expect(yarg.getAllGroups()).not.toContain('user-one')
     })
