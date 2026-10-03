@@ -14,7 +14,9 @@
  * packagedContentCore.cjs.
  *
  * No build is signed with a certificate. The signing config and every packaging script are held to
- * that, and each Mach-O file in a packaged macOS app may carry an ad-hoc signature and nothing more.
+ * that, each Mach-O file in a packaged macOS app may carry an ad-hoc signature and nothing more,
+ * and no Windows binary in a build or in this version's installer carries an Authenticode
+ * signature.
  *
  * Run it after `npm run build:unpack` or any of the per-platform builds.
  */
@@ -46,6 +48,8 @@ const {
   packagingScriptProblems,
   signatureAuthorities,
   isMachO,
+  authenticodeProblem,
+  authenticodeProblems,
 } = require('./codeSigningCore.cjs')
 const { getCurrentFuseWire, FuseV1Options } = fuses
 
@@ -298,6 +302,19 @@ for (const archive of archives) {
     }
   }
 
+  if (binary?.endsWith('.exe')) {
+    const signed = authenticodeProblems(dirname(binary))
+    if (signed.length > 0) {
+      failed = true
+      console.error(`${archive}: the build is signed with a certificate, and builds must not be`)
+      for (const issue of signed) {
+        console.error(`  ${issue}`)
+      }
+    } else {
+      console.log(`${archive}: no Windows binary in the build carries a signature`)
+    }
+  }
+
   const index = readIndex(archive)
 
   const unpackedDir = `${archive}.unpacked`
@@ -359,6 +376,19 @@ for (const archive of archives) {
   }
   console.error(`  expected exactly: ${expected.join(', ')}`)
   console.error(`  and inside out/: ${REQUIRED_IN_OUT.join(', ')}`)
+}
+
+/** The Windows installers this version's builds wrote to dist/. */
+const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+for (const entry of readdirSync(DIST)) {
+  if (!entry.endsWith('.exe') || !entry.includes(`-${version}-`)) continue
+  const problem = authenticodeProblem(join(DIST, entry), entry)
+  if (problem) {
+    failed = true
+    console.error(`${DIST}/${problem}`)
+  } else {
+    console.log(`${DIST}/${entry}: carries no signature`)
+  }
 }
 
 if (failed) {

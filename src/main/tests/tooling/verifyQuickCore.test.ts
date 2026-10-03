@@ -19,6 +19,7 @@ type Plan = {
   lintFiles: string[]
   typecheckProjects: string[]
   testFiles: string[]
+  signingTests: string[]
   dependencyChecks: boolean
   cueSim: boolean
 }
@@ -114,6 +115,18 @@ describe('planChecks', () => {
 
     expect(result.typecheckProjects).toEqual(['node', 'web', 'test'])
   })
+})
+
+describe('the signing tests', () => {
+  it.each([['README.md'], ['src/main/index.ts'], ['tools/size-budget.mjs']])(
+    'run for a change to %s',
+    (path) => {
+      expect(plan(modified(path)).signingTests).toEqual([
+        'src/main/tests/tooling/codeSigningCore.test.ts',
+        'src/main/tests/tooling/packageUnsignedCore.test.ts',
+      ])
+    },
+  )
 })
 
 describe('projectsFor', () => {

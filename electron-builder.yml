@@ -41,6 +41,9 @@ extraResources:
       - '**/*'
 win:
   executableName: Photonics
+  # Builds are never signed with a certificate. false skips signing every Windows file, the
+  # installer included, and still sets the executable's icon and version details.
+  signExecutable: false
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}
@@ -54,14 +57,11 @@ mac:
   # Builds are never signed with a certificate. null stops electron-builder searching the keychain
   # for an identity, and the fuse step leaves the app ad-hoc signed, which Apple Silicon requires.
   identity: null
-  entitlements: build/entitlements.mac.plist
-  entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     NSMicrophoneUsageDescription: Application requests access to the device's microphone.
     NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
     NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   notarize: false
-  hardenedRuntime: true
 dmg:
   artifactName: ${name}-${version}.${ext}
 linux:

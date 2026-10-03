@@ -38,6 +38,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: No signing credential is set
+        run: node tools/package-unsigned.mjs --check
+
       - name: Build
         run: ${{ matrix.build }}
 

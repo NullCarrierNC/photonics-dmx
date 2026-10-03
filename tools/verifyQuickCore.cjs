@@ -13,6 +13,7 @@
  *   lintFiles: string[],
  *   typecheckProjects: string[],
  *   testFiles: string[],
+ *   signingTests: string[],
  *   dependencyChecks: boolean,
  *   cueSim: boolean,
  * }} Plan
@@ -23,6 +24,12 @@ const FORMATTED = /\.(?:[cm]?[jt]s|[jt]sx|json|md|ya?ml|css)$/
 
 /** Bundled data the cue sim check simulates, and the fingerprints it holds the timelines to. */
 const CUE_SIM_INPUTS = /^(?:resources\/|metrics\/cue-sim-fingerprints\.txt$)/
+
+/** The tests that hold every build unsigned, which every run of the quick set runs. */
+const SIGNING_TESTS = [
+  'src/main/tests/tooling/codeSigningCore.test.ts',
+  'src/main/tests/tooling/packageUnsignedCore.test.ts',
+]
 
 /** Paths whose effect on the suite a related-tests run cannot follow, each with the reason. */
 const FULL_RUN_PATHS = [
@@ -82,6 +89,7 @@ function planChecks(changes) {
     lintFiles: present.filter((path) => CODE.test(path) && !path.startsWith('scripts/')),
     typecheckProjects: ['node', 'web', 'test'].filter((project) => projects.has(project)),
     testFiles: present.filter((path) => path.startsWith('src/') && CODE.test(path)),
+    signingTests: SIGNING_TESTS,
     dependencyChecks: changes.some(({ path }) => /^package(?:-lock)?\.json$/.test(path)),
     cueSim: changes.some(({ path }) => CUE_SIM_INPUTS.test(path)),
   }
