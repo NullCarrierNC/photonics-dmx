@@ -18,7 +18,11 @@ import type { CueRuntime } from '../../cueHandlers/CueRuntime'
 import { monotonicNowMs } from '../../../shared/time'
 import { MIN_SUPPORTED_DATAGRAM_VERSION, MAX_KNOWN_DATAGRAM_VERSION } from './yargTypes'
 import { parseYargPacket } from './yargPacketParser'
-import { computeInstrumentRisingEdges, shouldForwardFrame } from './yargFrameDispatch'
+import {
+  computeInstrumentRisingEdges,
+  DuplicateDatagramFilter,
+  shouldForwardFrame,
+} from './yargFrameDispatch'
 import { DEFAULT_STROBE_WATCHDOG_MS, StrobeWatchdog } from '../../processors/strobeWatchdog'
 
 const log = createLogger('YargNetworkListener')
@@ -43,8 +47,12 @@ export class YargNetworkListener extends EventEmitter {
   /** Timestamp (ms) when we last forwarded a frame to handlers. */
   private lastForwardedAt = 0
 
-  /** One-shot latch for newer-than-known datagram version warnings. */
+  /** Drops a datagram delivered twice, before it is parsed. */
+  private readonly duplicateDatagrams = new DuplicateDatagramFilter()
+
+  /** One-shot latches for datagram version warnings and errors, re-armed on start. */
   private newerVersionWarningEmitted = false
+  private olderVersionErrorEmitted = false
 
   /** Unknown lighting cue values already warned about this session, each warned about once. */
   private readonly unknownCuesWarned = new Set<string>()
@@ -115,7 +123,9 @@ export class YargNetworkListener extends EventEmitter {
     const sock = this.server
     return new Promise<void>((resolve, reject) => {
       this.startBindReject = reject
+      this.duplicateDatagrams.reset()
       this.newerVersionWarningEmitted = false
+      this.olderVersionErrorEmitted = false
       this.unknownCuesWarned.clear()
       this.resetSessionInputState()
       sock.bind(PORT, () => {
@@ -303,12 +313,19 @@ export class YargNetworkListener extends EventEmitter {
 
   private deserializePacket(buffer: Buffer) {
     try {
+      if (this.duplicateDatagrams.isDuplicate(buffer, monotonicNowMs())) {
+        return
+      }
       const result = parseYargPacket(buffer, this.getMinSupportedDatagramVersion())
 
       switch (result.kind) {
         case 'shutdown': {
           log.info('YARG shutdown notification (datagram version 0)')
           const last = this.lastData
+          // A quit mid-song ends the song, releasing its once-per-song group and motion locks.
+          if (this.lastScene === 'Gameplay') {
+            this.cueHandler.notifySongEnd()
+          }
           this.resetSessionInputState()
           // The game has gone, so nothing will replace the running look or reach the Fallback.
           // Fade it out as a chart blackout would.
@@ -331,6 +348,10 @@ export class YargNetworkListener extends EventEmitter {
             return
           }
           if (result.reason === 'version-too-old') {
+            if (this.olderVersionErrorEmitted) {
+              return
+            }
+            this.olderVersionErrorEmitted = true
             log.error(result.detail)
             this.emit('yarg-error', {
               type: 'datagram-version-mismatch',

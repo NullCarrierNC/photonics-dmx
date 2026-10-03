@@ -9,8 +9,12 @@ import { performance } from 'perf_hooks'
 import { YargNetworkListener } from '../../listeners/YARG/YargNetworkListener'
 import type { CueRuntime } from '../../cueHandlers/CueRuntime'
 import { CueData, CueType, defaultCueData, DrumNoteType } from '../../cues/types/cueTypes'
-import { BeatByte } from '../../listeners/YARG/yargTypes'
-import { buildYargPacket, buildYargShutdownPacket } from '../helpers/yargPacket'
+import { BeatByte, KeyFrameByte, SceneIndexByte } from '../../listeners/YARG/yargTypes'
+import {
+  buildYargPacket,
+  buildYargShutdownPacket,
+  type YargPacketFieldValues,
+} from '../helpers/yargPacket'
 import { FRAME_KEEPALIVE_MS } from '../../listeners/YARG/yargFrameDispatch'
 import { resetLogConfiguration, setLogSink, setMinLogLevel } from '../../../shared/logger'
 
@@ -20,6 +24,22 @@ function deserializePacket(listener: YargNetworkListener, buffer: Buffer): void 
 
 function buildYargFullSizedPacket(datagramVersion: number): Buffer {
   return buildYargPacket({ datagramVersion, playerStarPower: [] })
+}
+
+/** One frame at the 80 Hz rate YARG sends. */
+const YARG_FRAME_MS = 1000 / 80
+
+/** A v5 gameplay frame carrying no pulse unless `fields` sets one. */
+function pulsePacket(fields: Partial<YargPacketFieldValues>): Buffer {
+  return buildYargPacket({
+    datagramVersion: 5,
+    scene: SceneIndexByte.Gameplay,
+    beat: BeatByte.Off,
+    keyframe: KeyFrameByte.Off,
+    bonusEffect: false,
+    playerStarPower: [],
+    ...fields,
+  })
 }
 
 class YargNetworkListenerMinV2 extends YargNetworkListener {
@@ -393,6 +413,36 @@ describe('YargNetworkListener', () => {
 
       notifySongEndSpy.mockRestore()
     })
+
+    it('ends the song before the fade when YARG quits during gameplay', () => {
+      listener.processCueData({ ...defaultCueData, currentScene: 'Menu' })
+      listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
+      cueHandler.handleCue.mockClear()
+
+      deserializePacket(listener, buildYargShutdownPacket())
+
+      expect(cueHandler.notifySongEnd).toHaveBeenCalledTimes(1)
+      expect(cueHandler.notifySongEnd.mock.invocationCallOrder[0]).toBeLessThan(
+        cueHandler.handleCue.mock.invocationCallOrder[0],
+      )
+    })
+
+    it('ends a song once when YARG quits from the score screen that followed it', () => {
+      listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
+      listener.processCueData({ ...defaultCueData, currentScene: 'Score' })
+
+      deserializePacket(listener, buildYargShutdownPacket())
+
+      expect(cueHandler.notifySongEnd).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(['Menu', 'Practice'] as const)('ends no song when YARG quits from %s', (scene) => {
+      listener.processCueData({ ...defaultCueData, currentScene: scene })
+
+      deserializePacket(listener, buildYargShutdownPacket())
+
+      expect(cueHandler.notifySongEnd).not.toHaveBeenCalled()
+    })
   })
 
   describe('datagram version handling', () => {
@@ -449,6 +499,29 @@ describe('YargNetworkListener', () => {
       expect(cueHandler.handleCue).not.toHaveBeenCalled()
 
       await strictListener.shutdown()
+    })
+
+    it('reports an older datagram version once per listener session', async () => {
+      listener = new YargNetworkListenerMinV2(cueHandler)
+      const onError = jest.fn()
+      listener.on('yarg-error', onError)
+      const oldPackets = (): void => {
+        for (let i = 0; i < 20; i++) {
+          deserializePacket(
+            listener,
+            buildYargPacket({ datagramVersion: 1, bpm: 120 + i, playerStarPower: [] }),
+          )
+        }
+      }
+
+      await listener.start()
+      oldPackets()
+      expect(onError).toHaveBeenCalledTimes(1)
+
+      await listener.stop()
+      await listener.start()
+      oldPackets()
+      expect(onError).toHaveBeenCalledTimes(2)
     })
   })
 
@@ -520,17 +593,19 @@ describe('YargNetworkListener', () => {
       drumNotes: [],
     })
 
-    it('forwards two adjacent byte-identical Strong beat packets', () => {
-      const frame: CueData = { ...inertFrame(), beat: 'Strong' }
-      listener.processCueData(frame)
-      listener.processCueData({ ...frame })
+    it('forwards a byte-identical Strong beat packet repeated one frame later', () => {
+      const packet = pulsePacket({ beat: BeatByte.Strong })
+      deserializePacket(listener, packet)
+      jest.advanceTimersByTime(YARG_FRAME_MS)
+      deserializePacket(listener, Buffer.from(packet))
       expect(cueHandler.handleBeat).toHaveBeenCalledTimes(2)
     })
 
-    it('forwards two adjacent byte-identical keyframe Next packets', () => {
-      const frame: CueData = { ...inertFrame(), keyframe: 'Next' }
-      listener.processCueData(frame)
-      listener.processCueData({ ...frame })
+    it('forwards a byte-identical keyframe Next packet repeated one frame later', () => {
+      const packet = pulsePacket({ keyframe: KeyFrameByte.KeyframeNext })
+      deserializePacket(listener, packet)
+      jest.advanceTimersByTime(YARG_FRAME_MS)
+      deserializePacket(listener, Buffer.from(packet))
       expect(cueHandler.handleKeyframeNext).toHaveBeenCalledTimes(2)
     })
 
@@ -608,6 +683,93 @@ describe('YargNetworkListener', () => {
       listener.processCueData({ ...frame })
 
       expect(cueHandler.handleCue).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  describe('duplicate datagrams', () => {
+    let perfNowSpy: ReturnType<typeof jest.spyOn>
+
+    beforeEach(() => {
+      jest.useFakeTimers()
+      jest.setSystemTime(0)
+      perfNowSpy = jest.spyOn(performance, 'now').mockImplementation(() => Date.now())
+    })
+
+    afterEach(() => {
+      perfNowSpy.mockRestore()
+      jest.useRealTimers()
+    })
+
+    it.each([
+      ['Strong beat', { beat: BeatByte.Strong }, 'handleBeat'],
+      ['measure', { beat: BeatByte.Measure }, 'handleMeasure'],
+      ['keyframe First', { keyframe: KeyFrameByte.KeyframeFirst }, 'handleKeyframeFirst'],
+      ['keyframe Next', { keyframe: KeyFrameByte.KeyframeNext }, 'handleKeyframeNext'],
+      ['keyframe Previous', { keyframe: KeyFrameByte.KeyframePrevious }, 'handleKeyframePrevious'],
+    ] as const)('raises a %s datagram delivered twice within 1 ms once', (_, fields, handler) => {
+      const packet = pulsePacket(fields)
+      deserializePacket(listener, packet)
+      jest.advanceTimersByTime(0.5)
+      deserializePacket(listener, Buffer.from(packet))
+      expect(cueHandler[handler]).toHaveBeenCalledTimes(1)
+    })
+
+    it('ticks the cue once for a bonus datagram delivered twice within 1 ms', () => {
+      const packet = pulsePacket({ bonusEffect: true })
+      deserializePacket(listener, packet)
+      cueHandler.handleCue.mockClear()
+      jest.advanceTimersByTime(0.5)
+      deserializePacket(listener, Buffer.from(packet))
+      expect(cueHandler.handleCue).not.toHaveBeenCalled()
+    })
+
+    it('forwards two different datagrams arriving within 1 ms', () => {
+      deserializePacket(listener, pulsePacket({ beat: BeatByte.Strong }))
+      deserializePacket(
+        listener,
+        pulsePacket({ beat: BeatByte.Strong, keyframe: KeyFrameByte.KeyframeNext }),
+      )
+      expect(cueHandler.handleBeat).toHaveBeenCalledTimes(2)
+      expect(cueHandler.handleKeyframeNext).toHaveBeenCalledTimes(1)
+    })
+
+    it('times the window from the datagram it accepted', () => {
+      const packet = pulsePacket({ beat: BeatByte.Strong })
+      deserializePacket(listener, packet)
+      jest.advanceTimersByTime(4)
+      deserializePacket(listener, Buffer.from(packet))
+      jest.advanceTimersByTime(4)
+      deserializePacket(listener, Buffer.from(packet))
+      expect(cueHandler.handleBeat).toHaveBeenCalledTimes(2)
+    })
+
+    it('drops a copy arriving on the socket within 1 ms', async () => {
+      await listener.start()
+      const onMessage = mockOn.mock.calls.find(([event]) => event === 'message')?.[1] as (
+        msg: Buffer,
+      ) => void
+      const packet = pulsePacket({ beat: BeatByte.Strong })
+      onMessage(packet)
+      onMessage(Buffer.from(packet))
+      expect(cueHandler.handleBeat).toHaveBeenCalledTimes(1)
+    })
+
+    it('accepts the same datagram again once the listener restarts', async () => {
+      const packet = pulsePacket({ beat: BeatByte.Strong })
+      await listener.start()
+      deserializePacket(listener, packet)
+      await listener.stop()
+      await listener.start()
+      deserializePacket(listener, Buffer.from(packet))
+      expect(cueHandler.handleBeat).toHaveBeenCalledTimes(2)
+    })
+
+    it('reports a shutdown datagram delivered twice once', () => {
+      const onError = jest.fn()
+      listener.on('yarg-error', onError)
+      deserializePacket(listener, buildYargShutdownPacket())
+      deserializePacket(listener, buildYargShutdownPacket())
+      expect(onError).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -696,7 +858,10 @@ describe('YargNetworkListener', () => {
       const buf = buildYargPacket({ datagramVersion: 6, playerStarPower: [] })
 
       deserializePacket(listener, buf)
-      deserializePacket(listener, buf)
+      deserializePacket(
+        listener,
+        buildYargPacket({ datagramVersion: 6, bpm: 140, playerStarPower: [] }),
+      )
 
       const warnings = onError.mock.calls.filter(
         (c) => (c[0] as YargErrorPayload).type === 'datagram-version-newer',
