@@ -600,14 +600,17 @@ export class DmxPublisher {
         ipcBuffer,
       )
 
-      // Skipped entirely while no effect is running, which is the common case.
+      // Skipped entirely while no effect is running, which is the common case. A light the gate
+      // holds dark is dark to the frame stage too, so no bleed or trail carries its flash.
       let frameView: PublisherFrameRigView | null = null
+      let frameLights = lights
       if (frameProcActive) {
         this._frameContext.rigId = rigId
+        frameLights = this._strobeFlashGate.darken(lights, manager.getStrobeLightIds())
         frameView = this._frameProcessor.prepareRigFrame(
           rig.config,
           manager,
-          lights,
+          frameLights,
           this._frameContext,
         )
       }
@@ -622,7 +625,7 @@ export class DmxPublisher {
       const visitedLightIds = new Set<string>()
 
       for (const lightId of sortedLightIds) {
-        const lightValue = lights.get(lightId)!
+        const lightValue = frameLights.get(lightId)!
         const dmxLight = manager.getDmxLight(lightId)
         if (!dmxLight) {
           continue

@@ -8,6 +8,7 @@ import { DmxPublisher, type PublisherTiming } from '../../controllers/DmxPublish
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
+import { MasterOutputState } from '../../controllers/MasterOutputState'
 import { VenueFrameProcessor } from '../../controllers/VenueFrameProcessor'
 import {
   PASSTHROUGH_FRAME_RIG_VIEW,
@@ -596,5 +597,72 @@ describe('DmxPublisher bloom bleed', () => {
     publisher.publish(new Map([['f2', RED]]))
 
     expect(prepareRigFrame).not.toHaveBeenCalled()
+  })
+})
+
+describe('DmxPublisher venue post-processing with strobes disabled', () => {
+  const WHITE = rgbio({ red: 255, green: 255, blue: 255, intensity: 255 })
+  const BLUE = rgbio({ blue: 255, intensity: 100 })
+
+  /** An AllCapable row: s1 is a front light that is also the strobe light, n1 a plain one. */
+  function mixedRow(venueState: 'Bloom' | 'Trails') {
+    const rig = makeRig([
+      { id: 's1', channels: RGB, isStrobeEnabled: true },
+      { id: 'n1', channels: { masterDimmer: 11, red: 12, green: 13, blue: 14 } },
+    ])
+    rig.config.strobeLights = [rig.config.frontLights[0]!]
+    const master = new MasterOutputState()
+    master.setStrobeOutputEnabled(false)
+    const strobe = new StrobeStateManager()
+    const venue = new VenueFrameProcessor()
+    venue.setVenuePostProcessing(venueState)
+    let nowMs = 0
+    const sender = fakeSenderManager()
+    const publisher = new DmxPublisher(sender, null, strobe, {
+      masterOutput: master,
+      frameProcessor: venue,
+      timing: {
+        now: () => nowMs,
+        setTimer: (cb, ms) => setTimeout(cb, ms),
+        clearTimer: (handle) => clearTimeout(handle),
+      },
+    })
+    publisher.updateActiveRigs([rig])
+    const publish = (atMs: number, states: Record<string, RGBIO>): Record<number, number> => {
+      nowMs = atMs
+      publisher.publish(new Map(Object.entries(states)))
+      return { ...sender.send.mock.calls.at(-1)![1] }
+    }
+    return { strobe, publish }
+  }
+
+  it('keeps a held-back flash off a dark neighbour under Bloom', () => {
+    const { strobe, publish } = mixedRow('Bloom')
+    strobe.setActive('fast', 'net')
+
+    const on = publish(0, { s1: WHITE, n1: OFF })
+
+    expect([on[1], on[2], on[11], on[12]]).toEqual([0, 0, 0, 0])
+  })
+
+  it('leaves a lit neighbour steady through a held-back flash under Bloom', () => {
+    const { strobe, publish } = mixedRow('Bloom')
+    strobe.setActive('fast', 'net')
+
+    const on = publish(0, { s1: WHITE, n1: BLUE })
+    const off = publish(30, { s1: BLUE, n1: BLUE })
+
+    expect([on[11], on[12], on[13], on[14]]).toEqual([off[11], off[12], off[13], off[14]])
+  })
+
+  it('keeps a held-back flash out of the trail once the strobe ends', () => {
+    const { strobe, publish } = mixedRow('Trails')
+    strobe.setActive('fast', 'net')
+    publish(0, { s1: WHITE, n1: OFF })
+    strobe.setActive(null, 'net')
+
+    const after = publish(60, { s1: OFF, n1: OFF })
+
+    expect([after[1], after[2]]).toEqual([0, 0])
   })
 })

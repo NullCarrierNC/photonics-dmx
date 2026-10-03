@@ -40,8 +40,9 @@ interface VenueBleedRig {
  * Groups a rig's rows into neighbour runs. The front and back lists are already ordered by
  * `position`, which is what puts fixtures next to the ones they physically sit beside.
  *
- * The strobe group is left out. Its published colour is a peak held by the strobe latch, so
- * bleeding it would wash the rig with a steady colour rather than a flash.
+ * A light in the strobe row alone is left out. A hardware strobe there publishes a peak held by
+ * the strobe latch, so bleeding it would wash the rig with a steady colour rather than a flash. A
+ * strobe light that is also a front or back light is in its row's run like any other.
  */
 function buildVenueBleedRig(manager: DmxLightManager): VenueBleedRig {
   const lightIds: string[] = []

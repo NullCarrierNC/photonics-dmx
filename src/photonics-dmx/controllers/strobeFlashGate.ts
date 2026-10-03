@@ -1,3 +1,4 @@
+import type { RGBIO } from '../types'
 import type { StrobeStateManager } from './StrobeStateManager'
 
 /**
@@ -35,5 +36,28 @@ export class StrobeFlashGate {
       strobeLightIds.has(lightId) &&
       (this._strobeHeld || this._flashCarriers.has(lightId))
     )
+  }
+
+  /**
+   * `lights` with each light this frame sends dark set to black, for a stage that reads one light
+   * to colour another. `lights` itself when there is none.
+   */
+  public darken(
+    lights: ReadonlyMap<string, Readonly<RGBIO>>,
+    strobeLightIds: ReadonlySet<string>,
+  ): ReadonlyMap<string, Readonly<RGBIO>> {
+    if (!this._closed) {
+      return lights
+    }
+    let darkened: Map<string, Readonly<RGBIO>> | null = null
+    for (const lightId of strobeLightIds) {
+      const state = lights.get(lightId)
+      if (state === undefined || !this.suppresses(lightId, strobeLightIds)) {
+        continue
+      }
+      darkened ??= new Map(lights)
+      darkened.set(lightId, { ...state, red: 0, green: 0, blue: 0, intensity: 0 })
+    }
+    return darkened ?? lights
   }
 }
