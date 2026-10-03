@@ -75,6 +75,13 @@ class CueHandler extends EventEmitter {
   private currentPrimaryCue: INetCue | null = null
   private currentSecondaryCue: INetCue | null = null
   private currentStrobeCue: INetCue | null = null
+  private currentStrobeType: CueType | null = null
+  /**
+   * The strobe Strobes Disabled kept off. The input goes on sending it, and it stays off until the
+   * input sends another strobe, the strobe slot is stopped, or the song ends.
+   */
+  private refusedStrobe: CueType | null = null
+  private readonly unsubscribeStrobeGate: () => void
   /** The motion cue this chain last pointed its sequencer at, or null while its heads are home. */
   private appliedMotionCue: INetCue | null = null
   private cueHistory: CueType[] = []
@@ -129,6 +136,7 @@ class CueHandler extends EventEmitter {
     this.unsubscribeMotionWipe = this._sequencer.onMotionPatternsCleared(() => {
       this.onMotionPatternsWiped()
     })
+    this.unsubscribeStrobeGate = this.strobeState.onOutputDisabled(() => this.refuseRunningStrobe())
   }
 
   /** The domain's shared motion selection this handler applies. */
@@ -152,6 +160,7 @@ class CueHandler extends EventEmitter {
     this.registry.onSongEnd()
     this.registry.onMotionSongEnd()
     this.chartBlackoutHeld = false
+    this.refusedStrobe = null
   }
 
   public reset(): void {
@@ -174,15 +183,37 @@ class CueHandler extends EventEmitter {
     this.wasVocalActive = false
     this.pendingSlowBlackoutEnd = false
     this.chartBlackoutHeld = false
+    this.refusedStrobe = null
   }
 
-  /** Stops the active strobe slot without disturbing per-frame edge baselines. */
+  /** Stops the strobe slot as a Strobe_Off does, leaving per-frame edge baselines alone. */
   public stopActiveStrobe(): void {
+    this.refusedStrobe = null
     if (this.currentStrobeCue) {
       this.currentStrobeCue.onStop?.()
       this.currentStrobeCue = null
+      this.currentStrobeType = null
     }
     this.strobeState.setActive(null, 'net')
+  }
+
+  /** Stops the running strobe as a Strobe_Off does, and keeps it off. */
+  private refuseRunningStrobe(): void {
+    if (!this.currentStrobeCue) return
+    const running = this.currentStrobeType
+    this.stopActiveStrobe()
+    this.refusedStrobe = running
+  }
+
+  /** Whether a strobe cue may run, which it may not while Strobes Disabled keeps it off. */
+  private mayRunStrobe(cueType: CueType): boolean {
+    if (!this.strobeState.isOutputEnabled()) {
+      this.refusedStrobe = cueType
+      return false
+    }
+    if (cueType === this.refusedStrobe) return false
+    this.refusedStrobe = null
+    return true
   }
 
   /** Stops any active strobe slot and clears per-frame edge baselines at session boundaries. */
@@ -374,7 +405,7 @@ class CueHandler extends EventEmitter {
       }
     }
 
-    if (incomingIsStrobe && this.chartBlackoutHeld) {
+    if (incomingIsStrobe && (!this.mayRunStrobe(cueType) || this.chartBlackoutHeld)) {
       this.emit('cueHandled', historicCueData)
       return
     }
@@ -422,6 +453,7 @@ class CueHandler extends EventEmitter {
           this.currentStrobeCue = null
         }
         this.currentStrobeCue = cue
+        this.currentStrobeType = cueType
         this.strobeState.setActive(cueTypeToStrobeSlot(cueType), 'net')
       } else if (incomingIsSecondary) {
         // Non-strobe overlays run concurrently with primary and strobes, but replace the existing secondary overlay.
@@ -570,6 +602,7 @@ class CueHandler extends EventEmitter {
   public shutdown(): void {
     this.stopCurrentCue()
     this.unsubscribeMotionWipe()
+    this.unsubscribeStrobeGate()
     // End any open song on the registry so once-per-song and motion locks never survive a teardown.
     // This is the single owner of song-end on teardown, covering every path that disposes a handler
     // (coordinator clear, RigChain.dispose). Both calls are idempotent.

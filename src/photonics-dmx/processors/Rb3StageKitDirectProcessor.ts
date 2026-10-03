@@ -58,12 +58,14 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   // Cuts a strobe the console stopped talking about.
   private readonly strobeWatchdog: StrobeWatchdog
 
-  // The strobe type the rigs are running, so a repeated packet is not a second start.
+  // The strobe the console names, so a repeated packet is not a second start. The rigs run it
+  // unless Strobes Disabled keeps it off.
   private _currentStrobeType: StrobeSpeedSlot | null = null
   // When the running strobe began, which every rig takes its flash phase from.
   private _strobeStartedAt = 0
   // Last screen RB3E reported, so a repeat of it is not a screen change.
   private lastScreenName: string | null = null
+  private readonly unsubscribeStrobeGate: () => void
 
   // Accumulated StageKit LED bank masks (bit i = position i lit). The incoming StageKit events are
   // per-bank, so we accumulate here and emit a full `ledBanks` snapshot each frame, the same shape the
@@ -97,6 +99,9 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       log.warn('StageKitDirectProcessor: strobe outlived its packets, cutting it.')
       this.clearStrobeEffects()
     })
+    this.unsubscribeStrobeGate = chainFanout.strobeState.onOutputDisabled(() =>
+      this.refuseRunningStrobe(),
+    )
     this.buildRigProcessors()
   }
 
@@ -279,8 +284,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       this.strobeWatchdog.setStrobeRunning(true)
       // A repeated packet names the strobe already running, so only a change of type starts one.
       if (strobeEffect !== this._currentStrobeType) {
-        this.setStrobeType(strobeEffect)
-        this.applyStrobeEffect(strobeEffect)
+        this.startStrobe(strobeEffect)
       }
     } else if (color !== 'off') {
       this.applyLightData(positions, color)
@@ -396,6 +400,24 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
         log.error(`Rig ${rig.rigId}: applyStrobeEffect failed:`, error)
       }
     }
+  }
+
+  /** Starts the strobe the console names. While Strobes Disabled it is recorded and kept off. */
+  private startStrobe(strobeType: 'slow' | 'medium' | 'fast' | 'fastest'): void {
+    if (!this.chainFanout.strobeState.isOutputEnabled()) {
+      this._currentStrobeType = strobeType
+      return
+    }
+    this.setStrobeType(strobeType)
+    this.applyStrobeEffect(strobeType)
+  }
+
+  /** Stops the running strobe as a Strobe Off does, and keeps the console's strobe off. */
+  private refuseRunningStrobe(): void {
+    const named = this._currentStrobeType
+    if (named === null) return
+    this.clearStrobeEffects()
+    this._currentStrobeType = named
   }
 
   /**
@@ -562,6 +584,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
    * Clean up resources
    */
   public destroy(): void {
+    this.unsubscribeStrobeGate()
     this.turnOffAllRigs().catch((error) => {
       log.error('StageKitDirectProcessor: Error clearing lights during destroy:', error)
     })

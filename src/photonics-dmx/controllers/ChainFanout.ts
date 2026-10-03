@@ -5,7 +5,7 @@ import type { CueRuntime } from '../cueHandlers/CueRuntime'
 import { Rb3MenuCueDispatch } from '../cueHandlers/Rb3MenuCueHandler'
 import type { SongEventCondition } from './sequencer/interfaces'
 import { RigChain } from './RigChain'
-import { StrobeStateManager } from './StrobeStateManager'
+import { StrobeStateManager, type StrobeOutputGate } from './StrobeStateManager'
 import { ChainCueRuntime } from './ChainCueRuntime'
 import { forEachRig } from './forEachRig'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
@@ -34,7 +34,12 @@ function noMotionCue(): MotionCueChangePayload {
 export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   private chains: RigChain[] = []
   /** The strobe slot every chain's cue handlers set and the publisher reads. */
-  public readonly strobeState = new StrobeStateManager()
+  public readonly strobeState: StrobeStateManager
+
+  /** `strobeGate` is the master output's Strobes Disabled switch, which every input obeys. */
+  constructor(strobeGate: StrobeOutputGate | null = null) {
+    this.strobeState = new StrobeStateManager(strobeGate)
+  }
 
   public setChains(chains: RigChain[]): void {
     this.chains = chains

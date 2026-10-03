@@ -67,7 +67,7 @@ export interface WireRunOptions {
  */
 export class WireRun {
   private readonly chain: RigChain
-  private readonly fanout = new ChainFanout()
+  private readonly fanout: ChainFanout
   private readonly publisher: DmxPublisher
   private readonly masterOutput: MasterOutputState
   private yargHandler: CueHandler | null = null
@@ -85,6 +85,8 @@ export class WireRun {
     if (!rig) {
       throw new Error('A wire run needs a rig')
     }
+    this.masterOutput = options.masterOutput ?? new MasterOutputState()
+    this.fanout = new ChainFanout(this.masterOutput)
     this.chain = new RigChain({ rigId: rig.id, rigLabel: rig.name, config: rig.config, clock })
     this.fanout.setChains([this.chain])
     const wireIds = options.senders ?? ['sacn']
@@ -97,7 +99,6 @@ export class WireRun {
         return forward ? forward(wireId, buffer) : Promise.resolve(true)
       },
     }
-    this.masterOutput = options.masterOutput ?? new MasterOutputState()
     this.publisher = new DmxPublisher(senders, null, this.fanout.strobeState, {
       outputRateHz: options.outputRateHz ?? 44,
       masterOutput: this.masterOutput,
@@ -220,7 +221,7 @@ export class WireRun {
     this.chain.sequencer.onBeat()
   }
 
-  /** Tears down the handlers, the publisher and the chain. The clock belongs to the caller. */
+  /** Tears down the handlers, publisher, strobe slot and chain. The clock belongs to the caller. */
   public dispose(): void {
     try {
       this.rb3DirectProcessor?.stopListening(this.rb3Input)
@@ -236,6 +237,7 @@ export class WireRun {
       this.rb3Handler = null
       this.yargHandler = null
       this.audioHandler = null
+      this.fanout.strobeState.dispose()
       this.chain.dispose()
     }
   }
