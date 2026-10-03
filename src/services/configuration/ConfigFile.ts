@@ -14,6 +14,7 @@ import { migrateStepwise, readEnvelope, type ConfigWithVersion } from './configF
 import {
   linkTargetPath,
   readFileSyncWithRetry,
+  readFileWithRetry,
   renameSyncWithRetry,
   renameWithRetry,
   writeFileAtomic,
@@ -560,7 +561,7 @@ export class ConfigFile<T> {
     }
     let content: string
     try {
-      content = await fsPromises.readFile(this.filePath, 'utf-8')
+      content = await readFileWithRetry(this.filePath)
     } catch {
       // Gone or unreadable, which the write's move-aside handles.
       return

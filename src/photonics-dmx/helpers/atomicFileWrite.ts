@@ -53,6 +53,11 @@ export async function renameWithRetry(from: string, to: string): Promise<void> {
   await retryAsync(() => fsPromises.rename(from, to), `Rename of ${to}`)
 }
 
+/** Reads a text file, waiting out a transient failure between attempts. */
+export function readFileWithRetry(filePath: string): Promise<string> {
+  return retryAsync(() => fsPromises.readFile(filePath, 'utf-8'), `Read of ${filePath}`)
+}
+
 /** Runs a file operation, waiting out a transient failure between attempts. */
 async function retryAsync<R>(operation: () => Promise<R>, what: string): Promise<R> {
   for (let attempt = 0; ; attempt++) {

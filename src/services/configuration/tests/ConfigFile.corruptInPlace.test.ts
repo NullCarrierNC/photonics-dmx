@@ -16,12 +16,19 @@ jest.mock('fs', () => {
   }
 })
 
+jest.mock('fs/promises', () => {
+  const actual = jest.requireActual('fs/promises')
+  return { ...actual, readFile: jest.fn(actual.readFile) }
+})
+
+import * as fsPromises from 'fs/promises'
 import { ConfigFile } from '../ConfigFile'
 import type { ConfigCorruptInfo } from '../configCorruptTypes'
 
 type Lights = { lights: Array<{ id: string }> }
 
 const renameSyncMock = jest.mocked(fs.renameSync)
+const readFileMock = jest.mocked(fsPromises.readFile)
 const realRenameSync = jest.requireActual<typeof fs>('fs').renameSync
 
 let appData: string
@@ -68,6 +75,11 @@ function repairedInPlace(): {
   return { cf, filename, filePath, recoveries }
 }
 
+const setAsideOf = (filename: string): string[] =>
+  fs
+    .readdirSync(configDir)
+    .filter((f) => f.startsWith(`${path.basename(filename, '.json')}.corrupt-`))
+
 const copiesOf = (filename: string): string[] =>
   fs
     .readdirSync(configDir)
@@ -108,6 +120,18 @@ describe('ConfigFile hand repair of a corrupt file left in place', () => {
 
     expect(readData(filePath)).toEqual({ lights: [{ id: 'hand-repaired' }, { id: 'added' }] })
     expect(copiesOf(filename)).toEqual([])
+  })
+
+  it('adopts the repair through a transient lock on its read', async () => {
+    const { cf, filename, filePath } = repairedInPlace()
+    readFileMock.mockRejectedValueOnce(
+      Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }),
+    )
+
+    await cf.mutate((current) => ({ lights: [...current.lights, { id: 'added' }] }))
+
+    expect(readData(filePath)).toEqual({ lights: [{ id: 'hand-repaired' }, { id: 'added' }] })
+    expect(setAsideOf(filename)).toEqual([])
   })
 
   it('keeps a copy for an update that follows a mutate turn over the repair', async () => {

@@ -23,11 +23,11 @@ import {
 const renameMock = jest.mocked(fsPromises.rename)
 const realRename = jest.requireActual<typeof import('fs/promises')>('fs/promises').rename
 
-/** Refuses the moves toward a `.corrupt-` name, the first `times` of them or every one. */
-function refuseMoveAside(times = Infinity): void {
+/** Refuses the moves toward a name holding `toward`, the first `times` of them or every one. */
+function refuseMoveAside(times = Infinity, toward = '.corrupt-'): void {
   let refused = 0
   renameMock.mockImplementation(async (from, to) => {
-    if (String(to).includes('.corrupt-') && refused < times) {
+    if (String(to).includes(toward) && refused < times) {
       refused++
       throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
     }
@@ -261,6 +261,19 @@ describe('copyDefaultData', () => {
     seedSource({ 'kept.json': JSON.stringify({ cueVersion: 1 }) })
     const gone = JSON.stringify({ cueVersion: 3, bundled: true, marker: 'edited' })
     fs.writeFileSync(path.join(appData, 'gone.json'), gone)
+
+    await copyDefaultData(appRoot, appData)
+
+    expect(fs.existsSync(path.join(appData, 'gone.json'))).toBe(false)
+    const [copy] = retiredCopies(appData, 'gone.json')
+    expect(fs.readFileSync(path.join(appData, copy), 'utf-8')).toBe(gone)
+  })
+
+  it('sets aside a seeded file the build does not ship through a transient lock', async () => {
+    seedSource({ 'kept.json': JSON.stringify({ cueVersion: 1 }) })
+    const gone = JSON.stringify({ cueVersion: 3, bundled: true, marker: 'edited' })
+    fs.writeFileSync(path.join(appData, 'gone.json'), gone)
+    refuseMoveAside(1, '.retired-')
 
     await copyDefaultData(appRoot, appData)
 

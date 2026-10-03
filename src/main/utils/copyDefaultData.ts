@@ -127,7 +127,7 @@ async function retireUnshippedFiles(destDir: string, shipped: ReadonlySet<string
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
     const retiredName = `${filePath}.retired-${stamp}`
     try {
-      await fs.rename(filePath, retiredName)
+      await renameWithRetry(filePath, retiredName)
       log.info(`Retired ${filePath}, which this build no longer ships, as ${retiredName}`)
     } catch (err) {
       log.error(`Could not retire ${filePath}, which this build no longer ships:`, err)
