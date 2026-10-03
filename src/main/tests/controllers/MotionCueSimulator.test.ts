@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals'
 import { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
 import type { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import type { INetCue } from '../../../photonics-dmx/cues/interfaces/INetCue'
+import type { CueData } from '../../../photonics-dmx/cues/types/cueTypes'
 
 function fanoutStub(chains: unknown[] = []) {
   return {
@@ -68,5 +69,25 @@ describe('MotionCueSimulator', () => {
     sim.stop()
     expect(sim.hasNetCueActive('yarg')).toBe(false)
     expect(fanout.schedulePanTiltClear as jest.Mock).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs every other chain and domain when one chain throws', async () => {
+    const chains = [
+      { rigId: 'a', sequencer: 's1', dmxLightManager: 'l1' },
+      { rigId: 'b', sequencer: 's2', dmxLightManager: 'l2' },
+    ]
+    const sim = new MotionCueSimulator({ getChainFanout: () => fanoutStub(chains) })
+    const yarg = cueStub()
+    yarg.execute.mockImplementationOnce(() => {
+      throw new Error('rig a failed')
+    })
+    const rb3 = cueStub()
+    sim.setNetCue('yarg', yarg)
+    sim.setNetCue('rb3', rb3)
+
+    await sim.runAll({} as CueData)
+
+    expect(yarg.execute).toHaveBeenCalledTimes(2)
+    expect(rb3.execute).toHaveBeenCalledTimes(2)
   })
 })

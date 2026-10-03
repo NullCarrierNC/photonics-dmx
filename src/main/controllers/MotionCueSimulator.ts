@@ -1,6 +1,7 @@
 import type { INetCue } from '../../photonics-dmx/cues/interfaces/INetCue'
 import type { IAudioCue } from '../../photonics-dmx/cues/interfaces/IAudioCue'
 import type { ChainFanout } from './ChainFanout'
+import { forEachRigInTurn } from '../../photonics-dmx/controllers/forEachRig'
 import type { RigChain } from './RigChain'
 import type { CueData, MotionCueRef } from '../../photonics-dmx/cues/types/cueTypes'
 import type { NetCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
@@ -132,11 +133,10 @@ export class MotionCueSimulator {
       lightManager: RigChain['dmxLightManager'],
     ) => void | Promise<void>,
   ): Promise<void> {
-    for (const chain of this.deps.getChainFanout().getChains()) {
-      const maybePromise = execute(chain.sequencer, chain.dmxLightManager)
-      if (maybePromise instanceof Promise) {
-        await maybePromise
-      }
-    }
+    await forEachRigInTurn(
+      this.deps.getChainFanout().getChains(),
+      'running the simulated motion cue',
+      (chain) => execute(chain.sequencer, chain.dmxLightManager),
+    )
   }
 }
