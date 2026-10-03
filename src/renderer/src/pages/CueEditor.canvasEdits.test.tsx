@@ -312,4 +312,21 @@ describe('Cue Editor canvas edits', () => {
 
     expect(savedCueNote(cueSaves, 'cue-a')).toEqual({ x: 0, y: 0 })
   })
+
+  it.each(['Reload', 'New Cue'])(
+    'Discard at %s closes a document that was never saved',
+    async (label) => {
+      renderWithProviders(<CueEditor />)
+      await screen.findByText('Cue Group')
+      fireEvent.click(screen.getByRole('button', { name: '+ Add Cue' }))
+      expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+
+      await selectAndDiscard(label)
+
+      expect(screen.queryByRole('button', { name: 'New Cue' })).toBeNull()
+      expect(screen.getByText('All changes saved')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(cueSaves).toHaveLength(0)
+    },
+  )
 })

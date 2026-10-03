@@ -570,6 +570,26 @@ describe('useCueFileIO revertCurrentFileToDisk', () => {
     expect(reverted).toEqual({ doc: { mode: 'cue', path: SAVED_PATH, file: mixedFile() } })
   })
 
+  it('closes a document that was never saved', async () => {
+    const unsaved: EditorDocument = { mode: 'cue', path: null, file: mixedFile() }
+    const { rendered, setEditorDoc, setSelectedCueId, loadCueIntoFlow, setIsDirty } = setup({
+      ...openDoc('cue-motion-b'),
+      editorDoc: unsaved,
+    })
+
+    let reverted: Awaited<ReturnType<typeof rendered.result.current.revertCurrentFileToDisk>> = null
+    await act(async () => {
+      reverted = await rendered.result.current.revertCurrentFileToDisk()
+    })
+
+    expect(reverted).toEqual({ doc: null })
+    expect(readNodeCueFile).not.toHaveBeenCalled()
+    expect(setEditorDoc).toHaveBeenCalledWith(null)
+    expect(setSelectedCueId).toHaveBeenCalledWith(null)
+    expect(loadCueIntoFlow).toHaveBeenCalledWith(null)
+    expect(setIsDirty).toHaveBeenCalledWith(false)
+  })
+
   it('reports a failed read and leaves the edits in place', async () => {
     readNodeCueFile.mockRejectedValue(new Error('disk gone'))
     const { rendered, setEditorDoc, setIsDirty, onSaveError } = setup(openDoc('cue-motion-b'))

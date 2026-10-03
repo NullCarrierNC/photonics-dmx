@@ -126,6 +126,23 @@ export function useCueFileIO({
     [],
   )
 
+  /** Empties the editor: no document, no selection and a blank canvas. */
+  const closeDocument = useCallback((): void => {
+    setEditorDoc(null)
+    setSelectedCueId(null)
+    setFilename('untitled.json')
+    loadCueIntoFlow(null)
+    setValidationErrors([])
+    setIsDirty(false)
+  }, [
+    loadCueIntoFlow,
+    setEditorDoc,
+    setFilename,
+    setSelectedCueId,
+    setValidationErrors,
+    setIsDirty,
+  ])
+
   const selectFile = useCallback(
     async (
       fileSummary: NodeCueFileSummary,
@@ -367,14 +384,7 @@ export function useCueFileIO({
     )
     clearLastFilePathForMode(modeKey)
     // A file opened while the delete ran stays open, edits and all.
-    if (isStillOpen(token, editorDoc.mode, deletedPath)) {
-      setEditorDoc(null)
-      setSelectedCueId(null)
-      setFilename('untitled.json')
-      loadCueIntoFlow(null)
-      setValidationErrors([])
-      setIsDirty(false)
-    }
+    if (isStillOpen(token, editorDoc.mode, deletedPath)) closeDocument()
     if (editorDoc.mode === 'effect') {
       await refreshEffectFiles()
     } else {
@@ -382,19 +392,14 @@ export function useCueFileIO({
     }
   }, [
     clearLastFilePath,
+    closeDocument,
     editorDoc,
     isStillOpen,
     selectedCueId,
-    loadCueIntoFlow,
     onSaveError,
     refreshFiles,
     refreshEffectFiles,
     lastStoredFilePathRef,
-    setEditorDoc,
-    setFilename,
-    setSelectedCueId,
-    setValidationErrors,
-    setIsDirty,
   ])
 
   const handleExport = useCallback(async () => {
@@ -473,7 +478,7 @@ export function useCueFileIO({
   /**
    * Discards in-memory edits by re-reading the current file from disk. The editor mutates
    * `editorDoc` directly (Add Cue, JSON Apply, metadata), so reverting to the on-disk copy is what
-   * discards them. A document that was never saved has no copy on disk and stays as it is. Kind,
+   * discards them. A document that was never saved has no copy on disk, so it closes. Kind,
    * selection and flow are restored alongside the document, since an edit being discarded may have
    * been the cue that was selected. Resolves to the document now open, or null when the read failed
    * or a newer read took over.
@@ -481,7 +486,11 @@ export function useCueFileIO({
   const revertCurrentFileToDisk = useCallback(async (): Promise<{
     doc: EditorDocument | null
   } | null> => {
-    if (!editorDoc?.path) return { doc: editorDoc }
+    if (!editorDoc?.path) {
+      supersedeReads()
+      closeDocument()
+      return { doc: null }
+    }
     const currentPath = editorDoc.path
     const token = ++selectRequestRef.current
     try {
@@ -520,6 +529,7 @@ export function useCueFileIO({
     }
   }, [
     editorDoc,
+    closeDocument,
     cueKind,
     selectedCueId,
     loadCueIntoFlow,
@@ -529,6 +539,7 @@ export function useCueFileIO({
     setSelectedCueId,
     setValidationErrors,
     setIsDirty,
+    supersedeReads,
   ])
 
   return {
