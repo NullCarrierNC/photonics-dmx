@@ -293,9 +293,6 @@ export class Sequencer implements ILightingController {
     layer: number,
     rampUpDurationMs: number,
   ): void {
-    if (this.motionPatternEngine.hasPattern(name)) {
-      this.motionPatternEngine.removePattern(name)
-    }
     this.motionPatternEngine.addPattern({
       name,
       config,

@@ -316,7 +316,7 @@ export class LightTransitionController {
   }
 
   /**
-   * Removes generator-driven layer state and republishes merged output.
+   * Removes generator-driven layer state and re-blends the light. The next frame publishes it.
    */
   public removeGeneratorLayer(lightId: string, layer: number): void {
     const currentLayerMap = this._currentLayerStates.get(lightId)
@@ -328,7 +328,6 @@ export class LightTransitionController {
       this._currentLayerStates.delete(lightId)
     }
     this.blendAndSetFinalColor(lightId)
-    this._lightStateManager.publishLightStates()
   }
 
   /**
