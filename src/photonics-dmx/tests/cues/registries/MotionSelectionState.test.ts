@@ -152,6 +152,13 @@ describe('MotionSelectionState', () => {
     expect(state.getEnabledMotionGroups()).toEqual(['g2'])
   })
 
+  it('registers a known group with the state the stored selection gives it', () => {
+    state.holdStoredMotionGroups(['g2'], ['g1', 'g2'], () => false)
+    state.onRegisterGroup('g1', 1)
+    state.onRegisterGroup('g2', 1)
+    expect(state.getEnabledMotionGroups()).toEqual(['g2'])
+  })
+
   it('returns null when enabled groups have no motion maps and default is missing', () => {
     state.setEnabledMotionGroups(['g1'], () => true)
     groups.set('g1', { motionCues: new Map() })

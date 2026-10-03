@@ -29,6 +29,11 @@ export interface CueDomainRegistryBinding {
   domain: CueDomain
   getRegisteredIds: () => string[]
   setEnabled: (ids: string[]) => void
+  /**
+   * Hold the stored selection for each known group that is not registered, so a group whose file
+   * loads later in the session takes the state the user gave it.
+   */
+  holdStored: (enabledIds: string[], knownIds: string[]) => void
   setDisabled: (map: Record<string, string[]>) => void
   readStored: (config: ConfigurationManager) => StoredCueGroups
   persist: (config: ConfigurationManager, patch: Partial<CueDomainPrefs>) => Promise<void>
@@ -99,6 +104,7 @@ const bindings: CueDomainRegistryBinding[] = [
     domain: 'yarg',
     getRegisteredIds: () => CueRegistry.getInstance().getAllGroups(),
     setEnabled: (ids) => CueRegistry.getInstance().setEnabledGroups(ids),
+    holdStored: (enabled, known) => CueRegistry.getInstance().holdStoredGroups(enabled, known),
     setDisabled: (map) => CueRegistry.getInstance().setDisabledCues(map),
     ...cueDomainStorage('yarg'),
     changedEvent: RENDERER_RECEIVE.YARG_CUE_GROUPS_CHANGED,
@@ -125,6 +131,8 @@ const bindings: CueDomainRegistryBinding[] = [
     domain: 'yargMotion',
     getRegisteredIds: () => CueRegistry.getInstance().getRegisteredMotionGroupIds(),
     setEnabled: (ids) => CueRegistry.getInstance().setEnabledMotionGroups(ids),
+    holdStored: (enabled, known) =>
+      CueRegistry.getInstance().holdStoredMotionGroups(enabled, known),
     setDisabled: (map) => CueRegistry.getInstance().setDisabledMotionCues(map),
     ...cueDomainStorage('yargMotion'),
     changedEvent: RENDERER_RECEIVE.YARG_MOTION_CUE_GROUPS_CHANGED,
@@ -138,6 +146,7 @@ const bindings: CueDomainRegistryBinding[] = [
     domain: 'audio',
     getRegisteredIds: () => AudioCueRegistry.getInstance().getAllGroups(),
     setEnabled: (ids) => AudioCueRegistry.getInstance().setEnabledGroups(ids),
+    holdStored: (enabled, known) => AudioCueRegistry.getInstance().holdStoredGroups(enabled, known),
     setDisabled: (map) => AudioCueRegistry.getInstance().setDisabledCues(map),
     ...cueDomainStorage('audio'),
     changedEvent: RENDERER_RECEIVE.AUDIO_CUE_GROUPS_CHANGED,
@@ -156,6 +165,8 @@ const bindings: CueDomainRegistryBinding[] = [
     domain: 'audioMotion',
     getRegisteredIds: () => AudioCueRegistry.getInstance().getRegisteredMotionGroupIds(),
     setEnabled: (ids) => AudioCueRegistry.getInstance().setEnabledMotionGroups(ids),
+    holdStored: (enabled, known) =>
+      AudioCueRegistry.getInstance().holdStoredMotionGroups(enabled, known),
     setDisabled: (map) => AudioCueRegistry.getInstance().setDisabledMotionCues(map),
     ...cueDomainStorage('audioMotion'),
     changedEvent: RENDERER_RECEIVE.AUDIO_MOTION_CUE_GROUPS_CHANGED,
@@ -170,6 +181,7 @@ const bindings: CueDomainRegistryBinding[] = [
     domain: 'rb3',
     getRegisteredIds: () => getCueRegistry('rb3').getAllGroups(),
     setEnabled: (ids) => getCueRegistry('rb3').setEnabledGroups(ids),
+    holdStored: (enabled, known) => getCueRegistry('rb3').holdStoredGroups(enabled, known),
     setDisabled: (map) => getCueRegistry('rb3').setDisabledCues(map),
     ...cueDomainStorage('rb3'),
     changedEvent: RENDERER_RECEIVE.RB3_CUE_GROUPS_CHANGED,
@@ -193,6 +205,7 @@ const bindings: CueDomainRegistryBinding[] = [
     domain: 'rb3Motion',
     getRegisteredIds: () => getCueRegistry('rb3').getRegisteredMotionGroupIds(),
     setEnabled: (ids) => getCueRegistry('rb3').setEnabledMotionGroups(ids),
+    holdStored: (enabled, known) => getCueRegistry('rb3').holdStoredMotionGroups(enabled, known),
     setDisabled: (map) => getCueRegistry('rb3').setDisabledMotionCues(map),
     ...cueDomainStorage('rb3Motion'),
     changedEvent: RENDERER_RECEIVE.RB3_MOTION_CUE_GROUPS_CHANGED,
@@ -279,6 +292,7 @@ export async function reconcileAndApplyGroups(
     binding.getRegisteredIds(),
   )
   binding.setEnabled(reconciled.active)
+  binding.holdStored(reconciled.enabled, reconciled.known)
   binding.setDisabled(stored.disabledCues)
   const unchanged =
     sameIds(reconciled.enabled, stored.enabledGroups ?? []) &&

@@ -127,6 +127,13 @@ export class MotionCueAccess<K extends string, V, G extends MotionCapableGroup<K
     return this.motionState.getEnabledMotionGroups()
   }
 
+  /** Hold the stored motion selection for each known group without motion programs registered. */
+  public holdStoredMotionGroups(enabledIds: readonly string[], knownIds: readonly string[]): void {
+    this.motionState.holdStoredMotionGroups(enabledIds, knownIds, (id) =>
+      this.groupHasMotionCues(id),
+    )
+  }
+
   /** Group ids that have at least one motion program registered. */
   public getRegisteredMotionGroupIds(): string[] {
     return this.motionState.getRegisteredMotionGroupIds(this.catalog.groupsIterable())

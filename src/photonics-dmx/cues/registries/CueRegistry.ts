@@ -320,6 +320,14 @@ export class CueRegistry {
   }
 
   /**
+   * Hold the stored selection for each known group that is not registered, so one that registers
+   * later takes the state the user gave it.
+   */
+  public holdStoredGroups(enabledIds: readonly string[], knownIds: readonly string[]): void {
+    this.catalog.holdStoredGroups(enabledIds, knownIds)
+  }
+
+  /**
    * Set the active groups for cue selection.
    * Clears consistency tracking only when the active set actually changes (e.g. DMX preview toggle).
    * @param groupIds Array of group IDs to set as active
@@ -565,6 +573,14 @@ export class CueRegistry {
 
   public setEnabledMotionGroups(groupIds: string[]): void {
     this.motion.setEnabledMotionGroups(groupIds)
+  }
+
+  /**
+   * Hold the stored motion selection for each known motion group that is not registered, so one
+   * that registers later takes the state the user gave it.
+   */
+  public holdStoredMotionGroups(enabledIds: readonly string[], knownIds: readonly string[]): void {
+    this.motion.holdStoredMotionGroups(enabledIds, knownIds)
   }
 
   public getEnabledMotionGroups(): string[] {

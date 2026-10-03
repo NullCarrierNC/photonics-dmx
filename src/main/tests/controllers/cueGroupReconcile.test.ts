@@ -82,15 +82,17 @@ describe('reconcileAndApplyGroups', () => {
       Object.assign(stored, patch)
     })
     const setEnabled = jest.fn()
+    const holdStored = jest.fn()
     const fake = {
       domain: 'yarg',
       getRegisteredIds: () => registered,
       setEnabled,
+      holdStored,
       setDisabled: jest.fn(),
       readStored: () => ({ ...stored, disabledCues: {} }),
       persist,
     } as unknown as CueDomainRegistryBinding
-    return { fake, persist, setEnabled }
+    return { fake, persist, setEnabled, holdStored }
   }
 
   const config = {} as ConfigurationManager
@@ -140,5 +142,16 @@ describe('reconcileAndApplyGroups', () => {
 
     expect(persist).not.toHaveBeenCalled()
     expect(setEnabled).toHaveBeenCalledWith(['a'])
+  })
+
+  it('hands the registry the stored selection for groups that register later', async () => {
+    const { fake, holdStored } = binding({ enabledGroups: ['a'], knownGroups: ['a', 'b'] }, [
+      'a',
+      'c',
+    ])
+
+    await reconcileAndApplyGroups(fake, config)
+
+    expect(holdStored).toHaveBeenCalledWith(['a', 'c'], ['a', 'b', 'c'])
   })
 })

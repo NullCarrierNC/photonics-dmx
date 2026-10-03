@@ -68,6 +68,7 @@ function makeBinding(
     setEnabled: (ids) => {
       applied.enabled = ids
     },
+    holdStored: () => {},
     setDisabled: () => {
       applied.disabled = Object.keys(stored.disabledCues)
     },

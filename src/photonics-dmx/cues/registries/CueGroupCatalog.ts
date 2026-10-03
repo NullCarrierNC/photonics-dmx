@@ -2,6 +2,7 @@ import type { CueType } from '../types/cueTypes'
 import type { INetCue } from '../interfaces/INetCue'
 import type { ICueGroup } from '../interfaces/INetCueGroup'
 import { DisabledCueStore } from './cueRegistrySupport'
+import { HeldSelection } from './HeldSelection'
 import { createLogger } from '../../../shared/logger'
 
 const log = createLogger('CueGroupCatalog')
@@ -58,11 +59,11 @@ export class CueGroupCatalog<K extends string, V, G extends CatalogGroup<K, V>> 
   private motionDefaultFlagged = false
 
   /**
-   * Enabled and active membership of each group at the moment it was unregistered, restored if the
-   * same id registers again. A cue file that is removed or fails to build and later loads again
-   * registers its group afresh with the enabled state the user gave it.
+   * Enabled and active membership of each group that is not registered, restored when the id
+   * registers. A cue file that is removed or fails to build, or fails at launch, and later loads
+   * registers its group with the enabled state the user gave it.
    */
-  private readonly unregisteredMembership = new Map<string, { enabled: boolean; active: boolean }>()
+  private readonly heldMembership = new HeldSelection<{ enabled: boolean; active: boolean }>()
 
   /** Clear the catalog back to holding nothing at all. */
   public clear(): void {
@@ -80,23 +81,19 @@ export class CueGroupCatalog<K extends string, V, G extends CatalogGroup<K, V>> 
     this.stageKitGroup = null
     this.defaultFlagged = false
     this.motionDefaultFlagged = false
-    this.unregisteredMembership.clear()
+    this.heldMembership.clear()
   }
 
   /**
-   * Register a group. A new id is enabled and active by default, an id registered before takes
-   * back the membership it had when it was unregistered, and a group already registered keeps its
-   * current membership. It fills either fallback that is empty and that it can serve.
+   * Register a group. An id with a held membership takes it back, any other new id is enabled and
+   * active, and a group already registered keeps its current membership. It fills either fallback
+   * that is empty and that it can serve.
    */
   public register(group: G): void {
     const alreadyRegistered = this.groups.has(group.id)
     this.groups.set(group.id, group)
     if (!alreadyRegistered) {
-      const membership = this.unregisteredMembership.get(group.id) ?? {
-        enabled: true,
-        active: true,
-      }
-      this.unregisteredMembership.delete(group.id)
+      const membership = this.heldMembership.take(group.id) ?? { enabled: true, active: true }
       if (membership.enabled) {
         this.enabledGroups.add(group.id)
         if (membership.active) {
@@ -117,7 +114,7 @@ export class CueGroupCatalog<K extends string, V, G extends CatalogGroup<K, V>> 
       return false
     }
 
-    this.unregisteredMembership.set(groupId, {
+    this.heldMembership.hold(groupId, {
       enabled: this.enabledGroups.has(groupId),
       active: this.activeGroups.has(groupId),
     })
@@ -131,10 +128,7 @@ export class CueGroupCatalog<K extends string, V, G extends CatalogGroup<K, V>> 
 
   /** Move the membership held for a group that left to the id it registers under next. */
   public renameHeld(fromId: string, toId: string): void {
-    const held = this.unregisteredMembership.get(fromId)
-    if (held === undefined) return
-    this.unregisteredMembership.delete(fromId)
-    this.unregisteredMembership.set(toId, held)
+    this.heldMembership.move(fromId, toId)
   }
 
   /**
@@ -324,6 +318,19 @@ export class CueGroupCatalog<K extends string, V, G extends CatalogGroup<K, V>> 
         this.activeGroups.delete(activeId)
       }
     }
+  }
+
+  /**
+   * Hold the stored selection for each known group that is not registered, so one that registers
+   * later is enabled and active only when the stored enabled ids include it.
+   */
+  public holdStoredGroups(enabledIds: readonly string[], knownIds: readonly string[]): void {
+    this.heldMembership.holdStored(
+      enabledIds,
+      knownIds,
+      (id) => this.groups.has(id),
+      (enabled) => ({ enabled, active: enabled }),
+    )
   }
 
   /**
