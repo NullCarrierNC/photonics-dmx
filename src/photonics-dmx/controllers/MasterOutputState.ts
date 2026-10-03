@@ -22,7 +22,7 @@ export type MasterOutputListener = (snapshot: MasterOutputSnapshot) => void
  * silently release a blackout the operator had armed.
  *
  * Blackout is deliberately session-only. The dimmer level and the strobe gate persist through
- * AppPreferences and are seeded back in when the controller graph builds.
+ * AppPreferences and are seeded in when the controller graph first builds.
  *
  * Subscribers hear each change that moves a control, once per {@link update}, whoever wrote it.
  */

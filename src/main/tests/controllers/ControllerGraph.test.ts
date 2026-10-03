@@ -18,6 +18,7 @@ import type { Clock } from '../../../photonics-dmx/controllers/sequencer/Clock'
 function makeGraph(
   prefs: Record<string, unknown> = {},
   senderManager?: SenderManager,
+  masterOutput = new MasterOutputState(),
 ): ControllerGraph {
   const config = {
     getPreference: (key: string) => prefs[key],
@@ -33,7 +34,7 @@ function makeGraph(
       : jest.fn()) as unknown as ControllerGraphDeps['getSenderManager'],
     chainFanout: new ChainFanout(),
     venueFrameProcessor: new VenueFrameProcessor(),
-    masterOutput: new MasterOutputState(),
+    masterOutput,
   }
   return new ControllerGraph(deps)
 }
@@ -203,5 +204,55 @@ describe('ControllerGraph teardown steps', () => {
     expect(rb3B.setMotionEnabled).toHaveBeenCalledWith(false)
     expect(yargA.setManualMotionRef).toHaveBeenCalledWith({ groupId: 'g', cueId: 'c' })
     expect(rb3B.setManualMotionRef).toHaveBeenCalledWith(null)
+  })
+})
+
+describe('ControllerGraph master output', () => {
+  /** Builds the graph twice over the saved preferences, with `between` run after the first. */
+  function build(
+    prefs: Record<string, unknown>,
+    master: MasterOutputState,
+    between: () => void = () => {},
+  ): void {
+    jest.useFakeTimers()
+    const senderManager = new SenderManager({
+      broadcaster: { emit: () => {} },
+      hasReceivers: () => false,
+    })
+    const graph = makeGraph({ clockRate: 10, ...prefs }, senderManager, master)
+    try {
+      graph.buildChains()
+      between()
+      graph.buildChains()
+    } finally {
+      graph.disposeChainsForShutdown()
+      graph.shutdownPublisherSafe()
+      graph.destroyClock()
+      jest.useRealTimers()
+    }
+  }
+
+  it('seeds the dimmer and strobe gate from preferences on the first build', () => {
+    const master = new MasterOutputState()
+    let afterFirst: unknown
+    build({ masterDimmerPercent: 40, strobeOutputEnabled: false }, master, () => {
+      afterFirst = master.getSnapshot()
+    })
+
+    expect(afterFirst).toEqual({ dimmerPercent: 40, blackout: false, strobeOutputEnabled: false })
+  })
+
+  it('keeps a live master change whose save failed through a rebuild', () => {
+    const master = new MasterOutputState()
+    // The live change reaches the state, and the failed save leaves the preferences as they were.
+    build({ masterDimmerPercent: 80, strobeOutputEnabled: true }, master, () => {
+      master.update({ dimmerPercent: 30, strobeOutputEnabled: false })
+    })
+
+    expect(master.getSnapshot()).toEqual({
+      dimmerPercent: 30,
+      blackout: false,
+      strobeOutputEnabled: false,
+    })
   })
 })
