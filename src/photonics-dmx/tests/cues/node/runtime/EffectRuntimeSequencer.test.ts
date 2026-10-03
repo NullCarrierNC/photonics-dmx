@@ -253,6 +253,58 @@ describe('Effect runtime with real Sequencer', () => {
     }
   })
 
+  it('counts through a logic loop that waits on a delay node', () => {
+    jest.useFakeTimers()
+    try {
+      runEffect(
+        buildEffect('delay-loop-effect', setColorAction(), {
+          entry: 'delay-1',
+          variables: [{ name: 'ticks', type: 'number', scope: 'cue', initialValue: 0 }],
+          nodes: {
+            logic: [
+              { id: 'delay-1', type: 'logic', logicType: 'delay', delayTime: literal(20) },
+              {
+                id: 'count-1',
+                type: 'logic',
+                logicType: 'math',
+                operator: 'add',
+                left: { source: 'variable', name: 'ticks' },
+                right: literal(1),
+                assignTo: 'ticks',
+              },
+              {
+                id: 'enough-1',
+                type: 'logic',
+                logicType: 'conditional',
+                comparator: '>=',
+                left: { source: 'variable', name: 'ticks' },
+                right: literal(3),
+              },
+            ],
+          },
+          connections: [
+            { from: 'listener-1', to: 'delay-1' },
+            { from: 'delay-1', to: 'count-1' },
+            { from: 'count-1', to: 'enough-1' },
+            { from: 'enough-1', to: 'action-1', fromPort: 'true' },
+            { from: 'enough-1', to: 'delay-1', fromPort: 'false' },
+          ],
+        }),
+      )
+
+      const lightId = harness.frontLightIds[0]
+      jest.advanceTimersByTime(50)
+      harness.advanceBy(1)
+      expectDark(lightId)
+
+      jest.advanceTimersByTime(15)
+      harness.advanceBy(1)
+      expectColor(lightId, 'red', 'high')
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('raises internal events to drive effect actions', () => {
     runEffect(
       buildEffect('event-effect', setColorAction({ color: { name: literal('blue') } }), {

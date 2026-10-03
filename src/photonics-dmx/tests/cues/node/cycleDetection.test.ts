@@ -49,6 +49,12 @@ const beatStep = {
   },
   layer: { source: 'literal', value: 1 },
 }
+const delay = {
+  id: 'D',
+  type: 'logic',
+  logicType: 'delay',
+  delayTime: { source: 'literal', value: 500 },
+}
 
 /** Y seeds the counter, then X, Z and M loop back to X until the counter reaches 3. */
 const loopConnections = [
@@ -59,7 +65,7 @@ const loopConnections = [
   { from: 'M', to: 'X' },
 ]
 
-const loopFile = (logic: unknown[]): unknown => ({
+const loopFile = (logic: unknown[], connections: unknown[] = loopConnections): unknown => ({
   version: 1,
   mode: 'yarg',
   group: { id: 'loop-group', name: 'Loop group' },
@@ -76,10 +82,13 @@ const loopFile = (logic: unknown[]): unknown => ({
         actions: [beatStep],
         logic,
       },
-      connections: loopConnections,
+      connections,
     },
   ],
 })
+
+/** Logic nodes that cannot wait, listed by id. */
+const logicNodes = (ids: string[]) => ids.map((id) => ({ id, logicType: 'math' as const }))
 
 const permutations = <T>(items: T[]): T[][] =>
   items.length <= 1
@@ -108,11 +117,42 @@ describe('graph cycle detection', () => {
         { from: 'L1', to: 'L2' },
         { from: 'L2', to: 'L1' },
       ]
-      const errors = detectCycles(connections, new Set(order), new Set(['A']))
+      const errors = detectCycles(connections, logicNodes(order.filter((id) => id !== 'A')))
       expect(errors).toHaveLength(1)
       expect(errors[0]).toMatch(/^Circular dependency detected: L[12] → L[12] → L[12]$/)
     },
   )
+
+  it('accepts a counter loop that waits on a delay node', () => {
+    const result = validateYargNodeCueFile(
+      loopFile(
+        [delay, increment],
+        [
+          { from: 'E', to: 'Z' },
+          { from: 'E', to: 'D' },
+          { from: 'D', to: 'M' },
+          { from: 'M', to: 'D' },
+        ],
+      ),
+    )
+    expect(result.errors).toEqual([])
+    expect(result.valid).toBe(true)
+  })
+
+  it('reports a logic-only loop that a delay leads into', () => {
+    const result = validateYargNodeCueFile(
+      loopFile(
+        [delay, conditional, increment],
+        [
+          { from: 'E', to: 'D' },
+          { from: 'D', to: 'X' },
+          { from: 'X', to: 'M', fromPort: 'true' },
+          { from: 'M', to: 'X' },
+        ],
+      ),
+    )
+    expect(result.errors).toEqual(["cue 'Loop cue': Circular dependency detected: X → M → X"])
+  })
 
   it('reports each separate logic-only loop', () => {
     const connections = [
@@ -121,7 +161,7 @@ describe('graph cycle detection', () => {
       { from: 'L3', to: 'L4' },
       { from: 'L4', to: 'L3' },
     ]
-    const errors = detectCycles(connections, new Set(['L1', 'L2', 'L3', 'L4']), new Set())
+    const errors = detectCycles(connections, logicNodes(['L1', 'L2', 'L3', 'L4']))
     expect(errors).toEqual([
       'Circular dependency detected: L1 → L2 → L1',
       'Circular dependency detected: L3 → L4 → L3',
@@ -129,7 +169,7 @@ describe('graph cycle detection', () => {
   })
 
   it('reports a logic node wired to itself', () => {
-    const errors = detectCycles([{ from: 'L1', to: 'L1' }], new Set(['L1']), new Set())
+    const errors = detectCycles([{ from: 'L1', to: 'L1' }], logicNodes(['L1']))
     expect(errors).toEqual(['Circular dependency detected: L1 → L1'])
   })
 
@@ -140,6 +180,6 @@ describe('graph cycle detection', () => {
       { from: 'L2', to: 'L4' },
       { from: 'L3', to: 'L4' },
     ]
-    expect(detectCycles(connections, new Set(['L4', 'L3', 'L2', 'L1']), new Set())).toEqual([])
+    expect(detectCycles(connections, logicNodes(['L4', 'L3', 'L2', 'L1']))).toEqual([])
   })
 })

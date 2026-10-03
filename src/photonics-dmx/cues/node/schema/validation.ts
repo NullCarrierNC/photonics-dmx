@@ -300,10 +300,7 @@ function runCueFileValidation<T extends NodeCueFile>(
     }
 
     // Check for circular dependencies (only logic-only cycles are invalid)
-    const logicIds = new Set((cue.nodes.logic ?? []).map((node) => node.id))
-    const actionIds = new Set(cue.nodes.actions.map((a) => a.id))
-    const nonEventIds = new Set<string>([...logicIds, ...actionIds])
-    const cycleErrors = detectCycles(cue.connections, nonEventIds, actionIds)
+    const cycleErrors = detectCycles(cue.connections, cue.nodes.logic ?? [])
     semanticErrors.push(...cycleErrors.map((e) => `cue '${cue.name}': ${e}`))
 
     // Check conditional nodes: literal vs variable validValues
@@ -459,10 +456,7 @@ const checkEffectSemantics = (effect: EffectDefinition, semanticErrors: string[]
   const connections = effect.connections ?? []
 
   // Check for circular dependencies (only logic-only cycles are invalid)
-  const logicIds = new Set(logicNodes.map((node) => node.id))
-  const actionIds = new Set(actionNodes.map((a) => a.id))
-  const nonEventIds = new Set<string>([...logicIds, ...actionIds])
-  const cycleErrors = detectCycles(connections, nonEventIds, actionIds)
+  const cycleErrors = detectCycles(connections, logicNodes)
   semanticErrors.push(...cycleErrors.map((e) => `effect '${effect.name}': ${e}`))
 
   const synchronousIds = new Set([
@@ -470,7 +464,7 @@ const checkEffectSemantics = (effect: EffectDefinition, semanticErrors: string[]
     ...actionNodes.filter((action) => !actionMayWait(action)).map((action) => action.id),
     ...raiserIds,
   ])
-  const reentrantIds = new Set([...actionIds, ...raiserIds])
+  const reentrantIds = new Set([...actionNodes.map((action) => action.id), ...raiserIds])
   for (const loop of findLoops(connections, synchronousIds, reentrantIds)) {
     semanticErrors.push(
       `effect '${effect.name}': Loop with nothing that waits: ${loop.join(' → ')}`,
