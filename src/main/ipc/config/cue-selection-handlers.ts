@@ -7,7 +7,7 @@ import {
   serializeCueDomainOp,
   type CueDomainRegistryBinding,
 } from '../../controllers/cueDomainBindings'
-import { ipcError } from '../ipcResult'
+import { applyAfterSave, ipcError } from '../ipcResult'
 import { CONFIG } from '../../../shared/ipcChannels'
 import { validateOptionalStringArray, validateDisabledCuesMap } from '../inputValidation'
 import { createLogger } from '../../../shared/logger'
@@ -61,14 +61,15 @@ function registerCueGroupDomain(
         }
         const config = controllerManager.getConfig()
         await config.updateCueDomain(domain, { enabledGroups: validation.value })
-        binding.setEnabled(validation.value)
-        binding.setDisabled(config.getPreference('cueDomains')[domain].disabledCues)
-        binding.afterEnabledChange?.(controllerManager)
-        if (binding.changedEvent) {
-          sendToAllWindows(binding.changedEvent, undefined)
-        }
         log.info(`Updated ${domain} enabled cue groups:`, validation.value)
-        return { success: true }
+        return await applyAfterSave(log, `the enabled ${domain} cue groups`, () => {
+          binding.setEnabled(validation.value)
+          binding.setDisabled(config.getPreference('cueDomains')[domain].disabledCues)
+          binding.afterEnabledChange?.(controllerManager)
+          if (binding.changedEvent) {
+            sendToAllWindows(binding.changedEvent, undefined)
+          }
+        })
       } catch (error) {
         log.error(`Error setting enabled ${domain} cue groups:`, error)
         return ipcError(error)
@@ -95,12 +96,13 @@ function registerCueGroupDomain(
         }
         const config = controllerManager.getConfig()
         await config.updateCueDomain(domain, { disabledCues: validation.value })
-        binding.setDisabled(validation.value)
-        spec.afterSetDisabled?.(controllerManager)
-        if (binding.changedEvent) {
-          sendToAllWindows(binding.changedEvent, undefined)
-        }
-        return { success: true }
+        return await applyAfterSave(log, `the disabled ${domain} cues`, () => {
+          binding.setDisabled(validation.value)
+          spec.afterSetDisabled?.(controllerManager)
+          if (binding.changedEvent) {
+            sendToAllWindows(binding.changedEvent, undefined)
+          }
+        })
       } catch (error) {
         log.error(`Error setting disabled ${domain} cues:`, error)
         return ipcError(error)

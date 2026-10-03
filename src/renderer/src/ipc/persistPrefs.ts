@@ -16,12 +16,25 @@ export function saveFailureMessage(what: string): string {
   return `Could not save ${what}.`
 }
 
+/** What a panel shows when a write landed and applying it to the running app failed. */
+function applyFailureMessage(applyError: string): string {
+  return `Saved, but the change did not take effect. ${applyError}`
+}
+
+/** The live apply failure a save answered with beside its success, if any. */
+function applyErrorOf(result: unknown): string | undefined {
+  if (typeof result !== 'object' || result === null || !('applyError' in result)) {
+    return undefined
+  }
+  return typeof result.applyError === 'string' ? result.applyError : undefined
+}
+
 /**
  * Runs one settings write. Answers what the write landed with, or null when it was refused or
  * threw, in which case `report` has been told what to show.
  *
- * A write that landed and whose controller restart failed still counts as saved, and `report` is
- * told that the lights did not restart.
+ * A write that landed and whose controller restart or live apply failed still counts as saved, and
+ * `report` is told which of them failed.
  *
  * @param what Names the setting in the message a failure reports, e.g. "the ArtNet configuration".
  */
@@ -41,6 +54,11 @@ export async function persistSetting<R>(
     if (restartError !== undefined) {
       log.error(`The restart after saving ${what} failed:`, restartError)
       report(restartFailureMessage(restartError))
+    }
+    const applyError = applyErrorOf(result)
+    if (applyError !== undefined) {
+      log.error(`Applying ${what} after saving it failed:`, applyError)
+      report(applyFailureMessage(applyError))
     }
     return result as Exclude<R, { success: false }>
   } catch (error) {

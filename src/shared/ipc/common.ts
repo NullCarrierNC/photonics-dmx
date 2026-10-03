@@ -25,6 +25,12 @@ export type IpcSuccessResult = { success: true }
  */
 export type IpcSavedResult = IpcSuccessResult & { restartError?: string }
 
+/**
+ * A write that landed, followed by applying it to the running app. `applyError` says the apply
+ * failed, which leaves the written value in place for the next start to pick up.
+ */
+export type IpcAppliedResult = IpcSuccessResult & { applyError?: string }
+
 /** The three inputs that run a motion cue of their own. */
 export type MotionRuntimeDomain = 'yarg' | 'rb3' | 'audio'
 

@@ -10,9 +10,15 @@
  * Typed channel results live in IpcInvokeMap in shared/ipcTypes.ts.
  */
 
-import type { IpcErrorResult, IpcSavedResult, IpcSuccessResult } from '../../shared/ipcTypes'
+import type {
+  IpcAppliedResult,
+  IpcErrorResult,
+  IpcSavedResult,
+  IpcSuccessResult,
+} from '../../shared/ipcTypes'
+import type { Logger } from '../../shared/logger'
 
-export type { IpcErrorResult, IpcSavedResult, IpcSuccessResult }
+export type { IpcAppliedResult, IpcErrorResult, IpcSavedResult, IpcSuccessResult }
 
 /**
  * Build a standard failure payload for IPC responses.
@@ -48,5 +54,23 @@ export async function restartAfterSave(restart: () => Promise<void>): Promise<Ip
     return { success: true }
   } catch (error) {
     return { success: true, restartError: ipcError(error).error }
+  }
+}
+
+/**
+ * Applies a write that has already landed to the running app. A failed apply is logged and
+ * answered beside the write's success, so the renderer never reads a persisted change as refused.
+ */
+export async function applyAfterSave(
+  log: Logger,
+  what: string,
+  apply: () => void | Promise<void>,
+): Promise<IpcAppliedResult> {
+  try {
+    await apply()
+    return { success: true }
+  } catch (error) {
+    log.error(`Saved ${what}, but applying it failed:`, error)
+    return { success: true, applyError: ipcError(error).error }
   }
 }

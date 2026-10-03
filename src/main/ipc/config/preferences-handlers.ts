@@ -1,6 +1,6 @@
 import { app, IpcMain } from 'electron'
 import { ControllerManager } from '../../controllers/ControllerManager'
-import { ipcError } from '../ipcResult'
+import { applyAfterSave, ipcError } from '../ipcResult'
 import { CONFIG } from '../../../shared/ipcChannels'
 import type { BlackoutShortcutBinding } from '../../../shared/blackoutShortcut'
 import { validatePreferencesSave } from '../inputValidation'
@@ -42,13 +42,13 @@ export function registerPreferencesDiagnosticsConfigHandlers(
       }
       const masterAtSaveStart = controllerManager.getMasterOutput().getSnapshot()
       await controllerManager.getConfig().updatePreferences(validation.value)
-      applySavedPreferences(validation.value, {
-        controllerManager,
-        onBlackoutShortcutChanged,
-        masterAtSaveStart,
-      })
-
-      return { success: true }
+      return await applyAfterSave(log, 'preferences', () =>
+        applySavedPreferences(validation.value, {
+          controllerManager,
+          onBlackoutShortcutChanged,
+          masterAtSaveStart,
+        }),
+      )
     } catch (error) {
       log.error('Error saving preferences:', error)
       return ipcError(error)

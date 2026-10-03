@@ -29,6 +29,8 @@ function makeGroup(id: string): ICueGroup {
   return { id, name: id, cues: new Map([[CueType.Default, new MockCue(`${id}-default`)]]) }
 }
 
+const refreshAudioCueSelection = jest.fn()
+
 describe('cue-selection-handlers: enabling a group at runtime', () => {
   let registry: CueRegistry
   let handlers: Map<string, (...args: unknown[]) => unknown>
@@ -47,8 +49,12 @@ describe('cue-selection-handlers: enabling a group at runtime', () => {
     const controllerManager = {
       getConfig: () => ({
         updateCueDomain: jest.fn(async () => {}),
-        getPreference: jest.fn(() => ({ yarg: { disabledCues: {} } })),
+        getPreference: jest.fn(() => ({
+          yarg: { disabledCues: {} },
+          audio: { disabledCues: {} },
+        })),
       }),
+      refreshAudioCueSelection,
     }
 
     registerCueSelectionConfigHandlers(ipcMain as any, controllerManager as any)
@@ -66,6 +72,20 @@ describe('cue-selection-handlers: enabling a group at runtime', () => {
     await setEnabled({}, ['groupA', 'groupB'])
     expect(registry.getActiveGroups()).toEqual(expect.arrayContaining(['groupA', 'groupB']))
     expect(registry.getCueImplementationFromGroup(CueType.Default, 'groupB')).not.toBeNull()
+  })
+
+  it.each([
+    [CONFIG.SET_ENABLED_AUDIO_CUE_GROUPS, []],
+    [CONFIG.SET_DISABLED_AUDIO_CUES, {}],
+  ])('%s answers a landed write as saved when applying it throws', async (channel, value) => {
+    refreshAudioCueSelection.mockImplementationOnce(() => {
+      throw new Error('audio processor gone')
+    })
+
+    expect(await handlers.get(channel)!({}, value)).toEqual({
+      success: true,
+      applyError: 'audio processor gone',
+    })
   })
 })
 

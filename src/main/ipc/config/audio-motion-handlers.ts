@@ -3,7 +3,7 @@ import { IpcMain } from 'electron'
 import { ControllerManager } from '../../controllers/ControllerManager'
 import { sendToAllWindows } from '../../utils/windowUtils'
 import { CueRegistry } from '../../../photonics-dmx/cues/registries/CueRegistry'
-import { ipcError, restartAfterSave } from '../ipcResult'
+import { applyAfterSave, ipcError, restartAfterSave } from '../ipcResult'
 import { CONFIG, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import {
   validateAudioCueType,
@@ -95,9 +95,10 @@ export function registerAudioMotionConfigHandlers(
         return { success: false, error: 'motion enabled must be a boolean' }
       }
       await controllerManager.getConfig().setPreference('motionEnabled', enabled)
-      controllerManager.setMotionEnabledGlobal(enabled)
-      sendToAllWindows(RENDERER_RECEIVE.MOTION_ENABLED_CHANGED, enabled)
-      return { success: true }
+      return await applyAfterSave(log, 'motion enabled', () => {
+        controllerManager.setMotionEnabledGlobal(enabled)
+        sendToAllWindows(RENDERER_RECEIVE.MOTION_ENABLED_CHANGED, enabled)
+      })
     } catch (error) {
       log.error('Error setting motion enabled:', error)
       return { ...ipcError(error), success: false }
@@ -119,8 +120,9 @@ export function registerAudioMotionConfigHandlers(
       await controllerManager
         .getConfig()
         .updateCueDomain('audioMotion', { activeCueRef: validation.value })
-      audioOf(controllerManager).setActiveAudioMotionCueRef(validation.value)
-      return { success: true }
+      return await applyAfterSave(log, 'the active audio motion cue', () =>
+        audioOf(controllerManager).setActiveAudioMotionCueRef(validation.value),
+      )
     } catch (error) {
       log.error('Error setting active audio motion cue:', error)
       return { ...ipcError(error), success: false }
@@ -140,8 +142,9 @@ export function registerAudioMotionConfigHandlers(
       await controllerManager
         .getConfig()
         .updateCueDomain('yargMotion', { activeCueRef: validation.value })
-      controllerManager.setActiveYargMotionCueRef(validation.value)
-      return { success: true }
+      return await applyAfterSave(log, 'the active YARG motion cue', () =>
+        controllerManager.setActiveYargMotionCueRef(validation.value),
+      )
     } catch (error) {
       log.error('Error setting active YARG motion cue:', error)
       return { ...ipcError(error), success: false }
@@ -161,8 +164,9 @@ export function registerAudioMotionConfigHandlers(
       await controllerManager
         .getConfig()
         .updateCueDomain('rb3Motion', { activeCueRef: validation.value })
-      controllerManager.setActiveRb3MotionCueRef(validation.value)
-      return { success: true }
+      return await applyAfterSave(log, 'the active RB3 motion cue', () =>
+        controllerManager.setActiveRb3MotionCueRef(validation.value),
+      )
     } catch (error) {
       log.error('Error setting active RB3 motion cue:', error)
       return { ...ipcError(error), success: false }
@@ -183,13 +187,12 @@ export function registerAudioMotionConfigHandlers(
       stageKitPrefs: { yargPriority: validation.value },
     })
 
-    const registry = CueRegistry.getInstance()
-    registry.setStageKitPriority(validation.value)
-    registry.clearConsistencyTracking()
-
     log.info('Updated stage kit priority to:', validation.value)
-
-    return { success: true }
+    return applyAfterSave(log, 'the Stage Kit priority', () => {
+      const registry = CueRegistry.getInstance()
+      registry.setStageKitPriority(validation.value)
+      registry.clearConsistencyTracking()
+    })
   })
 
   handleInvoke(ipcMain, CONFIG.GET_CLOCK_RATE, log, async () => {
@@ -234,40 +237,42 @@ export function registerAudioMotionConfigHandlers(
 
     await controllerManager.getConfig().updateAudioConfig(validatedUpdates)
 
-    const updatedConfig = controllerManager.getConfig().getAudioConfig()
-
-    sendToAllWindows(RENDERER_RECEIVE.AUDIO_CONFIG_UPDATE, updatedConfig)
-    log.info('Sent audio:config-update to renderer')
-
     let warning: string | undefined
-    if (controllerManager.getIsAudioEnabled()) {
-      if (deviceChanged) {
-        log.info('Device changed, restarting audio capture...')
-        try {
-          await controllerManager.disableAudio()
-          await controllerManager.enableAudio()
-        } catch (error) {
-          log.error('Failed to restart audio with new device:', error)
-          // The selection is saved, so keep it rather than reverting, but tell the renderer
-          // that capture is not running on it.
-          warning = `Saved, but audio capture failed to restart: ${
-            error instanceof Error ? error.message : String(error)
-          }`
+    const applied = await applyAfterSave(log, 'the audio configuration', async () => {
+      const updatedConfig = controllerManager.getConfig().getAudioConfig()
+
+      sendToAllWindows(RENDERER_RECEIVE.AUDIO_CONFIG_UPDATE, updatedConfig)
+      log.info('Sent audio:config-update to renderer')
+
+      if (controllerManager.getIsAudioEnabled()) {
+        if (deviceChanged) {
+          log.info('Device changed, restarting audio capture...')
+          try {
+            await controllerManager.disableAudio()
+            await controllerManager.enableAudio()
+          } catch (error) {
+            log.error('Failed to restart audio with new device:', error)
+            // The selection is saved, so keep it rather than reverting, but tell the renderer
+            // that capture is not running on it.
+            warning = `Saved, but audio capture failed to restart: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          }
+        } else {
+          audioOf(controllerManager).updateAudioConfig(updatedConfig)
         }
-      } else {
-        audioOf(controllerManager).updateAudioConfig(updatedConfig)
       }
-    }
 
-    if (validatedUpdates.enabled !== undefined) {
-      if (validatedUpdates.enabled) {
-        await controllerManager.enableAudio()
-      } else {
-        await controllerManager.disableAudio()
+      if (validatedUpdates.enabled !== undefined) {
+        if (validatedUpdates.enabled) {
+          await controllerManager.enableAudio()
+        } else {
+          await controllerManager.disableAudio()
+        }
       }
-    }
+    })
 
-    return warning ? { success: true, warning } : { success: true }
+    return warning ? { ...applied, warning } : applied
   })
 
   handleInvoke(ipcMain, CONFIG.GET_AUDIO_ENABLED, log, async () => {

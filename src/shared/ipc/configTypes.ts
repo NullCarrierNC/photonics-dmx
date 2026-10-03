@@ -13,7 +13,7 @@ import type {
   AudioConfig,
   AudioGameModeConfig,
 } from '../../photonics-dmx/listeners/Audio/AudioTypes'
-import type { IpcErrorResult, IpcSavedResult, IpcSuccessResult } from './common'
+import type { IpcAppliedResult, IpcErrorResult, IpcSavedResult, IpcSuccessResult } from './common'
 
 /**
  * What a startup load of the cue or effect files has to tell the user: files it refused, changes
@@ -87,7 +87,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SAVE_PREFS]: {
     request: Partial<AppPreferences>
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_ENABLED_CUE_GROUPS]: {
     request: void
@@ -95,7 +95,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_ENABLED_CUE_GROUPS]: {
     request: string[]
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_CLOCK_RATE]: {
     request: void
@@ -113,7 +113,7 @@ export interface ConfigInvokeMap {
     request: Partial<AudioConfig>
     // success reports persistence. `warning` carries a runtime problem that did not stop the
     // save, such as capture failing to restart on the newly selected device.
-    response: (IpcSuccessResult & { warning?: string }) | IpcErrorResult
+    response: (IpcAppliedResult & { warning?: string }) | IpcErrorResult
   }
   [CONFIG.GET_AUDIO_ENABLED]: {
     request: void
@@ -129,7 +129,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_ENABLED_AUDIO_CUE_GROUPS]: {
     request: string[]
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_DISABLED_YARG_CUES]: {
     request: void
@@ -137,7 +137,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_DISABLED_YARG_CUES]: {
     request: Record<string, string[]>
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_DISABLED_AUDIO_CUES]: {
     request: void
@@ -145,7 +145,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_DISABLED_AUDIO_CUES]: {
     request: Record<string, string[]>
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_ENABLED_YARG_MOTION_CUE_GROUPS]: {
     request: void
@@ -153,7 +153,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_ENABLED_YARG_MOTION_CUE_GROUPS]: {
     request: string[]
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_DISABLED_YARG_MOTION_CUES]: {
     request: void
@@ -161,7 +161,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_DISABLED_YARG_MOTION_CUES]: {
     request: Record<string, string[]>
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_ENABLED_AUDIO_MOTION_CUE_GROUPS]: {
     request: void
@@ -169,7 +169,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_ENABLED_AUDIO_MOTION_CUE_GROUPS]: {
     request: string[]
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_DISABLED_AUDIO_MOTION_CUES]: {
     request: void
@@ -177,7 +177,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_DISABLED_AUDIO_MOTION_CUES]: {
     request: Record<string, string[]>
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_ENABLED_RB3_CUE_GROUPS]: {
     request: void
@@ -185,7 +185,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_ENABLED_RB3_CUE_GROUPS]: {
     request: string[]
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_DISABLED_RB3_CUES]: {
     request: void
@@ -193,7 +193,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_DISABLED_RB3_CUES]: {
     request: Record<string, string[]>
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_ENABLED_RB3_MOTION_CUE_GROUPS]: {
     request: void
@@ -201,7 +201,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_ENABLED_RB3_MOTION_CUE_GROUPS]: {
     request: string[]
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_DISABLED_RB3_MOTION_CUES]: {
     request: void
@@ -209,7 +209,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_DISABLED_RB3_MOTION_CUES]: {
     request: Record<string, string[]>
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_AUDIO_REACTIVE_CUES]: {
     request: void
@@ -248,7 +248,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_MOTION_ENABLED]: {
     request: boolean
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_ACTIVE_AUDIO_MOTION_CUE]: {
     request: void
@@ -256,7 +256,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_ACTIVE_AUDIO_MOTION_CUE]: {
     request: { groupId: string; cueId: string } | null
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_ACTIVE_YARG_MOTION_CUE]: {
     request: void
@@ -264,7 +264,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_ACTIVE_YARG_MOTION_CUE]: {
     request: { groupId: string; cueId: string } | null
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_ACTIVE_RB3_MOTION_CUE]: {
     request: void
@@ -272,7 +272,7 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_ACTIVE_RB3_MOTION_CUE]: {
     request: { groupId: string; cueId: string } | null
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_STAGE_KIT_PRIORITY]: {
     request: void
@@ -280,6 +280,6 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_STAGE_KIT_PRIORITY]: {
     request: 'prefer-for-tracked' | 'random' | 'never'
-    response: IpcSuccessResult | IpcErrorResult
+    response: IpcAppliedResult | IpcErrorResult
   }
 }
