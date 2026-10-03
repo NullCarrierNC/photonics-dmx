@@ -25,7 +25,7 @@ const NODES = [
   node('notes', 'notes'),
 ]
 
-function renderEdges(edges: Edge[] = []) {
+function renderEdges(edges: Edge[] = [], editorMode: 'cue' | 'effect' = 'cue') {
   const setIsDirty = jest.fn<(dirty: boolean) => void>()
   const view = renderHook(() => {
     const [nodes, setNodes] = useState(NODES)
@@ -39,7 +39,7 @@ function renderEdges(edges: Edge[] = []) {
         setNodes,
         setEdges,
         setIsDirty,
-        editorMode: 'cue',
+        editorMode,
       }),
     }
   })
@@ -69,6 +69,17 @@ describe('useEdgeManagement', () => {
     const { result } = renderEdges()
     expect(result.current.isValidConnection(connection(source, target))).toBe(expected)
   })
+
+  it.each([
+    ['cue', true],
+    ['effect', false],
+  ] as const)(
+    'accepts closing a loop of actions with no waits in %s mode: %s',
+    (mode, expected) => {
+      const { result } = renderEdges([{ id: 'e1', source: 'act', target: 'act2' }], mode)
+      expect(result.current.isValidConnection(connection('act2', 'act'))).toBe(expected)
+    },
+  )
 
   it("copies a beat event's wait onto the action it feeds", () => {
     const { result, setIsDirty } = renderEdges()

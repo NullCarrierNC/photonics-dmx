@@ -110,6 +110,10 @@ export abstract class BaseNodeExecutionEngine {
   /** Last submitted set-position payload per effect name (idempotency after transition ends). */
   protected setPositionSubmissionFingerprint: Map<string, string> = new Map()
   protected eventListeners: Map<string, EventListenerNode[]> = new Map()
+  /** Events whose listeners are being started further up the current call stack. */
+  private readonly dispatchingEvents = new Set<string>()
+  /** Events already reported as raised again while their listeners ran, so each warns once. */
+  private readonly warnedReentrantEvents = new Set<string>()
   /** When .use is true, the next effect submission must use setEffect (then set .use = false). */
   protected firstSubmissionUsesSetEffectRef?: { use: boolean }
   /** Source of the "first submission uses setEffect" decision when set (CueSession supplies it via GraphExecutionEngine); used in place of {@link firstSubmissionUsesSetEffectRef}. */
@@ -237,10 +241,12 @@ export abstract class BaseNodeExecutionEngine {
   protected shouldSkipVisited(nodeId: string, context: ExecutionContext): boolean {
     if (!context.hasVisited(nodeId)) return false
     if (this.revisitPolicy === 'strict') return true
-    // relaxed: actions and event-raisers may re-enter (blocking handles flow); others skip
+    // relaxed: actions and event-raisers may re-enter (blocking handles flow), others skip. A node
+    // still running further up the stack is skipped too, as reaching it again means a loop in
+    // which nothing waited.
     const isAction = this.compiled.actionMap.has(nodeId)
     const isEventRaiser = this.compiled.eventRaiserMap.has(nodeId)
-    return !(isAction || isEventRaiser)
+    return !(isAction || isEventRaiser) || context.isDispatching(nodeId)
   }
 
   /**
@@ -277,6 +283,16 @@ export abstract class BaseNodeExecutionEngine {
       return
     }
     context.markVisited(nodeId)
+    context.beginDispatch(nodeId)
+    try {
+      this.dispatchNode(nodeId, context)
+    } finally {
+      context.endDispatch(nodeId)
+    }
+  }
+
+  /** Run one node by its type, once {@link executeNode} has let it through. */
+  private dispatchNode(nodeId: string, context: ExecutionContext): void {
     this.emitNodeExecution('activated', nodeId)
 
     const actionNode = this.compiled.actionMap.get(nodeId)
@@ -469,9 +485,9 @@ export abstract class BaseNodeExecutionEngine {
   private fanOutBodyNodeIds = new Map<string, ReadonlySet<string>>()
 
   /**
-   * Fan-out driver for the iteration nodes (for-each-light, led-changed). Delegates to the shared
-   * {@link runFanOutLoop} (also used by LaserGraphExecutor) so the loop protocol lives in one place; the
-   * body-set memo stays on the engine because the compiled graph it keys off is engine-owned.
+   * Fan-out driver for the iteration nodes (for-each-light, led-changed). Delegates to
+   * {@link runFanOutLoop}, which owns the loop protocol. The body-set memo stays on the engine
+   * because the compiled graph it keys off is engine-owned.
    */
   protected runFanOut(
     nodeId: string,
@@ -640,7 +656,8 @@ export abstract class BaseNodeExecutionEngine {
 
   /**
    * Execute an event raiser node: fire all registered listeners, then continue immediately
-   * (non-blocking).
+   * (non-blocking). An event raised while its own listeners are still running further up the stack
+   * is dropped, as nothing between them waited.
    */
   protected executeEventRaiserNode(raiserNode: EventRaiserNode, context: ExecutionContext): void {
     try {
@@ -651,9 +668,23 @@ export abstract class BaseNodeExecutionEngine {
         return
       }
 
-      const listeners = this.eventListeners.get(eventName) ?? []
-      for (const listener of listeners) {
-        this.startListenerExecution(listener, this.listenerCueData(context))
+      if (this.dispatchingEvents.has(eventName)) {
+        if (!this.warnedReentrantEvents.has(eventName)) {
+          this.warnedReentrantEvents.add(eventName)
+          log.warn(
+            `Event raiser ${raiserNode.id} raised '${eventName}' while its listeners were still running, with nothing between them that waited. Dropped it.`,
+          )
+        }
+      } else {
+        const listeners = this.eventListeners.get(eventName) ?? []
+        this.dispatchingEvents.add(eventName)
+        try {
+          for (const listener of listeners) {
+            this.startListenerExecution(listener, this.listenerCueData(context))
+          }
+        } finally {
+          this.dispatchingEvents.delete(eventName)
+        }
       }
 
       this.emitNodeExecution('deactivated', raiserNode.id)

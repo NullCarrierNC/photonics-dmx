@@ -117,6 +117,112 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
     })
   })
 
+  describe('loops with nothing that waits', () => {
+    const lit = (value: unknown): Record<string, unknown> => ({ source: 'literal', value })
+    const action = (
+      id: string,
+      waitUntil: Record<string, unknown> = lit('none'),
+    ): Record<string, unknown> => ({
+      id,
+      type: 'action',
+      effectType: 'set-color',
+      target: { groups: lit('front'), filter: lit('all') },
+      color: { name: lit('red'), brightness: lit('high') },
+      timing: {
+        waitForCondition: lit('none'),
+        waitForTime: lit(0),
+        duration: lit(0),
+        waitUntilCondition: waitUntil,
+        waitUntilTime: lit(0),
+      },
+    })
+    const loopEffect = (
+      mode: 'yarg' | 'audio',
+      nodes: Record<string, unknown>,
+      loop: string[],
+    ): Record<string, unknown> =>
+      baseEffect(mode, {
+        nodes: {
+          events: [],
+          actions: [],
+          logic: [],
+          effectListeners: [{ id: 'entry', type: 'effect-listener' }],
+          ...nodes,
+        },
+        connections: [
+          { from: 'entry', to: loop[0] },
+          ...loop.map((from, i) => ({ from, to: loop[(i + 1) % loop.length] })),
+        ],
+      })
+
+    it.each(['yarg', 'audio'] as const)(
+      'rejects an effect whose actions loop in %s mode',
+      (mode) => {
+        const file = effectFile(mode, [
+          loopEffect(mode, { actions: [action('A'), action('B')] }, ['A', 'B']),
+        ])
+        const result = validateEffectFile(file)
+        expect(result.valid).toBe(false)
+        expect(result.errors).toEqual([
+          "effect 'Effect One': Loop with nothing that waits: A → B → A",
+        ])
+      },
+    )
+
+    it('rejects a loop through an event raiser and a logic node', () => {
+      const file = effectFile('yarg', [
+        loopEffect(
+          'yarg',
+          {
+            actions: [action('A')],
+            logic: [
+              {
+                id: 'M',
+                type: 'logic',
+                logicType: 'math',
+                operator: 'add',
+                left: lit(1),
+                right: lit(1),
+                assignTo: 'n',
+              },
+            ],
+            eventRaisers: [{ id: 'R', type: 'event-raiser', eventName: 'step' }],
+          },
+          ['A', 'R', 'M'],
+        ),
+      ])
+      const result = validateYargEffectFile(file)
+      expect(result.errors).toEqual([
+        "effect 'Effect One': Loop with nothing that waits: A → R → M → A",
+      ])
+    })
+
+    it.each([
+      ['a beat', lit('beat')],
+      ['a variable', { source: 'variable', name: 'wait' }],
+    ])('accepts a loop through an action that waits for %s', (_case, waitUntil) => {
+      const file = effectFile('yarg', [
+        loopEffect('yarg', { actions: [action('A', waitUntil), action('B')] }, ['A', 'B']),
+      ])
+      expect(validateYargEffectFile(file).errors).toEqual([])
+    })
+
+    it('accepts a loop through a delay', () => {
+      const file = effectFile('yarg', [
+        loopEffect(
+          'yarg',
+          {
+            actions: [action('A')],
+            logic: [{ id: 'D', type: 'logic', logicType: 'delay', delayTime: lit(100) }],
+            eventRaisers: [{ id: 'R', type: 'event-raiser', eventName: 'tick' }],
+          },
+          ['A', 'D', 'R'],
+        ),
+      ])
+      expect(validateYargEffectFile(file).errors).toEqual([])
+    })
+  })
+
   describe('conditional literal vs variable validValues', () => {
     const conditionalEffect = (literal: string): Record<string, unknown> =>
       baseEffect('yarg', {
