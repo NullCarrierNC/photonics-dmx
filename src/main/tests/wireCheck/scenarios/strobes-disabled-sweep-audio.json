@@ -1,0 +1,327 @@
+{
+  "name": "With strobes disabled, no strobe light flashes through audio strobes",
+  "audioLibrary": "audio-stagekit",
+  "rig": {
+    "strobeType": "AllCapable",
+    "templates": [
+      {
+        "id": "par-unset",
+        "fixture": "rgb",
+        "label": "PAR unset",
+        "strobeValues": {
+          "slow": 64,
+          "medium": 128,
+          "fast": 192,
+          "fastest": 255
+        },
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4,
+          "strobeChannel": 0
+        }
+      },
+      {
+        "id": "par-strobe",
+        "fixture": "rgb",
+        "label": "PAR strobe",
+        "strobeValues": {
+          "slow": 64,
+          "medium": 128,
+          "fast": 192,
+          "fastest": 255
+        },
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4,
+          "strobeChannel": 5
+        }
+      },
+      {
+        "id": "par",
+        "fixture": "rgb",
+        "label": "PAR",
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4
+        }
+      }
+    ],
+    "lights": [
+      {
+        "id": "U",
+        "template": "par-unset",
+        "group": "front",
+        "address": 1,
+        "strobe": true
+      },
+      {
+        "id": "H",
+        "template": "par-strobe",
+        "group": "front",
+        "address": 5,
+        "strobe": true
+      },
+      {
+        "id": "N",
+        "template": "par",
+        "group": "front",
+        "address": 10
+      },
+      {
+        "id": "M",
+        "template": "par",
+        "group": "front",
+        "address": 14
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "master",
+      "strobeOutputEnabled": false,
+      "mark": "disabled"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 300
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 500,
+      "strobe": "audio-sk-strobe-slow"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 250
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 507,
+      "strobe": "audio-sk-strobe-medium"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 250
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 528,
+      "strobe": "audio-sk-strobe-fast"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 250
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 563,
+      "strobe": "audio-sk-strobe-fastest"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 250
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 612,
+      "strobe": "audio-sk-strobe-slow"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 250
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 626,
+      "strobe": "audio-sk-strobe-medium"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 250
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 671,
+      "strobe": "audio-sk-strobe-fast"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 250
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 733,
+      "strobe": "audio-sk-strobe-fastest"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 250
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 517,
+      "strobe": "audio-sk-strobe-slow"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 250
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 589,
+      "strobe": "audio-sk-strobe-medium"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 250
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 644,
+      "strobe": "audio-sk-strobe-fast"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 250
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 701,
+      "strobe": "audio-sk-strobe-fastest"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 250
+    },
+    {
+      "type": "master",
+      "strobeOutputEnabled": true,
+      "mark": "enabled"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 500,
+      "strobe": "audio-sk-strobe-fast",
+      "mark": "flash"
+    },
+    {
+      "type": "audio",
+      "cue": "audio-sk-cool-auto",
+      "level": 0.6,
+      "bpm": 120,
+      "durationMs": 300
+    }
+  ],
+  "channels": "1-17",
+  "t0": "mark:disabled",
+  "expect": {
+    "states": [
+      {
+        "label": "no flash and no strobe channel while strobes are disabled",
+        "always": {
+          "2": 0,
+          "6": 0,
+          "9": 0
+        },
+        "fromMs": 0,
+        "toMs": 10491
+      },
+      {
+        "label": "the strobe flashes once strobes are enabled",
+        "ch": {
+          "1-4": 255,
+          "9": 128
+        }
+      }
+    ]
+  },
+  "wire": {
+    "rateHz": {
+      "min": 30
+    }
+  }
+}
