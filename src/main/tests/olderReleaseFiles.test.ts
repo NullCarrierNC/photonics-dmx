@@ -66,6 +66,8 @@ interface Expected {
   cues?: string[]
   /** Migration notes from the effect files, as `<file>: <note>`. */
   effects?: string[]
+  /** Notes from files the load read differently and left as they are, as `<file>: <note>`. */
+  unsaved?: string[]
   /** Files that do not load at all, as the loader reports them. */
   refused?: string[]
   /** Seeded files this build does not ship, which startup sets aside. */
@@ -142,15 +144,21 @@ const noKind = (file: string): string =>
 
 const harmonyEasing = "yarg-alt1.json: Unknown easing 'sin-out' in 'Harmony' now reads sinInOut."
 
-/** The note of a Dischord raiser that passed a light array where its effect takes group names. */
-const dischordGroupsIn = (file: string): string =>
-  `${file}: A light array passed where an effect takes group names now passes the names of its groups: 'Dischord' raiser 'y1-dischord-blue' lights is now 'front,back'.`
-const dischordGroups = dischordGroupsIn('yarg-alt1.json')
+/** The note of a cue file whose raisers the effects they raise read differently. */
+const readByEffects = (file: string, ...notes: string[]): string =>
+  `${file}: Reads raiser values by the effects as they are now and is left as it is on disk: ${notes.join(' ')}`
 
-/** The note of a library whose strobes drew on the blackout's layer. */
-const strobeLayerIn = (file: string): string =>
-  `${file}: Layer 255 in 'Strobe Slow', 'Strobe Medium', 'Strobe Fast', 'Strobe Fastest' now reads 254, the top layer a cue draws on.`
-const yargStrobeLayers = [strobeLayerIn('yarg-alt1.json'), strobeLayerIn('yarg-stagekit.json')]
+/** A Dischord raiser that passes a light array where its effect takes group names. */
+const dischordGroups =
+  "A light array passed where an effect takes group names reads as the names of its groups: 'Dischord' raiser 'y1-dischord-blue' lights reads 'front,back'."
+
+/** Strobes that pass the blackout's layer. */
+const strobeLayers =
+  "Layer 255 passed to an effect in 'Strobe Slow', 'Strobe Medium', 'Strobe Fast', 'Strobe Fastest' reads 254, the top layer a cue draws on."
+
+const stageKitReads = readByEffects('yarg-stagekit.json', strobeLayers)
+const alt1Reads = readByEffects('yarg-alt1.json', dischordGroups, strobeLayers)
+const rb3StageKitReads = readByEffects('rb3-stagekit.json', strobeLayers)
 
 /**
  * A dedicated strobe row the layout editor gave the channels of an RGB template. The layout reads
@@ -259,15 +267,14 @@ const EXPECTED: Record<string, Expected> = {
     cues: [
       noKind('yarg-alt1.json'),
       harmonyEasing,
-      strobeLayerIn('yarg-alt1.json'),
       noKind('yarg-stagekit.json'),
       "yarg-stagekit.json: A wait count below one on a wait with no condition in 'Default', 'Stomp' is dropped.",
-      strobeLayerIn('yarg-stagekit.json'),
       noKind('audio-70s-light-organs.json'),
       noKind('audio-disco.json'),
       noKind('audio-rock.json'),
       noKind('audio-stagekit.json'),
     ],
+    unsaved: [readByEffects('yarg-alt1.json', strobeLayers), stageKitReads],
   },
   'v0.5.5-alpha.5': {
     settings: { ...v5Defaults, ...artNetDefaults },
@@ -287,11 +294,13 @@ const EXPECTED: Record<string, Expected> = {
       },
       rigLayouts: { Stage: 'front-back' },
     },
-    cues: [harmonyEasing, ...yargStrobeLayers],
+    cues: [harmonyEasing],
+    unsaved: [readByEffects('yarg-alt1.json', strobeLayers), stageKitReads],
     retired: ['audio-motion-fast.json', 'yarg-motion-fast.json'],
   },
   'v0.6.1-alpha.6': {
-    cues: [harmonyEasing, dischordGroups, ...yargStrobeLayers],
+    cues: [harmonyEasing],
+    unsaved: [alt1Reads, stageKitReads],
     // Seeded by these builds and shipped by none since, so startup retires it. Its action waits on
     // 'audio-trigger', which this build does not read as a wait condition.
     refused: [
@@ -309,10 +318,12 @@ const EXPECTED: Record<string, Expected> = {
     },
     retired: ['audio-motion-fast.json'],
     config: [...strobeRowRepairs.layout(false), strobeRowRepairs.rig],
-    cues: [harmonyEasing, dischordGroups, ...yargStrobeLayers],
+    cues: [harmonyEasing],
+    unsaved: [alt1Reads, stageKitReads],
   },
   'v0.6.2-alpha.6-user': {
-    cues: [harmonyEasing, dischordGroups, ...yargStrobeLayers],
+    cues: [harmonyEasing],
+    unsaved: [alt1Reads, stageKitReads],
     retired: ['audio-motion-fast.json'],
   },
   'v0.7.0-alpha.7': {
@@ -324,7 +335,8 @@ const EXPECTED: Record<string, Expected> = {
       rigs: { Stage: lightsFromV062 },
       rigLayouts: { Stage: 'front-back' },
     },
-    cues: [harmonyEasing, dischordGroups, ...yargStrobeLayers, strobeLayerIn('rb3-stagekit.json')],
+    cues: [harmonyEasing],
+    unsaved: [alt1Reads, stageKitReads, rb3StageKitReads],
   },
   'v0.7.0-alpha.7-user': {
     settings: {
@@ -347,12 +359,13 @@ const EXPECTED: Record<string, Expected> = {
     },
     cues: [
       "my-alt1.json: Unknown easing 'sin-out' in 'Harmony' now reads sinInOut.",
-      dischordGroupsIn('my-alt1.json'),
-      strobeLayerIn('my-alt1.json'),
       harmonyEasing,
-      dischordGroups,
-      ...yargStrobeLayers,
-      strobeLayerIn('rb3-stagekit.json'),
+    ],
+    unsaved: [
+      readByEffects('my-alt1.json', dischordGroups, strobeLayers),
+      alt1Reads,
+      stageKitReads,
+      rb3StageKitReads,
     ],
   },
   'f3f851db': {
@@ -457,6 +470,7 @@ interface LoadOutcome {
   /** Files that did not load, one entry each. */
   errors: string[]
   migrations: { cues: string[]; effects: string[] }
+  unsaved: string[]
   /** Compile errors in files that loaded, keyed by file name. */
   fileErrors: Record<string, string[]>
   /** Each cue file that loaded, as `<file>: <group id>, <n> cues`. */
@@ -496,6 +510,7 @@ async function loadNodeFiles(baseDir: string): Promise<LoadOutcome> {
     return {
       errors,
       migrations: { cues: cues.migrations, effects: effects.migrations },
+      unsaved: [...effects.unsaved, ...cues.unsaved],
       fileErrors,
       cueFiles: cueFiles.sort(),
     }
@@ -590,6 +605,7 @@ describe.each(sets.map((set) => [set.id, set] as const))('files the %s build wro
     expect(outcome.cueFiles).toEqual(storedCueFiles(set, expected.refused ?? []))
     expect(outcome.migrations.cues).toEqual(expected.cues ?? [])
     expect(outcome.migrations.effects).toEqual(expected.effects ?? [])
+    expect(outcome.unsaved).toEqual(expected.unsaved ?? [])
     expect(setAside(baseDir)).toEqual([])
   })
 

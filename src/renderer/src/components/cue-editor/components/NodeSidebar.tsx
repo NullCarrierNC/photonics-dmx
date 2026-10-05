@@ -46,6 +46,7 @@ type Props = {
   }[]
   availableEvents?: string[]
   availableEffects?: { id: string; name: string; definition?: EffectDefinition }[]
+  lightArrayGroups?: (variable: { name: string; scope?: string }) => readonly string[] | null
   currentEffect?: YargEffectDefinition | AudioEffectDefinition | null
   onSyncVariableValidValues?: (
     varName: string,
@@ -117,6 +118,7 @@ const NodeSidebar: React.FC<Props> = ({
   availableVariables,
   availableEvents = [],
   availableEffects = [],
+  lightArrayGroups,
   currentEffect,
   onSyncVariableValidValues,
   addEventNode,
@@ -180,6 +182,7 @@ const NodeSidebar: React.FC<Props> = ({
                 activeMode={activeMode}
                 availableEffects={availableEffects}
                 availableVariables={availableVariables}
+                lightArrayGroups={lightArrayGroups}
                 updateNode={(updates) => updateSelectedNode<EffectRaiserNode>(updates)}
               />
             )}

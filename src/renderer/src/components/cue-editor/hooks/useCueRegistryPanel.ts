@@ -11,6 +11,7 @@ import type {
 import type { EditorDocument } from '../lib/types'
 import { enrichAvailableVariables } from '../lib/availableVariables'
 import { collectEventReferencesFromFlow, collectVariableReferences } from '../lib/graphReferences'
+import { lightArrayVariableGroups } from '../../../../../photonics-dmx/cues/node/utils/lightArrayGroups'
 
 type EditorDoc = EditorDocument | null
 type EffectDefinition = YargEffectDefinition | AudioEffectDefinition | null
@@ -186,6 +187,19 @@ export function useCueRegistryPanel({
     }))
   }, [editorDoc, selectedCueId, loadedEffectDefinitions])
 
+  /** The groups a light-array variable holds, as a load of the file being edited reads them. */
+  const lightArrayGroups = useCallback(
+    (variable: { name: string; scope?: string }): readonly string[] | null => {
+      if (!editorDoc || editorDoc.mode !== 'cue' || !selectedCueId) return null
+      // The canvas holds the selected cue's graph as it is being edited.
+      const logic = nodes.filter((n) => n.data?.kind === 'logic').map((n) => n.data.payload)
+      const cue = { nodes: { logic } }
+      const cues = editorDoc.file.cues.map((c) => (c.id === selectedCueId ? cue : c))
+      return lightArrayVariableGroups(variable.name, variable.scope, cue, cues)
+    },
+    [editorDoc, selectedCueId, nodes],
+  )
+
   return {
     registryTab,
     setRegistryTab,
@@ -198,5 +212,6 @@ export function useCueRegistryPanel({
     availableVariables,
     availableEvents,
     availableEffects,
+    lightArrayGroups,
   }
 }

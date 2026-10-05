@@ -22,6 +22,8 @@ interface EffectRaiserEditorProps {
   updateNode: (updates: Partial<EffectRaiserNode>) => void
   /** When set, enables built-in event-option fallback for params with type "event". */
   activeMode?: NodeCueMode
+  /** The groups a light-array variable holds, as a load of the cue file reads them. */
+  lightArrayGroups?: (variable: { name: string; scope?: string }) => readonly string[] | null
 }
 
 const EffectRaiserEditor: React.FC<EffectRaiserEditorProps> = ({
@@ -30,6 +32,7 @@ const EffectRaiserEditor: React.FC<EffectRaiserEditorProps> = ({
   availableVariables,
   updateNode,
   activeMode,
+  lightArrayGroups,
 }) => {
   const selectedEffect = availableEffects.find((e) => e.id === node.effectId)
   const parameterVars = selectedEffect?.definition?.variables?.filter((v) => v.isParameter) ?? []
@@ -93,6 +96,7 @@ const EffectRaiserEditor: React.FC<EffectRaiserEditorProps> = ({
               effectActions,
               variables: availableVariables,
               mode: activeMode,
+              lightArrayGroups,
             })
             return (
               <div key={param.name} className="space-y-1">

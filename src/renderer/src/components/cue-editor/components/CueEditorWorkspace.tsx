@@ -174,6 +174,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
     availableVariables,
     availableEvents,
     availableEffects,
+    lightArrayGroups,
   } = registry
   const {
     showJsonEditor,
@@ -348,6 +349,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
             availableVariables={availableVariables}
             availableEvents={availableEvents}
             availableEffects={availableEffects}
+            lightArrayGroups={lightArrayGroups}
             currentEffect={currentEffectDefinition}
             onSyncVariableValidValues={handleSyncVariableValidValues}
             addEventNode={addEventNode}

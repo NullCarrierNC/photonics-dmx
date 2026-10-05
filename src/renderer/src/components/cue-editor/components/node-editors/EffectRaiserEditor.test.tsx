@@ -126,3 +126,34 @@ describe('EffectRaiserEditor parameters', () => {
     ).not.toHaveAccessibleDescription()
   })
 })
+
+describe('EffectRaiserEditor light array passed as group names', () => {
+  function renderLightArray(lightArrayGroups: () => readonly string[] | null) {
+    renderWithProviders(
+      <EffectRaiserEditor
+        node={raiser('fx', { sweepGroups: variable('allLights') })}
+        availableEffects={[{ id: 'fx', name: 'Sweep', definition: effect }]}
+        availableVariables={[{ name: 'allLights', type: 'light-array', scope: 'cue' }]}
+        updateNode={jest.fn()}
+        activeMode="yarg"
+        lightArrayGroups={lightArrayGroups}
+      />,
+    )
+  }
+
+  it('warns with the groups a load reads when every write of the variable holds whole groups', () => {
+    renderLightArray(() => ['front', 'back'])
+
+    const field = screen.getByRole('combobox', { name: 'sweepGroups (string) variable' })
+    expect(field).not.toHaveAttribute('aria-invalid')
+    expect(field).toHaveAccessibleDescription(expect.stringContaining("reads as 'front,back'"))
+  })
+
+  it('refuses the variable when a load cannot read it as groups', () => {
+    renderLightArray(() => null)
+
+    const field = screen.getByRole('combobox', { name: 'sweepGroups (string) variable' })
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(field).toHaveAccessibleDescription(expect.stringContaining('so it lights nothing'))
+  })
+})

@@ -170,11 +170,15 @@ describe('loading cue and effect files older builds wrote', () => {
         expect.stringMatching(/^user-legacy-one\.json: .*Dischord.*replace/),
         expect.stringMatching(/^user-legacy\.json: .*Dischord.*replace/),
         expect.stringMatching(/^user-legacy\.json: .*'sin-out'.*Harmony/),
-        expect.stringMatching(/^user-legacy\.json: Layer 255 in .*'Strobe Fast'.* now reads 254/),
+      ])
+      expect(firstCues.unsaved).toEqual([
+        expect.stringMatching(/^user-legacy\.json: .*Layer 255 passed .*'Strobe Fast'.* reads 254/),
       ])
 
       expect((await effectLoader.loadAll()).migrations).toEqual([])
-      expect((await loader.loadAll()).migrations).toEqual([])
+      const secondCues = await loader.loadAll()
+      expect(secondCues.migrations).toEqual([])
+      expect(secondCues.unsaved).toEqual(firstCues.unsaved)
     })
   })
 
@@ -251,7 +255,7 @@ describe('loading cue and effect files older builds wrote', () => {
   })
 
   describe('with a raiser passing a light array to an effect parameter naming groups', () => {
-    it('passes a v0.5.5 Dischord the groups its light array holds, and reports it', async () => {
+    it('reads the groups a v0.5.5 Dischord light array holds, leaving the file as it is', async () => {
       writeJson(path.join(cuesDir, 'user-alt1.json'), userCopyOfAlt1('user-alt1'))
       fs.mkdirSync(effectsDir, { recursive: true })
       fs.copyFileSync(
@@ -264,16 +268,16 @@ describe('loading cue and effect files older builds wrote', () => {
 
       expect(result).toEqual(expect.objectContaining({ loaded: 1, failed: 0 }))
       expect(yarg.getGroup('user-alt1')?.cues.has(CueType.Dischord)).toBe(true)
-      expect(result.migrations).toEqual(
-        expect.arrayContaining([
-          expect.stringMatching(/^user-alt1\.json: .*'Dischord' raiser 'y1-dischord-blue' lights/),
-        ]),
-      )
+      expect(result.unsaved).toEqual([
+        expect.stringMatching(
+          /^user-alt1\.json: .*'Dischord' raiser 'y1-dischord-blue' lights reads 'front,back'/,
+        ),
+      ])
       const [summary] = loader.getSummary().yarg
       expect(summary.warnings).toBeUndefined()
       const stored = dischordOf(readJson(path.join(cuesDir, 'user-alt1.json')))
       const blue = stored.nodes.effectRaisers?.find((r) => r.id === 'y1-dischord-blue')
-      expect(blue?.parameterValues.lights).toEqual({ source: 'literal', value: 'front,back' })
+      expect(blue?.parameterValues.lights).toEqual({ source: 'variable', name: 'allLights' })
     })
 
     it('refuses the cue when the light array holds lights no group list names', async () => {
