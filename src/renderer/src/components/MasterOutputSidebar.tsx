@@ -147,9 +147,15 @@ const MasterOutputSidebar: React.FC = () => {
               dimmerRelease.changed()
             }}
             {...dimmerRelease.props}
+            disabled={consoleActive}
+            title={
+              consoleActive
+                ? 'Global brightness is disabled when the console is enabled.'
+                : undefined
+            }
             aria-label="Master dimmer"
             aria-valuetext={`${dimmerPercent} percent`}
-            className="console-fader h-full"
+            className="console-fader h-full disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <FaderScale side="right" />
         </div>

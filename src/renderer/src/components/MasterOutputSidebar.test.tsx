@@ -375,6 +375,41 @@ describe('MasterOutputSidebar', () => {
     register.mockRestore()
   })
 
+  it('holds the fader with the strobe toggle while main holds the DMX Console', async () => {
+    answers[LIGHT.GET_CONSOLE_ACTIVE] = () => true
+    await renderSidebar()
+    const fader = screen.getByLabelText('Master dimmer') as HTMLInputElement
+    const toggle = screen.getByRole('button', { name: 'Strobes Enabled' })
+
+    await waitFor(() => expect(fader).toBeDisabled())
+    expect(toggle).toBeDisabled()
+    expect(fader.title).toBe('Global brightness is disabled when the console is enabled.')
+    expect(screen.getByRole('button', { name: 'Blackout (Off)' })).toBeEnabled()
+  })
+
+  it('frees the fader once main counts the DMX Console inactive, after a close or a failed entry', async () => {
+    let consoleActiveChanged: ((active: boolean) => void) | undefined
+    const register = jest
+      .spyOn(ipcHelpers, 'registerIpcListener')
+      .mockImplementation((channel, handler) => {
+        if (channel === RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED) {
+          consoleActiveChanged = handler as (active: boolean) => void
+        }
+        return jest.fn()
+      })
+    await renderSidebar()
+    const fader = screen.getByLabelText('Master dimmer') as HTMLInputElement
+
+    act(() => consoleActiveChanged?.(true))
+    expect(fader).toBeDisabled()
+    act(() => consoleActiveChanged?.(false))
+    expect(fader).toBeEnabled()
+
+    fireEvent.change(fader, { target: { value: '40' } })
+    await waitFor(() => expect(setsMasterOutput()).toContainEqual({ dimmerPercent: 40 }))
+    register.mockRestore()
+  })
+
   it('keeps a console change main announces before its first answer arrives', async () => {
     let answerActive!: (active: boolean) => void
     answers[LIGHT.GET_CONSOLE_ACTIVE] = () =>
