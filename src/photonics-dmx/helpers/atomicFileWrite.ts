@@ -1,6 +1,6 @@
 /**
  * File renames and reads retried through transient locks, whole-file writes made through a temp
- * file, and the path a linked file's contents live at.
+ * file, new files written through a flushed handle, and the path a linked file's contents live at.
  */
 import * as fs from 'fs'
 import * as fsPromises from 'fs/promises'
@@ -171,6 +171,31 @@ export async function writeFileAtomic(filePath: string, contents: string): Promi
       await fsPromises.unlink(tempPath)
     } catch {
       // The temp file never landed.
+    }
+    throw error
+  }
+  await flushFolder(filePath)
+}
+
+/**
+ * Write a file that must not exist yet through a flushed handle, then flush its folder. A path
+ * that holds a file rejects with EEXIST. A failure once the file exists removes it, and a folder
+ * flush that fails is logged and the write resolves, as for {@link writeFileAtomic}.
+ */
+export async function writeNewFile(filePath: string, contents: string): Promise<void> {
+  const handle = await fsPromises.open(filePath, 'wx')
+  try {
+    try {
+      await handle.writeFile(contents, 'utf-8')
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
+  } catch (error) {
+    try {
+      await fsPromises.unlink(filePath)
+    } catch {
+      // Already gone.
     }
     throw error
   }

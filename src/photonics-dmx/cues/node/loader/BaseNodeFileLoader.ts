@@ -3,7 +3,7 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import chokidar, { FSWatcher } from 'chokidar'
 import { realPathOf } from '../../../helpers/realPath'
-import { writeFileAtomic } from '../../../helpers/atomicFileWrite'
+import { writeFileAtomic, writeNewFile } from '../../../helpers/atomicFileWrite'
 import type { NodeFileChanges } from './migrateOlderNodeFile'
 import { nodeFileName } from './nodeFileName'
 import { createLogger } from '../../../../shared/logger'
@@ -85,7 +85,7 @@ const errorCode = (error: unknown): unknown =>
 /** Write a new file, refusing a path that already holds one. */
 async function createFile(filePath: string, contents: string): Promise<void> {
   try {
-    await fs.writeFile(filePath, contents, { encoding: 'utf-8', flag: 'wx' })
+    await writeNewFile(filePath, contents)
   } catch (error) {
     if (errorCode(error) === 'EEXIST') {
       throw new Error(
