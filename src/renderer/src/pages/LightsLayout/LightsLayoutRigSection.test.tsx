@@ -51,6 +51,7 @@ function renderSectionWithStore(rigs: DmxRig[] = []) {
     onBeforeDiscardingUnsaved: async () => true,
     onDuplicate: jest.fn(),
     onDelete: jest.fn(),
+    writing: false,
   }
   const { store } = renderWithProviders(<LightsLayoutRigSection {...props} />)
   return { props, store }

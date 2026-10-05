@@ -54,6 +54,14 @@ const CueEditor: React.FC = () => {
   )
   const [showNewFileModal, setShowNewFileModal] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  // Save and Delete hold each other until main answers, so a save cannot write a file back
+  // behind its delete.
+  const [writingFile, setWritingFile] = useState(false)
+  const holdWhileWriting = (write: () => Promise<unknown>): void => {
+    if (writingFile) return
+    setWritingFile(true)
+    void write().finally(() => setWritingFile(false))
+  }
   const { showToast } = useToast()
   const loadCueIntoFlowRef = useRef<(cue: EditorCueOrEffect) => void>(() => {})
   const getUpdatedDocumentRef = useRef<() => EditorDocument | null>(() => null)
@@ -263,12 +271,13 @@ const CueEditor: React.FC = () => {
         onCueKindChange={(k) => guardJsonEditorNavigation(() => handleCueKindChange(k))}
         onEffectToggle={(e) => guardJsonEditorNavigation(() => handleEffectToggle(e))}
         onNewFile={() => guardJsonEditorNavigation(() => setShowNewFileModal(true))}
-        onSave={() => void handleSave()}
+        onSave={() => holdWhileWriting(handleSave)}
         onImport={() => guardJsonEditorNavigation(() => void handleImport())}
         onExport={() => void handleExport()}
         onDelete={() => setShowDeleteConfirm(true)}
         canSave={!!(editorDoc?.mode === 'effect' ? currentEffectDefinition : currentCueDefinition)}
         hasFile={hasFile}
+        writing={writingFile}
         newFileLabel={newFileLabel}
         importLabel={importLabel}
         exportLabel={exportLabel}
@@ -349,7 +358,7 @@ const CueEditor: React.FC = () => {
         danger
         onConfirm={() => {
           setShowDeleteConfirm(false)
-          void handleDelete()
+          holdWhileWriting(handleDelete)
         }}
         onCancel={() => setShowDeleteConfirm(false)}
       />

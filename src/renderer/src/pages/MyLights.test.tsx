@@ -198,6 +198,48 @@ describe('MyLights editor modal', () => {
     expect(saveMyLights).toHaveBeenCalledWith([])
   })
 
+  it('holds Delete while a save is in flight', async () => {
+    let finishSave!: (result: { success: false; error: string }) => void
+    saveMyLights.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSave = resolve
+        }),
+    )
+    const { store } = renderPage()
+    fireEvent.click(screen.getByText('Front PAR'))
+    fireEvent.change(nameInput(), { target: { value: 'Renamed PAR' } })
+    fireEvent.click(screen.getByText('Save'))
+    await waitFor(() => expect(screen.getByText('Save')).toBeDisabled())
+
+    expect(screen.getByText('Delete')).toBeDisabled()
+    fireEvent.click(screen.getByText('Delete'))
+    await act(async () => finishSave({ success: false, error: 'locked' }))
+
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(saveMyLights).toHaveBeenCalledTimes(1)
+    expect(store.get(myDmxLightsAtom)).toEqual([fixture()])
+  })
+
+  it('holds Save while a delete is in flight', async () => {
+    let finishDelete!: (result: { success: true }) => void
+    saveMyLights.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishDelete = resolve
+        }),
+    )
+    renderPage()
+    fireEvent.click(screen.getByText('Front PAR'))
+    fireEvent.click(screen.getByText('Delete'))
+    await answerPrompt('Delete')
+    await waitFor(() => expect(saveMyLights).toHaveBeenCalledTimes(1))
+
+    expect(screen.getByText('Save')).toBeDisabled()
+    await act(async () => finishDelete({ success: true }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('leaves the light in place when the delete prompt is declined', async () => {
     renderPage()
     fireEvent.click(screen.getByText('Front PAR'))

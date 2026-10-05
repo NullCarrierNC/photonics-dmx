@@ -184,6 +184,32 @@ describe('useDebouncedSave', () => {
     expect(write).toHaveBeenCalledTimes(2)
   })
 
+  it('writes a step back to a value seeded while a newer write is in flight', async () => {
+    const answers: ((landed: boolean) => void)[] = []
+    const write = jest.fn<(value: number) => Promise<boolean>>(
+      () => new Promise((resolve) => answers.push(resolve)),
+    )
+    const { result } = renderHook(() =>
+      useDebouncedSave(write, { quietMs: 100, isEqual: (a: number, b: number) => a === b }),
+    )
+
+    act(() => {
+      result.current.seed(50)
+      result.current.saveSoon(51)
+      result.current.flush()
+      result.current.saveSoon(52)
+      result.current.flush()
+    })
+    await act(async () => answers[0](true))
+    act(() => {
+      result.current.seed(51)
+      result.current.saveSoon(51)
+      result.current.flush()
+    })
+
+    expect(write.mock.calls.map(([value]) => value)).toEqual([51, 52, 51])
+  })
+
   it('writes nothing for the value a write in flight carries', () => {
     const write = jest.fn<(value: number) => Promise<boolean>>(() => new Promise(() => {}))
     const { result } = renderHook(() =>

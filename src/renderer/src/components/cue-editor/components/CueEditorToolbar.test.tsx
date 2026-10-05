@@ -25,6 +25,7 @@ const renderToolbar = (
       onDelete={jest.fn()}
       canSave={false}
       hasFile={false}
+      writing={false}
       newFileLabel="New Cue File"
       importLabel="Import Cue File"
       exportLabel="Export Cue File"
