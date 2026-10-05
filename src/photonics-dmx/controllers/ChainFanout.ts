@@ -7,7 +7,7 @@ import type { SongEventCondition } from './sequencer/interfaces'
 import { RigChain } from './RigChain'
 import { StrobeStateManager, type StrobeOutputGate } from './StrobeStateManager'
 import { ChainCueRuntime } from './ChainCueRuntime'
-import { forEachRig } from './forEachRig'
+import { forEachRig, RigCueFailures } from './forEachRig'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
 import type { MotionCueChangePayload } from '../../shared/ipc/common'
 
@@ -33,6 +33,7 @@ function noMotionCue(): MotionCueChangePayload {
  */
 export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   private chains: RigChain[] = []
+  private readonly audioFailures = new RigCueFailures()
   /** The strobe slot every chain's cue handlers set and the publisher reads. */
   public readonly strobeState: StrobeStateManager
 
@@ -202,9 +203,12 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
     gameModeActive: boolean,
   ): Promise<void> {
     const dispatchToken = {}
-    await Promise.allSettled(
-      this.chains.map((c) =>
-        c.audioCueHandler?.handleAudioData(
+    const rigs = this.chains.flatMap((c) =>
+      c.audioCueHandler ? [{ rigId: c.rigId, handler: c.audioCueHandler }] : [],
+    )
+    const results = await Promise.allSettled(
+      rigs.map(({ handler }) =>
+        handler.handleAudioData(
           audioData,
           config,
           primaryCueType,
@@ -216,6 +220,9 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
         ),
       ),
     )
+    // Keyed on the primary, so a failure logs once while the secondary and strobe slots change.
+    const cues = `audio cues with primary ${primaryCueType}`
+    results.forEach((result, index) => this.audioFailures.settle(rigs[index].rigId, cues, result))
   }
 
   public audioStop(): void {
