@@ -143,7 +143,8 @@ export class YargNetworkListener extends EventEmitter {
 
   /**
    * Closes the UDP socket and resolves when the OS has released the port
-   * (required before a new listener can bind the same port).
+   * (required before a new listener can bind the same port). Only the call that takes the socket
+   * out of `server` closes it.
    */
   public stop(): Promise<void> {
     const sock = this.server
@@ -160,18 +161,10 @@ export class YargNetworkListener extends EventEmitter {
       return Promise.resolve()
     }
     return new Promise((resolve) => {
-      try {
-        sock.close(() => {
-          log.info('YargNetworkListener server closed.')
-          resolve()
-        })
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException)?.code
-        if (code !== 'ERR_SOCKET_DGRAM_NOT_RUNNING') {
-          log.warn('YargNetworkListener: error during close:', err)
-        }
+      sock.close(() => {
+        log.info('YargNetworkListener server closed.')
         resolve()
-      }
+      })
     })
   }
 
