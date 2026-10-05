@@ -79,6 +79,17 @@ export class PersistentRunRegistry {
   }
 
   /**
+   * Takes one light out of the run's current pass, for a light another effect has taken, and adds
+   * the run to `emptied` once no light is left running the pass, for the caller to restart.
+   */
+  public takeLight(runId: string | undefined, emptied: Set<PersistentEffectRun>): void {
+    const run = runId ? this.runs.get(runId) : undefined
+    if (!run) return
+    run.remainingLights = Math.max(0, run.remainingLights - 1)
+    if (run.remainingLights === 0) emptied.add(run)
+  }
+
+  /**
    * Cancels every run registered under this name. Lights still running one finish their current
    * pass and find no run to restart.
    */
