@@ -10,8 +10,10 @@ import { ipv4AddressForInterface } from '../../photonics-dmx/senders/sacnInterfa
 import { isPlainObject } from '../../shared/plainObject'
 import { clampClockRateMs } from '../../shared/clockRate'
 import { isRb3SwitchTimerBound } from '../../shared/rb3SwitchTimer'
+import { isAudioGameModeDuration } from '../../shared/audioGameModeDuration'
 import { isBrightness, isColor } from '../../photonics-dmx/types'
 import { DEFAULT_AUDIO_IDLE_DETECTION } from '../../photonics-dmx/listeners/Audio/AudioConfig'
+import { DEFAULT_AUDIO_GAME_MODE } from '../../photonics-dmx/listeners/Audio/AudioTypes'
 import {
   CUE_DOMAINS,
   type CueDomain,
@@ -83,6 +85,29 @@ export function healStoredAudioIdleLook(
   }
   report?.(`Reset to default: ${reset.join(', ')}`)
   return { ...prefs, audioConfig: { ...audioConfig, idleDetection: healed } }
+}
+
+/**
+ * Brings a stored audio game mode cue duration window back to the default window when a bound is
+ * outside 1-600 s or the window is inverted, with an absent bound read as its default. The window
+ * is replaced whole, so it stays ordered.
+ */
+export function healStoredAudioGameMode(prefs: AppPreferences): AppPreferences {
+  const gameMode = prefs?.audioGameMode
+  if (!isPlainObject(gameMode)) {
+    return prefs
+  }
+  const min = gameMode.cueDurationMin ?? DEFAULT_AUDIO_GAME_MODE.cueDurationMin
+  const max = gameMode.cueDurationMax ?? DEFAULT_AUDIO_GAME_MODE.cueDurationMax
+  if (isAudioGameModeDuration(min) && isAudioGameModeDuration(max) && min <= max) {
+    return prefs
+  }
+  const healed = {
+    ...gameMode,
+    cueDurationMin: DEFAULT_AUDIO_GAME_MODE.cueDurationMin,
+    cueDurationMax: DEFAULT_AUDIO_GAME_MODE.cueDurationMax,
+  }
+  return { ...prefs, audioGameMode: healed }
 }
 
 /**

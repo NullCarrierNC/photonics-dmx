@@ -7,6 +7,7 @@ import {
   migratePrefsV6ToV7,
 } from '../preferencesMigration'
 import {
+  healStoredAudioGameMode,
   healStoredClockRate,
   healStoredSenderConfigs,
   repairCueDomains,
@@ -394,6 +395,35 @@ describe('healStoredClockRate', () => {
     expect(out).not.toBe(prefs)
     expect(out.clockRate).toBe(50)
     expect(out.effectDebounce).toBe(4)
+  })
+})
+
+describe('healStoredAudioGameMode', () => {
+  const withGameMode = (audioGameMode: unknown): AppPreferences =>
+    ({ ...DEFAULT_PREFERENCES, audioGameMode }) as AppPreferences
+
+  it.each([
+    { cueDurationMin: 0.001, cueDurationMax: 20 },
+    { cueDurationMin: 5, cueDurationMax: 601 },
+    { cueDurationMin: 0, cueDurationMax: 0 },
+    { cueDurationMin: 'ten', cueDurationMax: 20 },
+    { cueDurationMin: 30, cueDurationMax: 10 },
+    { cueDurationMin: 30 },
+  ])('restores the default duration range over a stored range of %o', (range) => {
+    const out = healStoredAudioGameMode(withGameMode({ enabled: true, ...range }))
+
+    expect(out.audioGameMode).toEqual({ enabled: true, cueDurationMin: 5, cueDurationMax: 20 })
+  })
+
+  it('keeps a stored duration range at the ends of 1-600 s', () => {
+    const prefs = withGameMode({ enabled: true, cueDurationMin: 1, cueDurationMax: 600 })
+    expect(healStoredAudioGameMode(prefs)).toBe(prefs)
+  })
+
+  it('returns the same object when no game mode is stored', () => {
+    const { audioGameMode: _gameMode, ...rest } = DEFAULT_PREFERENCES
+    const prefs: AppPreferences = rest
+    expect(healStoredAudioGameMode(prefs)).toBe(prefs)
   })
 })
 

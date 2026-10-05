@@ -5,10 +5,11 @@ import type { AudioGameModeConfig } from '../../../shared/ipcTypes'
 import { getAudioGameMode, setAudioGameMode } from '../ipcApi'
 import { createLogger } from '../../../shared/logger'
 import { DraftNumberField } from './controls/DraftField'
+import {
+  AUDIO_GAME_MODE_DURATION_SEC_MAX,
+  AUDIO_GAME_MODE_DURATION_SEC_MIN,
+} from '../../../shared/audioGameModeDuration'
 const log = createLogger('AudioGameModeSettings')
-
-const CUE_DURATION_ABS_MIN = 5
-const CUE_DURATION_ABS_MAX = 120
 
 const AudioGameModeSettings: React.FC = () => {
   const [loading, setLoading] = useState(true)
@@ -113,8 +114,8 @@ const AudioGameModeSettings: React.FC = () => {
               Minimum
             </label>
             <DraftNumberField
-              min={CUE_DURATION_ABS_MIN}
-              max={CUE_DURATION_ABS_MAX}
+              min={AUDIO_GAME_MODE_DURATION_SEC_MIN}
+              max={AUDIO_GAME_MODE_DURATION_SEC_MAX}
               step={1}
               className="w-full sm:w-32 p-2 border rounded bg-white dark:bg-gray-700 dark:text-gray-200"
               value={cueDurationMin}
@@ -128,8 +129,8 @@ const AudioGameModeSettings: React.FC = () => {
               Maximum
             </label>
             <DraftNumberField
-              min={CUE_DURATION_ABS_MIN}
-              max={CUE_DURATION_ABS_MAX}
+              min={AUDIO_GAME_MODE_DURATION_SEC_MIN}
+              max={AUDIO_GAME_MODE_DURATION_SEC_MAX}
               step={1}
               className="w-full sm:w-32 p-2 border rounded bg-white dark:bg-gray-700 dark:text-gray-200"
               value={cueDurationMax}

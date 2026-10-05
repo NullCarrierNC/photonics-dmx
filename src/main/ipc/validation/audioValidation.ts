@@ -15,6 +15,10 @@ import {
   AUDIO_BAND_GAIN_MIN,
 } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
 import { isPlainObject, isNonEmptyString, validateNumberInRange } from './primitives'
+import {
+  AUDIO_GAME_MODE_DURATION_SEC_MAX,
+  AUDIO_GAME_MODE_DURATION_SEC_MIN,
+} from '../../../shared/audioGameModeDuration'
 
 const AUDIO_CONFIG_KEYS = new Set([
   'deviceId',
@@ -322,11 +326,12 @@ export function validateAudioGameModePayload(
         break
       case 'cueDurationMin':
       case 'cueDurationMax': {
-        const n = Number(v)
-        if (!Number.isFinite(n) || n <= 0) {
-          return { ok: false, error: `${key} must be a positive number` }
+        const [lo, hi] = [AUDIO_GAME_MODE_DURATION_SEC_MIN, AUDIO_GAME_MODE_DURATION_SEC_MAX]
+        const duration = validateNumberInRange(v, lo, hi, key)
+        if (!duration.ok) {
+          return duration
         }
-        merged[key] = n
+        merged[key] = duration.value
         break
       }
       default:
