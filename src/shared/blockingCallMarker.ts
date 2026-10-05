@@ -5,6 +5,8 @@
  * Layout: an Int32 heartbeat counter and label length, a Float64 start time on
  * {@link monotonicNow}, then the label bytes.
  */
+import { TextDecoder, TextEncoder } from 'util'
+
 export const MARKER_BUFFER_BYTES = 256
 
 const HEARTBEAT = 0
@@ -48,7 +50,8 @@ export function beatHeart(): void {
 
 /**
  * Record that the main thread is entering a synchronous call that could block, such as a native
- * driver call. A no-op while no watchdog is running.
+ * driver call. The marker holds one call, so a mark inside a marked call replaces its label and the
+ * inner clear leaves none. A no-op while no watchdog is running.
  */
 export function markBlockingCall(label: string): void {
   if (!views) return
