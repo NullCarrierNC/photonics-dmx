@@ -123,6 +123,8 @@ export class ConsoleModeController {
   private consoleRestore: ConsoleListenerSnapshot | null = null
   /** The rig the console is open on, whose routing its output follows. */
   private consoleRig: DmxRig | null = null
+  /** The console's latest buffer, which the publisher a restart builds takes up again. */
+  private consoleBuffer: Record<number, number> = {}
   private onConsoleEnter: (() => void | Promise<void>) | null = null
 
   constructor(private readonly deps: ConsoleModeControllerDeps) {}
@@ -137,7 +139,8 @@ export class ConsoleModeController {
 
   /**
    * A restart can follow a save of the console's rig, so its routing is read again. A rig deleted
-   * meanwhile reaches no sender.
+   * meanwhile reaches no sender. The new publisher sends the console's latest buffer, including
+   * one sent while the old publisher was torn down.
    */
   public onControllersReinitializedWhileConsoleOpen(): void {
     if (this.consoleRestore === null || this.consoleRig === null) {
@@ -145,7 +148,7 @@ export class ConsoleModeController {
     }
     const rig = this.deps.getConfig().getDmxRig(this.consoleRig.id)
     this.consoleRig = rig ?? { ...this.consoleRig, outputs: [] }
-    this.deps.getDmxPublisher()?.setManualBuffer({}, this.consoleRig)
+    this.deps.getDmxPublisher()?.setManualBuffer(this.consoleBuffer, this.consoleRig)
   }
 
   /**
@@ -161,6 +164,7 @@ export class ConsoleModeController {
     }
     await this.onConsoleEnter?.()
     this.consoleRig = rig
+    this.consoleBuffer = {}
     if (this.consoleRestore !== null) {
       this.deps.getDmxPublisher()?.setManualBuffer({}, rig)
       return { success: true }
@@ -199,6 +203,7 @@ export class ConsoleModeController {
     this.deps.getDmxPublisher()?.clearManualBuffer()
     this.consoleRestore = null
     this.consoleRig = null
+    this.consoleBuffer = {}
     return { success: true }
   }
 
@@ -226,6 +231,7 @@ export class ConsoleModeController {
       log.warn('Ignoring console DMX: the lighting controllers are held failed')
       return
     }
+    this.consoleBuffer = buffer
     this.deps.getDmxPublisher()?.setManualBuffer(buffer, this.consoleRig)
   }
 

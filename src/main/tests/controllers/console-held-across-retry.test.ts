@@ -178,7 +178,7 @@ describe('a Retry after a restart fails with the DMX console open', () => {
 
     showRedCue()
     await sleep(FRAMES_MS)
-    expect(universe[1]).toBe(0)
+    expect(universe[1]).toBe(200)
 
     manager.getConsoleModeController().sendConsoleDmx({ 1: 120, 4: 255 })
     await sleep(FRAMES_MS)
