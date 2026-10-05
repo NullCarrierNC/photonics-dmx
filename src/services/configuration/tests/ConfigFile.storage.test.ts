@@ -81,6 +81,9 @@ const backupsOf = (filename: string): string[] =>
     .readdirSync(elsewhere)
     .filter((f) => f.startsWith(`${path.basename(filename, '.json')}.corrupt-`))
 
+const repairCopiesIn = (dir: string, filename: string): string[] =>
+  fs.readdirSync(dir).filter((f) => f.startsWith(`${path.basename(filename, '.json')}.repaired-`))
+
 const tokenIn = (filePath: string): string =>
   JSON.parse(fs.readFileSync(filePath, 'utf8')).data.token
 
@@ -141,6 +144,65 @@ describe('ConfigFile kept as a link', () => {
     expect(isLink(filename)).toBe(true)
     expect(tokenIn(target)).toBe('saved')
     expect(backupsOf(filename)).toHaveLength(1)
+  })
+
+  itWithLinks('reports a link whose target is missing and writes nothing through it', async () => {
+    const { filename, target } = linkedFile(null)
+    const { cf, recoveries } = open(filename)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(fs.existsSync(target)).toBe(false)
+    expect(cf.get().token).toBe('default')
+    expect(cf.wasFoundAtLoad()).toBe(true)
+    expect(isLink(filename)).toBe(true)
+    expect(recoveries).toEqual([
+      expect.objectContaining({
+        fileName: filename,
+        reason: 'linkTargetMissing',
+        leftInPlace: true,
+      }),
+    ])
+  })
+
+  itWithLinks('starts a save from the target of a link once it is back', async () => {
+    const { filename, target } = linkedFile(null)
+    const { cf } = open(filename)
+    fs.writeFileSync(target, envelope('synced'))
+
+    await cf.mutate((current) => ({ token: `${current.token} and edited` }))
+
+    expect(tokenIn(target)).toBe('synced and edited')
+    expect(isLink(filename)).toBe(true)
+  })
+
+  itWithLinks('keeps the copy of a restored link target beside the target', async () => {
+    const { filename, target } = linkedFile(null)
+    const { cf } = open(filename)
+    fs.writeFileSync(target, envelope('synced'))
+
+    await cf.update({ token: 'saved' })
+
+    expect(repairCopiesIn(configDir, filename)).toEqual([])
+    const copies = repairCopiesIn(elsewhere, filename)
+    expect(copies).toHaveLength(1)
+    expect(tokenIn(path.join(elsewhere, copies[0]))).toBe('synced')
+    expect(tokenIn(target)).toBe('saved')
+  })
+
+  itWithLinks('keeps the copy of a linked file repaired by hand beside its target', async () => {
+    const { filename, target } = linkedFile('{ not json')
+    renameSyncMock.mockImplementation(() => {
+      throw errno('EPERM')
+    })
+    const { cf } = open(filename)
+    renameSyncMock.mockImplementation(actualFs.renameSync)
+    fs.writeFileSync(target, envelope('repaired'))
+
+    await cf.update({ token: 'saved' })
+
+    expect(repairCopiesIn(configDir, filename)).toEqual([])
+    expect(repairCopiesIn(elsewhere, filename)).toHaveLength(1)
+    expect(tokenIn(target)).toBe('saved')
   })
 
   itWithLinks('creates the missing target of a link at the first save', async () => {

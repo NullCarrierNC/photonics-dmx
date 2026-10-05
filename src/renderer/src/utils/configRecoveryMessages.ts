@@ -9,8 +9,8 @@ export interface ConfigRecoveryFile {
   reason?: string
   message?: string
   /**
-   * Set when a file that would not load is still there: one that could not be moved aside, or a
-   * newer version's file this version cannot read.
+   * Set when a file that would not load is still there: one that could not be moved aside, a link
+   * to a missing file, or a newer version's file this version cannot read.
    */
   leftInPlace?: boolean
 }
@@ -19,8 +19,8 @@ export interface ConfigRecoveryFile {
  * What to tell the user about settings files recovered at startup: one message for files that
  * were replaced by defaults, one for files that would not load and are still in place, one for
  * files where only some values were reset, one for files that held entries this version does not
- * use, and one each for files from a newer version that are in use or unreadable, neither of which
- * is saved to.
+ * use, one for links to missing files, and one each for files from a newer version that are in use
+ * or unreadable, neither of which is saved to.
  */
 export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): string[] {
   const messages: string[] = []
@@ -29,7 +29,11 @@ export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): st
   const repairCopies = files.filter((f) => f.reason === 'repairCopied')
   const newer = files.filter((f) => f.reason === 'newerVersion' && f.leftInPlace !== true)
   const newerUnreadable = files.filter((f) => f.reason === 'newerVersion' && f.leftInPlace === true)
-  const leftInPlace = files.filter((f) => f.reason !== 'newerVersion' && f.leftInPlace === true)
+  const missingTargets = files.filter((f) => f.reason === 'linkTargetMissing')
+  const leftInPlace = files.filter(
+    (f) =>
+      f.reason !== 'newerVersion' && f.reason !== 'linkTargetMissing' && f.leftInPlace === true,
+  )
   const replaced = files.filter(
     (f) =>
       f.reason !== 'repaired' &&
@@ -48,6 +52,12 @@ export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): st
     const list = leftInPlace.map((f) => f.fileName).join(', ')
     messages.push(
       `A local settings file was invalid and could not be moved aside, so defaults are in use. Repair it and relaunch to load it, or leave it and the next save moves it aside. (${list})`,
+    )
+  }
+  if (missingTargets.length > 0) {
+    const list = missingTargets.map((f) => f.fileName).join(', ')
+    messages.push(
+      `A local settings file is a link to a file that is missing, so defaults are in use. Restore the file and relaunch to load it, or leave it and the next save writes it. (${list})`,
     )
   }
   if (repaired.length > 0) {

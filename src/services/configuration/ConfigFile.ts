@@ -12,6 +12,7 @@ import {
 } from './configCorruptTypes'
 import { migrateStepwise, readEnvelope, type ConfigWithVersion } from './configFileEnvelope'
 import {
+  isDanglingLink,
   linkTargetPath,
   readFileSyncWithRetry,
   readFileWithRetry,
@@ -101,7 +102,10 @@ export class ConfigFile<T> {
   // Serializes saves so only one writeFile+rename is in flight per file at a time,
   // avoiding concurrent renames racing the same destination.
   private saveChain: Promise<void> = Promise.resolve()
-  /** Set while a corrupt file could not be moved aside. No write replaces it until one can. */
+  /**
+   * Set while a file that would not load is held in place: a corrupt one that could not be moved
+   * aside, or a link whose target is missing. No write replaces it until one can.
+   */
   private corruptFileInPlace = false
   /** Set when a hand repair was adopted and no whole-file replacement has copied it yet. */
   private repairNotCopied = false
@@ -134,7 +138,7 @@ export class ConfigFile<T> {
     this.normalizeLoaded = hooks.normalizeLoaded
     this.dataVersion = hooks.dataVersion
     this.ensureConfigDirectory(configDir)
-    this.foundAtLoad = fs.existsSync(this.filePath)
+    this.foundAtLoad = fs.existsSync(this.filePath) || isDanglingLink(this.filePath)
     this.data = this.load()
   }
 
@@ -222,6 +226,7 @@ export class ConfigFile<T> {
    */
   private load(): T {
     if (!fs.existsSync(this.filePath)) {
+      if (isDanglingLink(this.filePath)) return this.holdDanglingLink()
       log.info(`Configuration file not found: ${this.filePath}, creating default`)
       this.save(this.defaultData).catch((err) =>
         log.error(`[Photonics Config] Failed to save default config to ${this.filePath}:`, err),
@@ -264,6 +269,25 @@ export class ConfigFile<T> {
     }
 
     return decoded.data
+  }
+
+  /**
+   * A link whose target is missing, such as a synced file not restored yet, stays as it is with
+   * defaults in use. The next turn loads the target if it is back, and a save otherwise writes it.
+   */
+  private holdDanglingLink(): T {
+    this.corruptFileInPlace = true
+    const fileName = path.basename(this.filePath)
+    const message = `It links to ${linkTargetPath(this.filePath)}, which is missing, so defaults are in use.`
+    log.warn(`[Photonics Config] ${fileName}: ${message}`)
+    this.onCorruptRecovery?.({
+      fileName,
+      filePath: this.filePath,
+      reason: 'linkTargetMissing',
+      message,
+      leftInPlace: true,
+    })
+    return this.freshDefaults()
   }
 
   /**
@@ -479,14 +503,18 @@ export class ConfigFile<T> {
     })
   }
 
-  /** Keeps the adopted hand repair, and whatever turns since added to it, as a sibling copy. */
+  /**
+   * Keeps the adopted hand repair, and whatever turns since added to it, as a copy beside the file,
+   * or beside its target for a file kept as a link.
+   */
   private async copyAdoptedRepair(): Promise<void> {
     if (!this.repairNotCopied) {
       return
     }
-    const dest = repairedCopyFilePath(this.filePath)
+    const stored = linkTargetPath(this.filePath)
+    const dest = repairedCopyFilePath(stored)
     try {
-      await fsPromises.copyFile(this.filePath, dest)
+      await fsPromises.copyFile(stored, dest)
     } catch (error) {
       // A file deleted or moved by hand since the adopt leaves nothing to keep.
       if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error
@@ -552,8 +580,9 @@ export class ConfigFile<T> {
   }
 
   /**
-   * A corrupt file left in place at load may have been repaired by hand since. One that now reads
-   * cleanly becomes the data the turn starts from, and the write saves over it.
+   * A corrupt file left in place at load may have been repaired by hand since, and a missing link
+   * target restored. One that now reads cleanly becomes the data the turn starts from, and the
+   * write saves over it.
    */
   private async adoptRepairedFile(): Promise<void> {
     if (!this.corruptFileInPlace) {

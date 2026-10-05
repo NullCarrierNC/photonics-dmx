@@ -93,6 +93,17 @@ export function linkTargetPath(filePath: string): string {
   return target
 }
 
+/** Whether a path is a link whose chain ends at a file that is missing. */
+export function isDanglingLink(filePath: string): boolean {
+  if (!isSymbolicLink(filePath)) return false
+  try {
+    fs.statSync(filePath)
+    return false
+  } catch (error) {
+    return errorCode(error) === 'ENOENT'
+  }
+}
+
 function isSymbolicLink(filePath: string): boolean {
   try {
     return fs.lstatSync(filePath).isSymbolicLink()

@@ -67,6 +67,16 @@ describe('configRecoveryMessages', () => {
     expect(messages[0]).not.toMatch(/relaunch/i)
   })
 
+  it('reports a link to a missing file as using defaults until the file is back', () => {
+    const messages = configRecoveryMessages([
+      { fileName: 'dmxRigs.json', reason: 'linkTargetMissing', leftInPlace: true },
+    ])
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toContain('dmxRigs.json')
+    expect(messages[0]).toMatch(/link to a file that is missing/)
+    expect(messages[0]).not.toContain('moved aside')
+  })
+
   it('reports a hand repair replaced by a save as kept under the copy it names', () => {
     const messages = configRecoveryMessages([
       {
