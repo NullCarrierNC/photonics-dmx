@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { ipcMain, type IpcMainEvent } from 'electron'
 import { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
 import { DmxLightManager } from '../../photonics-dmx/controllers/DmxLightManager'
 import { ILightingController } from '../../photonics-dmx/controllers/sequencer/interfaces'
@@ -30,7 +30,12 @@ export interface AudioControllerDeps {
   runtimeBroadcaster: RuntimeBroadcaster
 }
 
-type AudioDataHandler = (event: unknown, data: unknown) => void
+type AudioDataHandler = (event: Pick<IpcMainEvent, 'sender'>, data: unknown) => void
+
+const FROM_ANOTHER_WINDOW = {
+  ok: false,
+  error: 'sent by a window other than the one capturing audio',
+} as const
 
 export class AudioController {
   private audioProcessor: AudioCueProcessor | null = null
@@ -39,6 +44,8 @@ export class AudioController {
   private broadcastAudioMirror: ((data: AudioLightingData) => void) | null = null
   /** Opens the main window, where capture runs, when there is none. Set by the window layer. */
   private openCaptureWindow: (() => void) | null = null
+  /** The web contents id of the window capturing audio, the only one whose frames are taken. */
+  private captureContentsId: (() => number | null) | null = null
   /** Throttle logs for invalid renderer audio frames (can arrive at high rate). */
   private invalidAudioFrameCount = 0
   private invalidAudioFrameLastLogMs = 0
@@ -63,6 +70,10 @@ export class AudioController {
 
   public setOpenCaptureWindow(fn: (() => void) | null): void {
     this.openCaptureWindow = fn
+  }
+
+  public setCaptureContentsId(fn: (() => number | null) | null): void {
+    this.captureContentsId = fn
   }
 
   public async enableAudio(isInitialized: boolean, initAsync: () => Promise<void>): Promise<void> {
@@ -129,8 +140,9 @@ export class AudioController {
         ipcMain.removeListener(RENDERER_SEND.AUDIO_DATA, this.audioDataHandler)
         this.audioDataHandler = null
       }
-      this.audioDataHandler = (_: unknown, data: unknown) => {
-        const validated = validateAudioLightingData(data)
+      this.audioDataHandler = (event, data) => {
+        const fromCapture = event.sender.id === this.captureContentsId?.()
+        const validated = fromCapture ? validateAudioLightingData(data) : FROM_ANOTHER_WINDOW
         if (!validated.ok) {
           this.invalidAudioFrameCount++
           const now = Date.now()

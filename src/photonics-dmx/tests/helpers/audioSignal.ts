@@ -4,8 +4,8 @@
  * noise gate.
  */
 
-export const TEST_SAMPLE_RATE = 48000
-export const TEST_FFT_SIZE = 4096
+const TEST_SAMPLE_RATE = 48000
+const TEST_FFT_SIZE = 4096
 export const TEST_BIN_SIZE = TEST_SAMPLE_RATE / TEST_FFT_SIZE
 
 const MIN_DB = -100
@@ -69,8 +69,11 @@ function fft(re: Float64Array, im: Float64Array): void {
   }
 }
 
-/** The gated byte spectrum the capture hands the analysers for `samples`. */
-export function byteSpectrum(samples: Float32Array): Uint8Array {
+/**
+ * The byte spectrum the capture hands the analysers for `samples`, gated at `noiseFloor` (the
+ * capture's own floor unless given).
+ */
+export function byteSpectrum(samples: Float32Array, noiseFloor = NOISE_FLOOR): Uint8Array {
   const n = samples.length
   const re = new Float64Array(n)
   const im = new Float64Array(n)
@@ -86,7 +89,7 @@ export function byteSpectrum(samples: Float32Array): Uint8Array {
     const db = magnitude > 0 ? 20 * Math.log10(magnitude) : -Infinity
     const scaled = Math.floor((255 / (MAX_DB - MIN_DB)) * (db - MIN_DB))
     const byte = Math.max(0, Math.min(255, scaled))
-    bytes[k] = byte >= NOISE_FLOOR ? byte : 0
+    bytes[k] = byte >= noiseFloor ? byte : 0
   }
   return bytes
 }

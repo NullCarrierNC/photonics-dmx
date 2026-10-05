@@ -44,4 +44,5 @@ export function setupIpcHandlers(
     windowManager.broadcastAudioMirror(data)
   })
   audio.setOpenCaptureWindow(() => windowManager.ensureMainWindow())
+  audio.setCaptureContentsId(() => windowManager.mainWindowContentsId())
 }

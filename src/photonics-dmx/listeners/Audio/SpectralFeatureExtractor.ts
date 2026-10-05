@@ -39,25 +39,43 @@ export function spectralCentroid(
   return nyquist > 0 ? Math.min(1, centroidHz / nyquist) : 0
 }
 
+/** The decibel span an analyser maps its frequency bytes 0-255 onto. */
+interface DecibelRange {
+  minDecibels: number
+  maxDecibels: number
+}
+
+/** The Web Audio AnalyserNode's own default range. */
+const ANALYSER_DEFAULT_DECIBELS: DecibelRange = { minDecibels: -100, maxDecibels: -30 }
+
 /**
- * Spectral flatness: geometric mean / arithmetic mean. 0 = tonal, 1 = noise-like, and 0 for a
- * silent frame.
+ * Spectral flatness of the power spectrum decoded from the analyser's ungated bytes `data` over its
+ * `decibels` range: geometric mean / arithmetic mean, 0 = tonal, 1 = noise-like. A frame the noise
+ * gate silences, which `gatedData` reads all 0, reads 0. A peak above `maxDecibels` is clipped.
  */
-export function spectralFlatness(data: Uint8Array | number[]): number {
+export function spectralFlatness(
+  data: Uint8Array | number[],
+  gatedData: Uint8Array | number[] = data,
+  decibels: DecibelRange = ANALYSER_DEFAULT_DECIBELS,
+): number {
   const len = data.length
+  const { minDecibels, maxDecibels } = decibels
+  const dbPerByte = (maxDecibels - minDecibels) / 255
   let sumLog = 0
   let sum = 0
-  let signal = 0
   for (let i = 0; i < len; i++) {
-    const mag = (data[i] ?? 0) / 255 + EPSILON
-    sumLog += Math.log(mag)
-    sum += mag
-    signal += data[i] ?? 0
+    const power = 10 ** ((minDecibels + dbPerByte * (data[i] ?? 0)) / 10)
+    sumLog += Math.log(power)
+    sum += power
+  }
+  let signal = 0
+  for (let i = 0; i < gatedData.length; i++) {
+    signal += gatedData[i] ?? 0
   }
   if (signal <= 0) return 0
   const geoMean = Math.exp(sumLog / len)
   const arithMean = sum / len
-  return arithMean > EPSILON ? Math.min(1, geoMean / arithMean) : 0
+  return arithMean > 0 ? Math.min(1, geoMean / arithMean) : 0
 }
 
 /**
@@ -178,10 +196,6 @@ export interface BandSpectralFeatures {
   centroid: number
 }
 
-/**
- * Flatness, crest, and centroid for an FFT slice [startBin, endBin).
- * Centroid is the energy-weighted mean frequency in Hz, mapped to 0–1 across the band Hz span.
- */
 function fftSlice(
   data: Uint8Array | number[],
   startBin: number,
@@ -193,6 +207,11 @@ function fftSlice(
   return data.slice(startBin, endBin)
 }
 
+/**
+ * Flatness, crest, and centroid for an FFT slice [startBin, endBin) of the gated `data`, with
+ * flatness read from the same slice of `ungatedData` in the analyser's `decibels`.
+ * Centroid is the energy-weighted mean frequency in Hz, mapped to 0-1 across the band Hz span.
+ */
 export function extractBandFeatures(
   data: Uint8Array | number[],
   binSize: number,
@@ -200,13 +219,15 @@ export function extractBandFeatures(
   endBin: number,
   bandMinHz: number,
   bandMaxHz: number,
+  ungatedData: Uint8Array | number[] = data,
+  decibels: DecibelRange = ANALYSER_DEFAULT_DECIBELS,
 ): BandSpectralFeatures {
   const len = Math.max(0, endBin - startBin)
   if (len === 0) {
     return { flatness: 0, crest: 0, centroid: 0 }
   }
   const slice = fftSlice(data, startBin, endBin)
-  const flatness = spectralFlatness(slice)
+  const flatness = spectralFlatness(fftSlice(ungatedData, startBin, endBin), slice, decibels)
   const crest = spectralCrest(slice)
 
   let sumMag = 0
@@ -226,18 +247,24 @@ export function extractBandFeatures(
   return { flatness, crest, centroid }
 }
 
+/**
+ * Every spectral feature of the gated `frequencyData`, with flatness read from `ungatedData` in the
+ * analyser's `decibels`.
+ */
 export function extractAll(
   frequencyData: Uint8Array | number[],
   timeDomainData: Float32Array | null,
   binSize: number,
   sampleRate: number,
+  ungatedData: Uint8Array | number[] = frequencyData,
+  decibels: DecibelRange = ANALYSER_DEFAULT_DECIBELS,
 ): SpectralFeatures {
   const nyquistHz = sampleRate / 2
   const centroidNorm = spectralCentroid(frequencyData, binSize, nyquistHz)
   const centroidHz = centroidNorm * nyquistHz
   return {
     spectralCentroid: centroidNorm,
-    spectralFlatness: spectralFlatness(frequencyData),
+    spectralFlatness: spectralFlatness(ungatedData, frequencyData, decibels),
     spectralRolloff: spectralRolloff(frequencyData, binSize, 0.85, nyquistHz),
     spectralCrest: spectralCrest(frequencyData),
     spectralSpread: spectralSpread(frequencyData, binSize, centroidHz, nyquistHz),

@@ -47,6 +47,7 @@ export function withCollaboratorGetters<T extends Record<string, unknown>>(mock:
         updateAudioConfig: flat('updateAudioConfig'),
         setBroadcastAudioMirror: flat('setAudioMirrorBroadcaster'),
         setOpenCaptureWindow: flat('setOpenCaptureWindow'),
+        setCaptureContentsId: flat('setCaptureContentsId'),
       },
     })
   }

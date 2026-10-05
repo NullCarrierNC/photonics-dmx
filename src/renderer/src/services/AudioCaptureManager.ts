@@ -19,7 +19,6 @@ import {
   extractBandFeatures,
 } from '../../../photonics-dmx/listeners/Audio/SpectralFeatureExtractor'
 import { MultibandOnsetDetector } from '../../../photonics-dmx/listeners/Audio/MultibandOnsetDetector'
-import { MelBandAnalyser } from '../../../photonics-dmx/listeners/Audio/MelBandAnalyser'
 import { computeChromagram } from '../../../photonics-dmx/listeners/Audio/ChromaAnalyser'
 import { KeyDetector } from '../../../photonics-dmx/listeners/Audio/KeyDetector'
 import { getBandEnergy } from '../../../photonics-dmx/listeners/Audio/bandEnergy'
@@ -91,7 +90,6 @@ export class AudioCaptureManager {
 
   private beatDetector: BeatDetector
   private multibandOnset: MultibandOnsetDetector
-  private melBandAnalyser: MelBandAnalyser | null = null
   private keyDetector: KeyDetector
   private frameIndex = 0
 
@@ -184,11 +182,6 @@ export class AudioCaptureManager {
       this.frameIndex = 0
       this.beatDetector.reset()
       this.multibandOnset.reset()
-      this.melBandAnalyser = new MelBandAnalyser(
-        this.audioContext.sampleRate,
-        this.analyser.fftSize,
-        24,
-      )
       this.keyDetector.reset()
 
       // Build bin-to-band mapping now that we have audio context
@@ -262,7 +255,6 @@ export class AudioCaptureManager {
     this.source = null
     this.stream = null
     this.analyser = null
-    this.melBandAnalyser = null
     this.analysisTimer = null
     this.isCapturing = false
   }
@@ -305,7 +297,6 @@ export class AudioCaptureManager {
     this.closeAudioContext()
 
     this.analyser = null
-    this.melBandAnalyser = null
     this.isCapturing = false
 
     // Reset state
@@ -364,11 +355,6 @@ export class AudioCaptureManager {
     // Update analyser if active and FFT size changed
     if (this.analyser && config.fftSize && config.fftSize !== oldConfig.fftSize) {
       this.analyser.fftSize = config.fftSize
-      this.melBandAnalyser = new MelBandAnalyser(
-        this.audioContext!.sampleRate,
-        this.analyser.fftSize,
-        24,
-      )
       // Rebuild mapping since FFT size changed
       this.rebuildBinToBandMap()
       log.info(`Updated FFT size to ${config.fftSize}`)
@@ -419,7 +405,7 @@ export class AudioCaptureManager {
     const timeDomainArray = this.timeDomainBuffer
     this.analyser.getFloatTimeDomainData(timeDomainArray)
 
-    // Calculate frequency bands and include raw FFT data (byte data is linear 0-255, IPC-safe)
+    // Calculate bands and include raw FFT data (dB bytes, minDecibels at 0 to maxDecibels at 255)
     const audioData = this.calculateFrequencyBands(dataArray, timeDomainArray)
 
     // Always send to main process via IPC (full frame rate)
@@ -562,7 +548,14 @@ export class AudioCaptureManager {
       }
     }
 
-    const spectral = extractAll(gatedData, timeDomainData, binSize, sampleRate)
+    const spectral = extractAll(
+      gatedData,
+      timeDomainData,
+      binSize,
+      sampleRate,
+      frequencyData,
+      this.analyser,
+    )
 
     const bandSpectralFeatures: Record<
       string,
@@ -578,12 +571,12 @@ export class AudioCaptureManager {
         endBin,
         band.minHz,
         band.maxHz,
+        frequencyData,
+        this.analyser,
       )
     }
 
     const bandOnsets = this.multibandOnset.processFrame(gatedData)
-
-    const melBands = this.melBandAnalyser?.computeMelBands(gatedData)
 
     const chromagram = computeChromagram(gatedData, binSize)
     const keyResult = this.keyDetector.detect(chromagram)
@@ -603,7 +596,6 @@ export class AudioCaptureManager {
       ...spectral,
       bandSpectralFeatures,
       bandOnsets,
-      melBands,
       chromagram,
       detectedKey: keyResult.key,
       detectedKeyStrength: keyResult.strength,
