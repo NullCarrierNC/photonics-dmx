@@ -93,11 +93,41 @@ describe('AudioGameModeSettings cue duration boxes', () => {
     expect(max.value).toBe('10')
   })
 
-  it('holds a duration above the ceiling at 120', async () => {
+  it('holds a duration above the ceiling at 600', async () => {
     const { max } = await renderPanel()
 
-    await commit(max, '500')
+    await commit(max, '601')
 
-    expect(setAudioGameMode).toHaveBeenCalledWith({ cueDurationMin: 10, cueDurationMax: 120 })
+    expect(setAudioGameMode).toHaveBeenCalledWith({ cueDurationMin: 10, cueDurationMax: 600 })
+  })
+
+  it('holds a duration under a second at 1', async () => {
+    const { min } = await renderPanel()
+
+    await commit(min, '0.001')
+
+    expect(setAudioGameMode).toHaveBeenCalledWith({ cueDurationMin: 1, cueDurationMax: 20 })
+  })
+
+  it('puts the stored range back when the save is refused', async () => {
+    setAudioGameMode.mockResolvedValueOnce({ success: false, error: 'refused' })
+    const { min, max } = await renderPanel()
+
+    await commit(min, '30')
+
+    expect(setAudioGameMode).toHaveBeenCalledWith({ cueDurationMin: 30, cueDurationMax: 30 })
+    expect(min.value).toBe('10')
+    expect(max.value).toBe('20')
+  })
+
+  it('puts the stored range back when the save throws', async () => {
+    setAudioGameMode.mockRejectedValueOnce(new Error('refused'))
+    const { min, max } = await renderPanel()
+
+    await commit(min, '30')
+
+    expect(setAudioGameMode).toHaveBeenCalledWith({ cueDurationMin: 30, cueDurationMax: 30 })
+    expect(min.value).toBe('10')
+    expect(max.value).toBe('20')
   })
 })

@@ -26,6 +26,8 @@ const setMotionEnabledGlobal = jest.fn()
 const setActiveYargMotionCueRef = jest.fn()
 const setActiveRb3MotionCueRef = jest.fn()
 const setActiveAudioMotionCueRef = jest.fn()
+const getAudioGameModeConfig = jest.fn()
+const setAudioGameModeConfig = jest.fn<(config: unknown) => Promise<void>>(async () => {})
 
 const mockConfig = {
   getAudioConfig,
@@ -49,8 +51,8 @@ const mockControllerManager = withCollaboratorGetters({
       getActiveAudioCueType: jest.fn(),
       getActiveSecondaryCueType: jest.fn(),
       setActiveAudioCueType: jest.fn(),
-      getAudioGameModeConfig: jest.fn(),
-      setAudioGameModeConfig: jest.fn(),
+      getAudioGameModeConfig,
+      setAudioGameModeConfig,
       setActiveAudioMotionCueRef,
       updateAudioConfig: updateLiveAudioConfig,
       setBroadcastAudioMirror: jest.fn(),
@@ -256,6 +258,31 @@ describe('SAVE_AUDIO_CONFIG', () => {
     getIsAudioEnabled.mockReturnValue(true)
     await handler(null, { enabled: true })
     expect(enableAudio).toHaveBeenCalled()
+  })
+})
+
+describe('SET_AUDIO_GAME_MODE', () => {
+  beforeEach(() => {
+    getAudioGameModeConfig.mockReturnValue({ enabled: true, cueDurationMin: 5, cueDurationMax: 20 })
+  })
+
+  it.each([{ cueDurationMin: 0.001 }, { cueDurationMax: 601 }, { cueDurationMin: 0 }])(
+    'refuses the duration in %o without storing it',
+    async (updates) => {
+      const result = await getHandler(CONFIG.SET_AUDIO_GAME_MODE)(null, updates)
+
+      expect(result).toEqual(expect.objectContaining({ success: false }))
+      expect(setAudioGameModeConfig).not.toHaveBeenCalled()
+    },
+  )
+
+  it('stores a duration range at the ends of 1-600 s', async () => {
+    const updates = { cueDurationMin: 1, cueDurationMax: 600 }
+
+    const result = await getHandler(CONFIG.SET_AUDIO_GAME_MODE)(null, updates)
+
+    expect(result).toEqual(expect.objectContaining({ success: true }))
+    expect(setAudioGameModeConfig).toHaveBeenCalledWith({ enabled: true, ...updates })
   })
 })
 

@@ -115,6 +115,22 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(prefs.effectDebounce).toBe(12)
   })
 
+  it('loads a stored audio game mode duration outside 1-600 s as the default range', () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 7, {
+      ...DEFAULT_PREFERENCES,
+      effectDebounce: 21,
+      audioGameMode: { enabled: true, cueDurationMin: 0.001, cueDurationMax: 601 },
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(prefs.audioGameMode).toEqual({ enabled: true, cueDurationMin: 5, cueDurationMax: 20 })
+    expect(prefs.effectDebounce).toBe(21)
+  })
+
   it('loads a stored sACN universe the protocol does not define as the lowest one it does', () => {
     const appData = freshAppData()
     seedPrefs(appData, 7, {

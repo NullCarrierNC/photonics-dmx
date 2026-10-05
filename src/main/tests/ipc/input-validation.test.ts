@@ -1533,15 +1533,22 @@ describe('inputValidation', () => {
         }
       })
 
-      it.each([{ enabled: 'yes' }, { cueDurationMin: -1 }])(
-        'rejects the malformed audioGameMode %p without storing it',
-        (audioGameMode) => {
-          expect(validatePreferencesPayload({ audioGameMode }).ok).toBe(false)
-        },
-      )
+      it.each([
+        { enabled: 'yes' },
+        { cueDurationMin: -1 },
+        { cueDurationMin: 0.001 },
+        { cueDurationMax: 601 },
+      ])('rejects the malformed audioGameMode %p without storing it', (audioGameMode) => {
+        expect(validatePreferencesPayload({ audioGameMode }).ok).toBe(false)
+      })
 
       it('accepts a well-formed audioGameMode', () => {
         expect(validatePreferencesPayload({ audioGameMode: { enabled: true } }).ok).toBe(true)
+      })
+
+      it('accepts an audioGameMode duration range at the ends of 1-600 s', () => {
+        const audioGameMode = { cueDurationMin: 1, cueDurationMax: 600 }
+        expect(validatePreferencesPayload({ audioGameMode }).ok).toBe(true)
       })
 
       it('accepts an unregistered activeAudioCueType but caps its length', () => {
