@@ -123,9 +123,9 @@ describe('coverage-threshold-check against the base CI names', () => {
     const { status, out } = repo.run(ZERO)
 
     expect(status).toBe(1)
-    expect(out).toContain(
-      'the working tree: global statements threshold 70 is below the base 80, against where HEAD meets development',
-    )
+    expect(out.match(/threshold 70 is below the base 80, against .*/g)).toEqual([
+      expect.stringContaining('against the branch base'),
+    ])
   })
 
   it('holds a tag on development to the release tag before it', () => {

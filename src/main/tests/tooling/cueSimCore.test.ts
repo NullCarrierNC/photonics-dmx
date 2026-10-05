@@ -285,11 +285,21 @@ describe('cueVersion bases', () => {
     expect(problems).toEqual([])
   })
 
-  it('holds HEAD off development to its branch base when there is no release before it', () => {
+  it('holds HEAD off development to its branch base once when there is no release before it', () => {
     const { bases, problems } = cueVersionBases(input({ releaseBefore: () => null }))
 
-    expect(bases.map(({ base }: { base: string }) => base)).toEqual([BRANCH_BASE, BRANCH_BASE])
+    expect(bases).toEqual([
+      { what: 'the working tree', commit: null, base: BRANCH_BASE, against: 'the branch base' },
+    ])
     expect(problems).toEqual([])
+  })
+
+  it('holds HEAD once to a release tagged at its branch base', () => {
+    const { bases } = cueVersionBases(
+      input({ commitOf: (ref: string) => ({ HEAD, 'v1.0.0': BRANCH_BASE })[ref] ?? null }),
+    )
+
+    expect(bases.map(({ base }: { base: string }) => base)).toEqual([BRANCH_BASE])
   })
 
   it('holds HEAD to the release before it when CI names a commit the clone lacks', () => {

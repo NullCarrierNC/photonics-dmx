@@ -247,6 +247,16 @@ describe('cueVersion guard on development', () => {
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('against the branch base')
   })
+
+  it('prints each problem once on a branch when CI names no commit', () => {
+    commitLibrary(3, 'Red')
+    git('checkout', '--quiet', '-b', 'feature')
+    commitLibrary(3, 'Blue')
+
+    const result = check({ baseRef: ZERO })
+
+    expect(result.stderr.match(/content changed but cueVersion is 3/g)).toHaveLength(1)
+  })
 })
 
 describe('cueVersion guard on a file the base does not have', () => {

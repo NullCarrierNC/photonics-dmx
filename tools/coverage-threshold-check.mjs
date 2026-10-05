@@ -224,7 +224,10 @@ if (named) {
   })
   if (note) console.log(note)
   for (const base of bases) {
-    comparisons.push({ what: 'the working tree', at: null, current: workingTree, ...base })
+    const held = comparisons.some(({ at, base: compared }) => at === null && compared === base.base)
+    if (base.base === null || !held) {
+      comparisons.push({ what: 'the working tree', at: null, current: workingTree, ...base })
+    }
   }
 }
 
