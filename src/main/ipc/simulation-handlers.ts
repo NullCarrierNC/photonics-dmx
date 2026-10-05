@@ -116,8 +116,8 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     })
 
   // Simulation dispatches through the same chains a live input drives, so simulation requests are
-  // refused while YARG, RB3E or audio is enabled, while the controllers are held failed, and while
-  // they restart or shut down.
+  // refused while YARG, RB3E or audio is enabled, while the DMX Console holds the wire, while the
+  // controllers are held failed, and while they restart or shut down.
   const liveInput = (): 'YARG' | 'RB3E' | 'Audio' | null => {
     if (controllerManager.getIsRb3Enabled()) return 'RB3E'
     if (controllerManager.getIsYargEnabled()) return 'YARG'
@@ -130,7 +130,11 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
   const simulationRefusal = (): SimulationRefusal | null => {
     const live = liveInput()
     if (live) return { success: false, error: `Disable ${live} before simulating cues` }
-    const refusal = phaseRefusal(controllerManager.getLifecyclePhase())
+    const phase = controllerManager.getLifecyclePhase()
+    if (phase === 'consoleMode') {
+      return { success: false, error: 'Close the DMX Console before simulating cues' }
+    }
+    const refusal = phaseRefusal(phase)
     if (refusal === 'failed') {
       return { success: false, error: 'Restart the lighting controllers before simulating cues' }
     }

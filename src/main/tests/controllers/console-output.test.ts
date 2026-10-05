@@ -105,6 +105,28 @@ describe('DMX console output through the controllers', () => {
     expect(universes.get('sacn')).toMatchObject({ 1: 200, 4: 255 })
   })
 
+  it("puts the console's channels back on the wire after a restart with the console open", async () => {
+    expect(await manager.enableConsoleMode('A')).toEqual({ success: true })
+    manager.getConsoleModeController().sendConsoleDmx('A', { 1: 200, 4: 255 })
+
+    await manager.restartControllers()
+
+    expect(manager.getLifecyclePhase()).toBe('consoleMode')
+    expect(universes.get('artnet')).toMatchObject({ 1: 200, 4: 255 })
+  })
+
+  it('puts a console frame sent while a restart tears down on the rebuilt wire', async () => {
+    expect(await manager.enableConsoleMode('A')).toEqual({ success: true })
+    manager.getConsoleModeController().sendConsoleDmx('A', { 1: 200 })
+    senders.resetSenderForControllerRestart.mockImplementationOnce(async () => {
+      manager.getConsoleModeController().sendConsoleDmx('A', { 1: 90, 4: 255 })
+    })
+
+    await manager.restartControllers()
+
+    expect(universes.get('artnet')).toMatchObject({ 1: 90, 4: 255 })
+  })
+
   it('hands cue output back after a disable lands while the entry pauses YARG', async () => {
     let yargEnabled = true
     let releasePause!: () => void
