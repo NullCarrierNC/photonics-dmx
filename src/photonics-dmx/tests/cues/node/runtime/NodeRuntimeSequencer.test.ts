@@ -675,6 +675,47 @@ describe('Node runtime with real Sequencer', () => {
     }
   })
 
+  it('runs a counter loop that waits on a delay node once per delay', () => {
+    jest.useFakeTimers()
+    try {
+      const delayNode: LogicNode = {
+        id: 'delay-1',
+        type: 'logic',
+        logicType: 'delay',
+        delayTime: { source: 'literal', value: 20 },
+      }
+      const countNode: LogicNode = {
+        id: 'count-1',
+        type: 'logic',
+        logicType: 'math',
+        operator: 'add',
+        left: { source: 'variable', name: 'ticks' },
+        right: { source: 'literal', value: 1 },
+        assignTo: 'ticks',
+      }
+      cueLevelVarStore.set('ticks', { type: 'number', value: 0 })
+
+      startCue(
+        defineCue({
+          id: 'delay-loop',
+          name: 'Delay Loop',
+          nodes: { logic: [delayNode, countNode] },
+          connections: [
+            { from: 'event-1', to: 'delay-1' },
+            { from: 'delay-1', to: 'count-1' },
+            { from: 'count-1', to: 'delay-1' },
+          ],
+          variables: [{ name: 'ticks', type: 'number', scope: 'cue', initialValue: 0 }],
+        }),
+      )
+      jest.advanceTimersByTime(70)
+
+      expect(cueLevelVarStore.get('ticks')?.value).toBe(3)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it.each([
     { name: 'waits until beat to complete action', id: 'wait-until-beat', beats: undefined },
     { name: 'waits until beat count before completing', id: 'wait-until-count', beats: 2 },

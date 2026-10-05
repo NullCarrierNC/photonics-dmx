@@ -114,6 +114,15 @@ describe('EffectCompiler', () => {
       )
     })
 
+    it('throws when an effect variable is scoped to the cue group', () => {
+      expectCompileError(
+        buildYargEffect({
+          variables: [{ name: 'base', type: 'number', scope: 'cue-group', initialValue: 5 }],
+        }),
+        "variable 'base' is scoped to the cue group, which an effect does not have.",
+      )
+    })
+
     it('should compile effect with parameter variables', () => {
       const effect = buildYargEffect({
         variables: [

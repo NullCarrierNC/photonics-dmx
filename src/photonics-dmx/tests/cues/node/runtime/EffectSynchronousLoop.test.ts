@@ -97,11 +97,11 @@ describe('an effect loop that runs without waiting', () => {
     return { busy: run.isBusy(), submitted, runtimeErrors }
   }
 
-  it('runs each action of a loop with no waits once per trigger', () => {
-    const run = trigger(loopEffect(action('A', 'front', 'none'), action('B', 'front', 'none')), 0)
-    expect(run.runtimeErrors).toEqual([])
-    expect(run.submitted).toEqual([expect.stringMatching(/_chain_A$/)])
-    expect(run.busy).toBe(false)
+  it('is refused at compile when no node in it can wait', () => {
+    const definition = loopEffect(action('A', 'front', 'none'), action('B', 'front', 'none'))
+    expect(() => EffectCompiler.compile(definition)).toThrow(
+      'Loop with nothing that waits: A → B → A',
+    )
   })
 
   it('stops a loop whose waiting action finds no lights on this rig', () => {

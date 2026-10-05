@@ -3,6 +3,7 @@ import {
   validateAudioEffectFile,
   validateEffectFile,
 } from '../../../cues/node/schema/validation'
+import { EffectCompiler } from '../../../cues/node/compiler/EffectCompiler'
 
 /**
  * Parity coverage: effect-file validation now runs the SAME semantic checks the
@@ -25,6 +26,16 @@ const baseEffect = (
 })
 
 const DELAY = { source: 'literal', value: 100 }
+
+const MATH = (id: string): Record<string, unknown> => ({
+  id,
+  type: 'logic',
+  logicType: 'math',
+  operator: 'add',
+  left: { source: 'variable', name: 'n' },
+  right: { source: 'literal', value: 1 },
+  assignTo: 'n',
+})
 
 const ACTION = {
   id: 'a1',
@@ -65,10 +76,7 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
           nodes: {
             events: [],
             actions: [],
-            logic: [
-              { id: 'l1', type: 'logic', logicType: 'delay', delayTime: DELAY },
-              { id: 'l2', type: 'logic', logicType: 'delay', delayTime: DELAY },
-            ],
+            logic: [MATH('l1'), MATH('l2')],
           },
           connections: [
             { id: 'c1', from: 'l1', to: 'l2' },
@@ -87,10 +95,7 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
           nodes: {
             events: [],
             actions: [],
-            logic: [
-              { id: 'l1', type: 'logic', logicType: 'delay', delayTime: DELAY },
-              { id: 'l2', type: 'logic', logicType: 'delay', delayTime: DELAY },
-            ],
+            logic: [MATH('l1'), MATH('l2')],
           },
           connections: [
             { id: 'c1', from: 'l1', to: 'l2' },
@@ -101,6 +106,23 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
       const result = validateAudioEffectFile(file)
       expect(result.valid).toBe(false)
       expect(result.errors.some((e) => e.includes('Circular dependency'))).toBe(true)
+    })
+
+    it.each(['yarg', 'audio'] as const)('accepts a %s logic loop that waits on a delay', (mode) => {
+      const file = effectFile(mode, [
+        baseEffect(mode, {
+          nodes: {
+            events: [],
+            actions: [],
+            logic: [{ id: 'd1', type: 'logic', logicType: 'delay', delayTime: DELAY }, MATH('l1')],
+          },
+          connections: [
+            { id: 'c1', from: 'd1', to: 'l1' },
+            { id: 'c2', from: 'l1', to: 'd1' },
+          ],
+        }),
+      ])
+      expect(validateEffectFile(file).errors).toEqual([])
     })
 
     it('allows a cycle that passes through an action node', () => {
@@ -165,6 +187,7 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
       loop: string[],
     ): Record<string, unknown> =>
       baseEffect(mode, {
+        events: [{ name: 'step' }, { name: 'tick' }],
         nodes: {
           events: [],
           actions: [],
@@ -178,22 +201,29 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
         ],
       })
 
+    /** Validates a file holding `effect`, then compiles the effect on its own. */
+    const compileValidated = (mode: 'yarg' | 'audio', effect: Record<string, unknown>) => {
+      const result = validateEffectFile(effectFile(mode, [effect]))
+      expect(result.errors).toEqual([])
+      if (!result.data) throw new Error('no validated file')
+      const [validated] = result.data.effects
+      return () => EffectCompiler.compile(validated)
+    }
+
     it.each(['yarg', 'audio'] as const)(
-      'rejects an effect whose actions loop in %s mode',
+      'refuses to compile a %s effect whose actions loop',
       (mode) => {
-        const file = effectFile(mode, [
+        const compile = compileValidated(
+          mode,
           loopEffect(mode, { actions: [action('A'), action('B')] }, ['A', 'B']),
-        ])
-        const result = validateEffectFile(file)
-        expect(result.valid).toBe(false)
-        expect(result.errors).toEqual([
-          "effect 'Effect One': Loop with nothing that waits: A → B → A",
-        ])
+        )
+        expect(compile).toThrow('Loop with nothing that waits: A → B → A')
       },
     )
 
-    it('rejects a loop through an event raiser and a logic node', () => {
-      const file = effectFile('yarg', [
+    it('refuses to compile a loop through an event raiser and a logic node', () => {
+      const compile = compileValidated(
+        'yarg',
         loopEffect(
           'yarg',
           {
@@ -213,25 +243,24 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
           },
           ['A', 'R', 'M'],
         ),
-      ])
-      const result = validateYargEffectFile(file)
-      expect(result.errors).toEqual([
-        "effect 'Effect One': Loop with nothing that waits: A → R → M → A",
-      ])
+      )
+      expect(compile).toThrow('Loop with nothing that waits: A → R → M → A')
     })
 
     it.each([
       ['a beat', lit('beat')],
       ['a variable', { source: 'variable', name: 'wait' }],
-    ])('accepts a loop through an action that waits for %s', (_case, waitUntil) => {
-      const file = effectFile('yarg', [
+    ])('compiles a loop through an action that waits for %s', (_case, waitUntil) => {
+      const compile = compileValidated(
+        'yarg',
         loopEffect('yarg', { actions: [action('A', waitUntil), action('B')] }, ['A', 'B']),
-      ])
-      expect(validateYargEffectFile(file).errors).toEqual([])
+      )
+      expect(compile).not.toThrow()
     })
 
-    it('accepts a loop through a delay', () => {
-      const file = effectFile('yarg', [
+    it('compiles a loop through a delay', () => {
+      const compile = compileValidated(
+        'yarg',
         loopEffect(
           'yarg',
           {
@@ -241,8 +270,8 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
           },
           ['A', 'D', 'R'],
         ),
-      ])
-      expect(validateYargEffectFile(file).errors).toEqual([])
+      )
+      expect(compile).not.toThrow()
     })
   })
 
@@ -296,10 +325,7 @@ describe('effect validation parity (cycles + conditional valid values)', () => {
           nodes: {
             events: [],
             actions: [],
-            logic: [
-              { id: 'l1', type: 'logic', logicType: 'delay', delayTime: DELAY },
-              { id: 'l2', type: 'logic', logicType: 'delay', delayTime: DELAY },
-            ],
+            logic: [MATH('l1'), MATH('l2')],
           },
           connections: [
             { id: 'c1', from: 'l1', to: 'l2' },
