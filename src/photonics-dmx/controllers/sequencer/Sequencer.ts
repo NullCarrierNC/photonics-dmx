@@ -279,9 +279,9 @@ export class Sequencer implements ILightingController {
     this.notifyMotionPatternsCleared()
   }
 
-  /** Removes every motion pattern, then tells the pattern subscribers. */
+  /** Stops every motion pattern with each head held at its last aim, then tells the subscribers. */
   private stopMotionPatterns(): void {
-    this.motionPatternEngine.removeAllPatterns()
+    this.motionPatternEngine.stopAllHoldingAim()
     this.notifyMotionPatternsCleared()
   }
 

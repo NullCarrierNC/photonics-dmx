@@ -145,6 +145,24 @@ describe('timed blackout', () => {
     expect(anyLit()).toBe(false)
   })
 
+  it('drops the queue of a layer whose effects all ended in the frame an instant blackout lands', () => {
+    const [queuedOn, waitedOn] = harness.lightManager.getLights(['front'], 'all')
+    const onLayer3 = (light: typeof queuedOn, duration: number) =>
+      getEffectSingleColor({ color: WHITE, duration, lights: [light], layer: 3 })
+    harness.sequencer.addEffectUnblockedNameWithCallback('waited', onLayer3(waitedOn, 50), () => {
+      void harness.sequencer.blackout(0)
+    })
+    harness.sequencer.addEffect('queued', onLayer3(queuedOn, 50))
+    harness.sequencer.addEffect('queued', onLayer3(queuedOn, 2000))
+
+    for (let elapsed = 0; elapsed < 600; elapsed += 10) {
+      harness.advanceBy(10)
+    }
+
+    expect(harness.sequencer.getActiveEffectsForLight(queuedOn.id).get(3)).toBeUndefined()
+    expect(anyLit()).toBe(false)
+  })
+
   it('leaves a look that starts after an instant blackout alone', async () => {
     lightEverything('settled-look')
 
@@ -291,6 +309,27 @@ describe('timed blackout on moving heads', () => {
     harness.advanceBy(100)
   }
 
+  const distinctTilts = (ms: number): Set<number | undefined> => {
+    const tilts = new Set<number | undefined>()
+    for (let elapsed = 0; elapsed < ms; elapsed += 50) {
+      harness.advanceBy(50)
+      tilts.add(head()?.tilt)
+    }
+    return tilts
+  }
+
+  const aimAt = (layer: number): void => {
+    harness.sequencer.addEffect(
+      'aim',
+      getEffectSingleColor({
+        color: { ...WHITE, intensity: 0, opacity: 0, pan: 70, tilt: 30 },
+        duration: 0,
+        lights: lights(),
+        layer,
+      }),
+    )
+  }
+
   it('keeps a motion pattern moving the heads through the fade', async () => {
     lightAndNod()
 
@@ -357,5 +396,103 @@ describe('timed blackout on moving heads', () => {
 
     expect(harness.sequencer.getMotionPattern('nod')).toBeUndefined()
     expect(cleared).toHaveBeenCalledTimes(1)
+  })
+
+  it("holds a motion pattern's last aim through an instant blackout", async () => {
+    lightAndNod()
+    const { pan, tilt } = head()!
+
+    await harness.sequencer.blackout(0)
+    harness.advanceBy(10)
+    harness.advanceBy(10)
+    harness.advanceBy(200)
+
+    expect(tilt).toBeDefined()
+    expect(head()).toMatchObject({ pan, tilt, intensity: 0 })
+  })
+
+  it("holds a motion pattern's last aim when the fade lands", async () => {
+    lightAndNod()
+
+    const done = harness.sequencer.blackout(100)
+    harness.advanceBy(110)
+    await done
+    const { pan, tilt } = head()!
+    harness.advanceBy(10)
+    harness.advanceBy(200)
+
+    expect(tilt).toBeDefined()
+    expect(head()).toMatchObject({ pan, tilt, intensity: 0 })
+  })
+
+  it('holds the aim of a pattern swapped in the frame an instant blackout lands', async () => {
+    lightAndNod()
+    const { pan, tilt } = head()!
+
+    harness.sequencer.addMotionPattern('nod', { ...nod, speedHz: 2 }, lights(), MOTION_LAYER, 0)
+    await harness.sequencer.blackout(0)
+    harness.advanceBy(10)
+    harness.advanceBy(10)
+
+    expect(head()).toMatchObject({ pan, tilt })
+  })
+
+  it.each([
+    ['below', 100],
+    ['on', MOTION_LAYER],
+    ['above', 130],
+  ])('moves a held head with a later pattern %s its layer', async (_where, layer) => {
+    lightAndNod()
+    await harness.sequencer.blackout(0)
+    harness.advanceBy(10)
+
+    harness.sequencer.addMotionPattern('next', nod, lights(), layer, 0)
+
+    expect(distinctTilts(300).size).toBeGreaterThan(3)
+  })
+
+  it.each([
+    ['below', 100],
+    ['on', MOTION_LAYER],
+    ['above', 130],
+  ])('aims a held head with a set-position %s its layer', async (_where, layer) => {
+    lightAndNod()
+    await harness.sequencer.blackout(0)
+    harness.advanceBy(10)
+
+    aimAt(layer)
+    harness.advanceBy(10)
+    harness.advanceBy(10)
+
+    expect(head()).toMatchObject({ pan: 70, tilt: 30 })
+  })
+
+  it.each([100, 130])(
+    'holds the aim of a pattern moved to layer %s in the frame an instant blackout lands',
+    async (layer) => {
+      lightAndNod()
+      const { pan, tilt } = head()!
+
+      harness.sequencer.addMotionPattern('nod', nod, lights(), layer, 0)
+      await harness.sequencer.blackout(0)
+      harness.advanceBy(10)
+      harness.advanceBy(10)
+
+      expect(tilt).toBeDefined()
+      expect(head()).toMatchObject({ pan, tilt })
+    },
+  )
+
+  it('sends a held head home when the pan and tilt clear', async () => {
+    lightAndNod()
+    await harness.sequencer.blackout(0)
+    harness.advanceBy(10)
+
+    harness.sequencer.schedulePanTiltClear()
+    harness.advanceBy(10)
+    harness.advanceBy(10)
+
+    expect(head()?.tilt).toBeUndefined()
+    expect(head()?.pan).toBeUndefined()
   })
 })

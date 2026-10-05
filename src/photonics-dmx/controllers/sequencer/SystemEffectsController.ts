@@ -30,7 +30,7 @@ export class SystemEffectsController implements ISystemEffectsController {
    * @constructor
    * @param lightTransitionController The underlying transition controller
    * @param layerManager The layer manager instance
-   * @param stopMotion Stops the motion patterns when a blackout's wipe lands
+   * @param stopMotion Stops the motion patterns, holding their aim, when a blackout's wipe lands
    */
   constructor(
     lightTransitionController: LightTransitionController,
@@ -211,10 +211,10 @@ export class SystemEffectsController implements ISystemEffectsController {
    * pan/tilt, and stops the motion patterns. Ends both the instant blackout and a completed fade.
    */
   private wipeToBlack(): void {
-    for (const layer of this.layerManager.getAllLayers()) {
-      this.layerManager.removeActiveEffect(layer, 'all')
-      this.layerManager.removeQueuedEffect(layer, 'all')
-    }
+    // Every queue goes, including one on a layer whose effects all ended in the frame whose
+    // completion waiter raised this wipe.
+    this.layerManager.clearAllActiveEffects()
+    this.layerManager.clearAllQueuedEffects()
     this.lightTransitionController.immediateBlackout()
     this.stopMotion()
     this.onBlackoutCompleteCallback?.()

@@ -2,6 +2,8 @@ import { performance } from 'perf_hooks'
 import { normalizeFixtureConfig, RGBIO } from '../../types'
 import type { ResolvedMotionPatternSetting } from '../../cues/node/compiler/ActionEffectFactory'
 import type { ActiveMotionPattern, FrameContext } from './interfaces'
+import { HELD_AIM_LAYER } from '../../constants/nodeConstants'
+import { transparentColor } from './lightBlending'
 import { LightTransitionController } from './LightTransitionController'
 import {
   TWO_PI,
@@ -84,6 +86,41 @@ export class MotionPatternEngine {
     const names = Array.from(this.patterns.keys())
     for (const name of names) {
       this.removePattern(name)
+    }
+  }
+
+  /**
+   * Stops every run and moves each light's last pattern aim onto {@link HELD_AIM_LAYER} as a
+   * position-only layer, so any later aim on a cue layer takes over from it and a pan/tilt clear
+   * drops it. The aim held is the top one among the layers that drove the light this frame.
+   */
+  public stopAllHoldingAim(): void {
+    const patternLayers = new Map<string, Set<number>>()
+    for (const run of this.patterns.values()) {
+      for (const light of run.lights) {
+        this.lastPanMotorDegByPatternLight.delete(`${run.name}:${light.id}`)
+        const layers = patternLayers.get(light.id) ?? new Set(this.releasedLayers.get(light.id))
+        layers.add(run.layer)
+        patternLayers.set(light.id, layers)
+      }
+    }
+    this.patterns.clear()
+    for (const [lightId, layers] of patternLayers) {
+      this.releasedLayers.delete(lightId)
+      const top = [...layers]
+        .sort((a, b) => b - a)
+        .map((layer) => this.ltc.getLightState(lightId, layer, false))
+        .find((state) => state.pan !== undefined || state.tilt !== undefined)
+      if (top) {
+        this.ltc.setGeneratorLayerState(lightId, HELD_AIM_LAYER, {
+          ...transparentColor(),
+          pan: top.pan,
+          tilt: top.tilt,
+        })
+      }
+      for (const layer of layers) {
+        this.ltc.removeGeneratorLayer(lightId, layer)
+      }
     }
   }
 

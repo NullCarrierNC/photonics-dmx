@@ -206,3 +206,6 @@ export const BLACKOUT_LAYER = 255
 
 /** The highest layer an action may draw on, the one under the blackout. */
 export const MAX_NODE_LAYER = BLACKOUT_LAYER - 1
+
+/** Where a blackout leaves a stopped motion pattern's aim, under every layer an action draws on. */
+export const HELD_AIM_LAYER = -1
