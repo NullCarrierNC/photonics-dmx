@@ -75,6 +75,8 @@ export class ControllerGraph {
   private rb3CueHandler: CueHandler | null = null
   private nodeCueLoader: NodeCueLoader | null = null
   private effectLoader: EffectLoader | null = null
+  /** Whether a build has seeded the master output from preferences. */
+  private masterOutputSeeded = false
 
   constructor(private readonly deps: ControllerGraphDeps) {}
 
@@ -222,14 +224,17 @@ export class ControllerGraph {
     this.deps.venueFrameProcessor.setVenuePostProcessingEnabled(
       normalizeVenuePostProcessingEnabled(config.getPreference('venuePostProcessingEnabled')),
     )
-    // Re-seed the persisted half of the master output controls. Blackout is session-only and is
-    // deliberately left as the operator set it, so a restart cannot quietly re-open the rig.
-    this.deps.masterOutput.setDimmerPercent(
-      normalizeMasterDimmerPercent(config.getPreference('masterDimmerPercent')),
-    )
-    this.deps.masterOutput.setStrobeOutputEnabled(
-      normalizeStrobeOutputEnabled(config.getPreference('strobeOutputEnabled')),
-    )
+    // The first build seeds the persisted half of the master output controls. Later builds keep
+    // the live state, which can hold a change whose save failed, and blackout is session-only.
+    if (!this.masterOutputSeeded) {
+      this.deps.masterOutput.setDimmerPercent(
+        normalizeMasterDimmerPercent(config.getPreference('masterDimmerPercent')),
+      )
+      this.deps.masterOutput.setStrobeOutputEnabled(
+        normalizeStrobeOutputEnabled(config.getPreference('strobeOutputEnabled')),
+      )
+      this.masterOutputSeeded = true
+    }
     // Subscribe the publisher to every chain's LightStateManager. Each chain's emission
     // writes its rig's lights into the publisher's aggregated map; a coalesced flush calls
     // publishNow once per tick.

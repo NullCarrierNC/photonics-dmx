@@ -100,7 +100,7 @@ export class ControllerManager {
   /**
    * Master dimmer, blackout latch and strobe output gate. Owned here for the same reason as
    * {@link venueFrameProcessor}: a publisher rebuild must not release a blackout the operator
-   * armed, and the graph re-seeds only the two halves that persist.
+   * armed, and the graph seeds only the two halves that persist, on its first build.
    */
   private readonly masterOutput = new MasterOutputState()
   /**
