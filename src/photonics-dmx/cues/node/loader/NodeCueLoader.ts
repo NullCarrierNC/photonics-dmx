@@ -277,7 +277,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     const sanitizedName = this.sanitizeFilename(filename)
     const filePath = this.resolveInDir(targetDir, sanitizedName)
 
-    return this.queueForFile(filePath, async () => {
+    await this.queueForFile(filePath, async () => {
       this.assertGroupIdFree(filePath, mode, content.group.id, 'Choose a different group ID.')
 
       const contents = JSON.stringify(content, null, 2)
@@ -288,20 +288,19 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
         const displaced = this.claimGroupId(filePath, mode, checked.file.group.id)
         await this.installFile(filePath, mode, checked, built, displaced)
       })
-
-      await this.publishChanges()
-      return { success: true, path: filePath }
     })
+    await this.publishChanges()
+    return { success: true, path: filePath }
   }
 
   public async deleteFile(filePath: string): Promise<{ success: boolean }> {
     const { filePath: resolvedPath } = this.resolveExistingCueFilePath(filePath)
-    return this.queueForFile(resolvedPath, async () => {
+    await this.queueForFile(resolvedPath, async () => {
       await fs.rm(resolvedPath, { force: true })
       this.forgetFile(resolvedPath)
-      await this.publishChanges()
-      return { success: true }
     })
+    await this.publishChanges()
+    return { success: true }
   }
 
   public getAvailableCueTypes(
@@ -338,7 +337,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
   }
 
   /** Bring a parsed file forward onto this build's rules and validate it for its mode. */
-  private async checkFile(
+  protected async checkFile(
     mode: NodeCueMode,
     parsed: unknown,
     effectFiles: EffectFilesByMode,

@@ -103,7 +103,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
     const sanitizedName = this.sanitizeFilename(filename)
     const filePath = this.resolveInDir(targetDir, sanitizedName)
 
-    return this.queueForFile(filePath, async () => {
+    await this.queueForFile(filePath, async () => {
       this.assertGroupIdFree(filePath, mode, content.group.id, 'Choose a different group ID.')
 
       await this.writeSavedFile(
@@ -112,20 +112,19 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
         options.createOnly ?? false,
         () => this.loadFile(mode, filePath),
       )
-
-      await this.publishChanges()
-      return { success: true, path: filePath }
     })
+    await this.publishChanges()
+    return { success: true, path: filePath }
   }
 
   public async deleteFile(filePath: string): Promise<{ success: boolean }> {
     const { filePath: resolvedPath } = this.resolveExistingEffectFilePath(filePath)
-    return this.queueForFile(resolvedPath, async () => {
+    await this.queueForFile(resolvedPath, async () => {
       await fs.rm(resolvedPath, { force: true })
       this.forgetFile(resolvedPath)
-      await this.publishChanges()
-      return { success: true }
     })
+    await this.publishChanges()
+    return { success: true }
   }
 
   /**

@@ -8,6 +8,7 @@ import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { EffectLoader } from '../../../../cues/node/loader/EffectLoader'
 import type { YargEffectFile } from '../../../../cues/types/nodeCueTypes'
+import { FileTurns, holdNextCall, type Hold } from '../../../helpers/loaderTurns'
 
 function minimalYargEffectFixture(groupId: string): YargEffectFile {
   return {
@@ -333,9 +334,27 @@ describe('EffectLoader compile errors surface on the summary', () => {
 })
 
 class WatchedEffectLoader extends EffectLoader {
+  private readonly turns = new FileTurns()
+
+  protected override queueForFile<T>(filePath: string, op: () => Promise<T>): Promise<T> {
+    return super.queueForFile(filePath, () => this.turns.run(filePath, op))
+  }
+
+  /** Settles with `call`, or at once when `call` waits behind a turn running on the file. */
+  public landedOrQueued(filePath: string, call: Promise<unknown>): Promise<unknown> {
+    return this.turns.landedOrQueued(filePath, call)
+  }
+
   /** Reports a file change the way the directory watcher does. */
   public reportChange(filePath: string): Promise<void> {
     return this.handleFileChange(filePath)
+  }
+
+  /** Holds the next write-back, which a load makes once it holds the file's group id. */
+  public holdNextWriteBack(): Hold {
+    const { hold, step } = holdNextCall(this.writeMigratedFile.bind(this))
+    this.writeMigratedFile = step
+    return hold
   }
 }
 
@@ -373,6 +392,22 @@ describe('EffectLoader watcher reports', () => {
 
     expect(changes).toHaveBeenCalledTimes(2)
     expect(loader.getSummary().yarg[0].groupName).toBe('Edited')
+  })
+
+  it('keeps an effect file deleted while a watcher read of it is in flight', async () => {
+    const { path: saved } = await loader.saveFile('yarg', 'e.json', minimalYargEffectFixture('g'))
+    await loader.reportChange(saved)
+    const writeBack = loader.holdNextWriteBack()
+    const watching = loader.reportChange(saved)
+    await writeBack.reached
+
+    const deleted = loader.deleteFile(saved)
+    await loader.landedOrQueued(saved, deleted)
+    writeBack.release()
+    await Promise.all([watching, deleted])
+
+    expect(fs.existsSync(saved)).toBe(false)
+    expect(loader.getSummary().yarg).toEqual([])
   })
 
   it('drops a file the watcher reports once it links outside the effect folder', async () => {
