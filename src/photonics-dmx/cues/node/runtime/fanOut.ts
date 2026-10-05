@@ -1,8 +1,7 @@
 /**
- * Shared fan-out driver for the iteration logic nodes (for-each-light, led-changed). Kept engine-agnostic
- * so both the DMX engines (BaseNodeExecutionEngine) and the standalone LaserGraphExecutor drive it the same
- * way, the way graphActionHelpers.runContextBatch is shared. The caller supplies the graph adjacency, the
- * continue/complete/emit callbacks, and a per-node body-set cache it owns; this module owns the loop.
+ * Fan-out driver for the iteration logic nodes (for-each-light, led-changed), run by
+ * BaseNodeExecutionEngine. The caller supplies the graph adjacency, the continue/complete/emit
+ * callbacks, and a per-node body-set cache it owns, and this module owns the loop.
  */
 
 import { Connection } from '../../types/nodeCueTypes'

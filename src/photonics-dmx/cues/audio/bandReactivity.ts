@@ -1,11 +1,10 @@
 /**
- * Shared band-reactive audio-trigger evaluation. Extracted from BaseAudioNodeCue so both the lighting
- * and motion audio cues AND the laser audio runtime can react to per-frequency-band energy without
- * duplicating the smoothing, spectral gating, and phase state machine.
+ * Shared band-reactive audio-trigger evaluation, so the lighting and motion audio cues react to
+ * per-frequency-band energy through one copy of the smoothing, spectral gating, and phase state
+ * machine.
  *
  * The functions here compute the SIGNAL (does a band trigger fire this frame, plus the band metrics
- * context). Firing the downstream graph is left to each caller, since the lighting/motion runtime and
- * the laser runtime drive different execution engines.
+ * context). Firing the downstream graph is left to the caller.
  */
 import type { AudioTriggerNode, AudioTriggerSpectralGates } from '../types/nodeCueTypes'
 import type { TriggerContext } from '../types/audioCueTypes'

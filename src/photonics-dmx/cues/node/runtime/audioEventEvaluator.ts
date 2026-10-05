@@ -3,9 +3,7 @@ import type { AudioEventNode } from '../../types/nodeCueTypes'
 
 /**
  * Standalone audio event evaluator: turns an analysis frame (`AudioCueData`) into an event
- * triggering/intensity result, advancing the caller-owned edge-detector state. Extracted from
- * BaseAudioNodeCue so any cue-graph runtime (lighting, motion, and later laser) can evaluate audio
- * events identically without inheriting the audio-lighting cue class. Behaviour is unchanged.
+ * triggering/intensity result, advancing the caller-owned edge-detector state.
  */
 
 const clamp = (value: number, min: number, max: number): number =>

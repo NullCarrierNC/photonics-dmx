@@ -227,7 +227,9 @@ describe('loading a stored fixture', () => {
 
   it('returns null for a fixture type no build wrote', () => {
     const faults: string[] = []
-    expect(loadDmxFixture(rgb({ fixture: 'laser' }), 'lights[0]', (m) => faults.push(m))).toBeNull()
-    expect(faults).toEqual(["lights[0].fixture 'laser' is not a fixture type"])
+    expect(
+      loadDmxFixture(rgb({ fixture: 'fog-machine' }), 'lights[0]', (m) => faults.push(m)),
+    ).toBeNull()
+    expect(faults).toEqual(["lights[0].fixture 'fog-machine' is not a fixture type"])
   })
 })

@@ -480,7 +480,7 @@ export abstract class BaseAudioNodeCue {
     data: AudioCueData,
   ): void {
     // Shared signal evaluation (smoothing, spectral gates, onset, phase machine) lives in
-    // bandReactivity so the laser runtime can reuse it. Here we just fire the graph on each port.
+    // bandReactivity. Here we just fire the graph on each port.
     const result = evaluateBandTrigger(
       trigger,
       data.audioData,
