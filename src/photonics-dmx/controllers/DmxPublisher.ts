@@ -419,24 +419,19 @@ export class DmxPublisher {
    * The level and blackout apply as frames leave the output delay, so the frame each wire shows
    * goes out again under them and held frames keep their timing. The strobe gate applies as a
    * frame is computed, so a change to it drops held frames and publishes the current look now.
-   * Console mode re-sends its last raw buffer through the same gate.
+   * Console frames are raw and the strobe gate leaves them alone, so in console mode a gate change
+   * keeps the held frames, the release of other senders' channels among them.
    */
   private refreshOutput(): void {
     if (this._isShutDown) {
       return
     }
     const strobeGate = this._masterOutput.isStrobeOutputEnabled()
-    if (strobeGate !== this._framesStrobeGate) {
+    if (strobeGate !== this._framesStrobeGate && !this._manualMode) {
       this._framesStrobeGate = strobeGate
       // The governor reset puts the re-emit on the leading edge.
       this._resetGovernorAllSlots()
-      this._wireDelay.emitNow(() => {
-        if (this._manualMode) {
-          this._resendManualBuffer()
-          return
-        }
-        this.publishNow(this._lastPublishedLights)
-      })
+      this._wireDelay.emitNow(() => this.publishNow(this._lastPublishedLights))
       return
     }
     this._wireDelay.resendDelivered(this._sender.getEnabledWireSenders())

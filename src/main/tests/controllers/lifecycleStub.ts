@@ -119,6 +119,7 @@ export function consoleModeStub() {
   return {
     getConsoleRestore: jest.fn().mockReturnValue(null),
     onControllersReinitializedWhileConsoleOpen: jest.fn(),
+    trackEntry: <T>(entry: () => Promise<T>): Promise<T> => entry(),
   }
 }
 

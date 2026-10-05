@@ -93,6 +93,7 @@ describe('console mode follows the page that opened it', () => {
       pauseAudio: async () => {},
       restartControllers: async () => {},
       announceConsoleLeft: () => {},
+      announceConsoleActive: () => {},
     })
     await consoleMode.enableConsoleMode('rig-1')
     expect(setManualBuffer).toHaveBeenCalled()

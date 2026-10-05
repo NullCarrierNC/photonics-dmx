@@ -136,6 +136,7 @@ export const LIGHT = {
   GET_MASTER_OUTPUT: 'get-master-output',
   SET_MASTER_OUTPUT: 'set-master-output',
   CONSOLE_ENABLE: 'console-enable',
+  GET_CONSOLE_ACTIVE: 'get-console-active',
   CONSOLE_DISABLE: 'console-disable',
   CONSOLE_SEND_DMX: 'console-send-dmx',
   CONSOLE_SET_FIXTURE_CONFIG: 'console-set-fixture-config',
@@ -328,6 +329,8 @@ export const RENDERER_RECEIVE = {
   LIFECYCLE_PHASE_CHANGED: 'lifecycle:phase-changed',
   /** Main left DMX console mode without a page asking, with the reason to show the user. */
   CONSOLE_LEFT: 'console:left',
+  /** Whether main holds the DMX console open or opening, on each change. */
+  CONSOLE_ACTIVE_CHANGED: 'console:active-changed',
 } as const
 
 /** Renderer -> main (main process listens). Use when main calls ipcMain.on(). */

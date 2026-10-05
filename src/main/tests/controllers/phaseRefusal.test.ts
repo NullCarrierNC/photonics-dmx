@@ -10,7 +10,7 @@ import { setupSimulationHandlers } from '../../ipc/simulation-handlers'
 import { LIGHT } from '../../../shared/ipcChannels'
 import type { LifecyclePhase } from '../../../shared/ipcTypes'
 import { fakeIpcMain, simulationHost } from '../helpers/simulationHost'
-import { lifecycleAt } from './lifecycleStub'
+import { consoleModeStub, lifecycleAt } from './lifecycleStub'
 
 const UNAVAILABLE =
   'The lighting controllers are restarting or shutting down. Try again in a moment.'
@@ -58,7 +58,8 @@ describe('simulation requests in each phase', () => {
 describe('console entry in each phase', () => {
   function enterIn(phase: LifecyclePhase) {
     const enableConsoleMode = jest.fn(async (_rigId: string) => ({ success: true as const }))
-    const answer = enterConsoleMode(lifecycleAt(phase), { enableConsoleMode }, 'rig-1', () =>
+    const consoleMode = { ...consoleModeStub(), enableConsoleMode }
+    const answer = enterConsoleMode(lifecycleAt(phase), consoleMode, 'rig-1', () =>
       Promise.resolve(),
     )
     return { answer, enableConsoleMode }

@@ -71,6 +71,11 @@ export interface SenderInvokeMap {
     request: void
     response: IpcSuccessResult | IpcErrorResult
   }
+  /** Whether the DMX console is open or opening. */
+  [LIGHT.GET_CONSOLE_ACTIVE]: {
+    request: void
+    response: boolean | IpcErrorResult
+  }
   [LIGHT.CONSOLE_SET_FIXTURE_CONFIG]: {
     request: {
       rigId: string

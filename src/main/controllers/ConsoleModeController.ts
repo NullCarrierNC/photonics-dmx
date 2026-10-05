@@ -52,19 +52,21 @@ type ConsolePhaseLifecycle = Pick<
  */
 export function enterConsoleMode(
   lifecycle: ConsolePhaseLifecycle,
-  consoleMode: Pick<ConsoleModeController, 'enableConsoleMode'>,
+  consoleMode: Pick<ConsoleModeController, 'enableConsoleMode' | 'trackEntry'>,
   rigId: string,
   init: () => Promise<void>,
 ): Promise<IpcSuccessResult | IpcErrorResult> {
-  return lifecycle.runQueuedOp(async () => {
-    await init()
-    const refusal = consoleEntryRefusal(lifecycle.phase)
-    if (refusal) return { success: false as const, error: refusal }
-    const faultMark = lifecycle.faultMark()
-    const r = await consoleMode.enableConsoleMode(rigId)
-    if (r.success) lifecycle.settlePhase('consoleMode', faultMark)
-    return r
-  })
+  return consoleMode.trackEntry(() =>
+    lifecycle.runQueuedOp(async () => {
+      await init()
+      const refusal = consoleEntryRefusal(lifecycle.phase)
+      if (refusal) return { success: false as const, error: refusal }
+      const faultMark = lifecycle.faultMark()
+      const r = await consoleMode.enableConsoleMode(rigId)
+      if (r.success) lifecycle.settlePhase('consoleMode', faultMark)
+      return r
+    }),
+  )
 }
 
 /**
@@ -113,6 +115,8 @@ export interface ConsoleModeControllerDeps {
   restartControllers: () => Promise<void>
   /** Tells every open page that main left console mode, and why. */
   announceConsoleLeft: (reason: string) => void
+  /** Tells every open page when the console becomes active (open or opening) or stops being. */
+  announceConsoleActive: (active: boolean) => void
 }
 
 /**
@@ -124,6 +128,9 @@ export class ConsoleModeController {
   /** The rig the console is open on, whose routing its output follows. */
   private consoleRig: DmxRig | null = null
   private onConsoleEnter: (() => void | Promise<void>) | null = null
+  /** Entries asked for and not yet settled, those waiting on the lifecycle queue included. */
+  private pendingEntries = 0
+  private announcedActive = false
 
   constructor(private readonly deps: ConsoleModeControllerDeps) {}
 
@@ -133,6 +140,30 @@ export class ConsoleModeController {
 
   public getConsoleRestore(): ConsoleListenerSnapshot | null {
     return this.consoleRestore
+  }
+
+  /** Whether the console is open or opening. */
+  public isConsoleActive(): boolean {
+    return this.pendingEntries > 0 || this.consoleRestore !== null
+  }
+
+  /** Runs a console entry, which counts the console as opening from this call until it settles. */
+  public async trackEntry<T>(entry: () => Promise<T>): Promise<T> {
+    this.pendingEntries++
+    this.announceActiveChange()
+    try {
+      return await entry()
+    } finally {
+      this.pendingEntries--
+      this.announceActiveChange()
+    }
+  }
+
+  private announceActiveChange(): void {
+    const active = this.isConsoleActive()
+    if (active === this.announcedActive) return
+    this.announcedActive = active
+    this.deps.announceConsoleActive(active)
   }
 
   /**
@@ -199,6 +230,7 @@ export class ConsoleModeController {
     this.deps.getDmxPublisher()?.clearManualBuffer()
     this.consoleRestore = null
     this.consoleRig = null
+    this.announceActiveChange()
     return { success: true }
   }
 

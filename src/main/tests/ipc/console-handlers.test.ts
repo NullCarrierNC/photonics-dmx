@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { EventEmitter } from 'node:events'
-import { LIGHT } from '../../../shared/ipcChannels'
+import { LIGHT, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 
 const mockIpcMain = {
   handle: jest.fn() as jest.MockedFunction<(...args: unknown[]) => void>,
@@ -23,6 +23,7 @@ jest.mock('../../utils/windowUtils', () => ({
 }))
 
 import { setupConsoleHandlers } from '../../ipc/console-handlers'
+import { sendToAllWindows } from '../../utils/windowUtils'
 import type { ControllerManager } from '../../controllers/ControllerManager'
 import { lifecycleBlockedOn, restartGraph, stubbedManager } from '../controllers/lifecycleStub'
 import { ConsoleModeController } from '../../controllers/ConsoleModeController'
@@ -77,6 +78,28 @@ describe('setupConsoleHandlers', () => {
     page.emit('destroyed')
 
     expect(disableConsoleMode).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers and announces whether the console is open', async () => {
+    const { manager } = stubbedManager({
+      ownConsoleMode: true,
+      graph: restartGraph(manualPublisher().publisher),
+    })
+    register(manager)
+    const getActive = getHandler(LIGHT.GET_CONSOLE_ACTIVE)
+    const announced = () =>
+      jest
+        .mocked(sendToAllWindows)
+        .mock.calls.filter(([channel]) => channel === RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED)
+        .map(([, active]) => active)
+
+    expect(await getActive({}, undefined)).toBe(false)
+    await getHandler(LIGHT.CONSOLE_ENABLE)({ sender: new EventEmitter() }, { rigId: 'rig-1' })
+    expect(await getActive({}, undefined)).toBe(true)
+    await getHandler(LIGHT.CONSOLE_DISABLE)({}, undefined)
+
+    expect(await getActive({}, undefined)).toBe(false)
+    expect(announced()).toEqual([true, false])
   })
 
   it('does not follow a page whose console never opened', async () => {
@@ -247,6 +270,7 @@ function consoleWithStore(): {
     pauseAudio: () => Promise.resolve(),
     restartControllers: () => Promise.resolve(),
     announceConsoleLeft: () => {},
+    announceConsoleActive: () => {},
   })
   setupConsoleHandlers(
     mockIpcMain as never,
