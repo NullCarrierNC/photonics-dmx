@@ -385,7 +385,8 @@ function cueVersionProblems(files) {
  * gives them, each pushed commit is held to what the remote already has, or to where it meets its
  * upstream or development when the remote has nothing for it yet. A named base, which CI gives as
  * the commit it last passed on for a push or the target of a pull request, also holds the working
- * tree to the bases namedBases in coverageThresholdCore.cjs gives, as the coverage guard holds it.
+ * tree to each base namedBases in coverageThresholdCore.cjs gives that it is not held to already,
+ * as the coverage guard holds it.
  * A base that cannot be found is a problem, so the guard never passes having compared nothing.
  * @param {VersionBaseInput} input
  * @returns {{ bases: VersionBase[], problems: string[], notes: string[] }} `notes` says when a
@@ -448,12 +449,16 @@ function cueVersionBases({
       releaseBefore,
     })
     if (named.note) notes.push(named.note)
+    const held = new Set(bases.filter(({ commit }) => commit === null).map(({ base }) => base))
     for (const { base, against } of named.bases) {
-      if (base) bases.push({ what: 'the working tree', commit: null, base, against })
-      else
+      if (!base) {
         problems.push(
           `the working tree: found no commit at ${against} to compare bundled files with`,
         )
+      } else if (!held.has(base)) {
+        held.add(base)
+        bases.push({ what: 'the working tree', commit: null, base, against })
+      }
     }
   }
   return { bases, problems, notes }
