@@ -13,6 +13,7 @@ import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { validateNodeCueFile } from '../../../../cues/node/schema/validation'
 import type { NodeCueFile, NodeCueMode } from '../../../../cues/types/nodeCueTypes'
+import { FileTurns, holdNextCall, type Hold } from '../../../helpers/loaderTurns'
 
 const ALT1 = path.join(__dirname, '../../../historical/v0.5.5-alpha.5/yarg-alt1.json')
 
@@ -35,9 +36,75 @@ function asCueFile(json: CueFileJson): NodeCueFile {
 }
 
 class WatchedNodeCueLoader extends NodeCueLoader {
+  private readonly turns = new FileTurns()
+
+  /** Called on each turn that reaches a file's queue once {@link holdNextWrite} is armed. */
+  private onQueue: (() => void) | null = null
+
+  protected override queueForFile<T>(filePath: string, op: () => Promise<T>): Promise<T> {
+    this.onQueue?.()
+    return super.queueForFile(filePath, () => this.turns.run(filePath, op))
+  }
+
+  /** Settles with `call`, or at once when `call` waits behind a turn running on the file. */
+  public landedOrQueued(filePath: string, call: Promise<unknown>): Promise<unknown> {
+    return this.turns.landedOrQueued(filePath, call)
+  }
+
   /** Reports a file change the way the directory watcher does. */
   public reportChange(filePath: string): Promise<void> {
     return this.handleFileChange(filePath)
+  }
+
+  /** Reports a file removal the way the directory watcher does. */
+  public reportRemoval(filePath: string): Promise<void> {
+    return this.handleFileRemoved(filePath)
+  }
+
+  /** Holds the next file check, which a load makes once it has read the file. */
+  public holdNextCheck(): Hold {
+    const { hold, step } = holdNextCall(this.checkFile.bind(this))
+    this.checkFile = step
+    return hold
+  }
+
+  /** Holds the next write-back, which a load or save makes once it has registered the file. */
+  public holdNextWriteBack(): Hold {
+    const { hold, step } = holdNextCall(this.writeMigratedFile.bind(this))
+    this.writeMigratedFile = step
+    return hold
+  }
+
+  /**
+   * Holds the next save just before it writes, until `release` is called. `next` settles once
+   * another turn waits in the file's queue behind it, or another save reaches a write of its own.
+   */
+  public holdNextWrite(): { release: () => void; next: Promise<void> } {
+    let release = (): void => {}
+    let arrive = (): void => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const next = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    let queued = 0
+    // The held save is the first to reach the queue.
+    this.onQueue = () => {
+      if (++queued === 2) arrive()
+    }
+    const write = this.writeSavedFile.bind(this)
+    let held = true
+    this.writeSavedFile = async (...args) => {
+      if (held) {
+        held = false
+        await gate
+      } else {
+        arrive()
+      }
+      return write(...args)
+    }
+    return { release, next }
   }
 
   /** Runs `during` once, as the first file of the next directory pass starts to load. */
@@ -133,6 +200,189 @@ describe('saving a cue file', () => {
       )
       expect(listed('user-one.json')).toBeUndefined()
       expect(yarg.getAllGroups()).not.toContain('user-one')
+    })
+  })
+
+  describe('sent while another save of the file runs', () => {
+    const second = (): NodeCueFile => ({ ...good, group: { ...good.group, name: 'Second save' } })
+
+    beforeEach(async () => {
+      await loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })
+    })
+
+    it('lands after it, on disk and in the summary', async () => {
+      const { release, next } = loader.holdNextWrite()
+      const first = loader.saveFile('yarg', 'user-one.json', good)
+      const later = loader.saveFile('yarg', 'user-one.json', second())
+      await next
+      release()
+      await Promise.all([first, later])
+
+      expect(JSON.parse(onDisk('user-one.json')).group.name).toBe('Second save')
+      expect(listed('user-one.json')?.groupName).toBe('Second save')
+    })
+
+    it('runs once the earlier save is refused', async () => {
+      const { release } = loader.holdNextWrite()
+      const refused = loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })
+      const later = loader.saveFile('yarg', 'user-one.json', second())
+      release()
+
+      await expect(refused).rejects.toThrow(/already exists/)
+      await expect(later).resolves.toMatchObject({ success: true })
+      expect(listed('user-one.json')?.groupName).toBe('Second save')
+    })
+
+    it('keeps no queue for the file once its saves and delete have settled', async () => {
+      const { release } = loader.holdNextWrite()
+      const saves = [
+        loader.saveFile('yarg', 'user-one.json', good),
+        loader.saveFile('yarg', 'user-one.json', second()),
+        loader.deleteFile(path.join(baseDir, 'node-data', 'cues', 'yarg', 'user-one.json')),
+      ]
+      release()
+      await Promise.all(saves)
+      await new Promise((resolve) => setImmediate(resolve))
+
+      expect(loader['fileQueues'].size).toBe(0)
+    })
+
+    it('leaves a file deleted after it gone', async () => {
+      const { release } = loader.holdNextWrite()
+      const saved = loader.saveFile('yarg', 'user-one.json', second())
+      const deleted = loader.deleteFile(
+        path.join(baseDir, 'node-data', 'cues', 'yarg', 'user-one.json'),
+      )
+      release()
+      await Promise.all([saved, deleted])
+
+      expect(fs.readdirSync(path.join(baseDir, 'node-data', 'cues', 'yarg'))).toEqual([])
+      expect(listed('user-one.json')).toBeUndefined()
+      expect(yarg.getAllGroups()).not.toContain('user-one')
+    })
+  })
+
+  describe('while a load of the file is in flight', () => {
+    const cueFilePath = (name: string): string =>
+      path.join(baseDir, 'node-data', 'cues', 'yarg', name)
+    const expectGone = (name: string): void => {
+      expect(fs.existsSync(cueFilePath(name))).toBe(false)
+      expect(listed(name)).toBeUndefined()
+      expect(yarg.getAllGroups()).not.toContain('user-one')
+    }
+
+    it('keeps a cue deleted while a watcher read of it is in flight', async () => {
+      await loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })
+      const filePath = cueFilePath('user-one.json')
+      await loader.reportChange(filePath)
+      const read = loader.holdNextCheck()
+      const watching = loader.reportChange(filePath)
+      await read.reached
+
+      const deleted = loader.deleteFile(filePath).then(() => loader.reportRemoval(filePath))
+      await loader.landedOrQueued(filePath, deleted)
+      read.release()
+      await Promise.all([watching, deleted])
+
+      expectGone('user-one.json')
+    })
+
+    it('keeps a cue deleted while a reload reads it', async () => {
+      await loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })
+      const filePath = cueFilePath('user-one.json')
+      const read = loader.holdNextCheck()
+      const reloading = loader.reload()
+      await read.reached
+
+      const deleted = loader.deleteFile(filePath)
+      await loader.landedOrQueued(filePath, deleted)
+      read.release()
+      await Promise.all([reloading, deleted])
+
+      expectGone('user-one.json')
+    })
+
+    it('keeps a cue deleted while a change to an effect it raises reloads it', async () => {
+      const raising = structuredClone(good)
+      for (const cue of raising.cues) {
+        cue.effects = [{ effectFileId: 'fx', effectId: 'e1', name: 'E' }]
+      }
+      await loader.saveFile('yarg', 'user-one.json', raising, { createOnly: true })
+      const filePath = cueFilePath('user-one.json')
+      const read = loader.holdNextCheck()
+      const reloading = loader.reloadFilesUsingEffects(new Set(['fx']))
+      await read.reached
+
+      const deleted = loader.deleteFile(filePath)
+      await loader.landedOrQueued(filePath, deleted)
+      read.release()
+      await Promise.all([reloading, deleted])
+
+      expectGone('user-one.json')
+    })
+
+    it('keeps a cue deleted while it loads to take a group id another file let go of', async () => {
+      await loader.saveFile('yarg', 'a-holder.json', good, { createOnly: true })
+      const refusedPath = cueFilePath('user-one.json')
+      fs.writeFileSync(refusedPath, JSON.stringify(good), 'utf-8')
+      await loader.reportChange(refusedPath)
+      expect(listed('user-one.json')?.errors?.[0]).toMatch(/already uses group id 'user-one'/)
+      const read = loader.holdNextCheck()
+      const holderDeleted = loader.deleteFile(cueFilePath('a-holder.json'))
+      await read.reached
+
+      const deleted = loader.deleteFile(refusedPath)
+      await loader.landedOrQueued(refusedPath, deleted)
+      read.release()
+      await Promise.all([holderDeleted, deleted])
+
+      expectGone('user-one.json')
+      expectGone('a-holder.json')
+    })
+
+    it('keeps the content of a save sent while a watcher read of the file is in flight', async () => {
+      await loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })
+      const filePath = cueFilePath('user-one.json')
+      await loader.reportChange(filePath)
+      const older: CueFileJson = JSON.parse(fs.readFileSync(ALT1, 'utf-8'))
+      const outside = {
+        ...older,
+        bundled: false,
+        group: { id: 'user-one', name: 'From outside' },
+        cues: older.cues.filter((cue) => cue.cueType === 'Dischord'),
+      }
+      fs.writeFileSync(filePath, JSON.stringify(outside), 'utf-8')
+      const read = loader.holdNextCheck()
+      const watching = loader.reportChange(filePath)
+      await read.reached
+
+      const saved = loader.saveFile('yarg', 'user-one.json', {
+        ...good,
+        group: { ...good.group, name: 'Second save' },
+      })
+      await loader.landedOrQueued(filePath, saved)
+      read.release()
+      await Promise.all([watching, saved])
+
+      expect(JSON.parse(onDisk('user-one.json')).group.name).toBe('Second save')
+      expect(listed('user-one.json')?.groupName).toBe('Second save')
+    })
+
+    it('keeps a saved cue registered when the watcher reports an earlier removal mid-save', async () => {
+      await loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })
+      const filePath = cueFilePath('user-one.json')
+      fs.rmSync(filePath)
+      const writeBack = loader.holdNextWriteBack()
+      const saved = loader.saveFile('yarg', 'user-one.json', good)
+      await writeBack.reached
+
+      const removed = loader.reportRemoval(filePath)
+      writeBack.release()
+      await Promise.all([saved, removed])
+
+      expect(fs.existsSync(filePath)).toBe(true)
+      expect(listed('user-one.json')?.groupId).toBe('user-one')
+      expect(yarg.getAllGroups()).toContain('user-one')
     })
   })
 

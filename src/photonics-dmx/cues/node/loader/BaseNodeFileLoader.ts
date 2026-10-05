@@ -82,6 +82,16 @@ const byName = (a: string, b: string): number => {
 const errorCode = (error: unknown): unknown =>
   typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
 
+/** Whether a file is on disk, following any link to it. */
+const isPresent = (filePath: string): Promise<boolean> =>
+  fs.access(filePath).then(
+    () => true,
+    () => false,
+  )
+
+/** What a load in a file's turn came to: its summary, null for a file it dropped, or the error. */
+type LoadOutcome<TSummary> = { summary: TSummary | null } | { error: unknown; message: string }
+
 /** Write a new file, refusing a path that already holds one. */
 async function createFile(filePath: string, contents: string): Promise<void> {
   try {
@@ -126,6 +136,9 @@ export abstract class BaseNodeFileLoader<
 
   /** Group ids a file let go of since the last change was reported. */
   private releasedGroupIds: GroupIdClaim<TMode>[] = []
+
+  /** The last turn queued for each file with one still to settle, by resolved path. */
+  private readonly fileQueues = new Map<string, Promise<unknown>>()
 
   /**
    * @param baseDir application base directory
@@ -223,8 +236,11 @@ export abstract class BaseNodeFileLoader<
     // A file loaded before and gone from disk since (e.g. a manual reload() with no chokidar unlink
     // event) is dropped before any file loads, so a group id it held is free for the files that do.
     const currentPaths = new Set(files.map((file) => path.join(dir, file)))
-    for (const { path: stalePath } of this.summaries[mode]) {
-      if (!currentPaths.has(stalePath)) this.forgetFile(stalePath)
+    const stalePaths = this.summaries[mode]
+      .map((summary) => summary.path)
+      .filter((summaryPath) => !currentPaths.has(summaryPath))
+    for (const stalePath of stalePaths) {
+      await this.queueForFile(stalePath, () => this.dropIfGone(stalePath))
     }
 
     let loaded = 0
@@ -237,18 +253,17 @@ export abstract class BaseNodeFileLoader<
     // keeps its own.
     for (const file of files) {
       const filePath = path.join(dir, file)
-      try {
-        const summary = await this.loadFile(mode, filePath)
-        if (!summary) continue
-        for (const note of summary.migrations ?? []) migrations.push(`${file}: ${note}`)
-        for (const note of summary.unsaved ?? []) unsaved.push(`${file}: ${note}`)
-        loaded++
-      } catch (error) {
+      const outcome = await this.queueForFile(filePath, () => this.loadPresentFile(mode, filePath))
+      if ('error' in outcome) {
         failed++
-        const message = error instanceof Error ? error.message : String(error)
-        this.updateSummary(this.makeErrorSummary(mode, filePath, message))
-        errors.push(`${path.basename(file)}: ${message}`)
+        errors.push(`${path.basename(file)}: ${outcome.message}`)
+        continue
       }
+      const { summary } = outcome
+      if (!summary) continue
+      for (const note of summary.migrations ?? []) migrations.push(`${file}: ${note}`)
+      for (const note of summary.unsaved ?? []) unsaved.push(`${file}: ${note}`)
+      loaded++
     }
 
     this.summaries[mode].sort((a, b) => byName(a.path, b.path))
@@ -289,12 +304,12 @@ export abstract class BaseNodeFileLoader<
     if (!mode || !isJsonFile(filePath)) {
       return
     }
-    if (await this.isOwnSave(filePath)) {
-      return
-    }
-
-    await this.loadFileRecordingErrors(mode, filePath)
-    await this.publishChanges()
+    const loaded = await this.queueForFile(filePath, async () => {
+      if (await this.isOwnSave(filePath)) return false
+      this.reportLoadError(filePath, await this.loadPresentFile(mode, filePath))
+      return true
+    })
+    if (loaded) await this.publishChanges()
   }
 
   /**
@@ -312,17 +327,52 @@ export abstract class BaseNodeFileLoader<
   }
 
   /**
-   * Load one file, and when that fails record an error summary for it, so the editor flags the
-   * file.
+   * Load one file in its turn, and when that fails record an error summary for it, so the editor
+   * flags the file.
    */
   protected async loadFileRecordingErrors(mode: TMode, filePath: string): Promise<void> {
+    const outcome = await this.queueForFile(filePath, () => this.loadPresentFile(mode, filePath))
+    this.reportLoadError(filePath, outcome)
+  }
+
+  /**
+   * Load one file inside its turn. A file gone from disk by then is dropped. A load that fails
+   * records an error summary for the file.
+   */
+  private async loadPresentFile(mode: TMode, filePath: string): Promise<LoadOutcome<TSummary>> {
+    if (!(await isPresent(filePath))) {
+      this.forgetFile(filePath)
+      return { summary: null }
+    }
     try {
-      await this.loadFile(mode, filePath)
+      return { summary: await this.loadFile(mode, filePath) }
     } catch (error) {
-      this.onFileChangeError(filePath, error)
       const message = error instanceof Error ? error.message : String(error)
       this.updateSummary(this.makeErrorSummary(mode, filePath, message))
+      return { error, message }
     }
+  }
+
+  private reportLoadError(filePath: string, outcome: LoadOutcome<TSummary>): void {
+    if ('error' in outcome) this.onFileChangeError(filePath, outcome.error)
+  }
+
+  /**
+   * Run a change to `filePath` as its turn, after the turns already queued for it, so saves,
+   * deletes, loads and removals land on disk and in the registry in the order they were sent. A
+   * refused one does not hold up the next. Nothing inside a turn queues another, so a save
+   * registers its file inside its own turn, and {@link publishChanges}, which loads other files,
+   * runs outside any turn.
+   */
+  protected queueForFile<T>(filePath: string, op: () => Promise<T>): Promise<T> {
+    const key = path.resolve(filePath)
+    const run = (this.fileQueues.get(key) ?? Promise.resolve()).then(op)
+    const settled = run.catch(() => undefined)
+    this.fileQueues.set(key, settled)
+    void settled.then(() => {
+      if (this.fileQueues.get(key) === settled) this.fileQueues.delete(key)
+    })
+    return run
   }
 
   /**
@@ -411,8 +461,13 @@ export abstract class BaseNodeFileLoader<
   }
 
   protected async handleFileRemoved(filePath: string): Promise<void> {
-    this.forgetFile(filePath)
+    await this.queueForFile(filePath, () => this.dropIfGone(filePath))
     await this.publishChanges()
+  }
+
+  /** Drop a file gone from disk. One a save has written since stays. */
+  private async dropIfGone(filePath: string): Promise<void> {
+    if (!(await isPresent(filePath))) this.forgetFile(filePath)
   }
 
   /** Drop a file's registration and its summary. */
@@ -423,8 +478,8 @@ export abstract class BaseNodeFileLoader<
   }
 
   /**
-   * Load again, in name order, each file refused a group id a file has since let go of, so the
-   * first of them takes it. Then report the summary.
+   * Load again, in name order and each in its turn, every file refused a group id a file has since
+   * let go of, so the first of them takes it. Then report the summary.
    */
   protected async publishChanges(): Promise<void> {
     while (this.releasedGroupIds.length > 0) {
