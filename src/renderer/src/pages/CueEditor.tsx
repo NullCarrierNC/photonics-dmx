@@ -170,11 +170,13 @@ const CueEditor: React.FC = () => {
     guardJsonEditorNavigation,
     pendingNavigation,
     handleDiscardNavigation,
+    discarding,
     cancelPendingNavigation,
   } = useCueEditorNavigation({
     mode,
     cueKind,
     isEffectMode,
+    editorDoc,
     isDirty,
     jsonEditorDirty: showJsonEditor && jsonEditorDirty,
     setCueKind,
@@ -388,6 +390,7 @@ const CueEditor: React.FC = () => {
         message="You have unsaved changes. Discard them?"
         confirmLabel="Discard"
         danger
+        busy={discarding}
         onConfirm={() => void handleDiscardNavigation()}
         onCancel={cancelPendingNavigation}
       />

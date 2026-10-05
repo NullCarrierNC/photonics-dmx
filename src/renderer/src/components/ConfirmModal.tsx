@@ -11,6 +11,8 @@ export interface ConfirmModalProps {
   cancelLabel?: string
   /** Red primary button for destructive actions. */
   danger?: boolean
+  /** Holds both buttons, Escape and the backdrop while the answer is being carried out. */
+  busy?: boolean
   onConfirm: () => void
   onCancel: () => void
 }
@@ -23,6 +25,7 @@ const ConfirmModal: FC<ConfirmModalProps> = ({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   danger = false,
+  busy = false,
   onConfirm,
   onCancel,
 }) => {
@@ -35,6 +38,7 @@ const ConfirmModal: FC<ConfirmModalProps> = ({
       role="alertdialog"
       labelledBy={titleId}
       onClose={onCancel}
+      dismissible={!busy}
       panelClassName="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-xl text-center max-w-md mx-4">
       <h2 id={titleId} className="text-xl font-bold mb-4 text-gray-900 dark:text-gray-100">
         {title}
@@ -44,17 +48,19 @@ const ConfirmModal: FC<ConfirmModalProps> = ({
         <button
           type="button"
           onClick={onConfirm}
+          disabled={busy}
           className={
             danger
-              ? 'px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600'
-              : 'px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600'
+              ? 'px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 disabled:opacity-50'
+              : 'px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50'
           }>
           {confirmLabel}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="px-4 py-2 bg-gray-400 text-white rounded hover:bg-gray-500">
+          disabled={busy}
+          className="px-4 py-2 bg-gray-400 text-white rounded hover:bg-gray-500 disabled:opacity-50">
           {cancelLabel}
         </button>
       </div>
