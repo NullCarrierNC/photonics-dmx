@@ -8,7 +8,7 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { createHash } = require('node:crypto')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
-const { closeSync, openSync, readdirSync, readFileSync, readSync } = require('node:fs')
+const { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync } = require('node:fs')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { createRequire } = require('node:module')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
@@ -144,8 +144,8 @@ function signingConfigProblems(yamlText) {
   return [...problems, ...deniedPaths(rest, '', [])]
 }
 
-/** How a shell chains one command to the next: `&&`, `||`, `;` or a pipe. */
-const COMMAND_SEPARATOR = /&&|\|\||;|\|/
+/** How a shell chains one command to the next: `&&`, `||`, a semicolon, a pipe or a new line. */
+const COMMAND_SEPARATOR = /&&|\|\||;|\||\n/
 
 /**
  * @param {Record<string, string>} scripts package.json scripts
@@ -156,33 +156,209 @@ const COMMAND_SEPARATOR = /&&|\|\||;|\|/
 function packagingScriptProblems(scripts) {
   const problems = []
   for (const [name, script] of Object.entries(scripts)) {
-    for (const command of script.split(COMMAND_SEPARATOR).map((part) => part.trim())) {
-      const runs = command.match(/\belectron-builder\b/g)?.length ?? 0
-      if (runs === 0) continue
-      if (runs === 1 && command.startsWith('electron-builder install-app-deps')) continue
+    for (const command of builderCommands(script)) {
       problems.push(`${name} runs "${command}" outside tools/package-unsigned.mjs`)
     }
   }
   return problems
 }
 
+/**
+ * @param {string} script a shell command line
+ * @returns {string[]} each command in it that runs electron-builder, less one that is
+ *   `electron-builder install-app-deps` alone
+ */
+function builderCommands(script) {
+  return script
+    .split(COMMAND_SEPARATOR)
+    .map((part) => part.trim())
+    .filter((command) => {
+      const runs = command.match(/\belectron-builder\b/g)?.length ?? 0
+      return runs > 1 || (runs === 1 && !command.startsWith('electron-builder install-app-deps'))
+    })
+}
+
 /** The step a packaging job runs before it packages, which refuses a signing credential. */
 const SIGNING_ENV_CHECK = 'node tools/package-unsigned.mjs --check'
 
-/** A step command that packages: a packaging script, a matrix build, or electron-builder. */
+/** A step that packages: a packaging script, a matrix build, or electron-builder. */
 const PACKAGES = /build:(?:mac|win|linux|unpack)\b|matrix\.build|electron-builder|package-unsigned/
+
+/** Environment variables electron-builder reads a certificate, identity or notary login from. */
+const SIGNING_ENV = [
+  'CSC_LINK',
+  'CSC_KEY_PASSWORD',
+  'CSC_NAME',
+  'CSC_KEYCHAIN',
+  'CSC_INSTALLER_LINK',
+  'CSC_INSTALLER_KEY_PASSWORD',
+  'WIN_CSC_LINK',
+  'WIN_CSC_KEY_PASSWORD',
+  'APPLE_ID',
+  'APPLE_ID_PASSWORD',
+  'APPLE_APP_SPECIFIC_PASSWORD',
+  'APPLE_TEAM_ID',
+  'APPLE_API_KEY',
+  'APPLE_API_KEY_ID',
+  'APPLE_API_ISSUER',
+  'APPLE_KEYCHAIN',
+  'APPLE_KEYCHAIN_PROFILE',
+]
+
+/** A secret read by a signing variable's name, as in `${{ secrets.CSC_LINK }}`. */
+const SIGNING_SECRET = new RegExp(`\\bsecrets\\.(${SIGNING_ENV.join('|')})\\b`)
+
+/** A matrix value a step's command reads, as in `${{ matrix.build }}`. */
+const MATRIX_VALUE = /\$\{\{\s*matrix\.([\w-]+)\s*\}\}/g
+
+/** An env value a step's command reads, as in `${{ env.BUILD }}`, `$BUILD` or `${BUILD}`. */
+const ENV_VALUE = /\$\{\{\s*env\.([\w-]+)\s*\}\}|\$\{?([A-Za-z_]\w*)\}?/g
+
+/** A signing variable a command writes to GITHUB_ENV, as `CSC_LINK=...` or `CSC_LINK<<EOF`. */
+const SIGNING_EXPORT = new RegExp(`\\b(${SIGNING_ENV.join('|')})(?:=|<<)`, 'g')
+
+/** The repository a local action's `uses: ./...` resolves against. */
+const REPOSITORY = join(__dirname, '..')
+
+/** The names a local action's metadata file can take. */
+const ACTION_FILES = ['action.yml', 'action.yaml']
+
+/** `value` when it is a YAML map, otherwise an empty one. */
+function entriesOf(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {}
+}
+
+/**
+ * @param {string} run a step's command
+ * @param {Record<string, unknown> | undefined} matrix the job's `strategy.matrix`
+ * @returns {string[]} the command, and the command with each value the matrix gives a key it reads
+ */
+function matrixRuns(run, matrix) {
+  const runs = [run]
+  for (const [expression, key] of run.matchAll(MATRIX_VALUE)) {
+    const values = [
+      ...(Array.isArray(matrix?.[key]) ? matrix[key] : []),
+      ...(Array.isArray(matrix?.include) ? matrix.include.map((entry) => entry?.[key]) : []),
+    ]
+    for (const value of values) {
+      if (value !== undefined) runs.push(run.split(expression).join(String(value)))
+    }
+  }
+  return runs
+}
+
+/**
+ * @param {string} text a step's command or input
+ * @param {Record<string, unknown>} env the env the step runs with
+ * @returns {string} the text with each env value it reads put in place
+ */
+function withEnv(text, env) {
+  return text.replace(ENV_VALUE, (expression, inExpression, inShell) => {
+    const key = inExpression ?? inShell
+    return Object.hasOwn(env, key) ? String(env[key]) : expression
+  })
+}
+
+/**
+ * @param {string} where the env's, inputs' or secrets' owner, as a problem names it
+ * @param {string} kind `env`, `input` or `secret`
+ * @param {unknown} entries an `env`, `with` or `secrets` map
+ * @returns {string[]} one line per entry named for a signing variable or reading a signing secret
+ */
+function credentialProblems(where, kind, entries) {
+  const problems = []
+  for (const [key, value] of Object.entries(entriesOf(entries))) {
+    if (SIGNING_ENV.includes(key)) problems.push(`${where} ${kind} sets ${key}`)
+    const secret = String(value).match(SIGNING_SECRET)
+    if (secret) problems.push(`${where} ${kind} reads secrets.${secret[1]}`)
+  }
+  return problems
+}
+
+/**
+ * @param {string} root the repository folder
+ * @param {string} uses a step's `uses`, such as `./.github/actions/pack`
+ * @returns {unknown[] | null} the steps of the composite action there, empty for an action of
+ *   another kind, null when the folder holds no action file
+ */
+function localActionSteps(root, uses) {
+  const file = ACTION_FILES.map((name) => join(root, uses, name)).find((at) => existsSync(at))
+  if (file === undefined) return null
+  const action = yaml.load(readFileSync(file, 'utf8'))
+  return action?.runs?.using === 'composite' && Array.isArray(action.runs.steps)
+    ? action.runs.steps
+    : []
+}
+
+/**
+ * @param {unknown} steps a job's or a composite action's `steps`
+ * @param {string} label how a problem names one of them, before its name
+ * @param {{ root: string, env: Record<string, unknown>, matrix: unknown, seen: Set<string> }} scope
+ *   what the steps run with, `seen` holding the local actions already being read
+ * @param {string[]} problems where a local action with no action file is reported
+ * @returns {object[]} each step in order, a local composite action's steps after the step that uses
+ *   it, with the commands it runs once env and matrix values are read in
+ */
+function jobSteps(steps, label, scope, problems) {
+  return (Array.isArray(steps) ? steps : []).flatMap((step) => {
+    const uses = String(step?.uses ?? '')
+    const run = String(step?.run ?? '').trim()
+    const env = { ...scope.env, ...entriesOf(step?.env) }
+    const where = `${label} "${step?.name ?? (uses || run)}"`
+    const runs = [...new Set([run, withEnv(run, env)])].flatMap((r) => matrixRuns(r, scope.matrix))
+    const inputs = Object.values(entriesOf(step?.with)).map((value) => withEnv(String(value), env))
+    const commands = [...runs, ...inputs]
+    const record = { step, where, run, runs, commands, texts: [...commands, uses] }
+    if (!uses.startsWith('./') || scope.seen.has(uses)) return [record]
+    const inner = localActionSteps(scope.root, uses)
+    if (inner === null) {
+      problems.push(`${where} uses ${uses}, which holds no action file`)
+      return [record]
+    }
+    const seen = new Set([...scope.seen, uses])
+    return [record, ...jobSteps(inner, `${where}, action step`, { ...scope, env, seen }, problems)]
+  })
+}
 
 /**
  * @param {string} yamlText a GitHub workflow
- * @returns {string[]} one line per job that packages before running SIGNING_ENV_CHECK
+ * @param {string} [root] the repository folder its local actions resolve against
+ * @returns {string[]} one line per job that packages before running SIGNING_ENV_CHECK, per step
+ *   that runs electron-builder outside tools/package-unsigned.mjs, per env, input or secret that
+ *   passes a signing credential, and per step that exports one to GITHUB_ENV. A local composite
+ *   action's steps count as the job's own.
  */
-function workflowSigningProblems(yamlText) {
-  const problems = []
-  for (const [job, spec] of Object.entries(yaml.load(yamlText)?.jobs ?? {})) {
-    const runs = (spec?.steps ?? []).map((step) => String(step?.run ?? '').trim())
-    const packs = runs.findIndex((run) => run !== SIGNING_ENV_CHECK && PACKAGES.test(run))
-    if (packs >= 0 && !runs.slice(0, packs).includes(SIGNING_ENV_CHECK)) {
+function workflowSigningProblems(yamlText, root = REPOSITORY) {
+  const workflow = yaml.load(yamlText)
+  const problems = credentialProblems('the workflow', 'env', workflow?.env)
+  for (const [job, spec] of Object.entries(entriesOf(workflow?.jobs))) {
+    problems.push(...credentialProblems(job, 'env', spec?.env))
+    problems.push(...credentialProblems(job, 'input', spec?.with))
+    problems.push(...credentialProblems(job, 'secret', spec?.secrets))
+    const env = { ...entriesOf(workflow?.env), ...entriesOf(spec?.env) }
+    const scope = { root, env, matrix: spec?.strategy?.matrix, seen: new Set() }
+    const steps = jobSteps(spec?.steps, `${job} step`, scope, problems)
+    const packs = steps.findIndex(
+      ({ run, texts }) => run !== SIGNING_ENV_CHECK && texts.some((text) => PACKAGES.test(text)),
+    )
+    if (packs >= 0 && !steps.slice(0, packs).some(({ run }) => run === SIGNING_ENV_CHECK)) {
       problems.push(`${job} packages before running ${SIGNING_ENV_CHECK}`)
+    }
+    for (const { step, where, run, runs, commands } of steps) {
+      const action = /\belectron-builder\b/.test(String(step?.uses ?? ''))
+      if (action || commands.some((command) => builderCommands(command).length > 0)) {
+        problems.push(`${where} runs electron-builder outside tools/package-unsigned.mjs`)
+      }
+      const secret = run.match(SIGNING_SECRET)
+      if (secret) problems.push(`${where} reads secrets.${secret[1]}`)
+      if (/\bGITHUB_ENV\b/.test(run)) {
+        const exported = new Set(
+          runs.flatMap((r) => [...r.matchAll(SIGNING_EXPORT)].map((m) => m[1])),
+        )
+        for (const name of exported) problems.push(`${where} exports ${name} to GITHUB_ENV`)
+      }
+      problems.push(...credentialProblems(where, 'env', step?.env))
+      problems.push(...credentialProblems(where, 'input', step?.with))
     }
   }
   return problems
@@ -316,6 +492,7 @@ module.exports = {
   authenticodeProblem,
   authenticodeProblems,
   workflowSigningProblems,
+  SIGNING_ENV,
   SIGNING_NAME,
   SIGNING_DENIED_KEYS,
   SIGNING_RULED_KEYS,

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from '@jest/globals'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -240,7 +240,6 @@ describe('workflowSigningProblems', () => {
   it.each([
     ['a packaging script', 'npm run build:win'],
     ['a matrix build', '${{ matrix.build }}'],
-    ['electron-builder', 'npx electron-builder --dir'],
   ])('names a job that runs %s before the check', (_label, run) => {
     expect(workflowSigningProblems(job(['npm ci', run]))).toEqual([
       'build packages before running node tools/package-unsigned.mjs --check',
@@ -256,13 +255,298 @@ describe('workflowSigningProblems', () => {
     expect(workflowSigningProblems(job(['npm ci', 'npx electron-vite build']))).toEqual([])
   })
 
-  it.each(['release.yml', 'build.yml', 'verify.yml', 'ci.yml'])(
-    'holds the repository %s to the check before packaging',
-    (file) => {
-      const workflow = readFileSync(join(ROOT, '.github', 'workflows', file), 'utf8')
-      expect(workflowSigningProblems(workflow)).toEqual([])
+  it('names a job whose action packages before the check', () => {
+    const workflow = [
+      'jobs:',
+      '  build:',
+      '    steps:',
+      '      - name: Package',
+      '        uses: example/action-electron-builder@v1',
+      '      - run: node tools/package-unsigned.mjs --check',
+    ].join('\n')
+    expect(workflowSigningProblems(workflow)).toContain(
+      'build packages before running node tools/package-unsigned.mjs --check',
+    )
+  })
+
+  it.each([
+    ['a command', ['      - name: Package', '        run: npx electron-builder --mac']],
+    ['an action', ['      - name: Package', '        uses: example/action-electron-builder@v1']],
+    [
+      'an action input',
+      [
+        '      - name: Package',
+        '        uses: example/run-script@v1',
+        '        with:',
+        '          script: npx electron-builder --win',
+      ],
+    ],
+  ])('names electron-builder run through %s after the check', (_label, step) => {
+    const workflow = [
+      'jobs:',
+      '  build:',
+      '    steps:',
+      '      - run: node tools/package-unsigned.mjs --check',
+      ...step,
+    ].join('\n')
+    expect(workflowSigningProblems(workflow)).toEqual([
+      'build step "Package" runs electron-builder outside tools/package-unsigned.mjs',
+    ])
+  })
+
+  it('accepts a native module rebuild on its own line of a step', () => {
+    const workflow = [
+      'jobs:',
+      '  build:',
+      '    steps:',
+      '      - run: node tools/package-unsigned.mjs --check',
+      '      - run: |',
+      '          npm ci',
+      '          electron-builder install-app-deps',
+    ].join('\n')
+    expect(workflowSigningProblems(workflow)).toEqual([])
+  })
+
+  it('names electron-builder run through a matrix value', () => {
+    const workflow = [
+      'jobs:',
+      '  build:',
+      '    strategy:',
+      '      matrix:',
+      '        include:',
+      '          - build: npm run build:linux',
+      '          - build: npx electron-builder --mac',
+      '    steps:',
+      '      - run: node tools/package-unsigned.mjs --check',
+      '      - name: Package',
+      '        run: ${{ matrix.build }}',
+    ].join('\n')
+    expect(workflowSigningProblems(workflow)).toEqual([
+      'build step "Package" runs electron-builder outside tools/package-unsigned.mjs',
+    ])
+  })
+
+  it.each([
+    [
+      'the workflow env',
+      ['env:', '  CSC_LINK: x', 'jobs:', '  build:', '    steps:'],
+      'the workflow env sets CSC_LINK',
+    ],
+    [
+      'a job env',
+      ['jobs:', '  build:', '    env:', '      APPLE_ID: x', '    steps:'],
+      'build env sets APPLE_ID',
+    ],
+  ])('names a signing variable set in %s', (_label, head, problem) => {
+    const workflow = [
+      ...head,
+      '      - run: node tools/package-unsigned.mjs --check',
+      '      - run: npm run build:mac',
+    ].join('\n')
+    expect(workflowSigningProblems(workflow)).toEqual([problem])
+  })
+
+  it.each([
+    ['env', ['        env:', '          WIN_CSC_LINK: x'], 'env sets WIN_CSC_LINK'],
+    ['input', ['        with:', '          CSC_NAME: x'], 'input sets CSC_NAME'],
+    [
+      'input',
+      ['        with:', '          certificate: ${{ secrets.CSC_LINK }}'],
+      'input reads secrets.CSC_LINK',
+    ],
+  ])('names a signing credential a step passes through its %s', (_label, lines, problem) => {
+    const workflow = [
+      'jobs:',
+      '  build:',
+      '    steps:',
+      '      - run: node tools/package-unsigned.mjs --check',
+      '      - name: Upload',
+      '        uses: example/upload@v1',
+      ...lines,
+    ].join('\n')
+    expect(workflowSigningProblems(workflow)).toEqual([`build step "Upload" ${problem}`])
+  })
+
+  it('names a step command that reads a signing secret', () => {
+    const run = 'CSC_LINK=${{ secrets.CSC_LINK }} npm run build:mac'
+    const workflow = job(['node tools/package-unsigned.mjs --check', run])
+    expect(workflowSigningProblems(workflow)).toEqual([
+      `build step "${run}" reads secrets.CSC_LINK`,
+    ])
+  })
+
+  it('accepts an action input or env that names no signing credential', () => {
+    const workflow = [
+      'jobs:',
+      '  build:',
+      '    env:',
+      '      NODE_OPTIONS: --max-old-space-size=4096',
+      '    steps:',
+      '      - run: node tools/package-unsigned.mjs --check',
+      '      - run: npm run build:mac',
+      '      - uses: example/release@v2',
+      '        with:',
+      '          files: dist/*.dmg',
+      '        env:',
+      '          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}',
+    ].join('\n')
+    expect(workflowSigningProblems(workflow)).toEqual([])
+  })
+
+  it.each([
+    ['echo "CSC_LINK=${{ secrets.MAC_CERT }}" >> "$GITHUB_ENV"', 'CSC_LINK'],
+    ['echo "APPLE_ID_PASSWORD<<EOF" >> $GITHUB_ENV', 'APPLE_ID_PASSWORD'],
+  ])('names a step that exports a signing variable to GITHUB_ENV: %s', (run, name) => {
+    const workflow = [
+      'jobs:',
+      '  build:',
+      '    steps:',
+      '      - run: node tools/package-unsigned.mjs --check',
+      '      - name: Export',
+      `        run: '${run}'`,
+    ].join('\n')
+    expect(workflowSigningProblems(workflow)).toEqual([
+      `build step "Export" exports ${name} to GITHUB_ENV`,
+    ])
+  })
+
+  it.each([
+    ['with', 'input', ['      CSC_NAME: x'], 'sets CSC_NAME'],
+    ['with', 'input', ['      cert: ${{ secrets.CSC_LINK }}'], 'reads secrets.CSC_LINK'],
+    ['secrets', 'secret', ['      CSC_LINK: ${{ secrets.MAC_CERT }}'], 'sets CSC_LINK'],
+    [
+      'secrets',
+      'secret',
+      ['      cert: ${{ secrets.WIN_CSC_LINK }}'],
+      'reads secrets.WIN_CSC_LINK',
+    ],
+  ])(
+    'names a signing credential a reusable workflow job passes through %s',
+    (block, kind, lines, problem) => {
+      const workflow = [
+        'jobs:',
+        '  release:',
+        '    uses: ./.github/workflows/publish.yml',
+        `    ${block}:`,
+        ...lines,
+      ].join('\n')
+      expect(workflowSigningProblems(workflow)).toEqual([`release ${kind} ${problem}`])
     },
   )
+
+  it.each(['${{ env.BUILD }}', '$BUILD'])(
+    'names electron-builder run through an env value the command reads as %s',
+    (run) => {
+      const workflow = [
+        'env:',
+        '  BUILD: npx electron-builder --mac',
+        'jobs:',
+        '  build:',
+        '    steps:',
+        '      - run: node tools/package-unsigned.mjs --check',
+        '      - name: Package',
+        `        run: ${run}`,
+      ].join('\n')
+      expect(workflowSigningProblems(workflow)).toEqual([
+        'build step "Package" runs electron-builder outside tools/package-unsigned.mjs',
+      ])
+    },
+  )
+
+  describe('a local composite action', () => {
+    let root: string | undefined
+
+    afterEach(() => {
+      if (root) rmSync(root, { recursive: true, force: true })
+      root = undefined
+    })
+
+    /** A repository holding .github/actions/pack/action.yml with these composite steps. */
+    const repository = (steps: string[]): string => {
+      root = mkdtempSync(join(tmpdir(), 'workflow-action-'))
+      const action = join(root, '.github', 'actions', 'pack')
+      mkdirSync(action, { recursive: true })
+      const runs = ['runs:', '  using: composite', '  steps:', ...steps].join('\n')
+      writeFileSync(join(action, 'action.yml'), `name: Pack\n${runs}\n`)
+      return root
+    }
+
+    const workflow = (steps: string[]): string =>
+      ['jobs:', '  build:', '    steps:', ...steps].join('\n')
+
+    const usesPack = ['      - name: Pack', '        uses: ./.github/actions/pack']
+
+    it('names electron-builder one of its steps runs', () => {
+      const repo = repository([
+        '    - name: Build',
+        '      run: npx electron-builder --mac',
+        '      shell: bash',
+      ])
+      const problems = workflowSigningProblems(
+        workflow(['      - run: node tools/package-unsigned.mjs --check', ...usesPack]),
+        repo,
+      )
+      expect(problems).toEqual([
+        'build step "Pack", action step "Build" runs electron-builder outside ' +
+          'tools/package-unsigned.mjs',
+      ])
+    })
+
+    it('names a signing credential one of its steps passes', () => {
+      const repo = repository([
+        '    - name: Upload',
+        '      uses: example/upload@v1',
+        '      env:',
+        '        CSC_LINK: x',
+      ])
+      const problems = workflowSigningProblems(
+        workflow(['      - run: node tools/package-unsigned.mjs --check', ...usesPack]),
+        repo,
+      )
+      expect(problems).toEqual(['build step "Pack", action step "Upload" env sets CSC_LINK'])
+    })
+
+    it('names a job whose action packages before the check', () => {
+      const repo = repository(['    - run: npm run build:mac', '      shell: bash'])
+      const problems = workflowSigningProblems(
+        workflow([...usesPack, '      - run: node tools/package-unsigned.mjs --check']),
+        repo,
+      )
+      expect(problems).toEqual([
+        'build packages before running node tools/package-unsigned.mjs --check',
+      ])
+    })
+
+    it('accepts an action whose own steps run the check before packaging', () => {
+      const repo = repository([
+        '    - run: node tools/package-unsigned.mjs --check',
+        '      shell: bash',
+        '    - run: npm run build:mac',
+        '      shell: bash',
+      ])
+      expect(workflowSigningProblems(workflow(usesPack), repo)).toEqual([])
+    })
+
+    it('names a step whose local action has no action file', () => {
+      const repo = repository([])
+      const problems = workflowSigningProblems(
+        workflow(['      - name: Sign', '        uses: ./.github/actions/sign']),
+        repo,
+      )
+      expect(problems).toEqual([
+        'build step "Sign" uses ./.github/actions/sign, which holds no action file',
+      ])
+    })
+  })
+
+  const workflowFiles = readdirSync(join(ROOT, '.github', 'workflows')).filter((file) =>
+    /\.ya?ml$/.test(file),
+  )
+
+  it.each(workflowFiles)('holds the repository %s to the check before packaging', (file) => {
+    const workflow = readFileSync(join(ROOT, '.github', 'workflows', file), 'utf8')
+    expect(workflowSigningProblems(workflow)).toEqual([])
+  })
 })
 
 describe('signatureAuthorities', () => {
