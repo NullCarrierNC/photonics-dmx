@@ -125,6 +125,21 @@ describe('ListenerCoordinator listener announcements', () => {
       { listener: 'rb3', enabled: true, mode: 'direct' },
     ])
   })
+
+  it('tells every window RB3 is off when YARG takes over from it', async () => {
+    const deps = makeDeps()
+    const lc = new ListenerCoordinator(deps)
+    coordinators.push(lc)
+
+    await lc.enableRb3(true, async () => {})
+    await lc.enableYarg(true, async () => {})
+
+    expect(announcements(deps)).toEqual([
+      { listener: 'rb3', enabled: true, mode: 'direct' },
+      { listener: 'rb3', enabled: false, mode: 'none' },
+      { listener: 'yarg', enabled: true },
+    ])
+  })
 })
 
 describe('ListenerCoordinator handled-cue events', () => {

@@ -45,12 +45,18 @@ export class AudioCueHandler extends EventEmitter {
   private currentPrimaryCue: IAudioCue | null = null
   private currentSecondaryCue: IAudioCue | null = null
   private currentStrobeCue: IAudioCue | null = null
+  /**
+   * The strobe Strobes Disabled kept off. The frames go on carrying it, and it stays off until they
+   * carry another strobe or the strobe is stopped.
+   */
+  private refusedStrobe: IAudioCue | null = null
   private readonly motionCoordinator: MotionSelectionCoordinator<IAudioCue>
   private readonly strobeState: StrobeStateManager
   /** The motion cue this chain last applied, so a change to nothing homes its heads once. */
   private appliedMotionCue: IAudioCue | null = null
   private executionCount = 0
   private readonly unsubscribeMotionWipe: () => void
+  private readonly unsubscribeStrobeGate: () => void
 
   constructor(
     private lightManager: DmxLightManager,
@@ -64,6 +70,15 @@ export class AudioCueHandler extends EventEmitter {
     this.unsubscribeMotionWipe = this.sequencer.onMotionPatternsCleared(() => {
       this.onMotionPatternsWiped()
     })
+    this.unsubscribeStrobeGate = this.strobeState.onOutputDisabled(() => this.refuseRunningStrobe())
+  }
+
+  /** Stops the running strobe as a frame with no strobe does, and keeps it off. */
+  private refuseRunningStrobe(): void {
+    const running = this.currentStrobeCue
+    if (!running) return
+    this.stopStrobe()
+    this.refusedStrobe = running
   }
 
   /** This chain's sequencer dropped its motion patterns without a pick asking it to. */
@@ -260,11 +275,7 @@ export class AudioCueHandler extends EventEmitter {
 
   private assignStrobeSlot(cueType: AudioCueType | null): void {
     if (cueType == null || cueType === '') {
-      if (this.currentStrobeCue) {
-        this.currentStrobeCue.onStop?.()
-        this.currentStrobeCue = null
-        this.strobeState.setActive(null, 'audio')
-      }
+      this.stopStrobe()
       return
     }
 
@@ -273,13 +284,15 @@ export class AudioCueHandler extends EventEmitter {
       log.warn(`Audio cue not found: ${cueType}`)
       // Clear the running strobe when the requested cue is unavailable (mirror the null branch and
       // assignSecondarySlot) — otherwise a stale strobe keeps running with the strobe manager active.
-      if (this.currentStrobeCue) {
-        this.currentStrobeCue.onStop?.()
-        this.currentStrobeCue = null
-        this.strobeState.setActive(null, 'audio')
-      }
+      this.stopStrobe()
       return
     }
+
+    if (!this.strobeState.isOutputEnabled() || cue === this.refusedStrobe) {
+      this.refusedStrobe = cue
+      return
+    }
+    this.refusedStrobe = null
 
     if (this.currentStrobeCue !== cue) {
       this.currentStrobeCue?.onStop?.()
@@ -289,6 +302,15 @@ export class AudioCueHandler extends EventEmitter {
     // cues are; map any active audio strobe to the medium slot. A future refinement could let each
     // audio strobe cue declare its preferred slot.
     this.strobeState.setActive('medium', 'audio')
+  }
+
+  /** Stops the running strobe and gives up the strobe slot. The frames' next strobe runs. */
+  private stopStrobe(): void {
+    this.refusedStrobe = null
+    if (!this.currentStrobeCue) return
+    this.currentStrobeCue.onStop?.()
+    this.currentStrobeCue = null
+    this.strobeState.setActive(null, 'audio')
   }
 
   /**
@@ -312,6 +334,7 @@ export class AudioCueHandler extends EventEmitter {
       stopAndClear(this.currentStrobeCue)
       this.currentStrobeCue = null
     }
+    this.refusedStrobe = null
     // Unconditional: an interrupted audio strobe (processing stops with no explicit clear) must
     // not leave the shared StrobeStateManager stuck on a slot.
     this.strobeState.setActive(null, 'audio')
@@ -327,6 +350,7 @@ export class AudioCueHandler extends EventEmitter {
    */
   public destroy(): void {
     this.unsubscribeMotionWipe()
+    this.unsubscribeStrobeGate()
     this.clearCurrentCue()
   }
 }

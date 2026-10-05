@@ -98,22 +98,22 @@ export interface ControllerManagerDeps {
 export class ControllerManager {
   private config: ConfigurationManager
   /**
-   * Listener / processor surface that dispatches each incoming event to every chain's
-   * matching cue handler. Held here so listener controllers can read the up-to-date chain
-   * list without re-creating their listener wiring on every chain rebuild.
-   */
-  private chainFanout = new ChainFanout()
-  /**
-   * The venue post-processing stage. Owned here rather than by the publisher so the effect YARG
-   * reported survives a controller restart, and so publisher rebuilds do not drop it.
-   */
-  private readonly venueFrameProcessor = new VenueFrameProcessor()
-  /**
    * Master dimmer, blackout latch and strobe output gate. Owned here for the same reason as
    * {@link venueFrameProcessor}: a publisher rebuild must not release a blackout the operator
    * armed, and the graph re-seeds only the two halves that persist.
    */
   private readonly masterOutput = new MasterOutputState()
+  /**
+   * Listener / processor surface that dispatches each incoming event to every chain's
+   * matching cue handler. Held here so listener controllers can read the up-to-date chain
+   * list without re-creating their listener wiring on every chain rebuild.
+   */
+  private chainFanout = new ChainFanout(this.masterOutput)
+  /**
+   * The venue post-processing stage. Owned here rather than by the publisher so the effect YARG
+   * reported survives a controller restart, and so publisher rebuilds do not drop it.
+   */
+  private readonly venueFrameProcessor = new VenueFrameProcessor()
   /** The built controller-object graph: chains, clock, publisher, cue handlers, loaders. */
   private readonly graph: ControllerGraph
 

@@ -1,0 +1,260 @@
+{
+  "name": "With strobes disabled, a dedicated strobe stays dark through a YARG strobe-heavy chart",
+  "rig": {
+    "strobeType": "Dedicated",
+    "templates": [
+      {
+        "id": "par",
+        "fixture": "rgb",
+        "label": "PAR",
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4
+        }
+      },
+      {
+        "id": "strobe",
+        "fixture": "strobe",
+        "label": "Strobe",
+        "strobeValues": {
+          "slow": 64,
+          "medium": 128,
+          "fast": 192,
+          "fastest": 255
+        },
+        "channels": {
+          "masterDimmer": 1,
+          "strobeChannel": 2
+        }
+      }
+    ],
+    "lights": [
+      {
+        "id": "F1",
+        "template": "par",
+        "group": "front",
+        "address": 1
+      },
+      {
+        "id": "F2",
+        "template": "par",
+        "group": "front",
+        "address": 5
+      },
+      {
+        "id": "S",
+        "template": "strobe",
+        "group": "strobe",
+        "address": 9
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "master",
+      "strobeOutputEnabled": false,
+      "mark": "disabled"
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 300
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Slow",
+      "durationMs": 500
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Medium",
+      "durationMs": 507
+    },
+    {
+      "type": "yarg",
+      "cue": "Score",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Score",
+      "strobe": "Strobe_Fast",
+      "durationMs": 528
+    },
+    {
+      "type": "yarg",
+      "cue": "Blackout_Fast",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Fastest",
+      "durationMs": 563
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Slow",
+      "durationMs": 612
+    },
+    {
+      "type": "yarg",
+      "cue": "Score",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Score",
+      "strobe": "Strobe_Medium",
+      "durationMs": 626
+    },
+    {
+      "type": "yarg",
+      "cue": "Blackout_Fast",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Fast",
+      "durationMs": 671
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Fastest",
+      "durationMs": 733
+    },
+    {
+      "type": "yarg",
+      "cue": "Score",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Score",
+      "strobe": "Strobe_Slow",
+      "durationMs": 517
+    },
+    {
+      "type": "yarg",
+      "cue": "Blackout_Fast",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Medium",
+      "durationMs": 589
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Fast",
+      "durationMs": 644
+    },
+    {
+      "type": "yarg",
+      "cue": "Score",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Score",
+      "strobe": "Strobe_Fastest",
+      "durationMs": 701
+    },
+    {
+      "type": "yarg",
+      "cue": "Blackout_Fast",
+      "durationMs": 250
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 250
+    },
+    {
+      "type": "master",
+      "strobeOutputEnabled": true,
+      "mark": "enabled"
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Fast",
+      "durationMs": 500,
+      "mark": "flash"
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 300
+    }
+  ],
+  "channels": "1-10",
+  "t0": "mark:disabled",
+  "expect": {
+    "states": [
+      {
+        "label": "no flash and no strobe channel while strobes are disabled",
+        "always": {
+          "9-10": 0
+        },
+        "fromMs": 0,
+        "toMs": 11491
+      },
+      {
+        "label": "the strobe flashes once strobes are enabled",
+        "ch": {
+          "9": 255
+        }
+      }
+    ]
+  },
+  "wire": {
+    "rateHz": {
+      "min": 30
+    }
+  }
+}

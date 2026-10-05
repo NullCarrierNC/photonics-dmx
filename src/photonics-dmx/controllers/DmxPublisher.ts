@@ -23,6 +23,7 @@ import { VenueFrameProcessor } from './VenueFrameProcessor'
 import { WireSlotGovernor } from './wireSlotGovernor'
 import { WireOutputDelay } from './WireOutputDelay'
 import { StrobeStateManager } from './StrobeStateManager'
+import { StrobeFlashGate } from './strobeFlashGate'
 import { MasterOutputState } from './MasterOutputState'
 import {
   applyMasterToFrame,
@@ -160,6 +161,8 @@ export class DmxPublisher {
   private _lightOutput: LightOutput = { red: 0, green: 0, blue: 0, intensity: 0, pan: 0, tilt: 0 }
   /** Steady colour for a fixture whose own strobe channel is chopping. */
   private _strobePeakLatch = new StrobePeakLatch()
+  /** Which strobe lights Strobes Disabled holds dark. */
+  private readonly _strobeFlashGate: StrobeFlashGate
 
   /** How a `white` emitter is driven; see {@link WhiteChannelMixMode}. */
   private _whiteChannelMixMode: WhiteChannelMixMode = DEFAULT_WHITE_CHANNEL_MIX_MODE
@@ -212,6 +215,7 @@ export class DmxPublisher {
     this._sender = senderManager
     this._lightStateManager = lightStateManager
     this._strobeStateManager = strobeStateManager
+    this._strobeFlashGate = new StrobeFlashGate(strobeStateManager)
     if (options.timing) {
       this._timing = options.timing
     }
@@ -261,7 +265,7 @@ export class DmxPublisher {
       this._schedulePublishFlush()
       return
     }
-    queueMicrotask(() => this.publish(this._lastPublishedLights))
+    queueMicrotask(() => this._republish(this._lastPublishedLights))
   }
 
   /**
@@ -293,6 +297,7 @@ export class DmxPublisher {
         for (const [lightId, state] of lights) {
           this._aggregatedLights.set(lightId, state)
         }
+        this._strobeFlashGate.noteLightStates(lights.keys())
         this._schedulePublishFlush()
       }
       chain.lightStateManager.onLightStatesUpdated(handler)
@@ -310,15 +315,21 @@ export class DmxPublisher {
     this._publishScheduled = true
     queueMicrotask(() => {
       this._publishScheduled = false
-      this.publish(this._aggregatedLights)
+      this._republish(this._aggregatedLights)
     })
   }
 
   /**
-   * Publishes the provided light states to the DMX senders by
-   * mapping the desired channels to each DMX fixture's channels.
+   * Publishes newly blended light states to the DMX senders by mapping the desired channels to
+   * each DMX fixture's channels.
    */
   public publish = (lights: ReadonlyMap<string, Readonly<RGBIO>>): void => {
+    this._strobeFlashGate.noteLightStates(lights.keys())
+    this._republish(lights)
+  }
+
+  /** Publishes light states whose arrival is already noted, or is not new. */
+  private _republish(lights: ReadonlyMap<string, Readonly<RGBIO>>): void {
     if (this._manualMode || this._isShutDown) {
       return
     }
@@ -543,12 +554,13 @@ export class DmxPublisher {
     // The strobe gate has to disarm two independent mechanisms. Treating the slot as inactive
     // covers the hardware strobe-speed channel, which is driven from `activeStrobeSlot` below. It
     // does NOT cover the opacity-driven flash: the blender has already folded that into the rgb /
-    // intensity values arriving here, so those lights are zeroed individually in the light loop,
-    // which is what `suppressedStrobeLightIds` is for.
+    // intensity values arriving here, so `_strobeFlashGate` zeroes those lights in the light loop
+    // for as long as their states carry the flash.
     this._framesStrobeGate = this._masterOutput.isStrobeOutputEnabled()
     const requestedStrobeSlot = this._strobeStateManager.getActive()
     const strobeSuppressed = requestedStrobeSlot != null && !this._framesStrobeGate
     const activeStrobeSlot = strobeSuppressed ? null : requestedStrobeSlot
+    this._strobeFlashGate.beginFrame(this._framesStrobeGate)
 
     // Strobe peak-hold state machine runs once per frame (across all rigs/lights).
     this._strobePeakLatch.beginFrame(activeStrobeSlot != null)
@@ -588,24 +600,24 @@ export class DmxPublisher {
         ipcBuffer,
       )
 
-      // Skipped entirely while no effect is running, which is the common case.
+      // Skipped entirely while no effect is running, which is the common case. A light the gate
+      // holds dark is dark to the frame stage too, so no bleed or trail carries its flash.
       let frameView: PublisherFrameRigView | null = null
+      let frameLights = lights
       if (frameProcActive) {
         this._frameContext.rigId = rigId
+        frameLights = this._strobeFlashGate.darken(lights, manager.getStrobeLightIds())
         frameView = this._frameProcessor.prepareRigFrame(
           rig.config,
           manager,
-          lights,
+          frameLights,
           this._frameContext,
         )
       }
 
-      // Lights a strobe drives: the venue bypass below needs them, and so does `strobe-rgbw`.
+      // Lights a strobe drives: the venue bypass below needs them, and so does `strobe-rgbw`. Null
+      // while the gate holds a strobe back, so a suppressed strobe is simply published dark.
       const strobeLightIds = activeStrobeSlot != null ? manager.getStrobeLightIds() : null
-      // The same set, but only while the strobe gate is holding a strobe back. Exactly one of the
-      // two is ever non-null, so a suppressed strobe gets none of the strobe-specific treatment
-      // above and is simply published dark.
-      const suppressedStrobeLightIds = strobeSuppressed ? manager.getStrobeLightIds() : null
 
       // Fixtures reached below via the light-states map. Anything left over (a fixture no cue has
       // addressed, or a strobe-group light excluded from cue targeting) gets its pinned `fixed`
@@ -613,7 +625,7 @@ export class DmxPublisher {
       const visitedLightIds = new Set<string>()
 
       for (const lightId of sortedLightIds) {
-        const lightValue = lights.get(lightId)!
+        const lightValue = frameLights.get(lightId)!
         const dmxLight = manager.getDmxLight(lightId)
         if (!dmxLight) {
           continue
@@ -666,7 +678,7 @@ export class DmxPublisher {
         // The strobe gate zeroes colour and intensity only, after the latch above so it still
         // tracks true cue peaks. Pan, tilt, strobe speed and pinned `fixed` channels are written
         // below from values this block never touches.
-        if (suppressedStrobeLightIds?.has(lightId) === true) {
+        if (this._strobeFlashGate.suppresses(lightId, manager.getStrobeLightIds())) {
           r = 0
           g = 0
           b = 0

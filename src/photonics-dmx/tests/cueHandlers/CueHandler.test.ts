@@ -17,6 +17,7 @@ import { CueData, CueType, defaultCueData, DrumNoteType } from '../../cues/types
 import { ILightingController } from '../../controllers/sequencer/interfaces'
 import { DmxLightManager } from '../../controllers/DmxLightManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
+import { MasterOutputState } from '../../controllers/MasterOutputState'
 import { fakeLightingController } from '../helpers/fakeLightingController'
 import { resetLogConfiguration, setLogSink, type LogEntry } from '../../../shared/logger'
 
@@ -981,5 +982,82 @@ describe('CueHandler cue execution failure', () => {
 
     expect(entries.some((e) => e.message.includes('Cue Frenzy execution failed'))).toBe(true)
     expect(handled).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('CueHandler strobes kept off by Strobes Disabled', () => {
+  let registry: CueRegistry
+  let master: MasterOutputState
+  let strobe: INetCue & CueLifecycleMocks
+
+  beforeEach(() => {
+    registry = CueRegistry.getInstance()
+    jest.restoreAllMocks()
+    jest.spyOn(registry, 'getRandomMotionCue').mockReturnValue(null)
+    master = new MasterOutputState()
+    strobe = makeFakeCue(CueStyle.Secondary, 'strobe:Strobe_Fast')
+    const primary = makeFakeCue(CueStyle.Primary, 'primary:Chorus')
+    jest
+      .spyOn(registry, 'getCueImplementation')
+      .mockImplementation((cueType) => (cueType === CueType.Strobe_Fast ? strobe : primary))
+  })
+
+  const sendStrobe = (handler: CueHandler): Promise<void> =>
+    handler.handleCue(
+      CueType.Strobe_Fast,
+      gameplayCueData({ lightingCue: CueType.Chorus, strobeState: 'Strobe_Fast' }),
+    )
+
+  /** Ends a chart blackout the way the chart does, with the next primary cue. */
+  const chartBlackout = (cue: CueType) => async (handler: CueHandler) => {
+    await handler.handleCue(cue, gameplayCueData({ lightingCue: cue }))
+    await handler.handleCue(CueType.Chorus, gameplayCueData({ lightingCue: CueType.Chorus }))
+  }
+
+  const CUTS: { cut: string; run: (handler: CueHandler) => void | Promise<void> }[] = [
+    { cut: 'the silence watchdog', run: (handler) => handler.stopActiveStrobe() },
+    { cut: 'a chart blackout', run: chartBlackout(CueType.Blackout_Fast) },
+    { cut: 'a slow chart blackout', run: chartBlackout(CueType.Blackout_Slow) },
+    { cut: 'a NoCue frame', run: chartBlackout(CueType.NoCue) },
+    { cut: 'the song end', run: (handler) => handler.notifySongEnd() },
+  ]
+
+  /** A handler whose running Strobe_Fast was stopped by Strobes Disabled. */
+  async function handlerWithRefusedStrobe(): Promise<CueHandler> {
+    const handler = new CueHandler(makeLightManager(), makeSequencer(), {
+      strobeState: new StrobeStateManager(master),
+    })
+    handler.setMotionEnabled(false)
+    await sendStrobe(handler)
+    master.setStrobeOutputEnabled(false)
+    await sendStrobe(handler)
+    strobe.execute.mockClear()
+    return handler
+  }
+
+  it.each(CUTS)(
+    'runs the same strobe after $cut once strobes are enabled again',
+    async ({ run }) => {
+      const handler = await handlerWithRefusedStrobe()
+      master.setStrobeOutputEnabled(true)
+      await sendStrobe(handler)
+      expect(strobe.execute).not.toHaveBeenCalled()
+
+      await run(handler)
+      await sendStrobe(handler)
+
+      expect(strobe.execute).toHaveBeenCalled()
+      handler.shutdown()
+    },
+  )
+
+  it.each(CUTS)('keeps the strobe off after $cut while strobes stay disabled', async ({ run }) => {
+    const handler = await handlerWithRefusedStrobe()
+
+    await run(handler)
+    await sendStrobe(handler)
+
+    expect(strobe.execute).not.toHaveBeenCalled()
+    handler.shutdown()
   })
 })

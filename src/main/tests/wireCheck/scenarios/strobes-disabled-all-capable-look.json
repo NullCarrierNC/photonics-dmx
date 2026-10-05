@@ -1,0 +1,155 @@
+{
+  "name": "With strobes disabled, strobe lights that are also front lights keep the look",
+  "rig": {
+    "strobeType": "AllCapable",
+    "templates": [
+      {
+        "id": "par-unset",
+        "fixture": "rgb",
+        "label": "PAR unset",
+        "strobeValues": {
+          "slow": 64,
+          "medium": 128,
+          "fast": 192,
+          "fastest": 255
+        },
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4,
+          "strobeChannel": 0
+        }
+      },
+      {
+        "id": "par-strobe",
+        "fixture": "rgb",
+        "label": "PAR strobe",
+        "strobeValues": {
+          "slow": 64,
+          "medium": 128,
+          "fast": 192,
+          "fastest": 255
+        },
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4,
+          "strobeChannel": 5
+        }
+      }
+    ],
+    "lights": [
+      {
+        "id": "U",
+        "template": "par-unset",
+        "group": "front",
+        "address": 1,
+        "strobe": true
+      },
+      {
+        "id": "H",
+        "template": "par-strobe",
+        "group": "front",
+        "address": 5,
+        "strobe": true
+      },
+      {
+        "id": "N",
+        "template": "par-unset",
+        "group": "front",
+        "address": 10
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "master",
+      "strobeOutputEnabled": false,
+      "mark": "disabled"
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 300
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Fast",
+      "durationMs": 600,
+      "mark": "strobe"
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 300
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Fast",
+      "durationMs": 300,
+      "mark": "held"
+    },
+    {
+      "type": "master",
+      "strobeOutputEnabled": true,
+      "mark": "enabled"
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Fast",
+      "durationMs": 300
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 300
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Fast",
+      "durationMs": 500,
+      "mark": "next"
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 300
+    }
+  ],
+  "channels": "1-13",
+  "t0": "mark:disabled",
+  "expect": {
+    "states": [
+      {
+        "label": "every light keeps the look while strobes are disabled and through the skipped strobe",
+        "always": {
+          "1": 100,
+          "2-3": 0,
+          "4": 255,
+          "5": 100,
+          "6-7": 0,
+          "8": 255,
+          "9": 0,
+          "10": 100,
+          "11-12": 0,
+          "13": 255
+        },
+        "fromMs": 300,
+        "toMs": 2090
+      },
+      {
+        "label": "the next strobe flashes the strobe light and runs the strobe channel",
+        "ch": {
+          "1-4": 255,
+          "9": 192
+        }
+      }
+    ]
+  }
+}

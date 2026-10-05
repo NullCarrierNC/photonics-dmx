@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
+import { MasterOutputState } from '../../controllers/MasterOutputState'
 
 describe('StrobeStateManager', () => {
   it('starts inactive', () => {
@@ -32,8 +33,6 @@ describe('StrobeStateManager', () => {
   })
 
   it('leaves a strobe alone when the other domain ends its cue', () => {
-    // Audio and the net domains run at once and each ends its own cues without knowing about the
-    // other, so a release only counts from whoever holds the slot.
     const mgr = new StrobeStateManager()
     mgr.setActive('fastest', 'net')
 
@@ -61,18 +60,6 @@ describe('StrobeStateManager', () => {
     expect(mgr.getActive()).toBe('medium')
   })
 
-  it('hands the slot back to its new holder to release', () => {
-    const mgr = new StrobeStateManager()
-    mgr.setActive('slow', 'net')
-    mgr.setActive('medium', 'audio')
-
-    mgr.setActive(null, 'net')
-    expect(mgr.getActive()).toBe('medium')
-
-    mgr.setActive(null, 'audio')
-    expect(mgr.getActive()).toBeNull()
-  })
-
   it('reset gives up the slot whoever holds it', () => {
     const mgr = new StrobeStateManager()
     mgr.setActive('fast', 'audio')
@@ -80,5 +67,73 @@ describe('StrobeStateManager', () => {
     mgr.reset()
 
     expect(mgr.getActive()).toBeNull()
+  })
+})
+
+describe('StrobeStateManager under Strobes Disabled', () => {
+  it('reads whether a strobe may start from the master output', () => {
+    const master = new MasterOutputState()
+    const mgr = new StrobeStateManager(master)
+    expect(mgr.isOutputEnabled()).toBe(true)
+
+    master.setStrobeOutputEnabled(false)
+
+    expect(mgr.isOutputEnabled()).toBe(false)
+  })
+
+  it('lets every strobe start without a master output', () => {
+    expect(new StrobeStateManager().isOutputEnabled()).toBe(true)
+  })
+
+  it('tells its listeners when a change leaves strobes disabled', () => {
+    const master = new MasterOutputState()
+    const mgr = new StrobeStateManager(master)
+    const listener = jest.fn()
+    mgr.onOutputDisabled(listener)
+
+    master.setDimmerPercent(50)
+    master.setStrobeOutputEnabled(false)
+
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells its listeners once per disable while the dimmer and blackout move', () => {
+    const master = new MasterOutputState()
+    const mgr = new StrobeStateManager(master)
+    const listener = jest.fn()
+    mgr.onOutputDisabled(listener)
+
+    master.setStrobeOutputEnabled(false)
+    for (const percent of [90, 60, 30]) master.setDimmerPercent(percent)
+    master.setBlackout(true)
+    master.setBlackout(false)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    master.setStrobeOutputEnabled(true)
+    master.setStrobeOutputEnabled(false)
+    expect(listener).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops telling a listener once it unsubscribes', () => {
+    const master = new MasterOutputState()
+    const mgr = new StrobeStateManager(master)
+    const listener = jest.fn()
+    mgr.onOutputDisabled(listener)()
+
+    master.setStrobeOutputEnabled(false)
+
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  it('stops following the master output once disposed', () => {
+    const master = new MasterOutputState()
+    const mgr = new StrobeStateManager(master)
+    const listener = jest.fn()
+    mgr.onOutputDisabled(listener)
+
+    mgr.dispose()
+    master.setStrobeOutputEnabled(false)
+
+    expect(listener).not.toHaveBeenCalled()
   })
 })

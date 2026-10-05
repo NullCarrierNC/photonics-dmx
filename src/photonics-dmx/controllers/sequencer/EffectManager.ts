@@ -549,7 +549,8 @@ export class EffectManager implements IEffectManager {
   /**
    * Sets the state of a group of lights to a specific colour over time.
    * Each light will have its state interpolated from the current state to the passed color value.
-   * State tracking happens on layer 0.
+   * State tracking happens on layer 0, where the new state takes over each light's slot at once, so
+   * the next frame shows it even while an earlier state has yet to be shown.
    *
    * @param lights Array of lights to update
    * @param color Target colour to transition to
@@ -590,8 +591,7 @@ export class EffectManager implements IEffectManager {
       transitions: transitions,
     }
 
-    // Named by its lights, so one light's update never drops another light's queued update
-    this.addEffect(`setState:${lights.map((light) => light.id).join(',')}`, effect)
+    this.replaceEffect(`setState:${lights.map((light) => light.id).join(',')}`, effect)
   }
 
   /**

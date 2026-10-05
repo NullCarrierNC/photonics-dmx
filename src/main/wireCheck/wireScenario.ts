@@ -9,11 +9,13 @@ interface SaveTemplatesStep {
   mark?: string
 }
 
-/** The Global Output sidebar: a master dimmer level, the blackout latch, or both, set at once. */
+/** The Global Output sidebar: the master dimmer level, the blackout latch and the strobe gate. */
 interface MasterStep {
   type: 'master'
   dimmerPercent?: number
   blackout?: boolean
+  /** Off is the sidebar's Strobes Disabled. */
+  strobeOutputEnabled?: boolean
   mark?: string
 }
 

@@ -1,0 +1,426 @@
+{
+  "name": "With strobes disabled, no strobe light flashes through RB3 cue mode Stage Kit strobes",
+  "rb3Mode": "cue",
+  "rig": {
+    "strobeType": "AllCapable",
+    "templates": [
+      {
+        "id": "par-unset",
+        "fixture": "rgb",
+        "label": "PAR unset",
+        "strobeValues": {
+          "slow": 64,
+          "medium": 128,
+          "fast": 192,
+          "fastest": 255
+        },
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4,
+          "strobeChannel": 0
+        }
+      },
+      {
+        "id": "par-strobe",
+        "fixture": "rgb",
+        "label": "PAR strobe",
+        "strobeValues": {
+          "slow": 64,
+          "medium": 128,
+          "fast": 192,
+          "fastest": 255
+        },
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4,
+          "strobeChannel": 5
+        }
+      },
+      {
+        "id": "par",
+        "fixture": "rgb",
+        "label": "PAR",
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4
+        }
+      }
+    ],
+    "lights": [
+      {
+        "id": "U",
+        "template": "par-unset",
+        "group": "front",
+        "address": 1,
+        "strobe": true
+      },
+      {
+        "id": "H",
+        "template": "par-strobe",
+        "group": "front",
+        "address": 5,
+        "strobe": true
+      },
+      {
+        "id": "N",
+        "template": "par",
+        "group": "front",
+        "address": 10
+      },
+      {
+        "id": "M",
+        "template": "par",
+        "group": "front",
+        "address": 14
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "master",
+      "strobeOutputEnabled": false,
+      "mark": "disabled"
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "bank": "blue",
+          "leds": 255
+        }
+      ],
+      "durationMs": 300
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "slow"
+        }
+      ],
+      "durationMs": 500
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        }
+      ],
+      "durationMs": 250
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "medium"
+        }
+      ],
+      "durationMs": 507
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        },
+        {
+          "atMs": 0,
+          "bank": "blue",
+          "leds": 15
+        }
+      ],
+      "durationMs": 250
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "fast"
+        }
+      ],
+      "durationMs": 528
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        }
+      ],
+      "durationMs": 250
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "fastest"
+        }
+      ],
+      "durationMs": 563
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        },
+        {
+          "atMs": 0,
+          "bank": "blue",
+          "leds": 255
+        }
+      ],
+      "durationMs": 250
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "slow"
+        }
+      ],
+      "durationMs": 612
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        }
+      ],
+      "durationMs": 250
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "medium"
+        }
+      ],
+      "durationMs": 626
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        },
+        {
+          "atMs": 0,
+          "bank": "blue",
+          "leds": 15
+        }
+      ],
+      "durationMs": 250
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "fast"
+        }
+      ],
+      "durationMs": 671
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        }
+      ],
+      "durationMs": 250
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "fastest"
+        }
+      ],
+      "durationMs": 733
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        },
+        {
+          "atMs": 0,
+          "bank": "blue",
+          "leds": 255
+        }
+      ],
+      "durationMs": 250
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "slow"
+        }
+      ],
+      "durationMs": 517
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        }
+      ],
+      "durationMs": 250
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "medium"
+        }
+      ],
+      "durationMs": 589
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        },
+        {
+          "atMs": 0,
+          "bank": "blue",
+          "leds": 15
+        }
+      ],
+      "durationMs": 250
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "fast"
+        }
+      ],
+      "durationMs": 644
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        }
+      ],
+      "durationMs": 250
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "fastest"
+        }
+      ],
+      "durationMs": 701
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        },
+        {
+          "atMs": 0,
+          "bank": "blue",
+          "leds": 255
+        }
+      ],
+      "durationMs": 250
+    },
+    {
+      "type": "master",
+      "strobeOutputEnabled": true,
+      "mark": "enabled"
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "fast"
+        }
+      ],
+      "durationMs": 500,
+      "mark": "flash"
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "off"
+        }
+      ],
+      "durationMs": 300
+    }
+  ],
+  "channels": "1-17",
+  "t0": "mark:disabled",
+  "expect": {
+    "states": [
+      {
+        "label": "no flash and no strobe channel while strobes are disabled",
+        "always": {
+          "2-3": 0,
+          "6-7": 0,
+          "9": 0
+        },
+        "fromMs": 0,
+        "toMs": 10491
+      },
+      {
+        "label": "the strobe flashes once strobes are enabled",
+        "ch": {
+          "1-4": 255,
+          "9": 192
+        }
+      }
+    ]
+  },
+  "wire": {
+    "rateHz": {
+      "min": 30
+    }
+  }
+}
