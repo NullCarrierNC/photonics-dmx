@@ -88,7 +88,7 @@ describe('an uncaught exception while the DMX console is open', () => {
     )
     await run(5)
     expect(await manager.enableConsoleMode('A')).toEqual({ success: true })
-    manager.getConsoleModeController().sendConsoleDmx({ 1: 200, 4: 255, [UNMAPPED]: 255 })
+    manager.getConsoleModeController().sendConsoleDmx('A', { 1: 200, 4: 255, [UNMAPPED]: 255 })
     expect(universe[1]).toBe(200)
     expect(universe[UNMAPPED]).toBe(255)
   })
@@ -108,7 +108,7 @@ describe('an uncaught exception while the DMX console is open', () => {
       0, 0, 0, 0, 0,
     ])
 
-    manager.getConsoleModeController().sendConsoleDmx({ 1: 255, 4: 255, [UNMAPPED]: 255 })
+    manager.getConsoleModeController().sendConsoleDmx('A', { 1: 255, 4: 255, [UNMAPPED]: 255 })
     await run(3)
 
     expect(universe[1]).toBe(0)
@@ -129,7 +129,7 @@ describe('an uncaught exception while the DMX console is open', () => {
     await run(10)
 
     const reopened = await manager.enableConsoleMode('A')
-    manager.getConsoleModeController().sendConsoleDmx({ 1: 255, 4: 255 })
+    manager.getConsoleModeController().sendConsoleDmx('A', { 1: 255, 4: 255 })
     await run(3)
 
     expect(reopened).toEqual({

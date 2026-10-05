@@ -55,8 +55,9 @@ export const enableConsole = (rigId: string) => window.api.invoke(LIGHT.CONSOLE_
 
 export const disableConsole = () => window.api.invoke(LIGHT.CONSOLE_DISABLE, undefined)
 
-export const sendConsoleDmx = (buffer: Record<number, number>) =>
-  window.api.send(LIGHT.CONSOLE_SEND_DMX, buffer)
+/** Drives console channels on `rigId`. Main drops the buffer unless the console is open there. */
+export const sendConsoleDmx = (rigId: string, buffer: Record<number, number>) =>
+  window.api.send(LIGHT.CONSOLE_SEND_DMX, { rigId, buffer })
 
 export const setConsoleFixtureConfig = (payload: {
   rigId: string

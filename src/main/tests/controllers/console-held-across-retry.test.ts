@@ -124,7 +124,7 @@ describe('a Retry after a restart fails with the DMX console open', () => {
 
     await manager.init()
     expect(await manager.enableConsoleMode('A')).toEqual({ success: true })
-    manager.getConsoleModeController().sendConsoleDmx({ 1: 200, 4: 255 })
+    manager.getConsoleModeController().sendConsoleDmx('A', { 1: 200, 4: 255 })
     await sleep(FRAMES_MS)
     expect(universe[1]).toBe(200)
 
@@ -180,7 +180,7 @@ describe('a Retry after a restart fails with the DMX console open', () => {
     await sleep(FRAMES_MS)
     expect(universe[1]).toBe(0)
 
-    manager.getConsoleModeController().sendConsoleDmx({ 1: 120, 4: 255 })
+    manager.getConsoleModeController().sendConsoleDmx('A', { 1: 120, 4: 255 })
     await sleep(FRAMES_MS)
     expect(universe[1]).toBe(120)
   })

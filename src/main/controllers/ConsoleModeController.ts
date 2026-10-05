@@ -210,16 +210,21 @@ export class ConsoleModeController {
   }
 
   /**
-   * Drive the wire from the console.
+   * Drive the wire from the console with channels numbered for `rigId`.
    *
    * Gated on console mode being open, because `setManualBuffer` latches the publisher into manual
    * output and only `disableConsoleMode` lifts it. A message that arrives with the console closed
-   * is logged and dropped, so cue output keeps running. Refused too while the controllers are held
-   * failed, as the fault response has taken the wire dark.
+   * is logged and dropped, so cue output keeps running. A buffer for a rig other than the one the
+   * console is open on is dropped the same way, as its channel numbers belong to that rig. Refused
+   * too while the controllers are held failed, as the fault response has taken the wire dark.
    */
-  public sendConsoleDmx(buffer: Record<number, number>): void {
+  public sendConsoleDmx(rigId: string, buffer: Record<number, number>): void {
     if (this.consoleRestore === null || this.consoleRig === null) {
       log.warn('Ignoring console DMX: console mode is not open')
+      return
+    }
+    if (rigId !== this.consoleRig.id) {
+      log.warn(`Ignoring console DMX for rig ${rigId}: the console is open on another rig`)
       return
     }
     if (this.deps.getLifecyclePhase() === 'failed') {

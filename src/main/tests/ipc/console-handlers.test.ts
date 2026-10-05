@@ -8,7 +8,7 @@ import { LIGHT } from '../../../shared/ipcChannels'
 
 const mockIpcMain = {
   handle: jest.fn() as jest.MockedFunction<(...args: unknown[]) => void>,
-  on: jest.fn() as jest.MockedFunction<(...args: unknown[]) => void>,
+  on: jest.fn<(channel: string, listener: (event: unknown, data: unknown) => void) => void>(),
 }
 
 jest.mock('electron', () => ({
@@ -294,5 +294,52 @@ describe('console fixture config', () => {
     expect(result).toEqual({ success: true })
     expect(session.lightConfig()).toMatchObject({ panMin: 10, invertTilt: true })
     expect(session.templateConfig()).toMatchObject({ panMin: 10, invertTilt: true })
+  })
+})
+
+describe('console DMX messages', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  /** Opens console mode on `rigId` through the handlers, and returns the DMX message sender. */
+  async function consoleOpenOn(rigId: string) {
+    const setManualBuffer = jest.fn()
+    const { manager } = stubbedManager({
+      ownConsoleMode: true,
+      graph: restartGraph({ setManualBuffer, clearManualBuffer: jest.fn() }),
+    })
+    register(manager)
+    await getHandler(LIGHT.CONSOLE_ENABLE)({ sender: new EventEmitter() }, { rigId })
+    setManualBuffer.mockClear()
+    const listener = mockIpcMain.on.mock.calls.findLast(
+      ([channel]) => channel === LIGHT.CONSOLE_SEND_DMX,
+    )?.[1]
+    return { send: (data: unknown) => listener?.({}, data), setManualBuffer }
+  }
+
+  it('drives the rig the console is open on', async () => {
+    const { send, setManualBuffer } = await consoleOpenOn('rig-1')
+
+    send({ rigId: 'rig-1', buffer: { 1: 255, 2: 'x' } })
+
+    expect(setManualBuffer).toHaveBeenCalledWith({ 1: 255 }, { id: 'rig-1' })
+  })
+
+  it('drops a buffer numbered for another rig', async () => {
+    const { send, setManualBuffer } = await consoleOpenOn('rig-1')
+
+    send({ rigId: 'rig-2', buffer: { 100: 255 } })
+
+    expect(setManualBuffer).not.toHaveBeenCalled()
+  })
+
+  it('drops a buffer that names no rig', async () => {
+    const { send, setManualBuffer } = await consoleOpenOn('rig-1')
+
+    send({ 1: 255 })
+    send({ rigId: 7, buffer: { 1: 255 } })
+
+    expect(setManualBuffer).not.toHaveBeenCalled()
   })
 })

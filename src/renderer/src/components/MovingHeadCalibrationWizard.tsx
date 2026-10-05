@@ -103,11 +103,11 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
     (updater: (prev: Record<number, number>) => Record<number, number>) => {
       setConsoleBuffer((prev) => {
         const next = updater(prev)
-        sendConsoleDmx(next)
+        sendConsoleDmx(rigId, next)
         return next
       })
     },
-    [],
+    [rigId],
   )
 
   // The wizard drives fixtures live, so it needs the preview stream for as long as it is open.
@@ -131,7 +131,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
         }
         const initial = buildInitialConsoleBuffer(snapshot)
         setConsoleBuffer(initial)
-        sendConsoleDmx(initial)
+        sendConsoleDmx(rigId, initial)
         setConsoleReady(true)
       } catch (error) {
         log.error('Failed to enable DMX console mode:', error)

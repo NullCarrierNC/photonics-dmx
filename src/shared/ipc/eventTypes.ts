@@ -27,7 +27,7 @@ import type { DmxValuesPayload, LifecyclePhase, MotionCueChangePayload } from '.
 export interface IpcSendMap {
   [CUE.SET_LISTEN_CUE_DATA]: boolean
   [CUE.CUE_STYLE]: 'simple' | 'complex'
-  [LIGHT.CONSOLE_SEND_DMX]: Record<number, number>
+  [LIGHT.CONSOLE_SEND_DMX]: { rigId: string; buffer: Record<number, number> }
 }
 
 export type IpcSendChannel = keyof IpcSendMap
