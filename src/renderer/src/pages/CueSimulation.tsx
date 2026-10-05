@@ -117,6 +117,12 @@ const CueSimulation: React.FC = () => {
   useTimeoutEffect(resetKeyframeIndicator, showKeyframeIndicator ? 200 : null)
 
   const postProcessingSimulationActiveRef = useRef(false)
+  // Whether a test cue this page asked for may still run in main, from the start until a stop.
+  // Each start and stop bumps the generation, so a refused start puts back what it found only
+  // while nothing has happened since.
+  const testCueRunningRef = useRef(false)
+  const testCueGenerationRef = useRef(0)
+  const [testCueStops, setTestCueStops] = useState(0)
 
   useEffect(() => {
     if (!advancedModeEnabled) {
@@ -188,6 +194,12 @@ const CueSimulation: React.FC = () => {
       return
     }
 
+    const runningBefore = testCueRunningRef.current
+    const generation = ++testCueGenerationRef.current
+    testCueRunningRef.current = true
+    const refused = (): void => {
+      if (testCueGenerationRef.current === generation) testCueRunningRef.current = runningBefore
+    }
     try {
       const fire = selectedRegistryType === 'RB3E' ? startRb3TestEffect : startTestEffect
       const result = await fire(
@@ -198,23 +210,34 @@ const CueSimulation: React.FC = () => {
       )
       if (!result.success) {
         log.error('Failed to start test effect:', result.error)
+        refused()
         setStartRefusal(result.error ?? 'Main refused it')
       } else {
         setStartRefusal(null)
       }
     } catch (error) {
       log.error('Error starting test effect:', error)
+      refused()
       setStartRefusal(error instanceof Error ? error.message : String(error))
     }
   }
 
-  const handleStopTestEffect = async () => {
+  const handleStopTestEffect = useCallback(async () => {
     try {
-      await stopTestEffect()
+      if (await stopTestEffect()) {
+        testCueRunningRef.current = false
+        testCueGenerationRef.current += 1
+        setTestCueStops((stops) => stops + 1)
+      }
     } catch (error) {
       log.error('Error stopping test effect:', error)
     }
-  }
+  }, [])
+
+  /** A test cue belongs to the group and game type it started under, so a change stops it. */
+  const stopTestCueForSelection = useCallback(() => {
+    if (testCueRunningRef.current) void handleStopTestEffect()
+  }, [handleStopTestEffect])
 
   const handlePostProcessingChange = async (state: PostProcessing) => {
     const previous = selectedPostProcessing
@@ -268,6 +291,7 @@ const CueSimulation: React.FC = () => {
   const handleRegistryChange = (type: CueRegistryType) => {
     if (type === selectedRegistryType) return
     releaseHeldGroup()
+    stopTestCueForSelection()
     // Switching registry invalidates the current group/effect (different registries, different
     // group ids); clear so the selector re-inits against the newly chosen registry.
     setSelectedRegistryType(type)
@@ -286,6 +310,7 @@ const CueSimulation: React.FC = () => {
       // Handle group selection - only single groups are supported
       if (groupIds.length === 1) {
         const groupId = groupIds[0]
+        if (groupId !== selectedGroupId) stopTestCueForSelection()
         // Clear selected effect when group changes so EffectsDropdown will show "- Select -"
         setSelectedEffect(null)
 
@@ -314,12 +339,13 @@ const CueSimulation: React.FC = () => {
         }
       } else {
         // No group selected - reset to empty state
+        stopTestCueForSelection()
         setSelectedGroup('')
         setSelectedGroupId('')
         setSelectedEffect(null)
       }
     },
-    [setSelectedGroup, selectedRegistryType, groupShown],
+    [setSelectedGroup, selectedRegistryType, selectedGroupId, groupShown, stopTestCueForSelection],
   )
 
   // Fetch current group info when selected group changes
@@ -483,6 +509,7 @@ const CueSimulation: React.FC = () => {
           )}
           <CueSimulationActions
             disabled={!selectedEffect || !selectedGroupId || locked}
+            stopDisabled={locked}
             onTestEffect={() => void handleTestEffect()}
             onStopTestEffect={() => void handleStopTestEffect()}
             onSimulateBeat={() => void handleSimulateBeat()}
@@ -490,8 +517,13 @@ const CueSimulation: React.FC = () => {
             onSimulateKeyframe={() => void handleSimulateKeyframe()}
             showSongSimulation={selectedRegistryType !== 'RB3E'}
           />
+          {/* Main resets the simulated LEDs on every stop and whenever the controllers go down, so
+              the panel starts dark again after either. */}
           {selectedRegistryType === 'RB3E' && !liveInput && (
-            <StageKitLedPanel disabled={controllersBusy} />
+            <StageKitLedPanel
+              key={`${testCueStops}:${controllersBusy}`}
+              disabled={controllersBusy}
+            />
           )}
           {/* RB3 mode has no instrument-note song events — LED state drives it instead. */}
           {selectedRegistryType !== 'RB3E' && (

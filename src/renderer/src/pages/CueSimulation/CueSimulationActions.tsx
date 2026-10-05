@@ -2,6 +2,8 @@ import React from 'react'
 
 interface CueSimulationActionsProps {
   disabled: boolean
+  /** Stop holds only while main could run no test cue, whatever is selected. */
+  stopDisabled: boolean
   onTestEffect: () => void
   onStopTestEffect: () => void
   onSimulateBeat: () => void
@@ -17,6 +19,7 @@ interface CueSimulationActionsProps {
  */
 export const CueSimulationActions: React.FC<CueSimulationActionsProps> = ({
   disabled,
+  stopDisabled,
   onTestEffect,
   onStopTestEffect,
   onSimulateBeat,
@@ -39,11 +42,11 @@ export const CueSimulationActions: React.FC<CueSimulationActionsProps> = ({
       <button
         onClick={onStopTestEffect}
         className={`px-4 py-2 rounded ${
-          disabled
+          stopDisabled
             ? 'bg-gray-400 text-gray-600 cursor-not-allowed'
             : 'bg-orange-500 text-white hover:bg-orange-600'
         }`}
-        disabled={disabled}>
+        disabled={stopDisabled}>
         Stop Test Cue
       </button>
       {showSongSimulation && (
