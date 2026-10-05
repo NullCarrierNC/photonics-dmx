@@ -1,0 +1,5 @@
+{
+  "GHSA-vfj7-8cjw-p6xm": {
+    "reason": "no braces release sits outside its range, and only jest, lint-staged and tailwindcss reach it"
+  }
+}
