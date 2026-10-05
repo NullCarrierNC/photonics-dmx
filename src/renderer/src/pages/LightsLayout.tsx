@@ -93,7 +93,14 @@ const LightsLayout = () => {
 
   const [highlightedLight, setHighlightedLight] = useState<number | null>(null)
   const [showSuccessMessage, setShowSuccessMessage] = useState(false)
-  const [isSaving, setIsSaving] = useState(false)
+  // Save Changes and Delete rig hold each other until main answers, since a save upserts its rig
+  // and has to wait out a delete and its restart.
+  const [writingRig, setWritingRig] = useState(false)
+  const holdWhileWriting = (write: () => Promise<void>): void => {
+    if (writingRig) return
+    setWritingRig(true)
+    void write().finally(() => setWritingRig(false))
+  }
   const store = useStore()
   const hideSuccessMessage = useTimeout(() => setShowSuccessMessage(false), 3000)
 
@@ -522,7 +529,8 @@ const LightsLayout = () => {
               onRigsChange={setRigs}
               onBeforeDiscardingUnsaved={tryConfirmUnsaved}
               onDuplicate={() => void handleDuplicate()}
-              onDelete={() => void handleDelete()}
+              onDelete={() => holdWhileWriting(handleDelete)}
+              writing={writingRig}
             />
           )}
 
@@ -576,11 +584,8 @@ const LightsLayout = () => {
 
           {/* Save Button */}
           <button
-            onClick={() => {
-              setIsSaving(true)
-              void handleSaveChanges().finally(() => setIsSaving(false))
-            }}
-            disabled={isSaving}
+            onClick={() => holdWhileWriting(handleSaveChanges)}
+            disabled={writingRig}
             className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 mt-4 mb-10">
             Save Changes
           </button>

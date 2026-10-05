@@ -21,6 +21,8 @@ interface LightsLayoutRigSectionProps {
   onDuplicate: () => void
   /** Delete the selected rig (shows its own confirmation). */
   onDelete: () => void
+  /** Holds Delete while a rig save or delete is in flight. */
+  writing: boolean
 }
 
 const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
@@ -33,6 +35,7 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
   onBeforeDiscardingUnsaved,
   onDuplicate,
   onDelete,
+  writing,
 }) => {
   const { showToast } = useToast()
   // A rig save restarts the controllers, so a second click lands inside the first create. The ref
@@ -117,7 +120,7 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
 
         <button
           onClick={onDelete}
-          disabled={rigs.length <= 1}
+          disabled={rigs.length <= 1 || writing}
           title={rigs.length <= 1 ? 'You need at least one rig' : 'Delete the selected rig'}
           className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
           Delete
