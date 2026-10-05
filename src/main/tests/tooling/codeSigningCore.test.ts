@@ -418,7 +418,7 @@ describe('authenticodeProblems', () => {
 })
 
 describe('the vendor-signed allow-list', () => {
-  it('was read from the Electron version the lockfile pins', () => {
+  it('names the Electron version the lockfile pins', () => {
     const lock: { packages: Record<string, { version: string }> } = JSON.parse(
       readFileSync(join(ROOT, 'package-lock.json'), 'utf8'),
     )

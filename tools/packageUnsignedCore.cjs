@@ -1,8 +1,6 @@
 /**
- * The packaging wrapper's rules. It refuses to start while a signing credential is set, the config
- * could sign or an argument is one no packaging script passes. It runs electron-builder with
- * discovery off and signing overridden off on each platform, then runs the package check on what
- * it built.
+ * The packaging wrapper's rules: when tools/package-unsigned.mjs refuses to start, and how it runs
+ * electron-builder and the package check.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { signingConfigProblems } = require('./codeSigningCore.cjs')

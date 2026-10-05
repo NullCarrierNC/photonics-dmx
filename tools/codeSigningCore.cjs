@@ -1,9 +1,6 @@
 /**
- * The package check's signing rules. No build is signed with a certificate: electron-builder.yml
- * sets mac.identity to null and names no key that configures signing, every script that packages
- * goes through tools/package-unsigned.mjs, a packaged Mach-O file may carry an ad-hoc signature but
- * never a certificate authority, and a packaged Windows binary carries no Authenticode signature
- * unless Electron ships it signed by its vendor.
+ * The code signing rules of the package check and the packaging wrapper, which keep every build
+ * unsigned by a certificate.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { createHash } = require('node:crypto')
