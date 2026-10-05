@@ -511,15 +511,17 @@ function parameterTypeIssue(type: VariableType, value: unknown): ValueIssue | nu
 /**
  * Whether a raiser passes `parameter` a value the effect can use. The effect falls back to a default
  * for most it cannot, which is a warning, and an older file keeps loading. A light array passed as
- * group names names no group, so the effect lights nothing, and that is an error.
+ * group names names no group, so the effect lights nothing, and that is an error, unless
+ * `lightArrayGroups` reads the groups its lights come from, as a load does, which is a warning.
  */
 export function raiserParameterIssue(
   parameter: EffectParameter,
   source: ValueSource | undefined,
   context: {
     effectActions: readonly ActionNode[]
-    variables: ReadonlyArray<{ name: string; type: string }>
+    variables: ReadonlyArray<{ name: string; type: string; scope?: string }>
     mode?: NodeCueMode
+    lightArrayGroups?: (variable: { name: string; scope?: string }) => readonly string[] | null
   },
 ): ValueIssue | null {
   if (!source) return null
@@ -530,9 +532,13 @@ export function raiserParameterIssue(
       parameter.type !== 'light-array' &&
       parameterRules(parameter, context.effectActions).includes('groups')
     ) {
-      return error(
-        `'${source.name}' is a light-array variable, and this parameter takes group names, so it lights nothing`,
-      )
+      const groups = context.lightArrayGroups?.(variable)
+      const takesGroups = `'${source.name}' is a light-array variable, and this parameter takes group names`
+      return groups
+        ? warning(
+            `${takesGroups}, so it reads as '${groups.join(',')}', the groups its lights come from`,
+          )
+        : error(`${takesGroups}, so it lights nothing`)
     }
     return asWarning(variableIssue(source.name, parameter.type, context.variables))
   }

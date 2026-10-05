@@ -104,6 +104,59 @@ describe('useCueRegistryPanel', () => {
     })
   })
 
+  describe('light array groups', () => {
+    const allLights = {
+      id: 'all',
+      type: 'logic',
+      logicType: 'config-data',
+      dataProperty: 'all-lights-array',
+      assignTo: 'allLights',
+    }
+    const firstLight = {
+      id: 'pick',
+      type: 'logic',
+      logicType: 'lights-from-index',
+      sourceVariable: 'allLights',
+      index: { source: 'literal', value: 0 },
+      assignTo: 'allLights',
+    }
+    const onCanvas = (payload: { id: string; logicType: string }) => ({
+      id: payload.id,
+      type: 'logic',
+      position: { x: 0, y: 0 },
+      data: { kind: 'logic', label: payload.logicType, payload },
+    })
+
+    it('reads the groups a cue variable holds from the logic on the canvas', () => {
+      const { rendered } = setup({ nodes: [onCanvas(allLights)] })
+
+      const groups = rendered.result.current.lightArrayGroups({ name: 'allLights', scope: 'cue' })
+      expect(groups).toEqual(['front', 'back'])
+    })
+
+    it('reads no groups when a write on the canvas holds anything but whole groups', () => {
+      const { rendered } = setup({ nodes: [onCanvas(allLights), onCanvas(firstLight)] })
+
+      expect(rendered.result.current.lightArrayGroups({ name: 'allLights', scope: 'cue' })).toBe(
+        null,
+      )
+    })
+
+    it('reads a group variable from the writes in every cue of the file', () => {
+      const doc = cueDoc()
+      if (doc.mode !== 'cue') throw new Error('expected a cue document')
+      const other = { ...doc.file.cues[0], id: 'cue-2', nodes: { logic: [allLights] } }
+      const editorDoc = { ...doc, file: { ...doc.file, cues: [...doc.file.cues, other] } }
+      const { rendered } = setup({ editorDoc: editorDoc as EditorDocument })
+
+      const groups = rendered.result.current.lightArrayGroups({
+        name: 'allLights',
+        scope: 'cue-group',
+      })
+      expect(groups).toEqual(['front', 'back'])
+    })
+  })
+
   describe('derivation in effect mode', () => {
     it('treats the effect variables as cue-scoped and exposes no events or effects', () => {
       const { rendered } = setup({

@@ -4,12 +4,11 @@
  * writes it back.
  */
 import type { EffectDefinition, NodeCueFile, NodeCueMode } from '../../types/nodeCueTypes'
-import { LOCATION_OPTIONS } from '../../../types'
-import { CONFIG_LIGHT_ARRAY_GROUPS } from '../../../constants/nodeConstants'
 import { isPlainObject as isObject } from '../../../../shared/plainObject'
 import { parameterRules } from '../cueValueRules'
 import { validateCueFileForMode } from '../schema/validation'
-import { NAME_FIELDS, labelOf, lowerToTopCueLayer, topCueLayerNote } from './migrateOlderNodeFile'
+import { lightArrayVariableGroups } from '../utils/lightArrayGroups'
+import { labelOf, lowerToTopCueLayer, topCueLayerNote } from './migrateOlderNodeFile'
 
 type JsonObject = Record<string, unknown>
 
@@ -35,44 +34,6 @@ function raisedEffect(
     typeof raiser.effectId === 'string'
     ? effects(reference.effectFileId, raiser.effectId)
     : undefined
-}
-
-/** Logic node fields that read a variable without writing it. */
-const READ_ONLY_NAME_FIELDS: ReadonlySet<string> = new Set(['sourceVariable'])
-
-/** Whether a logic node can write variable `name`. */
-function writesVariable(node: JsonObject, name: string): boolean {
-  const named = NAME_FIELDS.some(
-    (field) => !READ_ONLY_NAME_FIELDS.has(field) && node[field] === name,
-  )
-  const assigned =
-    Array.isArray(node.assignments) &&
-    node.assignments.some((assignment) => isObject(assignment) && assignment.varName === name)
-  return named || assigned
-}
-
-/**
- * The groups every light of light-array variable `name` comes from, when each node in `graphs` that
- * writes it reads a whole-group array of the rig configuration. Null when any other node writes it,
- * or none does.
- */
-function heldGroups(name: string, graphs: readonly JsonObject[]): string[] | null {
-  const groups = new Set<string>()
-  let written = false
-  for (const graph of graphs) {
-    const logic = isObject(graph.nodes) ? graph.nodes.logic : undefined
-    for (const node of Array.isArray(logic) ? logic.filter(isObject) : []) {
-      if (!writesVariable(node, name)) continue
-      const held =
-        node.logicType === 'config-data' && typeof node.dataProperty === 'string'
-          ? CONFIG_LIGHT_ARRAY_GROUPS.get(node.dataProperty)
-          : undefined
-      if (!held) return null
-      held.forEach((group) => groups.add(group))
-      written = true
-    }
-  }
-  return written ? LOCATION_OPTIONS.filter((group) => groups.has(group)) : null
 }
 
 /** The declared variables a cue reads, its own before the group's it shadows. */
@@ -105,9 +66,7 @@ function nameRaisedLightArrayGroups(file: JsonObject, effects: EffectLookup): st
           continue
         }
         if (!parameterRules(parameter, effectActions).includes('groups')) continue
-        // A group variable is shared by every cue in the file, so any of them may write it.
-        const writers = variable.scope === 'cue' ? [cue] : cues
-        const groups = heldGroups(String(source.name), writers)
+        const groups = lightArrayVariableGroups(String(source.name), variable.scope, cue, cues)
         if (!groups) continue
         raiser.parameterValues[key] = { source: 'literal', value: groups.join(',') }
         changed.push(
