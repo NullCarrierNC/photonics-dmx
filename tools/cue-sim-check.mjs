@@ -193,6 +193,8 @@ if (mergeProblems.length > 0) {
   )
 }
 if (baseProblems.length + versionProblems.length + mergeProblems.length > 0) process.exit(1)
+const held = [...new Set(bases.map(({ against }) => against))].join(', ')
+console.log(`Cue versions: no bundled file changed without a bump against ${held}`)
 
 const cues = bundledCues()
 const results = await runCues({

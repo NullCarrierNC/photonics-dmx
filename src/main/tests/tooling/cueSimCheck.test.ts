@@ -223,6 +223,20 @@ describe('cueVersion guard on development', () => {
     expect(result.status).toBe(0)
   })
 
+  it('names the release it held HEAD to on a passing run', () => {
+    commitLibrary(3, 'Red')
+    git('tag', 'v0.1.0')
+    commitLibrary(4, 'Blue')
+
+    const result = check({ baseRef: 'f'.repeat(40) })
+
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain(
+      'Cue versions: no bundled file changed without a bump against the branch base, ' +
+        'the release before HEAD (v0.1.0)',
+    )
+  })
+
   it('holds a branch to where it meets development when CI names no commit', () => {
     commitLibrary(3, 'Red')
     git('checkout', '--quiet', '-b', 'feature')
