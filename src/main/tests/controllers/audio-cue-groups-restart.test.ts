@@ -8,6 +8,7 @@ const audioRegistry = {
   setEnabledGroups: (ids: string[]) => {
     audioRegistry.enabled = ids
   },
+  holdStoredGroups: jest.fn(),
   setDisabledCues: jest.fn(),
 }
 

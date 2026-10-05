@@ -130,6 +130,35 @@ describe('MotionSelectionState', () => {
     expect(state.getEnabledMotionGroups()).toEqual(['g2'])
   })
 
+  it('keeps a rebuilt group off while no motion group is enabled', () => {
+    state.setEnabledMotionGroups([], () => true)
+    state.onReplaceGroup('g2', 1, 1)
+    expect(state.getEnabledMotionGroups()).toEqual([])
+  })
+
+  it('holds the state of a rebuilt group that loses its motion programs until they return', () => {
+    state.setEnabledMotionGroups(['g1'], () => true)
+    state.onReplaceGroup('g2', 1, 0)
+    state.onReplaceGroup('g1', 2, 0)
+    expect(state.getEnabledMotionGroups()).toEqual([])
+
+    state.onReplaceGroup('g1', 0, 2)
+    state.onReplaceGroup('g2', 0, 1)
+    expect(state.getEnabledMotionGroups()).toEqual(['g1'])
+  })
+
+  it('enables a rebuilt group that gains motion programs when none is enabled', () => {
+    state.onReplaceGroup('g2', 0, 1)
+    expect(state.getEnabledMotionGroups()).toEqual(['g2'])
+  })
+
+  it('registers a known group with the state the stored selection gives it', () => {
+    state.holdStoredMotionGroups(['g2'], ['g1', 'g2'], () => false)
+    state.onRegisterGroup('g1', 1)
+    state.onRegisterGroup('g2', 1)
+    expect(state.getEnabledMotionGroups()).toEqual(['g2'])
+  })
+
   it('returns null when enabled groups have no motion maps and default is missing', () => {
     state.setEnabledMotionGroups(['g1'], () => true)
     groups.set('g1', { motionCues: new Map() })

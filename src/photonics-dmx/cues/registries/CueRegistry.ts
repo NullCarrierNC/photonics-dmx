@@ -123,6 +123,15 @@ export class CueRegistry {
   }
 
   /**
+   * Hand the selection held for a group that left, lighting and motion, to the id its file gives
+   * it now, so a library whose group id changes keeps the state the user gave it.
+   */
+  public renameHeldGroup(fromId: string, toId: string): void {
+    this.catalog.renameHeld(fromId, toId)
+    this.motion.renameHeld(fromId, toId)
+  }
+
+  /**
    * Swap a rebuilt group in for the registered group with the same id. The group keeps its place,
    * its membership, its motion state and the selections pinned to it, so a held cue stays on this
    * group and runs the rebuilt instance on its next resolution. An id not yet registered is
@@ -135,7 +144,7 @@ export class CueRegistry {
       return
     }
     releaseGroupFrom(previous)
-    this.motion.onRegisterGroup(group)
+    this.motion.onReplaceGroup(previous, group)
   }
 
   /**
@@ -308,6 +317,14 @@ export class CueRegistry {
    */
   public setEnabledGroups(groupIds: string[]): void {
     this.catalog.setEnabledGroups(groupIds)
+  }
+
+  /**
+   * Hold the stored selection for each known group that is not registered, so one that registers
+   * later takes the state the user gave it.
+   */
+  public holdStoredGroups(enabledIds: readonly string[], knownIds: readonly string[]): void {
+    this.catalog.holdStoredGroups(enabledIds, knownIds)
   }
 
   /**
@@ -556,6 +573,14 @@ export class CueRegistry {
 
   public setEnabledMotionGroups(groupIds: string[]): void {
     this.motion.setEnabledMotionGroups(groupIds)
+  }
+
+  /**
+   * Hold the stored motion selection for each known motion group that is not registered, so one
+   * that registers later takes the state the user gave it.
+   */
+  public holdStoredMotionGroups(enabledIds: readonly string[], knownIds: readonly string[]): void {
+    this.motion.holdStoredMotionGroups(enabledIds, knownIds)
   }
 
   public getEnabledMotionGroups(): string[] {

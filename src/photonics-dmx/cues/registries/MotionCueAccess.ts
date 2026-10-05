@@ -43,9 +43,23 @@ export class MotionCueAccess<K extends string, V, G extends MotionCapableGroup<K
     this.motionState.onRegisterGroup(group.id, group.motionCues?.size ?? 0)
   }
 
+  /** Carry a rebuilt group's motion state over from the group it replaces. */
+  public onReplaceGroup(previous: G, group: G): void {
+    this.motionState.onReplaceGroup(
+      group.id,
+      previous.motionCues?.size ?? 0,
+      group.motionCues?.size ?? 0,
+    )
+  }
+
   /** Drop motion tracking for an unregistered group. */
   public onUnregisterGroup(group: G): void {
     this.motionState.onUnregisterGroup(group.id, group.motionCues?.size ?? 0)
+  }
+
+  /** Move the motion state held for a group that left to the id it registers under next. */
+  public renameHeld(fromId: string, toId: string): void {
+    this.motionState.renameHeld(fromId, toId)
   }
 
   public setMotionSelectionMode(mode: MotionGroupSelectionMode): void {
@@ -111,6 +125,13 @@ export class MotionCueAccess<K extends string, V, G extends MotionCapableGroup<K
 
   public getEnabledMotionGroups(): string[] {
     return this.motionState.getEnabledMotionGroups()
+  }
+
+  /** Hold the stored motion selection for each known group without motion programs registered. */
+  public holdStoredMotionGroups(enabledIds: readonly string[], knownIds: readonly string[]): void {
+    this.motionState.holdStoredMotionGroups(enabledIds, knownIds, (id) =>
+      this.groupHasMotionCues(id),
+    )
   }
 
   /** Group ids that have at least one motion program registered. */

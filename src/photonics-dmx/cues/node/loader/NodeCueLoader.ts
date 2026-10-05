@@ -481,7 +481,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
       if (this.holdsGroup(filePath, mode, group.id)) {
         registry.replaceGroup(built.group)
       } else {
-        this.unregisterFile(filePath)
+        this.unregisterFile(filePath, { mode, groupId: group.id })
         registry.registerGroup(built.group)
       }
       registry.applyGroupDesignations(file.group, built.group)
@@ -543,15 +543,8 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     if (this.holdsGroup(filePath, 'audio', group.id)) {
       registry.replaceGroup(group)
     } else {
-      // Registering a group enables it, so a file whose group id changed would put back a group
-      // the user had turned off. A file not loaded before starts enabled.
-      const existing = this.fileRegistrations.get(filePath)
-      const wasEnabled = existing ? registry.getEnabledGroups().includes(existing.groupId) : true
-      this.unregisterFile(filePath)
+      this.unregisterFile(filePath, { mode: 'audio', groupId: group.id })
       registry.registerGroup(group)
-      if (!wasEnabled) {
-        registry.disableGroup(group.id)
-      }
     }
     registry.applyGroupDesignations(audioFile.group, group)
 
@@ -576,7 +569,8 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     }
   }
 
-  private unregisterFile(filePath: string): void {
+  /** Take a file's group out, handing its held selection to `next` when that is in its mode. */
+  private unregisterFile(filePath: string, next?: { mode: NodeCueMode; groupId: string }): void {
     const registration = this.fileRegistrations.get(filePath)
     if (!registration) {
       return
@@ -588,7 +582,11 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     if (owner) {
       owner.unregisterFile(registration.mode, registration.groupId)
     } else {
-      this.options.registries[registration.mode].unregisterGroup(registration.groupId)
+      const registry = this.options.registries[registration.mode]
+      registry.unregisterGroup(registration.groupId)
+      if (next?.mode === registration.mode) {
+        registry.renameHeldGroup(registration.groupId, next.groupId)
+      }
     }
     this.summaries[registration.mode] = this.summaries[registration.mode].filter(
       (summary) => summary.path !== filePath,

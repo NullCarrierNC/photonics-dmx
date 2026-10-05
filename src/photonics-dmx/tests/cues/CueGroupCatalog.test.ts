@@ -92,6 +92,25 @@ describe('CueGroupCatalog', () => {
     expect(catalog.getEnabledGroups()).toEqual([])
   })
 
+  it('registers a known group the stored selection leaves off disabled and inactive', () => {
+    catalog.register(group('a', [CueType.Chorus]))
+    catalog.holdStoredGroups(['a'], ['a', 'b'])
+
+    catalog.register(group('b', [CueType.Chorus]))
+    catalog.register(group('c', [CueType.Chorus]))
+
+    expect(catalog.getEnabledGroups()).toEqual(['a', 'c'])
+    expect(catalog.getActiveGroups()).toEqual(['a', 'c'])
+  })
+
+  it('leaves a registered group to its current membership when the stored selection is held', () => {
+    catalog.register(group('a', [CueType.Chorus]))
+
+    catalog.holdStoredGroups([], ['a'])
+
+    expect(catalog.getEnabledGroups()).toEqual(['a'])
+  })
+
   it('forgets remembered membership once preferences are cleared', () => {
     catalog.register(group('a', [CueType.Chorus]))
     catalog.disableGroup('a')

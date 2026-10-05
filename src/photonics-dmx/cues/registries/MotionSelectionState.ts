@@ -1,4 +1,5 @@
 import type { MotionGroupSelectionMode } from '../types/nodeCueTypes'
+import { HeldSelection } from './HeldSelection'
 
 /** Minimal group shape for motion random selection (YARG and Audio cue groups). */
 export interface MotionCueGroupView<TCue> {
@@ -18,11 +19,11 @@ export class MotionSelectionState<TCue> {
   private readonly disabledMotionCues = new Map<string, Set<string>>()
 
   /**
-   * Whether each group with motion programs was enabled when it was unregistered, restored if the
-   * same id registers again, so a library that fails to build and loads again keeps the state the
-   * user gave it.
+   * Whether each motion group that is not registered is enabled, restored when the id registers
+   * with motion programs, so a library that fails to build, or fails at launch, and later loads
+   * keeps the state the user gave it.
    */
-  private readonly unregisteredEnabled = new Map<string, boolean>()
+  private readonly heldEnabled = new HeldSelection<boolean>()
 
   reset(): void {
     this.disabledMotionCues.clear()
@@ -31,31 +32,48 @@ export class MotionSelectionState<TCue> {
     this.motionLockedGroupId = null
     this.motionLockedCueId = null
     this.enabledMotionGroups.clear()
-    this.unregisteredEnabled.clear()
+    this.heldEnabled.clear()
   }
 
   /**
-   * A group registered with motion programs takes back the enabled state it had when it was
-   * unregistered. A new one is enabled when no motion group is enabled yet.
+   * A group registered with motion programs takes back the enabled state held for it. Any other is
+   * enabled when no motion group is enabled yet.
    */
   onRegisterGroup(groupId: string, motionCount: number): void {
-    const wasEnabled = this.unregisteredEnabled.get(groupId)
-    this.unregisteredEnabled.delete(groupId)
+    const held = this.heldEnabled.take(groupId)
     if (motionCount === 0) return
-    if (wasEnabled ?? this.enabledMotionGroups.size === 0) {
+    if (held ?? this.enabledMotionGroups.size === 0) {
       this.enabledMotionGroups.add(groupId)
+    }
+  }
+
+  /**
+   * A group rebuilt under its id keeps its enabled state while it has motion programs. One that
+   * gains them registers as a motion group, and one that loses them leaves as one.
+   */
+  onReplaceGroup(groupId: string, previousMotionCount: number, motionCount: number): void {
+    if (previousMotionCount > 0 && motionCount > 0) return
+    if (previousMotionCount > 0) {
+      this.onUnregisterGroup(groupId, previousMotionCount)
+    } else {
+      this.onRegisterGroup(groupId, motionCount)
     }
   }
 
   onUnregisterGroup(groupId: string, motionCount: number): void {
     if (motionCount > 0) {
-      this.unregisteredEnabled.set(groupId, this.enabledMotionGroups.has(groupId))
+      this.heldEnabled.hold(groupId, this.enabledMotionGroups.has(groupId))
     }
     this.enabledMotionGroups.delete(groupId)
     if (this.motionLockedGroupId === groupId) {
       this.motionLockedGroupId = null
       this.motionLockedCueId = null
     }
+  }
+
+  /** Move the enabled state held for a group that left to the id it registers under next. */
+  renameHeld(fromId: string, toId: string): void {
+    this.heldEnabled.move(fromId, toId)
   }
 
   setMotionSelectionMode(mode: MotionGroupSelectionMode): void {
@@ -199,6 +217,18 @@ export class MotionSelectionState<TCue> {
       this.motionLockedGroupId = null
       this.motionLockedCueId = null
     }
+  }
+
+  /**
+   * Hold the stored selection for each known motion group `groupsHasMotion` does not hold, so one
+   * that registers later is enabled only when the stored enabled ids include it.
+   */
+  holdStoredMotionGroups(
+    enabledIds: readonly string[],
+    knownIds: readonly string[],
+    groupsHasMotion: (groupId: string) => boolean,
+  ): void {
+    this.heldEnabled.holdStored(enabledIds, knownIds, groupsHasMotion, (enabled) => enabled)
   }
 
   getEnabledMotionGroups(): string[] {
