@@ -14,6 +14,10 @@ import { lifecycleAt } from './lifecycleStub'
 
 const UNAVAILABLE =
   'The lighting controllers are restarting or shutting down. Try again in a moment.'
+const CONSOLE_HOLDS_WIRE = {
+  success: false,
+  error: 'Close the DMX Console before simulating cues',
+}
 
 describe('phaseRefusal', () => {
   it.each([
@@ -50,8 +54,38 @@ describe('simulation requests in each phase', () => {
     })
   })
 
-  it.each(['running', 'consoleMode'] as const)('start while %s', async (phase) => {
-    expect(await startTestEffectIn(phase)).toEqual({ success: true })
+  it('start while running', async () => {
+    expect(await startTestEffectIn('running')).toEqual({ success: true })
+  })
+
+  it('are refused while the DMX Console holds the wire', async () => {
+    expect(await startTestEffectIn('consoleMode')).toEqual(CONSOLE_HOLDS_WIRE)
+  })
+
+  it('refuse a start whose turn comes once the DMX Console holds the wire', async () => {
+    let phase: LifecyclePhase = 'running'
+    let openConsole = (): void => {}
+    const consoleOpened = new Promise<void>((resolve) => (openConsole = resolve))
+    const startTestEffect = jest.fn()
+    const { ipcMain, invoke } = fakeIpcMain()
+    setupSimulationHandlers(
+      ipcMain,
+      simulationHost({
+        getLifecyclePhase: () => phase,
+        runSimulation: async (request) => {
+          await consoleOpened
+          return request()
+        },
+        getTestEffectRunner: () => ({ startTestEffect, setRb3LedState: () => {} }),
+      }),
+    )
+
+    const answer = invoke(LIGHT.START_TEST_EFFECT, { effectId: 'Chorus' })
+    phase = 'consoleMode'
+    openConsole()
+
+    expect(await answer).toEqual(CONSOLE_HOLDS_WIRE)
+    expect(startTestEffect).not.toHaveBeenCalled()
   })
 })
 
