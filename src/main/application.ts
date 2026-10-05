@@ -154,6 +154,8 @@ export class Application {
         // Shutdown controller manager
         if (this.controllerManager) {
           await this.controllerManager.shutdown()
+          // A settings save still on its way lands before the process exits.
+          await this.controllerManager.getConfig().settled()
         }
 
         // Clear all windows

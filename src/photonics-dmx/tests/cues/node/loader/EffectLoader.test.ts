@@ -16,6 +16,12 @@ import type {
   YargEffectFile,
 } from '../../../../cues/types/nodeCueTypes'
 import { FileTurns, holdNextCall, type Hold } from '../../../helpers/loaderTurns'
+import { failFolderFlush, restoreFolderFlush } from '../../../helpers/failingFolderFlush'
+
+jest.mock('fs/promises', () => {
+  const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
+  return { ...actual, open: jest.fn(actual.open) }
+})
 
 function minimalYargEffectFixture(groupId: string): YargEffectFile {
   return {
@@ -485,6 +491,7 @@ describe('EffectLoader watcher reports', () => {
   })
 
   afterEach(() => {
+    restoreFolderFlush()
     fs.rmSync(tmpDir, { recursive: true, force: true })
   })
 
@@ -495,6 +502,18 @@ describe('EffectLoader watcher reports', () => {
     const { path: saved } = await loader.saveFile('yarg', 'e.json', minimalYargEffectFixture('g'))
     await loader.reportChange(saved)
 
+    expect(changes).toHaveBeenCalledTimes(1)
+  })
+
+  it('registers a save whose folder flush failed and knows its change as its own', async () => {
+    const changes = jest.fn()
+    loader.on('changed', changes)
+    failFolderFlush(path.join(tmpDir, 'node-data', 'effects', 'yarg'))
+
+    const { path: saved } = await loader.saveFile('yarg', 'e.json', minimalYargEffectFixture('g'))
+    await loader.reportChange(saved)
+
+    expect(loader.getSummary().yarg.map((summary) => summary.groupId)).toEqual(['g'])
     expect(changes).toHaveBeenCalledTimes(1)
   })
 

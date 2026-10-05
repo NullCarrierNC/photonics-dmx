@@ -455,13 +455,19 @@ function retired(dir: string): string[] {
     .sort()
 }
 
-/** Waits for the settings files' background saves, which leave a temp file while in flight. */
-async function settledWrites(dir: string): Promise<void> {
-  for (let quiet = 0, i = 0; quiet < 3 && i < 200; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    const pending = fs.readdirSync(dir).some((name) => name.includes('.tmp.'))
-    quiet = pending ? 0 : quiet + 1
-  }
+/** Every config manager the running test opened. */
+let opened: ConfigurationManager[] = []
+
+/** Opens the settings files in the app data, as a launch does. */
+function launch(): ConfigurationManager {
+  const manager = new ConfigurationManager()
+  opened.push(manager)
+  return manager
+}
+
+/** Waits for the saves every config manager the test opened has queued. */
+async function settledWrites(): Promise<void> {
+  await Promise.all(opened.map((manager) => manager.settled()))
 }
 
 const describeReport = (r: ConfigCorruptInfo): string => `${r.fileName}: ${r.reason}: ${r.message}`
@@ -547,8 +553,9 @@ function freshAppData(): string {
   return baseDir
 }
 
-async function removeAppData(baseDir: string): Promise<void> {
-  await settledWrites(baseDir)
+async function removeAppData(): Promise<void> {
+  await settledWrites()
+  opened = []
   fs.rmSync(appData, { recursive: true, force: true })
   jest.restoreAllMocks()
 }
@@ -562,15 +569,15 @@ describe.each(sets.map((set) => [set.id, set] as const))('files the %s build wro
   })
 
   afterEach(async () => {
-    await removeAppData(baseDir)
+    await removeAppData()
   })
 
   it('boots on its settings files, reporting only the listed migrations once', async () => {
     seed(baseDir, set, (file) => !isNodeData(file))
 
-    const first = new ConfigurationManager().drainConfigCorruptRecovery()
-    await settledWrites(baseDir)
-    const second = new ConfigurationManager().drainConfigCorruptRecovery()
+    const first = launch().drainConfigCorruptRecovery()
+    await settledWrites()
+    const second = launch().drainConfigCorruptRecovery()
 
     expect(first.map(describeReport)).toEqual(expected.config ?? [])
     expect(second.map(describeReport)).toEqual([])
@@ -581,9 +588,9 @@ describe.each(sets.map((set) => [set.id, set] as const))('files the %s build wro
     seed(baseDir, set, (file) => !isNodeData(file))
     const prefsFile = set.files.find((file) => file.to === 'prefs.json')
 
-    const manager = new ConfigurationManager()
-    await settledWrites(baseDir)
-    const reloaded = new ConfigurationManager()
+    const manager = launch()
+    await settledWrites()
+    const reloaded = launch()
 
     const settings = {
       ...settingsOf(prefsFile ? storedData(prefsFile) : {}),
@@ -612,7 +619,7 @@ describe.each(sets.map((set) => [set.id, set] as const))('files the %s build wro
   it('starts up on its app data with this build seeding its defaults over it', async () => {
     seed(baseDir, set, () => true)
 
-    new ConfigurationManager().drainConfigCorruptRecovery()
+    launch().drainConfigCorruptRecovery()
     await copyDefaultData('', baseDir)
     const outcome = await loadNodeFiles(baseDir)
 
@@ -657,14 +664,14 @@ describe('the files a user saved through the v0.7.0-alpha.7 build', () => {
   })
 
   afterEach(async () => {
-    await removeAppData(baseDir)
+    await removeAppData()
   })
 
   it('replaces the edited shipped library with the newer shipped one, keeping the edit beside it', async () => {
     seed(baseDir, set, () => true)
     const alt1 = 'node-data/cues/yarg/yarg-alt1.json'
 
-    new ConfigurationManager().drainConfigCorruptRecovery()
+    launch().drainConfigCorruptRecovery()
     await copyDefaultData('', baseDir)
     const outcome = await loadNodeFiles(baseDir)
 
@@ -683,7 +690,7 @@ describe('the files a user saved through the v0.7.0-alpha.7 build', () => {
     seed(baseDir, set, () => true)
     const myAlt1 = 'node-data/cues/yarg/my-alt1.json'
 
-    new ConfigurationManager().drainConfigCorruptRecovery()
+    launch().drainConfigCorruptRecovery()
     await copyDefaultData('', baseDir)
     const outcome = await loadNodeFiles(baseDir)
 
@@ -695,7 +702,7 @@ describe('the files a user saved through the v0.7.0-alpha.7 build', () => {
   it('leaves the rig light of a template whose master is 0 unplaced, with each template channel at 0', () => {
     seed(baseDir, set, (file) => !isNodeData(file))
 
-    const par = new ConfigurationManager().getDmxRigs()[0].config.frontLights[0]
+    const par = launch().getDmxRigs()[0].config.frontLights[0]
 
     expect(par.channels).toEqual({ masterDimmer: 1, red: 0, green: 0, blue: 0 })
     expect(par.unplaced).toBe(true)
@@ -711,7 +718,7 @@ describe('the files a user saved through the v0.6.2-alpha.6 build', () => {
   })
 
   afterEach(async () => {
-    await removeAppData(baseDir)
+    await removeAppData()
   })
 
   it('retires the edited Fast motion library this build does not ship, keeping the edit', async () => {
@@ -735,7 +742,7 @@ describe('the values a user saved, as this build reads them', () => {
   })
 
   afterEach(async () => {
-    await removeAppData(baseDir)
+    await removeAppData()
   })
 
   /** Each cue's first action, by cue name, in the file `set` left at `to`, as the loader reads it. */

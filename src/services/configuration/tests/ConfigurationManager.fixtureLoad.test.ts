@@ -24,6 +24,9 @@ jest.mock('fs/promises', () => ({
   writeFile: jest.fn().mockResolvedValue(undefined),
   rename: jest.fn().mockResolvedValue(undefined),
   unlink: jest.fn().mockResolvedValue(undefined),
+  open: jest.fn(() =>
+    Promise.resolve({ sync: () => Promise.resolve(), close: () => Promise.resolve() }),
+  ),
 }))
 
 import * as fs from 'fs'
@@ -165,17 +168,18 @@ describe('ConfigurationManager fixture loading', () => {
     expect(reportsFor(cm, 'lights.json')).toEqual([])
   })
 
-  it('moves a lights file aside when it names a fixture type no build wrote', () => {
+  it('holds a lights file in place when it names a fixture type this build lacks', () => {
     const cm = boot({ lights: [template({ fixture: 'fog-machine' })] })
 
     expect(cm.getUserLights()).toEqual([])
     const moved = (fs.renameSync as jest.Mock).mock.calls.some((c) =>
       String(c[0]).endsWith('lights.json'),
     )
-    expect(moved).toBe(true)
+    expect(moved).toBe(false)
     expect(reportsFor(cm, 'lights.json')).toEqual([
       expect.objectContaining({
-        reason: 'schema',
+        reason: 'newerVersion',
+        leftInPlace: true,
         message: expect.stringContaining('fog-machine'),
       }),
     ])

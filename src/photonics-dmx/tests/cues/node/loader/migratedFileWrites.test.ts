@@ -9,10 +9,11 @@ import { CueRegistry } from '../../../../cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import type { NodeCueFile } from '../../../../cues/types/nodeCueTypes'
+import { failFolderFlush, restoreFolderFlush } from '../../../helpers/failingFolderFlush'
 
 jest.mock('fs/promises', () => {
   const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
-  return { ...actual, writeFile: jest.fn(actual.writeFile) }
+  return { ...actual, writeFile: jest.fn(actual.writeFile), open: jest.fn(actual.open) }
 })
 
 const writeFileMock = jest.mocked(fsPromises.writeFile)
@@ -109,6 +110,7 @@ describe('writing back cue and effect files a load brings forward', () => {
     fs.rmSync(baseDir, { recursive: true, force: true })
     writeFileMock.mockReset()
     writeFileMock.mockImplementation(realWriteFile)
+    restoreFolderFlush()
     jest.restoreAllMocks()
   })
 
@@ -200,6 +202,22 @@ describe('writing back cue and effect files a load brings forward', () => {
         expect.objectContaining({ migrations: undefined, unsaved: [expect.any(String)] }),
       )
     })
+  })
+
+  it('reports a write-back whose folder flush failed as brought forward', async () => {
+    const filePath = path.join(cuesDir, 'user-alt1.json')
+    fs.writeFileSync(filePath, olderCueFileText('user-alt1'))
+    failFolderFlush(cuesDir)
+
+    const result = await loader.loadAll()
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        loaded: 1,
+        migrations: [expect.stringMatching(/^user-alt1\.json: .*'sin-out'/)],
+        unsaved: [],
+      }),
+    )
   })
 
   describe('a file holding values this version does not know', () => {

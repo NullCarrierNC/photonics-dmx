@@ -10,6 +10,7 @@ const controllerShutdown = jest.fn<() => Promise<void>>()
 const closeAllWindows = jest.fn(async () => {})
 const closeWindowsForQuit = jest.fn(async () => true)
 const isQuitting = jest.fn(() => false)
+const configSettled = jest.fn(async () => {})
 
 jest.mock('electron', () => ({
   app: { getPath: jest.fn(() => '/tmp/photonics-test'), quit: jest.fn() },
@@ -31,7 +32,11 @@ jest.mock('../controllers/ControllerManager', () => ({
   ControllerManager: jest.fn(() => ({
     init: controllerInit,
     shutdown: controllerShutdown,
-    getConfig: () => ({ getPreference: jest.fn(), setRecoveryQueuedListener: jest.fn() }),
+    getConfig: () => ({
+      getPreference: jest.fn(),
+      setRecoveryQueuedListener: jest.fn(),
+      settled: configSettled,
+    }),
   })),
 }))
 
@@ -186,5 +191,21 @@ describe('Application quit', () => {
 
     expect(closeAllWindows).toHaveBeenCalledTimes(1)
     expect(closeWindowsForQuit).not.toHaveBeenCalled()
+  })
+
+  it('completes once the settings saves queued at shutdown have landed', async () => {
+    let land = (): void => {}
+    configSettled.mockImplementationOnce(() => new Promise<void>((resolve) => (land = resolve)))
+    let completed = false
+
+    const shutdown = new Application().shutdown().then(() => {
+      completed = true
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(completed).toBe(false)
+    land()
+    await shutdown
+    expect(completed).toBe(true)
   })
 })

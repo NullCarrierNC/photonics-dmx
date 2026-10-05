@@ -4,6 +4,7 @@ import * as path from 'path'
 import * as fsPromises from 'fs/promises'
 import {
   corruptBackupFilePath,
+  NewerDataError,
   repairedCopyFilePath,
   type ConfigCorruptInfo,
   type ConfigCorruptReason,
@@ -11,8 +12,10 @@ import {
 } from './configCorruptTypes'
 import { migrateStepwise, readEnvelope, type ConfigWithVersion } from './configFileEnvelope'
 import {
+  isDanglingLink,
   linkTargetPath,
   readFileSyncWithRetry,
+  readFileWithRetry,
   renameSyncWithRetry,
   renameWithRetry,
   writeFileAtomic,
@@ -49,28 +52,38 @@ export type ConfigFileHooks<T> = {
    *
    * `reportRepair` tells the corrupt-recovery hook that stored values were put back to their
    * defaults, or that keys were dropped, with a message naming them. It is passed on only once the
-   * repaired data passes `validate`, since a file that fails is set aside whole.
+   * repaired data passes `validate`, since a file that fails is set aside whole. A hook that throws
+   * {@link NewerDataError} holds the file in place as one from a newer build.
    */
   normalizeLoaded?: (data: T, reportRepair: ConfigRepairReport) => T
   /**
    * A version the data carries inside an envelope whose own version stays put while the shape
-   * moves on. Data stamped above `readsUpTo` is held as a file from a newer build.
+   * moves on. Data stamped above `readsUpTo` is held as a file from a newer build. `stamp`, when
+   * set, puts this build's version on the data each write stores.
    */
-  dataVersion?: { of: (data: unknown) => number | undefined; readsUpTo: number }
+  dataVersion?: {
+    of: (data: unknown) => number | undefined
+    readsUpTo: number
+    stamp?: (data: NoInfer<T>) => NoInfer<T>
+  }
 }
 
 type RecoveryDetail = { parseOrMigrateError?: unknown; schemaText?: string }
 
-/** The version a newer build stamped on a file, and the highest this build reads. */
-type NewerStamp = { version: number; readsUpTo: number }
+/** What marks a file as a newer build's: the format it is stamped with, or data only it writes. */
+type NewerFile = { detail: string }
+
+const newerFormat = (format: number, readsUpTo: number): NewerFile => ({
+  detail: `format ${format}, this version reads up to ${readsUpTo}`,
+})
 
 /**
  * A stored file's text read into data, or why it could not be. `newer` is set when a newer build
- * stamped the file, which stays in place, read-only.
+ * wrote the file, which stays in place, read-only.
  */
 type DecodedFile<T> =
-  | { ok: true; data: T; needsPersist: boolean; newer?: NewerStamp }
-  | { ok: false; reason: ConfigCorruptReason; detail: RecoveryDetail; newer?: NewerStamp }
+  | { ok: true; data: T; needsPersist: boolean; newer?: NewerFile }
+  | { ok: false; reason: ConfigCorruptReason; detail: RecoveryDetail; newer?: NewerFile }
 
 /**
  * Handles individual configuration file operations
@@ -89,12 +102,15 @@ export class ConfigFile<T> {
   // Serializes saves so only one writeFile+rename is in flight per file at a time,
   // avoiding concurrent renames racing the same destination.
   private saveChain: Promise<void> = Promise.resolve()
-  /** Set while a corrupt file could not be moved aside. No write replaces it until one can. */
+  /**
+   * Set while a file that would not load is held in place: a corrupt one that could not be moved
+   * aside, or a link whose target is missing. No write replaces it until one can.
+   */
   private corruptFileInPlace = false
   /** Set when a hand repair was adopted and no whole-file replacement has copied it yet. */
   private repairNotCopied = false
-  /** The version of a file written by a newer build, which no write replaces. */
-  private newerVersionOnDisk: number | null = null
+  /** What marks the file on disk as a newer build's, which no write replaces. */
+  private newerVersionOnDisk: string | null = null
   // Serializes every update and read-modify-write turn. `saveChain` only orders the writes, which
   // is not enough on its own: a write publishes `this.data` after it resolves, so a caller that
   // reads while one is in flight starts from the pre-write value and its later write wins.
@@ -122,7 +138,7 @@ export class ConfigFile<T> {
     this.normalizeLoaded = hooks.normalizeLoaded
     this.dataVersion = hooks.dataVersion
     this.ensureConfigDirectory(configDir)
-    this.foundAtLoad = fs.existsSync(this.filePath)
+    this.foundAtLoad = fs.existsSync(this.filePath) || isDanglingLink(this.filePath)
     this.data = this.load()
   }
 
@@ -210,6 +226,7 @@ export class ConfigFile<T> {
    */
   private load(): T {
     if (!fs.existsSync(this.filePath)) {
+      if (isDanglingLink(this.filePath)) return this.holdDanglingLink()
       log.info(`Configuration file not found: ${this.filePath}, creating default`)
       this.save(this.defaultData).catch((err) =>
         log.error(`[Photonics Config] Failed to save default config to ${this.filePath}:`, err),
@@ -255,16 +272,35 @@ export class ConfigFile<T> {
   }
 
   /**
+   * A link whose target is missing, such as a synced file not restored yet, stays as it is with
+   * defaults in use. The next turn loads the target if it is back, and a save otherwise writes it.
+   */
+  private holdDanglingLink(): T {
+    this.corruptFileInPlace = true
+    const fileName = path.basename(this.filePath)
+    const message = `It links to ${linkTargetPath(this.filePath)}, which is missing, so defaults are in use.`
+    log.warn(`[Photonics Config] ${fileName}: ${message}`)
+    this.onCorruptRecovery?.({
+      fileName,
+      filePath: this.filePath,
+      reason: 'linkTargetMissing',
+      message,
+      leftInPlace: true,
+    })
+    return this.freshDefaults()
+  }
+
+  /**
    * A file from a newer build is never saved over, so it keeps the version the newer build stamped.
    * Its settings are in use when this build can read them, and defaults are otherwise.
    */
-  private holdNewerFile({ version, readsUpTo }: NewerStamp, settingsInUse: boolean): void {
-    this.newerVersionOnDisk = version
+  private holdNewerFile({ detail }: NewerFile, settingsInUse: boolean): void {
+    this.newerVersionOnDisk = detail
     const fileName = path.basename(this.filePath)
     const inUse = settingsInUse
       ? 'Its settings are in use'
       : 'This version cannot read its settings, so defaults are in use'
-    const message = `Written by a newer version of Photonics (format ${version}, this version reads up to ${readsUpTo}). ${inUse}, and changes are not saved to it while this version runs.`
+    const message = `Written by a newer version of Photonics (${detail}). ${inUse}, and changes are not saved to it while this version runs.`
     log.warn(`[Photonics Config] ${fileName}: ${message}`)
     this.onCorruptRecovery?.({
       fileName,
@@ -298,7 +334,7 @@ export class ConfigFile<T> {
     const version = envelope.version
     // A newer build's file is held whatever this build makes of its shape.
     const stamp = this.newerStamp(version, envelope.versioned ? envelope.data : envelope.raw)
-    const newer = stamp ? { newer: stamp } : {}
+    let newer: { newer?: NewerFile } = stamp ? { newer: stamp } : {}
 
     let data: T
     let migratedNeedsPersist = false
@@ -335,6 +371,7 @@ export class ConfigFile<T> {
         `[Photonics Config] Migration or shape handling failed for ${this.filePath}:`,
         error,
       )
+      if (!stamp && error instanceof NewerDataError) newer = { newer: { detail: error.message } }
       return { ok: false, reason: 'schema', detail: { parseOrMigrateError: error }, ...newer }
     }
 
@@ -352,12 +389,12 @@ export class ConfigFile<T> {
   }
 
   /** How a newer build stamped the file, on its envelope or inside its data, if one did. */
-  private newerStamp(version: number, data: unknown): NewerStamp | undefined {
-    if (version > this.currentVersion) return { version, readsUpTo: this.currentVersion }
+  private newerStamp(version: number, data: unknown): NewerFile | undefined {
+    if (version > this.currentVersion) return newerFormat(version, this.currentVersion)
     const inner = this.dataVersion
     const stamped = inner?.of(data)
     return inner && stamped !== undefined && stamped > inner.readsUpTo
-      ? { version: stamped, readsUpTo: inner.readsUpTo }
+      ? newerFormat(stamped, inner.readsUpTo)
       : undefined
   }
 
@@ -403,12 +440,12 @@ export class ConfigFile<T> {
   private async writeAtomic(data: T): Promise<void> {
     if (this.newerVersionOnDisk !== null) {
       throw new Error(
-        `Failed to save configuration: ${path.basename(this.filePath)} is from a newer version of Photonics (format ${this.newerVersionOnDisk}) and is kept as it is`,
+        `Failed to save configuration: ${path.basename(this.filePath)} is from a newer version of Photonics (${this.newerVersionOnDisk}) and is kept as it is`,
       )
     }
     const versionedData: ConfigWithVersion<T> = {
       version: this.currentVersion,
-      data: data,
+      data: this.dataVersion?.stamp?.(data) ?? data,
     }
     const content = JSON.stringify(versionedData, null, 2)
     this.ensureConfigDirectory(path.dirname(this.filePath))
@@ -466,14 +503,18 @@ export class ConfigFile<T> {
     })
   }
 
-  /** Keeps the adopted hand repair, and whatever turns since added to it, as a sibling copy. */
+  /**
+   * Keeps the adopted hand repair, and whatever turns since added to it, as a copy beside the file,
+   * or beside its target for a file kept as a link.
+   */
   private async copyAdoptedRepair(): Promise<void> {
     if (!this.repairNotCopied) {
       return
     }
-    const dest = repairedCopyFilePath(this.filePath)
+    const stored = linkTargetPath(this.filePath)
+    const dest = repairedCopyFilePath(stored)
     try {
-      await fsPromises.copyFile(this.filePath, dest)
+      await fsPromises.copyFile(stored, dest)
     } catch (error) {
       // A file deleted or moved by hand since the adopt leaves nothing to keep.
       if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error
@@ -539,8 +580,9 @@ export class ConfigFile<T> {
   }
 
   /**
-   * A corrupt file left in place at load may have been repaired by hand since. One that now reads
-   * cleanly becomes the data the turn starts from, and the write saves over it.
+   * A corrupt file left in place at load may have been repaired by hand since, and a missing link
+   * target restored. One that now reads cleanly becomes the data the turn starts from, and the
+   * write saves over it.
    */
   private async adoptRepairedFile(): Promise<void> {
     if (!this.corruptFileInPlace) {
@@ -548,7 +590,7 @@ export class ConfigFile<T> {
     }
     let content: string
     try {
-      content = await fsPromises.readFile(this.filePath, 'utf-8')
+      content = await readFileWithRetry(this.filePath)
     } catch {
       // Gone or unreadable, which the write's move-aside handles.
       return
@@ -584,6 +626,12 @@ export class ConfigFile<T> {
     this.save(newData).catch((err) =>
       log.error(`Failed to persist migrated configuration to ${this.filePath}:`, err),
     )
+  }
+
+  /** Resolves once every update, change and save queued so far has finished, landed or not. */
+  async settled(): Promise<void> {
+    await this.mutateChain
+    await this.saveChain
   }
 
   /** Whether the file was on disk when this build opened it, even corrupt or unreadable. */

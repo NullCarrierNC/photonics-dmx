@@ -8,7 +8,8 @@ import * as path from 'path'
  * kept. For 'newerVersion' the file came from a newer build and nothing is saved over it: it is used as
  * it is, or with `leftInPlace` set, this build cannot read it and defaults are used. For
  * 'repairCopied' a hand repair of a corrupt file was replaced by a whole-file save, and the repair
- * is kept under a `.repaired-*` name.
+ * is kept under a `.repaired-*` name. For 'linkTargetMissing' the file is a link to a file that is
+ * missing, and defaults are used with nothing written until a save.
  */
 export type ConfigCorruptReason =
   | 'read'
@@ -18,6 +19,13 @@ export type ConfigCorruptReason =
   | 'keysDropped'
   | 'newerVersion'
   | 'repairCopied'
+  | 'linkTargetMissing'
+
+/**
+ * Thrown by a ConfigFile `normalizeLoaded` hook for data only a newer build writes, such as a
+ * fixture type this build lacks. Its message names what it found.
+ */
+export class NewerDataError extends Error {}
 
 /**
  * What a load-time repair did: `reset` put stored values back to their defaults, and `dropped`

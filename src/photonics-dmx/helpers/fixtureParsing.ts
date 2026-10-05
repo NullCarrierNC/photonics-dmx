@@ -32,9 +32,10 @@ import { isPlainObject } from '../../shared/plainObject'
 
 /**
  * What a fault did to the stored fixture: `reset` put a value back to its default or dropped a
- * value the fixture held, and `dropped` removed a key this build gives no meaning to.
+ * value the fixture held, `dropped` removed a key this build gives no meaning to, and
+ * `unknownType` left no fixture, as its type is one this build lacks.
  */
-export type FixtureFaultKind = 'reset' | 'dropped'
+export type FixtureFaultKind = 'reset' | 'dropped' | 'unknownType'
 
 /** Receives one message per fault, naming the field by its path. */
 export type FixtureFaultReport = (message: string, kind: FixtureFaultKind) => void
@@ -325,7 +326,7 @@ export function parseDmxFixture(
     return null
   }
   if (!isFixtureType(raw.fixture)) {
-    report(`${path}.fixture '${String(raw.fixture)}' is not a fixture type`, 'reset')
+    report(`${path}.fixture '${String(raw.fixture)}' is not a fixture type`, 'unknownType')
     return null
   }
   const fixtureType = raw.fixture
@@ -513,14 +514,15 @@ export function rigLightLoader(templates: readonly DmxFixture[]): DmxLightLoader
 
 /**
  * Parses every entry of a fixture list with `parse`, collecting the faults in `faults`. A list
- * holding a fixture that cannot be parsed fails with that fixture's faults.
+ * holding a fixture that cannot be parsed fails with that fixture's faults, and `unknownType` is
+ * set when its type is one this build lacks.
  */
 export function parseFixtureList<T>(
   raw: readonly unknown[],
   path: string,
   parse: (raw: unknown, path: string, report: FixtureFaultReport) => T | null,
   faults: FixtureFault[],
-): { ok: true; value: T[] } | { ok: false; error: string } {
+): { ok: true; value: T[] } | { ok: false; error: string; unknownType: boolean } {
   const value: T[] = []
   for (let i = 0; i < raw.length; i++) {
     const entryFaults: FixtureFault[] = []
@@ -528,7 +530,11 @@ export function parseFixtureList<T>(
       entryFaults.push({ message, kind }),
     )
     if (!fixture) {
-      return { ok: false, error: entryFaults.map((fault) => fault.message).join('; ') }
+      return {
+        ok: false,
+        error: entryFaults.map((fault) => fault.message).join('; '),
+        unknownType: entryFaults.some((fault) => fault.kind === 'unknownType'),
+      }
     }
     faults.push(...entryFaults)
     value.push(fixture)

@@ -1,4 +1,5 @@
 import * as fs from 'fs'
+import * as fsPromises from 'fs/promises'
 import * as os from 'os'
 import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
@@ -14,6 +15,16 @@ import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { validateNodeCueFile } from '../../../../cues/node/schema/validation'
 import type { NodeCueFile, NodeCueMode } from '../../../../cues/types/nodeCueTypes'
 import { FileTurns, holdNextCall, type Hold } from '../../../helpers/loaderTurns'
+import {
+  failFolderFlush,
+  recordFlushes,
+  restoreFolderFlush,
+} from '../../../helpers/failingFolderFlush'
+
+jest.mock('fs/promises', () => {
+  const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
+  return { ...actual, open: jest.fn(actual.open) }
+})
 
 const ALT1 = path.join(__dirname, '../../../historical/v0.5.5-alpha.5/yarg-alt1.json')
 
@@ -158,6 +169,7 @@ describe('saving a cue file', () => {
   })
 
   afterEach(async () => {
+    restoreFolderFlush()
     await loader.dispose()
     __resetNodeCueKindStrategiesForTests()
     AudioCueRegistry.getInstance().reset()
@@ -404,6 +416,59 @@ describe('saving a cue file', () => {
 
     expect(strategy.registerFile).toHaveBeenCalledTimes(2)
     expect(listed('user-one.json')?.errors).toEqual(['refused by the kind'])
+  })
+
+  it('registers a save whose folder flush failed and knows its change as its own', async () => {
+    const yargDir = path.join(baseDir, 'node-data', 'cues', 'yarg')
+    const changes = jest.fn()
+    loader.on('changed', changes)
+    failFolderFlush(yargDir)
+
+    await loader.saveFile('yarg', 'user-one.json', good)
+    await loader.reportChange(path.join(yargDir, 'user-one.json'))
+
+    expect(yarg.getAllGroups()).toContain('user-one')
+    expect(changes).toHaveBeenCalledTimes(1)
+  })
+
+  describe('that creates a new file', () => {
+    const yargDir = (): string => path.join(baseDir, 'node-data', 'cues', 'yarg')
+
+    it('flushes the file and then its folder', async () => {
+      const flushed = recordFlushes()
+
+      await loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })
+
+      expect(flushed).toEqual(['user-one.json', 'yarg'])
+      expect(JSON.parse(onDisk('user-one.json')).group.id).toBe('user-one')
+    })
+
+    it('registers the file when its folder flush fails', async () => {
+      failFolderFlush(yargDir())
+
+      await loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })
+
+      expect(yarg.getAllGroups()).toContain('user-one')
+      expect(JSON.parse(onDisk('user-one.json')).group.id).toBe('user-one')
+    })
+
+    it('leaves no file when the disk fills mid-write', async () => {
+      const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
+      jest.mocked(fsPromises.open).mockImplementation(async (target, flags, mode) => {
+        const handle = await actual.open(target, flags, mode)
+        handle.writeFile = async () => {
+          throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+        }
+        return handle
+      })
+
+      await expect(
+        loader.saveFile('yarg', 'user-one.json', good, { createOnly: true }),
+      ).rejects.toThrow('ENOSPC')
+
+      expect(fs.readdirSync(yargDir())).toEqual([])
+      expect(yarg.getAllGroups()).not.toContain('user-one')
+    })
   })
 
   it('keeps the summary of a save that lands while every file loads', async () => {
