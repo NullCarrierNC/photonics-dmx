@@ -45,6 +45,7 @@ const mockNavigation = {
   guardJsonEditorNavigation: (proceed: () => void) => proceed(),
   pendingNavigation: null,
   handleDiscardNavigation: jest.fn(),
+  discarding: false,
   cancelPendingNavigation: jest.fn(),
 }
 let mockFiles: Record<string, unknown> = {}

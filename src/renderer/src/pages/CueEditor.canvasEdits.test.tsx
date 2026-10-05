@@ -45,11 +45,18 @@ const effectPath = '/effects/g.json'
 
 let cueSaves: NodeCueFile[] = []
 let effectSaves: EffectFile[] = []
+// What a file read answers with. A case swaps it to hold or fail the read behind a Discard.
+const freshCueFile = (): NodeCueFile => JSON.parse(JSON.stringify(cueFile))
+const freshEffectFile = (): EffectFile => JSON.parse(JSON.stringify(effectFile))
+let readCueFile: () => NodeCueFile | Promise<NodeCueFile> = freshCueFile
+let readEffectFile: () => EffectFile | Promise<EffectFile> = freshEffectFile
 
 beforeEach(() => {
   localStorage.clear()
   cueSaves = []
   effectSaves = []
+  readCueFile = freshCueFile
+  readEffectFile = freshEffectFile
   installWindowApi({
     [NODE_CUES.LIST]: () => ({
       yarg: [
@@ -65,8 +72,8 @@ beforeEach(() => {
       yarg: [effectSummary({ mode: 'yarg', groupId: 'Effect Group', path: effectPath })],
       audio: [],
     }),
-    [NODE_CUES.READ]: () => JSON.parse(JSON.stringify(cueFile)),
-    [EFFECTS.READ]: () => JSON.parse(JSON.stringify(effectFile)),
+    [NODE_CUES.READ]: () => readCueFile(),
+    [EFFECTS.READ]: () => readEffectFile(),
     [NODE_CUES.GET_CUE_TYPES]: () => [],
     [NODE_CUES.WATCH_EXECUTION]: () => ({ success: true }),
     [NODE_CUES.VALIDATE]: ({ content }) => ({
@@ -327,6 +334,69 @@ describe('Cue Editor canvas edits', () => {
       expect(screen.getByText('All changes saved')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Save' }))
       expect(cueSaves).toHaveLength(0)
+    },
+  )
+})
+
+describe('Cue Editor discard prompt', () => {
+  const kinds = [
+    ['cue', () => openFile('Cue Group')],
+    ['effect', () => openEffectFile()],
+  ] as const
+
+  /** Makes the next read of the open file wait until the returned release is called. */
+  function holdNextRead(kind: 'cue' | 'effect'): () => Promise<void> {
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    if (kind === 'cue') readCueFile = () => held.then(freshCueFile)
+    else readEffectFile = () => held.then(freshEffectFile)
+    return async () => act(async () => release())
+  }
+
+  it.each(kinds)('holds its buttons while Discard reads the %s file', async (kind, open) => {
+    renderWithProviders(<CueEditor />)
+    await open()
+    await moveNote()
+    const release = holdNextRead(kind)
+
+    fireEvent.click(screen.getByRole('button', { name: 'B' }))
+    const prompt = screen.getByRole('alertdialog')
+    await act(async () => {
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Discard' }))
+    })
+    expect(within(prompt).getByRole('button', { name: 'Discard' })).toBeDisabled()
+    expect(within(prompt).getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    fireEvent.keyDown(prompt, { key: 'Escape' })
+    expect(screen.getByRole('alertdialog')).toBe(prompt)
+    await release()
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.getByText('All changes saved')).toBeInTheDocument()
+    expect(document.querySelector('.react-flow__node[data-id="note-1"]')).toBeNull()
+  })
+
+  it.each(kinds)(
+    'keeps the %s edits when Discard cannot read the file and Cancel follows',
+    async (kind, open) => {
+      renderWithProviders(<CueEditor />)
+      await open()
+      const moved = await moveNote()
+      const unreadable = (): never => {
+        throw new Error('file is locked')
+      }
+      if (kind === 'cue') readCueFile = unreadable
+      else readEffectFile = unreadable
+
+      await selectAndDiscard('B')
+      const prompt = screen.getByRole('alertdialog')
+      expect(within(prompt).getByRole('button', { name: 'Cancel' })).toBeEnabled()
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Cancel' }))
+
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+      expect(notePosition()).toEqual(moved)
+      expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
     },
   )
 })

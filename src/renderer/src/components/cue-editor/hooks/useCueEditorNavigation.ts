@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { NodeCueKind } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { EditorDocument } from '../lib/types'
 
@@ -39,6 +39,8 @@ interface CueEditorNavigation {
   pendingNavigation: Navigation | null
   /** Discard the unsaved edits (reverting to disk) and run the parked navigation. */
   handleDiscardNavigation(): Promise<void>
+  /** True while Discard reads the file, which holds both answers to the prompt. */
+  discarding: boolean
   cancelPendingNavigation(): void
 }
 
@@ -64,6 +66,8 @@ export function useCueEditorNavigation({
   setIsDirty,
 }: UseCueEditorNavigationArgs): CueEditorNavigation {
   const [pendingNavigation, setPendingNavigation] = useState<Navigation | null>(null)
+  const discardingRef = useRef(false)
+  const [discarding, setDiscarding] = useState(false)
 
   const handleCuePlatformChange = useCallback(
     (p: CuePlatform) => {
@@ -132,19 +136,27 @@ export function useCueEditorNavigation({
   )
 
   const handleDiscardNavigation = useCallback(async () => {
-    if (!pendingNavigation) return
+    if (!pendingNavigation || discardingRef.current) return
     // Edits live in the in-memory editorDoc (Add Cue / JSON Apply / metadata), so discarding them
     // means reverting to the on-disk copy before the navigation runs against it. A failed revert
-    // keeps the edits and drops the navigation.
-    const reverted = await revertCurrentFileToDisk()
-    setPendingNavigation(null)
+    // keeps the edits and the prompt, so Cancel then drops the navigation.
+    discardingRef.current = true
+    setDiscarding(true)
+    const reverted = await revertCurrentFileToDisk().finally(() => {
+      discardingRef.current = false
+      setDiscarding(false)
+    })
     if (!reverted) return
+    setPendingNavigation(null)
     pendingNavigation(reverted.doc)
     closeJsonEditor()
     setIsDirty(false)
   }, [pendingNavigation, revertCurrentFileToDisk, closeJsonEditor, setIsDirty])
 
-  const cancelPendingNavigation = useCallback(() => setPendingNavigation(null), [])
+  const cancelPendingNavigation = useCallback(() => {
+    if (discardingRef.current) return
+    setPendingNavigation(null)
+  }, [])
 
   return {
     handleCuePlatformChange,
@@ -153,6 +165,7 @@ export function useCueEditorNavigation({
     guardJsonEditorNavigation,
     pendingNavigation,
     handleDiscardNavigation,
+    discarding,
     cancelPendingNavigation,
   }
 }

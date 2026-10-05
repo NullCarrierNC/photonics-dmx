@@ -169,7 +169,7 @@ describe('useCueEditorNavigation', () => {
       expect(rendered.result.current.pendingNavigation).toBeNull()
     })
 
-    it('a failed revert drops the parked action and keeps the dirty state', async () => {
+    it('a failed revert keeps the prompt, and Cancel then drops the action', async () => {
       const { rendered, revertCurrentFileToDisk, closeJsonEditor, setIsDirty } = setup({
         isDirty: true,
       })
@@ -184,7 +184,48 @@ describe('useCueEditorNavigation', () => {
       expect(action).not.toHaveBeenCalled()
       expect(closeJsonEditor).not.toHaveBeenCalled()
       expect(setIsDirty).not.toHaveBeenCalled()
+      expect(rendered.result.current.pendingNavigation).not.toBeNull()
+      expect(rendered.result.current.discarding).toBe(false)
+
+      act(() => rendered.result.current.cancelPendingNavigation())
+
       expect(rendered.result.current.pendingNavigation).toBeNull()
+      expect(action).not.toHaveBeenCalled()
+    })
+
+    it('holds Cancel and a second Discard while the revert reads', async () => {
+      const { rendered, revertCurrentFileToDisk } = setup({ isDirty: true })
+      let finishRead!: () => void
+      revertCurrentFileToDisk.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finishRead = () => resolve({ doc: diskDoc })
+          }),
+      )
+      const action = jest.fn()
+      act(() => rendered.result.current.guardJsonEditorNavigation(action))
+
+      let discarded!: Promise<void>
+      act(() => {
+        discarded = rendered.result.current.handleDiscardNavigation()
+      })
+      act(() => rendered.result.current.cancelPendingNavigation())
+      await act(async () => {
+        await rendered.result.current.handleDiscardNavigation()
+      })
+      expect(rendered.result.current.pendingNavigation).not.toBeNull()
+      expect(rendered.result.current.discarding).toBe(true)
+
+      await act(async () => {
+        finishRead()
+        await discarded
+      })
+
+      expect(revertCurrentFileToDisk).toHaveBeenCalledTimes(1)
+      expect(action).toHaveBeenCalledTimes(1)
+      expect(action).toHaveBeenCalledWith(diskDoc)
+      expect(rendered.result.current.pendingNavigation).toBeNull()
+      expect(rendered.result.current.discarding).toBe(false)
     })
 
     it('cancelling drops the parked action without running it', () => {
