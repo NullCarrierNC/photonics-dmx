@@ -4,7 +4,7 @@
  * comes from the toolbar label, so a cue file and an effect file each name themselves.
  */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 
 jest.mock('reactflow/dist/style.css', () => ({}))
@@ -160,6 +160,67 @@ describe('CueEditor save button', () => {
     renderWithProviders(<CueEditor />)
 
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+})
+
+describe('CueEditor save and delete', () => {
+  it.each([
+    ['cue', 'currentCueDefinition', 'Delete Cue File'],
+    ['effect', 'currentEffectDefinition', 'Delete Effect File'],
+  ] as const)('holds Delete while saving the open %s file', async (editorMode, current, label) => {
+    let finishSave!: () => void
+    const handleSave = jest.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishSave = () => resolve(true)
+        }),
+    )
+    mockFiles = {
+      ...filesFor(editorMode),
+      selectedCueId: 'a',
+      [current]: { id: 'a' },
+      handleSave,
+    }
+    renderWithProviders(<CueEditor />)
+    const remove = screen.getByRole('button', { name: label })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(remove).toBeDisabled()
+    fireEvent.click(remove)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await act(async () => finishSave())
+
+    expect(remove).toBeEnabled()
+    expect(mockHandleDelete).not.toHaveBeenCalled()
+  })
+
+  it('holds Save while a delete is in flight', async () => {
+    let finishDelete!: () => void
+    mockHandleDelete.mockImplementationOnce(
+      () =>
+        new Promise<undefined>((resolve) => {
+          finishDelete = () => resolve(undefined)
+        }),
+    )
+    const handleSave = jest.fn(async () => true)
+    mockFiles = {
+      ...filesFor('cue'),
+      selectedCueId: 'a',
+      currentCueDefinition: { id: 'a' },
+      handleSave,
+    }
+    renderWithProviders(<CueEditor />)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Cue File' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete Cue File?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+
+    const save = screen.getByRole('button', { name: 'Save' })
+    expect(save).toBeDisabled()
+    fireEvent.click(save)
+    await act(async () => finishDelete())
+
+    expect(handleSave).not.toHaveBeenCalled()
+    expect(save).toBeEnabled()
   })
 })
 

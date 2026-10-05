@@ -15,6 +15,8 @@ type CueEditorToolbarProps = {
   onDelete: () => void
   canSave: boolean
   hasFile: boolean
+  /** Holds Save and Delete while a save or delete of the file is in flight. */
+  writing: boolean
   newFileLabel: string
   importLabel: string
   exportLabel: string
@@ -47,6 +49,7 @@ const CueEditorToolbar: React.FC<CueEditorToolbarProps> = ({
   onDelete,
   canSave,
   hasFile,
+  writing,
   newFileLabel,
   importLabel,
   exportLabel,
@@ -135,9 +138,9 @@ const CueEditorToolbar: React.FC<CueEditorToolbarProps> = ({
       </div>
       <div className="flex gap-2">
         <button
-          className={`${primaryButton} ${!canSave ? 'opacity-50 cursor-not-allowed' : ''}`}
+          className={`${primaryButton} ${!canSave || writing ? 'opacity-50 cursor-not-allowed' : ''}`}
           onClick={onSave}
-          disabled={!canSave}>
+          disabled={!canSave || writing}>
           Save
         </button>
         <button className={secondaryButton} onClick={onNewFile}>
@@ -153,9 +156,9 @@ const CueEditorToolbar: React.FC<CueEditorToolbarProps> = ({
           {exportLabel}
         </button>
         <button
-          className={`${dangerButton} ${!hasFile ? 'opacity-50 cursor-not-allowed' : ''}`}
+          className={`${dangerButton} ${!hasFile || writing ? 'opacity-50 cursor-not-allowed' : ''}`}
           onClick={onDelete}
-          disabled={!hasFile}>
+          disabled={!hasFile || writing}>
           {deleteLabel}
         </button>
       </div>
