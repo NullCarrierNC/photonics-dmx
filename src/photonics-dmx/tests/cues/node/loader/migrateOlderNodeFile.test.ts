@@ -33,6 +33,7 @@ describe('migrateOlderNodeFile', () => {
               { id: 'l3', logicType: 'random', rolls: [{ assignTo: 'my var' }] },
               { id: 'l4', logicType: 'concat-lights', sourceVariables: ['2x', 'other'] },
               { id: 'l5', logicType: 'debugger', variablesToLog: ['beat-count'] },
+              { id: 'l6', logicType: 'frame-gate', assignOpenMs: '2x' },
             ],
           },
         },
@@ -56,6 +57,7 @@ describe('migrateOlderNodeFile', () => {
         { id: 'l3', logicType: 'random', rolls: [{ assignTo: 'my_var' }] },
         { id: 'l4', logicType: 'concat-lights', sourceVariables: ['_2x', 'other'] },
         { id: 'l5', logicType: 'debugger', variablesToLog: ['beat_count_2'] },
+        { id: 'l6', logicType: 'frame-gate', assignOpenMs: '_2x' },
       ],
     })
     expect(changes).toEqual({

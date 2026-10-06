@@ -145,9 +145,10 @@ Core types are imported from `../types/nodeCueTypes.ts`, a barrel over `../types
 - `ValueSource`, `VariableDefinition`, `Connection`: supporting types
 
 `LogicNode` is a union of around thirty members. Beyond variables, math and conditionals, it covers
-`expression`, `frame-gate`, `tempo`, `pulse`, `clamp`, `select-from-list`, `delay`, `debugger`,
-`indexed-variable`, `led-changed`, `for-each-light`, `build-ring`, and the light and colour array
-operations (index, reverse, concat, shuffle, pair, length). `LogicNodeMeta` alongside it carries the
+`expression`, `frame-gate` (every Nth frame, or once every N ms), `tempo`, `pulse`, `clamp`,
+`select-from-list`, `delay`, `debugger`, `indexed-variable`, `led-changed`, `for-each-light`,
+`build-ring`, and the light and colour array operations (index, reverse, concat, shuffle, pair,
+length). `LogicNodeMeta` alongside it carries the
 label, category and port shape the editor draws each one with.
 
 ## Validation

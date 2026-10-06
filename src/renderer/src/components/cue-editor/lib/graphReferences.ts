@@ -181,6 +181,8 @@ export function collectVariableReferences(nodes: EditorNode[], varName: string):
           break
         case 'frame-gate':
           checkValueSource(logicNode.divisor, nodeType, nodeId, nodeLabel, 'divisor')
+          checkValueSource(logicNode.openFraction, nodeType, nodeId, nodeLabel, 'openFraction')
+          checkVarName(logicNode.assignOpenMs, nodeType, nodeId, nodeLabel, 'assignOpenMs')
           break
         case 'tempo':
           checkVarName(logicNode.assignBeatMs, nodeType, nodeId, nodeLabel, 'assignBeatMs')

@@ -85,7 +85,12 @@ export type {
   NotesStyle,
 } from './node/graph'
 
-export { LOGIC_NODE_META, NODE_LOGIC_TYPES, TEMPO_DEFAULTS } from './node/logicNodes'
+export {
+  FRAME_GATE_DEFAULT_OPEN_FRACTION,
+  LOGIC_NODE_META,
+  NODE_LOGIC_TYPES,
+  TEMPO_DEFAULTS,
+} from './node/logicNodes'
 export type {
   ArrayLengthLogicNode,
   AudioCueDataProperty,
