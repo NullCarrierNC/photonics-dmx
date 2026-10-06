@@ -76,10 +76,13 @@ export class AudioCueProcessor {
    * look is cleared once on the way in, rather than every frame.
    */
   private lightingSuppressed = false
+  /** Whether the lighting is held dark for a strobe at the secondary's request. */
+  private lightingMuted = false
 
   /** Attach or detach the secondary consumer; null restores plain lighting-only behaviour. */
   public setSecondaryRuntime(runtime: AudioSecondaryRuntime | null): void {
     this.secondaryRuntime = runtime
+    this.setLightingMuted(false)
   }
 
   constructor(
@@ -165,6 +168,7 @@ export class AudioCueProcessor {
     this.isActive = false
     this.strobeWatchdog.stop()
     this.lightingSuppressed = false
+    this.setLightingMuted(false)
     this.releaseStrobe()
     this.chainFanout.audioStop()
     this.registry.onMotionSongEnd()
@@ -218,6 +222,7 @@ export class AudioCueProcessor {
       this.secondaryRuntime?.blank()
       // Drop any solo suppression so lighting resumes cleanly when the audio comes back.
       this.lightingSuppressed = false
+      this.setLightingMuted(false)
     }
     if (idleTransition === 'exit') {
       this.clearIdleLook()
@@ -254,26 +259,34 @@ export class AudioCueProcessor {
       strobe,
     )
 
-    // When the secondary's look wants to run solo, clear the running lighting once and skip the
-    // dispatch until the decision flips back.
-    if (this.secondaryRuntime?.getLastDispatchDecision().suppress) {
-      if (!this.lightingSuppressed) {
-        this.lightingSuppressed = true
-        this.suppressLighting()
-      }
-      return
+    this.setLightingMuted(
+      strobe !== null && (this.secondaryRuntime?.shouldMuteLightingForStrobe?.() ?? false),
+    )
+
+    // When the secondary's look wants to run solo, clear the running lighting once and hold the
+    // look back until the decision flips. The strobe slot is dispatched either way.
+    const suppress = this.secondaryRuntime?.getLastDispatchDecision().suppress ?? false
+    if (suppress && !this.lightingSuppressed) {
+      this.suppressLighting()
     }
-    this.lightingSuppressed = false
+    this.lightingSuppressed = suppress
 
     void this.chainFanout.audioHandleData(
       processedData,
       this.config,
-      primary,
-      baseSecondary,
-      strobe,
+      suppress ? '' : primary,
+      suppress ? null : baseSecondary,
+      this.getLightingStrobeCueType(),
       this.config.bands.length,
       gameModeActive,
     )
+  }
+
+  /** Hold or release the occluding overlay on every rig, skipping the call when nothing changes. */
+  private setLightingMuted(on: boolean): void {
+    if (this.lightingMuted === on) return
+    this.lightingMuted = on
+    this.chainFanout.muteLighting(on)
   }
 
   /**
@@ -337,7 +350,7 @@ export class AudioCueProcessor {
     this.chainFanout.audioSyncSlots(
       this.currentPrimaryCueType,
       this.currentSecondaryCueType,
-      this.getStrobeSlotSyncType(),
+      this.getLightingStrobeCueType(),
       false,
     )
     log.info('AudioCueProcessor: Game Mode disabled')
@@ -387,7 +400,7 @@ export class AudioCueProcessor {
     this.chainFanout.audioSyncSlots(
       this.currentPrimaryCueType,
       this.currentSecondaryCueType,
-      this.getStrobeSlotSyncType(),
+      this.getLightingStrobeCueType(),
       false,
     )
   }
@@ -408,7 +421,7 @@ export class AudioCueProcessor {
         this.chainFanout.audioSyncSlots(
           this.currentPrimaryCueType,
           this.currentSecondaryCueType,
-          this.getStrobeSlotSyncType(),
+          this.getLightingStrobeCueType(),
           false,
         )
         log.info(`AudioCueProcessor: Active primary cue set to ${cueType}`)
@@ -431,7 +444,7 @@ export class AudioCueProcessor {
         this.chainFanout.audioSyncSlots(
           this.currentPrimaryCueType,
           null,
-          this.getStrobeSlotSyncType(),
+          this.getLightingStrobeCueType(),
           false,
         )
       }
@@ -449,7 +462,7 @@ export class AudioCueProcessor {
       this.chainFanout.audioSyncSlots(
         this.currentPrimaryCueType,
         this.currentSecondaryCueType,
-        this.getStrobeSlotSyncType(),
+        this.getLightingStrobeCueType(),
         false,
       )
       log.info(`AudioCueProcessor: Active secondary cue set to ${cueType}`)
@@ -497,6 +510,7 @@ export class AudioCueProcessor {
   /** Drop the strobe the watchdog found running with no frames behind it, and free its slot. */
   private cutStrobe(): void {
     log.warn('AudioCueProcessor: strobe outlived its audio frames, cutting it.')
+    this.setLightingMuted(false)
     this.releaseStrobe()
   }
 
@@ -521,8 +535,11 @@ export class AudioCueProcessor {
     )
   }
 
-  private getStrobeSlotSyncType(): AudioCueType | null {
-    return this.strobeActive && this.strobeCueType ? this.strobeCueType : null
+  /** The running strobe, unless the secondary holds it back from the lighting. */
+  private getLightingStrobeCueType(): AudioCueType | null {
+    if (!this.strobeActive || !this.strobeCueType) return null
+    const lightingPlays = this.secondaryRuntime?.shouldPlayLightingStrobe?.() ?? true
+    return lightingPlays ? this.strobeCueType : null
   }
 
   public setOnStrobeStateChange(cb: ((active: boolean) => void) | null): void {
