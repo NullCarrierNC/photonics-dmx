@@ -48,13 +48,20 @@ function minimalLightingData(energy: number): AudioLightingData {
   }
 }
 
+type StrobeHooks = Pick<
+  AudioSecondaryRuntime,
+  'shouldPlayLightingStrobe' | 'shouldMuteLightingForStrobe'
+>
+
 function makeSecondaryRuntime(
   decision: { plays: boolean; suppress: boolean } = { plays: true, suppress: false },
+  hooks: StrobeHooks = {},
 ): AudioSecondaryRuntime & Record<string, jest.Mock> {
   return {
     handleFrame: jest.fn(),
     getLastDispatchDecision: jest.fn(() => decision),
     blank: jest.fn(),
+    ...hooks,
   } as unknown as AudioSecondaryRuntime & Record<string, jest.Mock>
 }
 
@@ -454,6 +461,18 @@ describe('AudioCueProcessor', () => {
       expect(watched.getEffectiveStrobeCueType()).toBe('proc-strobe')
     })
 
+    it('lifts the lighting mute when it cuts a strobe', () => {
+      watched.setSecondaryRuntime(
+        makeSecondaryRuntime(undefined, { shouldMuteLightingForStrobe: () => true }),
+      )
+      watched.processAudioData(minimalLightingData(0.9))
+      expect(sequencer.holdOcclusion).toHaveBeenLastCalledWith(true)
+
+      jest.advanceTimersByTime(2500)
+
+      expect(sequencer.holdOcclusion).toHaveBeenLastCalledWith(false)
+    })
+
     it('rolls again when loud frames return after the cut', () => {
       jest.advanceTimersByTime(2500)
 
@@ -478,34 +497,34 @@ describe('AudioCueProcessor', () => {
     )
   })
 
-  it('clears the lighting once and skips dispatch while the secondary runs solo', async () => {
-    const handleDataSpy = jest.spyOn(AudioCueHandler.prototype, 'handleAudioData')
+  it('clears the lighting once and holds the look back while the secondary runs solo', async () => {
+    const primary = registry.getCueImplementation('proc-primary')!
+    const secondary = registry.getCueImplementation('proc-secondary')!
     const clearSpy = jest.spyOn(AudioCueHandler.prototype, 'clearCurrentCue')
     processor.setSecondaryRuntime(makeSecondaryRuntime({ plays: true, suppress: true }))
-    handleDataSpy.mockClear()
 
     processor.processAudioData(minimalLightingData(0.9))
     processor.processAudioData(minimalLightingData(0.9))
     await flushAudioFrame()
 
-    expect(handleDataSpy).not.toHaveBeenCalled()
+    expect(primary.execute).not.toHaveBeenCalled()
+    expect(secondary.execute).not.toHaveBeenCalled()
     expect(clearSpy).toHaveBeenCalledTimes(1)
   })
 
   it('resumes the lighting when the secondary stops suppressing', async () => {
-    const handleDataSpy = jest.spyOn(AudioCueHandler.prototype, 'handleAudioData')
+    const primary = registry.getCueImplementation('proc-primary')!
     const decision = { plays: true, suppress: true }
     processor.setSecondaryRuntime(makeSecondaryRuntime(decision))
-    handleDataSpy.mockClear()
 
     processor.processAudioData(minimalLightingData(0.9))
     await flushAudioFrame()
-    expect(handleDataSpy).not.toHaveBeenCalled()
+    expect(primary.execute).not.toHaveBeenCalled()
 
     decision.suppress = false
     processor.processAudioData(minimalLightingData(0.9))
     await flushAudioFrame()
-    expect(handleDataSpy).toHaveBeenCalled()
+    expect(primary.execute).toHaveBeenCalled()
   })
 
   it('blanks the secondary when the audio goes idle', () => {
@@ -528,5 +547,139 @@ describe('AudioCueProcessor', () => {
       nowSpy.mockRestore()
       processor.disableGameMode()
     }
+  })
+
+  describe('lighting strobe with a secondary runtime', () => {
+    it.each<[string, StrobeHooks]>([
+      ['with no strobe hook', {}],
+      ['that reports the lighting strobe plays', { shouldPlayLightingStrobe: () => true }],
+    ])(
+      'plays the audio strobe on the lighting under a solo look from a secondary %s',
+      async (_, hooks) => {
+        const primary = registry.getCueImplementation('proc-primary')!
+        const strobeCue = registry.getCueImplementation('proc-strobe')!
+        processor.setSecondaryRuntime(makeSecondaryRuntime({ plays: true, suppress: true }, hooks))
+
+        processor.processAudioData(minimalLightingData(0.9))
+        processor.processAudioData(minimalLightingData(0.9))
+        await flushAudioFrame()
+
+        expect(strobeCue.execute).toHaveBeenCalledTimes(2)
+        expect(primary.execute).not.toHaveBeenCalled()
+      },
+    )
+
+    it.each([
+      ['a solo look', true],
+      ['a shared look', false],
+    ])(
+      'holds the lighting strobe back under %s when the secondary reports it does not play',
+      async (_, suppress) => {
+        const strobeCue = registry.getCueImplementation('proc-strobe')!
+        const runtime = makeSecondaryRuntime(
+          { plays: true, suppress },
+          { shouldPlayLightingStrobe: () => false },
+        )
+        processor.setSecondaryRuntime(runtime)
+
+        processor.processAudioData(minimalLightingData(0.9))
+        await flushAudioFrame()
+
+        expect(strobeCue.execute).not.toHaveBeenCalled()
+        expect(runtime.handleFrame).toHaveBeenCalledWith(
+          expect.anything(),
+          'proc-primary',
+          'proc-strobe',
+        )
+        expect(processor.getEffectiveStrobeCueType()).toBe('proc-strobe')
+      },
+    )
+
+    it('leaves the strobe out of a slot sync when the secondary reports it does not play', async () => {
+      const syncSpy = jest.spyOn(AudioCueHandler.prototype, 'syncSlots')
+      processor.setSecondaryRuntime(
+        makeSecondaryRuntime(undefined, { shouldPlayLightingStrobe: () => false }),
+      )
+      processor.processAudioData(minimalLightingData(0.9))
+      await flushAudioFrame()
+
+      processor.refreshCueSelection()
+
+      expect(syncSpy).toHaveBeenLastCalledWith(
+        'proc-primary',
+        'proc-secondary',
+        null,
+        false,
+        expect.anything(),
+      )
+    })
+
+    it('holds the lighting dark once while a strobe runs and lifts it when the strobe ends', async () => {
+      processor.setSecondaryRuntime(
+        makeSecondaryRuntime(undefined, { shouldMuteLightingForStrobe: () => true }),
+      )
+
+      processor.processAudioData(minimalLightingData(0.9))
+      processor.processAudioData(minimalLightingData(0.9))
+      await flushAudioFrame()
+      expect(sequencer.holdOcclusion).toHaveBeenCalledTimes(1)
+      expect(sequencer.holdOcclusion).toHaveBeenLastCalledWith(true)
+
+      processor.processAudioData(minimalLightingData(0.1))
+      await flushAudioFrame()
+      expect(sequencer.holdOcclusion).toHaveBeenLastCalledWith(false)
+    })
+
+    it.each<[string, (p: AudioCueProcessor) => void]>([
+      ['the processor stops', (p) => p.stop()],
+      ['the secondary is detached', (p) => p.setSecondaryRuntime(null)],
+    ])('lifts the lighting mute when %s', async (_, end) => {
+      processor.setSecondaryRuntime(
+        makeSecondaryRuntime(undefined, { shouldMuteLightingForStrobe: () => true }),
+      )
+      processor.processAudioData(minimalLightingData(0.9))
+      await flushAudioFrame()
+
+      end(processor)
+
+      expect(sequencer.holdOcclusion).toHaveBeenLastCalledWith(false)
+    })
+
+    it('lifts the lighting mute when the audio goes idle with a strobe running', () => {
+      processor.setSecondaryRuntime(
+        makeSecondaryRuntime(undefined, { shouldMuteLightingForStrobe: () => true }),
+      )
+      let t = 0
+      const nowSpy = jest.spyOn(performance, 'now').mockImplementation(() => {
+        t += 500
+        return t
+      })
+      try {
+        processor.enableGameMode({ enabled: true, cueDurationMin: 5, cueDurationMax: 20 })
+        processor.processAudioData(minimalLightingData(0.9))
+        expect(sequencer.holdOcclusion).toHaveBeenLastCalledWith(true)
+
+        for (let i = 0; i < 12; i += 1) {
+          processor.processAudioData({ ...minimalLightingData(0.9), overallLevel: 0.01 })
+        }
+
+        expect(sequencer.holdOcclusion).toHaveBeenLastCalledWith(false)
+      } finally {
+        nowSpy.mockRestore()
+        processor.disableGameMode()
+      }
+    })
+
+    it.each<[string, AudioSecondaryRuntime | null]>([
+      ['no secondary', null],
+      ['a secondary with no mute hook', makeSecondaryRuntime()],
+    ])('leaves the lighting visible for a strobe with %s', async (_, runtime) => {
+      processor.setSecondaryRuntime(runtime)
+
+      processor.processAudioData(minimalLightingData(0.9))
+      await flushAudioFrame()
+
+      expect(sequencer.holdOcclusion).not.toHaveBeenCalled()
+    })
   })
 })
