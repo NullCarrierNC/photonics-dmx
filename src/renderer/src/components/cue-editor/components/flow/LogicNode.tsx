@@ -120,9 +120,13 @@ const DETAILS: { [T in LogicType]?: (logic: LogicOf<T>) => React.ReactNode } = {
     </>
   ),
   'frame-gate': (logic) => (
-    <div>
-      Every <Mono>{formatValueSource(logic.divisor)}</Mono> frames
-    </div>
+    <>
+      <div>
+        Every <Mono>{formatValueSource(logic.divisor)}</Mono>{' '}
+        {logic.timeBase === 'ms' ? 'ms' : 'frames'}
+      </div>
+      {logic.timeBase === 'ms' && <Output label="open" name={logic.assignOpenMs} />}
+    </>
   ),
   'tempo': (logic) => (
     <>

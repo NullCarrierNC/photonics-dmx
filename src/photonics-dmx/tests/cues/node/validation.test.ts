@@ -231,6 +231,44 @@ describe('Node cue validation', () => {
       expect(isValidLogic(logic, { eventType: 'cue-started' })).toBe(valid)
     })
 
+    const frameGate = {
+      id: 'logic-1',
+      type: 'logic',
+      logicType: 'frame-gate',
+      divisor: { source: 'literal', value: 4 },
+    }
+    it.each([
+      ['accepts a frame-gate node with no time base', frameGate, true],
+      [
+        'accepts a frame-gate node on the ms time base with its open span',
+        {
+          ...frameGate,
+          timeBase: 'ms',
+          divisor: { source: 'literal', value: 200 },
+          openFraction: { source: 'literal', value: 0.4 },
+          assignOpenMs: 'open_ms',
+        },
+        true,
+      ],
+      [
+        'accepts a frame-gate node on the frames time base',
+        { ...frameGate, timeBase: 'frames' },
+        true,
+      ],
+      [
+        'rejects a frame-gate time base outside frames and ms',
+        { ...frameGate, timeBase: 's' },
+        false,
+      ],
+      [
+        'rejects a frame-gate open span variable that is not a name',
+        { ...frameGate, timeBase: 'ms', assignOpenMs: 3 },
+        false,
+      ],
+    ])('%s', (_name, logic, valid) => {
+      expect(isValidLogic(logic, { fromPort: 'true' })).toBe(valid)
+    })
+
     it.each([
       [
         'accepts an indexed-variable set with a value',

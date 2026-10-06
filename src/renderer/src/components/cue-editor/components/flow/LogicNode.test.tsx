@@ -60,6 +60,11 @@ describe('LogicNode summary', () => {
     ],
     ['frame gate', { logicType: 'frame-gate', divisor: literal(4) }, ['Every 4 frames']],
     [
+      'frame gate in ms',
+      { logicType: 'frame-gate', timeBase: 'ms', divisor: literal(200), assignOpenMs: 'open' },
+      ['Every 200 ms', 'open → open'],
+    ],
+    [
       'tempo',
       { logicType: 'tempo', assignBeatMs: 'beat', assignBarMs: 'bar' },
       ['TEMPO', 'beat → beat', 'bar → bar'],

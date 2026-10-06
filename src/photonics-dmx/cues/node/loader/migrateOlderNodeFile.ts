@@ -49,6 +49,7 @@ export const NAME_FIELDS = [
   'assignBarMs',
   'assignPhraseMs',
   'assignCycles',
+  'assignOpenMs',
   'assignGroupSize',
   'assignIndex',
   'assignColor',

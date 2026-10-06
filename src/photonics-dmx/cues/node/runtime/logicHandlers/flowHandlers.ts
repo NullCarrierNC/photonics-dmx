@@ -5,8 +5,11 @@
 
 import { beatDurationMs } from '../../../../helpers/tempo'
 import { RENDERER_RECEIVE } from '../../../../../shared/ipcChannels'
+import { monotonicNowMs } from '../../../../../shared/time'
 import {
+  FRAME_GATE_DEFAULT_OPEN_FRACTION,
   TEMPO_DEFAULTS,
+  type FrameGateLogicNode,
   type LogicNode,
   type ValueSource,
   type VariableType,
@@ -119,18 +122,65 @@ export const conditionalHandler: LogicHandler<'conditional'> = (logicNode, ctx) 
 }
 
 export const frameGateHandler: LogicHandler<'frame-gate'> = (logicNode, ctx) => {
-  const { nodeId, edges, context, variableDefinitions, cueLevelVarStore } = ctx
-  // Fire the `true` port every `divisor`-th time this node is reached, `false` otherwise. The counter
-  // lives in the cue store under `__framegate_<node id>` and is cleared with the cue-level vars on
-  // each activation, so the gate phase restarts per activation without an authored counter variable.
+  const opens =
+    logicNode.timeBase === 'ms' ? msGateOpens(logicNode, ctx) : frameGateOpens(logicNode, ctx)
+  const branch = opens ? 'true' : 'false'
+  return ctx.edges.filter((edge) => edge.fromPort === branch).map((edge) => edge.to)
+}
+
+/**
+ * Opens every `divisor`-th time the node is reached. The counter lives in the cue store under
+ * `__framegate_<node id>` and is cleared with the cue-level vars on each activation, so the gate
+ * phase restarts per activation without an authored counter variable.
+ */
+function frameGateOpens(logicNode: FrameGateLogicNode, ctx: HandlerCtx): boolean {
+  const { nodeId, context, variableDefinitions, cueLevelVarStore } = ctx
   const key = `__framegate_${nodeId}`
   const count = Number(cueLevelVarStore.get(key)?.value ?? 0) + 1
   cueLevelVarStore.set(key, { type: 'number', value: count })
   // A divisor below 1 or an infinite one fires every frame. A value that is not a number reads as 0.
   const rawDivisor = resolveNumber(logicNode.divisor, context, variableDefinitions)
   const divisor = Number.isFinite(rawDivisor) ? Math.max(1, Math.round(rawDivisor)) : 1
-  const branch = count % divisor === 0 ? 'true' : 'false'
-  return edges.filter((edge) => edge.fromPort === branch).map((edge) => edge.to)
+  return count % divisor === 0
+}
+
+/**
+ * Opens once per `divisor` ms of the monotonic clock. The next opening time lives in the cue store
+ * under `__framegate_<node id>_nextms`, cleared with the cue-level vars on each activation, so the
+ * first opening comes one period after the first reach. Each opening schedules the next one period
+ * on, which holds the long-run rate to the period at any frame rate. A gate a whole period behind
+ * (frames slower than the period) schedules from now and opens on every reach.
+ */
+function msGateOpens(logicNode: FrameGateLogicNode, ctx: HandlerCtx): boolean {
+  const { nodeId, context, variableDefinitions, cueLevelVarStore, getVarStore } = ctx
+  // A period below 1 ms or an infinite one reads as 1 ms. A value that is not a number reads as 0.
+  const rawPeriod = resolveNumber(logicNode.divisor, context, variableDefinitions)
+  const periodMs = Number.isFinite(rawPeriod) ? Math.max(1, rawPeriod) : 1
+  if (logicNode.assignOpenMs) {
+    const rawFraction =
+      logicNode.openFraction == null
+        ? FRAME_GATE_DEFAULT_OPEN_FRACTION
+        : resolveNumber(logicNode.openFraction, context, variableDefinitions)
+    const fraction = Number.isFinite(rawFraction)
+      ? Math.min(Math.max(rawFraction, 0), 1)
+      : FRAME_GATE_DEFAULT_OPEN_FRACTION
+    getVarStore(logicNode.assignOpenMs).set(logicNode.assignOpenMs, {
+      type: 'number',
+      value: periodMs * fraction,
+    })
+  }
+  const key = `__framegate_${nodeId}_nextms`
+  const now = monotonicNowMs()
+  const stored = cueLevelVarStore.get(key)
+  if (stored === undefined) {
+    cueLevelVarStore.set(key, { type: 'number', value: now + periodMs })
+    return false
+  }
+  const dueMs = Number(stored.value)
+  if (now < dueMs) return false
+  const nextMs = dueMs + periodMs > now ? dueMs + periodMs : now + periodMs
+  cueLevelVarStore.set(key, { type: 'number', value: nextMs })
+  return true
 }
 
 export const tempoHandler: LogicHandler<'tempo'> = (logicNode, ctx) => {

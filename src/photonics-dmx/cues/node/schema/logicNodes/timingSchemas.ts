@@ -1,5 +1,5 @@
 /**
- * Schemas for the logic nodes that gate on time: frame divisors, tempo and delay.
+ * Schemas for the logic nodes that gate on time: frame or ms gates, tempo and delay.
  */
 import { JSONSchemaType } from 'ajv'
 import type {
@@ -24,6 +24,9 @@ export const frameGateLogicSchema = {
       items: { type: 'string' },
     },
     divisor: valueSourceSchema,
+    timeBase: { type: 'string', enum: ['frames', 'ms'], nullable: true },
+    openFraction: { ...valueSourceSchema, nullable: true },
+    assignOpenMs: { type: 'string', nullable: true },
   },
 } as unknown as JSONSchemaType<FrameGateLogicNode>
 

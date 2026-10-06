@@ -94,7 +94,20 @@ export interface FrameGateLogicNode extends BaseLogicNode {
   // conditional trio a frame-rate strobe or self-driven step gate would otherwise need. divisor is
   // guarded to >= 1.
   divisor: ValueSource
+  // 'ms' reads divisor as a period in ms: the gate opens (fires `true`) once per period, one
+  // period after its first reach in the activation, at the same rate whatever the frame rate.
+  // Absent counts frames.
+  timeBase?: 'frames' | 'ms'
+  // ms time base only: the share of the period a flash opened by the gate should last, 0 to 1,
+  // default 0.5.
+  openFraction?: ValueSource
+  // ms time base only: declared number var written with the open span (period x openFraction)
+  // in ms on every reach, for a downstream action duration to read.
+  assignOpenMs?: string
 }
+
+/** The open fraction a `frame-gate` in ms mode sizes its open span with when none is given. */
+export const FRAME_GATE_DEFAULT_OPEN_FRACTION = 0.5
 
 export interface TempoLogicNode extends BaseLogicNode {
   logicType: 'tempo'

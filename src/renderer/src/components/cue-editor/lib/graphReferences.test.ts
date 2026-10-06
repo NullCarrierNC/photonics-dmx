@@ -216,7 +216,11 @@ describe('collectVariableReferences, field by field', () => {
       { interval: v, anchorVar: 'v', assignTo: 'v', assignPhase: 'v' },
       ['interval', 'anchorVar', 'assignTo', 'assignPhase'],
     ],
-    ['frame-gate', { divisor: v }, ['divisor']],
+    [
+      'frame-gate',
+      { divisor: v, openFraction: v, assignOpenMs: 'v' },
+      ['divisor', 'openFraction', 'assignOpenMs'],
+    ],
     [
       'tempo',
       {
