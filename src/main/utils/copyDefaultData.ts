@@ -15,7 +15,8 @@ const COPYFILE_EXCL = fs.constants.COPYFILE_EXCL
  * the bundled `cueVersion` is greater than the on-disk value (missing `cueVersion` is treated as 0)
  * and keeps a copy of the file it replaces. JSON with `bundled` not true is never overwritten.
  * Non-JSON files copy only when missing. A seeded JSON file this build does not ship is set aside in
- * the folder it was seeded into, see retireUnshippedFiles.
+ * the folder it was seeded into, see retireUnshippedFiles. A read-only seeded file is never
+ * replaced, and a file that cannot be written is logged and skipped while the rest are seeded.
  * In development, source is resources/defaults in the project;
  * in production, source is process.resourcesPath/defaults.
  */
@@ -39,6 +40,29 @@ export async function copyDefaultData(resourcesPath: string, appDataBase: string
  */
 async function writeJsonAtomic(destPath: string, data: Record<string, unknown>): Promise<void> {
   await writeFileAtomic(destPath, JSON.stringify(data, null, 2))
+}
+
+/** Run one write into the app data folder. A failure is logged and that file is skipped. */
+async function writeOrSkip(destPath: string, write: () => Promise<void>): Promise<void> {
+  try {
+    await write()
+  } catch (err) {
+    log.error(`Could not write seeded file ${destPath}, skipping it:`, err)
+  }
+}
+
+/**
+ * Whether a seeded file may be replaced. A rename replaces a read-only file on some platforms and
+ * fails on others, so its own write permission decides, as it does for a save from the editor.
+ */
+async function isReplaceable(filePath: string, version: number): Promise<boolean> {
+  try {
+    await fs.access(filePath, fs.constants.W_OK)
+    return true
+  } catch (err) {
+    log.error(`Seeded file ${filePath} is not writable, leaving it at version ${version}:`, err)
+    return false
+  }
 }
 
 /**
@@ -148,7 +172,12 @@ async function copyDirectory(sourceDir: string, destBase: string): Promise<void>
     const destPath = path.join(destBase, entry.name)
 
     if (entry.isDirectory()) {
-      await fs.mkdir(destPath, { recursive: true })
+      try {
+        await fs.mkdir(destPath, { recursive: true })
+      } catch (err) {
+        log.error(`Could not create seeded folder ${destPath}, skipping it:`, err)
+        continue
+      }
       await copyDirectory(sourcePath, destPath)
     } else if (entry.isFile()) {
       if (entry.name.toLowerCase().endsWith('.json')) {
@@ -176,7 +205,7 @@ async function copyDirectory(sourceDir: string, destBase: string): Promise<void>
           .catch(() => false)
 
         if (!destExists) {
-          await writeJsonAtomic(destPath, sourceObj)
+          await writeOrSkip(destPath, () => writeJsonAtomic(destPath, sourceObj))
         } else {
           let destBody: unknown
           try {
@@ -193,13 +222,17 @@ async function copyDirectory(sourceDir: string, destBase: string): Promise<void>
             // launch from here on, which left the cue dead for the life of the install. Kept
             // rather than overwritten, because the ownership marker is inside the body that would
             // not parse, so there is no telling whether the user had made it theirs.
-            if (await quarantineCorruptFile(destPath)) await writeJsonAtomic(destPath, sourceObj)
+            if (await quarantineCorruptFile(destPath)) {
+              await writeOrSkip(destPath, () => writeJsonAtomic(destPath, sourceObj))
+            }
             continue
           }
           // A body that parses to something other than an object holds no cue and no ownership
           // marker either, so it is kept aside and seeded again like one that will not parse.
           if (!isPlainObject(destBody)) {
-            if (await quarantineCorruptFile(destPath)) await writeJsonAtomic(destPath, sourceObj)
+            if (await quarantineCorruptFile(destPath)) {
+              await writeOrSkip(destPath, () => writeJsonAtomic(destPath, sourceObj))
+            }
             continue
           }
           const destObj = destBody
@@ -208,8 +241,12 @@ async function copyDirectory(sourceDir: string, destBase: string): Promise<void>
           }
           const sourceVersion = typeof sourceObj.cueVersion === 'number' ? sourceObj.cueVersion : 0
           const destVersion = typeof destObj.cueVersion === 'number' ? destObj.cueVersion : 0
-          if (sourceVersion > destVersion && (await keepReplacedFile(destPath, destVersion))) {
-            await writeJsonAtomic(destPath, sourceObj)
+          if (
+            sourceVersion > destVersion &&
+            (await isReplaceable(destPath, destVersion)) &&
+            (await keepReplacedFile(destPath, destVersion))
+          ) {
+            await writeOrSkip(destPath, () => writeJsonAtomic(destPath, sourceObj))
           }
         }
       } else {
@@ -218,7 +255,7 @@ async function copyDirectory(sourceDir: string, destBase: string): Promise<void>
           .then(() => true)
           .catch(() => false)
         if (!destExists) {
-          await fs.copyFile(sourcePath, destPath, COPYFILE_EXCL)
+          await writeOrSkip(destPath, () => fs.copyFile(sourcePath, destPath, COPYFILE_EXCL))
         }
       }
     }

@@ -8,7 +8,12 @@ jest.mock('electron', () => ({
 
 jest.mock('fs/promises', () => {
   const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
-  return { ...actual, rename: jest.fn(actual.rename), open: jest.fn(actual.open) }
+  return {
+    ...actual,
+    rename: jest.fn(actual.rename),
+    open: jest.fn(actual.open),
+    access: jest.fn(actual.access),
+  }
 })
 
 let appRoot: string
@@ -22,6 +27,28 @@ import {
 
 const renameMock = jest.mocked(fsPromises.rename)
 const realRename = jest.requireActual<typeof import('fs/promises')>('fs/promises').rename
+const accessMock = jest.mocked(fsPromises.access)
+const realAccess = jest.requireActual<typeof import('fs/promises')>('fs/promises').access
+
+/** Refuses every rename onto a file named `name`, as Windows refuses one over a read-only file. */
+function refuseReplacing(name: string): void {
+  renameMock.mockImplementation(async (from, to) => {
+    if (path.basename(String(to)) === name) {
+      throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
+    }
+    return realRename(from, to)
+  })
+}
+
+/** Reports a file named `name` as read-only to a write-permission check. */
+function markReadOnly(name: string): void {
+  accessMock.mockImplementation(async (file, mode) => {
+    if (path.basename(String(file)) === name && mode === fs.constants.W_OK) {
+      throw Object.assign(new Error('EACCES: permission denied, access'), { code: 'EACCES' })
+    }
+    return realAccess(file, mode)
+  })
+}
 
 /** Refuses the moves toward a name holding `toward`, the first `times` of them or every one. */
 function refuseMoveAside(times = Infinity, toward = '.corrupt-'): void {
@@ -64,6 +91,7 @@ describe('copyDefaultData', () => {
     fs.rmSync(tmp, { recursive: true, force: true })
     jest.restoreAllMocks()
     renameMock.mockImplementation(realRename)
+    accessMock.mockImplementation(realAccess)
     restoreFolderFlush()
   })
 
@@ -99,6 +127,52 @@ describe('copyDefaultData', () => {
 
     expect(fs.existsSync(path.join(appData, 'good.json'))).toBe(true)
     expect(fs.existsSync(path.join(appData, 'broken.json'))).toBe(false)
+  })
+
+  it('seeds the other files when one destination cannot be replaced', async () => {
+    seedSource({
+      'a.json': JSON.stringify({ cueVersion: 2, marker: 'new' }),
+      'b.json': JSON.stringify({ cueVersion: 1, marker: 'sibling' }),
+    })
+    const old = JSON.stringify({ cueVersion: 1, bundled: true, marker: 'old' })
+    fs.writeFileSync(path.join(appData, 'a.json'), old)
+    refuseReplacing('a.json')
+    const errors = jest.mocked(console.error)
+
+    await expect(copyDefaultData(appRoot, appData)).resolves.toBeUndefined()
+
+    expect(fs.readFileSync(path.join(appData, 'a.json'), 'utf-8')).toBe(old)
+    expect(fs.existsSync(path.join(appData, 'b.json'))).toBe(true)
+    expect(errors.mock.calls.some(([line]) => String(line).includes('a.json'))).toBe(true)
+  })
+
+  it('seeds the other files when a missing destination cannot be written', async () => {
+    seedSource({
+      'a.json': JSON.stringify({ cueVersion: 1, marker: 'shipped' }),
+      'b.json': JSON.stringify({ cueVersion: 1, marker: 'sibling' }),
+    })
+    refuseReplacing('a.json')
+
+    await expect(copyDefaultData(appRoot, appData)).resolves.toBeUndefined()
+
+    expect(fs.existsSync(path.join(appData, 'a.json'))).toBe(false)
+    expect(fs.existsSync(path.join(appData, 'b.json'))).toBe(true)
+  })
+
+  it('leaves a read-only seeded file at its version, keeping no copy', async () => {
+    seedSource({
+      'a.json': JSON.stringify({ cueVersion: 2, marker: 'new' }),
+      'b.json': JSON.stringify({ cueVersion: 1, marker: 'sibling' }),
+    })
+    const old = JSON.stringify({ cueVersion: 1, bundled: true, marker: 'protected' })
+    fs.writeFileSync(path.join(appData, 'a.json'), old)
+    markReadOnly('a.json')
+
+    await copyDefaultData(appRoot, appData)
+    await copyDefaultData(appRoot, appData)
+
+    expect(fs.readFileSync(path.join(appData, 'a.json'), 'utf-8')).toBe(old)
+    expect(fs.readdirSync(appData).sort()).toEqual(['a.json', 'b.json'])
   })
 
   it('leaves no temp files behind', async () => {
