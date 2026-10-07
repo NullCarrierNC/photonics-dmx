@@ -124,8 +124,11 @@ const CueSimulation: React.FC = () => {
   const testCueGenerationRef = useRef(0)
   const [testCueStops, setTestCueStops] = useState(0)
 
+  const advancedModeWasEnabledRef = useRef(advancedModeEnabled)
   useEffect(() => {
-    if (!advancedModeEnabled) {
+    const wasEnabled = advancedModeWasEnabledRef.current
+    advancedModeWasEnabledRef.current = advancedModeEnabled
+    if (wasEnabled && !advancedModeEnabled) {
       stopMotionCueSimulation().catch((error) => {
         log.error('Error stopping motion cue simulation when Advanced Mode is disabled', error)
       })
