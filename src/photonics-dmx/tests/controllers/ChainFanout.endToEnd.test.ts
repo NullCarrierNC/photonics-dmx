@@ -1,8 +1,7 @@
 /**
- * End-to-end fanout: a listener-style event fires through `ChainFanout` and lands on every
- * chain's cue handler, which in turn drives that chain's sequencer. This pins the wiring
- * between a network listener / processor and the per-rig pipeline without standing up
- * actual UDP sockets or the cue loader.
+ * Events fired through `ChainFanout` into real rig chains on one manual clock. Song events light
+ * each chain's own event-gated look through its sequencer, and lifecycle calls reach each chain's
+ * handlers.
  */
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
 import { ChainFanout } from '../../controllers/ChainFanout'
@@ -13,9 +12,23 @@ import { CueHandler } from '../../cueHandlers/CueHandler'
 import { AudioCueHandler } from '../../cueHandlers/AudioCueHandler'
 import { Rb3MenuCueHandler } from '../../cueHandlers/Rb3MenuCueHandler'
 import { DrumNoteType, InstrumentNoteType } from '../../cues/types/cueTypes'
+import { getEffectSingleColor } from '../../effects/effectSingleColor'
+import type { RGBIO, WaitCondition } from '../../types'
 
-describe('ChainFanout end-to-end (listener → fanout → per-chain handlers → per-chain sequencers)', () => {
+const RED: RGBIO = {
+  red: 255,
+  green: 0,
+  blue: 0,
+  intensity: 255,
+  opacity: 1,
+  blendMode: 'replace',
+}
+
+const NOTE_DATA = {} as Parameters<ChainFanout['handleDrumNote']>[1]
+
+describe('ChainFanout end-to-end (fanout, per-chain handlers, per-chain sequencers)', () => {
   let chains: RigChain[] = []
+  let clock: ManualTestClock
 
   afterEach(() => {
     for (const c of chains) {
@@ -26,7 +39,7 @@ describe('ChainFanout end-to-end (listener → fanout → per-chain handlers →
 
   function buildChains(): RigChain[] {
     const [rigA, rigB] = makeTwoRigs({ frontPerRig: 4 })
-    const clock = new ManualTestClock()
+    clock = new ManualTestClock()
     const chainA = new RigChain({ rigId: rigA.id, config: rigA.config, clock, isPrimary: true })
     const chainB = new RigChain({ rigId: rigB.id, config: rigB.config, clock, isPrimary: false })
     chainA.cueHandlers.yarg = new CueHandler(chainA.dmxLightManager, chainA.sequencer)
@@ -35,18 +48,39 @@ describe('ChainFanout end-to-end (listener → fanout → per-chain handlers →
     return chains
   }
 
-  it('handleBeat reaches every chain handler, which forwards to its own sequencer', () => {
+  /** Puts a red look on every light of the chain that waits for `condition`. */
+  function waitForEvent(chain: RigChain, condition: WaitCondition): void {
+    chain.sequencer.addEffect(
+      `wait-${condition}`,
+      getEffectSingleColor({
+        color: RED,
+        duration: 0,
+        lights: chain.dmxLightManager.getLights(['front'], 'all'),
+        layer: 0,
+        waitFor: condition,
+      }),
+    )
+  }
+
+  function litCount(chain: RigChain): number {
+    return chain.dmxLightManager
+      .getLights(['front'], 'all')
+      .filter((light) => (chain.lightStateManager.getLightState(light.id)?.red ?? 0) > 0).length
+  }
+
+  it('handleBeat lights the beat-gated look on every chain', () => {
     const [a, b] = buildChains()
     const fanout = new ChainFanout()
     fanout.setChains([a, b])
-
-    const aOnBeat = jest.spyOn(a.sequencer, 'onBeat')
-    const bOnBeat = jest.spyOn(b.sequencer, 'onBeat')
+    waitForEvent(a, 'beat')
+    waitForEvent(b, 'beat')
+    clock.tick(10)
+    expect([litCount(a), litCount(b)]).toEqual([0, 0])
 
     fanout.handleBeat()
+    clock.tick(10)
 
-    expect(aOnBeat).toHaveBeenCalledTimes(1)
-    expect(bOnBeat).toHaveBeenCalledTimes(1)
+    expect([litCount(a), litCount(b)]).toEqual([4, 4])
   })
 
   it('notifySongStart reaches every chain handler', () => {
@@ -63,38 +97,37 @@ describe('ChainFanout end-to-end (listener → fanout → per-chain handlers →
     expect(bSongStart).toHaveBeenCalledTimes(1)
   })
 
-  it('drum/guitar/bass/keys note events fan out to every chain handler', () => {
+  it.each<[WaitCondition, (fanout: ChainFanout) => void]>([
+    ['drum-red', (fanout) => fanout.handleDrumNote(DrumNoteType.RedDrum, NOTE_DATA)],
+    ['guitar-green', (fanout) => fanout.handleGuitarNote(InstrumentNoteType.Green, NOTE_DATA)],
+    ['bass-yellow', (fanout) => fanout.handleBassNote(InstrumentNoteType.Yellow, NOTE_DATA)],
+    ['keys-blue', (fanout) => fanout.handleKeysNote(InstrumentNoteType.Blue, NOTE_DATA)],
+  ])('a note fanned out lights the %s-gated look on every chain', (condition, fire) => {
     const [a, b] = buildChains()
     const fanout = new ChainFanout()
     fanout.setChains([a, b])
+    waitForEvent(a, condition)
+    waitForEvent(b, condition)
+    clock.tick(10)
+    expect([litCount(a), litCount(b)]).toEqual([0, 0])
 
-    const cueData = {} as Parameters<typeof fanout.handleDrumNote>[1]
-    const aDrum = jest.spyOn(a.cueHandlers.yarg!, 'handleDrumNote')
-    const bDrum = jest.spyOn(b.cueHandlers.yarg!, 'handleDrumNote')
-    const aGuitar = jest.spyOn(a.cueHandlers.yarg!, 'handleGuitarNote')
-    const bGuitar = jest.spyOn(b.cueHandlers.yarg!, 'handleGuitarNote')
+    fire(fanout)
+    clock.tick(10)
 
-    fanout.handleDrumNote(DrumNoteType.Kick, cueData)
-    fanout.handleGuitarNote(InstrumentNoteType.Green, cueData)
-
-    expect(aDrum).toHaveBeenCalledWith(DrumNoteType.Kick, cueData)
-    expect(bDrum).toHaveBeenCalledWith(DrumNoteType.Kick, cueData)
-    expect(aGuitar).toHaveBeenCalledWith(InstrumentNoteType.Green, cueData)
-    expect(bGuitar).toHaveBeenCalledWith(InstrumentNoteType.Green, cueData)
+    expect([litCount(a), litCount(b)]).toEqual([4, 4])
   })
 
-  it('audioOnBeat reaches every chain sequencer even if no audio handler is attached', () => {
+  it('audioOnBeat lights the beat-gated look on every chain with no audio handler attached', () => {
     const [a, b] = buildChains()
     const fanout = new ChainFanout()
     fanout.setChains([a, b])
-
-    const aOnBeat = jest.spyOn(a.sequencer, 'onBeat')
-    const bOnBeat = jest.spyOn(b.sequencer, 'onBeat')
+    waitForEvent(a, 'beat')
+    waitForEvent(b, 'beat')
 
     fanout.audioOnBeat()
+    clock.tick(10)
 
-    expect(aOnBeat).toHaveBeenCalledTimes(1)
-    expect(bOnBeat).toHaveBeenCalledTimes(1)
+    expect([litCount(a), litCount(b)]).toEqual([4, 4])
   })
 
   it('audio cue lifecycle (sync + handle data) reaches every chain audio handler', async () => {
@@ -133,15 +166,13 @@ describe('ChainFanout end-to-end (listener → fanout → per-chain handlers →
     const [a, b] = buildChains()
     const fanout = new ChainFanout()
     fanout.setChains([a, b])
+    waitForEvent(a, 'beat')
+    waitForEvent(b, 'beat')
 
-    const aOnBeat = jest.spyOn(a.sequencer, 'onBeat')
-    const bOnBeat = jest.spyOn(b.sequencer, 'onBeat')
-
-    // Remove chain B from the fanout. Subsequent events only reach chain A's sequencer.
     fanout.setChains([a])
     fanout.handleBeat()
+    clock.tick(10)
 
-    expect(aOnBeat).toHaveBeenCalledTimes(1)
-    expect(bOnBeat).not.toHaveBeenCalled()
+    expect([litCount(a), litCount(b)]).toEqual([4, 0])
   })
 })
