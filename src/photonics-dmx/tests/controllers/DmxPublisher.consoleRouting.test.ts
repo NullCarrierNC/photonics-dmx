@@ -65,7 +65,7 @@ describe('DmxPublisher console output routing', () => {
 
     publisher.setManualBuffer({ 1: 255, 8: 200 }, rigA)
 
-    expect(lastBufferFor(sender, 'sacn')).toEqual({ 1: 255, 8: 200 })
+    expect(lastBufferFor(sender, 'sacn')).toEqual({ 1: 255, 2: 0, 3: 0, 4: 0, 8: 200 })
     expect(lastBufferFor(sender, 'artnet')).toBeUndefined()
     publisher.shutdown()
   })
@@ -208,7 +208,7 @@ describe('DmxPublisher console output routing', () => {
       jest.advanceTimersByTime(1000)
 
       expect(lastBufferFor(sender, 'artnet')).toEqual({ 5: 0, 6: 0, 7: 0, 8: 0 })
-      expect(lastBufferFor(sender, 'sacn')).toEqual({ 1: 255 })
+      expect(lastBufferFor(sender, 'sacn')).toEqual({ 1: 255, 8: 0 })
       publisher.shutdown()
     })
   })
