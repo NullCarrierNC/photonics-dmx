@@ -120,6 +120,29 @@ describe('ConfigFile holding a file from a newer build', () => {
     expect(fs.readFileSync(filePath, 'utf8')).toBe(text)
   })
 
+  it("marks a held file's load repairs as kept on disk", () => {
+    const { filename, filePath, text } = storedFile({
+      version: 2,
+      data: { strobeType: 'Dedicated', spin: true },
+    })
+    const recoveries: ConfigCorruptInfo[] = []
+
+    new ConfigFile<Layout>(filename, { strobeType: 'None' }, 1, {
+      validate: validateLayout,
+      onCorruptRecovery: (info) => recoveries.push(info),
+      normalizeLoaded: (data, reportRepair) => {
+        reportRepair('spin', 'dropped')
+        return { strobeType: data.strobeType }
+      },
+    })
+
+    expect(recoveries).toEqual([
+      expect.objectContaining({ reason: 'keysDropped', keptOnDisk: true }),
+      expect.objectContaining({ reason: 'newerVersion' }),
+    ])
+    expect(fs.readFileSync(filePath, 'utf8')).toBe(text)
+  })
+
   it('moves a current-version file this build cannot validate aside', async () => {
     const { filename, filePath } = storedFile({
       version: 1,

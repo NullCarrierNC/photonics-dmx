@@ -2,9 +2,9 @@
 export interface ConfigRecoveryFile {
   fileName: string
   /**
-   * 'repaired' when only some values went back to their defaults, 'keysDropped' when keys this
-   * version does not use were removed, 'newerVersion' when a newer build wrote the file, which is
-   * never saved over.
+   * 'repaired' when only some values went back to their defaults, 'adjusted' when some took the
+   * nearest value this version uses, 'keysDropped' when keys this version does not use were
+   * removed, 'newerVersion' when a newer build wrote the file, which is never saved over.
    */
   reason?: string
   message?: string
@@ -13,19 +13,26 @@ export interface ConfigRecoveryFile {
    * to a missing file, or a newer version's file this version cannot read.
    */
   leftInPlace?: boolean
+  /** Set on a repair to a newer version's file, which this version reads but never saves. */
+  keptOnDisk?: boolean
 }
 
 /**
  * What to tell the user about settings files recovered at startup: one message for files that
  * were replaced by defaults, one for files that would not load and are still in place, one for
- * files where only some values were reset, one for files that held entries this version does not
- * use, one for links to missing files, and one each for files from a newer version that are in use
- * or unreadable, neither of which is saved to.
+ * files where only some values were reset, one for values moved to fit, one for files that held
+ * entries this version does not use, one for links to missing files, one each for files from a
+ * newer version that are in use or unreadable, neither of which is saved to, and one for the
+ * values this version reads differently in a newer version's file.
  */
 export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): string[] {
   const messages: string[] = []
-  const repaired = files.filter((f) => f.reason === 'repaired')
-  const keysDropped = files.filter((f) => f.reason === 'keysDropped')
+  const isRepair = (f: ConfigRecoveryFile) =>
+    f.reason === 'repaired' || f.reason === 'adjusted' || f.reason === 'keysDropped'
+  const repaired = files.filter((f) => f.reason === 'repaired' && f.keptOnDisk !== true)
+  const adjusted = files.filter((f) => f.reason === 'adjusted' && f.keptOnDisk !== true)
+  const keysDropped = files.filter((f) => f.reason === 'keysDropped' && f.keptOnDisk !== true)
+  const readDifferently = files.filter((f) => isRepair(f) && f.keptOnDisk === true)
   const repairCopies = files.filter((f) => f.reason === 'repairCopied')
   const newer = files.filter((f) => f.reason === 'newerVersion' && f.leftInPlace !== true)
   const newerUnreadable = files.filter((f) => f.reason === 'newerVersion' && f.leftInPlace === true)
@@ -36,8 +43,7 @@ export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): st
   )
   const replaced = files.filter(
     (f) =>
-      f.reason !== 'repaired' &&
-      f.reason !== 'keysDropped' &&
+      !isRepair(f) &&
       f.reason !== 'newerVersion' &&
       f.reason !== 'repairCopied' &&
       f.leftInPlace !== true,
@@ -68,12 +74,28 @@ export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): st
       `Some saved settings were invalid and went back to their defaults. Everything else was kept. (${details})`,
     )
   }
+  if (adjusted.length > 0) {
+    const details = adjusted
+      .map((f) => (f.message ? `${f.fileName}: ${f.message}` : f.fileName))
+      .join(', ')
+    messages.push(
+      `Some saved settings were outside what this version uses and took the nearest value it does. Everything else was kept. (${details})`,
+    )
+  }
   if (keysDropped.length > 0) {
     const details = keysDropped
       .map((f) => (f.message ? `${f.fileName}: ${f.message}` : f.fileName))
       .join(', ')
     messages.push(
       `Some saved settings held entries this version does not use, and they were removed. Every setting was kept. (${details})`,
+    )
+  }
+  if (readDifferently.length > 0) {
+    const details = readDifferently
+      .map((f) => (f.message ? `${f.fileName}: ${f.message}` : f.fileName))
+      .join(', ')
+    messages.push(
+      `A settings file saved by a newer version of Photonics holds values this version reads differently. The file is kept as it is. (${details})`,
     )
   }
   if (newer.length > 0) {

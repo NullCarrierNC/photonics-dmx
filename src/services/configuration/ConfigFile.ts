@@ -51,7 +51,8 @@ export type ConfigFileHooks<T> = {
    * the check that follows.
    *
    * `reportRepair` tells the corrupt-recovery hook that stored values were put back to their
-   * defaults, or that keys were dropped, with a message naming them. It is passed on only once the
+   * defaults or moved to the nearest value this build uses, or that keys were dropped, with a
+   * message naming them. It is passed on only once the
    * repaired data passes `validate`, since a file that fails is set aside whole. A hook that throws
    * {@link NewerDataError} holds the file in place as one from a newer build.
    */
@@ -69,6 +70,13 @@ export type ConfigFileHooks<T> = {
 }
 
 type RecoveryDetail = { parseOrMigrateError?: unknown; schemaText?: string }
+
+/** The report each kind of load repair is sent as. */
+const REPAIR_REASONS = {
+  reset: 'repaired',
+  adjusted: 'adjusted',
+  dropped: 'keysDropped',
+} as const satisfies Record<string, ConfigCorruptReason>
 
 /** What marks a file as a newer build's: the format it is stamped with, or data only it writes. */
 type NewerFile = { detail: string }
@@ -357,7 +365,7 @@ export class ConfigFile<T> {
           repairs.push({
             fileName: path.basename(this.filePath),
             filePath: this.filePath,
-            reason: kind === 'dropped' ? 'keysDropped' : 'repaired',
+            reason: REPAIR_REASONS[kind],
             message,
           }),
         )
@@ -384,7 +392,9 @@ export class ConfigFile<T> {
       }
     }
 
-    for (const repair of repairs) this.onCorruptRecovery?.(repair)
+    for (const repair of repairs) {
+      this.onCorruptRecovery?.(newer.newer ? { ...repair, keptOnDisk: true } : repair)
+    }
     return { ok: true, data, needsPersist: migratedNeedsPersist, ...newer }
   }
 
