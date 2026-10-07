@@ -77,7 +77,7 @@ jest.mock('../components/cue-editor/hooks/useEffectDefinitions', () => ({
 import CueEditor from './CueEditor'
 
 /** What useCueFiles reports with one saved file open in the given editor mode. */
-function filesFor(editorMode: 'cue' | 'effect'): Record<string, unknown> {
+function filesFor(editorMode: 'cue' | 'effect', bundled = false): Record<string, unknown> {
   return {
     mode: 'yarg',
     cueKind: 'lighting',
@@ -89,7 +89,13 @@ function filesFor(editorMode: 'cue' | 'effect'): Record<string, unknown> {
     editorDoc: {
       mode: editorMode,
       path: '/files/stage.json',
-      file: { mode: 'yarg', group: { id: 'stage', name: 'Stage' }, cues: [], effects: [] },
+      file: {
+        mode: 'yarg',
+        group: { id: 'stage', name: 'Stage' },
+        cues: [],
+        effects: [],
+        bundled,
+      },
     },
     selectedCueId: null,
     filename: 'stage.json',
@@ -109,8 +115,12 @@ function filesFor(editorMode: 'cue' | 'effect'): Record<string, unknown> {
   }
 }
 
-function openDeletePrompt(editorMode: 'cue' | 'effect', label: string): HTMLElement {
-  mockFiles = filesFor(editorMode)
+function openDeletePrompt(
+  editorMode: 'cue' | 'effect',
+  label: string,
+  bundled = false,
+): HTMLElement {
+  mockFiles = filesFor(editorMode, bundled)
   renderWithProviders(<CueEditor />)
   fireEvent.click(screen.getByRole('button', { name: label }))
   return screen.getByRole('alertdialog', { name: `${label}?` })
@@ -128,6 +138,21 @@ describe('CueEditor delete confirmation', () => {
     const dialog = openDeletePrompt(editorMode, label)
     expect(dialog).toHaveTextContent('stage.json')
     expect(mockHandleDelete).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['cue', 'Delete Cue File'],
+    ['effect', 'Delete Effect File'],
+  ] as const)('says a shipped %s file comes back on restart', (editorMode, label) => {
+    const dialog = openDeletePrompt(editorMode, label, true)
+    expect(dialog).toHaveTextContent('stage.json')
+    expect(dialog).toHaveTextContent(/comes back on restart/)
+    expect(dialog).not.toHaveTextContent(/permanently|cannot be undone/)
+  })
+
+  it("says deleting a file of the user's own cannot be undone", () => {
+    const dialog = openDeletePrompt('cue', 'Delete Cue File')
+    expect(dialog).toHaveTextContent(/cannot be undone/)
   })
 
   it('deletes the file once confirmed', () => {
