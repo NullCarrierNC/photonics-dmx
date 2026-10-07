@@ -1,5 +1,6 @@
 import type { ControllerLifecycle } from './ControllerLifecycle'
-import type { ListenerLifecycleController } from './ListenerLifecycleController'
+import type { ListenerCoordinator } from './ListenerCoordinator'
+import type { AudioController } from './AudioController'
 import type { ChainFanout } from '../../photonics-dmx/controllers/ChainFanout'
 import type { ConsoleModeController } from './ConsoleModeController'
 import { isNetworkSendError } from './SenderLifecycleController'
@@ -15,23 +16,33 @@ export interface FaultHost {
   getChainFanout(): ChainFanout
   getConsoleModeController(): Pick<ConsoleModeController, 'leaveAfterFault'>
   preemptSimulation(): Promise<void>
-  getListenerLifecycle(): ListenerLifecycleController
+  getListenerLifecycle(): {
+    yargRb3: Pick<ListenerCoordinator, 'disableYarg' | 'disableRb3'>
+    audio: Pick<AudioController, 'disableAudio'>
+  }
 }
 
-/** Runs `step`, logging a failure, and gives up waiting on it after the step timeout. */
-async function boundedStep(name: string, step: () => Promise<void>): Promise<void> {
+/**
+ * Runs `step`, logging a failure, and gives up waiting on it after the step timeout. Resolves true
+ * when the step settled in time.
+ */
+async function boundedStep(name: string, step: () => Promise<void>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | null = null
-  const timeout = new Promise<void>((resolve) => {
+  const timeout = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => {
       log.error(`${name} did not finish within ${FAULT_STEP_TIMEOUT_MS} ms, moving on`)
-      resolve()
+      resolve(false)
     }, FAULT_STEP_TIMEOUT_MS)
   })
-  const run = (async () => step())().catch((error: unknown) => {
-    log.error(`${name} failed:`, error)
-  })
+  const run = (async () => step())().then(
+    () => true,
+    (error: unknown) => {
+      log.error(`${name} failed:`, error)
+      return true
+    },
+  )
   try {
-    await Promise.race([run, timeout])
+    return await Promise.race([run, timeout])
   } finally {
     if (timer !== null) clearTimeout(timer)
   }
@@ -44,10 +55,11 @@ async function boundedStep(name: string, step: () => Promise<void>): Promise<voi
  * shows its retry banner, and input enables and console entry are refused until a restart rebuilds
  * the graph. The console is left first, since the publisher ignores cue frames while it holds a
  * manual buffer. The simulations stop off the queue, before the blackout, and a simulation start
- * waiting on the queue is refused once its turn comes, so the rig stays dark while the inputs wait
- * on a running toggle. Each step is bounded so a wedged one cannot hold up the rest. A restart
- * asked for meanwhile starts once the response has settled. The process carries on, since DMX
- * receivers hold the last frame they got and an exit would leave the rig lit.
+ * waiting on the queue is refused once its turn comes. The blackout clears the strobe slot along
+ * with the sequencers, and the inputs stop straight after it. Each step is bounded so a wedged one
+ * cannot hold up the rest. A restart asked for meanwhile starts once the response has settled. The
+ * process carries on, since DMX receivers hold the last frame they got and an exit would leave the
+ * rig lit.
  */
 export async function holdFailedAfterFault(
   error: unknown,
@@ -68,13 +80,25 @@ export async function holdFailedAfterFault(
       host.getConsoleModeController().leaveAfterFault(),
     )
     await boundedStep('Stopping the simulations', () => host.preemptSimulation())
+    await boundedStep('Clearing the strobe slot', async () =>
+      host.getChainFanout().strobeState.reset(),
+    )
     await boundedStep('Blackout', () => host.getChainFanout().blackout(0))
-    await boundedStep('Waiting for the running toggle', () => lifecycle.awaitActiveOp())
     await stopInputs()
 
-    // An enable or restart that outlasted its wait binds its input as it lands, so the inputs
-    // are stopped again once it settles, unless a restart has cleared the fault by then.
-    await lifecycle.awaitActiveOp()
-    if (lifecycle.isFaulted()) await stopInputs()
+    // An enable or restart running now binds its input as it lands, so the inputs are stopped
+    // again once it settles, unless a restart has cleared the fault by then. One that outlasts
+    // the wait gets that stop queued behind it, and the response settles so a Retry can start.
+    const stopAgain = async (): Promise<void> => {
+      if (lifecycle.isFaulted()) await stopInputs()
+    }
+    const landed = await boundedStep('Waiting for the running toggle', () =>
+      lifecycle.awaitActiveOp(),
+    )
+    if (landed) {
+      await stopAgain()
+    } else {
+      void lifecycle.runQueuedOp(stopAgain)
+    }
   })
 }
