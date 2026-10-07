@@ -47,6 +47,7 @@ const FULL_RUN_PATHS = [
   [/^\.husky\//, 'a git hook changed'],
   [/^\.github\//, 'a workflow changed'],
   [/^resources\//, 'bundled data is loaded by path'],
+  [/^src\/.+\.json$/, 'test data is loaded by path'],
   [/(?:^|\/)__mocks__\//, 'an automatic mock changed'],
   [/(?:^|\/)jest\.setup\.[jt]s$|^src\/renderer\/src\/tests\/setup\.[jt]s$/, 'Jest setup changed'],
 ]

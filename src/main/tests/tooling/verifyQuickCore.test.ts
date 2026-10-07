@@ -61,6 +61,9 @@ describe('planChecks', () => {
     ['src/photonics-dmx/tests/jest.setup.ts'],
     ['src/renderer/src/tests/setup.ts'],
     ['src/main/__mocks__/electron.ts'],
+    ['src/photonics-dmx/tests/goldens/yarg-stagekit/Frenzy.json'],
+    ['src/photonics-dmx/tests/historical/v0.7.0-alpha.7-user/prefs.json'],
+    ['src/main/tests/wireCheck/scenarios/strobes-disabled-strobe-off.json'],
   ])('takes the full set when %s changes', (path) => {
     const result = plan(modified(path))
 
