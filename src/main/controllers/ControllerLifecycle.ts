@@ -23,6 +23,9 @@ export class LifecycleAbortedError extends Error {
 export const FAULT_HELD_MESSAGE =
   'The lighting controllers stopped after an error. Press Retry on the banner to restart them.'
 
+/** The refusal an input enable gets while the DMX Console holds the wire. */
+const CONSOLE_HOLDS_WIRE_MESSAGE = 'Close the DMX Console before enabling an input.'
+
 /** Why work that drives the rig cannot start in a phase: held failed, or restarting or stopping. */
 export type PhaseRefusal = 'failed' | 'unavailable'
 
@@ -386,14 +389,17 @@ export class ControllerLifecycle {
   }
 
   /**
-   * Run an input enable as a queued change, refused while an uncaught fault is held. An enable that
-   * lands after a fault arose is refused too, and the fault response stops the input it started
-   * once the op settles.
+   * Run an input enable as a queued change, refused while an uncaught fault is held or the DMX
+   * Console holds the wire. An enable that lands after a fault arose is refused too, and the fault
+   * response stops the input it started once the op settles.
    */
   public runQueuedEnable<T>(op: () => Promise<T>): Promise<T> {
     return this.runQueuedChange('Input enable', async () => {
       if (this.faulted) {
         throw new Error(FAULT_HELD_MESSAGE)
+      }
+      if (this.phase === 'consoleMode') {
+        throw new Error(CONSOLE_HOLDS_WIRE_MESSAGE)
       }
       const mark = this.faultCount
       const result = await op()
