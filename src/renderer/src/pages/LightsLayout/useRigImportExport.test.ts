@@ -430,9 +430,22 @@ describe('useRigImportExport delete', () => {
 
   it('clears the routing of the only rig left', async () => {
     const routed = rig('b', 'Rig B', { outputs: ['sacn'] })
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([routed])
     const view = renderRigs({ rigs: [RIG_A, routed] })
     await run(view, (h) => h.handleDelete())
     expect(savedRig()).toEqual(RIG_B)
+    expect(view.result.current.rigs).toEqual([RIG_B])
+  })
+
+  it('keeps the routing of a rig left beside a rig created during the delete', async () => {
+    const routed = rig('b', 'Rig B', { outputs: ['sacn'] })
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([routed, RIG_C])
+    const view = renderRigs({ rigs: [RIG_A, routed] })
+    await run(view, (h) => h.handleDelete())
+
+    expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
+    expect(view.result.current.rigs).toEqual([routed, RIG_C])
+    expect(view.showToast).toHaveBeenCalledWith('Rig deleted: Rig A', 'success', 4000)
   })
 
   it('leaves an unrouted survivor as it is', async () => {
@@ -447,6 +460,21 @@ describe('useRigImportExport delete', () => {
     await run(view, (h) => h.handleDelete())
     expect(view.result.current.rigs).toEqual([RIG_B])
     expect(view.result.current.activeRigId).toBe('b')
+  })
+
+  it('says the routing of the rig left stays when the saved rigs cannot be read back', async () => {
+    const routed = rig('b', 'Rig B', { outputs: ['sacn'] })
+    jest.mocked(ipcApi.getDmxRigs).mockRejectedValue(new Error('offline'))
+    const view = renderRigs({ rigs: [RIG_A, routed] })
+    await run(view, (h) => h.handleDelete())
+
+    expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
+    expect(view.result.current.rigs).toEqual([routed])
+    expect(view.showToast).toHaveBeenCalledWith(
+      'Rig deleted: Rig A, but the output routing of Rig B could not be cleared. offline',
+      'error',
+      8000,
+    )
   })
 
   it.each([
@@ -536,7 +564,9 @@ describe('useRigImportExport saves whose restart fails', () => {
 
   it('says the lights did not restart after clearing the routing of the rig left', async () => {
     jest.mocked(ipcApi.deleteDmxRig).mockResolvedValue({ success: true })
-    const view = renderRigs({ rigs: [RIG_A, rig('b', 'Rig B', { outputs: ['sacn'] })] })
+    const routed = rig('b', 'Rig B', { outputs: ['sacn'] })
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([routed])
+    const view = renderRigs({ rigs: [RIG_A, routed] })
     await run(view, (h) => h.handleDelete())
 
     expect(view.showToast).toHaveBeenCalledWith(RESTART_FAILED, 'error', 8000)
