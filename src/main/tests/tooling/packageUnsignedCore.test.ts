@@ -1,5 +1,7 @@
-import { describe, expect, it, jest } from '@jest/globals'
-import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it, jest } from '@jest/globals'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -175,5 +177,63 @@ describe('signingEnvSet', () => {
       'CSC_LINK',
       'WIN_CSC_LINK',
     ])
+  })
+})
+
+/**
+ * Resolves `args` against the project in `dir` as electron-builder's CLI does, through its own
+ * parser, config loader and schema validation, and answers with the config it would build with.
+ * It runs in a child process, since electron-builder loads modules Jest cannot, and prints the
+ * config on its last line, after electron-builder's own log.
+ */
+function resolvedBuilderConfig(
+  dir: string,
+  args: string[],
+): Record<string, Record<string, unknown>> {
+  const script = `
+    const builder = require('electron-builder/out/builder.js')
+    const { getConfig, validateConfiguration } = require('app-builder-lib/out/util/config/config.js')
+    const { DebugLogger } = require('builder-util')
+    const [dir, ...args] = process.argv.slice(1)
+    ;(async () => {
+      const parsed = builder.configureBuildCommand(builder.createYargs()).parse(args)
+      const config = await getConfig(dir, null, builder.normalizeOptions(parsed).config)
+      await validateConfiguration(config, new DebugLogger(false))
+      process.stdout.write('\\n' + JSON.stringify(config))
+    })()
+  `
+  const output = execFileSync(process.execPath, ['-e', script, dir, ...args], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  })
+  return JSON.parse(output.split('\n').at(-1) ?? '')
+}
+
+describe('the arguments the wrapper passes, as electron-builder resolves them', () => {
+  let project: string | null = null
+
+  afterEach(() => {
+    if (project !== null) rmSync(project, { recursive: true, force: true })
+    project = null
+  })
+
+  it('turn signing off over a config that signs', () => {
+    project = mkdtempSync(join(tmpdir(), 'signing-off-'))
+    writeFileSync(
+      join(project, 'package.json'),
+      JSON.stringify({ name: 'example', version: '1.0.0' }),
+    )
+    writeFileSync(
+      join(project, 'electron-builder.yml'),
+      'mac:\n  identity: Example Person (ABCDE12345)\nwin:\n  signExecutable: true\n',
+    )
+    const { run } = wrapper(['--win', '--dir'])
+    const builderArgs = run.mock.calls[0][1].slice(1)
+
+    const config = resolvedBuilderConfig(project, builderArgs)
+
+    expect(config.mac.identity).toBeNull()
+    expect(config.win.signExecutable).toBe(false)
   })
 })
