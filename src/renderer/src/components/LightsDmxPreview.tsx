@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import { useAtom } from 'jotai'
 import { dmxPreviewDimensionAtom } from '@renderer/atoms'
 import { MdTv } from 'react-icons/md'
@@ -6,8 +6,8 @@ import { FaUser } from 'react-icons/fa'
 import {
   LightingConfiguration,
   DmxFixture,
-  ConfigStrobeType,
   isMovingHead,
+  type DmxLight,
 } from '../../../photonics-dmx/types'
 import { panTiltDmxToSphericalXY } from './lightsDmxPreviewMath'
 import {
@@ -17,6 +17,7 @@ import {
 } from './dmxPreviewLightColor'
 import { fixtureDmxValuesEqual } from './fixtureDmxValues'
 import LightsDmxPreview3D from './LightsDmxPreview3D'
+import { previewStrobeLights } from './previewStrobeLights'
 
 interface LightsDmxPreviewProps {
   lightingConfig: LightingConfiguration
@@ -133,13 +134,33 @@ const baseCircleClasses =
 const subtitleClass = 'text-[9px] text-gray-500 dark:text-gray-400 mt-0.5 select-none'
 
 type LightCircleProps = { light: DmxFixture; dmxValues: Record<number, number> }
+type RowLightCircleProps = LightCircleProps & { strobes: boolean }
 
 /** A fixture only redraws when its own addresses move; see {@link fixtureDmxValuesEqual}. */
 const lightCirclePropsEqual = (a: LightCircleProps, b: LightCircleProps): boolean =>
   a.light === b.light && fixtureDmxValuesEqual(a.light, a.dmxValues, b.dmxValues)
 
-/** One light's circle (moving heads include the pan/tilt dot overlay) and its swatch row. */
-const LightCircle = React.memo(function LightCircle({ light, dmxValues }: LightCircleProps) {
+const rowLightCirclePropsEqual = (a: RowLightCircleProps, b: RowLightCircleProps): boolean =>
+  a.strobes === b.strobes && lightCirclePropsEqual(a, b)
+
+/** Marks a front or back light that strobes on strobe cues. */
+const StrobeBadge: React.FC<{ light: DmxFixture }> = ({ light }) => (
+  <span
+    data-strobe-light={light.id}
+    className="absolute -top-0.5 right-0 z-20 px-1 rounded bg-gray-800 text-[9px] font-medium text-white select-none">
+    Strobe
+  </span>
+)
+
+/**
+ * One light's circle (moving heads include the pan/tilt dot overlay) and its swatch row, with a
+ * badge when the light strobes.
+ */
+const LightCircle = React.memo(function LightCircle({
+  light,
+  dmxValues,
+  strobes,
+}: RowLightCircleProps) {
   const color = getDmxPreviewLightColorCss(light, dmxValues)
   const breakdown = getLightColorChannelBreakdown(light, dmxValues)
 
@@ -147,6 +168,7 @@ const LightCircle = React.memo(function LightCircle({ light, dmxValues }: LightC
     return (
       <div className="flex flex-col items-center mx-2 shrink-0">
         <div className="relative flex items-center justify-center w-20 h-20">
+          {strobes && <StrobeBadge light={light} />}
           <div
             className={baseCircleClasses}
             style={{
@@ -176,6 +198,7 @@ const LightCircle = React.memo(function LightCircle({ light, dmxValues }: LightC
   return (
     <div className="flex flex-col items-center mx-2 shrink-0">
       <div className="relative flex items-center justify-center w-20 h-20">
+        {strobes && <StrobeBadge light={light} />}
         <span className="absolute -top-0.5 left-1/2 -translate-x-1/2 text-[9px] font-medium text-gray-600 dark:text-gray-400 select-none">
           US
         </span>
@@ -211,16 +234,22 @@ const LightCircle = React.memo(function LightCircle({ light, dmxValues }: LightC
       {breakdown && <LightChannelSwatches entries={breakdown} />}
     </div>
   )
-}, lightCirclePropsEqual)
+}, rowLightCirclePropsEqual)
 
 /** A row of lights. */
-const LightRow: React.FC<{ lights: DmxFixture[]; dmxValues: Record<number, number> }> = ({
-  lights,
-  dmxValues,
-}) => (
+const LightRow: React.FC<{
+  lights: DmxLight[]
+  dmxValues: Record<number, number>
+  strobeIds: ReadonlySet<string>
+}> = ({ lights, dmxValues, strobeIds }) => (
   <div className="flex justify-center gap-x-4 mb-4">
     {lights.map((light, index) => (
-      <LightCircle key={light.id || `light-${index}`} light={light} dmxValues={dmxValues} />
+      <LightCircle
+        key={light.id || `light-${index}`}
+        light={light}
+        dmxValues={dmxValues}
+        strobes={strobeIds.has(light.id)}
+      />
     ))}
   </div>
 )
@@ -242,6 +271,7 @@ const StrobeIndicator = React.memo(function StrobeIndicator({
 }: LightCircleProps) {
   return (
     <div
+      data-strobe-light={light.id}
       className="w-24 h-8 flex items-center justify-center text-white dark:text-white rounded mt-4 mx-auto"
       style={{
         backgroundColor: getDmxPreviewLightColorCss(light, dmxValues),
@@ -261,8 +291,10 @@ const LightsDmxPreview: React.FC<LightsDmxPreviewProps> = ({
   const isTwoRowsOnStage = layoutId === 'two-rows'
   const [previewMode, setPreviewMode] = useAtom(dmxPreviewDimensionAtom)
 
-  const renderLightRow = (lights: DmxFixture[]) => (
-    <LightRow lights={lights} dmxValues={dmxValues} />
+  const strobes = useMemo(() => previewStrobeLights(lightingConfig), [lightingConfig])
+
+  const renderLightRow = (lights: DmxLight[]) => (
+    <LightRow lights={lights} dmxValues={dmxValues} strobeIds={strobes.ids} />
   )
 
   const renderPeople = () => <PreviewPeople />
@@ -305,8 +337,7 @@ const LightsDmxPreview: React.FC<LightsDmxPreviewProps> = ({
               </div>
             )}
 
-            {lightingConfig?.strobeType === ConfigStrobeType.Dedicated &&
-              lightingConfig.strobeLights.map((strobeLight) => renderStrobeIndicator(strobeLight))}
+            {strobes.strobeRow.map((strobeLight) => renderStrobeIndicator(strobeLight))}
 
             {((lightingConfig?.frontLights.length ?? 0) > 0 ||
               (lightingConfig?.backLights.length ?? 0) > 0) &&
@@ -339,8 +370,7 @@ const LightsDmxPreview: React.FC<LightsDmxPreviewProps> = ({
             </div>
           )}
 
-          {lightingConfig?.strobeType === ConfigStrobeType.Dedicated &&
-            lightingConfig.strobeLights.map((strobeLight) => renderStrobeIndicator(strobeLight))}
+          {strobes.strobeRow.map((strobeLight) => renderStrobeIndicator(strobeLight))}
 
           {isTwoRowsOnStage ? (
             <>

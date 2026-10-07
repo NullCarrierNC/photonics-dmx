@@ -207,8 +207,8 @@ const MyLights = () => {
           <li className="pl-1">No strobes: strobe effects are just ignored.</li>
           <li className="pl-1">
             <span className="font-medium text-red-600 dark:text-red-400">Physical Strobe</span>: DMX
-            fixtures specifically designed as a strobe light. You can configure these, but in this
-            version of Photonics these are not yet supported in-game.
+            fixtures specifically designed as a strobe light. They flash on strobe cues in a rig set
+            to Dedicated Strobe Lights or Strobe Enabled Lights.
           </li>
           <li className="pl-1">
             <span className="font-medium text-green-600 dark:text-green-400">

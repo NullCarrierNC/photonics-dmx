@@ -32,6 +32,7 @@ import {
   createDmxLightInstance,
   buildRigConfigForSave,
   lightingConfigsEqual,
+  strobeLightsForMode,
 } from './LightsLayout/lightsLayoutHelpers'
 import {
   reassignNonStrobeGroups,
@@ -289,19 +290,13 @@ const LightsLayout = () => {
       LIGHT_LAYOUTS.find((layout) => layout.id === selectedLayout) || LIGHT_LAYOUTS[0]
     const finalFront = allPrimaryLights.filter((l) => l.group === 'front')
     const finalBack = allPrimaryLights.filter((l) => l.group === 'back')
-    let finalStrobe: DmxLight[] = []
-    if (selectedStrobe === ConfigStrobeType.AllCapable) {
-      finalStrobe = allPrimaryLights.filter((l) => l.isStrobeEnabled && l.group !== 'strobe')
-    } else if (selectedStrobe === ConfigStrobeType.Dedicated) {
-      finalStrobe = allPrimaryLights.filter((l) => l.group === 'strobe')
-    }
     return {
       numLights: selectedCount || 0,
       lightLayout,
       strobeType: selectedStrobe,
       frontLights: finalFront,
       backLights: finalBack,
-      strobeLights: finalStrobe,
+      strobeLights: strobeLightsForMode(allPrimaryLights, selectedStrobe),
     }
   }, [allPrimaryLights, selectedCount, selectedLayout, selectedStrobe])
 

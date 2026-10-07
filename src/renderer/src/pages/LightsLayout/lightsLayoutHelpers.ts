@@ -15,6 +15,7 @@ import {
   maxMasterDimmerForTemplate,
   templatePlacesRigLights,
 } from '../../../../photonics-dmx/helpers/rigTemplateSync'
+import { strobesOnStrobeCues } from '../../../../photonics-dmx/helpers/strobeChannelRigInspection'
 
 export const LIGHT_LAYOUTS: ConfigLightLayoutType[] = [
   { id: 'front', label: 'Front only' },
@@ -200,11 +201,24 @@ export { mapLightsToNewIdsForSave } from '../../../../photonics-dmx/helpers/rigI
 import { mapLightsToNewIdsForSave } from '../../../../photonics-dmx/helpers/rigImportExport'
 
 /**
+ * The lights a rig of `strobeType` lists as its strobe lights: none at all, every primary that
+ * strobes in a Strobe Enabled Lights rig, or the dedicated strobe group.
+ */
+export function strobeLightsForMode(lights: DmxLight[], strobeType: ConfigStrobeType): DmxLight[] {
+  if (strobeType === ConfigStrobeType.AllCapable) {
+    return lights.filter((l) => strobesOnStrobeCues(l, strobeType) && l.group !== 'strobe')
+  }
+  if (strobeType === ConfigStrobeType.Dedicated) {
+    return lights.filter((l) => l.group === 'strobe')
+  }
+  return []
+}
+
+/**
  * The config a save writes, from the lights currently on the editor canvas.
  *
- * Which lights count as strobes follows the strobe mode: none at all, every primary the user marked
- * strobe capable, or the dedicated strobe group. Saved lights are given fresh ids, and a light that
- * appears in two groups keeps one id across them.
+ * Which lights count as strobes follows {@link strobeLightsForMode}. Saved lights are given fresh
+ * ids, and a light that appears in two groups keeps one id across them.
  */
 export function buildRigConfigForSave(
   primaryLights: DmxLight[],
@@ -212,13 +226,7 @@ export function buildRigConfigForSave(
   numLights: number | null,
   layoutId: string,
 ): LightingConfiguration {
-  let strobeSource: DmxLight[] = []
-  if (strobeType === ConfigStrobeType.AllCapable) {
-    strobeSource = primaryLights.filter((l) => l.isStrobeEnabled && l.group !== 'strobe')
-  } else if (strobeType === ConfigStrobeType.Dedicated) {
-    strobeSource = primaryLights.filter((l) => l.group === 'strobe')
-  }
-
+  const strobeSource = strobeLightsForMode(primaryLights, strobeType)
   const idMap: Record<string, string> = {}
   return {
     numLights: numLights || 0,

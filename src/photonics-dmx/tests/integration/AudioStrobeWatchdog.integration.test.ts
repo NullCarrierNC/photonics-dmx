@@ -38,7 +38,7 @@ const RIG: DmxRig = {
   config: {
     numLights: 1,
     lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
-    strobeType: ConfigStrobeType.None,
+    strobeType: ConfigStrobeType.AllCapable,
     frontLights: [
       {
         id: 'strobe-light',

@@ -183,17 +183,14 @@ describe('DmxPublisher — RGBW strobes drive white and rgb together', () => {
     expect(Object.keys(buf).sort()).toEqual(['1', '2', '3', '4'])
   })
 
-  it('fires every emitter on a Dedicated rig too', () => {
+  it('leaves a strobe-row RGBW substituting on a Dedicated rig, which strobes physical strobes', () => {
     const ctx = setup([STROBE_RGBW], ConfigStrobeType.Dedicated)
     ctx.strobe.setActive('slow', 'net')
     const buf = ctx.publish({ s1: WHITE_FLASH })
-    expect([buf[5], buf[2], buf[3], buf[4]]).toEqual([255, 255, 255, 255])
+    expect([buf[5], buf[2], buf[3], buf[4]]).toEqual([255, 0, 0, 0])
   })
 
-  it('mixes additively for a strobe-channel light outside the strobe set', () => {
-    // Dedicated rig, front-group fixture: the hardware chop is the only thing marking it as
-    // strobing, so the strobe-set membership test alone would leave it substituting and dimmer
-    // than the flash-driven strobes beside it.
+  it('mixes additively for a front strobe-channel light', () => {
     const ctx = setup(
       [
         {
@@ -203,7 +200,7 @@ describe('DmxPublisher — RGBW strobes drive white and rgb together', () => {
           isStrobeEnabled: true,
         },
       ],
-      ConfigStrobeType.Dedicated,
+      ConfigStrobeType.AllCapable,
     )
     ctx.strobe.setActive('medium', 'net')
     const buf = ctx.publish({ s1: WHITE_FLASH })
@@ -249,7 +246,7 @@ describe('DmxPublisher — White Channel Mix Mode', () => {
           isStrobeEnabled: true,
         },
       ],
-      ConfigStrobeType.Dedicated,
+      ConfigStrobeType.AllCapable,
     )
     ctx.publisher.setWhiteChannelMixMode('w-only')
     ctx.strobe.setActive('medium', 'net')

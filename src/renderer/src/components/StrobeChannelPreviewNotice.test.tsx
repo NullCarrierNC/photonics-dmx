@@ -25,6 +25,7 @@ function makeRgbLight(overrides: Partial<RgbLight> = {}): RgbLight {
 
 function makeRgbWithStrobeChannel(overrides: Partial<RgbLight> = {}): RgbLight {
   return makeRgbLight({
+    isStrobeEnabled: true,
     channels: {
       masterDimmer: 1,
       red: 2,
@@ -40,7 +41,7 @@ function makeConfig(overrides: Partial<LightingConfiguration> = {}): LightingCon
   return {
     numLights: 0,
     lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
-    strobeType: ConfigStrobeType.None,
+    strobeType: ConfigStrobeType.AllCapable,
     frontLights: [],
     backLights: [],
     strobeLights: [],
@@ -55,6 +56,23 @@ describe('StrobeChannelPreviewNotice', () => {
     )
     expect(container.firstChild).toBeNull()
   })
+
+  it('renders nothing for a strobe-channel light left off "Use as strobe"', () => {
+    const config = makeConfig({
+      frontLights: [makeRgbWithStrobeChannel({ isStrobeEnabled: false })],
+    })
+    const { container } = render(<StrobeChannelPreviewNotice lightingConfig={config} />)
+    expect(container.firstChild).toBeNull()
+  })
+
+  it.each([ConfigStrobeType.Dedicated, ConfigStrobeType.None])(
+    'renders nothing on a %s rig, whose RGB lights never strobe',
+    (strobeType) => {
+      const config = makeConfig({ strobeType, frontLights: [makeRgbWithStrobeChannel()] })
+      const { container } = render(<StrobeChannelPreviewNotice lightingConfig={config} />)
+      expect(container.firstChild).toBeNull()
+    },
+  )
 
   it('renders nothing when the lightingConfig is null', () => {
     const { container } = render(<StrobeChannelPreviewNotice lightingConfig={null} />)

@@ -576,6 +576,7 @@ export class DmxPublisher {
       }
 
       const wireTargets = this._resolveRigOutputs(rig, enabledWireSenders)
+      const { strobeType } = rig.config
       // Rig's own IPC buffer is created lazily once we know we'll write something. Allocate
       // up-front when IPC is enabled so even rigs with zero channel writes still appear as an
       // empty entry (tests can assert "rig is active and present in payload").
@@ -627,7 +628,7 @@ export class DmxPublisher {
         }
         visitedLightIds.add(lightId)
 
-        const strobeChannelActive = strobeChannelChops(dmxLight, activeStrobeSlot)
+        const strobeChannelActive = strobeChannelChops(dmxLight, strobeType, activeStrobeSlot)
         // White Channel Mix Mode. Under `strobe-rgbw` either strobe mechanism counts — the flash
         // path (strobe set) or the hardware chop, whose colour the latch below resolves to the
         // flash peak. A fixture with no white emitter has no plan stage to apply this to.
@@ -709,6 +710,7 @@ export class DmxPublisher {
       this._channelWriter.writeUnvisited(
         manager.getAllDmxLights(),
         visitedLightIds,
+        strobeType,
         activeStrobeSlot,
       )
     }

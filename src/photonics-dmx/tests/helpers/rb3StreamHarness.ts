@@ -10,7 +10,7 @@ import {
   type StageKitPersistentState,
 } from '../../listeners/RB3/rb3ePacketParser'
 import { Rb3StageKitDirectProcessor } from '../../processors/Rb3StageKitDirectProcessor'
-import type { DmxRig, RGBIO } from '../../types'
+import { ConfigStrobeType, type DmxRig, type RGBIO } from '../../types'
 import { ManualTestClock } from './sequencerHarness'
 import { createRecordingPublisher, type RecordingPublisher } from './recordingPublisher'
 import { rgbLight, createMockLightingConfig } from './testFixtures'
@@ -115,6 +115,7 @@ export function createRb3StreamHarness(options: Rb3StreamHarnessOptions = {}): R
   )
   const config = createMockLightingConfig({
     numLights: front.length,
+    strobeType: ConfigStrobeType.AllCapable,
     frontLights: front,
     backLights: [],
     strobeLights: RB3_STREAM_STROBE_LIGHTS.map((i) => front[i]),
