@@ -55,6 +55,7 @@ describe.each([
     const controllerManager = withCollaboratorGetters({
       setOnConsoleEnter: jest.fn(),
       addSimulationParticipant: jest.fn(),
+      addOnControllerRestart: jest.fn(),
       ensureChainsHaveHandlersForSimulation: jest.fn(),
       getChainFanout: () => fanout,
       getMotionCueSimulator: () => motionCueSimulator,

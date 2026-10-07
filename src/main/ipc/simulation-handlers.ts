@@ -56,6 +56,7 @@ export type SimulationHost = Pick<
   ControllerManager,
   | 'getMotionCueSimulator'
   | 'addSimulationParticipant'
+  | 'addOnControllerRestart'
   | 'preemptSimulation'
   | 'runSimulation'
   | 'getIsRb3Enabled'
@@ -106,6 +107,32 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     name: 'motion simulation',
     stop: stopMotionSimAndNotify,
   })
+
+  // A simulated beat, keyframe, measure or note gives every chain a YARG handler and can leave a
+  // cue running on it. Its stop ends that cue, drops the handlers and blacks the chains out.
+  let simulatedCueOnChains = false
+  const stopSimulatedCue = async (): Promise<void> => {
+    if (!simulatedCueOnChains) return
+    simulatedCueOnChains = false
+    const fanout = controllerManager.getChainFanout()
+    fanout.stopActiveCue('yarg')
+    fanout.dropCueHandlers('yarg')
+    await fanout.blackout(0)
+  }
+  controllerManager.addSimulationParticipant({ name: 'simulated cue', stop: stopSimulatedCue })
+  // A restart disposes the chains and their handlers, so no simulated cue is left to stop.
+  controllerManager.addOnControllerRestart(() => {
+    simulatedCueOnChains = false
+  })
+
+  /**
+   * Every chain with a YARG handler for a simulated dispatch, which {@link stopSimulatedCue} drops.
+   */
+  const chainsForSimulatedCue = (): ChainFanout => {
+    controllerManager.ensureChainsHaveHandlersForSimulation('yarg')
+    simulatedCueOnChains = true
+    return controllerManager.getChainFanout()
+  }
 
   // Every simulated frame reports the venue effect output is actually getting, the same way a real
   // YARG frame does. The publisher holds it, so the preview cannot disagree with the lights.
@@ -283,6 +310,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     stops.testEffect++
     try {
       await controllerManager.stopTestEffect()
+      await stopSimulatedCue()
       return true
     } catch (error) {
       log.error('Error stopping test effect:', error)
@@ -356,8 +384,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
           try {
             // Make sure every chain has a YARG handler so the fanout `handleCue` actually
             // reaches secondary rigs even when no real network listener has run.
-            controllerManager.ensureChainsHaveHandlersForSimulation('yarg')
-            const fanout = controllerManager.getChainFanout()
+            const fanout = chainsForSimulatedCue()
 
             const mockCueData = simCueData({
               ...(data !== undefined && {
@@ -401,8 +428,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
         if (!controllerManager.getIsInitialized()) {
           return { success: false, error: 'Lighting system not initialized' }
         }
-        controllerManager.ensureChainsHaveHandlersForSimulation('yarg')
-        const fanout = controllerManager.getChainFanout()
+        const fanout = chainsForSimulatedCue()
 
         const mockCueData = simCueData({
           venueSize,

@@ -56,6 +56,7 @@ export function simulationHost(overrides: Partial<SimulationHost> = {}): Simulat
   return {
     getMotionCueSimulator: () => new MotionCueSimulator({ getChainFanout: () => fanout }),
     addSimulationParticipant: () => () => {},
+    addOnControllerRestart: () => () => {},
     preemptSimulation: async () => {},
     runSimulation: (request) => request(),
     getIsRb3Enabled: () => false,
