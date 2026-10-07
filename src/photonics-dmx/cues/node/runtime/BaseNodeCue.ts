@@ -100,15 +100,16 @@ export abstract class BaseNodeCue implements INetCue {
   ): NodeCueRunState {
     let state = this.states.get(sequencer)
     if (!state) {
-      const session = new CueSession(this.sessionStoreFor(sequencer))
-      session.initializeVariables(
-        this.definition.variables ?? [],
-        this.compiledCue.groupVariables ?? [],
-      )
-      state = { engine: null, session }
+      state = { engine: null, session: new CueSession(this.sessionStoreFor(sequencer)) }
       this.states.set(sequencer, state)
     }
     if (!state.engine) {
+      // Each activation starts with its declared variables seeded. A stop clears the cue-scoped
+      // ones, and group-scoped ones already set keep their value.
+      state.session.initializeVariables(
+        this.definition.variables ?? [],
+        this.compiledCue.groupVariables ?? [],
+      )
       const cueId = this.id
       state.engine = GraphExecutionEngine.forCue(
         this.compiledCue,
