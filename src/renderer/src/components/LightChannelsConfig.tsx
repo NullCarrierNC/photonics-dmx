@@ -375,7 +375,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
 
       {/* Light Icon and Strobe Indicator */}
       <div className="flex items-center justify-center">
-        {light && <LightIcon type={light} />}
+        {light && <LightIcon type={light} asStrobe={inStrobeRow} />}
         {light && strobesOnStrobeCues(light, lightingConfig.strobeType, inStrobeRow) && (
           <BsLightningFill size={24} className="text-yellow-500 dark:text-yellow-400 ml-2" />
         )}
