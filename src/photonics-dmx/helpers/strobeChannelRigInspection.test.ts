@@ -7,6 +7,7 @@ import {
   isRgbFamilyWithStrobeChannel,
 } from './strobeChannelRigInspection'
 import { strobeChannelChops } from '../controllers/fixtureChannelWriter'
+import { DmxLightManager } from '../controllers/DmxLightManager'
 
 function makeRgbLight(overrides: Partial<RgbLight> = {}): RgbLight {
   return {
@@ -144,16 +145,21 @@ describe('getStrobeChannelLightsInConfig', () => {
       makeRgbWithStrobeChannel({ id: 'unmarked', isStrobeEnabled: false }),
       makeRgbLight({ id: 'no-channel', isStrobeEnabled: true }),
     ]
-    const strobeRow = [makeRgbWithStrobeChannel({ id: 'row-marked' }), makeDedicatedStrobe()]
+    const strobeRow = [
+      makeRgbWithStrobeChannel({ id: 'row-marked' }),
+      makeRgbWithStrobeChannel({ id: 'row-unmarked', isStrobeEnabled: false }),
+      makeDedicatedStrobe(),
+    ]
     const named: Record<ConfigStrobeType, string[]> = {
       [ConfigStrobeType.None]: [],
-      [ConfigStrobeType.Dedicated]: [],
+      [ConfigStrobeType.Dedicated]: ['row-marked', 'row-unmarked'],
       [ConfigStrobeType.AllCapable]: ['marked', 'row-marked'],
     }
     for (const strobeType of Object.values(ConfigStrobeType)) {
       const config = makeConfig({ strobeType, frontLights: lights, strobeLights: strobeRow })
+      const group = new DmxLightManager(config).getStrobeLightIds()
       const chopping = [...config.frontLights, ...config.strobeLights]
-        .filter((light) => strobeChannelChops(light, strobeType, 'fast'))
+        .filter((light) => strobeChannelChops(light, group.has(light.id), 'fast'))
         .map((light) => light.id)
       expect(getStrobeChannelLightsInConfig(config).map((l) => l.id)).toEqual(chopping)
       expect(chopping).toEqual(named[strobeType])

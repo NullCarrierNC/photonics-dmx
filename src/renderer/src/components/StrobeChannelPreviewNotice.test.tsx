@@ -66,13 +66,30 @@ describe('StrobeChannelPreviewNotice', () => {
   })
 
   it.each([ConfigStrobeType.Dedicated, ConfigStrobeType.None])(
-    'renders nothing on a %s rig, whose RGB lights never strobe',
+    'renders nothing for a marked front light on a %s rig, whose front lights never strobe',
     (strobeType) => {
       const config = makeConfig({ strobeType, frontLights: [makeRgbWithStrobeChannel()] })
       const { container } = render(<StrobeChannelPreviewNotice lightingConfig={config} />)
       expect(container.firstChild).toBeNull()
     },
   )
+
+  it('counts a strobe-channel light in the Dedicated strobe row, marked or not', () => {
+    const rowLight = makeRgbWithStrobeChannel({
+      id: 'row',
+      group: 'strobe',
+      isStrobeEnabled: false,
+    })
+    render(
+      <StrobeChannelPreviewNotice
+        lightingConfig={makeConfig({
+          strobeType: ConfigStrobeType.Dedicated,
+          strobeLights: [rowLight],
+        })}
+      />,
+    )
+    expect(screen.getByRole('status').textContent).toMatch(/1 light has a hardware strobe channel/i)
+  })
 
   it('renders nothing when the lightingConfig is null', () => {
     const { container } = render(<StrobeChannelPreviewNotice lightingConfig={null} />)

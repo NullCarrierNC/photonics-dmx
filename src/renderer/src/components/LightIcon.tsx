@@ -8,6 +8,8 @@ import { FixtureTypes, type DmxFixture } from '../../../photonics-dmx/types'
 interface LightIconProps {
   /** The fixture type that determines which icon to display */
   type: DmxFixture
+  /** Shows the light as a strobe whatever its type, as for a light in the dedicated strobe row. */
+  asStrobe?: boolean
 }
 
 /**
@@ -17,13 +19,10 @@ interface LightIconProps {
  * @param props - Component props
  * @returns A React component rendering the appropriate icon
  */
-export const LightIcon = ({ type }: LightIconProps): JSX.Element => {
+export const LightIcon = ({ type, asStrobe = false }: LightIconProps): JSX.Element => {
   const className = 'text-gray-600 dark:text-gray-300'
-  switch (type.fixture) {
-    case FixtureTypes.RGB:
-    case FixtureTypes.RGBMH:
-      return <FaRegLightbulb size={40} className={className} />
-    case FixtureTypes.STROBE:
-      return <GiLightningFrequency size={40} className={className} />
+  if (asStrobe || type.fixture === FixtureTypes.STROBE) {
+    return <GiLightningFrequency size={40} className={className} role="img" aria-label="Strobe" />
   }
+  return <FaRegLightbulb size={40} className={className} role="img" aria-label="Light" />
 }

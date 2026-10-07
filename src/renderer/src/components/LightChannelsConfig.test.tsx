@@ -84,6 +84,7 @@ function renderCard(
     templates?: SavedFixture[]
     rigId?: string
     strobeType?: ConfigStrobeType
+    strobeLights?: DmxLight[]
   } = {},
 ) {
   const onChange = jest.fn<OnLightChange>()
@@ -98,6 +99,7 @@ function renderCard(
       lightingConfig={{
         ...lightingConfig,
         strobeType: opts.strobeType ?? lightingConfig.strobeType,
+        strobeLights: opts.strobeLights ?? lightingConfig.strobeLights,
       }}
     />,
   )
@@ -482,5 +484,37 @@ describe('LightChannelsConfig "Use as strobe"', () => {
 
     expect(strobeOption()?.checked).toBe(true)
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  describe('on a light in the Dedicated strobe row', () => {
+    const rowPar = light({ id: 'row-par', group: 'strobe', isStrobeEnabled: false })
+
+    it('hides the option, since placement makes the light a strobe', () => {
+      renderCard({
+        light: rowPar,
+        strobeType: ConfigStrobeType.Dedicated,
+        strobeLights: [rowPar],
+      })
+
+      expect(strobeOption()).toBeNull()
+    })
+
+    it('shows the light as a strobe', () => {
+      renderCard({
+        light: rowPar,
+        strobeType: ConfigStrobeType.Dedicated,
+        strobeLights: [rowPar],
+      })
+
+      expect(screen.getByRole('img', { name: 'Strobe' })).toBeInTheDocument()
+    })
+
+    it('shows the same par in a front row as a light', () => {
+      const frontPar = light({ isStrobeEnabled: true })
+      renderCard({ light: frontPar, strobeType: ConfigStrobeType.Dedicated })
+
+      expect(screen.getByRole('img', { name: 'Light' })).toBeInTheDocument()
+      expect(screen.queryByRole('img', { name: 'Strobe' })).toBeNull()
+    })
   })
 })

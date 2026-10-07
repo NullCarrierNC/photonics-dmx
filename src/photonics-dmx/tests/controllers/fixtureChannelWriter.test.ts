@@ -14,13 +14,7 @@ import {
   setMinLogLevel,
   type LogEntry,
 } from '../../../shared/logger'
-import {
-  ConfigStrobeType,
-  FixtureTypes,
-  type DmxFixture,
-  type ExtraChannel,
-  type RgbFixture,
-} from '../../types'
+import { FixtureTypes, type DmxFixture, type ExtraChannel, type RgbFixture } from '../../types'
 
 function fixture(overrides: Partial<RgbFixture> = {}): RgbFixture {
   return {
@@ -171,12 +165,7 @@ describe('FixtureChannelWriter', () => {
 
     writer.writeLight('l1', unknownType, output({ red: 10 }), null, false)
     writer.writeLight('l1', unknownType, output({ red: 10 }), null, false)
-    writer.writeUnvisited(
-      new Map([['l1', unknownType]]),
-      new Set(),
-      ConfigStrobeType.AllCapable,
-      null,
-    )
+    writer.writeUnvisited(new Map([['l1', unknownType]]), new Set(), new Set(), null)
 
     expect(wire).toEqual({})
     expect(reported('error')).toHaveLength(1)
@@ -190,12 +179,7 @@ describe('FixtureChannelWriter', () => {
       ['unplanned', fixture()],
     ])
 
-    writerFor(wire).writeUnvisited(
-      fixtures,
-      new Set(['visited']),
-      ConfigStrobeType.AllCapable,
-      null,
-    )
+    writerFor(wire).writeUnvisited(fixtures, new Set(['visited']), new Set(), null)
 
     expect(wire).toEqual({ 11: 6 })
   })
@@ -208,24 +192,19 @@ describe('strobeChannelChops', () => {
       channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel },
     })
 
-  it('chops a strobe-enabled light whose strobe channel has an address', () => {
-    expect(strobeChannelChops(strobeLight(5), ConfigStrobeType.AllCapable, 'fast')).toBe(true)
+  it('chops a strobe-group light whose strobe channel has an address', () => {
+    expect(strobeChannelChops(strobeLight(5), true, 'fast')).toBe(true)
   })
 
-  it.each([ConfigStrobeType.Dedicated, ConfigStrobeType.None])(
-    'leaves a strobe-enabled light alone in a %s rig',
-    (strobeType) => {
-      expect(strobeChannelChops(strobeLight(5), strobeType, 'fast')).toBe(false)
-    },
-  )
+  it('leaves a light outside the strobe group alone', () => {
+    expect(strobeChannelChops(strobeLight(5), false, 'fast')).toBe(false)
+  })
 
   it.each([
     ['unassigned', 0],
     ['past the universe', 513],
     ['fractional', 5.5],
   ])('leaves a light whose strobe channel is %s to the flash', (_label, channel) => {
-    expect(strobeChannelChops(strobeLight(channel), ConfigStrobeType.AllCapable, 'fast')).toBe(
-      false,
-    )
+    expect(strobeChannelChops(strobeLight(channel), true, 'fast')).toBe(false)
   })
 })

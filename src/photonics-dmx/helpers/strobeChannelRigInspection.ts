@@ -39,30 +39,43 @@ function isPhysicalStrobe(light: DmxFixture): boolean {
 }
 
 /**
- * Whether the editor offers "Use as strobe" on a light: an RGB-family light, which can double as a
- * strobe, in a Strobe Enabled Lights rig. A physical strobe never reads the flag.
+ * Ids of the lights in the rig's dedicated strobe row: the `strobeLights` entries that are not
+ * also front or back lights. Strobe Enabled Lights lists its front and back strobes again in
+ * `strobeLights`, and those stay in their own rows.
  */
-export function offersUseAsStrobe(light: DmxFixture, strobeType: ConfigStrobeType): boolean {
-  return strobeType === ConfigStrobeType.AllCapable && !isPhysicalStrobe(light)
+export function strobeRowIds(config: LightingConfiguration): ReadonlySet<string> {
+  const rowIds = new Set([...config.frontLights, ...config.backLights].map((light) => light.id))
+  return new Set(config.strobeLights.map((light) => light.id).filter((id) => !rowIds.has(id)))
 }
 
 /**
- * Whether a light strobes on strobe cues in a rig of `strobeType`. None strobes nothing,
- * Dedicated Strobe Lights strobes the physical strobes, and Strobe Enabled Lights strobes them
- * and every RGB-family light marked "Use as strobe".
+ * Whether the editor offers "Use as strobe" on a light: an RGB-family light in a front or back row
+ * of a Strobe Enabled Lights rig, which can double as a strobe. Placement makes a strobe-row light
+ * a strobe, and a physical strobe is one, so neither reads the flag.
  */
-export function strobesOnStrobeCues(light: DmxFixture, strobeType: ConfigStrobeType): boolean {
+export function offersUseAsStrobe(
+  light: DmxFixture,
+  strobeType: ConfigStrobeType,
+  inStrobeRow: boolean,
+): boolean {
+  return strobeType === ConfigStrobeType.AllCapable && !isPhysicalStrobe(light) && !inStrobeRow
+}
+
+/**
+ * Whether a light strobes on strobe cues in a rig of `strobeType`. None strobes nothing.
+ * Dedicated Strobe Lights strobes the physical strobes and every light in its strobe row, whatever
+ * the type. Strobe Enabled Lights strobes the physical strobes and every RGB-family light marked
+ * "Use as strobe".
+ */
+export function strobesOnStrobeCues(
+  light: DmxFixture,
+  strobeType: ConfigStrobeType,
+  inStrobeRow: boolean,
+): boolean {
   if (strobeType === ConfigStrobeType.None) return false
   if (isPhysicalStrobe(light)) return true
-  return offersUseAsStrobe(light, strobeType) && light.isStrobeEnabled
-}
-
-/**
- * Whether a light chops its own hardware strobe channel on strobe cues, holding a steady colour
- * while it does: a light that strobes in its rig and whose strobe channel is a DMX address.
- */
-export function chopsOwnStrobeChannel(light: DmxFixture, strobeType: ConfigStrobeType): boolean {
-  return strobesOnStrobeCues(light, strobeType) && hasHardwareStrobeChannel(light)
+  if (strobeType === ConfigStrobeType.Dedicated) return inStrobeRow
+  return light.isStrobeEnabled
 }
 
 /**
@@ -79,12 +92,18 @@ function rigLightsById(config: LightingConfiguration): DmxLight[] {
 
 /** The rig's strobe group: every light that strobes on strobe cues, from whichever row. */
 export function getStrobeLightsInConfig(config: LightingConfiguration): DmxLight[] {
-  return rigLightsById(config).filter((light) => strobesOnStrobeCues(light, config.strobeType))
+  const rowIds = strobeRowIds(config)
+  return rigLightsById(config).filter((light) =>
+    strobesOnStrobeCues(light, config.strobeType, rowIds.has(light.id)),
+  )
 }
 
-/** The placed lights whose own strobe channel chops on strobe cues. */
+/**
+ * The placed strobe-group lights whose own strobe channel chops on strobe cues, holding a steady
+ * colour while it does.
+ */
 export function getStrobeChannelLightsInConfig(config: LightingConfiguration): DmxLight[] {
-  return rigLightsById(config).filter(
-    (light) => light.unplaced !== true && chopsOwnStrobeChannel(light, config.strobeType),
+  return getStrobeLightsInConfig(config).filter(
+    (light) => light.unplaced !== true && hasHardwareStrobeChannel(light),
   )
 }

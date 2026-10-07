@@ -125,12 +125,10 @@ export class Rb3StageKitRigProcessor {
       return
     }
 
+    // Every light here is in the strobe group, so its own strobe channel decides the chop.
     const channelChops = (light: TrackedLight): boolean => {
       const fixture = this.lightManager.getDmxLight(light.id)
-      return (
-        fixture !== undefined &&
-        strobeChannelChops(fixture, this.lightManager.getStrobeType(), strobeType)
-      )
+      return fixture !== undefined && strobeChannelChops(fixture, true, strobeType)
     }
     const targetLights: TrackedLight[] = []
     const dmxLightIndices: number[] = []
