@@ -5,6 +5,7 @@
  */
 import type { AudioBandDefinition } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
 import type { BandOnsetConfig } from '../../../photonics-dmx/listeners/Audio/MultibandOnsetDetector'
+import { binFrequencyHz } from '../../../photonics-dmx/listeners/Audio/binFrequency'
 
 export interface BinToBandMapping {
   /** Band index per bin, or -1 where no band covers it. */
@@ -25,7 +26,7 @@ export function buildBinToBandMap(
   binToBandMap.fill(-1)
 
   for (let binIndex = 0; binIndex < binCount; binIndex++) {
-    const centreFreq = binIndex * binSize
+    const centreFreq = binFrequencyHz(binIndex, binSize)
     for (let bandIndex = 0; bandIndex < bands.length; bandIndex++) {
       const band = bands[bandIndex]
       if (centreFreq >= band.minHz && centreFreq < band.maxHz) {

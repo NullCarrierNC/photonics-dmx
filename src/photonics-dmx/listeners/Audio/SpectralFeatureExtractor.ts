@@ -3,6 +3,8 @@
  * All methods accept AnalyserNode-style data (Uint8Array 0–255) and return 0–1 normalised values.
  */
 
+import { binFrequencyHz } from './binFrequency'
+
 const EPSILON = 1e-10
 
 export interface SpectralFeatures {
@@ -29,7 +31,7 @@ export function spectralCentroid(
   const len = data.length
   for (let i = 0; i < len; i++) {
     const mag = (data[i] ?? 0) / 255
-    const freq = (i + 0.5) * binSize
+    const freq = binFrequencyHz(i, binSize)
     sumMag += mag
     sumFreqMag += freq * mag
   }
@@ -99,7 +101,7 @@ export function spectralRolloff(
   for (let i = 0; i < len; i++) {
     cum += (data[i] ?? 0) / 255
     if (cum >= threshold) {
-      const rolloffHz = (i + 0.5) * binSize
+      const rolloffHz = binFrequencyHz(i, binSize)
       const nyquist = nyquistHz ?? len * binSize
       return nyquist > 0 ? Math.min(1, rolloffHz / nyquist) : 0
     }
@@ -154,7 +156,7 @@ export function spectralSpread(
   const len = data.length
   for (let i = 0; i < len; i++) {
     const mag = (data[i] ?? 0) / 255
-    const freq = (i + 0.5) * binSize
+    const freq = binFrequencyHz(i, binSize)
     const diff = freq - centroidHz
     sumMag += mag
     sumSq += mag * diff * diff
@@ -234,7 +236,7 @@ export function extractBandFeatures(
   let sumFreqMag = 0
   for (let i = 0; i < len; i++) {
     const mag = (slice[i] ?? 0) / 255
-    const freq = (startBin + i + 0.5) * binSize
+    const freq = binFrequencyHz(startBin + i, binSize)
     sumMag += mag
     sumFreqMag += freq * mag
   }
