@@ -45,9 +45,10 @@ async function boundedStep(name: string, step: () => Promise<void>): Promise<voi
  * the graph. The console is left first, since the publisher ignores cue frames while it holds a
  * manual buffer. The simulations stop off the queue, before the blackout, and a simulation start
  * waiting on the queue is refused once its turn comes, so the rig stays dark while the inputs wait
- * on a running toggle. Each step is bounded so a wedged one cannot hold up the rest. A restart
- * asked for meanwhile starts once the response has settled. The process carries on, since DMX
- * receivers hold the last frame they got and an exit would leave the rig lit.
+ * on a running toggle. The blackout clears the strobe slot along with the sequencers. Each step is
+ * bounded so a wedged one cannot hold up the rest. A restart asked for meanwhile starts once the
+ * response has settled. The process carries on, since DMX receivers hold the last frame they got
+ * and an exit would leave the rig lit.
  */
 export async function holdFailedAfterFault(
   error: unknown,
@@ -68,6 +69,9 @@ export async function holdFailedAfterFault(
       host.getConsoleModeController().leaveAfterFault(),
     )
     await boundedStep('Stopping the simulations', () => host.preemptSimulation())
+    await boundedStep('Clearing the strobe slot', async () =>
+      host.getChainFanout().strobeState.reset(),
+    )
     await boundedStep('Blackout', () => host.getChainFanout().blackout(0))
     await boundedStep('Waiting for the running toggle', () => lifecycle.awaitActiveOp())
     await stopInputs()
