@@ -54,6 +54,12 @@ export const REPLACE_EFFECT: SubmissionPolicy = {
   blackoutCancelLog: 'Replace cancelling blackout',
 }
 
+/** {@link REPLACE_EFFECT} for a waiter, which a blackout refuses as it does the unblocked adds. */
+export const REPLACE_EFFECT_WAITING: SubmissionPolicy = {
+  ...REPLACE_EFFECT,
+  blackout: 'refuse',
+}
+
 export const UPDATE_EFFECT: SubmissionPolicy = {
   mode: 'update',
   blockDuplicateName: false,

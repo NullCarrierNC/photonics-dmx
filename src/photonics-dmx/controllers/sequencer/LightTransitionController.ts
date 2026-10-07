@@ -261,8 +261,7 @@ export class LightTransitionController {
   }
 
   /**
-   * Removes a specific layer from the given light.
-   * Immediately recalculates and publishes the new color state.
+   * Removes a specific layer from the given light and re-blends it. The next frame publishes it.
    */
   public removeLightLayer(lightId: string, layer: number): void {
     const layerMap = this._transitionsByLight.get(lightId)
@@ -285,10 +284,7 @@ export class LightTransitionController {
       }
     }
 
-    // Force immediate recalculation and publication of the final color
-    // This ensures the light updates immediately rather than waiting for the next update cycle
     this.blendAndSetFinalColor(lightId)
-    //  this._lightStateManager.publishLightStates();
   }
 
   /**

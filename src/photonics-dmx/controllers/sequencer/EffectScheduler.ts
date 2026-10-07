@@ -322,15 +322,27 @@ export class EffectScheduler {
   }
 
   /**
-   * Removes every effect on a layer, whatever its name, for callers that own the whole layer.
+   * Removes every effect on a layer, whatever its name, for callers that own the whole layer. The
+   * layer's queued entries go first, so the removal cannot start one of them in a slot it has just
+   * freed, and the waiter of each name left with nothing running or queued hears it was cancelled.
    * @param layer The layer to clear
    * @param shouldRemoveTransitions Whether to remove transition (colour) data too
    */
   public removeEffectByLayer(layer: number, shouldRemoveTransitions: boolean): void {
+    const ended = new Set<string>()
+    const queued = Array.from(this.layerManager.getEffectQueue().get(layer) ?? [])
+    for (const [lightId, entry] of queued) {
+      ended.add(entry.name)
+      this.persistentRuns.cancel(entry.effectRunId)
+      this.layerManager.removeQueuedEffect(layer, lightId)
+    }
+
     const activeEffects = this.layerManager.getActiveEffects().get(layer)
-    if (!activeEffects) return
-    // Snapshotted, because the removal below starts queued successors back into this same map.
-    this.removeEffectsForLights(layer, Array.from(activeEffects.keys()), shouldRemoveTransitions)
+    if (activeEffects) {
+      const lightIds = Array.from(activeEffects.keys())
+      this.removeEffectsForLights(layer, lightIds, shouldRemoveTransitions, ended)
+    }
+    this.fireForUnscheduled(ended)
   }
 
   /**
@@ -413,7 +425,6 @@ export class EffectScheduler {
 
       // Start the next effect in queue for this light on this layer if one exists
       const hasNextEffect = this.startNextEffectInQueue(layer, lightId)
-      //  console.log(`Removing effect from layer ${layer}, light ${lightId}. Has next effect: ${hasNextEffect}`);
 
       // If we're removing the effect and there's no next effect in the queue,
       // also reset layer tracking to prevent cleanup after grace period

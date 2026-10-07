@@ -13,6 +13,7 @@ import {
   ADD_EFFECT,
   ADD_EFFECT_UNBLOCKED_NAME,
   REPLACE_EFFECT,
+  REPLACE_EFFECT_WAITING,
   SET_EFFECT,
   SET_EFFECT_UNBLOCKED_NAME,
   UPDATE_EFFECT,
@@ -220,9 +221,10 @@ export class EffectManager implements IEffectManager {
   }
 
   /**
-   * {@link replaceEffect} for a caller that parks on a completion callback. Replaced slots are
-   * cancelled without firing their callbacks, so the callback held for `name` is fired here with
-   * `cancelled = true` before the new one is registered, releasing the displaced waiter once.
+   * {@link replaceEffect} for a caller that parks on a completion callback, refused while a
+   * blackout runs. Replaced slots are cancelled without firing their callbacks, so the callback
+   * held for `name` is fired here with `cancelled = true` before the new one is registered,
+   * releasing the displaced waiter once.
    *
    * The displaced waiter hears once the replacement holds its slots, so an effect it submits from
    * inside that call is the latest submission of the name and supersedes the replacement: the
@@ -237,7 +239,8 @@ export class EffectManager implements IEffectManager {
     onComplete: (cancelled: boolean) => void,
     isPersistent: boolean = false,
   ): boolean {
-    const applied = this.submitEffect(name, effect, isPersistent, REPLACE_EFFECT) === 'applied'
+    const applied =
+      this.submitEffect(name, effect, isPersistent, REPLACE_EFFECT_WAITING) === 'applied'
     if (applied) {
       this.effectCallbacks.fire(name, true)
       this.effectCallbacks.add(name, onComplete)
