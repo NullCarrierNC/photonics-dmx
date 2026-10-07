@@ -118,6 +118,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
           chain.sequencer,
           this.config,
           this.getOutputRateHz,
+          () => this.chainFanout.inputsHeld(),
         )
         this.rigs.set(rig.rigId, rig)
       } catch (err) {
@@ -217,6 +218,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
    * already active, so the menu loop is not restarted.
    */
   private handleScreenNameEvent(event: { screenName: string; timestamp: number }): void {
+    if (this.chainFanout.inputsHeld()) return
     const { screenName } = event
     const changed = screenName !== this.lastScreenName
     this.lastScreenName = screenName
@@ -249,10 +251,9 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     }
   }
 
-  /**
-   * Handle StageKit events
-   */
+  /** Handle StageKit events, dropped while the fanout holds input dispatch */
   private handleStageKitEvent(event: StageKitData): void {
+    if (this.chainFanout.inputsHeld()) return
     const { positions, color, strobeEffect } = event
 
     this.strobeWatchdog.packetSeen()
@@ -300,10 +301,9 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     this.emitCueDataForStageKit(event)
   }
 
-  /**
-   * Handle game state events
-   */
+  /** Handle game state events, dropped while the fanout holds input dispatch */
   private handleGameStateEvent(event: Rb3GameStateEvent): void {
+    if (this.chainFanout.inputsHeld()) return
     try {
       log.info('StageKitDirectProcessor: Received game state event:', event)
       const { gameState, cueData: realCueData } = event

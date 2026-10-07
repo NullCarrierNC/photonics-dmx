@@ -13,7 +13,8 @@ import { forEachRig, RigCueFailures } from './forEachRig'
  * condition is already resolved and needs no handler.
  *
  * Chains without a handler for this domain are skipped silently, and a rig that throws is logged
- * while the others still get the event.
+ * while the others still get the event. While the fanout holds input dispatch, every event is
+ * dropped and only the stops and the session reset reach the handlers.
  */
 export class ChainCueRuntime implements CueRuntime {
   private readonly failures = new RigCueFailures()
@@ -22,6 +23,11 @@ export class ChainCueRuntime implements CueRuntime {
     private readonly fanout: ChainFanout,
     private readonly domain: NetCueMode,
   ) {}
+
+  /** The handlers an input event reaches: none while the fanout holds input dispatch. */
+  private dispatchHandlers(): Array<{ rigId: string; handler: CueHandler }> {
+    return this.fanout.inputsHeld() ? [] : this.rigHandlers()
+  }
 
   /** This domain's handler on every chain that has one, with the rig it drives. */
   private rigHandlers(): Array<{ rigId: string; handler: CueHandler }> {
@@ -34,35 +40,39 @@ export class ChainCueRuntime implements CueRuntime {
   }
 
   public notifySongStart(): void {
-    forEachRig(this.rigHandlers(), 'starting a song', ({ handler }) => handler.notifySongStart())
+    forEachRig(this.dispatchHandlers(), 'starting a song', ({ handler }) =>
+      handler.notifySongStart(),
+    )
   }
 
   public notifySongEnd(): void {
-    forEachRig(this.rigHandlers(), 'ending a song', ({ handler }) => handler.notifySongEnd())
+    forEachRig(this.dispatchHandlers(), 'ending a song', ({ handler }) => handler.notifySongEnd())
   }
 
   public handleBeat(): void {
-    forEachRig(this.rigHandlers(), 'handling a beat', ({ handler }) => handler.handleBeat())
+    forEachRig(this.dispatchHandlers(), 'handling a beat', ({ handler }) => handler.handleBeat())
   }
 
   public handleMeasure(): void {
-    forEachRig(this.rigHandlers(), 'handling a measure', ({ handler }) => handler.handleMeasure())
+    forEachRig(this.dispatchHandlers(), 'handling a measure', ({ handler }) =>
+      handler.handleMeasure(),
+    )
   }
 
   public handleKeyframeFirst(): void {
-    forEachRig(this.rigHandlers(), 'handling a keyframe', ({ handler }) =>
+    forEachRig(this.dispatchHandlers(), 'handling a keyframe', ({ handler }) =>
       handler.handleKeyframeFirst(),
     )
   }
 
   public handleKeyframeNext(): void {
-    forEachRig(this.rigHandlers(), 'handling a keyframe', ({ handler }) =>
+    forEachRig(this.dispatchHandlers(), 'handling a keyframe', ({ handler }) =>
       handler.handleKeyframeNext(),
     )
   }
 
   public handleKeyframePrevious(): void {
-    forEachRig(this.rigHandlers(), 'handling a keyframe', ({ handler }) =>
+    forEachRig(this.dispatchHandlers(), 'handling a keyframe', ({ handler }) =>
       handler.handleKeyframePrevious(),
     )
   }
@@ -72,7 +82,7 @@ export class ChainCueRuntime implements CueRuntime {
     // Fire all chain handlers concurrently; each chain awaits its own cue's effect chain.
     // Errors on any chain are isolated so a rig with an unloadable cue doesn't block siblings.
     const dispatchToken = {}
-    const rigs = this.rigHandlers()
+    const rigs = this.dispatchHandlers()
     const results = await Promise.allSettled(
       rigs.map(({ handler }) => handler.handleCue(cueType, parameters, dispatchToken)),
     )
@@ -98,36 +108,37 @@ export class ChainCueRuntime implements CueRuntime {
   }
 
   public handleDrumNote(noteType: DrumNoteType, data: CueData): void {
-    forEachRig(this.rigHandlers(), 'handling a drum note', ({ handler }) =>
+    forEachRig(this.dispatchHandlers(), 'handling a drum note', ({ handler }) =>
       handler.handleDrumNote(noteType, data),
     )
   }
 
   public handleGuitarNote(noteType: InstrumentNoteType, data: CueData): void {
-    forEachRig(this.rigHandlers(), 'handling a guitar note', ({ handler }) =>
+    forEachRig(this.dispatchHandlers(), 'handling a guitar note', ({ handler }) =>
       handler.handleGuitarNote(noteType, data),
     )
   }
 
   public handleBassNote(noteType: InstrumentNoteType, data: CueData): void {
-    forEachRig(this.rigHandlers(), 'handling a bass note', ({ handler }) =>
+    forEachRig(this.dispatchHandlers(), 'handling a bass note', ({ handler }) =>
       handler.handleBassNote(noteType, data),
     )
   }
 
   public handleKeysNote(noteType: InstrumentNoteType, data: CueData): void {
-    forEachRig(this.rigHandlers(), 'handling a keys note', ({ handler }) =>
+    forEachRig(this.dispatchHandlers(), 'handling a keys note', ({ handler }) =>
       handler.handleKeysNote(noteType, data),
     )
   }
 
   public handleVocalNote(data: CueData): void {
-    forEachRig(this.rigHandlers(), 'handling a vocal note', ({ handler }) =>
+    forEachRig(this.dispatchHandlers(), 'handling a vocal note', ({ handler }) =>
       handler.handleVocalNote(data),
     )
   }
 
   public handleSongEvent(condition: SongEventCondition): void {
+    if (this.fanout.inputsHeld()) return
     forEachRig(this.fanout.getChains(), 'handling a song event', (c) =>
       c.sequencer.handleSongEvent(condition),
     )
@@ -135,7 +146,7 @@ export class ChainCueRuntime implements CueRuntime {
 
   public requestMotionRepick(): void {
     const token = {}
-    forEachRig(this.rigHandlers(), 'repicking motion', ({ handler }) =>
+    forEachRig(this.dispatchHandlers(), 'repicking motion', ({ handler }) =>
       handler.requestMotionRepick(token),
     )
   }

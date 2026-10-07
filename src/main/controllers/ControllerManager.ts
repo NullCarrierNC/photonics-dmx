@@ -104,11 +104,11 @@ export class ControllerManager {
    */
   private readonly masterOutput = new MasterOutputState()
   /**
-   * Listener / processor surface that dispatches each incoming event to every chain's
-   * matching cue handler. Held here so listener controllers can read the up-to-date chain
-   * list without re-creating their listener wiring on every chain rebuild.
+   * Listener / processor surface that dispatches each incoming event to every chain's matching cue
+   * handler. Held here so listener controllers read the current chains, and it holds input dispatch
+   * from the moment a fault is marked until a restart or Retry lifts it.
    */
-  private chainFanout = new ChainFanout(this.masterOutput)
+  private chainFanout = new ChainFanout(this.masterOutput, () => this.lifecycle.isFaulted())
   /**
    * The venue post-processing stage. Owned here rather than by the publisher so the effect YARG
    * reported survives a controller restart, and so publisher rebuilds do not drop it.
