@@ -1,4 +1,4 @@
-import { CueType } from '../types/cueTypes'
+import { CueType, isStrobeCueType } from '../types/cueTypes'
 import { INetCue, CueStyle } from '../interfaces/INetCue'
 import type { LightingCueGroupCatalog } from './CueGroupCatalog'
 import { keepsSelection } from './cueHoldRule'
@@ -20,11 +20,16 @@ export interface CueStateUpdate {
 }
 
 /**
- * Selection state for one cue role. Primary and secondary cues are tracked separately so a run of
- * one does not restart the other's counter. `limit` is reported with each cue-state update.
+ * The CueHandler slot a resolved cue plays in. Strobe cue types run in a slot of their own beside
+ * the primary look and the secondary overlay, whatever their style.
+ */
+type CueSlot = 'primary' | 'secondary' | 'strobe'
+
+/**
+ * Selection state for one cue slot. Each slot is tracked separately so a run of one does not
+ * restart another's counter or end its hold. `limit` is reported with each cue-state update.
  */
 interface CueRoleState {
-  readonly style: 'primary' | 'secondary'
   readonly limit: number
   lastCueName: string | null
   lastCueGroup: string | null
@@ -32,15 +37,18 @@ interface CueRoleState {
   counter: number
 }
 
-function newCueRoleState(style: 'primary' | 'secondary', limit: number): CueRoleState {
+function newCueRoleState(limit: number): CueRoleState {
   return {
-    style,
     limit,
     lastCueName: null,
     lastCueGroup: null,
     lastIsFallback: false,
     counter: 0,
   }
+}
+
+function styleOf(cue: INetCue): 'primary' | 'secondary' {
+  return cue.style === CueStyle.Primary ? 'primary' : 'secondary'
 }
 
 function resetCueRoleState(role: CueRoleState): void {
@@ -85,15 +93,18 @@ export interface TrackedCueStatus {
 
 /**
  * The lighting-cue selection policy behind CueRegistry: stage kit priority, the once-per-song
- * lock, the consistency window, random selection with default-group fallback, per-role counters
+ * lock, the consistency window, random selection with default-group fallback, per-slot counters
  * reported with each resolution, and the cue-state updates emitted to the frontend. Candidate
  * validation is answered by the injected catalog; this class owns every piece of mutable
  * selection state.
  */
 export class CueSelectionPolicy {
-  /** Last called cue and source group per role, with the consecutive-call counter for that role */
-  private readonly primaryRole: CueRoleState = newCueRoleState('primary', 100)
-  private readonly secondaryRole: CueRoleState = newCueRoleState('secondary', 50)
+  /** Last called cue and source group per slot, with the consecutive-call counter for that slot */
+  private readonly roles: Record<CueSlot, CueRoleState> = {
+    primary: newCueRoleState(100),
+    secondary: newCueRoleState(50),
+    strobe: newCueRoleState(50),
+  }
 
   /** Reuse window for a cue called again after another cue, and the last pick per cue type */
   private cueConsistencyWindow: number = 2000 // 2 seconds in milliseconds
@@ -129,8 +140,7 @@ export class CueSelectionPolicy {
    * reset.
    */
   public reset(): void {
-    resetCueRoleState(this.primaryRole)
-    resetCueRoleState(this.secondaryRole)
+    this.resetRoleState()
     this.stageKitPriority = 'prefer-for-tracked'
     this.lockSelectionsForSong = false
     this.lockedGroupIdForSong = null
@@ -167,7 +177,7 @@ export class CueSelectionPolicy {
     ) {
       const cue = this.catalog.cueFrom(stageKitGroupId, cueType)
       if (cue) {
-        return this.recordRoleSelection(this.roleFor(cue), cueType, {
+        return this.recordRoleSelection(this.roleFor(cueType, cue), cueType, {
           cue,
           groupId: stageKitGroupId,
           isFallback: false,
@@ -184,7 +194,7 @@ export class CueSelectionPolicy {
     if (consistentSelection) {
       const cue = this.catalog.cueFrom(consistentSelection.groupId, cueType)
       if (cue) {
-        return this.recordRoleSelection(this.roleFor(cue), cueType, {
+        return this.recordRoleSelection(this.roleFor(cueType, cue), cueType, {
           cue,
           groupId: consistentSelection.groupId,
           isFallback: consistentSelection.isFallback,
@@ -215,7 +225,7 @@ export class CueSelectionPolicy {
       this.lockedGroupIdForSong = selection.groupId
     }
 
-    return this.recordRoleSelection(this.roleFor(cue), cueType, {
+    return this.recordRoleSelection(this.roleFor(cueType, cue), cueType, {
       cue,
       groupId: selection.groupId,
       isFallback: selection.isFallback,
@@ -232,7 +242,7 @@ export class CueSelectionPolicy {
   public selectFromGroup(cueType: CueType, groupId: string): INetCue | null {
     const cue = this.catalog.cueFrom(groupId, cueType)
     if (cue) {
-      return this.recordRoleSelection(this.roleFor(cue), cueType, {
+      return this.recordRoleSelection(this.roleFor(cueType, cue), cueType, {
         cue,
         groupId,
         isFallback: false,
@@ -244,7 +254,7 @@ export class CueSelectionPolicy {
     if (defaultGroupId) {
       const fallback = this.catalog.cueFrom(defaultGroupId, cueType)
       if (fallback) {
-        return this.recordRoleSelection(this.roleFor(fallback), cueType, {
+        return this.recordRoleSelection(this.roleFor(cueType, fallback), cueType, {
           cue: fallback,
           groupId: defaultGroupId,
           isFallback: true,
@@ -336,12 +346,15 @@ export class CueSelectionPolicy {
 
   /** Reset the cue selection counters and last selected groups. */
   public resetRoleState(): void {
-    resetCueRoleState(this.primaryRole)
-    resetCueRoleState(this.secondaryRole)
+    for (const role of Object.values(this.roles)) resetCueRoleState(role)
   }
 
-  /** Last-selection snapshots for both roles, for debug reporting. */
-  public roleSnapshots(): { lastPrimaryCue: RoleDebugInfo; lastSecondaryCue: RoleDebugInfo } {
+  /** Last-selection snapshots for every slot, for debug reporting. */
+  public roleSnapshots(): {
+    lastPrimaryCue: RoleDebugInfo
+    lastSecondaryCue: RoleDebugInfo
+    lastStrobeCue: RoleDebugInfo
+  } {
     const snapshot = (role: CueRoleState): RoleDebugInfo => ({
       name: role.lastCueName,
       group: role.lastCueGroup,
@@ -349,30 +362,31 @@ export class CueSelectionPolicy {
       isFallback: role.lastIsFallback,
     })
     return {
-      lastPrimaryCue: snapshot(this.primaryRole),
-      lastSecondaryCue: snapshot(this.secondaryRole),
+      lastPrimaryCue: snapshot(this.roles.primary),
+      lastSecondaryCue: snapshot(this.roles.secondary),
+      lastStrobeCue: snapshot(this.roles.strobe),
     }
   }
 
   /**
    * Get the current state of a specific cue.
-   * @returns The cue state or null if the cue cannot be resolved or was not the role's last cue
+   * @returns The cue state or null if the cue cannot be resolved or was not its slot's last cue
    */
   public getCueState(cueType: CueType): CueStateUpdate | null {
-    // Check if this is a primary or secondary cue by getting a temporary implementation
+    // Find the cue's style and slot from a temporary implementation
     const tempSelection = this.getRandomCueFromActiveGroups(cueType)
     if (!tempSelection) {
       return null
     }
 
     const tempCue = this.catalog.cueFrom(tempSelection.groupId, cueType)!
-    const role = this.roleFor(tempCue)
+    const role = this.roleFor(cueType, tempCue)
     if (role.lastCueName === cueType && role.lastCueGroup !== null) {
       return {
         cueType,
         groupId: role.lastCueGroup,
         isFallback: role.lastIsFallback,
-        cueStyle: role.style,
+        cueStyle: styleOf(tempCue),
         counter: role.counter,
         limit: role.limit,
       }
@@ -492,11 +506,11 @@ export class CueSelectionPolicy {
 
   /**
    * Whether a cue type called again keeps the group it last got, by {@link keepsSelection}. It is
-   * held while it is still the cue type its role is playing, however far apart its keepalives come.
+   * held while it is still the cue type its slot is playing, however far apart its keepalives come.
    */
   private withinConsistencyWindow(cueType: CueType, groupId: string, sinceLastMs: number): boolean {
     const cue = this.catalog.cueFrom(groupId, cueType)
-    const held = cue !== null && this.roleFor(cue).lastCueName === cueType
+    const held = cue !== null && this.roleFor(cueType, cue).lastCueName === cueType
     return keepsSelection(held, sinceLastMs, this.cueConsistencyWindow)
   }
 
@@ -510,9 +524,10 @@ export class CueSelectionPolicy {
     this.lastCueGroupSelection.set(cueType, selection)
   }
 
-  /** The selection state for the role a cue belongs to. */
-  private roleFor(cue: INetCue): CueRoleState {
-    return cue.style === CueStyle.Primary ? this.primaryRole : this.secondaryRole
+  /** The selection state for the CueHandler slot a cue plays in. */
+  private roleFor(cueType: CueType, cue: INetCue): CueRoleState {
+    if (isStrobeCueType(cueType)) return this.roles.strobe
+    return cue.style === CueStyle.Primary ? this.roles.primary : this.roles.secondary
   }
 
   /**
@@ -540,7 +555,7 @@ export class CueSelectionPolicy {
         cueType,
         groupId: selection.groupId,
         isFallback: selection.isFallback,
-        cueStyle: role.style,
+        cueStyle: styleOf(selection.cue),
         counter: role.counter,
         limit: role.limit,
       })
