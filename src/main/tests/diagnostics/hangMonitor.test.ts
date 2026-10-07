@@ -87,4 +87,33 @@ describe('HangMonitor', () => {
       'Main thread blocked for 3.5 s. No stack: no inspector',
     ])
   })
+
+  it('writes the stall line before the recovery line when the thread answers during the probe', async () => {
+    let beat = 0
+    let now = 0
+    const lines: string[] = []
+    let answerProbe!: (probe: MainThreadProbe) => void
+    const monitor = new HangMonitor({
+      readHeartbeat: () => beat,
+      readBlockingCall: () => null,
+      now: () => now,
+      probeMainThread: () =>
+        new Promise<MainThreadProbe>((resolve) => {
+          answerProbe = resolve
+        }),
+      write: (level, message) => lines.push(`${level}: ${message}`),
+      stallMs: 3000,
+    })
+    now = 3500
+    const stallPoll = monitor.poll()
+    beat = 1
+    now = 4000
+    const recoveryPoll = monitor.poll()
+    answerProbe({ kind: 'native' })
+    await Promise.all([stallPoll, recoveryPoll])
+    expect(lines).toEqual([
+      'warn: Main thread blocked for 3.5 s. It did not answer the inspector, so it is inside native code.',
+      'info: Main thread answered again after 4.0 s',
+    ])
+  })
 })
