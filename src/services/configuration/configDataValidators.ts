@@ -27,10 +27,10 @@ const cueDomainEntrySchema = {
       type: 'object',
       additionalProperties: { type: 'array', items: { type: 'string' } },
     },
-    // Constrained to the valid CueDomainSelectionMode values so a corrupt value fails validation
-    // and routes through corruption-recovery rather than being coerced to a default by the
-    // getters. Shared across all cue domains (lighting reads oncePerSong|withinSong; motion reads
-    // oncePerSong|perCueChange|none). Optional; additionalProperties stays true so newer config
+    // Constrained to the valid CueDomainSelectionMode values, so a stored value outside them fails
+    // validation and the load's field repair puts that field back to its default. Shared across
+    // all cue domains (lighting reads oncePerSong or withinSong, motion reads oncePerSong,
+    // perCueChange or none). Optional, and additionalProperties stays true so newer config
     // versions still validate.
     selectionMode: { type: 'string', enum: ['oncePerSong', 'perCueChange', 'withinSong', 'none'] },
     activeCueRef: {
@@ -84,8 +84,8 @@ const appPreferencesDataSchema = {
     cueDomains: cueDomainsSchema,
     cueConsistencyWindow: { type: 'number' },
     clockRate: { type: 'number' },
-    // Optional (not required) so prefs.json from installs predating this field still validate;
-    // ConfigurationManager reads default to 20000 when absent.
+    // Optional so prefs.json from installs predating this field still validate. Its readers in
+    // main take 20000 when it is absent.
     yargFallbackCueTimeMs: { type: 'number' },
   },
   additionalProperties: true,
