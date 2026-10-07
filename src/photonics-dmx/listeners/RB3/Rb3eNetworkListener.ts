@@ -1,6 +1,6 @@
 import * as dgram from 'dgram'
 import { EventEmitter } from 'events'
-import { Rb3ePacketType, Rb3GameState, type Rb3GameStateEvent } from './rb3eTypes'
+import { isRb3MenuScreen, Rb3ePacketType, Rb3GameState, type Rb3GameStateEvent } from './rb3eTypes'
 import { CueData, StrobeState } from '../../cues/types/cueTypes'
 import { createLogger } from '../../../shared/logger'
 import {
@@ -410,6 +410,15 @@ export class Rb3eNetworkListener extends EventEmitter {
     log.info(`RB3E_EVENT_ALIVE => ${txt}`)
   }
 
+  // A menu, entered by game state or by screen name, ends the song, so its strobe and fog do not
+  // carry into the next one.
+  private endSongStageKitState(cueData: CueData): void {
+    this._currentStrobeState = 'Strobe_Off'
+    this._currentFogState = false
+    cueData.strobeState = 'Strobe_Off'
+    cueData.fogState = false
+  }
+
   private handleGameState(payload: Buffer, cueData: CueData) {
     // Single byte: 0 = menus, 1 = in‐game
     if (payload.length < 1) return
@@ -418,13 +427,7 @@ export class Rb3eNetworkListener extends EventEmitter {
 
     log.info(`RB3E_EVENT_STATE => ${gameState}`)
 
-    // A menu ends the song, so its strobe and fog do not carry into the next one.
-    if (gameState === 'Menus') {
-      this._currentStrobeState = 'Strobe_Off'
-      this._currentFogState = false
-      cueData.strobeState = 'Strobe_Off'
-      cueData.fogState = false
-    }
+    if (gameState === 'Menus') this.endSongStageKitState(cueData)
 
     // Emit this packet's parsed data. lastData is assigned only at the end of deserializePacket,
     // so it still holds the previous packet here; read from the cueData parameter instead.
@@ -566,6 +569,7 @@ export class Rb3eNetworkListener extends EventEmitter {
   private handleScreenName(payload: Buffer, cueData: CueData) {
     const screen = readNullTerminatedString(payload)
     cueData.rb3ScreenName = screen
+    if (isRb3MenuScreen(screen)) this.endSongStageKitState(cueData)
 
     // Emit screen name event for event processors to handle
     this.emit('rb3e:screenName', {

@@ -3,11 +3,7 @@ import type { CueRuntime } from '../cueHandlers/CueRuntime'
 import type { Rb3MenuCueDispatch } from '../cueHandlers/Rb3MenuCueHandler'
 import { CueType, defaultCueData, ledAggregateMask } from '../cues/types/cueTypes'
 import type { CueData, StrobeState } from '../cues/types/cueTypes'
-import {
-  Rb3RightChannel,
-  RB3_MAIN_HUB_SCREEN,
-  RB3_SONG_SELECT_SCREEN,
-} from '../listeners/RB3/rb3eTypes'
+import { Rb3RightChannel, isRb3MenuScreen } from '../listeners/RB3/rb3eTypes'
 import type { StageKitData } from '../listeners/RB3/rb3eTypes'
 import { RB3_STROBE_WATCHDOG_MS } from '../listeners/RB3/StageKitTypes'
 import { Rb3MenuFramePump } from './rb3MenuAnimation'
@@ -238,7 +234,7 @@ export class Rb3StageKitCueProcessor {
     if (changed && this.strobeState !== 'Strobe_Off') {
       this.releaseStrobe()
     }
-    if (data.screenName !== RB3_MAIN_HUB_SCREEN && data.screenName !== RB3_SONG_SELECT_SCREEN) {
+    if (!isRb3MenuScreen(data.screenName)) {
       return
     }
     this.enterMenu()

@@ -14,11 +14,7 @@ import { CueData } from '../cues/types/cueTypes'
 import { Rb3MenuCueDispatch } from '../cueHandlers/Rb3MenuCueHandler'
 import { Rb3StageKitRigProcessor } from './Rb3StageKitRigProcessor'
 import { ChainFanout } from '../controllers/ChainFanout'
-import {
-  RB3_MAIN_HUB_SCREEN,
-  RB3_SONG_SELECT_SCREEN,
-  Rb3RightChannel,
-} from '../listeners/RB3/rb3eTypes'
+import { isRb3MenuScreen, RB3_MAIN_HUB_SCREEN, Rb3RightChannel } from '../listeners/RB3/rb3eTypes'
 import type { Rb3GameStateEvent, StageKitData } from '../listeners/RB3/rb3eTypes'
 import { Rb3MenuFramePump } from './rb3MenuAnimation'
 import { isActiveGameplayPacket } from './rb3GameplayEvidence'
@@ -224,7 +220,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       this.strobeWatchdog.setStrobeRunning(false)
       this.clearStrobeEffects()
     }
-    if (screenName !== RB3_MAIN_HUB_SCREEN && screenName !== RB3_SONG_SELECT_SCREEN) {
+    if (!isRb3MenuScreen(screenName)) {
       return
     }
 
