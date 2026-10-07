@@ -35,6 +35,11 @@ export enum Rb3ePacketType {
 export const RB3_MAIN_HUB_SCREEN = 'main_hub_screen'
 export const RB3_SONG_SELECT_SCREEN = 'song_select_screen'
 
+/** True for a screen name that enters the main menu. */
+export function isRb3MenuScreen(screenName: string): boolean {
+  return screenName === RB3_MAIN_HUB_SCREEN || screenName === RB3_SONG_SELECT_SCREEN
+}
+
 /**
  * The parsed StageKit packet emitted on the listener's `stagekit:data` event — the single shared
  * shape consumed by both the direct processor and the RB3 cue-mode processor. `leftChannel` /
