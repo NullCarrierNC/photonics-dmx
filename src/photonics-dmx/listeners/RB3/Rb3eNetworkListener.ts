@@ -108,7 +108,7 @@ export class Rb3eNetworkListener extends EventEmitter {
         this.startBindReject = null
         this.server = null
         this.listening = false
-        reject(err)
+        sock.close(() => reject(err))
       }
       // A stop during the bind closes the socket, which never reports listening or an error.
       this.startBindReject = (reason) => {
