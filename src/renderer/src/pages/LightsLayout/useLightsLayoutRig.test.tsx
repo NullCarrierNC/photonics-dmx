@@ -2,8 +2,10 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { StrictMode, type ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
+import { createStore, Provider } from 'jotai'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../../ipcApi'
+import { toastsAtom } from '../../hooks/useToast'
 import { useLightsLayoutRig } from './useLightsLayoutRig'
 
 jest.mock(
@@ -71,5 +73,32 @@ describe('useLightsLayoutRig', () => {
     await act(async () => {})
 
     expect(setActiveRigId).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'the rig list read fails',
+      () => jest.mocked(ipcApi.getDmxRigs).mockRejectedValue(new Error('offline')),
+    ],
+    [
+      'the default rig save is refused',
+      () =>
+        jest.mocked(ipcApi.saveDmxRig).mockResolvedValue({ success: false, error: 'disk full' }),
+    ],
+  ])('shows an error toast when %s', async (_case, arrange) => {
+    arrange()
+    const store = createStore()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Provider store={store}>{children}</Provider>
+    )
+    renderHook(() => useLightsLayoutRig(null, jest.fn(), jest.fn(), jest.fn()), { wrapper })
+
+    await waitFor(() => expect(store.get(toastsAtom)).toHaveLength(1))
+    expect(store.get(toastsAtom)[0]).toEqual(
+      expect.objectContaining({
+        type: 'error',
+        message: expect.stringMatching(/^Failed to load the rigs\. /),
+      }),
+    )
   })
 })

@@ -50,6 +50,9 @@ export function useLightsLayoutRig(
         }
       } catch (error) {
         log.error('Failed to load DMX rigs:', error)
+        if (cancelled) return
+        const reason = error instanceof Error ? error.message : String(error)
+        showToast(`Failed to load the rigs. ${reason}`, 'error', 8000)
       }
     }
 
