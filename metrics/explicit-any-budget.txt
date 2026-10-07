@@ -1,4 +1,4 @@
 source 0
-tests 198
+tests 189
 Auto-generated: `npx eslint src` messages for @typescript-eslint/no-explicit-any, suppressed ones included. The rule is on in tests too. source counts the files outside tests, tests the test files and the helpers beside them.
 Lower these when reducing explicit any. Do not raise them without a deliberate pass.
