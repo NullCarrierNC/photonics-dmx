@@ -377,9 +377,30 @@ describe('ChainFanout with a rig that throws', () => {
     })
     const fanout = new ChainFanout()
     fanout.setChains([a, b])
+    const reachedB = target(b)
 
     expect(() => call(fanout)).not.toThrow()
-    expect(target(b)).toHaveBeenCalledTimes(1)
+    expect(reachedB).toHaveBeenCalledTimes(1)
+  })
+
+  it('audioDestroy leaves no audio handler on any rig', () => {
+    const a = makeChainStub('a', true)
+    const b = makeChainStub('b', false)
+    jest.mocked(a.audioCueHandler!.destroy).mockImplementation(() => {
+      throw new Error('rig a failed')
+    })
+    const fanout = new ChainFanout()
+    fanout.setChains([a, b])
+
+    fanout.audioDestroy()
+
+    expect(a.audioCueHandler).toBeNull()
+    expect(b.audioCueHandler).toBeNull()
+    expect(fanout.audioRunningMotionCue()).toEqual({
+      ref: null,
+      source: 'cleared',
+      manualFallback: false,
+    })
   })
 })
 

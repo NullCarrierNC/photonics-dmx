@@ -135,7 +135,7 @@ export class Rb3StageKitCueProcessor {
       ? new Rb3GameModeManager(
           options.getPrimaryGroupPool ?? (() => []),
           options.getMotionSwitchDurationRangeSec,
-          () => this.runtime.requestMotionRepick?.(),
+          () => this.runtime.requestMotionRepick(),
           options.getRotationEnabled ?? (() => true),
         )
       : null
@@ -349,13 +349,13 @@ export class Rb3StageKitCueProcessor {
       const bit = 1 << i
       const was = (before.mask & bit) !== 0
       const now = (after & bit) !== 0
-      if (now && !was) this.runtime.handleSongEvent?.(LED_ON[i])
-      else if (was && !now) this.runtime.handleSongEvent?.(LED_OFF[i])
+      if (now && !was) this.runtime.handleSongEvent(LED_ON[i])
+      else if (was && !now) this.runtime.handleSongEvent(LED_OFF[i])
       // Light 1 (bit 0) gates the primary-cue switch: any change fires a pending switch (RB3 has no beat).
       if (i === 0 && was !== now) this.gameModeManager?.notifyLight1Edge()
     }
-    if (this.fogState && !before.fog) this.runtime.handleSongEvent?.('fog-on')
-    else if (!this.fogState && before.fog) this.runtime.handleSongEvent?.('fog-off')
+    if (this.fogState && !before.fog) this.runtime.handleSongEvent('fog-on')
+    else if (!this.fogState && before.fog) this.runtime.handleSongEvent('fog-off')
   }
 
   private reset(): void {

@@ -130,7 +130,7 @@ export class WireRun {
     const handler = this.netCueHandler(registry)
     this.chain.cueHandlers.yarg = handler
     this.yargHandler = handler
-    this.listener = new YargNetworkListener(handler)
+    this.listener = new YargNetworkListener(this.fanout.cueRuntime('yarg'))
     return this.listener
   }
 
@@ -186,7 +186,7 @@ export class WireRun {
       const handler = this.netCueHandler(registry)
       this.chain.cueHandlers.rb3 = handler
       this.rb3Handler = handler
-      this.rb3Processor = new Rb3StageKitCueProcessor(handler)
+      this.rb3Processor = new Rb3StageKitCueProcessor(this.fanout.cueRuntime('rb3'))
       this.rb3Processor.startListening(this.rb3Input)
     }
     this.rb3Input.emit('rb3e:gameState', {
