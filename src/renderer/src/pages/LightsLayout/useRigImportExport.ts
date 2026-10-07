@@ -1,5 +1,10 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import type { DmxFixture, DmxRig, LightingConfiguration } from '../../../../photonics-dmx/types'
+import {
+  ConfigStrobeType,
+  type DmxFixture,
+  type DmxRig,
+  type LightingConfiguration,
+} from '../../../../photonics-dmx/types'
 import {
   reconcileImportedTemplates,
   prepareImportedRig,
@@ -17,6 +22,7 @@ import {
 } from '../../ipcApi'
 import type { ImportRigSummary } from './components/ImportRigModal'
 import { restartErrorOf, restartFailureMessage, wasCancelled } from '../../ipc/ipcResult'
+import { newRigName } from './lightsLayoutHelpers'
 import type { ToastType } from '../../hooks/useToast'
 import type { ConfirmOptions } from '../../hooks/useConfirm'
 import { createLogger } from '../../../../shared/logger'
@@ -38,6 +44,23 @@ function clearRigOutputs(rig: DmxRig): DmxRig {
   return rest
 }
 
+type RoutingClear = { listed: DmxRig[]; result?: unknown; failure?: string }
+
+/** Clears the routing of the rig a delete leaves alone on disk, answering the rigs to list. */
+async function clearRoutingOfLoneRig(left: DmxRig[]): Promise<RoutingClear> {
+  if (left.length !== 1) return { listed: left }
+  const cleared = clearRigOutputs(left[0])
+  if (cleared === left[0]) return { listed: left }
+  try {
+    const result = await saveDmxRig(cleared)
+    if (!result.success) return { listed: left, result, failure: result.error }
+    return { listed: [cleared], result }
+  } catch (error) {
+    log.error('Failed to clear the routing of the rig left:', error)
+    return { listed: left, failure: error instanceof Error ? error.message : String(error) }
+  }
+}
+
 /** A parsed, validated import awaiting the user's confirmation in the modal. */
 export type PendingRigImport = {
   sourceBasename: string
@@ -56,6 +79,8 @@ interface UseRigImportExportParams {
   setRigs: Dispatch<SetStateAction<DmxRig[]>>
   activeRigId: string | null
   setActiveRigId: (id: string) => void
+  /** Whether the selected rig's read has answered. Every rig write is held until it has. */
+  rigLoaded: boolean
   setRigName: (name: string) => void
   setActiveLightsConfig: (config: LightingConfiguration) => void
   myFixtureLibrary: DmxFixture[]
@@ -88,6 +113,7 @@ export function useRigImportExport({
   setRigs,
   activeRigId,
   setActiveRigId,
+  rigLoaded,
   setRigName,
   setActiveLightsConfig,
   myFixtureLibrary,
@@ -236,20 +262,65 @@ export function useRigImportExport({
     [pendingImport, myFixtureLibrary, rigs, setMyFixtureLibrary, selectSavedRig, showToast],
   )
 
-  // An imported or duplicated rig is saved active, and that save restarts the controllers, so a
-  // second request lands inside the first. It is turned away until the first has finished.
-  const creatingRef = useRef(false)
-  const oneCreateAtATime = useCallback(async (create: () => Promise<void>) => {
-    if (creatingRef.current) return
-    creatingRef.current = true
-    await create()
-    creatingRef.current = false
-  }, [])
+  // Every rig write on the page (Save Changes, Delete, New Rig, Duplicate, Import) restarts the
+  // controllers or rewrites the rigs file, so one runs at a time, and none runs before the selected
+  // rig has loaded. A write asked for while held is turned away, and `writesHeld` greys every rig
+  // write button.
+  const writingRef = useRef(false)
+  const [writing, setWriting] = useState(false)
+  const holdRigWrite = useCallback(
+    async (write: () => Promise<void>) => {
+      if (writingRef.current || !rigLoaded) return
+      writingRef.current = true
+      setWriting(true)
+      await write().finally(() => {
+        writingRef.current = false
+        setWriting(false)
+      })
+    },
+    [rigLoaded],
+  )
 
   const commitPendingImport = useCallback(
-    (rigName: string) => oneCreateAtATime(() => commitImport(rigName)),
-    [oneCreateAtATime, commitImport],
+    (rigName: string) => holdRigWrite(() => commitImport(rigName)),
+    [holdRigWrite, commitImport],
   )
+
+  const createRig = useCallback(async () => {
+    if (!(await onBeforeDiscardingUnsaved())) return
+    const newRig: DmxRig = {
+      id: crypto.randomUUID(),
+      name: newRigName(rigs.map((rig) => rig.name)),
+      active: true,
+      config: {
+        numLights: 0,
+        lightLayout: { id: 'front', label: 'Front only' },
+        strobeType: ConfigStrobeType.None,
+        frontLights: [],
+        backLights: [],
+        strobeLights: [],
+      },
+    }
+    try {
+      const res = await saveDmxRig(newRig)
+      if (!res.success) {
+        log.error('Failed to create new rig:', res.error)
+        showToast(res.error || 'Failed to create rig.', 'error', 5000)
+        return
+      }
+      await selectSavedRig(newRig)
+      const restartError = restartErrorOf(res)
+      if (restartError !== undefined) {
+        log.error('The restart after creating the rig failed:', restartError)
+        showToast(restartFailureMessage(restartError), 'error', 8000)
+      }
+    } catch (error) {
+      log.error('Failed to create new rig:', error)
+      showToast('Failed to create rig.', 'error', 5000)
+    }
+  }, [onBeforeDiscardingUnsaved, rigs, selectSavedRig, showToast])
+
+  const handleNewRig = useCallback(() => holdRigWrite(createRig), [holdRigWrite, createRig])
 
   const duplicateActiveRig = useCallback(async () => {
     if (!(await onBeforeDiscardingUnsaved())) return
@@ -277,11 +348,11 @@ export function useRigImportExport({
   }, [onBeforeDiscardingUnsaved, rigs, activeRigId, selectSavedRig, showToast])
 
   const handleDuplicate = useCallback(
-    () => oneCreateAtATime(duplicateActiveRig),
-    [oneCreateAtATime, duplicateActiveRig],
+    () => holdRigWrite(duplicateActiveRig),
+    [holdRigWrite, duplicateActiveRig],
   )
 
-  const handleDelete = useCallback(async () => {
+  const deleteActiveRig = useCallback(async () => {
     if (!activeRigId) return
     if (rigs.length <= 1) {
       showToast('You need at least one layout.', 'info', 4000)
@@ -305,52 +376,38 @@ export function useRigImportExport({
         return
       }
 
-      const remaining = rigs.filter((r) => r.id !== activeRigId)
-      // Collapsing to a single rig hides the routing UI elsewhere; strip the survivor's outputs.
-      let clearedRes: unknown
-      let clearFailure: string | undefined
-      if (remaining.length === 1) {
-        const cleared = clearRigOutputs(remaining[0])
-        if (cleared !== remaining[0]) {
-          try {
-            const clearRes = await saveDmxRig(cleared)
-            clearedRes = clearRes
-            if (!clearRes.success) clearFailure = clearRes.error
-          } catch (error) {
-            log.error('Failed to clear the routing of the rig left:', error)
-            clearFailure = error instanceof Error ? error.message : String(error)
-          }
-        }
-      }
-
-      // Select a surviving rig and adopt its canonical shape (re-read so template sync is applied).
-      const nextId = remaining[0].id
+      // The rigs left are main's canonical list read after the delete, so a rig another window
+      // created meanwhile counts. A single rig left hides the routing UI, so its outputs go.
+      let routing: RoutingClear
       try {
-        const freshRigs = await getDmxRigs()
-        setRigs(freshRigs)
-        const next = freshRigs.find((r) => r.id === nextId) ?? freshRigs[0]
-        if (next) {
-          setActiveRigId(next.id)
-          setRigName(next.name)
-          setActiveLightsConfig(next.config)
-        }
+        routing = await clearRoutingOfLoneRig(await getDmxRigs())
       } catch (err) {
         log.error('Failed to refresh rigs after delete; using local list', err)
-        setRigs(remaining)
-        setActiveRigId(remaining[0].id)
-        setRigName(remaining[0].name)
-        setActiveLightsConfig(remaining[0].config)
+        const remaining = rigs.filter((r) => r.id !== activeRigId)
+        const routed = remaining.length === 1 && remaining[0].outputs !== undefined
+        routing = {
+          listed: remaining,
+          failure: routed ? (err instanceof Error ? err.message : String(err)) : undefined,
+        }
       }
 
-      if (clearFailure !== undefined) {
+      const { listed } = routing
+      setRigs(listed)
+      if (listed.length > 0) {
+        setActiveRigId(listed[0].id)
+        setRigName(listed[0].name)
+        setActiveLightsConfig(listed[0].config)
+      }
+
+      if (routing.failure !== undefined) {
         showToast(
-          `Rig deleted: ${target.name}, but the output routing of ${remaining[0].name} could not be cleared. ${clearFailure}`,
+          `Rig deleted: ${target.name}, but the output routing of ${listed[0].name} could not be cleared. ${routing.failure}`,
           'error',
           8000,
         )
         return
       }
-      reportLanded(showToast, [res, clearedRes], `Rig deleted: ${target.name}`)
+      reportLanded(showToast, [res, routing.result], `Rig deleted: ${target.name}`)
     } catch (error) {
       log.error('Failed to delete rig:', error)
       showToast('Failed to delete rig.', 'error', 5000)
@@ -366,10 +423,18 @@ export function useRigImportExport({
     setActiveLightsConfig,
   ])
 
+  const handleDelete = useCallback(
+    () => holdRigWrite(deleteActiveRig),
+    [holdRigWrite, deleteActiveRig],
+  )
+
   return {
     pendingImport,
+    writesHeld: writing || !rigLoaded,
+    holdRigWrite,
     handleExport,
     handleImport,
+    handleNewRig,
     handleDuplicate,
     handleDelete,
     commitPendingImport,

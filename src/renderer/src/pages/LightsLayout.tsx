@@ -94,14 +94,6 @@ const LightsLayout = () => {
 
   const [highlightedLight, setHighlightedLight] = useState<number | null>(null)
   const [showSuccessMessage, setShowSuccessMessage] = useState(false)
-  // Save Changes and Delete rig hold each other until main answers, since a save upserts its rig
-  // and has to wait out a delete and its restart.
-  const [writingRig, setWritingRig] = useState(false)
-  const holdWhileWriting = (write: () => Promise<void>): void => {
-    if (writingRig) return
-    setWritingRig(true)
-    void write().finally(() => setWritingRig(false))
-  }
   const store = useStore()
   const hideSuccessMessage = useTimeout(() => setShowSuccessMessage(false), 3000)
 
@@ -115,7 +107,7 @@ const LightsLayout = () => {
     return merged
   })
 
-  const { rigName, setRigName } = useLightsLayoutRig(
+  const { rigName, setRigName, rigLoaded } = useLightsLayoutRig(
     activeRigId,
     setRigs,
     setActiveRigId,
@@ -312,11 +304,11 @@ const LightsLayout = () => {
   )
 
   const isDirty = useMemo(() => {
-    if (!savedRig) return false
+    if (!savedRig || !rigLoaded) return false
     return (
       !lightingConfigsEqual(currentLightingConfig, savedRig.config) || rigName !== savedRig.name
     )
-  }, [savedRig, currentLightingConfig, rigName])
+  }, [savedRig, rigLoaded, currentLightingConfig, rigName])
 
   useLayoutEffect(() => {
     setLightsLayoutUnsaved(isDirty)
@@ -342,8 +334,11 @@ const LightsLayout = () => {
 
   const {
     pendingImport,
+    writesHeld,
+    holdRigWrite,
     handleExport,
     handleImport,
+    handleNewRig,
     handleDuplicate,
     handleDelete,
     commitPendingImport,
@@ -353,6 +348,7 @@ const LightsLayout = () => {
     setRigs,
     activeRigId,
     setActiveRigId,
+    rigLoaded,
     setRigName,
     setActiveLightsConfig,
     myFixtureLibrary,
@@ -484,6 +480,7 @@ const LightsLayout = () => {
               <button
                 type="button"
                 onClick={() => void handleImport()}
+                disabled={writesHeld}
                 title="Import a rig from a file"
                 className={rigToolbarButton}>
                 Import Layout
@@ -521,11 +518,11 @@ const LightsLayout = () => {
               setActiveRigId={setActiveRigId}
               rigName={rigName}
               setRigName={setRigName}
-              onRigsChange={setRigs}
               onBeforeDiscardingUnsaved={tryConfirmUnsaved}
+              onNewRig={() => void handleNewRig()}
               onDuplicate={() => void handleDuplicate()}
-              onDelete={() => holdWhileWriting(handleDelete)}
-              writing={writingRig}
+              onDelete={() => void handleDelete()}
+              writesHeld={writesHeld}
             />
           )}
 
@@ -579,8 +576,8 @@ const LightsLayout = () => {
 
           {/* Save Button */}
           <button
-            onClick={() => holdWhileWriting(handleSaveChanges)}
-            disabled={writingRig}
+            onClick={() => void holdRigWrite(handleSaveChanges)}
+            disabled={writesHeld}
             className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 mt-4 mb-10">
             Save Changes
           </button>

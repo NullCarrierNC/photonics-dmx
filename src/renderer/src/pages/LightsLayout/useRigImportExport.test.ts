@@ -82,6 +82,7 @@ interface Options {
   isDirty?: boolean
   proceed?: boolean
   confirmed?: boolean
+  rigLoaded?: boolean
 }
 
 function renderRigs(options: Options = {}) {
@@ -107,6 +108,7 @@ function renderRigs(options: Options = {}) {
         setRigs,
         activeRigId,
         setActiveRigId,
+        rigLoaded: options.rigLoaded ?? true,
         setRigName,
         setActiveLightsConfig,
         myFixtureLibrary: library,
@@ -347,6 +349,98 @@ describe('useRigImportExport commit', () => {
   })
 })
 
+describe('useRigImportExport new rig', () => {
+  it('adds and selects the rig main lists after the save', async () => {
+    jest.mocked(ipcApi.getDmxRigs).mockImplementation(async () => [RIG_A, savedRig()])
+    const view = renderRigs()
+    await run(view, (h) => h.handleNewRig())
+
+    expect(view.result.current.rigs).toEqual([RIG_A, savedRig()])
+    expect(view.result.current.activeRigId).toBe(savedRig().id)
+    expect(view.result.current.rigName).toBe(savedRig().name)
+  })
+
+  it('adds nothing and reports a refused save', async () => {
+    jest.mocked(ipcApi.saveDmxRig).mockResolvedValue({ success: false, error: 'disk full' })
+    const view = renderRigs()
+    await run(view, (h) => h.handleNewRig())
+
+    expect(view.result.current.rigs).toEqual([RIG_A, RIG_B])
+    expect(view.result.current.activeRigId).toBe('a')
+    expect(view.showToast).toHaveBeenCalledWith('disk full', 'error', 5000)
+  })
+
+  it('reports a save that failed', async () => {
+    jest.mocked(ipcApi.saveDmxRig).mockRejectedValue(new Error('channel closed'))
+    const view = renderRigs()
+    await run(view, (h) => h.handleNewRig())
+
+    expect(view.result.current.rigs).toEqual([RIG_A, RIG_B])
+    expect(view.showToast).toHaveBeenCalledWith('Failed to create rig.', 'error', 5000)
+  })
+
+  it('names the rig after the numbers already taken', async () => {
+    const view = renderRigs({ rigs: [rig('one', 'Rig 1'), rig('three', 'rig 3')] })
+    await run(view, (h) => h.handleNewRig())
+    expect(savedRig().name).toBe('Rig 4')
+  })
+
+  it('stops when the user keeps their unsaved edits', async () => {
+    const view = renderRigs({ proceed: false })
+    await run(view, (h) => h.handleNewRig())
+    expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
+  })
+})
+
+describe('useRigImportExport rig write hold', () => {
+  it('turns every rig write away until the rig has loaded', async () => {
+    const view = renderRigs({ rigLoaded: false })
+    const save = jest.fn(async () => {})
+
+    expect(view.result.current.writesHeld).toBe(true)
+    await run(view, async (h) => {
+      await h.handleNewRig()
+      await h.handleDuplicate()
+      await h.handleDelete()
+      await h.holdRigWrite(save)
+    })
+
+    expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
+    expect(view.confirm).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('turns every other rig write away while one saves', async () => {
+    let answerSave!: () => void
+    jest.mocked(ipcApi.saveDmxRig).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerSave = () => resolve({ success: true })
+        }),
+    )
+    const view = renderRigs()
+    const save = jest.fn(async () => {})
+
+    await act(async () => {
+      void view.result.current.handleNewRig()
+    })
+    expect(view.result.current.writesHeld).toBe(true)
+    await act(async () => {
+      void view.result.current.handleNewRig()
+      void view.result.current.handleDuplicate()
+      void view.result.current.handleDelete()
+      void view.result.current.holdRigWrite(save)
+    })
+    await act(async () => answerSave())
+
+    expect(ipcApi.saveDmxRig).toHaveBeenCalledTimes(1)
+    expect(ipcApi.deleteDmxRig).not.toHaveBeenCalled()
+    expect(view.confirm).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+    expect(view.result.current.writesHeld).toBe(false)
+  })
+})
+
 describe('useRigImportExport duplicate', () => {
   it('duplicates once when Duplicate is clicked twice while it saves', async () => {
     const view = renderRigs()
@@ -430,9 +524,22 @@ describe('useRigImportExport delete', () => {
 
   it('clears the routing of the only rig left', async () => {
     const routed = rig('b', 'Rig B', { outputs: ['sacn'] })
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([routed])
     const view = renderRigs({ rigs: [RIG_A, routed] })
     await run(view, (h) => h.handleDelete())
     expect(savedRig()).toEqual(RIG_B)
+    expect(view.result.current.rigs).toEqual([RIG_B])
+  })
+
+  it('keeps the routing of a rig left beside a rig created during the delete', async () => {
+    const routed = rig('b', 'Rig B', { outputs: ['sacn'] })
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([routed, RIG_C])
+    const view = renderRigs({ rigs: [RIG_A, routed] })
+    await run(view, (h) => h.handleDelete())
+
+    expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
+    expect(view.result.current.rigs).toEqual([routed, RIG_C])
+    expect(view.showToast).toHaveBeenCalledWith('Rig deleted: Rig A', 'success', 4000)
   })
 
   it('leaves an unrouted survivor as it is', async () => {
@@ -447,6 +554,21 @@ describe('useRigImportExport delete', () => {
     await run(view, (h) => h.handleDelete())
     expect(view.result.current.rigs).toEqual([RIG_B])
     expect(view.result.current.activeRigId).toBe('b')
+  })
+
+  it('says the routing of the rig left stays when the saved rigs cannot be read back', async () => {
+    const routed = rig('b', 'Rig B', { outputs: ['sacn'] })
+    jest.mocked(ipcApi.getDmxRigs).mockRejectedValue(new Error('offline'))
+    const view = renderRigs({ rigs: [RIG_A, routed] })
+    await run(view, (h) => h.handleDelete())
+
+    expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
+    expect(view.result.current.rigs).toEqual([routed])
+    expect(view.showToast).toHaveBeenCalledWith(
+      'Rig deleted: Rig A, but the output routing of Rig B could not be cleared. offline',
+      'error',
+      8000,
+    )
   })
 
   it.each([
@@ -517,6 +639,14 @@ describe('useRigImportExport saves whose restart fails', () => {
     expect(view.showToast).toHaveBeenCalledWith(RESTART_FAILED, 'error', 8000)
   })
 
+  it('selects the new rig and says the lights did not restart', async () => {
+    const view = renderRigs()
+    await run(view, (h) => h.handleNewRig())
+
+    expect(view.result.current.activeRigId).toBe(savedRig().id)
+    expect(view.showToast).toHaveBeenCalledWith(RESTART_FAILED, 'error', 8000)
+  })
+
   it('selects the duplicate and says the lights did not restart', async () => {
     const view = renderRigs()
     await run(view, (h) => h.handleDuplicate())
@@ -536,7 +666,9 @@ describe('useRigImportExport saves whose restart fails', () => {
 
   it('says the lights did not restart after clearing the routing of the rig left', async () => {
     jest.mocked(ipcApi.deleteDmxRig).mockResolvedValue({ success: true })
-    const view = renderRigs({ rigs: [RIG_A, rig('b', 'Rig B', { outputs: ['sacn'] })] })
+    const routed = rig('b', 'Rig B', { outputs: ['sacn'] })
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([routed])
+    const view = renderRigs({ rigs: [RIG_A, routed] })
     await run(view, (h) => h.handleDelete())
 
     expect(view.showToast).toHaveBeenCalledWith(RESTART_FAILED, 'error', 8000)

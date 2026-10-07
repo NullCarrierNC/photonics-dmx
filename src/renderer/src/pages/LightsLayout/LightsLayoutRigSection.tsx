@@ -1,12 +1,5 @@
-import React, { useRef, useState } from 'react'
+import React from 'react'
 import type { DmxRig } from '../../../../photonics-dmx/types'
-import { ConfigStrobeType } from '../../../../photonics-dmx/types'
-import { saveDmxRig } from '../../ipcApi'
-import { orThrow, restartErrorOf, restartFailureMessage } from '../../ipc/ipcResult'
-import { useToast } from '../../hooks/useToast'
-import { newRigName } from './lightsLayoutHelpers'
-import { createLogger } from '../../../../shared/logger'
-const log = createLogger('LightsLayoutRigSection')
 
 interface LightsLayoutRigSectionProps {
   rigs: DmxRig[]
@@ -14,15 +7,16 @@ interface LightsLayoutRigSectionProps {
   setActiveRigId: (id: string) => void
   rigName: string
   setRigName: (name: string) => void
-  onRigsChange: (rigs: DmxRig[]) => void
-  /** Return false to cancel a rig change or new rig when there are unsaved edits. */
+  /** Return false to cancel a rig change when there are unsaved edits. */
   onBeforeDiscardingUnsaved: () => Promise<boolean>
+  /** Create and select an empty rig (handles its own unsaved-changes guard). */
+  onNewRig: () => void
   /** Clone the selected rig (handles its own unsaved-changes guard). */
   onDuplicate: () => void
   /** Delete the selected rig (shows its own confirmation). */
   onDelete: () => void
-  /** Holds Delete while a rig save or delete is in flight. */
-  writing: boolean
+  /** Greys New Rig, Duplicate and Delete while rig writes are held. */
+  writesHeld: boolean
 }
 
 const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
@@ -31,59 +25,15 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
   setActiveRigId,
   rigName,
   setRigName,
-  onRigsChange,
   onBeforeDiscardingUnsaved,
+  onNewRig,
   onDuplicate,
   onDelete,
-  writing,
+  writesHeld,
 }) => {
-  const { showToast } = useToast()
-  // A rig save restarts the controllers, so a second click lands inside the first create. The ref
-  // turns that click away at once and the state greys the button until the create has finished.
-  const creatingRef = useRef(false)
-  const [creating, setCreating] = useState(false)
-
   const selectRig = async (nextId: string): Promise<void> => {
     if (!(await onBeforeDiscardingUnsaved())) return
     setActiveRigId(nextId)
-  }
-
-  const addRig = async (): Promise<void> => {
-    if (!(await onBeforeDiscardingUnsaved())) return
-    const newRig: DmxRig = {
-      id: crypto.randomUUID(),
-      name: newRigName(rigs.map((rig) => rig.name)),
-      active: true,
-      config: {
-        numLights: 0,
-        lightLayout: { id: 'front', label: 'Front only' },
-        strobeType: ConfigStrobeType.None,
-        frontLights: [],
-        backLights: [],
-        strobeLights: [],
-      },
-    }
-    try {
-      const restartError = restartErrorOf(orThrow(await saveDmxRig(newRig)))
-      onRigsChange([...rigs, newRig])
-      setActiveRigId(newRig.id)
-      setRigName(newRig.name)
-      if (restartError !== undefined) {
-        log.error('The restart after creating the rig failed:', restartError)
-        showToast(restartFailureMessage(restartError), 'error', 8000)
-      }
-    } catch (error) {
-      log.error('Failed to create new rig:', error)
-    }
-  }
-
-  const addRigOnce = async (): Promise<void> => {
-    if (creatingRef.current) return
-    creatingRef.current = true
-    setCreating(true)
-    await addRig().catch((error: unknown) => log.error('Failed to create new rig:', error))
-    creatingRef.current = false
-    setCreating(false)
   }
 
   return (
@@ -104,15 +54,15 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
         </div>
 
         <button
-          onClick={() => void addRigOnce()}
-          disabled={creating}
+          onClick={onNewRig}
+          disabled={writesHeld}
           className="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
           New Rig
         </button>
 
         <button
           onClick={onDuplicate}
-          disabled={!activeRigId}
+          disabled={!activeRigId || writesHeld}
           title="Create a copy of the selected rig"
           className="px-4 py-2 bg-indigo-500 text-white rounded hover:bg-indigo-600 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
           Duplicate
@@ -120,7 +70,7 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
 
         <button
           onClick={onDelete}
-          disabled={rigs.length <= 1 || writing}
+          disabled={rigs.length <= 1 || writesHeld}
           title={rigs.length <= 1 ? 'You need at least one rig' : 'Delete the selected rig'}
           className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
           Delete

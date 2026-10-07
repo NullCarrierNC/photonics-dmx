@@ -4,6 +4,7 @@ import type { DmxRig } from '../../../../photonics-dmx/types'
 import { getDmxRig, getDmxRigs, saveDmxRig } from '../../ipcApi'
 import { orThrow } from '../../ipc/ipcResult'
 import { createDefaultDmxRig } from './lightsLayoutHelpers'
+import { useToast } from '../../hooks/useToast'
 import type { Dispatch, SetStateAction } from 'react'
 import { createLogger } from '../../../../shared/logger'
 const log = createLogger('useLightsLayoutRig')
@@ -13,14 +14,17 @@ type SetRigId = (id: string) => void
 
 /**
  * Mount-time rig list + default rig creation, and load selected rig when `activeRigId` changes.
+ * `rigLoaded` holds true once the selected rig's read has answered with that rig.
  */
 export function useLightsLayoutRig(
   activeRigId: string | null,
   setRigs: SetRigs,
   setActiveRigId: SetRigId,
   setActiveLightsConfig: (config: LightingConfiguration) => void,
-): { rigName: string; setRigName: (name: string) => void } {
+): { rigName: string; setRigName: (name: string) => void; rigLoaded: boolean } {
+  const { showToast } = useToast()
   const [rigName, setRigName] = useState('')
+  const [loadedRigId, setLoadedRigId] = useState<string | null>(null)
 
   useEffect(() => {
     // A cleared effect stops before it writes, so a remount (StrictMode runs this twice) cannot
@@ -63,12 +67,20 @@ export function useLightsLayoutRig(
 
       try {
         const rig = await getDmxRig(activeRigId)
-        if (rig && !cancelled) {
-          setRigName(rig.name)
-          setActiveLightsConfig(rig.config)
+        if (cancelled) return
+        // A selection missing on disk stays held while the mount load above selects a rig on disk.
+        if (!rig) {
+          log.warn('No rig on disk for', activeRigId)
+          return
         }
+        setRigName(rig.name)
+        setActiveLightsConfig(rig.config)
+        setLoadedRigId(activeRigId)
       } catch (error) {
         log.error('Failed to load rig configuration:', error)
+        if (cancelled) return
+        const reason = error instanceof Error ? error.message : String(error)
+        showToast(`Failed to load the rig. ${reason}`, 'error', 8000)
       }
     }
 
@@ -78,7 +90,7 @@ export function useLightsLayoutRig(
     return () => {
       cancelled = true
     }
-  }, [activeRigId, setActiveLightsConfig])
+  }, [activeRigId, setActiveLightsConfig, showToast])
 
-  return { rigName, setRigName }
+  return { rigName, setRigName, rigLoaded: activeRigId !== null && loadedRigId === activeRigId }
 }
