@@ -6,6 +6,7 @@ import { RENDERER_RECEIVE } from '../shared/ipcChannels'
 import type { AudioLightingData } from '../photonics-dmx/listeners/Audio/AudioTypes'
 import { denyWebContentsWillNavigate } from './rendererSessionSecurity'
 import { rendererPageUrl } from './rendererScheme'
+import { devServerUrl } from './rendererOrigin'
 import { createLogger } from '../shared/logger'
 import { centredIn, fitWindowBounds, type WindowBounds } from './windowBounds'
 const log = createLogger('WindowManager')
@@ -244,9 +245,9 @@ export class WindowManager {
       this.onUnloadRefused(window, unload, event),
     )
 
-    const devUrl = process.env['ELECTRON_RENDERER_URL']
+    const devUrl = devServerUrl()
     const failed = onLoadFailure(spec.label)
-    if (is.dev && devUrl) {
+    if (devUrl) {
       window.loadURL(spec.query ? `${devUrl}?window=${spec.query}` : devUrl).catch(failed)
     } else {
       window.loadURL(rendererPageUrl(spec.query)).catch(failed)

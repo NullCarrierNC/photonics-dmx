@@ -7,6 +7,7 @@ import { setupLifecycleHandlers } from '../../ipc/lifecycle-handlers'
 import type { ControllerManager } from '../../controllers/ControllerManager'
 import type { LifecyclePhase } from '../../../shared/ipcTypes'
 import { LIFECYCLE } from '../../../shared/ipcChannels'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 function registered(manager: {
   phase?: LifecyclePhase
@@ -25,7 +26,7 @@ function registered(manager: {
   const handlers = new Map<string, (event: unknown, payload?: unknown) => Promise<unknown>>()
   const ipcMain = {
     handle: (channel: string, fn: (event: unknown, payload?: unknown) => Promise<unknown>) =>
-      handlers.set(channel, fn),
+      handlers.set(channel, calledFromRenderer(fn)),
   }
   setupLifecycleHandlers(
     ipcMain as unknown as IpcMain,

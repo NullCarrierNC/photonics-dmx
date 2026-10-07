@@ -37,6 +37,7 @@ import {
   type DmxRig,
   type FixtureConfig,
 } from '../../../photonics-dmx/types'
+import { calledFromRenderer, eventFromPage, rendererEvent } from '../helpers/rendererEvent'
 
 function register(manager: ControllerManager): void {
   setupConsoleHandlers(mockIpcMain as never, manager)
@@ -46,7 +47,7 @@ function getHandler(channel: string): (e: unknown, d: unknown) => Promise<unknow
   const calls = mockIpcMain.handle.mock.calls
   for (let i = calls.length - 1; i >= 0; i--) {
     if (calls[i][0] === channel) {
-      return calls[i][1] as (e: unknown, d: unknown) => Promise<unknown>
+      return calledFromRenderer(calls[i][1] as (e: unknown, d: unknown) => Promise<unknown>)
     }
   }
   throw new Error(`no handler for ${channel}`)
@@ -339,7 +340,11 @@ describe('console DMX messages', () => {
     const listener = mockIpcMain.on.mock.calls.findLast(
       ([channel]) => channel === LIGHT.CONSOLE_SEND_DMX,
     )?.[1]
-    return { send: (data: unknown) => listener?.({}, data), setManualBuffer }
+    return {
+      send: (data: unknown) => listener?.(rendererEvent(), data),
+      sendFrom: (url: string, data: unknown) => listener?.(eventFromPage(url), data),
+      setManualBuffer,
+    }
   }
 
   it('drives the rig the console is open on', async () => {
@@ -348,6 +353,14 @@ describe('console DMX messages', () => {
     send({ rigId: 'rig-1', buffer: { 1: 255, 2: 'x' } })
 
     expect(setManualBuffer).toHaveBeenCalledWith({ 1: 255 }, { id: 'rig-1' })
+  })
+
+  it('drops a buffer sent by a page of another origin', async () => {
+    const { sendFrom, setManualBuffer } = await consoleOpenOn('rig-1')
+
+    sendFrom('https://example.com/', { rigId: 'rig-1', buffer: { 1: 255 } })
+
+    expect(setManualBuffer).not.toHaveBeenCalled()
   })
 
   it('drops a buffer numbered for another rig', async () => {

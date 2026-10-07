@@ -1,5 +1,6 @@
 import { createLogger } from '../../shared/logger'
 import { handleInvoke } from './handleInvoke'
+import { refusesSender } from './senderOrigin'
 import { IpcMain, type WebContents } from 'electron'
 import { ControllerManager } from '../controllers/ControllerManager'
 import { LIGHT } from '../../shared/ipcChannels'
@@ -53,7 +54,10 @@ export function setupConsoleHandlers(ipcMain: IpcMain, controllerManager: Contro
     return controllerManager.getConsoleModeController().isConsoleActive()
   })
 
-  ipcMain.on(LIGHT.CONSOLE_SEND_DMX, (_, data: unknown) => {
+  ipcMain.on(LIGHT.CONSOLE_SEND_DMX, (event, data: unknown) => {
+    if (refusesSender(event, LIGHT.CONSOLE_SEND_DMX, log)) {
+      return
+    }
     if (!isPlainObject(data) || typeof data.rigId !== 'string' || !isPlainObject(data.buffer)) {
       return
     }

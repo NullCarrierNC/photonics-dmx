@@ -25,11 +25,13 @@ type HeadersListener = (
   callback: (response: { responseHeaders: Record<string, string | string[]> }) => void,
 ) => void
 
+const mockApp = { isPackaged: true }
 const setPermissionRequestHandler = jest.fn<(h: RequestHandler) => void>()
 const setPermissionCheckHandler = jest.fn<(h: CheckHandler) => void>()
 const onHeadersReceived = jest.fn<(listener: HeadersListener) => void>()
 
 jest.mock('electron', () => ({
+  app: mockApp,
   session: {
     defaultSession: {
       setPermissionRequestHandler: (h: RequestHandler) => setPermissionRequestHandler(h),
@@ -46,8 +48,13 @@ import {
   installDefaultSessionPermissionHandlers,
 } from '../rendererSessionSecurity'
 
-/** Install the handlers and return them in a form a test can call directly. */
-function installed(): {
+const RENDERER_ORIGIN = 'photonics://renderer'
+
+/**
+ * Install the handlers and return them in a form a test can call directly, asked from `origin`
+ * unless a test names another.
+ */
+function installed(origin = RENDERER_ORIGIN): {
   request: (permission: string, details?: Record<string, unknown>) => boolean
   check: (permission: string, details?: Record<string, unknown>) => boolean
 } {
@@ -63,11 +70,11 @@ function installed(): {
         (value) => {
           granted = value
         },
-        details,
+        { requestingUrl: `${origin}/index.html`, ...details },
       )
       return granted === true
     },
-    check: (permission, details = {}) => checkHandler({}, permission, 'file://', details),
+    check: (permission, details = {}) => checkHandler({}, permission, origin, details),
   }
 }
 
@@ -103,6 +110,36 @@ describe('renderer session permissions', () => {
 
     expect(request('media', {})).toBe(false)
     expect(check('media', {})).toBe(false)
+  })
+
+  it.each([
+    ['another origin', 'https://example.com'],
+    ['another host on the renderer scheme', 'photonics://elsewhere'],
+    ['a local file', 'file://'],
+    ['the dev server outside development', 'http://localhost:5173'],
+  ])('refuses the microphone to a page from %s', (_label, origin) => {
+    const { request, check } = installed(origin)
+
+    expect(request('media', { mediaTypes: ['audio'] })).toBe(false)
+    expect(check('media', { mediaType: 'audio' })).toBe(false)
+    expect(request('clipboard-sanitized-write')).toBe(false)
+  })
+
+  it('grants the microphone to the dev server page while developing', () => {
+    mockApp.isPackaged = false
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      ELECTRON_RENDERER_URL: 'http://localhost:5173',
+    })
+    try {
+      const { request, check } = installed('http://localhost:5173')
+
+      expect(request('media', { mediaTypes: ['audio'] })).toBe(true)
+      expect(check('media', { mediaType: 'audio' })).toBe(true)
+    } finally {
+      mockApp.isPackaged = true
+      env.restore()
+    }
   })
 
   it('refuses everything else the renderer could ask for', () => {

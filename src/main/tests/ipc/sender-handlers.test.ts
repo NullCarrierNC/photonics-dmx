@@ -7,6 +7,7 @@ import { setupSenderHandlers } from '../../ipc/sender-handlers'
 import { validateSenderEnablePayload } from '../../ipc/inputValidation'
 import { sendToAllWindows } from '../../utils/windowUtils'
 import type { SenderConfig } from '../../../photonics-dmx/types'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 const mockIpcMain = {
   handle: jest.fn() as jest.MockedFunction<(...args: unknown[]) => void>,
@@ -33,7 +34,9 @@ const mockControllerManager = {
 }
 
 jest.mock('electron', () => ({
-  ipcMain: mockIpcMain,
+  get ipcMain() {
+    return mockIpcMain
+  },
 }))
 
 jest.mock('../../utils/windowUtils', () => ({
@@ -53,7 +56,7 @@ function getHandler(channel: string) {
   const calls = (mockIpcMain.handle as jest.Mock).mock.calls
   for (let i = calls.length - 1; i >= 0; i--) {
     if (calls[i][0] === channel) {
-      return calls[i][1] as (e: unknown, d: unknown) => Promise<unknown>
+      return calledFromRenderer(calls[i][1] as (e: unknown, d: unknown) => Promise<unknown>)
     }
   }
   throw new Error(`no handler for ${channel}`)

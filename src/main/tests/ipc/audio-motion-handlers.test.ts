@@ -8,6 +8,7 @@ import { registerAudioMotionConfigHandlers } from '../../ipc/config/audio-motion
 import { withCollaboratorGetters } from './managerFacades'
 import { sendToAllWindows } from '../../utils/windowUtils'
 import { CueRegistry } from '../../../photonics-dmx/cues/registries/CueRegistry'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 const mockIpcMain = {
   handle: jest.fn() as jest.MockedFunction<(...args: unknown[]) => void>,
@@ -65,7 +66,9 @@ const mockControllerManager = withCollaboratorGetters({
 })
 
 jest.mock('electron', () => ({
-  ipcMain: mockIpcMain,
+  get ipcMain() {
+    return mockIpcMain
+  },
 }))
 
 jest.mock('../../utils/windowUtils', () => ({
@@ -88,7 +91,7 @@ function getHandler(channel: string) {
   const calls = mockIpcMain.handle.mock.calls
   for (let i = calls.length - 1; i >= 0; i--) {
     if (calls[i][0] === channel) {
-      return calls[i][1] as (e: unknown, d: unknown) => Promise<unknown>
+      return calledFromRenderer(calls[i][1] as (e: unknown, d: unknown) => Promise<unknown>)
     }
   }
   throw new Error(`no handler for ${channel}`)

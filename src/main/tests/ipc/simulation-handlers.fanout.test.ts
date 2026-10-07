@@ -22,6 +22,7 @@ import { CueRegistry } from '../../../photonics-dmx/cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../photonics-dmx/cues/registries/AudioCueRegistry'
 import type { OutputSenderStateSnapshot } from '../../controllers/SenderLifecycleController'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (...args: unknown[]) => Promise<unknown> | unknown
 
@@ -34,7 +35,7 @@ interface FakeIpcMain {
 function makeIpcMain(): FakeIpcMain {
   const handlers = new Map<string, Handler>()
   const handle = jest.fn((channel: string, h: Handler) => {
-    handlers.set(channel, h)
+    handlers.set(channel, calledFromRenderer(h))
   })
   return {
     handle: handle as unknown as jest.Mock,

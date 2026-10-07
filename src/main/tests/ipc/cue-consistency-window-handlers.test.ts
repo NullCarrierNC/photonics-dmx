@@ -53,6 +53,7 @@ jest.mock('../../../photonics-dmx/cues/registries/cueRegistries', () => ({
 
 import { setupCueSelectionPrefsHandlers } from '../../ipc/cue-selection-prefs-handlers'
 import { CUE_CONSISTENCY_WINDOW_MS_MAX } from '../../../shared/cueConsistencyWindow'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 describe('SET_CUE_CONSISTENCY_WINDOW', () => {
   let handlers: Map<string, (event: unknown, ...args: any[]) => Promise<any>>
@@ -63,7 +64,7 @@ describe('SET_CUE_CONSISTENCY_WINDOW', () => {
     rb3SelectionMode = 'withinSong'
     handlers = new Map()
     mockIpcMain.handle.mockImplementation((channel: string, handler: any) => {
-      handlers.set(channel, handler)
+      handlers.set(channel, calledFromRenderer(handler))
     })
     setupCueSelectionPrefsHandlers(mockIpcMain as never, mockControllerManager as never)
   })
@@ -111,7 +112,7 @@ describe('RB3 cue group selection mode', () => {
     rb3SelectionMode = 'withinSong'
     handlers = new Map()
     mockIpcMain.handle.mockImplementation((channel: string, handler: any) => {
-      handlers.set(channel, handler)
+      handlers.set(channel, calledFromRenderer(handler))
     })
     setupCueSelectionPrefsHandlers(mockIpcMain as never, mockControllerManager as never)
   })

@@ -3,6 +3,7 @@ import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
 import { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
 import type { SimulationHost } from '../../ipc/simulation-handlers'
+import { rendererEvent } from './rendererEvent'
 
 type InvokeHandler = (event: unknown, ...args: unknown[]) => unknown
 
@@ -20,7 +21,7 @@ export function fakeIpcMain(): {
   }
   return {
     ipcMain: registrar as unknown as IpcMain,
-    invoke: async (channel, ...args) => handlers.get(channel)!({}, ...args),
+    invoke: async (channel, ...args) => handlers.get(channel)!(rendererEvent(), ...args),
   }
 }
 

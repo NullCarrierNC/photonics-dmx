@@ -10,6 +10,7 @@ import { CONFIG } from '../../../shared/ipcChannels'
 jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 
 import { registerCueSelectionConfigHandlers } from '../../ipc/config/cue-selection-handlers'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 class MockCue implements INetCue {
   private _id: string
@@ -43,7 +44,8 @@ describe('cue-selection-handlers: enabling a group at runtime', () => {
 
     handlers = new Map()
     const ipcMain = {
-      handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+      handle: (channel: string, fn: (...args: unknown[]) => unknown) =>
+        handlers.set(channel, calledFromRenderer(fn)),
       on: jest.fn(),
     }
     const controllerManager = {
@@ -114,7 +116,8 @@ describe('cue-selection-handlers: GET/SET serialization per domain', () => {
 
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {
-      handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+      handle: (channel: string, fn: (...args: unknown[]) => unknown) =>
+        handlers.set(channel, calledFromRenderer(fn)),
       on: jest.fn(),
     }
     const config = {

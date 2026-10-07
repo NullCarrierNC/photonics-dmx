@@ -5,6 +5,7 @@ jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 
 import { setupCueHandlers } from '../../ipc/cue-handlers'
 import { CUE } from '../../../shared/ipcChannels'
+import { eventFromPage, rendererEvent } from '../helpers/rendererEvent'
 
 type OnHandler = (event: unknown, ...args: unknown[]) => void
 
@@ -37,7 +38,7 @@ describe('setupCueHandlers listener switches', () => {
   it.each(SWITCHES)('answers %s once the change is done', async (channel, method) => {
     const { handlers, controllerManager } = setup(async () => {})
 
-    await expect(handlers.get(channel)!({})).resolves.toEqual({ success: true })
+    await expect(handlers.get(channel)!(rendererEvent())).resolves.toEqual({ success: true })
     expect(controllerManager[method]).toHaveBeenCalledTimes(1)
   })
 
@@ -48,7 +49,7 @@ describe('setupCueHandlers listener switches', () => {
         throw new Error('Lifecycle is shutting down')
       })
 
-      await expect(handlers.get(channel)!({})).resolves.toMatchObject({
+      await expect(handlers.get(channel)!(rendererEvent())).resolves.toMatchObject({
         success: false,
         error: expect.stringContaining('shutting down'),
       })
@@ -76,7 +77,8 @@ describe('setupCueHandlers cue-data mirror', () => {
     }
     setupCueHandlers(ipcMain as never, controllerManager as never)
     const setListen = onHandlers.get(CUE.SET_LISTEN_CUE_DATA)!
-    const windowEvent = (id: number) => ({ sender: Object.assign(new EventEmitter(), { id }) })
+    const windowEvent = (id: number) =>
+      rendererEvent({ sender: Object.assign(new EventEmitter(), { id }) })
     return { setListen, cueEvents, windowEvent }
   }
 
@@ -103,6 +105,19 @@ describe('setupCueHandlers cue-data mirror', () => {
     expect(cueEvents.listenerCount('cueHandled')).toBe(1)
 
     setListen(second, false)
+    expect(cueEvents.listenerCount('cueHandled')).toBe(0)
+  })
+
+  it('leaves the mirror off for a page of another origin', () => {
+    const { setListen, cueEvents } = setup()
+
+    setListen(
+      eventFromPage('https://example.com/', {
+        sender: Object.assign(new EventEmitter(), { id: 1 }),
+      }),
+      true,
+    )
+
     expect(cueEvents.listenerCount('cueHandled')).toBe(0)
   })
 

@@ -15,6 +15,7 @@ import { RENDERER_RECEIVE, RENDERER_SEND } from '../../shared/ipcChannels'
 import { createLogger } from '../../shared/logger'
 import { TeardownSteps } from '../../photonics-dmx/helpers/teardownSteps'
 import { validateAudioLightingData } from '../ipc/audioLightingValidation'
+import { isFromRenderer } from '../ipc/senderOrigin'
 import type { RigChain } from './RigChain'
 import { clearAndBlackOutChains } from './chainBlackout'
 import type { ChainFanout } from './ChainFanout'
@@ -30,11 +31,11 @@ export interface AudioControllerDeps {
   runtimeBroadcaster: RuntimeBroadcaster
 }
 
-type AudioDataHandler = (event: Pick<IpcMainEvent, 'sender'>, data: unknown) => void
+type AudioDataHandler = (event: Pick<IpcMainEvent, 'sender' | 'senderFrame'>, data: unknown) => void
 
-const FROM_ANOTHER_WINDOW = {
+const FROM_ANOTHER_PAGE = {
   ok: false,
-  error: 'sent by a window other than the one capturing audio',
+  error: 'sent by a page other than the one capturing audio',
 } as const
 
 export class AudioController {
@@ -141,8 +142,8 @@ export class AudioController {
         this.audioDataHandler = null
       }
       this.audioDataHandler = (event, data) => {
-        const fromCapture = event.sender.id === this.captureContentsId?.()
-        const validated = fromCapture ? validateAudioLightingData(data) : FROM_ANOTHER_WINDOW
+        const fromCapture = event.sender.id === this.captureContentsId?.() && isFromRenderer(event)
+        const validated = fromCapture ? validateAudioLightingData(data) : FROM_ANOTHER_PAGE
         if (!validated.ok) {
           this.invalidAudioFrameCount++
           const now = Date.now()

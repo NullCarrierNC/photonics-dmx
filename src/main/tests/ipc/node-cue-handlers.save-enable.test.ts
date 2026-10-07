@@ -15,6 +15,7 @@ import { ICueGroup } from '../../../photonics-dmx/cues/interfaces/INetCueGroup'
 import type { IAudioCue } from '../../../photonics-dmx/cues/interfaces/IAudioCue'
 import { AudioCueRegistry } from '../../../photonics-dmx/cues/registries/AudioCueRegistry'
 import type { NodeCueKind } from '../../../photonics-dmx/cues/types/nodeCueTypes'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 class MockCue implements INetCue {
   constructor(public cueId: string) {}
@@ -106,7 +107,8 @@ describe('node-cue save opts the saved group in', () => {
 
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {
-      handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+      handle: (channel: string, fn: (...args: unknown[]) => unknown) =>
+        handlers.set(channel, calledFromRenderer(fn)),
       on: jest.fn(),
     }
     setupNodeCueHandlers(ipcMain as never, controllerManager as never)
@@ -146,7 +148,8 @@ describe('node-cue save opts the saved group in', () => {
     }
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {
-      handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+      handle: (channel: string, fn: (...args: unknown[]) => unknown) =>
+        handlers.set(channel, calledFromRenderer(fn)),
       on: jest.fn(),
     }
     setupNodeCueHandlers(ipcMain as never, controllerManager as never)
@@ -189,7 +192,8 @@ describe('node-cue save opts the saved group in', () => {
     }
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {
-      handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+      handle: (channel: string, fn: (...args: unknown[]) => unknown) =>
+        handlers.set(channel, calledFromRenderer(fn)),
       on: jest.fn(),
     }
     setupNodeCueHandlers(ipcMain as never, controllerManager as never)
@@ -236,7 +240,8 @@ describe('node-cue save opts the saved group in', () => {
       }
       const handlers = new Map<string, (...args: unknown[]) => unknown>()
       const ipcMain = {
-        handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+        handle: (channel: string, fn: (...args: unknown[]) => unknown) =>
+          handlers.set(channel, calledFromRenderer(fn)),
         on: jest.fn(),
       }
       setupNodeCueHandlers(ipcMain as never, controllerManager as never)
@@ -288,7 +293,8 @@ describe('node-cue save opts the saved group in', () => {
       }
       const handlers = new Map<string, (...args: unknown[]) => unknown>()
       const ipcMain = {
-        handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+        handle: (channel: string, fn: (...args: unknown[]) => unknown) =>
+          handlers.set(channel, calledFromRenderer(fn)),
         on: jest.fn(),
       }
       setupNodeCueHandlers(ipcMain as never, controllerManager as never)
@@ -342,7 +348,8 @@ describe('node-cue save opts the saved group in', () => {
     }
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     const ipcMain = {
-      handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+      handle: (channel: string, fn: (...args: unknown[]) => unknown) =>
+        handlers.set(channel, calledFromRenderer(fn)),
       on: jest.fn(),
     }
     registerCueSelectionConfigHandlers(ipcMain as never, controllerManager as never)

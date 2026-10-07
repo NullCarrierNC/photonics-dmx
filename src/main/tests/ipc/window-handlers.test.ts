@@ -12,6 +12,7 @@ import type { IpcMain } from 'electron'
 import { setupWindowHandlers } from '../../ipc/window-handlers'
 import type { WindowManager } from '../../WindowManager'
 import { RENDERER_SEND, WINDOW } from '../../../shared/ipcChannels'
+import { eventFromPage, rendererEvent } from '../helpers/rendererEvent'
 
 function registered() {
   const windowManager = {
@@ -28,10 +29,12 @@ function registered() {
       listeners.set(channel, fn),
   }
   setupWindowHandlers(ipcMain as unknown as IpcMain, windowManager as unknown as WindowManager)
-  const invoke = (channel: string) => handlers.get(channel)!({}, undefined)
+  const invoke = (channel: string) => handlers.get(channel)!(rendererEvent(), undefined)
   const send = (channel: string, sender: unknown, payload: unknown) =>
-    listeners.get(channel)!({ sender }, payload)
-  return { invoke, send, windowManager }
+    listeners.get(channel)!(rendererEvent({ sender }), payload)
+  const sendFrom = (url: string, channel: string, sender: unknown, payload: unknown) =>
+    listeners.get(channel)!(eventFromPage(url, { sender }), payload)
+  return { invoke, send, sendFrom, windowManager }
 }
 
 describe('window IPC', () => {
@@ -68,6 +71,14 @@ describe('window IPC', () => {
       [page, true],
       [page, false],
     ])
+  })
+
+  it('ignores an unsaved-changes report from a page of another origin', () => {
+    const { sendFrom, windowManager } = registered()
+
+    sendFrom('https://example.com/', RENDERER_SEND.UNSAVED_CHANGES, { id: 7 }, true)
+
+    expect(windowManager.setUnsavedChanges).not.toHaveBeenCalled()
   })
 
   it('ignores an unsaved-changes report that is not a boolean', () => {

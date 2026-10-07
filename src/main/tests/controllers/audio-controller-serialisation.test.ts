@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 
-type FrameListener = (event: { sender: { id: number } }, data: unknown) => void
+type FrameListener = (
+  event: { sender: { id: number }; senderFrame: { url: string } | null },
+  data: unknown,
+) => void
 
 const mockIpcMain = {
   on: jest.fn<(channel: string, listener: FrameListener) => void>(),
@@ -22,6 +25,7 @@ import type { ConfigurationManager } from '../../../services/configuration/Confi
 import { DEFAULT_AUDIO_CONFIG } from '../../../photonics-dmx/listeners/Audio/AudioConfig'
 import { createDefaultCueDomains } from '../../../services/configuration/cueDomainTypes'
 import { RENDERER_RECEIVE, RENDERER_SEND } from '../../../shared/ipcChannels'
+import { RENDERER_PAGE_URL, eventFromPage } from '../helpers/rendererEvent'
 import { AudioCueProcessor } from '../../../photonics-dmx/processors/AudioCueProcessor'
 import type {
   AudioConfig,
@@ -171,13 +175,13 @@ describe('AudioController enable and disable', () => {
     const CAPTURE_WINDOW = 7
     const frame = { timestamp: 1, overallLevel: 0.5, bpm: 120, beatDetected: false, energy: 0.3 }
 
-    /** Delivers a frame to the listener audio registered, as if `senderId` sent it. */
-    const sendFrame = (senderId: number) => {
+    /** Delivers a frame to the listener audio registered, as if `senderId` sent it from `url`. */
+    const sendFrame = (senderId: number, url = RENDERER_PAGE_URL) => {
       const registered = mockIpcMain.on.mock.calls.filter(
         ([channel]) => channel === RENDERER_SEND.AUDIO_DATA,
       )
       const listener = registered[registered.length - 1][1]
-      listener({ sender: { id: senderId } }, frame)
+      listener(eventFromPage(url, { sender: { id: senderId } }), frame)
     }
 
     let mirrored: jest.Mock
@@ -194,6 +198,12 @@ describe('AudioController enable and disable', () => {
       sendFrame(CAPTURE_WINDOW)
 
       expect(mirrored).toHaveBeenCalledTimes(1)
+    })
+
+    it('drops a frame from a page of another origin inside the capturing window', () => {
+      sendFrame(CAPTURE_WINDOW, 'https://example.com/')
+
+      expect(mirrored).not.toHaveBeenCalled()
     })
 
     it('drops a frame from any other window', () => {

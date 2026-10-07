@@ -5,6 +5,7 @@ import { CueStyle, type INetCue } from '../../../photonics-dmx/cues/interfaces/I
 import { CueType } from '../../../photonics-dmx/cues/types/cueTypes'
 import { LIGHT } from '../../../shared/ipcChannels'
 import { setupCueGroupHandlers } from '../../ipc/cue-group-handlers'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (...args: unknown[]) => unknown
 
@@ -47,7 +48,7 @@ describe.each([
     registerGroups(registry)
     handlers = new Map()
     const ipcMain = {
-      handle: (name: string, fn: Handler) => handlers.set(name, fn),
+      handle: (name: string, fn: Handler) => handlers.set(name, calledFromRenderer(fn)),
       on: jest.fn(),
     }
     setupCueGroupHandlers(ipcMain as never, { getLifecyclePhase: () => 'running' } as never)

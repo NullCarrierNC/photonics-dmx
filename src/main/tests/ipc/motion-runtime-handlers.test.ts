@@ -3,6 +3,7 @@ import { setupMotionRuntimeHandlers } from '../../ipc/motion-runtime-handlers'
 import { LIGHT } from '../../../shared/ipcChannels'
 import type { ControllerManager } from '../../controllers/ControllerManager'
 import type { MotionCueChangePayload } from '../../../shared/ipc/common'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (...args: unknown[]) => Promise<unknown> | unknown
 
@@ -23,7 +24,7 @@ describe('GET_RUNNING_MOTION_CUE', () => {
     const handlers = new Map<string, Handler>()
     const ipcMain = {
       handle: (channel: string, h: Handler) => {
-        handlers.set(channel, h)
+        handlers.set(channel, calledFromRenderer(h))
       },
     }
     activeNetCueRef = jest.fn(() => null)

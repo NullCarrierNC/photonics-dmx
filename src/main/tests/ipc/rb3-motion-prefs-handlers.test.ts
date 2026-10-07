@@ -36,11 +36,12 @@ jest.mock('../../../photonics-dmx/cues/registries/CueRegistry', () => ({
 }))
 
 import { setupCueSelectionPrefsHandlers } from '../../ipc/cue-selection-prefs-handlers'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 function captureHandlers(): Map<string, (event: unknown, ...args: any[]) => Promise<any>> {
   const handlers = new Map<string, (event: unknown, ...args: any[]) => Promise<any>>()
   mockIpcMain.handle.mockImplementation((channel: string, handler: any) => {
-    handlers.set(channel, handler)
+    handlers.set(channel, calledFromRenderer(handler))
   })
   return handlers
 }

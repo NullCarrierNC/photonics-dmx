@@ -33,6 +33,7 @@ import {
 import { sendToAllWindows } from '../../utils/windowUtils'
 import { listenerStub, senderLifecycleStub, stubConfig } from './lifecycleStub'
 import { setLogSink } from '../../../shared/logger'
+import { rendererEvent } from '../helpers/rendererEvent'
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -120,7 +121,7 @@ describe('a Retry after a restart fails with the DMX console open', () => {
     const [, onRetry] = jest
       .mocked(ipcMain.handle)
       .mock.calls.find(([channel]) => channel === LIFECYCLE.RETRY_INIT)!
-    retry = async () => onRetry({} as never)
+    retry = async () => onRetry(rendererEvent() as never)
 
     await manager.init()
     expect(await manager.enableConsoleMode('A')).toEqual({ success: true })

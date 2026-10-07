@@ -23,6 +23,7 @@ jest.mock('fs/promises', () => ({
 }))
 
 import { setupEffectHandlers } from '../../ipc/effect-handlers'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>
 
@@ -74,7 +75,8 @@ describe('setupEffectHandlers', () => {
     loader = makeLoader()
     handlers = new Map()
     const ipcMain = {
-      handle: (channel: string, handler: Handler) => handlers.set(channel, handler),
+      handle: (channel: string, handler: Handler) =>
+        handlers.set(channel, calledFromRenderer(handler)),
       on: jest.fn(),
     }
     setupEffectHandlers(ipcMain as never, { getEffectLoader: () => loader } as never)

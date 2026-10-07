@@ -5,12 +5,14 @@ import { setupSenderHandlers } from '../../ipc/sender-handlers'
 import { validateSenderEnablePayload } from '../../ipc/validation/senderValidation'
 import { SacnSender } from '../../../photonics-dmx/senders/SacnSender'
 import { fakeNetworkInterfaces } from '../../../photonics-dmx/tests/helpers/fakeNetworkInterfaces'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (...args: unknown[]) => unknown
 const mockHandlers = new Map<string, Handler>()
 jest.mock('electron', () => ({
   ipcMain: {
-    handle: (channel: string, handler: Handler) => mockHandlers.set(channel, handler),
+    handle: (channel: string, handler: Handler) =>
+      mockHandlers.set(channel, calledFromRenderer(handler)),
     on: () => {},
   },
 }))

@@ -101,14 +101,15 @@ jest.mock('../../../photonics-dmx/helpers/dmxHelpers', () => ({
 }))
 
 import { setupConfigHandlers } from '../../ipc/config-handlers'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 function captureHandlers(): Map<string, (event: unknown, ...args: any[]) => Promise<any>> {
   const handlers = new Map<string, (event: unknown, ...args: any[]) => Promise<any>>()
   mockIpcMain.handle.mockImplementation((channel: string, handler: any) => {
-    handlers.set(channel, handler)
+    handlers.set(channel, calledFromRenderer(handler))
   })
   mockIpcMain.on.mockImplementation((channel: string, handler: any) => {
-    handlers.set(channel, handler)
+    handlers.set(channel, calledFromRenderer(handler))
   })
   return handlers
 }

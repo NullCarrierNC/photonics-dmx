@@ -49,6 +49,7 @@ import {
 } from '../../../renderer/src/components/cue-editor/lib/cueDefaults'
 import type { EditorDocument } from '../../../renderer/src/components/cue-editor/lib/types'
 import { resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Main = {
   base: string
@@ -89,7 +90,7 @@ async function bootMain(): Promise<Main> {
   const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
   const ipcMain = {
     handle: (channel: string, fn: (...args: unknown[]) => Promise<unknown>) =>
-      handlers.set(channel, fn),
+      handlers.set(channel, calledFromRenderer(fn)),
     on: jest.fn(),
   }
   const manager = {

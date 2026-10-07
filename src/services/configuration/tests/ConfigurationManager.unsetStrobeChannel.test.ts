@@ -18,6 +18,7 @@ import type { DmxValuesPayload } from '../../../shared/ipc/common'
 import { CONFIG, RIGS } from '../../../shared/ipcChannels'
 import { registerLightsRigsConfigHandlers } from '../../../main/ipc/config/lights-rigs-handlers'
 import type { ControllerManager } from '../../../main/controllers/ControllerManager'
+import { calledFromRenderer } from '../../../main/tests/helpers/rendererEvent'
 
 const APP_DATA = '/mock/app/data/path'
 
@@ -151,7 +152,7 @@ async function importedFromARigFile(): Promise<DmxRig> {
   const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
   const ipcMain = {
     handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) =>
-      handlers.set(channel, handler),
+      handlers.set(channel, calledFromRenderer(handler)),
     on: jest.fn(),
   }
   const controllers: Pick<ControllerManager, 'getConfig' | 'restartControllers'> = {

@@ -6,13 +6,14 @@ jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 import { setupNodeCueHandlers } from '../../ipc/node-cue-handlers'
 import { setupEffectHandlers } from '../../ipc/effect-handlers'
 import { EFFECTS, NODE_CUES } from '../../../shared/ipcChannels'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (event: unknown, payload?: unknown) => Promise<unknown>
 
 function registerValidators(loaders: { nodeCue: unknown; effect: unknown }): Map<string, Handler> {
   const handlers = new Map<string, Handler>()
   const ipcMain = {
-    handle: (channel: string, fn: Handler) => handlers.set(channel, fn),
+    handle: (channel: string, fn: Handler) => handlers.set(channel, calledFromRenderer(fn)),
     on: jest.fn(),
   }
   const controllerManager = {

@@ -11,6 +11,7 @@ import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
 import { CueType } from '../../../photonics-dmx/cues/types/cueTypes'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (...args: unknown[]) => Promise<unknown> | unknown
 
@@ -21,7 +22,9 @@ describe('simulate channel payloads', () => {
   beforeEach(() => {
     handlers = new Map()
     const ipc = {
-      handle: jest.fn((channel: string, h: Handler) => handlers.set(channel, h)),
+      handle: jest.fn((channel: string, h: Handler) =>
+        handlers.set(channel, calledFromRenderer(h)),
+      ),
       on: jest.fn(),
     }
     fanout = new ChainFanout()
