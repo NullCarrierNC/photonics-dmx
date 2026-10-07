@@ -35,6 +35,8 @@ const DEFAULT_TEST_MATCH = [
 ]
 /** Where Jest looks for tests when a config names no roots. */
 const DEFAULT_ROOTS = ['<rootDir>']
+/** The coverage provider Jest uses when a config names none. */
+const DEFAULT_COVERAGE_PROVIDER = 'babel'
 
 /**
  * @typedef {{
@@ -113,8 +115,8 @@ function coverageSettings(config) {
  *   or null when there is nothing to compare with
  * @returns {string[]} one line per threshold set lower or dropped, per new threshold key below the
  *   base's global floors, per collectCoverageFrom entry dropped, per exclusion added to
- *   collectCoverageFrom, per ignore pattern added and per change that stops a test running or
- *   narrows the run
+ *   collectCoverageFrom, per ignore pattern added, for a coverage provider other than the base's,
+ *   and per change that stops a test running or narrows the run
  */
 function loosenedCoverage(current, base) {
   if (!base) return []
@@ -150,6 +152,12 @@ function loosenedCoverage(current, base) {
     if (!then.ignorePatterns.includes(pattern)) {
       loosened.push(`coveragePathIgnorePatterns adds '${pattern}'`)
     }
+  }
+
+  const provider = current?.coverageProvider ?? DEFAULT_COVERAGE_PROVIDER
+  const baseProvider = base.coverageProvider ?? DEFAULT_COVERAGE_PROVIDER
+  if (provider !== baseProvider) {
+    loosened.push(`coverageProvider ${provider} differs from the base ${baseProvider}`)
   }
 
   return [...loosened, ...narrowedTests(current ?? {}, base), ...narrowedRun(current ?? {}, base)]
