@@ -153,8 +153,9 @@ label, category and port shape the editor draws each one with.
 
 ## Validation
 
-JSON files are validated against AJV schemas before load. Invalid files are reported (e.g. in the loader summary)
-and not registered. The cue editor validates on save and displays errors.
+JSON files are validated against AJV schemas before load. Invalid files are reported (e.g. in the loader summary).
+A file that has never loaded is not registered, and a loaded file that turns invalid keeps its last good version
+serving. The cue editor validates on save and displays errors.
 
 Compilers additionally enforce graph shape: cues require actions reachable from system events and event listeners;
 effects require effect-listener entry points. Shared physical action rules (targets, set-position, set-color,

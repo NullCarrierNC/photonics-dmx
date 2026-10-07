@@ -61,6 +61,16 @@ export interface NodeCueFileSummary {
 
 export type NodeCueListSummary = BaseListSummary<NodeCueMode, NodeCueFileSummary>
 
+/**
+ * A loaded file's group id changed, and the registry moved the selection held for `fromId` to
+ * `toId`. The loader emits it as 'groupRenamed'.
+ */
+export interface HeldGroupRename {
+  mode: NodeCueMode
+  fromId: string
+  toId: string
+}
+
 export type NodeCueLoadResult = BaseLoadResult
 
 /** Optional host callbacks for node cue debug/error emission; used when the host provides them. */
@@ -598,6 +608,12 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
       registry.unregisterGroup(registration.groupId)
       if (next?.mode === registration.mode) {
         registry.renameHeldGroup(registration.groupId, next.groupId)
+        const rename: HeldGroupRename = {
+          mode: registration.mode,
+          fromId: registration.groupId,
+          toId: next.groupId,
+        }
+        this.emit('groupRenamed', rename)
       }
     }
     this.summaries[registration.mode] = this.summaries[registration.mode].filter(

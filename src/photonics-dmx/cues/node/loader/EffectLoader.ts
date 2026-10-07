@@ -43,11 +43,14 @@ interface EffectLoaderOptions {
 }
 
 export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSummary> {
-  /** The group id each loaded effect file holds, by path. A file that fails its load holds none. */
+  /** The group id each loaded effect file holds, by path. A file that never loaded holds none. */
   private readonly groupHolders = new Map<string, GroupIdClaim<EffectMode>>()
 
   /** The renames a load gave each loaded file's variable names, by path. */
   private readonly variableRenames = new Map<string, ReadonlyMap<string, string>>()
+
+  /** The last good version of each loaded file, by resolved path. */
+  private readonly loadedFiles = new Map<string, EffectFile>()
 
   constructor(options: EffectLoaderOptions) {
     super(options.baseDir, 'effects', ['yarg', 'audio'], 'effect')
@@ -128,9 +131,10 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
   }
 
   /**
-   * Every valid effect file of a mode by group id, read from disk in one pass. Invalid files are
-   * skipped. A group id two files share goes to the file the loader let hold it, or else to the
-   * first in name order.
+   * Every valid effect file of a mode by group id, read from disk in one pass. A loaded file that
+   * is invalid on disk serves the last version that loaded, and other invalid files are skipped. A
+   * group id two files share goes to the file the loader let hold it, or else to the first in name
+   * order.
    */
   public async readEffectFilesByGroupId(mode: EffectMode): Promise<Map<string, EffectFile>> {
     const dir = this.dirs[mode]
@@ -141,9 +145,13 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
       if (!isJsonFile(file)) {
         continue
       }
+      const filePath = path.join(dir, file)
       try {
-        const filePath = path.join(dir, file)
-        const effectFile = await this.readFile(filePath)
+        const effectFile = await this.readFile(filePath).catch((error: unknown) => {
+          const loaded = this.loadedFiles.get(path.resolve(filePath))
+          if (!loaded) throw error
+          return loaded
+        })
         if (this.groupIdHolder(filePath, mode, effectFile.group.id)) {
           continue
         }
@@ -158,16 +166,11 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
     return byGroupId
   }
 
+  /**
+   * Load a file and hold its group id. A load that fails leaves a loaded file's last good version
+   * holding the id and serving, and the caller reports the error.
+   */
   protected async readAndRegister(mode: EffectMode, filePath: string): Promise<EffectFileSummary> {
-    try {
-      return await this.readAndHold(mode, filePath)
-    } catch (error) {
-      this.removeRegistration(filePath)
-      throw error
-    }
-  }
-
-  private async readAndHold(mode: EffectMode, filePath: string): Promise<EffectFileSummary> {
     const contents = await fs.readFile(filePath, 'utf-8')
     const parsed: unknown = JSON.parse(contents)
     const renames = variableRenamesOf(parsed)
@@ -190,6 +193,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
       this.refuseGroupId(displaced, mode, file.group.id, filePath)
     }
     this.holdGroupId(filePath, { mode, groupId: file.group.id })
+    this.loadedFiles.set(path.resolve(filePath), file)
     if (renames.size > 0) this.variableRenames.set(filePath, renames)
 
     // Compile each effect at load (and so at save, which calls loadFile) so invalid action
@@ -255,6 +259,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
 
   protected removeRegistration(filePath: string): void {
     this.variableRenames.delete(filePath)
+    this.loadedFiles.delete(path.resolve(filePath))
     const held = this.groupHolders.get(filePath)
     if (!held) return
     this.groupHolders.delete(filePath)

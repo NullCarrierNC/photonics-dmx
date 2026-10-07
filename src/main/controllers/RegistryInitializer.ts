@@ -6,6 +6,7 @@ import { getCueRegistry } from '../../photonics-dmx/cues/registries/cueRegistrie
 import {
   NodeCueLoader,
   NodeCueListSummary,
+  type HeldGroupRename,
 } from '../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import type { RuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster'
 import {
@@ -13,7 +14,7 @@ import {
   EffectListSummary,
   changedEffectFileIds,
 } from '../../photonics-dmx/cues/node/loader/EffectLoader'
-import { cueDomainBinding } from './cueDomainBindings'
+import { cueDomainBinding, persistHeldGroupRename } from './cueDomainBindings'
 import type { CueDomain } from '../../services/configuration/cueDomainTypes'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import type { CueFileLoadReport } from '../../shared/ipcTypes'
@@ -102,6 +103,11 @@ export class RegistryInitializer {
       },
       effectLoader: this.ctx.getEffectLoader() ?? undefined,
       runtimeBroadcaster: this.ctx.runtimeBroadcaster,
+    })
+    nodeCueLoader.on('groupRenamed', (rename: HeldGroupRename) => {
+      persistHeldGroupRename(this.ctx.getConfig(), rename).catch((error: unknown) => {
+        log.error(`Failed to save the rename of group '${rename.fromId}':`, error)
+      })
     })
     await this.loadAndWatch(nodeCueLoader, 'NodeCueLoader', 'node-cue')
     this.ctx.setNodeCueLoader(nodeCueLoader)

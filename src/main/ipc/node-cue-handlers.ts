@@ -4,14 +4,10 @@ import * as path from 'path'
 import { ControllerManager } from '../controllers/ControllerManager'
 import { nodeExecutionTelemetry, sendToAllWindows } from '../utils/windowUtils'
 import { onRendererGone } from '../utils/rendererGone'
-import type {
-  NodeCueFile,
-  NodeCueKind,
-  NodeCueMode,
-} from '../../photonics-dmx/cues/types/nodeCueTypes'
-import type { CueDomain } from '../../services/configuration/cueDomainTypes'
+import type { NodeCueFile, NodeCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
 import { validateNodeCueFile } from '../../photonics-dmx/cues/node/schema/validation'
 import {
+  CUE_DOMAINS_BY_MODE,
   cueDomainBinding,
   reconcileAndApplyGroups,
   serializeCueDomainOp,
@@ -38,13 +34,6 @@ const ensureLoader = (controllerManager: ControllerManager) => {
   return loader
 }
 
-/** The cue domain each mode selects a file's cues in, by the kind of cue. */
-const SAVED_CUE_DOMAINS: Record<NodeCueMode, Record<NodeCueKind, CueDomain>> = {
-  yarg: { lighting: 'yarg', motion: 'yargMotion' },
-  rb3: { lighting: 'rb3', motion: 'rb3Motion' },
-  audio: { lighting: 'audio', motion: 'audioMotion' },
-}
-
 async function persistGroupEnableAfterNodeCueSave(
   controllerManager: ControllerManager,
   mode: NodeCueMode,
@@ -57,7 +46,7 @@ async function persistGroupEnableAfterNodeCueSave(
   // reconcile against the registry so other newly-registered groups are auto-enabled, deregistered
   // ids are dropped, and the known baseline is refreshed.
   for (const kind of kinds) {
-    const domain = SAVED_CUE_DOMAINS[mode][kind]
+    const domain = CUE_DOMAINS_BY_MODE[mode][kind]
     const binding = cueDomainBinding(domain)
     await serializeCueDomainOp(domain, async () => {
       await reconcileAndApplyGroups(binding, config, [file.group.id])

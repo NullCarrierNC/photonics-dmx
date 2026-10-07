@@ -1,9 +1,12 @@
 import Ajv, { DefinedError, JSONSchemaType } from 'ajv'
 import addFormats from 'ajv-formats'
 import {
+  ActionNode,
   AudioEventType,
+  BaseEventNode,
   Connection,
   LogicNode,
+  NodeGraph,
   ValueSource,
   VariableDefinition,
 } from '../../types/nodeCueTypes'
@@ -73,6 +76,36 @@ export const detectCycles = (
   return findLoops(connections, logicIds).map(
     (loop) => `Circular dependency detected: ${loop.join(' → ')}`,
   )
+}
+
+/** Each value `keys` holds more than once, in the order it first repeats. */
+const repeated = (keys: Iterable<string>): string[] => {
+  const seen = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const key of keys) {
+    if (seen.has(key)) duplicates.add(key)
+    seen.add(key)
+  }
+  return [...duplicates]
+}
+
+/** Each name a list of variable definitions declares more than once. */
+export const duplicateVariableNames = (variables: readonly VariableDefinition[]): string[] =>
+  repeated(variables.map((variable) => variable.name))
+
+/** Each node id a graph gives to more than one node, across every node category. */
+export const duplicateNodeIds = (nodes: NodeGraph<BaseEventNode, ActionNode>): string[] => {
+  const all = [
+    ...nodes.events,
+    ...nodes.actions,
+    ...(nodes.logic ?? []),
+    ...(nodes.eventRaisers ?? []),
+    ...(nodes.eventListeners ?? []),
+    ...(nodes.effectRaisers ?? []),
+    ...(nodes.effectListeners ?? []),
+    ...(nodes.notes ?? []),
+  ]
+  return repeated(all.map((node) => node.id))
 }
 
 /**

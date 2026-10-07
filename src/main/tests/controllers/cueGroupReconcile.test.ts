@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals'
-import { reconcileEnabledGroups } from '../../controllers/cueGroupReconcile'
+import { reconcileEnabledGroups, renameStoredGroup } from '../../controllers/cueGroupReconcile'
 import {
   reconcileAndApplyGroups,
   type CueDomainRegistryBinding,
@@ -153,5 +153,25 @@ describe('reconcileAndApplyGroups', () => {
     await reconcileAndApplyGroups(fake, config)
 
     expect(holdStored).toHaveBeenCalledWith(['a', 'c'], ['a', 'b', 'c'])
+  })
+})
+
+describe('renameStoredGroup', () => {
+  it('gives the new id the place of an enabled old id', () => {
+    expect(renameStoredGroup(['a', 'b'], ['a', 'b'], 'a', 'z')).toEqual({
+      enabled: ['z', 'b'],
+      known: ['z', 'b'],
+    })
+  })
+
+  it('keeps the new id disabled when the old id was disabled', () => {
+    expect(renameStoredGroup(['b', 'z'], ['a', 'b', 'z'], 'a', 'z')).toEqual({
+      enabled: ['b'],
+      known: ['z', 'b'],
+    })
+  })
+
+  it('answers null for an id the domain never knew', () => {
+    expect(renameStoredGroup(['b'], ['b'], 'a', 'z')).toBeNull()
   })
 })
