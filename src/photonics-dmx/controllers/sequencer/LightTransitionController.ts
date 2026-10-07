@@ -143,10 +143,16 @@ export class LightTransitionController {
     ) {
       effectiveStartState.opacity = 0
     }
-    // A layer that shows nothing fades in its own end colour, so only the opacity ramps.
+    // A layer that shows nothing fades in its own end colour, so only the opacity ramps. A replace
+    // over lit layers fades from what they show, as it hides them from its first frame.
     if (effectiveStartState.opacity === 0) {
-      const { red, green, blue, intensity } = endState
+      const below =
+        (endState.blendMode ?? 'replace') === 'replace' && (endState.opacity ?? 1) > 0
+          ? this.blendBelow(lightId, layer, startTime)
+          : null
+      const { red, green, blue, intensity } = below ?? endState
       Object.assign(effectiveStartState, { red, green, blue, intensity })
+      if (below) Object.assign(effectiveStartState, { opacity: 1, blendMode: 'replace' })
     }
 
     // Prepare transition data
@@ -173,6 +179,24 @@ export class LightTransitionController {
       this._currentLayerStates.set(lightId, new Map<number, RGBIO>())
     }
     this._currentLayerStates.get(lightId)!.set(layer, { ...effectiveStartState })
+  }
+
+  /**
+   * The colour a light's layers under `layer` blend to at `time`, or null when they show nothing.
+   * A layer with a transition in flight is read where that transition is at `time`.
+   */
+  private blendBelow(lightId: string, layer: number, time: number): RGBIO | null {
+    const transitions = this._transitionsByLight.get(lightId)
+    const below = Array.from(this._currentLayerStates.get(lightId) ?? [])
+      .filter(([at]) => at < layer)
+      .sort(([a], [b]) => a - b)
+      .map(([at, state]) => {
+        const inFlight = transitions?.get(at)
+        return inFlight ? stepTransition(inFlight, time).state : state
+      })
+    const shown = below.reduce((out, state) => blendWithOpacity(out, state), transparentColor())
+    const lit = shown.red + shown.green + shown.blue + shown.intensity > 0
+    return lit ? shown : null
   }
 
   /**
