@@ -75,8 +75,8 @@ const TIMELINES: Record<string, string> = {
   'v0.6.0-alpha.6/audio-disco.json': '4ee55f98cb4e',
   'v0.6.0-alpha.6/audio-rock.json': '4748b00370df',
   'v0.6.0-alpha.6/stage-kit-alt-1.json': '332fa96dda7d',
-  'v0.6.0-alpha.6/yarg-alt1.json': '4ecdc19b8e3d',
-  'v0.6.0-alpha.6/yarg-fade.json': 'b1922d3d59f9',
+  'v0.6.0-alpha.6/yarg-alt1.json': '4fdf329a1661',
+  'v0.6.0-alpha.6/yarg-fade.json': 'dd7e40e5b05f',
   'v0.6.0-alpha.6/yarg-stagekit.json': '3faf7f83a8e3',
   'v0.6.2-alpha.6/audio-stagekit.json': '7444a163894a',
   'v0.7.0-alpha.7/audio-stagekit.json': '7444a163894a',
@@ -89,11 +89,11 @@ const TIMELINES: Record<string, string> = {
   'v0.7.0-alpha.7/rb3-stagekit.json': '5447f753e6e5',
   'v0.7.0-alpha.7/rb3-trail.json': '2d2fed707edb',
   'v0.7.0-alpha.7/stage-kit-alt-1.json': '332fa96dda7d',
-  'v0.7.0-alpha.7/yarg-alt1.json': '4ecdc19b8e3d',
-  'v0.7.0-alpha.7/yarg-fade.json': 'b1922d3d59f9',
+  'v0.7.0-alpha.7/yarg-alt1.json': '4fdf329a1661',
+  'v0.7.0-alpha.7/yarg-fade.json': 'dd7e40e5b05f',
   'v0.7.0-alpha.7/yarg-stagekit.json': '3faf7f83a8e3',
-  'v0.7.0-alpha.7-user/my-alt1.json': 'cd76c0051146',
-  'v0.7.0-alpha.7-user/yarg-alt1.json': 'e80f494a7470',
+  'v0.7.0-alpha.7-user/my-alt1.json': 'f5b9a261998c',
+  'v0.7.0-alpha.7-user/yarg-alt1.json': '7381bcce4baa',
 }
 
 /** The cue files each set holds, each distinct file under the first set that holds it. */
