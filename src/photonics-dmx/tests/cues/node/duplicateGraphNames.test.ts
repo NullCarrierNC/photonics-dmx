@@ -105,3 +105,27 @@ describe('node ids in one graph', () => {
     },
   )
 })
+
+describe('variable names in one effect', () => {
+  it.each([
+    ['YARG', 'yarg', validateYargEffectFile],
+    ['Audio', 'audio', validateAudioEffectFile],
+  ] as const)(
+    'refuses an effect declaring one variable name twice (%s)',
+    (_label, mode, validate) => {
+      const file = effectFile(mode, { events: [], actions: [paint('a')] })
+      const result = validate({
+        ...file,
+        effects: file.effects.map((effect) => ({
+          ...effect,
+          variables: [
+            { name: 'level', type: 'number', scope: 'cue', initialValue: 0 },
+            { name: 'level', type: 'number', scope: 'cue', initialValue: 1 },
+          ],
+        })),
+      })
+      expect(result.valid).toBe(false)
+      expect(result.errors).toContain("effect 'Effect': Duplicate variable name: 'level'")
+    },
+  )
+})

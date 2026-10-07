@@ -5,6 +5,7 @@ import {
   checkConditionalValidValues,
   detectCycles,
   duplicateNodeIds,
+  duplicateVariableNames,
   extractStructuredErrors,
   formatErrors,
 } from './helpers'
@@ -259,14 +260,9 @@ function runCueFileValidation<T extends NodeCueFile>(
 
   const semanticErrors: string[] = []
 
-  // Check for duplicate group-level variable names
   const groupVariables = fileData.group.variables ?? []
-  const groupVarNames = new Set<string>()
-  for (const varDef of groupVariables) {
-    if (groupVarNames.has(varDef.name)) {
-      semanticErrors.push(`Duplicate group-level variable name: '${varDef.name}'`)
-    }
-    groupVarNames.add(varDef.name)
+  for (const name of duplicateVariableNames(groupVariables)) {
+    semanticErrors.push(`Duplicate group-level variable name: '${name}'`)
   }
 
   const seenLightingKeys = new Set<string>()
@@ -287,16 +283,9 @@ function runCueFileValidation<T extends NodeCueFile>(
   }
 
   for (const cue of fileData.cues) {
-    // Check for duplicate cue-level variable names
     const cueVariables = cue.variables ?? []
-    const cueVarNames = new Set<string>()
-    for (const varDef of cueVariables) {
-      if (cueVarNames.has(varDef.name)) {
-        semanticErrors.push(
-          `cue '${cue.name}': Duplicate cue-level variable name: '${varDef.name}'`,
-        )
-      }
-      cueVarNames.add(varDef.name)
+    for (const name of duplicateVariableNames(cueVariables)) {
+      semanticErrors.push(`cue '${cue.name}': Duplicate cue-level variable name: '${name}'`)
     }
 
     for (const id of duplicateNodeIds(cue.nodes)) {
@@ -444,16 +433,19 @@ export interface EffectValidationResult<T = EffectFile> {
 
 /**
  * Runs the same graph-level semantic checks on a single effect definition that
- * the YARG/Audio cue validators run per-cue: logic-only cycle detection and
- * conditional literal-vs-variable validValues checks. Reuses the shared
- * {@link detectCycles} and {@link checkConditionalValidValues} helpers so effect
- * files reach parity with cue files (errors prefixed with the effect name via
- * the helpers' `cueName` parameter).
+ * the YARG/Audio cue validators run per-cue: duplicate variable names, duplicate
+ * node ids, logic-only cycle detection and conditional literal-vs-variable
+ * validValues checks. Reuses the shared helpers so effect files reach parity
+ * with cue files (errors prefixed with the effect name).
  */
 const checkEffectSemantics = (effect: EffectDefinition, semanticErrors: string[]): void => {
   // `nodes`/`connections` are schema-nullable on effect definitions, so guard.
   const logicNodes = effect.nodes?.logic ?? []
   const connections = effect.connections ?? []
+
+  for (const name of duplicateVariableNames(effect.variables ?? [])) {
+    semanticErrors.push(`effect '${effect.name}': Duplicate variable name: '${name}'`)
+  }
 
   if (effect.nodes) {
     for (const id of duplicateNodeIds(effect.nodes)) {

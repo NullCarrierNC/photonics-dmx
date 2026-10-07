@@ -89,6 +89,10 @@ const repeated = (keys: Iterable<string>): string[] => {
   return [...duplicates]
 }
 
+/** Each name a list of variable definitions declares more than once. */
+export const duplicateVariableNames = (variables: readonly VariableDefinition[]): string[] =>
+  repeated(variables.map((variable) => variable.name))
+
 /** Each node id a graph gives to more than one node, across every node category. */
 export const duplicateNodeIds = (nodes: NodeGraph<BaseEventNode, ActionNode>): string[] => {
   const all = [
