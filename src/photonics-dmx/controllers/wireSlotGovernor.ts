@@ -139,14 +139,15 @@ export class WireSlotGovernor {
   }
 
   /**
-   * Records channels written to the wire outside the cue frame, so the next cue frame releases the
-   * ones it does not address.
+   * A frame written to the wire outside the cue path, such as the DMX Console's, with the cue
+   * frame's release rule applied: an explicit 0 for every channel the slot last carried that
+   * `buffer` leaves out. The next frame on the slot releases what this one carries.
    */
-  markWritten(wireId: WireSenderId, buffer: Record<number, number>): void {
-    const written = this.slotFor(wireId).lastWrittenChannels
-    for (const key of Object.keys(buffer)) {
-      written.add(Number(key))
-    }
+  releasedFrame(wireId: WireSenderId, buffer: Record<number, number>): Record<number, number> {
+    const slot = this.slotFor(wireId)
+    snapshotInto(slot.buffer, buffer)
+    this.releaseUnwrittenChannels(slot)
+    return { ...slot.buffer }
   }
 
   /**

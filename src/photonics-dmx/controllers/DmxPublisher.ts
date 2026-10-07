@@ -338,9 +338,9 @@ export class DmxPublisher {
 
   /**
    * DMX Console: send a raw universe buffer and take over output until {@link clearManualBuffer}.
-   * The buffer goes to the wire senders `rig` is routed to, and every other enabled sender releases
-   * the channels it last carried. A `kind: 'manual'` IPC payload lets the console page see its own
-   * loopback.
+   * The buffer goes to the wire senders `rig` is routed to, zeroing each channel the sender last
+   * carried and the buffer leaves out, and every other enabled sender releases what it last
+   * carried. A `kind: 'manual'` IPC payload lets the console page see its own loopback.
    *
    * Values reach the wire exactly as given, with no brightness scaling: the console is a raw
    * per-channel takeover, and calibration depends on reading back the number you typed. The master
@@ -363,8 +363,8 @@ export class DmxPublisher {
     const targets = this._resolveRigOutputs(rig, enabled)
     for (const wireId of enabled) {
       if (targets.includes(wireId)) {
-        this._governor.markWritten(wireId, out)
-        void this._wireDelay.send(wireId, out, CONSOLE_CHANNEL_PLAN)
+        const frame = this._governor.releasedFrame(wireId, out)
+        void this._wireDelay.send(wireId, frame, CONSOLE_CHANNEL_PLAN)
         continue
       }
       const release = this._governor.releaseAll(wireId)

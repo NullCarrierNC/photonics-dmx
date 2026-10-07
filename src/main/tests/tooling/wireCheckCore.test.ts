@@ -56,6 +56,63 @@ describe('wire check core', () => {
     expect(rows.map((row: { u?: number }) => row.u)).toEqual([1, 2, undefined])
   })
 
+  it('keeps a channel an Art-Net or USB frame leaves out at its last value', () => {
+    for (const wireId of ['artnet', 'enttecpro', 'opendmx']) {
+      const rows = recordingRows(
+        {
+          universe: 1,
+          sends: [
+            { ms: 0, wireId, buffer: { 2: 255 } },
+            { ms: 10, wireId, buffer: { 5: 255 } },
+          ],
+          endMs: 20,
+        },
+        [2, 5],
+      )
+      expect(rows.slice(0, 2)).toEqual([
+        { ms: 0, u: 1, src: 'publisher', ch: { 2: 255 } },
+        { ms: 10, u: 1, src: 'publisher', ch: { 5: 255 } },
+      ])
+    }
+  })
+
+  it('reads a channel an sACN frame leaves out as 0', () => {
+    const rows = recordingRows(
+      {
+        universe: 1,
+        sends: [
+          { ms: 0, wireId: 'sacn', buffer: { 2: 255 } },
+          { ms: 10, wireId: 'sacn', buffer: { 5: 255 } },
+        ],
+        endMs: 20,
+      },
+      [2, 5],
+    )
+    expect(rows[1]).toEqual({ ms: 10, u: 1, src: 'publisher', ch: { 2: 0, 5: 255 } })
+  })
+
+  it('keeps each retaining sender its own universe', () => {
+    const rows = recordingRows(
+      {
+        universe: 1,
+        sends: [
+          { ms: 0, wireId: 'artnet', universe: 1, buffer: { 2: 255 } },
+          { ms: 0, wireId: 'opendmx', universe: 2, buffer: { 3: 9 } },
+          { ms: 10, wireId: 'opendmx', universe: 2, buffer: { 4: 7 } },
+          { ms: 10, wireId: 'artnet', universe: 1, buffer: { 4: 1 } },
+        ],
+        endMs: 20,
+      },
+      [2, 3, 4],
+    )
+    expect(rows.slice(0, 4)).toEqual([
+      { ms: 0, u: 1, src: 'publisher', ch: { 2: 255 } },
+      { ms: 0, u: 2, src: 'publisher', ch: { 3: 9 } },
+      { ms: 10, u: 2, src: 'publisher', ch: { 4: 7 } },
+      { ms: 10, u: 1, src: 'publisher', ch: { 4: 1 } },
+    ])
+  })
+
   it('holds each expectation block to its own universe', () => {
     const twoUniverses = {
       ...recording(),
