@@ -88,8 +88,10 @@ const LightsLayout = () => {
     () => activeConfig?.strobeType || ConfigStrobeType.None,
   )
 
-  // Dedicated Strobe Count (0 if strobe effects is not Dedicated)
-  const [dedicatedStrobeCount, setDedicatedStrobeCount] = useState<number>(0)
+  // Dedicated strobe count, seeded from the config like the fields above (0 unless Dedicated).
+  const [dedicatedStrobeCount, setDedicatedStrobeCount] = useState<number>(() =>
+    activeConfig?.strobeType === ConfigStrobeType.Dedicated ? activeConfig.strobeLights.length : 0,
+  )
 
   const [highlightedLight, setHighlightedLight] = useState<number | null>(null)
   const [showSuccessMessage, setShowSuccessMessage] = useState(false)
