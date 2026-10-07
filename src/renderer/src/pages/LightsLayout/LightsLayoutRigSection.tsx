@@ -15,8 +15,8 @@ interface LightsLayoutRigSectionProps {
   onDuplicate: () => void
   /** Delete the selected rig (shows its own confirmation). */
   onDelete: () => void
-  /** Greys New Rig, Duplicate and Delete while any rig write is in flight. */
-  writing: boolean
+  /** Greys New Rig, Duplicate and Delete while rig writes are held. */
+  writesHeld: boolean
 }
 
 const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
@@ -29,7 +29,7 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
   onNewRig,
   onDuplicate,
   onDelete,
-  writing,
+  writesHeld,
 }) => {
   const selectRig = async (nextId: string): Promise<void> => {
     if (!(await onBeforeDiscardingUnsaved())) return
@@ -55,14 +55,14 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
 
         <button
           onClick={onNewRig}
-          disabled={writing}
+          disabled={writesHeld}
           className="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
           New Rig
         </button>
 
         <button
           onClick={onDuplicate}
-          disabled={!activeRigId || writing}
+          disabled={!activeRigId || writesHeld}
           title="Create a copy of the selected rig"
           className="px-4 py-2 bg-indigo-500 text-white rounded hover:bg-indigo-600 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
           Duplicate
@@ -70,7 +70,7 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
 
         <button
           onClick={onDelete}
-          disabled={rigs.length <= 1 || writing}
+          disabled={rigs.length <= 1 || writesHeld}
           title={rigs.length <= 1 ? 'You need at least one rig' : 'Delete the selected rig'}
           className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
           Delete

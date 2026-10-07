@@ -82,6 +82,7 @@ interface Options {
   isDirty?: boolean
   proceed?: boolean
   confirmed?: boolean
+  rigLoaded?: boolean
 }
 
 function renderRigs(options: Options = {}) {
@@ -107,6 +108,7 @@ function renderRigs(options: Options = {}) {
         setRigs,
         activeRigId,
         setActiveRigId,
+        rigLoaded: options.rigLoaded ?? true,
         setRigName,
         setActiveLightsConfig,
         myFixtureLibrary: library,
@@ -381,6 +383,23 @@ describe('useRigImportExport new rig', () => {
 })
 
 describe('useRigImportExport rig write hold', () => {
+  it('turns every rig write away until the rig has loaded', async () => {
+    const view = renderRigs({ rigLoaded: false })
+    const save = jest.fn(async () => {})
+
+    expect(view.result.current.writesHeld).toBe(true)
+    await run(view, async (h) => {
+      await h.handleNewRig()
+      await h.handleDuplicate()
+      await h.handleDelete()
+      await h.holdRigWrite(save)
+    })
+
+    expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
+    expect(view.confirm).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+  })
+
   it('turns every other rig write away while one saves', async () => {
     let answerSave!: () => void
     jest.mocked(ipcApi.saveDmxRig).mockImplementation(
@@ -395,7 +414,7 @@ describe('useRigImportExport rig write hold', () => {
     await act(async () => {
       void view.result.current.handleNewRig()
     })
-    expect(view.result.current.writing).toBe(true)
+    expect(view.result.current.writesHeld).toBe(true)
     await act(async () => {
       void view.result.current.handleNewRig()
       void view.result.current.handleDuplicate()
@@ -408,7 +427,7 @@ describe('useRigImportExport rig write hold', () => {
     expect(ipcApi.deleteDmxRig).not.toHaveBeenCalled()
     expect(view.confirm).not.toHaveBeenCalled()
     expect(save).not.toHaveBeenCalled()
-    expect(view.result.current.writing).toBe(false)
+    expect(view.result.current.writesHeld).toBe(false)
   })
 })
 

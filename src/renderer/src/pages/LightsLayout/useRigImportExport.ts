@@ -79,6 +79,8 @@ interface UseRigImportExportParams {
   setRigs: Dispatch<SetStateAction<DmxRig[]>>
   activeRigId: string | null
   setActiveRigId: (id: string) => void
+  /** Whether the selected rig's read has answered. Every rig write is held until it has. */
+  rigLoaded: boolean
   setRigName: (name: string) => void
   setActiveLightsConfig: (config: LightingConfiguration) => void
   myFixtureLibrary: DmxFixture[]
@@ -111,6 +113,7 @@ export function useRigImportExport({
   setRigs,
   activeRigId,
   setActiveRigId,
+  rigLoaded,
   setRigName,
   setActiveLightsConfig,
   myFixtureLibrary,
@@ -260,19 +263,23 @@ export function useRigImportExport({
   )
 
   // Every rig write on the page (Save Changes, Delete, New Rig, Duplicate, Import) restarts the
-  // controllers or rewrites the rigs file, so one runs at a time. A write asked for while another
-  // runs is turned away, and `writing` greys every rig write button until the first has finished.
+  // controllers or rewrites the rigs file, so one runs at a time, and none runs before the selected
+  // rig has loaded. A write asked for while held is turned away, and `writesHeld` greys every rig
+  // write button.
   const writingRef = useRef(false)
   const [writing, setWriting] = useState(false)
-  const holdRigWrite = useCallback(async (write: () => Promise<void>) => {
-    if (writingRef.current) return
-    writingRef.current = true
-    setWriting(true)
-    await write().finally(() => {
-      writingRef.current = false
-      setWriting(false)
-    })
-  }, [])
+  const holdRigWrite = useCallback(
+    async (write: () => Promise<void>) => {
+      if (writingRef.current || !rigLoaded) return
+      writingRef.current = true
+      setWriting(true)
+      await write().finally(() => {
+        writingRef.current = false
+        setWriting(false)
+      })
+    },
+    [rigLoaded],
+  )
 
   const commitPendingImport = useCallback(
     (rigName: string) => holdRigWrite(() => commitImport(rigName)),
@@ -416,7 +423,7 @@ export function useRigImportExport({
 
   return {
     pendingImport,
-    writing,
+    writesHeld: writing || !rigLoaded,
     holdRigWrite,
     handleExport,
     handleImport,

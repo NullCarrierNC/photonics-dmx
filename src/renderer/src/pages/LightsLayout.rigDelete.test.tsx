@@ -11,6 +11,7 @@ import {
   activeRigIdAtom,
   dmxRigsAtom,
   lightingPrefsAtom,
+  lightsLayoutHasUnsavedChangesAtom,
   myDmxLightsAtom,
 } from '../atoms'
 import { toastsAtom } from '../hooks/useToast'
@@ -254,5 +255,48 @@ describe('LightsLayout rig writes', () => {
 
     expect(store.get(dmxRigsAtom).map((held) => held.id)).toEqual(mainRigs.map((held) => held.id))
     expect(store.get(activeRigIdAtom)).toBe(mainRigs[2].id)
+  })
+})
+
+describe('LightsLayout before the rig read answers', () => {
+  it('reads saved and holds every rig write while the rig read is unanswered', async () => {
+    jest.mocked(ipcApi.getDmxRig).mockReturnValue(new Promise(() => {}))
+    const store = renderPage()
+    await screen.findByRole('button', { name: 'New Rig' })
+    await act(async () => {})
+
+    expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(false)
+    for (const button of rigWriteButtons()) expect(button).toBeDisabled()
+  })
+
+  it('offers the rig writes once the rig read answers', async () => {
+    renderPage()
+    await waitFor(() => {
+      for (const button of rigWriteButtons()) expect(button).toBeEnabled()
+    })
+  })
+
+  it('shows the failure and keeps every rig write held when the read fails', async () => {
+    jest.mocked(ipcApi.getDmxRig).mockRejectedValue(new Error('offline'))
+    const store = renderPage()
+    await waitFor(() => expect(store.get(toastsAtom)).toHaveLength(1))
+
+    expect(store.get(toastsAtom)[0]).toEqual(
+      expect.objectContaining({ message: 'Failed to load the rig. offline', type: 'error' }),
+    )
+    expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(false)
+    for (const button of rigWriteButtons()) expect(button).toBeDisabled()
+    fireEvent.click(screen.getByText('Save Changes'))
+    expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
+  })
+
+  it('keeps every rig write held when the read finds no rig', async () => {
+    jest.mocked(ipcApi.getDmxRig).mockResolvedValue(undefined)
+    const store = renderPage()
+    await waitFor(() => expect(ipcApi.getDmxRig).toHaveBeenCalled())
+    await act(async () => {})
+
+    expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(false)
+    for (const button of rigWriteButtons()) expect(button).toBeDisabled()
   })
 })

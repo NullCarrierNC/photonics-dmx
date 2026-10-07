@@ -106,7 +106,7 @@ const LightsLayout = () => {
     return merged
   })
 
-  const { rigName, setRigName } = useLightsLayoutRig(
+  const { rigName, setRigName, rigLoaded } = useLightsLayoutRig(
     activeRigId,
     setRigs,
     setActiveRigId,
@@ -309,11 +309,11 @@ const LightsLayout = () => {
   )
 
   const isDirty = useMemo(() => {
-    if (!savedRig) return false
+    if (!savedRig || !rigLoaded) return false
     return (
       !lightingConfigsEqual(currentLightingConfig, savedRig.config) || rigName !== savedRig.name
     )
-  }, [savedRig, currentLightingConfig, rigName])
+  }, [savedRig, rigLoaded, currentLightingConfig, rigName])
 
   useLayoutEffect(() => {
     setLightsLayoutUnsaved(isDirty)
@@ -339,7 +339,7 @@ const LightsLayout = () => {
 
   const {
     pendingImport,
-    writing,
+    writesHeld,
     holdRigWrite,
     handleExport,
     handleImport,
@@ -353,6 +353,7 @@ const LightsLayout = () => {
     setRigs,
     activeRigId,
     setActiveRigId,
+    rigLoaded,
     setRigName,
     setActiveLightsConfig,
     myFixtureLibrary,
@@ -484,7 +485,7 @@ const LightsLayout = () => {
               <button
                 type="button"
                 onClick={() => void handleImport()}
-                disabled={writing}
+                disabled={writesHeld}
                 title="Import a rig from a file"
                 className={rigToolbarButton}>
                 Import Layout
@@ -526,7 +527,7 @@ const LightsLayout = () => {
               onNewRig={() => void handleNewRig()}
               onDuplicate={() => void handleDuplicate()}
               onDelete={() => void handleDelete()}
-              writing={writing}
+              writesHeld={writesHeld}
             />
           )}
 
@@ -581,7 +582,7 @@ const LightsLayout = () => {
           {/* Save Button */}
           <button
             onClick={() => void holdRigWrite(handleSaveChanges)}
-            disabled={writing}
+            disabled={writesHeld}
             className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 mt-4 mb-10">
             Save Changes
           </button>

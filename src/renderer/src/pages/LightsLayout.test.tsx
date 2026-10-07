@@ -221,7 +221,7 @@ describe('LightsLayout save confirmation', () => {
         set(lightingPrefsAtom, {})
       },
     })
-    await waitFor(() => expect(screen.getByText('Save Changes')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
 
     await act(async () => {
       fireEvent.click(screen.getByText('Save Changes'))
@@ -484,9 +484,10 @@ describe('LightsLayout save whose restart fails', () => {
       return { success: true, restartError: 'sender failed' }
     })
     const store = renderPage()
+    await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
 
     await act(async () => {
-      fireEvent.click(await screen.findByText('Save Changes'))
+      fireEvent.click(screen.getByText('Save Changes'))
     })
     await waitFor(() => expect(store.get(toastsAtom)).toHaveLength(1))
 

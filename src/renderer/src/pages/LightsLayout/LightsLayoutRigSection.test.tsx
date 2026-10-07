@@ -20,7 +20,7 @@ function rigNamed(name: string): DmxRig {
   }
 }
 
-function renderSection(writing: boolean) {
+function renderSection(writesHeld: boolean) {
   const props = {
     rigs: [rigNamed('Rig 1'), rigNamed('Rig 2')],
     activeRigId: 'Rig 1',
@@ -31,7 +31,7 @@ function renderSection(writing: boolean) {
     onNewRig: jest.fn(),
     onDuplicate: jest.fn(),
     onDelete: jest.fn(),
-    writing,
+    writesHeld,
   }
   render(<LightsLayoutRigSection {...props} />)
   return props
@@ -40,7 +40,7 @@ function renderSection(writing: boolean) {
 afterEach(() => cleanup())
 
 describe('LightsLayoutRigSection rig writes', () => {
-  it.each(['New Rig', 'Duplicate', 'Delete'])('greys %s while a rig write runs', (name) => {
+  it.each(['New Rig', 'Duplicate', 'Delete'])('greys %s while rig writes are held', (name) => {
     renderSection(true)
     expect(screen.getByRole('button', { name })).toBeDisabled()
   })
