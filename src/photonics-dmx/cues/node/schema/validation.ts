@@ -4,6 +4,7 @@ import { validateAudioEffectSchema, validateYargEffectSchema } from './effectFil
 import {
   checkConditionalValidValues,
   detectCycles,
+  duplicateNodeIds,
   extractStructuredErrors,
   formatErrors,
 } from './helpers'
@@ -298,6 +299,10 @@ function runCueFileValidation<T extends NodeCueFile>(
       cueVarNames.add(varDef.name)
     }
 
+    for (const id of duplicateNodeIds(cue.nodes)) {
+      semanticErrors.push(`cue '${cue.name}': Duplicate node id: '${id}'`)
+    }
+
     // Check for circular dependencies (only logic-only cycles are invalid)
     const cycleErrors = detectCycles(cue.connections, cue.nodes.logic ?? [])
     semanticErrors.push(...cycleErrors.map((e) => `cue '${cue.name}': ${e}`))
@@ -449,6 +454,12 @@ const checkEffectSemantics = (effect: EffectDefinition, semanticErrors: string[]
   // `nodes`/`connections` are schema-nullable on effect definitions, so guard.
   const logicNodes = effect.nodes?.logic ?? []
   const connections = effect.connections ?? []
+
+  if (effect.nodes) {
+    for (const id of duplicateNodeIds(effect.nodes)) {
+      semanticErrors.push(`effect '${effect.name}': Duplicate node id: '${id}'`)
+    }
+  }
 
   // Check for circular dependencies (only logic-only cycles are invalid)
   const cycleErrors = detectCycles(connections, logicNodes)
