@@ -237,8 +237,13 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
     forEachRig(this.chains, 'clearing the audio cue', (c) => c.audioCueHandler?.clearCurrentCue())
   }
 
+  /** Destroys every chain's audio handler and drops it from its chain, even when destroy throws. */
   public audioDestroy(): void {
-    forEachRig(this.chains, 'destroying the audio handler', (c) => c.audioCueHandler?.destroy())
+    forEachRig(this.chains, 'destroying the audio handler', (c) => {
+      const handler = c.audioCueHandler
+      c.audioCueHandler = null
+      handler?.destroy()
+    })
   }
 
   /** Notify every chain's sequencer of an incoming beat (audio path triggers this when a
