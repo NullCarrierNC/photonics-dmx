@@ -8,6 +8,10 @@ import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 
 const ALT1 = path.join(__dirname, '../../../historical/v0.5.5-alpha.5/yarg-alt1.json')
+const MOTION = path.join(
+  __dirname,
+  '../../../../../../resources/defaults/node-data/cues/yarg/yarg-motion-default.json',
+)
 
 interface CueJson {
   cueType?: string
@@ -18,6 +22,13 @@ interface CueFileJson {
   bundled?: boolean
   group: { id: string; name: string; isDefault?: boolean }
   cues: CueJson[]
+}
+
+interface MotionFileJson extends Omit<CueFileJson, 'cues'> {
+  cues: Array<{
+    name: string
+    nodes: { actions?: Array<{ motionPattern?: { fanSpread?: unknown } }> }
+  }>
 }
 
 describe('reporting a cue file that does not load', () => {
@@ -65,6 +76,30 @@ describe('reporting a cue file that does not load', () => {
     expect(result.errors).toEqual([
       expect.stringMatching(
         /^user-broken\.json: .*cue 'Dischord'.*'blinding' is not a known Brightness/,
+      ),
+    ])
+  })
+
+  it('refuses a motion cue whose fan spread reads 1e999', async () => {
+    const file: MotionFileJson = JSON.parse(fs.readFileSync(MOTION, 'utf-8'))
+    const wave = file.cues.find((cue) => cue.name === 'Wave (Slow)')
+    const pattern = wave?.nodes.actions?.find((action) => action.motionPattern)?.motionPattern
+    if (!wave || !pattern) throw new Error('the library has no Wave (Slow) motion pattern')
+    pattern.fanSpread = { source: 'literal', value: 'INF' }
+    file.bundled = false
+    file.group = { id: 'user-motion', name: 'User motion', isDefault: false }
+    file.cues = [wave]
+    const cuesDir = path.join(baseDir, 'node-data', 'cues', 'yarg')
+    fs.mkdirSync(cuesDir, { recursive: true })
+    const text = JSON.stringify(file, null, 2).replace('"INF"', '1e999')
+    fs.writeFileSync(path.join(cuesDir, 'user-motion.json'), text)
+
+    const result = await loader.loadAll()
+
+    expect(result.failed).toBe(1)
+    expect(result.errors).toEqual([
+      expect.stringMatching(
+        /^user-motion\.json: .*motionPattern\.fanSpread must be a finite number/,
       ),
     ])
   })

@@ -237,6 +237,25 @@ const PARITY_CASES: ParityCase[] = [
     },
     expectedMessageMatch: /waitForConditionCount must be a positive finite number/,
   },
+  ...(
+    ['speed', 'size', 'fanSpread', 'panAmplitude', 'tiltAmplitude', 'panPhaseOffset'] as const
+  ).map(
+    (field): ParityCase => ({
+      description: `rejects a non-finite literal motion pattern ${field}`,
+      action: {
+        ...baseValidAction(),
+        effectType: 'motion-pattern',
+        color: undefined,
+        motionPattern: {
+          pattern: { source: 'literal', value: 'custom' },
+          speed: { source: 'literal', value: 0.5 },
+          size: { source: 'literal', value: 30 },
+          [field]: { source: 'literal', value: Number.POSITIVE_INFINITY },
+        },
+      },
+      expectedMessageMatch: new RegExp(`motionPattern\\.${field} must be a finite number`),
+    }),
+  ),
   {
     description: 'rejects an unknown easing literal',
     action: {
