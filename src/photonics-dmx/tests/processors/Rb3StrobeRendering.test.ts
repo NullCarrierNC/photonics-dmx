@@ -11,6 +11,7 @@ import { LightStateManager } from '../../controllers/sequencer/LightStateManager
 import { DmxLightManager } from '../../controllers/DmxLightManager'
 import { ManualTestClock } from '../helpers/sequencerHarness'
 import { rgbLight, createMockLightingConfig } from '../helpers/testFixtures'
+import { ConfigStrobeType } from '../../types'
 import { Rb3StageKitRigProcessor } from '../../processors/Rb3StageKitRigProcessor'
 import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
 import type { RGBIO } from '../../types'
@@ -39,6 +40,7 @@ async function runStrobe(clockMs: number, type: 'fastest' | 'fast' | 'medium'): 
       numLights: 8,
       frontLights: front,
       backLights: [],
+      strobeType: ConfigStrobeType.AllCapable,
       strobeLights: [front[0], front[4]],
     }),
   )

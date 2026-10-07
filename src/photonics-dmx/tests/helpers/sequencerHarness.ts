@@ -5,6 +5,7 @@ import { LightStateManager } from '../../controllers/sequencer/LightStateManager
 import { DmxLightManager } from '../../controllers/DmxLightManager'
 import { rgbLight, rgbMovingHeadLight, createMockLightingConfig } from './testFixtures'
 import type { ClockSource } from '../../controllers/sequencer/Clock'
+import { ConfigStrobeType } from '../../types'
 import type { DmxLight, RGBIO } from '../../types'
 
 /** A clock the test advances by hand, one tick per `tick` call. */
@@ -108,8 +109,10 @@ export const createSequencerHarness = (options: SequencerHarnessOptions = {}): S
   const backLights = createLights(backCount, 'back', frontCount, movingHead)
   const strobeLights = createLights(strobeCount, 'strobe', frontCount + backCount, movingHead)
 
+  // The strobe row is marked "Use as strobe", which strobes in a Strobe Enabled Lights rig.
   const config = createMockLightingConfig({
     numLights: frontCount + backCount + strobeCount,
+    strobeType: strobeCount > 0 ? ConfigStrobeType.AllCapable : ConfigStrobeType.None,
     frontLights,
     backLights,
     strobeLights,

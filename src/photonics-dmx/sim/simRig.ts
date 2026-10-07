@@ -9,7 +9,8 @@ import {
 /**
  * The simulator's rig: RGB fixtures in a front row, a back row and a strobe row, numbered on from
  * one row to the next, four channels each on universe 1. With `movingHeads`, the front and back
- * rows are RGB moving heads at the default head config, with pan and tilt after the four.
+ * rows are RGB moving heads at the default head config, with pan and tilt after the four. The
+ * strobe row is marked "Use as strobe" in a Strobe Enabled Lights rig, so it strobes.
  */
 export function buildSimRig(
   frontCount: number,
@@ -70,7 +71,7 @@ export function buildSimRig(
   return {
     numLights: frontCount + backCount + strobeCount,
     lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
-    strobeType: ConfigStrobeType.None,
+    strobeType: strobeCount > 0 ? ConfigStrobeType.AllCapable : ConfigStrobeType.None,
     frontLights,
     backLights,
     strobeLights,

@@ -15,6 +15,7 @@ import { getColor } from '../../helpers/dmxHelpers'
 import { CueData } from '../../cues/types/cueTypes'
 import { Effect, RGBIO } from '../../types'
 import { rgbLight, createMockLightingConfig } from '../helpers/testFixtures'
+import { ConfigStrobeType } from '../../types'
 import { performance as perfHooks } from 'perf_hooks'
 import { fakeLightingController } from '../helpers/fakeLightingController'
 import { createRb3StreamHarness, type Rb3StreamHarness } from '../helpers/rb3StreamHarness'
@@ -603,6 +604,7 @@ describe('StageKit strobe watchdog', () => {
   /** A rig with a strobe fixture, so a strobe command produces a real effect to observe. */
   function makeStrobeRigConfig() {
     return createMockLightingConfig({
+      strobeType: ConfigStrobeType.AllCapable,
       numLights: 4,
       frontLights: [
         rgbLight({ id: 's-f0', position: 0, fixtureId: 's-f0', isStrobeEnabled: true }),

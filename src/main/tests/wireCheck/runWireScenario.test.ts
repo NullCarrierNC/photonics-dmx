@@ -244,11 +244,14 @@ describe('runWireScenario', () => {
       rb3Library: 'rb3-stagekit',
       rig: {
         strobeType: 'Dedicated',
-        templates: [{ id: 'par', fixture: 'rgb', channels: RGB }],
+        templates: [
+          { id: 'par', fixture: 'rgb', channels: RGB },
+          { id: 'strobe', fixture: 'strobe', channels: { masterDimmer: 1, strobeChannel: 2 } },
+        ],
         lights: [
           { id: 'A', template: 'par', group: 'front', address: 1 },
           { id: 'B', template: 'par', group: 'front', address: 5 },
-          { id: 'S', template: 'par', group: 'strobe', address: 9 },
+          { id: 'S', template: 'strobe', group: 'strobe', address: 9 },
         ],
       },
       steps: [
@@ -267,8 +270,8 @@ describe('runWireScenario', () => {
       expect: {
         states: [
           { ch: { '2': 255, '3-4': 0, '5-8': 0 }, atMs: 60, holdMs: 400 },
-          { ch: { '9-12': 255 }, atMs: 520 },
-          { ch: { '9-12': 0 }, atMs: 560 },
+          { ch: { '9': 255 }, atMs: 520 },
+          { ch: { '9': 0 }, atMs: 560 },
         ],
       },
     }

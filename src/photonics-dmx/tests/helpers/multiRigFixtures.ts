@@ -48,7 +48,8 @@ export function makeRig(spec: RigSpec): DmxRig {
   const config: LightingConfiguration = {
     numLights: frontCount + backCount + strobeCount,
     lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
-    strobeType: ConfigStrobeType.None,
+    // The strobe row is marked "Use as strobe", which strobes in a Strobe Enabled Lights rig.
+    strobeType: strobeCount > 0 ? ConfigStrobeType.AllCapable : ConfigStrobeType.None,
     frontLights,
     backLights,
     strobeLights,

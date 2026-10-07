@@ -13,6 +13,7 @@ import type { Rb3StageKitRigProcessor } from '../../processors/Rb3StageKitRigPro
 import { ChainFanout } from '../../controllers/ChainFanout'
 import type { RigChain } from '../../controllers/RigChain'
 import { rgbLight, createMockLightingConfig } from '../helpers/testFixtures'
+import { ConfigStrobeType } from '../../types'
 import { fakeLightingController } from '../helpers/fakeLightingController'
 import { resetLogConfiguration, setLogSink, type LogEntry } from '../../../shared/logger'
 
@@ -248,6 +249,7 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     // Two rigs with strobe-flagged lights. After a medium strobe event, each rig's setState
     // alternates with its own interval; effect names start with `stagekit-strobe-{rigId}-`.
     const aConfig = createMockLightingConfig({
+      strobeType: ConfigStrobeType.AllCapable,
       numLights: 4,
       frontLights: [
         rgbLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
@@ -261,6 +263,7 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
       ],
     })
     const bConfig = createMockLightingConfig({
+      strobeType: ConfigStrobeType.AllCapable,
       numLights: 4,
       frontLights: [
         rgbLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0', isStrobeEnabled: true }),
@@ -312,6 +315,7 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
     // The strobe should run on A only — B's sequencer never receives strobe-derived
     // setState calls (its `applyStrobeEffect` is a no-op).
     const aConfig = createMockLightingConfig({
+      strobeType: ConfigStrobeType.AllCapable,
       numLights: 4,
       frontLights: [
         rgbLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
@@ -356,6 +360,7 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
 
   it('getStatus aggregates active lights, strobe effects, and strobed lights across rigs', async () => {
     const aConfig = createMockLightingConfig({
+      strobeType: ConfigStrobeType.AllCapable,
       numLights: 4,
       frontLights: [
         rgbLight({ id: 'a-f0', position: 0, fixtureId: 'a-f0', isStrobeEnabled: true }),
@@ -369,6 +374,7 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
       ],
     })
     const bConfig = createMockLightingConfig({
+      strobeType: ConfigStrobeType.AllCapable,
       numLights: 4,
       frontLights: [
         rgbLight({ id: 'b-f0', position: 0, fixtureId: 'b-f0', isStrobeEnabled: true }),

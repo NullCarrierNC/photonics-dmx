@@ -124,7 +124,10 @@ export class Rb3StageKitRigProcessor {
 
     const channelChops = (light: TrackedLight): boolean => {
       const fixture = this.lightManager.getDmxLight(light.id)
-      return fixture !== undefined && strobeChannelChops(fixture, strobeType)
+      return (
+        fixture !== undefined &&
+        strobeChannelChops(fixture, this.lightManager.getStrobeType(), strobeType)
+      )
     }
     const targetLights: TrackedLight[] = []
     const dmxLightIndices: number[] = []

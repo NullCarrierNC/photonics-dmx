@@ -1,4 +1,9 @@
-import { DEFAULT_STROBE_CHANNEL_VALUES, isFixtureType, type DmxFixture } from '../types'
+import {
+  DEFAULT_STROBE_CHANNEL_VALUES,
+  isFixtureType,
+  type ConfigStrobeType,
+  type DmxFixture,
+} from '../types'
 import type { StrobeSpeedSlot } from '../cues/types/cueTypes'
 import {
   applyChannelMixPlan,
@@ -6,17 +11,21 @@ import {
   type ChannelMixPlan,
 } from '../helpers/colorChannelMixer'
 import { buildBrightnessScaleMap, scaleDmxValueByPercent } from '../helpers/brightnessScaling'
-import { hasHardwareStrobeChannel } from '../helpers/strobeChannelRigInspection'
+import { chopsOwnStrobeChannel } from '../helpers/strobeChannelRigInspection'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('FixtureChannelWriter')
 
 /**
- * Whether a fixture's own strobe-speed channel chops while `slot` is active: a strobe-enabled
- * RGB-family fixture whose strobe channel has a DMX address. Dedicated STROBE fixtures are a
- * separate device class (no RGB to latch, no per-cue `strobeValues` model) and never do.
+ * Whether a fixture's own strobe-speed channel chops while `slot` is active, in a rig of
+ * `strobeType`. Physical strobe fixtures have no RGB to latch and no per-cue `strobeValues`, so
+ * they never do.
  */
-export function strobeChannelChops(fixture: DmxFixture, slot: StrobeSpeedSlot | null): boolean {
-  return slot != null && fixture.isStrobeEnabled && hasHardwareStrobeChannel(fixture)
+export function strobeChannelChops(
+  fixture: DmxFixture,
+  strobeType: ConfigStrobeType,
+  slot: StrobeSpeedSlot | null,
+): boolean {
+  return slot != null && chopsOwnStrobeChannel(fixture, strobeType)
 }
 
 function strobeChannelValue(fixture: DmxFixture, slot: StrobeSpeedSlot): number {
@@ -157,11 +166,13 @@ export class FixtureChannelWriter {
   /**
    * Writes what fixtures no light state reached this frame still put on the wire: the pinned fixed
    * channels of planned fixtures, and the strobe channel of each whose hardware strobe is chopping
-   * for `strobeSlot`. Colour channels need a state, so nothing else goes out.
+   * for `strobeSlot` in a rig of `strobeType`. Colour channels need a state, so nothing else goes
+   * out.
    */
   public writeUnvisited(
     fixtures: ReadonlyMap<string, DmxFixture>,
     visited: ReadonlySet<string>,
+    strobeType: ConfigStrobeType,
     strobeSlot: StrobeSpeedSlot | null,
   ): void {
     this._scaleMap = null
@@ -172,7 +183,7 @@ export class FixtureChannelWriter {
       if (
         strobeSlot &&
         typeof strobeChannel === 'number' &&
-        strobeChannelChops(fixture, strobeSlot)
+        strobeChannelChops(fixture, strobeType, strobeSlot)
       ) {
         this._write(strobeChannel, strobeChannelValue(fixture, strobeSlot), 'strobeChannel')
       }

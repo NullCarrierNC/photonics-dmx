@@ -1,12 +1,8 @@
-/**
- * isStrobeEnabled must gate ALL strobe output. The 'strobe' light group resolved by
- * DmxLightManager (which the opacity-flash strobe cues target) must exclude any light that is
- * not strobe-enabled, even if the layout placed it in the strobe array.
- */
 import { describe, expect, it } from '@jest/globals'
 import { DmxLightManager } from '../../controllers/DmxLightManager'
 import { ConfigStrobeType, FixtureTypes } from '../../types'
 import type { DmxLight, LightingConfiguration } from '../../types'
+import { rgbLight, strobeLight } from '../helpers/testFixtures'
 
 function strobeRow(id: string, isStrobeEnabled: boolean, position: number): DmxLight {
   return {
@@ -24,11 +20,14 @@ function strobeRow(id: string, isStrobeEnabled: boolean, position: number): DmxL
   }
 }
 
-function makeConfig(strobeLights: DmxLight[]): LightingConfiguration {
+function makeConfig(
+  strobeLights: DmxLight[],
+  strobeType = ConfigStrobeType.AllCapable,
+): LightingConfiguration {
   return {
     numLights: strobeLights.length,
     lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
-    strobeType: ConfigStrobeType.Dedicated,
+    strobeType,
     frontLights: [],
     backLights: [],
     strobeLights,
@@ -36,7 +35,7 @@ function makeConfig(strobeLights: DmxLight[]): LightingConfiguration {
 }
 
 describe('DmxLightManager strobe group gating', () => {
-  it("excludes lights that aren't strobe-enabled from the 'strobe' group", () => {
+  it("excludes RGB lights that aren't strobe-enabled from the 'strobe' group", () => {
     const mgr = new DmxLightManager(
       makeConfig([
         strobeRow('on-1', true, 1),
@@ -51,6 +50,35 @@ describe('DmxLightManager strobe group gating', () => {
   it("returns an empty 'strobe' group when no strobe-array light is enabled", () => {
     const mgr = new DmxLightManager(makeConfig([strobeRow('off-1', false, 1)]))
     expect(mgr.getLightsInGroup('strobe')).toEqual([])
+  })
+})
+
+describe("the 'strobe' group by strobe mode", () => {
+  const marked = rgbLight({ id: 'marked', position: 1, isStrobeEnabled: true })
+  const unmarked = rgbLight({ id: 'unmarked', position: 2, isStrobeEnabled: false })
+  const physical = strobeLight({ id: 'physical', position: 3, isStrobeEnabled: false })
+
+  it.each([
+    [ConfigStrobeType.None, []],
+    [ConfigStrobeType.Dedicated, ['physical']],
+    [ConfigStrobeType.AllCapable, ['marked', 'physical']],
+  ])('holds the lights a %s rig strobes', (strobeType, expected) => {
+    const mgr = new DmxLightManager({
+      ...makeConfig([], strobeType),
+      frontLights: [marked, unmarked, { ...physical, group: 'front' }],
+      strobeLights: strobeType === ConfigStrobeType.AllCapable ? [marked] : [],
+    })
+    expect(mgr.getLightsInGroup('strobe').map((l) => l.id)).toEqual(expected)
+  })
+
+  it('holds a physical strobe in the Dedicated strobe row and leaves an RGB row light out', () => {
+    const mgr = new DmxLightManager(
+      makeConfig(
+        [{ ...physical, group: 'strobe' }, strobeRow('row-par', true, 4)],
+        ConfigStrobeType.Dedicated,
+      ),
+    )
+    expect(mgr.getLightsInGroup('strobe').map((l) => l.id)).toEqual(['physical'])
   })
 })
 

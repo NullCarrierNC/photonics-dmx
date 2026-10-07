@@ -15,6 +15,7 @@ import { ILightingController } from '../../controllers/sequencer/interfaces'
 import { Rb3StageKitRigProcessor } from '../../processors/Rb3StageKitRigProcessor'
 import { DEFAULT_STAGEKIT_CONFIG } from '../../listeners/RB3/StageKitTypes'
 import { rgbLight, createMockLightingConfig } from '../helpers/testFixtures'
+import { ConfigStrobeType } from '../../types'
 import { fakeLightingController } from '../helpers/fakeLightingController'
 import { createRb3StreamHarness, type Rb3StreamHarness } from '../helpers/rb3StreamHarness'
 import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
@@ -48,6 +49,7 @@ function makeStrobeLightManager(): DmxLightManager {
       numLights: 4,
       frontLights: front,
       backLights: [],
+      strobeType: ConfigStrobeType.AllCapable,
       strobeLights: [front[0], front[1]],
     }),
   )
@@ -84,6 +86,7 @@ function makeMixedStrobeLightManager(): DmxLightManager {
       numLights: 6,
       frontLights: front,
       backLights: [],
+      strobeType: ConfigStrobeType.AllCapable,
       strobeLights: [front[0], plainStrobe, channelStrobe],
     }),
   )

@@ -1,6 +1,8 @@
 import { randomBetween } from '../helpers/utils'
 import { backLightBearingIsFlipped } from '../helpers/stageDirections'
+import { getStrobeLightsInConfig } from '../helpers/strobeChannelRigInspection'
 import {
+  ConfigStrobeType,
   LightingConfiguration,
   TrackedLight,
   LocationGroup,
@@ -73,12 +75,10 @@ export class DmxLightManager {
       }))
       .sort((a, b) => a.position - b.position)
 
-    // isStrobeEnabled is the authoritative gate for ALL strobe output on a fixture (both the
-    // opacity-flash path that targets the 'strobe' group and the hardware strobe-channel path
-    // gated again in DmxPublisher). A light placed in the strobe group but not strobe-enabled
-    // must never receive strobe output.
-    this._strobeLights = this.config.strobeLights
-      .filter((light) => light.isStrobeEnabled === true)
+    // The strobe group holds every light that strobes on strobe cues in this rig's strobe mode,
+    // from whichever row it sits in. The hardware strobe-channel chop in DmxPublisher follows the
+    // same rule.
+    this._strobeLights = getStrobeLightsInConfig(this.config)
       .map((light) => ({
         id: light.id,
         position: light.position,
@@ -125,9 +125,14 @@ export class DmxLightManager {
     return this._dmxLights
   }
 
+  /** The rig's strobe mode, which decides with each light whether it strobes. */
+  public getStrobeType(): ConfigStrobeType {
+    return this.config.strobeType
+  }
+
   /**
-   * Ids of the `strobe` group, matching {@link getLightsInGroup}; empty when the rig's strobe mode
-   * is `None`. Live set — do not mutate.
+   * Ids of the `strobe` group, matching {@link getLightsInGroup}. Empty when the rig's strobe mode
+   * is `None`. A live set, never mutated.
    */
   public getStrobeLightIds(): ReadonlySet<string> {
     return this._strobeLightIds
