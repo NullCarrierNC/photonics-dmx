@@ -27,9 +27,14 @@ const ROOT = join(__dirname, '..', '..', '..', '..')
 /** A config that signs nothing, ending in the mac block so indented lines extend it. */
 const UNSIGNED = 'win:\n  signExecutable: false\nmac:\n  identity: null\n'
 
+/** A package.json that names no builder config and no dependency with a builder preset. */
+const PLAIN_PACKAGE = { name: 'example', dependencies: {}, devDependencies: {} }
+
+const problemsIn = (yamlText: string): string[] => signingConfigProblems(yamlText, PLAIN_PACKAGE)
+
 describe('signingConfigProblems', () => {
   it('accepts identity null on mac and signing off on Windows', () => {
-    expect(signingConfigProblems(`${UNSIGNED}  notarize: false\n`)).toEqual([])
+    expect(problemsIn(`${UNSIGNED}  notarize: false\n`)).toEqual([])
   })
 
   it.each([
@@ -50,19 +55,20 @@ describe('signingConfigProblems', () => {
     ],
     ['Windows signing set on', 'win:\n  signExecutable: true\nmac:\n  identity: null\n'],
   ])('refuses %s', (_label, yamlText) => {
-    expect(signingConfigProblems(yamlText)).toHaveLength(1)
+    expect(problemsIn(yamlText)).toHaveLength(1)
   })
 
   it('names the Windows setting that signs', () => {
-    expect(
-      signingConfigProblems('win:\n  signExecutable: "false"\nmac:\n  identity: null\n'),
-    ).toEqual(['win.signExecutable must be false, not "false"'])
+    expect(problemsIn('win:\n  signExecutable: "false"\nmac:\n  identity: null\n')).toEqual([
+      'win.signExecutable must be false, not "false"',
+    ])
   })
 
-  it('holds the repository electron-builder.yml to no identity', () => {
-    expect(signingConfigProblems(readFileSync(join(ROOT, 'electron-builder.yml'), 'utf8'))).toEqual(
-      [],
-    )
+  it('holds the repository electron-builder.yml and package.json to no identity', () => {
+    const packageJson = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+    expect(
+      signingConfigProblems(readFileSync(join(ROOT, 'electron-builder.yml'), 'utf8'), packageJson),
+    ).toEqual([])
   })
 
   it.each([
@@ -70,7 +76,7 @@ describe('signingConfigProblems', () => {
     ['win.signtoolOptions', '  signtoolOptions:\n    certificateSha1: 0000\n'],
   ])('reports %s added to a copy of the repository file', (path, lines) => {
     const repository = readFileSync(join(ROOT, 'electron-builder.yml'), 'utf8')
-    expect(signingConfigProblems(repository.replace('\nwin:\n', `\nwin:\n${lines}`))).toEqual([
+    expect(problemsIn(repository.replace('\nwin:\n', `\nwin:\n${lines}`))).toEqual([
       `${path} configures code signing`,
     ])
   })
@@ -87,7 +93,7 @@ describe('signingConfigProblems', () => {
       '  hardenedRuntime: true',
       '',
     ].join('\n')
-    expect(signingConfigProblems(yamlText)).toEqual([
+    expect(problemsIn(yamlText)).toEqual([
       'mac.entitlements configures code signing',
       'mac.entitlementsInherit configures code signing',
       'mac.hardenedRuntime configures code signing',
@@ -110,21 +116,49 @@ describe('signingConfigProblems', () => {
       'mac.entitlementsLoginHelper',
     ],
   ])('reports %s', (_label, extra, path) => {
-    expect(signingConfigProblems(`${UNSIGNED}${extra}`)).toEqual([
-      `${path} configures code signing`,
-    ])
+    expect(problemsIn(`${UNSIGNED}${extra}`)).toEqual([`${path} configures code signing`])
   })
 
   it.each(['mas', 'masDev', 'pkg'])('reports a %s block', (block) => {
-    expect(signingConfigProblems(`${UNSIGNED}${block}:\n  category: x\n`)).toEqual([
+    expect(problemsIn(`${UNSIGNED}${block}:\n  category: x\n`)).toEqual([
       `${block} builds a signed package`,
     ])
   })
 
   it('reports notarize set anything but false', () => {
-    expect(signingConfigProblems(`${UNSIGNED}  notarize: true\n`)).toEqual([
-      'mac.notarize must be false',
+    expect(problemsIn(`${UNSIGNED}  notarize: true\n`)).toEqual(['mac.notarize must be false'])
+  })
+
+  it('refuses a build key in package.json, which electron-builder reads in place of the file', () => {
+    const packageJson = { ...PLAIN_PACKAGE, build: { afterSign: 'scripts/sign.js' } }
+    expect(signingConfigProblems(UNSIGNED, packageJson)).toEqual([
+      'package.json has a build key, which electron-builder reads in place of electron-builder.yml',
     ])
+  })
+
+  it('accepts a build key in package.json set to null', () => {
+    expect(signingConfigProblems(UNSIGNED, { ...PLAIN_PACKAGE, build: null })).toEqual([])
+  })
+
+  it.each([
+    ['a file', 'extends: ./parent.yml\n'],
+    ['a list of files', 'extends:\n  - ./parent.yml\n'],
+  ])('refuses extends naming %s, which adds a parent config', (_label, extra) => {
+    expect(problemsIn(`${extra}${UNSIGNED}`)).toEqual([
+      'extends adds a parent config, which electron-builder merges beneath electron-builder.yml',
+    ])
+  })
+
+  it.each([
+    ['react-scripts', 'dependencies'],
+    ['react-scripts', 'devDependencies'],
+    ['electron-webpack', 'devDependencies'],
+  ])('refuses %s in %s while the file leaves extends unset', (name, field) => {
+    const packageJson = { ...PLAIN_PACKAGE, [field]: { [name]: '1.0.0' } }
+    expect(signingConfigProblems(UNSIGNED, packageJson)).toEqual([
+      `${name} gives electron-builder a parent config unless electron-builder.yml sets extends: null`,
+    ])
+    expect(signingConfigProblems(`extends: null\n${UNSIGNED}`, packageJson)).toEqual([])
   })
 })
 

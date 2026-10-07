@@ -6,7 +6,7 @@
  *
  * The file is parsed, so the same words in a comment, a string or a template are not counted.
  */
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const ts = require('typescript')
 
 /** The top and bottom types, which any value can be cast to and then out of. */

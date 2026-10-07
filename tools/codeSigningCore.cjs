@@ -2,13 +2,13 @@
  * The code signing rules of the package check and the packaging wrapper, which keep every build
  * unsigned by a certificate.
  */
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { createHash } = require('node:crypto')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync } = require('node:fs')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { createRequire } = require('node:module')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { join, relative } = require('node:path')
 
 /** js-yaml as electron-builder resolves it, so the file reads here the way a build reads it. */
@@ -109,13 +109,49 @@ function deniedPaths(node, path, found) {
   return found
 }
 
+/** Dependencies that give electron-builder a parent config when the file sets no `extends`. */
+const PRESET_DEPENDENCIES = ['react-scripts', 'electron-webpack']
+
+/**
+ * @param {Record<string, unknown>} config electron-builder.yml, parsed
+ * @param {Record<string, unknown>} packageJson package.json, parsed
+ * @returns {string[]} one line per config electron-builder reads besides electron-builder.yml
+ */
+function configSourceProblems(config, packageJson) {
+  const problems = []
+  if (packageJson.build != null) {
+    problems.push(
+      'package.json has a build key, which electron-builder reads in place of electron-builder.yml',
+    )
+  }
+  if (!Object.hasOwn(config, 'extends')) {
+    for (const name of PRESET_DEPENDENCIES) {
+      if (
+        Object.hasOwn(entriesOf(packageJson.dependencies), name) ||
+        Object.hasOwn(entriesOf(packageJson.devDependencies), name)
+      ) {
+        problems.push(
+          `${name} gives electron-builder a parent config unless electron-builder.yml sets extends: null`,
+        )
+      }
+    }
+  } else if (config.extends !== null) {
+    problems.push(
+      'extends adds a parent config, which electron-builder merges beneath electron-builder.yml',
+    )
+  }
+  return problems
+}
+
 /**
  * @param {string} yamlText contents of electron-builder.yml
- * @returns {string[]} one line per way the config lets a build sign with a certificate
+ * @param {Record<string, unknown>} packageJson package.json, parsed
+ * @returns {string[]} one line per way the config lets a build sign with a certificate, and per
+ *   config electron-builder reads besides electron-builder.yml
  */
-function signingConfigProblems(yamlText) {
+function signingConfigProblems(yamlText, packageJson) {
   const config = yaml.load(yamlText) ?? {}
-  const problems = []
+  const problems = configSourceProblems(config, packageJson)
   const mac = config.mac
   if (mac === null || typeof mac !== 'object' || !Object.hasOwn(mac, 'identity')) {
     problems.push(

@@ -2,13 +2,13 @@
  * The packages a built bundle requires as it loads, and which of them package-lock.json marks
  * dev-only, which a packaged build leaves out.
  */
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { existsSync, readdirSync, readFileSync } = require('node:fs')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { builtinModules } = require('node:module')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { dirname, join, relative, resolve, sep } = require('node:path')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const ts = require('typescript')
 
 const BUILTIN = new Set(builtinModules)

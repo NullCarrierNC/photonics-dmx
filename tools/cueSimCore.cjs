@@ -3,9 +3,9 @@
  * a fingerprint, the committed fingerprint list, describing a cue whose fingerprint moved, and the
  * cueVersion guard. cue-sim-check.mjs owns git, the filesystem and the exit code.
  */
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { createHash } = require('node:crypto')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- a sibling tool core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { isMissingCommit, namedBases } = require('./coverageThresholdCore.cjs')
 
 /**

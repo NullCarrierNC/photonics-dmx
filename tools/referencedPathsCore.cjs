@@ -4,7 +4,7 @@
  * name, then deciding which of them git does not track. The CLI in referenced-paths-check.mjs owns
  * reading the files and asking git. Everything decidable from text lives here.
  */
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const ts = require('typescript')
 
 /** Extensions that mark a token as a file a command reads or runs. */

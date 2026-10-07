@@ -50,6 +50,35 @@ describe('loosenedCoverage', () => {
     expect(loosenedCoverage(config(), null)).toEqual([])
   })
 
+  it.each<[string, Config, Config, string]>([
+    [
+      'a provider the base does not use',
+      { coverageProvider: 'babel' },
+      { coverageProvider: 'v8' },
+      'coverageProvider babel differs from the base v8',
+    ],
+    [
+      'a provider where the base sets none',
+      { coverageProvider: 'v8' },
+      {},
+      'coverageProvider v8 differs from the base babel',
+    ],
+    [
+      'no provider where the base sets one',
+      {},
+      { coverageProvider: 'v8' },
+      'coverageProvider babel differs from the base v8',
+    ],
+  ])('names %s', (_label, current, base, line) => {
+    expect(loosenedCoverage(config(current), config(base))).toEqual([line])
+  })
+
+  it('passes the provider the base sets, and the default named outright', () => {
+    const v8 = { coverageProvider: 'v8' }
+    expect(loosenedCoverage(config(v8), config(v8))).toEqual([])
+    expect(loosenedCoverage(config({ coverageProvider: 'babel' }), config())).toEqual([])
+  })
+
   it('names each threshold set below the base', () => {
     const current = config({ coverageThreshold: thresholds(77, 79, 73, 70) })
 

@@ -1,29 +1,8 @@
 /**
- * Refuses a jest.config.js that loosens coverage against a base: a threshold set lower or dropped,
- * a new path or glob threshold below the base's global floors, a collectCoverageFrom entry dropped
- * or an exclusion added to it, a coveragePathIgnorePatterns entry added, or a change that stops
- * tests running, which is a project, a testRegex, testMatch or roots entry dropped, a
- * testPathIgnorePatterns or modulePathIgnorePatterns entry added, or a top-level option that
- * narrows the run, such as testNamePattern, set. The config is evaluated, and the working tree's
- * evaluation is held to the one `jest --coverage --showConfig` prints, so what is compared is the
- * config Jest runs with. The Jest command lines in package.json scripts, git hooks and workflows
- * are held to the base's too: a test path pattern or an option that narrows the tests Jest runs,
- * such as --shard, that the base does not pass fails the check, and so does a script, hook or
- * workflow that stops running Jest with coverage where the base runs it.
- *
- * The working tree is held to HEAD. With `--pushed`, as the pre-push hook runs it, the refs git is
- * pushing are read from stdin and each pushed commit is held to what the remote already has, or to
- * where it meets its upstream or `development` when the remote has nothing for it yet. Without it
- * the working tree is also held to where HEAD meets its upstream or `development`. Either way, a
- * `COVERAGE_BASE_REF` adds where HEAD meets that ref as one more base, which is how CI names the
- * commit it last passed on for a push, or the target of a pull request. namedBases in
- * coverageThresholdCore.cjs reads it, as the cueVersion guard does. A base that cannot be found
- * fails the check, and a base commit with no jest.config.js is skipped with a note.
- *
- * The routes around the config are checked in the working tree: a coverage option passed to Jest
- * by an npm script, a git hook or a workflow, a test:coverage script that does not collect
- * coverage, a counted source file that loads a file coverage leaves out, and a coverage ignore
- * hint in counted source.
+ * Refuses a jest.config.js, or a Jest command line in a script, hook or workflow, that loosens
+ * coverage against a base, with the rules in coverageThresholdCore.cjs. The working tree is held to
+ * HEAD and where it meets its upstream or `development`. With `--pushed`, as the pre-push hook runs
+ * it, each pushed commit is held to what the remote has, and `COVERAGE_BASE_REF` adds a base.
  */
 import { execFileSync } from 'node:child_process'
 import {

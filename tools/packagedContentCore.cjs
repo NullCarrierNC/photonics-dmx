@@ -3,11 +3,11 @@
  * from it into app.asar.unpacked, and the bundled defaults it copies into the resources folder.
  * The CLI in packaged-files-check.mjs finds each build and owns the exit code.
  */
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { createHash } = require('node:crypto')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { readdirSync, readFileSync } = require('node:fs')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { join } = require('node:path')
 
 /**
