@@ -1,7 +1,11 @@
 import { describe, it, expect } from '@jest/globals'
 import { FixtureTypes } from '../../../../photonics-dmx/types'
 import type { DmxLight, RgbLight } from '../../../../photonics-dmx/types'
-import { reassignNonStrobeGroups, mapDedicatedStrobeGroupRows } from './lightsLayoutState'
+import {
+  reassignNonStrobeGroups,
+  mapDedicatedStrobeGroupRows,
+  dropHighestStrobes,
+} from './lightsLayoutState'
 
 function makeLight(overrides: Partial<RgbLight> & Pick<RgbLight, 'id' | 'position'>): RgbLight {
   return {
@@ -42,5 +46,22 @@ describe('mapDedicatedStrobeGroupRows', () => {
     expect(out[0]!.isStrobeEnabled).toBe(false)
     expect(out[1]!.fixture).toBe(FixtureTypes.RGB)
     expect(out[1]!.isStrobeEnabled).toBe(true)
+  })
+})
+
+describe('dropHighestStrobes', () => {
+  const lights: DmxLight[] = [
+    makeLight({ id: 'front', position: 1, group: 'front' }),
+    makeLight({ id: 's3', position: 4, group: 'strobe' }),
+    makeLight({ id: 's1', position: 2, group: 'strobe' }),
+    makeLight({ id: 's2', position: 3, group: 'strobe' }),
+  ]
+
+  it('drops the strobes at the highest positions and keeps every other row', () => {
+    expect(dropHighestStrobes(lights, 1).map((light) => light.id)).toEqual(['front', 's1'])
+  })
+
+  it('keeps every row when the strobes are within the count', () => {
+    expect(dropHighestStrobes(lights, 5)).toEqual(lights)
   })
 })

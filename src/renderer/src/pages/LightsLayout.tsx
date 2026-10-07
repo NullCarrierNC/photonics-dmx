@@ -37,6 +37,7 @@ import {
 import {
   reassignNonStrobeGroups,
   mapDedicatedStrobeGroupRows,
+  dropHighestStrobes,
 } from './LightsLayout/lightsLayoutState'
 import { useLightsLayoutRig } from './LightsLayout/useLightsLayoutRig'
 import { useLightsLayoutDrag } from './LightsLayout/useLightsLayoutDrag'
@@ -89,8 +90,10 @@ const LightsLayout = () => {
     () => activeConfig?.strobeType || ConfigStrobeType.None,
   )
 
-  // Dedicated Strobe Count (0 if strobe effects is not Dedicated)
-  const [dedicatedStrobeCount, setDedicatedStrobeCount] = useState<number>(0)
+  // Dedicated strobe count, seeded from the config like the fields above (0 unless Dedicated).
+  const [dedicatedStrobeCount, setDedicatedStrobeCount] = useState<number>(() =>
+    activeConfig?.strobeType === ConfigStrobeType.Dedicated ? activeConfig.strobeLights.length : 0,
+  )
 
   const [highlightedLight, setHighlightedLight] = useState<number | null>(null)
   const [showSuccessMessage, setShowSuccessMessage] = useState(false)
@@ -218,6 +221,7 @@ const LightsLayout = () => {
   useEffect(() => {
     const { frontCount, backCount } = splitLights(selectedCount || 0, assignedToBack)
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- regroup rows on a new split
     setAllPrimaryLights((prev) => {
       const nonStrobeLights = prev.filter((l) => l.group !== 'strobe')
       const strobeLights = prev.filter((l) => l.group === 'strobe')
@@ -252,15 +256,7 @@ const LightsLayout = () => {
           updated.push(newStrobe)
         }
       } else if (currentCount > dedicatedStrobeCount) {
-        // Remove extra strobe lights
-        let toRemove = currentCount - dedicatedStrobeCount
-        updated = updated.filter((light) => {
-          if (light.group === 'strobe' && toRemove > 0) {
-            toRemove--
-            return false
-          }
-          return true
-        })
+        updated = dropHighestStrobes(updated, dedicatedStrobeCount)
       }
 
       return mapDedicatedStrobeGroupRows(updated)
@@ -271,6 +267,7 @@ const LightsLayout = () => {
   useEffect(() => {
     const isLayoutAvailable = availableLayouts.some((layout) => layout.id === selectedLayout)
     if (!isLayoutAvailable) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- fall back from an unfit layout
       setSelectedLayout('front')
       setAssignedToBack('None')
     }
