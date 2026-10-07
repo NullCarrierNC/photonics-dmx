@@ -349,10 +349,17 @@ const CueEditor: React.FC = () => {
         isOpen={showDeleteConfirm}
         title={`${deleteLabel}?`}
         message={
-          <>
-            This will permanently delete all items in the{' '}
-            <span className="font-medium">{filename}</span> file. This cannot be undone.
-          </>
+          editorDoc?.file.bundled === true ? (
+            <>
+              This will delete all items in the <span className="font-medium">{filename}</span>{' '}
+              file. It ships with Photonics and comes back on restart.
+            </>
+          ) : (
+            <>
+              This will permanently delete all items in the{' '}
+              <span className="font-medium">{filename}</span> file. This cannot be undone.
+            </>
+          )
         }
         confirmLabel="Delete"
         danger
