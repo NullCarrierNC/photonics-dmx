@@ -360,13 +360,23 @@ describe('useRigImportExport new rig', () => {
     expect(view.result.current.rigName).toBe(savedRig().name)
   })
 
-  it('adds nothing when the save is refused', async () => {
+  it('adds nothing and reports a refused save', async () => {
     jest.mocked(ipcApi.saveDmxRig).mockResolvedValue({ success: false, error: 'disk full' })
     const view = renderRigs()
     await run(view, (h) => h.handleNewRig())
 
     expect(view.result.current.rigs).toEqual([RIG_A, RIG_B])
     expect(view.result.current.activeRigId).toBe('a')
+    expect(view.showToast).toHaveBeenCalledWith('disk full', 'error', 5000)
+  })
+
+  it('reports a save that failed', async () => {
+    jest.mocked(ipcApi.saveDmxRig).mockRejectedValue(new Error('channel closed'))
+    const view = renderRigs()
+    await run(view, (h) => h.handleNewRig())
+
+    expect(view.result.current.rigs).toEqual([RIG_A, RIG_B])
+    expect(view.showToast).toHaveBeenCalledWith('Failed to create rig.', 'error', 5000)
   })
 
   it('names the rig after the numbers already taken', async () => {

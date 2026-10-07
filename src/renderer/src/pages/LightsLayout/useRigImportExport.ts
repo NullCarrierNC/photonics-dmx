@@ -21,7 +21,7 @@ import {
   deleteDmxRig,
 } from '../../ipcApi'
 import type { ImportRigSummary } from './components/ImportRigModal'
-import { orThrow, restartErrorOf, restartFailureMessage, wasCancelled } from '../../ipc/ipcResult'
+import { restartErrorOf, restartFailureMessage, wasCancelled } from '../../ipc/ipcResult'
 import { newRigName } from './lightsLayoutHelpers'
 import type { ToastType } from '../../hooks/useToast'
 import type { ConfirmOptions } from '../../hooks/useConfirm'
@@ -302,14 +302,21 @@ export function useRigImportExport({
       },
     }
     try {
-      const restartError = restartErrorOf(orThrow(await saveDmxRig(newRig)))
+      const res = await saveDmxRig(newRig)
+      if (!res.success) {
+        log.error('Failed to create new rig:', res.error)
+        showToast(res.error || 'Failed to create rig.', 'error', 5000)
+        return
+      }
       await selectSavedRig(newRig)
+      const restartError = restartErrorOf(res)
       if (restartError !== undefined) {
         log.error('The restart after creating the rig failed:', restartError)
         showToast(restartFailureMessage(restartError), 'error', 8000)
       }
     } catch (error) {
       log.error('Failed to create new rig:', error)
+      showToast('Failed to create rig.', 'error', 5000)
     }
   }, [onBeforeDiscardingUnsaved, rigs, selectSavedRig, showToast])
 
