@@ -74,6 +74,8 @@ class CueHandler extends EventEmitter {
   private readonly unsubscribeMotionWipe: () => void
   private currentPrimaryCue: INetCue | null = null
   private currentSecondaryCue: INetCue | null = null
+  /** The cue type the secondary overlay serves. Unticking it stops the overlay. */
+  private currentSecondaryType: CueType | null = null
   private currentStrobeCue: INetCue | null = null
   private currentStrobeType: CueType | null = null
   /**
@@ -457,11 +459,11 @@ class CueHandler extends EventEmitter {
         this.strobeState.setActive(cueTypeToStrobeSlot(cueType), 'net')
       } else if (incomingIsSecondary) {
         // Non-strobe overlays run concurrently with primary and strobes, but replace the existing secondary overlay.
-        if (this.currentSecondaryCue && this.currentSecondaryCue !== cue) {
-          this.currentSecondaryCue.onStop?.()
-          this.currentSecondaryCue = null
+        if (this.currentSecondaryCue !== cue) {
+          this.stopSecondaryCue()
         }
         this.currentSecondaryCue = cue
+        this.currentSecondaryType = cueType
       } else {
         // Primary: stop previous primary when switching to a different cue instance (e.g. different group); leave secondary untouched.
         if (this.currentPrimaryCue && this.currentPrimaryCue !== cue) {
@@ -472,8 +474,13 @@ class CueHandler extends EventEmitter {
       }
 
       runs.push(this.runCue(cue, cueType, historicCueData))
+    } else if (incomingIsStrobe) {
+      // A strobe speed with no cue to run leaves the strobe slot empty.
+      this.stopActiveStrobe()
+    } else if (cueType === this.currentSecondaryType) {
+      this.stopSecondaryCue()
     }
-    // No `else` log here: the registry already logs (and dedups) a missing cue implementation.
+    // The registry logs (and dedups) a missing cue implementation.
 
     // Strobe cues run in their own slot and must not drive motion selection. The coordinator reads
     // a new cue from the cue type each dispatch carries, so only non-strobe cues reach it.
@@ -568,13 +575,16 @@ class CueHandler extends EventEmitter {
       this.currentPrimaryCue.onStop?.()
       this.currentPrimaryCue = null
     }
-    if (this.currentSecondaryCue) {
-      this.currentSecondaryCue.onStop?.()
-      this.currentSecondaryCue = null
-    }
+    this.stopSecondaryCue()
     this.stopActiveStrobe()
     this.motionCoordinator.stop()
     this.applyMotionCue(null)
+  }
+
+  private stopSecondaryCue(): void {
+    this.currentSecondaryCue?.onStop?.()
+    this.currentSecondaryCue = null
+    this.currentSecondaryType = null
   }
 
   /** Stop the active cue. Used by simulation so restarting the same cue works reliably. */
