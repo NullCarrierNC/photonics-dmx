@@ -10,6 +10,7 @@ jest.mock('electron', () => ({
 import { ConfigurationManager } from '../ConfigurationManager'
 import { FIXTURE_FILES_SCHEMA_VERSION } from '../fixtureLoading'
 import { FixtureTypes } from '../../../photonics-dmx/types'
+import { CURRENT_RIGS_SCHEMA_VERSION } from '../../../photonics-dmx/helpers/lightingConfigMigration'
 
 const V042 = path.join(__dirname, '../../../photonics-dmx/tests/historical/v0.4.2')
 const NEWER_SCHEMA = FIXTURE_FILES_SCHEMA_VERSION + 1
@@ -146,6 +147,51 @@ describe('a lightsLayout.json from a newer schema', () => {
   })
 })
 
+describe('a dmxRigs.json from a newer fixture schema', () => {
+  /** The corpus rigs at this build's rigs schema, with a rig light field from a newer one. */
+  function newerRigsText(): string {
+    const stored = JSON.parse(fs.readFileSync(path.join(V042, 'dmxRigs.json'), 'utf8'))
+    stored.data.rigs[0].config.frontLights[0].futurePerLightTrim = 0.8
+    return JSON.stringify({
+      version: 1,
+      data: {
+        ...stored.data,
+        schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
+        fixtureSchemaVersion: NEWER_SCHEMA,
+      },
+    })
+  }
+
+  it('keeps the rigs file in place when a rig light carries a field from a newer fixture schema', async () => {
+    const dir = freshConfigDir()
+    fs.copyFileSync(path.join(V042, 'lights.json'), path.join(dir, 'lights.json'))
+    const text = newerRigsText()
+    fs.writeFileSync(path.join(dir, 'dmxRigs.json'), text)
+
+    const cm = new ConfigurationManager()
+    await settle()
+
+    expect(cm.getDmxRigs()).toHaveLength(1)
+    expect(fs.readFileSync(path.join(dir, 'dmxRigs.json'), 'utf8')).toBe(text)
+    expect(cm.drainConfigCorruptRecovery()).toContainEqual(
+      expect.objectContaining({ fileName: 'dmxRigs.json', reason: 'newerVersion' }),
+    )
+  })
+
+  it('refuses a rig save and keeps the file as the newer build wrote it', async () => {
+    const dir = freshConfigDir()
+    fs.copyFileSync(path.join(V042, 'lights.json'), path.join(dir, 'lights.json'))
+    const text = newerRigsText()
+    fs.writeFileSync(path.join(dir, 'dmxRigs.json'), text)
+    const cm = new ConfigurationManager()
+    const [rig] = cm.getDmxRigs()
+
+    await expect(cm.saveDmxRig({ ...rig, name: 'Renamed' })).rejects.toThrow(/newer version/)
+
+    expect(fs.readFileSync(path.join(dir, 'dmxRigs.json'), 'utf8')).toBe(text)
+  })
+})
+
 describe('an unstamped file holding a fixture type this build lacks', () => {
   it('keeps lights.json under its own name and reports it as a newer version file', async () => {
     const dir = freshConfigDir()
@@ -225,6 +271,22 @@ describe('the lights and layout files this build writes', () => {
     expect(storedData(dir, 'lightsLayout.json')).toMatchObject({
       numLights: 4,
       schemaVersion: FIXTURE_FILES_SCHEMA_VERSION,
+    })
+  })
+
+  it('stamp the rigs file with the fixture files schema beside its own', async () => {
+    const dir = freshConfigDir()
+    fs.copyFileSync(path.join(V042, 'lights.json'), path.join(dir, 'lights.json'))
+    fs.copyFileSync(path.join(V042, 'dmxRigs.json'), path.join(dir, 'dmxRigs.json'))
+
+    const cm = new ConfigurationManager()
+    await settle()
+    const [rig] = cm.getDmxRigs()
+    await cm.saveDmxRig({ ...rig, name: 'Renamed' })
+
+    expect(storedData(dir, 'dmxRigs.json')).toMatchObject({
+      schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
+      fixtureSchemaVersion: FIXTURE_FILES_SCHEMA_VERSION,
     })
   })
 

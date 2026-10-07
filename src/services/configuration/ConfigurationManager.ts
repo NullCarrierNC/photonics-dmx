@@ -20,6 +20,7 @@ import {
   loadLightingLayoutFixtures,
   loadUserLightsFixtures,
   stampFixtureFile,
+  stampRigsFixtureSchema,
 } from './fixtureLoading'
 import {
   CURRENT_RIGS_SCHEMA_VERSION,
@@ -67,11 +68,12 @@ const DEFAULT_DMX_RIGS: DmxRigsConfig = {
   schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
 }
 
-/** The schema a stored lights, layout or rigs file was stamped with, if it carries one. */
-function storedSchemaVersion(data: unknown): number | undefined {
-  return isPlainObject(data) && typeof data.schemaVersion === 'number'
-    ? data.schemaVersion
-    : undefined
+/** The version a stored lights, layout or rigs file holds under `key`, if it carries one. */
+function storedVersion(key: 'schemaVersion' | 'fixtureSchemaVersion') {
+  return (data: unknown): number | undefined => {
+    const stored = isPlainObject(data) ? data[key] : undefined
+    return typeof stored === 'number' ? stored : undefined
+  }
 }
 
 /**
@@ -113,7 +115,7 @@ export class ConfigurationManager {
     }
 
     const fixtureFilesVersion = {
-      of: storedSchemaVersion,
+      of: storedVersion('schemaVersion'),
       readsUpTo: FIXTURE_FILES_SCHEMA_VERSION,
       stamp: stampFixtureFile,
     }
@@ -123,24 +125,34 @@ export class ConfigurationManager {
       onCorruptRecovery: onCorrupt,
       validate: validateUserLightsData,
       normalizeLoaded: loadUserLightsFixtures,
-      dataVersion: fixtureFilesVersion,
+      dataVersions: [fixtureFilesVersion],
     })
     this.lightingLayout = new ConfigFile('lightsLayout.json', DEFAULT_LIGHTING_LAYOUT, 1, {
       onCorruptRecovery: onCorrupt,
       validate: validateLightingLayoutData,
       normalizeLoaded: loadLightingLayoutFixtures,
-      dataVersion: fixtureFilesVersion,
+      dataVersions: [fixtureFilesVersion],
     })
     // The ConfigFile envelope version stays at 1, and rig migrations run at load through a separate
     // internal schemaVersion (migrateDmxRigsConfig) because they need the userLights library to
     // realign each rig against its template, which ConfigFile.applyMigration has no access to. A
-    // schemaVersion above this build's holds the file as one from a newer build.
+    // schemaVersion or fixtureSchemaVersion above this build's holds the file as one from a newer
+    // build. A missing file is created by the first rig migration or rig save, so a rig built from
+    // an older layout is the first thing written to it.
     this.dmxRigs = new ConfigFile('dmxRigs.json', DEFAULT_DMX_RIGS, 1, {
       onCorruptRecovery: onCorrupt,
       validate: validateDmxRigsData,
       normalizeLoaded: (data, reportRepair) =>
         loadDmxRigsFixtures(data, this.getUserLights(), reportRepair),
-      dataVersion: { of: storedSchemaVersion, readsUpTo: CURRENT_RIGS_SCHEMA_VERSION },
+      dataVersions: [
+        { of: storedVersion('schemaVersion'), readsUpTo: CURRENT_RIGS_SCHEMA_VERSION },
+        {
+          of: storedVersion('fixtureSchemaVersion'),
+          readsUpTo: FIXTURE_FILES_SCHEMA_VERSION,
+          stamp: stampRigsFixtureSchema,
+        },
+      ],
+      writeDefaultsWhenMissing: false,
     })
 
     runStartupMigrations({

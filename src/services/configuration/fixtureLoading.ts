@@ -22,14 +22,20 @@ import { NewerDataError, type ConfigRepairReport } from './configCorruptTypes'
 import type { UserLightsConfig } from './startupMigrations'
 
 /**
- * The `schemaVersion` this build stamps on the lights and layout files, and the highest it reads in
- * them. A build that adds a fixture type or a fixture field moves it up.
+ * The `schemaVersion` this build stamps on the lights and layout files, and the
+ * `fixtureSchemaVersion` it stamps on the rigs file, and the highest it reads in them. A build that
+ * adds a fixture type or a fixture field moves it up.
  */
 export const FIXTURE_FILES_SCHEMA_VERSION = 1
 
 /** A lights or layout file's data as this build stores it. */
 export function stampFixtureFile<T extends object>(data: T): T {
   return { ...data, schemaVersion: FIXTURE_FILES_SCHEMA_VERSION }
+}
+
+/** A rigs file's data as this build stores it. The rig migrations set its rigs schema. */
+export function stampRigsFixtureSchema(data: DmxRigsConfig): DmxRigsConfig {
+  return { ...data, fixtureSchemaVersion: FIXTURE_FILES_SCHEMA_VERSION }
 }
 
 /** How many faults a repair report names before it counts the rest. */

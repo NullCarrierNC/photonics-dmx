@@ -110,7 +110,7 @@ describe('ConfigFile holding a file from a newer build', () => {
     const cf = new ConfigFile<Layout>(filename, { strobeType: 'None' }, 1, {
       validate: validateLayout,
       onCorruptRecovery: (info) => recoveries.push(info),
-      dataVersion: { of: (data) => (data as { shape?: number }).shape, readsUpTo: 2 },
+      dataVersions: [{ of: (data) => (data as { shape?: number }).shape, readsUpTo: 2 }],
     })
     cf.applyLoadMigration({ strobeType: 'None' })
 

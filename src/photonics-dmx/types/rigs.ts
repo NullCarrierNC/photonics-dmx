@@ -84,6 +84,8 @@ export interface DmxRigsConfig {
   rigs: DmxRig[]
   /** Schema version driving the on-read rig migrations, see `CURRENT_RIGS_SCHEMA_VERSION` and `migrateDmxRigsConfig`. */
   schemaVersion?: number
+  /** The fixture files schema its rig lights were written under, `FIXTURE_FILES_SCHEMA_VERSION`. */
+  fixtureSchemaVersion?: number
 }
 
 export const LOCATION_OPTIONS = ['front', 'back', 'strobe'] as const

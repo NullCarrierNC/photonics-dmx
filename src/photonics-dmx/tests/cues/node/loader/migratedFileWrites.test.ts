@@ -13,11 +13,22 @@ import { failFolderFlush, restoreFolderFlush } from '../../../helpers/failingFol
 
 jest.mock('fs/promises', () => {
   const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
-  return { ...actual, writeFile: jest.fn(actual.writeFile), open: jest.fn(actual.open) }
+  return {
+    ...actual,
+    writeFile: jest.fn(actual.writeFile),
+    open: jest.fn(actual.open),
+    copyFile: jest.fn(actual.copyFile),
+  }
 })
 
 const writeFileMock = jest.mocked(fsPromises.writeFile)
 const realWriteFile = jest.requireActual<typeof import('fs/promises')>('fs/promises').writeFile
+const copyFileMock = jest.mocked(fsPromises.copyFile)
+const realCopyFile = jest.requireActual<typeof import('fs/promises')>('fs/promises').copyFile
+
+/** The copies of `name` a load kept before writing it back. */
+const olderCopies = (dir: string, name: string): string[] =>
+  fs.readdirSync(dir).filter((file) => file.startsWith(`${name}.v-older-`))
 
 const HISTORICAL = path.join(__dirname, '../../../historical')
 
@@ -110,8 +121,76 @@ describe('writing back cue and effect files a load brings forward', () => {
     fs.rmSync(baseDir, { recursive: true, force: true })
     writeFileMock.mockReset()
     writeFileMock.mockImplementation(realWriteFile)
+    copyFileMock.mockImplementation(realCopyFile)
     restoreFolderFlush()
     jest.restoreAllMocks()
+  })
+
+  describe('a copy of the file as the older build wrote it', () => {
+    it('keeps the older cue file beside the brought-forward one', async () => {
+      const filePath = path.join(cuesDir, 'user-alt1.json')
+      const original = olderCueFileText('user-alt1')
+      fs.writeFileSync(filePath, original)
+
+      await loader.loadAll()
+
+      const [kept, ...others] = olderCopies(cuesDir, 'user-alt1.json')
+      expect(others).toEqual([])
+      expect(fs.readFileSync(path.join(cuesDir, kept), 'utf-8')).toBe(original)
+      expect(fs.readFileSync(filePath, 'utf-8')).not.toBe(original)
+    })
+
+    it('keeps the older effect file beside the brought-forward one', async () => {
+      const filePath = path.join(effectsDir, 'my-effects.json')
+      const original = fs.readFileSync(
+        path.join(HISTORICAL, 'f3f851db', 'my-effects.json'),
+        'utf-8',
+      )
+      fs.writeFileSync(filePath, original)
+
+      await effectLoader.loadAll()
+
+      const [kept] = olderCopies(effectsDir, 'my-effects.json')
+      expect(fs.readFileSync(path.join(effectsDir, kept), 'utf-8')).toBe(original)
+      expect(fs.readFileSync(filePath, 'utf-8')).not.toBe(original)
+    })
+
+    it('keeps one copy across loads once the file is brought forward', async () => {
+      const filePath = path.join(cuesDir, 'user-alt1.json')
+      fs.writeFileSync(filePath, olderCueFileText('user-alt1'))
+
+      await loader.loadAll()
+      await loader.dispose()
+      await new NodeCueLoader({
+        baseDir,
+        registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
+        effectLoader,
+        runtimeBroadcaster: noopRuntimeBroadcaster(),
+      }).loadAll()
+
+      expect(olderCopies(cuesDir, 'user-alt1.json')).toHaveLength(1)
+    })
+
+    it('leaves the file as it is on disk when the copy cannot be made', async () => {
+      const filePath = path.join(cuesDir, 'user-alt1.json')
+      const original = olderCueFileText('user-alt1')
+      fs.writeFileSync(filePath, original)
+      copyFileMock.mockImplementation(async () => {
+        throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+      })
+
+      const result = await loader.loadAll()
+
+      expect(fs.readFileSync(filePath, 'utf-8')).toBe(original)
+      expect(result).toEqual(
+        expect.objectContaining({
+          loaded: 1,
+          migrations: [],
+          unsaved: [expect.stringMatching(/^user-alt1\.json: Could not .*\(ENOSPC\)/)],
+        }),
+      )
+      expect(yarg.getGroup('user-alt1')?.cues.size).toBe(24)
+    })
   })
 
   describe('when the disk fills partway through the write-back', () => {
@@ -124,7 +203,10 @@ describe('writing back cue and effect files a load brings forward', () => {
       const result = await loader.loadAll()
 
       expect(fs.readFileSync(filePath, 'utf-8')).toBe(original)
-      expect(fs.readdirSync(cuesDir)).toEqual(['user-alt1.json'])
+      expect(fs.readdirSync(cuesDir)).toEqual([
+        'user-alt1.json',
+        ...olderCopies(cuesDir, 'user-alt1.json'),
+      ])
       expect(result).toEqual(expect.objectContaining({ loaded: 1, failed: 0 }))
       expect(yarg.getGroup('user-alt1')?.cues.size).toBe(24)
     })
@@ -141,7 +223,10 @@ describe('writing back cue and effect files a load brings forward', () => {
       const result = await effectLoader.loadAll()
 
       expect(fs.readFileSync(filePath, 'utf-8')).toBe(original)
-      expect(fs.readdirSync(effectsDir)).toEqual(['my-effects.json'])
+      expect(fs.readdirSync(effectsDir)).toEqual([
+        'my-effects.json',
+        ...olderCopies(effectsDir, 'my-effects.json'),
+      ])
       expect(result).toEqual(expect.objectContaining({ loaded: 1, failed: 0 }))
     })
   })
@@ -441,7 +526,7 @@ describe('writing back cue and effect files a load brings forward', () => {
       await expect(loader.saveFile('yarg', 'mine.json', edited)).rejects.toThrow('ENOSPC')
 
       expect(fs.readFileSync(filePath, 'utf-8')).toBe(loaded)
-      expect(fs.readdirSync(cuesDir)).toEqual(['mine.json'])
+      expect(fs.readdirSync(cuesDir)).toEqual(['mine.json', ...olderCopies(cuesDir, 'mine.json')])
     })
 
     it('refuses a file the user made read-only', async () => {

@@ -17,6 +17,12 @@ jest.mock('fs', () => {
   }
 })
 
+jest.mock('fs/promises', () => {
+  const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
+  return { ...actual, rename: jest.fn(actual.rename) }
+})
+
+import * as fsPromises from 'fs/promises'
 import { ConfigurationManager } from '../ConfigurationManager'
 import { CURRENT_RIGS_SCHEMA_VERSION } from '../../../photonics-dmx/helpers/lightingConfigMigration'
 
@@ -25,6 +31,19 @@ const V042 = path.join(HISTORICAL, 'v0.4.2')
 
 const renameSyncMock = jest.mocked(fs.renameSync)
 const realRenameSync = jest.requireActual<typeof fs>('fs').renameSync
+const renameMock = jest.mocked(fsPromises.rename)
+const realRename = jest.requireActual<typeof import('fs/promises')>('fs/promises').rename
+
+/** Lands the first write to `name`, then fails every later one as a process stopped would. */
+function stopAfterFirstWriteTo(name: string): void {
+  let landed = 0
+  renameMock.mockImplementation(async (from, to) => {
+    if (path.basename(String(to)) === name && landed++ > 0) {
+      throw Object.assign(new Error('EIO: process stopped'), { code: 'EIO' })
+    }
+    return realRename(from, to)
+  })
+}
 
 const createdDirs: string[] = []
 
@@ -133,6 +152,34 @@ describe('the legacy lightsLayout.json at launch', () => {
     expect(cm.getDmxRigs().map((rig) => rig.config.lightLayout.id)).toEqual(['two-rows'])
     expect(stored.schemaVersion).toBe(CURRENT_RIGS_SCHEMA_VERSION)
     expect(stored.rigs[0].config.lightLayout.id).toBe('two-rows')
+  })
+})
+
+describe('the first launch after a build before rigs', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+    renameMock.mockImplementation(realRename)
+  })
+
+  it('keeps the first rig when the launch stops after one rigs write lands', async () => {
+    const dir = freshConfigDir()
+    copyV042(dir, ['lights.json', 'lightsLayout.json', 'prefs.json'])
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    stopAfterFirstWriteTo('dmxRigs.json')
+    await new ConfigurationManager().settled()
+    renameMock.mockImplementation(realRename)
+
+    const next = new ConfigurationManager()
+
+    expect(next.getDmxRigs()).toHaveLength(1)
+  })
+
+  it('writes no rigs file for an install with no layout to bring forward', async () => {
+    const dir = freshConfigDir()
+
+    await new ConfigurationManager().settled()
+
+    expect(fs.existsSync(rigsPath(dir))).toBe(false)
   })
 })
 

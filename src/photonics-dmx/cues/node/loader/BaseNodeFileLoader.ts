@@ -115,6 +115,17 @@ async function assertWritableIfPresent(filePath: string): Promise<void> {
   }
 }
 
+/**
+ * Copy a file aside as `<name>.v-older-<time>` before a load writes it back brought forward. The
+ * copy never replaces a file, and a failed copy throws.
+ */
+async function keepOlderFile(filePath: string): Promise<void> {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const keptPath = `${filePath}.v-older-${stamp}`
+  await fs.copyFile(filePath, keptPath, fs.constants.COPYFILE_EXCL)
+  log.info(`Kept ${filePath} as ${keptPath} before writing it back brought forward`)
+}
+
 export abstract class BaseNodeFileLoader<
   TMode extends string,
   TSummary extends BaseFileSummary<TMode>,
@@ -412,9 +423,10 @@ export abstract class BaseNodeFileLoader<
 
   /**
    * Write back a file a load brought forward from an older build, with the `changes` the load
-   * made. The changes are reported as saved once the write lands. A file holding values this build
-   * does not know is left as it is, and so is one whose write fails. Both are reported as unsaved,
-   * and the next load reads them the same way again.
+   * made, after keeping a copy of the file as the older build wrote it. The changes are reported as
+   * saved once the write lands. A file holding values this build does not know is left as it is,
+   * and so is one whose copy or write fails. Both are reported as unsaved, and the next load reads
+   * them the same way again.
    */
   protected async writeMigratedFile(
     filePath: string,
@@ -432,6 +444,8 @@ export abstract class BaseNodeFileLoader<
     if (notes.length === 0) return {}
     try {
       const contents = JSON.stringify(data, null, 2)
+      await assertWritableIfPresent(filePath)
+      await keepOlderFile(filePath)
       await this.writeFileContents(filePath, contents, false)
       this.savedContents.set(path.resolve(filePath), contents)
       return { migrations: [...notes] }

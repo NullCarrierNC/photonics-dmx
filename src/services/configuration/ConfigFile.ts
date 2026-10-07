@@ -38,6 +38,13 @@ export type ConfigDataValidCheck<T> = (
   data: T,
 ) => { valid: true } | { valid: false; errors: string[] }
 
+/** A version a file's data carries inside its envelope, see `ConfigFileHooks.dataVersions`. */
+type DataVersion<T> = {
+  of: (data: unknown) => number | undefined
+  readsUpTo: number
+  stamp?: (data: T) => T
+}
+
 export type ConfigFileHooks<T> = {
   validate?: ConfigDataValidCheck<T>
   onCorruptRecovery?: (info: ConfigCorruptInfo) => void
@@ -58,15 +65,13 @@ export type ConfigFileHooks<T> = {
    */
   normalizeLoaded?: (data: T, reportRepair: ConfigRepairReport) => T
   /**
-   * A version the data carries inside an envelope whose own version stays put while the shape
-   * moves on. Data stamped above `readsUpTo` is held as a file from a newer build. `stamp`, when
-   * set, puts this build's version on the data each write stores.
+   * Versions the data carries inside an envelope whose own version stays put while the shape moves
+   * on. Data stamped above any one's `readsUpTo` is held as a file from a newer build. Each
+   * `stamp`, when set, puts this build's version on the data each write stores.
    */
-  dataVersion?: {
-    of: (data: unknown) => number | undefined
-    readsUpTo: number
-    stamp?: (data: NoInfer<T>) => NoInfer<T>
-  }
+  dataVersions?: readonly DataVersion<NoInfer<T>>[]
+  /** False leaves a missing file unwritten at load, for a migration or a user's save to create. */
+  writeDefaultsWhenMissing?: boolean
 }
 
 type RecoveryDetail = { parseOrMigrateError?: unknown; schemaText?: string }
@@ -105,7 +110,8 @@ export class ConfigFile<T> {
   private readonly validate: ConfigDataValidCheck<T> | undefined
   private readonly onCorruptRecovery: ((info: ConfigCorruptInfo) => void) | undefined
   private readonly normalizeLoaded: ((data: T, reportRepair: ConfigRepairReport) => T) | undefined
-  private readonly dataVersion: ConfigFileHooks<T>['dataVersion']
+  private readonly dataVersions: readonly DataVersion<T>[]
+  private readonly writeDefaultsWhenMissing: boolean
   private readonly foundAtLoad: boolean
   // Serializes saves so only one writeFile+rename is in flight per file at a time,
   // avoiding concurrent renames racing the same destination.
@@ -144,7 +150,8 @@ export class ConfigFile<T> {
     this.validate = hooks.validate
     this.onCorruptRecovery = hooks.onCorruptRecovery
     this.normalizeLoaded = hooks.normalizeLoaded
-    this.dataVersion = hooks.dataVersion
+    this.dataVersions = hooks.dataVersions ?? []
+    this.writeDefaultsWhenMissing = hooks.writeDefaultsWhenMissing ?? true
     this.ensureConfigDirectory(configDir)
     this.foundAtLoad = fs.existsSync(this.filePath) || isDanglingLink(this.filePath)
     this.data = this.load()
@@ -235,6 +242,10 @@ export class ConfigFile<T> {
   private load(): T {
     if (!fs.existsSync(this.filePath)) {
       if (isDanglingLink(this.filePath)) return this.holdDanglingLink()
+      if (!this.writeDefaultsWhenMissing) {
+        log.info(`Configuration file not found: ${this.filePath}, defaults in use`)
+        return this.freshDefaults()
+      }
       log.info(`Configuration file not found: ${this.filePath}, creating default`)
       this.save(this.defaultData).catch((err) =>
         log.error(`[Photonics Config] Failed to save default config to ${this.filePath}:`, err),
@@ -401,11 +412,13 @@ export class ConfigFile<T> {
   /** How a newer build stamped the file, on its envelope or inside its data, if one did. */
   private newerStamp(version: number, data: unknown): NewerFile | undefined {
     if (version > this.currentVersion) return newerFormat(version, this.currentVersion)
-    const inner = this.dataVersion
-    const stamped = inner?.of(data)
-    return inner && stamped !== undefined && stamped > inner.readsUpTo
-      ? newerFormat(stamped, inner.readsUpTo)
-      : undefined
+    for (const inner of this.dataVersions) {
+      const stamped = inner.of(data)
+      if (stamped !== undefined && stamped > inner.readsUpTo) {
+        return newerFormat(stamped, inner.readsUpTo)
+      }
+    }
+    return undefined
   }
 
   /**
@@ -455,7 +468,7 @@ export class ConfigFile<T> {
     }
     const versionedData: ConfigWithVersion<T> = {
       version: this.currentVersion,
-      data: this.dataVersion?.stamp?.(data) ?? data,
+      data: this.dataVersions.reduce((stored, inner) => inner.stamp?.(stored) ?? stored, data),
     }
     const content = JSON.stringify(versionedData, null, 2)
     this.ensureConfigDirectory(path.dirname(this.filePath))
