@@ -73,6 +73,7 @@ import {
 } from '../../../photonics-dmx/tests/helpers/rb3ePacket'
 import { byteSpectrum, tones } from '../../../photonics-dmx/tests/helpers/audioSignal'
 import { RENDERER_SEND } from '../../../shared/ipcChannels'
+import { rendererEvent } from '../helpers/rendererEvent'
 import { Rb3RightChannel } from '../../../photonics-dmx/listeners/RB3/rb3eTypes'
 import {
   DatagramVersionByte,
@@ -82,7 +83,7 @@ import {
 
 jest.setTimeout(60000)
 
-/** Eight RGB PARs on the front row, enough for an RB3 StageKit rig, the first and fifth strobing. */
+/** Eight RGB PARs on the front row, enough for an RB3 StageKit rig. The first and fifth strobe. */
 const EIGHT_PARS = rigFiles({
   strobeType: 'AllCapable',
   templates: [
@@ -281,7 +282,7 @@ describe('input dispatch while a fault is held', () => {
     const feed = (): void => {
       beat = !beat
       mockIpcListeners.get(RENDERER_SEND.AUDIO_DATA)?.(
-        { sender: { id: CAPTURE_CONTENTS_ID } },
+        rendererEvent({ sender: { id: CAPTURE_CONTENTS_ID } }),
         {
           timestamp: Date.now(),
           overallLevel: 0.9,
