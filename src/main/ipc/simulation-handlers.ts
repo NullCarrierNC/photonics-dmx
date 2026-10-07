@@ -154,18 +154,21 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     success: false,
     error: 'The lighting controllers are restarting or shutting down. Try again in a moment.',
   }
-  const simulationRefusal = (): SimulationRefusal | null => {
+  /** Why the chains belong to something besides a simulation, the console aside. */
+  const chainsHeldRefusal = (): SimulationRefusal | null => {
     const live = liveInput()
     if (live) return { success: false, error: `Disable ${live} before simulating cues` }
-    const phase = controllerManager.getLifecyclePhase()
-    if (phase === 'consoleMode') {
-      return { success: false, error: 'Close the DMX Console before simulating cues' }
-    }
-    const refusal = phaseRefusal(phase)
+    const refusal = phaseRefusal(controllerManager.getLifecyclePhase())
     if (refusal === 'failed') {
       return { success: false, error: 'Restart the lighting controllers before simulating cues' }
     }
     return refusal ? unavailable : null
+  }
+  const simulationRefusal = (): SimulationRefusal | null => {
+    if (!liveInput() && controllerManager.getLifecyclePhase() === 'consoleMode') {
+      return { success: false, error: 'Close the DMX Console before simulating cues' }
+    }
+    return chainsHeldRefusal()
   }
 
   // A stop runs at once while a start waits its turn on the lifecycle queue, so the stops of each
@@ -582,9 +585,12 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     ),
   )
 
+  // The stop ends the simulator's own cues at any time, and homes the heads only while the chains
+  // are the simulation's to touch.
   handleInvoke(ipcMain, LIGHT.STOP_MOTION_CUE_SIMULATION, log, async () => {
     stops.motion++
-    stopMotionSimAndNotify()
+    if (chainsHeldRefusal()) sendMotionSimCleared(sim.clearActive())
+    else stopMotionSimAndNotify()
     return { success: true as const }
   })
 

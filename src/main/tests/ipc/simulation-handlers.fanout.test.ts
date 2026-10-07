@@ -6,7 +6,7 @@
  *  - SIMULATE_INSTRUMENT_NOTE routes through the fanout's per-instrument methods.
  *  - START_YARG/AUDIO_MOTION_CUE_SIMULATION executes the cue once per chain with that
  *    chain's (sequencer, lightManager) pair.
- *  - STOP_MOTION_CUE_SIMULATION clears pan/tilt on every chain via the fanout.
+ *  - STOP_MOTION_CUE_SIMULATION after a simulation clears pan/tilt on every chain via the fanout.
  */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 
@@ -20,6 +20,7 @@ import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
 import { CueRegistry } from '../../../photonics-dmx/cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../photonics-dmx/cues/registries/AudioCueRegistry'
+import { CueStyle } from '../../../photonics-dmx/cues/interfaces/INetCue'
 import type { OutputSenderStateSnapshot } from '../../controllers/SenderLifecycleController'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
 
@@ -229,7 +230,20 @@ describe('simulation IPC handlers fan out to every active rig chain', () => {
     )
   })
 
-  it('STOP_MOTION_CUE_SIMULATION schedules pan/tilt clear on every chain', async () => {
+  it('STOP_MOTION_CUE_SIMULATION after a simulation schedules pan/tilt clear on every chain', async () => {
+    yargRegistry.registerGroup({
+      id: TEST_GROUP,
+      name: 'sim',
+      description: '',
+      cues: new Map(),
+      motionCues: new Map([
+        ['m1', { id: 'm1', cueId: 'm1', style: CueStyle.Primary, execute: () => {} }],
+      ]),
+    })
+    await ipc.getHandler(LIGHT.START_YARG_MOTION_CUE_SIMULATION)!(
+      {},
+      { groupId: TEST_GROUP, cueId: 'm1' },
+    )
     const handler = ipc.getHandler(LIGHT.STOP_MOTION_CUE_SIMULATION)!
     await handler({})
     expect(chains[0].sequencer.schedulePanTiltClear).toHaveBeenCalledTimes(1)

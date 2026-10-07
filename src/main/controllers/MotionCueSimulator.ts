@@ -78,12 +78,13 @@ export class MotionCueSimulator {
   }
 
   /**
-   * Stop simulation and schedule a pan/tilt clear on every chain so secondary rigs don't leave their
-   * moving heads pointed at the last motion target. Returns which domains were running.
+   * Stop simulation, and when a domain was running, schedule a pan/tilt clear on every chain so
+   * secondary rigs don't leave their moving heads pointed at the last motion target. Returns which
+   * domains were running.
    */
   stop(): ActiveMotionSimDomains {
     const active = this.clearActive()
-    this.deps.getChainFanout().schedulePanTiltClear()
+    if (active.yarg || active.rb3 || active.audio) this.deps.getChainFanout().schedulePanTiltClear()
     return active
   }
 
