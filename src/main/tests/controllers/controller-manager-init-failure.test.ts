@@ -1,8 +1,20 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
 
 jest.mock('electron', () => ({
-  app: { getPath: jest.fn(() => '/tmp/photonics-test') },
+  app: {
+    getPath: jest.fn(() => '/tmp/photonics-test'),
+    getAppPath: jest.fn(() => '/tmp/photonics-test'),
+    isPackaged: false,
+  },
 }))
+
+jest.mock('fs/promises', () => {
+  const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
+  return { ...actual, rename: jest.fn(actual.rename) }
+})
 
 jest.mock('../../utils/windowUtils', () => ({
   sendToAllWindows: jest.fn(),
@@ -26,6 +38,9 @@ import type { RegistryInitializer } from '../../controllers/RegistryInitializer'
 import type { SenderLifecycleController } from '../../controllers/SenderLifecycleController'
 import { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import { sendToAllWindows } from '../../utils/windowUtils'
+import { copyDefaultData } from '../../utils/copyDefaultData'
+import { app } from 'electron'
+import * as fsPromises from 'fs/promises'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 
 function stubConfig(): ConfigurationManager {
@@ -130,5 +145,45 @@ describe('ControllerManager init failure', () => {
 
     expect(manager.getLifecyclePhase()).toBe('running')
     expect(manager.getIsInitialized()).toBe(true)
+  })
+
+  it('comes up when one seeded file cannot be written', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photonics-seed-'))
+    const realRename = jest.requireActual<typeof import('fs/promises')>('fs/promises').rename
+    try {
+      const appRoot = path.join(tmp, 'app')
+      const source = path.join(appRoot, 'resources', 'defaults', 'node-data', 'cues', 'yarg')
+      const dest = path.join(tmp, 'appData', 'Photonics.rocks', 'node-data', 'cues', 'yarg')
+      fs.mkdirSync(source, { recursive: true })
+      fs.mkdirSync(dest, { recursive: true })
+      fs.writeFileSync(path.join(source, 'a.json'), JSON.stringify({ cueVersion: 2 }))
+      fs.writeFileSync(path.join(source, 'b.json'), JSON.stringify({ cueVersion: 1 }))
+      fs.writeFileSync(path.join(dest, 'a.json'), JSON.stringify({ cueVersion: 1, bundled: true }))
+      jest.mocked(app.getPath).mockReturnValueOnce(path.join(tmp, 'appData'))
+      jest.mocked(app.getAppPath).mockReturnValueOnce(appRoot)
+      const seeder = jest.requireActual<typeof import('../../utils/copyDefaultData')>(
+        '../../utils/copyDefaultData',
+      )
+      jest.mocked(copyDefaultData).mockImplementationOnce(seeder.copyDefaultData)
+      jest.mocked(fsPromises.rename).mockImplementation(async (from, to) => {
+        if (path.basename(String(to)) === 'a.json') {
+          throw Object.assign(new Error('EPERM: operation not permitted, rename'), {
+            code: 'EPERM',
+          })
+        }
+        return realRename(from, to)
+      })
+      jest.spyOn(console, 'error').mockImplementation(() => {})
+      const manager = managerWith(() => {})
+
+      await manager.init()
+
+      expect(manager.getLifecyclePhase()).toBe('running')
+      expect(fs.existsSync(path.join(dest, 'b.json'))).toBe(true)
+    } finally {
+      jest.mocked(fsPromises.rename).mockImplementation(realRename)
+      jest.restoreAllMocks()
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
   })
 })
