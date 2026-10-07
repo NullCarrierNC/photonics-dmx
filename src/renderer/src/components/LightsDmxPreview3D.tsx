@@ -4,13 +4,9 @@ import { Billboard, Center, Grid, OrbitControls, SpotLight, Text3D } from '@reac
 import helvetikerFontUrl from 'three/examples/fonts/helvetiker_regular.typeface.json?url'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import * as THREE from 'three'
-import {
-  LightingConfiguration,
-  DmxFixture,
-  ConfigStrobeType,
-  isMovingHead,
-} from '../../../photonics-dmx/types'
+import { LightingConfiguration, isMovingHead, type DmxLight } from '../../../photonics-dmx/types'
 import { getDmxPreviewLightColor } from './dmxPreviewLightColor'
+import { previewStrobeLights } from './previewStrobeLights'
 import {
   panTiltDmxToStageVector,
   staticWashBeamDirection,
@@ -323,12 +319,13 @@ function StageContent({ lightingConfig, dmxValues }: LightsDmxPreview3DProps) {
   const audienceLabelZ = audienceZ + 0.8
   const downstageLabelZ = audienceZ - 1.5
   const flareTex = useMemo(() => getFlareTexture(), [])
+  const strobes = useMemo(() => previewStrobeLights(lightingConfig), [lightingConfig])
 
   const items = useMemo(() => {
     type RowKey = 'front' | 'back' | 'top' | 'bottom'
     type Item = {
       key: string
-      light: DmxFixture
+      light: DmxLight
       position: [number, number, number]
       rowKey: RowKey
       stacked: 'top' | 'bottom' | null
@@ -461,30 +458,52 @@ function StageContent({ lightingConfig, dmxValues }: LightsDmxPreview3DProps) {
         )
       })}
 
-      {lightingConfig.strobeType === ConfigStrobeType.Dedicated &&
-        lightingConfig.strobeLights.map((sl, i) => {
-          const rgb = getDmxPreviewLightColor(sl, dmxValues, true)
-          const dim = masterDimmer01(sl, dmxValues)
-          const pos: [number, number, number] = [2.4 + (i % 3) * 0.4, 0.35, 2.2]
-          return (
-            <group key={sl.id} position={pos}>
-              <mesh castShadow>
-                <boxGeometry args={[0.55, 0.28, 0.2]} />
-                <meshStandardMaterial
-                  color={rgbToThreeColor(rgb)}
-                  emissive={rgbToThreeColor(rgb)}
-                  emissiveIntensity={0.4 * dim}
-                />
-              </mesh>
-              <LensFlareBillboard
+      {adjustedItems
+        .filter((it) => strobes.ids.has(it.light.id))
+        .map((it) => (
+          <StrobeTag
+            key={`strobe-${it.key}`}
+            position={[
+              it.position[0],
+              it.position[1] + (it.fixtureOrientation === 'down' ? -0.42 : 0.42),
+              it.position[2],
+            ]}
+          />
+        ))}
+
+      {strobes.strobeRow.map((sl, i) => {
+        const rgb = getDmxPreviewLightColor(sl, dmxValues, true)
+        const dim = masterDimmer01(sl, dmxValues)
+        const pos: [number, number, number] = [2.4 + (i % 3) * 0.4, 0.35, 2.2]
+        return (
+          <group key={sl.id} position={pos}>
+            <mesh castShadow>
+              <boxGeometry args={[0.55, 0.28, 0.2]} />
+              <meshStandardMaterial
                 color={rgbToThreeColor(rgb)}
-                opacity={0.4 * dim}
-                texture={flareTex}
+                emissive={rgbToThreeColor(rgb)}
+                emissiveIntensity={0.4 * dim}
               />
-            </group>
-          )
-        })}
+            </mesh>
+            <LensFlareBillboard
+              color={rgbToThreeColor(rgb)}
+              opacity={0.4 * dim}
+              texture={flareTex}
+            />
+          </group>
+        )
+      })}
     </>
+  )
+}
+
+/** Marks a front or back fixture that strobes on strobe cues. */
+function StrobeTag({ position }: { position: [number, number, number] }) {
+  return (
+    <mesh position={position}>
+      <boxGeometry args={[0.22, 0.05, 0.05]} />
+      <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.6} />
+    </mesh>
   )
 }
 

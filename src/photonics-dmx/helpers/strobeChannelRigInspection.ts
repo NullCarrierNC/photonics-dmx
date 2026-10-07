@@ -82,23 +82,9 @@ export function getStrobeLightsInConfig(config: LightingConfiguration): DmxLight
   return rigLightsById(config).filter((light) => strobesOnStrobeCues(light, config.strobeType))
 }
 
-/**
- * Returns every rig light with a hardware strobe channel. Honours the rig's `strobeType` so
- * dedicated-strobe-array entries aren't double-counted when the rig is in `AllCapable` mode (in
- * which case `strobeLights` is a snapshot, not authoritative).
- */
+/** The placed lights whose own strobe channel chops on strobe cues. */
 export function getStrobeChannelLightsInConfig(config: LightingConfiguration): DmxLight[] {
-  const out: DmxLight[] = []
-  for (const light of config.frontLights) {
-    if (hasHardwareStrobeChannel(light)) out.push(light)
-  }
-  for (const light of config.backLights) {
-    if (hasHardwareStrobeChannel(light)) out.push(light)
-  }
-  if (config.strobeType === ConfigStrobeType.Dedicated) {
-    for (const light of config.strobeLights) {
-      if (hasHardwareStrobeChannel(light)) out.push(light)
-    }
-  }
-  return out
+  return rigLightsById(config).filter(
+    (light) => light.unplaced !== true && chopsOwnStrobeChannel(light, config.strobeType),
+  )
 }

@@ -6,6 +6,7 @@ import {
   hasHardwareStrobeChannel,
   isRgbFamilyWithStrobeChannel,
 } from './strobeChannelRigInspection'
+import { strobeChannelChops } from '../controllers/fixtureChannelWriter'
 
 function makeRgbLight(overrides: Partial<RgbLight> = {}): RgbLight {
   return {
@@ -23,6 +24,7 @@ function makeRgbLight(overrides: Partial<RgbLight> = {}): RgbLight {
 
 function makeRgbWithStrobeChannel(overrides: Partial<RgbLight> = {}): DmxLight {
   return makeRgbLight({
+    isStrobeEnabled: true,
     channels: {
       masterDimmer: 1,
       red: 2,
@@ -52,7 +54,7 @@ function makeConfig(overrides: Partial<LightingConfiguration> = {}): LightingCon
   return {
     numLights: 0,
     lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
-    strobeType: ConfigStrobeType.None,
+    strobeType: ConfigStrobeType.AllCapable,
     frontLights: [],
     backLights: [],
     strobeLights: [],
@@ -130,21 +132,31 @@ describe('getStrobeChannelLightsInConfig', () => {
     expect(getStrobeChannelLightsInConfig(config)).toEqual([])
   })
 
-  it('includes Dedicated-mode strobeLights when they happen to be RGB+S (rare but valid)', () => {
-    const config = makeConfig({
-      strobeType: ConfigStrobeType.Dedicated,
-      strobeLights: [makeRgbWithStrobeChannel({ id: 's1' })],
-    })
-    expect(getStrobeChannelLightsInConfig(config).map((l) => l.id)).toEqual(['s1'])
+  it('counts a light Strobe Enabled Lights lists in two groups once', () => {
+    const front = makeRgbWithStrobeChannel({ id: 'f1' })
+    const config = makeConfig({ frontLights: [front], strobeLights: [front] })
+    expect(getStrobeChannelLightsInConfig(config).map((l) => l.id)).toEqual(['f1'])
   })
 
-  it('does not include strobeLights when strobeType is AllCapable (those rows are snapshots)', () => {
-    const config = makeConfig({
-      strobeType: ConfigStrobeType.AllCapable,
-      frontLights: [makeRgbWithStrobeChannel({ id: 'f1' })],
-      strobeLights: [makeRgbWithStrobeChannel({ id: 'f1-snapshot' })],
-    })
-    // Only the canonical front-row entry is counted; the strobeLights snapshot is ignored.
-    expect(getStrobeChannelLightsInConfig(config).map((l) => l.id)).toEqual(['f1'])
+  it('names exactly the lights whose strobe channel the writer chops, by strobe mode', () => {
+    const lights = [
+      makeRgbWithStrobeChannel({ id: 'marked' }),
+      makeRgbWithStrobeChannel({ id: 'unmarked', isStrobeEnabled: false }),
+      makeRgbLight({ id: 'no-channel', isStrobeEnabled: true }),
+    ]
+    const strobeRow = [makeRgbWithStrobeChannel({ id: 'row-marked' }), makeDedicatedStrobe()]
+    const named: Record<ConfigStrobeType, string[]> = {
+      [ConfigStrobeType.None]: [],
+      [ConfigStrobeType.Dedicated]: [],
+      [ConfigStrobeType.AllCapable]: ['marked', 'row-marked'],
+    }
+    for (const strobeType of Object.values(ConfigStrobeType)) {
+      const config = makeConfig({ strobeType, frontLights: lights, strobeLights: strobeRow })
+      const chopping = [...config.frontLights, ...config.strobeLights]
+        .filter((light) => strobeChannelChops(light, strobeType, 'fast'))
+        .map((light) => light.id)
+      expect(getStrobeChannelLightsInConfig(config).map((l) => l.id)).toEqual(chopping)
+      expect(chopping).toEqual(named[strobeType])
+    }
   })
 })
