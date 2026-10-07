@@ -64,6 +64,8 @@ class MockCueHandler implements CueRuntime {
   public handleVocalNote = jest.fn()
   public stopActiveStrobe = jest.fn()
   public resetSessionState = jest.fn()
+  public handleSongEvent = jest.fn()
+  public requestMotionRepick = jest.fn()
 }
 
 const mockBind = jest.fn((_port: number, callback: () => void) => {

@@ -41,6 +41,7 @@ function mockRuntime(): {
     handleSongEvent: jest.fn((condition: string) => {
       events.push(condition)
     }) as CueRuntime['handleSongEvent'],
+    requestMotionRepick: jest.fn(),
   }
   return { runtime, calls, events }
 }

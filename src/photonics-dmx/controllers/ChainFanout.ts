@@ -147,6 +147,10 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
     forEachRig(this.chains, 'handling a song event', (c) => c.sequencer.handleSongEvent(condition))
   }
 
+  public requestMotionRepick(): void {
+    this.runtimes.yarg.requestMotionRepick()
+  }
+
   // ── Audio ─────────────────────────────────────────────────────────────────────────────
 
   public audioSetMotionEnabled(enabled: boolean): void {
