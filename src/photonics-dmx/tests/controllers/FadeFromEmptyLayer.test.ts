@@ -65,20 +65,46 @@ describe('a linear fade that starts on a layer holding nothing', () => {
     expect(halfway).toContain(harness.getLightState(lights[0].id)?.green)
   })
 
-  it.each<BlendMode>(['mix'])('crossfades evenly from a lit base in %s mode', (blendMode) => {
-    const lights = setUp()
-    harness.sequencer.addEffect('base', getEffectSingleColor({ color: RED, duration: 0, lights }))
-    run(50)
-    harness.sequencer.addEffect('fade', {
-      id: 'fade',
-      description: 'fade',
-      transitions: fadeTo(lights, { ...GREEN, blendMode }, 3),
-    })
-    run(500)
-    const state = harness.getLightState(lights[0].id)
-    expect(halfway).toContain(state?.red)
-    expect(halfway).toContain(state?.green)
-  })
+  it.each<BlendMode>(['replace', 'add', 'mix'])(
+    'holds the level of a lit base on the first frames of a %s fade over it',
+    (blendMode) => {
+      const lights = setUp()
+      const white: RGBIO = { ...RED, green: 255, blue: 255 }
+      harness.sequencer.addEffect(
+        'base',
+        getEffectSingleColor({ color: white, duration: 0, lights }),
+      )
+      run(50)
+      harness.sequencer.addEffect('fade', {
+        id: 'fade',
+        description: 'fade',
+        transitions: fadeTo(lights, { ...RED, blendMode }, 3),
+      })
+      for (let frame = 0; frame < 5; frame++) {
+        run(10)
+        expect(harness.getLightState(lights[0].id)?.intensity).toBeGreaterThan(200)
+        expect(harness.getLightState(lights[0].id)?.red).toBe(255)
+      }
+    },
+  )
+
+  it.each<BlendMode>(['replace', 'mix'])(
+    'crossfades evenly from a lit base in %s mode',
+    (blendMode) => {
+      const lights = setUp()
+      harness.sequencer.addEffect('base', getEffectSingleColor({ color: RED, duration: 0, lights }))
+      run(50)
+      harness.sequencer.addEffect('fade', {
+        id: 'fade',
+        description: 'fade',
+        transitions: fadeTo(lights, { ...GREEN, blendMode }, 3),
+      })
+      run(500)
+      const state = harness.getLightState(lights[0].id)
+      expect(halfway).toContain(state?.red)
+      expect(halfway).toContain(state?.green)
+    },
+  )
 
   it('reads half its level at 500 ms after a layer faded out to transparent', () => {
     const lights = setUp()
