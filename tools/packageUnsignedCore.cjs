@@ -2,7 +2,7 @@
  * The packaging wrapper's rules: when tools/package-unsigned.mjs refuses to start, and how it runs
  * electron-builder and the package check.
  */
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { signingConfigProblems, SIGNING_ENV } = require('./codeSigningCore.cjs')
 
 /** Passed on every run, so a config edit alone cannot turn signing on. */

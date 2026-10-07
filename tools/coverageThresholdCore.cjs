@@ -3,13 +3,13 @@
  * it measure and run, and each way they loosen against a base. The CLI in
  * coverage-threshold-check.mjs owns git, the files, evaluating jest.config.js and the exit code.
  */
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { posix } = require('node:path')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const ts = require('typescript')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { createRequire } = require('node:module')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { isDeepStrictEqual } = require('node:util')
 
 /** js-yaml as electron-builder resolves it, the loader the other tooling cores read YAML with. */

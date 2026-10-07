@@ -3,7 +3,7 @@
  * to the hardened settings. The CLI in packaged-files-check.mjs reads the binary and owns the exit
  * code.
  */
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { createRequire } = require('node:module')
 
 /** js-yaml as electron-builder resolves it, so the file reads here the way a build reads it. */

@@ -2,7 +2,7 @@
  * Runs cues through a forked worker, one at a time, and kills the worker when a cue outlives its
  * timeout or the worker dies. That cue fails, and a fresh worker picks up the cues after it.
  */
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this module
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { fork } = require('node:child_process')
 
 /**

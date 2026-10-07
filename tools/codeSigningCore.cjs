@@ -2,13 +2,13 @@
  * The code signing rules of the package check and the packaging wrapper, which keep every build
  * unsigned by a certificate.
  */
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { createHash } = require('node:crypto')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync } = require('node:fs')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { createRequire } = require('node:module')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { join, relative } = require('node:path')
 
 /** js-yaml as electron-builder resolves it, so the file reads here the way a build reads it. */

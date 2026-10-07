@@ -3,7 +3,7 @@
  * moving time zero, and holding the rows to the scenario's expectations. wire-check.mjs owns the
  * files, the worker and the exit code.
  */
-/* eslint-disable @typescript-eslint/no-require-imports -- the tests require this module */
+/* eslint-disable @typescript-eslint/no-require-imports -- this file is CommonJS */
 const { parseChannelSpec, changeRows, rebase, checkExpectations } = require('./dmxLogCore.cjs')
 
 /** Loopback packets cross a real network stack and a real clock, so their times get more slack. */
