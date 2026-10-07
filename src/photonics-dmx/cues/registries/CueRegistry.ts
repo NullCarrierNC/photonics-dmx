@@ -467,6 +467,7 @@ export class CueRegistry {
   public getDebugInfo(): {
     lastPrimaryCue: RoleDebugInfo
     lastSecondaryCue: RoleDebugInfo
+    lastStrobeCue: RoleDebugInfo
     activeGroups: string[]
     enabledGroups: string[]
     defaultGroup: string | null
