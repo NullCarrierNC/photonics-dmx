@@ -20,6 +20,7 @@ process.exit(
     args: process.argv.slice(2),
     env: process.env,
     configText: readFileSync(join(root, 'electron-builder.yml'), 'utf8'),
+    packageJson: JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')),
     node: process.execPath,
     builderCli: require.resolve('electron-builder/cli.js'),
     packageCheck: join(root, 'tools', 'packaged-files-check.mjs'),

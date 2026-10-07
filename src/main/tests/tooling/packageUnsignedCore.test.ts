@@ -13,6 +13,7 @@ const {
 
 const ROOT = join(__dirname, '..', '..', '..', '..')
 const CONFIG = readFileSync(join(ROOT, 'electron-builder.yml'), 'utf8')
+const PACKAGE = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 
 type Run = (command: string, args: string[], env: NodeJS.ProcessEnv) => number
 
@@ -21,6 +22,7 @@ function wrapper(
   env: NodeJS.ProcessEnv = {},
   statuses: number[] = [0, 0],
   configText = CONFIG,
+  packageJson = PACKAGE,
 ) {
   const lines: string[] = []
   const run = jest.fn<Run>(() => statuses.shift() ?? 0)
@@ -28,6 +30,7 @@ function wrapper(
     args,
     env,
     configText,
+    packageJson,
     node: 'node',
     builderCli: 'electron-builder/cli.js',
     packageCheck: 'tools/packaged-files-check.mjs',
@@ -69,6 +72,17 @@ describe('packageUnsigned', () => {
     expect(status).toBe(1)
     expect(run).not.toHaveBeenCalled()
     expect(output).toContain('mac.identity')
+  })
+
+  it('refuses a package.json build key, which electron-builder reads in place of the file', () => {
+    const { status, run, output } = wrapper(['--dir'], {}, [0, 0], CONFIG, {
+      ...PACKAGE,
+      build: { afterSign: 'scripts/sign.js' },
+    })
+
+    expect(status).toBe(1)
+    expect(run).not.toHaveBeenCalled()
+    expect(output).toContain('package.json has a build key')
   })
 
   it.each([

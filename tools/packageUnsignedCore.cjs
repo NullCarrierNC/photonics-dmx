@@ -37,6 +37,7 @@ function signingEnvSet(env) {
  *   args: string[],
  *   env: NodeJS.ProcessEnv,
  *   configText: string,
+ *   packageJson: Record<string, unknown>,
  *   node: string,
  *   builderCli: string,
  *   packageCheck: string,
@@ -50,7 +51,17 @@ function signingEnvSet(env) {
  * @param {Options} options
  * @returns {number} the exit code
  */
-function packageUnsigned({ args, env, configText, node, builderCli, packageCheck, run, error }) {
+function packageUnsigned({
+  args,
+  env,
+  configText,
+  packageJson,
+  node,
+  builderCli,
+  packageCheck,
+  run,
+  error,
+}) {
   const credentials = signingEnvSet(env)
   if (credentials.length > 0) {
     const many = credentials.length > 1
@@ -58,9 +69,9 @@ function packageUnsigned({ args, env, configText, node, builderCli, packageCheck
     error(`Builds are never signed, so unset ${many ? 'them' : 'it'} and run again.`)
     return 1
   }
-  const configIssues = signingConfigProblems(configText)
+  const configIssues = signingConfigProblems(configText, packageJson)
   if (configIssues.length > 0) {
-    error('Refusing to package: electron-builder.yml could sign a build')
+    error('Refusing to package: the builder config could sign a build')
     for (const issue of configIssues) error(`  ${issue}`)
     return 1
   }

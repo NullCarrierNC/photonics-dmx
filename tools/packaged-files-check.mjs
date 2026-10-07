@@ -242,9 +242,10 @@ function certificateSignedFiles(app) {
   return problems
 }
 
+const packageJson = JSON.parse(readFileSync('package.json', 'utf8'))
 const signingIssues = [
-  ...signingConfigProblems(readFileSync('electron-builder.yml', 'utf8')),
-  ...packagingScriptProblems(JSON.parse(readFileSync('package.json', 'utf8')).scripts ?? {}),
+  ...signingConfigProblems(readFileSync('electron-builder.yml', 'utf8'), packageJson),
+  ...packagingScriptProblems(packageJson.scripts ?? {}),
 ]
 if (signingIssues.length > 0) {
   console.error('A build could be signed with a certificate')
@@ -393,7 +394,7 @@ for (const archive of archives) {
 }
 
 /** The Windows installers this version's builds wrote to dist/. */
-const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+const { version } = packageJson
 for (const entry of readdirSync(DIST)) {
   if (!entry.endsWith('.exe') || !entry.includes(`-${version}-`)) continue
   const problem = authenticodeProblem(join(DIST, entry), entry)
