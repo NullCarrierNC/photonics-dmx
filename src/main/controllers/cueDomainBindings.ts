@@ -4,7 +4,14 @@ import { getCueRegistry } from '../../photonics-dmx/cues/registries/cueRegistrie
 import type { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
 import type { ControllerManager } from './ControllerManager'
 import type { CueDomain, CueDomainPrefs } from '../../services/configuration/cueDomainTypes'
-import { reconcileEnabledGroups, sameIds, type ReconciledCueGroups } from './cueGroupReconcile'
+import type { NodeCueKind, NodeCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
+import type { HeldGroupRename } from '../../photonics-dmx/cues/node/loader/NodeCueLoader'
+import {
+  reconcileEnabledGroups,
+  renameStoredGroup,
+  sameIds,
+  type ReconciledCueGroups,
+} from './cueGroupReconcile'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { createLogger } from '../../shared/logger'
 
@@ -243,6 +250,13 @@ export function cueDomainBinding(domain: CueDomain): CueDomainRegistryBinding {
   return binding
 }
 
+/** The cue domain each mode selects a file's cues in, by the kind of cue. */
+export const CUE_DOMAINS_BY_MODE: Record<NodeCueMode, Record<NodeCueKind, CueDomain>> = {
+  yarg: { lighting: 'yarg', motion: 'yargMotion' },
+  rb3: { lighting: 'rb3', motion: 'rb3Motion' },
+  audio: { lighting: 'audio', motion: 'audioMotion' },
+}
+
 const domainQueues = new Map<CueDomain, Promise<unknown>>()
 
 /**
@@ -304,6 +318,34 @@ export async function reconcileAndApplyGroups(
     })
   }
   return reconciled
+}
+
+/**
+ * Persist a group id change the loader moved the held selection for, in each domain of its mode
+ * that knows the old id, so the next reconcile reads the new id as the group the user already set.
+ */
+export async function persistHeldGroupRename(
+  config: ConfigurationManager,
+  rename: HeldGroupRename,
+): Promise<void> {
+  for (const domain of Object.values(CUE_DOMAINS_BY_MODE[rename.mode])) {
+    const binding = cueDomainBinding(domain)
+    await serializeCueDomainOp(domain, async () => {
+      const stored = binding.readStored(config)
+      const renamed = renameStoredGroup(
+        stored.enabledGroups,
+        stored.knownGroups,
+        rename.fromId,
+        rename.toId,
+      )
+      if (renamed) {
+        await binding.persist(config, {
+          enabledGroups: renamed.enabled,
+          knownGroups: renamed.known,
+        })
+      }
+    })
+  }
 }
 
 /**

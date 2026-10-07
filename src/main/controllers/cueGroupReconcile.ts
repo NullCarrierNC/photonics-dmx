@@ -40,6 +40,31 @@ export function reconcileEnabledGroups(
   }
 }
 
+/**
+ * Carry a stored selection over a group id change: `toId` takes the place and the enabled state of
+ * `fromId` in the known and enabled ids. Returns null when `fromId` is not a known group.
+ */
+export function renameStoredGroup(
+  storedEnabled: string[] | undefined,
+  storedKnown: string[] | undefined,
+  fromId: string,
+  toId: string,
+): { enabled: string[]; known: string[] } | null {
+  const known = storedKnown ?? []
+  if (!known.includes(fromId)) {
+    return null
+  }
+  const enabledIds = storedEnabled ?? []
+  const wasEnabled = enabledIds.includes(fromId)
+  const renamed = (ids: string[]): string[] => [
+    ...new Set(ids.map((id) => (id === fromId ? toId : id))),
+  ]
+  return {
+    enabled: renamed(wasEnabled ? enabledIds : enabledIds.filter((id) => id !== toId)),
+    known: renamed(known),
+  }
+}
+
 /** Order-sensitive equality of two id lists, so every domain's "already matches stored, do not
  *  persist" check stays identical. */
 export function sameIds(a: readonly string[], b: readonly string[]): boolean {
