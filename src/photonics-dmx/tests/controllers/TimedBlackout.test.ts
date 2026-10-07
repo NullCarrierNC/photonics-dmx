@@ -4,7 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { createSequencerHarness, type SequencerHarness } from '../helpers/sequencerHarness'
 import { getEffectSingleColor } from '../../effects/effectSingleColor'
-import type { RGBIO } from '../../types'
+import type { Effect, RGBIO } from '../../types'
+import type { Sequencer } from '../../controllers/sequencer/Sequencer'
 import type { ResolvedMotionPatternSetting } from '../../cues/node/compiler/ActionEffectFactory'
 
 const WHITE: RGBIO = {
@@ -266,6 +267,35 @@ describe('timed blackout', () => {
       harness.advanceBy(20)
       expect(anyLit()).toBe(false)
     }
+  })
+
+  type WaiterSubmit = (name: string, effect: Effect, onComplete: () => void) => boolean
+  const waiterVariants: Array<[string, (sequencer: Sequencer) => WaiterSubmit]> = [
+    ['addEffectUnblockedNameWithCallback', (s) => s.addEffectUnblockedNameWithCallback.bind(s)],
+    ['setEffectUnblockedNameWithCallback', (s) => s.setEffectUnblockedNameWithCallback.bind(s)],
+    ['updateEffectWithCallback', (s) => s.updateEffectWithCallback.bind(s)],
+    ['replaceEffectWithCallback', (s) => s.replaceEffectWithCallback.bind(s)],
+  ]
+
+  it.each(waiterVariants)('refuses %s while the fade runs and lets it finish', (_, variant) => {
+    lightEverything('look')
+    void harness.sequencer.blackout(500)
+    harness.advanceBy(10)
+
+    const submit = variant(harness.sequencer)
+    const accepted = submit(
+      'waiter',
+      getEffectSingleColor({
+        color: WHITE,
+        duration: 0,
+        lights: harness.lightManager.getLights(['front'], 'all'),
+        layer: 3,
+      }),
+      () => {},
+    )
+
+    expect(accepted).toBe(false)
+    expect(harness.sequencer.isBlackoutActive()).toBe(true)
   })
 })
 
