@@ -93,14 +93,6 @@ const LightsLayout = () => {
 
   const [highlightedLight, setHighlightedLight] = useState<number | null>(null)
   const [showSuccessMessage, setShowSuccessMessage] = useState(false)
-  // Save Changes and Delete rig hold each other until main answers, since a save upserts its rig
-  // and has to wait out a delete and its restart.
-  const [writingRig, setWritingRig] = useState(false)
-  const holdWhileWriting = (write: () => Promise<void>): void => {
-    if (writingRig) return
-    setWritingRig(true)
-    void write().finally(() => setWritingRig(false))
-  }
   const store = useStore()
   const hideSuccessMessage = useTimeout(() => setShowSuccessMessage(false), 3000)
 
@@ -347,8 +339,11 @@ const LightsLayout = () => {
 
   const {
     pendingImport,
+    writing,
+    holdRigWrite,
     handleExport,
     handleImport,
+    handleNewRig,
     handleDuplicate,
     handleDelete,
     commitPendingImport,
@@ -489,6 +484,7 @@ const LightsLayout = () => {
               <button
                 type="button"
                 onClick={() => void handleImport()}
+                disabled={writing}
                 title="Import a rig from a file"
                 className={rigToolbarButton}>
                 Import Layout
@@ -526,11 +522,11 @@ const LightsLayout = () => {
               setActiveRigId={setActiveRigId}
               rigName={rigName}
               setRigName={setRigName}
-              onRigsChange={setRigs}
               onBeforeDiscardingUnsaved={tryConfirmUnsaved}
+              onNewRig={() => void handleNewRig()}
               onDuplicate={() => void handleDuplicate()}
-              onDelete={() => holdWhileWriting(handleDelete)}
-              writing={writingRig}
+              onDelete={() => void handleDelete()}
+              writing={writing}
             />
           )}
 
@@ -584,8 +580,8 @@ const LightsLayout = () => {
 
           {/* Save Button */}
           <button
-            onClick={() => holdWhileWriting(handleSaveChanges)}
-            disabled={writingRig}
+            onClick={() => void holdRigWrite(handleSaveChanges)}
+            disabled={writing}
             className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 mt-4 mb-10">
             Save Changes
           </button>

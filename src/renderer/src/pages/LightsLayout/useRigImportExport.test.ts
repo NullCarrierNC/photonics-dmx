@@ -347,6 +347,71 @@ describe('useRigImportExport commit', () => {
   })
 })
 
+describe('useRigImportExport new rig', () => {
+  it('adds and selects the rig main lists after the save', async () => {
+    jest.mocked(ipcApi.getDmxRigs).mockImplementation(async () => [RIG_A, savedRig()])
+    const view = renderRigs()
+    await run(view, (h) => h.handleNewRig())
+
+    expect(view.result.current.rigs).toEqual([RIG_A, savedRig()])
+    expect(view.result.current.activeRigId).toBe(savedRig().id)
+    expect(view.result.current.rigName).toBe(savedRig().name)
+  })
+
+  it('adds nothing when the save is refused', async () => {
+    jest.mocked(ipcApi.saveDmxRig).mockResolvedValue({ success: false, error: 'disk full' })
+    const view = renderRigs()
+    await run(view, (h) => h.handleNewRig())
+
+    expect(view.result.current.rigs).toEqual([RIG_A, RIG_B])
+    expect(view.result.current.activeRigId).toBe('a')
+  })
+
+  it('names the rig after the numbers already taken', async () => {
+    const view = renderRigs({ rigs: [rig('one', 'Rig 1'), rig('three', 'rig 3')] })
+    await run(view, (h) => h.handleNewRig())
+    expect(savedRig().name).toBe('Rig 4')
+  })
+
+  it('stops when the user keeps their unsaved edits', async () => {
+    const view = renderRigs({ proceed: false })
+    await run(view, (h) => h.handleNewRig())
+    expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
+  })
+})
+
+describe('useRigImportExport rig write hold', () => {
+  it('turns every other rig write away while one saves', async () => {
+    let answerSave!: () => void
+    jest.mocked(ipcApi.saveDmxRig).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerSave = () => resolve({ success: true })
+        }),
+    )
+    const view = renderRigs()
+    const save = jest.fn(async () => {})
+
+    await act(async () => {
+      void view.result.current.handleNewRig()
+    })
+    expect(view.result.current.writing).toBe(true)
+    await act(async () => {
+      void view.result.current.handleNewRig()
+      void view.result.current.handleDuplicate()
+      void view.result.current.handleDelete()
+      void view.result.current.holdRigWrite(save)
+    })
+    await act(async () => answerSave())
+
+    expect(ipcApi.saveDmxRig).toHaveBeenCalledTimes(1)
+    expect(ipcApi.deleteDmxRig).not.toHaveBeenCalled()
+    expect(view.confirm).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+    expect(view.result.current.writing).toBe(false)
+  })
+})
+
 describe('useRigImportExport duplicate', () => {
   it('duplicates once when Duplicate is clicked twice while it saves', async () => {
     const view = renderRigs()
@@ -542,6 +607,14 @@ describe('useRigImportExport saves whose restart fails', () => {
     await run(view, (h) => h.handleImport())
     await run(view, (h) => h.commitPendingImport('Club'))
 
+    expect(view.showToast).toHaveBeenCalledWith(RESTART_FAILED, 'error', 8000)
+  })
+
+  it('selects the new rig and says the lights did not restart', async () => {
+    const view = renderRigs()
+    await run(view, (h) => h.handleNewRig())
+
+    expect(view.result.current.activeRigId).toBe(savedRig().id)
     expect(view.showToast).toHaveBeenCalledWith(RESTART_FAILED, 'error', 8000)
   })
 

@@ -1,5 +1,10 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import type { DmxFixture, DmxRig, LightingConfiguration } from '../../../../photonics-dmx/types'
+import {
+  ConfigStrobeType,
+  type DmxFixture,
+  type DmxRig,
+  type LightingConfiguration,
+} from '../../../../photonics-dmx/types'
 import {
   reconcileImportedTemplates,
   prepareImportedRig,
@@ -16,7 +21,8 @@ import {
   deleteDmxRig,
 } from '../../ipcApi'
 import type { ImportRigSummary } from './components/ImportRigModal'
-import { restartErrorOf, restartFailureMessage, wasCancelled } from '../../ipc/ipcResult'
+import { orThrow, restartErrorOf, restartFailureMessage, wasCancelled } from '../../ipc/ipcResult'
+import { newRigName } from './lightsLayoutHelpers'
 import type { ToastType } from '../../hooks/useToast'
 import type { ConfirmOptions } from '../../hooks/useConfirm'
 import { createLogger } from '../../../../shared/logger'
@@ -253,20 +259,54 @@ export function useRigImportExport({
     [pendingImport, myFixtureLibrary, rigs, setMyFixtureLibrary, selectSavedRig, showToast],
   )
 
-  // An imported or duplicated rig is saved active, and that save restarts the controllers, so a
-  // second request lands inside the first. It is turned away until the first has finished.
-  const creatingRef = useRef(false)
-  const oneCreateAtATime = useCallback(async (create: () => Promise<void>) => {
-    if (creatingRef.current) return
-    creatingRef.current = true
-    await create()
-    creatingRef.current = false
+  // Every rig write on the page (Save Changes, Delete, New Rig, Duplicate, Import) restarts the
+  // controllers or rewrites the rigs file, so one runs at a time. A write asked for while another
+  // runs is turned away, and `writing` greys every rig write button until the first has finished.
+  const writingRef = useRef(false)
+  const [writing, setWriting] = useState(false)
+  const holdRigWrite = useCallback(async (write: () => Promise<void>) => {
+    if (writingRef.current) return
+    writingRef.current = true
+    setWriting(true)
+    await write().finally(() => {
+      writingRef.current = false
+      setWriting(false)
+    })
   }, [])
 
   const commitPendingImport = useCallback(
-    (rigName: string) => oneCreateAtATime(() => commitImport(rigName)),
-    [oneCreateAtATime, commitImport],
+    (rigName: string) => holdRigWrite(() => commitImport(rigName)),
+    [holdRigWrite, commitImport],
   )
+
+  const createRig = useCallback(async () => {
+    if (!(await onBeforeDiscardingUnsaved())) return
+    const newRig: DmxRig = {
+      id: crypto.randomUUID(),
+      name: newRigName(rigs.map((rig) => rig.name)),
+      active: true,
+      config: {
+        numLights: 0,
+        lightLayout: { id: 'front', label: 'Front only' },
+        strobeType: ConfigStrobeType.None,
+        frontLights: [],
+        backLights: [],
+        strobeLights: [],
+      },
+    }
+    try {
+      const restartError = restartErrorOf(orThrow(await saveDmxRig(newRig)))
+      await selectSavedRig(newRig)
+      if (restartError !== undefined) {
+        log.error('The restart after creating the rig failed:', restartError)
+        showToast(restartFailureMessage(restartError), 'error', 8000)
+      }
+    } catch (error) {
+      log.error('Failed to create new rig:', error)
+    }
+  }, [onBeforeDiscardingUnsaved, rigs, selectSavedRig, showToast])
+
+  const handleNewRig = useCallback(() => holdRigWrite(createRig), [holdRigWrite, createRig])
 
   const duplicateActiveRig = useCallback(async () => {
     if (!(await onBeforeDiscardingUnsaved())) return
@@ -294,11 +334,11 @@ export function useRigImportExport({
   }, [onBeforeDiscardingUnsaved, rigs, activeRigId, selectSavedRig, showToast])
 
   const handleDuplicate = useCallback(
-    () => oneCreateAtATime(duplicateActiveRig),
-    [oneCreateAtATime, duplicateActiveRig],
+    () => holdRigWrite(duplicateActiveRig),
+    [holdRigWrite, duplicateActiveRig],
   )
 
-  const handleDelete = useCallback(async () => {
+  const deleteActiveRig = useCallback(async () => {
     if (!activeRigId) return
     if (rigs.length <= 1) {
       showToast('You need at least one layout.', 'info', 4000)
@@ -369,10 +409,18 @@ export function useRigImportExport({
     setActiveLightsConfig,
   ])
 
+  const handleDelete = useCallback(
+    () => holdRigWrite(deleteActiveRig),
+    [holdRigWrite, deleteActiveRig],
+  )
+
   return {
     pendingImport,
+    writing,
+    holdRigWrite,
     handleExport,
     handleImport,
+    handleNewRig,
     handleDuplicate,
     handleDelete,
     commitPendingImport,

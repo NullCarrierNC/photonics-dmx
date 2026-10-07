@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { randomUUID as nodeRandomUUID } from 'node:crypto'
+import type { ReactNode } from 'react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
@@ -37,7 +38,10 @@ jest.mock(
 jest.mock('../components/LightLayoutPreview', () => ({ __esModule: true, default: () => null }))
 jest.mock('./LightsLayout/LightsLayoutForm', () => ({ __esModule: true, default: () => null }))
 jest.mock('./LightsLayout/LightsLayoutCanvas', () => ({ __esModule: true, default: () => null }))
-jest.mock('./LightsLayout/LightsLayoutIntro', () => ({ __esModule: true, default: () => null }))
+jest.mock('./LightsLayout/LightsLayoutIntro', () => ({
+  __esModule: true,
+  default: ({ headerRight }: { headerRight?: ReactNode }) => <>{headerRight}</>,
+}))
 
 // Imported after the mocks are set up.
 import LightsLayout from './LightsLayout'
@@ -181,5 +185,74 @@ describe('LightsLayout rig delete and save', () => {
 
     await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
     expect(ipcApi.deleteDmxRig).not.toHaveBeenCalled()
+  })
+})
+
+const RIG_WRITES = ['New Rig', 'Duplicate', 'Delete', 'Import Layout', 'Save Changes']
+
+function rigWriteButtons(): HTMLElement[] {
+  return RIG_WRITES.map((name) => screen.getByRole('button', { name }))
+}
+
+describe('LightsLayout rig writes', () => {
+  it('greys every rig write while a delete runs and lists the rigs on disk after it', async () => {
+    mainRigs = [rig('r2', 'Rig B'), { ...rig('r1', 'Rig A'), active: false, outputs: ['sacn'] }]
+    const finishDelete = deleteWaitsOnRestart()
+    const store = renderPage()
+    await deleteActiveRig()
+
+    for (const button of rigWriteButtons()) expect(button).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'New Rig' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+    await finishDelete()
+
+    await waitFor(() => expect(store.get(dmxRigsAtom).map((held) => held.id)).toEqual(['r1']))
+    expect(mainRigs.map((held) => held.id)).toEqual(['r1'])
+    expect(ipcApi.saveDmxRig).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'New Rig' })).toBeEnabled()
+  })
+
+  it('greys every rig write while New Rig saves', async () => {
+    let answerSave!: () => void
+    jest.mocked(ipcApi.saveDmxRig).mockImplementation(
+      (saved: DmxRig) =>
+        new Promise((resolve) => {
+          answerSave = () => {
+            mainRigs = [...mainRigs, saved]
+            resolve({ success: true })
+          }
+        }),
+    )
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New Rig' }))
+    await waitFor(() => expect(ipcApi.saveDmxRig).toHaveBeenCalledTimes(1))
+    for (const button of rigWriteButtons()) expect(button).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await act(async () => answerSave())
+
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(ipcApi.deleteDmxRig).not.toHaveBeenCalled()
+    await waitFor(() => {
+      for (const button of rigWriteButtons()) expect(button).toBeEnabled()
+    })
+  })
+
+  it('lists the rigs on disk once New Rig answers', async () => {
+    mainRigs = [rig('r1', 'Rig A'), rig('r2', 'Rig B'), rig('r3', 'Rig C')]
+    const store = renderPage()
+    jest.mocked(ipcApi.saveDmxRig).mockImplementation(async (saved: DmxRig) => {
+      // Another window deletes Rig B and the restart refreshes the page's list first.
+      mainRigs = [...mainRigs.filter((held) => held.id !== 'r2'), saved]
+      store.set(dmxRigsAtom, [...mainRigs])
+      return { success: true }
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New Rig' }))
+    await waitFor(() => expect(ipcApi.saveDmxRig).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'New Rig' })).toBeEnabled())
+
+    expect(store.get(dmxRigsAtom).map((held) => held.id)).toEqual(mainRigs.map((held) => held.id))
+    expect(store.get(activeRigIdAtom)).toBe(mainRigs[2].id)
   })
 })
