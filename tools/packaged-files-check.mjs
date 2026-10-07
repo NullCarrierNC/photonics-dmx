@@ -1,22 +1,7 @@
 /**
- * Checks that a packaged build carries exactly what it is meant to carry.
- *
- * electron-builder takes its file list from electron-builder.yml, so a working copy holding
- * anything else has to pack the same app. This reads the archive electron-builder produced and
- * compares its top level to the list below, which names what ships and nothing else, then looks
- * inside out/ for the three files that make the difference between an app and a blank window.
- *
- * It also reads the Electron fuses from the binary each archive belongs to, and checks they are
- * set the way electron-builder.yml's electronFuses block sets them. That block has to set the
- * hardened fuses fuseConfigCore.cjs names, and any further fuse it sets is checked the same way.
- *
- * It also checks app.asar.unpacked and the packaged defaults, with the rules in
- * packagedContentCore.cjs, and that the bundle it packed requires no dev-only package as it loads.
- *
- * No build is signed with a certificate. The signing config and every packaging script are held to
- * that, each Mach-O file in a packaged macOS app may carry an ad-hoc signature and nothing more,
- * and no Windows binary in a build or in this version's installer carries an Authenticode
- * signature.
+ * Checks a packaged build: what its archive carries, its Electron fuses, its unpacked files and
+ * packaged defaults, the packages its bundle requires, and that no file in it is signed with a
+ * certificate.
  *
  * Run it after `npm run build:unpack` or any of the per-platform builds.
  */

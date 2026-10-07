@@ -1,11 +1,8 @@
 /**
- * Runs every bundled cue through the simulator, each motion cue beside a steady lighting cue on
- * moving heads, and holds each timeline's fingerprint to metrics/cue-sim-fingerprints.txt, and
- * refuses a bundled cue or effect file changed without a higher cueVersion, a file the base does
- * not have held to its own previous copy, or a merge that records fingerprints neither parent
- * holds. The bases it compares with are cueVersionBases' in cueSimCore.cjs: `--pushed` reads the
- * refs of a push from stdin, and CI names its base in `CUE_VERSION_BASE_REF`. `--write` rewrites
- * the fingerprint list.
+ * Holds every bundled cue's simulated timeline to metrics/cue-sim-fingerprints.txt, and every
+ * changed bundled file to a higher cueVersion, with the rules in cueSimCore.cjs. `--pushed` reads
+ * the refs of a push from stdin, CI names its base in `CUE_VERSION_BASE_REF`, and `--write`
+ * rewrites the fingerprint list.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'

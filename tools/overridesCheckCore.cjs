@@ -1,14 +1,7 @@
 /**
- * The overrides check's pure core. An override is needed while at least one package asks for a
- * range it narrows. When every dependent's declared range already sits inside the override, npm
- * resolves inside it without one. When every dependent's copy in the lock already sits inside the
- * range that dependent asks for, the lock resolves the same without it. Each override also carries
- * a reason in override-reasons.json, with every dependent it forces outside the range that
- * dependent asks for listed there.
- *
- * Ranges are compared as intervals. Only the forms the overrides here use are understood: exact
- * versions, `^`, `~`, `>=`, `*` and `$name` references to a root dependency. Any other form counts
- * as narrowed, so an unfamiliar range can keep an override but never fail one.
+ * The overrides check's pure core: whether each override still narrows a range some dependent asks
+ * for, and whether override-reasons.json gives it a reason. Ranges are compared as intervals, and a
+ * range form the overrides here do not use counts as narrowed.
  */
 
 /** @typedef {[number, number, number]} Version */

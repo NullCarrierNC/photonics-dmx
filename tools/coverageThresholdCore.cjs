@@ -1,12 +1,7 @@
 /**
- * The coverage ratchet's pure core: reading the settings that decide what coverage measures, how
- * much of it has to pass and which tests run out of an evaluated Jest config, naming each one a
- * config loosens against a base, reading the refs the pre-push hook is given, finding coverage
- * options on a command line, naming the ways Jest command lines narrow the tests they run or stop
- * running coverage against a base's, naming what a config reads differently under Jest than in the
- * guard, and locating coverage ignore hints in source. The CLI in coverage-threshold-check.mjs owns
- * git, reading the files, evaluating jest.config.js and the exit code. namedBases is shared with
- * the cueVersion guard.
+ * The coverage ratchet's pure core: what an evaluated Jest config and the Jest command lines around
+ * it measure and run, and each way they loosen against a base. The CLI in
+ * coverage-threshold-check.mjs owns git, the files, evaluating jest.config.js and the exit code.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the tests require this core
 const { posix } = require('node:path')

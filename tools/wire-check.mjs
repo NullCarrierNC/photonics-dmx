@@ -1,21 +1,11 @@
 /**
- * Runs wire scenarios and holds what went out to each scenario's expectations, so a review can
- * check a cue's DMX output without a rig or a running app.
+ * Runs wire scenarios (see src/main/wireCheck/wireScenario.ts) on a virtual clock and holds the
+ * buffers the publisher sent to each scenario's expectations. With --transport the run is in real
+ * time and also goes out through a real sender to dmx-log on 127.0.0.1.
  *
  *   npm run wire:check -- path/to/scenario.json --table
  *   npm run wire:check -- path/to/scenarios/ --out out/
  *   npm run wire:check -- path/to/scenario.json --transport sacn --port 5599
- *
- * A scenario (see src/main/wireCheck/wireScenario.ts) gives the config the app loads, the input
- * steps, the channels to watch, where 0 ms sits and the expected states. The run loads the real
- * ConfigurationManager, cue libraries, cue handlers and DmxPublisher on a virtual clock, and checks
- * the buffers the publisher sent.
- *
- * With --transport the run is in real time and each buffer also goes out through a real sACN or
- * Art-Net sender to 127.0.0.1 on --port, where dmx-log listens. The expectations are then held to
- * what dmx-log heard as well, along with the scenario's `wire.rateHz` packet rate. A scenario with
- * two senders forwards the one the transport names. Run it with the app closed or on a port the
- * app is not using.
  *
  * Flags:
  *   --table               print each scenario's rows as a markdown table
