@@ -14,6 +14,7 @@ import { CueRegistry } from '../../../photonics-dmx/cues/registries/CueRegistry'
 import { getCueRegistry } from '../../../photonics-dmx/cues/registries/cueRegistries'
 import { AudioCueRegistry } from '../../../photonics-dmx/cues/registries/AudioCueRegistry'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (...args: unknown[]) => Promise<unknown> | unknown
 
@@ -63,7 +64,7 @@ describe('motion simulation events', () => {
     sim = new MotionCueSimulator({ getChainFanout: () => fanout })
     const ipcMain = {
       handle: (channel: string, h: Handler) => {
-        handlers.set(channel, h)
+        handlers.set(channel, calledFromRenderer(h))
       },
       on: jest.fn(),
     }

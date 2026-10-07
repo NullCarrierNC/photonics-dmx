@@ -3,6 +3,7 @@ import { dialog } from 'electron'
 import { readFile } from 'fs/promises'
 import { RIGS } from '../../../shared/ipcChannels'
 import { registerLightsRigsConfigHandlers } from '../../ipc/config/lights-rigs-handlers'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 jest.mock('electron', () => ({
   ipcMain: { handle: jest.fn(), on: jest.fn() },
@@ -21,7 +22,7 @@ const mockReadFile = readFile as unknown as AsyncMock
 const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
 const ipcMain = {
   handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) =>
-    handlers.set(channel, handler),
+    handlers.set(channel, calledFromRenderer(handler)),
   on: jest.fn(),
 }
 

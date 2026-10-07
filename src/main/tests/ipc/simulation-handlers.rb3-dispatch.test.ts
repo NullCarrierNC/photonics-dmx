@@ -17,6 +17,7 @@ import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
 import { CueType } from '../../../photonics-dmx/cues/types/cueTypes'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (...args: unknown[]) => Promise<unknown> | unknown
 
@@ -27,7 +28,9 @@ describe('START_RB3_TEST_EFFECT while RB3E is disabled', () => {
   beforeEach(() => {
     handlers = new Map()
     const ipc = {
-      handle: jest.fn((channel: string, h: Handler) => handlers.set(channel, h)),
+      handle: jest.fn((channel: string, h: Handler) =>
+        handlers.set(channel, calledFromRenderer(h)),
+      ),
       on: jest.fn(),
     }
     startRb3TestEffect = jest.fn()

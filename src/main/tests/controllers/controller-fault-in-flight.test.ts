@@ -26,6 +26,7 @@ import {
   stubConfig,
   stubbedManager,
 } from './lifecycleStub'
+import { rendererEvent } from '../helpers/rendererEvent'
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
@@ -405,7 +406,7 @@ describe('a Retry of a graph that never came up, asked for during the fault resp
 
     manager.handleUncaughtException(new Error('watcher callback threw'))
     await settle()
-    const retrying = retry({} as never)
+    const retrying = retry(rendererEvent() as never)
     await sleep(50)
     const builtWhileStopping = jest.mocked(graph.buildChains).mock.calls.length
     stopping.release()

@@ -22,6 +22,7 @@ import * as fsPromises from 'fs/promises'
 import { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import { registerLightsRigsConfigHandlers } from '../../ipc/config/lights-rigs-handlers'
 import type { ControllerManager } from '../../controllers/ControllerManager'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 const renameMock = jest.mocked(fsPromises.rename)
 const realRename = jest.requireActual<typeof import('fs/promises')>('fs/promises').rename
@@ -113,7 +114,7 @@ function setup(): {
   const handlers = new Map<string, (event: unknown, data: unknown) => Promise<unknown>>()
   const ipcMain = {
     handle: (channel: string, handler: (event: unknown, data: unknown) => Promise<unknown>) =>
-      handlers.set(channel, handler),
+      handlers.set(channel, calledFromRenderer(handler)),
   }
   const controllerManager = { getConfig: () => config, restartControllers }
   registerLightsRigsConfigHandlers(

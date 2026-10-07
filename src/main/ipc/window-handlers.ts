@@ -4,6 +4,7 @@ import { ipcError } from './ipcResult'
 import { RENDERER_SEND, WINDOW } from '../../shared/ipcChannels'
 import { createLogger } from '../../shared/logger'
 import { handleInvoke } from './handleInvoke'
+import { refusesSender } from './senderOrigin'
 const log = createLogger('window-handlers')
 
 /**
@@ -36,6 +37,9 @@ export function setupWindowHandlers(ipcMain: IpcMain, windowManager: WindowManag
 
   // Pages report their unsaved changes, so a Quit can ask about each before any window closes.
   ipcMain.on(RENDERER_SEND.UNSAVED_CHANGES, (event, unsaved: unknown) => {
+    if (refusesSender(event, RENDERER_SEND.UNSAVED_CHANGES, log)) {
+      return
+    }
     if (typeof unsaved === 'boolean') {
       windowManager.setUnsavedChanges(event.sender, unsaved)
     }

@@ -95,6 +95,7 @@ jest.mock('../../../photonics-dmx/helpers/dmxHelpers', () => ({
 
 import { setupConfigHandlers } from '../../ipc/config-handlers'
 import { setupConsoleHandlers } from '../../ipc/console-handlers'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 /** Build a minimal valid DmxRig payload for SAVE_DMX_RIG. */
 function makeRig(id: string, active: boolean) {
@@ -117,10 +118,10 @@ function makeRig(id: string, active: boolean) {
 function captureHandlers(): Map<string, (event: unknown, ...args: any[]) => Promise<any>> {
   const handlers = new Map<string, (event: unknown, ...args: any[]) => Promise<any>>()
   mockIpcMain.handle.mockImplementation((channel: string, handler: any) => {
-    handlers.set(channel, handler)
+    handlers.set(channel, calledFromRenderer(handler))
   })
   mockIpcMain.on.mockImplementation((channel: string, handler: any) => {
-    handlers.set(channel, handler)
+    handlers.set(channel, calledFromRenderer(handler))
   })
   return handlers
 }

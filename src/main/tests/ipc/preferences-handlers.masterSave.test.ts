@@ -12,6 +12,7 @@ import { MasterOutputState } from '../../../photonics-dmx/controllers/MasterOutp
 import { registerPreferencesDiagnosticsConfigHandlers } from '../../ipc/config/preferences-handlers'
 import { setupMasterOutputHandlers } from '../../ipc/master-output-handlers'
 import { CONFIG, LIGHT } from '../../../shared/ipcChannels'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (event: unknown, payload: unknown) => Promise<unknown>
 
@@ -44,7 +45,9 @@ function setup() {
   registerPreferencesDiagnosticsConfigHandlers(ipcMain, controllerManager, () => {})
   setupMasterOutputHandlers(ipcMain, controllerManager)
   const handler = (channel: string): Handler =>
-    jest.mocked(ipcMain.handle).mock.calls.find(([c]) => c === channel)![1] as Handler
+    calledFromRenderer(
+      jest.mocked(ipcMain.handle).mock.calls.find(([c]) => c === channel)![1] as Handler,
+    )
   return {
     master,
     changes,

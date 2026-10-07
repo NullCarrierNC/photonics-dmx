@@ -9,6 +9,7 @@ import { setupEffectHandlers } from '../../ipc/effect-handlers'
 import { registerLightsRigsConfigHandlers } from '../../ipc/config/lights-rigs-handlers'
 import type { ControllerManager } from '../../controllers/ControllerManager'
 import { CONFIG, EFFECTS, NODE_CUES } from '../../../shared/ipcChannels'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Setup = (ipcMain: IpcMain, manager: ControllerManager) => void
 
@@ -41,7 +42,7 @@ function registered(setup: Setup) {
   const handlers = new Map<string, (event: unknown, payload: unknown) => Promise<unknown>>()
   const ipcMain = {
     handle: (channel: string, fn: (event: unknown, payload: unknown) => Promise<unknown>) =>
-      handlers.set(channel, fn),
+      handlers.set(channel, calledFromRenderer(fn)),
     on: jest.fn(),
   }
   setup(ipcMain as never, manager as never)

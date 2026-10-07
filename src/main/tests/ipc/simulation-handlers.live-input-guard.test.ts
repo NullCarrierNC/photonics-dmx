@@ -10,6 +10,7 @@ import { LIGHT } from '../../../shared/ipcChannels'
 import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (...args: unknown[]) => Promise<unknown> | unknown
 
@@ -29,7 +30,7 @@ describe.each([
     handlers = new Map()
     const ipc = {
       handle: jest.fn((channel: string, h: Handler) => {
-        handlers.set(channel, h)
+        handlers.set(channel, calledFromRenderer(h))
       }),
       on: jest.fn(),
     }

@@ -2,13 +2,7 @@ import { readFile, realpath, stat } from 'fs/promises'
 import { extname, isAbsolute, join, relative, resolve } from 'path'
 import { app, protocol } from 'electron'
 import { PRODUCTION_RENDERER_CSP } from './rendererSessionSecurity'
-
-/**
- * The scheme a built renderer loads from. A page under file:// can read any local file its script
- * asks for, and a page under this scheme reaches the built renderer folder and nothing else.
- */
-const RENDERER_SCHEME = 'photonics'
-const RENDERER_HOST = 'renderer'
+import { RENDERER_HOST, RENDERER_SCHEME } from './rendererOrigin'
 
 /** Content types for what the build writes into out/renderer. */
 const CONTENT_TYPES: Record<string, string> = {

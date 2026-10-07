@@ -10,6 +10,7 @@ import {
   MasterOutputState,
   type MasterOutputSnapshot,
 } from '../../../photonics-dmx/controllers/MasterOutputState'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 const mockIpcMain = {
   handle: jest.fn() as jest.MockedFunction<(...args: unknown[]) => void>,
@@ -17,7 +18,9 @@ const mockIpcMain = {
 }
 
 jest.mock('electron', () => ({
-  ipcMain: mockIpcMain,
+  get ipcMain() {
+    return mockIpcMain
+  },
 }))
 
 const sendToAllWindows = jest.fn()
@@ -29,7 +32,7 @@ function getHandler(channel: string): (e: unknown, d: unknown) => unknown {
   const calls = (mockIpcMain.handle as jest.Mock).mock.calls
   for (let i = calls.length - 1; i >= 0; i--) {
     if (calls[i][0] === channel) {
-      return calls[i][1] as (e: unknown, d: unknown) => unknown
+      return calledFromRenderer(calls[i][1] as (e: unknown, d: unknown) => unknown)
     }
   }
   throw new Error(`no handler for ${channel}`)

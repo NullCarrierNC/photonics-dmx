@@ -1,5 +1,6 @@
 import { session, type WebContents } from 'electron'
 import { is } from '@electron-toolkit/utils'
+import { isRendererOrigin } from './rendererOrigin'
 
 /** The policy for the built renderer, which the renderer scheme also sends with its pages. */
 export const PRODUCTION_RENDERER_CSP =
@@ -53,7 +54,8 @@ function isGrantablePermission(permission: string, mediaTypes: readonly string[]
 }
 
 /**
- * Answers permission requests and checks for the default session.
+ * Answers permission requests and checks for the default session. Only a Photonics page is granted
+ * anything.
  *
  * Electron grants every request when no handler is installed, so this is what stands between a
  * compromised renderer and the camera, the location and the device APIs.
@@ -62,12 +64,17 @@ export function installDefaultSessionPermissionHandlers(): void {
   session.defaultSession.setPermissionRequestHandler(
     (_webContents, permission, callback, details) => {
       const mediaTypes = (details as { mediaTypes?: string[] }).mediaTypes ?? []
-      callback(isGrantablePermission(permission, mediaTypes))
+      callback(
+        isRendererOrigin(details.requestingUrl) && isGrantablePermission(permission, mediaTypes),
+      )
     },
   )
 
-  session.defaultSession.setPermissionCheckHandler((_webContents, permission, _origin, details) => {
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission, origin, details) => {
     const mediaType = (details as { mediaType?: string }).mediaType
-    return isGrantablePermission(permission, mediaType === undefined ? [] : [mediaType])
+    return (
+      isRendererOrigin(origin) &&
+      isGrantablePermission(permission, mediaType === undefined ? [] : [mediaType])
+    )
   })
 }

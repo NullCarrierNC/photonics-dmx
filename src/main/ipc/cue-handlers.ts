@@ -1,4 +1,5 @@
 import { handleInvoke } from './handleInvoke'
+import { refusesSender } from './senderOrigin'
 import { IpcMain } from 'electron'
 import { ControllerManager } from '../controllers/ControllerManager'
 import { CueData } from '../../photonics-dmx/cues/types/cueTypes'
@@ -70,6 +71,9 @@ export function setupCueHandlers(ipcMain: IpcMain, controllerManager: Controller
   }
 
   ipcMain.on(CUE.SET_LISTEN_CUE_DATA, (event, shouldListen: unknown) => {
+    if (refusesSender(event, CUE.SET_LISTEN_CUE_DATA, log)) {
+      return
+    }
     const windowId = event.sender.id
     if (shouldListen === true) {
       mirroring.add(windowId)
@@ -88,7 +92,10 @@ export function setupCueHandlers(ipcMain: IpcMain, controllerManager: Controller
   })
 
   // Set cue style
-  ipcMain.on(CUE.CUE_STYLE, (_, style: unknown) => {
+  ipcMain.on(CUE.CUE_STYLE, (event, style: unknown) => {
+    if (refusesSender(event, CUE.CUE_STYLE, log)) {
+      return
+    }
     if (style !== 'simple' && style !== 'complex') {
       log.warn(`Ignoring invalid cue style payload: ${String(style)}`)
       return

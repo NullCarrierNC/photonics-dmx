@@ -17,6 +17,7 @@ import { nodeExecutionTelemetry } from '../../utils/windowUtils'
 import { NODE_CUES } from '../../../shared/ipcChannels'
 import { NodeCueLoader } from '../../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 function setup() {
   const loader = new NodeCueLoader({
@@ -27,7 +28,8 @@ function setup() {
   })
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
   const ipcMain = {
-    handle: (channel: string, fn: (...args: unknown[]) => unknown) => handlers.set(channel, fn),
+    handle: (channel: string, fn: (...args: unknown[]) => unknown) =>
+      handlers.set(channel, calledFromRenderer(fn)),
     on: jest.fn(),
   }
   setupNodeCueHandlers(ipcMain as never, { getNodeCueLoader: () => loader } as never)

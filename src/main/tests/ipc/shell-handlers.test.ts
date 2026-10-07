@@ -3,6 +3,7 @@ import { shell } from 'electron'
 import { SHELL } from '../../../shared/ipcChannels'
 import { setupShellHandlers } from '../../ipc/shell-handlers'
 import { validateOpenablePath, validatePathUnderAllowedRoots } from '../../ipc/inputValidation'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 /**
  * Shell handlers must run every path through a validator before touching the OS, so a rejected path
@@ -32,7 +33,7 @@ function registerAndGetHandlers(): Record<string, Handler> {
   const handlers: Record<string, Handler> = {}
   const ipcMain = {
     handle: jest.fn((channel: string, handler: Handler) => {
-      handlers[channel] = handler
+      handlers[channel] = calledFromRenderer(handler)
     }),
   }
   setupShellHandlers(ipcMain as unknown as Parameters<typeof setupShellHandlers>[0])

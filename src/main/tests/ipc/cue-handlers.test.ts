@@ -99,6 +99,7 @@ jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 // Import the setup function
 import { setupLightHandlers } from '../../ipc/light-handlers'
 import { LIGHT } from '../../../shared/ipcChannels'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 describe('IPC Light Handlers for Cue Registry', () => {
   let registry: CueRegistry
@@ -122,13 +123,13 @@ describe('IPC Light Handlers for Cue Registry', () => {
     // Capture the handlers when they're registered
     mockIpcMain.handle.mockImplementation((channel: string, handler: any) => {
       if (channel === 'get-cue-groups') {
-        getCueGroupsHandler = handler
+        getCueGroupsHandler = calledFromRenderer(handler)
       } else if (channel === 'get-available-cues') {
-        getAvailableCuesHandler = handler
+        getAvailableCuesHandler = calledFromRenderer(handler)
       } else if (channel === LIGHT.SIMULATE_BEAT) {
-        simulateBeatHandler = handler
+        simulateBeatHandler = calledFromRenderer(handler)
       } else if (channel === LIGHT.START_TEST_EFFECT) {
-        startTestEffectHandler = handler
+        startTestEffectHandler = calledFromRenderer(handler)
       }
     })
 

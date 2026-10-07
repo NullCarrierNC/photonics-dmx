@@ -7,6 +7,7 @@ import { writeFile, readFile } from 'fs/promises'
 import { CONFIG, RIGS } from '../../../shared/ipcChannels'
 import { registerLightsRigsConfigHandlers } from '../../ipc/config/lights-rigs-handlers'
 import { validateDmxFixturesArray, validateDmxRigPayload } from '../../ipc/inputValidation'
+import { calledFromRenderer } from '../helpers/rendererEvent'
 
 const mockIpcMain = {
   handle: jest.fn() as jest.MockedFunction<(...args: unknown[]) => void>,
@@ -72,13 +73,15 @@ function getSaveMyLightsHandler(): (
   const calls = (mockIpcMain.handle as jest.Mock).mock.calls
   for (let i = calls.length - 1; i >= 0; i--) {
     if (calls[i][0] === CONFIG.SAVE_MY_LIGHTS) {
-      return calls[i][1] as (
-        event: unknown,
-        data: unknown,
-      ) => Promise<{
-        success: boolean
-        error?: string
-      }>
+      return calledFromRenderer(
+        calls[i][1] as (
+          event: unknown,
+          data: unknown,
+        ) => Promise<{
+          success: boolean
+          error?: string
+        }>,
+      )
     }
   }
   throw new Error('SAVE_MY_LIGHTS handler not registered')
@@ -163,7 +166,9 @@ function getHandler(
   const calls = (mockIpcMain.handle as jest.Mock).mock.calls
   for (let i = calls.length - 1; i >= 0; i--) {
     if (calls[i][0] === channel) {
-      return calls[i][1] as (event: unknown, arg: unknown) => Promise<Record<string, unknown>>
+      return calledFromRenderer(
+        calls[i][1] as (event: unknown, arg: unknown) => Promise<Record<string, unknown>>,
+      )
     }
   }
   throw new Error(`${channel} handler not registered`)
