@@ -71,14 +71,35 @@ describe("the 'strobe' group by strobe mode", () => {
     expect(mgr.getLightsInGroup('strobe').map((l) => l.id)).toEqual(expected)
   })
 
-  it('holds a physical strobe in the Dedicated strobe row and leaves an RGB row light out', () => {
+  it('holds every light in the Dedicated strobe row, marked or not', () => {
     const mgr = new DmxLightManager(
       makeConfig(
-        [{ ...physical, group: 'strobe' }, strobeRow('row-par', true, 4)],
+        [
+          { ...physical, group: 'strobe' },
+          strobeRow('row-marked', true, 4),
+          strobeRow('row-unmarked', false, 5),
+        ],
         ConfigStrobeType.Dedicated,
       ),
     )
-    expect(mgr.getLightsInGroup('strobe').map((l) => l.id)).toEqual(['physical'])
+    expect(mgr.getLightsInGroup('strobe').map((l) => l.id)).toEqual([
+      'physical',
+      'row-marked',
+      'row-unmarked',
+    ])
+  })
+})
+
+describe('a light in the Dedicated strobe row', () => {
+  it('sits in the strobe group only, never in a front or back grouping', () => {
+    const front = rgbLight({ id: 'front', position: 1, isStrobeEnabled: true })
+    const mgr = new DmxLightManager({
+      ...makeConfig([strobeRow('row-par', false, 2)], ConfigStrobeType.Dedicated),
+      frontLights: [front],
+      backLights: [rgbLight({ id: 'back', position: 3, group: 'back' })],
+    })
+    expect(mgr.getLights(['front', 'back'], ['all']).map((l) => l.id)).toEqual(['front', 'back'])
+    expect(mgr.getLightsInGroup('strobe').map((l) => l.id)).toEqual(['row-par'])
   })
 })
 

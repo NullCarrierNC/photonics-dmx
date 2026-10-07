@@ -183,11 +183,11 @@ describe('DmxPublisher — RGBW strobes drive white and rgb together', () => {
     expect(Object.keys(buf).sort()).toEqual(['1', '2', '3', '4'])
   })
 
-  it('leaves a strobe-row RGBW substituting on a Dedicated rig, which strobes physical strobes', () => {
+  it('fires every emitter on a strobe-row RGBW in a Dedicated rig', () => {
     const ctx = setup([STROBE_RGBW], ConfigStrobeType.Dedicated)
     ctx.strobe.setActive('slow', 'net')
     const buf = ctx.publish({ s1: WHITE_FLASH })
-    expect([buf[5], buf[2], buf[3], buf[4]]).toEqual([255, 0, 0, 0])
+    expect([buf[5], buf[2], buf[3], buf[4]]).toEqual([255, 255, 255, 255])
   })
 
   it('mixes additively for a front strobe-channel light', () => {

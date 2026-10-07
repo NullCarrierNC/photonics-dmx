@@ -111,3 +111,48 @@ describe('the strobe lights the 3D preview marks', () => {
     )
   })
 })
+
+describe('a Dedicated rig with any light in its strobe row', () => {
+  const rowPar: DmxLight = {
+    ...par('row-par', 5, false, { masterDimmer: 61, red: 62, green: 63, blue: 64 }),
+    group: 'strobe',
+  }
+  const rowHead: DmxLight = {
+    id: 'row-head',
+    fixtureId: 't3',
+    position: 6,
+    fixture: FixtureTypes.RGBMH,
+    label: 'row-head',
+    name: 'row-head',
+    isStrobeEnabled: false,
+    group: 'strobe',
+    universe: 1,
+    mount: 'floor',
+    channels: { masterDimmer: 71, red: 72, green: 73, blue: 74, pan: 75, tilt: 76 },
+  }
+  const config: LightingConfiguration = {
+    ...savedConfig(ConfigStrobeType.Dedicated),
+    strobeLights: [rowPar, rowHead],
+  }
+  const bar = (container: HTMLElement, id: string): HTMLElement | null =>
+    container.querySelector(`[data-strobe-light="${id}"]`)
+
+  it('marks every strobe-row light as a strobe and leaves the marked front pars plain', () => {
+    const { container } = render(<LightsDmxPreview lightingConfig={config} dmxValues={{}} />)
+    expect(strobeMarks(container).sort()).toEqual(['row-head', 'row-par'])
+    expect(previewStrobeLights(config).strobeRow.map((light) => light.id)).toEqual([
+      'row-par',
+      'row-head',
+    ])
+  })
+
+  it('draws a strobe-row light dark between flashes and in the cue colour on a flash', () => {
+    const dark = render(<LightsDmxPreview lightingConfig={config} dmxValues={{}} />)
+    expect(bar(dark.container, 'row-head')?.style.backgroundColor).toBe('rgb(0, 0, 0)')
+    cleanup()
+    const flash = { 61: 255, 62: 255, 63: 255, 64: 255, 71: 255, 72: 255, 73: 255, 74: 255 }
+    const lit = render(<LightsDmxPreview lightingConfig={config} dmxValues={flash} />)
+    expect(bar(lit.container, 'row-head')?.style.backgroundColor).toBe('rgb(255, 255, 255)')
+    expect(bar(lit.container, 'row-par')?.style.backgroundColor).toBe('rgb(255, 255, 255)')
+  })
+})

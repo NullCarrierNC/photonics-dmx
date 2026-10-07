@@ -576,7 +576,6 @@ export class DmxPublisher {
       }
 
       const wireTargets = this._resolveRigOutputs(rig, enabledWireSenders)
-      const { strobeType } = rig.config
       // Rig's own IPC buffer is created lazily once we know we'll write something. Allocate
       // up-front when IPC is enabled so even rigs with zero channel writes still appear as an
       // empty entry (tests can assert "rig is active and present in payload").
@@ -628,21 +627,21 @@ export class DmxPublisher {
         }
         visitedLightIds.add(lightId)
 
-        const strobeChannelActive = strobeChannelChops(dmxLight, strobeType, activeStrobeSlot)
-        // White Channel Mix Mode. Under `strobe-rgbw` either strobe mechanism counts — the flash
-        // path (strobe set) or the hardware chop, whose colour the latch below resolves to the
+        const inStrobeGroup = strobeLightIds?.has(lightId) === true
+        const strobeChannelActive = strobeChannelChops(dmxLight, inStrobeGroup, activeStrobeSlot)
+        // White Channel Mix Mode. Under `strobe-rgbw` every light the strobe drives counts, a
+        // flashing one or one whose hardware chops, whose colour the latch below resolves to the
         // flash peak. A fixture with no white emitter has no plan stage to apply this to.
         const additiveWhite =
           this._whiteChannelMixMode === 'always-rgbw' ||
-          (this._whiteChannelMixMode === 'strobe-rgbw' &&
-            (strobeChannelActive || strobeLightIds?.has(lightId) === true))
+          (this._whiteChannelMixMode === 'strobe-rgbw' && inStrobeGroup)
 
         let { red: r, green: g, blue: b, intensity } = lightValue
         const { pan, tilt } = lightValue
 
         // A light the strobe drives takes the venue colour minus the stages a flash cannot survive.
         // Hardware-strobe fixtures latch steady, so they keep every stage.
-        const strobeFlashActive = strobeLightIds?.has(lightId) === true && !strobeChannelActive
+        const strobeFlashActive = inStrobeGroup && !strobeChannelActive
 
         // Ahead of the strobe latch and the mixer so a latched colour and any derived white /
         // amber / UV emitter follow the venue effect too.
@@ -710,7 +709,7 @@ export class DmxPublisher {
       this._channelWriter.writeUnvisited(
         manager.getAllDmxLights(),
         visitedLightIds,
-        strobeType,
+        manager.getStrobeLightIds(),
         activeStrobeSlot,
       )
     }

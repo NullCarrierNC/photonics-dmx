@@ -2,7 +2,6 @@ import { randomBetween } from '../helpers/utils'
 import { backLightBearingIsFlipped } from '../helpers/stageDirections'
 import { getStrobeLightsInConfig } from '../helpers/strobeChannelRigInspection'
 import {
-  ConfigStrobeType,
   LightingConfiguration,
   TrackedLight,
   LocationGroup,
@@ -123,11 +122,6 @@ export class DmxLightManager {
    */
   public getAllDmxLights(): ReadonlyMap<string, DmxFixture> {
     return this._dmxLights
-  }
-
-  /** The rig's strobe mode, which decides with each light whether it strobes. */
-  public getStrobeType(): ConfigStrobeType {
-    return this.config.strobeType
   }
 
   /**

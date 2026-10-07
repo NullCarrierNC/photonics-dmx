@@ -206,7 +206,7 @@ import { mapLightsToNewIdsForSave } from '../../../../photonics-dmx/helpers/rigI
  */
 export function strobeLightsForMode(lights: DmxLight[], strobeType: ConfigStrobeType): DmxLight[] {
   if (strobeType === ConfigStrobeType.AllCapable) {
-    return lights.filter((l) => strobesOnStrobeCues(l, strobeType) && l.group !== 'strobe')
+    return lights.filter((l) => l.group !== 'strobe' && strobesOnStrobeCues(l, strobeType, false))
   }
   if (strobeType === ConfigStrobeType.Dedicated) {
     return lights.filter((l) => l.group === 'strobe')

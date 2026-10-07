@@ -32,7 +32,12 @@ import {
 } from '../helpers/fakeLightingController'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { loadCoreEffectRegistry } from '../helpers/effectRegistry'
-import { createMockLightingConfig, rgbLight, strobeLight } from '../helpers/testFixtures'
+import {
+  createMockLightingConfig,
+  rgbLight,
+  rgbMovingHeadLight,
+  strobeLight,
+} from '../helpers/testFixtures'
 
 jest.setTimeout(30_000)
 
@@ -287,5 +292,113 @@ describe.each([
       sequencer.setState.mock.calls.flatMap(([lights]) => lights.map((light) => light.id)),
     )
     expect([...written].sort()).toEqual([...flashing].sort())
+  })
+})
+
+/** An RGB par in the Dedicated strobe row, with "Use as strobe" left off. */
+const ROW_PAR = rgbLight({
+  id: 'row-par',
+  position: 6,
+  group: 'strobe',
+  isStrobeEnabled: false,
+  channels: { masterDimmer: 61, red: 62, green: 63, blue: 64 },
+})
+/** An RGB par with a hardware strobe channel on 75 in the Dedicated strobe row. */
+const ROW_CHANNEL_PAR = rgbLight({
+  id: 'row-channel-par',
+  position: 7,
+  group: 'strobe',
+  isStrobeEnabled: true,
+  channels: { masterDimmer: 71, red: 72, green: 73, blue: 74, strobeChannel: 75 },
+})
+/** A moving head in the Dedicated strobe row. */
+const ROW_HEAD = rgbMovingHeadLight({
+  id: 'row-head',
+  position: 8,
+  group: 'strobe',
+  isStrobeEnabled: false,
+  channels: { masterDimmer: 81, red: 82, green: 83, blue: 84, pan: 85, tilt: 86 },
+})
+
+/** A Dedicated rig as the editor saves it, with every kind of light in its strobe row. */
+function anyLightStrobeRow(): LightingConfiguration {
+  return createMockLightingConfig({
+    numLights: PARS.length,
+    strobeType: ConfigStrobeType.Dedicated,
+    frontLights: PARS,
+    backLights: [],
+    strobeLights: [ROW_PAR, ROW_CHANNEL_PAR, ROW_HEAD],
+  })
+}
+
+/** Whether a light shows full white on some frames and is dark on others. */
+function flashesFromDark(sent: Array<Record<number, number>>, channels: number[]): boolean {
+  const lit = sent.filter((frame) => channels.every((channel) => frame[channel] === 255))
+  const dark = sent.filter((frame) => channels.every((channel) => (frame[channel] ?? 0) === 0))
+  return changes(sent, channels) >= 4 && lit.length > 0 && dark.length > 0
+}
+
+describe('a strobe cue on a Dedicated rig with any light in its strobe row', () => {
+  it('flashes a strobe-row RGB par and moving head with the cue colour, dark between flashes', async () => {
+    const sent = await framesUnderStrobe(anyLightStrobeRow())
+    expect(flashesFromDark(sent, [61, 62, 63, 64])).toBe(true)
+    expect(flashesFromDark(sent, [81, 82, 83, 84])).toBe(true)
+  })
+
+  it('chops a strobe-row light with a strobe channel and holds its colour', async () => {
+    const sent = await framesUnderStrobe(anyLightStrobeRow())
+    expect(sent.every((frame) => frame[75] === 255)).toBe(true)
+    expect(changes(sent, [71, 72, 73, 74])).toBeLessThanOrEqual(1)
+    expect(sent.at(-1)![72]).toBe(255)
+  })
+
+  it('leaves the front pars marked "Use as strobe" on their look', async () => {
+    const sent = await framesUnderStrobe(anyLightStrobeRow())
+    expect(changes(sent, [1, 2, 3, 4, 5])).toBe(0)
+    expect(changes(sent, [11, 12, 13, 14])).toBe(0)
+    expect(sent.at(-1)![5]).toBe(0)
+  })
+
+  it('keeps the whole strobe row dark while Strobes Disabled', async () => {
+    const sent = await framesUnderStrobe(anyLightStrobeRow(), false)
+    const row = [61, 62, 63, 64, 71, 72, 73, 74, 75, 81, 82, 83, 84]
+    expect(sent.every((frame) => row.every((channel) => (frame[channel] ?? 0) === 0))).toBe(true)
+  })
+
+  describe('through the RB3 processor', () => {
+    let sequencer: FakeLightingController
+    let processor: Rb3StageKitRigProcessor
+
+    beforeEach(() => {
+      jest.useFakeTimers()
+      sequencer = fakeLightingController()
+      processor = new Rb3StageKitRigProcessor(
+        'rig',
+        new DmxLightManager(anyLightStrobeRow()),
+        sequencer,
+        DEFAULT_STAGEKIT_CONFIG,
+      )
+      processor.applyStrobeEffect('slow')
+      jest.advanceTimersByTime(1000)
+    })
+
+    afterEach(() => {
+      processor.dispose()
+      jest.useRealTimers()
+    })
+
+    /** The intensities the strobe wrote to `id`. */
+    const levels = (id: string): number[] =>
+      sequencer.setState.mock.calls
+        .filter(([lights]) => lights.some((light) => light.id === id))
+        .map(([, color]) => color.intensity)
+
+    it('flashes the strobe-row lights, holds the one that chops, and leaves the front alone', () => {
+      expect(new Set(levels(ROW_PAR.id))).toEqual(new Set([255, 0]))
+      expect(new Set(levels(ROW_HEAD.id))).toEqual(new Set([255, 0]))
+      expect(levels(ROW_CHANNEL_PAR.id)).toEqual([255])
+      expect(levels(CHANNEL_PAR.id)).toEqual([])
+      expect(levels(RGB_PAR.id)).toEqual([])
+    })
   })
 })

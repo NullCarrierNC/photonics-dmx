@@ -32,6 +32,7 @@ import {
 import { resolveMasterDimmer } from './lightChannelMaster'
 import {
   offersUseAsStrobe,
+  strobeRowIds,
   strobesOnStrobeCues,
 } from '../../../photonics-dmx/helpers/strobeChannelRigInspection'
 import { BsArrowsMove, BsLightningFill } from 'react-icons/bs'
@@ -105,6 +106,8 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
   const [localExtraChannels, setLocalExtraChannels] = useState<ExtraChannel[] | null>(null)
   const [calibrationOpen, setCalibrationOpen] = useState(false)
   const strobeFieldId = useId()
+  // Placement in the dedicated strobe row makes a light a strobe, whatever its type.
+  const inStrobeRow = light ? strobeRowIds(lightingConfig).has(light.id) : false
   /**
    * Explains a master-dimmer entry that was capped to keep the fixture inside the universe. Tagged
    * with the light it describes so selecting another light drops it without an effect writing state.
@@ -373,7 +376,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
       {/* Light Icon and Strobe Indicator */}
       <div className="flex items-center justify-center">
         {light && <LightIcon type={light} />}
-        {light && strobesOnStrobeCues(light, lightingConfig.strobeType) && (
+        {light && strobesOnStrobeCues(light, lightingConfig.strobeType, inStrobeRow) && (
           <BsLightningFill size={24} className="text-yellow-500 dark:text-yellow-400 ml-2" />
         )}
       </div>
@@ -517,7 +520,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
       {light && isMovingHead(light) ? <hr /> : null}
 
       {/* Strobe Toggle, for lights that can double as a strobe in this rig's strobe mode */}
-      {light && offersUseAsStrobe(light, lightingConfig.strobeType) && (
+      {light && offersUseAsStrobe(light, lightingConfig.strobeType, inStrobeRow) && (
         <label className="flex items-center space-x-2 w-full mt-2">
           <input
             type="checkbox"
@@ -533,7 +536,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
           has "Strobe Channel?" enabled — dedicated STROBE fixtures are a separate device class and
           don't consume strobeValues. */}
       {light &&
-        offersUseAsStrobe(light, lightingConfig.strobeType) &&
+        offersUseAsStrobe(light, lightingConfig.strobeType, inStrobeRow) &&
         light.isStrobeEnabled &&
         typeof light.channels.strobeChannel === 'number' && (
           <div className="w-full mt-2 space-y-1">
