@@ -9,10 +9,12 @@ import type { CueHandler } from '../../cueHandlers/CueHandler'
 import type { AudioCueHandler } from '../../cueHandlers/AudioCueHandler'
 import type { Rb3MenuCueHandler } from '../../cueHandlers/Rb3MenuCueHandler'
 import type { Sequencer } from '../../controllers/sequencer/Sequencer'
-import { DrumNoteType, InstrumentNoteType, type CueData } from '../../cues/types/cueTypes'
+import { CueType, DrumNoteType, InstrumentNoteType, type CueData } from '../../cues/types/cueTypes'
 import type { AudioCueType } from '../../cues/types/audioCueTypes'
 import type { AudioConfig, AudioLightingData } from '../../listeners/Audio/AudioTypes'
 import { resetLogConfiguration, setLogSink } from '../../../shared/logger'
+import { DEFAULT_AUDIO_CONFIG } from '../../listeners/Audio/AudioConfig'
+import { createMockCueData } from '../../../main/ipc/mockCueData'
 
 function makeChainStub(rigId: string, isPrimary: boolean): RigChain {
   const sequencer = {
@@ -255,6 +257,80 @@ describe('ChainFanout', () => {
     fanout.muteLighting(false)
     expect(a.sequencer.holdOcclusion).toHaveBeenLastCalledWith(false)
     expect(b.sequencer.holdOcclusion).toHaveBeenLastCalledWith(false)
+  })
+})
+
+describe('ChainFanout while input dispatch is held', () => {
+  const cueData = createMockCueData()
+
+  function heldFanout(): { fanout: ChainFanout; chain: RigChain } {
+    const chain = makeChainStub('a', true)
+    chain.cueHandlers.rb3 = makeChainStub('b', false).cueHandlers.yarg
+    const fanout = new ChainFanout(null, () => true)
+    fanout.setChains([chain])
+    return { fanout, chain }
+  }
+
+  it('drops every input event before it reaches a handler or sequencer', async () => {
+    const { fanout, chain } = heldFanout()
+
+    for (const domain of ['yarg', 'rb3'] as const) {
+      const runtime = fanout.cueRuntime(domain)
+      runtime.notifySongStart()
+      runtime.handleBeat()
+      runtime.handleMeasure()
+      runtime.handleKeyframeNext()
+      await runtime.handleCue(CueType.Frenzy, cueData)
+      runtime.handleDrumNote(DrumNoteType.Kick, cueData)
+      runtime.handleGuitarNote(InstrumentNoteType.Green, cueData)
+      runtime.handleVocalNote(cueData)
+      runtime.handleSongEvent('fog-on')
+      runtime.requestMotionRepick()
+    }
+    fanout.handleSongEvent('fog-on')
+    fanout.onBeat()
+    fanout.onMeasure()
+    fanout.onKeyframe()
+    fanout.playMenuFrame()
+    fanout.audioSyncSlots('p', null)
+    fanout.audioOnBeat()
+    const frame = { timestamp: 0, overallLevel: 1, bpm: null, beatDetected: true, energy: 1 }
+    await fanout.audioHandleData(frame, DEFAULT_AUDIO_CONFIG, 'p', null, null, 3, false)
+
+    for (const handler of [chain.cueHandlers.yarg!, chain.cueHandlers.rb3!]) {
+      for (const method of Object.values(handler)) {
+        if (method !== handler.stopActiveCue && method !== handler.stopActiveStrobe) {
+          expect(method).not.toHaveBeenCalled()
+        }
+      }
+    }
+    expect(chain.sequencer.onBeat).not.toHaveBeenCalled()
+    expect(chain.sequencer.handleSongEvent).not.toHaveBeenCalled()
+    expect(chain.rb3MenuCueHandler!.playMenuFrame).not.toHaveBeenCalled()
+    expect(chain.audioCueHandler!.syncSlots).not.toHaveBeenCalled()
+    expect(chain.audioCueHandler!.handleAudioData).not.toHaveBeenCalled()
+  })
+
+  it('passes the stops, the clears and the blackout', async () => {
+    const { fanout, chain } = heldFanout()
+
+    fanout.stopActiveCue('yarg')
+    fanout.stopActiveCue('rb3')
+    fanout.cueRuntime('yarg').stopActiveStrobe()
+    fanout.cueRuntime('yarg').resetSessionState()
+    fanout.audioClearCurrentCue()
+    fanout.audioStop()
+    fanout.clear()
+    await fanout.blackout(0)
+
+    expect(chain.cueHandlers.yarg!.stopActiveCue).toHaveBeenCalledTimes(1)
+    expect(chain.cueHandlers.rb3!.stopActiveCue).toHaveBeenCalledTimes(1)
+    expect(chain.cueHandlers.yarg!.stopActiveStrobe).toHaveBeenCalledTimes(1)
+    expect(chain.cueHandlers.yarg!.resetSessionState).toHaveBeenCalledTimes(1)
+    expect(chain.audioCueHandler!.clearCurrentCue).toHaveBeenCalledTimes(1)
+    expect(chain.audioCueHandler!.stop).toHaveBeenCalledTimes(1)
+    expect(chain.rb3MenuCueHandler!.clear).toHaveBeenCalledTimes(1)
+    expect(chain.sequencer.blackout).toHaveBeenCalledWith(0)
   })
 })
 

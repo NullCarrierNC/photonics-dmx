@@ -30,6 +30,9 @@ function noMotionCue(): MotionCueChangePayload {
  * Chains without a handler for a given event class (e.g. a chain whose YARG listener hasn't
  * been enabled yet) are skipped silently for that event. A rig that throws is logged while the
  * others still get the event.
+ *
+ * While the input hold is on, every input's dispatch is dropped here, in the net domain runtimes
+ * and in the processors that read {@link inputsHeld}. Stops, clears and the blackout still pass.
  */
 export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   private chains: RigChain[] = []
@@ -37,9 +40,20 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   /** The strobe slot every chain's cue handlers set and the publisher reads. */
   public readonly strobeState: StrobeStateManager
 
-  /** `strobeGate` is the master output's Strobes Disabled switch, which every input obeys. */
-  constructor(strobeGate: StrobeOutputGate | null = null) {
+  /**
+   * `strobeGate` is the master output's Strobes Disabled switch, which every input obeys.
+   * `inputHold` reports whether input dispatch is held, which the app ties to a held fault.
+   */
+  constructor(
+    strobeGate: StrobeOutputGate | null = null,
+    private readonly inputHold: () => boolean = () => false,
+  ) {
     this.strobeState = new StrobeStateManager(strobeGate)
+  }
+
+  /** Whether input dispatch is held, so no input reaches a sequencer. */
+  public inputsHeld(): boolean {
+    return this.inputHold()
   }
 
   public setChains(chains: RigChain[]): void {
@@ -144,6 +158,7 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   /** Advance every chain's action-timing waits gated on a song-event condition (RB3 led/fog edges).
    *  Goes straight to each sequencer - the condition is already resolved, so no cue handler is needed. */
   public handleSongEvent(condition: SongEventCondition): void {
+    if (this.inputsHeld()) return
     forEachRig(this.chains, 'handling a song event', (c) => c.sequencer.handleSongEvent(condition))
   }
 
@@ -184,6 +199,7 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
     strobeCueType: AudioCueType | null = null,
     gameModeActive = false,
   ): void {
+    if (this.inputsHeld()) return
     // One token per call, so every chain applies the same motion decision.
     const dispatchToken = {}
     forEachRig(this.chains, 'syncing the audio cue slots', (c) =>
@@ -206,6 +222,7 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
     enabledBandCount: number,
     gameModeActive: boolean,
   ): Promise<void> {
+    if (this.inputsHeld()) return
     const dispatchToken = {}
     const rigs = this.chains.flatMap((c) =>
       c.audioCueHandler ? [{ rigId: c.rigId, handler: c.audioCueHandler }] : [],
@@ -249,6 +266,7 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   /** Notify every chain's sequencer of an incoming beat (audio path triggers this when a
    *  beat is detected in the audio frame). */
   public audioOnBeat(): void {
+    if (this.inputsHeld()) return
     forEachRig(this.chains, 'handling a beat', (c) => c.sequencer.onBeat())
   }
 
@@ -268,14 +286,17 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   // direct-sequencer surface that mirrors the audio path's `audioOnBeat` / `audioRemove*`.
 
   public onBeat(): void {
+    if (this.inputsHeld()) return
     forEachRig(this.chains, 'handling a beat', (c) => c.sequencer.onBeat())
   }
 
   public onMeasure(): void {
+    if (this.inputsHeld()) return
     forEachRig(this.chains, 'handling a measure', (c) => c.sequencer.onMeasure())
   }
 
   public onKeyframe(): void {
+    if (this.inputsHeld()) return
     forEachRig(this.chains, 'handling a keyframe', (c) => c.sequencer.onKeyframe())
   }
 
@@ -338,6 +359,7 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   // ── RB3 menu (Rb3MenuCueDispatch) ─────────────────────────────────────────────────────
 
   public playMenuFrame(): void {
+    if (this.inputsHeld()) return
     forEachRig(this.chains, 'playing the menu frame', (c) => c.rb3MenuCueHandler?.playMenuFrame())
   }
 

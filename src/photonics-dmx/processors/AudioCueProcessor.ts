@@ -194,7 +194,7 @@ export class AudioCueProcessor {
 
   /** Runs one audio frame from the renderer and raises its beat once its cues are dispatched. */
   public processAudioData(data: AudioLightingData): void {
-    if (!this.isActive) return
+    if (!this.isActive || this.chainFanout.inputsHeld()) return
     this.strobeWatchdog.packetSeen()
 
     const now = monotonicNowMs()

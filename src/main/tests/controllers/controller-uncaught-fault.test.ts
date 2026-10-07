@@ -34,6 +34,18 @@ describe('ControllerManager on an uncaught exception', () => {
     expect(listeners.audio.disableAudio).toHaveBeenCalled()
   })
 
+  it('holds input dispatch from the moment of the fault until a restart', async () => {
+    const { manager } = faultedManager()
+    expect(manager.getChainFanout().inputsHeld()).toBe(false)
+
+    manager.handleUncaughtException(new Error('frame path threw'))
+
+    expect(manager.getChainFanout().inputsHeld()).toBe(true)
+    await settle()
+    await manager.restartControllers()
+    expect(manager.getChainFanout().inputsHeld()).toBe(false)
+  })
+
   it('stops a running motion simulation', async () => {
     const { manager } = faultedManager()
     let simulating = true

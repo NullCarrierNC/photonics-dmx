@@ -61,6 +61,8 @@ export class Rb3StageKitRigProcessor {
   /**
    * @param getOutputRateHz The DMX output rate, read at each strobe start. 0 or less when nothing
    *   governs the wire.
+   * @param inputsHeld Whether input dispatch is held, which keeps the strobe flashes and the
+   *   colours still waiting to land off the sequencer.
    */
   constructor(
     rigId: string,
@@ -68,6 +70,7 @@ export class Rb3StageKitRigProcessor {
     sequencer: ILightingController,
     config: StageKitConfig,
     private readonly getOutputRateHz: () => number = () => 0,
+    private readonly inputsHeld: () => boolean = () => false,
   ) {
     this.rigId = rigId
     this.lightManager = lightManager
@@ -374,6 +377,7 @@ export class Rb3StageKitRigProcessor {
       flashOn()
     }
     const toggle = (): void => {
+      if (this.inputsHeld()) return
       if (isOn) {
         try {
           this.restoreColorsAfterStrobe(targetLights, dmxLightIndices)
@@ -492,6 +496,7 @@ export class Rb3StageKitRigProcessor {
   }
 
   private applyAccumulatedColors(lightIndex: number): void {
+    if (this.inputsHeld()) return
     const pendingUpdate = this.pendingUpdates.get(lightIndex)
     if (!pendingUpdate) return
     const colors = this.lightColorState.get(lightIndex) || new Set<string>()

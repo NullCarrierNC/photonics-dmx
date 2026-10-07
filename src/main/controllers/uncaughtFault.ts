@@ -55,8 +55,9 @@ async function boundedStep(name: string, step: () => Promise<void>): Promise<boo
  * shows its retry banner, and input enables and console entry are refused until a restart rebuilds
  * the graph. The console is left first, since the publisher ignores cue frames while it holds a
  * manual buffer. The simulations stop off the queue, before the blackout, and a simulation start
- * waiting on the queue is refused once its turn comes. The blackout clears the strobe slot along
- * with the sequencers, and the inputs stop straight after it. Each step is bounded so a wedged one
+ * waiting on the queue is refused once its turn comes. The chain fanout holds every input's
+ * dispatch from the moment the fault is marked. The running cues stop and the strobe slot clears
+ * before the blackout, and the inputs stop straight after it. Each step is bounded so a wedged one
  * cannot hold up the rest. A restart asked for meanwhile starts once the response has settled. The
  * process carries on, since DMX receivers hold the last frame they got and an exit would leave the
  * rig lit.
@@ -80,6 +81,12 @@ export async function holdFailedAfterFault(
       host.getConsoleModeController().leaveAfterFault(),
     )
     await boundedStep('Stopping the simulations', () => host.preemptSimulation())
+    await boundedStep('Stopping the running cues', async () => {
+      const fanout = host.getChainFanout()
+      fanout.stopActiveCue('yarg')
+      fanout.stopActiveCue('rb3')
+      fanout.audioClearCurrentCue()
+    })
     await boundedStep('Clearing the strobe slot', async () =>
       host.getChainFanout().strobeState.reset(),
     )
