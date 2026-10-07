@@ -185,6 +185,23 @@ describe('ConfigurationManager fixture loading', () => {
     ])
   })
 
+  it.each([
+    ['no type', { fixture: undefined }],
+    ['a null type', { fixture: null }],
+    ['an empty type', { fixture: '' }],
+  ])('sets a lights file holding a template with %s aside as corrupt', (_, fields) => {
+    const cm = boot({ lights: [template(fields)] })
+
+    expect(cm.getUserLights()).toEqual([])
+    const moved = (fs.renameSync as jest.Mock).mock.calls.some((c) =>
+      String(c[0]).endsWith('lights.json'),
+    )
+    expect(moved).toBe(true)
+    expect(reportsFor(cm, 'lights.json')).toEqual([
+      expect.objectContaining({ reason: 'schema', message: expect.stringContaining('fixture') }),
+    ])
+  })
+
   it('repairs a layout light stored without a channel map', () => {
     const { channels: _channels, ...light } = template({})
     const cm = boot({

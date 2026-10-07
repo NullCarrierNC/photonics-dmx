@@ -325,8 +325,12 @@ export function parseDmxFixture(
     report(`${path} must be an object`, 'reset')
     return null
   }
+  if (typeof raw.fixture !== 'string' || raw.fixture === '') {
+    report(`${path}.fixture must name a fixture type`, 'reset')
+    return null
+  }
   if (!isFixtureType(raw.fixture)) {
-    report(`${path}.fixture '${String(raw.fixture)}' is not a fixture type`, 'unknownType')
+    report(`${path}.fixture '${raw.fixture}' is not a fixture type`, 'unknownType')
     return null
   }
   const fixtureType = raw.fixture

@@ -40,6 +40,27 @@ describe('parseDmxFixture', () => {
     expect(parse(raw)).toEqual({ fixture: raw, faults: [] })
   })
 
+  it.each([
+    ['no type', undefined],
+    ['a null type', null],
+    ['a number for a type', 3],
+    ['an empty type', ''],
+  ])('reports a fixture with %s as a value to reset', (_, fixture) => {
+    const kinds: string[] = []
+    const raw = rgb({ fixture })
+
+    expect(parseDmxFixture(raw, 'lights[0]', (_m, kind) => kinds.push(kind))).toBeNull()
+    expect(kinds).toEqual(['reset'])
+  })
+
+  it('reports a type name this build lacks as an unknown type', () => {
+    const kinds: string[] = []
+
+    parseDmxFixture(rgb({ fixture: 'fog-machine' }), 'lights[0]', (_m, kind) => kinds.push(kind))
+
+    expect(kinds).toEqual(['unknownType'])
+  })
+
   it('refuses a retired fixture type', () => {
     expect(parse(rgb({ fixture: 'rgbw' })).fixture).toBeNull()
   })
