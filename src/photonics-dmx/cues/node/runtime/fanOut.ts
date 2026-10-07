@@ -57,7 +57,8 @@ export interface FanOutHooks {
  * write that iteration's variables (it returns the index to expose for effect naming: the loop counter for
  * for-each-light, the LED position for led-changed), then continue the `done` branch. The forEachLightState
  * bracket keeps tryComplete from disposing the context mid-loop, and unmarking the body nodes lets each pass
- * re-walk under the strict revisit policy. The try/finally clears the bracket even if a pass throws.
+ * re-walk under the strict revisit policy. The try/finally clears the bracket even if a pass throws,
+ * and hands back the iteration index of an enclosing loop.
  */
 export function runFanOut(
   nodeId: string,
@@ -76,6 +77,7 @@ export function runFanOut(
     hooks.bodyCache.set(nodeId, bodyNodeIds)
   }
 
+  const enclosingIndex = context.getForEachIterationIndex()
   context.setForEachLightState(nodeId, { index: 0, length: iterationCount })
   try {
     for (let i = 0; i < iterationCount; i++) {
@@ -90,7 +92,7 @@ export function runFanOut(
     // Clear the loop bracket even if an iteration throws, so a leaked forEachLightState entry can't wedge
     // tryComplete off and strand the context alive forever.
     context.clearForEachLightState(nodeId)
-    context.setForEachIterationIndex(-1)
+    context.setForEachIterationIndex(enclosingIndex)
   }
 
   context.markVisited(nodeId)
