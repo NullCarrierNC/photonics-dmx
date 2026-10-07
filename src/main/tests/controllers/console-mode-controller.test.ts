@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals'
 import {
   ConsoleModeController,
   enterConsoleMode,
+  leaveConsoleMode,
   type ConsoleModeControllerDeps,
 } from '../../controllers/ConsoleModeController'
 import { lifecycleAt, stubConfig } from './lifecycleStub'
@@ -315,6 +316,38 @@ describe('ConsoleModeController', () => {
     expect(answer).toMatchObject({ success: false })
     expect(c.isConsoleActive()).toBe(false)
     expect(announceConsoleActive.mock.calls).toEqual([[true], [false]])
+  })
+
+  it('leaves cue output on the wire after a disable lands while the entry pauses YARG', async () => {
+    let manualOutput = false
+    let finishPause = (): void => {}
+    const lifecycle = lifecycleAt('running')
+    const c = new ConsoleModeController(
+      baseDeps({
+        getConfig: stubConfig,
+        getLifecyclePhase: () => lifecycle.phase,
+        getListenerSnapshot: () => ({ yarg: true, rb3: false }),
+        pauseYarg: () => new Promise<void>((resolve) => (finishPause = resolve)),
+        getDmxPublisher: () => ({
+          setManualBuffer: () => {
+            manualOutput = true
+          },
+          clearManualBuffer: () => {
+            manualOutput = false
+          },
+        }),
+      }),
+    )
+
+    const entry = enterConsoleMode(lifecycle, c, 'rig', () => Promise.resolve())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(await leaveConsoleMode(lifecycle, c)).toEqual({ success: true })
+    finishPause()
+
+    expect(await entry).toMatchObject({ success: false })
+    expect(manualOutput).toBe(false)
+    expect(lifecycle.phase).toBe('running')
+    expect(c.isConsoleActive()).toBe(false)
   })
 
   it('saves nothing when the fixture template is missing', async () => {

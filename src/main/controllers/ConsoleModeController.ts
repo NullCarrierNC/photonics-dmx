@@ -27,6 +27,9 @@ type ConsoleListenerSnapshot = { yarg: boolean; rb3: boolean; audio: boolean }
 const CONSOLE_UNAVAILABLE_MESSAGE =
   'The lighting controllers are restarting or shutting down. Try the console again in a moment.'
 
+/** The answer an entry gets when a disable closed the console while the entry paused inputs. */
+const CONSOLE_CLOSED_WHILE_OPENING_MESSAGE = 'The DMX console was closed while it opened.'
+
 /** What an open console page shows when the fault response leaves console mode. */
 const CONSOLE_LEFT_AFTER_FAULT_MESSAGE = `The DMX console closed. ${FAULT_HELD_MESSAGE}`
 
@@ -133,6 +136,8 @@ export class ConsoleModeController {
   /** Entries asked for and not yet settled, those waiting on the lifecycle queue included. */
   private pendingEntries = 0
   private announcedActive = false
+  /** Bumped by every disable, so an entry still pausing inputs sees one that landed meanwhile. */
+  private disables = 0
 
   constructor(private readonly deps: ConsoleModeControllerDeps) {}
 
@@ -203,6 +208,7 @@ export class ConsoleModeController {
     const s = this.deps.getListenerSnapshot()
     const restore = { yarg: s.yarg, rb3: s.rb3, audio: this.deps.getIsAudioEnabled() }
     this.consoleRestore = restore
+    const disablesAtEntry = this.disables
     if (restore.yarg) {
       await this.deps.pauseYarg()
     }
@@ -220,6 +226,10 @@ export class ConsoleModeController {
       this.consoleRig = null
       return { success: false, error: FAULT_HELD_MESSAGE }
     }
+    // A disable while the inputs paused closed this console, so the entry leaves the wire to cues.
+    if (this.disables !== disablesAtEntry) {
+      return { success: false, error: CONSOLE_CLOSED_WHILE_OPENING_MESSAGE }
+    }
     this.deps.getDmxPublisher()?.setManualBuffer({}, rig)
     return { success: true }
   }
@@ -231,6 +241,7 @@ export class ConsoleModeController {
     { success: true } | { success: false; error: string }
   > {
     // Released with or without console state to restore, so no manual buffer outlives a disable.
+    this.disables++
     this.deps.getDmxPublisher()?.clearManualBuffer()
     this.consoleRestore = null
     this.consoleRig = null
