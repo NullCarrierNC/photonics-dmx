@@ -295,6 +295,18 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   }
 
   /**
+   * Shut down and drop every chain's handler for one domain. A chain whose handler throws on
+   * shutdown is logged and loses its handler all the same.
+   */
+  public dropCueHandlers(domain: NetCueMode): void {
+    forEachRig(this.chains, 'dropping its cue handler', (c) => {
+      const handler = c.cueHandlers[domain]
+      c.cueHandlers[domain] = null
+      handler?.shutdown()
+    })
+  }
+
+  /**
    * Blackout every chain's sequencer at once, so every rig fades together. Resolves when every
    * fade has settled, and an error on one chain does not block the others.
    */

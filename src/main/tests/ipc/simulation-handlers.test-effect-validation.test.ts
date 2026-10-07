@@ -31,6 +31,7 @@ describe('START_TEST_EFFECT payload', () => {
     const controllerManager = withCollaboratorGetters({
       setOnConsoleEnter: jest.fn(),
       addSimulationParticipant: jest.fn(),
+      addOnControllerRestart: jest.fn(),
       getChainFanout: () => fanout,
       getMotionCueSimulator: () => motionCueSimulator,
       getIsInitialized: () => true,

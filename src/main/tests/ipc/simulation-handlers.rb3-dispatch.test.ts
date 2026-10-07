@@ -37,6 +37,7 @@ describe('START_RB3_TEST_EFFECT while RB3E is disabled', () => {
     const controllerManager = withCollaboratorGetters({
       setOnConsoleEnter: jest.fn(),
       addSimulationParticipant: jest.fn(),
+      addOnControllerRestart: jest.fn(),
       ensureChainsHaveHandlersForSimulation: jest.fn(),
       getChainFanout: () => fanout,
       getMotionCueSimulator: () => motionCueSimulator,

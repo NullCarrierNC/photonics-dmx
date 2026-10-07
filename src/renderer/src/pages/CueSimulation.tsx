@@ -117,8 +117,8 @@ const CueSimulation: React.FC = () => {
   useTimeoutEffect(resetKeyframeIndicator, showKeyframeIndicator ? 200 : null)
 
   const postProcessingSimulationActiveRef = useRef(false)
-  // Whether a test cue this page asked for may still run in main, from the start until a stop.
-  // Each start and stop bumps the generation, so a refused start puts back what it found only
+  // Whether a cue this page started or simulated may still run in main, until a stop. Each start,
+  // simulated cue and stop bumps the generation, so a refused start puts back what it found only
   // while nothing has happened since.
   const testCueRunningRef = useRef(false)
   const testCueGenerationRef = useRef(0)
@@ -259,6 +259,13 @@ const CueSimulation: React.FC = () => {
   const simulationContextNow = (): SimulationContext =>
     simulationContext(selectedVenueSize, selectedBpm, selectedGroupId, selectedEffect)
 
+  /** A simulated event main ran with an effect leaves that cue running there until a stop. */
+  const simulatedCueDispatched = (context: SimulationContext): void => {
+    if (!context.effectId) return
+    testCueGenerationRef.current += 1
+    testCueRunningRef.current = true
+  }
+
   // A lamp lights only for an event main ran, and its useTimeoutEffect turns it off again.
   const simulateSongEvent = async (
     kind: string,
@@ -266,8 +273,11 @@ const CueSimulation: React.FC = () => {
     lightLamp: (on: boolean) => void,
   ) => {
     try {
-      if ((await simulate(simulationContextNow())) === true) lightLamp(true)
-      else log.warn(`Main refused the simulated ${kind}`)
+      const context = simulationContextNow()
+      if ((await simulate(context)) === true) {
+        simulatedCueDispatched(context)
+        lightLamp(true)
+      } else log.warn(`Main refused the simulated ${kind}`)
     } catch (error) {
       log.error(`Error simulating a ${kind}:`, error)
     }
@@ -280,9 +290,11 @@ const CueSimulation: React.FC = () => {
 
   const handleSimulateInstrumentNote = async (noteType: string) => {
     try {
-      await simulateInstrumentNote(
-        instrumentNotePayload(simulationContextNow(), selectedInstrument, noteType),
+      const context = simulationContextNow()
+      const result = await simulateInstrumentNote(
+        instrumentNotePayload(context, selectedInstrument, noteType),
       )
+      if (result.success) simulatedCueDispatched(context)
     } catch (error) {
       log.error('Error simulating instrument note:', error)
     }

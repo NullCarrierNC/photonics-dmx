@@ -70,6 +70,7 @@ describe('motion simulation events', () => {
     const manager = withCollaboratorGetters({
       setOnConsoleEnter: jest.fn(),
       addSimulationParticipant: jest.fn(),
+      addOnControllerRestart: jest.fn(),
       ensureChainsHaveHandlersForSimulation: jest.fn(),
       getChainFanout: () => fanout,
       getMotionCueSimulator: () => sim,

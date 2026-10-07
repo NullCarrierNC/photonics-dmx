@@ -76,6 +76,10 @@ function answering(registryType: 'YARG' | 'RB3E'): TestCueState {
     return true
   }
   answers[LIGHT.SET_RB3_SIM_LED_STATE] = () => ({ success: true })
+  answers[LIGHT.SIMULATE_BEAT] = (context) => {
+    if (context?.effectId) state.running = true
+    return true
+  }
   installWindowApi(answers)
   return state
 }
@@ -123,6 +127,38 @@ describe('Cue Simulation test cue', () => {
     const main = answering('YARG')
     renderPage()
     await startTestCue(main)
+
+    await act(async () => {
+      fireEvent.change(screen.getByDisplayValue('YARG'), { target: { value: 'RB3E' } })
+    })
+
+    await waitFor(() => expect(main.running).toBe(false))
+  })
+
+  it('stops a cue Simulate Beat dispatched when the group changes', async () => {
+    const main = answering('YARG')
+    renderPage()
+    await waitFor(() => expect(button('Simulate Beat')).toBeEnabled())
+    await act(async () => {
+      fireEvent.click(button('Simulate Beat'))
+    })
+    await waitFor(() => expect(main.running).toBe(true))
+
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Cue Group'), { target: { value: 'beta' } })
+    })
+
+    await waitFor(() => expect(main.running).toBe(false))
+  })
+
+  it('stops a cue Simulate Beat dispatched when the game type changes', async () => {
+    const main = answering('YARG')
+    renderPage()
+    await waitFor(() => expect(button('Simulate Beat')).toBeEnabled())
+    await act(async () => {
+      fireEvent.click(button('Simulate Beat'))
+    })
+    await waitFor(() => expect(main.running).toBe(true))
 
     await act(async () => {
       fireEvent.change(screen.getByDisplayValue('YARG'), { target: { value: 'RB3E' } })
