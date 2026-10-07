@@ -128,11 +128,12 @@ export class ListenerCoordinator {
     }
     // The listener calls into the fanout, which iterates every chain's handler.
     this.domainRuntimes.yarg = this.decorate('yarg', this.deps.getChainFanout().cueRuntime('yarg'))
-    this.yargListener = new YargNetworkListener(this.domainRuntimes.yarg, {
+    const listener = new YargNetworkListener(this.domainRuntimes.yarg, {
       getFallbackCueTimeMs: this.deps.getFallbackCueTimeMs,
       onVenuePostProcessing: this.deps.setVenuePostProcessing,
     })
-    this.yargListener.on(
+    this.yargListener = listener
+    listener.on(
       'yarg-error',
       (errorData: {
         type: string
@@ -145,6 +146,8 @@ export class ListenerCoordinator {
         } else {
           log.error('YARG Listener Error:', errorData)
         }
+        // A listener this session no longer owns has nothing left to tear down.
+        if (this.yargListener !== listener) return
         // A runtime socket error closes the socket, so the listener is off whatever the toggle
         // says. Clear the enabled flag too, so the UI reports it off and a re-enable can start
         // it again, and leave the rig dark as a disable does.
@@ -167,7 +170,7 @@ export class ListenerCoordinator {
       },
     )
     try {
-      await this.yargListener.start()
+      await listener.start()
       this.setListenerEnabled('yarg', true)
       log.info('YARG listener enabled')
     } catch (err) {

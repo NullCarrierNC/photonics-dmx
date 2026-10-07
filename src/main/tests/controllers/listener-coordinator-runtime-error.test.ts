@@ -149,6 +149,30 @@ describe('ListenerCoordinator YARG runtime socket failure', () => {
     expect(removeAllEffects).toHaveBeenCalled()
     expect(blackout).toHaveBeenCalledWith(0)
   })
+
+  it('ignores an error from a listener the session has already replaced', async () => {
+    const deps = makeDeps()
+    const lc = coordinator(deps)
+    await lc.enableYargInternal()
+    const firstSocket = lastSocket()
+    await lc.disableYarg()
+    await lc.enableYargInternal()
+    const chain = deps.getRigChains()[0]
+    const blackout = chain.sequencer.blackout as jest.Mock
+    blackout.mockClear()
+    deps.sendToAllWindows.mockClear()
+
+    firstSocket.emit('error', new Error('late from the old socket'))
+    await new Promise((r) => setImmediate(r))
+
+    expect(lc.getIsYargEnabled()).toBe(true)
+    expect(chain.cueHandlers.yarg).not.toBeNull()
+    expect(blackout).not.toHaveBeenCalled()
+    expect(deps.sendToAllWindows).not.toHaveBeenCalledWith(
+      RENDERER_RECEIVE.YARG_ERROR,
+      expect.anything(),
+    )
+  })
 })
 
 describe('ListenerCoordinator RB3 runtime socket failure', () => {
