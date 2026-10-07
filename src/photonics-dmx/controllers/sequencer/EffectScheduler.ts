@@ -417,7 +417,6 @@ export class EffectScheduler {
 
       // Start the next effect in queue for this light on this layer if one exists
       const hasNextEffect = this.startNextEffectInQueue(layer, lightId)
-      //  console.log(`Removing effect from layer ${layer}, light ${lightId}. Has next effect: ${hasNextEffect}`);
 
       // If we're removing the effect and there's no next effect in the queue,
       // also reset layer tracking to prevent cleanup after grace period
