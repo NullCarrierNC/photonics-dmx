@@ -51,15 +51,17 @@ export type LiteralRule =
 
 /**
  * The kinds of number literal a rule here knows how to check: a time in ms, a wait count, a level
- * from 0 to 1 and a layer.
+ * from 0 to 1, a layer and any finite number.
  */
-export type NumberRule = 'time' | 'count' | 'level' | 'layer'
+export type NumberRule = 'time' | 'count' | 'level' | 'layer' | 'finite'
 
 /** Any kind of literal a rule here knows how to check. */
 export type ValueRule = LiteralRule | NumberRule
 
 export function isNumberRule(rule: ValueRule): rule is NumberRule {
-  return rule === 'time' || rule === 'count' || rule === 'level' || rule === 'layer'
+  return (
+    rule === 'time' || rule === 'count' || rule === 'level' || rule === 'layer' || rule === 'finite'
+  )
 }
 
 /** Every easing an action may name. */
@@ -150,6 +152,8 @@ function numberIssue(rule: NumberRule, value: unknown): ValueIssue | null {
       return finite && n >= 0 && n <= MAX_NODE_LAYER
         ? null
         : error(`must be a number from 0 to ${MAX_NODE_LAYER}`)
+    case 'finite':
+      return finite ? null : error('must be a finite number')
   }
 }
 
@@ -196,7 +200,7 @@ interface ActionLiteralField {
 
 /** The fields of an action that hold a ruled literal, in the order the compilers check them. */
 function actionLiteralFields(action: ActionNode): ActionLiteralField[] {
-  const { target, color, timing, layer } = action
+  const { target, color, timing, layer, motionPattern } = action
   return [
     { rule: 'groups', field: 'target.groups', source: target?.groups },
     { rule: 'filter', field: 'target.filter', source: target?.filter },
@@ -221,6 +225,16 @@ function actionLiteralFields(action: ActionNode): ActionLiteralField[] {
     { rule: 'easing', field: 'timing.easing', source: timing?.easing },
     { rule: 'level', field: 'timing.level', source: timing?.level },
     { rule: 'layer', field: 'layer', source: layer },
+    { rule: 'finite', field: 'motionPattern.speed', source: motionPattern?.speed },
+    { rule: 'finite', field: 'motionPattern.size', source: motionPattern?.size },
+    { rule: 'finite', field: 'motionPattern.fanSpread', source: motionPattern?.fanSpread },
+    { rule: 'finite', field: 'motionPattern.panAmplitude', source: motionPattern?.panAmplitude },
+    { rule: 'finite', field: 'motionPattern.tiltAmplitude', source: motionPattern?.tiltAmplitude },
+    {
+      rule: 'finite',
+      field: 'motionPattern.panPhaseOffset',
+      source: motionPattern?.panPhaseOffset,
+    },
   ]
 }
 
