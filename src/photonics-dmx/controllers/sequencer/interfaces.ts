@@ -50,6 +50,11 @@ export interface LightEffectState {
    */
   eventsLeft?: number
   lastEndState?: RGBIO
+  /**
+   * When the effect's last step ended, as scheduled, once a timed step has finished it. What runs
+   * next on its completion starts from here.
+   */
+  endedAt?: number
   isPersistent?: boolean
   /**
    * Identifier for grouping lights that belong to the same effect-level

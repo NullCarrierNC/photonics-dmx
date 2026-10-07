@@ -122,7 +122,7 @@ yarg__yarg-motion-default__motion-searchlights a59ea4c5a348 0a1660.5777a2.1a79ee
 yarg__yarg-motion-default__motion-still 98c303be2ccd 409d89.dd9964.2e5d18.8654e8.626bfa.a35837.29a559.fe7ef8.d71b32.d71b32 cc7d.e3b0.f39a.e3b0.9caf.e3b0.a596.e3b0.ca1e.e3b0.c1ff.e3b0.a836.e3b0.1ad8.e3b0.e3b0
 yarg__yarg-motion-default__motion-vogue-slow b86e81db8da3 40beb3.a33b93.ced4cd.00b487.28f1e5.53e67a.812f77.675b0c.d71b32.d71b32 c371.ae2b.41b7.e3b0.4323.e3b0.6245.e3b0.506c.1663.6c1a.e3b0.4d39.e3b0.552b.e3b0.e3b0
 yarg__yarg-motion-default__motion-wave-slow 1d20e00ef76e ba455e.6eabe9.64417b.ec45b7.370f5f.81a6b6.7da22a.563cb1.d71b32.d71b32 45a6.77e6.746c.711e.71c7.38e3.fbde.6359.0e44.5dd9.9614.8083.8d7b.6b93.677b.81c6.e3b0
-yarg__yarg-stagekit__BigRockEnding 2a20ff971b42 dbe5ed.dbe5ed.dbe5ed.dbe5ed.dbe5ed.dbe5ed.dbe5ed.dbe5ed.d71b32.d71b32 289b.dc31.6dc2.bff0.4417.8ad1.a684.3d5c.2577.1510.825e.7aa6.c2f9.5785.0257.bef1.e3b0
+yarg__yarg-stagekit__BigRockEnding 5b5eece4a505 e14464.e14464.e14464.e14464.e14464.e14464.e14464.e14464.d71b32.d71b32 289b.53cb.dfc1.d2ee.f5c8.98ae.ba5b.d126.0597.c47e.757a.ac61.0734.d3d5.b581.257f.e3b0
 yarg__yarg-stagekit__Cool_Automatic 4031d2211794 191315.9afb1a.25aa41.bb072f.cf6556.1483e3.6347bf.9b2f5d.d71b32.d71b32 e6dd.e3b0.b2e8.e3b0.a17f.e3b0.b61f.e3b0.8123.e3b0.529c.e3b0.e382.e3b0.7857.e3b0.e3b0
 yarg__yarg-stagekit__Cool_Manual 531a8c54825b 77a330.0273a4.caad9b.d36760.cd5f51.e27f7c.c764cb.c321a0.d71b32.d71b32 e6dd.3739.e3b0.e3b0.a17f.e3b0.e3b0.9b11.e3b0.e3b0.588d.e3b0.44dd.e3b0.e3b0.e3b0.e3b0
 yarg__yarg-stagekit__Default 389865785728 6a02fb.6a02fb.6a02fb.6a02fb.6a02fb.6a02fb.6a02fb.6a02fb.d71b32.d71b32 dbf6.d621.e738.7a4b.2af3.e3b0.e3b0.3ab4.e3b0.e3b0.07be.e3b0.432b.e3b0.e3b0.e3b0.e3b0
@@ -130,7 +130,7 @@ yarg__yarg-stagekit__Dischord eb94a1d019af 180f7d.a21d16.d812b0.df8da2.df36ad.e8
 yarg__yarg-stagekit__Fallback 8541736a4b05 5af362.5af362.5af362.5af362.5af362.5af362.5af362.5af362.d71b32.d71b32 9d5e.273e.a72d.f513.a6d7.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0
 yarg__yarg-stagekit__Flare_Fast a68d3f75b4f8 f3d76d.f3d76d.f3d76d.f3d76d.f3d76d.f3d76d.f3d76d.f3d76d.d71b32.d71b32 dbf6.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0
 yarg__yarg-stagekit__Flare_Slow deb4605b2161 1236fa.1236fa.1236fa.1236fa.1236fa.1236fa.1236fa.1236fa.d71b32.d71b32 2af4.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0
-yarg__yarg-stagekit__Frenzy 45bb3f72cec1 d38ae9.d38ae9.d38ae9.d38ae9.d38ae9.d38ae9.d38ae9.d38ae9.d71b32.d71b32 1f6d.5fe6.5c3d.7497.b2b2.bda9.ec92.546a.1d6d.d919.40c6.a552.cdfe.53d8.00c8.27d2.620c
+yarg__yarg-stagekit__Frenzy 2a484c561f8f 6f0f40.6f0f40.6f0f40.6f0f40.6f0f40.6f0f40.6f0f40.6f0f40.d71b32.d71b32 1f6d.5fe6.7273.89a7.4ae1.6fc3.c2aa.8b79.42e0.7f5c.4bb8.4172.2dc2.fd13.3f0d.e62f.e3b0
 yarg__yarg-stagekit__Harmony 07d51df2876d 842476.c360ca.217cdb.5cc221.a16041.1427aa.b427da.076d21.d71b32.d71b32 7c8b.e3b0.fc9d.e3b0.92e4.e3b0.89c3.e3b0.eb5a.e3b0.541e.e3b0.b450.e3b0.b799.e3b0.e3b0
 yarg__yarg-stagekit__Intro 5be2c7d40b1a 46d06f.46d06f.46d06f.46d06f.46d06f.46d06f.46d06f.46d06f.d71b32.d71b32 001b.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0
 yarg__yarg-stagekit__Menu 65448c8f3316 a9b6b5.39cde2.d70716.878fc7.94080b.207aec.e23414.8569f5.d71b32.d71b32 90e8.f6f5.893d.3298.c966.e90e.8571.7e47.28d2.8b2f.2494.3974.4df8.3316.4cb1.38aa.e3b0

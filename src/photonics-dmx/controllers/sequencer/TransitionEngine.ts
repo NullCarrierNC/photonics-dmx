@@ -209,12 +209,15 @@ export class TransitionEngine implements ITransitionEngine {
   /**
    * Moves an effect on to its next step, which starts at `start`. A step no frame has shown yet,
    * such as one submitted between frames that ends before the next, shows for this frame and its
-   * successor starts in the next pass.
+   * successor starts in the next pass. Past the last step, `start` is when the effect ended.
    */
   private finishStep(effect: LightEffectState, start: number): void {
     effect.currentTransitionIndex += 1
     effect.state = 'idle'
     effect.waitEndTime = start
+    if (effect.currentTransitionIndex >= effect.transitions.length) {
+      effect.endedAt = start
+    }
     const shown =
       effect.startFrame === undefined ||
       this.lightTransitionController.getPublishedFrameCount() > effect.startFrame

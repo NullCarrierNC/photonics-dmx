@@ -127,3 +127,95 @@ describe('a chase of timed steps against the wall clock', () => {
     expect(gaps.filter((gap) => gap < 90).length).toBeLessThanOrEqual(1)
   })
 })
+
+/** A red step then a green step, each held for as long as `hold` says. */
+const loopSteps = (lights: TrackedLight[], hold: Step): Effect =>
+  chase(lights, 2, { ...hold, waitForCondition: 'none' })
+
+/**
+ * Starts a loop with `start`, ticks every `tick` ms until `totalMs`, calling `onTick` after
+ * each, and returns the elapsed time of each change to red.
+ */
+const redOnsets = (
+  start: (lights: TrackedLight[], sequencer: SequencerHarness['sequencer']) => void,
+  tick: number,
+  totalMs: number,
+  onTick?: (elapsed: number, sequencer: SequencerHarness['sequencer']) => void,
+): number[] => {
+  harness = createSequencerHarness({ frontCount: 1, backCount: 0 })
+  const lights = harness.lightManager.getLights(['front'], 'all')
+  start(lights, harness.sequencer)
+  const onsets: number[] = []
+  let last: string | undefined
+  for (let elapsed = tick; elapsed < totalMs; elapsed += tick) {
+    harness.advanceBy(tick)
+    onTick?.(elapsed, harness.sequencer)
+    const state = harness.getLightState(lights[0].id)
+    const shown = `${state?.red}/${state?.green}`
+    if (shown !== last && state?.red === 255) onsets.push(elapsed)
+    last = shown
+  }
+  return onsets
+}
+
+const gapsOf = (onsets: number[]): number[] => onsets.slice(1).map((at, i) => at - onsets[i])
+
+const HOLD_100: Step = { waitUntilCondition: 'delay', waitUntilTime: 100 }
+
+describe('a looping chase against the wall clock', () => {
+  it('holds a persistent 200 ms loop to 200 ms a pass over ten passes at a 10 ms clock', () => {
+    const onsets = redOnsets(
+      (lights, sequencer) => sequencer.addEffect('loop', loopSteps(lights, HOLD_100), true),
+      10,
+      2020,
+    )
+    expect(gapsOf(onsets)).toEqual(Array<number>(10).fill(200))
+  })
+
+  it('holds a loop its waiter raises again to 200 ms a pass over ten passes', () => {
+    const onsets = redOnsets(
+      (lights, sequencer) => {
+        const raise = (): void => {
+          sequencer.addEffectUnblockedNameWithCallback('loop', loopSteps(lights, HOLD_100), (c) => {
+            if (!c) raise()
+          })
+        }
+        raise()
+      },
+      10,
+      2020,
+    )
+    expect(gapsOf(onsets)).toEqual(Array<number>(10).fill(200))
+  })
+
+  it('runs twenty passes of a persistent 200 ms loop in four seconds at a 16 ms clock', () => {
+    const onsets = redOnsets(
+      (lights, sequencer) => sequencer.addEffect('loop', loopSteps(lights, HOLD_100), true),
+      16,
+      4000,
+    )
+    expect(onsets).toHaveLength(20)
+    onsets.forEach((at, pass) => {
+      expect(at - pass * 200).toBeGreaterThanOrEqual(0)
+      expect(at - pass * 200).toBeLessThanOrEqual(32)
+    })
+  })
+
+  it('starts each pass of a persistent beat loop on the frame after its beat', () => {
+    const beats = [100, 330, 520, 790, 1000, 1270, 1480, 1700]
+    const onsets = redOnsets(
+      (lights, sequencer) =>
+        sequencer.addEffect(
+          'loop',
+          loopSteps(lights, { waitUntilCondition: 'beat', waitUntilTime: 0 }),
+          true,
+        ),
+      10,
+      1800,
+      (elapsed, sequencer) => {
+        if (beats.includes(elapsed)) sequencer.onBeat()
+      },
+    )
+    expect(onsets).toEqual([10, 340, 800, 1280, 1710])
+  })
+})
