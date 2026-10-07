@@ -14,6 +14,12 @@ const DMX_CHANNELS = 512
 const SOURCE = 'publisher'
 
 /**
+ * Senders whose library keeps its universe between frames, so a channel a frame leaves out stays
+ * at its last value (Art-Net, ENTTEC Pro, OpenDMX). sACN zero-fills it.
+ */
+const RETAINING_SENDERS = new Set(['artnet', 'enttecpro', 'opendmx'])
+
+/**
  * A publisher buffer as a full universe. A channel the buffer leaves out reads 0, as the sACN
  * sender puts it on the wire.
  * @param {Record<string, number>} buffer channel number to value
@@ -21,6 +27,16 @@ const SOURCE = 'publisher'
  */
 function universeOf(buffer) {
   const dmx = new Array(DMX_CHANNELS).fill(0)
+  return mergeInto(dmx, buffer)
+}
+
+/**
+ * Writes a buffer's channels over a universe.
+ * @param {number[]} dmx index 0 is channel 1
+ * @param {Record<string, number>} buffer channel number to value
+ * @returns {number[]} `dmx`
+ */
+function mergeInto(dmx, buffer) {
   for (const [ch, value] of Object.entries(buffer)) {
     const channel = Number(ch)
     if (channel >= 1 && channel <= DMX_CHANNELS) {
@@ -32,17 +48,28 @@ function universeOf(buffer) {
 
 /**
  * The change rows of a recording, ending with dmx-log's end marker at the recording's end. A send
- * carries its sender's universe, or the recording's when it names none.
- * @param {{ universe: number, sends: Array<{ ms: number, universe?: number, buffer: Record<string, number> }>, endMs: number }} recording
+ * carries its sender's universe, or the recording's when it names none. Each send reads as its
+ * sender puts it on the wire: merged over that sender's last universe for a retaining sender, and
+ * zero-filled for sACN. A send that names no sender reads as sACN, the run's default sender.
+ * @param {{ universe: number, sends: Array<{ ms: number, wireId?: string, universe?: number, buffer: Record<string, number> }>, endMs: number }} recording
  * @param {number[]} channels
  */
 function recordingRows(recording, channels) {
-  const packets = recording.sends.map((send) => ({
-    ms: send.ms,
-    u: send.universe ?? recording.universe,
-    src: SOURCE,
-    dmx: universeOf(send.buffer),
-  }))
+  /** @type {Map<string, number[]>} */
+  const retained = new Map()
+  const packets = recording.sends.map((send) => {
+    const u = send.universe ?? recording.universe
+    let dmx
+    if (send.wireId !== undefined && RETAINING_SENDERS.has(send.wireId)) {
+      const key = `${send.wireId}:${u}`
+      const last = retained.get(key) ?? new Array(DMX_CHANNELS).fill(0)
+      dmx = mergeInto([...last], send.buffer)
+      retained.set(key, dmx)
+    } else {
+      dmx = universeOf(send.buffer)
+    }
+    return { ms: send.ms, u, src: SOURCE, dmx }
+  })
   return [...changeRows(packets, channels), { ms: recording.endMs, end: true }]
 }
 
@@ -95,7 +122,7 @@ function checkBlocks(rows, blocks, options) {
 /**
  * The rows of one scenario's recording, rebased, and the result of its expectations.
  * @param {{ channels?: string, t0?: string, expect?: object | object[], timeTolMs?: number, valueTol?: number }} scenario
- * @param {{ universe: number, sends: Array<{ ms: number, universe?: number, buffer: Record<string, number> }>, endMs: number, marks: Record<string, number> }} recording
+ * @param {{ universe: number, sends: Array<{ ms: number, wireId?: string, universe?: number, buffer: Record<string, number> }>, endMs: number, marks: Record<string, number> }} recording
  * @returns {{ rows: object[], check: { ok: boolean, lines: string[] } | null }}
  */
 function evaluate(scenario, recording) {
@@ -116,7 +143,7 @@ function evaluate(scenario, recording) {
  * first lit packet, which went out as the recording's first lit send, so a mark sits as far before
  * 0 as it sat before that send.
  * @param {Array<{ ms: number }>} wireRows rebased to their first change
- * @param {{ universe: number, sends: Array<{ ms: number, buffer: Record<string, number> }>, endMs: number, marks: Record<string, number> }} recording
+ * @param {{ universe: number, sends: Array<{ ms: number, wireId?: string, universe?: number, buffer: Record<string, number> }>, endMs: number, marks: Record<string, number> }} recording
  * @param {string | undefined} t0
  */
 function alignWireRows(wireRows, recording, t0) {
@@ -160,7 +187,7 @@ function rateLines(stats, rateHz) {
  * scenario's expectations and packet rate against them. The run forwards the sender recorded on
  * `universe` (the recording's own by default), so only that universe's sends and blocks apply.
  * @param {{ t0?: string, expect?: object | object[], timeTolMs?: number, valueTol?: number, wire?: { rateHz?: { min?: number, max?: number }, timeTolMs?: number } }} scenario
- * @param {{ universe: number, sends: Array<{ ms: number, universe?: number, buffer: Record<string, number> }>, endMs: number, marks: Record<string, number> }} recording
+ * @param {{ universe: number, sends: Array<{ ms: number, wireId?: string, universe?: number, buffer: Record<string, number> }>, endMs: number, marks: Record<string, number> }} recording
  * @param {Array<{ ms: number }>} wireRows
  * @param {{ sources: Array<{ source: string, perSecond: number }> }} stats
  * @param {number} [universe]
