@@ -5,6 +5,7 @@ import {
   normalizeOpenDmxSpeedHz,
 } from '../../shared/dmxOutputRefresh'
 import { isIPv4 } from 'net'
+import type { ConfigRepairReport } from './configCorruptTypes'
 import { clampSacnUniverse } from '../../shared/sacnUniverse'
 import { ipv4AddressForInterface } from '../../photonics-dmx/senders/sacnInterfaces'
 import { isPlainObject } from '../../shared/plainObject'
@@ -45,14 +46,23 @@ export function seedMissingRequiredPrefs(prefs: AppPreferences): AppPreferences 
 /**
  * Brings a stored clock rate back into the window the engine renders effects in, so a file written
  * when the window was wider does not leave the tick slower than any effect can be shown at.
+ *
+ * @param report Told the rate changed, when it did.
  */
-export function healStoredClockRate(prefs: AppPreferences): AppPreferences {
+export function healStoredClockRate(
+  prefs: AppPreferences,
+  report?: ConfigRepairReport,
+): AppPreferences {
   const stored = prefs?.clockRate
   if (typeof stored !== 'number') {
     return prefs
   }
   const rate = clampClockRateMs(stored)
-  return rate === stored ? prefs : { ...prefs, clockRate: rate }
+  if (rate === stored) {
+    return prefs
+  }
+  report?.('Adjusted: clockRate', 'adjusted')
+  return { ...prefs, clockRate: rate }
 }
 
 /**
@@ -91,8 +101,13 @@ export function healStoredAudioIdleLook(
  * Brings a stored audio game mode cue duration window back to the default window when a bound is
  * outside 1-600 s or the window is inverted, with an absent bound read as its default. The window
  * is replaced whole, so it stays ordered.
+ *
+ * @param report Told the window was reset, when it was.
  */
-export function healStoredAudioGameMode(prefs: AppPreferences): AppPreferences {
+export function healStoredAudioGameMode(
+  prefs: AppPreferences,
+  report?: ConfigRepairReport,
+): AppPreferences {
   const gameMode = prefs?.audioGameMode
   if (!isPlainObject(gameMode)) {
     return prefs
@@ -107,6 +122,7 @@ export function healStoredAudioGameMode(prefs: AppPreferences): AppPreferences {
     cueDurationMin: DEFAULT_AUDIO_GAME_MODE.cueDurationMin,
     cueDurationMax: DEFAULT_AUDIO_GAME_MODE.cueDurationMax,
   }
+  report?.('Reset to default: audioGameMode.cueDurationMin, audioGameMode.cueDurationMax')
   return { ...prefs, audioGameMode: healed }
 }
 
@@ -121,19 +137,23 @@ export function healStoredAudioGameMode(prefs: AppPreferences): AppPreferences {
  * given when there is nothing to bring back, so a load that changes nothing is not written out
  * again.
  *
- * @param report Told which fields were reset, when any were.
+ * @param report Told which stored fields changed, one message for each kind of change. A missing
+ * rate seeded with its default and a Sub Universe the sender ignored change nothing it sends.
  */
 export function healStoredSenderConfigs(
   prefs: AppPreferences,
-  report?: (message: string) => void,
+  report?: ConfigRepairReport,
 ): AppPreferences {
   let next = prefs
+  const adjusted: string[] = []
+  const dropped: string[] = []
 
   const sacn = next?.sacnConfig
   if (isPlainObject(sacn) && typeof sacn.universe === 'number') {
     const universe = clampSacnUniverse(sacn.universe)
     if (universe !== sacn.universe) {
       next = { ...next, sacnConfig: { ...sacn, universe } }
+      adjusted.push('sacnConfig.universe')
     }
   }
 
@@ -144,6 +164,8 @@ export function healStoredSenderConfigs(
       const address = ipv4AddressForInterface(trimmed)
       if (address === undefined) {
         report?.('Reset to default: sacnConfig.networkInterface')
+      } else {
+        adjusted.push('sacnConfig.networkInterface')
       }
       next = { ...next, sacnConfig: { ...next.sacnConfig, networkInterface: address ?? '' } }
     }
@@ -153,9 +175,12 @@ export function healStoredSenderConfigs(
   if (isPlainObject(artNet) && 'subuni' in artNet) {
     const { subuni, ...rest } = artNet
     const folded = typeof subuni === 'number' && Number.isFinite(subuni) ? Math.round(subuni) : 0
-    const address =
-      folded >= 1 && folded <= 255 ? { subnet: folded >> 4, universe: folded & 15 } : {}
+    const fits = folded >= 1 && folded <= 255
+    const address = fits ? { subnet: folded >> 4, universe: folded & 15 } : {}
     next = { ...next, artNetConfig: { ...rest, ...address } }
+    // A falsy Sub Universe is one dmxnet ignores, so dropping it moves no address.
+    if (fits) adjusted.push('artNetConfig.subuni')
+    else if (subuni) dropped.push('artNetConfig.subuni')
   }
 
   const enttec = next?.enttecProConfig
@@ -163,6 +188,7 @@ export function healStoredSenderConfigs(
     const dmxSpeed = normalizeEnttecProDmxSpeedHz(enttec.dmxSpeed)
     if (enttec.dmxSpeed !== dmxSpeed) {
       next = { ...next, enttecProConfig: { ...enttec, dmxSpeed } }
+      if (enttec.dmxSpeed !== undefined) adjusted.push('enttecProConfig.dmxSpeed')
     }
   }
 
@@ -171,9 +197,12 @@ export function healStoredSenderConfigs(
     const dmxSpeed = normalizeOpenDmxSpeedHz(openDmx.dmxSpeed)
     if (openDmx.dmxSpeed !== dmxSpeed) {
       next = { ...next, openDmxConfig: { ...openDmx, dmxSpeed } }
+      if (openDmx.dmxSpeed !== undefined) adjusted.push('openDmxConfig.dmxSpeed')
     }
   }
 
+  if (adjusted.length > 0) report?.(`Adjusted: ${adjusted.join(', ')}`, 'adjusted')
+  if (dropped.length > 0) report?.(dropped.join(', '), 'dropped')
   return next
 }
 

@@ -78,13 +78,20 @@ describe('stored sACN network interface', () => {
       return new PreferencesConfigFile({ onCorruptRecovery }).get()
     }
 
-    it('loads a stored interface name as its address and keeps the rest of the file', () => {
+    it('loads a stored interface name as its address, keeps the rest of the file and says so', () => {
       const onCorruptRecovery = jest.fn()
       const prefs = load({ ...withInterface('en0'), effectDebounce: 77 }, onCorruptRecovery)
 
       expect(prefs.sacnConfig?.networkInterface).toBe('10.0.0.5')
       expect(prefs.effectDebounce).toBe(77)
-      expect(onCorruptRecovery).not.toHaveBeenCalled()
+      expect(onCorruptRecovery.mock.calls).toEqual([
+        [
+          expect.objectContaining({
+            reason: 'adjusted',
+            message: 'Adjusted: sacnConfig.networkInterface',
+          }),
+        ],
+      ])
     })
 
     it('reports an interface it puts back to the system choice', () => {

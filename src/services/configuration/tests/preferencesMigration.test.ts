@@ -427,6 +427,77 @@ describe('healStoredAudioGameMode', () => {
   })
 })
 
+describe('what a load heal reports', () => {
+  const prefsWith = (fields: Record<string, unknown>): AppPreferences =>
+    ({ ...DEFAULT_PREFERENCES, ...fields }) as AppPreferences
+
+  it('names a stored clock rate it brings into the window', () => {
+    const report = jest.fn()
+
+    healStoredClockRate(prefsWith({ clockRate: 100 }), report)
+
+    expect(report).toHaveBeenCalledWith('Adjusted: clockRate', 'adjusted')
+  })
+
+  it('names the duration range it puts back to its default', () => {
+    const report = jest.fn()
+
+    healStoredAudioGameMode(
+      prefsWith({ audioGameMode: { enabled: true, cueDurationMin: 30, cueDurationMax: 10 } }),
+      report,
+    )
+
+    expect(report).toHaveBeenCalledWith(
+      'Reset to default: audioGameMode.cueDurationMin, audioGameMode.cueDurationMax',
+    )
+  })
+
+  it('names every stored sender value it changes in one report', () => {
+    const report = jest.fn()
+
+    healStoredSenderConfigs(
+      prefsWith({
+        sacnConfig: { universe: 0, useUnicast: false },
+        artNetConfig: { host: '10.0.0.5', net: 0, subnet: 0, universe: 0, port: 6454, subuni: 3 },
+        enttecProConfig: { port: 'COM3', dmxSpeed: 500 },
+        openDmxConfig: { port: 'COM4', dmxSpeed: 500 },
+      }),
+      report,
+    )
+
+    expect(report.mock.calls).toEqual([
+      [
+        'Adjusted: sacnConfig.universe, artNetConfig.subuni, enttecProConfig.dmxSpeed, openDmxConfig.dmxSpeed',
+        'adjusted',
+      ],
+    ])
+  })
+
+  it('names a Sub Universe it drops that the sender used', () => {
+    const report = jest.fn()
+
+    healStoredSenderConfigs(
+      prefsWith({
+        artNetConfig: { host: '10.0.0.5', net: 0, subnet: 0, universe: 0, port: 6454, subuni: 300 },
+      }),
+      report,
+    )
+
+    expect(report).toHaveBeenCalledWith('artNetConfig.subuni', 'dropped')
+  })
+
+  it.each([
+    ['a missing sender rate it seeds', { enttecProConfig: { port: 'COM3' } }],
+    ['a Sub Universe of 0', { artNetConfig: { host: '10.0.0.5', port: 6454, subuni: 0 } }],
+  ])('reports nothing for %s', (_, fields) => {
+    const report = jest.fn()
+
+    healStoredSenderConfigs(prefsWith(fields), report)
+
+    expect(report).not.toHaveBeenCalled()
+  })
+})
+
 describe('repairCueDomains', () => {
   it.each([
     { cueDurationMin: 0, cueDurationMax: 20 },

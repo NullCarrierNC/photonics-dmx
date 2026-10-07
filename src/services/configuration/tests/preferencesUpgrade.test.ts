@@ -103,19 +103,21 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(prefs.cueDomains.rb3Motion).toBeDefined()
   })
 
-  it('loads a stored clock rate slower than the window as the slowest in it', () => {
+  it('loads a stored clock rate slower than the window as the slowest in it, and says so', () => {
     const appData = freshAppData()
     seedPrefs(appData, 7, { ...DEFAULT_PREFERENCES, clockRate: 100, effectDebounce: 12 })
 
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
-    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(onCorruptRecovery.mock.calls).toEqual([
+      [expect.objectContaining({ reason: 'adjusted', message: 'Adjusted: clockRate' })],
+    ])
     expect(prefs.clockRate).toBe(50)
     expect(prefs.effectDebounce).toBe(12)
   })
 
-  it('loads a stored audio game mode duration outside 1-600 s as the default range', () => {
+  it('loads a stored audio game mode duration outside 1-600 s as the default range, and says so', () => {
     const appData = freshAppData()
     seedPrefs(appData, 7, {
       ...DEFAULT_PREFERENCES,
@@ -126,12 +128,19 @@ describe('PreferencesConfigFile upgrade path', () => {
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
-    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(onCorruptRecovery.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          reason: 'repaired',
+          message: expect.stringContaining('audioGameMode'),
+        }),
+      ],
+    ])
     expect(prefs.audioGameMode).toEqual({ enabled: true, cueDurationMin: 5, cueDurationMax: 20 })
     expect(prefs.effectDebounce).toBe(21)
   })
 
-  it('loads a stored sACN universe the protocol does not define as the lowest one it does', () => {
+  it('loads a stored sACN universe the protocol does not define as the lowest one it does, and says so', () => {
     const appData = freshAppData()
     seedPrefs(appData, 7, {
       ...DEFAULT_PREFERENCES,
@@ -142,7 +151,9 @@ describe('PreferencesConfigFile upgrade path', () => {
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
-    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(onCorruptRecovery.mock.calls).toEqual([
+      [expect.objectContaining({ reason: 'adjusted', message: 'Adjusted: sacnConfig.universe' })],
+    ])
     expect(prefs.sacnConfig?.universe).toBe(1)
     expect(prefs.effectDebounce).toBe(33)
   })

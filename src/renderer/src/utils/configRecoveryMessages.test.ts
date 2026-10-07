@@ -70,6 +70,16 @@ describe('configRecoveryMessages', () => {
     expect(repairs[0]).not.toMatch(/removed|went back/)
   })
 
+  it('reports values changed to fit this version as kept apart from that change', () => {
+    const messages = configRecoveryMessages([
+      { fileName: 'prefs.json', reason: 'adjusted', message: 'Adjusted: clockRate' },
+    ])
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toContain('clockRate')
+    expect(messages[0]).toContain('Everything else was kept')
+    expect(messages[0]).not.toMatch(/backup|defaults/)
+  })
+
   it('reports a file from a newer version as in use and not saved to', () => {
     const messages = configRecoveryMessages([{ fileName: 'prefs.json', reason: 'newerVersion' }])
     expect(messages).toHaveLength(1)

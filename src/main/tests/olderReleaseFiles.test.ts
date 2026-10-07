@@ -351,6 +351,7 @@ const EXPECTED: Record<string, Expected> = {
         refreshRateHz: 25,
       },
     },
+    config: ['prefs.json: adjusted: Adjusted: artNetConfig.subuni'],
     fixtures: {
       templates: [parWithNoMaster.template, ...templatesFromV062.slice(1)],
       layout: lightsFromV062,
