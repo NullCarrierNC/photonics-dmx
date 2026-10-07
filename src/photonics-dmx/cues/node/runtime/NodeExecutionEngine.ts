@@ -45,7 +45,12 @@ import { RevisitPolicy } from './GraphExecutionPolicy'
 import { ContextLifecycleEvent } from './executionStateMachineLifecycle'
 import { resolveVariableValue, UnknownValueWarnings } from './valueResolver'
 import { debugPreview } from './nodeDebugPreview'
-import { resolveActionTiming, resolveActionLayer, resolveMotionPattern } from './actionResolver'
+import {
+  motionPatternProblem,
+  resolveActionTiming,
+  resolveActionLayer,
+  resolveMotionPattern,
+} from './actionResolver'
 import { RENDERER_RECEIVE } from '../../../../shared/ipcChannels'
 import type { RuntimeBroadcaster } from '../../../runtime/broadcaster'
 import { createLogger } from '../../../../shared/logger'
@@ -208,15 +213,9 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
     const resolvedTiming = resolveActionTiming(actionNode.timing, context)
     const resolvedLayer = resolveActionLayer(actionNode.layer, context)
 
-    if (
-      !Number.isFinite(resolvedMotion.speedHz) ||
-      resolvedMotion.speedHz <= 0 ||
-      !Number.isFinite(resolvedMotion.sizeDeg) ||
-      resolvedMotion.sizeDeg <= 0
-    ) {
-      log.warn(
-        `motion-pattern action ${actionNode.id}: speed (Hz) and size (deg) must be finite and positive`,
-      )
+    const problem = motionPatternProblem(resolvedMotion)
+    if (problem) {
+      log.warn(`motion-pattern action ${actionNode.id}: ${problem}`)
       this.continueToNextNodes(actionNode.id, context)
       return true
     }

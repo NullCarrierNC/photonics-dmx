@@ -202,6 +202,30 @@ function parseLinearSweepAxis(raw: string): LinearSweepAxis {
 }
 
 /**
+ * What makes a resolved motion pattern one the engine cannot run, or null when it can: speed and
+ * size must be positive, and every number finite.
+ */
+export function motionPatternProblem(setting: ResolvedMotionPatternSetting): string | null {
+  const { speedHz, sizeDeg } = setting
+  if (!(speedHz > 0 && sizeDeg > 0)) {
+    return 'speed (Hz) and size (deg) must be positive'
+  }
+  const numbers = {
+    speedHz,
+    sizeDeg,
+    fanSpreadDeg: setting.fanSpreadDeg,
+    panAmplitudeDeg: setting.panAmplitudeDeg,
+    tiltAmplitudeDeg: setting.tiltAmplitudeDeg,
+    panPhaseOffsetDeg: setting.panPhaseOffsetDeg,
+    panFreqMultiplier: setting.panFreqMultiplier,
+    tiltFreqMultiplier: setting.tiltFreqMultiplier,
+    bearingDeg: setting.bearingDeg,
+  }
+  const notFinite = Object.entries(numbers).find(([, value]) => !Number.isFinite(value))
+  return notFinite ? `${notFinite[0]} must be finite` : null
+}
+
+/**
  * Resolves motion-pattern ValueSources and expands presets into per-axis waveform config.
  */
 export function resolveMotionPattern(
