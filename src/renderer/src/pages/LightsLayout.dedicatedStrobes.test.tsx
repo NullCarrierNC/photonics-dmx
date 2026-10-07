@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { act, cleanup, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { randomUUID as nodeRandomUUID } from 'node:crypto'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
@@ -119,11 +119,18 @@ const strobesOf = (lights: DmxLight[]) =>
     .filter((held) => held.group === 'strobe')
     .map((held) => ({ id: held.id, position: held.position, channels: held.channels }))
 
+let lastSavedRig: DmxRig | null = null
+
 beforeEach(() => {
   canvasLights.length = 0
+  lastSavedRig = null
   resetIpcApiMock()
   jest.mocked(ipcApi.getDmxRigs).mockImplementation(async () => [answered()])
   jest.mocked(ipcApi.getDmxRig).mockImplementation(async () => answered())
+  jest.mocked(ipcApi.saveDmxRig).mockImplementation(async (rig: DmxRig) => {
+    lastSavedRig = rig
+    return { success: true }
+  })
 })
 
 afterEach(() => cleanup())
@@ -154,5 +161,24 @@ describe('LightsLayout dedicated strobe count', () => {
     expect(strobesOf(canvasLights[canvasLights.length - 1])).toEqual(
       strobesOf(strobeRig.config.strobeLights),
     )
+  })
+
+  it('keeps strobe 1 and its channels when the count drops to one', async () => {
+    renderPage()
+    await waitFor(() => expect(ipcApi.getDmxRig).toHaveBeenCalled())
+    await act(async () => {})
+    fireEvent.click(screen.getByText('strobes-2'))
+    await screen.findByText('strobes-1')
+    await act(async () => {
+      fireEvent.click(screen.getByText('Save Changes'))
+    })
+    await waitFor(() => expect(lastSavedRig).not.toBeNull())
+
+    expect(
+      lastSavedRig!.config.strobeLights.map((held) => ({
+        position: held.position,
+        channels: held.channels,
+      })),
+    ).toEqual([{ position: 2, channels: strobeRig.config.strobeLights[0].channels }])
   })
 })

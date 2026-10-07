@@ -34,3 +34,14 @@ export function mapDedicatedStrobeGroupRows(lights: DmxLight[]): DmxLight[] {
     light.group === 'strobe' ? { ...light, isStrobeEnabled: true } : light,
   )
 }
+
+/**
+ * Drops dedicated strobe rows down to `keep`, from the highest position first, so the earlier
+ * strobes keep their addresses and hand-set channels. Leaves every other row as it is.
+ */
+export function dropHighestStrobes(lights: DmxLight[], keep: number): DmxLight[] {
+  const strobes = lights.filter((light) => light.group === 'strobe')
+  const surplus = Math.max(0, strobes.length - keep)
+  const dropped = new Set([...strobes].sort((a, b) => b.position - a.position).slice(0, surplus))
+  return lights.filter((light) => !dropped.has(light))
+}
