@@ -42,7 +42,7 @@ function isPhysicalStrobe(light: DmxFixture): boolean {
  * Whether the editor offers "Use as strobe" on a light: an RGB-family light, which can double as a
  * strobe, in a Strobe Enabled Lights rig. A physical strobe never reads the flag.
  */
-function offersUseAsStrobe(light: DmxFixture, strobeType: ConfigStrobeType): boolean {
+export function offersUseAsStrobe(light: DmxFixture, strobeType: ConfigStrobeType): boolean {
   return strobeType === ConfigStrobeType.AllCapable && !isPhysicalStrobe(light)
 }
 
@@ -51,7 +51,7 @@ function offersUseAsStrobe(light: DmxFixture, strobeType: ConfigStrobeType): boo
  * Dedicated Strobe Lights strobes the physical strobes, and Strobe Enabled Lights strobes them
  * and every RGB-family light marked "Use as strobe".
  */
-function strobesOnStrobeCues(light: DmxFixture, strobeType: ConfigStrobeType): boolean {
+export function strobesOnStrobeCues(light: DmxFixture, strobeType: ConfigStrobeType): boolean {
   if (strobeType === ConfigStrobeType.None) return false
   if (isPhysicalStrobe(light)) return true
   return offersUseAsStrobe(light, strobeType) && light.isStrobeEnabled

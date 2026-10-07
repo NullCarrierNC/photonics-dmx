@@ -236,6 +236,22 @@ describe('buildRigConfigForSave', () => {
     ])
   })
 
+  it('takes a physical strobe in a primary row whatever its stored flag', () => {
+    const physical: DmxLight = {
+      ...light('front-physical', 'front'),
+      fixture: FixtureTypes.STROBE,
+      channels: { masterDimmer: 5, strobeChannel: 6 },
+    }
+    const config = buildRigConfigForSave(
+      [...mixed, physical],
+      ConfigStrobeType.AllCapable,
+      4,
+      'front',
+    )
+
+    expect(config.strobeLights.map((l) => l.fixtureId)).toContain('t-front-physical')
+  })
+
   it('leaves the dedicated group out when strobe follows the lights', () => {
     const config = buildRigConfigForSave(mixed, ConfigStrobeType.AllCapable, 3, 'front')
 

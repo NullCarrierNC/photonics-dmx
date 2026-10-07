@@ -70,7 +70,7 @@ function light(overrides: Partial<RgbLight> = {}): RgbLight {
 const lightingConfig: LightingConfiguration = {
   numLights: 1,
   lightLayout: { id: 'two-rows', label: 'Two Rows' },
-  strobeType: ConfigStrobeType.None,
+  strobeType: ConfigStrobeType.AllCapable,
   frontLights: [],
   backLights: [],
   strobeLights: [],
@@ -78,7 +78,14 @@ const lightingConfig: LightingConfiguration = {
 
 type OnLightChange = (updatedLight: DmxLight) => void
 
-function renderCard(opts: { light?: DmxLight; templates?: SavedFixture[]; rigId?: string } = {}) {
+function renderCard(
+  opts: {
+    light?: DmxLight
+    templates?: SavedFixture[]
+    rigId?: string
+    strobeType?: ConfigStrobeType
+  } = {},
+) {
   const onChange = jest.fn<OnLightChange>()
   const view = render(
     <LightChannelsConfig
@@ -88,7 +95,10 @@ function renderCard(opts: { light?: DmxLight; templates?: SavedFixture[]; rigId?
       isHighlighted={false}
       myLights={opts.templates ?? [template()]}
       rigId={opts.rigId}
-      lightingConfig={lightingConfig}
+      lightingConfig={{
+        ...lightingConfig,
+        strobeType: opts.strobeType ?? lightingConfig.strobeType,
+      }}
     />,
   )
   return { ...view, onChange }
@@ -393,5 +403,84 @@ describe('LightChannelsConfig strobe speed values', () => {
     fireEvent.blur(slowBox())
 
     expect(lastLight(onChange).strobeValues?.slow).toBe(90)
+  })
+})
+
+describe('LightChannelsConfig "Use as strobe"', () => {
+  const strobeOption = (): HTMLInputElement | null =>
+    screen.queryByLabelText<HTMLInputElement>('Use as strobe')
+  const physicalStrobe: DmxLight = {
+    id: 's1',
+    fixtureId: 'st',
+    position: 1,
+    fixture: FixtureTypes.STROBE,
+    label: 'Strobe',
+    name: 'Strobe',
+    isStrobeEnabled: false,
+    group: 'strobe',
+    universe: 1,
+    mount: 'floor',
+    channels: { masterDimmer: 1, strobeChannel: 2 },
+  }
+  const physicalTemplate: SavedFixture = {
+    id: 'st',
+    position: 0,
+    fixture: FixtureTypes.STROBE,
+    label: 'Strobe',
+    name: 'Strobe',
+    isStrobeEnabled: false,
+    group: '',
+    universe: 1,
+    channels: { masterDimmer: 1, strobeChannel: 2 },
+  }
+
+  it('offers the option on an RGB par in a Strobe Enabled Lights rig', () => {
+    renderCard({ strobeType: ConfigStrobeType.AllCapable })
+
+    expect(strobeOption()).toBeInTheDocument()
+  })
+
+  it('offers the option on a moving head in a Strobe Enabled Lights rig', () => {
+    renderCard({
+      light: rgbMovingHeadLight(),
+      templates: [{ ...rgbMovingHeadFixture(), id: 'test-fixture-1' }],
+      strobeType: ConfigStrobeType.AllCapable,
+    })
+
+    expect(strobeOption()).toBeInTheDocument()
+  })
+
+  it.each([ConfigStrobeType.None, ConfigStrobeType.Dedicated])(
+    'hides the option on an RGB par in a %s rig',
+    (strobeType) => {
+      renderCard({ strobeType })
+
+      expect(strobeOption()).toBeNull()
+    },
+  )
+
+  it('hides the option on a physical strobe fixture, which is a strobe', () => {
+    renderCard({
+      light: physicalStrobe,
+      templates: [physicalTemplate],
+      strobeType: ConfigStrobeType.AllCapable,
+    })
+
+    expect(strobeOption()).toBeNull()
+  })
+
+  it('shows the stored mark again when the rig returns to Strobe Enabled Lights', () => {
+    const marked = light({ isStrobeEnabled: true })
+    const { onChange, unmount } = renderCard({
+      light: marked,
+      strobeType: ConfigStrobeType.Dedicated,
+    })
+    expect(strobeOption()).toBeNull()
+    unmount()
+
+    renderCard({ light: marked, strobeType: ConfigStrobeType.AllCapable })
+
+    expect(strobeOption()?.checked).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
   })
 })

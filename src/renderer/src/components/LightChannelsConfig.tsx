@@ -4,7 +4,6 @@ import {
   DmxLight,
   DEFAULT_STROBE_CHANNEL_VALUES,
   ExtraChannel,
-  FixtureTypes,
   StrobeChannelValues,
   FIXTURE_CONFIG_FIELDS,
   FixtureConfig,
@@ -31,6 +30,10 @@ import {
   sortBaseChannelEntries,
 } from './lightChannelDisplay'
 import { resolveMasterDimmer } from './lightChannelMaster'
+import {
+  offersUseAsStrobe,
+  strobesOnStrobeCues,
+} from '../../../photonics-dmx/helpers/strobeChannelRigInspection'
 import { BsArrowsMove, BsLightningFill } from 'react-icons/bs'
 import MovingHeadCalibrationWizard from './MovingHeadCalibrationWizard'
 import { createLogger } from '../../../shared/logger'
@@ -370,7 +373,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
       {/* Light Icon and Strobe Indicator */}
       <div className="flex items-center justify-center">
         {light && <LightIcon type={light} />}
-        {light?.isStrobeEnabled && (
+        {light && strobesOnStrobeCues(light, lightingConfig.strobeType) && (
           <BsLightningFill size={24} className="text-yellow-500 dark:text-yellow-400 ml-2" />
         )}
       </div>
@@ -513,8 +516,8 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
       {/* Separator for moving head fixtures if present */}
       {light && isMovingHead(light) ? <hr /> : null}
 
-      {/* Strobe Toggle */}
-      {light && (
+      {/* Strobe Toggle, for lights that can double as a strobe in this rig's strobe mode */}
+      {light && offersUseAsStrobe(light, lightingConfig.strobeType) && (
         <label className="flex items-center space-x-2 w-full mt-2">
           <input
             type="checkbox"
@@ -530,8 +533,8 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
           has "Strobe Channel?" enabled — dedicated STROBE fixtures are a separate device class and
           don't consume strobeValues. */}
       {light &&
+        offersUseAsStrobe(light, lightingConfig.strobeType) &&
         light.isStrobeEnabled &&
-        light.fixture !== FixtureTypes.STROBE &&
         typeof light.channels.strobeChannel === 'number' && (
           <div className="w-full mt-2 space-y-1">
             <h4 className="text-sm font-semibold">Strobe Speed Values</h4>
