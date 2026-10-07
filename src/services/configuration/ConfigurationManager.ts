@@ -134,13 +134,16 @@ export class ConfigurationManager {
     // The ConfigFile envelope version stays at 1, and rig migrations run at load through a separate
     // internal schemaVersion (migrateDmxRigsConfig) because they need the userLights library to
     // realign each rig against its template, which ConfigFile.applyMigration has no access to. A
-    // schemaVersion above this build's holds the file as one from a newer build.
+    // schemaVersion above this build's holds the file as one from a newer build. A missing file is
+    // created by the first rig migration or rig save, so a rig built from an older layout is the
+    // first thing written to it.
     this.dmxRigs = new ConfigFile('dmxRigs.json', DEFAULT_DMX_RIGS, 1, {
       onCorruptRecovery: onCorrupt,
       validate: validateDmxRigsData,
       normalizeLoaded: (data, reportRepair) =>
         loadDmxRigsFixtures(data, this.getUserLights(), reportRepair),
       dataVersion: { of: storedSchemaVersion, readsUpTo: CURRENT_RIGS_SCHEMA_VERSION },
+      writeDefaultsWhenMissing: false,
     })
 
     runStartupMigrations({

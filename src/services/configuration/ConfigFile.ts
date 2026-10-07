@@ -66,6 +66,8 @@ export type ConfigFileHooks<T> = {
     readsUpTo: number
     stamp?: (data: NoInfer<T>) => NoInfer<T>
   }
+  /** False leaves a missing file unwritten at load, for a migration or a user's save to create. */
+  writeDefaultsWhenMissing?: boolean
 }
 
 type RecoveryDetail = { parseOrMigrateError?: unknown; schemaText?: string }
@@ -98,6 +100,7 @@ export class ConfigFile<T> {
   private readonly onCorruptRecovery: ((info: ConfigCorruptInfo) => void) | undefined
   private readonly normalizeLoaded: ((data: T, reportRepair: ConfigRepairReport) => T) | undefined
   private readonly dataVersion: ConfigFileHooks<T>['dataVersion']
+  private readonly writeDefaultsWhenMissing: boolean
   private readonly foundAtLoad: boolean
   // Serializes saves so only one writeFile+rename is in flight per file at a time,
   // avoiding concurrent renames racing the same destination.
@@ -137,6 +140,7 @@ export class ConfigFile<T> {
     this.onCorruptRecovery = hooks.onCorruptRecovery
     this.normalizeLoaded = hooks.normalizeLoaded
     this.dataVersion = hooks.dataVersion
+    this.writeDefaultsWhenMissing = hooks.writeDefaultsWhenMissing ?? true
     this.ensureConfigDirectory(configDir)
     this.foundAtLoad = fs.existsSync(this.filePath) || isDanglingLink(this.filePath)
     this.data = this.load()
@@ -227,6 +231,10 @@ export class ConfigFile<T> {
   private load(): T {
     if (!fs.existsSync(this.filePath)) {
       if (isDanglingLink(this.filePath)) return this.holdDanglingLink()
+      if (!this.writeDefaultsWhenMissing) {
+        log.info(`Configuration file not found: ${this.filePath}, defaults in use`)
+        return this.freshDefaults()
+      }
       log.info(`Configuration file not found: ${this.filePath}, creating default`)
       this.save(this.defaultData).catch((err) =>
         log.error(`[Photonics Config] Failed to save default config to ${this.filePath}:`, err),
