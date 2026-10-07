@@ -74,7 +74,7 @@ export async function runControllerShutdown(ctx: ControllerShutdownContext): Pro
     log.error('Error disabling Audio:', err)
   }
 
-  // Deliberately unguarded, so a failure here leaves the shutdown incomplete and retryable.
+  // Each of these catches and logs its own failures, so the sender shutdown below always runs.
   await ctx.graph.disposeLoaders()
   ctx.graph.shutdownDomainCueHandlerRefs()
   ctx.graph.disposeChainsForShutdown()
