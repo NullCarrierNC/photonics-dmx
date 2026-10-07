@@ -30,6 +30,14 @@ jest.mock('fs/promises', () => ({
 import * as fs from 'fs'
 import * as fsPromises from 'fs/promises'
 
+/** The data each write to `name` since the last clear stored, in order. */
+function writtenData(name: string): Record<string, unknown>[] {
+  return jest
+    .mocked(fsPromises.writeFile)
+    .mock.calls.filter(([target]) => String(target).includes(`.${name}.tmp.`))
+    .map(([, contents]) => JSON.parse(String(contents)).data)
+}
+
 describe('ConfigurationManager', () => {
   let configManager: ConfigurationManager
 
@@ -60,15 +68,24 @@ describe('ConfigurationManager', () => {
     configManager = new ConfigurationManager()
   })
 
+  /** Lets the load's own writes land, then forgets them. */
+  async function clearLoadWrites(): Promise<void> {
+    await configManager.settled()
+    jest.mocked(fsPromises.writeFile).mockClear()
+  }
+
   describe('Preferences', () => {
     test('should get preference value', () => {
       const value = configManager.getPreference('effectDebounce')
       expect(value).toBe(0)
     })
 
-    test('should set preference value', async () => {
+    test('writes a set preference to prefs.json', async () => {
+      await clearLoadWrites()
+
       await configManager.setPreference('effectDebounce', 100)
-      expect(fsPromises.writeFile).toHaveBeenCalled()
+
+      expect(writtenData('prefs.json')).toEqual([expect.objectContaining({ effectDebounce: 100 })])
     })
 
     test('should get all preferences', () => {
@@ -83,9 +100,14 @@ describe('ConfigurationManager', () => {
       })
     })
 
-    test('should update multiple preferences', async () => {
+    test('writes several updated preferences to prefs.json in one save', async () => {
+      await clearLoadWrites()
+
       await configManager.updatePreferences({ effectDebounce: 50, complex: false })
-      expect(fsPromises.writeFile).toHaveBeenCalled()
+
+      expect(writtenData('prefs.json')).toEqual([
+        expect.objectContaining({ effectDebounce: 50, complex: false }),
+      ])
     })
 
     test('merges a partial nested setting into the stored one', async () => {
@@ -143,7 +165,7 @@ describe('ConfigurationManager', () => {
       expect(lights).toEqual([])
     })
 
-    test('should update user lights', async () => {
+    test('writes saved user lights to lights.json', async () => {
       const mockLights: RgbFixture[] = [
         {
           id: '1',
@@ -155,8 +177,13 @@ describe('ConfigurationManager', () => {
           channels: { red: 1, green: 2, blue: 3, masterDimmer: 4 },
         },
       ]
+      await clearLoadWrites()
+
       await configManager.saveUserLights(mockLights)
-      expect(fsPromises.writeFile).toHaveBeenCalled()
+
+      expect(writtenData('lights.json')).toEqual([
+        expect.objectContaining({ lights: [expect.objectContaining({ name: 'Test Light' })] }),
+      ])
     })
 
     test('changes one template from the stored list, keeping a save that landed meanwhile', async () => {
@@ -274,7 +301,7 @@ describe('ConfigurationManager', () => {
       })
     })
 
-    test('should update lighting layout', async () => {
+    test('writes an updated lighting layout to lightsLayout.json', async () => {
       const newLayout = {
         numLights: 4,
         lightLayout: { id: 'front', label: 'Front only' },
@@ -283,8 +310,11 @@ describe('ConfigurationManager', () => {
         backLights: [],
         strobeLights: [],
       }
+      await clearLoadWrites()
+
       await configManager.updateLightingLayout(newLayout)
-      expect(fsPromises.writeFile).toHaveBeenCalled()
+
+      expect(writtenData('lightsLayout.json')).toEqual([expect.objectContaining(newLayout)])
     })
   })
 
