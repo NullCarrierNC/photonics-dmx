@@ -151,6 +151,7 @@ const dmxRigsDataSchema = {
   properties: {
     rigs: { type: 'array', items: rigEntrySchema },
     schemaVersion: { type: 'number' },
+    fixtureSchemaVersion: { type: 'number' },
   },
   additionalProperties: true,
 }
