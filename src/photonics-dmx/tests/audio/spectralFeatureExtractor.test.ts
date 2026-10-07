@@ -63,6 +63,12 @@ describe('SpectralFeatureExtractor', () => {
       data[1001] = 255
       expect(spectralCentroid(data, BIN_SIZE, NYQUIST)).toBeGreaterThan(0.8)
     })
+
+    it('reads a single bin at its analyser frequency', () => {
+      const data = new Uint8Array(1024)
+      data[100] = 255
+      expect(spectralCentroid(data, BIN_SIZE, NYQUIST) * NYQUIST).toBeCloseTo(100 * BIN_SIZE, 6)
+    })
   })
 
   describe('spectralFlatness', () => {
@@ -144,6 +150,15 @@ describe('SpectralFeatureExtractor', () => {
       for (let i = 0; i < 10; i++) data[i] = 255
       expect(spectralRolloff(data, BIN_SIZE, 0.85, NYQUIST)).toBeLessThan(0.1)
     })
+
+    it('reads a single bin at its analyser frequency', () => {
+      const data = new Uint8Array(1024)
+      data[100] = 255
+      expect(spectralRolloff(data, BIN_SIZE, 0.85, NYQUIST) * NYQUIST).toBeCloseTo(
+        100 * BIN_SIZE,
+        6,
+      )
+    })
   })
 
   describe('spectralCrest', () => {
@@ -201,6 +216,20 @@ describe('SpectralFeatureExtractor', () => {
       expect(band(gate(raw, 60), raw)).toBeCloseTo(band(raw), 5)
       expect(band(gate(raw, 60), raw)).toBeGreaterThan(0.9)
     })
+
+    it('places the band centroid at the analyser frequency of its bin', () => {
+      const data = new Uint8Array(1024)
+      data[100] = 255
+      const { centroid } = extractBandFeatures(
+        data,
+        BIN_SIZE,
+        90,
+        110,
+        90 * BIN_SIZE,
+        110 * BIN_SIZE,
+      )
+      expect(centroid).toBeCloseTo(0.5, 6)
+    })
   })
 
   describe('hfc', () => {
@@ -224,6 +253,12 @@ describe('SpectralFeatureExtractor', () => {
       data[100] = 255
       const centroidHz = spectralCentroid(data, BIN_SIZE, NYQUIST) * NYQUIST
       expect(spectralSpread(data, BIN_SIZE, centroidHz, NYQUIST)).toBeLessThan(0.01)
+    })
+
+    it('measures spread around the analyser frequency of each bin', () => {
+      const data = new Uint8Array(1024)
+      data[100] = 255
+      expect(spectralSpread(data, BIN_SIZE, 100 * BIN_SIZE, NYQUIST)).toBe(0)
     })
   })
 

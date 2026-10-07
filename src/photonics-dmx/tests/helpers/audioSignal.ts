@@ -23,6 +23,25 @@ export function tones(hz: number[], amplitude = 1 / hz.length): Float32Array {
   return samples
 }
 
+/**
+ * A note at `hz` with its first `harmonics` partials, partial n at `amplitude / n`, sampled at
+ * `sampleRate` over one analyser frame.
+ */
+export function harmonicNote(
+  hz: number,
+  sampleRate: number,
+  amplitude = 0.02,
+  harmonics = 6,
+): Float32Array {
+  const samples = new Float32Array(TEST_FFT_SIZE)
+  for (let partial = 1; partial <= harmonics && hz * partial < sampleRate / 2; partial++) {
+    for (let n = 0; n < TEST_FFT_SIZE; n++) {
+      samples[n] += (amplitude / partial) * Math.sin((2 * Math.PI * hz * partial * n) / sampleRate)
+    }
+  }
+  return samples
+}
+
 /** Uniform white noise from a fixed seed, so every run sees the same samples. */
 export function whiteNoise(amplitude = 0.5, seed = 1): Float32Array {
   let state = seed >>> 0

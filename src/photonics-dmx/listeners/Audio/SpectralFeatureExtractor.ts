@@ -3,6 +3,9 @@
  * All methods accept AnalyserNode-style data (Uint8Array 0–255) and return 0–1 normalised values.
  */
 
+import { ANALYSER_DEFAULT_DECIBELS, bytePower, type DecibelRange } from './analyserDecibels'
+import { binFrequencyHz } from './binFrequency'
+
 const EPSILON = 1e-10
 
 export interface SpectralFeatures {
@@ -29,7 +32,7 @@ export function spectralCentroid(
   const len = data.length
   for (let i = 0; i < len; i++) {
     const mag = (data[i] ?? 0) / 255
-    const freq = (i + 0.5) * binSize
+    const freq = binFrequencyHz(i, binSize)
     sumMag += mag
     sumFreqMag += freq * mag
   }
@@ -38,15 +41,6 @@ export function spectralCentroid(
   const nyquist = nyquistHz ?? len * binSize
   return nyquist > 0 ? Math.min(1, centroidHz / nyquist) : 0
 }
-
-/** The decibel span an analyser maps its frequency bytes 0-255 onto. */
-interface DecibelRange {
-  minDecibels: number
-  maxDecibels: number
-}
-
-/** The Web Audio AnalyserNode's own default range. */
-const ANALYSER_DEFAULT_DECIBELS: DecibelRange = { minDecibels: -100, maxDecibels: -30 }
 
 /**
  * Spectral flatness of the power spectrum decoded from the analyser's ungated bytes `data` over its
@@ -59,12 +53,10 @@ export function spectralFlatness(
   decibels: DecibelRange = ANALYSER_DEFAULT_DECIBELS,
 ): number {
   const len = data.length
-  const { minDecibels, maxDecibels } = decibels
-  const dbPerByte = (maxDecibels - minDecibels) / 255
   let sumLog = 0
   let sum = 0
   for (let i = 0; i < len; i++) {
-    const power = 10 ** ((minDecibels + dbPerByte * (data[i] ?? 0)) / 10)
+    const power = bytePower(data[i] ?? 0, decibels)
     sumLog += Math.log(power)
     sum += power
   }
@@ -99,7 +91,7 @@ export function spectralRolloff(
   for (let i = 0; i < len; i++) {
     cum += (data[i] ?? 0) / 255
     if (cum >= threshold) {
-      const rolloffHz = (i + 0.5) * binSize
+      const rolloffHz = binFrequencyHz(i, binSize)
       const nyquist = nyquistHz ?? len * binSize
       return nyquist > 0 ? Math.min(1, rolloffHz / nyquist) : 0
     }
@@ -154,7 +146,7 @@ export function spectralSpread(
   const len = data.length
   for (let i = 0; i < len; i++) {
     const mag = (data[i] ?? 0) / 255
-    const freq = (i + 0.5) * binSize
+    const freq = binFrequencyHz(i, binSize)
     const diff = freq - centroidHz
     sumMag += mag
     sumSq += mag * diff * diff
@@ -234,7 +226,7 @@ export function extractBandFeatures(
   let sumFreqMag = 0
   for (let i = 0; i < len; i++) {
     const mag = (slice[i] ?? 0) / 255
-    const freq = (startBin + i + 0.5) * binSize
+    const freq = binFrequencyHz(startBin + i, binSize)
     sumMag += mag
     sumFreqMag += freq * mag
   }

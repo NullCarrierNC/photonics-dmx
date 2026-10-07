@@ -578,7 +578,7 @@ export class AudioCaptureManager {
 
     const bandOnsets = this.multibandOnset.processFrame(gatedData)
 
-    const chromagram = computeChromagram(gatedData, binSize)
+    const chromagram = computeChromagram(gatedData, binSize, this.analyser)
     const keyResult = this.keyDetector.detect(chromagram)
 
     return {
