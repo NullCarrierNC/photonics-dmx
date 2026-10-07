@@ -202,6 +202,11 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
       throw error
     }
   }
+  /** Runs a simulated cue, which Stop Test Cue overtaking it abandons as it does a test effect. */
+  const runSimulatedCue = <T, R>(
+    refused: (refusal: SimulationRefusal) => R,
+    request: (refusalNow: () => SimulationRefusal | null) => Promise<T | R>,
+  ): Promise<T | R> => runSimulation(refused, request, 'testEffect')
   const refusalAnswer = (refusal: SimulationRefusal): SimulationRefusal => refusal
   const refusedFalse = (): boolean => false
 
@@ -373,7 +378,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
       // Answers true once the event fired and false for anything else, a throw included, since the
       // renderer reads the answer as a boolean.
       (_, data: unknown) =>
-        runSimulation(refusedFalse, async () => {
+        runSimulatedCue(refusedFalse, async () => {
           if (!controllerManager.getIsInitialized()) return false
           const context = validateSimulationContextPayload(data)
           if (!context.ok) {
@@ -424,7 +429,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
       }
       const { instrument, noteType, venueSize = 'Small', bpm = 120, cueGroup } = payload.value
       const effectId = payload.value.effectId
-      return await runSimulation(refusalAnswer, async () => {
+      return await runSimulatedCue(refusalAnswer, async () => {
         if (!controllerManager.getIsInitialized()) {
           return { success: false, error: 'Lighting system not initialized' }
         }

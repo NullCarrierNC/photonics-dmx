@@ -23,6 +23,7 @@ import { TestEffectRunner } from '../../controllers/TestEffectRunner'
 import { setupSimulationHandlers } from '../../ipc/simulation-handlers'
 import { LIGHT } from '../../../shared/ipcChannels'
 import { fakeIpcMain, simulationHost } from '../helpers/simulationHost'
+import { lifecycleBlockedOn } from '../controllers/lifecycleStub'
 
 const DEFAULTS = path.resolve(__dirname, '../../../../resources/defaults')
 const STAGEKIT = 'yarg-stagekit'
@@ -55,10 +56,10 @@ afterEach(() => {
 
 /**
  * Two rig chains on the shipped cues with the simulation handlers over them. The participants are
- * the manager's: the test effect, and whatever the handlers add. `restart` runs the restart
- * teardown callbacks.
+ * the manager's: the test effect, and whatever the handlers add. With `queue`, every simulation
+ * request waits for it on the lifecycle queue. `restart` runs the restart teardown callbacks.
  */
-function simulatedRig() {
+function simulatedRig(queue?: Promise<void>) {
   const chains = [
     new RigChain({ rigId: 'a', config: buildSimRig(4, 4, 0), clock: vt, isPrimary: true }),
     new RigChain({ rigId: 'b', config: buildSimRig(4, 4, 0), clock: vt, isPrimary: false }),
@@ -86,6 +87,7 @@ function simulatedRig() {
   )
   const participants = new SimulationParticipants()
   participants.add({ name: 'test effect', stop: () => runner.stopTestEffect() })
+  const lifecycle = queue ? lifecycleBlockedOn(queue) : null
   const onRestart: Array<() => void> = []
   const { ipcMain, invoke } = fakeIpcMain()
   setupSimulationHandlers(
@@ -101,6 +103,9 @@ function simulatedRig() {
         onRestart.push(callback)
         return () => {}
       },
+      ...(lifecycle && {
+        runSimulation: (request) => lifecycle.runQueuedChange('Simulation', request),
+      }),
     }),
   )
   const restart = (): void => onRestart.forEach((callback) => callback())
@@ -171,6 +176,34 @@ describe('a cue the simulate buttons dispatch', () => {
     expect(rig.handlersAttached()).toBe(0)
     rig.dispose()
   })
+
+  it.each([
+    ['beat', LIGHT.SIMULATE_BEAT, BEAT, false],
+    ['keyframe', LIGHT.SIMULATE_KEYFRAME, BEAT, false],
+    ['measure', LIGHT.SIMULATE_MEASURE, BEAT, false],
+    [
+      'note',
+      LIGHT.SIMULATE_INSTRUMENT_NOTE,
+      { ...BEAT, instrument: 'drums', noteType: 'RedDrum' },
+      { success: false, error: 'The simulation was stopped before it started.' },
+    ],
+  ])(
+    'leaves the rig dark when Stop Test Cue overtakes a %s waiting its turn',
+    async (_what, channel, payload, refused) => {
+      let release = (): void => {}
+      const rig = simulatedRig(new Promise<void>((resolve) => (release = resolve)))
+
+      const simulated = rig.invoke(channel, payload)
+      expect(await rig.invoke(LIGHT.STOP_TEST_EFFECT)).toBe(true)
+      release()
+
+      expect(await simulated).toEqual(refused)
+      await vt.advance(500)
+      expect(rig.lit()).toBe(0)
+      expect(rig.handlersAttached()).toBe(0)
+      rig.dispose()
+    },
+  )
 
   it('leaves the chains alone on a stop after a controller restart', async () => {
     const rig = simulatedRig()
