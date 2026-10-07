@@ -44,6 +44,11 @@ export interface ConfigCorruptInfo {
   message?: string
   /** Set when a file that would not load is still there, with defaults in use. */
   leftInPlace?: boolean
+  /**
+   * Set on a 'repaired' or 'keysDropped' report for a file held as a newer build's: the change is
+   * how this build reads it, and the file on disk is kept as it is.
+   */
+  keptOnDisk?: boolean
 }
 
 function timestampedSiblingPath(absoluteFilePath: string, kind: string, timestamp: Date): string {

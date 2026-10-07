@@ -384,7 +384,9 @@ export class ConfigFile<T> {
       }
     }
 
-    for (const repair of repairs) this.onCorruptRecovery?.(repair)
+    for (const repair of repairs) {
+      this.onCorruptRecovery?.(newer.newer ? { ...repair, keptOnDisk: true } : repair)
+    }
     return { ok: true, data, needsPersist: migratedNeedsPersist, ...newer }
   }
 

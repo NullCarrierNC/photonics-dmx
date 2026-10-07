@@ -13,19 +13,24 @@ export interface ConfigRecoveryFile {
    * to a missing file, or a newer version's file this version cannot read.
    */
   leftInPlace?: boolean
+  /** Set on a repair to a newer version's file, which this version reads but never saves. */
+  keptOnDisk?: boolean
 }
 
 /**
  * What to tell the user about settings files recovered at startup: one message for files that
  * were replaced by defaults, one for files that would not load and are still in place, one for
  * files where only some values were reset, one for files that held entries this version does not
- * use, one for links to missing files, and one each for files from a newer version that are in use
- * or unreadable, neither of which is saved to.
+ * use, one for links to missing files, one each for files from a newer version that are in use
+ * or unreadable, neither of which is saved to, and one for the values this version reads
+ * differently in a newer version's file.
  */
 export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): string[] {
   const messages: string[] = []
-  const repaired = files.filter((f) => f.reason === 'repaired')
-  const keysDropped = files.filter((f) => f.reason === 'keysDropped')
+  const isRepair = (f: ConfigRecoveryFile) => f.reason === 'repaired' || f.reason === 'keysDropped'
+  const repaired = files.filter((f) => f.reason === 'repaired' && f.keptOnDisk !== true)
+  const keysDropped = files.filter((f) => f.reason === 'keysDropped' && f.keptOnDisk !== true)
+  const readDifferently = files.filter((f) => isRepair(f) && f.keptOnDisk === true)
   const repairCopies = files.filter((f) => f.reason === 'repairCopied')
   const newer = files.filter((f) => f.reason === 'newerVersion' && f.leftInPlace !== true)
   const newerUnreadable = files.filter((f) => f.reason === 'newerVersion' && f.leftInPlace === true)
@@ -74,6 +79,14 @@ export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): st
       .join(', ')
     messages.push(
       `Some saved settings held entries this version does not use, and they were removed. Every setting was kept. (${details})`,
+    )
+  }
+  if (readDifferently.length > 0) {
+    const details = readDifferently
+      .map((f) => (f.message ? `${f.fileName}: ${f.message}` : f.fileName))
+      .join(', ')
+    messages.push(
+      `A settings file saved by a newer version of Photonics holds values this version reads differently. The file is kept as it is. (${details})`,
     )
   }
   if (newer.length > 0) {
