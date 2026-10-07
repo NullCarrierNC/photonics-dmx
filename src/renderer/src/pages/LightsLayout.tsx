@@ -159,11 +159,6 @@ const LightsLayout = () => {
   )
 
   /**
-   * Raised by the light-adding effects when a fixture would not fit before the end of the universe.
-   * A flag rather than a toast at the point of failure: those run inside state updaters, which React
-   * may invoke more than once, and a ref read after the render reports it exactly once.
-   */
-  /**
    * Addresses claimed by more than one light in the rig being edited. Checked across the whole rig
    * because that is the scope the publisher shares a channel buffer over, and because a per-fixture
    * check cannot see two lights overlapping each other.
@@ -173,6 +168,11 @@ const LightsLayout = () => {
     [allPrimaryLights],
   )
 
+  /**
+   * Raised by the light-adding effects when a fixture would not fit before the end of the universe.
+   * Those effects run inside state updaters, which React may invoke more than once, so the toast
+   * waits for the render after them and reports the flag exactly once.
+   */
   const universeFullRef = useRef(false)
   useEffect(() => {
     if (!universeFullRef.current) return
