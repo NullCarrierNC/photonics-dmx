@@ -28,6 +28,12 @@ export interface EffectSchedulerDeps {
  * the effect-level state around it; this owns what happens to lights and layers afterwards.
  */
 export class EffectScheduler {
+  /**
+   * When the effect whose completion is being handled ended. A persistent restart, or an effect its
+   * waiter submits as it hears, starts from here, so a loop keeps its authored period.
+   */
+  private resumeAt: number | undefined
+
   constructor(private readonly deps: EffectSchedulerDeps) {}
 
   private get layerManager(): ILayerManager {
@@ -77,8 +83,8 @@ export class EffectScheduler {
       log.warn(`Persistent effect ${name} started on layer ${layer} without a run id, cannot loop`)
     }
 
-    // Get current time once for all lights - atomic synchronization
-    const currentTime = performance.now()
+    // One start time for all lights, so they run in step
+    const currentTime = this.resumeAt ?? performance.now()
 
     // Pre-compute initial states for all lights in a single pass
     const initialStates = new Map<string, RGBIO>()
@@ -138,6 +144,8 @@ export class EffectScheduler {
           color,
           firstTransition.transform.duration,
           firstTransition.transform.easing,
+          undefined,
+          currentTime,
         )
 
         if (firstTransition.transform.duration > 0) {
@@ -519,6 +527,16 @@ export class EffectScheduler {
    * Also fires completion callbacks if all lights in an effect have completed.
    */
   public onLightEffectComplete(effectState: LightEffectState): void {
+    const outer = this.resumeAt
+    this.resumeAt = effectState.endedAt ?? outer
+    try {
+      this.settleLightCompletion(effectState)
+    } finally {
+      this.resumeAt = outer
+    }
+  }
+
+  private settleLightCompletion(effectState: LightEffectState): void {
     // Fire the completion callback once no light is running or queued under the name. That covers
     // this light too: an earlier callback in the same pass can have resubmitted the name onto it,
     // and the fresh callback belongs to the fresh effect. A queued run of the same name starts
