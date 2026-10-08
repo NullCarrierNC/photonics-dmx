@@ -19,5 +19,4 @@ Regenerate after a split with node tools/size-budget.mjs --write, which only low
 611 src/renderer/src/services/AudioCaptureManager.ts
 610 src/main/controllers/ControllerManager.ts
 607 src/photonics-dmx/listeners/RB3/Rb3eNetworkListener.ts
-606 src/main/ipc/simulation-handlers.ts
 603 src/renderer/src/components/cue-editor/hooks/useCueFiles.ts
