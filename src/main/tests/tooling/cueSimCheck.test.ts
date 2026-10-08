@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -47,6 +47,13 @@ function commitLibrary(cueVersion: number, name: string, path = LIBRARY): string
   git('add', path)
   git('commit', '--quiet', '--no-verify', '-m', `${name} ${cueVersion}`)
   return git('rev-parse', 'HEAD')
+}
+
+/** Stages a library with this cueVersion and group name, without committing it. */
+function stageLibrary(cueVersion: number, name: string, path = LIBRARY): void {
+  const library = { cueVersion, group: { id: 'yarg-test', name }, cues: [] }
+  writeFileSync(join(repo, path), `${JSON.stringify(library, null, 2)}\n`)
+  git('add', path)
 }
 
 /**
@@ -314,6 +321,85 @@ describe('cueVersion guard on a file the base does not have', () => {
 
     expect(result.stderr).toBe('')
     expect(result.status).toBe(0)
+  })
+})
+
+describe('cueVersion guard on staged changes', () => {
+  const ADDED = 'resources/defaults/node-data/cues/yarg/yarg-added.json'
+
+  it('refuses a staged edit without a cueVersion bump', () => {
+    commitLibrary(3, 'Red')
+    stageLibrary(3, 'Blue')
+
+    const result = check({ args: ['--staged'] })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(
+      `the staged changes: ${LIBRARY}: content changed but cueVersion is 3`,
+    )
+  })
+
+  it('accepts a staged edit that raises the cueVersion and simulates nothing', () => {
+    commitLibrary(3, 'Red')
+    stageLibrary(4, 'Blue')
+
+    const result = check({ args: ['--staged'] })
+
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('Cue versions: no bundled file changed without a bump')
+    expect(result.stdout).not.toContain(LIST)
+  })
+
+  it('reads the index and leaves an unstaged edit alone', () => {
+    commitLibrary(3, 'Red')
+    stageLibrary(4, 'Blue')
+    writeFileSync(join(repo, LIBRARY), JSON.stringify({ cueVersion: 3, group: { name: 'Green' } }))
+
+    const result = check({ args: ['--staged'] })
+
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
+  })
+
+  it('holds a staged edit to a file development lacks to its copy at HEAD', () => {
+    commitLibrary(3, 'Red')
+    git('checkout', '--quiet', '-b', 'feature')
+    commitLibrary(1, 'Red', ADDED)
+    stageLibrary(1, 'Blue', ADDED)
+
+    const result = check({ args: ['--staged'] })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(
+      `the staged changes: ${ADDED}: content changed but cueVersion is 1, not above the base's 1, against its copy at HEAD`,
+    )
+  })
+
+  it('runs from the pre-commit hook and refuses the commit', () => {
+    const hook = readFileSync(join(REPO, '.husky/pre-commit'), 'utf8')
+    const lines = hook.split('\n').filter((line) => line.includes('cue-sim:check'))
+    expect(lines).toHaveLength(1)
+    writeFileSync(
+      join(repo, 'package.json'),
+      JSON.stringify({
+        private: true,
+        scripts: { 'cue-sim:check': 'node tools/cue-sim-check.mjs' },
+      }),
+    )
+    commitLibrary(3, 'Red')
+    git('checkout', '--quiet', '-b', 'feature')
+    commitLibrary(1, 'Red', ADDED)
+    stageLibrary(1, 'Blue', ADDED)
+
+    const result = spawnSync('sh', ['-e', '-c', lines[0]], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: { ...env, NODE_PATH: join(REPO, 'node_modules') },
+    })
+
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain(`the staged changes: ${ADDED}: content changed`)
   })
 })
 
