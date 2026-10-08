@@ -42,14 +42,20 @@ export interface CueGroupsDomain<G extends CueGroupRowData, C extends CueRowData
   getDisabled: () => Promise<Record<string, string[]>>
   setDisabled: (disabled: Record<string, string[]>) => Promise<SaveResult>
   getCues: (groupId: string) => Promise<C[]>
+  /** The cues a group arrives with, for a domain whose group list already names them. */
+  groupCues?: (group: G) => C[]
   /** Broadcast when the enabled groups or disabled cues change outside this panel. */
-  changedEvent?: IpcEventChannel
+  changedEvent?: IpcEventChannel | readonly IpcEventChannel[]
   /** What one cue's row reads, since a motion program is named differently to a lighting cue. */
   renderCueLabel: (cue: C) => React.ReactNode
   /** Shown in place of the cue list when an expanded group holds none. */
   emptyLabel: string
   /** The heading above the cue list, given how many there are. */
   cuesHeading: (count: number) => string
+  /** Shown in place of the group list when the domain has no groups. */
+  noGroupsLabel?: string
+  /** Renders nothing while the domain has no groups, unless loading them failed. */
+  hideWhenEmpty?: boolean
 }
 
 type GroupCueDetails<G extends CueGroupRowData, C extends CueRowData> = G & {
@@ -66,7 +72,7 @@ export function CueGroupsPanel<G extends CueGroupRowData, C extends CueRowData>(
   domain,
 }: {
   domain: CueGroupsDomain<G, C>
-}): JSX.Element {
+}): JSX.Element | null {
   type Row = GroupCueDetails<G, C>
   const log = useMemo(() => createLogger(domain.key), [domain.key])
   const [allGroups, setAllGroups] = useState<Row[]>([])
@@ -95,7 +101,7 @@ export function CueGroupsPanel<G extends CueGroupRowData, C extends CueRowData>(
       const groupsWithDetails: Row[] = all
         .map((group) => ({
           ...group,
-          cues: [] as C[],
+          cues: domain.groupCues?.(group) ?? [],
           isExpanded: false,
         }))
         .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
@@ -140,15 +146,21 @@ export function CueGroupsPanel<G extends CueGroupRowData, C extends CueRowData>(
       all
         .map((group) => {
           const shown = prev.find((g) => g.id === group.id)
-          return { ...group, cues: shown?.cues ?? [], isExpanded: shown?.isExpanded ?? false }
+          return {
+            ...group,
+            cues: domain.groupCues?.(group) ?? shown?.cues ?? [],
+            isExpanded: shown?.isExpanded ?? false,
+          }
         })
         .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
     )
   }, [domain])
 
   useEffect(() => {
-    const event = domain.changedEvent
-    if (!event) return
+    const { changedEvent } = domain
+    if (!changedEvent) return
+    const events: readonly IpcEventChannel[] =
+      typeof changedEvent === 'string' ? [changedEvent] : changedEvent
     const onChanged = () => {
       if (refreshQueued.current) return
       refreshQueued.current = true
@@ -157,8 +169,10 @@ export function CueGroupsPanel<G extends CueGroupRowData, C extends CueRowData>(
         log.error(`Could not read the ${domain.label} cue groups again:`, error)
       })
     }
-    addIpcListener(event, onChanged)
-    return () => removeIpcListener(event, onChanged)
+    for (const event of events) addIpcListener(event, onChanged)
+    return () => {
+      for (const event of events) removeIpcListener(event, onChanged)
+    }
   }, [domain, log, refreshSelection, queueWrite])
 
   const clearPersistError = useCallback((groupId: string) => {
@@ -370,6 +384,10 @@ export function CueGroupsPanel<G extends CueGroupRowData, C extends CueRowData>(
     }
   }
 
+  if (domain.hideWhenEmpty && allGroups.length === 0 && loadError === null) {
+    return null
+  }
+
   return (
     <CueGroupEnableList
       title={domain.title}
@@ -379,6 +397,9 @@ export function CueGroupsPanel<G extends CueGroupRowData, C extends CueRowData>(
       onRetryLoad={() => {
         void fetchGroups()
       }}>
+      {allGroups.length === 0 && domain.noGroupsLabel ? (
+        <p className="text-sm text-gray-500 dark:text-gray-400 italic">{domain.noGroupsLabel}</p>
+      ) : null}
       {allGroups.map((group) => {
         const { checked, indeterminate } = getGroupCheckboxState(group)
         const disabledSet = new Set(disabledByGroup[group.id] ?? [])

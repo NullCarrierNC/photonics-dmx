@@ -26,6 +26,7 @@ jest.mock(
 type Domain = CueGroupsDomain<CueGroupRowData, CueRowData>
 
 const CHANGED = RENDERER_RECEIVE.AUDIO_CUE_GROUPS_CHANGED
+const MOTION_CHANGED = RENDERER_RECEIVE.AUDIO_MOTION_CUE_GROUPS_CHANGED
 
 interface Seed {
   groups?: CueGroupRowData[]
@@ -288,6 +289,74 @@ describe('CueGroupsPanel', () => {
     view.unmount()
 
     expect(ipcSubscribers(CHANGED)).toHaveLength(0)
+  })
+
+  it('hears each channel of a changed event list until it unmounts', async () => {
+    let stored = ['alpha']
+    const domain = Object.assign(fakeDomain(), { changedEvent: [CHANGED, MOTION_CHANGED] })
+    domain.getEnabled.mockImplementation(async () => [...stored])
+    const view = renderPanel(domain)
+    await groupCheckboxes()
+
+    stored = ['alpha', 'beta']
+    await act(async () => emitIpc(MOTION_CHANGED, undefined))
+    await waitFor(() => expect(groupCheckbox('Beta')).toBeChecked())
+
+    stored = []
+    await act(async () => emitIpc(CHANGED, undefined))
+    await waitFor(() => expect(groupCheckbox('Alpha')).not.toBeChecked())
+    expect(groupCheckbox('Beta')).not.toBeChecked()
+
+    view.unmount()
+
+    expect(ipcSubscribers(CHANGED)).toHaveLength(0)
+    expect(ipcSubscribers(MOTION_CHANGED)).toHaveLength(0)
+  })
+
+  it('lists the cues a group arrives with and leaves getCues unasked', async () => {
+    const domain = Object.assign(
+      fakeDomain({
+        groups: [{ id: 'alpha', name: 'Alpha' }],
+        enabled: ['alpha'],
+        disabled: { alpha: ['a1'] },
+      }),
+      {
+        groupCues: (group: CueGroupRowData) => [
+          { id: `${group.id[0]}1` },
+          { id: `${group.id[0]}2` },
+        ],
+      },
+    )
+    renderPanel(domain)
+    await groupCheckboxes()
+    expect(groupCheckbox('Alpha')).toHaveAttribute('aria-checked', 'mixed')
+
+    fireEvent.click(expandButton('Alpha'))
+    expect(await screen.findByText('2 cues')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Cue a1' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Cue a2' })).toBeChecked()
+    expect(domain.getCues).not.toHaveBeenCalled()
+  })
+
+  it('shows the no groups label when the domain has no groups', async () => {
+    renderPanel(Object.assign(fakeDomain({ groups: [] }), { noGroupsLabel: 'Nothing to enable' }))
+    expect(await screen.findByText('Nothing to enable')).toBeInTheDocument()
+    expect(screen.getByText('Test Cue Groups')).toBeInTheDocument()
+  })
+
+  it('renders nothing for an empty domain set to hide when empty', async () => {
+    const domain = Object.assign(fakeDomain({ groups: [] }), { hideWhenEmpty: true })
+    const view = renderPanel(domain)
+    await waitFor(() => expect(domain.getDisabled).toHaveBeenCalled())
+    await act(async () => {})
+    expect(view.container).toBeEmptyDOMElement()
+  })
+
+  it('shows a failed load for a domain set to hide when empty', async () => {
+    const domain = Object.assign(fakeDomain({ groups: [] }), { hideWhenEmpty: true })
+    domain.getGroups.mockRejectedValue(new Error('load boom'))
+    renderPanel(domain)
+    expect((await screen.findByRole('alert')).textContent).toContain('load boom')
   })
 
   it('retries a failed group toggle from its row', async () => {
