@@ -12,6 +12,7 @@ import { setupWindowHandlers } from './window-handlers'
 import { setupConsoleHandlers } from './console-handlers'
 import { setupMasterOutputHandlers } from './master-output-handlers'
 import { setupLifecycleHandlers } from './lifecycle-handlers'
+import { setupNoticeHandlers, type NoticeChannelTarget } from './notice-handlers'
 
 /**
  * Set up all IPC handlers
@@ -27,6 +28,7 @@ export function setupIpcHandlers(
   controllerManager: ControllerManager,
   windowManager: WindowManager,
   onBlackoutShortcutChanged: (binding: BlackoutShortcutBinding) => void,
+  notices: NoticeChannelTarget,
 ): void {
   setupConfigHandlers(ipcMain, controllerManager, onBlackoutShortcutChanged)
   setupLightHandlers(ipcMain, controllerManager)
@@ -38,6 +40,7 @@ export function setupIpcHandlers(
   setupShellHandlers(ipcMain)
   setupWindowHandlers(ipcMain, windowManager)
   setupLifecycleHandlers(ipcMain, controllerManager)
+  setupNoticeHandlers(ipcMain, notices)
 
   const audio = controllerManager.getListenerLifecycle().audio
   audio.setBroadcastAudioMirror((data) => {

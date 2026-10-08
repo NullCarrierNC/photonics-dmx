@@ -48,6 +48,17 @@ export const SHELL = {
   OPEN_PATH: 'shell:openPath',
 } as const
 
+// ---- Notices ----
+/** The website notice feed: release notes, advisories and news. */
+export const NOTICES = {
+  GET_STATE: 'notices:get-state',
+  CHECK_NOW: 'notices:check-now',
+  MARK_READ: 'notices:mark-read',
+  OPEN_LINK: 'notices:open-link',
+  GET_IMAGE: 'notices:get-image',
+  SET_ENABLED: 'notices:set-enabled',
+} as const
+
 // ---- Lifecycle ----
 /** Controller-manager runtime lifecycle channels (used by renderer to disable actions outside `running`). */
 export const LIFECYCLE = {
@@ -218,6 +229,7 @@ export const CHANNELS = {
   ...RIGS,
   ...WINDOW,
   ...SHELL,
+  ...NOTICES,
   ...LIFECYCLE,
   ...CUE,
   ...LIGHT,
@@ -231,6 +243,7 @@ const INVOKE_CHANNEL_GROUPS = [
   RIGS,
   WINDOW,
   SHELL,
+  NOTICES,
   LIFECYCLE,
   CUE,
   LIGHT,
@@ -265,6 +278,8 @@ export const RENDERER_RECEIVE = {
    * GET_CORRUPT_RECOVERY_EVENTS.
    */
   CONFIG_RECOVERY_QUEUED: 'config:recovery-queued',
+  /** The notices to show changed: a check, one read, or notices turned on or off. */
+  NOTICES_CHANGED: 'notices:changed',
   /**
    * Blackout was latched or released by a writer other than the sidebar, so every window can
    * follow. Main holds the authoritative state but answers SET_MASTER_OUTPUT only to the caller,

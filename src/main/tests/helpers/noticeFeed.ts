@@ -1,4 +1,7 @@
+import { jest } from '@jest/globals'
 import type { NoticeFetch } from '../../notices/boundedFetch'
+import type { NoticeChannelTarget } from '../../ipc/notice-handlers'
+import type { NoticeCheckResult, NoticesSnapshot } from '../../../shared/notices'
 
 export const IMAGE_BASES = ['https://photonics.rocks/wp-content/uploads/']
 
@@ -62,3 +65,18 @@ export const hangingFetch: NoticeFetch = (_url, init) =>
   new Promise((_resolve, reject) => {
     init.signal?.addEventListener('abort', () => reject(new Error('aborted')))
   })
+
+/** A notice service for the IPC channels, answering an empty snapshot and an up-to-date check. */
+export function fakeNoticeService() {
+  return {
+    loaded: Promise.resolve(),
+    snapshot: jest.fn((): NoticesSnapshot => ({ enabled: true, notices: [] })),
+    check: jest.fn(async (): Promise<NoticeCheckResult> => ({ outcome: 'up-to-date' })),
+    markRead: jest.fn(async (_id: number) => undefined),
+    openLink: jest.fn(async (_id: number) => true),
+    imageDataUrl: jest.fn(
+      async (_id: number): Promise<string | null> => 'data:image/png;base64,AA==',
+    ),
+    setEnabled: jest.fn(async (_enabled: boolean) => undefined),
+  } satisfies NoticeChannelTarget
+}

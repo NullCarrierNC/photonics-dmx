@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import { setupIpcHandlers } from '../../ipc'
 import { ALL_INVOKE_CHANNELS, ALL_SEND_CHANNELS, RENDERER_SEND } from '../../../shared/ipcChannels'
+import { fakeNoticeService } from '../helpers/noticeFeed'
 
 jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 
@@ -26,7 +27,13 @@ function register(controllerManager: unknown = deepStub(), windowManager: unknow
     handle: (channel: string) => handled.push(channel),
     on: (channel: string) => listened.push(channel),
   }
-  setupIpcHandlers(ipcMain as never, controllerManager as never, windowManager as never, () => {})
+  setupIpcHandlers(
+    ipcMain as never,
+    controllerManager as never,
+    windowManager as never,
+    () => {},
+    fakeNoticeService(),
+  )
   return { handled, listened }
 }
 
