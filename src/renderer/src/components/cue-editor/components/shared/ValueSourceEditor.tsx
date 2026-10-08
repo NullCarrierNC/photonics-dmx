@@ -46,6 +46,8 @@ interface ValueSourceEditorProps {
   rule?: ValueRule
   /** The field may be left out of the file, and the runtime then uses the rule's default. */
   optional?: boolean
+  /** Names what an optional field left out of the file holds, when not the rule's default. */
+  defaultLabel?: string
   /** An issue the caller judged from the cue value rules, shown in place of the field's own. */
   issue?: ValueIssue | null
   validLiterals?: readonly string[]
@@ -64,6 +66,7 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
   expected = 'either',
   rule: namedRule,
   optional = false,
+  defaultLabel,
   issue: callerIssue,
   validLiterals,
   validLiteralOptions,
@@ -232,7 +235,7 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
               {...issueAttributes(issue, issueId)}>
               {isDefaulted && (
                 <option value="" disabled>
-                  Default ({(rule && literalDefault(rule)) ?? 'none'})
+                  {defaultLabel ?? `Default (${(rule && literalDefault(rule)) ?? 'none'})`}
                 </option>
               )}
               {!isDefaulted && !isListedLiteral && (
@@ -261,7 +264,7 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
                       ? source.value
                       : 0
               }
-              placeholder={isDefaulted ? 'Default' : undefined}
+              placeholder={isDefaulted ? defaultLabel ?? 'Default' : undefined}
               onChange={(event) => {
                 if (allowTextInput) {
                   // For string or either type, store as string (allows comma-separated values)

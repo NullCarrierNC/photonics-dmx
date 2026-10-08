@@ -87,6 +87,61 @@ describe('ValueSourceEditor with an optional field', () => {
     expect(select).toHaveDisplayValue('Default (replace)')
     expect(select.getAttribute('aria-invalid')).toBeNull()
   })
+
+  it('names an absent choice by the default label it is given', () => {
+    renderWithProviders(
+      <ValueSourceEditor
+        label="Blend Mode"
+        value={undefined}
+        onChange={jest.fn()}
+        expected="string"
+        rule="blend-mode"
+        optional
+        defaultLabel="From the layer"
+        availableVariables={[]}
+      />,
+    )
+
+    expect(screen.getByRole('combobox', { name: 'Blend Mode' })).toHaveDisplayValue(
+      'From the layer',
+    )
+  })
+
+  it('shows the default label as the placeholder of an absent number', () => {
+    renderWithProviders(
+      <ValueSourceEditor
+        label="Fade (ms)"
+        value={undefined}
+        onChange={jest.fn()}
+        expected="number"
+        optional
+        defaultLabel="Cue fade"
+        availableVariables={[]}
+      />,
+    )
+
+    const input = screen.getByRole('spinbutton', { name: 'Fade (ms)' })
+    expect(input).toHaveAttribute('placeholder', 'Cue fade')
+    expect(input).toHaveDisplayValue('')
+  })
+
+  it('shows Default as the placeholder of an absent number with no default label', () => {
+    renderWithProviders(
+      <ValueSourceEditor
+        label="Fade (ms)"
+        value={undefined}
+        onChange={jest.fn()}
+        expected="number"
+        optional
+        availableVariables={[]}
+      />,
+    )
+
+    expect(screen.getByRole('spinbutton', { name: 'Fade (ms)' })).toHaveAttribute(
+      'placeholder',
+      'Default',
+    )
+  })
 })
 
 describe('ValueSourceEditor flags', () => {
