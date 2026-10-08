@@ -12,6 +12,7 @@ import type { NetCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
 import { ProcessorManager } from '../../photonics-dmx/processors/ProcessorManager'
 import type { ProcessingMode } from '../../photonics-dmx/processors/ProcessorManager'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
+import type { PacketFormatWarning } from '../../shared/notices'
 import type { Rb3RunningMode } from '../../shared/ipc/listenerTypes'
 import { createLogger } from '../../shared/logger'
 import { TeardownSteps } from '../../photonics-dmx/helpers/teardownSteps'
@@ -167,6 +168,20 @@ export class ListenerCoordinator {
           datagramVersion: errorData.datagramVersion,
           ...(stopped ? { autoDisabled: true } : {}),
         })
+      },
+    )
+    listener.on(
+      'packet-format-unrecognised',
+      ({ datagramVersion }: { datagramVersion?: number }) => {
+        if (this.yargListener !== listener) return
+        log.error(
+          `YARG is sending network data this version of Photonics does not recognise. (${datagramVersion ?? 'version unread'})`,
+        )
+        const warning: PacketFormatWarning = {
+          source: 'yarg',
+          ...(datagramVersion === undefined ? {} : { datagramVersion }),
+        }
+        this.deps.sendToAllWindows(RENDERER_RECEIVE.PACKET_FORMAT_UNRECOGNISED, warning)
       },
     )
     try {
@@ -366,6 +381,12 @@ export class ListenerCoordinator {
           autoDisabled: true,
         })
       }
+    })
+    listener.on('packet-format-unrecognised', () => {
+      if (this.rb3eListener !== listener) return
+      log.error('RB3E is sending a packet format this version does not recognise')
+      const warning: PacketFormatWarning = { source: 'rb3e' }
+      this.deps.sendToAllWindows(RENDERER_RECEIVE.PACKET_FORMAT_UNRECOGNISED, warning)
     })
     this.processorManager.setNetworkListener(listener)
     // Enable only once the socket is listening. On a bind failure (e.g. port in use) the RB3

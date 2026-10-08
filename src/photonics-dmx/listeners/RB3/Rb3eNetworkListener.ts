@@ -13,6 +13,7 @@ import {
   readNullTerminatedString,
 } from './rb3ePacketParser'
 import type { Rb3ePacketHeader, StageKitPersistentState } from './rb3ePacketParser'
+import { PacketRejectMonitor } from '../packetRejectMonitor'
 
 const log = createLogger('Rb3eNetworkListener')
 
@@ -72,6 +73,10 @@ export class Rb3eNetworkListener extends EventEmitter {
   // Packet counter for debugging
   private packetCount = 0
   private runtimeErrorEmitted = false
+  /** Announces a run of rejected datagrams, re-armed on start. */
+  private readonly rejectMonitor = new PacketRejectMonitor(() =>
+    this.emit('packet-format-unrecognised', {}),
+  )
   /** Rejects the start whose bind is pending. Null when no bind is in flight. */
   private startBindReject: ((reason: Error) => void) | null = null
 
@@ -92,6 +97,7 @@ export class Rb3eNetworkListener extends EventEmitter {
     }
     log.info(`RB3ENetworkListener: Starting UDP server on port ${PORT}...`)
     this.runtimeErrorEmitted = false
+    this.rejectMonitor.reset()
     const sock = dgram.createSocket('udp4')
     this.server = sock
     this.setupServerEvents(sock)
@@ -187,9 +193,14 @@ export class Rb3eNetworkListener extends EventEmitter {
     try {
       const parsed = parseRb3ePacketHeader(buffer, Date.now())
       if (!parsed.ok) {
-        log.warn(describeRejectReason(parsed.reason))
+        if (this.rejectMonitor.firstOfReason(parsed.reason.kind)) {
+          log.warn(describeRejectReason(parsed.reason))
+        }
+        // RB3E adds event types a build can safely skip, so an unknown one is not counted.
+        if (parsed.reason.kind !== 'bad-type') this.rejectMonitor.rejected()
         return
       }
+      this.rejectMonitor.accepted()
 
       const { header, payload } = parsed
       const packetType = header.type

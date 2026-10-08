@@ -18,6 +18,7 @@ import type { CueRuntime } from '../../cueHandlers/CueRuntime'
 import { monotonicNowMs } from '../../../shared/time'
 import { MIN_SUPPORTED_DATAGRAM_VERSION, MAX_KNOWN_DATAGRAM_VERSION } from './yargTypes'
 import { parseYargPacket } from './yargPacketParser'
+import { PacketRejectMonitor } from '../packetRejectMonitor'
 import {
   computeInstrumentRisingEdges,
   DuplicateDatagramFilter,
@@ -50,9 +51,13 @@ export class YargNetworkListener extends EventEmitter {
   /** Drops a datagram delivered twice, before it is parsed. */
   private readonly duplicateDatagrams = new DuplicateDatagramFilter()
 
-  /** One-shot latches for datagram version warnings and errors, re-armed on start. */
+  /** One-shot latch for the newer version warning, re-armed on start. */
   private newerVersionWarningEmitted = false
-  private olderVersionErrorEmitted = false
+
+  /** Announces a run of rejected datagrams, re-armed on start. */
+  private readonly rejectMonitor = new PacketRejectMonitor((datagramVersion) =>
+    this.emit('packet-format-unrecognised', { datagramVersion }),
+  )
 
   /** Unknown lighting cue values already warned about this session, each warned about once. */
   private readonly unknownCuesWarned = new Set<string>()
@@ -125,7 +130,7 @@ export class YargNetworkListener extends EventEmitter {
       this.startBindReject = reject
       this.duplicateDatagrams.reset()
       this.newerVersionWarningEmitted = false
-      this.olderVersionErrorEmitted = false
+      this.rejectMonitor.reset()
       this.unknownCuesWarned.clear()
       this.resetSessionInputState()
       sock.bind(PORT, () => {
@@ -310,6 +315,8 @@ export class YargNetworkListener extends EventEmitter {
         return
       }
       const result = parseYargPacket(buffer, this.getMinSupportedDatagramVersion())
+      if (result.kind === 'reject') this.rejectMonitor.rejected(result.datagramVersion)
+      else this.rejectMonitor.accepted()
 
       switch (result.kind) {
         case 'shutdown': {
@@ -336,24 +343,10 @@ export class YargNetworkListener extends EventEmitter {
           return
         }
         case 'reject':
-          if (result.reason === 'header') {
-            log.warn(`Invalid YARG packet: ${result.detail}`)
-            return
-          }
-          if (result.reason === 'version-too-old') {
-            if (this.olderVersionErrorEmitted) {
-              return
-            }
-            this.olderVersionErrorEmitted = true
-            log.error(result.detail)
-            this.emit('yarg-error', {
-              type: 'datagram-version-mismatch',
-              message: result.detail,
-              datagramVersion: result.datagramVersion,
-            })
-          } else {
-            log.warn(`Invalid YARG packet: ${result.detail}`)
-          }
+          // Once a session per reason: a game on the wrong format rejects every packet.
+          if (!this.rejectMonitor.firstOfReason(result.reason)) return
+          if (result.reason === 'version-too-old') log.error(result.detail)
+          else log.warn(`Invalid YARG packet: ${result.detail}`)
           return
         case 'cue':
           if (result.newerVersionWarning) {

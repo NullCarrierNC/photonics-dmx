@@ -22,10 +22,6 @@ function deserializePacket(listener: YargNetworkListener, buffer: Buffer): void 
   ;(listener as unknown as { deserializePacket(buf: Buffer): void }).deserializePacket(buffer)
 }
 
-function buildYargFullSizedPacket(datagramVersion: number): Buffer {
-  return buildYargPacket({ datagramVersion, playerStarPower: [] })
-}
-
 /** One frame at the 80 Hz rate YARG sends. */
 const YARG_FRAME_MS = 1000 / 80
 
@@ -483,32 +479,73 @@ describe('YargNetworkListener', () => {
       )
     })
 
-    it('emits datagram-version-mismatch for non-zero versions below minimum supported', async () => {
+    it('warns once of an unrecognised format after a run of older-version packets', async () => {
       const strictListener = new YargNetworkListenerMinV2(cueHandler)
       const onError = jest.fn()
+      const onFormat = jest.fn()
       strictListener.on('yarg-error', onError)
+      strictListener.on('packet-format-unrecognised', onFormat)
 
-      deserializePacket(strictListener, buildYargFullSizedPacket(1))
+      for (let i = 0; i < 40; i++) {
+        deserializePacket(
+          strictListener,
+          buildYargPacket({ datagramVersion: 1, bpm: 120 + i, playerStarPower: [] }),
+        )
+      }
 
-      expect(onError).toHaveBeenCalledTimes(1)
-      expect(onError).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'datagram-version-mismatch',
-          datagramVersion: 1,
-          message: expect.stringContaining('YARG Datagram Version too old'),
-        }),
-      )
+      expect(onFormat).toHaveBeenCalledTimes(1)
+      expect(onFormat).toHaveBeenCalledWith({ datagramVersion: 1 })
+      expect(onError).not.toHaveBeenCalled()
       expect(cueHandler.handleCue).not.toHaveBeenCalled()
 
       await strictListener.shutdown()
     })
 
-    it('reports an older datagram version once per listener session', async () => {
+    it('logs each rejection reason once', () => {
+      const warnings: string[] = []
+      setLogSink((entry) => {
+        if (entry.level === 'warn') warnings.push(entry.message)
+      })
+      try {
+        for (let i = 0; i < 30; i++) {
+          deserializePacket(listener, Buffer.from(`not a yarg packet ${i}`))
+        }
+      } finally {
+        resetLogConfiguration()
+      }
+
+      expect(warnings.filter((w) => w.startsWith('Invalid YARG packet'))).toHaveLength(1)
+    })
+
+    it('warns with no version when the packets are rejected before their version is read', () => {
+      const onFormat = jest.fn()
+      listener.on('packet-format-unrecognised', onFormat)
+
+      for (let i = 0; i < 20; i++) {
+        deserializePacket(listener, Buffer.from(`not a yarg packet ${i}`))
+      }
+
+      expect(onFormat).toHaveBeenCalledWith({ datagramVersion: undefined })
+    })
+
+    it('stays quiet while YARG packets are accepted', () => {
+      const onFormat = jest.fn()
+      listener.on('packet-format-unrecognised', onFormat)
+
+      deserializePacket(listener, pulsePacket({ bpm: 90 }))
+      for (let i = 0; i < 40; i++) {
+        deserializePacket(listener, Buffer.from(`stray datagram ${i}`))
+      }
+
+      expect(onFormat).not.toHaveBeenCalled()
+    })
+
+    it('warns of an unrecognised format once per listener session', async () => {
       listener = new YargNetworkListenerMinV2(cueHandler)
-      const onError = jest.fn()
-      listener.on('yarg-error', onError)
+      const onFormat = jest.fn()
+      listener.on('packet-format-unrecognised', onFormat)
       const oldPackets = (): void => {
-        for (let i = 0; i < 20; i++) {
+        for (let i = 0; i < 40; i++) {
           deserializePacket(
             listener,
             buildYargPacket({ datagramVersion: 1, bpm: 120 + i, playerStarPower: [] }),
@@ -518,12 +555,12 @@ describe('YargNetworkListener', () => {
 
       await listener.start()
       oldPackets()
-      expect(onError).toHaveBeenCalledTimes(1)
+      expect(onFormat).toHaveBeenCalledTimes(1)
 
       await listener.stop()
       await listener.start()
       oldPackets()
-      expect(onError).toHaveBeenCalledTimes(2)
+      expect(onFormat).toHaveBeenCalledTimes(2)
     })
   })
 

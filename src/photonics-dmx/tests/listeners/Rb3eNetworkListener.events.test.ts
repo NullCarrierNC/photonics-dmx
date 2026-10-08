@@ -8,10 +8,11 @@ jest.mock('dgram', () => ({
 }))
 
 import { Rb3eNetworkListener } from '../../listeners/RB3/Rb3eNetworkListener'
+import { resetLogConfiguration, setLogSink } from '../../../shared/logger'
 import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
 import type { StageKitData } from '../../listeners/RB3/rb3eTypes'
 import type { CueData } from '../../cues/types/cueTypes'
-import { buildGameStatePacket, buildStageKitPacket } from '../helpers/rb3ePacket'
+import { buildGameStatePacket, buildRb3ePacket, buildStageKitPacket } from '../helpers/rb3ePacket'
 
 class FakeSocket extends EventEmitter {
   bind = jest.fn(() => this.emit('listening'))
@@ -63,5 +64,53 @@ describe('Rb3eNetworkListener events', () => {
     expect(stageKit.at(-1)?.fog).toBe(false)
     expect(frames.at(-1)?.fogState).toBe(false)
     expect(frames.at(-1)?.strobeState).toBe('Strobe_Off')
+  })
+
+  describe('unrecognised packet format', () => {
+    function badMagic(i: number): Buffer {
+      return Buffer.from(`XXXX${String(i).padStart(4, '0')}`)
+    }
+
+    it('warns once after a run of rejected datagrams', () => {
+      const onFormat = jest.fn()
+      listener.on('packet-format-unrecognised', onFormat)
+
+      for (let i = 0; i < 40; i++) sock.emit('message', badMagic(i))
+
+      expect(onFormat).toHaveBeenCalledTimes(1)
+    })
+
+    it('logs each rejection reason once', () => {
+      const warnings: string[] = []
+      setLogSink((entry) => {
+        if (entry.level === 'warn') warnings.push(entry.message)
+      })
+      try {
+        for (let i = 0; i < 30; i++) sock.emit('message', badMagic(i))
+      } finally {
+        resetLogConfiguration()
+      }
+
+      expect(warnings).toHaveLength(1)
+    })
+
+    it('does not count event types this build does not know', () => {
+      const onFormat = jest.fn()
+      listener.on('packet-format-unrecognised', onFormat)
+
+      for (let i = 0; i < 40; i++) sock.emit('message', buildRb3ePacket(250))
+
+      expect(onFormat).not.toHaveBeenCalled()
+    })
+
+    it('stays quiet while datagrams are accepted', () => {
+      const onFormat = jest.fn()
+      listener.on('packet-format-unrecognised', onFormat)
+
+      sock.emit('message', buildGameStatePacket(false))
+      for (let i = 0; i < 40; i++) sock.emit('message', badMagic(i))
+
+      expect(onFormat).not.toHaveBeenCalled()
+    })
   })
 })
