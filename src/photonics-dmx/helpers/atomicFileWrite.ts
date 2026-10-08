@@ -167,7 +167,10 @@ async function flushFolder(filePath: string): Promise<void> {
  * rename is the commit point: a failure before it rejects, leaving the file as it was and no temp
  * file, and a folder flush that fails after it is logged and the write resolves.
  */
-export async function writeFileAtomic(filePath: string, contents: string): Promise<void> {
+export async function writeFileAtomic(
+  filePath: string,
+  contents: string | Uint8Array,
+): Promise<void> {
   const unique = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   const tempPath = path.join(path.dirname(filePath), `.${path.basename(filePath)}.tmp.${unique}`)
   try {

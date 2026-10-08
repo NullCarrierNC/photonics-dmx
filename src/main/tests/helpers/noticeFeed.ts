@@ -1,3 +1,5 @@
+import type { NoticeFetch } from '../../notices/boundedFetch'
+
 export const IMAGE_BASES = ['https://photonics.rocks/wp-content/uploads/']
 
 /** A schema 1 feed item that passes validation, with any field replaced. */
@@ -31,3 +33,32 @@ export function releaseItem(overrides: Record<string, unknown> = {}): Record<str
     ...overrides,
   })
 }
+
+export function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'content-type': 'application/json; charset=UTF-8' },
+    ...init,
+  })
+}
+
+/** A fetch that answers each call from `respond`, recording the URLs and options it was given. */
+export function fakeFetch(respond: (url: string, init: RequestInit) => Promise<Response>): {
+  fetch: NoticeFetch
+  calls: { url: string; init: RequestInit }[]
+} {
+  const calls: { url: string; init: RequestInit }[] = []
+  return {
+    calls,
+    fetch: (url, init) => {
+      calls.push({ url, init })
+      return respond(url, init)
+    },
+  }
+}
+
+/** A fetch that never answers until its signal aborts. */
+export const hangingFetch: NoticeFetch = (_url, init) =>
+  new Promise((_resolve, reject) => {
+    init.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+  })
