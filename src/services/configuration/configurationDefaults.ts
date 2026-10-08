@@ -32,6 +32,17 @@ import {
   type BlackoutShortcutScope,
 } from '../../shared/blackoutShortcut'
 import { LAG_COMPENSATION_MS_DEFAULT } from '../../shared/lagCompensation'
+import { isPlainObject } from '../../shared/plainObject'
+
+/** The website notice feed's settings. Main writes these, and the renderer turns them on or off. */
+export interface NoticePrefs {
+  /** When false, the app never fetches the feed and shows no notices from it. */
+  enabled: boolean
+  /** Notices the user has read, oldest first. */
+  dismissedIds: number[]
+  /** When the feed was last fetched, for diagnostics. */
+  lastCheckedAt: string | null
+}
 
 /**
  * Application preferences (persisted in prefs.json).
@@ -169,6 +180,7 @@ export interface AppPreferences {
     x?: number
     y?: number
   }
+  notices?: NoticePrefs
 }
 
 /**
@@ -225,6 +237,38 @@ export function normalizeBlackoutShortcutKey(value: unknown): BlackoutShortcutKe
  */
 export function normalizeBlackoutShortcutScope(value: unknown): BlackoutShortcutScope {
   return isBlackoutShortcutScope(value) ? value : DEFAULT_BLACKOUT_SHORTCUT_SCOPE
+}
+
+/**
+ * Preferences main alone writes, through channels of their own. A page's save never carries them.
+ */
+export const MAIN_OWNED_PREFERENCE_KEYS = [
+  'notices',
+] as const satisfies readonly (keyof AppPreferences)[]
+
+type MainOwnedPreferenceKey = (typeof MAIN_OWNED_PREFERENCE_KEYS)[number]
+
+/** The preferences a page saves through SAVE_PREFS. */
+export type RendererPreferenceKey = Exclude<keyof AppPreferences, MainOwnedPreferenceKey>
+
+export const DEFAULT_NOTICE_PREFS: NoticePrefs = {
+  enabled: true,
+  dismissedIds: [],
+  lastCheckedAt: null,
+}
+
+/** The stored notice settings, with each field a file lacks or holds badly at its default. */
+export function normalizeNoticePrefs(value: unknown): NoticePrefs {
+  const stored: Record<string, unknown> = isPlainObject(value) ? value : {}
+  return {
+    enabled: typeof stored.enabled === 'boolean' ? stored.enabled : DEFAULT_NOTICE_PREFS.enabled,
+    dismissedIds: Array.isArray(stored.dismissedIds)
+      ? stored.dismissedIds.filter(
+          (id: unknown): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0,
+        )
+      : [],
+    lastCheckedAt: typeof stored.lastCheckedAt === 'string' ? stored.lastCheckedAt : null,
+  }
 }
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
@@ -297,4 +341,5 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   videoLagCompensationMs: LAG_COMPENSATION_MS_DEFAULT,
   audioLagCompensationMs: LAG_COMPENSATION_MS_DEFAULT,
   audioConfig: DEFAULT_AUDIO_CONFIG,
+  notices: DEFAULT_NOTICE_PREFS,
 }

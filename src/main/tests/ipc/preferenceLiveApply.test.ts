@@ -9,7 +9,11 @@ import {
   type LiveApplyTargets,
 } from '../../ipc/config/preferenceLiveApply'
 import { validatePreferencesSave } from '../../ipc/inputValidation'
-import { DEFAULT_PREFERENCES } from '../../../services/configuration/configurationDefaults'
+import {
+  DEFAULT_PREFERENCES,
+  MAIN_OWNED_PREFERENCE_KEYS,
+  type RendererPreferenceKey,
+} from '../../../services/configuration/configurationDefaults'
 
 const FULL = { dimmerPercent: 100, blackout: false, strobeOutputEnabled: true }
 
@@ -51,7 +55,10 @@ describe('preference live apply', () => {
     if (!result.ok) throw new Error(result.error)
 
     const admitted = Object.keys(result.value)
-    expect(admitted.sort()).toEqual(Object.keys(DEFAULT_PREFERENCES).sort())
+    const pageSaved = Object.keys(DEFAULT_PREFERENCES).filter(
+      (key) => !(MAIN_OWNED_PREFERENCE_KEYS as readonly string[]).includes(key),
+    )
+    expect(admitted.sort()).toEqual(pageSaved.sort())
     for (const key of admitted) {
       expect(PREFERENCE_LIVE_APPLY).toHaveProperty(key)
     }
@@ -109,7 +116,7 @@ describe('preference live apply', () => {
     const { controllerManager, touched } = fakeControllerManager()
     const persistOnly = Object.fromEntries(
       Object.entries(DEFAULT_PREFERENCES).filter(
-        ([key]) => PREFERENCE_LIVE_APPLY[key as keyof typeof DEFAULT_PREFERENCES] === PERSIST_ONLY,
+        ([key]) => PREFERENCE_LIVE_APPLY[key as RendererPreferenceKey] === PERSIST_ONLY,
       ),
     )
 

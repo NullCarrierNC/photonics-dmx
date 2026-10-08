@@ -5,10 +5,11 @@ import type {
 } from '../../../photonics-dmx/controllers/MasterOutputState'
 import type { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
-import type { AppPreferences } from '../../../services/configuration/configurationDefaults'
 import {
   normalizeBlackoutShortcutKey,
   normalizeBlackoutShortcutScope,
+  type AppPreferences,
+  type RendererPreferenceKey,
 } from '../../../services/configuration/configurationDefaults'
 import type { BlackoutShortcutBinding } from '../../../shared/blackoutShortcut'
 import { setGlobalBrightnessConfig } from '../../../photonics-dmx/helpers/dmxHelpers'
@@ -127,11 +128,11 @@ const applyRb3ProcessingMode: LiveApply = (saved, { controllerManager }) => {
 }
 
 /**
- * What a SAVE_PREFS write of each preference does to the running app. `Record` over the full key
- * union makes every preference declare one or the other, so one added without an entry fails the
+ * What a SAVE_PREFS write of each preference does to the running app. `Record` over the key union
+ * makes every saved preference declare one or the other, so one added without an entry fails the
  * compile.
  */
-export const PREFERENCE_LIVE_APPLY: Record<keyof AppPreferences, LiveApply | typeof PERSIST_ONLY> =
+export const PREFERENCE_LIVE_APPLY: Record<RendererPreferenceKey, LiveApply | typeof PERSIST_ONLY> =
   {
     brightness: applyBrightness,
     globalDmxPublishingRateHz: applyOutputRate,
@@ -182,7 +183,7 @@ export const PREFERENCE_LIVE_APPLY: Record<keyof AppPreferences, LiveApply | typ
  */
 export function applySavedPreferences(saved: Partial<AppPreferences>, ctx: LiveApplyContext): void {
   const applies = new Set<LiveApply>()
-  for (const key of Object.keys(saved) as (keyof AppPreferences)[]) {
+  for (const key of Object.keys(saved) as RendererPreferenceKey[]) {
     const entry = PREFERENCE_LIVE_APPLY[key]
     if (entry !== PERSIST_ONLY && entry !== undefined) {
       applies.add(entry)

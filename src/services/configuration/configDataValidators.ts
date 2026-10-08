@@ -87,6 +87,15 @@ const appPreferencesDataSchema = {
     // Optional so prefs.json from installs predating this field still validate. Its readers in
     // main take 20000 when it is absent.
     yargFallbackCueTimeMs: { type: 'number' },
+    notices: {
+      type: 'object',
+      properties: {
+        enabled: { type: 'boolean' },
+        dismissedIds: { type: 'array', items: { type: 'integer', minimum: 1 } },
+        lastCheckedAt: { type: ['string', 'null'] },
+      },
+      additionalProperties: true,
+    },
   },
   additionalProperties: true,
 }
