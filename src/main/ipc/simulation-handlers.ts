@@ -2,7 +2,13 @@ import { handleInvoke } from './handleInvoke'
 import { IpcMain } from 'electron'
 import type { ControllerManager } from '../controllers/ControllerManager'
 import type { ConsoleModeController } from '../controllers/ConsoleModeController'
-import { LifecycleAbortedError, phaseRefusal } from '../controllers/ControllerLifecycle'
+import { LifecycleAbortedError } from '../controllers/ControllerLifecycle'
+import {
+  SIMULATION_UNAVAILABLE,
+  chainsHeldRefusal,
+  simulationRefusal,
+  type SimulationRefusal,
+} from './simulationRefusal'
 import type { TestEffectRunner } from '../controllers/TestEffectRunner'
 import type { ListenerCoordinator } from '../controllers/ListenerCoordinator'
 import type { SenderLifecycleController } from '../controllers/SenderLifecycleController'
@@ -81,9 +87,6 @@ export type SimulationHost = Pick<
   getSenderLifecycle(): Pick<SenderLifecycleController, 'getOutputSenderStatus'>
 }
 
-/** The answer a simulation request gets when it cannot run. */
-type SimulationRefusal = { success: false; error: string }
-
 /** The simulations the Cue Simulation page starts and stops on their own. */
 type SimulationKind = 'testEffect' | 'motion'
 
@@ -142,35 +145,6 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
       ...options,
     })
 
-  // Simulation dispatches through the same chains a live input drives, so simulation requests are
-  // refused while YARG, RB3E or audio is enabled, while the DMX Console holds the wire, while the
-  // controllers are held failed, and while they restart or shut down.
-  const liveInput = (): 'YARG' | 'RB3E' | 'Audio' | null => {
-    if (controllerManager.getIsRb3Enabled()) return 'RB3E'
-    if (controllerManager.getIsYargEnabled()) return 'YARG'
-    return controllerManager.getIsAudioEnabled() ? 'Audio' : null
-  }
-  const unavailable: SimulationRefusal = {
-    success: false,
-    error: 'The lighting controllers are restarting or shutting down. Try again in a moment.',
-  }
-  /** Why the chains belong to something besides a simulation, the console aside. */
-  const chainsHeldRefusal = (): SimulationRefusal | null => {
-    const live = liveInput()
-    if (live) return { success: false, error: `Disable ${live} before simulating cues` }
-    const refusal = phaseRefusal(controllerManager.getLifecyclePhase())
-    if (refusal === 'failed') {
-      return { success: false, error: 'Restart the lighting controllers before simulating cues' }
-    }
-    return refusal ? unavailable : null
-  }
-  const simulationRefusal = (): SimulationRefusal | null => {
-    if (!liveInput() && controllerManager.getLifecyclePhase() === 'consoleMode') {
-      return { success: false, error: 'Close the DMX Console before simulating cues' }
-    }
-    return chainsHeldRefusal()
-  }
-
   // A stop runs at once while a start waits its turn on the lifecycle queue, so the stops of each
   // simulation are counted, and a start abandons once a stop of its kind arrives after it asked.
   const stops: Record<SimulationKind, number> = { testEffect: 0, motion: 0 }
@@ -192,8 +166,10 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
   ): Promise<T | R> => {
     const stopsAtRequest = kind ? stops[kind] : 0
     const refusalNow = (): SimulationRefusal | null =>
-      kind && stops[kind] !== stopsAtRequest ? stoppedBeforeStart : simulationRefusal()
-    const early = simulationRefusal()
+      kind && stops[kind] !== stopsAtRequest
+        ? stoppedBeforeStart
+        : simulationRefusal(controllerManager)
+    const early = simulationRefusal(controllerManager)
     if (early) return refused(early)
     try {
       return await controllerManager.runSimulation(async () => {
@@ -201,7 +177,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
         return refusal ? refused(refusal) : request(refusalNow)
       })
     } catch (error) {
-      if (error instanceof LifecycleAbortedError) return refused(unavailable)
+      if (error instanceof LifecycleAbortedError) return refused(SIMULATION_UNAVAILABLE)
       throw error
     }
   }
@@ -589,7 +565,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
   // are the simulation's to touch.
   handleInvoke(ipcMain, LIGHT.STOP_MOTION_CUE_SIMULATION, log, async () => {
     stops.motion++
-    if (chainsHeldRefusal()) sendMotionSimCleared(sim.clearActive())
+    if (chainsHeldRefusal(controllerManager)) sendMotionSimCleared(sim.clearActive())
     else stopMotionSimAndNotify()
     return { success: true as const }
   })
