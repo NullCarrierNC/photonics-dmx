@@ -1,0 +1,68 @@
+/**
+ * Release notes, advisories and news read from the Photonics website's notice feed, plus the
+ * shapes main hands the renderer to show them.
+ */
+
+export const NOTICE_KINDS = ['release', 'advisory', 'news'] as const
+export const NOTICE_CHANNELS = ['public', 'laser', 'all'] as const
+export const NOTICE_SEVERITIES = ['info', 'warning', 'critical'] as const
+
+type NoticeKind = (typeof NOTICE_KINDS)[number]
+export type NoticeChannel = (typeof NOTICE_CHANNELS)[number]
+type NoticeSeverity = (typeof NOTICE_SEVERITIES)[number]
+
+/** The notice channel this build reads, alongside notices sent to `all`. */
+export const BUILD_NOTICE_CHANNEL: Exclude<NoticeChannel, 'all'> = 'public'
+
+export interface NoticeImage {
+  url: string
+  width: number
+  height: number
+  alt: string
+}
+
+/** One feed item that passed validation, holding only the fields the app reads. */
+export interface Notice {
+  schema: 1
+  id: number
+  kind: NoticeKind
+  channel: NoticeChannel
+  severity: NoticeSeverity
+  title: string
+  summary: string
+  url: string | null
+  version: string | null
+  appliesTo: string
+  yargVersions: string[]
+  published: string
+  expires: string | null
+  image: NoticeImage | null
+}
+
+/** A notice as the renderer shows it. The link and image stay in main and are reached by id. */
+export interface NoticeView {
+  id: number
+  kind: NoticeKind
+  severity: NoticeSeverity
+  title: string
+  summary: string
+  /** The host the link opens on, or null when the notice has no link. */
+  linkHost: string | null
+  image: { width: number; height: number; alt: string } | null
+  yargVersions: string[]
+  published: string
+  /** Opened by the user, which lasts across launches. */
+  read: boolean
+}
+
+export interface NoticesSnapshot {
+  enabled: boolean
+  /** Every notice that applies to this build now, newest first. */
+  notices: NoticeView[]
+}
+
+export type NoticeCheckResult =
+  | { outcome: 'new'; count: number }
+  | { outcome: 'up-to-date' }
+  | { outcome: 'failed' }
+  | { outcome: 'disabled' }
