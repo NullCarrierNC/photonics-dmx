@@ -2,7 +2,7 @@
  * Holds every bundled cue's simulated timeline to metrics/cue-sim-fingerprints.txt, and every
  * changed bundled file to a higher cueVersion, with the rules in cueSimCore.cjs. `--pushed` reads
  * the refs of a push from stdin, CI names its base in `CUE_VERSION_BASE_REF`, and `--write`
- * rewrites the fingerprint list.
+ * rewrites the fingerprint list. `--staged` checks only the cueVersion of the staged bundled files.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -33,6 +33,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const LIST = 'metrics/cue-sim-fingerprints.txt'
 const NODE_DATA = 'resources/defaults/node-data'
 const WRITE = 'npm run cue-sim:check -- --write'
+const STAGED = process.argv.includes('--staged')
 /** Where a branch with no upstream meets the mainline. */
 const MAINLINE = ['development', 'origin/development']
 /** A cue runs in well under a second, so one past this is stuck. */
@@ -87,19 +88,27 @@ function contentAt(ref, path) {
   return git(['show', `${ref}:${path}`])
 }
 
+/** @returns {string[] | null} the bundled files the index changes from HEAD, or null on failure */
+function stagedFiles() {
+  const listed = git(['diff', '--cached', '--name-only', '--no-renames', '--', NODE_DATA])
+  return listed === null ? null : listed.split('\n').filter((line) => line.endsWith('.json'))
+}
+
 /**
+ * @param {string[] | null} staged the files a staged check holds, as the index has them, or null
+ *   to hold every changed file as the working tree or a pushed commit has it
  * @returns {{ bases: object[], baseProblems: string[], versionProblems: string[] }} the bases the
  *   guard compares with, those it could not, and bundled files changed since a base without a
  *   cueVersion bump
  */
-function checkCueVersions() {
+function checkCueVersions(staged) {
   const {
     bases,
     problems: baseProblems,
     notes,
   } = cueVersionBases({
     pushed: process.argv.includes('--pushed') ? parsePushedRefs(readFileSync(0, 'utf8')) : null,
-    namedBase: process.env.CUE_VERSION_BASE_REF,
+    namedBase: staged ? undefined : process.env.CUE_VERSION_BASE_REF,
     hasCommit: (sha) => git(['cat-file', '-e', `${sha}^{commit}`]) !== null,
     branchBase,
     mergeBase: (commit, other) => git(['merge-base', commit, other])?.trim() || null,
@@ -110,18 +119,23 @@ function checkCueVersions() {
   for (const note of notes) console.log(note)
   /** @type {string[]} */
   const versionProblems = []
-  for (const { what, commit, base, against } of bases) {
+  for (const versionBase of bases) {
+    const { commit, base, against } = versionBase
+    const what = staged ? 'the staged changes' : versionBase.what
     const diff = git(['diff', '--name-only', base, ...(commit ? [commit] : []), '--', NODE_DATA])
     if (diff === null) {
       baseProblems.push(`${what}: git could not diff it against ${against} (${base.slice(0, 8)})`)
       continue
     }
-    for (const path of diff.split('\n').filter((line) => line.endsWith('.json'))) {
+    const changed = diff.split('\n').filter((line) => line.endsWith('.json'))
+    for (const path of staged ?? changed) {
       const current = commit
         ? git(['show', `${commit}:${path}`])
-        : existsSync(join(root, path))
-          ? readFileSync(join(root, path), 'utf8')
-          : null
+        : staged
+          ? git(['show', `:${path}`])
+          : existsSync(join(root, path))
+            ? readFileSync(join(root, path), 'utf8')
+            : null
       const atBase = git(['show', `${base}:${path}`])
       const prior =
         atBase === null && current !== null
@@ -168,16 +182,24 @@ function bundledCues() {
   })
 }
 
-const { bases, baseProblems, versionProblems } = checkCueVersions()
-const mergeProblems = fingerprintMergeProblems({
-  bases,
-  mergesIn,
-  remergeTouchesList: (merge) => {
-    const diff = git(['show', '--remerge-diff', '--format=', merge, '--', LIST])
-    return diff === null ? null : diff.trim() !== ''
-  },
-  listAt: (commit) => git(['show', `${commit}:${LIST}`]),
-})
+const staged = STAGED ? stagedFiles() : null
+if (STAGED && staged === null) {
+  console.error('the staged changes: git could not list them')
+  process.exit(1)
+}
+if (staged?.length === 0) process.exit(0)
+const { bases, baseProblems, versionProblems } = checkCueVersions(staged)
+const mergeProblems = STAGED
+  ? []
+  : fingerprintMergeProblems({
+      bases,
+      mergesIn,
+      remergeTouchesList: (merge) => {
+        const diff = git(['show', '--remerge-diff', '--format=', merge, '--', LIST])
+        return diff === null ? null : diff.trim() !== ''
+      },
+      listAt: (commit) => git(['show', `${commit}:${LIST}`]),
+    })
 for (const problem of [...baseProblems, ...versionProblems, ...mergeProblems]) {
   console.error(problem)
 }
@@ -192,6 +214,7 @@ if (mergeProblems.length > 0) {
 if (baseProblems.length + versionProblems.length + mergeProblems.length > 0) process.exit(1)
 const held = [...new Set(bases.map(({ against }) => against))].join(', ')
 console.log(`Cue versions: no bundled file changed without a bump against ${held}`)
+if (STAGED) process.exit(0)
 
 const cues = bundledCues()
 const results = await runCues({
