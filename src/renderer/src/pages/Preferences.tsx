@@ -20,6 +20,7 @@ import LagCompensationSettings from '../components/LagCompensationSettings'
 import ActiveRigsSettings from '../components/ActiveRigsSettings'
 import AudioPreferencesTabContent from '../components/AudioPreferencesTabContent'
 import AdvancedModeSettings from '../components/AdvancedModeSettings'
+import NoticesSettings from '../components/NoticesSettings'
 import { getMotionEnabled } from '../ipcApi'
 import { addIpcListener, removeIpcListener } from '../utils/ipcHelpers'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
@@ -214,6 +215,7 @@ const Preferences: React.FC = () => {
         className="space-y-2">
         {effectiveTab === 'advanced' && (
           <>
+            <NoticesSettings />
             <BlackoutShortcutSettings />
             <LagCompensationSettings />
             <AdvancedModeSettings />
