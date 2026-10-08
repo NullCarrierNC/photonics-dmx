@@ -23,6 +23,10 @@ jest.mock('../pages/CueSimulation', () => ({
 jest.mock('../pages/About', () => ({ __esModule: true, default: () => 'page:About' }))
 jest.mock('../pages/Preferences', () => ({ __esModule: true, default: () => 'page:Preferences' }))
 jest.mock('../pages/DmxConsole', () => ({ __esModule: true, default: () => 'page:DmxConsole' }))
+jest.mock('../pages/Notifications', () => ({
+  __esModule: true,
+  default: () => 'page:Notifications',
+}))
 
 import { AppPageRouter } from './AppPageRouter'
 
@@ -41,6 +45,7 @@ describe('AppPageRouter', () => {
     [Pages.NetworkDebug, 'page:NetworkDebug'],
     [Pages.Preferences, 'page:Preferences'],
     [Pages.About, 'page:About'],
+    [Pages.Notifications, 'page:Notifications'],
   ])('renders %s as %s', (page, rendered) => {
     render(<AppPageRouter currentPage={page} />)
 

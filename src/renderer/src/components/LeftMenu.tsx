@@ -10,12 +10,15 @@ import {
   FiChevronLeft,
   FiChevronRight,
   FiExternalLink,
+  FiBell,
 } from 'react-icons/fi'
 import { MdGraphicEq, MdTune } from 'react-icons/md'
-import { useAtom } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { Pages } from './../types'
-import { currentPageAtom, lightsLayoutHasUnsavedChangesAtom, lightingPrefsAtom } from './../atoms'
-import { useConfirm } from '../hooks/useConfirm'
+import { currentPageAtom, lightingPrefsAtom } from './../atoms'
+import { noticesAtom } from '../hooks/useNotices'
+import { mostSevereUnread, SEVERITY_DOT } from './notices/noticeSeverity'
+import { useGuardedNavigate } from '../hooks/useGuardedNavigate'
 import { openCueEditorWindow, openAudioPreviewWindow } from '../ipcApi'
 import { createLogger } from '../../../shared/logger'
 
@@ -34,24 +37,11 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
   isCollapsed,
   onToggleCollapse,
 }) => {
-  const [activeMenu, setCurrentPage] = useAtom(currentPageAtom)
-  const [lightsLayoutUnsaved] = useAtom(lightsLayoutHasUnsavedChangesAtom)
+  const activeMenu = useAtomValue(currentPageAtom)
   const [prefs] = useAtom(lightingPrefsAtom)
   const advancedModeEnabled = prefs.advancedModeEnabled ?? false
-  const confirm = useConfirm()
-
-  const handleMenuClick = async (page: Pages) => {
-    if (activeMenu === Pages.LightLayout && page !== Pages.LightLayout && lightsLayoutUnsaved) {
-      const leave = await confirm({
-        title: 'Unsaved changes',
-        message: 'You have unsaved changes to this layout. Leave without saving?',
-        confirmLabel: 'Discard changes',
-        danger: true,
-      })
-      if (!leave) return
-    }
-    setCurrentPage(page)
-  }
+  const unread = mostSevereUnread(useAtomValue(noticesAtom).notices)
+  const handleMenuClick = useGuardedNavigate()
 
   const handleCueEditorClick = () => {
     openCueEditorWindow().catch((error) => log.error('Failed to open the cue editor:', error))
@@ -182,6 +172,23 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           title={isCollapsed ? 'About' : undefined}>
           <FiInfo className="text-xl" />
           {!isCollapsed && <span className="text-[10pt]">About</span>}
+        </button>
+
+        {/* Notifications */}
+        <button
+          onClick={() => void handleMenuClick(Pages.Notifications)}
+          className={buttonClasses(Pages.Notifications)}
+          title={isCollapsed ? 'Notifications' : undefined}>
+          <span className="relative">
+            <FiBell className="text-xl" />
+            {unread && (
+              <span
+                className={`absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full ${SEVERITY_DOT[unread]}`}
+                aria-hidden="true"
+              />
+            )}
+          </span>
+          {!isCollapsed && <span className="text-[10pt]">Notifications</span>}
         </button>
       </div>
 
