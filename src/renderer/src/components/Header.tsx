@@ -22,7 +22,7 @@ const Header: React.FC = () => {
     [Pages.CueSimulation]: 'Cue Simulation',
     [Pages.CueSequencer]: 'Cue Editor',
     [Pages.CueEditor]: 'Cue Editor',
-    [Pages.Preferences]: 'Preferences',
+    [Pages.Preferences]: 'Settings',
     [Pages.About]: 'About Photonics (ALPHA VERSION)',
     [Pages.Notifications]: 'Notifications',
   }

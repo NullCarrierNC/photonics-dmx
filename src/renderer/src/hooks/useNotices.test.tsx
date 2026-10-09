@@ -121,7 +121,7 @@ describe('useCheckForNotices', () => {
       "Couldn't reach photonics.rocks. Showing saved notifications.",
       'warning',
     ],
-    [{ outcome: 'disabled' }, 'Notifications are turned off in Preferences.', 'info'],
+    [{ outcome: 'disabled' }, 'Notifications are turned off in Settings.', 'info'],
   ])('ends a check that answers %j with one toast', async (result, message, type) => {
     jest.mocked(ipcApi.checkForNotices).mockResolvedValue(result)
     const { result: hook, store } = renderHookWithProviders(() => useCheckForNotices())

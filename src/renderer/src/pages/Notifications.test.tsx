@@ -138,6 +138,6 @@ describe('Notifications', () => {
   it('says when notifications are turned off', () => {
     renderWith({ enabled: false, notices: [] })
 
-    expect(screen.getByText('Notifications are turned off in Preferences.')).toBeInTheDocument()
+    expect(screen.getByText('Notifications are turned off in Settings.')).toBeInTheDocument()
   })
 })

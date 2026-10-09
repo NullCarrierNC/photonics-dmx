@@ -112,7 +112,7 @@ describe('AudioCueSelectorPanel load', () => {
     api.getAudioEnabled.mockResolvedValue(false)
     await renderPanel()
 
-    expect(screen.getByText(/Enable Audio Reactive mode in Preferences/)).toBeInTheDocument()
+    expect(screen.getByText(/Enable Audio Reactive mode in Settings/)).toBeInTheDocument()
     expect(screen.queryByRole('combobox')).toBeNull()
   })
 
