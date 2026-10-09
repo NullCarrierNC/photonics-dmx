@@ -32,6 +32,7 @@ import StatusBar from './components/StatusBar'
 import { AppPageRouter } from './components/AppPageRouter'
 import SenderErrorIndicator from './components/SenderErrorIndicator'
 import LifecycleFailedBanner from './components/LifecycleFailedBanner'
+import { useNoticesSync } from './hooks/useNotices'
 import { useTimeout } from './utils/useTimeout'
 import { useAppIpcListeners } from './hooks/useAppIpcListeners'
 import { AudioCaptureManager } from './services/AudioCaptureManager'
@@ -427,6 +428,8 @@ export const App = (): JSX.Element => {
     handleAudioDisable,
     handleAudioConfigUpdate,
   })
+
+  useNoticesSync()
 
   useEffect(() => {
     return () => {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { NOTICES } from '../../../shared/ipcChannels'
+import { NOTICES, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { setupNoticeHandlers } from '../../ipc/notice-handlers'
 import { fakeIpcMain } from '../helpers/simulationHost'
 import { fakeNoticeService } from '../helpers/noticeFeed'
@@ -8,8 +8,8 @@ jest.mock('electron', () => ({}))
 
 const notices = fakeNoticeService()
 
-function register() {
-  const fake = fakeIpcMain()
+function register(eventFields: object = {}) {
+  const fake = fakeIpcMain(eventFields)
   setupNoticeHandlers(fake.ipcMain, notices)
   return fake.invoke
 }
@@ -21,6 +21,18 @@ describe('notice handlers', () => {
 
   it('answers the snapshot once the cache has loaded', async () => {
     expect(await register()(NOTICES.GET_STATE)).toEqual({ enabled: true, notices: [] })
+  })
+
+  it('shows the Notifications page in the window that asks while a page request waits', async () => {
+    const send = jest.fn()
+    const invoke = register({ sender: { send } })
+
+    await invoke(NOTICES.GET_STATE)
+    expect(send).not.toHaveBeenCalled()
+
+    notices.takePageRequest.mockReturnValueOnce(true)
+    await invoke(NOTICES.GET_STATE)
+    expect(send).toHaveBeenCalledWith(RENDERER_RECEIVE.NOTICES_OPEN_PAGE, undefined)
   })
 
   it('runs a check and answers its result', async () => {

@@ -1,0 +1,94 @@
+import { useCallback, useEffect, useState } from 'react'
+import { atom, useSetAtom } from 'jotai'
+import { checkForNotices, getNotices } from '../ipcApi'
+import { Pages } from '../types'
+import { useGuardedNavigate } from './useGuardedNavigate'
+import { registerIpcListener } from '../utils/ipcHelpers'
+import { useLatestGenerationGate } from './useLatestGenerationGate'
+import { useToast, type ToastType } from './useToast'
+import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import {
+  noticeCheckMessage,
+  type NoticeCheckResult,
+  type NoticesSnapshot,
+} from '../../../shared/notices'
+import { createLogger } from '../../../shared/logger'
+
+const log = createLogger('useNotices')
+
+/** The website notifications main holds for this build, as it last announced them. */
+export const noticesAtom = atom<NoticesSnapshot>({ enabled: true, notices: [] })
+
+const CHECK_TOAST_TYPE: Record<NoticeCheckResult['outcome'], ToastType> = {
+  'new': 'info',
+  'up-to-date': 'success',
+  'failed': 'warning',
+  'disabled': 'info',
+}
+
+const CHECK_TOAST_MS = 5000
+
+/** Reports the result of a check the user asked for in a toast. */
+function useNoticeCheckToast(): (result: NoticeCheckResult) => void {
+  const { showToast } = useToast()
+  return useCallback(
+    (result) =>
+      showToast(noticeCheckMessage(result), CHECK_TOAST_TYPE[result.outcome], CHECK_TOAST_MS),
+    [showToast],
+  )
+}
+
+/** Runs a check for notices now and reports it in a toast. */
+export function useCheckForNotices(): { check: () => Promise<void>; checking: boolean } {
+  const toast = useNoticeCheckToast()
+  const [checking, setChecking] = useState(false)
+  const check = useCallback(async () => {
+    setChecking(true)
+    await checkForNotices()
+      .then(toast, (error: unknown) => {
+        log.error('Notice check failed:', error)
+        toast({ outcome: 'failed' })
+      })
+      .finally(() => setChecking(false))
+  }, [toast])
+  return { check, checking }
+}
+
+/**
+ * Keeps noticesAtom on what main holds, and follows the Help menu: Check for Updates shows the
+ * Notifications page and ends in a toast. The main window runs it, once.
+ */
+export function useNoticesSync(): void {
+  const setNotices = useSetAtom(noticesAtom)
+  const navigate = useGuardedNavigate()
+  const toast = useNoticeCheckToast()
+  const { nextGeneration, isCurrentGeneration } = useLatestGenerationGate()
+
+  useEffect(() => {
+    const stopChanged = registerIpcListener(RENDERER_RECEIVE.NOTICES_CHANGED, (snapshot) => {
+      // An announcement is newer than any read still under way.
+      nextGeneration()
+      setNotices(snapshot)
+    })
+    const stopOpen = registerIpcListener(
+      RENDERER_RECEIVE.NOTICES_OPEN_PAGE,
+      () => void navigate(Pages.Notifications),
+    )
+    const stopResult = registerIpcListener(RENDERER_RECEIVE.NOTICES_CHECK_RESULT, toast)
+
+    // Asked once the listeners are up, since main answers a waiting page request on this read.
+    const token = nextGeneration()
+    getNotices().then(
+      (snapshot) => {
+        if (isCurrentGeneration(token)) setNotices(snapshot)
+      },
+      (error: unknown) => log.error('Failed to read the notices:', error),
+    )
+
+    return () => {
+      stopChanged()
+      stopOpen()
+      stopResult()
+    }
+  }, [setNotices, navigate, toast, nextGeneration, isCurrentGeneration])
+}

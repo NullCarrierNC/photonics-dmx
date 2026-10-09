@@ -7,8 +7,11 @@ import { rendererEvent } from './rendererEvent'
 
 type InvokeHandler = (event: unknown, ...args: unknown[]) => unknown
 
-/** An ipcMain that keeps the invoke handlers registered on it, and calls one by channel. */
-export function fakeIpcMain(): {
+/**
+ * An ipcMain that keeps the invoke handlers registered on it, and calls one by channel with an
+ * event from a Photonics page carrying `eventFields`.
+ */
+export function fakeIpcMain(eventFields: object = {}): {
   ipcMain: IpcMain
   invoke: (channel: string, ...args: unknown[]) => Promise<unknown>
 } {
@@ -21,7 +24,7 @@ export function fakeIpcMain(): {
   }
   return {
     ipcMain: registrar as unknown as IpcMain,
-    invoke: async (channel, ...args) => handlers.get(channel)!(rendererEvent(), ...args),
+    invoke: async (channel, ...args) => handlers.get(channel)!(rendererEvent(eventFields), ...args),
   }
 }
 

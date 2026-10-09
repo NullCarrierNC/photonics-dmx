@@ -11,7 +11,7 @@
 import { CUE, LIGHT, RENDERER_RECEIVE, RENDERER_SEND } from '../ipcChannels'
 import type { MasterOutputSnapshot } from '../../photonics-dmx/controllers/MasterOutputState'
 import type { BlackoutShortcutBinding } from '../blackoutShortcut'
-import type { NoticesSnapshot } from '../notices'
+import type { NoticeCheckResult, NoticesSnapshot } from '../notices'
 import type { Rb3RunningMode } from './listenerTypes'
 import type { CueData, CueType } from '../../photonics-dmx/cues/types/cueTypes'
 import type { NodeCueListSummary } from '../../photonics-dmx/cues/node/loader/NodeCueLoader'
@@ -81,6 +81,8 @@ export interface IpcEventMap {
   [RENDERER_RECEIVE.CONTROLLERS_RESTARTED]: undefined
   [RENDERER_RECEIVE.CONFIG_RECOVERY_QUEUED]: undefined
   [RENDERER_RECEIVE.NOTICES_CHANGED]: NoticesSnapshot
+  [RENDERER_RECEIVE.NOTICES_OPEN_PAGE]: undefined
+  [RENDERER_RECEIVE.NOTICES_CHECK_RESULT]: NoticeCheckResult
   [RENDERER_RECEIVE.MASTER_OUTPUT_CHANGED]: MasterOutputSnapshot
   [RENDERER_RECEIVE.BLACKOUT_SHORTCUT_CHANGED]: BlackoutShortcutBinding
   [RENDERER_RECEIVE.AUDIO_ENABLE]: AudioConfig

@@ -79,6 +79,14 @@ const ANSWERS: Api = {
   showItemInFolder: async () => accepted,
   openPath: async () => accepted,
 
+  // Website notifications
+  getNotices: async () => ({ enabled: true, notices: [] }),
+  checkForNotices: async () => ({ outcome: 'up-to-date' }),
+  markNoticeRead: async () => accepted,
+  openNoticeLink: async () => accepted,
+  getNoticeImage: async () => null,
+  setNoticesEnabled: async () => accepted,
+
   // Audio and the cue registries
   getAudioConfig: async () => DEFAULT_AUDIO_CONFIG,
   saveAudioConfig: async () => accepted,

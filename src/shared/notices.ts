@@ -66,3 +66,17 @@ export type NoticeCheckResult =
   | { outcome: 'up-to-date' }
   | { outcome: 'failed' }
   | { outcome: 'disabled' }
+
+/** The toast a manual check ends with. */
+export function noticeCheckMessage(result: NoticeCheckResult): string {
+  switch (result.outcome) {
+    case 'new':
+      return result.count === 1 ? '1 new notification' : `${result.count} new notifications`
+    case 'up-to-date':
+      return "You're up to date. No new notifications."
+    case 'failed':
+      return "Couldn't reach photonics.rocks. Showing saved notifications."
+    case 'disabled':
+      return 'Notifications are turned off in Preferences.'
+  }
+}

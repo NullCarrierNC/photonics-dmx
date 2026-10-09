@@ -21,6 +21,15 @@ export {
 } from './ipc/appShell'
 
 export {
+  checkForNotices,
+  getNoticeImage,
+  getNotices,
+  markNoticeRead,
+  openNoticeLink,
+  setNoticesEnabled,
+} from './ipc/notices'
+
+export {
   getActiveAudioMotionCue,
   getActiveRb3MotionCue,
   getActiveYargMotionCue,

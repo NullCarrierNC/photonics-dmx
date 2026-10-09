@@ -9,6 +9,7 @@ import { Application } from './application'
 import { refuseDebuggingSwitches } from './debuggingSwitches'
 import { serveRendererFromScheme } from './rendererScheme'
 import { createFileLogSink } from './logging/fileLogSink'
+import { logsDirectory } from './logging/logsDirectory'
 import { startHangWatchdog, type HangWatchdog } from './diagnostics/hangWatchdog'
 import { clearBlockingCall, markBlockingCall } from '../shared/blockingCallMarker'
 import {
@@ -71,7 +72,7 @@ function reportStartupFailure(err: unknown): void {
   try {
     dialog.showErrorBox(
       'Photonics could not start',
-      `${err instanceof Error ? err.message : String(err)}\n\nLogs: ${path.join(app.getPath('appData'), 'Photonics.rocks', 'logs')}`,
+      `${err instanceof Error ? err.message : String(err)}\n\nLogs: ${logsDirectory()}`,
     )
   } finally {
     clearBlockingCall()
@@ -151,7 +152,7 @@ function startFileLogging(logsDir: string): void {
 
 /** Everything that builds the window, the IPC surface and the error dialog. */
 function onReady(): void {
-  const logsDir = path.join(app.getPath('appData'), 'Photonics.rocks', 'logs')
+  const logsDir = logsDirectory()
   startFileLogging(logsDir)
   // Named while the floor is still info, so the log file records where it is.
   log.info(`Writing logs to ${logsDir}`)

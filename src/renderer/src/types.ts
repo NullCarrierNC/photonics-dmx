@@ -10,4 +10,5 @@ export enum Pages {
   CueEditor = 'CueEditor',
   Preferences = 'Preferences',
   About = 'About',
+  Notifications = 'Notifications',
 }
