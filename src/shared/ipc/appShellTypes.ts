@@ -1,11 +1,13 @@
 /**
- * Application shell channels: rig transfer, lifecycle phase, editor windows and OS shell handoff.
+ * Application shell channels: rig transfer, lifecycle phase, editor windows, OS shell handoff and
+ * website notices.
  *
  * Part of the IpcInvokeMap contract, recomposed in shared/ipcTypes.ts.
  */
 
-import { RIGS, WINDOW, SHELL, LIFECYCLE } from '../ipcChannels'
+import { RIGS, WINDOW, SHELL, LIFECYCLE, NOTICES } from '../ipcChannels'
 import type { DmxFixture, DmxRig } from '../../photonics-dmx/types'
+import type { NoticeCheckResult, NoticesSnapshot } from '../notices'
 import type { IpcErrorResult, IpcSuccessResult, LifecyclePhase } from './common'
 
 export interface AppShellInvokeMap {
@@ -58,6 +60,33 @@ export interface AppShellInvokeMap {
   }
   [SHELL.OPEN_PATH]: {
     request: string
+    response: IpcSuccessResult | IpcErrorResult
+  }
+
+  // ---- Notices ----
+  [NOTICES.GET_STATE]: {
+    request: void
+    response: NoticesSnapshot | IpcErrorResult
+  }
+  [NOTICES.CHECK_NOW]: {
+    request: void
+    response: NoticeCheckResult | IpcErrorResult
+  }
+  [NOTICES.MARK_READ]: {
+    request: number // notice id
+    response: IpcSuccessResult | IpcErrorResult
+  }
+  [NOTICES.OPEN_LINK]: {
+    request: number // notice id
+    response: IpcSuccessResult | IpcErrorResult
+  }
+  [NOTICES.GET_IMAGE]: {
+    /** The notice id. Answers a data URL, or null when the notice has no image to show. */
+    request: number
+    response: string | null | IpcErrorResult
+  }
+  [NOTICES.SET_ENABLED]: {
+    request: boolean
     response: IpcSuccessResult | IpcErrorResult
   }
 }

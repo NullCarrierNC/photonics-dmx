@@ -13,8 +13,24 @@ const isQuitting = jest.fn(() => false)
 const configSettled = jest.fn(async () => {})
 
 jest.mock('electron', () => ({
-  app: { getPath: jest.fn(() => '/tmp/photonics-test'), quit: jest.fn() },
+  app: {
+    getPath: jest.fn(() => '/tmp/photonics-test'),
+    getVersion: () => '0.8.0',
+    isPackaged: false,
+    quit: jest.fn(),
+  },
   ipcMain: {},
+  net: { fetch: jest.fn() },
+  shell: { openExternal: jest.fn() },
+}))
+
+const startNotices = jest.fn()
+const disposeNotices = jest.fn()
+jest.mock('../notices/NoticeService', () => ({
+  NoticeService: jest.fn(() => ({ start: startNotices, dispose: disposeNotices })),
+}))
+jest.mock('../notices/noticeEndpoints', () => ({
+  resolveNoticeEndpoints: () => ({ feedUrl: 'https://example.test/feed', imageBases: [] }),
 }))
 
 jest.mock('../WindowManager', () => ({
@@ -63,6 +79,7 @@ describe('Application init', () => {
     controllerShutdown.mockReset()
     controllerShutdown.mockResolvedValue(undefined)
     createMainWindow.mockReset()
+    getMainWindow.mockReset()
     setControllerManager.mockReset()
     setupIpcHandlers.mockReset()
     setupMenu.mockReset()
@@ -99,6 +116,31 @@ describe('Application init', () => {
     await expect(new Application().init()).rejects.toThrow('display unavailable')
 
     expect(controllerInit).not.toHaveBeenCalled()
+  })
+
+  it('starts the notice checks once the main window is ready to show', async () => {
+    const listeners = new Map<string, () => void>()
+    getMainWindow.mockReturnValue({
+      once: (event: string, listener: () => void) => listeners.set(event, listener),
+    })
+    controllerInit.mockResolvedValue(undefined)
+
+    await new Application().init()
+    expect(startNotices).not.toHaveBeenCalled()
+    listeners.get('ready-to-show')?.()
+
+    expect(startNotices).toHaveBeenCalledTimes(1)
+    getMainWindow.mockReturnValue(null)
+  })
+
+  it('stops the notice checks on shutdown', async () => {
+    controllerInit.mockResolvedValue(undefined)
+    const application = new Application()
+    await application.init()
+
+    await application.shutdown()
+
+    expect(disposeNotices).toHaveBeenCalledTimes(1)
   })
 })
 

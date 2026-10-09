@@ -1,4 +1,4 @@
-import { app, ipcMain } from 'electron'
+import { app, ipcMain, net, shell } from 'electron'
 import { WindowManager } from './WindowManager'
 import { setupIpcHandlers } from './ipc/index'
 import { ControllerManager } from './controllers/ControllerManager'
@@ -8,7 +8,11 @@ import { toggleMasterBlackout } from './ipc/master-output-handlers'
 import {
   normalizeBlackoutShortcutKey,
   normalizeBlackoutShortcutScope,
+  normalizeNoticePrefs,
 } from '../services/configuration/configurationDefaults'
+import { NoticeService } from './notices/NoticeService'
+import { resolveNoticeEndpoints } from './notices/noticeEndpoints'
+import { BUILD_NOTICE_CHANNEL } from '../shared/notices'
 import { RENDERER_RECEIVE } from '../shared/ipcChannels'
 import { sendToAllWindows } from './utils/windowUtils'
 import { createLogger } from '../shared/logger'
@@ -21,6 +25,7 @@ export class Application {
   private applicationShutdownPromise: Promise<void> | null = null
   private applicationShutdownCompleted = false
   private readonly blackoutShortcut = new BlackoutShortcut()
+  private notices: NoticeService | null = null
 
   /**
    * Get any buffered log lines onto disk before a forced exit.
@@ -54,9 +59,16 @@ export class Application {
     // Create main window
     this.windowManager.createMainWindow()
 
+    const notices = this.createNoticeService()
+    this.windowManager.getMainWindow()?.once('ready-to-show', () => notices.start())
+
     // Set up IPC handlers
-    setupIpcHandlers(ipcMain, this.controllerManager, this.windowManager, (binding) =>
-      this.blackoutShortcut.set(binding),
+    setupIpcHandlers(
+      ipcMain,
+      this.controllerManager,
+      this.windowManager,
+      (binding) => this.blackoutShortcut.set(binding),
+      notices,
     )
     this.controllerManager
       .getConfig()
@@ -91,6 +103,24 @@ export class Application {
     } catch (error) {
       log.error('Controller initialization failed, continuing so the window can report it:', error)
     }
+  }
+
+  private createNoticeService(): NoticeService {
+    const config = this.controllerManager.getConfig()
+    this.notices = new NoticeService({
+      fetch: (url, init) => net.fetch(url, init),
+      ...resolveNoticeEndpoints(app.isPackaged, process.env),
+      cacheDir: app.getPath('userData'),
+      appVersion: app.getVersion(),
+      channel: BUILD_NOTICE_CHANNEL,
+      prefs: {
+        get: () => normalizeNoticePrefs(config.getPreference('notices')),
+        set: (notices) => config.updatePreferences({ notices }),
+      },
+      broadcast: (snapshot) => sendToAllWindows(RENDERER_RECEIVE.NOTICES_CHANGED, snapshot),
+      openExternal: (url) => shell.openExternal(url),
+    })
+    return this.notices
   }
 
   public handleAllWindowsClosed(): void {
@@ -150,6 +180,8 @@ export class Application {
         } catch (error) {
           log.error('Failed to release the blackout shortcut:', error)
         }
+
+        this.notices?.dispose()
 
         // Shutdown controller manager
         if (this.controllerManager) {

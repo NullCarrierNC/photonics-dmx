@@ -2,6 +2,17 @@ import { describe, expect, it } from '@jest/globals'
 import { validatePreferencesSave } from '../../ipc/validation/prefsSaveValidation'
 
 describe('validatePreferencesSave', () => {
+  it('drops the notice settings, which main alone writes', () => {
+    const result = validatePreferencesSave({
+      advancedModeEnabled: true,
+      notices: { enabled: false, dismissedIds: [1, 2, 3], lastCheckedAt: null },
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value).toEqual({ advancedModeEnabled: true })
+  })
+
   it('keeps the fields a nested preference object has and drops the rest', () => {
     const result = validatePreferencesSave({
       windowState: { width: 800, height: 600, x: 10, y: 20, payload: 'x'.repeat(100) },

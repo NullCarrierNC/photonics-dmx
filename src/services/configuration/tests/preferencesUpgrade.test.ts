@@ -8,7 +8,7 @@ jest.mock('electron', () => ({
 }))
 
 import { PreferencesConfigFile } from '../PreferencesConfigFile'
-import { DEFAULT_PREFERENCES } from '../configurationDefaults'
+import { DEFAULT_PREFERENCES, normalizeNoticePrefs } from '../configurationDefaults'
 import { DEFAULT_AUDIO_CONFIG } from '../../../photonics-dmx/listeners/Audio'
 import { createDefaultCueDomains } from '../cueDomainTypes'
 import { normalizeLagCompensationMs } from '../../../shared/lagCompensation'
@@ -269,6 +269,41 @@ describe('PreferencesConfigFile upgrade path', () => {
     // Optional keys stay absent rather than being seeded, so every reader defaults for itself.
     expect(prefs.videoLagCompensationMs).toBeUndefined()
     expect(prefs.audioLagCompensationMs).toBeUndefined()
+  })
+
+  it('loads a same-version file that predates notices with the notice defaults', () => {
+    const appData = freshAppData()
+    const { notices: _omitted, ...withoutKey } = DEFAULT_PREFERENCES
+    seedPrefs(appData, 7, { ...withoutKey, effectDebounce: 95 })
+
+    const onCorruptRecovery = jest.fn()
+    const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(prefs.effectDebounce).toBe(95)
+    expect(normalizeNoticePrefs(prefs.notices)).toEqual({
+      enabled: true,
+      dismissedIds: [],
+      lastCheckedAt: null,
+    })
+  })
+
+  it('resets stored notice settings the schema rejects, keeps the rest and reports it', () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 7, {
+      ...DEFAULT_PREFERENCES,
+      effectDebounce: 94,
+      notices: { enabled: 'yes', dismissedIds: [710, 'x'], lastCheckedAt: null },
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
+
+    expect(onCorruptRecovery).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'repaired', message: 'Reset to default: notices' }),
+    )
+    expect(prefs.effectDebounce).toBe(94)
+    expect(prefs.notices).toEqual(DEFAULT_PREFERENCES.notices)
   })
 
   it('keeps the rest of a file whose stored lag compensation is unusable', () => {

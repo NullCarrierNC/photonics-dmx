@@ -3,6 +3,7 @@
  */
 
 import type { AppPreferences } from '../../../services/configuration/ConfigurationManager'
+import type { RendererPreferenceKey } from '../../../services/configuration/configurationDefaults'
 import type { CueDomain, CueDomainPrefs } from '../../../services/configuration/cueDomainTypes'
 import type { ValidationResult } from './primitives'
 import { WHITE_CHANNEL_MIX_MODES } from '../../../photonics-dmx/types'
@@ -170,11 +171,11 @@ function validateWindowStatePayload(
 }
 
 /**
- * Every AppPreferences key. `Record` over the full key union makes each one required, so a
- * preference added without a line here fails the compile. The allowlist built from it strips any
- * key it does not carry, so every preference that persists is listed here.
+ * Every AppPreferences key a page may save. `Record` over the key union makes each one required, so
+ * a preference added without a line here fails the compile. The allowlist built from it strips any
+ * key it does not carry, so every preference that persists through a save is listed here.
  */
-const APP_PREFERENCES_KEY_MAP: Record<keyof AppPreferences, true> = {
+const APP_PREFERENCES_KEY_MAP: Record<RendererPreferenceKey, true> = {
   effectDebounce: true,
   complex: true,
   enttecProConfig: true,

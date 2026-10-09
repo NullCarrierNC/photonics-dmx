@@ -17,7 +17,7 @@ import { refusesSender } from './senderOrigin'
  * come from the page, so a handler receives them as `unknown` and validates them.
  */
 export function handleInvoke(
-  ipcMain: IpcMain,
+  ipcMain: Pick<IpcMain, 'handle'>,
   channel: string,
   log: Logger,
   handler: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown,

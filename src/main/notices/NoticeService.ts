@@ -1,0 +1,300 @@
+/**
+ * Keeps the notice feed: reads the cache at launch, checks the website once a few seconds after the
+ * main window shows, and on demand. A failed check keeps what it had and says nothing unless the
+ * user asked for it.
+ */
+import type {
+  Notice,
+  NoticeChannel,
+  NoticeCheckResult,
+  NoticeView,
+  NoticesSnapshot,
+} from '../../shared/notices'
+import type { NoticePrefs } from '../../services/configuration/configurationDefaults'
+import { createLogger } from '../../shared/logger'
+import { boundedFetch, type NoticeFetch } from './boundedFetch'
+import {
+  NOTICE_IMAGE_TYPES,
+  pruneNoticeImages,
+  readCachedNoticeImage,
+  readNoticeCache,
+  writeCachedNoticeImage,
+  writeNoticeCache,
+  type CachedNoticeFeed,
+} from './noticeCache'
+import { isAllowedNoticeImageUrl, isAllowedNoticeLink, parseNoticeFeed } from './noticeFeed'
+import { noticeApplies } from './noticeFilter'
+
+const log = createLogger('notices')
+
+export const FIRST_CHECK_DELAY_MS = 5_000
+const NOTICE_FETCH_TIMEOUT_MS = 5_000
+const FEED_MAX_BYTES = 256 * 1024
+const IMAGE_MAX_BYTES = 2 * 1024 * 1024
+export const READ_IDS_KEPT = 500
+
+interface NoticePrefsStore {
+  get(): NoticePrefs
+  set(prefs: NoticePrefs): Promise<void>
+}
+
+export interface NoticeServiceOptions {
+  fetch: NoticeFetch
+  feedUrl: string
+  /** Upload folders images may load from. */
+  imageBases: readonly string[]
+  /** The folder the feed cache and its image folder live in. */
+  cacheDir: string
+  appVersion: string
+  channel: Exclude<NoticeChannel, 'all'>
+  prefs: NoticePrefsStore
+  /** Tells every window the notices changed. */
+  broadcast: (snapshot: NoticesSnapshot) => void
+  openExternal: (url: string) => Promise<void>
+  now?: () => number
+  timeoutMs?: number
+}
+
+const sameOrigin = (a: string, b: string): boolean => {
+  try {
+    return new URL(a).origin === new URL(b).origin
+  } catch {
+    return false
+  }
+}
+
+const mimeType = (contentType: string): string => contentType.split(';')[0].trim().toLowerCase()
+
+function toView(notice: Notice, read: boolean): NoticeView {
+  let linkHost: string | null = null
+  if (notice.url) linkHost = new URL(notice.url).hostname
+  return {
+    id: notice.id,
+    kind: notice.kind,
+    severity: notice.severity,
+    title: notice.title,
+    summary: notice.summary,
+    linkHost,
+    image: notice.image
+      ? { width: notice.image.width, height: notice.image.height, alt: notice.image.alt }
+      : null,
+    yargVersions: [...notice.yargVersions],
+    published: notice.published,
+    read,
+  }
+}
+
+export class NoticeService {
+  private feed: CachedNoticeFeed = { fetchedAt: null, items: [] }
+  private inFlight: Promise<NoticeCheckResult> | null = null
+  private readonly imageFetches = new Map<number, Promise<string | null>>()
+  private prefsWrite: Promise<void> = Promise.resolve()
+  private firstCheckTimer: ReturnType<typeof setTimeout> | null = null
+  private started = false
+  private readonly now: () => number
+  private readonly timeoutMs: number
+  /** Settles once the cached feed has been read. */
+  readonly loaded: Promise<void>
+
+  constructor(private readonly options: NoticeServiceOptions) {
+    this.now = options.now ?? Date.now
+    this.timeoutMs = options.timeoutMs ?? NOTICE_FETCH_TIMEOUT_MS
+    this.loaded = readNoticeCache(options.cacheDir, options.imageBases).then((feed) => {
+      this.feed = feed
+      this.publish()
+    })
+  }
+
+  /** Arms the launch check. Called once the main window is showing. */
+  start(): void {
+    if (this.started) return
+    this.started = true
+    this.firstCheckTimer = setTimeout(() => {
+      this.firstCheckTimer = null
+      void this.check()
+    }, FIRST_CHECK_DELAY_MS)
+    this.firstCheckTimer.unref?.()
+  }
+
+  dispose(): void {
+    if (this.firstCheckTimer) clearTimeout(this.firstCheckTimer)
+    this.firstCheckTimer = null
+  }
+
+  /**
+   * Fetches the feed unless notices are off, joining a check already running. New means unread and
+   * applying to this build now but not before the check, so a notice moved onto this build's
+   * channel or version range counts as well as one never seen.
+   */
+  check(): Promise<NoticeCheckResult> {
+    if (!this.options.prefs.get().enabled) {
+      return Promise.resolve({ outcome: 'disabled' })
+    }
+    this.inFlight ??= this.fetchFeed().finally(() => {
+      this.inFlight = null
+    })
+    return this.inFlight
+  }
+
+  snapshot(): NoticesSnapshot {
+    const prefs = this.options.prefs.get()
+    if (!prefs.enabled) return { enabled: false, notices: [] }
+    const read = new Set(prefs.dismissedIds)
+    return {
+      enabled: true,
+      notices: this.applicable().map((notice) => toView(notice, read.has(notice.id))),
+    }
+  }
+
+  /** Marks a shown notice read. It stays read across launches. */
+  async markRead(id: number): Promise<void> {
+    if (!this.applicable().some((item) => item.id === id)) return
+    if (this.options.prefs.get().dismissedIds.includes(id)) return
+    await this.updatePrefs((prefs) => ({
+      ...prefs,
+      dismissedIds: [...prefs.dismissedIds.filter((stored) => stored !== id), id].slice(
+        -READ_IDS_KEPT,
+      ),
+    }))
+    this.publish()
+  }
+
+  /** Turns notices on or off. Turning them on checks straight away. */
+  async setEnabled(enabled: boolean): Promise<void> {
+    await this.updatePrefs((prefs) => ({ ...prefs, enabled }))
+    this.publish()
+    if (enabled) void this.check()
+  }
+
+  /** Opens a shown notice's link in the browser. False when it has none or the link is refused. */
+  async openLink(id: number): Promise<boolean> {
+    const notice = this.shownNotice(id)
+    if (!notice?.url || !isAllowedNoticeLink(notice.url)) return false
+    await this.options.openExternal(notice.url)
+    return true
+  }
+
+  /** A shown notice's image as a data URL, from the cache or fetched now, or null without one. */
+  imageDataUrl(id: number): Promise<string | null> {
+    const notice = this.shownNotice(id)
+    if (!notice?.image) return Promise.resolve(null)
+    let pending = this.imageFetches.get(id)
+    if (!pending) {
+      pending = this.loadImage(notice).finally(() => this.imageFetches.delete(id))
+      this.imageFetches.set(id, pending)
+    }
+    return pending
+  }
+
+  /** Writes the notice settings one change at a time, each from the result of the last. */
+  private updatePrefs(change: (prefs: NoticePrefs) => NoticePrefs): Promise<void> {
+    const write = this.prefsWrite.then(() =>
+      this.options.prefs.set(change(this.options.prefs.get())),
+    )
+    this.prefsWrite = write.catch(() => undefined)
+    return write
+  }
+
+  private shownNotice(id: number): Notice | undefined {
+    if (!this.options.prefs.get().enabled) return undefined
+    return this.applicable().find((notice) => notice.id === id)
+  }
+
+  private applicable(): Notice[] {
+    const audience = { appVersion: this.options.appVersion, channel: this.options.channel }
+    const nowMs = this.now()
+    return this.feed.items.filter((notice) => noticeApplies(notice, audience, nowMs))
+  }
+
+  private publish(): void {
+    this.options.broadcast(this.snapshot())
+  }
+
+  private async fetchFeed(): Promise<NoticeCheckResult> {
+    const { feedUrl, cacheDir } = this.options
+    const result = await boundedFetch(this.options.fetch, feedUrl, {
+      timeoutMs: this.timeoutMs,
+      maxBytes: FEED_MAX_BYTES,
+      acceptsContentType: (type) => mimeType(type) === 'application/json',
+      acceptsFinalUrl: (url) => sameOrigin(url, feedUrl),
+    })
+    if (!result.ok) {
+      log.debug(`Notice check failed: ${result.reason}`)
+      return { outcome: 'failed' }
+    }
+    let body: unknown
+    try {
+      body = JSON.parse(new TextDecoder().decode(result.bytes))
+    } catch (error) {
+      log.debug('Notice feed is not JSON:', error)
+      return { outcome: 'failed' }
+    }
+    const items = parseNoticeFeed(body, this.options.imageBases)
+    if (!items) {
+      log.debug('Notice feed is not an array')
+      return { outcome: 'failed' }
+    }
+
+    const before = new Set(this.applicable().map((notice) => notice.id))
+    const fetchedAt = new Date(this.now()).toISOString()
+    this.feed = { fetchedAt, items }
+    try {
+      await writeNoticeCache(cacheDir, this.feed)
+    } catch (error) {
+      log.warn('Failed to write the notice cache:', error)
+    }
+    try {
+      await this.updatePrefs((prefs) => ({ ...prefs, lastCheckedAt: fetchedAt }))
+    } catch (error) {
+      log.warn('Failed to record the notice check time:', error)
+    }
+    try {
+      await pruneNoticeImages(cacheDir, items)
+    } catch (error) {
+      log.debug('Failed to prune notice images:', error)
+    }
+    this.publish()
+    void this.prefetchImages()
+
+    const read = new Set(this.options.prefs.get().dismissedIds)
+    const count = this.applicable().filter(
+      (notice) => !before.has(notice.id) && !read.has(notice.id),
+    ).length
+    return count > 0 ? { outcome: 'new', count } : { outcome: 'up-to-date' }
+  }
+
+  /** Caches the images of the notices that apply, so they show offline. */
+  private async prefetchImages(): Promise<void> {
+    for (const notice of this.applicable()) {
+      if (notice.image) await this.imageDataUrl(notice.id)
+    }
+  }
+
+  private async loadImage(notice: Notice): Promise<string | null> {
+    const { cacheDir, imageBases } = this.options
+    const cached = await readCachedNoticeImage(cacheDir, notice)
+    if (cached) return toDataUrl(cached.bytes, cached.contentType)
+    if (!notice.image) return null
+    const result = await boundedFetch(this.options.fetch, notice.image.url, {
+      timeoutMs: this.timeoutMs,
+      maxBytes: IMAGE_MAX_BYTES,
+      acceptsContentType: (type) => Object.hasOwn(NOTICE_IMAGE_TYPES, mimeType(type)),
+      acceptsFinalUrl: (url) => isAllowedNoticeImageUrl(url, imageBases),
+    })
+    if (!result.ok) {
+      log.debug(`Notice ${notice.id} image failed: ${result.reason}`)
+      return null
+    }
+    const contentType = mimeType(result.contentType)
+    try {
+      await writeCachedNoticeImage(cacheDir, notice, result.bytes, contentType)
+    } catch (error) {
+      log.debug(`Failed to cache the notice ${notice.id} image:`, error)
+    }
+    return toDataUrl(result.bytes, contentType)
+  }
+}
+
+function toDataUrl(bytes: Uint8Array, contentType: string): string {
+  return `data:${contentType};base64,${Buffer.from(bytes).toString('base64')}`
+}
