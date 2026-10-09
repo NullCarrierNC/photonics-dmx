@@ -71,15 +71,21 @@ function makeDeps(): ListenerCoordinatorDeps & { sendToAllWindows: jest.Mock } {
   }
 }
 
+/** The YARG listener a coordinator is running, to emit its events from. */
+function yargListenerOf(lc: ListenerCoordinator): {
+  emit: (event: string, payload: unknown) => void
+} {
+  return (lc as unknown as { yargListener: { emit: (event: string, payload: unknown) => void } })
+    .yargListener
+}
+
 describe('ListenerCoordinator YARG warning forwarding', () => {
   it('logs warnings at warn severity and forwards severity plus datagramVersion without auto-disable', async () => {
     const deps = makeDeps()
     const lc = new ListenerCoordinator(deps)
     await lc.enableYargInternal()
 
-    const listener = (
-      lc as unknown as { yargListener: { emit: (event: string, payload: unknown) => void } }
-    ).yargListener
+    const listener = yargListenerOf(lc)
     expect(listener).toEqual(expect.objectContaining({ emit: expect.any(Function) }))
 
     const payload = {
@@ -110,6 +116,29 @@ describe('ListenerCoordinator YARG warning forwarding', () => {
         (call) => (call[1] as { autoDisabled?: boolean }).autoDisabled === true,
       ),
     ).toBe(false)
+
+    await lc.disableYarg()
+  })
+})
+
+describe('ListenerCoordinator packet format forwarding', () => {
+  it('tells every window which YARG datagram version it cannot read', async () => {
+    const deps = makeDeps()
+    const lc = new ListenerCoordinator(deps)
+    await lc.enableYargInternal()
+    const listener = yargListenerOf(lc)
+
+    listener.emit('packet-format-unrecognised', { datagramVersion: 7 })
+    listener.emit('packet-format-unrecognised', {})
+
+    expect(deps.sendToAllWindows).toHaveBeenCalledWith(
+      RENDERER_RECEIVE.PACKET_FORMAT_UNRECOGNISED,
+      { source: 'yarg', datagramVersion: 7 },
+    )
+    expect(deps.sendToAllWindows).toHaveBeenLastCalledWith(
+      RENDERER_RECEIVE.PACKET_FORMAT_UNRECOGNISED,
+      { source: 'yarg' },
+    )
 
     await lc.disableYarg()
   })

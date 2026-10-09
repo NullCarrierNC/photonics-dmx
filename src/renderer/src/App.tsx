@@ -32,7 +32,9 @@ import StatusBar from './components/StatusBar'
 import { AppPageRouter } from './components/AppPageRouter'
 import SenderErrorIndicator from './components/SenderErrorIndicator'
 import LifecycleFailedBanner from './components/LifecycleFailedBanner'
+import PacketFormatBanners from './components/notices/PacketFormatBanners'
 import { useNoticesSync } from './hooks/useNotices'
+import { usePacketFormatWarningsSync } from './hooks/usePacketFormatWarnings'
 import { useTimeout } from './utils/useTimeout'
 import { useAppIpcListeners } from './hooks/useAppIpcListeners'
 import { AudioCaptureManager } from './services/AudioCaptureManager'
@@ -430,6 +432,7 @@ export const App = (): JSX.Element => {
   })
 
   useNoticesSync()
+  usePacketFormatWarningsSync()
 
   useEffect(() => {
     return () => {
@@ -485,7 +488,9 @@ export const App = (): JSX.Element => {
         <div
           className="flex-grow flex flex-col min-h-0"
           style={{ marginRight: `${MASTER_OUTPUT_SIDEBAR_WIDTH_PX}px` }}>
-          {/* Controller-failure notice, above the page so it shows whichever page is open */}
+          {/* Packet format warnings and the controller-failure notice, above the page so they show
+              whichever page is open */}
+          <PacketFormatBanners />
           <LifecycleFailedBanner />
 
           {/* Scrollable Content Area - Using flex-grow to fill available space */}

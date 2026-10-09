@@ -67,6 +67,16 @@ export type NoticeCheckResult =
   | { outcome: 'failed' }
   | { outcome: 'disabled' }
 
+/**
+ * A listener is rejecting a run of datagrams with none accepted, so the game is sending a packet
+ * format this build does not recognise. `datagramVersion` is the YARG datagram version the
+ * rejected packets carried, when they carried one.
+ */
+export interface PacketFormatWarning {
+  source: 'yarg' | 'rb3e'
+  datagramVersion?: number
+}
+
 /** The toast a manual check ends with. */
 export function noticeCheckMessage(result: NoticeCheckResult): string {
   switch (result.outcome) {
