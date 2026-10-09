@@ -5,7 +5,7 @@ import {
   FiLayout,
   FiCpu,
   FiInfo,
-  FiSliders,
+  FiSettings,
   FiPenTool,
   FiChevronLeft,
   FiChevronRight,
@@ -115,15 +115,6 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           {!isCollapsed && <span className="text-[10pt]">Cue Simulation</span>}
         </button>
 
-        {/* Preferences */}
-        <button
-          onClick={() => void handleMenuClick(Pages.Preferences)}
-          className={buttonClasses(Pages.Preferences)}
-          title={isCollapsed ? 'Preferences' : undefined}>
-          <FiSliders className="text-xl" />
-          {!isCollapsed && <span className="text-[10pt]">Preferences</span>}
-        </button>
-
         {advancedModeEnabled && (
           <>
             {/* Audio Preview — separate window (no main route; never show as selected) */}
@@ -189,6 +180,15 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
             )}
           </span>
           {!isCollapsed && <span className="text-[10pt]">Notifications</span>}
+        </button>
+
+        {/* Settings */}
+        <button
+          onClick={() => void handleMenuClick(Pages.Preferences)}
+          className={buttonClasses(Pages.Preferences)}
+          title={isCollapsed ? 'Settings' : undefined}>
+          <FiSettings className="text-xl" />
+          {!isCollapsed && <span className="text-[10pt]">Settings</span>}
         </button>
       </div>
 

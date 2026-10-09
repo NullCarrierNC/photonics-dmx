@@ -87,6 +87,6 @@ export function noticeCheckMessage(result: NoticeCheckResult): string {
     case 'failed':
       return "Couldn't reach photonics.rocks. Showing saved notifications."
     case 'disabled':
-      return 'Notifications are turned off in Preferences.'
+      return 'Notifications are turned off in Settings.'
   }
 }
