@@ -1,0 +1,171 @@
+/** @jest-environment jsdom */
+import { beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import * as ipcApi from '../../ipcApi'
+import {
+  renderHookWithProviders,
+  renderWithProviders,
+} from '@renderer/tests/helpers/renderWithProviders'
+import { ipcApiMock, resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
+import { noticeView } from '@renderer/tests/helpers/noticeViews'
+import * as ipcHelpers from '../../utils/ipcHelpers'
+import type { IpcHandler } from '../../utils/ipcHelpers'
+import { RENDERER_RECEIVE } from '../../../../shared/ipcChannels'
+import type { NoticeView, PacketFormatWarning } from '../../../../shared/notices'
+import { noticesAtom } from '../../hooks/useNotices'
+import { confirmRequestAtom, currentPageAtom, lightsLayoutHasUnsavedChangesAtom } from '../../atoms'
+import { Pages } from '../../types'
+import { toastsAtom } from '../../hooks/useToast'
+import {
+  packetFormatWarningsAtom,
+  pairedAdvisories,
+  usePacketFormatWarningsSync,
+} from '../../hooks/usePacketFormatWarnings'
+import PacketFormatBanners from './PacketFormatBanners'
+
+jest.mock(
+  '../../ipcApi',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcApiMock')>(
+      '@renderer/tests/helpers/ipcApiMock',
+    ).ipcApiMock,
+)
+
+const advisory = (yargVersions: string[], overrides: Partial<NoticeView> = {}): NoticeView =>
+  noticeView({
+    id: 710,
+    kind: 'advisory',
+    severity: 'critical',
+    title: 'YARG v6 changed the packet format',
+    summary: 'Fixed in 0.8.1.',
+    yargVersions,
+    linkHost: 'photonics.rocks',
+    ...overrides,
+  })
+
+function renderWith(warnings: PacketFormatWarning[], notices: NoticeView[] = []) {
+  return renderWithProviders(<PacketFormatBanners />, {
+    seed: (set) => {
+      set(packetFormatWarningsAtom, warnings)
+      set(noticesAtom, { enabled: true, notices })
+    },
+  }).store
+}
+
+describe('pairedAdvisories', () => {
+  const yarg = (datagramVersion?: number): PacketFormatWarning => ({
+    source: 'yarg',
+    datagramVersion,
+  })
+
+  it('pairs advisories listing the rejected datagram version', () => {
+    const notices = [advisory(['6']), advisory(['5'], { id: 711 })]
+
+    expect(pairedAdvisories(yarg(6), notices).map((notice) => notice.id)).toEqual([710])
+  })
+
+  it('pairs every advisory naming versions when the rejected packets carried none', () => {
+    const notices = [advisory(['6']), advisory(['5'], { id: 711 })]
+
+    expect(pairedAdvisories(yarg(), notices).map((notice) => notice.id)).toEqual([710, 711])
+  })
+
+  it('leaves out advisories naming no versions, and other kinds', () => {
+    const notices = [advisory([]), noticeView({ id: 720, yargVersions: ['6'] })]
+
+    expect(pairedAdvisories(yarg(6), notices)).toEqual([])
+  })
+
+  it('pairs nothing with an RB3E warning', () => {
+    expect(pairedAdvisories({ source: 'rb3e' }, [advisory(['6'])])).toEqual([])
+  })
+})
+
+describe('PacketFormatBanners', () => {
+  beforeEach(() => {
+    resetIpcApiMock()
+  })
+
+  it('names the game sending a format this version does not recognise', () => {
+    renderWith([{ source: 'yarg' }, { source: 'rb3e' }])
+
+    expect(
+      screen.getByText(
+        'YARG is sending network data in a format this version of Photonics does not recognise.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'RB3E is sending network data in a format this version of Photonics does not recognise.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('shows a matching advisory under the warning, with its link', async () => {
+    renderWith([{ source: 'yarg', datagramVersion: 6 }], [advisory(['6'])])
+
+    expect(screen.getByText('YARG v6 changed the packet format')).toBeInTheDocument()
+    expect(screen.getByText('Fixed in 0.8.1.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Open photonics.rocks' }))
+    await waitFor(() => expect(ipcApiMock.openNoticeLink).toHaveBeenCalledWith(710))
+  })
+
+  it('checks for updates on the Notifications page and reports it in a toast', async () => {
+    jest.mocked(ipcApi.checkForNotices).mockResolvedValue({ outcome: 'failed' })
+    const store = renderWith([{ source: 'yarg' }])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+
+    await waitFor(() => expect(store.get(currentPageAtom)).toBe(Pages.Notifications))
+
+    await waitFor(() =>
+      expect(store.get(toastsAtom).map((toast) => toast.message)).toEqual([
+        "Couldn't reach photonics.rocks. Showing saved notifications.",
+      ]),
+    )
+  })
+
+  it('checks nothing when the user stays on unsaved Light Layout edits', async () => {
+    const store = renderWith([{ source: 'yarg' }])
+    act(() => {
+      store.set(currentPageAtom, Pages.LightLayout)
+      store.set(lightsLayoutHasUnsavedChangesAtom, true)
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    await act(async () => store.get(confirmRequestAtom)!.resolve(false))
+
+    expect(store.get(currentPageAtom)).toBe(Pages.LightLayout)
+    expect(ipcApiMock.checkForNotices).not.toHaveBeenCalled()
+  })
+
+  it('stays dismissed for the session when the warning comes again', () => {
+    const store = renderWith([{ source: 'yarg' }])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss the YARG packet format warning' }))
+    act(() => store.set(packetFormatWarningsAtom, [{ source: 'yarg', datagramVersion: 7 }]))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('usePacketFormatWarningsSync', () => {
+  it('holds the latest warning from each listener', () => {
+    let handler: IpcHandler<PacketFormatWarning> | undefined
+    jest.spyOn(ipcHelpers, 'registerIpcListener').mockImplementation((channel, listener) => {
+      if (channel === RENDERER_RECEIVE.PACKET_FORMAT_UNRECOGNISED) handler = listener
+      return jest.fn()
+    })
+    const { store } = renderHookWithProviders(() => usePacketFormatWarningsSync())
+
+    act(() => handler!({ source: 'yarg', datagramVersion: 6 }))
+    act(() => handler!({ source: 'rb3e' }))
+    act(() => handler!({ source: 'yarg', datagramVersion: 7 }))
+
+    expect(store.get(packetFormatWarningsAtom)).toEqual([
+      { source: 'rb3e' },
+      { source: 'yarg', datagramVersion: 7 },
+    ])
+    jest.restoreAllMocks()
+  })
+})
