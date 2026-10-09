@@ -145,14 +145,14 @@ const rowLightCirclePropsEqual = (a: RowLightCircleProps, b: RowLightCircleProps
 const StrobeBadge: React.FC<{ light: DmxFixture }> = ({ light }) => (
   <span
     data-strobe-light={light.id}
-    className="absolute -top-0.5 right-0 z-20 px-1 rounded-sm bg-gray-800 text-[9px] font-medium text-white select-none">
+    className="mt-1 px-1 rounded-sm bg-gray-800 text-[9px] font-medium text-white select-none">
     Strobe
   </span>
 )
 
 /**
  * One light's circle (moving heads include the pan/tilt dot overlay) and its swatch row, with a
- * badge when the light strobes.
+ * badge under the swatches when the light strobes.
  */
 const LightCircle = React.memo(function LightCircle({
   light,
@@ -166,7 +166,6 @@ const LightCircle = React.memo(function LightCircle({
     return (
       <div className="flex flex-col items-center mx-2 shrink-0">
         <div className="relative flex items-center justify-center w-20 h-20">
-          {strobes && <StrobeBadge light={light} />}
           <div
             className={baseCircleClasses}
             style={{
@@ -184,6 +183,7 @@ const LightCircle = React.memo(function LightCircle({
             upstage / downstage
           </span>
         )}
+        {strobes && <StrobeBadge light={light} />}
       </div>
     )
   }
@@ -196,7 +196,6 @@ const LightCircle = React.memo(function LightCircle({
   return (
     <div className="flex flex-col items-center mx-2 shrink-0">
       <div className="relative flex items-center justify-center w-20 h-20">
-        {strobes && <StrobeBadge light={light} />}
         <span className="absolute -top-0.5 left-1/2 -translate-x-1/2 text-[9px] font-medium text-gray-600 dark:text-gray-400 select-none">
           US
         </span>
@@ -230,6 +229,7 @@ const LightCircle = React.memo(function LightCircle({
         </div>
       </div>
       {breakdown && <LightChannelSwatches entries={breakdown} />}
+      {strobes && <StrobeBadge light={light} />}
     </div>
   )
 }, rowLightCirclePropsEqual)
