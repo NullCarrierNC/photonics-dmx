@@ -19,5 +19,9 @@
   "fflate": {
     "advisories": ["GHSA-px8p-9vwx-vf98"],
     "forcedOutside": { "node_modules/three-stdlib": "^0.6.9" }
+  },
+  "global-agent": {
+    "advisories": ["GHSA-hp3w-g68c-fv3c"],
+    "forcedOutside": { "node_modules/app-builder-lib/node_modules/@electron/get": "^3.0.0" }
   }
 }
