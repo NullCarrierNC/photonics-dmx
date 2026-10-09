@@ -455,7 +455,7 @@ export const App = (): JSX.Element => {
             src={squareLogo}
             alt="Logo"
             className="h-full"
-            style={{ width: 'auto', height: '100%', padding: '4px' }}
+            style={{ width: 'auto', height: '100%', padding: isLeftMenuCollapsed ? '4px' : 0 }}
             title={isLeftMenuCollapsed ? `Photonics ${appVer}` : undefined}
           />
           {!isLeftMenuCollapsed && (
