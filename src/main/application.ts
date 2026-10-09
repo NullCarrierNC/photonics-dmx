@@ -2,7 +2,8 @@ import { app, ipcMain, net, shell } from 'electron'
 import { WindowManager } from './WindowManager'
 import { setupIpcHandlers } from './ipc/index'
 import { ControllerManager } from './controllers/ControllerManager'
-import { setupMenu } from './menu'
+import { setupMenu, type HelpMenuActions } from './menu'
+import { logsDirectory } from './logging/logsDirectory'
 import { BlackoutShortcut } from './blackoutShortcut'
 import { toggleMasterBlackout } from './ipc/master-output-handlers'
 import {
@@ -18,6 +19,9 @@ import { sendToAllWindows } from './utils/windowUtils'
 import { createLogger } from '../shared/logger'
 
 const log = createLogger('Application')
+
+const DOCUMENTATION_URL = 'https://photonics.rocks/docs/'
+const REPORT_BUG_URL = 'https://github.com/NullCarrierNC/photonics-dmx/issues/new'
 
 export class Application {
   private windowManager: WindowManager
@@ -77,7 +81,7 @@ export class Application {
       )
 
     // Set up application menu
-    setupMenu()
+    setupMenu(this.helpMenuActions(notices))
 
     // Arm the blackout shortcut. Only the system-wide scope needs main: the in-app half lives in
     // the renderer, which reads the same preferences for itself. Caught here because the caller
@@ -102,6 +106,48 @@ export class Application {
       await this.controllerManager.init()
     } catch (error) {
       log.error('Controller initialization failed, continuing so the window can report it:', error)
+    }
+  }
+
+  /**
+   * Brings the main window up on its Notifications page. A window that is closed or still loading
+   * gets the request once its page asks for notifications.
+   */
+  private showNotificationsPage(notices: NoticeService): void {
+    const window = this.windowManager.getMainWindow()
+    if (window && !window.isDestroyed() && !window.webContents.isLoading()) {
+      window.webContents.send(RENDERER_RECEIVE.NOTICES_OPEN_PAGE, undefined)
+    } else {
+      notices.requestPage()
+    }
+    this.windowManager.focusMainWindow()
+  }
+
+  private helpMenuActions(notices: NoticeService): HelpMenuActions {
+    return {
+      openDocumentation: () => {
+        shell
+          .openExternal(DOCUMENTATION_URL)
+          .catch((error) => log.error('Failed to open the documentation:', error))
+      },
+      checkForUpdates: () => {
+        this.showNotificationsPage(notices)
+        void notices.check().then((result) => {
+          this.windowManager
+            .getMainWindow()
+            ?.webContents.send(RENDERER_RECEIVE.NOTICES_CHECK_RESULT, result)
+        })
+      },
+      openLogsFolder: () => {
+        void shell.openPath(logsDirectory()).then((error) => {
+          if (error) log.error(`Failed to open the logs folder: ${error}`)
+        })
+      },
+      reportBug: () => {
+        shell
+          .openExternal(REPORT_BUG_URL)
+          .catch((error) => log.error('Failed to open the issue page:', error))
+      },
     }
   }
 

@@ -280,6 +280,10 @@ export const RENDERER_RECEIVE = {
   CONFIG_RECOVERY_QUEUED: 'config:recovery-queued',
   /** The notices to show changed: a check, one read, or notices turned on or off. */
   NOTICES_CHANGED: 'notices:changed',
+  /** Help, Check for Updates was chosen, so the main window shows its Notifications page. */
+  NOTICES_OPEN_PAGE: 'notices:open-page',
+  /** A check run from the Help menu finished, for the main window to report in a toast. */
+  NOTICES_CHECK_RESULT: 'notices:check-result',
   /**
    * Blackout was latched or released by a writer other than the sidebar, so every window can
    * follow. Main holds the authoritative state but answers SET_MASTER_OUTPUT only to the caller,

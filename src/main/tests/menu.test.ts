@@ -16,13 +16,39 @@ jest.mock('electron', () => ({
 
 import { setupMenu } from '../menu'
 
+const help = {
+  openDocumentation: jest.fn(),
+  checkForUpdates: jest.fn(),
+  openLogsFolder: jest.fn(),
+  reportBug: jest.fn(),
+}
+
+const HELP_ITEMS = [
+  'Documentation',
+  'Check for Updates',
+  'separator',
+  'Open Logs Folder',
+  'Report a Bug',
+]
+
 const realPlatform = process.platform
 
 function buildMenu(platform: NodeJS.Platform, packaged: boolean): MenuItemConstructorOptions[] {
   Object.defineProperty(process, 'platform', { value: platform })
   mockApp.isPackaged = packaged
-  setupMenu()
+  setupMenu(help)
   return mockSetApplicationMenu.mock.lastCall![0].template
+}
+
+function submenu(
+  template: MenuItemConstructorOptions[],
+  label: string,
+): MenuItemConstructorOptions[] {
+  return template.find((menu) => menu.label === label)!.submenu as MenuItemConstructorOptions[]
+}
+
+function click(item: MenuItemConstructorOptions): void {
+  item.click!({} as never, undefined, {} as never)
 }
 
 /** Each top-level menu as its label and the role, label or type of each item in order. */
@@ -61,6 +87,7 @@ describe('setupMenu', () => {
       Edit: ['undo', 'redo', 'separator', 'cut', 'copy', 'paste'],
       View: ['resetZoom', 'zoomIn', 'zoomOut', 'separator', 'togglefullscreen'],
       Window: ['minimize', 'zoom', 'separator', 'front', 'separator', 'window'],
+      Help: HELP_ITEMS,
     })
   })
 
@@ -70,6 +97,7 @@ describe('setupMenu', () => {
       Edit: ['undo', 'redo', 'separator', 'cut', 'copy', 'paste'],
       View: ['resetZoom', 'zoomIn', 'zoomOut', 'separator', 'togglefullscreen'],
       Window: ['minimize', 'zoom', 'close'],
+      Help: [...HELP_ITEMS, 'separator', 'About Photonics'],
     })
   })
 
@@ -88,10 +116,7 @@ describe('setupMenu', () => {
   })
 
   it('shows the app name and version from About', () => {
-    const [appMenu] = buildMenu('darwin', true)
-    const about = (appMenu.submenu as MenuItemConstructorOptions[])[0]
-
-    about.click!({} as never, undefined, {} as never)
+    click(submenu(buildMenu('darwin', true), 'Photonics')[0])
 
     expect(mockShowMessageBox).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -99,5 +124,26 @@ describe('setupMenu', () => {
         message: 'Photonics PREVIEW v1.2.3',
       }),
     )
+  })
+
+  it('shows About from Help outside macOS', () => {
+    const helpMenu = submenu(buildMenu('win32', true), 'Help')
+
+    click(helpMenu.find((item) => item.label === 'About Photonics')!)
+
+    expect(mockShowMessageBox).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Photonics PREVIEW v1.2.3' }),
+    )
+  })
+
+  it.each([
+    ['Documentation', help.openDocumentation],
+    ['Check for Updates', help.checkForUpdates],
+    ['Open Logs Folder', help.openLogsFolder],
+    ['Report a Bug', help.reportBug],
+  ])('runs its action from Help, %s', (label, action) => {
+    click(submenu(buildMenu('darwin', true), 'Help').find((item) => item.label === label)!)
+
+    expect(action).toHaveBeenCalledTimes(1)
   })
 })

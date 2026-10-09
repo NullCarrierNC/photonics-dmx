@@ -78,5 +78,6 @@ export function fakeNoticeService() {
       async (_id: number): Promise<string | null> => 'data:image/png;base64,AA==',
     ),
     setEnabled: jest.fn(async (_enabled: boolean) => undefined),
+    takePageRequest: jest.fn(() => false),
   } satisfies NoticeChannelTarget
 }

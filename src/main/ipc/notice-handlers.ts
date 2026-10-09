@@ -1,5 +1,5 @@
 import { IpcMain } from 'electron'
-import { NOTICES } from '../../shared/ipcChannels'
+import { NOTICES, RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import type { NoticeService } from '../notices/NoticeService'
 import { ipcError, ipcSuccess } from './ipcResult'
 import { createLogger } from '../../shared/logger'
@@ -13,7 +13,14 @@ const isNoticeId = (value: unknown): value is number =>
 /** What the notice channels call on the notice service. */
 export type NoticeChannelTarget = Pick<
   NoticeService,
-  'loaded' | 'snapshot' | 'check' | 'markRead' | 'openLink' | 'imageDataUrl' | 'setEnabled'
+  | 'loaded'
+  | 'snapshot'
+  | 'check'
+  | 'markRead'
+  | 'openLink'
+  | 'imageDataUrl'
+  | 'setEnabled'
+  | 'takePageRequest'
 >
 
 /** Notices are reached by id, so a page never hands main a URL to open or fetch. */
@@ -21,8 +28,13 @@ export function setupNoticeHandlers(
   ipcMain: Pick<IpcMain, 'handle'>,
   notices: NoticeChannelTarget,
 ): void {
-  handleInvoke(ipcMain, NOTICES.GET_STATE, log, async () => {
+  // The main window's page asks for notices once its listeners are up, so a page request made
+  // while it was closed or loading reaches it here.
+  handleInvoke(ipcMain, NOTICES.GET_STATE, log, async (event) => {
     await notices.loaded
+    if (notices.takePageRequest()) {
+      event.sender.send(RENDERER_RECEIVE.NOTICES_OPEN_PAGE, undefined)
+    }
     return notices.snapshot()
   })
 

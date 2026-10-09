@@ -1,16 +1,18 @@
-import { beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+import type { HelpMenuActions } from '../menu'
 
 const createMainWindow = jest.fn()
 const getMainWindow = jest.fn<() => unknown>(() => null)
 const setControllerManager = jest.fn()
 const setupIpcHandlers = jest.fn()
-const setupMenu = jest.fn()
+const setupMenu = jest.fn((_help: HelpMenuActions) => {})
 const controllerInit = jest.fn<() => Promise<void>>()
 const controllerShutdown = jest.fn<() => Promise<void>>()
 const closeAllWindows = jest.fn(async () => {})
 const closeWindowsForQuit = jest.fn(async () => true)
 const isQuitting = jest.fn(() => false)
 const configSettled = jest.fn(async () => {})
+const focusMainWindow = jest.fn()
 
 jest.mock('electron', () => ({
   app: {
@@ -21,13 +23,20 @@ jest.mock('electron', () => ({
   },
   ipcMain: {},
   net: { fetch: jest.fn() },
-  shell: { openExternal: jest.fn() },
+  shell: { openExternal: jest.fn(async () => {}) },
 }))
 
 const startNotices = jest.fn()
 const disposeNotices = jest.fn()
+const checkNotices = jest.fn(async () => ({ outcome: 'up-to-date' }))
+const requestPage = jest.fn()
 jest.mock('../notices/NoticeService', () => ({
-  NoticeService: jest.fn(() => ({ start: startNotices, dispose: disposeNotices })),
+  NoticeService: jest.fn(() => ({
+    start: startNotices,
+    dispose: disposeNotices,
+    check: checkNotices,
+    requestPage,
+  })),
 }))
 jest.mock('../notices/noticeEndpoints', () => ({
   resolveNoticeEndpoints: () => ({ feedUrl: 'https://example.test/feed', imageBases: [] }),
@@ -41,6 +50,7 @@ jest.mock('../WindowManager', () => ({
     closeAllWindows,
     closeWindowsForQuit,
     isQuitting,
+    focusMainWindow,
   })),
 }))
 
@@ -69,7 +79,9 @@ jest.mock('../blackoutShortcut', () => ({
   })),
 }))
 
+import { shell } from 'electron'
 import { Application } from '../application'
+import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { resetLogConfiguration, setLogSink } from '../../shared/logger'
 
 describe('Application init', () => {
@@ -251,3 +263,81 @@ describe('Application quit', () => {
     expect(completed).toBe(true)
   })
 })
+
+describe('Application Help menu', () => {
+  const send = jest.fn()
+
+  async function helpActions(window: unknown): Promise<HelpMenuActions> {
+    getMainWindow.mockReturnValue(window)
+    controllerInit.mockResolvedValue(undefined)
+    await new Application().init()
+    return setupMenu.mock.lastCall![0]
+  }
+
+  const loadedWindow = (loading = false) => ({
+    once: jest.fn(),
+    isDestroyed: () => false,
+    webContents: { send, isLoading: () => loading },
+  })
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  afterEach(() => {
+    getMainWindow.mockReturnValue(null)
+  })
+
+  it('reports a Check for Updates result to the main window', async () => {
+    const actions = await helpActions(loadedWindow())
+
+    actions.checkForUpdates()
+
+    await waitForCall(send, RENDERER_RECEIVE.NOTICES_CHECK_RESULT)
+    expect(checkNotices).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith(RENDERER_RECEIVE.NOTICES_CHECK_RESULT, {
+      outcome: 'up-to-date',
+    })
+  })
+
+  it('shows the Notifications page in a loaded main window for Check for Updates', async () => {
+    const actions = await helpActions(loadedWindow())
+
+    actions.checkForUpdates()
+
+    expect(send).toHaveBeenCalledWith(RENDERER_RECEIVE.NOTICES_OPEN_PAGE, undefined)
+    expect(requestPage).not.toHaveBeenCalled()
+    expect(focusMainWindow).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['still loading', () => loadedWindow(true)],
+    ['closed', () => null],
+  ])('holds the page request for a main window %s', async (_label, window) => {
+    const actions = await helpActions(window())
+
+    actions.checkForUpdates()
+
+    expect(send).not.toHaveBeenCalledWith(RENDERER_RECEIVE.NOTICES_OPEN_PAGE, undefined)
+    expect(requestPage).toHaveBeenCalledTimes(1)
+    expect(focusMainWindow).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Application Help documentation', () => {
+  it('opens the documentation in the browser', async () => {
+    controllerInit.mockResolvedValue(undefined)
+    await new Application().init()
+
+    setupMenu.mock.lastCall![0].openDocumentation()
+
+    expect(jest.mocked(shell.openExternal)).toHaveBeenCalledWith('https://photonics.rocks/docs/')
+  })
+})
+
+/** Waits for `mock` to be called with `first`, through the promise ticks a check takes. */
+async function waitForCall(mock: jest.Mock, first: unknown): Promise<void> {
+  for (let i = 0; i < 10 && !mock.mock.calls.some((call) => call[0] === first); i += 1) {
+    await Promise.resolve()
+  }
+}

@@ -89,6 +89,7 @@ export class NoticeService {
   private inFlight: Promise<NoticeCheckResult> | null = null
   private readonly imageFetches = new Map<number, Promise<string | null>>()
   private prefsWrite: Promise<void> = Promise.resolve()
+  private pageRequested = false
   private firstCheckTimer: ReturnType<typeof setTimeout> | null = null
   private started = false
   private readonly now: () => number
@@ -157,6 +158,18 @@ export class NoticeService {
       ),
     }))
     this.publish()
+  }
+
+  /** Holds a request to show the Notifications page in the next main window page that loads. */
+  requestPage(): void {
+    this.pageRequested = true
+  }
+
+  /** Whether a page request is waiting, clearing it. */
+  takePageRequest(): boolean {
+    const requested = this.pageRequested
+    this.pageRequested = false
+    return requested
   }
 
   /** Turns notices on or off. Turning them on checks straight away. */
