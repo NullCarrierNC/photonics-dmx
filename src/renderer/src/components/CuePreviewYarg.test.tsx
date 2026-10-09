@@ -154,7 +154,7 @@ describe('CuePreviewYarg post-processing chip', () => {
     await renderWithCueData(cueData({ postProcessing: 'SepiaTone' }), false)
 
     const value = screen.getByText('Sepia Tone')
-    expect(value.parentElement?.className).not.toContain('rounded')
+    expect(value.parentElement?.className).not.toContain('rounded-sm')
     expect(value.parentElement?.className).not.toContain('bg-emerald-200')
   })
 })

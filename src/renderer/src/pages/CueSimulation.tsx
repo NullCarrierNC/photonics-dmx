@@ -459,7 +459,7 @@ const CueSimulation: React.FC = () => {
                 <select
                   value={selectedRegistryType}
                   onChange={(e) => handleRegistryChange(e.target.value as CueRegistryType)}
-                  className="p-2 pr-8 border rounded dark:bg-gray-700 dark:text-gray-200 h-10"
+                  className="p-2 pr-8 border rounded-sm dark:bg-gray-700 dark:text-gray-200 h-10"
                   style={{ width: '150px' }}>
                   <option value="YARG">YARG</option>
                   <option value="RB3E">RB3E</option>
@@ -513,7 +513,7 @@ const CueSimulation: React.FC = () => {
       {!isAudioReactiveEnabled && (
         <>
           {liveInput && (
-            <div className="mb-4 p-3 rounded border border-amber-300 dark:border-amber-600 bg-amber-50 dark:bg-amber-900/30 text-sm text-amber-800 dark:text-amber-300">
+            <div className="mb-4 p-3 rounded-sm border border-amber-300 dark:border-amber-600 bg-amber-50 dark:bg-amber-900/30 text-sm text-amber-800 dark:text-amber-300">
               {liveInput} is enabled and owns the lights. Disable {liveInput} to simulate cues.
             </div>
           )}

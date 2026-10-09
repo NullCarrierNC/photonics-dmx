@@ -88,7 +88,7 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
               onChange={(e) => {
                 if (isExtraChannelType(e.target.value)) handleTypeChange(i, e.target.value)
               }}
-              className="p-2 border border-gray-300 rounded text-black flex-grow">
+              className="p-2 border border-gray-300 rounded-sm text-black grow">
               {offeredTypes.map((type) => (
                 <option key={type} value={type}>
                   {EXTRA_CHANNEL_TYPE_LABELS[type]}
@@ -116,7 +116,7 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
                   max={255}
                   value={extra.value ?? 0}
                   onCommit={(value) => handleValueChange(i, value)}
-                  className="p-2 border border-gray-300 rounded w-[80px] text-black"
+                  className="p-2 border border-gray-300 rounded-sm w-[80px] text-black"
                 />
               </span>
             )}
@@ -124,7 +124,7 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
               type="button"
               aria-label={`Remove ${label}`}
               onClick={() => handleRemove(i)}
-              className="text-xs px-2 py-1 rounded border border-gray-400 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 text-red-500">
+              className="text-xs px-2 py-1 rounded-sm border border-gray-400 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 text-red-500">
               ✕
             </button>
           </div>
@@ -142,7 +142,7 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
       <button
         type="button"
         onClick={handleAdd}
-        className="px-3 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600">
+        className="px-3 py-1 text-sm bg-blue-500 text-white rounded-sm hover:bg-blue-600">
         + Add Channel
       </button>
     </div>

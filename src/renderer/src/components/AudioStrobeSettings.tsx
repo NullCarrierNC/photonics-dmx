@@ -25,7 +25,7 @@ const AudioStrobeSettings: React.FC = () => {
         <label className="flex items-center gap-2 cursor-pointer">
           <input
             type="checkbox"
-            className="form-checkbox h-5 w-5 rounded text-blue-600"
+            className="form-checkbox h-5 w-5 rounded-sm text-blue-600"
             checked={strobeEnabled}
             disabled={busy}
             onChange={(e) => void audio.save({ strobeEnabled: e.target.checked })}

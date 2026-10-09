@@ -43,7 +43,7 @@ export const OpenDmxConfigCard: React.FC<OpenDmxConfigCardProps> = ({
           aria-label="COM"
           value={comPort}
           onCommit={onComPortChange}
-          className="border border-gray-300 dark:border-gray-600 rounded px-3 py-2 w-64 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+          className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 w-64 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
           placeholder="COM4"
         />
       </div>
@@ -58,7 +58,7 @@ export const OpenDmxConfigCard: React.FC<OpenDmxConfigCardProps> = ({
           onCommit={onRefreshRateChange}
           min={0}
           max={DMX_OUTPUT_REFRESH_RATE_HZ_MAX}
-          className="border border-gray-300 dark:border-gray-600 rounded px-3 py-2 w-20 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+          className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 w-20 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
         />
         <span className="text-xs text-gray-500 dark:text-gray-400">
           Hz ({OPEN_DMX_REFRESH_RATE_HZ_MIN}-{DMX_OUTPUT_REFRESH_RATE_HZ_MAX})

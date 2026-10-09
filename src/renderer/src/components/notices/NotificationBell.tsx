@@ -21,7 +21,7 @@ const NotificationBell: React.FC = () => {
     <button
       type="button"
       onClick={() => void navigate(Pages.Notifications)}
-      className="relative flex items-center justify-center shrink-0 w-12 hover:opacity-80 focus:outline-none"
+      className="relative flex items-center justify-center shrink-0 w-12 hover:opacity-80 focus:outline-hidden"
       aria-label={unread ? `Notifications, ${SEVERITY_LABEL[unread]} unread` : 'Notifications'}>
       <FiBell size={32} className={unread === 'critical' ? 'text-red-500' : 'text-white'} />
       {unread && (

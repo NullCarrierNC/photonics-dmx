@@ -30,7 +30,7 @@ const EventNode: React.FC<NodeProps<EditorNodeData>> = ({ id, data, selected }) 
   const selectedStyles = selected
     ? 'shadow-[0_0_18px_16px_rgba(59,130,246,0.8)] ring-[5px] ring-blue-400'
     : ''
-  const baseClasses = `px-3 py-2 rounded-lg border-2 text-xs shadow-sm min-w-[140px] ${NODE_WIDTH_STYLES}`
+  const baseClasses = `px-3 py-2 rounded-lg border-2 text-xs shadow-xs min-w-[140px] ${NODE_WIDTH_STYLES}`
   const defaultClasses = trigger ? '' : ' border-blue-400 bg-blue-50 dark:bg-blue-900/40'
   const bgStyle = trigger?.color
     ? { borderColor: trigger.color, backgroundColor: `${trigger.color}18` }

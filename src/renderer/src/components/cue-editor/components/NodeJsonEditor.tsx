@@ -353,14 +353,14 @@ function DefinitionTextEditor<
         <button
           type="button"
           onClick={onCancel}
-          className="px-3 py-1.5 text-sm font-medium rounded text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500">
+          className="px-3 py-1.5 text-sm font-medium rounded-sm text-white bg-red-600 hover:bg-red-700 focus:outline-hidden focus:ring-2 focus:ring-red-500">
           Cancel
         </button>
         {showSaveButton ? (
           <button
             type="button"
             onClick={handleSave}
-            className="px-3 py-1.5 text-sm font-medium rounded text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500">
+            className="px-3 py-1.5 text-sm font-medium rounded-sm text-white bg-green-600 hover:bg-green-700 focus:outline-hidden focus:ring-2 focus:ring-green-500">
             Apply
           </button>
         ) : (
@@ -368,7 +368,7 @@ function DefinitionTextEditor<
             type="button"
             onClick={() => void handleValidate()}
             disabled={validating}
-            className="px-3 py-1.5 text-sm font-medium rounded text-white bg-orange-500 hover:bg-orange-600 focus:outline-none focus:ring-2 focus:ring-orange-400">
+            className="px-3 py-1.5 text-sm font-medium rounded-sm text-white bg-orange-500 hover:bg-orange-600 focus:outline-hidden focus:ring-2 focus:ring-orange-400">
             Validate
           </button>
         )}
@@ -383,7 +383,7 @@ function DefinitionTextEditor<
           <button
             type="button"
             onClick={handleReload}
-            className="px-2 py-1 rounded text-white bg-amber-600 hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-500">
+            className="px-2 py-1 rounded-sm text-white bg-amber-600 hover:bg-amber-700 focus:outline-hidden focus:ring-2 focus:ring-amber-500">
             Reload
           </button>
         </div>

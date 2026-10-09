@@ -67,7 +67,7 @@ const EffectRaiserEditor: React.FC<EffectRaiserEditorProps> = ({
           type="checkbox"
           checked={node.isPersistent ?? false}
           onChange={(e) => updateNode({ isPersistent: e.target.checked })}
-          className="rounded"
+          className="rounded-sm"
         />
         Persistent (loop)
       </label>
@@ -77,7 +77,7 @@ const EffectRaiserEditor: React.FC<EffectRaiserEditorProps> = ({
 
       {/* Parameter Values Configuration */}
       {parameterVars.length === 0 ? (
-        <div className="mt-3 p-2 bg-gray-50 dark:bg-gray-800 rounded text-[10px] text-gray-500">
+        <div className="mt-3 p-2 bg-gray-50 dark:bg-gray-800 rounded-sm text-[10px] text-gray-500">
           This effect has no parameters defined.
         </div>
       ) : (

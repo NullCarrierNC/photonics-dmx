@@ -402,7 +402,7 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
             {/* Venue Size holds all song, so it sits on the card rather than in a chip. */}
             <div>
               <p className="font-medium">Venue Size:</p>
-              <div className="p-2 rounded">
+              <div className="p-2 rounded-sm">
                 <p>{currentCueData.venueSize || 'Unknown'}</p>
               </div>
             </div>
@@ -419,7 +419,7 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
             <div>
               <p className="font-medium">Beat Event:</p>
               <div
-                className={`p-2 rounded ${beatReceived ? 'bg-yellow-200 dark:bg-yellow-500' : 'bg-gray-100 dark:bg-gray-600'}`}>
+                className={`p-2 rounded-sm ${beatReceived ? 'bg-yellow-200 dark:bg-yellow-500' : 'bg-gray-100 dark:bg-gray-600'}`}>
                 {beatReceived ? (
                   <p className="font-bold">{lastBeatType}</p>
                 ) : (
@@ -432,7 +432,7 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
             <div>
               <p className="font-medium">Measure Event:</p>
               <div
-                className={`p-2 rounded ${measureReceived ? 'bg-yellow-200 dark:bg-yellow-500' : 'bg-gray-100 dark:bg-gray-600'}`}>
+                className={`p-2 rounded-sm ${measureReceived ? 'bg-yellow-200 dark:bg-yellow-500' : 'bg-gray-100 dark:bg-gray-600'}`}>
                 {measureReceived ? (
                   <p className="font-bold">{lastMeasureType}</p>
                 ) : (
@@ -445,7 +445,7 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
             <div>
               <p className="font-medium">Keyframe Event:</p>
               <div
-                className={`p-2 rounded ${keyframeReceived ? 'bg-emerald-200 dark:bg-emerald-900' : 'bg-gray-100 dark:bg-gray-600'}`}>
+                className={`p-2 rounded-sm ${keyframeReceived ? 'bg-emerald-200 dark:bg-emerald-900' : 'bg-gray-100 dark:bg-gray-600'}`}>
                 {keyframeReceived ? <p className="font-bold">{lastKeyframeType}</p> : <p>Off</p>}
               </div>
             </div>

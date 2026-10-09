@@ -60,7 +60,7 @@ const CurrentCueSummary: React.FC<CurrentCueSummaryProps> = ({
     </div>
     <div className="overflow-x-auto">
       {gameModeEnabled ? (
-        <div className="grid w-full min-w-[36rem] grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid w-full min-w-xl grid-cols-4 gap-3 sm:gap-4">
           <div className="min-w-0">
             <p className="font-medium text-gray-800 dark:text-gray-200">Lighting Cue Group</p>
             <p className="text-sm text-gray-700 dark:text-gray-300">
@@ -116,7 +116,7 @@ const CurrentCueSummary: React.FC<CurrentCueSummaryProps> = ({
       <div className="mt-3 pt-3 border-t border-gray-300 dark:border-gray-600">
         <div className="overflow-x-auto">
           {gameModeEnabled ? (
-            <div className="grid w-full min-w-[36rem] grid-cols-4 gap-3 sm:gap-4">
+            <div className="grid w-full min-w-xl grid-cols-4 gap-3 sm:gap-4">
               <div className="min-w-0">
                 <p className="font-medium text-gray-800 dark:text-gray-200">Motion Cue Group</p>
                 <p className="text-sm text-gray-700 dark:text-gray-300">

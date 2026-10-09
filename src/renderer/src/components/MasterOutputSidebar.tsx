@@ -13,7 +13,7 @@ export const MASTER_OUTPUT_SIDEBAR_WIDTH_PX = 99
 // Fixed height because a label can wrap onto a different number of lines when it toggles, and a
 // fixed button keeps the other one where it is under the pointer.
 const TOGGLE_BASE =
-  'w-full min-h-[3rem] flex items-center justify-center text-center rounded border-2 px-1 py-2 text-[11px] font-bold leading-tight focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed'
+  'w-full min-h-12 flex items-center justify-center text-center rounded-sm border-2 px-1 py-2 text-[11px] font-bold leading-tight focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed'
 
 /** Red marks the state needing the operator's attention: strobes live, or the rig blacked out. */
 const TOGGLE_ALERT = 'bg-red-600 border-transparent text-white enabled:hover:bg-red-700'
@@ -126,14 +126,14 @@ const MasterOutputSidebar: React.FC = () => {
         </button>
       </div>
 
-      <div className="flex-grow flex flex-col items-center gap-3 py-3 min-h-0">
+      <div className="grow flex flex-col items-center gap-3 py-3 min-h-0">
         <label
           htmlFor="master-dimmer"
           className="text-[11px] font-medium uppercase tracking-wide text-gray-600 dark:text-gray-400">
           Brightness
         </label>
 
-        <div className="relative flex-grow min-h-0 w-full flex justify-center">
+        <div className="relative grow min-h-0 w-full flex justify-center">
           <FaderScale side="left" />
           <input
             id="master-dimmer"

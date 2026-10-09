@@ -308,7 +308,7 @@ const ActiveRigsSettings: React.FC = () => {
               void oneWriteAtATime(() => handleAllowMultipleActiveRigsChange(e.target.checked))
             }
             disabled={writing}
-            className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+            className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded-sm focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
           />
           <label
             htmlFor="allowMultipleActiveRigs"
@@ -382,7 +382,7 @@ const ActiveRigsSettings: React.FC = () => {
                           void oneWriteAtATime(() => handleActiveToggle(rig.id, e.target.checked))
                         }
                         disabled={writing}
-                        className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                        className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded-sm focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
                       />
                     ) : (
                       <input
@@ -413,7 +413,7 @@ const ActiveRigsSettings: React.FC = () => {
                             )
                           }
                           disabled={writing}
-                          className="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                          className="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded-sm focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
                         />
                         Horiz
                       </label>
@@ -431,7 +431,7 @@ const ActiveRigsSettings: React.FC = () => {
                             )
                           }
                           disabled={writing}
-                          className="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                          className="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded-sm focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
                         />
                         Vert
                       </label>
@@ -458,7 +458,7 @@ const ActiveRigsSettings: React.FC = () => {
                                   )
                                 }
                                 disabled={writing}
-                                className="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                                className="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded-sm focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
                               />
                               {WIRE_SENDER_LABELS[senderId]}
                             </label>
@@ -479,12 +479,12 @@ const ActiveRigsSettings: React.FC = () => {
                         <button
                           onClick={() => void oneWriteAtATime(() => handleDelete(rig.id))}
                           disabled={writing}
-                          className="px-2 py-1 bg-red-500 text-white rounded hover:bg-red-600 text-xs disabled:opacity-50 disabled:cursor-not-allowed">
+                          className="px-2 py-1 bg-red-500 text-white rounded-sm hover:bg-red-600 text-xs disabled:opacity-50 disabled:cursor-not-allowed">
                           Yes
                         </button>
                         <button
                           onClick={() => setShowDeleteConfirm(null)}
-                          className="px-2 py-1 bg-gray-500 text-white rounded hover:bg-gray-600 text-xs">
+                          className="px-2 py-1 bg-gray-500 text-white rounded-sm hover:bg-gray-600 text-xs">
                           No
                         </button>
                       </div>
@@ -492,7 +492,7 @@ const ActiveRigsSettings: React.FC = () => {
                       <button
                         onClick={() => setShowDeleteConfirm(rig.id)}
                         disabled={writing}
-                        className="px-2 py-1 bg-red-500 text-white rounded hover:bg-red-600 text-xs disabled:opacity-50 disabled:cursor-not-allowed">
+                        className="px-2 py-1 bg-red-500 text-white rounded-sm hover:bg-red-600 text-xs disabled:opacity-50 disabled:cursor-not-allowed">
                         Delete
                       </button>
                     )}

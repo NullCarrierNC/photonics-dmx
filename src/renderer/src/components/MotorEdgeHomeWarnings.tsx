@@ -8,7 +8,7 @@ export function MotorEdgeHomeWarnings(props: { panHome: number; tiltHome: number
   }
   return (
     <div
-      className="rounded border border-amber-400/80 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-950 dark:text-amber-100 space-y-2"
+      className="rounded-sm border border-amber-400/80 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-950 dark:text-amber-100 space-y-2"
       data-testid="mh-cal-edge-home-warning"
       role="status">
       {panEdge && (

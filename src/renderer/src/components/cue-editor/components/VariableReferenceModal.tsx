@@ -25,7 +25,7 @@ const VariableReferenceModal: React.FC<Props> = ({ isOpen, variableName, referen
         The variable <span className="font-semibold">{variableName}</span> is referenced by the
         following nodes. Remove those references before deleting it.
       </p>
-      <div className="max-h-[240px] overflow-y-auto rounded border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 p-3">
+      <div className="max-h-[240px] overflow-y-auto rounded-sm border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 p-3">
         <ul className="space-y-1 text-sm text-gray-700 dark:text-gray-200">
           {references.map((ref) => (
             <li key={ref}>{ref}</li>
@@ -35,7 +35,7 @@ const VariableReferenceModal: React.FC<Props> = ({ isOpen, variableName, referen
       <div className="flex justify-end mt-5">
         <button
           onClick={onClose}
-          className="px-4 py-2 text-sm rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600">
+          className="px-4 py-2 text-sm rounded-sm bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600">
           Close
         </button>
       </div>

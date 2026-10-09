@@ -147,7 +147,7 @@ const BrightnessSettings: React.FC = () => {
                 <p className="text-xs text-gray-500 dark:text-gray-400">{description}</p>
               </div>
               <div className="flex items-center space-x-2">
-                <span className="text-sm text-gray-600 dark:text-gray-400 min-w-[3rem] text-right">
+                <span className="text-sm text-gray-600 dark:text-gray-400 min-w-12 text-right">
                   {localBrightness[key]}
                 </span>
                 <span className="text-xs text-gray-500 dark:text-gray-400">/ 255</span>
@@ -178,7 +178,7 @@ const BrightnessSettings: React.FC = () => {
                 value={localBrightness[key]}
                 onCommit={(value) => void handleBrightnessChange(key, value)}
                 aria-label={`${label} level`}
-                className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white text-center"
+                className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-sm dark:bg-gray-700 dark:text-white text-center"
               />
             </div>
           </div>
@@ -194,7 +194,7 @@ const BrightnessSettings: React.FC = () => {
       <div className="mt-3 pt-4 border-t border-gray-200 dark:border-gray-600">
         <button
           onClick={() => void handleResetToDefaults()}
-          className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-200 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800">
+          className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-200 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800">
           Reset to Defaults
         </button>
       </div>

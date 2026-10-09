@@ -51,8 +51,8 @@ const ConfirmModal: FC<ConfirmModalProps> = ({
           disabled={busy}
           className={
             danger
-              ? 'px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 disabled:opacity-50'
-              : 'px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50'
+              ? 'px-4 py-2 bg-red-500 text-white rounded-sm hover:bg-red-600 disabled:opacity-50'
+              : 'px-4 py-2 bg-blue-500 text-white rounded-sm hover:bg-blue-600 disabled:opacity-50'
           }>
           {confirmLabel}
         </button>
@@ -60,7 +60,7 @@ const ConfirmModal: FC<ConfirmModalProps> = ({
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="px-4 py-2 bg-gray-400 text-white rounded hover:bg-gray-500 disabled:opacity-50">
+          className="px-4 py-2 bg-gray-400 text-white rounded-sm hover:bg-gray-500 disabled:opacity-50">
           {cancelLabel}
         </button>
       </div>

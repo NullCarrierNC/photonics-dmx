@@ -116,7 +116,7 @@ const AudioToggle = ({ notReady = false, disabled = false, className }: AudioTog
           disabled={held || isSaving}
           className={`w-12 h-6 rounded-full ${
             isAudioEnabled ? 'bg-green-500' : 'bg-gray-400'
-          } relative focus:outline-none ${
+          } relative focus:outline-hidden ${
             held || isSaving ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
           }`}>
           <div
@@ -139,7 +139,7 @@ const AudioToggle = ({ notReady = false, disabled = false, className }: AudioTog
             title={gameModeEnabled ? 'Game: cues cycle automatically' : 'Manual: pick a cue'}
             className={`w-9 h-5 rounded-full shrink-0 ${
               gameModeEnabled ? 'bg-blue-500' : 'bg-gray-400 dark:bg-gray-500'
-            } relative focus:outline-none ${
+            } relative focus:outline-hidden ${
               disabled || gameModeSaving ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
             }`}>
             <div

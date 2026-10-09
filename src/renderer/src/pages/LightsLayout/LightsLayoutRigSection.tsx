@@ -44,7 +44,7 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
           <select
             value={activeRigId || ''}
             onChange={(e) => void selectRig(e.target.value)}
-            className="border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white min-w-[200px]">
+            className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white min-w-[200px]">
             {rigs.map((rig) => (
               <option key={rig.id} value={rig.id}>
                 {rig.name}
@@ -56,7 +56,7 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
         <button
           onClick={onNewRig}
           disabled={writesHeld}
-          className="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+          className="px-4 py-2 bg-green-500 text-white rounded-sm hover:bg-green-600 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
           New Rig
         </button>
 
@@ -64,7 +64,7 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
           onClick={onDuplicate}
           disabled={!activeRigId || writesHeld}
           title="Create a copy of the selected rig"
-          className="px-4 py-2 bg-indigo-500 text-white rounded hover:bg-indigo-600 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+          className="px-4 py-2 bg-indigo-500 text-white rounded-sm hover:bg-indigo-600 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
           Duplicate
         </button>
 
@@ -72,7 +72,7 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
           onClick={onDelete}
           disabled={rigs.length <= 1 || writesHeld}
           title={rigs.length <= 1 ? 'You need at least one rig' : 'Delete the selected rig'}
-          className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+          className="px-4 py-2 bg-red-600 text-white rounded-sm hover:bg-red-700 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
           Delete
         </button>
 
@@ -82,7 +82,7 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
             type="text"
             value={rigName}
             onChange={(e) => setRigName(e.target.value)}
-            className="border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white min-w-[150px]"
+            className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white min-w-[150px]"
             placeholder="Rig Name"
           />
         </div>

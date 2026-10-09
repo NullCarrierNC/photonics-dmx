@@ -101,7 +101,7 @@ const ConditionalLogicEditor: React.FC<ConditionalLogicEditorProps> = ({
       <label className="flex flex-col font-medium">
         Comparator
         <select
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={node.comparator}
           onChange={(event) => updateNode({ comparator: event.target.value as LogicComparator })}>
           <option value=">">&gt;</option>

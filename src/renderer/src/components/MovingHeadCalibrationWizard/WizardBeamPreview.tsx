@@ -50,7 +50,7 @@ export function WizardBeamPreview({
       <span className="text-xs text-gray-600 dark:text-gray-400">
         {stageLabelsReady ? 'Beam direction' : 'Motor position'}
       </span>
-      <div className="relative flex items-center justify-center w-[5.5rem] h-[5.5rem]">
+      <div className="relative flex items-center justify-center w-22 h-22">
         {stageLabelsReady ? (
           <>
             <span className={`absolute -top-0.5 left-1/2 -translate-x-1/2 ${labelClass}`}>US</span>

@@ -437,7 +437,7 @@ export function CueGroupsPanel<G extends CueGroupRowData, C extends CueRowData>(
                       <div key={cue.id} className="flex items-start gap-2 pl-4">
                         <input
                           type="checkbox"
-                          className="form-checkbox mt-0.5 h-4 w-4 text-blue-600 rounded shrink-0"
+                          className="form-checkbox mt-0.5 h-4 w-4 text-blue-600 rounded-sm shrink-0"
                           checked={isOn}
                           onChange={(e) => void handleCueToggle(group.id, cue.id, e.target.checked)}
                           aria-labelledby={rowLabelId}

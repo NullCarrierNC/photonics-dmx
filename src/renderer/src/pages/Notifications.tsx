@@ -28,7 +28,7 @@ const Notifications: React.FC = () => {
           type="button"
           onClick={() => void check()}
           disabled={checking}
-          className="px-4 py-2 rounded bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50">
+          className="px-4 py-2 rounded-sm bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50">
           {checking ? 'Checking...' : 'Check for updates'}
         </button>
       </div>

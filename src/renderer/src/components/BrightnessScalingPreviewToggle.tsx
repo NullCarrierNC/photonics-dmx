@@ -34,7 +34,7 @@ const BrightnessScalingPreviewToggle: React.FC<BrightnessScalingPreviewTogglePro
         type="checkbox"
         checked={enabled}
         onChange={(e) => setEnabled(e.target.checked)}
-        className="h-3.5 w-3.5 text-blue-600 border-gray-300 rounded"
+        className="h-3.5 w-3.5 text-blue-600 border-gray-300 rounded-sm"
       />
       <span className="text-[10px] sm:text-[11px] font-medium leading-tight text-gray-600 dark:text-gray-400">
         Preview Brightness Scaling

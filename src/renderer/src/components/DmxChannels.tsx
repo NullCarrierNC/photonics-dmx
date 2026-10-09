@@ -98,7 +98,7 @@ const DmxChannels: React.FC<DmxChannelsProps> = ({ light, onChannelChange }) => 
                   const newValue = e.target.checked
                   onChannelChange(channelName, newValue)
                 }}
-                className="h-4 w-4 text-blue-600 border-gray-300 rounded"
+                className="h-4 w-4 text-blue-600 border-gray-300 rounded-sm"
               />
             ) : null}
           </div>

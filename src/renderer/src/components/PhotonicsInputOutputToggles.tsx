@@ -44,7 +44,7 @@ const DmxSettingsAccordion = ({ startOpen }: DmxSettingsProps) => {
   const noActiveRig = rigsLoaded && !hasInvalidConfig && !rigs.some((rig) => rig.active)
 
   return (
-    <div className=" rounded-lg shadow-sm mb-4">
+    <div className=" rounded-lg shadow-xs mb-4">
       <button
         className="flex flex-row gap-4 items-center text-left font-semibold bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200"
         onClick={() => setIsOpen(!isOpen)}>
@@ -107,7 +107,7 @@ const DmxSettingsAccordion = ({ startOpen }: DmxSettingsProps) => {
           {hasInvalidConfig && (
             <div className="mt-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
               <div className="flex items-center">
-                <div className="flex-shrink-0">
+                <div className="shrink-0">
                   <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
                     <path
                       fillRule="evenodd"

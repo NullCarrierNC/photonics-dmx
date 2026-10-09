@@ -19,7 +19,7 @@ export function DmxRigSelectField({
   onChange,
   showInactiveSuffix = false,
   className = 'mb-6',
-  selectClassName = 'border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white min-w-[220px]',
+  selectClassName = 'border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white min-w-[220px]',
   disabled = false,
 }: DmxRigSelectFieldProps): JSX.Element {
   const empty = rigs.length === 0

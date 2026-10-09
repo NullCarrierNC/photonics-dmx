@@ -134,7 +134,7 @@ const DebugPanel: React.FC<DebugPanelProps> = ({ className }) => {
         </div>
       </div>
       {!isCollapsed && (
-        <div className="mt-2 flex-1 min-h-0 overflow-y-auto rounded border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 p-2 space-y-2 text-xs">
+        <div className="mt-2 flex-1 min-h-0 overflow-y-auto rounded-sm border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 p-2 space-y-2 text-xs">
           {entries.length === 0 && <div className="text-gray-500">No debug output yet.</div>}
           {outputRows.map(({ key, entry }) => (
             <div key={key} className="space-y-1">

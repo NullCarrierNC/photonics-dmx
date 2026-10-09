@@ -27,13 +27,13 @@ const VariableList: React.FC<VariableListProps> = ({
         return (
           <div
             key={varDef.name}
-            className="flex items-center gap-2 text-[11px] p-1.5 rounded border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
+            className="flex items-center gap-2 text-[11px] p-1.5 rounded-sm border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800"
             title={descriptionTooltip ? descriptionTooltip : undefined}>
             <div className="flex-1 min-w-0">
               <div className="font-mono font-semibold truncate">
                 {varDef.name}
                 {showParameterBadge && varDef.isParameter && (
-                  <span className="ml-2 text-[10px] px-1.5 py-0.5 bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 rounded">
+                  <span className="ml-2 text-[10px] px-1.5 py-0.5 bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 rounded-sm">
                     Parameter
                   </span>
                 )}

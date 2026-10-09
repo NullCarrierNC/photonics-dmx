@@ -249,7 +249,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
           onEffectsChange={handleEffectsChange}
         />
       </Panel>
-      <Separator className="w-2 shrink-0 rounded bg-gray-200 dark:bg-gray-700 hover:bg-blue-400 transition-colors data-[resize-handle-active]:bg-blue-500 cursor-col-resize min-w-2" />
+      <Separator className="w-2 shrink-0 rounded-sm bg-gray-200 dark:bg-gray-700 hover:bg-blue-400 transition-colors data-resize-handle-active:bg-blue-500 cursor-col-resize min-w-2" />
       <Panel id="center" minSize="30%" className="flex flex-col min-h-0 overflow-hidden">
         <section
           className={`flex flex-col flex-1 min-h-0 overflow-hidden bg-white dark:bg-gray-900 rounded-lg shadow-inner ${!hasFile ? 'opacity-50 pointer-events-none' : ''}`}>
@@ -349,7 +349,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
           <CueEditorWarnings warnings={warningMessages} />
         </section>
       </Panel>
-      <Separator className="w-2 shrink-0 rounded bg-gray-200 dark:bg-gray-700 hover:bg-blue-400 transition-colors data-[resize-handle-active]:bg-blue-500 cursor-col-resize min-w-2" />
+      <Separator className="w-2 shrink-0 rounded-sm bg-gray-200 dark:bg-gray-700 hover:bg-blue-400 transition-colors data-resize-handle-active:bg-blue-500 cursor-col-resize min-w-2" />
       <Panel id="right" minSize="15%" maxSize="50%" className="overflow-hidden">
         <div className={`h-full ${!hasFile ? 'opacity-50 pointer-events-none' : ''}`}>
           <NodeSidebar

@@ -84,7 +84,7 @@ const ActionNode: React.FC<NodeProps<EditorNodeData>> = ({ id, data, selected })
   return (
     <FlowNodeFrame
       id={id}
-      className={`px-3 py-2 rounded-lg border text-xs shadow-sm min-w-[160px] relative ${NODE_WIDTH_STYLES} ${selectedStyles}`}
+      className={`px-3 py-2 rounded-lg border text-xs shadow-xs min-w-[160px] relative ${NODE_WIDTH_STYLES} ${selectedStyles}`}
       style={{
         borderColor: isColorVariable ? '#666' : 'rgba(0,0,0,0.15)',
         borderStyle: isColorVariable ? 'dashed' : 'solid',

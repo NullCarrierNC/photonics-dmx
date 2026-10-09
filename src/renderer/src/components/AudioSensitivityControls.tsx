@@ -74,7 +74,7 @@ const AudioSensitivityControls: React.FC<AudioSensitivityControlsProps> = ({ com
         <span className={COMPACT_LABEL_CLASS}>Strobe</span>
         <input
           type="checkbox"
-          className="form-checkbox h-5 w-5 rounded text-blue-600 shrink-0"
+          className="form-checkbox h-5 w-5 rounded-sm text-blue-600 shrink-0"
           checked={strobeEnabled}
           disabled={controlsDisabled}
           onChange={(e) => {

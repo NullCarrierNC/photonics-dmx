@@ -53,7 +53,7 @@ const ConsoleChannelRow: React.FC<ConsoleChannelRowProps> = ({
             placeholder="Not set"
             disabled
             readOnly
-            className="w-20 p-1 border rounded text-sm border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
+            className="w-20 p-1 border rounded-sm text-sm border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
           />
         )}
         {assigned && (

@@ -76,7 +76,7 @@ const CueMetadataForm: React.FC<Props> = ({
               <label className="flex flex-col text-xs font-medium">
                 Filename
                 <input
-                  className="mt-1 rounded border px-2 py-1 bg-gray-100 dark:bg-gray-700 dark:border-gray-600 text-gray-600 dark:text-gray-400 cursor-not-allowed"
+                  className="mt-1 rounded-sm border px-2 py-1 bg-gray-100 dark:bg-gray-700 dark:border-gray-600 text-gray-600 dark:text-gray-400 cursor-not-allowed"
                   value={filename}
                   readOnly
                   title="Filename is set when creating the file and cannot be changed"
@@ -85,7 +85,7 @@ const CueMetadataForm: React.FC<Props> = ({
               <label className="flex flex-col text-xs font-medium">
                 Group ID
                 <input
-                  className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+                  className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
                   value={group?.id ?? ''}
                   onChange={(event) => onGroupChange({ id: event.target.value })}
                 />
@@ -93,7 +93,7 @@ const CueMetadataForm: React.FC<Props> = ({
               <label className="flex flex-col text-xs font-medium">
                 Group Name
                 <input
-                  className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+                  className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
                   value={group?.name ?? ''}
                   onChange={(event) => onGroupChange({ name: event.target.value })}
                 />
@@ -101,7 +101,7 @@ const CueMetadataForm: React.FC<Props> = ({
               <label className="flex flex-col text-xs font-medium">
                 Group Description
                 <input
-                  className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+                  className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
                   value={group?.description ?? ''}
                   onChange={(event) => onGroupChange({ description: event.target.value })}
                 />
@@ -116,7 +116,7 @@ const CueMetadataForm: React.FC<Props> = ({
           <label className="flex flex-col font-medium">
             {itemLabel} Name
             <input
-              className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
               value={currentItem.name}
               onChange={(event) => {
                 if (isEffectMode && onEffectMetadataChange) {
@@ -130,7 +130,7 @@ const CueMetadataForm: React.FC<Props> = ({
           <label className="flex flex-col font-medium">
             {itemLabel} Description
             <input
-              className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
               value={currentItem.description ?? ''}
               onChange={(event) => {
                 if (isEffectMode && onEffectMetadataChange) {
@@ -146,7 +146,7 @@ const CueMetadataForm: React.FC<Props> = ({
               <label className="flex flex-col font-medium">
                 Game Event Trigger
                 <select
-                  className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+                  className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
                   value={
                     (currentCue as Extract<NetNodeCueDefinition, { kind: 'lighting' }>).cueType
                   }
@@ -163,7 +163,7 @@ const CueMetadataForm: React.FC<Props> = ({
               <label className="flex flex-col font-medium">
                 Cue Style
                 <select
-                  className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+                  className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
                   value={(currentCue as Extract<NetNodeCueDefinition, { kind: 'lighting' }>).style}
                   onChange={(event) =>
                     onCueMetadataChange({ style: event.target.value as 'primary' | 'secondary' })
@@ -180,14 +180,14 @@ const CueMetadataForm: React.FC<Props> = ({
                   author-chosen, so it is shown as a static indicator instead of a selector. */}
               <div className="flex flex-col font-medium">
                 Game Event Trigger
-                <div className="mt-1 rounded border px-2 py-1 bg-gray-100 dark:bg-gray-700 dark:border-gray-600 text-gray-600 dark:text-gray-400">
+                <div className="mt-1 rounded-sm border px-2 py-1 bg-gray-100 dark:bg-gray-700 dark:border-gray-600 text-gray-600 dark:text-gray-400">
                   RB3 (gameplay)
                 </div>
               </div>
               <label className="flex flex-col font-medium">
                 Cue Style
                 <select
-                  className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+                  className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
                   value={(currentCue as Extract<NetNodeCueDefinition, { kind: 'lighting' }>).style}
                   onChange={(event) =>
                     onCueMetadataChange({ style: event.target.value as 'primary' | 'secondary' })
@@ -203,7 +203,7 @@ const CueMetadataForm: React.FC<Props> = ({
               <label className="flex flex-col font-medium">
                 Cue Identifier
                 <input
-                  className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+                  className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
                   value={
                     (currentCue as Extract<AudioNodeCueDefinition, { kind: 'lighting' }>).cueTypeId
                   }
@@ -213,7 +213,7 @@ const CueMetadataForm: React.FC<Props> = ({
               <label className="flex flex-col font-medium">
                 Cue Style
                 <select
-                  className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+                  className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
                   value={
                     (currentCue as Extract<AudioNodeCueDefinition, { kind: 'lighting' }>).style ??
                     'primary'

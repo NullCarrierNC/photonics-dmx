@@ -341,14 +341,14 @@ const DmxConsole: React.FC = () => {
         }${
           cardInactive
             ? 'opacity-[0.68] border-dashed border-gray-300 dark:border-gray-600 bg-gray-100/90 dark:bg-gray-900/55 shadow-none'
-            : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 border-solid shadow'
+            : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 border-solid shadow-sm'
         }`}>
         <h3 className="text-base font-semibold mb-2 text-gray-800 dark:text-gray-200 flex flex-wrap items-center gap-2">
           <span>
             {light.name} (#{light.position})
           </span>
           {modified && (
-            <span className="text-xs font-medium uppercase tracking-wide px-2 py-0.5 rounded bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
+            <span className="text-xs font-medium uppercase tracking-wide px-2 py-0.5 rounded-sm bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
               Modified
             </span>
           )}
@@ -416,7 +416,7 @@ const DmxConsole: React.FC = () => {
                   value={extra.channel}
                   disabled
                   readOnly
-                  className="w-20 p-1 border rounded text-sm border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
+                  className="w-20 p-1 border rounded-sm text-sm border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
                 />
               }
               consoleEnabled={consoleEnabled}
@@ -500,7 +500,7 @@ const DmxConsole: React.FC = () => {
       </div>
 
       {(loadError || actionError) && (
-        <div className="mb-4 p-3 rounded bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-200 text-sm">
+        <div className="mb-4 p-3 rounded-sm bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-200 text-sm">
           {loadError ?? actionError}
         </div>
       )}
@@ -523,7 +523,7 @@ const DmxConsole: React.FC = () => {
       {hasNoLights && (
         <div className="mb-6 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
           <div className="flex items-center">
-            <div className="flex-shrink-0">
+            <div className="shrink-0">
               <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
                 <path
                   fillRule="evenodd"

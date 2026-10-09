@@ -7,7 +7,7 @@
 import React from 'react'
 import { DrumNoteType, InstrumentNoteType } from '../../../../photonics-dmx/cues/types/cueTypes'
 
-const PIP_CLASS = 'w-6 h-6 rounded text-xs flex items-center justify-center font-bold'
+const PIP_CLASS = 'w-6 h-6 rounded-sm text-xs flex items-center justify-center font-bold'
 const DIM_CLASS = 'bg-gray-300 dark:bg-gray-600 text-gray-600 dark:text-gray-400'
 
 const FRET_NOTES = [

@@ -83,7 +83,7 @@ export function CueGroupRow(props: CueGroupRowProps): React.ReactElement {
           onClick={onToggleExpanded}
           onKeyDown={onExpandButtonKeyDown}
           onFocus={onExpandButtonFocus}
-          className="flex items-center flex-1 text-left bg-transparent hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors rounded p-1 -m-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+          className="flex items-center flex-1 text-left bg-transparent hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors rounded-sm p-1 -m-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500">
           <span className="mr-3 text-gray-600 dark:text-gray-400" aria-hidden>
             {isExpanded ? (
               <FaChevronDown className="w-4 h-4" />

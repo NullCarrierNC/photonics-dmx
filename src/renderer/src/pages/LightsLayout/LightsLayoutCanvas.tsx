@@ -100,7 +100,7 @@ const LightsLayoutCanvas: React.FC<LightsLayoutCanvasProps> = ({
         {sharedRigChannels.length > 0 && (
           <div
             role="status"
-            className="rounded border border-amber-500 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+            className="rounded-sm border border-amber-500 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
             {sharedRigChannels.length === 1
               ? `DMX channel ${sharedRigChannels[0]} is used by more than one light in this rig.`
               : `DMX channels ${sharedRigChannels.join(', ')} are each used by more than one light in this rig.`}{' '}
@@ -110,7 +110,7 @@ const LightsLayoutCanvas: React.FC<LightsLayoutCanvasProps> = ({
         {unaddressedPositions.length > 0 && (
           <div
             role="status"
-            className="rounded border border-amber-500 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+            className="rounded-sm border border-amber-500 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
             {unaddressedPositions.length === 1
               ? `The light at position ${unaddressedPositions[0]} has no DMX address and stays dark. Set its Master Dimmer channel to use it.`
               : `The lights at positions ${joinPositions(unaddressedPositions)} have no DMX address and stay dark. Set each one's Master Dimmer channel to use them.`}
@@ -120,7 +120,7 @@ const LightsLayoutCanvas: React.FC<LightsLayoutCanvasProps> = ({
           <div
             key={templateId}
             role="status"
-            className="rounded border border-amber-500 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+            className="rounded-sm border border-amber-500 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
             {positions.length === 1
               ? `The light at position ${positions[0]} stays dark until ${name} has a Master Dimmer channel in My Lights.`
               : `The lights at positions ${joinPositions(positions)} stay dark until ${name} has a Master Dimmer channel in My Lights.`}

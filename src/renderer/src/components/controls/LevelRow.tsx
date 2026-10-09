@@ -12,11 +12,11 @@ export const COMPACT_LABEL_CLASS =
 const COMPACT_RANGE_CLASS =
   'flex-1 min-w-0 h-2 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer slider disabled:cursor-not-allowed'
 const COMPACT_NUMBER_CLASS =
-  'w-16 shrink-0 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white text-center'
+  'w-16 shrink-0 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-sm dark:bg-gray-700 dark:text-white text-center'
 const FULL_RANGE_CLASS =
   'flex-1 h-2 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer slider'
 const FULL_NUMBER_CLASS =
-  'w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white text-center'
+  'w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-sm dark:bg-gray-700 dark:text-white text-center'
 
 interface LevelRowProps {
   label: string

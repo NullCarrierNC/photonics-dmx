@@ -17,7 +17,7 @@ const MultiItemSummary: React.FC<MultiItemSummaryProps> = ({
   rows,
   ignoredFieldsLabel,
 }) => (
-  <div className="rounded border border-amber-300 bg-amber-50 p-2 text-[10px] dark:border-amber-700 dark:bg-amber-900/20">
+  <div className="rounded-sm border border-amber-300 bg-amber-50 p-2 text-[10px] dark:border-amber-700 dark:bg-amber-900/20">
     <div className="font-semibold">{header}</div>
     {rows.map((row, i) => (
       <div key={i} className="font-mono">

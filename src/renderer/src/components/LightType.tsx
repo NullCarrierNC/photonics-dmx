@@ -27,7 +27,7 @@ const LightType: React.FC<LightTypeProps> = ({ selectedType, onTypeChange }) => 
       <select
         value={currentType}
         onChange={handleTypeChange}
-        className="p-2 border border-gray-300 rounded w-full text-black">
+        className="p-2 border border-gray-300 rounded-sm w-full text-black">
         {LightTypes.map((lightType) => (
           <option key={lightType.fixture} value={lightType.fixture}>
             {lightType.label}

@@ -256,7 +256,7 @@ const CueFlowCanvas: React.FC<Props> = ({
         proOptions={{ hideAttribution: true }}>
         <Panel
           position="top-left"
-          className="w-full max-w-full bg-white/80 dark:bg-gray-900/80 pl-2 pr-6 py-1 text-[11px] rounded shadow flex items-center justify-between gap-4 box-border">
+          className="w-full max-w-full bg-white/80 dark:bg-gray-900/80 pl-2 pr-6 py-1 text-[11px] rounded-sm shadow-sm flex items-center justify-between gap-4 box-border">
           <div className="min-w-0 truncate">
             {selectedCueName ? `Cue: ${selectedCueName}` : 'Select or add a cue'}
           </div>
@@ -265,7 +265,7 @@ const CueFlowCanvas: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onGraphPrettify}
-                className="px-2 py-0.5 rounded border border-gray-400 dark:border-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
+                className="px-2 py-0.5 rounded-sm border border-gray-400 dark:border-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
                 title="Re-layout graph nodes">
                 Graph Prettier
               </button>
@@ -274,7 +274,7 @@ const CueFlowCanvas: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onJsonToggle}
-                className="px-2 py-0.5 rounded border border-gray-400 dark:border-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
+                className="px-2 py-0.5 rounded-sm border border-gray-400 dark:border-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
                 title="Edit cue JSON">
                 JSON
               </button>
@@ -295,7 +295,7 @@ const CueFlowCanvas: React.FC<Props> = ({
           them. */}
       {contextMenu && (
         <div
-          className="fixed bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded shadow-lg text-xs z-40"
+          className="fixed bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-sm shadow-lg text-xs z-40"
           style={{ top: contextMenu.y, left: contextMenu.x }}>
           <button
             className="block w-full text-left px-3 py-1 hover:bg-gray-100 dark:hover:bg-gray-700"
@@ -307,7 +307,7 @@ const CueFlowCanvas: React.FC<Props> = ({
       {paneContextMenu && (
         <div
           ref={menuRef}
-          className="fixed bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded shadow-lg text-xs z-40 max-h-[80vh] overflow-y-auto"
+          className="fixed bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-sm shadow-lg text-xs z-40 max-h-[80vh] overflow-y-auto"
           style={{ top: paneContextMenu.y, left: paneContextMenu.x }}>
           {editorMode === 'cue' && (
             <>

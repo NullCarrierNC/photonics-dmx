@@ -49,7 +49,7 @@ const STEP_TITLES = [
 const REVIEW_STEP = STEP_TITLES.length - 1
 
 const RANGE_INPUT_CLASS =
-  'p-2 border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white'
+  'p-2 border border-gray-300 dark:border-gray-600 rounded-sm dark:bg-gray-700 dark:text-white'
 
 /** Steps where the user must press a capture button before Next is enabled. */
 const STEPS_REQUIRING_SET_CAPTURE = new Set([4, 5, 6])
@@ -379,7 +379,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
                 }))
                 setStepsConfirmed((prev) => new Set(prev).add(4))
               }}
-              className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+              className="px-4 py-2 bg-blue-600 text-white rounded-sm hover:bg-blue-700 text-sm">
               Set upstage
             </button>
             <p className="text-xs text-gray-600 dark:text-gray-400">
@@ -407,7 +407,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
                 }))
                 setStepsConfirmed((prev) => new Set(prev).add(5))
               }}
-              className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+              className="px-4 py-2 bg-blue-600 text-white rounded-sm hover:bg-blue-700 text-sm">
               Set vertical
             </button>
             <p className="text-xs text-gray-600 dark:text-gray-400">
@@ -440,7 +440,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
                 }))
                 setStepsConfirmed((prev) => new Set(prev).add(6))
               }}
-              className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm">
+              className="px-4 py-2 bg-blue-600 text-white rounded-sm hover:bg-blue-700 text-sm">
               Set as Home
             </button>
             <MotorEdgeHomeWarnings panHome={config.panHome} tiltHome={config.tiltHome} />
@@ -458,7 +458,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
               template.
             </p>
             <MotorEdgeHomeWarnings panHome={config.panHome} tiltHome={config.tiltHome} />
-            <ul className="space-y-1 font-mono text-xs bg-gray-100 dark:bg-gray-900 p-3 rounded max-h-48 overflow-y-auto">
+            <ul className="space-y-1 font-mono text-xs bg-gray-100 dark:bg-gray-900 p-3 rounded-sm max-h-48 overflow-y-auto">
               <li>panRangeDeg: {config.panRangeDeg}</li>
               <li>tiltRangeDeg: {config.tiltRangeDeg}</li>
               <li>panDirectionCW: {String(config.panDirectionCW)}</li>
@@ -514,7 +514,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
         <button
           type="button"
           onClick={() => void handleCancel()}
-          className="px-4 py-2 bg-gray-400 text-white rounded hover:bg-gray-500 text-sm">
+          className="px-4 py-2 bg-gray-400 text-white rounded-sm hover:bg-gray-500 text-sm">
           Cancel
         </button>
         <div className="flex gap-2">
@@ -523,7 +523,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
               type="button"
               onClick={() => setStep((s) => Math.max(0, s - 1))}
               disabled={!consoleReady && step > 0}
-              className="px-4 py-2 bg-gray-200 dark:bg-gray-600 text-gray-900 dark:text-gray-100 rounded hover:bg-gray-300 dark:hover:bg-gray-500 text-sm disabled:opacity-50">
+              className="px-4 py-2 bg-gray-200 dark:bg-gray-600 text-gray-900 dark:text-gray-100 rounded-sm hover:bg-gray-300 dark:hover:bg-gray-500 text-sm disabled:opacity-50">
               Back
             </button>
           )}
@@ -532,7 +532,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
               type="button"
               onClick={() => setStep((s) => s + 1)}
               disabled={!canAdvance}
-              className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm disabled:opacity-50">
+              className="px-4 py-2 bg-blue-600 text-white rounded-sm hover:bg-blue-700 text-sm disabled:opacity-50">
               Next
             </button>
           )}
@@ -541,7 +541,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
               type="button"
               onClick={() => void handleSave()}
               disabled={saving || !!initError}
-              className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm disabled:opacity-50">
+              className="px-4 py-2 bg-green-600 text-white rounded-sm hover:bg-green-700 text-sm disabled:opacity-50">
               {saving ? 'Saving…' : 'Save'}
             </button>
           )}

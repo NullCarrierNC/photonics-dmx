@@ -14,7 +14,7 @@ const EventRaiserNode: React.FC<NodeProps<EditorNodeData>> = ({ id, data, select
   return (
     <FlowNodeFrame
       id={id}
-      className={`px-3 py-2 rounded-lg border-2 border-purple-400 bg-purple-50 dark:bg-purple-900/40 text-xs shadow-sm min-w-[140px] ${NODE_WIDTH_STYLES} ${selectedStyles}`}>
+      className={`px-3 py-2 rounded-lg border-2 border-purple-400 bg-purple-50 dark:bg-purple-900/40 text-xs shadow-xs min-w-[140px] ${NODE_WIDTH_STYLES} ${selectedStyles}`}>
       <Handle type="target" position={Position.Top} />
       <div className="flex items-center gap-1 font-semibold text-purple-800 dark:text-purple-100">
         <span role="img" aria-label="raise event">

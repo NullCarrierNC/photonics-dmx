@@ -43,7 +43,7 @@ function ColorListEditor<T extends string>({
         <div key={index} className="flex items-center gap-1">
           <span className="w-5 text-right text-gray-500">{index}</span>
           <select
-            className="flex-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+            className="flex-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
             value={color}
             onChange={(event) => {
               if (isColor(event.target.value)) updateColorAt(index, event.target.value)
@@ -61,7 +61,7 @@ function ColorListEditor<T extends string>({
           </select>
           <button
             type="button"
-            className="rounded border px-2 py-1 text-red-700 hover:bg-red-50 dark:hover:bg-red-900/30"
+            className="rounded-sm border px-2 py-1 text-red-700 hover:bg-red-50 dark:hover:bg-red-900/30"
             onClick={() => removeColorAt(index)}
             aria-label={`Remove colour ${index}`}>
             ✕
@@ -70,7 +70,7 @@ function ColorListEditor<T extends string>({
       ))}
       <button
         type="button"
-        className="rounded border px-2 py-1 hover:bg-gray-100 dark:hover:bg-gray-700"
+        className="rounded-sm border px-2 py-1 hover:bg-gray-100 dark:hover:bg-gray-700"
         onClick={addColor}>
         + Add colour
       </button>

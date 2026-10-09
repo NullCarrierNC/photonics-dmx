@@ -13,7 +13,7 @@ const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismiss }) =>
   return (
     <div
       aria-live="polite"
-      className="fixed top-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none">
+      className="fixed top-4 right-4 z-9999 flex flex-col gap-2 pointer-events-none">
       {toasts.map((toast) => (
         <div
           key={toast.id}

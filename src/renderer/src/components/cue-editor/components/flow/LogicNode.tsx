@@ -379,10 +379,10 @@ const LogicNodeComponent: React.FC<NodeProps<EditorNodeData>> = ({ id, data, sel
   return (
     <FlowNodeFrame
       id={id}
-      className={`px-3 py-2 rounded-lg border-2 ${NODE_WIDTH_STYLES} ${styles.node} text-xs shadow-sm min-w-[150px] ${selectedStyles}`}>
+      className={`px-3 py-2 rounded-lg border-2 ${NODE_WIDTH_STYLES} ${styles.node} text-xs shadow-xs min-w-[150px] ${selectedStyles}`}>
       <Handle type="target" position={Position.Top} />
       <div className={`font-semibold ${styles.title} text-center`}>{data.label}</div>
-      <div className={`text-[11px] ${styles.detail} opacity-90 text-center break-words`}>
+      <div className={`text-[11px] ${styles.detail} opacity-90 text-center wrap-break-word`}>
         {renderDetails ? renderDetails(logic) : logicType}
       </div>
       {meta.ports === 'true-false' ? (

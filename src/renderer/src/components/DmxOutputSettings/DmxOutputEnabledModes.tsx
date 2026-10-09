@@ -44,7 +44,7 @@ const DmxOutputEnabledModes: React.FC<DmxOutputEnabledModesProps> = ({
           checked={sacnEnabled}
           onChange={onSacnToggle}
           disabled={saving.has('sacn')}
-          className="form-checkbox h-4 w-4 text-blue-600 rounded"
+          className="form-checkbox h-4 w-4 text-blue-600 rounded-sm"
         />
         <span className="text-sm font-medium text-gray-700 dark:text-gray-300">sACN</span>
       </label>
@@ -54,7 +54,7 @@ const DmxOutputEnabledModes: React.FC<DmxOutputEnabledModesProps> = ({
           checked={artNetEnabled}
           onChange={onArtNetToggle}
           disabled={saving.has('artnet')}
-          className="form-checkbox h-4 w-4 text-blue-600 rounded"
+          className="form-checkbox h-4 w-4 text-blue-600 rounded-sm"
         />
         <span className="text-sm font-medium text-gray-700 dark:text-gray-300">ArtNet</span>
       </label>
@@ -64,7 +64,7 @@ const DmxOutputEnabledModes: React.FC<DmxOutputEnabledModesProps> = ({
           checked={enttecProEnabled}
           onChange={onEnttecProToggle}
           disabled={saving.has('enttecpro')}
-          className="form-checkbox h-4 w-4 text-blue-600 rounded"
+          className="form-checkbox h-4 w-4 text-blue-600 rounded-sm"
         />
         <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Enttec Pro USB</span>
       </label>
@@ -74,7 +74,7 @@ const DmxOutputEnabledModes: React.FC<DmxOutputEnabledModesProps> = ({
           checked={openDmxEnabled}
           onChange={onOpenDmxToggle}
           disabled={saving.has('opendmx')}
-          className="form-checkbox h-4 w-4 text-blue-600 rounded"
+          className="form-checkbox h-4 w-4 text-blue-600 rounded-sm"
         />
         <span className="text-sm font-medium text-gray-700 dark:text-gray-300">OpenDMX USB</span>
       </label>

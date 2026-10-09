@@ -13,7 +13,7 @@ export interface SacnConfig {
 }
 
 const FIELD_CLASS =
-  'border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
+  'border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
 
 interface SacnConfigCardProps {
   config: SacnConfig
@@ -68,7 +68,7 @@ export const SacnConfigCard: React.FC<SacnConfigCardProps> = ({
             />
             <span className="text-xs text-gray-500 dark:text-gray-400">Hz (10–44)</span>
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400 ml-[5.5rem] max-w-lg leading-snug">
+          <p className="text-xs text-gray-500 dark:text-gray-400 ml-22 max-w-lg leading-snug">
             If you see flickering, try lowering this value to 20.
           </p>
         </div>
@@ -79,7 +79,7 @@ export const SacnConfigCard: React.FC<SacnConfigCardProps> = ({
           <select
             value={config.networkInterface ?? ''}
             onChange={(e) => void onConfigChange('networkInterface', e.target.value)}
-            className="border border-gray-300 dark:border-gray-600 rounded px-3 py-2 w-64 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+            className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 w-64 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
             <option value="">Auto-detect (recommended)</option>
             {networkInterfaces.map((iface) => (
               <option key={iface.value} value={iface.value}>
@@ -95,7 +95,7 @@ export const SacnConfigCard: React.FC<SacnConfigCardProps> = ({
               id="sacn-unicast"
               checked={config.useUnicast ?? false}
               onChange={(e) => void onConfigChange('useUnicast', e.target.checked)}
-              className="form-checkbox h-4 w-4 text-blue-600 rounded"
+              className="form-checkbox h-4 w-4 text-blue-600 rounded-sm"
             />
             <label
               htmlFor="sacn-unicast"

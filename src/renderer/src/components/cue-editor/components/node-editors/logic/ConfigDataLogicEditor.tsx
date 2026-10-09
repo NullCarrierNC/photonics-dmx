@@ -23,7 +23,7 @@ const ConfigDataLogicEditor: React.FC<ConfigDataLogicEditorProps> = ({
       <label className="flex flex-col font-medium">
         Config Property
         <select
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={node.dataProperty ?? ''}
           onChange={(event) =>
             updateNode({ dataProperty: (event.target.value as ConfigDataProperty) || undefined })

@@ -32,7 +32,7 @@ const NotesNode: React.FC<NodeProps<EditorNodeData>> = ({ id, data, selected }) 
   return (
     <FlowNodeFrame
       id={id}
-      className={`px-3 py-2.5 rounded-sm text-[0.825rem] shadow-lg min-w-[320px] max-w-[440px] transform rotate-[-1.5deg] ${containerClasses} ${selectedStyles}`}
+      className={`px-3 py-2.5 rounded-xs text-[0.825rem] shadow-lg min-w-[320px] max-w-[440px] transform rotate-[-1.5deg] ${containerClasses} ${selectedStyles}`}
       style={{
         boxShadow: selected
           ? '0 0 18px 16px rgba(59,130,246,0.8), 0 2px 8px rgba(0,0,0,0.15)'
@@ -45,7 +45,9 @@ const NotesNode: React.FC<NodeProps<EditorNodeData>> = ({ id, data, selected }) 
           {title}
         </div>
       )}
-      <div className="text-[12.1px] break-words leading-relaxed whitespace-pre-wrap">{note}</div>
+      <div className="text-[12.1px] wrap-break-word leading-relaxed whitespace-pre-wrap">
+        {note}
+      </div>
     </FlowNodeFrame>
   )
 }

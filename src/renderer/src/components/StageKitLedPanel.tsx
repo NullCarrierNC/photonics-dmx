@@ -84,18 +84,18 @@ const StageKitLedPanel: React.FC<StageKitLedPanelProps> = ({ disabled = false })
   const allOff = useCallback(() => push(DARK), [push])
 
   return (
-    <div className="mb-4 p-3 rounded border border-gray-300 dark:border-gray-600">
+    <div className="mb-4 p-3 rounded-sm border border-gray-300 dark:border-gray-600">
       <div className="flex items-center justify-between mb-2">
         <span className="text-sm font-medium">StageKit LEDs</span>
         <div className="flex gap-2">
           <button
-            className={`text-xs rounded border px-2 py-1 disabled:opacity-50 ${fog ? 'bg-gray-500 border-gray-600 text-white' : 'border-gray-400'}`}
+            className={`text-xs rounded-sm border px-2 py-1 disabled:opacity-50 ${fog ? 'bg-gray-500 border-gray-600 text-white' : 'border-gray-400'}`}
             disabled={disabled}
             onClick={toggleFog}>
             Fog
           </button>
           <button
-            className="text-xs rounded border border-gray-400 px-2 py-1 disabled:opacity-50"
+            className="text-xs rounded-sm border border-gray-400 px-2 py-1 disabled:opacity-50"
             disabled={disabled}
             onClick={allOff}>
             All off
@@ -113,7 +113,7 @@ const StageKitLedPanel: React.FC<StageKitLedPanelProps> = ({ disabled = false })
                   key={i}
                   aria-label={`${bank.label} LED ${i + 1}`}
                   aria-pressed={lit}
-                  className={`h-6 w-6 rounded border text-[10px] disabled:opacity-50 ${lit ? bank.on : bank.off}`}
+                  className={`h-6 w-6 rounded-sm border text-[10px] disabled:opacity-50 ${lit ? bank.on : bank.off}`}
                   disabled={disabled}
                   onClick={() => toggleLed(bank.key, i)}>
                   {i + 1}

@@ -95,7 +95,7 @@ const AudioGameModeSettings: React.FC = () => {
   return (
     <div className="space-y-6">
       {error && (
-        <div className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-700 dark:bg-red-900 dark:text-red-100">
+        <div className="rounded-sm border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-700 dark:bg-red-900 dark:text-red-100">
           {error}
         </div>
       )}
@@ -117,7 +117,7 @@ const AudioGameModeSettings: React.FC = () => {
               min={AUDIO_GAME_MODE_DURATION_SEC_MIN}
               max={AUDIO_GAME_MODE_DURATION_SEC_MAX}
               step={1}
-              className="w-full sm:w-32 p-2 border rounded bg-white dark:bg-gray-700 dark:text-gray-200"
+              className="w-full sm:w-32 p-2 border rounded-sm bg-white dark:bg-gray-700 dark:text-gray-200"
               value={cueDurationMin}
               disabled={saving}
               onCommit={commitCueDurationMin}
@@ -132,7 +132,7 @@ const AudioGameModeSettings: React.FC = () => {
               min={AUDIO_GAME_MODE_DURATION_SEC_MIN}
               max={AUDIO_GAME_MODE_DURATION_SEC_MAX}
               step={1}
-              className="w-full sm:w-32 p-2 border rounded bg-white dark:bg-gray-700 dark:text-gray-200"
+              className="w-full sm:w-32 p-2 border rounded-sm bg-white dark:bg-gray-700 dark:text-gray-200"
               value={cueDurationMax}
               disabled={saving}
               onCommit={commitCueDurationMax}

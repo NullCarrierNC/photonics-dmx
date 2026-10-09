@@ -327,7 +327,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
           e.stopPropagation()
         }}
         aria-label="Drag to reorder light"
-        className="absolute top-2 right-2 z-10 -translate-y-[6px] translate-x-[6px] p-1 cursor-grab active:cursor-grabbing text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 touch-none">
+        className="absolute top-2 right-2 z-10 translate-y-[-6px] translate-x-[6px] p-1 cursor-grab active:cursor-grabbing text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 touch-none">
         <BsArrowsMove aria-hidden />
       </button>
     )
@@ -336,7 +336,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
   return (
     <div
       onClick={onClick}
-      className={`relative flex flex-col flex-grow items-center space-y-2 p-4 max-w-[440px] rounded-lg shadow cursor-pointer 
+      className={`relative flex flex-col grow items-center space-y-2 p-4 max-w-[440px] rounded-lg shadow cursor-pointer 
                   text-gray-800 dark:text-gray-200 
                   ${
                     isHighlighted
@@ -360,7 +360,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
       <select
         value={isFixtureInMyLights ? light?.fixtureId : myLights[0]?.id || ''}
         onChange={handleLightTypeChange}
-        className="p-2 border border-gray-300 dark:border-gray-700 rounded w-full text-black dark:text-white dark:bg-gray-700">
+        className="p-2 border border-gray-300 dark:border-gray-700 rounded-sm w-full text-black dark:text-white dark:bg-gray-700">
         {myLights.map((availableFixture) => (
           <option key={availableFixture.id} value={availableFixture.id}>
             {availableFixture.name}
@@ -397,7 +397,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
                     min={1}
                     value={value || 1}
                     onCommit={handleMasterDimmerChange}
-                    className="w-16 p-1 border border-gray-300 dark:border-gray-700 rounded text-black dark:text-white dark:bg-gray-700 text-right"
+                    className="w-16 p-1 border border-gray-300 dark:border-gray-700 rounded-sm text-black dark:text-white dark:bg-gray-700 text-right"
                   />
                 ) : (
                   <span>{value}</span>
@@ -471,7 +471,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
                       max={fixtureConfigFieldBounds(key, localConfig).max}
                       value={localConfig[key]}
                       onCommit={(next) => handleNumberChange(key, next)}
-                      className="w-16 p-1 border border-gray-300 dark:border-gray-700 rounded text-black dark:text-white dark:bg-gray-700 text-right"
+                      className="w-16 p-1 border border-gray-300 dark:border-gray-700 rounded-sm text-black dark:text-white dark:bg-gray-700 text-right"
                     />
                   )}
                 </li>
@@ -485,7 +485,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
                     e.stopPropagation()
                     toggleFiringDirection()
                   }}
-                  className="text-xs px-2 py-1 rounded border border-gray-400 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 w-full">
+                  className="text-xs px-2 py-1 rounded-sm border border-gray-400 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 w-full">
                   {localConfig.invertPan && localConfig.invertTilt
                     ? 'Down firing (invert pan + tilt)'
                     : 'Up firing (normal pan + tilt)'}
@@ -505,7 +505,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
               setCalibrationOpen(true)
             }}
             disabled={!canCalibrate}
-            className="text-sm px-2 py-2 rounded bg-blue-600 text-white hover:bg-blue-700 w-full disabled:bg-gray-400">
+            className="text-sm px-2 py-2 rounded-sm bg-blue-600 text-white hover:bg-blue-700 w-full disabled:bg-gray-400">
             Calibrate (live DMX)
           </button>
           {!canCalibrate && (
@@ -559,7 +559,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
                     max={255}
                     value={v}
                     onCommit={(value) => handleStrobeValueChange(key, value)}
-                    className="w-16 p-1 border border-gray-300 dark:border-gray-700 rounded text-black dark:text-white dark:bg-gray-700 text-right"
+                    className="w-16 p-1 border border-gray-300 dark:border-gray-700 rounded-sm text-black dark:text-white dark:bg-gray-700 text-right"
                   />
                 </div>
               )
