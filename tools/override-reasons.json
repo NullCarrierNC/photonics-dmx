@@ -16,16 +16,6 @@
     ],
     "forcedOutside": { "node_modules/@istanbuljs/load-nyc-config": "^3.13.1" }
   },
-  "jest-mock": {
-    "incompatibility": "jest-environment-jsdom 30.0.0 pins jest-mock 30.0.0, a second copy older than the one jest runs",
-    "forcedOutside": {
-      "node_modules/@jest/environment-jsdom-abstract": "30.0.0",
-      "node_modules/@jest/environment-jsdom-abstract/node_modules/@jest/environment": "30.0.0",
-      "node_modules/@jest/environment-jsdom-abstract/node_modules/@jest/fake-timers": "30.0.0",
-      "node_modules/jest-environment-jsdom/node_modules/@jest/environment": "30.0.0",
-      "node_modules/jest-environment-jsdom/node_modules/@jest/fake-timers": "30.0.0"
-    }
-  },
   "fflate": {
     "advisories": ["GHSA-px8p-9vwx-vf98"],
     "forcedOutside": { "node_modules/three-stdlib": "^0.6.9" }
