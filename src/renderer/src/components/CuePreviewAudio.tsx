@@ -167,7 +167,7 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
         <div className={`flex items-center mb-3 ${showTitle ? 'justify-between' : 'justify-end'}`}>
           {showTitle && <h3 className="text-lg font-semibold">Spectrum Analyzer</h3>}
           {bpm != null && (
-            <div className="text-sm font-mono bg-gray-300 dark:bg-gray-600 px-2 py-1 rounded">
+            <div className="text-sm font-mono bg-gray-300 dark:bg-gray-600 px-2 py-1 rounded-sm">
               {bpm.toFixed(0)} BPM
             </div>
           )}
@@ -192,7 +192,7 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
                   {(bandValue * 100).toFixed(0)}%
                 </span>
               </div>
-              <div className="h-3 bg-gray-300 dark:bg-gray-600 rounded overflow-hidden">
+              <div className="h-3 bg-gray-300 dark:bg-gray-600 rounded-sm overflow-hidden">
                 <div
                   className="h-full transition-all duration-150 ease-out"
                   style={{
@@ -213,9 +213,9 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
               {(energy * 100).toFixed(0)}%
             </span>
           </div>
-          <div className="h-3 bg-gray-300 dark:bg-gray-600 rounded overflow-hidden">
+          <div className="h-3 bg-gray-300 dark:bg-gray-600 rounded-sm overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-green-500 via-yellow-500 to-red-500 transition-all duration-150 ease-out"
+              className="h-full bg-linear-to-r from-green-500 via-yellow-500 to-red-500 transition-all duration-150 ease-out"
               style={{ width: `${energy * 100}%` }}
             />
           </div>
@@ -237,7 +237,7 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
           Beat detected
         </span>
         <div
-          className={`min-w-[5.5rem] h-9 px-2 rounded-lg border-2 flex items-center justify-center text-xs font-bold uppercase tracking-wide transition-all duration-150 ${
+          className={`min-w-22 h-9 px-2 rounded-lg border-2 flex items-center justify-center text-xs font-bold uppercase tracking-wide transition-all duration-150 ${
             showPulse
               ? 'bg-amber-400 border-amber-600 text-gray-900 shadow-[0_0_12px_rgba(251,191,36,0.65)] ring-2 ring-amber-300/80 dark:bg-amber-500 dark:border-amber-400 dark:text-gray-950 dark:shadow-[0_0_16px_rgba(251,191,36,0.5)]'
               : 'bg-gray-200 border-gray-400 text-gray-500 dark:bg-gray-900 dark:border-gray-600 dark:text-gray-500'

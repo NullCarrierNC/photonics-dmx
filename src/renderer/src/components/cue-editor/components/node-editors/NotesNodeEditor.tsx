@@ -12,7 +12,7 @@ const NotesNodeEditor: React.FC<NotesNodeEditorProps> = ({ node, updateNode }) =
       <label className="flex flex-col font-medium">
         Style
         <select
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={node.style ?? 'notes'}
           onChange={(event) =>
             updateNode({ style: event.target.value as 'notes' | 'info' | 'important' })
@@ -26,7 +26,7 @@ const NotesNodeEditor: React.FC<NotesNodeEditorProps> = ({ node, updateNode }) =
         Title
         <input
           type="text"
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={node.title || ''}
           onChange={(event) => updateNode({ title: event.target.value })}
           placeholder="Optional title..."
@@ -35,7 +35,7 @@ const NotesNodeEditor: React.FC<NotesNodeEditorProps> = ({ node, updateNode }) =
       <label className="flex flex-col font-medium">
         Note
         <textarea
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 resize-y min-h-[100px]"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 resize-y min-h-[100px]"
           value={node.note || ''}
           onChange={(event) => updateNode({ note: event.target.value })}
           placeholder="Enter your note here..."

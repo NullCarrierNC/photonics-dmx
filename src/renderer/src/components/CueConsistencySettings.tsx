@@ -378,7 +378,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
               step={100}
               value={consistencyWindow}
               onCommit={handleConsistencyWindowChange}
-              className="w-32 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-32 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={isLoading || isSaving}
               placeholder="10000"
             />
@@ -530,7 +530,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
                 setRb3MotionDurationMin(value)
                 void handleRb3DurationChange(value, rb3MotionDurationMax)
               }}
-              className="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={isLoading || isSaving || !motionGloballyEnabled}
             />
             <span className="text-sm text-gray-600 dark:text-gray-400">to</span>
@@ -544,7 +544,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
                 setRb3MotionDurationMax(value)
                 void handleRb3DurationChange(rb3MotionDurationMin, value)
               }}
-              className="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={isLoading || isSaving || !motionGloballyEnabled}
             />
             <span className="text-sm text-gray-600 dark:text-gray-400">seconds</span>

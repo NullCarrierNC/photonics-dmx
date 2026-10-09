@@ -76,7 +76,7 @@ const LightChannelsCard = React.memo(function LightChannelsCard({
   const renderChannelValue = (channelNumber: number) => <span>{dmxValues[channelNumber] || 0}</span>
 
   return (
-    <div className="p-4 border rounded-lg shadow mb-4">
+    <div className="p-4 border rounded-lg shadow-sm mb-4">
       <h3 className="text-lg font-semibold mb-2 text-gray-800 dark:text-gray-200">
         {light.name} (#{light.position})
       </h3>

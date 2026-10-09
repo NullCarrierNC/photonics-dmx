@@ -11,9 +11,9 @@ interface CueSimulationInstrumentProps {
 }
 
 const DRUM_NOTE_BUTTON_CLASS =
-  'px-3 py-1 text-xs rounded hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed'
+  'px-3 py-1 text-xs rounded-sm hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed'
 const INSTRUMENT_NOTE_BUTTON_CLASS =
-  'px-3 py-1 text-xs rounded hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed'
+  'px-3 py-1 text-xs rounded-sm hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed'
 
 function drumNoteClass(note: string): string {
   const base = `${DRUM_NOTE_BUTTON_CLASS} `
@@ -79,7 +79,7 @@ export const CueSimulationInstrument: React.FC<CueSimulationInstrumentProps> = (
         <select
           value={selectedInstrument}
           onChange={(e) => onInstrumentChange(e.target.value as InstrumentType)}
-          className="p-2 border rounded dark:bg-gray-700 dark:text-gray-200"
+          className="p-2 border rounded-sm dark:bg-gray-700 dark:text-gray-200"
           style={{ width: '150px' }}
           disabled={disabled}>
           <option value="bass">Bass</option>

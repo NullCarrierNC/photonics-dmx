@@ -76,7 +76,7 @@ const AudioBeatDetection: React.FC = () => {
             value={threshold}
             onCommit={(value) => saveField({ threshold: value })}
             aria-label="Detection threshold value"
-            className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white text-center"
+            className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-sm dark:bg-gray-700 dark:text-white text-center"
           />
         </div>
       </div>
@@ -116,7 +116,7 @@ const AudioBeatDetection: React.FC = () => {
             value={decayRate}
             onCommit={(value) => saveField({ decayRate: value })}
             aria-label="Decay rate value"
-            className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white text-center"
+            className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-sm dark:bg-gray-700 dark:text-white text-center"
           />
         </div>
       </div>
@@ -157,7 +157,7 @@ const AudioBeatDetection: React.FC = () => {
             value={minInterval}
             onCommit={(value) => saveField({ minInterval: value })}
             aria-label="Minimum beat interval value"
-            className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white text-center"
+            className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-sm dark:bg-gray-700 dark:text-white text-center"
           />
         </div>
       </div>

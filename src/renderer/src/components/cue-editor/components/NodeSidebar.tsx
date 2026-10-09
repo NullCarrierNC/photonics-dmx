@@ -103,7 +103,7 @@ const NodeIdInput: React.FC<{
           commit()
         }
       }}
-      className="w-full px-2 py-1.5 text-sm font-mono rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
+      className="w-full px-2 py-1.5 text-sm font-mono rounded-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
       spellCheck={false}
     />
   )

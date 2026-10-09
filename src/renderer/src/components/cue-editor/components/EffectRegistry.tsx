@@ -210,7 +210,7 @@ const EffectRegistry: React.FC<Props> = ({ editorDoc, selectedCueId, onEffectsCh
       <div className="flex justify-between items-center">
         <h3 className="font-semibold text-sm">Effect References</h3>
         <button
-          className="px-2 py-1 text-xs bg-cyan-600 text-white rounded hover:bg-cyan-700"
+          className="px-2 py-1 text-xs bg-cyan-600 text-white rounded-sm hover:bg-cyan-700"
           onClick={() => openDialog()}>
           + Import Effect
         </button>
@@ -223,7 +223,7 @@ const EffectRegistry: React.FC<Props> = ({ editorDoc, selectedCueId, onEffectsCh
           cueEffects.map((effect) => (
             <div
               key={effect.effectId}
-              className="flex justify-between items-start p-2 bg-cyan-50 dark:bg-cyan-900/20 rounded text-xs border border-cyan-200 dark:border-cyan-800">
+              className="flex justify-between items-start p-2 bg-cyan-50 dark:bg-cyan-900/20 rounded-sm text-xs border border-cyan-200 dark:border-cyan-800">
               <div className="flex-1">
                 <div className="font-semibold text-cyan-800 dark:text-cyan-200">{effect.name}</div>
                 <div className="text-[10px] text-gray-600 dark:text-gray-400 mt-0.5">
@@ -232,12 +232,12 @@ const EffectRegistry: React.FC<Props> = ({ editorDoc, selectedCueId, onEffectsCh
               </div>
               <div className="flex gap-1">
                 <button
-                  className="px-2 py-0.5 bg-cyan-600 text-white rounded hover:bg-cyan-700"
+                  className="px-2 py-0.5 bg-cyan-600 text-white rounded-sm hover:bg-cyan-700"
                   onClick={() => openDialog(effect)}>
                   Edit
                 </button>
                 <button
-                  className="px-2 py-0.5 bg-red-600 text-white rounded hover:bg-red-700"
+                  className="px-2 py-0.5 bg-red-600 text-white rounded-sm hover:bg-red-700"
                   onClick={() => void handleDelete(effect.effectId)}>
                   Delete
                 </button>
@@ -261,7 +261,7 @@ const EffectRegistry: React.FC<Props> = ({ editorDoc, selectedCueId, onEffectsCh
                 <label className="flex flex-col text-xs font-medium">
                   Select Effect File *
                   <select
-                    className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-700 dark:border-gray-600"
+                    className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-700 dark:border-gray-600"
                     value={selectedFile}
                     onChange={(e) => handleFileSelect(e.target.value)}>
                     <option value="">-- Choose an effect file --</option>
@@ -279,7 +279,7 @@ const EffectRegistry: React.FC<Props> = ({ editorDoc, selectedCueId, onEffectsCh
                 <label className="flex flex-col text-xs font-medium">
                   Select Effect *
                   <select
-                    className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-700 dark:border-gray-600"
+                    className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-700 dark:border-gray-600"
                     value={availableEffects.find((e) => e.name === formData.name)?.id || ''}
                     onChange={(e) => handleEffectSelect(e.target.value)}
                     disabled={!selectedFile || loadingEffects}>
@@ -303,7 +303,7 @@ const EffectRegistry: React.FC<Props> = ({ editorDoc, selectedCueId, onEffectsCh
               Effect ID *
               <input
                 type="text"
-                className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-700 dark:border-gray-600"
+                className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-700 dark:border-gray-600"
                 value={formData.effectId || ''}
                 onChange={(e) => setFormData({ ...formData, effectId: e.target.value })}
                 placeholder="e.g., strobe-1"
@@ -318,7 +318,7 @@ const EffectRegistry: React.FC<Props> = ({ editorDoc, selectedCueId, onEffectsCh
               Display Name *
               <input
                 type="text"
-                className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-700 dark:border-gray-600"
+                className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-700 dark:border-gray-600"
                 value={formData.name || ''}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder="e.g., Strobe Effect"
@@ -333,7 +333,7 @@ const EffectRegistry: React.FC<Props> = ({ editorDoc, selectedCueId, onEffectsCh
                 Effect File ID
                 <input
                   type="text"
-                  className="mt-1 rounded border px-2 py-1 bg-gray-100 dark:bg-gray-600 dark:border-gray-600 cursor-not-allowed"
+                  className="mt-1 rounded-sm border px-2 py-1 bg-gray-100 dark:bg-gray-600 dark:border-gray-600 cursor-not-allowed"
                   value={formData.effectFileId || ''}
                   disabled
                 />
@@ -345,12 +345,12 @@ const EffectRegistry: React.FC<Props> = ({ editorDoc, selectedCueId, onEffectsCh
           </div>
           <div className="flex justify-end gap-2 mt-4">
             <button
-              className="px-3 py-1 text-xs border rounded hover:bg-gray-100 dark:hover:bg-gray-700"
+              className="px-3 py-1 text-xs border rounded-sm hover:bg-gray-100 dark:hover:bg-gray-700"
               onClick={closeDialog}>
               Cancel
             </button>
             <button
-              className="px-3 py-1 text-xs bg-cyan-600 text-white rounded hover:bg-cyan-700"
+              className="px-3 py-1 text-xs bg-cyan-600 text-white rounded-sm hover:bg-cyan-700"
               onClick={handleSave}>
               {editingEffect ? 'Save' : 'Import'}
             </button>

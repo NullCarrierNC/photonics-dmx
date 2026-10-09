@@ -34,7 +34,7 @@ const EffectListenerEditor: React.FC<EffectListenerEditorProps> = ({ currentEffe
       <div className="font-semibold text-cyan-700 dark:text-cyan-300">Effect Entry Point</div>
       <div className="space-y-2">
         <div className="text-xs font-medium">Effect Parameters</div>
-        <div className="p-2 bg-gray-50 dark:bg-gray-800 rounded space-y-1">
+        <div className="p-2 bg-gray-50 dark:bg-gray-800 rounded-sm space-y-1">
           {parameterVars.map((param) => (
             <div key={param.name} className="text-[10px]">
               <span className="font-mono font-semibold text-purple-700 dark:text-purple-300">

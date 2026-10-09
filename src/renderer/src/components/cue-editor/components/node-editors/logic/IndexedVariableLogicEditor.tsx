@@ -22,7 +22,7 @@ const IndexedVariableLogicEditor: React.FC<IndexedVariableLogicEditorProps> = ({
     <label className="flex flex-col font-medium">
       Mode
       <select
-        className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+        className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
         value={node.mode}
         onChange={(event) => updateNode({ mode: event.target.value as 'get' | 'set' })}>
         <option value="set">set</option>
@@ -34,7 +34,7 @@ const IndexedVariableLogicEditor: React.FC<IndexedVariableLogicEditorProps> = ({
       Family name
       <input
         type="text"
-        className="mt-1 rounded border px-2 py-1 font-mono bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+        className="mt-1 rounded-sm border px-2 py-1 font-mono bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
         value={node.varName}
         spellCheck={false}
         placeholder="e.g. lit"
@@ -53,7 +53,7 @@ const IndexedVariableLogicEditor: React.FC<IndexedVariableLogicEditorProps> = ({
     <label className="flex flex-col font-medium">
       Value type
       <select
-        className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+        className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
         value={node.valueType ?? 'number'}
         onChange={(event) => updateNode({ valueType: event.target.value as VariableType })}>
         {VARIABLE_TYPES.map((t) => (
@@ -77,7 +77,7 @@ const IndexedVariableLogicEditor: React.FC<IndexedVariableLogicEditorProps> = ({
         Read into variable
         <input
           type="text"
-          className="mt-1 rounded border px-2 py-1 font-mono bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 font-mono bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={node.assignTo ?? ''}
           spellCheck={false}
           placeholder="e.g. lit_current"

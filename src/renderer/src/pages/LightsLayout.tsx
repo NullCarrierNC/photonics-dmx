@@ -52,7 +52,7 @@ const log = createLogger('LightsLayout')
 
 /** Compact toolbar button, sized to match the Node/Cue editor's Import/Export buttons. */
 const rigToolbarButton =
-  'px-3 py-1 text-xs rounded border border-gray-400 dark:border-white bg-gray-200 dark:bg-gray-800 dark:text-gray-100 hover:bg-gray-300 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
+  'px-3 py-1 text-xs rounded-sm border border-gray-400 dark:border-white bg-gray-200 dark:bg-gray-800 dark:text-gray-100 hover:bg-gray-300 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
 
 /**
  * Handles the light layout and channel configuration.
@@ -566,7 +566,7 @@ const LightsLayout = () => {
 
           {/* Success Message */}
           {showSuccessMessage && (
-            <div className="mb-4 p-3 bg-green-100 border border-green-400 text-green-800 rounded">
+            <div className="mb-4 p-3 bg-green-100 border border-green-400 text-green-800 rounded-sm">
               Changes saved successfully!
             </div>
           )}
@@ -575,7 +575,7 @@ const LightsLayout = () => {
           <button
             onClick={() => void holdRigWrite(handleSaveChanges)}
             disabled={writesHeld}
-            className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50 mt-4 mb-10">
+            className="px-4 py-2 bg-blue-500 text-white rounded-sm hover:bg-blue-600 disabled:opacity-50 mt-4 mb-10">
             Save Changes
           </button>
         </>

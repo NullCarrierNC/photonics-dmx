@@ -12,7 +12,7 @@ export interface VariableOption {
 
 /** The look every select in a node editor's value fields shares. */
 export const SELECT_CLASS =
-  'rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700'
+  'rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700'
 
 /**
  * The variable select of a value field. A stored name the candidates leave out stays its selected

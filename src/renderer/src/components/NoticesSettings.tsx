@@ -36,7 +36,7 @@ const NoticesSettings: React.FC = () => {
       <label className="flex items-center gap-3 cursor-pointer select-none">
         <input
           type="checkbox"
-          className="form-checkbox h-5 w-5 text-blue-600 rounded"
+          className="form-checkbox h-5 w-5 text-blue-600 rounded-sm"
           checked={enabled}
           disabled={saving}
           onChange={(e) => void onChange(e.target.checked)}

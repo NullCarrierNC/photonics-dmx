@@ -10,9 +10,9 @@ interface CueSimulationAboutProps {
  * Collapsible "Using Cue Simulation" help section.
  */
 export const CueSimulationAbout: React.FC<CueSimulationAboutProps> = ({ isOpen, onToggle }) => (
-  <div className="bg-white dark:bg-gray-700 rounded-lg shadow-sm border border-gray-200 dark:border-gray-600 mb-6">
+  <div className="bg-white dark:bg-gray-700 rounded-lg shadow-xs border border-gray-200 dark:border-gray-600 mb-6">
     <button
-      className="w-full px-4 py-3 text-left font-medium text-gray-900 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset rounded-t-lg flex items-center justify-between"
+      className="w-full px-4 py-3 text-left font-medium text-gray-900 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-inset rounded-t-lg flex items-center justify-between"
       onClick={onToggle}>
       <span>Using Cue Simulation</span>
       {isOpen ? <FaChevronCircleDown size={20} /> : <FaChevronCircleRight size={20} />}

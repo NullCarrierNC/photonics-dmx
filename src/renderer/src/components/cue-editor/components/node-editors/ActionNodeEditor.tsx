@@ -143,7 +143,7 @@ const ActionNodeEditor: React.FC<ActionNodeEditorProps> = ({
       <label className="flex flex-col font-medium">
         Effect Type
         <select
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={node.effectType}
           onChange={(event) => setEffectType(event.target.value as NodeEffectType)}>
           {effectTypeSelectOptions.map((effect) => (
@@ -336,7 +336,7 @@ const ActionNodeEditor: React.FC<ActionNodeEditorProps> = ({
           <label className="flex flex-col font-medium">
             Position mode
             <select
-              className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
               value={positionMode}
               onChange={(e) => setPositionMode(e.target.value as PositionMode)}>
               <option value="direction">Direction (bearing + angle from vertical)</option>

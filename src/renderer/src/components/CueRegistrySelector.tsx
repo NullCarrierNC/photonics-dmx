@@ -153,7 +153,7 @@ const CueRegistrySelector: React.FC<CueRegistrySelectorProps> = ({
         <select
           value={selectedVenueSize}
           onChange={(e) => onVenueSizeChange(e.target.value as 'NoVenue' | 'Small' | 'Large')}
-          className="p-2 pr-8 border rounded dark:bg-gray-700 dark:text-gray-200 h-10"
+          className="p-2 pr-8 border rounded-sm dark:bg-gray-700 dark:text-gray-200 h-10"
           style={{ width: '150px' }}
           disabled={!selectedGroupId}>
           <option value="NoVenue">No Venue</option>
@@ -172,7 +172,7 @@ const CueRegistrySelector: React.FC<CueRegistrySelectorProps> = ({
           max={MAX_BPM}
           value={selectedBpm}
           onCommit={onBpmChange}
-          className="p-2 border rounded dark:bg-gray-700 dark:text-gray-200 h-10 w-20"
+          className="p-2 border rounded-sm dark:bg-gray-700 dark:text-gray-200 h-10 w-20"
           disabled={!selectedGroupId}
         />
       </div>
@@ -185,7 +185,7 @@ const CueRegistrySelector: React.FC<CueRegistrySelectorProps> = ({
           aria-label="Cue Group"
           value={groups.some((g) => g.id === selectedGroupId) ? selectedGroupId : ''}
           onChange={handleGroupChange}
-          className="p-2 border rounded dark:bg-gray-700 dark:text-gray-200"
+          className="p-2 border rounded-sm dark:bg-gray-700 dark:text-gray-200"
           style={{ width: '200px' }}>
           {groups.map((group) => (
             <option key={group.id} value={group.id}>

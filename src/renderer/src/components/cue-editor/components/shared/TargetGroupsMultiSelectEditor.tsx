@@ -80,7 +80,7 @@ const TargetGroupsMultiSelectEditor: React.FC<TargetGroupsMultiSelectEditorProps
               type="checkbox"
               checked={!isLiteral}
               onChange={(e) => handleToggleVar(e.target.checked)}
-              className="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 dark:focus:ring-blue-600 dark:bg-gray-700"
+              className="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 dark:focus:ring-blue-600 dark:bg-gray-700"
             />
           </label>
           <div
@@ -94,7 +94,7 @@ const TargetGroupsMultiSelectEditor: React.FC<TargetGroupsMultiSelectEditorProps
                   type="checkbox"
                   checked={isSelected(group)}
                   onChange={(e) => handleGroupToggle(group, e.target.checked)}
-                  className="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 dark:focus:ring-blue-600 dark:bg-gray-700"
+                  className="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 dark:focus:ring-blue-600 dark:bg-gray-700"
                 />
                 <span className="text-xs text-gray-700 dark:text-gray-300 capitalize">{group}</span>
               </label>
@@ -126,14 +126,14 @@ const TargetGroupsMultiSelectEditor: React.FC<TargetGroupsMultiSelectEditorProps
               type="checkbox"
               checked={!isLiteral}
               onChange={(e) => handleToggleVar(e.target.checked)}
-              className="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 dark:focus:ring-blue-600 dark:bg-gray-700"
+              className="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 dark:focus:ring-blue-600 dark:bg-gray-700"
             />
           </label>
           <label className="flex flex-col font-medium text-xs">
             Variable
             <select
               aria-label={`${label} variable`}
-              className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
               value={selectedName}
               onChange={(event) => onChange({ source: 'variable', name: event.target.value })}
               {...issueAttributes(issue, issueId)}>

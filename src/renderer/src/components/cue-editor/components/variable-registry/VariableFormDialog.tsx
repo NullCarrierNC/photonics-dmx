@@ -58,7 +58,7 @@ function getInitialValueInput(
     case 'boolean':
       return (
         <select
-          className="rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={value === true ? 'true' : 'false'}
           onChange={(e) => onChange(e.target.value === 'true')}>
           <option value="true">true</option>
@@ -70,7 +70,7 @@ function getInitialValueInput(
       return (
         <input
           type="text"
-          className="rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={(value as string) ?? ''}
           onChange={(e) => onChange(e.target.value)}
         />
@@ -78,7 +78,7 @@ function getInitialValueInput(
     case 'color':
       return (
         <select
-          className="rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={(value as string) ?? 'blue'}
           onChange={(e) => onChange(e.target.value)}
           {...issueProps}>
@@ -97,7 +97,7 @@ function getInitialValueInput(
     case 'event':
       return (
         <select
-          className="rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={selectedEventValue}
           onChange={(e) => onChange(e.target.value)}>
           {activeMode === 'audio'
@@ -137,7 +137,7 @@ function getInitialValueInput(
           step={0.1}
           // A cue variable holds whatever the author needs, so keep the precision they type.
           decimals={6}
-          className="rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={(value as number) ?? 0}
           onCommit={onChange}
         />
@@ -193,7 +193,7 @@ const VariableFormDialog: React.FC<VariableFormDialogProps> = ({
           Name
           <input
             type="text"
-            className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+            className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
             value={formData.name ?? ''}
             onChange={(e) => onFormDataChange({ ...formData, name: e.target.value })}
             placeholder="variableName"
@@ -209,7 +209,7 @@ const VariableFormDialog: React.FC<VariableFormDialogProps> = ({
         <label className="flex flex-col font-medium text-sm">
           Type
           <select
-            className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+            className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
             value={formData.type ?? 'number'}
             onChange={(e) => handleTypeChange(e.target.value as VariableType)}>
             {VARIABLE_TYPES.map((t) => (
@@ -237,7 +237,7 @@ const VariableFormDialog: React.FC<VariableFormDialogProps> = ({
           Description (optional)
           <input
             type="text"
-            className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+            className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
             value={formData.description ?? ''}
             onChange={(e) => onFormDataChange({ ...formData, description: e.target.value })}
             placeholder="What this variable is for"
@@ -250,7 +250,7 @@ const VariableFormDialog: React.FC<VariableFormDialogProps> = ({
               type="checkbox"
               checked={formData.isParameter ?? false}
               onChange={(e) => onFormDataChange({ ...formData, isParameter: e.target.checked })}
-              className="rounded"
+              className="rounded-sm"
             />
             <span>Is Parameter</span>
             <span className="text-[10px] text-gray-500 font-normal">(Expose as effect input)</span>
@@ -260,12 +260,12 @@ const VariableFormDialog: React.FC<VariableFormDialogProps> = ({
 
       <div className="flex gap-2 mt-6">
         <button
-          className="flex-1 px-3 py-2 rounded bg-blue-600 text-white hover:bg-blue-500"
+          className="flex-1 px-3 py-2 rounded-sm bg-blue-600 text-white hover:bg-blue-500"
           onClick={onSave}>
           Save
         </button>
         <button
-          className="px-3 py-2 rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600"
+          className="px-3 py-2 rounded-sm bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600"
           onClick={onCancel}>
           Cancel
         </button>

@@ -69,7 +69,7 @@ const WhiteChannelMixModeSettings: React.FC = () => {
         disabled={saving}
         aria-describedby="white-mix-mode-description"
         onChange={(e) => void onChange(e.target.value as WhiteChannelMixMode)}
-        className="border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+        className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
         {MODE_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}

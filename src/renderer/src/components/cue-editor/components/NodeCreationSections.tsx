@@ -38,7 +38,7 @@ const LOGIC_CATEGORY_CLASSES: Record<LogicNodeMeta['category'], string> = {
 }
 
 const getLogicNodeButtonClasses = (category: LogicNodeMeta['category']): string =>
-  `border-2 rounded px-2 py-1 text-xs hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES} ${LOGIC_CATEGORY_CLASSES[category]}`
+  `border-2 rounded-sm px-2 py-1 text-xs hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES} ${LOGIC_CATEGORY_CLASSES[category]}`
 
 interface NodeCreationSectionsProps {
   activeMode: NodeCueMode
@@ -68,14 +68,14 @@ const EventNodesSection: React.FC<{
     <h3 className="font-semibold text-sm mb-2">Event Listeners</h3>
     <div className="grid grid-cols-2 gap-2 text-xs">
       <button
-        className={`border-2 border-blue-400 bg-blue-50 dark:bg-blue-900/40 text-blue-800 dark:text-blue-100 rounded px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
+        className={`border-2 border-blue-400 bg-blue-50 dark:bg-blue-900/40 text-blue-800 dark:text-blue-100 rounded-sm px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
         {...makeDragHandlers({ kind: 'system-event' })}
         onClick={() => addEventNode(getDefaultEventOption(activeMode, cueKind))}>
         System Event Listener
       </button>
       {addEventListenerNode && (
         <button
-          className={`border-2 border-purple-400 bg-purple-50 dark:bg-purple-900/40 text-purple-800 dark:text-purple-100 rounded px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
+          className={`border-2 border-purple-400 bg-purple-50 dark:bg-purple-900/40 text-purple-800 dark:text-purple-100 rounded-sm px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
           {...makeDragHandlers({ kind: 'event-listener' })}
           onClick={() => addEventListenerNode()}>
           Custom Event Listener
@@ -92,7 +92,7 @@ const EffectListenerSection: React.FC<{
     <h3 className="font-semibold text-sm mb-2">Effect Entry</h3>
     <div className="grid grid-cols-3 gap-2 text-xs">
       <button
-        className={`border-2 border-cyan-500 bg-cyan-100 dark:bg-cyan-800/60 text-cyan-900 dark:text-cyan-50 rounded px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
+        className={`border-2 border-cyan-500 bg-cyan-100 dark:bg-cyan-800/60 text-cyan-900 dark:text-cyan-50 rounded-sm px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
         {...makeDragHandlers({ kind: 'effect-listener' })}
         onClick={() => addEffectListenerNode()}>
         Effect Listener
@@ -114,7 +114,7 @@ const ActionNodesSection: React.FC<{
         {effectTypes.map((effect) => (
           <button
             key={effect}
-            className={`border-2 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-200 rounded px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
+            className={`border-2 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-200 rounded-sm px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
             {...makeDragHandlers({ kind: 'action', effectType: effect })}
             onClick={() => addActionNode(effect)}>
             {effect}
@@ -151,7 +151,7 @@ const RuntimeEventsSection: React.FC<{
     <h3 className="font-semibold text-sm mb-2">Runtime Events</h3>
     <div className="grid grid-cols-2 gap-2 text-xs">
       <button
-        className={`border-2 border-purple-400 bg-purple-50 dark:bg-purple-900/40 text-purple-800 dark:text-purple-100 rounded px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
+        className={`border-2 border-purple-400 bg-purple-50 dark:bg-purple-900/40 text-purple-800 dark:text-purple-100 rounded-sm px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
         {...makeDragHandlers({ kind: 'event-raiser' })}
         onClick={() => addEventRaiserNode()}>
         Custom Event Raiser
@@ -167,7 +167,7 @@ const EffectNodesSection: React.FC<{
     <h3 className="font-semibold text-sm mb-2">Effect Nodes</h3>
     <div className="grid grid-cols-2 gap-2 text-xs">
       <button
-        className={`border-2 border-cyan-400 bg-cyan-50 dark:bg-cyan-900/40 text-cyan-800 dark:text-cyan-100 rounded px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
+        className={`border-2 border-cyan-400 bg-cyan-50 dark:bg-cyan-900/40 text-cyan-800 dark:text-cyan-100 rounded-sm px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
         {...makeDragHandlers({ kind: 'effect-raiser' })}
         onClick={() => addEffectRaiserNode()}>
         Effect Raiser
@@ -183,19 +183,19 @@ const NotesSection: React.FC<{
     <h3 className="font-semibold text-sm mb-2">Documentation</h3>
     <div className="grid grid-cols-3 gap-2 text-xs">
       <button
-        className={`border-2 border-blue-400 bg-blue-400 dark:bg-blue-500 text-blue-950 dark:text-blue-950 rounded px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
+        className={`border-2 border-blue-400 bg-blue-400 dark:bg-blue-500 text-blue-950 dark:text-blue-950 rounded-sm px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
         {...makeDragHandlers({ kind: 'notes', variant: 'info' })}
         onClick={() => addNotesNode('info')}>
         Info
       </button>
       <button
-        className={`border-2 border-yellow-500 bg-yellow-400 dark:bg-yellow-500 text-yellow-900 dark:text-yellow-950 rounded px-2 py-1 hover:opacity-80 transition-opacity font-semibold ${DRAG_CURSOR_CLASSES}`}
+        className={`border-2 border-yellow-500 bg-yellow-400 dark:bg-yellow-500 text-yellow-900 dark:text-yellow-950 rounded-sm px-2 py-1 hover:opacity-80 transition-opacity font-semibold ${DRAG_CURSOR_CLASSES}`}
         {...makeDragHandlers({ kind: 'notes', variant: 'notes' })}
         onClick={() => addNotesNode('notes')}>
         Notes
       </button>
       <button
-        className={`border-2 border-red-400 bg-red-400 dark:bg-red-500 text-red-950 dark:text-red-950 rounded px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
+        className={`border-2 border-red-400 bg-red-400 dark:bg-red-500 text-red-950 dark:text-red-950 rounded-sm px-2 py-1 hover:opacity-80 transition-opacity ${DRAG_CURSOR_CLASSES}`}
         {...makeDragHandlers({ kind: 'notes', variant: 'important' })}
         onClick={() => addNotesNode('important')}>
         Important

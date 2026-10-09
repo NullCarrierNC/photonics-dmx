@@ -43,7 +43,7 @@ const LifecycleFailedBanner: React.FC = () => {
     <div
       role="alert"
       className="flex items-center gap-3 px-4 py-2 bg-red-600 text-white text-sm shadow-md">
-      <span className="flex-grow">
+      <span className="grow">
         Lighting controllers stopped after an error. DMX output, cues and listeners are unavailable.
         Check the log for the cause, then retry.
         {retryError && <span className="block mt-1 opacity-90">Retry failed: {retryError}</span>}
@@ -52,7 +52,7 @@ const LifecycleFailedBanner: React.FC = () => {
         type="button"
         onClick={() => void handleRetry()}
         disabled={retrying}
-        className="shrink-0 px-3 py-1 rounded bg-white text-red-700 font-semibold disabled:opacity-60">
+        className="shrink-0 px-3 py-1 rounded-sm bg-white text-red-700 font-semibold disabled:opacity-60">
         {retrying ? 'Retrying...' : 'Retry'}
       </button>
     </div>

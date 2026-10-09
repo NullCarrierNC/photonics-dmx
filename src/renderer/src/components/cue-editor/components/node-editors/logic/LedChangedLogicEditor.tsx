@@ -19,7 +19,7 @@ const LedChangedLogicEditor: React.FC<LedChangedLogicEditorProps> = ({ node, upd
       {label}
       <input
         type="text"
-        className="mt-1 rounded border px-2 py-1 font-mono bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+        className="mt-1 rounded-sm border px-2 py-1 font-mono bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
         value={node[key] ?? ''}
         spellCheck={false}
         placeholder={placeholder}

@@ -50,7 +50,7 @@ const ForEachLightLogicEditor: React.FC<ForEachLightLogicEditorProps> = ({
                 groupSize: e.target.checked ? { source: 'literal', value: 2 } : undefined,
               })
             }
-            className="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 dark:bg-gray-700"
+            className="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 dark:bg-gray-700"
           />
           <span>Use group size (optional)</span>
         </label>

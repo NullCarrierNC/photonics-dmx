@@ -86,7 +86,7 @@ const AudioBandSettings: React.FC = () => {
       </p>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
         {/* Narrow column: ~half the width of a 50% flex column (select stays visually half-width vs old layout) */}
-        <div className="w-full sm:w-1/4 sm:flex-shrink-0 sm:min-w-0">
+        <div className="w-full sm:w-1/4 sm:shrink-0 sm:min-w-0">
           <label
             htmlFor="audio-band-preset"
             className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
@@ -101,7 +101,7 @@ const AudioBandSettings: React.FC = () => {
               if (v === 'custom') return
               handlePresetChange(v as AudioBandPresetId)
             }}
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed">
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed">
             {matchedPresetId === null && (
               <option value="custom" disabled>
                 Custom (unmatched Hz layout)
@@ -174,7 +174,7 @@ const AudioBandSettings: React.FC = () => {
                   }
                   disabled={isSaving}
                   aria-label={`${band.name} gain value`}
-                  className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white text-center disabled:opacity-50 shrink-0"
+                  className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-sm dark:bg-gray-700 dark:text-white text-center disabled:opacity-50 shrink-0"
                 />
               </div>
             </div>

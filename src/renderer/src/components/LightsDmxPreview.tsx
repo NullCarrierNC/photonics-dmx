@@ -33,7 +33,7 @@ export {
 } from './lightsDmxPreviewMath'
 
 const previewLegendEdgeClass =
-  'pointer-events-none absolute z-[1] text-[10px] sm:text-[11px] font-medium text-gray-600 dark:text-gray-400 leading-tight select-none'
+  'pointer-events-none absolute z-1 text-[10px] sm:text-[11px] font-medium text-gray-600 dark:text-gray-400 leading-tight select-none'
 
 const PreviewDimensionToggle: React.FC<{
   mode: '2d' | '3d'
@@ -46,13 +46,13 @@ const PreviewDimensionToggle: React.FC<{
       aria-label="Preview dimension">
       <button
         type="button"
-        className={`px-3 py-1 text-sm font-medium rounded ${mode === '2d' ? 'bg-white dark:bg-gray-600 shadow' : 'text-gray-600 dark:text-gray-300'}`}
+        className={`px-3 py-1 text-sm font-medium rounded-sm ${mode === '2d' ? 'bg-white dark:bg-gray-600 shadow-sm' : 'text-gray-600 dark:text-gray-300'}`}
         onClick={() => onChange('2d')}>
         2D
       </button>
       <button
         type="button"
-        className={`px-3 py-1 text-sm font-medium rounded ${mode === '3d' ? 'bg-white dark:bg-gray-600 shadow' : 'text-gray-600 dark:text-gray-300'}`}
+        className={`px-3 py-1 text-sm font-medium rounded-sm ${mode === '3d' ? 'bg-white dark:bg-gray-600 shadow-sm' : 'text-gray-600 dark:text-gray-300'}`}
         onClick={() => onChange('3d')}>
         3D
       </button>
@@ -85,14 +85,14 @@ const DmxPreviewWithStageLegend: React.FC<{
           Downstage (toward audience)
         </span>
         <span
-          className={`${previewLegendEdgeClass} left-1.5 sm:left-3 top-1/2 -translate-y-1/2 w-[5.25rem] sm:w-[6rem] text-left`}>
+          className={`${previewLegendEdgeClass} left-1.5 sm:left-3 top-1/2 -translate-y-1/2 w-21 sm:w-24 text-left`}>
           Stage Right
           <span className="block text-[9px] sm:text-[10px] font-normal text-gray-500 dark:text-gray-400">
             (Audience Left)
           </span>
         </span>
         <span
-          className={`${previewLegendEdgeClass} right-1.5 sm:right-3 top-1/2 -translate-y-1/2 w-[5.25rem] sm:w-[6rem] text-right`}>
+          className={`${previewLegendEdgeClass} right-1.5 sm:right-3 top-1/2 -translate-y-1/2 w-21 sm:w-24 text-right`}>
           Stage Left
           <span className="block text-[9px] sm:text-[10px] font-normal text-gray-500 dark:text-gray-400">
             (Audience Right)
@@ -102,9 +102,7 @@ const DmxPreviewWithStageLegend: React.FC<{
     )}
     <div className="relative z-0 flex w-full min-w-0 flex-col items-center">{children}</div>
     {cornerControls && (
-      <div className="absolute z-[2] bottom-1.5 left-1.5 sm:bottom-2 sm:left-3">
-        {cornerControls}
-      </div>
+      <div className="absolute z-2 bottom-1.5 left-1.5 sm:bottom-2 sm:left-3">{cornerControls}</div>
     )}
   </div>
 )
@@ -116,7 +114,7 @@ const DmxPreviewWithStageLegend: React.FC<{
  * a ring so a channel driven to 0 still reads as a swatch rather than vanishing into the card.
  */
 const LightChannelSwatches: React.FC<{ entries: ChannelBreakdownEntry[] }> = ({ entries }) => (
-  <div className="flex flex-wrap justify-center gap-1 max-w-[5.5rem] mt-0.5">
+  <div className="flex flex-wrap justify-center gap-1 max-w-22 mt-0.5">
     {entries.map((entry) => (
       <span
         key={entry.label}
@@ -147,7 +145,7 @@ const rowLightCirclePropsEqual = (a: RowLightCircleProps, b: RowLightCircleProps
 const StrobeBadge: React.FC<{ light: DmxFixture }> = ({ light }) => (
   <span
     data-strobe-light={light.id}
-    className="absolute -top-0.5 right-0 z-20 px-1 rounded bg-gray-800 text-[9px] font-medium text-white select-none">
+    className="absolute -top-0.5 right-0 z-20 px-1 rounded-sm bg-gray-800 text-[9px] font-medium text-white select-none">
     Strobe
   </span>
 )
@@ -272,7 +270,7 @@ const StrobeIndicator = React.memo(function StrobeIndicator({
   return (
     <div
       data-strobe-light={light.id}
-      className="w-24 h-8 flex items-center justify-center text-white dark:text-white rounded mt-4 mx-auto"
+      className="w-24 h-8 flex items-center justify-center text-white dark:text-white rounded-sm mt-4 mx-auto"
       style={{
         backgroundColor: getDmxPreviewLightColorCss(light, dmxValues),
       }}>

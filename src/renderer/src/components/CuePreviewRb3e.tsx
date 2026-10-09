@@ -290,7 +290,7 @@ const CuePreviewRb3e: React.FC<CuePreviewRb3eProps> = ({ className = '' }) => {
                   return (
                     <div
                       key={i}
-                      className={`w-6 h-6 rounded border-2 flex items-center justify-center text-xs font-bold ${blendedText}`}
+                      className={`w-6 h-6 rounded-sm border-2 flex items-center justify-center text-xs font-bold ${blendedText}`}
                       style={{
                         backgroundColor: isBlended ? blendColor : 'rgb(17, 24, 39)', // bg-gray-950
                         borderColor: isBlended ? darkerBlendColor : 'rgb(17, 24, 39)', // bg-gray-950

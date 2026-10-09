@@ -37,7 +37,7 @@ const AudioCuePickers: React.FC<AudioCuePickersProps> = ({
           Audio Cue Group
         </label>
         <select
-          className="w-full p-2 border rounded bg-white dark:bg-gray-700 dark:text-gray-200"
+          className="w-full p-2 border rounded-sm bg-white dark:bg-gray-700 dark:text-gray-200"
           value={selectedGroupId || ''}
           onChange={(event) => handleGroupChange(event.target.value)}
           disabled={saving || groupOptions.length === 0}>
@@ -57,7 +57,7 @@ const AudioCuePickers: React.FC<AudioCuePickersProps> = ({
           Audio Cue
         </label>
         <select
-          className="w-full p-2 border rounded bg-white dark:bg-gray-700 dark:text-gray-200"
+          className="w-full p-2 border rounded-sm bg-white dark:bg-gray-700 dark:text-gray-200"
           value={selectedCueId || activeCue || ''}
           onChange={(event) => handleCueChange(event.target.value)}
           disabled={saving || cuesForSelectedGroup.length === 0}>

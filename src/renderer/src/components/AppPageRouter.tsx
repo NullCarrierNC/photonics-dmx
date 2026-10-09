@@ -47,7 +47,7 @@ export function AppPageRouter({ currentPage }: AppPageRouterProps): JSX.Element 
             The Cue Editor opens in a separate window.
           </p>
           <button
-            className="px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-500"
+            className="px-4 py-2 rounded-sm bg-blue-600 text-white hover:bg-blue-500"
             onClick={() => {
               openCueEditorWindow().catch((error) =>
                 log.error('Failed to open the cue editor:', error),

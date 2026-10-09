@@ -2,7 +2,7 @@ import React, { useId } from 'react'
 import Modal from '../../Modal'
 import { isSubmitShortcut } from '../../../utils/isSubmitShortcut'
 
-const INPUT_CLASS = 'w-full px-3 py-2 border rounded bg-white dark:bg-gray-700 text-sm'
+const INPUT_CLASS = 'w-full px-3 py-2 border rounded-sm bg-white dark:bg-gray-700 text-sm'
 const INPUT_BORDER = 'border-gray-300 dark:border-gray-600'
 const INPUT_BORDER_INVALID = 'border-red-500 dark:border-red-500'
 
@@ -55,14 +55,14 @@ export const CueFileModal: React.FC<CueFileModalProps> = ({
         <button
           type="button"
           onClick={onCancel}
-          className="px-4 py-2 text-sm rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600">
+          className="px-4 py-2 text-sm rounded-sm bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600">
           Cancel
         </button>
         <button
           type="button"
           onClick={submit}
           disabled={!canSubmit}
-          className="px-4 py-2 text-sm rounded bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed">
+          className="px-4 py-2 text-sm rounded-sm bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed">
           {actionLabel}
         </button>
       </div>

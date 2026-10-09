@@ -35,7 +35,7 @@ const NotificationModal: React.FC<{ notice: NoticeView; onClose: () => void }> =
       <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
         <span className="font-semibold uppercase tracking-wide">{KIND_LABEL[notice.kind]}</span>
         {chip && (
-          <span className={`px-2 py-0.5 rounded font-semibold capitalize ${chip}`}>
+          <span className={`px-2 py-0.5 rounded-sm font-semibold capitalize ${chip}`}>
             {notice.severity}
           </span>
         )}
@@ -53,14 +53,14 @@ const NotificationModal: React.FC<{ notice: NoticeView; onClose: () => void }> =
           <button
             type="button"
             onClick={() => void openLink(notice.id)}
-            className="px-4 py-2 rounded bg-blue-500 text-white hover:bg-blue-600">
+            className="px-4 py-2 rounded-sm bg-blue-500 text-white hover:bg-blue-600">
             Open {notice.linkHost}
           </button>
         )}
         <button
           type="button"
           onClick={onClose}
-          className="px-4 py-2 bg-gray-400 text-white rounded hover:bg-gray-500">
+          className="px-4 py-2 bg-gray-400 text-white rounded-sm hover:bg-gray-500">
           Close
         </button>
       </div>

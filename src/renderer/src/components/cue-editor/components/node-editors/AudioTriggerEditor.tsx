@@ -108,7 +108,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
           )}
         </span>
         <select
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={trigger.appliedTriggerPreset ?? ''}
           onChange={(e) => {
             const v = e.target.value
@@ -243,7 +243,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
           aria-label="Hold time (ms)"
           min={0}
           step={10}
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={trigger.holdMs ?? 0}
           onCommit={(holdMs) => patchTrigger({ holdMs })}
         />
@@ -285,7 +285,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
           // A time in ms keeps the fraction the author types.
           decimals={3}
           placeholder="off"
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={trigger.attackMs}
           onCommit={(attackMs) => patchTrigger({ attackMs })}
         />
@@ -306,7 +306,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
           // A time in ms keeps the fraction the author types.
           decimals={3}
           placeholder="off"
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={trigger.releaseMs}
           onCommit={(releaseMs) => patchTrigger({ releaseMs })}
         />
@@ -318,7 +318,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
         </div>
       </label>
 
-      <details className="rounded border border-gray-200 dark:border-gray-700 px-2 py-1.5">
+      <details className="rounded-sm border border-gray-200 dark:border-gray-700 px-2 py-1.5">
         <summary className="cursor-pointer font-medium text-gray-800 dark:text-gray-200">
           Spectral gates
         </summary>
@@ -326,7 +326,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
           <label className="flex items-center gap-2 font-normal">
             <input
               type="checkbox"
-              className="rounded border-gray-300 dark:border-gray-600"
+              className="rounded-sm border-gray-300 dark:border-gray-600"
               checked={trigger.spectralGates !== undefined}
               onChange={(e) => patchTrigger({ spectralGates: e.target.checked ? {} : undefined })}
             />
@@ -339,7 +339,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
           <div className="flex flex-wrap gap-1">
             <button
               type="button"
-              className="rounded border border-gray-300 bg-white px-2 py-0.5 text-[10px] dark:border-gray-600 dark:bg-gray-800"
+              className="rounded-sm border border-gray-300 bg-white px-2 py-0.5 text-[10px] dark:border-gray-600 dark:bg-gray-800"
               onClick={() =>
                 patchTrigger({
                   spectralGates: { flatness: { max: 0.3 }, zeroCrossingRate: { max: 0.3 } },
@@ -349,7 +349,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
             </button>
             <button
               type="button"
-              className="rounded border border-gray-300 bg-white px-2 py-0.5 text-[10px] dark:border-gray-600 dark:bg-gray-800"
+              className="rounded-sm border border-gray-300 bg-white px-2 py-0.5 text-[10px] dark:border-gray-600 dark:bg-gray-800"
               onClick={() =>
                 patchTrigger({
                   spectralGates: { hfcOnset: { min: 0.4 }, zeroCrossingRate: { min: 0.3 } },
@@ -359,7 +359,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
             </button>
             <button
               type="button"
-              className="rounded border border-gray-300 bg-white px-2 py-0.5 text-[10px] dark:border-gray-600 dark:bg-gray-800"
+              className="rounded-sm border border-gray-300 bg-white px-2 py-0.5 text-[10px] dark:border-gray-600 dark:bg-gray-800"
               onClick={() =>
                 patchTrigger({
                   spectralGates: { flatness: { min: 0.5 } },
@@ -376,11 +376,11 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
               return (
                 <div
                   key={key}
-                  className="rounded border border-gray-100 bg-gray-50/80 p-2 dark:border-gray-700 dark:bg-gray-800/50">
+                  className="rounded-sm border border-gray-100 bg-gray-50/80 p-2 dark:border-gray-700 dark:bg-gray-800/50">
                   <label className="flex items-center gap-2 font-medium">
                     <input
                       type="checkbox"
-                      className="rounded border-gray-300 dark:border-gray-600"
+                      className="rounded-sm border-gray-300 dark:border-gray-600"
                       checked={active}
                       onChange={(e) => {
                         const defaults: SpectralGateRange =
@@ -457,7 +457,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
         </div>
       </details>
 
-      <div className="rounded border border-gray-200 dark:border-gray-700 px-2 py-1.5 space-y-2">
+      <div className="rounded-sm border border-gray-200 dark:border-gray-700 px-2 py-1.5 space-y-2">
         <span className="font-medium text-gray-800 dark:text-gray-200">Onset gating</span>
         <p className="text-[10px] text-gray-500 dark:text-gray-400">
           When enabled, the trigger also requires per-band onset strength (spectral flux in the
@@ -467,7 +467,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
         <label className="flex items-center gap-2">
           <input
             type="checkbox"
-            className="rounded border-gray-300 dark:border-gray-600"
+            className="rounded-sm border-gray-300 dark:border-gray-600"
             checked={trigger.useOnsetGating === true}
             onChange={(e) =>
               patchTrigger({
@@ -502,7 +502,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
           Label
           <input
             type="text"
-            className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+            className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
             value={trigger.nodeLabel ?? ''}
             onChange={(e) => patchTrigger({ nodeLabel: e.target.value })}
             placeholder="Audio Trigger"
@@ -521,13 +521,13 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
           <div className="mt-1 flex items-center gap-2">
             <input
               type="color"
-              className="h-8 w-12 cursor-pointer rounded border border-gray-300 dark:border-gray-600"
+              className="h-8 w-12 cursor-pointer rounded-sm border border-gray-300 dark:border-gray-600"
               value={trigger.color ?? DEFAULT_TRIGGER_COLOR}
               onChange={(e) => patchTrigger({ color: e.target.value })}
             />
             <input
               type="text"
-              className="flex-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 font-mono text-[10px]"
+              className="flex-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 font-mono text-[10px]"
               value={trigger.color ?? DEFAULT_TRIGGER_COLOR}
               onChange={(e) => patchTrigger({ color: e.target.value })}
             />

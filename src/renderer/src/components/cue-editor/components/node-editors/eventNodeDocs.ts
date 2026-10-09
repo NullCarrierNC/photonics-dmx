@@ -165,4 +165,4 @@ export const AUDIO_TRIGGER_PROPERTY_DOCS = {
 } as const
 
 export const DOC_BLOCK_CLASS =
-  'mt-1 mb-2.5 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-[10px] text-gray-600 dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-400'
+  'mt-1 mb-2.5 rounded-sm border border-gray-200 bg-gray-50 px-2 py-1 text-[10px] text-gray-600 dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-400'

@@ -36,7 +36,7 @@ const RandomLogicEditor: React.FC<RandomLogicEditorProps> = ({
       <label className="flex flex-col font-medium">
         Mode
         <select
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={mode}
           onChange={(e) => updateNode({ mode: e.target.value as RandomMode })}>
           <option value="random-integer">Random Integer (min..max)</option>
@@ -68,7 +68,7 @@ const RandomLogicEditor: React.FC<RandomLogicEditorProps> = ({
           <div className="space-y-1">
             {(choices as string[]).map((choice, index) => (
               <div key={index} className="flex items-center gap-2">
-                <span className="flex-1 px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded">
+                <span className="flex-1 px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded-sm">
                   {choice}
                 </span>
                 <button
@@ -81,7 +81,7 @@ const RandomLogicEditor: React.FC<RandomLogicEditorProps> = ({
             ))}
             <input
               type="text"
-              className="w-full rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              className="w-full rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
               placeholder="Add choice and press Enter"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {

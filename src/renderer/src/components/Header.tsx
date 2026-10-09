@@ -37,7 +37,7 @@ const Header: React.FC = () => {
       </div>
       {/* As wide as the master output sidebar below it, so the icon centres over that column. */}
       <button
-        className="flex items-center justify-center shrink-0 text-white font-bold hover:text-gray-300 focus:outline-none"
+        className="flex items-center justify-center shrink-0 text-white font-bold hover:text-gray-300 focus:outline-hidden"
         style={{ width: MASTER_OUTPUT_SIDEBAR_WIDTH_PX }}
         aria-label="Help">
         <a href="https://photonics.rocks/docs/" target="_blank">

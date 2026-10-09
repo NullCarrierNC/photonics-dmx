@@ -68,7 +68,7 @@ const EventNodeEditor: React.FC<EventNodeEditorProps> = ({
         Event Type
         <select
           aria-label="Event Type"
-          className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+          className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
           value={eventType}
           {...issueAttributes(eventTypeIssue, eventTypeIssueId)}
           onChange={(event) => {
@@ -116,7 +116,7 @@ const EventNodeEditor: React.FC<EventNodeEditorProps> = ({
         </select>
         <FieldIssue issue={eventTypeIssue} id={eventTypeIssueId} />
         {activeMode === 'audio' && AUDIO_EVENT_TYPE_DOCS[eventType as AudioEventType] && (
-          <div className="mt-1.5 mb-2.5 rounded border border-gray-200 bg-gray-50 px-2 py-1.5 text-[10px] text-gray-600 dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-400">
+          <div className="mt-1.5 mb-2.5 rounded-sm border border-gray-200 bg-gray-50 px-2 py-1.5 text-[10px] text-gray-600 dark:border-gray-700 dark:bg-gray-800/50 dark:text-gray-400">
             <p className="font-medium text-gray-700 dark:text-gray-300">What it does</p>
             <p className="mt-0.5">
               {AUDIO_EVENT_TYPE_DOCS[eventType as AudioEventType].description}
@@ -135,7 +135,7 @@ const EventNodeEditor: React.FC<EventNodeEditorProps> = ({
               type="checkbox"
               checked={(node as NetEventNode).triggerOnColorChange ?? false}
               onChange={(e) => updateYargNode({ triggerOnColorChange: e.target.checked })}
-              className="rounded"
+              className="rounded-sm"
             />
             Trigger on colour change
           </label>
@@ -154,7 +154,7 @@ const EventNodeEditor: React.FC<EventNodeEditorProps> = ({
             Label
             <input
               type="text"
-              className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
               value={(node as AudioEventNode).label ?? ''}
               onChange={(e) => updateAudioNode({ label: e.target.value || undefined })}
               placeholder="e.g. Kick, Brightness"
@@ -191,7 +191,7 @@ const EventNodeEditor: React.FC<EventNodeEditorProps> = ({
           <label className="flex flex-col font-medium">
             Trigger Mode
             <select
-              className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
               value={(node as AudioEventNode).triggerMode}
               onChange={(event) =>
                 updateAudioNode({
@@ -222,7 +222,7 @@ const EventNodeEditor: React.FC<EventNodeEditorProps> = ({
               step={10}
               // A time in ms keeps the fraction the author types.
               decimals={3}
-              className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
               value={(node as AudioEventNode).cooldownMs ?? 0}
               onCommit={(cooldownMs) => updateAudioNode({ cooldownMs })}
             />
@@ -237,7 +237,7 @@ const EventNodeEditor: React.FC<EventNodeEditorProps> = ({
             <label className="flex flex-col font-medium">
               While running
               <select
-                className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+                className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
                 value={executionPolicy}
                 onChange={(event) =>
                   updateAudioNode({

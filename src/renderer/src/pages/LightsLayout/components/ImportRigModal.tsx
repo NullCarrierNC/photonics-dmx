@@ -94,7 +94,7 @@ const ImportRigModal: React.FC<Props> = ({
           )}
         </div>
 
-        <div className="rounded border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 p-3 text-sm space-y-1">
+        <div className="rounded-sm border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 p-3 text-sm space-y-1">
           <div className="font-semibold text-gray-700 dark:text-gray-300">Light templates</div>
           <p className="text-gray-600 dark:text-gray-400">
             {templatesToAddCount === 0
@@ -119,14 +119,14 @@ const ImportRigModal: React.FC<Props> = ({
         <button
           type="button"
           onClick={onCancel}
-          className="px-4 py-2 text-sm rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600">
+          className="px-4 py-2 text-sm rounded-sm bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600">
           Cancel
         </button>
         <button
           type="button"
           onClick={handleSave}
           disabled={!trimmed}
-          className="px-4 py-2 text-sm rounded bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed">
+          className="px-4 py-2 text-sm rounded-sm bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed">
           Import
         </button>
       </div>

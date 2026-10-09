@@ -34,7 +34,7 @@ export function GroupEnableCheckbox(props: GroupEnableCheckboxProps): React.Reac
     <input
       ref={ref}
       type="checkbox"
-      className="form-checkbox h-5 w-5 text-blue-600 rounded"
+      className="form-checkbox h-5 w-5 text-blue-600 rounded-sm"
       checked={props.checked && !props.indeterminate}
       onChange={(e) => props.onChange(e.target.checked)}
       onClick={(e) => e.stopPropagation()}

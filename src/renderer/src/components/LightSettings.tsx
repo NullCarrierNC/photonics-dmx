@@ -148,7 +148,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
     <form className="space-y-4">
       {/* Light Type Field */}
       <div className="flex items-center space-x-2 max-w-[360px]">
-        <div className="flex-grow">
+        <div className="grow">
           <LightType selectedType={currentLight.fixture} onTypeChange={handleTypeChange} />
         </div>
       </div>
@@ -162,7 +162,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
           value={currentLight.name}
           onChange={handleNameChange}
           placeholder="Enter light name"
-          className="p-2 border border-gray-300 rounded w-full text-black max-w-[360px]"
+          className="p-2 border border-gray-300 rounded-sm w-full text-black max-w-[360px]"
         />
       </label>
 
@@ -175,7 +175,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
             type="checkbox"
             checked={hasStrobeChannel}
             onChange={handleStrobeChannelToggle}
-            className="h-4 w-4 text-blue-600 border-gray-300 rounded"
+            className="h-4 w-4 text-blue-600 border-gray-300 rounded-sm"
           />
           <span className="text-sm text-gray-700 dark:text-gray-300">
             Use Hardware Strobe Channel?
@@ -208,7 +208,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
             type="checkbox"
             checked={showScalingFields}
             onChange={handleScalingToggle}
-            className="h-4 w-4 text-blue-600 border-gray-300 rounded"
+            className="h-4 w-4 text-blue-600 border-gray-300 rounded-sm"
           />
           <span className="text-sm text-gray-700 dark:text-gray-300">Use Brightness Scaling</span>
         </label>
@@ -239,7 +239,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
                 max={100}
                 value={currentLight.brightnessScaling?.[key] ?? DEFAULT_BRIGHTNESS_SCALE_PERCENT}
                 onCommit={(percent) => handleBaseScaleChange(key, percent)}
-                className="p-2 border border-gray-300 rounded w-[100px] text-black"
+                className="p-2 border border-gray-300 rounded-sm w-[100px] text-black"
               />
               <span className="text-sm text-gray-600 dark:text-gray-400">%</span>
             </div>
@@ -259,7 +259,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
                   max={100}
                   value={extra.scale ?? DEFAULT_BRIGHTNESS_SCALE_PERCENT}
                   onCommit={(percent) => handleExtraScaleChange(index, percent)}
-                  className="p-2 border border-gray-300 rounded w-[100px] text-black"
+                  className="p-2 border border-gray-300 rounded-sm w-[100px] text-black"
                 />
                 <span className="text-sm text-gray-600 dark:text-gray-400">%</span>
               </div>
@@ -292,7 +292,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
                   max={255}
                   value={v}
                   onCommit={(value) => handleStrobeValueChange(key, value)}
-                  className="p-2 border border-gray-300 rounded w-[100px] text-black"
+                  className="p-2 border border-gray-300 rounded-sm w-[100px] text-black"
                 />
               </div>
             )

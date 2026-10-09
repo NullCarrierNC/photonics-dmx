@@ -63,7 +63,7 @@ const ConcatArraysLogicEditor: React.FC<ConcatArraysLogicEditorProps> = ({
         <div className="mt-1 space-y-1">
           {sourceVariables.map((varName, index) => (
             <div key={index} className="flex items-center gap-2">
-              <span className="flex-1 px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded text-xs">
+              <span className="flex-1 px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded-sm text-xs">
                 {varName}
               </span>
               <button
@@ -77,7 +77,7 @@ const ConcatArraysLogicEditor: React.FC<ConcatArraysLogicEditorProps> = ({
           ))}
           <select
             id={addSelectId}
-            className="w-full rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+            className="w-full rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
             value=""
             onChange={(event) => addSourceVariable(event.target.value)}>
             <option value="">-- Add {arrayType} --</option>

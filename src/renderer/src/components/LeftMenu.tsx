@@ -60,7 +60,7 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
 
   return (
     <div className={`flex flex-col w-full h-full ${isDarkMode ? 'text-white' : 'text-gray-800'}`}>
-      <div className="flex flex-col space-y-2 flex-grow w-full">
+      <div className="flex flex-col space-y-2 grow w-full">
         {/* Status Button */}
         <button
           onClick={() => void handleMenuClick(Pages.Status)}

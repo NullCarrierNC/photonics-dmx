@@ -42,7 +42,7 @@ const AudioSmoothingSettings: React.FC = () => {
           disabled={isSaving}
           className={`w-12 h-6 rounded-full ${
             enabled ? 'bg-green-500' : 'bg-gray-400'
-          } relative focus:outline-none ${
+          } relative focus:outline-hidden ${
             isSaving ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
           }`}>
           <div
@@ -92,7 +92,7 @@ const AudioSmoothingSettings: React.FC = () => {
                 void audio.save({ smoothing: { ...audio.values.smoothing, alpha: value } })
               }
               aria-label="Smoothing factor value"
-              className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white text-center"
+              className="w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-sm dark:bg-gray-700 dark:text-white text-center"
             />
           </div>
         </div>

@@ -39,7 +39,7 @@ const DebuggerLogicEditor: React.FC<DebuggerLogicEditorProps> = ({
           <label key={variable.name} className="flex items-center gap-2">
             <input
               type="checkbox"
-              className="rounded border-gray-300"
+              className="rounded-sm border-gray-300"
               checked={selectedVariables.includes(variable.name)}
               onChange={() => toggleVariable(variable.name)}
             />

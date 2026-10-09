@@ -458,13 +458,11 @@ export const App = (): JSX.Element => {
             style={{ width: 'auto', height: '100%', padding: isLeftMenuCollapsed ? '4px' : 0 }}
             title={isLeftMenuCollapsed ? `Photonics ${appVer}` : undefined}
           />
-          {!isLeftMenuCollapsed && (
-            <span className="flex-grow text-left ml-2">Photonics {appVer}</span>
-          )}
+          {!isLeftMenuCollapsed && <span className="grow text-left ml-2">Photonics {appVer}</span>}
         </div>
 
         {/* Sidebar Content with LeftMenu */}
-        <div className={`flex-grow overflow-y-auto ${isLeftMenuCollapsed ? 'p-2' : 'p-4'}`}>
+        <div className={`grow overflow-y-auto ${isLeftMenuCollapsed ? 'p-2' : 'p-4'}`}>
           <LeftMenu
             isDarkMode={isDarkMode}
             toggleDarkMode={toggleDarkMode}
@@ -478,7 +476,7 @@ export const App = (): JSX.Element => {
           their width: the left one for the whole column, the master output one only below the
           header, which runs the full width above it. */}
       <div
-        className="flex-grow flex flex-col h-screen transition-all duration-300"
+        className="grow flex flex-col h-screen transition-all duration-300"
         style={{ marginLeft: `${sidebarWidth}px` }}>
         {/* Main Content Header */}
         <div className="h-16 shrink-0 bg-gray-800 dark:bg-gray-950 text-white flex items-center justify-center z-10">
@@ -486,15 +484,15 @@ export const App = (): JSX.Element => {
         </div>
 
         <div
-          className="flex-grow flex flex-col min-h-0"
+          className="grow flex flex-col min-h-0"
           style={{ marginRight: `${MASTER_OUTPUT_SIDEBAR_WIDTH_PX}px` }}>
           {/* Packet format warnings and the controller-failure notice, above the page so they show
               whichever page is open */}
           <PacketFormatBanners />
           <LifecycleFailedBanner />
 
-          {/* Scrollable Content Area - Using flex-grow to fill available space */}
-          <div className="flex-grow overflow-y-auto app-scrollbar bg-gray-200 dark:bg-gray-800">
+          {/* Scrollable Content Area - Using grow to fill available space */}
+          <div className="grow overflow-y-auto app-scrollbar bg-gray-200 dark:bg-gray-800">
             <ErrorBoundary name="AppContent">
               <SenderErrorIndicator />
               <ErrorBoundary key={currentPage} name={`Page:${currentPage}`}>

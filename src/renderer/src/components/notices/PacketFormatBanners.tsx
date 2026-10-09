@@ -16,7 +16,7 @@ const SOURCE_NAME: Record<PacketFormatWarning['source'], string> = {
   rb3e: 'RB3E',
 }
 
-const BUTTON = 'shrink-0 px-3 py-1 rounded font-semibold bg-gray-900 text-amber-300'
+const BUTTON = 'shrink-0 px-3 py-1 rounded-sm font-semibold bg-gray-900 text-amber-300'
 
 /**
  * Says when YARG or RB3E is sending packets this build cannot read, with any advisory from the
@@ -50,7 +50,7 @@ const PacketFormatBanners: React.FC = () => {
             role="alert"
             aria-label={`${name} packet format`}
             className="flex items-start gap-3 px-4 py-2 text-sm shadow-md bg-amber-400 text-gray-900">
-            <div className="flex-grow min-w-0 space-y-2">
+            <div className="grow min-w-0 space-y-2">
               <p className="font-semibold">
                 {name} is sending network data in a format this version of Photonics does not
                 recognise.

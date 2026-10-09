@@ -68,7 +68,7 @@ function useCommitOnUnmount(armed: boolean, commit: () => void): () => void {
 }
 
 const INPUT_CLASS =
-  'border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
+  'border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
 
 interface DraftFieldBaseProps {
   /**

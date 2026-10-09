@@ -50,7 +50,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           <button
             type="button"
             onClick={this.reset}
-            className="px-3 py-1.5 rounded bg-red-700 hover:bg-red-600 text-white text-sm">
+            className="px-3 py-1.5 rounded-sm bg-red-700 hover:bg-red-600 text-white text-sm">
             Try again
           </button>
         </div>

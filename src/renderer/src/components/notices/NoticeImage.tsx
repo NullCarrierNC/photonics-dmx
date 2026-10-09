@@ -12,7 +12,7 @@ const KIND_ICON: Record<NoticeView['kind'], React.ComponentType<{ className?: st
   news: FiFileText,
 }
 
-const THUMBNAIL = 'w-16 h-10 shrink-0 rounded'
+const THUMBNAIL = 'w-16 h-10 shrink-0 rounded-sm'
 
 /** A notification's image as a data URL from main: undefined while it loads, null without one. */
 function useNoticeImage(notice: NoticeView): string | null | undefined {
@@ -69,7 +69,7 @@ export const NoticeImage: React.FC<{ notice: NoticeView }> = ({ notice }) => {
   if (src === undefined) {
     return (
       <div
-        className="w-full rounded bg-gray-200 dark:bg-gray-700"
+        className="w-full rounded-sm bg-gray-200 dark:bg-gray-700"
         style={{ aspectRatio }}
         aria-hidden="true"
       />
@@ -81,7 +81,7 @@ export const NoticeImage: React.FC<{ notice: NoticeView }> = ({ notice }) => {
       alt={image.alt}
       width={image.width}
       height={image.height}
-      className="w-full h-auto rounded"
+      className="w-full h-auto rounded-sm"
       style={{ aspectRatio }}
     />
   )

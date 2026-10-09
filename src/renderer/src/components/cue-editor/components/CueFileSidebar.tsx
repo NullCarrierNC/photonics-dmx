@@ -84,7 +84,7 @@ const CueFileSidebar: React.FC<Props> = ({
 
   return (
     <aside className="bg-white dark:bg-gray-900 rounded-lg shadow-inner p-3 overflow-hidden flex flex-col flex-1 min-h-0">
-      <div className="flex items-center justify-between mb-3 flex-shrink-0">
+      <div className="flex items-center justify-between mb-3 shrink-0">
         <h3 className="font-semibold">Files ({mode.toUpperCase()})</h3>
         <button className="text-xs text-blue-500 hover:underline" onClick={onReload}>
           Reload
@@ -101,7 +101,7 @@ const CueFileSidebar: React.FC<Props> = ({
         {displayFileList.map((file) => (
           <button
             key={file.path}
-            className={`w-full text-left border rounded px-2 py-1 text-xs ${editorDoc?.path === file.path ? 'border-blue-500 bg-blue-50 dark:bg-blue-900 dark:border-blue-400' : 'border-gray-200 dark:border-gray-700'}`}
+            className={`w-full text-left border rounded-sm px-2 py-1 text-xs ${editorDoc?.path === file.path ? 'border-blue-500 bg-blue-50 dark:bg-blue-900 dark:border-blue-400' : 'border-gray-200 dark:border-gray-700'}`}
             onClick={() =>
               isEffectMode
                 ? onSelectEffectFile(file as EffectFileSummary)
@@ -120,14 +120,16 @@ const CueFileSidebar: React.FC<Props> = ({
               {itemCountLabel}
             </div>
             {file.errors?.map((message) => (
-              <div key={message} className="text-[10px] text-red-600 dark:text-red-400 break-words">
+              <div
+                key={message}
+                className="text-[10px] text-red-600 dark:text-red-400 wrap-break-word">
                 {message}
               </div>
             ))}
             {[...(file.migrations ?? []), ...(file.unsaved ?? [])].map((message) => (
               <div
                 key={message}
-                className="text-[10px] text-amber-600 dark:text-amber-400 break-words">
+                className="text-[10px] text-amber-600 dark:text-amber-400 wrap-break-word">
                 {message}
               </div>
             ))}
@@ -135,7 +137,7 @@ const CueFileSidebar: React.FC<Props> = ({
         ))}
       </div>
       <div className="mt-4 border-t border-gray-200 dark:border-gray-800 pt-4 flex-1 min-h-0 flex flex-col overflow-hidden">
-        <div className="flex justify-between items-center mb-2 flex-shrink-0">
+        <div className="flex justify-between items-center mb-2 shrink-0">
           <h3 className="font-semibold text-sm">{listLabel}</h3>
           <button
             className="text-blue-500 text-xs hover:underline"
@@ -147,7 +149,7 @@ const CueFileSidebar: React.FC<Props> = ({
           {items.map((item) => (
             <div key={item.id} className="flex items-center gap-2">
               <button
-                className={`flex-1 text-left px-2 py-1 rounded border ${selectedCueId === item.id ? 'border-blue-500 bg-blue-50 dark:bg-blue-900 dark:border-blue-400' : 'border-gray-200 dark:border-gray-700'}`}
+                className={`flex-1 text-left px-2 py-1 rounded-sm border ${selectedCueId === item.id ? 'border-blue-500 bg-blue-50 dark:bg-blue-900 dark:border-blue-400' : 'border-gray-200 dark:border-gray-700'}`}
                 onClick={() => onSelectCue(item.id)}>
                 {item.name}
               </button>

@@ -117,7 +117,7 @@ export const EffectsDropdown: React.FC<EffectsDropdownProps> = ({
       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Cue</label>
       <select
         onChange={handleChange}
-        className="p-2 border rounded dark:bg-gray-700 dark:text-gray-200"
+        className="p-2 border rounded-sm dark:bg-gray-700 dark:text-gray-200"
         value={value || selectedEffect?.id || ''}
         style={{ width: '200px' }}
         disabled={loading || effects.length === 0 || disabled}>

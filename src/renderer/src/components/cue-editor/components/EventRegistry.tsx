@@ -143,7 +143,7 @@ const EventRegistry: React.FC<Props> = ({
               cueEvents.map((event) => (
                 <div
                   key={event.name}
-                  className="flex items-center gap-2 text-[11px] p-1.5 rounded border border-purple-200 dark:border-purple-700 bg-purple-50 dark:bg-purple-900/30">
+                  className="flex items-center gap-2 text-[11px] p-1.5 rounded-sm border border-purple-200 dark:border-purple-700 bg-purple-50 dark:bg-purple-900/30">
                   <div className="flex-1 min-w-0">
                     <div className="font-mono font-semibold truncate">{event.name}</div>
                     {event.description && (
@@ -182,7 +182,7 @@ const EventRegistry: React.FC<Props> = ({
               Name
               <input
                 type="text"
-                className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+                className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
                 value={formData.name ?? ''}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder="eventName"
@@ -199,7 +199,7 @@ const EventRegistry: React.FC<Props> = ({
               Description (optional)
               <input
                 type="text"
-                className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+                className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
                 value={formData.description ?? ''}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 placeholder="What this event is for"
@@ -209,12 +209,12 @@ const EventRegistry: React.FC<Props> = ({
 
           <div className="flex gap-2 mt-6">
             <button
-              className="flex-1 px-3 py-2 rounded bg-purple-600 text-white hover:bg-purple-500"
+              className="flex-1 px-3 py-2 rounded-sm bg-purple-600 text-white hover:bg-purple-500"
               onClick={handleSave}>
               Save
             </button>
             <button
-              className="px-3 py-2 rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600"
+              className="px-3 py-2 rounded-sm bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600"
               onClick={closeDialog}>
               Cancel
             </button>

@@ -17,7 +17,7 @@ const SelectFromListLogicEditor: React.FC<SelectFromListLogicEditorProps> = ({
     <label className="flex flex-col font-medium">
       List (comma-separated numbers)
       <input
-        className="mt-1 rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+        className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
         value={node.list.join(', ')}
         onChange={(event) =>
           updateNode({

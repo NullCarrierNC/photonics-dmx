@@ -30,7 +30,7 @@ const AudioMotionPicker: React.FC<AudioMotionPickerProps> = ({
         Motion cue group
       </label>
       <select
-        className="w-full p-2 border rounded bg-white dark:bg-gray-700 dark:text-gray-200"
+        className="w-full p-2 border rounded-sm bg-white dark:bg-gray-700 dark:text-gray-200"
         value={motionGroupId}
         onChange={(e) => void handleMotionGroupChange(e.target.value)}
         disabled={savingMotion || motionGroups.length === 0}>
@@ -47,7 +47,7 @@ const AudioMotionPicker: React.FC<AudioMotionPickerProps> = ({
         Motion cue
       </label>
       <select
-        className="w-full p-2 border rounded bg-white dark:bg-gray-700 dark:text-gray-200"
+        className="w-full p-2 border rounded-sm bg-white dark:bg-gray-700 dark:text-gray-200"
         value={motionCueId}
         onChange={(e) => void handleMotionCueChange(e.target.value)}
         disabled={savingMotion || !motionGroupId || motionCuesOptions.length === 0}>

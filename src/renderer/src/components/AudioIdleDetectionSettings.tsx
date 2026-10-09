@@ -78,7 +78,7 @@ const AudioIdleDetectionSettings: React.FC = () => {
         the lights will enter idle mode.
       </p>
       {!gameModeEnabled && (
-        <p className="text-sm text-amber-700 dark:text-amber-300 rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-3 py-2">
+        <p className="text-sm text-amber-700 dark:text-amber-300 rounded-sm border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 px-3 py-2">
           Enable Game Mode in Audio-Reactive Lighting above to use idle detection.
         </p>
       )}
@@ -134,7 +134,7 @@ const AudioIdleDetectionSettings: React.FC = () => {
             min={0}
             max={600}
             step={1}
-            className="w-full p-2 border rounded bg-white dark:bg-gray-700 dark:text-gray-200"
+            className="w-full p-2 border rounded-sm bg-white dark:bg-gray-700 dark:text-gray-200"
             value={idle.minIdleSeconds}
             disabled={fieldsDisabled}
             onCommit={(minIdleSeconds) => write({ minIdleSeconds })}
@@ -151,7 +151,7 @@ const AudioIdleDetectionSettings: React.FC = () => {
             min={0}
             max={60}
             step={1}
-            className="w-full p-2 border rounded bg-white dark:bg-gray-700 dark:text-gray-200"
+            className="w-full p-2 border rounded-sm bg-white dark:bg-gray-700 dark:text-gray-200"
             value={idle.resumeSeconds}
             disabled={fieldsDisabled}
             onCommit={(resumeSeconds) => write({ resumeSeconds })}
@@ -165,7 +165,7 @@ const AudioIdleDetectionSettings: React.FC = () => {
             Idle colour
           </label>
           <select
-            className="w-full p-2 border rounded bg-white dark:bg-gray-700 dark:text-gray-200"
+            className="w-full p-2 border rounded-sm bg-white dark:bg-gray-700 dark:text-gray-200"
             value={idle.idleColor}
             disabled={fieldsDisabled}
             onChange={(e) => {
@@ -183,7 +183,7 @@ const AudioIdleDetectionSettings: React.FC = () => {
             Idle brightness
           </label>
           <select
-            className="w-full p-2 border rounded bg-white dark:bg-gray-700 dark:text-gray-200"
+            className="w-full p-2 border rounded-sm bg-white dark:bg-gray-700 dark:text-gray-200"
             value={idle.idleBrightness}
             disabled={fieldsDisabled}
             onChange={(e) => {
