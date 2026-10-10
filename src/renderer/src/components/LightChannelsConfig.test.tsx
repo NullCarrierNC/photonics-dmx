@@ -459,6 +459,25 @@ describe('LightChannelsConfig strobe speed values', () => {
     expect(lastLight(onChange).strobeValues).toEqual({ ...values, slow: 90 })
   })
 
+  it("puts a light with its own speeds back on the template's", () => {
+    const own = { slow: 11, medium: 22, fast: 33, fastest: 44 }
+    const { onChange } = renderCard({
+      light: { ...strobeLight(), strobeValues: own },
+      templates: [strobeTemplate()],
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: "Use the template's values" }))
+
+    expect(lastLight(onChange)).not.toHaveProperty('strobeValues')
+    expect(lastLight(onChange).channels).toEqual(strobeLight().channels)
+  })
+
+  it("offers no reset on a light that follows its template's speeds", () => {
+    renderCard({ light: strobeLight(), templates: [strobeTemplate()] })
+
+    expect(screen.queryByRole('button', { name: "Use the template's values" })).toBeNull()
+  })
+
   it("shows the light's own speeds over the template's", () => {
     const own = { slow: 11, medium: 22, fast: 33, fastest: 44 }
     renderCard({

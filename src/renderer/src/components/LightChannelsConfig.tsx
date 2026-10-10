@@ -308,6 +308,14 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
     })
   }
 
+  /** Drops this light's own strobe speeds, so it follows its template's again. */
+  const handleUseTemplateStrobeValues = (): void => {
+    if (!light) return
+    const updatedLight: DmxLight = { ...light }
+    delete updatedLight.strobeValues
+    onChange(updatedLight)
+  }
+
   const isFixtureInMyLights = myLights.some((fixture) => fixture.id === light?.fixtureId)
 
   // A saved moving head in a rig is what the calibration wizard opens for.
@@ -570,6 +578,17 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
                 </div>
               )
             })}
+            {light.strobeValues !== undefined && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleUseTemplateStrobeValues()
+                }}
+                className="text-xs px-2 py-1 rounded-sm border border-gray-400 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 w-full">
+                Use the template&apos;s values
+              </button>
+            )}
           </div>
         )}
     </div>
