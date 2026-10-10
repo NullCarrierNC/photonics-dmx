@@ -22,6 +22,18 @@ function interpolatePosition(start: number, end: number, t: number): number {
 }
 
 /**
+ * Whether a transition takes an opaque replace layer to transparent. Such a fade blends as mix
+ * until it lands, so the layers below come up as it goes and the light never dips towards black.
+ */
+function fadesOutOverBelow(startState: RGBIO, endState: RGBIO): boolean {
+  return (
+    (endState.blendMode ?? 'replace') === 'replace' &&
+    (endState.opacity ?? 1) === 0 &&
+    (startState.opacity ?? 1) >= 1
+  )
+}
+
+/**
  * Samples a transition at `now`, which every layer in a frame shares so they move together.
  *
  * A zero duration lands on the end state at once. pan and tilt are interpolated only when an
@@ -43,7 +55,7 @@ export function stepTransition(data: TransitionData, now: number): TransitionSte
     blue: interpolate(startState.blue, endState.blue, easedProgress),
     intensity: interpolate(startState.intensity, endState.intensity, easedProgress),
     opacity: interpolateFloat(startState.opacity ?? 1.0, endState.opacity ?? 1.0, easedProgress),
-    blendMode: endState.blendMode,
+    blendMode: progress < 1 && fadesOutOverBelow(startState, endState) ? 'mix' : endState.blendMode,
   }
 
   if (startState.pan !== undefined || endState.pan !== undefined) {

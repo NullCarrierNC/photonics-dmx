@@ -3,6 +3,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { describe, expect, it, jest } from '@jest/globals'
 import { CueSimulator } from '../../sim/CueSimulator'
+import type { SimTimeline } from '../../sim/types'
 
 // Loading the library is over the 5s default on a slower CI runner.
 jest.setTimeout(30000)
@@ -74,5 +75,42 @@ describe('yarg-alt1 Dischord', () => {
     } finally {
       fs.rmSync(baseDir, { recursive: true, force: true })
     }
+  })
+
+  it('fades the red drum flash into the look below it without dipping under either', async () => {
+    const play = async (hits: number[]): Promise<SimTimeline> => {
+      const sim = await CueSimulator.create({
+        library: 'yarg-alt1',
+        frontCount: 4,
+        backCount: 4,
+        bpm: 120,
+        venue: 'Small',
+        sampling: 'publish',
+      })
+      try {
+        sim.setCue('Dischord')
+        for (const at of hits) sim.schedule({ at, event: 'drum-red' })
+        return await sim.run(1500)
+      } finally {
+        sim.dispose()
+      }
+    }
+    const levelAt = (timeline: SimTimeline, id: string, timeMs: number): number =>
+      timeline.samples.filter((sample) => sample.timeMs <= timeMs).at(-1)?.lights[id]?.intensity ??
+      0
+    const base = await play([])
+    const flashed = await play([1000])
+    const ring = [...base.lightOrder.front, ...base.lightOrder.back]
+    expect(ring.some((id) => levelAt(base, id, 1200) > 0)).toBe(true)
+    const dips = flashed.samples
+      .filter((sample) => sample.timeMs > 1120)
+      .flatMap((sample) =>
+        ring.flatMap((id) => {
+          const level = sample.lights[id]?.intensity ?? 0
+          const floor = Math.min(levelAt(flashed, id, 1100), levelAt(base, id, sample.timeMs))
+          return level < floor ? [`${id} at ${sample.timeMs} ms i${level} under i${floor}`] : []
+        }),
+      )
+    expect(dips).toEqual([])
   })
 })
