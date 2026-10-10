@@ -198,9 +198,13 @@ interface ActionLiteralField {
   source: ValueSource | undefined
 }
 
+/** A bearing literal in degrees. A stage direction name is text, so no number rule reads it. */
+const bearingDegrees = (source: ValueSource | undefined): ValueSource | undefined =>
+  source?.source === 'literal' && typeof source.value === 'number' ? source : undefined
+
 /** The fields of an action that hold a ruled literal, in the order the compilers check them. */
 function actionLiteralFields(action: ActionNode): ActionLiteralField[] {
-  const { target, color, timing, layer, motionPattern } = action
+  const { target, color, timing, layer, motionPattern, position } = action
   return [
     { rule: 'groups', field: 'target.groups', source: target?.groups },
     { rule: 'filter', field: 'target.filter', source: target?.filter },
@@ -235,6 +239,10 @@ function actionLiteralFields(action: ActionNode): ActionLiteralField[] {
       field: 'motionPattern.panPhaseOffset',
       source: motionPattern?.panPhaseOffset,
     },
+    { rule: 'finite', field: 'position.pan', source: position?.pan },
+    { rule: 'finite', field: 'position.tilt', source: position?.tilt },
+    { rule: 'finite', field: 'position.bearing', source: bearingDegrees(position?.bearing) },
+    { rule: 'finite', field: 'position.angle', source: position?.angle },
   ]
 }
 
