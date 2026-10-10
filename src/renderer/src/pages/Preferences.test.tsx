@@ -93,7 +93,7 @@ describe('Preferences', () => {
   it('with Advanced Mode off hides Audio tab, Active Rigs, and only Advanced toggle on Advanced tab', () => {
     renderWithProviders(<Preferences />)
 
-    expect(screen.getByRole('tablist', { name: /preference categories/i })).toBeInTheDocument()
+    expect(screen.getByRole('tablist', { name: 'Settings categories' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'DMX Out' }).getAttribute('aria-selected')).toBe('true')
     expect(screen.queryByRole('tab', { name: 'Audio' })).toBeNull()
     expect(screen.queryByTestId('prefs-active-rigs')).toBeNull()
