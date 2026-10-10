@@ -215,6 +215,15 @@ export function strobeLightsForMode(lights: DmxLight[], strobeType: ConfigStrobe
 }
 
 /**
+ * The editor's lights that a rig of `strobeType` saves. The strobe group belongs to Dedicated
+ * mode, so in any other mode it is held for a switch back but saved nowhere.
+ */
+export function lightsSavedForMode(lights: DmxLight[], strobeType: ConfigStrobeType): DmxLight[] {
+  if (strobeType === ConfigStrobeType.Dedicated) return lights
+  return lights.filter((l) => l.group !== 'strobe')
+}
+
+/**
  * The config a save writes, from the lights currently on the editor canvas.
  *
  * Which lights count as strobes follows {@link strobeLightsForMode}. Saved lights are given fresh
