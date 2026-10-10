@@ -3,10 +3,13 @@ import { EffectExecutionEngine } from '../../../../cues/node/runtime/EffectExecu
 import { EffectCompiler } from '../../../../cues/node/compiler/EffectCompiler'
 import type {
   ActionNode,
+  NetLightingNodeCueDefinition,
   ValueSource,
   YargEffectDefinition,
 } from '../../../../cues/types/nodeCueTypes'
-import { defaultCueData } from '../../../../cues/types/cueTypes'
+import { CueType, defaultCueData } from '../../../../cues/types/cueTypes'
+import { NodeCueCompiler } from '../../../../cues/node/compiler/NodeCueCompiler'
+import { LightingNodeCue } from '../../../../cues/node/runtime/LightingNodeCue'
 import { createSequencerHarness, type SequencerHarness } from '../../../helpers/sequencerHarness'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { UnknownValueWarnings } from '../../../../cues/node/runtime/valueResolver'
@@ -137,6 +140,53 @@ describe('an effect action loop the sequencer refuses', () => {
       expect([20, 80]).toContain(h.getLightState(h.frontLightIds[0])?.pan)
     } finally {
       engine.cancelAll()
+    }
+  })
+})
+
+describe("a cue's first move the sequencer refuses", () => {
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('makes the move when the cue calls it again after a timed blackout lands', async () => {
+    jest.useFakeTimers()
+    const h = createSequencerHarness({ frontCount: 1, backCount: 0, movingHead: true })
+    const definition: NetLightingNodeCueDefinition = {
+      id: 'aim-cue',
+      name: 'Aim',
+      kind: 'lighting',
+      cueType: CueType.Stomp,
+      style: 'primary',
+      nodes: {
+        events: [{ id: 'called', type: 'event', eventType: 'cue-called' }],
+        actions: [aim('aim', 30, 40)],
+      },
+      connections: [{ from: 'called', to: 'aim' }],
+    }
+    const cue = new LightingNodeCue('g', NodeCueCompiler.compileCue(definition, 'yarg'))
+    const call = (): void => {
+      void cue.execute({ ...defaultCueData }, h.sequencer, h.lightManager)
+    }
+    const run = async (ms: number): Promise<void> => {
+      for (let elapsed = 0; elapsed < ms; elapsed += 10) {
+        h.advanceBy(10)
+        await jest.advanceTimersByTimeAsync(10)
+      }
+    }
+
+    try {
+      void h.sequencer.blackout(100)
+      call()
+      await run(300)
+      call()
+      await run(50)
+
+      expect(h.sequencer.isBlackoutActive()).toBe(false)
+      expect(h.getLightState(h.frontLightIds[0])).toMatchObject({ pan: 30, tilt: 40 })
+    } finally {
+      cue.onStop?.()
+      h.cleanup()
     }
   })
 })
