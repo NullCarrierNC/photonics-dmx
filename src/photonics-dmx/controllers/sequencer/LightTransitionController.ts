@@ -10,6 +10,7 @@ import { stepTransition } from './transitionStep'
 import { LightStateManager } from './LightStateManager'
 import type { FrameContext } from './interfaces'
 import { createLogger } from '../../../shared/logger'
+import { monotonicNowMs } from '../../../shared/time'
 const log = createLogger('LightTransitionController')
 
 /**
@@ -100,7 +101,7 @@ export class LightTransitionController {
     duration: number,
     easing: string,
     initialState?: RGBIO,
-    startTime: number = performance.now(),
+    startTime: number = monotonicNowMs(),
   ): void {
     // CRITICAL: Reject new transitions if we're in the middle of clearing
     // This prevents race conditions where events trigger new transitions during cleanup
@@ -453,7 +454,7 @@ export class LightTransitionController {
     }
 
     try {
-      const now = frame?.frameStartTime ?? performance.now()
+      const now = frame?.frameStartTime ?? monotonicNowMs()
 
       // Periodic state validation and cleanup
       if (now - this.lastStateValidation > this.VALIDATION_INTERVAL) {

@@ -25,6 +25,7 @@ import {
   type LightingConfiguration,
   type RGBIO,
 } from '../../types'
+import { buildRigConfigForSave } from '../../../renderer/src/pages/LightsLayout/lightsLayoutHelpers'
 import { ManualTestClock } from '../helpers/sequencerHarness'
 import {
   fakeLightingController,
@@ -83,31 +84,29 @@ const PARS = [CHANNEL_PAR, RGB_PAR, PLAIN_PAR, SPARE_PAR]
 const MODES = [ConfigStrobeType.None, ConfigStrobeType.Dedicated, ConfigStrobeType.AllCapable]
 
 /**
- * The config the lights editor saves in each strobe mode. Only Dedicated mode keeps a strobe row,
- * so elsewhere the physical strobe sits in the front row, and All Capable mode lists the front
- * lights marked "Use as strobe" again as its strobe lights.
+ * The config the lights editor saves in each strobe mode, from its own save function. Only
+ * Dedicated mode keeps a strobe row, so elsewhere the physical strobe sits in the front row. The
+ * save gives every light a fresh id, which is mapped back to the canvas id the assertions name.
  */
 function savedConfig(strobeType: ConfigStrobeType): LightingConfiguration {
-  if (strobeType === ConfigStrobeType.Dedicated) {
-    return createMockLightingConfig({
-      numLights: PARS.length,
-      strobeType,
-      frontLights: PARS,
-      backLights: [],
-      strobeLights: [{ ...PHYSICAL, group: 'strobe' }],
-    })
-  }
-  const front: DmxLight[] = [...PARS, { ...PHYSICAL, group: 'front' }]
-  return createMockLightingConfig({
-    numLights: front.length,
+  const dedicated = strobeType === ConfigStrobeType.Dedicated
+  const canvas: DmxLight[] = [...PARS, { ...PHYSICAL, group: dedicated ? 'strobe' : 'front' }]
+  const saved = buildRigConfigForSave(
+    canvas,
     strobeType,
-    frontLights: front,
-    backLights: [],
-    strobeLights:
-      strobeType === ConfigStrobeType.AllCapable
-        ? front.filter((light) => light.isStrobeEnabled)
-        : [],
+    dedicated ? PARS.length : canvas.length,
+    'two-rows',
+  )
+  const canvasId = (light: DmxLight): DmxLight => ({
+    ...light,
+    id: canvas.find((placed) => placed.position === light.position)!.id,
   })
+  return {
+    ...saved,
+    frontLights: saved.frontLights.map(canvasId),
+    backLights: saved.backLights.map(canvasId),
+    strobeLights: saved.strobeLights.map(canvasId),
+  }
 }
 
 function strobeFastestCue(): LightingNodeCue {

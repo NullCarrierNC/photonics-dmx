@@ -12,8 +12,8 @@ jest.mock('../../utils/windowUtils', () => ({
 
 jest.mock('dgram', () => {
   const { FakeUdpSocket } = jest.requireActual<
-    typeof import('../../../photonics-dmx/tests/helpers/fakeDgram')
-  >('../../../photonics-dmx/tests/helpers/fakeDgram')
+    typeof import('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  >('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
   return { Socket: FakeUdpSocket, createSocket: (options: unknown) => new FakeUdpSocket(options) }
 })
 
@@ -38,7 +38,7 @@ import type { ControllerManager } from '../../controllers/ControllerManager'
 import { clearSenderErrorTracking } from '../../senderErrorTracking'
 import type { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
-import { fakeSockets, type FakeUdpSocket } from '../../../photonics-dmx/tests/helpers/fakeDgram'
+import { fakeSockets, type FakeUdpSocket } from '../../../photonics-dmx/tests/helpers/fakeUdpSocket'
 import {
   MockBinding,
   openedSerialPorts,

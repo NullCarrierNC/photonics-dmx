@@ -23,7 +23,7 @@ import { FakeUdpSocket } from '../../../photonics-dmx/tests/helpers/fakeUdpSocke
 
 /** Binds at once, reporting listening in the same call. */
 class BindingUdpSocket extends FakeUdpSocket {
-  override bind = jest.fn((_port: number, cb?: () => void) => {
+  override bind = jest.fn((_port?: number | (() => void), cb?: () => void) => {
     cb?.()
     this.emit('listening')
   })

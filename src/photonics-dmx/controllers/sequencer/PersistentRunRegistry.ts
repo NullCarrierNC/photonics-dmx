@@ -1,4 +1,4 @@
-import { performance } from 'perf_hooks'
+import { monotonicNowMs } from '../../../shared/time'
 import { Effect, EffectTransition } from '../../types'
 
 /**
@@ -52,7 +52,7 @@ export class PersistentRunRegistry {
       return undefined
     }
 
-    const runId = `${name}-${performance.now()}-${Math.floor(Math.random() * 1000000)}`
+    const runId = `${name}-${monotonicNowMs()}-${Math.floor(Math.random() * 1000000)}`
     this.runs.set(runId, {
       id: runId,
       name,

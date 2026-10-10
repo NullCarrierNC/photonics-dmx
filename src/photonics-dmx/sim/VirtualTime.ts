@@ -55,9 +55,8 @@ export class VirtualTime implements ClockSource {
     VirtualTime.activeInstance?.dispose()
     this.clock = FakeTimers.install({
       now: 0,
-      // `performance` is patched directly below rather than via fake-timers: the Sequencer holds
-      // a `perf_hooks` reference captured at import, and fake-timers swaps the global instead of
-      // patching that object in place, which would leave the sequencer on real wall-clock time.
+      // `performance` is patched in place below, so code holding the `perf_hooks` object and code
+      // reading the global one (the same object) both see virtual time.
       toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
     })
     VirtualTime.activeInstance = this

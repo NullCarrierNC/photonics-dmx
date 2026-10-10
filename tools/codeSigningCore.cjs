@@ -7,12 +7,11 @@ const { createHash } = require('node:crypto')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync } = require('node:fs')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
-const { createRequire } = require('node:module')
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { join, relative } = require('node:path')
 
-/** js-yaml as electron-builder resolves it, so the file reads here the way a build reads it. */
-const yaml = createRequire(require.resolve('app-builder-lib'))('js-yaml')
+/** js-yaml at the version electron-builder reads its config with, so a file reads the same here. */
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
+const yaml = require('js-yaml')
 
 /** Config keys that only configure code signing, refused wherever they appear. */
 const SIGNING_DENIED_KEYS = [

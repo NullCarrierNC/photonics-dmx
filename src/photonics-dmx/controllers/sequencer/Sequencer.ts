@@ -17,7 +17,7 @@ import { SystemEffectsController } from './SystemEffectsController'
 import { TransitionEngine } from './TransitionEngine'
 import { MotionPatternEngine } from './MotionPatternEngine'
 import type { ClockSource } from './Clock'
-import { performance } from 'perf_hooks'
+import { monotonicNowMs } from '../../../shared/time'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('Sequencer')
 
@@ -77,7 +77,7 @@ export class Sequencer implements ILightingController {
     // Bind frame processing to the shared clock
     this.handleClockTick = (deltaTime: number) => {
       const frameContext: FrameContext = {
-        frameStartTime: performance.now(),
+        frameStartTime: monotonicNowMs(),
         deltaTime,
         frameIndex: this.frameIndex++,
       }
@@ -310,7 +310,7 @@ export class Sequencer implements ILightingController {
       config,
       lights,
       layer,
-      startTime: performance.now(),
+      startTime: monotonicNowMs(),
       rampUpDurationMs,
     })
   }

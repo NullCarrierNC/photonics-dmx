@@ -467,8 +467,8 @@ describe('inputValidation', () => {
         'com12',
         '\\\\.\\COM14',
         '/dev/ttyUSB0',
-        '/dev/tty.usbserial-A10KDJ7N',
-        '/dev/cu.usbserial-A10KDJ7N',
+        '/dev/tty.usbserial-EN234567',
+        '/dev/cu.usbserial-EN234567',
         '/dev/ttyACM0',
         '/dev/serial/by-id/usb-FTDI_FT232R-if00-port0',
       ])('accepts %s', (devicePath) => {

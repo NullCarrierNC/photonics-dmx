@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { performance } from 'perf_hooks'
 import { AudioCueProcessor } from '../../processors/AudioCueProcessor'
 import { AudioCueRegistry } from '../../cues/registries/AudioCueRegistry'
 import { ChainFanout } from '../../controllers/ChainFanout'
@@ -43,7 +42,6 @@ const levelFrame = (level: number): AudioLightingData => ({
 })
 
 describe('AudioCueProcessor entering idle with a strobe running', () => {
-  let perfNowSpy: ReturnType<typeof jest.spyOn>
   let registry: AudioCueRegistry
   let clock: ManualTestClock
   let chain: RigChain
@@ -54,7 +52,6 @@ describe('AudioCueProcessor entering idle with a strobe running', () => {
   beforeEach(() => {
     jest.useFakeTimers()
     jest.setSystemTime(0)
-    perfNowSpy = jest.spyOn(performance, 'now').mockImplementation(() => Date.now())
     jest.spyOn(console, 'log').mockImplementation(() => {})
     jest.spyOn(console, 'info').mockImplementation(() => {})
     jest.spyOn(console, 'warn').mockImplementation(() => {})
@@ -109,7 +106,6 @@ describe('AudioCueProcessor entering idle with a strobe running', () => {
     processor.shutdown()
     chain.dispose()
     registry.reset()
-    perfNowSpy.mockRestore()
     jest.useRealTimers()
     jest.restoreAllMocks()
   })

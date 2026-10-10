@@ -16,7 +16,6 @@ import { CueData } from '../../cues/types/cueTypes'
 import { Effect, RGBIO } from '../../types'
 import { rgbLight, createMockLightingConfig } from '../helpers/testFixtures'
 import { ConfigStrobeType } from '../../types'
-import { performance as perfHooks } from 'perf_hooks'
 import { fakeLightingController } from '../helpers/fakeLightingController'
 import { createRb3StreamHarness, type Rb3StreamHarness } from '../helpers/rb3StreamHarness'
 import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
@@ -631,9 +630,6 @@ describe('StageKit strobe watchdog', () => {
   beforeEach(() => {
     jest.useFakeTimers()
     jest.setSystemTime(0)
-    // monotonicNowMs reads perf_hooks performance, which is a different object from the global
-    // one fake timers install, so the spy has to go on the module the clock actually calls.
-    jest.spyOn(perfHooks, 'now').mockImplementation(() => Date.now())
     jest.spyOn(console, 'log').mockImplementation(() => {})
     jest.spyOn(console, 'warn').mockImplementation(() => {})
 

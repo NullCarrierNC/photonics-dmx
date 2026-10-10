@@ -1,4 +1,4 @@
-import { performance } from 'perf_hooks'
+import { monotonicNowMs } from '../../../shared/time'
 import {
   ISongEventHandler,
   ILayerManager,
@@ -196,7 +196,7 @@ export class SongEventHandler implements ISongEventHandler {
    * @param eventType The type of event
    */
   public handleEvent(eventType: SongEventCondition): void {
-    const currentTime = performance.now()
+    const currentTime = monotonicNowMs()
 
     // Guard against processing while transitions are being globally cleared
     const ltc = this.transitionEngine.getLightTransitionController()

@@ -32,7 +32,8 @@ whole source rather than only the files a test happens to import.
 mock components (`createSequencerHarness`, `ManualTestClock`). Use it when testing cue dispatch,
 effect lifecycle, or layer behaviour. Alongside it, `testFixtures.ts` and `multiRigFixtures.ts` build
 light rigs, `effectRegistry.ts` seeds a registry, and `rb3CueFile.ts` and `yargPacket.ts` build
-inputs for the two net domains.
+inputs for the two net domains. `fakeUdpSocket.ts` is the UDP socket fake listener and sender tests
+share, and `udpSocketContract.test.ts` holds it to a real `node:dgram` socket.
 
 ## Running Tests
 

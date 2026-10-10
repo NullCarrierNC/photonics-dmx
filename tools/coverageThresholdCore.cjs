@@ -12,8 +12,9 @@ const { createRequire } = require('node:module')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { isDeepStrictEqual } = require('node:util')
 
-/** js-yaml as electron-builder resolves it, the loader the other tooling cores read YAML with. */
-const yaml = createRequire(require.resolve('app-builder-lib'))('js-yaml')
+/** js-yaml, the loader the other tooling cores read YAML with. */
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
+const yaml = require('js-yaml')
 
 /**
  * Jest's command line options as its own parser reads them, from the jest-cli that jest runs.

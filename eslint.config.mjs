@@ -51,6 +51,38 @@ export default defineConfig([
     },
   },
   {
+    // Source reads time through monotonicNowMs, the one clock Jest fake timers and the cue
+    // simulator's VirtualTime both steer.
+    files: ['src/**/*.ts', 'src/**/*.tsx'],
+    ignores: [
+      'src/shared/time.ts',
+      'src/photonics-dmx/sim/VirtualTime.ts',
+      '**/*.test.ts',
+      '**/*.test.tsx',
+      '**/tests/**',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['perf_hooks', 'node:perf_hooks'].map((name) => ({
+            name,
+            importNames: ['performance'],
+            message: 'Read time through monotonicNowMs in src/shared/time.ts.',
+          })),
+        },
+      ],
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'performance',
+          property: 'now',
+          message: 'Read time through monotonicNowMs in src/shared/time.ts.',
+        },
+      ],
+    },
+  },
+  {
     files: ['src/shared/logger.ts'],
     rules: {
       'no-console': 'off',

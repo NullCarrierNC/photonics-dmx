@@ -1,5 +1,3 @@
-import { performance } from 'perf_hooks'
-
 /**
  * Monotonic clock for all interval/duration math (throttles, cooldowns, consistency windows,
  * "time since" calculations, cue start times).
@@ -16,10 +14,10 @@ import { performance } from 'perf_hooks'
  * - Keep `Date.now()` only for true wall-clock concerns: user-facing timestamps, persisted
  *   metadata (e.g. file `updatedAt`), renderer-bound event payloads, and ID entropy.
  *
- * `performance.now()` is read dynamically (not captured at module load) so that the headless
- * cue simulator's `VirtualTime`, which patches `perf_hooks` performance in place, advances it
- * deterministically alongside `setTimeout`/`Date`.
+ * Every source module reads time through this function. It reads the global `performance` on
+ * each call (not captured at module load), so Jest fake timers, which swap the global, and the
+ * headless cue simulator's `VirtualTime`, which patches the same object in place, both steer it.
  */
 export function monotonicNowMs(): number {
-  return performance.now()
+  return globalThis.performance.now()
 }

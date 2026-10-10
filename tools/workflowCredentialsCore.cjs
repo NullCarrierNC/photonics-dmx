@@ -1,9 +1,8 @@
 /** The rule that a workflow's checkout leaves no job token in .git/config for later steps. */
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
-const { createRequire } = require('node:module')
 
-/** js-yaml as electron-builder resolves it, the loader the other tooling cores read YAML with. */
-const yaml = createRequire(require.resolve('app-builder-lib'))('js-yaml')
+/** js-yaml, the loader the other tooling cores read YAML with. */
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
+const yaml = require('js-yaml')
 
 /** A step's `uses` that runs actions/checkout at any version. */
 const CHECKOUT = /^actions\/checkout@/

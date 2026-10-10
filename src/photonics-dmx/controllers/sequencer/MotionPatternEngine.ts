@@ -1,4 +1,4 @@
-import { performance } from 'perf_hooks'
+import { monotonicNowMs } from '../../../shared/time'
 import { normalizeFixtureConfig, RGBIO } from '../../types'
 import type { ResolvedMotionPatternSetting } from '../../cues/node/compiler/ActionEffectFactory'
 import type { ActiveMotionPattern, FrameContext } from './interfaces'
@@ -145,7 +145,7 @@ export class MotionPatternEngine {
   }
 
   public advanceFrame(frame: FrameContext): void {
-    const now = frame.frameStartTime ?? performance.now()
+    const now = frame.frameStartTime ?? monotonicNowMs()
 
     for (const run of this.patterns.values()) {
       const elapsedMs = now - run.startTime
