@@ -414,14 +414,12 @@ describe('AudioCueProcessor', () => {
   })
 
   describe('strobe watchdog', () => {
-    let perfNowSpy: ReturnType<typeof jest.spyOn>
     let watched: AudioCueProcessor
     let strobeStates: boolean[]
 
     beforeEach(() => {
       jest.useFakeTimers()
       jest.setSystemTime(0)
-      perfNowSpy = jest.spyOn(performance, 'now').mockImplementation(() => Date.now())
       strobeStates = []
       watched = makeStrobeProcessor(100)
       watched.setOnStrobeStateChange((active) => strobeStates.push(active))
@@ -431,7 +429,6 @@ describe('AudioCueProcessor', () => {
 
     afterEach(() => {
       watched.shutdown()
-      perfNowSpy.mockRestore()
     })
 
     it('stops a strobe 2 s after the audio frames stop', () => {

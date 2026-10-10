@@ -32,6 +32,7 @@ import {
   type MasterChannelPlan,
 } from './masterOutputChannels'
 import { createLogger } from '../../shared/logger'
+import { monotonicNowMs } from '../../shared/time'
 const log = createLogger('DmxPublisher')
 
 /** Opaque timer handle so the output governor can be driven by injected fakes in tests. */
@@ -49,7 +50,7 @@ export interface PublisherTiming {
 }
 
 const REAL_TIMING: PublisherTiming = {
-  now: () => performance.now(),
+  now: () => monotonicNowMs(),
   setTimer: (cb, ms) => setTimeout(cb, ms),
   clearTimer: (handle) => clearTimeout(handle),
 }

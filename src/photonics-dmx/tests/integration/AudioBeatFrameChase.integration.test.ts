@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { performance } from 'perf_hooks'
 import { AudioCueProcessor } from '../../processors/AudioCueProcessor'
 import { AudioCueRegistry } from '../../cues/registries/AudioCueRegistry'
 import { ChainFanout } from '../../controllers/ChainFanout'

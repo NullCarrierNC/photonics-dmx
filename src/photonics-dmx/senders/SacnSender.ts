@@ -6,6 +6,7 @@ import { BaseSender, SenderError } from './BaseSender'
 import { Sender } from 'sacn'
 import { Socket } from 'dgram'
 import { isLocalIPv4Address } from './sacnInterfaces'
+import { monotonicNowMs } from '../../shared/time'
 
 const log = createLogger('SacnSender')
 
@@ -169,7 +170,7 @@ export class SacnSender extends BaseSender {
    * and again to turn sACN off once it has lasted {@link SACN_LOOKUP_FAILURE_DISABLE_MS}.
    */
   private reportLookupFailure(err: unknown): void {
-    const now = performance.now()
+    const now = monotonicNowMs()
     if (!this.lookupFailure) {
       this.lookupFailure = { since: now, disableReported: false }
       log.error(`sACN destination ${this.config.unicastDestination} does not resolve:`, err)

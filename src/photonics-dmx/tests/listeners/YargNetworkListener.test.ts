@@ -5,7 +5,6 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { performance } from 'perf_hooks'
 import { YargNetworkListener } from '../../listeners/YARG/YargNetworkListener'
 import type { CueRuntime } from '../../cueHandlers/CueRuntime'
 import { CueData, CueType, defaultCueData, DrumNoteType } from '../../cues/types/cueTypes'
@@ -251,7 +250,6 @@ describe('YargNetworkListener', () => {
       })
       jest.useFakeTimers()
       jest.setSystemTime(0)
-      const perfNowSpy = jest.spyOn(performance, 'now').mockImplementation(() => Date.now())
       try {
         for (let i = 0; i < 60; i++) {
           listener.processCueData({ ...defaultCueData, lightingCue: 'Unknown (99)' })
@@ -259,7 +257,6 @@ describe('YargNetworkListener', () => {
         }
         listener.processCueData({ ...defaultCueData, lightingCue: 'Unknown (98)' })
       } finally {
-        perfNowSpy.mockRestore()
         jest.useRealTimers()
         resetLogConfiguration()
       }
@@ -608,16 +605,12 @@ describe('YargNetworkListener', () => {
   })
 
   describe('queue-aware dispatch', () => {
-    let perfNowSpy: ReturnType<typeof jest.spyOn>
-
     beforeEach(() => {
       jest.useFakeTimers()
       jest.setSystemTime(0)
-      perfNowSpy = jest.spyOn(performance, 'now').mockImplementation(() => Date.now())
     })
 
     afterEach(() => {
-      perfNowSpy.mockRestore()
       jest.useRealTimers()
     })
 
@@ -726,16 +719,12 @@ describe('YargNetworkListener', () => {
   })
 
   describe('duplicate datagrams', () => {
-    let perfNowSpy: ReturnType<typeof jest.spyOn>
-
     beforeEach(() => {
       jest.useFakeTimers()
       jest.setSystemTime(0)
-      perfNowSpy = jest.spyOn(performance, 'now').mockImplementation(() => Date.now())
     })
 
     afterEach(() => {
-      perfNowSpy.mockRestore()
       jest.useRealTimers()
     })
 
@@ -927,16 +916,12 @@ describe('YargNetworkListener', () => {
 
   describe('fallback cue', () => {
     const FALLBACK_MS = 2000
-    let perfNowSpy: ReturnType<typeof jest.spyOn>
     let fbListener: YargNetworkListener
     let fallbackTime: number
 
     beforeEach(async () => {
       jest.useFakeTimers()
       jest.setSystemTime(0)
-      // monotonicNowMs() reads performance.now(); delegate it to the faked Date clock so
-      // advanceTimersByTime drives both the poll interval and the elapsed-time math.
-      perfNowSpy = jest.spyOn(performance, 'now').mockImplementation(() => Date.now())
       fallbackTime = FALLBACK_MS
       fbListener = new YargNetworkListener(cueHandler, {
         getFallbackCueTimeMs: () => fallbackTime,
@@ -947,7 +932,6 @@ describe('YargNetworkListener', () => {
 
     afterEach(async () => {
       await fbListener.shutdown()
-      perfNowSpy.mockRestore()
       jest.useRealTimers()
     })
 
@@ -1175,14 +1159,12 @@ describe('YargNetworkListener', () => {
   })
 
   describe('strobe watchdog', () => {
-    let perfNowSpy: ReturnType<typeof jest.spyOn>
     let wdListener: YargNetworkListener
     let fallbackTime: number
 
     beforeEach(async () => {
       jest.useFakeTimers()
       jest.setSystemTime(0)
-      perfNowSpy = jest.spyOn(performance, 'now').mockImplementation(() => Date.now())
       fallbackTime = 20000
       wdListener = new YargNetworkListener(cueHandler, {
         getFallbackCueTimeMs: () => fallbackTime,
@@ -1192,7 +1174,6 @@ describe('YargNetworkListener', () => {
 
     afterEach(async () => {
       await wdListener.shutdown()
-      perfNowSpy.mockRestore()
       jest.useRealTimers()
     })
 
@@ -1314,18 +1295,13 @@ describe('YargNetworkListener', () => {
 
   describe('keepalive throttling (30 Hz)', () => {
     const keepaliveMs = FRAME_KEEPALIVE_MS
-    let perfNowSpy: ReturnType<typeof jest.spyOn>
 
     beforeEach(() => {
       jest.useFakeTimers()
       jest.setSystemTime(0)
-      // The throttle uses monotonicNowMs() (perf_hooks performance.now), which Jest's fake
-      // timers don't patch; delegate it to the faked Date clock so advanceTimersByTime drives it.
-      perfNowSpy = jest.spyOn(performance, 'now').mockImplementation(() => Date.now())
     })
 
     afterEach(() => {
-      perfNowSpy.mockRestore()
       jest.useRealTimers()
     })
 

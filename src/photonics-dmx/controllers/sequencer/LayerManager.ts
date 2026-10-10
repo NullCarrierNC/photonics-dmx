@@ -2,6 +2,7 @@ import { ILayerManager, QueuedEffect, LightEffectState } from './interfaces'
 import { LightTransitionController } from './LightTransitionController'
 import { RGBIO, TrackedLight } from '../../types'
 import { BLACKOUT_LAYER } from '../../constants/nodeConstants'
+import { monotonicNowMs } from '../../../shared/time'
 
 /**
  * @class LayerManager
@@ -93,7 +94,7 @@ export class LayerManager implements ILayerManager {
     layerMap.set(lightId, effect)
 
     // Update layer last used timestamp
-    this.setLayerLastUsed(layer, performance.now())
+    this.setLayerLastUsed(layer, monotonicNowMs())
   }
 
   /**

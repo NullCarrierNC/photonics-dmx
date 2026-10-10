@@ -6,6 +6,7 @@ import { transparentColor } from './lightBlending'
 import { withCurrentAim } from './positionLayers'
 import { PersistentEffectRun, PersistentRunRegistry } from './PersistentRunRegistry'
 import { createLogger } from '../../../shared/logger'
+import { monotonicNowMs } from '../../../shared/time'
 
 const log = createLogger('EffectScheduler')
 
@@ -84,7 +85,7 @@ export class EffectScheduler {
     }
 
     // One start time for all lights, so they run in step
-    const currentTime = this.resumeAt ?? performance.now()
+    const currentTime = this.resumeAt ?? monotonicNowMs()
 
     // Pre-compute initial states for all lights in a single pass
     const initialStates = new Map<string, RGBIO>()

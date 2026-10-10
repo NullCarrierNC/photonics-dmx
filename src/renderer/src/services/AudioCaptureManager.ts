@@ -28,6 +28,7 @@ import { sendAudioData } from '../ipcApi'
 import { buildBinToBandMap } from './audioBandMapping'
 import { previewFrameChanged } from './audioPreviewFrame'
 import { createLogger } from '../../../shared/logger'
+import { monotonicNowMs } from '../../../shared/time'
 const log = createLogger('AudioCaptureManager')
 
 /**
@@ -386,7 +387,7 @@ export class AudioCaptureManager {
   private analyzeAudio(): void {
     if (!this.analyser || !this.isCapturing) return
 
-    const now = performance.now()
+    const now = monotonicNowMs()
     if (this.lastFrameTime > 0) {
       this.internalTime += now - this.lastFrameTime
     }

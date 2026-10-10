@@ -1,5 +1,5 @@
 import { applyWaitUntil, holdNeedsNoEvent, waitForDelayMs, waitsBeforeStart } from './waitUntil'
-import { performance } from 'perf_hooks'
+import { monotonicNowMs } from '../../../shared/time'
 import { EffectTransition, RGBIO } from '../../types'
 import { LightTransitionController } from './LightTransitionController'
 import { isPositionOnly } from './lightBlending'
@@ -55,11 +55,11 @@ export class TransitionEngine implements ITransitionEngine {
   }
 
   /**
-   * Gets the current time using performance.now() for absolute time
+   * Gets the current time from monotonicNowMs() for absolute time
    * @returns The current time in milliseconds
    */
   private getCurrentTime(): number {
-    return performance.now()
+    return monotonicNowMs()
   }
 
   public advanceFrame(frame: FrameContext): void {

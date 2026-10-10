@@ -1,5 +1,6 @@
 // src/senders/BaseSender.ts
 import { EventEmitter } from 'events'
+import { monotonicNowMs } from '../../shared/time'
 
 /** Sender type identifier for error reporting and auto-disable behaviour. */
 export type SenderId = 'artnet' | 'sacn' | 'enttecpro' | 'opendmx' | 'ipc'
@@ -144,7 +145,7 @@ export abstract class BaseSender {
     if (this.minIntervalMs <= 0) {
       return null
     }
-    const now = performance.now()
+    const now = monotonicNowMs()
     const elapsed = now - this.lastSendTimeMs
     if (elapsed < this.minIntervalMs && this.lastSendTimeMs !== 0) {
       // The held frame is newer than the one a resend would repeat, and its flush re-arms it.

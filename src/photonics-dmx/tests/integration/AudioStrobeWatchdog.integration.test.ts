@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { performance } from 'perf_hooks'
 import { AudioCueProcessor } from '../../processors/AudioCueProcessor'
 import { AudioCueRegistry } from '../../cues/registries/AudioCueRegistry'
 import { ChainFanout } from '../../controllers/ChainFanout'
@@ -116,7 +115,6 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 describe('an audio strobe once audio frames stop', () => {
-  let perfNowSpy: ReturnType<typeof jest.spyOn>
   let registry: AudioCueRegistry
   let clock: ManualTestClock
   let chain: RigChain
@@ -130,7 +128,6 @@ describe('an audio strobe once audio frames stop', () => {
   beforeEach(() => {
     jest.useFakeTimers()
     jest.setSystemTime(0)
-    perfNowSpy = jest.spyOn(performance, 'now').mockImplementation(() => Date.now())
     sends.length = 0
 
     registry = AudioCueRegistry.getInstance()
@@ -182,7 +179,6 @@ describe('an audio strobe once audio frames stop', () => {
     publisher.shutdown()
     chain.dispose()
     registry.reset()
-    perfNowSpy.mockRestore()
     jest.useRealTimers()
   })
 

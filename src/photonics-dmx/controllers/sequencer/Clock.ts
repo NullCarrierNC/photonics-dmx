@@ -1,5 +1,6 @@
 import { createLogger } from '../../../shared/logger'
 import { CLOCK_RATE_MS_DEFAULT, clampClockRateMs } from '../../../shared/clockRate'
+import { monotonicNowMs } from '../../../shared/time'
 const log = createLogger('Clock')
 
 /** A tick whose callbacks run longer than this multiple of the interval is flagged as an overrun. */
@@ -205,8 +206,8 @@ export class Clock implements ClockSource {
    * Internal method to get current time with fallback for test environments
    */
   private getCurrentTime(): number {
-    const perfTime = performance.now()
-    // If performance.now() returns 0 (test environment), use tick count as fallback
+    const perfTime = monotonicNowMs()
+    // A clock that reads 0 (a test that stubs it) falls back to the tick count
     if (perfTime === 0) {
       return this.tickCount
     }
@@ -226,7 +227,7 @@ export class Clock implements ClockSource {
     // Watchdog: the callbacks run synchronously inside the timer handler, so a slow tick directly
     // delays the next one and can stutter output. Measure the callback pass and warn once when an
     // overrun episode starts, staying quiet until a clean tick so a sustained stall logs once.
-    const tickStart = performance.now()
+    const tickStart = monotonicNowMs()
 
     // Notify all registered callbacks. A subscriber that throws is isolated so the rest of the
     // pipeline still runs, and reported once per fault rather than on every tick: at the default
@@ -244,7 +245,7 @@ export class Clock implements ClockSource {
       }
     })
 
-    const tickDurationMs = performance.now() - tickStart
+    const tickDurationMs = monotonicNowMs() - tickStart
     if (tickDurationMs > this.intervalMs * OVERRUN_FACTOR) {
       if (!this.overrunActive) {
         this.overrunActive = true
