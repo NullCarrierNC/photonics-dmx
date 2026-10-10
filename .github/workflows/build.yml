@@ -1,6 +1,6 @@
 name: Build packages
 
-# Packaging smoke, weekly and by hand: verify electron-builder can complete per platform.
+# Packaging smoke, weekly and by hand: electron-builder completes per platform and the packaged app starts.
 # Pushing version tags also runs `.github/workflows/release.yml` (macOS + Windows installers only; Linux is not part of that release).
 # The weekly run is what builds the Linux package, since no release does.
 on:
@@ -48,3 +48,7 @@ jobs:
 
       - name: Check the package carries only what ships
         run: npm run package:check
+
+      - name: Start the packaged app and check it answers
+        run: npm run package:smoke
+        timeout-minutes: 5

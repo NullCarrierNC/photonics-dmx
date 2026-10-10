@@ -12,6 +12,7 @@ import {
   normalizeNoticePrefs,
 } from '../services/configuration/configurationDefaults'
 import { NoticeService } from './notices/NoticeService'
+import { packagedSmokeReportPath, reportPackagedSmoke } from './packagedSmoke'
 import { resolveNoticeEndpoints } from './notices/noticeEndpoints'
 import { BUILD_NOTICE_CHANNEL } from '../shared/notices'
 import { RENDERER_RECEIVE } from '../shared/ipcChannels'
@@ -74,6 +75,17 @@ export class Application {
       (binding) => this.blackoutShortcut.set(binding),
       notices,
     )
+
+    // A packaged build started for CI's launch check reports on the main window, then exits.
+    const smokeReport = packagedSmokeReportPath(app.isPackaged, process.env)
+    if (smokeReport) {
+      void reportPackagedSmoke(
+        this.windowManager.getMainWindow()?.webContents ?? null,
+        app.getVersion(),
+        smokeReport,
+        (code) => app.exit(code),
+      )
+    }
     this.controllerManager
       .getConfig()
       .setRecoveryQueuedListener(() =>
