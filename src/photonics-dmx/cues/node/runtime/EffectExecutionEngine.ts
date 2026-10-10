@@ -141,16 +141,19 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
     return this.compiledEffect.definition.id
   }
 
-  /** Effect naming: `effect_${defId}_${instanceId}_${nodeId}` (+ `:${iterIdx}` inside a for-each-light loop). */
-  protected buildEffectName(actionNodeId: string, iterationIndex = -1): string {
+  /**
+   * Effect naming: `effect_${defId}_${instanceId}_${nodeId}` (+ `:${iterKey}` inside a
+   * for-each body).
+   */
+  protected buildEffectName(actionNodeId: string, iterKey?: string): string {
     const base = `effect_${this.compiledEffect.definition.id}_${this.instanceId}_${actionNodeId}`
-    return iterationIndex >= 0 ? `${base}:${iterationIndex}` : base
+    return iterKey !== undefined ? `${base}:${iterKey}` : base
   }
 
   /** Effect chain naming inserts a `_chain_` infix off the first node id. */
-  protected override buildChainEffectName(firstActionNodeId: string, iterationIndex = -1): string {
+  protected override buildChainEffectName(firstActionNodeId: string, iterKey?: string): string {
     const base = `effect_${this.compiledEffect.definition.id}_${this.instanceId}_chain_${firstActionNodeId}`
-    return iterationIndex >= 0 ? `${base}:${iterationIndex}` : base
+    return iterKey !== undefined ? `${base}:${iterKey}` : base
   }
 
   /** Effects do not support motion-pattern actions yet: warn and skip. */

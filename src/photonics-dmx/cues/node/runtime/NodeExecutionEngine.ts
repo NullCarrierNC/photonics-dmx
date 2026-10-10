@@ -147,17 +147,17 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
     return this.cueId
   }
 
-  /** Cue effect naming: `${cueId}:${nodeId}` (+ `:${iterIdx}` inside a for-each-light loop). */
-  protected buildEffectName(actionNodeId: string, iterationIndex = -1): string {
-    return iterationIndex >= 0
-      ? `${this.cueId}:${actionNodeId}:${iterationIndex}`
+  /** Cue effect naming: `${cueId}:${nodeId}` (+ `:${iterKey}` inside a for-each body). */
+  protected buildEffectName(actionNodeId: string, iterKey?: string): string {
+    return iterKey !== undefined
+      ? `${this.cueId}:${actionNodeId}:${iterKey}`
       : `${this.cueId}:${actionNodeId}`
   }
 
   /** Cue chain naming inserts a `:chain:` infix off the first node id. */
-  protected override buildChainEffectName(firstActionNodeId: string, iterationIndex = -1): string {
-    return iterationIndex >= 0
-      ? `${this.cueId}:chain:${firstActionNodeId}:${iterationIndex}`
+  protected override buildChainEffectName(firstActionNodeId: string, iterKey?: string): string {
+    return iterKey !== undefined
+      ? `${this.cueId}:chain:${firstActionNodeId}:${iterKey}`
       : `${this.cueId}:chain:${firstActionNodeId}`
   }
 
@@ -232,8 +232,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
       return true
     }
 
-    const iterIdx = context.getForEachIterationIndex()
-    const effectName = this.buildEffectName(actionNode.id, iterIdx)
+    const effectName = this.buildEffectName(actionNode.id, context.getForEachIterationKey())
 
     const rampUpMs = resolvedTiming.duration > 0 ? resolvedTiming.duration : 0
 
@@ -456,10 +455,10 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
         return
       }
 
-      // Inside a for-each-light loop each iteration must get its own engine instance.
-      // Outside loops the iteration index is -1, so the key reduces to raiserNode.id.
-      const iterIdx = context.getForEachIterationIndex()
-      const engineKey = iterIdx >= 0 ? `${raiserNode.id}:${iterIdx}` : raiserNode.id
+      // Inside a for-each body each pass, of every enclosing loop, gets its own engine instance.
+      // Outside loops there is no iteration key, so the key reduces to raiserNode.id.
+      const iterKey = context.getForEachIterationKey()
+      const engineKey = iterKey !== undefined ? `${raiserNode.id}:${iterKey}` : raiserNode.id
 
       // Check if this effect raiser already has an active execution (contexts or callback-backed effects)
       const existing = this.activeEffectEngines.get(engineKey)
@@ -530,7 +529,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
       // for-each-light iteration takes no hold: engines are keyed per iteration while a context
       // tracks a single node id, so its downstream nodes run on idle and lose per-light names.
       const holdsContext =
-        iterIdx < 0 && (this.compiledCue.adjacency.get(raiserNode.id)?.length ?? 0) > 0
+        iterKey === undefined && (this.compiledCue.adjacency.get(raiserNode.id)?.length ?? 0) > 0
 
       // Frees the hold without stepping the graph forward, for a run being replaced rather than
       // finished. Mirrors the cancelled branch of onBlockingActionComplete.

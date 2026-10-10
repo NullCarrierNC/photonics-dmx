@@ -53,12 +53,13 @@ export interface FanOutHooks {
 }
 
 /**
- * Run the fan-out node's `each` body `iterationCount` times, calling `seedIteration(i)` before each pass to
- * write that iteration's variables (it returns the index to expose for effect naming: the loop counter for
- * for-each-light, the LED position for led-changed), then continue the `done` branch. The forEachLightState
- * bracket keeps tryComplete from disposing the context mid-loop, and unmarking the body nodes lets each pass
- * re-walk under the strict revisit policy. The try/finally clears the bracket even if a pass throws,
- * and hands back the iteration index of an enclosing loop.
+ * Run the fan-out node's `each` body `iterationCount` times, calling `seedIteration(i)` before each
+ * pass to write that iteration's variables (it returns the index the pass adds to the iteration
+ * path effect names carry: the loop counter for for-each-light, the LED position for led-changed),
+ * then continue the `done` branch. The forEachLightState bracket keeps tryComplete from disposing
+ * the context mid-loop, and unmarking the body nodes lets each pass re-walk under the strict
+ * revisit policy. The try/finally clears the bracket even if a pass throws, and hands back the
+ * iteration path of an enclosing loop.
  */
 export function runFanOut(
   nodeId: string,
@@ -77,12 +78,11 @@ export function runFanOut(
     hooks.bodyCache.set(nodeId, bodyNodeIds)
   }
 
-  const enclosingIndex = context.getForEachIterationIndex()
+  const enclosingPath = context.getForEachIterationPath()
   context.setForEachLightState(nodeId, { index: 0, length: iterationCount })
   try {
     for (let i = 0; i < iterationCount; i++) {
-      const iterationIndex = seedIteration(i)
-      context.setForEachIterationIndex(iterationIndex)
+      context.setForEachIterationPath([...enclosingPath, seedIteration(i)])
       for (const bodyId of bodyNodeIds) {
         context.unmarkVisited(bodyId)
       }
@@ -92,7 +92,7 @@ export function runFanOut(
     // Clear the loop bracket even if an iteration throws, so a leaked forEachLightState entry can't wedge
     // tryComplete off and strand the context alive forever.
     context.clearForEachLightState(nodeId)
-    context.setForEachIterationIndex(enclosingIndex)
+    context.setForEachIterationPath(enclosingPath)
   }
 
   context.markVisited(nodeId)
