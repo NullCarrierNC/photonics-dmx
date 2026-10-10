@@ -19,7 +19,7 @@ export type FakeLightingController = {
 const accepting: ILightingController = {
   addEffect: () => {},
   setEffect: () => {},
-  replaceEffect: () => {},
+  replaceEffect: () => true,
   replaceEffectWithCallback: () => true,
   updateEffect: () => {},
   updateEffectWithCallback: () => true,
@@ -173,15 +173,14 @@ export function completingLightingController(
     settleBlackouts()
     wipe()
   }
-  /** An effect with nothing to draw, or one drawing on the blackout's layer, is refused. */
+  /**
+   * A gate refuses an effect with nothing to draw, one drawing on the blackout's layer, and every
+   * submission while a blackout fades.
+   */
   const refused = (effect: Effect): boolean =>
-    effect.transitions.length === 0 || drawsOnBlackoutLayer(effect)
-  /** Whether an unblocked-name submission is refused before the duplicate-name check. */
-  const refusedUnblocked = (effect: Effect): boolean => refused(effect) || blackoutPending()
-  /** An add or replace cancels a fading blackout. */
+    effect.transitions.length === 0 || drawsOnBlackoutLayer(effect) || blackoutPending()
   const add = (name: string, effect: Effect): boolean => {
     if (refused(effect)) return false
-    settleBlackouts()
     place(name, effect)
     return true
   }
@@ -190,13 +189,9 @@ export function completingLightingController(
     addEffect: (name, effect) => {
       add(name, effect)
     },
-    replaceEffect: (name, effect) => {
-      add(name, effect)
-    },
+    replaceEffect: (name, effect) => add(name, effect),
     setEffect: (name, effect) => {
-      if (drawsOnBlackoutLayer(effect)) return
-      settleBlackouts()
-      if (effect.transitions.length === 0) return
+      if (refused(effect)) return
       const onLayer0 = effect.transitions.some((transition) => transition.layer === 0)
       if (onLayer0 && lastLayer0Name === name) {
         vacate((running, layer) => running === name && layer === 0)
@@ -212,31 +207,31 @@ export function completingLightingController(
       return true
     },
     updateEffectWithCallback: (name, effect, onComplete) => {
-      if (blackoutPending() || refused(effect)) return false
+      if (refused(effect)) return false
       place(name, effect)
       fire(name, true)
       hold(name, onComplete)
       return true
     },
     addEffectUnblockedName: (name, effect) => {
-      if (refusedUnblocked(effect) || isRunning(name)) return false
+      if (refused(effect) || isRunning(name)) return false
       place(name, effect)
       return true
     },
     setEffectUnblockedName: (name, effect) => {
-      if (refusedUnblocked(effect) || isRunning(name)) return false
+      if (refused(effect) || isRunning(name)) return false
       clearForSet()
       place(name, effect)
       return true
     },
     addEffectUnblockedNameWithCallback: (name, effect, onComplete) => {
-      if (refusedUnblocked(effect)) return false
+      if (refused(effect)) return false
       if (!isRunning(name)) place(name, effect)
       hold(name, onComplete)
       return true
     },
     setEffectUnblockedNameWithCallback: (name, effect, onComplete) => {
-      if (refusedUnblocked(effect)) return false
+      if (refused(effect)) return false
       if (!isRunning(name)) {
         clearForSet()
         place(name, effect)

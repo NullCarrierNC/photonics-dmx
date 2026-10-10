@@ -1,12 +1,12 @@
 limit 600
 Auto-generated: non-test sources under src/ that exceed the line limit.
 Regenerate after a split with node tools/size-budget.mjs --write, which only lowers or removes entries. Raise or add one by hand, in the commit whose code needs it.
-1196 src/photonics-dmx/cues/node/runtime/BaseNodeExecutionEngine.ts
+1208 src/photonics-dmx/cues/node/runtime/BaseNodeExecutionEngine.ts
 878 src/photonics-dmx/controllers/DmxPublisher.ts
 726 src/renderer/src/components/cue-editor/lib/graphLayout.ts
 722 src/photonics-dmx/cues/node/runtime/NodeExecutionEngine.ts
 692 src/photonics-dmx/cues/node/loader/NodeCueLoader.ts
-684 src/photonics-dmx/processors/AudioCueProcessor.ts
+686 src/photonics-dmx/processors/AudioCueProcessor.ts
 678 src/services/configuration/ConfigFile.ts
 671 src/photonics-dmx/cues/node/cueValueRules.ts
 655 src/photonics-dmx/cues/node/loader/BaseNodeFileLoader.ts
@@ -14,7 +14,7 @@ Regenerate after a split with node tools/size-budget.mjs --write, which only low
 641 src/photonics-dmx/sim/CueSimulator.ts
 630 src/photonics-dmx/controllers/sequencer/EffectScheduler.ts
 625 src/photonics-dmx/cueHandlers/CueHandler.ts
-618 src/photonics-dmx/controllers/sequencer/EffectManager.ts
+619 src/photonics-dmx/controllers/sequencer/EffectManager.ts
 618 src/photonics-dmx/listeners/RB3/Rb3eNetworkListener.ts
 612 src/renderer/src/pages/CueSimulation.tsx
 612 src/renderer/src/services/AudioCaptureManager.ts

@@ -253,7 +253,7 @@ describe.each([
     })
   })
 
-  it('cancels a fading blackout when an effect is added', () => {
+  it('keeps a fading blackout running when an effect is added', () => {
     withSubject((s) => {
       void s.controller.blackout(500)
       s.frame()
@@ -261,7 +261,7 @@ describe.each([
       s.controller.addEffect('later', s.effect())
       s.frame()
 
-      expect(s.controller.isBlackoutActive()).toBe(false)
+      expect(s.controller.isBlackoutActive()).toBe(true)
     })
   })
 

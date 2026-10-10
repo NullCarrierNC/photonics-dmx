@@ -616,6 +616,8 @@ export class AudioCueProcessor {
         lights,
         layer: AUDIO_IDLE_LAYER,
       })
+      // The idle look takes over the rig, so a blackout the last cue left fading ends here.
+      chain.sequencer.cancelBlackout()
       chain.sequencer.setEffect(AUDIO_IDLE_EFFECT_NAME, effect, true)
     }
     this.idleLookActive = true

@@ -3,10 +3,13 @@ import { EffectExecutionEngine } from '../../../../cues/node/runtime/EffectExecu
 import { EffectCompiler } from '../../../../cues/node/compiler/EffectCompiler'
 import type {
   ActionNode,
+  NetLightingNodeCueDefinition,
   ValueSource,
   YargEffectDefinition,
 } from '../../../../cues/types/nodeCueTypes'
-import { defaultCueData } from '../../../../cues/types/cueTypes'
+import { CueType, defaultCueData } from '../../../../cues/types/cueTypes'
+import { NodeCueCompiler } from '../../../../cues/node/compiler/NodeCueCompiler'
+import { LightingNodeCue } from '../../../../cues/node/runtime/LightingNodeCue'
 import { createSequencerHarness, type SequencerHarness } from '../../../helpers/sequencerHarness'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { UnknownValueWarnings } from '../../../../cues/node/runtime/valueResolver'
@@ -24,6 +27,22 @@ const action = (id: string, color: string): ActionNode => ({
     waitForCondition: lit('none'),
     waitForTime: lit(0),
     duration: lit(50),
+    waitUntilCondition: lit('delay'),
+    waitUntilTime: lit(100),
+  },
+})
+
+const aim = (id: string, pan: number, tilt: number): ActionNode => ({
+  id,
+  type: 'action',
+  effectType: 'set-position',
+  target: { groups: lit('front'), filter: lit('all') },
+  position: { mode: 'absolute', pan: lit(pan), tilt: lit(tilt) },
+  layer: lit(120),
+  timing: {
+    waitForCondition: lit('none'),
+    waitForTime: lit(0),
+    duration: lit(0),
     waitUntilCondition: lit('delay'),
     waitUntilTime: lit(100),
   },
@@ -52,6 +71,11 @@ const loopingEffect = {
     ],
   },
 } as unknown as YargEffectDefinition
+
+const loopOf = (actions: ActionNode[]): YargEffectDefinition => ({
+  ...loopingEffect,
+  nodes: { ...loopingEffect.nodes, actions },
+})
 
 describe('an effect action loop the sequencer refuses', () => {
   let h: SequencerHarness | null = null
@@ -89,6 +113,80 @@ describe('an effect action loop the sequencer refuses', () => {
       expect(submissions).toBe(2)
     } finally {
       engine.cancelAll()
+    }
+  })
+
+  it('carries a blocking set-position loop on once a timed blackout lands', async () => {
+    jest.useFakeTimers()
+    h = createSequencerHarness({ frontCount: 1, backCount: 0, movingHead: true })
+    void h.sequencer.blackout(200)
+    const engine = new EffectExecutionEngine(
+      EffectCompiler.compile(loopOf([aim('a1', 20, 40), aim('a2', 80, 60)])),
+      h.sequencer,
+      h.lightManager,
+      noopRuntimeBroadcaster(),
+      new Map(),
+      { ...defaultCueData },
+      { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+    )
+
+    try {
+      engine.triggerEffect({ ...defaultCueData })
+      for (let elapsed = 0; elapsed < 400; elapsed += 10) {
+        h.advanceBy(10)
+        await jest.advanceTimersByTimeAsync(10)
+      }
+      expect(h.sequencer.isBlackoutActive()).toBe(false)
+      expect([20, 80]).toContain(h.getLightState(h.frontLightIds[0])?.pan)
+    } finally {
+      engine.cancelAll()
+    }
+  })
+})
+
+describe("a cue's first move the sequencer refuses", () => {
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('makes the move when the cue calls it again after a timed blackout lands', async () => {
+    jest.useFakeTimers()
+    const h = createSequencerHarness({ frontCount: 1, backCount: 0, movingHead: true })
+    const definition: NetLightingNodeCueDefinition = {
+      id: 'aim-cue',
+      name: 'Aim',
+      kind: 'lighting',
+      cueType: CueType.Stomp,
+      style: 'primary',
+      nodes: {
+        events: [{ id: 'called', type: 'event', eventType: 'cue-called' }],
+        actions: [aim('aim', 30, 40)],
+      },
+      connections: [{ from: 'called', to: 'aim' }],
+    }
+    const cue = new LightingNodeCue('g', NodeCueCompiler.compileCue(definition, 'yarg'))
+    const call = (): void => {
+      void cue.execute({ ...defaultCueData }, h.sequencer, h.lightManager)
+    }
+    const run = async (ms: number): Promise<void> => {
+      for (let elapsed = 0; elapsed < ms; elapsed += 10) {
+        h.advanceBy(10)
+        await jest.advanceTimersByTimeAsync(10)
+      }
+    }
+
+    try {
+      void h.sequencer.blackout(100)
+      call()
+      await run(300)
+      call()
+      await run(50)
+
+      expect(h.sequencer.isBlackoutActive()).toBe(false)
+      expect(h.getLightState(h.frontLightIds[0])).toMatchObject({ pan: 30, tilt: 40 })
+    } finally {
+      cue.onStop?.()
+      h.cleanup()
     }
   })
 })

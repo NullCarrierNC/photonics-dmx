@@ -1099,10 +1099,11 @@ export abstract class BaseNodeExecutionEngine {
     this.awaitedEffects.claim(effectName)
 
     if (shouldBlock) {
+      let accepted = true
       const settle = (cancelled: boolean): void => {
-        // A displaced or cancelled move never reached its target, so it must not record one. The
-        // fingerprint means "the position this light was last moved to and settled at".
-        if (!cancelled) {
+        // A refused, displaced or cancelled move never reached its target, so it must not record
+        // one. The fingerprint means "the position this light was last moved to and settled at".
+        if (accepted && !cancelled) {
           this.setPositionSubmissionFingerprint.set(effectName, positionFp)
         }
         this.emitNodeExecution('deactivated', actionNode.id)
@@ -1115,17 +1116,29 @@ export abstract class BaseNodeExecutionEngine {
       }
       if (useSetEffect) {
         context.registerActiveAction(actionNode.id, actionNode)
-        this.submitBlockingEffect(context, effectName, resolvedLayer, effect, true, settle)
+        accepted = this.submitBlockingEffect(
+          context,
+          effectName,
+          resolvedLayer,
+          effect,
+          true,
+          settle,
+        )
       } else {
         // The submission replaces any in-flight move of this name, and the sequencer cancel-fires
         // the displaced callback during the call. The records below are therefore written after it
         // returns, so that callback sees the state its own submission wrote rather than this one's.
-        if (!this.sequencer.replaceEffectWithCallback(effectName, effect, callback)) {
-          this.emitNodeExecution('deactivated', actionNode.id)
-          this.continueToNextNodes(actionNode.id, context)
+        const accepted = this.sequencer.replaceEffectWithCallback(effectName, effect, callback)
+        context.registerActiveAction(actionNode.id, actionNode)
+        if (!accepted) {
+          // A refused move settles on the context's next timer tick, as submitBlockingEffect does,
+          // without recording a position it never reached.
+          context.startTimer(() => {
+            this.emitNodeExecution('deactivated', actionNode.id)
+            this.onBlockingActionComplete(actionNode.id, context)
+          }, 0)
           return
         }
-        context.registerActiveAction(actionNode.id, actionNode)
         this.markPendingCallbackEffect(effectName)
         this.submittedEffects.set(effectName, resolvedLayer)
         // This light is moving again, so the last settled position no longer describes it.
@@ -1133,15 +1146,12 @@ export abstract class BaseNodeExecutionEngine {
       }
     } else {
       this.submittedEffects.set(effectName, resolvedLayer)
-      let applied = true
-      if (useSetEffect) {
-        applied = this.sequencer.setEffectUnblockedName(effectName, effect)
-      } else {
-        // set-position is a state-target effect: each new resolved position
-        // must take effect immediately. Queueing behind a stale in-flight
-        // transition would desynchronise per-light motion across beats.
-        this.sequencer.replaceEffect(effectName, effect)
-      }
+      // set-position is a state-target effect: each new resolved position
+      // must take effect immediately. Queueing behind a stale in-flight
+      // transition would desynchronise per-light motion across beats.
+      const applied = useSetEffect
+        ? this.sequencer.setEffectUnblockedName(effectName, effect)
+        : this.sequencer.replaceEffect(effectName, effect)
       if (applied) {
         this.setPositionSubmissionFingerprint.set(effectName, positionFp)
       }
@@ -1156,6 +1166,7 @@ export abstract class BaseNodeExecutionEngine {
    * sequencer accepts it, so a refusal leaves a run already holding the name alone. A refusal
    * settles on the context's next timer tick, so a loop refused through a timed blackout is paced
    * by the event loop and lets the blackout end.
+   * @returns Whether the sequencer accepted the effect
    */
   private submitBlockingEffect(
     context: ExecutionContext,
@@ -1164,7 +1175,7 @@ export abstract class BaseNodeExecutionEngine {
     effect: Effect,
     useSetEffect: boolean,
     settle: (cancelled: boolean) => void,
-  ): void {
+  ): boolean {
     const onComplete = (cancelled = false): void => {
       this.clearPendingCallbackEffect(name)
       this.submittedEffects.delete(name)
@@ -1182,11 +1193,12 @@ export abstract class BaseNodeExecutionEngine {
     }
     if (!accepted) {
       context.startTimer(() => settle(false), 0)
-      return
+      return false
     }
     this.markPendingCallbackEffect(name)
     this.submittedEffects.set(name, layer)
     this.awaitedEffects.add(context.id, name, layer)
+    return true
   }
 
   protected abstract startListenerExecution(

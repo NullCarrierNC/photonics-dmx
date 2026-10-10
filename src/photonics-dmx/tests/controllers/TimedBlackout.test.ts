@@ -297,6 +297,100 @@ describe('timed blackout', () => {
     expect(accepted).toBe(false)
     expect(harness.sequencer.isBlackoutActive()).toBe(true)
   })
+
+  type Submit = (name: string, effect: Effect) => unknown
+  const variants: Array<[string, (sequencer: Sequencer) => Submit]> = [
+    ['addEffect', (s) => s.addEffect.bind(s)],
+    ['setEffect', (s) => s.setEffect.bind(s)],
+    ['replaceEffect', (s) => s.replaceEffect.bind(s)],
+    ['updateEffect', (s) => s.updateEffect.bind(s)],
+    ['addEffectUnblockedName', (s) => s.addEffectUnblockedName.bind(s)],
+    ['setEffectUnblockedName', (s) => s.setEffectUnblockedName.bind(s)],
+  ]
+
+  it.each(variants)('refuses %s while the fade runs and lands dark', (_, variant) => {
+    lightEverything('look')
+    void harness.sequencer.blackout(100)
+    harness.advanceBy(10)
+
+    variant(harness.sequencer)(
+      'during-fade',
+      getEffectSingleColor({
+        color: WHITE,
+        duration: 0,
+        lights: harness.lightManager.getLights(['front', 'back'], 'all'),
+        layer: 3,
+      }),
+    )
+    expect(harness.sequencer.isBlackoutActive()).toBe(true)
+    harness.advanceBy(100)
+
+    expect(anyLit()).toBe(false)
+  })
+
+  it('reports false from replaceEffect while the fade runs', () => {
+    lightEverything('look')
+    void harness.sequencer.blackout(100)
+    harness.advanceBy(10)
+
+    const applied = harness.sequencer.replaceEffect(
+      'during-fade',
+      getEffectSingleColor({
+        color: WHITE,
+        duration: 0,
+        lights: harness.lightManager.getLights(['front'], 'all'),
+        layer: 3,
+      }),
+    )
+
+    expect(applied).toBe(false)
+  })
+
+  it('reports the submissions a blackout refuses once for each blackout', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const refusals = (): number =>
+      warn.mock.calls.filter(([line]) => String(line).includes('blackout is in progress')).length
+    const submitDuringFade = (count: number): void => {
+      for (let i = 0; i < count; i++) {
+        harness.sequencer.addEffect(
+          `during-fade-${i % 2}`,
+          getEffectSingleColor({
+            color: WHITE,
+            duration: 0,
+            lights: harness.lightManager.getLights(['front'], 'all'),
+            layer: 3,
+          }),
+        )
+      }
+    }
+    try {
+      lightEverything('look')
+      const first = harness.sequencer.blackout(20)
+      submitDuringFade(20)
+      expect(refusals()).toBe(1)
+      harness.advanceBy(30)
+      await first
+
+      lightEverything('look-again')
+      void harness.sequencer.blackout(100)
+      submitDuringFade(20)
+      expect(refusals()).toBe(2)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('ends the fade for setState and shows the state it sets', () => {
+    lightEverything('look')
+    void harness.sequencer.blackout(100)
+    harness.advanceBy(10)
+
+    harness.sequencer.setState(harness.lightManager.getLights(['front'], 'all'), WHITE, 0)
+    harness.advanceBy(100)
+
+    expect(harness.sequencer.isBlackoutActive()).toBe(false)
+    expect(harness.getLightState(harness.frontLightIds[0])?.intensity).toBe(255)
+  })
 })
 
 describe('timed blackout on moving heads', () => {

@@ -13,11 +13,9 @@ import {
   ADD_EFFECT,
   ADD_EFFECT_UNBLOCKED_NAME,
   REPLACE_EFFECT,
-  REPLACE_EFFECT_WAITING,
   SET_EFFECT,
   SET_EFFECT_UNBLOCKED_NAME,
   UPDATE_EFFECT,
-  UPDATE_EFFECT_WAITING,
   drawsOnBlackoutLayer,
   type SubmissionOutcome,
   type SubmissionPolicy,
@@ -68,6 +66,11 @@ export class EffectManager implements IEffectManager {
   private readonly scheduler: EffectScheduler
   /** Name of the rig this manager drives, appended to the duplicate-name warning. */
   private readonly rigLabel: string
+  /**
+   * Whether the blackout fading now has reported a submission it refused. Cleared when one next
+   * passes the gate and when a blackout lands, so each blackout reports once.
+   */
+  private reportedBlackoutRefusal = false
 
   /**
    * @constructor
@@ -108,6 +111,7 @@ export class EffectManager implements IEffectManager {
     this.systemEffects.setOnBlackoutCompleteCallback(() => {
       // Reset layer 0 effect tracking when a blackout completes
       this._lastCalled0LayerEffect = ''
+      this.reportedBlackoutRefusal = false
       // The wipe bypassed the scheduler, so the waiters and runs it left behind are released here.
       // A run counts lights the wipe has taken, so it goes with them.
       this.persistentRuns.clear()
@@ -215,16 +219,17 @@ export class EffectManager implements IEffectManager {
    * Intended for state-target effects (e.g. non-blocking `set-position`) whose
    * resolved configuration changes every trigger and where queueing the new
    * transition behind a stale in-flight one would cause desynchronised motion.
+   *
+   * @returns True when the effect was applied, false when a gate refused it
    */
-  public replaceEffect(name: string, effect: Effect, isPersistent: boolean = false): void {
-    this.submitEffect(name, effect, isPersistent, REPLACE_EFFECT)
+  public replaceEffect(name: string, effect: Effect, isPersistent: boolean = false): boolean {
+    return this.submitEffect(name, effect, isPersistent, REPLACE_EFFECT) === 'applied'
   }
 
   /**
-   * {@link replaceEffect} for a caller that parks on a completion callback, refused while a
-   * blackout runs. Replaced slots are cancelled without firing their callbacks, so the callback
-   * held for `name` is fired here with `cancelled = true` before the new one is registered,
-   * releasing the displaced waiter once.
+   * {@link replaceEffect} for a caller that parks on a completion callback. Replaced slots are
+   * cancelled without firing their callbacks, so the callback held for `name` is fired here with
+   * `cancelled = true` before the new one is registered, releasing the displaced waiter once.
    *
    * The displaced waiter hears once the replacement holds its slots, so an effect it submits from
    * inside that call is the latest submission of the name and supersedes the replacement: the
@@ -239,8 +244,7 @@ export class EffectManager implements IEffectManager {
     onComplete: (cancelled: boolean) => void,
     isPersistent: boolean = false,
   ): boolean {
-    const applied =
-      this.submitEffect(name, effect, isPersistent, REPLACE_EFFECT_WAITING) === 'applied'
+    const applied = this.submitEffect(name, effect, isPersistent, REPLACE_EFFECT) === 'applied'
     if (applied) {
       this.effectCallbacks.fire(name, true)
       this.effectCallbacks.add(name, onComplete)
@@ -259,8 +263,8 @@ export class EffectManager implements IEffectManager {
   }
 
   /**
-   * {@link updateEffect} for a caller that parks on completion, refused while a blackout runs. The
-   * waiter held for `name` hears `cancelled = true` before `onComplete` takes its place.
+   * {@link updateEffect} for a caller that parks on completion. The waiter held for `name` hears
+   * `cancelled = true` before `onComplete` takes its place.
    * @returns True when the effect was applied
    */
   public updateEffectWithCallback(
@@ -268,7 +272,7 @@ export class EffectManager implements IEffectManager {
     effect: Effect,
     onComplete: (cancelled: boolean) => void,
   ): boolean {
-    const applied = this.submitEffect(name, effect, false, UPDATE_EFFECT_WAITING) === 'applied'
+    const applied = this.submitEffect(name, effect, false, UPDATE_EFFECT) === 'applied'
     if (applied) {
       this.effectCallbacks.fire(name, true)
       this.effectCallbacks.add(name, onComplete)
@@ -291,8 +295,8 @@ export class EffectManager implements IEffectManager {
 
   /**
    * The single submission pipeline behind every public add/set/replace variant: the blackout layer
-   * check, the blackout gate and transition validation in the policy's order, the duplicate-name
-   * gate, the 'set' clearing step, then grouping and the policy's apply path.
+   * check, transition validation, the blackout gate, the duplicate-name gate, the 'set' clearing
+   * step, then grouping and the policy's apply path.
    */
   private submitEffect(
     name: string,
@@ -304,13 +308,10 @@ export class EffectManager implements IEffectManager {
       log.warn(`Effect "${name}" draws on the blackout's layer. Ignoring.`)
       return 'refused'
     }
-    if (policy.blackoutFirst && !this.passBlackoutGate(name, policy)) {
-      return 'refused'
-    }
     if (this.hasNoTransitions(name, effect)) {
       return 'refused'
     }
-    if (!policy.blackoutFirst && !this.passBlackoutGate(name, policy)) {
+    if (!this.passBlackoutGate(name, policy)) {
       return 'refused'
     }
 
@@ -370,23 +371,23 @@ export class EffectManager implements IEffectManager {
   }
 
   /**
-   * The blackout gate: with no blackout active the submission passes, otherwise the policy either
-   * cancels the blackout and proceeds or refuses the submission.
+   * The blackout gate: a submission passes unless a timed blackout is fading, which refuses it so
+   * the fade runs to black. A path that ends a fade, such as setState, cancels it before it submits.
    * @returns True when the submission may proceed
    */
   private passBlackoutGate(name: string, policy: SubmissionPolicy): boolean {
     if (!this.systemEffects.isBlackoutActive()) {
+      this.reportedBlackoutRefusal = false
       return true
     }
-    if (policy.blackout === 'refuse') {
+    // A cue resubmits on every frame, so the refusals are reported once for the blackout.
+    if (!this.reportedBlackoutRefusal) {
+      this.reportedBlackoutRefusal = true
       log.warn(
-        `Cannot ${policy.verb.imperative} effect "${name}" because a blackout is in progress.`,
+        `Cannot ${policy.verb.imperative} effect "${name}" because a blackout is in progress. Refusing this and any further submissions until it ends.`,
       )
-      return false
     }
-    log.warn(policy.blackoutCancelLog)
-    this.systemEffects.cancelBlackout()
-    return true
+    return false
   }
 
   /**
