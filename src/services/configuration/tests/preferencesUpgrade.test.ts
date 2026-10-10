@@ -8,10 +8,25 @@ jest.mock('electron', () => ({
 }))
 
 import { PreferencesConfigFile } from '../PreferencesConfigFile'
+import { isPlainObject } from '../../../shared/plainObject'
 import { DEFAULT_PREFERENCES, normalizeNoticePrefs } from '../configurationDefaults'
 import { DEFAULT_AUDIO_CONFIG } from '../../../photonics-dmx/listeners/Audio'
 import { createDefaultCueDomains } from '../cueDomainTypes'
 import { normalizeLagCompensationMs } from '../../../shared/lagCompensation'
+import { reconcileEnabledGroups } from '../../../main/controllers/cueGroupReconcile'
+
+/** The group ids of the YARG lighting libraries this build ships. */
+function shippedYargGroups(): string[] {
+  const dir = path.join(__dirname, '../../../../resources/defaults/node-data/cues/yarg')
+  return fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith('.json'))
+    .map((name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf-8')) as unknown)
+    .filter(
+      (file): file is { group: { id: string } } => isPlainObject(file) && isPlainObject(file.group),
+    )
+    .map((file) => file.group.id)
+}
 
 const createdDirs: string[] = []
 
@@ -183,6 +198,21 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(prefs.cueDomains.yarg.enabledGroups).toEqual(['stagekit', 'mine'])
     expect(prefs.cueDomains.rb3).toBeDefined()
     expect(prefs.cueDomains.rb3Motion).toBeDefined()
+  })
+
+  it('enables the shipped Stage Kit group in a YARG domain whose enabled groups are reset', () => {
+    const appData = freshAppData()
+    const shipped = shippedYargGroups()
+    const all = createDefaultCueDomains()
+    seedPrefs(appData, 7, {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: { ...all, yarg: { ...all.yarg, enabledGroups: 'all', knownGroups: shipped } },
+    })
+
+    const { yarg } = new PreferencesConfigFile().get().cueDomains
+    const reconciled = reconcileEnabledGroups(yarg.enabledGroups, yarg.knownGroups, shipped)
+
+    expect(reconciled.active).toEqual(['yarg-stagekit'])
   })
 
   it('completes a half-written cue domain instead of wiping the file', () => {

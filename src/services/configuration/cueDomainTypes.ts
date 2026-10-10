@@ -47,7 +47,7 @@ export function createDefaultCueDomainPrefs(
   overrides: Partial<CueDomainPrefs> = {},
 ): CueDomainPrefs {
   const base: CueDomainPrefs = {
-    enabledGroups: domain === 'yarg' ? ['stagekit'] : [],
+    enabledGroups: domain === 'yarg' ? ['yarg-stagekit'] : [],
     knownGroups: [],
     disabledCues: {},
   }
