@@ -127,12 +127,14 @@ export async function runWireScenario(
     virtualTime.install()
     clock = virtualTime
   }
+  let openedConfig: ConfigurationManager | null = null
   try {
     if (clock instanceof VirtualTime) {
       await clock.advance(VIRTUAL_START_MS)
     }
     await loadCueLibraries(baseDir)
     const config = new ConfigurationManager()
+    openedConfig = config
     // Recorded times count from the scenario's start.
     const origin = clock.getCurrentTimeMs()
     const now = (): number => clock.getCurrentTimeMs() - origin
@@ -227,5 +229,8 @@ export async function runWireScenario(
     } else {
       clock.destroy()
     }
+    // A run is over once the config files it loaded or saved are written, so the caller can
+    // clear the folder.
+    await openedConfig?.settled()
   }
 }

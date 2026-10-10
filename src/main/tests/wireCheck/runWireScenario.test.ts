@@ -3,6 +3,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import type { WireScenario } from '../../wireCheck/wireScenario'
+import * as atomicFileWrite from '../../../photonics-dmx/helpers/atomicFileWrite'
 import { CURRENT_RIGS_SCHEMA_VERSION } from '../../../photonics-dmx/helpers/lightingConfigMigration'
 
 let mockAppData = ''
@@ -18,6 +19,9 @@ const { evaluate } = require('../../../../tools/wireCheckCore.cjs')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 jest.setTimeout(60000)
+
+/** The real timer, held before a run's virtual clock replaces the global one. */
+const realSetTimeout = global.setTimeout
 
 const RGB = { masterDimmer: 1, red: 2, green: 3, blue: 4 }
 const STROBE_VALUES = { slow: 64, medium: 128, fast: 192, fastest: 255 }
@@ -398,6 +402,38 @@ describe('runWireScenario', () => {
       ['sacn', 1, 200],
       ['artnet', 4, 200],
     ])
+  })
+
+  it('returns once its configuration writes have landed', async () => {
+    const write = atomicFileWrite.writeFileAtomic
+    let started = 0
+    let pending = 0
+    const slowWrite = jest
+      .spyOn(atomicFileWrite, 'writeFileAtomic')
+      .mockImplementation(async (filePath, contents) => {
+        started += 1
+        pending += 1
+        try {
+          await new Promise((resolve) => realSetTimeout(resolve, 50))
+          await write(filePath, contents)
+        } finally {
+          pending -= 1
+        }
+      })
+    try {
+      await runWireScenario(
+        {
+          name: 'writes',
+          files: twoRigs(),
+          steps: [{ type: 'console', rig: 'rig-1', buffer: { 1: 200 }, durationMs: 100 }],
+        },
+        mockAppData,
+      )
+      expect(started).toBeGreaterThan(0)
+      expect(pending).toBe(0)
+    } finally {
+      slowWrite.mockRestore()
+    }
   })
 
   it('refuses input steps with more than one active rig', async () => {
