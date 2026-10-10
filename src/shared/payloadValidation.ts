@@ -3,6 +3,8 @@
  * by main's IPC validators and the prefs load repair.
  */
 
+import * as net from 'net'
+
 /**
  * Renderer-supplied IPC payloads MUST be treated as `unknown`. Validators return a
  * `ValidationResult<T>` whose success value is assignable to the corresponding
@@ -34,4 +36,24 @@ export function validateNumberInRange(
     return { ok: false, error: `${fieldName} must be between ${min} and ${max}` }
   }
   return { ok: true, value: num }
+}
+
+/** An IP address or a DNS-style hostname, trimmed. */
+export function validateHost(value: unknown): ValidationResult<string> {
+  if (!isNonEmptyString(value)) {
+    return { ok: false, error: 'Host must be a non-empty string' }
+  }
+
+  const host = value.trim()
+  if (net.isIP(host) !== 0) {
+    return { ok: true, value: host }
+  }
+
+  // Allow DNS-style hostnames only.
+  const hostnameRegex = /^(?=.{1,253}$)(?!-)(?:[a-zA-Z0-9-]{1,63}\.)*[a-zA-Z0-9-]{1,63}$/
+  if (!hostnameRegex.test(host)) {
+    return { ok: false, error: 'Host must be a valid IP address or hostname' }
+  }
+
+  return { ok: true, value: host }
 }

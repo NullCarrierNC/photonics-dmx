@@ -22,7 +22,7 @@ import {
 } from '../../../shared/dmxOutputRefresh'
 import { SACN_UNIVERSE_MAX, SACN_UNIVERSE_MIN } from '../../../shared/sacnUniverse'
 import { ART_NET_BOUNDS, type ArtNetBoundedField } from '../../../shared/artNetAddress'
-import { isPlainObject, isNonEmptyString, validateNumberInRange } from './primitives'
+import { isPlainObject, isNonEmptyString, validateHost, validateNumberInRange } from './primitives'
 import {
   MASTER_DIMMER_MAX_PERCENT,
   MASTER_DIMMER_MIN_PERCENT,
@@ -132,25 +132,6 @@ export function validateRigOutputs(value: unknown): ValidationResult<WireSenderI
     seen.add(entry as WireSenderId)
   }
   return { ok: true, value: Array.from(seen) }
-}
-
-export function validateHost(value: unknown): ValidationResult<string> {
-  if (!isNonEmptyString(value)) {
-    return { ok: false, error: 'Host must be a non-empty string' }
-  }
-
-  const host = value.trim()
-  if (net.isIP(host) !== 0) {
-    return { ok: true, value: host }
-  }
-
-  // Allow DNS-style hostnames only.
-  const hostnameRegex = /^(?=.{1,253}$)(?!-)(?:[a-zA-Z0-9-]{1,63}\.)*[a-zA-Z0-9-]{1,63}$/
-  if (!hostnameRegex.test(host)) {
-    return { ok: false, error: 'Host must be a valid IP address or hostname' }
-  }
-
-  return { ok: true, value: host }
 }
 
 /** An sACN network interface, held as one of its IPv4 addresses. Empty lets the system choose. */

@@ -5,7 +5,11 @@
 import { isNonEmptyString, type ValidationResult } from '../../../shared/payloadValidation'
 
 export type { ValidationResult } from '../../../shared/payloadValidation'
-export { isNonEmptyString, validateNumberInRange } from '../../../shared/payloadValidation'
+export {
+  isNonEmptyString,
+  validateHost,
+  validateNumberInRange,
+} from '../../../shared/payloadValidation'
 export { isPlainObject } from '../../../shared/plainObject'
 
 /**
