@@ -101,7 +101,7 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
               max={512}
               value={extra.channel}
               onCommit={(channel) => handleChannelChange(i, channel)}
-              className={`p-2 border border-gray-300 rounded w-[100px] text-black ${
+              className={`p-2 border border-gray-300 rounded-sm w-[100px] text-black ${
                 extra.channel === 0 ? 'text-red-500 font-bold' : ''
               }`}
             />

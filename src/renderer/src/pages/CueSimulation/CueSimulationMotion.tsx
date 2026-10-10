@@ -185,7 +185,7 @@ export const CueSimulationMotion: React.FC<CueSimulationMotionProps> = ({
             <button
               type="button"
               onClick={() => void handleStart()}
-              className={`px-4 py-2 rounded text-sm ${
+              className={`px-4 py-2 rounded-sm text-sm ${
                 disabled || !groupId || !cueId || isStarting
                   ? 'bg-gray-400 text-gray-600 cursor-not-allowed'
                   : 'bg-blue-500 text-white hover:bg-blue-600'
@@ -196,7 +196,7 @@ export const CueSimulationMotion: React.FC<CueSimulationMotionProps> = ({
             <button
               type="button"
               onClick={() => void handleStop()}
-              className={`px-4 py-2 rounded text-sm ${
+              className={`px-4 py-2 rounded-sm text-sm ${
                 disabled
                   ? 'bg-gray-400 text-gray-600 cursor-not-allowed'
                   : 'bg-orange-500 text-white hover:bg-orange-600'

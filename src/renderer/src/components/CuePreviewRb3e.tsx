@@ -192,7 +192,7 @@ const CuePreviewRb3e: React.FC<CuePreviewRb3eProps> = ({ className = '' }) => {
                       return (
                         <div
                           key={i}
-                          className={`w-6 h-6 rounded border-2 flex items-center justify-center text-xs font-bold ${
+                          className={`w-6 h-6 rounded-sm border-2 flex items-center justify-center text-xs font-bold ${
                             isLit
                               ? `${config.bg} ${config.border} ${config.text}`
                               : `${config.inactiveBg} ${config.inactiveBorder} ${config.inactiveText}`

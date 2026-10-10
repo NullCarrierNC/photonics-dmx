@@ -28,7 +28,7 @@ const LightChannelsPreview: React.FC<LightPreviewProps> = ({ light, onSelect, is
   return (
     <div
       onClick={onSelect}
-      className={`flex flex-col items-center space-y-2 p-4 max-w-[200px] rounded-lg shadow cursor-pointer
+      className={`flex flex-col items-center space-y-2 p-4 max-w-[200px] rounded-lg shadow-sm cursor-pointer
                   text-gray-800 dark:text-gray-200
                   ${
                     hasZeroChannel

@@ -76,7 +76,7 @@ const ImportRigModal: React.FC<Props> = ({
             value={rigName}
             onChange={(e) => setRigName(e.target.value)}
             aria-invalid={nameTaken}
-            className={`w-full px-3 py-2 border rounded bg-white dark:bg-gray-700 text-sm ${
+            className={`w-full px-3 py-2 border rounded-sm bg-white dark:bg-gray-700 text-sm ${
               nameTaken
                 ? 'border-amber-500 dark:border-amber-500'
                 : 'border-gray-300 dark:border-gray-600'

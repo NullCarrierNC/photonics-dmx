@@ -336,7 +336,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
   return (
     <div
       onClick={onClick}
-      className={`relative flex flex-col grow items-center space-y-2 p-4 max-w-[440px] rounded-lg shadow cursor-pointer 
+      className={`relative flex flex-col grow items-center space-y-2 p-4 max-w-[440px] rounded-lg shadow-sm cursor-pointer 
                   text-gray-800 dark:text-gray-200 
                   ${
                     isHighlighted

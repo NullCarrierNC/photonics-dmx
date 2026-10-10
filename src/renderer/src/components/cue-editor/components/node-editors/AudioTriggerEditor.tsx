@@ -148,7 +148,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
             max={20000}
             step={10}
             disabled={hasActivePreset}
-            className={`w-full rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 ${
+            className={`w-full rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 ${
               hasActivePreset ? 'cursor-not-allowed opacity-60' : ''
             }`}
             value={trigger.frequencyRange?.minHz ?? 120}
@@ -170,7 +170,7 @@ const AudioTriggerEditor: React.FC<AudioTriggerEditorProps> = ({ trigger, update
             max={20000}
             step={10}
             disabled={hasActivePreset}
-            className={`w-full rounded border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 ${
+            className={`w-full rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 ${
               hasActivePreset ? 'cursor-not-allowed opacity-60' : ''
             }`}
             value={trigger.frequencyRange?.maxHz ?? 500}

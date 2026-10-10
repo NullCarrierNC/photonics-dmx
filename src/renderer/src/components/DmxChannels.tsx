@@ -85,7 +85,7 @@ const DmxChannels: React.FC<DmxChannelsProps> = ({ light, onChannelChange }) => 
                 onCommit={(newValue) => onChannelChange(channelName, newValue)}
                 className={`p-2 border ${
                   allowZero ? 'border-gray-300' : 'border-gray-300'
-                } rounded w-[100px] text-black ${
+                } rounded-sm w-[100px] text-black ${
                   value === 0 && !allowZero ? 'text-red-500 font-bold' : ''
                 }`}
               />
