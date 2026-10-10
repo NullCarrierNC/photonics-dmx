@@ -5,6 +5,7 @@ import * as fsPromises from 'fs/promises'
 import {
   corruptBackupFilePath,
   NewerDataError,
+  olderCopyFilePath,
   repairedCopyFilePath,
   type ConfigCorruptInfo,
   type ConfigCorruptReason,
@@ -12,6 +13,7 @@ import {
 } from './configCorruptTypes'
 import { migrateStepwise, readEnvelope, type ConfigWithVersion } from './configFileEnvelope'
 import {
+  errorCode,
   isDanglingLink,
   linkTargetPath,
   readFileSyncWithRetry,
@@ -95,7 +97,7 @@ const newerFormat = (format: number, readsUpTo: number): NewerFile => ({
  * wrote the file, which stays in place, read-only.
  */
 type DecodedFile<T> =
-  | { ok: true; data: T; needsPersist: boolean; newer?: NewerFile }
+  | { ok: true; data: T; version: number; needsPersist: boolean; newer?: NewerFile }
   | { ok: false; reason: ConfigCorruptReason; detail: RecoveryDetail; newer?: NewerFile }
 
 /**
@@ -125,6 +127,8 @@ export class ConfigFile<T> {
   private repairNotCopied = false
   /** What marks the file on disk as a newer build's, which no write replaces. */
   private newerVersionOnDisk: string | null = null
+  /** The version the loaded file was stored at, until a write replaces that file. */
+  private olderCopyVersion: number | null = null
   // Serializes every update and read-modify-write turn. `saveChain` only orders the writes, which
   // is not enough on its own: a write publishes `this.data` after it resolves, so a caller that
   // reads while one is in flight starts from the pre-write value and its later write wins.
@@ -274,10 +278,13 @@ export class ConfigFile<T> {
 
     if (decoded.newer !== undefined) {
       this.holdNewerFile(decoded.newer, true)
-    } else if (decoded.needsPersist) {
-      this.save(decoded.data).catch((err) =>
-        log.error(`[Photonics Config] Failed to save migrated data to ${this.filePath}:`, err),
-      )
+    } else {
+      this.olderCopyVersion = decoded.version
+      if (decoded.needsPersist) {
+        this.save(decoded.data, true).catch((err) =>
+          log.error(`[Photonics Config] Failed to save migrated data to ${this.filePath}:`, err),
+        )
+      }
     }
 
     if (!this.hasLoggedLoad) {
@@ -406,7 +413,7 @@ export class ConfigFile<T> {
     for (const repair of repairs) {
       this.onCorruptRecovery?.(newer.newer ? { ...repair, keptOnDisk: true } : repair)
     }
-    return { ok: true, data, needsPersist: migratedNeedsPersist, ...newer }
+    return { ok: true, data, version, needsPersist: migratedNeedsPersist, ...newer }
   }
 
   /** How a newer build stamped the file, on its envelope or inside its data, if one did. */
@@ -448,9 +455,12 @@ export class ConfigFile<T> {
    * Saves data to file with version information.
    * Uses write-temp-then-rename for atomicity and async I/O to avoid blocking the event loop.
    * Saves are serialized via `saveChain` so concurrent calls cannot race the same destination.
+   *
+   * @param atLoad Set for a write the load causes, which keeps a copy of the file the load read
+   * before it replaces it.
    */
-  private save(data: T): Promise<void> {
-    const run = this.saveChain.then(() => this.writeAtomic(data))
+  private save(data: T, atLoad = false): Promise<void> {
+    const run = this.saveChain.then(() => this.writeAtomic(data, atLoad))
     // Keep the chain alive even if this save rejects, so a single failure
     // doesn't permanently break subsequent saves.
     this.saveChain = run.catch(() => {})
@@ -460,7 +470,7 @@ export class ConfigFile<T> {
   /**
    * Performs the actual atomic write: write to a unique temp file, then rename over the target.
    */
-  private async writeAtomic(data: T): Promise<void> {
+  private async writeAtomic(data: T, atLoad: boolean): Promise<void> {
     if (this.newerVersionOnDisk !== null) {
       throw new Error(
         `Failed to save configuration: ${path.basename(this.filePath)} is from a newer version of Photonics (${this.newerVersionOnDisk}) and is kept as it is`,
@@ -487,11 +497,31 @@ export class ConfigFile<T> {
         }
         this.corruptFileInPlace = false
       }
+      if (atLoad) await this.keepOlderCopy(stored)
       await writeFileAtomic(stored, content)
+      this.olderCopyVersion = null
     } catch (error) {
       log.error(`Error saving configuration to ${this.filePath}:`, error)
       throw new Error(`Failed to save configuration: ${error}`)
     }
+  }
+
+  /**
+   * Copies the file the load read to a `.v<version>-<time>` name beside it, once, before a
+   * load-time write replaces it. The copy never replaces a file, and a failed copy throws, so the
+   * write waits for the next launch.
+   */
+  private async keepOlderCopy(stored: string): Promise<void> {
+    if (this.olderCopyVersion === null) return
+    const dest = olderCopyFilePath(stored, this.olderCopyVersion)
+    try {
+      await fsPromises.copyFile(stored, dest, fs.constants.COPYFILE_EXCL)
+      log.info(`[Photonics Config] Kept ${path.basename(this.filePath)} as ${path.basename(dest)}`)
+    } catch (error) {
+      // A file deleted or moved by hand since the load leaves nothing to keep.
+      if (errorCode(error) !== 'ENOENT') throw error
+    }
+    this.olderCopyVersion = null
   }
 
   /**
@@ -646,7 +676,7 @@ export class ConfigFile<T> {
   applyLoadMigration(newData: T): void {
     this.data = newData
     if (this.corruptFileInPlace || this.newerVersionOnDisk !== null) return
-    this.save(newData).catch((err) =>
+    this.save(newData, true).catch((err) =>
       log.error(`Failed to persist migrated configuration to ${this.filePath}:`, err),
     )
   }
