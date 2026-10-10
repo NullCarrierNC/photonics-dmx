@@ -211,6 +211,27 @@ describe('ListenerCoordinator YARG runtime socket failure', () => {
     expect(blackout).toHaveBeenCalledWith(0)
   })
 
+  it('closes the socket and blacks out when a cue handler fails to shut down', async () => {
+    const deps = makeDeps()
+    const lc = coordinator(deps)
+    await lc.enableYargInternal()
+    const chain = deps.getRigChains()[0]
+    jest.spyOn(chain.cueHandlers.yarg!, 'shutdown').mockImplementation(() => {
+      throw new Error('a cue failed to stop')
+    })
+    const blackout = chain.sequencer.blackout as jest.Mock
+    blackout.mockClear()
+    const socket = lastSocket()
+
+    expect(() => socket.emit('error', new Error('runtime failure'))).not.toThrow()
+    await new Promise((r) => setImmediate(r))
+
+    expect(socket.close).toHaveBeenCalledTimes(1)
+    expect(blackout).toHaveBeenCalledWith(0)
+    expect(lc.getIsYargEnabled()).toBe(false)
+    expect(chain.cueHandlers.yarg).toBeNull()
+  })
+
   it('ignores an error from a listener the session has already replaced', async () => {
     const deps = makeDeps()
     const lc = coordinator(deps)

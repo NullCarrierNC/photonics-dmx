@@ -156,14 +156,16 @@ export class ListenerCoordinator {
         if (this.yargListener !== listener) return
         // A runtime socket error closes the socket, so the listener is off whatever the toggle
         // says. Clear the enabled flag too, so the UI reports it off and a re-enable can start
-        // it again, and leave the rig dark as a disable does.
+        // it again, and leave the rig dark as a disable does. A cue that fails to stop is
+        // logged and the rest of the teardown still runs.
         const stopped = errorData.severity !== 'warning' && errorData.type === 'runtime-error'
         if (stopped) {
+          const steps = new TeardownSteps(log)
           this.yargListener = null
           this.setListenerEnabled('yarg', false)
           this.deps.setVenuePostProcessing('Default')
-          this.notifyRuntimeDisabled('yarg')
-          this.clearChainHandlers('yarg')
+          steps.run('ending the YARG runtime', () => this.notifyRuntimeDisabled('yarg'))
+          this.clearChainHandlers('yarg', steps)
           void clearAndBlackOutChains(this.deps.getRigChains(), 'the YARG listener failing')
         }
         this.deps.sendToAllWindows(RENDERER_RECEIVE.YARG_ERROR, {
