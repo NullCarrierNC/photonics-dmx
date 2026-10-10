@@ -1120,12 +1120,17 @@ export abstract class BaseNodeExecutionEngine {
         // The submission replaces any in-flight move of this name, and the sequencer cancel-fires
         // the displaced callback during the call. The records below are therefore written after it
         // returns, so that callback sees the state its own submission wrote rather than this one's.
-        if (!this.sequencer.replaceEffectWithCallback(effectName, effect, callback)) {
-          this.emitNodeExecution('deactivated', actionNode.id)
-          this.continueToNextNodes(actionNode.id, context)
+        const accepted = this.sequencer.replaceEffectWithCallback(effectName, effect, callback)
+        context.registerActiveAction(actionNode.id, actionNode)
+        if (!accepted) {
+          // A refused move settles on the context's next timer tick, as submitBlockingEffect does,
+          // without recording a position it never reached.
+          context.startTimer(() => {
+            this.emitNodeExecution('deactivated', actionNode.id)
+            this.onBlockingActionComplete(actionNode.id, context)
+          }, 0)
           return
         }
-        context.registerActiveAction(actionNode.id, actionNode)
         this.markPendingCallbackEffect(effectName)
         this.submittedEffects.set(effectName, resolvedLayer)
         // This light is moving again, so the last settled position no longer describes it.

@@ -29,6 +29,22 @@ const action = (id: string, color: string): ActionNode => ({
   },
 })
 
+const aim = (id: string, pan: number, tilt: number): ActionNode => ({
+  id,
+  type: 'action',
+  effectType: 'set-position',
+  target: { groups: lit('front'), filter: lit('all') },
+  position: { mode: 'absolute', pan: lit(pan), tilt: lit(tilt) },
+  layer: lit(120),
+  timing: {
+    waitForCondition: lit('none'),
+    waitForTime: lit(0),
+    duration: lit(0),
+    waitUntilCondition: lit('delay'),
+    waitUntilTime: lit(100),
+  },
+})
+
 /** Two blocking actions that run each other forever, paced only by their own waits. */
 const loopingEffect = {
   id: 'loop-effect',
@@ -52,6 +68,11 @@ const loopingEffect = {
     ],
   },
 } as unknown as YargEffectDefinition
+
+const loopOf = (actions: ActionNode[]): YargEffectDefinition => ({
+  ...loopingEffect,
+  nodes: { ...loopingEffect.nodes, actions },
+})
 
 describe('an effect action loop the sequencer refuses', () => {
   let h: SequencerHarness | null = null
@@ -87,6 +108,33 @@ describe('an effect action loop the sequencer refuses', () => {
       expect(submissions).toBe(1)
       jest.advanceTimersByTime(0)
       expect(submissions).toBe(2)
+    } finally {
+      engine.cancelAll()
+    }
+  })
+
+  it('carries a blocking set-position loop on once a timed blackout lands', async () => {
+    jest.useFakeTimers()
+    h = createSequencerHarness({ frontCount: 1, backCount: 0, movingHead: true })
+    void h.sequencer.blackout(200)
+    const engine = new EffectExecutionEngine(
+      EffectCompiler.compile(loopOf([aim('a1', 20, 40), aim('a2', 80, 60)])),
+      h.sequencer,
+      h.lightManager,
+      noopRuntimeBroadcaster(),
+      new Map(),
+      { ...defaultCueData },
+      { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+    )
+
+    try {
+      engine.triggerEffect({ ...defaultCueData })
+      for (let elapsed = 0; elapsed < 400; elapsed += 10) {
+        h.advanceBy(10)
+        await jest.advanceTimersByTimeAsync(10)
+      }
+      expect(h.sequencer.isBlackoutActive()).toBe(false)
+      expect([20, 80]).toContain(h.getLightState(h.frontLightIds[0])?.pan)
     } finally {
       engine.cancelAll()
     }
