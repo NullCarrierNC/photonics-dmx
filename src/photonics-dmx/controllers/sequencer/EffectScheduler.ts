@@ -29,8 +29,9 @@ export interface EffectSchedulerDeps {
  */
 export class EffectScheduler {
   /**
-   * When the effect whose completion is being handled ended. A persistent restart, or an effect its
-   * waiter submits as it hears, starts from here, so a loop keeps its authored period.
+   * When the effect whose completion is being handled ended. A persistent restart, an effect its
+   * waiter submits as it hears, or a queued run of its name, starts from here, so a loop keeps its
+   * authored period.
    */
   private resumeAt: number | undefined
 
@@ -483,8 +484,9 @@ export class EffectScheduler {
    * Starts the next effect in the queue for a specific layer and light
    * @param layer The layer to start the next effect on
    * @param lightId The light ID to start the next effect on
+   * @param after The effect that just ended here, which a queued run of its name follows on from
    */
-  public startNextEffectInQueue(layer: number, lightId: string): boolean {
+  public startNextEffectInQueue(layer: number, lightId: string, after?: LightEffectState): boolean {
     const nextEffect = this.layerManager.getQueuedEffect(layer, lightId)
     if (!nextEffect) return false
 
@@ -519,15 +521,21 @@ export class EffectScheduler {
     // restart. Minting a new id here would split one logical run in two, and the original could
     // never reach zero remaining lights. A run cancelled while the entry sat in the queue is simply
     // not found on completion, which correctly stops the loop.
-    this.startEffect(
-      nextEffect.name,
-      nextEffect.effect,
-      [targetLight],
-      layer,
-      transitions,
-      nextEffect.isPersistent,
-      nextEffect.effectRunId,
-    )
+    const outer = this.resumeAt
+    if (after?.name === nextEffect.name) this.resumeAt = after.endedAt ?? outer
+    try {
+      this.startEffect(
+        nextEffect.name,
+        nextEffect.effect,
+        [targetLight],
+        layer,
+        transitions,
+        nextEffect.isPersistent,
+        nextEffect.effectRunId,
+      )
+    } finally {
+      this.resumeAt = outer
+    }
 
     return true
   }

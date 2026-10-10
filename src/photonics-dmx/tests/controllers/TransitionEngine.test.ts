@@ -491,7 +491,7 @@ describe('TransitionEngine', () => {
 
       transitionEngine.reapCompletedEffects()
 
-      expect(startNextEffectInQueue).toHaveBeenCalledWith(1, 'test-light-1')
+      expect(startNextEffectInQueue).toHaveBeenCalledWith(1, 'test-light-1', finished)
     })
 
     it('frees every finished name in the batch before the first completion callback runs', () => {
