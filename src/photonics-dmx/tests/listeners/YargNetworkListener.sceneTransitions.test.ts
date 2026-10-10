@@ -68,6 +68,7 @@ describe('YargNetworkListener song start', () => {
     listener.processCueData(frame('Menu', CueType.Menu))
     listener.processCueData(frame('Gameplay', CueType.Verse))
     listener.processCueData(frame('Score', CueType.Score))
+    listener.processCueData(frame('Score', CueType.Score))
     listener.processCueData(frame('Gameplay', CueType.Verse))
 
     expect(runtime.notifySongStart).toHaveBeenCalledTimes(2)

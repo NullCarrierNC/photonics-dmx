@@ -396,6 +396,7 @@ describe('YargNetworkListener', () => {
       expect(notifySongEndSpy).not.toHaveBeenCalled()
 
       listener.processCueData({ ...defaultCueData, currentScene: 'Score' })
+      listener.processCueData({ ...defaultCueData, currentScene: 'Score' })
       expect(notifySongEndSpy).toHaveBeenCalledTimes(1)
 
       notifySongStartSpy.mockRestore()
@@ -407,9 +408,45 @@ describe('YargNetworkListener', () => {
 
       listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
       listener.processCueData({ ...defaultCueData, currentScene: 'Menu' })
+      listener.processCueData({ ...defaultCueData, currentScene: 'Menu' })
       expect(notifySongEndSpy).toHaveBeenCalledTimes(1)
 
       notifySongEndSpy.mockRestore()
+    })
+
+    it('keeps the song running through a single datagram off Gameplay', () => {
+      const venueChanges: string[] = []
+      listener = new YargNetworkListener(cueHandler, {
+        onVenuePostProcessing: (state) => venueChanges.push(state),
+      })
+      const songFrame = (scene: CueData['currentScene']): CueData => ({
+        ...defaultCueData,
+        currentScene: scene,
+        lightingCue: CueType.Frenzy,
+        postProcessing: 'Bloom',
+      })
+      listener.processCueData({ ...defaultCueData, currentScene: 'Menu' })
+      listener.processCueData(songFrame('Gameplay'))
+      cueHandler.handleCue.mockClear()
+      venueChanges.length = 0
+
+      listener.processCueData({ ...songFrame('Menu'), lightingCue: CueType.Menu })
+      listener.processCueData(songFrame('Gameplay'))
+
+      expect(cueHandler.notifySongEnd).not.toHaveBeenCalled()
+      expect(cueHandler.notifySongStart).toHaveBeenCalledTimes(1)
+      expect(cueHandler.handleCue.mock.calls.map((c) => c[0])).toEqual([CueType.Frenzy])
+      expect(venueChanges).toEqual([])
+    })
+
+    it('ends the song on the second datagram off Gameplay', () => {
+      listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
+
+      listener.processCueData({ ...defaultCueData, currentScene: 'Score' })
+      expect(cueHandler.notifySongEnd).not.toHaveBeenCalled()
+      listener.processCueData({ ...defaultCueData, currentScene: 'Score' })
+
+      expect(cueHandler.notifySongEnd).toHaveBeenCalledTimes(1)
     })
 
     it('ends the song before the fade when YARG quits during gameplay', () => {
@@ -427,6 +464,7 @@ describe('YargNetworkListener', () => {
 
     it('ends a song once when YARG quits from the score screen that followed it', () => {
       listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
+      listener.processCueData({ ...defaultCueData, currentScene: 'Score' })
       listener.processCueData({ ...defaultCueData, currentScene: 'Score' })
 
       deserializePacket(listener, buildYargShutdownPacket())
@@ -1290,12 +1328,14 @@ describe('YargNetworkListener', () => {
     })
 
     it('clears the effect outside a venue scene', () => {
-      ppListener.processCueData(venueFrame('BlackAndWhite'))
-      ppListener.processCueData({
+      const menuFrame: CueData = {
         ...defaultCueData,
         currentScene: 'Menu',
         postProcessing: 'BlackAndWhite',
-      })
+      }
+      ppListener.processCueData(venueFrame('BlackAndWhite'))
+      ppListener.processCueData(menuFrame)
+      ppListener.processCueData({ ...menuFrame })
       expect(states).toEqual(['BlackAndWhite', 'Default'])
     })
 
