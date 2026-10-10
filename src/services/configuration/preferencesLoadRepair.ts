@@ -12,9 +12,15 @@ import { isPlainObject } from '../../shared/plainObject'
 import { clampClockRateMs } from '../../shared/clockRate'
 import { isRb3SwitchTimerBound } from '../../shared/rb3SwitchTimer'
 import { isAudioGameModeDuration } from '../../shared/audioGameModeDuration'
-import { isBrightness, isColor } from '../../photonics-dmx/types'
-import { DEFAULT_AUDIO_IDLE_DETECTION } from '../../photonics-dmx/listeners/Audio/AudioConfig'
-import { DEFAULT_AUDIO_GAME_MODE } from '../../photonics-dmx/listeners/Audio/AudioTypes'
+import {
+  DEFAULT_AUDIO_CONFIG,
+  DEFAULT_AUDIO_IDLE_DETECTION,
+} from '../../photonics-dmx/listeners/Audio/AudioConfig'
+import {
+  DEFAULT_AUDIO_GAME_MODE,
+  type AudioIdleDetectionConfig,
+} from '../../photonics-dmx/listeners/Audio/AudioTypes'
+import { validateAudioConfigPayload } from '../../shared/audioValidation'
 import {
   CUE_DOMAINS,
   type CueDomain,
@@ -65,36 +71,74 @@ export function healStoredClockRate(
   return { ...prefs, clockRate: rate }
 }
 
+type StoredAudioConfig = NonNullable<AppPreferences['audioConfig']>
+
+function resetAudioField<K extends keyof StoredAudioConfig>(
+  config: StoredAudioConfig,
+  key: K,
+): void {
+  config[key] = structuredClone(DEFAULT_AUDIO_CONFIG[key])
+}
+
+function resetIdleField<K extends keyof AudioIdleDetectionConfig>(
+  idle: AudioIdleDetectionConfig,
+  key: K,
+): void {
+  idle[key] = DEFAULT_AUDIO_IDLE_DETECTION[key]
+}
+
+const isAudioField = (key: string): key is keyof StoredAudioConfig =>
+  key !== 'enabled' && Object.hasOwn(DEFAULT_AUDIO_CONFIG, key)
+
+const isIdleField = (key: string): key is keyof AudioIdleDetectionConfig =>
+  Object.hasOwn(DEFAULT_AUDIO_IDLE_DETECTION, key)
+
 /**
- * Brings a stored audio idle colour or brightness this build does not know back to its default.
- * Both reach the idle look's colour lookup, which has no reading for a name it does not know.
+ * Brings each stored audio setting the IPC checks refuse back to its default, one field at a time,
+ * since the renderer hands them straight to the analyser. An idle detection field is checked with
+ * the defaults standing in for the rest, as the getter fills absent ones in. Fields this build
+ * does not know are left alone.
  *
  * @param report Told which fields were reset, when any were.
  */
-export function healStoredAudioIdleLook(
+export function healStoredAudioConfig(
   prefs: AppPreferences,
   report?: (message: string) => void,
 ): AppPreferences {
   const audioConfig = prefs?.audioConfig
-  const idle = audioConfig?.idleDetection
-  if (!isPlainObject(idle)) {
+  if (!isPlainObject(audioConfig)) {
     return prefs
   }
-  const healed = { ...idle }
+  const healed: StoredAudioConfig = { ...audioConfig }
   const reset: string[] = []
-  if (idle.idleColor !== undefined && !isColor(idle.idleColor)) {
-    healed.idleColor = DEFAULT_AUDIO_IDLE_DETECTION.idleColor
-    reset.push('audioConfig.idleDetection.idleColor')
+  for (const [key, value] of Object.entries(audioConfig)) {
+    if (!isAudioField(key) || key === 'idleDetection' || value === undefined) continue
+    if (!validateAudioConfigPayload({ [key]: value }).ok) {
+      resetAudioField(healed, key)
+      reset.push(`audioConfig.${key}`)
+    }
   }
-  if (idle.idleBrightness !== undefined && !isBrightness(idle.idleBrightness)) {
-    healed.idleBrightness = DEFAULT_AUDIO_IDLE_DETECTION.idleBrightness
-    reset.push('audioConfig.idleDetection.idleBrightness')
+  const idle = audioConfig.idleDetection
+  if (idle !== undefined && !isPlainObject(idle)) {
+    resetAudioField(healed, 'idleDetection')
+    reset.push('audioConfig.idleDetection')
+  } else if (idle !== undefined) {
+    const healedIdle: AudioIdleDetectionConfig = { ...idle }
+    for (const [key, value] of Object.entries(idle)) {
+      if (!isIdleField(key)) continue
+      const candidate = { ...DEFAULT_AUDIO_IDLE_DETECTION, [key]: value }
+      if (!validateAudioConfigPayload({ idleDetection: candidate }).ok) {
+        resetIdleField(healedIdle, key)
+        reset.push(`audioConfig.idleDetection.${key}`)
+      }
+    }
+    healed.idleDetection = healedIdle
   }
   if (reset.length === 0) {
     return prefs
   }
   report?.(`Reset to default: ${reset.join(', ')}`)
-  return { ...prefs, audioConfig: { ...audioConfig, idleDetection: healed } }
+  return { ...prefs, audioConfig: healed }
 }
 
 /**

@@ -223,6 +223,8 @@ export function parseYargPacket(buffer: Buffer, minSupportedVersion: number): Ya
     return { kind: 'shutdown' }
   }
 
+  // A newer version may lay its tail out differently whatever its length, so only the prefix,
+  // which every version shares, is read from it.
   if (datagramVersion > MAX_KNOWN_DATAGRAM_VERSION) {
     if (buffer.length < PREFIX_ONLY_TAIL_END) {
       return {
@@ -230,14 +232,6 @@ export function parseYargPacket(buffer: Buffer, minSupportedVersion: number): Ya
         reason: 'too-short',
         detail: `packet is too short (${buffer.length} bytes) for prefix decode`,
         datagramVersion,
-      }
-    }
-    const v5SizeMatch = matchesV5SizeRule(buffer)
-    if (v5SizeMatch) {
-      return {
-        kind: 'cue',
-        data: decodeFullPacket(buffer, datagramVersion),
-        newerVersionWarning: true,
       }
     }
     return {
@@ -251,14 +245,6 @@ export function parseYargPacket(buffer: Buffer, minSupportedVersion: number): Ya
     kind: 'cue',
     data: decodeFullPacket(buffer, datagramVersion),
   }
-}
-
-function matchesV5SizeRule(buffer: Buffer): boolean {
-  if (buffer.length < V5_FIXED_PACKET_SIZE) {
-    return false
-  }
-  const playerCount = buffer.readUInt16LE(getTailByteOffsets(5).playerStarPowerCount)
-  return buffer.length === getExpectedPacketSize(5, playerCount)
 }
 
 function decodePrefixOnlyPacket(buffer: Buffer, datagramVersion: number): CueData {
@@ -282,12 +268,11 @@ function decodePrefixOnlyPacket(buffer: Buffer, datagramVersion: number): CueDat
   }
 }
 
+/** Decodes a datagram whose version this build knows, at that version's offsets. */
 function decodeFullPacket(buffer: Buffer, datagramVersion: number): CueData {
-  const decodeVersion =
-    datagramVersion > MAX_KNOWN_DATAGRAM_VERSION ? MAX_KNOWN_DATAGRAM_VERSION : datagramVersion
   const prefix = decodePrefixFields(buffer, datagramVersion)
-  const offsets = getTailByteOffsets(decodeVersion)
-  const hasFogDuration = decodeVersion >= DatagramVersionByte.FogRemainingDuration
+  const offsets = getTailByteOffsets(datagramVersion)
+  const hasFogDuration = datagramVersion >= DatagramVersionByte.FogRemainingDuration
 
   const fogState = buffer.readUInt8(36) === 1
   let fogRemainingCentiseconds = 0xffff
@@ -307,7 +292,7 @@ function decodeFullPacket(buffer: Buffer, datagramVersion: number): CueData {
   const cameraCutSubject = buffer.readUInt8(offsets.cameraCutSubject)
 
   let playerStarPower: ReadonlyArray<{ amount: number; isActive: boolean }> = []
-  if (decodeVersion >= DatagramVersionByte.PlayerStarPower) {
+  if (datagramVersion >= DatagramVersionByte.PlayerStarPower) {
     const playerCount = buffer.readUInt16LE(offsets.playerStarPowerCount)
     const entries: Array<{ amount: number; isActive: boolean }> = []
     let entryOffset = offsets.playerStarPowerCount + PLAYER_STAR_POWER_COUNT_SIZE

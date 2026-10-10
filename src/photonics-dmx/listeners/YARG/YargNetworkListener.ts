@@ -68,6 +68,9 @@ export class YargNetworkListener extends EventEmitter {
   private lastScene: 'Unknown' | 'Menu' | 'Gameplay' | 'Score' | 'Calibration' | 'Practice' | null =
     null
 
+  /** One datagram has left Gameplay mid-song, and the song ends if the next one has left it too. */
+  private sceneLeavePending = false
+
   /** Bound while UDP bind() is pending; used to distinguish bind failures from runtime socket errors. */
   private startBindReject: ((reason: unknown) => void) | null = null
 
@@ -288,6 +291,7 @@ export class YargNetworkListener extends EventEmitter {
     this.lastReceivedData = null
     this.lastForwardedAt = 0
     this.lastScene = null
+    this.sceneLeavePending = false
     this.publishPostProcessing('Default')
   }
 
@@ -319,8 +323,14 @@ export class YargNetworkListener extends EventEmitter {
         return
       }
       const result = parseYargPacket(buffer, this.getMinSupportedDatagramVersion())
-      if (result.kind === 'reject') this.rejectMonitor.rejected(result.datagramVersion)
-      else this.rejectMonitor.accepted()
+      if (result.kind === 'reject') {
+        this.rejectMonitor.rejected(result.datagramVersion)
+      } else if (result.kind === 'cue' && result.newerVersionWarning) {
+        // A newer version is read only in part, so it counts as a datagram this build cannot read.
+        this.rejectMonitor.rejected(result.data.datagramVersion)
+      } else {
+        this.rejectMonitor.accepted()
+      }
 
       switch (result.kind) {
         case 'shutdown': {
@@ -381,17 +391,17 @@ export class YargNetworkListener extends EventEmitter {
     )
     this.lastReceivedData = YargCueData
 
-    if (!forward) {
+    // A pending scene change is settled by the very next datagram, so that one is forwarded.
+    if (!forward && !this.sceneLeavePending) {
       return
     }
 
-    this.handleSceneTransition(YargCueData.currentScene)
+    const scene = this.handleSceneTransition(YargCueData.currentScene)
 
     // Read off the raw frame rather than the cue dispatch below, which is skipped for unknown cue
     // strings and while the fallback cue holds the look. Outside a venue the effect does not
     // apply, so a byte left over from the last song cannot colour the menu.
-    const showsVenue =
-      YargCueData.currentScene === 'Gameplay' || YargCueData.currentScene === 'Practice'
+    const showsVenue = scene === 'Gameplay' || scene === 'Practice'
     this.publishPostProcessing(showsVenue ? YargCueData.postProcessing : 'Default')
 
     const cueType = YargCueData.lightingCue
@@ -400,7 +410,7 @@ export class YargNetworkListener extends EventEmitter {
       // dropped and the song-start blackout holds. Practice keeps it, having had no blackout
       // of its own. Dropping a cue touches no fallback state, so the window keeps running
       // for a chart that never sends one.
-      const staleMenuCue = YargCueData.currentScene === 'Gameplay' && isMenuSideCueType(cueType)
+      const staleMenuCue = scene === 'Gameplay' && isMenuSideCueType(cueType)
       // Strobes ride the strobe byte, whose edges and silence watchdog stop them, so a strobe
       // value in the lighting-cue byte is dropped the same way.
       if (!staleMenuCue && !isStrobeCueType(cueType)) {
@@ -523,12 +533,21 @@ export class YargNetworkListener extends EventEmitter {
   /**
    * Handle scene transitions. Gameplay reached from any other scene, or seen on the first frame of
    * a session (a controller restart or a listener enabled mid-song), starts a song: the rig blacks
-   * out to clear whatever the previous screen lit, and the song's group selection begins.
+   * out to clear whatever the previous screen lit, and the song's group selection begins. Leaving
+   * Gameplay ends the song once two datagrams in a row are off it, since one alone can be a late
+   * or stray datagram, and the listener stays in the song until then.
    * @param currentScene The current scene from the YARG packet
+   * @returns The scene the listener is in after this frame
    */
   private handleSceneTransition(
     currentScene: 'Unknown' | 'Menu' | 'Gameplay' | 'Score' | 'Calibration' | 'Practice',
-  ): void {
+  ): CueData['currentScene'] {
+    if (this.lastScene === 'Gameplay' && currentScene !== 'Gameplay' && !this.sceneLeavePending) {
+      this.sceneLeavePending = true
+      return 'Gameplay'
+    }
+    this.sceneLeavePending = false
+
     if (this.lastScene !== null && this.lastScene !== currentScene) {
       log.info(`YARG: Scene transition detected: ${this.lastScene} -> ${currentScene}`)
     }
@@ -578,5 +597,6 @@ export class YargNetworkListener extends EventEmitter {
 
     // Update the last scene
     this.lastScene = currentScene
+    return currentScene
   }
 }

@@ -73,7 +73,8 @@ Channels are defined in `src/shared/ipcChannels.ts`. Payload types come from the
 `src/shared/ipcTypes.ts` barrel over `src/shared/ipc/*.ts`.
 
 Renderer input is validated before use: `inputValidation.ts` is a barrel over `ipc/validation/*`
-(primitives, preferences, cues, audio, fixtures, paths, senders). `ipcResult.ts` holds the
+(primitives, preferences, cues, fixtures, paths, senders) and the audio checks in
+`src/shared/audioValidation.ts`, which the prefs load also runs. `ipcResult.ts` holds the
 success/error result shape, `mockCueData.ts` builds the cue data Cue Simulation sends.
 
 ## Utilities

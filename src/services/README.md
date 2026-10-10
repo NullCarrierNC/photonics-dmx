@@ -4,19 +4,19 @@ Shared services used across main and (where applicable) renderer. Currently focu
 
 ## configuration/
 
-| File                    | Role                                                                                                                                                               |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ConfigurationManager`  | Manages `AppPreferences` (including per-domain cue preferences), user lights, lighting layout, DMX rigs, audio config. Runs the startup migrations on construction |
-| `ConfigFile`            | Async atomic JSON file I/O (write-temp-then-rename). Versioned persistence with migration, plus `validate`, `normalizeLoaded` and `onCorruptRecovery` hooks        |
-| `configFileEnvelope`    | The `{ version, data }` wrapper a file is saved in, how a stored one is read, and the stepwise migration walk                                                      |
-| `PreferencesConfigFile` | Typed preferences persistence layered on `ConfigFile`. Carries the prefs version and its migration chain, and seeds cue domains missing from an older file         |
-| `configurationDefaults` | The `AppPreferences` shape, `DEFAULT_PREFERENCES`, and the value normalizers preferences are read through                                                          |
-| `startupMigrations`     | Migrations that span several config files, checked at every launch: fixture schema, stray sender keys, and the move to DMX rigs                                    |
-| `preferencesMigration`  | The versioned `prefs.json` migrations `PreferencesConfigFile` calls                                                                                                |
-| `preferencesLoadRepair` | The repairs every `prefs.json` load runs: required keys and cue domains seeded, sender settings and the clock rate brought back into range                         |
-| `configDataValidators`  | Schema validation for each document, run after every load and before every user edit is saved                                                                      |
-| `configCorruptTypes`    | Corrupt-file reasons, the report the renderer receives, and the backup file name                                                                                   |
-| `cueDomainTypes`        | The six cue domains (`yarg`, `audio`, `rb3` and a motion counterpart for each), their preference shape, and the defaults                                           |
+| File                    | Role                                                                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ConfigurationManager`  | Manages `AppPreferences` (including per-domain cue preferences), user lights, lighting layout, DMX rigs, audio config. Runs the startup migrations on construction                         |
+| `ConfigFile`            | Async atomic JSON file I/O (write-temp-then-rename). Versioned persistence with migration, plus `validate`, `normalizeLoaded` and `onCorruptRecovery` hooks                                |
+| `configFileEnvelope`    | The `{ version, data }` wrapper a file is saved in, how a stored one is read, and the stepwise migration walk                                                                              |
+| `PreferencesConfigFile` | Typed preferences persistence layered on `ConfigFile`. Carries the prefs version and its migration chain, and seeds cue domains missing from an older file                                 |
+| `configurationDefaults` | The `AppPreferences` shape, `DEFAULT_PREFERENCES`, and the value normalizers preferences are read through                                                                                  |
+| `startupMigrations`     | Migrations that span several config files, checked at every launch: fixture schema, stray sender keys, and the move to DMX rigs                                                            |
+| `preferencesMigration`  | The versioned `prefs.json` migrations `PreferencesConfigFile` calls                                                                                                                        |
+| `preferencesLoadRepair` | The repairs every `prefs.json` load runs: required keys and cue domains seeded, sender settings, the clock rate, the audio game mode window and the audio settings brought back into range |
+| `configDataValidators`  | Schema validation for each document, run after every load and before every user edit is saved                                                                                              |
+| `configCorruptTypes`    | Corrupt-file reasons, the report the renderer receives, and the backup file name                                                                                                           |
+| `cueDomainTypes`        | The six cue domains (`yarg`, `audio`, `rb3` and a motion counterpart for each), their preference shape, and the defaults                                                                   |
 
 ### Config Files
 

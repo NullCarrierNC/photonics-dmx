@@ -79,6 +79,37 @@ describe('PreferencesConfigFile upgrade path', () => {
     )
   })
 
+  it('loads each stored audio setting the IPC checks refuse as its default', () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 7, {
+      ...DEFAULT_PREFERENCES,
+      audioConfig: {
+        ...DEFAULT_AUDIO_CONFIG,
+        sensitivity: 4,
+        fftSize: 3000,
+        smoothing: null,
+        idleDetection: { thresholdPct: 35, minIdleSeconds: 9000 },
+      },
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
+
+    expect(prefs.audioConfig?.fftSize).toBe(DEFAULT_AUDIO_CONFIG.fftSize)
+    expect(prefs.audioConfig?.smoothing).toEqual(DEFAULT_AUDIO_CONFIG.smoothing)
+    expect(prefs.audioConfig?.sensitivity).toBe(4)
+    expect(prefs.audioConfig?.idleDetection).toEqual({
+      thresholdPct: 35,
+      minIdleSeconds: DEFAULT_AUDIO_CONFIG.idleDetection.minIdleSeconds,
+    })
+    expect(onCorruptRecovery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: 'repaired',
+        message: expect.stringContaining('audioConfig.fftSize'),
+      }),
+    )
+  })
+
   it('migrates a stored v5 file (four domains) without corrupt-recovery and seeds rb3', () => {
     const appData = freshAppData()
     const all = createDefaultCueDomains()

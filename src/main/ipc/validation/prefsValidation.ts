@@ -27,7 +27,10 @@ import {
 } from './primitives'
 import { validateStageKitPriority, RB3_PROCESSING_MODES } from './cueValidation'
 import { validateStoredArtNetConfig, validateStoredSacnConfig } from './senderValidation'
-import { validateAudioConfigPayload, validateAudioGameModePayload } from './audioValidation'
+import {
+  validateAudioConfigPayload,
+  validateAudioGameModePayload,
+} from '../../../shared/audioValidation'
 
 /**
  * Accepts a partial per-domain update for SAVE_PREFS (merged server-side with stored cueDomains).
