@@ -12,6 +12,7 @@ export type { ValidationResult } from './validation/primitives'
 export {
   isPlainObject,
   isNonEmptyString,
+  validateHost,
   validateNumberInRange,
   validateStringUnion,
   validateOptionalStringArray,
@@ -40,7 +41,6 @@ export {
   validateSenderId,
   validateRigMirrorFlag,
   validateRigOutputs,
-  validateHost,
   validateSerialDevicePath,
   validateSenderEnablePayload,
   validateStoredArtNetConfig,
