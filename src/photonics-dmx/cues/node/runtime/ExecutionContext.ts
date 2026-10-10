@@ -59,6 +59,12 @@ export class ExecutionContext {
   /** The warnings of the loaded cue this chain runs for. */
   public readonly unknownValues: UnknownValueWarnings
 
+  /**
+   * For a run the next audio frame replaces, how long a look it submits holds after it starts.
+   * Unset for every other run, whose looks play as authored.
+   */
+  public frameHoldMs: number | undefined
+
   // Callbacks
   private onNodeCompleteCallback?: NodeCompletionCallback
   private onContextCompleteCallback?: ContextCompletionCallback

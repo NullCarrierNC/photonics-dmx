@@ -55,6 +55,18 @@ export const safeDuration = (value: number | undefined, fallback: number, min = 
   return Math.max(min, value)
 }
 
+/**
+ * A single-step look held until `frameMs` after it starts, for a look the next audio frame
+ * replaces, so the light keeps it until then. A look that waits keeps its own timing.
+ */
+export const holdThroughFrame = (effect: Effect, frameMs: number): Effect => {
+  const [step] = effect.transitions
+  if (effect.transitions.length !== 1) return effect
+  if (step.waitForCondition !== 'none' || step.waitUntilCondition !== 'none') return effect
+  const waitUntilTime = Math.max(0, frameMs - step.transform.duration)
+  return { ...effect, transitions: [{ ...step, waitUntilCondition: 'delay', waitUntilTime }] }
+}
+
 export const resolveColor = (color: ResolvedColorSetting, intensityScale: number): RGBIO => {
   const rgb = getColor(color.name, color.brightness, color.blendMode ?? 'replace')
   const clampedIntensityScale = clamp(intensityScale, 0, 1)

@@ -296,6 +296,7 @@ export {
   createSingleColorEffect,
   createSingleColorTransition,
   finiteOr,
+  holdThroughFrame,
   normalizeWaitFor,
   resolveColor,
   resolveEasing,

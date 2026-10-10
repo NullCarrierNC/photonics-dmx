@@ -41,6 +41,7 @@ import { delayPlaceholderAction, indexEventListeners } from './engineUtils'
 import { NodeRuntimeCallbacks, VariableValue } from './executionTypes'
 import {
   ActionEffectFactory,
+  holdThroughFrame,
   ResolvedActionTarget,
   ResolvedColorSetting,
   ResolvedActionTiming,
@@ -951,12 +952,19 @@ export abstract class BaseNodeExecutionEngine {
         } else {
           this.submittedEffects.set(effectName, resolvedLayer)
           const takingOver = this.awaitedEffects.claim(effectName)
+          const look =
+            context.frameHoldMs === undefined
+              ? effect
+              : holdThroughFrame(effect, context.frameHoldMs)
           if (useSetEffect) {
-            this.sequencer.setEffectUnblockedName(effectName, effect)
+            this.sequencer.setEffectUnblockedName(effectName, look)
+          } else if (context.frameHoldMs !== undefined) {
+            // A look the next audio frame replaces takes its slot at once.
+            this.sequencer.replaceEffect(effectName, look)
           } else if (takingOver) {
-            this.sequencer.updateEffect(effectName, effect)
+            this.sequencer.updateEffect(effectName, look)
           } else {
-            this.sequencer.addEffect(effectName, effect)
+            this.sequencer.addEffect(effectName, look)
           }
           this.emitNodeExecution('deactivated', actionNode.id)
           this.continueToNextNodes(actionNode.id, context)
