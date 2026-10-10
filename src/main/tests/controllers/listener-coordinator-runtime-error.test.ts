@@ -54,7 +54,7 @@ class FailsOnceListeningSocket extends BindingUdpSocket {
 
 /** Fails its bind the way a port another app holds does. */
 class PortInUseSocket extends FakeUdpSocket {
-  override bind = jest.fn((_port: number, _cb?: () => void) => {
+  override bind = jest.fn((_port?: number | (() => void), _cb?: () => void) => {
     const error = Object.assign(new Error('bind EADDRINUSE 0.0.0.0'), { code: 'EADDRINUSE' })
     process.nextTick(() => this.emit('error', error))
   })
