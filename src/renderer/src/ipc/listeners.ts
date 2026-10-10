@@ -12,6 +12,9 @@ export const getRb3Mode = () => window.api.invoke(CUE.RB3E_GET_MODE, undefined).
 
 export const getRb3Stats = () => window.api.invoke(CUE.RB3E_GET_STATS, undefined).then(orThrow)
 
+export const getPacketFormatWarnings = () =>
+  window.api.invoke(CUE.GET_PACKET_FORMAT_WARNINGS, undefined).then(orThrow)
+
 // ---------------------------------------------------------------------------
 // Listener management
 // ---------------------------------------------------------------------------

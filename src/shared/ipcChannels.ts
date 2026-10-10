@@ -73,6 +73,7 @@ export const CUE = {
   DISABLE_RB3: 'disable-rb3',
   RB3E_GET_MODE: 'rb3e-get-mode',
   RB3E_GET_STATS: 'rb3e-get-stats',
+  GET_PACKET_FORMAT_WARNINGS: 'get-packet-format-warnings',
   YARG_LISTENER_ENABLED: 'yarg-listener-enabled',
   YARG_LISTENER_DISABLED: 'yarg-listener-disabled',
   RB3E_LISTENER_ENABLED: 'rb3e-listener-enabled',
@@ -285,8 +286,11 @@ export const RENDERER_RECEIVE = {
    * it shows, checks for notices.
    */
   NOTICES_OPEN_PAGE: 'notices:open-page',
-  /** YARG or RB3E is sending a packet format this build does not recognise. */
-  PACKET_FORMAT_UNRECOGNISED: 'listener:packet-format-unrecognised',
+  /**
+   * The packet format warnings main holds changed: YARG or RB3E is sending a format this build
+   * does not recognise, or its stream reads again, or its listener stopped.
+   */
+  PACKET_FORMAT_WARNINGS: 'listener:packet-format-warnings',
   /**
    * Blackout was latched or released by a writer other than the sidebar, so every window can
    * follow. Main holds the authoritative state but answers SET_MASTER_OUTPUT only to the caller,

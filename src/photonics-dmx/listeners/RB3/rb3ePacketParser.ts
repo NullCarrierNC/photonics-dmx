@@ -12,6 +12,12 @@ export const PROTOCOL_MAGIC = Buffer.from([0x52, 0x42, 0x33, 0x45])
 /** Highest packet type RB3Enhanced defines. Anything above it is rejected. */
 export const MAX_PACKET_TYPE = 10
 
+/**
+ * Newest header protocol version whose payload layouts this parser reads. A newer one may lay its
+ * payloads out differently, so it is rejected.
+ */
+export const MAX_PROTOCOL_VERSION = 1
+
 // Platform mapping from RB3Enhanced
 export const PLATFORM_MAP: Record<number, string> = {
   [Rb3PlatformID.RB3E_PLATFORM_XBOX]: 'Xbox',
@@ -56,6 +62,7 @@ export interface Rb3ePacketHeader {
 export type Rb3eRejectReason =
   | { kind: 'too-short'; length: number }
   | { kind: 'bad-magic'; magic: string }
+  | { kind: 'bad-version'; version: number }
   | { kind: 'bad-type'; type: number }
   | { kind: 'payload-too-short'; expected: number; got: number }
 
@@ -92,6 +99,10 @@ export function parseRb3ePacketHeader(buffer: Buffer, now: number): Rb3ePacketPa
   const packetType = buffer.readUInt8(offset++)
   const payloadSize = buffer.readUInt8(offset++)
   const platform = buffer.readUInt8(offset++)
+
+  if (protocolVersion > MAX_PROTOCOL_VERSION) {
+    return { ok: false, reason: { kind: 'bad-version', version: protocolVersion } }
+  }
 
   if (packetType > MAX_PACKET_TYPE) {
     return { ok: false, reason: { kind: 'bad-type', type: packetType } }
@@ -282,6 +293,8 @@ export function describeRejectReason(reason: Rb3eRejectReason): string {
       return `Received packet is too short: ${reason.length} bytes`
     case 'bad-magic':
       return `Invalid protocol magic: ${reason.magic}`
+    case 'bad-version':
+      return `Unsupported protocol version: ${reason.version} (newest supported ${MAX_PROTOCOL_VERSION})`
     case 'bad-type':
       return `Invalid packet type: ${reason.type}`
     case 'payload-too-short':

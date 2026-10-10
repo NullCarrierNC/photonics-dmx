@@ -6,6 +6,7 @@
 
 import { CUE } from '../ipcChannels'
 import type { IpcErrorResult, IpcSuccessResult } from './common'
+import type { PacketFormatWarning } from '../notices'
 import type { ProcessingMode } from '../../photonics-dmx/processors/ProcessorManager'
 
 /** The processing mode of the running RB3 session, or 'none' while RB3 is off. */
@@ -44,5 +45,10 @@ export interface ListenerInvokeMap {
   [CUE.RB3E_GET_STATS]: {
     request: void
     response: Record<string, unknown> | null | IpcErrorResult
+  }
+  /** The packet format warnings main holds now, as PACKET_FORMAT_WARNINGS announces them. */
+  [CUE.GET_PACKET_FORMAT_WARNINGS]: {
+    request: void
+    response: PacketFormatWarning[] | IpcErrorResult
   }
 }

@@ -75,6 +75,11 @@ export class ListenerCoordinator {
   private readonly forwardCueHandled = (data: CueData): void => {
     this.cueHandledEvents.emit('cueHandled', data)
   }
+  /** The packet format warning each listener raised and still holds, which every window shows. */
+  private readonly packetFormatWarnings = new Map<
+    PacketFormatWarning['source'],
+    PacketFormatWarning
+  >()
 
   constructor(private readonly deps: ListenerCoordinatorDeps) {}
 
@@ -94,6 +99,7 @@ export class ListenerCoordinator {
    * announcement carries the mode its session runs.
    */
   private setListenerEnabled(listener: 'yarg' | 'rb3', enabled: boolean): void {
+    if (!enabled) this.withdrawPacketFormatWarning(listener === 'yarg' ? 'yarg' : 'rb3e')
     if (listener === 'yarg') {
       this.isYargEnabled = enabled
       this.deps.sendToAllWindows(RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED, { listener, enabled })
@@ -105,6 +111,28 @@ export class ListenerCoordinator {
       enabled,
       mode: this.getRb3Mode(),
     })
+  }
+
+  private raisePacketFormatWarning(warning: PacketFormatWarning): void {
+    this.packetFormatWarnings.set(warning.source, warning)
+    this.sendPacketFormatWarnings()
+  }
+
+  /** Drops a source's warning once its stream reads again or its listener stops. */
+  private withdrawPacketFormatWarning(source: PacketFormatWarning['source']): void {
+    if (this.packetFormatWarnings.delete(source)) this.sendPacketFormatWarnings()
+  }
+
+  private sendPacketFormatWarnings(): void {
+    this.deps.sendToAllWindows(
+      RENDERER_RECEIVE.PACKET_FORMAT_WARNINGS,
+      this.getPacketFormatWarnings(),
+    )
+  }
+
+  /** The packet format warnings held now, for a window that opens after one was raised. */
+  public getPacketFormatWarnings(): PacketFormatWarning[] {
+    return [...this.packetFormatWarnings.values()]
   }
 
   /** Starts YARG. A listener that does not start answers as a failure. */
@@ -184,13 +212,17 @@ export class ListenerCoordinator {
         log.error(
           `YARG is sending network data this version of Photonics does not recognise. (${datagramVersion ?? 'version unread'})`,
         )
-        const warning: PacketFormatWarning = {
+        this.raisePacketFormatWarning({
           source: 'yarg',
           ...(datagramVersion === undefined ? {} : { datagramVersion }),
-        }
-        this.deps.sendToAllWindows(RENDERER_RECEIVE.PACKET_FORMAT_UNRECOGNISED, warning)
+        })
       },
     )
+    listener.on('packet-format-readable', () => {
+      if (this.yargListener !== listener) return
+      log.info('YARG network data is readable again')
+      this.withdrawPacketFormatWarning('yarg')
+    })
     try {
       await listener.start()
       // A socket error between the bind and this point has already torn the session down and
@@ -403,8 +435,12 @@ export class ListenerCoordinator {
     listener.on('packet-format-unrecognised', () => {
       if (this.rb3eListener !== listener) return
       log.error('RB3E is sending a packet format this version does not recognise')
-      const warning: PacketFormatWarning = { source: 'rb3e' }
-      this.deps.sendToAllWindows(RENDERER_RECEIVE.PACKET_FORMAT_UNRECOGNISED, warning)
+      this.raisePacketFormatWarning({ source: 'rb3e' })
+    })
+    listener.on('packet-format-readable', () => {
+      if (this.rb3eListener !== listener) return
+      log.info('RB3E network data is readable again')
+      this.withdrawPacketFormatWarning('rb3e')
     })
     this.processorManager.setNetworkListener(listener)
     // Enable only once the socket is listening. On a bind failure (e.g. port in use) the RB3

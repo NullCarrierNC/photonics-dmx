@@ -4,10 +4,17 @@ import { monotonicNowMs } from '../../shared/time'
 export const PACKET_REJECT_THRESHOLD = 20
 export const PACKET_REJECT_WINDOW_MS = 10_000
 
+/** What a monitor tells its listener when the stream turns unreadable and readable again. */
+export interface PacketRejectMonitorHandlers {
+  onUnrecognised: (datagramVersion: number | undefined) => void
+  onReadable: () => void
+}
+
 /**
  * Watches a listener's rejected datagrams for a game sending a packet format this build does not
  * recognise: the threshold of rejections inside the window with no datagram accepted in it. It
- * announces that once, with the latest datagram version a rejection carried, until it is reset.
+ * announces that once, with the latest datagram version a rejection carried, and announces the
+ * stream readable on the next accepted datagram, after which a new run of rejections counts again.
  */
 export class PacketRejectMonitor {
   /** Times of the latest rejections, oldest first, at most the threshold of them. */
@@ -18,7 +25,7 @@ export class PacketRejectMonitor {
   private readonly reasonsSeen = new Set<string>()
 
   constructor(
-    private readonly onUnrecognised: (datagramVersion: number | undefined) => void,
+    private readonly handlers: PacketRejectMonitorHandlers,
     private readonly now: () => number = monotonicNowMs,
   ) {}
 
@@ -40,6 +47,11 @@ export class PacketRejectMonitor {
 
   accepted(): void {
     this.lastAcceptedAt = this.now()
+    if (!this.tripped) return
+    this.tripped = false
+    this.rejectedAt = []
+    this.lastVersion = undefined
+    this.handlers.onReadable()
   }
 
   rejected(datagramVersion?: number): void {
@@ -53,6 +65,6 @@ export class PacketRejectMonitor {
       this.rejectedAt.length === PACKET_REJECT_THRESHOLD &&
       this.rejectedAt[0] > windowStart &&
       this.lastAcceptedAt <= windowStart
-    if (this.tripped) this.onUnrecognised(this.lastVersion)
+    if (this.tripped) this.handlers.onUnrecognised(this.lastVersion)
   }
 }

@@ -73,10 +73,11 @@ export class Rb3eNetworkListener extends EventEmitter {
   // Packet counter for debugging
   private packetCount = 0
   private runtimeErrorEmitted = false
-  /** Announces a run of rejected datagrams, re-armed on start. */
-  private readonly rejectMonitor = new PacketRejectMonitor(() =>
-    this.emit('packet-format-unrecognised', {}),
-  )
+  /** Announces a run of rejected datagrams and the next accepted one, re-armed on start. */
+  private readonly rejectMonitor = new PacketRejectMonitor({
+    onUnrecognised: () => this.emit('packet-format-unrecognised', {}),
+    onReadable: () => this.emit('packet-format-readable'),
+  })
   /** Rejects the start whose bind is pending. Null when no bind is in flight. */
   private startBindReject: ((reason: Error) => void) | null = null
 

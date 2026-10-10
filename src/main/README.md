@@ -59,7 +59,7 @@ Handlers are registered in `ipc/index.ts`. Domain split:
 | `config-handlers`    | CONFIG, RIGS    | Composes `ipc/config/*`: lights and rigs (including rig import/export), preferences and diagnostics, cue selection, audio and motion |
 | `light-handlers`     | LIGHT           | Composes `sender-handlers`, `simulation-handlers`, `cue-group-handlers`, `cue-selection-prefs-handlers`, `motion-group-handlers`     |
 | `console-handlers`   | LIGHT (console) | Console-mode toggles and channel updates; registered separately in `ipc/index.ts`                                                    |
-| `cue-handlers`       | CUE             | Per-domain listener toggles, RB3E mode and stats, cue style, listen-cue-data                                                         |
+| `cue-handlers`       | CUE             | Per-domain listener toggles, RB3E mode and stats, packet format warnings, cue style, listen-cue-data                                 |
 | `node-cue-handlers`  | NODE_CUES       | Node cue CRUD, import/export, validate, list, reload, cue types, debug toggle                                                        |
 | `effect-handlers`    | EFFECTS         | Effect CRUD, import/export, validate                                                                                                 |
 | `shell-handlers`     | SHELL           | Open folder, open path                                                                                                               |

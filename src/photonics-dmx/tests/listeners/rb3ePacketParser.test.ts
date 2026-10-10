@@ -5,6 +5,7 @@ import {
   decodeScore,
   describeRejectReason,
   MAX_PACKET_TYPE,
+  MAX_PROTOCOL_VERSION,
   parseRb3ePacketHeader,
   parseStageKitData,
   readNullTerminatedString,
@@ -79,6 +80,30 @@ describe('parseRb3ePacketHeader', () => {
     })
   })
 
+  it('rejects a protocol version newer than the parser reads', () => {
+    const result = parseRb3ePacketHeader(
+      packet(Rb3ePacketType.EVENT_ALIVE, Buffer.alloc(0), {
+        protocolVersion: MAX_PROTOCOL_VERSION + 1,
+      }),
+      NOW,
+    )
+
+    expect(result).toEqual({
+      ok: false,
+      reason: { kind: 'bad-version', version: MAX_PROTOCOL_VERSION + 1 },
+    })
+  })
+
+  it('accepts every protocol version up to the newest it reads', () => {
+    for (let version = 0; version <= MAX_PROTOCOL_VERSION; version++) {
+      const result = parseRb3ePacketHeader(
+        packet(Rb3ePacketType.EVENT_ALIVE, Buffer.alloc(0), { protocolVersion: version }),
+        NOW,
+      )
+      expect(result.ok).toBe(true)
+    }
+  })
+
   it('rejects a packet declaring more payload than it carries', () => {
     const result = parseRb3ePacketHeader(
       packet(Rb3ePacketType.EVENT_ALIVE, Buffer.from('ab'), { declaredSize: 40 }),
@@ -95,6 +120,7 @@ describe('parseRb3ePacketHeader', () => {
     expect(describeRejectReason({ kind: 'too-short', length: 3 })).toContain('3 bytes')
     expect(describeRejectReason({ kind: 'bad-magic', magic: 'deadbeef' })).toContain('deadbeef')
     expect(describeRejectReason({ kind: 'bad-type', type: 42 })).toContain('42')
+    expect(describeRejectReason({ kind: 'bad-version', version: 9 })).toContain('9')
     expect(describeRejectReason({ kind: 'payload-too-short', expected: 8, got: 2 })).toContain(
       'expected 8, got 2',
     )

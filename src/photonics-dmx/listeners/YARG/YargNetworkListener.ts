@@ -54,10 +54,12 @@ export class YargNetworkListener extends EventEmitter {
   /** One-shot latch for the newer version warning, re-armed on start. */
   private newerVersionWarningEmitted = false
 
-  /** Announces a run of rejected datagrams, re-armed on start. */
-  private readonly rejectMonitor = new PacketRejectMonitor((datagramVersion) =>
-    this.emit('packet-format-unrecognised', { datagramVersion }),
-  )
+  /** Announces a run of rejected datagrams and the next accepted one, re-armed on start. */
+  private readonly rejectMonitor = new PacketRejectMonitor({
+    onUnrecognised: (datagramVersion) =>
+      this.emit('packet-format-unrecognised', { datagramVersion }),
+    onReadable: () => this.emit('packet-format-readable'),
+  })
 
   /** Unknown lighting cue values already warned about this session, each warned about once. */
   private readonly unknownCuesWarned = new Set<string>()
