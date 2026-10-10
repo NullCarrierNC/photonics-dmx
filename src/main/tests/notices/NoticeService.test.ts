@@ -16,6 +16,7 @@ import {
   hangingFetch,
   IMAGE_BASES,
   jsonResponse,
+  redirectingFetch,
   releaseItem,
 } from '../helpers/noticeFeed'
 
@@ -261,6 +262,7 @@ describe('NoticeService failures', () => {
         .fetch,
     ],
     ['a top-level object', serving({ notices: [news] }).fetch],
+    ['a redirect', redirectingFetch([critical])],
   ]
 
   it.each(failures)('keeps the cached feed and raises nothing on %s', async (_label, fetch) => {

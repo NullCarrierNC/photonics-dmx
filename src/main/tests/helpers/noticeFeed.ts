@@ -60,6 +60,19 @@ export function fakeFetch(respond: (url: string, init: RequestInit) => Promise<R
   }
 }
 
+/**
+ * A fetch shaped like Electron's `net.fetch` for a URL that redirects: it follows to `body` unless
+ * the request sets `redirect: 'error'`, and its Response carries no `url`.
+ */
+export function redirectingFetch(body: unknown): NoticeFetch {
+  return async (_url, init) => {
+    if (init.redirect === 'error') {
+      throw new Error("Attempted to redirect, but redirect policy was 'error'")
+    }
+    return jsonResponse(body)
+  }
+}
+
 /** A fetch that never answers until its signal aborts. */
 export const hangingFetch: NoticeFetch = (_url, init) =>
   new Promise((_resolve, reject) => {

@@ -1,6 +1,6 @@
 /**
  * A GET with a deadline over the whole request and a cap on the body, for responses from a server
- * the app does not trust. Sends no cookies or credentials.
+ * the app does not trust. Sends no cookies or credentials and fails on a redirect.
  */
 
 /** The slice of `fetch` the notice client calls, so tests can hand in a fake. */
@@ -11,8 +11,6 @@ export interface BoundedFetchLimits {
   maxBytes: number
   /** Whether a Content-Type header is acceptable. */
   acceptsContentType: (contentType: string) => boolean
-  /** Whether the URL the response came from, after any redirect, is acceptable. */
-  acceptsFinalUrl: (url: string) => boolean
 }
 
 export type BoundedFetchResult =
@@ -58,15 +56,12 @@ export async function boundedFetch(
       method: 'GET',
       credentials: 'omit',
       cache: 'no-store',
+      redirect: 'error',
       signal: controller.signal,
     })
     if (response.status !== 200) {
       await response.body?.cancel().catch(() => undefined)
       return { ok: false, reason: `status ${response.status}` }
-    }
-    if (response.url && !limits.acceptsFinalUrl(response.url)) {
-      await response.body?.cancel().catch(() => undefined)
-      return { ok: false, reason: `redirected to ${response.url}` }
     }
     const contentType = response.headers.get('content-type') ?? ''
     if (!limits.acceptsContentType(contentType)) {

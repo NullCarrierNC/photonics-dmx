@@ -22,7 +22,7 @@ import {
   writeNoticeCache,
   type CachedNoticeFeed,
 } from './noticeCache'
-import { isAllowedNoticeImageUrl, isAllowedNoticeLink, parseNoticeFeed } from './noticeFeed'
+import { isAllowedNoticeLink, parseNoticeFeed } from './noticeFeed'
 import { noticeApplies } from './noticeFilter'
 
 const log = createLogger('notices')
@@ -53,14 +53,6 @@ export interface NoticeServiceOptions {
   openExternal: (url: string) => Promise<void>
   now?: () => number
   timeoutMs?: number
-}
-
-const sameOrigin = (a: string, b: string): boolean => {
-  try {
-    return new URL(a).origin === new URL(b).origin
-  } catch {
-    return false
-  }
 }
 
 const mimeType = (contentType: string): string => contentType.split(';')[0].trim().toLowerCase()
@@ -229,7 +221,6 @@ export class NoticeService {
       timeoutMs: this.timeoutMs,
       maxBytes: FEED_MAX_BYTES,
       acceptsContentType: (type) => mimeType(type) === 'application/json',
-      acceptsFinalUrl: (url) => sameOrigin(url, feedUrl),
     })
     if (!result.ok) {
       log.debug(`Notice check failed: ${result.reason}`)
@@ -284,7 +275,7 @@ export class NoticeService {
   }
 
   private async loadImage(notice: Notice): Promise<string | null> {
-    const { cacheDir, imageBases } = this.options
+    const { cacheDir } = this.options
     const cached = await readCachedNoticeImage(cacheDir, notice)
     if (cached) return toDataUrl(cached.bytes, cached.contentType)
     if (!notice.image) return null
@@ -292,7 +283,6 @@ export class NoticeService {
       timeoutMs: this.timeoutMs,
       maxBytes: IMAGE_MAX_BYTES,
       acceptsContentType: (type) => Object.hasOwn(NOTICE_IMAGE_TYPES, mimeType(type)),
-      acceptsFinalUrl: (url) => isAllowedNoticeImageUrl(url, imageBases),
     })
     if (!result.ok) {
       log.debug(`Notice ${notice.id} image failed: ${result.reason}`)

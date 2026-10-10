@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals'
 import { boundedFetch, type BoundedFetchLimits } from '../../notices/boundedFetch'
-import { fakeFetch, hangingFetch, jsonResponse } from '../helpers/noticeFeed'
+import { fakeFetch, hangingFetch, jsonResponse, redirectingFetch } from '../helpers/noticeFeed'
 
 const URL_ = 'https://photonics.rocks/wp-json/wp/v2/photonics_notice'
 
@@ -8,7 +8,6 @@ const limits: BoundedFetchLimits = {
   timeoutMs: 50,
   maxBytes: 64,
   acceptsContentType: (type) => type.startsWith('application/json'),
-  acceptsFinalUrl: (url) => url.startsWith('https://photonics.rocks/'),
 }
 
 function streamOf(chunks: string[]): ReadableStream<Uint8Array> {
@@ -40,7 +39,7 @@ describe('boundedFetch', () => {
 
     expect(calls).toHaveLength(1)
     expect(calls[0].url).toBe(URL_)
-    expect(calls[0].init).toMatchObject({ method: 'GET', credentials: 'omit' })
+    expect(calls[0].init).toMatchObject({ method: 'GET', credentials: 'omit', redirect: 'error' })
     expect(calls[0].init.headers).toBeUndefined()
   })
 
@@ -106,14 +105,10 @@ describe('boundedFetch', () => {
     })
   })
 
-  it('fails when a redirect ends somewhere it does not accept', async () => {
-    const response = jsonResponse([])
-    Object.defineProperty(response, 'url', { value: 'https://evil.example/feed' })
-    const { fetch } = fakeFetch(async () => response)
-
-    expect(await boundedFetch(fetch, URL_, limits)).toEqual({
+  it('fails on a redirect', async () => {
+    expect(await boundedFetch(redirectingFetch([]), URL_, limits)).toEqual({
       ok: false,
-      reason: 'redirected to https://evil.example/feed',
+      reason: "Attempted to redirect, but redirect policy was 'error'",
     })
   })
 })
