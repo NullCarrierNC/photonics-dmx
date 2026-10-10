@@ -14,6 +14,7 @@ import type { ProcessingMode } from '../../photonics-dmx/processors/ProcessorMan
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import type { PacketFormatWarning } from '../../shared/notices'
 import type { Rb3RunningMode } from '../../shared/ipc/listenerTypes'
+import type { IpcErrorResult, IpcSuccessResult } from '../../shared/ipcTypes'
 import { createLogger } from '../../shared/logger'
 import { TeardownSteps } from '../../photonics-dmx/helpers/teardownSteps'
 import type { RuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster'
@@ -106,19 +107,23 @@ export class ListenerCoordinator {
     })
   }
 
-  public async enableYarg(isInitialized: boolean, initAsync: () => Promise<void>): Promise<void> {
+  /** Starts YARG. A listener that does not start answers as a failure. */
+  public async enableYarg(
+    isInitialized: boolean,
+    initAsync: () => Promise<void>,
+  ): Promise<IpcSuccessResult | IpcErrorResult> {
     if (!isInitialized) {
       log.info('Initializing system before enabling YARG')
       await initAsync()
     }
-    await this.enableYargInternal()
+    return this.enableYargInternal()
   }
 
-  public async enableYargInternal(): Promise<void> {
+  public async enableYargInternal(): Promise<IpcSuccessResult | IpcErrorResult> {
     const chains = this.deps.getRigChains()
     if (this.isYargEnabled || chains.length === 0) {
       log.info('Cannot enable YARG: already enabled or no rig chains')
-      return
+      return { success: true }
     }
     if (this.isRb3Enabled || this.rb3TeardownPromise) {
       await this.disableRb3()
@@ -188,6 +193,7 @@ export class ListenerCoordinator {
       await listener.start()
       this.setListenerEnabled('yarg', true)
       log.info('YARG listener enabled')
+      return { success: true }
     } catch (err) {
       const code = (err as NodeJS.ErrnoException)?.code
       const isPortInUse = code === 'EADDRINUSE'
@@ -207,6 +213,7 @@ export class ListenerCoordinator {
         message,
         autoDisabled: true,
       })
+      return { success: false, error: message }
     }
   }
 
@@ -304,22 +311,26 @@ export class ListenerCoordinator {
     if (!steps) run.rethrowFirst()
   }
 
-  public async enableRb3(isInitialized: boolean, initAsync: () => Promise<void>): Promise<void> {
+  /** Starts RB3. A session that does not start answers as a failure. */
+  public async enableRb3(
+    isInitialized: boolean,
+    initAsync: () => Promise<void>,
+  ): Promise<IpcSuccessResult | IpcErrorResult> {
     if (!isInitialized) {
       log.info('Initializing system before enabling RB3')
       await initAsync()
     }
-    await this.enableRb3Internal()
+    return this.enableRb3Internal()
   }
 
-  public async enableRb3Internal(): Promise<void> {
+  public async enableRb3Internal(): Promise<IpcSuccessResult | IpcErrorResult> {
     // A runtime error or a manual disable may still be tearing down the previous session. Joining
     // it here keeps that teardown from acting on the session this call is about to build.
     await this.rb3TeardownPromise
     const chains = this.deps.getRigChains()
     if (this.isRb3Enabled || chains.length === 0) {
       log.info('Cannot enable RB3: already enabled or no rig chains')
-      return
+      return { success: true }
     }
     if (this.isYargEnabled) {
       await this.disableYarg()
@@ -398,10 +409,11 @@ export class ListenerCoordinator {
       // down and told the renderer. Wait for that teardown so this enable ends with it.
       if (this.rb3eListener !== listener || this.rb3TeardownPromise) {
         await this.rb3TeardownPromise
-        return
+        return { success: false, error: 'The RB3E listener stopped as it started.' }
       }
       this.setListenerEnabled('rb3', true)
       log.info(`RB3 listener enabled in ${mode} StageKit mode`)
+      return { success: true }
     } catch (err) {
       const code = (err as NodeJS.ErrnoException)?.code
       const isPortInUse = code === 'EADDRINUSE'
@@ -428,6 +440,7 @@ export class ListenerCoordinator {
         message,
         autoDisabled: true,
       })
+      return { success: false, error: message }
     }
   }
 

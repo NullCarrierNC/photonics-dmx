@@ -16,13 +16,13 @@ const log = createLogger('cue-handlers')
 export function setupCueHandlers(ipcMain: IpcMain, controllerManager: ControllerManager): void {
   // The YARG and RB3 switches. Each answers once the queued change is done, and a refused or failed
   // change answers as a failure, so the switch can go back.
-  const listenerSwitches = [
-    [CUE.YARG_LISTENER_ENABLED, () => controllerManager.enableYarg()],
+  handleInvoke(ipcMain, CUE.YARG_LISTENER_ENABLED, log, () => controllerManager.enableYarg())
+  handleInvoke(ipcMain, CUE.RB3E_LISTENER_ENABLED, log, () => controllerManager.enableRb3())
+  const stopSwitches = [
     [CUE.YARG_LISTENER_DISABLED, () => controllerManager.disableYarg()],
-    [CUE.RB3E_LISTENER_ENABLED, () => controllerManager.enableRb3()],
     [CUE.RB3E_LISTENER_DISABLED, () => controllerManager.disableRb3()],
   ] as const
-  for (const [channel, change] of listenerSwitches) {
+  for (const [channel, change] of stopSwitches) {
     handleInvoke(ipcMain, channel, log, async () => {
       await change()
       return { success: true }

@@ -54,8 +54,8 @@ export function listenerStub() {
       getRb3Mode: jest.fn().mockReturnValue('none'),
       disableYarg: jest.fn().mockImplementation(() => Promise.resolve()),
       disableRb3: jest.fn().mockImplementation(() => Promise.resolve()),
-      enableYarg: jest.fn().mockImplementation(() => Promise.resolve()),
-      enableRb3: jest.fn().mockImplementation(() => Promise.resolve()),
+      enableYarg: jest.fn().mockImplementation(() => Promise.resolve({ success: true })),
+      enableRb3: jest.fn().mockImplementation(() => Promise.resolve({ success: true })),
     },
     audio: {
       getIsAudioEnabled: jest.fn().mockReturnValue(false),
