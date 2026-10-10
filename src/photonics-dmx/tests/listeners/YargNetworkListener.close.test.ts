@@ -67,6 +67,34 @@ describe('YargNetworkListener socket close', () => {
     expect(sock.close).toHaveBeenCalledTimes(1)
   })
 
+  it('closes the socket on a runtime error whose subscriber throws', async () => {
+    const sock = socket()
+    listener.on('yarg-error', () => {
+      throw new Error('subscriber failed')
+    })
+    await listener.start()
+
+    expect(() => sock.emit('error', new Error('recvmsg EHOSTUNREACH'))).toThrow('subscriber failed')
+
+    expect(sock.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a restarted session running when its old socket reports an error', async () => {
+    const first = socket()
+    await listener.start()
+    await listener.stop()
+    const second = socket()
+    await listener.start()
+    const errors: unknown[] = []
+    listener.on('yarg-error', (error) => errors.push(error))
+
+    first.emit('error', new Error('late from the closed socket'))
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(errors).toEqual([])
+    expect(second.close).not.toHaveBeenCalled()
+  })
+
   it('closes the socket once when its bind fails', async () => {
     const sock = new FakeUdpSocket()
     sock.bind.mockImplementation(() => sock.emit('error', new Error('bind EADDRINUSE')))
