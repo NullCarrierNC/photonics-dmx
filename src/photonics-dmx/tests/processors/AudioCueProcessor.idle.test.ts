@@ -11,6 +11,8 @@ import {
   DEFAULT_AUDIO_IDLE_DETECTION,
 } from '../../listeners/Audio/AudioConfig'
 import { AUDIO_IDLE_EFFECT_NAME } from '../../processors/audioIdleConstants'
+import { getEffectSingleColor } from '../../effects/effectSingleColor'
+import { getColor } from '../../helpers/dmxHelpers'
 import { noopRuntimeBroadcaster } from '../../runtime/broadcaster'
 import type { IAudioCue } from '../../cues/interfaces/IAudioCue'
 import type { AudioLightingData } from '../../listeners/Audio/AudioTypes'
@@ -140,5 +142,93 @@ describe('AudioCueProcessor entering idle with a strobe running', () => {
     expect(processor.getEffectiveStrobeCueType()).toBeNull()
     expect(strobeStates).toEqual([true, false])
     expect(strobeCue.onStop).toHaveBeenCalled()
+  })
+})
+
+describe('AudioCueProcessor entering idle while a timed blackout fades', () => {
+  let perfNowSpy: ReturnType<typeof jest.spyOn>
+  let registry: AudioCueRegistry
+  let clock: ManualTestClock
+  let chain: RigChain
+  let processor: AudioCueProcessor
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+    jest.setSystemTime(0)
+    perfNowSpy = jest.spyOn(performance, 'now').mockImplementation(() => Date.now())
+    jest.spyOn(console, 'log').mockImplementation(() => {})
+    jest.spyOn(console, 'info').mockImplementation(() => {})
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+
+    registry = AudioCueRegistry.getInstance()
+    registry.reset()
+    registry.registerGroup({
+      id: 'audio-idle-blackout',
+      name: 'Idle blackout',
+      description: '',
+      cues: new Map([[primaryCue.cueType, primaryCue]]),
+    })
+
+    clock = new ManualTestClock()
+    chain = new RigChain({
+      rigId: 'rig-a',
+      config: createMockLightingConfig(),
+      clock,
+      isPrimary: true,
+    })
+    const fanout = new ChainFanout()
+    fanout.setChains([chain])
+
+    processor = new AudioCueProcessor(
+      fanout,
+      noopRuntimeBroadcaster(),
+      {
+        ...DEFAULT_AUDIO_CONFIG,
+        idleDetection: {
+          ...DEFAULT_AUDIO_IDLE_DETECTION,
+          thresholdPct: 20,
+          minIdleSeconds: 1,
+          resumeSeconds: 1,
+        },
+      },
+      primaryCue.cueType,
+      null,
+    )
+    processor.start()
+    processor.enableGameMode({ enabled: true, cueDurationMin: 60, cueDurationMax: 90 })
+  })
+
+  afterEach(() => {
+    processor.shutdown()
+    chain.dispose()
+    registry.reset()
+    perfNowSpy.mockRestore()
+    jest.useRealTimers()
+    jest.restoreAllMocks()
+  })
+
+  it('ends the blackout and shows the idle look', async () => {
+    const lights = chain.dmxLightManager.getLights(['front', 'back'], ['all'])
+    const white = { red: 255, green: 255, blue: 255, intensity: 255, opacity: 1 }
+    chain.sequencer.setEffect(
+      'look',
+      getEffectSingleColor({ color: { ...white, blendMode: 'replace' }, duration: 0, lights }),
+      true,
+    )
+    clock.tick(16)
+    void chain.sequencer.blackout(3000)
+
+    for (let elapsed = 0; elapsed < 2000; elapsed += 16) {
+      processor.processAudioData(levelFrame(0.01))
+      clock.tick(16)
+      await jest.advanceTimersByTimeAsync(16)
+    }
+
+    const { blue, intensity } = getColor(
+      DEFAULT_AUDIO_IDLE_DETECTION.idleColor,
+      DEFAULT_AUDIO_IDLE_DETECTION.idleBrightness,
+    )
+    expect(chain.sequencer.isBlackoutActive()).toBe(false)
+    expect(chain.lightStateManager.getLightState(lights[0].id)).toMatchObject({ blue, intensity })
   })
 })
