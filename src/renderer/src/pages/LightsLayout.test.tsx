@@ -20,10 +20,10 @@ import {
   activeRigIdAtom,
   dmxRigsAtom,
   lightingPrefsAtom,
-  lightsLayoutHasUnsavedChangesAtom,
   myDmxLightsAtom,
 } from './../atoms'
 import { toastsAtom } from '../hooks/useToast'
+import { pageHasUnsavedChanges } from '../hooks/useUnloadGuard'
 import {
   ConfigStrobeType,
   DEFAULT_STROBE_CHANNEL_VALUES,
@@ -187,7 +187,7 @@ describe('LightsLayout — unsaved-changes flag', () => {
 
     // Page loads clean: both sides come from the same un-normalized read.
     await waitFor(() => expect(screen.getByText('Save Changes')).toBeInTheDocument())
-    await waitFor(() => expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(false))
+    await waitFor(() => expect(pageHasUnsavedChanges()).toBe(false))
 
     await act(async () => {
       fireEvent.click(screen.getByText('Save Changes'))
@@ -201,7 +201,7 @@ describe('LightsLayout — unsaved-changes flag', () => {
       store.set(dmxRigsAtom, await getDmxRigsMock())
     })
 
-    await waitFor(() => expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(false))
+    await waitFor(() => expect(pageHasUnsavedChanges()).toBe(false))
   })
 })
 
@@ -382,9 +382,9 @@ describe('LightsLayout edits made while a save runs', () => {
           }
         }),
     )
-    const store = renderPage()
+    renderPage()
     const save = await screen.findByText('Save Changes')
-    await waitFor(() => expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(false))
+    await waitFor(() => expect(pageHasUnsavedChanges()).toBe(false))
 
     await act(async () => {
       fireEvent.click(save)
@@ -393,12 +393,12 @@ describe('LightsLayout edits made while a save runs', () => {
     await act(async () => {
       fireEvent.click(screen.getByText('count-is-1'))
     })
-    await waitFor(() => expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(true))
+    await waitFor(() => expect(pageHasUnsavedChanges()).toBe(true))
     await act(async () => answerSave())
     await waitFor(() => expect(save).toBeEnabled())
 
     expect(screen.getByText('count-is-2')).toBeInTheDocument()
-    expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(true)
+    expect(pageHasUnsavedChanges()).toBe(true)
     expect(lastSavedRig?.config.numLights).toBe(1)
   })
 })

@@ -13,9 +13,10 @@ import type { IpcHandler } from '../../utils/ipcHelpers'
 import { RENDERER_RECEIVE } from '../../../../shared/ipcChannels'
 import type { NoticeView, PacketFormatWarning } from '../../../../shared/notices'
 import { noticesAtom } from '../../hooks/useNotices'
-import { confirmRequestAtom, currentPageAtom, lightsLayoutHasUnsavedChangesAtom } from '../../atoms'
+import { confirmRequestAtom, currentPageAtom } from '../../atoms'
 import { Pages } from '../../types'
 import { toastsAtom } from '../../hooks/useToast'
+import { useUnloadGuard } from '../../hooks/useUnloadGuard'
 import {
   packetFormatWarningsAtom,
   pairedAdvisories,
@@ -43,13 +44,28 @@ const advisory = (yargVersions: string[], overrides: Partial<NoticeView> = {}): 
     ...overrides,
   })
 
-function renderWith(warnings: PacketFormatWarning[], notices: NoticeView[] = []) {
-  return renderWithProviders(<PacketFormatBanners />, {
-    seed: (set) => {
-      set(packetFormatWarningsAtom, warnings)
-      set(noticesAtom, { enabled: true, notices })
+function UnsavedEdits(): null {
+  useUnloadGuard(true)
+  return null
+}
+
+function renderWith(
+  warnings: PacketFormatWarning[],
+  notices: NoticeView[] = [],
+  { unsaved = false } = {},
+) {
+  return renderWithProviders(
+    <>
+      {unsaved && <UnsavedEdits />}
+      <PacketFormatBanners />
+    </>,
+    {
+      seed: (set) => {
+        set(packetFormatWarningsAtom, warnings)
+        set(noticesAtom, { enabled: true, notices })
+      },
     },
-  }).store
+  ).store
 }
 
 describe('pairedAdvisories', () => {
@@ -126,11 +142,8 @@ describe('PacketFormatBanners', () => {
   })
 
   it('checks nothing when the user stays on unsaved Light Layout edits', async () => {
-    const store = renderWith([{ source: 'yarg' }])
-    act(() => {
-      store.set(currentPageAtom, Pages.LightLayout)
-      store.set(lightsLayoutHasUnsavedChangesAtom, true)
-    })
+    const store = renderWith([{ source: 'yarg' }], [], { unsaved: true })
+    act(() => store.set(currentPageAtom, Pages.LightLayout))
 
     fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
     await act(async () => store.get(confirmRequestAtom)!.resolve(false))

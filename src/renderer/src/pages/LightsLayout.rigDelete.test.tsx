@@ -11,10 +11,10 @@ import {
   activeRigIdAtom,
   dmxRigsAtom,
   lightingPrefsAtom,
-  lightsLayoutHasUnsavedChangesAtom,
   myDmxLightsAtom,
 } from '../atoms'
 import { toastsAtom } from '../hooks/useToast'
+import { pageHasUnsavedChanges } from '../hooks/useUnloadGuard'
 import {
   ConfigStrobeType,
   FixtureTypes,
@@ -261,11 +261,11 @@ describe('LightsLayout rig writes', () => {
 describe('LightsLayout before the rig read answers', () => {
   it('reads saved and holds every rig write while the rig read is unanswered', async () => {
     jest.mocked(ipcApi.getDmxRig).mockReturnValue(new Promise(() => {}))
-    const store = renderPage()
+    renderPage()
     await screen.findByRole('button', { name: 'New Rig' })
     await act(async () => {})
 
-    expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(false)
+    expect(pageHasUnsavedChanges()).toBe(false)
     for (const button of rigWriteButtons()) expect(button).toBeDisabled()
   })
 
@@ -284,7 +284,7 @@ describe('LightsLayout before the rig read answers', () => {
     expect(store.get(toastsAtom)[0]).toEqual(
       expect.objectContaining({ message: 'Failed to load the rig. offline', type: 'error' }),
     )
-    expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(false)
+    expect(pageHasUnsavedChanges()).toBe(false)
     for (const button of rigWriteButtons()) expect(button).toBeDisabled()
     fireEvent.click(screen.getByText('Save Changes'))
     expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
@@ -292,11 +292,11 @@ describe('LightsLayout before the rig read answers', () => {
 
   it('keeps every rig write held when the read finds no rig', async () => {
     jest.mocked(ipcApi.getDmxRig).mockResolvedValue(undefined)
-    const store = renderPage()
+    renderPage()
     await waitFor(() => expect(ipcApi.getDmxRig).toHaveBeenCalled())
     await act(async () => {})
 
-    expect(store.get(lightsLayoutHasUnsavedChangesAtom)).toBe(false)
+    expect(pageHasUnsavedChanges()).toBe(false)
     for (const button of rigWriteButtons()) expect(button).toBeDisabled()
   })
 })

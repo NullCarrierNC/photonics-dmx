@@ -1,18 +1,28 @@
 /** @jest-environment jsdom */
-import { describe, expect, it } from '@jest/globals'
+import { describe, expect, it, jest } from '@jest/globals'
 import { act } from '@testing-library/react'
 import { renderHookWithProviders } from '@renderer/tests/helpers/renderWithProviders'
-import { confirmRequestAtom, currentPageAtom, lightsLayoutHasUnsavedChangesAtom } from '../atoms'
+import { confirmRequestAtom, currentPageAtom } from '../atoms'
 import { Pages } from '../types'
 import { useGuardedNavigate } from './useGuardedNavigate'
+import { useUnloadGuard } from './useUnloadGuard'
+
+jest.mock(
+  '../ipcApi',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcApiMock')>(
+      '@renderer/tests/helpers/ipcApiMock',
+    ).ipcApiMock,
+)
 
 function renderOn(page: Pages, unsaved: boolean) {
-  return renderHookWithProviders(() => useGuardedNavigate(), {
-    seed: (set) => {
-      set(currentPageAtom, page)
-      set(lightsLayoutHasUnsavedChangesAtom, unsaved)
+  return renderHookWithProviders(
+    () => {
+      useUnloadGuard(unsaved)
+      return useGuardedNavigate()
     },
-  })
+    { seed: (set) => set(currentPageAtom, page) },
+  )
 }
 
 describe('useGuardedNavigate', () => {
@@ -58,10 +68,19 @@ describe('useGuardedNavigate', () => {
     expect(store.get(currentPageAtom)).toBe(Pages.Notifications)
   })
 
-  it('asks nothing when the unsaved flag belongs to a page the user is not on', async () => {
-    const { result, store } = renderOn(Pages.Status, true)
+  it('asks before leaving any page that guards unsaved changes', () => {
+    const { result, store } = renderOn(Pages.MyLights, true)
 
-    await act(async () => expect(await result.current(Pages.Notifications)).toBe(true))
+    act(() => void result.current(Pages.Notifications))
+
+    expect(store.get(confirmRequestAtom)?.title).toBe('Unsaved changes')
+    expect(store.get(currentPageAtom)).toBe(Pages.MyLights)
+  })
+
+  it('asks nothing when the page asked for is the one shown', async () => {
+    const { result, store } = renderOn(Pages.LightLayout, true)
+
+    await act(async () => expect(await result.current(Pages.LightLayout)).toBe(true))
 
     expect(store.get(confirmRequestAtom)).toBeNull()
   })
