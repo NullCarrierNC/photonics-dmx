@@ -491,8 +491,8 @@ export class EffectManager implements IEffectManager {
   }
 
   /** Starts the next queued effect for a layer and light, if one is waiting. */
-  public startNextEffectInQueue(layer: number, lightId: string): boolean {
-    return this.scheduler.startNextEffectInQueue(layer, lightId)
+  public startNextEffectInQueue(layer: number, lightId: string, after?: LightEffectState): boolean {
+    return this.scheduler.startNextEffectInQueue(layer, lightId, after)
   }
 
   /**

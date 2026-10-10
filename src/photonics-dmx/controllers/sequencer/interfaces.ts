@@ -236,7 +236,8 @@ export interface IEffectManager {
     isPersistent?: boolean,
   ): boolean
   removeEffectByLayer(layer: number, shouldRemoveTransitions?: boolean): void
-  startNextEffectInQueue(layer: number, lightId: string): boolean
+  /** Starts the slot's queued effect. A queued run of the name `after` ran starts as it ended. */
+  startNextEffectInQueue(layer: number, lightId: string, after?: LightEffectState): boolean
   /**
    * Notifies the manager that a light finished its effect so that effect-level
    * persistence can determine whether to restart the effect.

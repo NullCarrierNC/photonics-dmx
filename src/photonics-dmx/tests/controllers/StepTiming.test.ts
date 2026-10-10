@@ -188,6 +188,34 @@ describe('a looping chase against the wall clock', () => {
     expect(gapsOf(onsets)).toEqual(Array<number>(10).fill(200))
   })
 
+  it('holds a loop resubmitted on every frame to 200 ms a pass over ten passes', () => {
+    let lights: TrackedLight[] = []
+    const onsets = redOnsets(
+      (frontLights, sequencer) => {
+        lights = frontLights
+        sequencer.addEffect('loop', loopSteps(lights, HOLD_100))
+      },
+      10,
+      2020,
+      (_elapsed, sequencer) => sequencer.addEffect('loop', loopSteps(lights, HOLD_100)),
+    )
+    expect(gapsOf(onsets)).toEqual(Array<number>(10).fill(200))
+  })
+
+  it('runs twenty passes of a loop resubmitted on every frame in four seconds at a 16 ms clock', () => {
+    let lights: TrackedLight[] = []
+    const onsets = redOnsets(
+      (frontLights, sequencer) => {
+        lights = frontLights
+        sequencer.addEffect('loop', loopSteps(lights, HOLD_100))
+      },
+      16,
+      4000,
+      (_elapsed, sequencer) => sequencer.addEffect('loop', loopSteps(lights, HOLD_100)),
+    )
+    expect(onsets).toHaveLength(20)
+  })
+
   it('runs twenty passes of a persistent 200 ms loop in four seconds at a 16 ms clock', () => {
     const onsets = redOnsets(
       (lights, sequencer) => sequencer.addEffect('loop', loopSteps(lights, HOLD_100), true),

@@ -314,13 +314,14 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
    * @param eventNode The event node to start execution from
    * @param parameters The cue data parameters
    * @param onComplete Optional callback fired when this execution context completes
-   * @param options Optional: fromPort filters outgoing edges to only the given port (e.g. 'enter', 'during', 'exit' for AudioTriggerNode)
+   * @param options Optional: fromPort filters outgoing edges to only the given port (e.g. 'enter', 'during', 'exit' for AudioTriggerNode),
+   *   and frameHoldMs holds the run's looks until the next audio frame replaces them
    */
   public startExecutionWithCallback(
     eventNode: BaseEventNode,
     parameters: CueData | AudioCueData,
     onComplete?: () => void,
-    options?: { fromPort?: string },
+    options?: { fromPort?: string; frameHoldMs?: number },
   ): void {
     try {
       const context = new ExecutionContext(
@@ -330,6 +331,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
         this.groupLevelVarStore,
         this.unknownValues,
       )
+      context.frameHoldMs = options?.frameHoldMs
 
       const eventType =
         'eventType' in eventNode && typeof eventNode.eventType === 'string'

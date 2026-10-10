@@ -260,7 +260,11 @@ export class TransitionEngine implements ITransitionEngine {
 
       let startedQueuedEffect = false
       if (!newEffectStarted && this.effectManager) {
-        startedQueuedEffect = this.effectManager.startNextEffectInQueue(layer, lightId)
+        startedQueuedEffect = this.effectManager.startNextEffectInQueue(
+          layer,
+          lightId,
+          justFinishedEffect,
+        )
       } else if (!newEffectStarted) {
         const nextQueuedEffect = this.layerManager.getQueuedEffect(layer, lightId)
         if (nextQueuedEffect) {

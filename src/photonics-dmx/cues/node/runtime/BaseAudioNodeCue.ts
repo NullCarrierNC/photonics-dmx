@@ -28,6 +28,7 @@ import { AudioEventRuns } from './audioEventRuns'
 import { evaluateBandTrigger } from '../../audio/bandReactivity'
 import { createLogger } from '../../../../shared/logger'
 import { monotonicNowMs } from '../../../../shared/time'
+import { frameHoldMs } from './audioFrameHold'
 import { dropGroupStore } from '../../registries/cueRegistrySupport'
 import type { RGBIO, TrackedLight } from '../../../types'
 const log = createLogger('BaseAudioNodeCue')
@@ -97,6 +98,9 @@ interface AudioCueRunState {
    *  uses setEffect (clearing the sequencer) before adding. The engine sets `.use = false`
    *  after consuming it. */
   firstSubmissionUsesSetEffectRef: { use: boolean }
+  /** When the previous audio frame ran, and the gap before it, so a look holds to the next one. */
+  lastFrameAt?: number
+  lastFrameGap?: number
 }
 
 /**
@@ -214,6 +218,11 @@ export abstract class BaseAudioNodeCue {
     const safeData = this.transformCueDataForExecution(data)
 
     const state = this.getOrCreateState(sequencer)
+    const now = monotonicNowMs()
+    const gap = state.lastFrameAt === undefined ? undefined : now - state.lastFrameAt
+    const holdMs = frameHoldMs(gap, state.lastFrameGap, sequencer.getFrameIntervalMs())
+    state.lastFrameAt = now
+    state.lastFrameGap = gap
 
     if (!state.executionEngine) {
       const definition = this.compiledCue.definition as AudioNodeCueDefinition
@@ -263,7 +272,7 @@ export abstract class BaseAudioNodeCue {
         continue
       }
       if (event.eventType === 'audio-trigger') {
-        this.executeAudioTriggerNode(state, event as AudioTriggerNode, safeData)
+        this.executeAudioTriggerNode(state, event as AudioTriggerNode, safeData, holdMs)
         continue
       }
       const eventState = this.getEventState(state, event.id)
@@ -474,10 +483,12 @@ export abstract class BaseAudioNodeCue {
     }
   }
 
+  /** Runs a trigger's graph on each port it fires. A during run's looks hold for `holdMs`. */
   private executeAudioTriggerNode(
     state: AudioCueRunState,
     trigger: AudioTriggerNode,
     data: AudioCueData,
+    holdMs: number,
   ): void {
     // Shared signal evaluation (smoothing, spectral gates, onset, phase machine) lives in
     // bandReactivity. Here we just fire the graph on each port.
@@ -494,6 +505,7 @@ export abstract class BaseAudioNodeCue {
       const cueData: AudioCueData = { ...data, triggerContext: result.context }
       state.executionEngine!.startExecutionWithCallback(trigger, cueData, undefined, {
         fromPort: port,
+        frameHoldMs: port === 'during' ? holdMs : undefined,
       })
     }
   }
