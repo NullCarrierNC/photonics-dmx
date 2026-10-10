@@ -49,16 +49,17 @@ describe.each(['yarg', 'rb3', 'audio'] as const)(
       jest.restoreAllMocks()
     })
 
-    it('is back in motion selection once a library that stopped building is fixed', async () => {
+    it('keeps a library that stops building in selection, serving until it is fixed', async () => {
+      const pick = { groupId: 'motion-u', cueId: 'motion-u-move' }
       write('u-motion.json', motionFile(mode, 'motion-u', true))
       await loader.reload()
-      expect(registry.getEnabledMotionGroups()).toEqual(['motion-a'])
+      expect(registry.getEnabledMotionGroups()).toEqual(['motion-a', 'motion-u'])
+      expect(registry.getMotionCueImplementation(pick)).not.toBeNull()
 
       write('u-motion.json', motionFile(mode, 'motion-u'))
       await loader.reload()
 
       expect(registry.getEnabledMotionGroups()).toEqual(['motion-a', 'motion-u'])
-      const pick = { groupId: 'motion-u', cueId: 'motion-u-move' }
       expect(registry.getMotionCueImplementation(pick)).not.toBeNull()
     })
 

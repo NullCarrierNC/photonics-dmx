@@ -172,7 +172,7 @@ type BuiltGroup =
 
 export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSummary> {
   private fileRegistrations: Map<string, FileRegistration> = new Map()
-  /** Files whose group did not build, with the effect files their cues raise, by path. */
+  /** Files whose latest version did not build, with the effect files its cues raise, by path. */
   private unbuiltFiles: Map<string, Pick<FileRegistration, 'mode' | 'effectFileIds'>> = new Map()
   private customAudioCueTypes: Set<AudioCueType> = new Set()
 
@@ -195,21 +195,21 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
   }
 
   /**
-   * Load again every cue file that references one of the given effect files, registered or with a
-   * group that did not build, and report the new summary. Cue files that use none of them keep the
-   * groups they have.
+   * Load again every cue file whose registered group, or latest version that did not build,
+   * references one of the given effect files, and report the new summary. Cue files that use none
+   * of them keep the groups they have.
    */
   public async reloadFilesUsingEffects(effectFileIds: ReadonlySet<string>): Promise<void> {
-    const files = new Map([...this.unbuiltFiles, ...this.fileRegistrations])
-    const affected = [...files].filter(([, file]) =>
-      file.effectFileIds.some((id) => effectFileIds.has(id)),
-    )
-    if (affected.length === 0) {
+    const affected = new Map<string, NodeCueMode>()
+    for (const [filePath, file] of [...this.unbuiltFiles, ...this.fileRegistrations]) {
+      if (file.effectFileIds.some((id) => effectFileIds.has(id))) affected.set(filePath, file.mode)
+    }
+    if (affected.size === 0) {
       return
     }
     await this.withEffectFilesPass(async () => {
-      for (const [filePath, file] of affected) {
-        await this.loadFileRecordingErrors(file.mode, filePath)
+      for (const [filePath, mode] of affected) {
+        await this.loadFileRecordingErrors(mode, filePath)
       }
     })
     await this.publishChanges()
@@ -341,7 +341,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     const effectFiles = this.effectFilesPass ?? new Map()
     const checked = await this.checkFile(mode, JSON.parse(contents), effectFiles)
     const displaced = this.claimGroupId(filePath, mode, checked.file.group.id)
-    const built = await this.buildOrUnregister(filePath, mode, checked, effectFiles)
+    const built = await this.buildOrKeep(filePath, mode, checked, effectFiles)
     return this.installFile(filePath, mode, checked, built, displaced)
   }
 
@@ -504,10 +504,10 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
   }
 
   /**
-   * Build a file's group, taking the file's current group out when the build fails and noting the
-   * effect files its cues raise, so a change to one loads it again.
+   * Build a file's group. When the build fails, the file's last good group keeps serving, and the
+   * effect files the new version's cues raise are noted, so a change to one loads it again.
    */
-  private async buildOrUnregister(
+  private async buildOrKeep(
     filePath: string,
     mode: NodeCueMode,
     checked: CheckedCueFile,
@@ -516,7 +516,6 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     try {
       return await this.buildGroup(mode, checked, effectFiles)
     } catch (error) {
-      this.unregisterFile(filePath)
       this.unbuiltFiles.set(filePath, { mode, effectFileIds: effectFileIdsOf(checked.file) })
       throw error
     }
