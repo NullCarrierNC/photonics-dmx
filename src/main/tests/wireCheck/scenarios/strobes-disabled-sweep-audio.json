@@ -314,7 +314,7 @@
         "label": "the strobe flashes once strobes are enabled",
         "ch": {
           "1-4": 255,
-          "9": 128
+          "9": 192
         }
       }
     ]

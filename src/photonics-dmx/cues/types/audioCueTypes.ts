@@ -1,11 +1,27 @@
 import { AudioLightingData, AudioConfig } from '../../listeners/Audio/AudioTypes'
-import type { MotionCueRef } from './cueTypes'
+import type { MotionCueRef, StrobeSpeedSlot } from './cueTypes'
 
 /**
  * AudioCueType is a free-form string so user-authored (node-based) cues can
  * register arbitrary identifiers from the node editor.
  */
 export type AudioCueType = string
+
+/** The strobe speed slot of each Stage Kit Audio strobe cue type. */
+const AUDIO_STROBE_SLOTS: ReadonlyMap<AudioCueType, StrobeSpeedSlot> = new Map([
+  ['audio-sk-strobe-slow', 'slow'],
+  ['audio-sk-strobe-medium', 'medium'],
+  ['audio-sk-strobe-fast', 'fast'],
+  ['audio-sk-strobe-fastest', 'fastest'],
+])
+
+/**
+ * The strobe speed slot an audio strobe cue of `cueType` drives hardware strobe channels at. The
+ * Stage Kit Audio strobes name their speed, and any other audio strobe runs at medium.
+ */
+export function audioCueTypeToStrobeSlot(cueType: AudioCueType): StrobeSpeedSlot {
+  return AUDIO_STROBE_SLOTS.get(cueType) ?? 'medium'
+}
 
 /** Registered audio motion program reference (manual picker / IPC). */
 export type AudioMotionCueRef = MotionCueRef
