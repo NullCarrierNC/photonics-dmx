@@ -2,7 +2,6 @@ import React, { useState, useEffect, useId } from 'react'
 import {
   DmxFixture,
   DmxLight,
-  DEFAULT_STROBE_CHANNEL_VALUES,
   ExtraChannel,
   StrobeChannelValues,
   FIXTURE_CONFIG_FIELDS,
@@ -23,6 +22,7 @@ import {
   deriveChannelLayoutForMaster,
   deriveExtraChannelsForMaster,
   maxMasterDimmerForTemplate,
+  resolveStrobeValues,
 } from '../../../photonics-dmx/helpers/rigTemplateSync'
 import {
   STROBE_VALUE_FIELDS,
@@ -31,6 +31,7 @@ import {
 } from './lightChannelDisplay'
 import { resolveMasterDimmer } from './lightChannelMaster'
 import {
+  chopsOnStrobeCues,
   offersUseAsStrobe,
   strobeRowIds,
   strobesOnStrobeCues,
@@ -287,16 +288,23 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
     }
   }
 
+  // The speeds this light writes, its own or else its template's ({@link resolveStrobeValues}).
+  const strobeValues = light
+    ? resolveStrobeValues(
+        light,
+        myLights.find((fixture) => fixture.id === light.fixtureId),
+      )
+    : null
+
   /**
-   * Handles per-light overrides for a strobe speed slot. The fixture template provides defaults;
-   * setting a value here overrides for this light only.
+   * Sets one strobe speed for this light only. The light then keeps its own set of four, taking the
+   * speeds not typed from what it wrote before.
    */
   const handleStrobeValueChange = (key: keyof StrobeChannelValues, value: number) => {
-    if (!light) return
-    const base = light.strobeValues ?? { ...DEFAULT_STROBE_CHANNEL_VALUES }
+    if (!light || !strobeValues) return
     onChange({
       ...light,
-      strobeValues: { ...base, [key]: value },
+      strobeValues: { ...strobeValues, [key]: value },
     })
   }
 
@@ -532,21 +540,19 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
         </label>
       )}
 
-      {/* Per-light strobe speed value overrides. Only shown for RGB-family fixtures whose template
-          has "Strobe Channel?" enabled — dedicated STROBE fixtures are a separate device class and
-          don't consume strobeValues. */}
+      {/* Per-light strobe speeds, for a light whose own strobe channel chops in this rig's strobe
+          mode. */}
       {light &&
-        offersUseAsStrobe(light, lightingConfig.strobeType, inStrobeRow) &&
-        light.isStrobeEnabled &&
-        typeof light.channels.strobeChannel === 'number' && (
+        strobeValues &&
+        chopsOnStrobeCues(light, lightingConfig.strobeType, inStrobeRow) && (
           <div className="w-full mt-2 space-y-1">
             <h4 className="text-sm font-semibold">Strobe Speed Values</h4>
             <p className="text-xs text-gray-600 dark:text-gray-400">
-              DMX 0–255 written to the strobe channel for each cue speed. Override per light;
-              inherits from the fixture template when unset.
+              DMX 0-255 written to the strobe channel for each cue speed. These follow the fixture
+              template until you change one here, and then this light keeps its own set.
             </p>
             {STROBE_VALUE_FIELDS.map(({ key, label }) => {
-              const v = light.strobeValues?.[key] ?? DEFAULT_STROBE_CHANNEL_VALUES[key]
+              const v = strobeValues[key]
               return (
                 <div
                   key={key}

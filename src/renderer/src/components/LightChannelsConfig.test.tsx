@@ -406,6 +406,68 @@ describe('LightChannelsConfig strobe speed values', () => {
 
     expect(lastLight(onChange).strobeValues?.slow).toBe(90)
   })
+
+  it('shows the speeds on an RGB light in the Dedicated strobe row', () => {
+    const rowPar = { ...strobeLight(), id: 'row-par', group: 'strobe', isStrobeEnabled: false }
+    renderCard({
+      light: rowPar,
+      templates: [strobeTemplate()],
+      strobeType: ConfigStrobeType.Dedicated,
+      strobeLights: [rowPar],
+    })
+
+    expect(slowBox()).toHaveValue(64)
+  })
+
+  it.each([ConfigStrobeType.None, ConfigStrobeType.Dedicated])(
+    'hides the speeds on a marked front light in a %s rig, whose channel never chops',
+    (strobeType) => {
+      renderCard({ light: strobeLight(), templates: [strobeTemplate()], strobeType })
+
+      expect(screen.queryByLabelText('Strobe Slow:')).toBeNull()
+    },
+  )
+
+  it('hides the speeds on a light whose strobe channel has no address', () => {
+    const unassigned = light({
+      isStrobeEnabled: true,
+      channels: { ...light().channels, strobeChannel: 0 },
+    })
+    renderCard({ light: unassigned, templates: [strobeTemplate()] })
+
+    expect(screen.queryByLabelText('Strobe Slow:')).toBeNull()
+  })
+
+  it("shows the template's speeds on a light that sets none", () => {
+    const values = { slow: 40, medium: 80, fast: 120, fastest: 160 }
+    renderCard({ light: strobeLight(), templates: [{ ...strobeTemplate(), strobeValues: values }] })
+
+    expect(slowBox()).toHaveValue(40)
+    expect(screen.getByLabelText('Strobe Fastest:')).toHaveValue(160)
+  })
+
+  it("stores a typed speed with the template's other speeds", () => {
+    const values = { slow: 40, medium: 80, fast: 120, fastest: 160 }
+    const { onChange } = renderCard({
+      light: strobeLight(),
+      templates: [{ ...strobeTemplate(), strobeValues: values }],
+    })
+
+    fireEvent.change(slowBox(), { target: { value: '90' } })
+    fireEvent.blur(slowBox())
+
+    expect(lastLight(onChange).strobeValues).toEqual({ ...values, slow: 90 })
+  })
+
+  it("shows the light's own speeds over the template's", () => {
+    const own = { slow: 11, medium: 22, fast: 33, fastest: 44 }
+    renderCard({
+      light: { ...strobeLight(), strobeValues: own },
+      templates: [{ ...strobeTemplate(), strobeValues: { ...own, slow: 40 } }],
+    })
+
+    expect(slowBox()).toHaveValue(11)
+  })
 })
 
 describe('LightChannelsConfig "Use as strobe"', () => {

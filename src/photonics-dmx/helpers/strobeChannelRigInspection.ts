@@ -79,6 +79,18 @@ export function strobesOnStrobeCues(
 }
 
 /**
+ * Whether a light's own strobe channel chops on strobe cues in a rig of `strobeType`: the light
+ * strobes there ({@link strobesOnStrobeCues}) and its strobe channel is a DMX address.
+ */
+export function chopsOnStrobeCues(
+  light: DmxFixture,
+  strobeType: ConfigStrobeType,
+  inStrobeRow: boolean,
+): boolean {
+  return strobesOnStrobeCues(light, strobeType, inStrobeRow) && hasHardwareStrobeChannel(light)
+}
+
+/**
  * Every rig light once, by id. A light listed in more than one group (Strobe Enabled Lights lists
  * its strobes again in `strobeLights`) takes its last entry, as `DmxLightManager` does.
  */
@@ -103,7 +115,9 @@ export function getStrobeLightsInConfig(config: LightingConfiguration): DmxLight
  * colour while it does.
  */
 export function getStrobeChannelLightsInConfig(config: LightingConfiguration): DmxLight[] {
-  return getStrobeLightsInConfig(config).filter(
-    (light) => light.unplaced !== true && hasHardwareStrobeChannel(light),
+  const rowIds = strobeRowIds(config)
+  return rigLightsById(config).filter(
+    (light) =>
+      light.unplaced !== true && chopsOnStrobeCues(light, config.strobeType, rowIds.has(light.id)),
   )
 }
