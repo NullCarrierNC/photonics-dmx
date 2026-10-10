@@ -5,6 +5,7 @@ import {
   checkConditionalValidValues,
   detectCycles,
   duplicateCueIds,
+  duplicateEffectReferences,
   duplicateNodeIds,
   duplicateVariableNames,
   extractStructuredErrors,
@@ -287,6 +288,10 @@ function runCueFileValidation<T extends NodeCueFile>(
 
     for (const id of duplicateNodeIds(cue.nodes)) {
       semanticErrors.push(`cue '${cue.name}': Duplicate node id: '${id}'`)
+    }
+
+    for (const id of duplicateEffectReferences(cue.effects ?? [])) {
+      semanticErrors.push(`cue '${cue.name}': Duplicate effect reference: '${id}'`)
     }
 
     // Check for circular dependencies (only logic-only cycles are invalid)

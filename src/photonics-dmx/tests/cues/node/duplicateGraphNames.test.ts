@@ -195,3 +195,37 @@ describe('cue ids in one file', () => {
     expect(result.errors).toContain("Duplicate cue id 'shared' in group 'G'.")
   })
 })
+
+describe('effect references in one cue', () => {
+  const withEffects = (effects: Array<{ effectFileId: string; effectId: string }>) => {
+    const file = cueFile({ events: [called], actions: [paint('a')] })
+    return {
+      ...file,
+      cues: file.cues.map((cue) => ({
+        ...cue,
+        effects: effects.map((effect) => ({ ...effect, name: effect.effectId })),
+      })),
+    }
+  }
+
+  it('refuses two references with one effect id', () => {
+    const result = validateYargNodeCueFile(
+      withEffects([
+        { effectFileId: 'core', effectId: 'flash' },
+        { effectFileId: 'extra', effectId: 'flash' },
+      ]),
+    )
+    expect(result.valid).toBe(false)
+    expect(result.errors).toContain("cue 'Cue': Duplicate effect reference: 'flash'")
+  })
+
+  it('accepts references to two effect ids', () => {
+    const result = validateYargNodeCueFile(
+      withEffects([
+        { effectFileId: 'core', effectId: 'flash' },
+        { effectFileId: 'extra', effectId: 'sweep' },
+      ]),
+    )
+    expect(result.valid).toBe(true)
+  })
+})
