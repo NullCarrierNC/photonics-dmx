@@ -138,7 +138,9 @@ export function healStoredAudioGameMode(
  * again.
  *
  * @param report Told which stored fields changed, one message for each kind of change. A missing
- * rate seeded with its default and a Sub Universe the sender ignored change nothing it sends.
+ * Open DMX rate seeded with its default and a Sub Universe the sender ignored change nothing it
+ * sends. A missing Enttec Pro rate is seeded with its default unreported, which moves a file from
+ * a build with no Enttec rate setting from 20 Hz to 40 Hz.
  */
 export function healStoredSenderConfigs(
   prefs: AppPreferences,
