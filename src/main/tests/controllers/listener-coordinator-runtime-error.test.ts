@@ -32,8 +32,15 @@ class BindingUdpSocket extends FakeUdpSocket {
   })
 }
 
+/** The socket the next listener binds, when a test sets one. */
+let mockNextSocket: FakeUdpSocket | null = null
+
 jest.mock('dgram', () => ({
-  createSocket: jest.fn(() => new BindingUdpSocket()),
+  createSocket: jest.fn(() => {
+    const socket = mockNextSocket ?? new BindingUdpSocket()
+    mockNextSocket = null
+    return socket
+  }),
 }))
 
 /** Fails at runtime in the same tick it starts listening, before the awaiting enable resumes. */
@@ -42,6 +49,14 @@ class FailsOnceListeningSocket extends BindingUdpSocket {
     cb?.()
     this.emit('listening')
     this.emit('error', new Error('socket failed while starting'))
+  })
+}
+
+/** Fails its bind the way a port another app holds does. */
+class PortInUseSocket extends FakeUdpSocket {
+  override bind = jest.fn((_port: number, _cb?: () => void) => {
+    const error = Object.assign(new Error('bind EADDRINUSE 0.0.0.0'), { code: 'EADDRINUSE' })
+    process.nextTick(() => this.emit('error', error))
   })
 }
 
@@ -130,6 +145,71 @@ function deferredBlackout(): { blackout: () => Promise<void>; resolve: () => voi
   return { blackout: () => promise, resolve }
 }
 
+describe('ListenerCoordinator enable result', () => {
+  it('answers a YARG start as a success', async () => {
+    const lc = coordinator(makeDeps())
+
+    expect(await lc.enableYarg(true, async () => {})).toEqual({ success: true })
+    expect(lc.getIsYargEnabled()).toBe(true)
+  })
+
+  it('answers a YARG port in use as a failure and leaves YARG off', async () => {
+    mockNextSocket = new PortInUseSocket()
+    const lc = coordinator(makeDeps())
+
+    expect(await lc.enableYarg(true, async () => {})).toEqual({
+      success: false,
+      error: expect.stringContaining('YARG network port is already in use'),
+    })
+    expect(lc.getIsYargEnabled()).toBe(false)
+  })
+
+  it('answers a YARG session that fails as it starts as a failure', async () => {
+    mockNextSocket = new FailsOnceListeningSocket()
+    const deps = makeDeps()
+    const lc = coordinator(deps)
+
+    expect(await lc.enableYarg(true, async () => {})).toMatchObject({ success: false })
+    expect(lc.getIsYargEnabled()).toBe(false)
+    const announced = deps.sendToAllWindows.mock.calls.filter(
+      ([channel]) => channel === RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED,
+    )
+    expect(announced.at(-1)).toEqual([
+      RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED,
+      { listener: 'yarg', enabled: false },
+    ])
+
+    expect(await lc.enableYarg(true, async () => {})).toEqual({ success: true })
+    expect(lc.getIsYargEnabled()).toBe(true)
+  })
+
+  it('answers an RB3 start as a success', async () => {
+    const lc = coordinator(makeDeps())
+
+    expect(await lc.enableRb3(true, async () => {})).toEqual({ success: true })
+    expect(lc.getIsRb3Enabled()).toBe(true)
+  })
+
+  it('answers an RB3E port in use as a failure and leaves RB3 off', async () => {
+    mockNextSocket = new PortInUseSocket()
+    const lc = coordinator(makeDeps())
+
+    expect(await lc.enableRb3(true, async () => {})).toEqual({
+      success: false,
+      error: expect.stringContaining('RB3E network port is already in use'),
+    })
+    expect(lc.getIsRb3Enabled()).toBe(false)
+  })
+
+  it('answers an RB3 session that fails as it starts as a failure', async () => {
+    mockNextSocket = new FailsOnceListeningSocket()
+    const lc = coordinator(makeDeps())
+
+    expect(await lc.enableRb3(true, async () => {})).toMatchObject({ success: false })
+    expect(lc.getIsRb3Enabled()).toBe(false)
+  })
+})
+
 describe('ListenerCoordinator YARG runtime socket failure', () => {
   it('clears and blacks out every rig when the socket fails after binding', async () => {
     const deps = makeDeps()
@@ -148,6 +228,27 @@ describe('ListenerCoordinator YARG runtime socket failure', () => {
     expect(lc.getIsYargEnabled()).toBe(false)
     expect(removeAllEffects).toHaveBeenCalled()
     expect(blackout).toHaveBeenCalledWith(0)
+  })
+
+  it('closes the socket and blacks out when a cue handler fails to shut down', async () => {
+    const deps = makeDeps()
+    const lc = coordinator(deps)
+    await lc.enableYargInternal()
+    const chain = deps.getRigChains()[0]
+    jest.spyOn(chain.cueHandlers.yarg!, 'shutdown').mockImplementation(() => {
+      throw new Error('a cue failed to stop')
+    })
+    const blackout = chain.sequencer.blackout as jest.Mock
+    blackout.mockClear()
+    const socket = lastSocket()
+
+    expect(() => socket.emit('error', new Error('runtime failure'))).not.toThrow()
+    await new Promise((r) => setImmediate(r))
+
+    expect(socket.close).toHaveBeenCalledTimes(1)
+    expect(blackout).toHaveBeenCalledWith(0)
+    expect(lc.getIsYargEnabled()).toBe(false)
+    expect(chain.cueHandlers.yarg).toBeNull()
   })
 
   it('ignores an error from a listener the session has already replaced', async () => {

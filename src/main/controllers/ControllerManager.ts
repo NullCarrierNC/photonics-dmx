@@ -302,11 +302,11 @@ export class ControllerManager {
    * restarts, so enable/disable cannot interleave with each other or with teardown/reinit, and
    * additionally yields to any in-flight shutdown.
    */
-  public async enableYarg(): Promise<void> {
-    await this.lifecycle.runQueuedEnable(async () => {
+  public enableYarg(): Promise<IpcSuccessResult | IpcErrorResult> {
+    return this.lifecycle.runQueuedEnable(async () => {
       await this.listenerLifecycle.audio.disableAudio()
       await this.preemptSimulation()
-      await this.listenerLifecycle.yargRb3.enableYarg(this.isInitialized, () => this.init())
+      return this.listenerLifecycle.yargRb3.enableYarg(this.isInitialized, () => this.init())
     })
   }
 
@@ -318,11 +318,11 @@ export class ControllerManager {
   }
 
   /** Enable Rb3 listener. */
-  public async enableRb3(): Promise<void> {
-    await this.lifecycle.runQueuedEnable(async () => {
+  public enableRb3(): Promise<IpcSuccessResult | IpcErrorResult> {
+    return this.lifecycle.runQueuedEnable(async () => {
       await this.listenerLifecycle.audio.disableAudio()
       await this.preemptSimulation()
-      await this.listenerLifecycle.yargRb3.enableRb3(this.isInitialized, () => this.init())
+      return this.listenerLifecycle.yargRb3.enableRb3(this.isInitialized, () => this.init())
     })
   }
 

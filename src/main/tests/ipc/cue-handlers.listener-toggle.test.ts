@@ -19,7 +19,7 @@ const SWITCHES = [
 ] as const
 
 describe('setupCueHandlers listener switches', () => {
-  function setup(change: () => Promise<void>) {
+  function setup(change: () => Promise<unknown>) {
     const handlers = new Map<string, InvokeHandler>()
     const ipcMain = {
       on: jest.fn(),
@@ -36,11 +36,21 @@ describe('setupCueHandlers listener switches', () => {
   }
 
   it.each(SWITCHES)('answers %s once the change is done', async (channel, method) => {
-    const { handlers, controllerManager } = setup(async () => {})
+    const { handlers, controllerManager } = setup(async () => ({ success: true }))
 
     await expect(handlers.get(channel)!(rendererEvent())).resolves.toEqual({ success: true })
     expect(controllerManager[method]).toHaveBeenCalledTimes(1)
   })
+
+  it.each([CUE.YARG_LISTENER_ENABLED, CUE.RB3E_LISTENER_ENABLED])(
+    'answers %s with the failure of a listener that could not start',
+    async (channel) => {
+      const failure = { success: false, error: 'The network port is already in use.' }
+      const { handlers } = setup(async () => failure)
+
+      await expect(handlers.get(channel)!(rendererEvent())).resolves.toEqual(failure)
+    },
+  )
 
   it.each(SWITCHES.map(([channel]) => channel))(
     'answers a refused %s as a failure',

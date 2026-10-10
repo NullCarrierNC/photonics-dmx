@@ -122,7 +122,7 @@ export class YargNetworkListener extends EventEmitter {
 
     if (!this.server) {
       this.server = dgram.createSocket({ type: 'udp4', recvBufferSize: 8192 })
-      this.setupServerEvents()
+      this.setupServerEvents(this.server)
     }
 
     const sock = this.server
@@ -232,10 +232,13 @@ export class YargNetworkListener extends EventEmitter {
     })
   }
 
-  private setupServerEvents() {
-    if (!this.server) return
-
-    this.server.on('error', (err) => {
+  /**
+   * Runtime events for one socket. Each handler acts only while that socket is the live one. A
+   * runtime error stops the listener before it is reported, so a subscriber cannot keep it open.
+   */
+  private setupServerEvents(sock: dgram.Socket) {
+    sock.on('error', (err) => {
+      if (this.server !== sock) return
       const bindReject = this.startBindReject
       if (bindReject !== null) {
         this.startBindReject = null
@@ -248,21 +251,20 @@ export class YargNetworkListener extends EventEmitter {
 
       log.error(`Server error:\n${err.stack}`)
       const message = err instanceof Error ? err.message : String(err)
+      void this.stop()
       this.emit('yarg-error', {
         type: 'runtime-error',
         message,
       })
-      void this.stop()
     })
 
-    this.server.on('listening', () => {
-      const address = this.server?.address()
-      if (address) {
-        log.info(`Listening for YARG events on ${address.address}:${address.port}`)
-      }
+    sock.on('listening', () => {
+      if (this.server !== sock) return
+      const address = sock.address()
+      log.info(`Listening for YARG events on ${address.address}:${address.port}`)
     })
 
-    this.server.on('message', (msg) => {
+    sock.on('message', (msg) => {
       try {
         this.deserializePacket(msg)
       } catch (error) {

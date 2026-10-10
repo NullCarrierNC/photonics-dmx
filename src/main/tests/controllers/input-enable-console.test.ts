@@ -21,7 +21,7 @@ const CONSOLE_HOLDS_WIRE = 'Close the DMX Console before enabling an input.'
 type Listeners = ReturnType<typeof listenerStub>
 
 const ENABLES: Array<
-  [string, (manager: ControllerManager) => Promise<void>, (listeners: Listeners) => jest.Mock]
+  [string, (manager: ControllerManager) => Promise<unknown>, (listeners: Listeners) => jest.Mock]
 > = [
   ['audio', (manager) => manager.enableAudio(), (listeners) => listeners.audio.enableAudio],
   ['YARG', (manager) => manager.enableYarg(), (listeners) => listeners.yargRb3.enableYarg],
