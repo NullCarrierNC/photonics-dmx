@@ -150,7 +150,7 @@ This design is intentional differs from traditional multi-universe designs that 
 
 **Flow:** listener → `ChainFanout` → per-rig `RigChain` (`Sequencer` → `LightTransitionController` → `LightStateManager`) → `DmxPublisher` (per-rig buffers) → `SenderManager` → rig-routed senders
 
-`DmxPublisher` builds a separate DMX buffer per rig and routes it to that rig's configured senders/universes. Between the light state and the wire sit two stages: `VenueFrameProcessor` applies the venue post-processing effects through `PublisherFrameProcessor`, and `StrobeStateManager` supplies the hardware strobe channel value each publish tick reads.
+`DmxPublisher` builds a separate DMX buffer per rig and routes it to that rig's configured senders/universes. Between the light state and the wire sit two stages: `VenueFrameProcessor` applies the venue post-processing effects through `PublisherFrameProcessor`, and `StrobeStateManager` supplies the strobe speed each publish tick reads. A hardware strobe channel takes that speed's value from the light's own strobe speeds when it has them, or else from its fixture template.
 
 An output-rate governor sits ahead of the wire senders, enabled by the global DMX rate preference. Each sender slot keeps the buffer it last sent and skips a frame identical to it. A frame that does differ goes out immediately once the slot's interval has elapsed, and one arriving inside the interval is held and flushed by a trailing timer, so the wire never sits on a stale value. Each slot rate limits independently. The IPC preview path has its own simpler rate limit and no skip.
 
