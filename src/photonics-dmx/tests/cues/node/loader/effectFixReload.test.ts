@@ -86,9 +86,9 @@ describe('a cue file whose every cue an effect edit fails', () => {
     jest.restoreAllMocks()
   })
 
-  it('loads again when the effect is put back', async () => {
+  it('keeps its last good group serving and loads again when the effect is put back', async () => {
     await saveEffects(retypedEffects())
-    expect(yarg.getAllGroups()).not.toContain('user-dischord')
+    expect(yarg.getAllGroups()).toContain('user-dischord')
     expect(summary()?.errors).toEqual([expect.stringMatching(/'ring' is a light-array variable/)])
 
     const original: EffectFile = JSON.parse(bundledText('effects', CORE_EFFECTS))
@@ -105,6 +105,6 @@ describe('a cue file whose every cue an effect edit fails', () => {
     await loader.reloadFilesUsingEffects(new Set(['other-effects']))
 
     expect(read).not.toHaveBeenCalled()
-    expect(yarg.getAllGroups()).not.toContain('user-dischord')
+    expect(summary()?.errors).toEqual([expect.stringMatching(/'ring' is a light-array variable/)])
   })
 })

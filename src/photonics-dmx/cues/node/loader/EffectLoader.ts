@@ -42,6 +42,26 @@ interface EffectLoaderOptions {
   baseDir: string
 }
 
+/** A version of a file that loaded, with the ids of its effects that compile. */
+interface LoadedEffectFile {
+  file: EffectFile
+  compiledIds: ReadonlySet<string>
+}
+
+/** The compile error of each effect in a file that does not compile, by effect id. */
+function compileErrorsOf(file: EffectFile): Map<string, string> {
+  const errors = new Map<string, string>()
+  for (const effect of file.effects) {
+    try {
+      EffectCompiler.compile(effect)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      errors.set(effect.id, `Effect '${effect.name ?? effect.id}': ${message}`)
+    }
+  }
+  return errors
+}
+
 export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSummary> {
   /** The group id each loaded effect file holds, by path. A file that never loaded holds none. */
   private readonly groupHolders = new Map<string, GroupIdClaim<EffectMode>>()
@@ -50,7 +70,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
   private readonly variableRenames = new Map<string, ReadonlyMap<string, string>>()
 
   /** The last good version of each loaded file, by resolved path. */
-  private readonly loadedFiles = new Map<string, EffectFile>()
+  private readonly loadedFiles = new Map<string, LoadedEffectFile>()
 
   constructor(options: EffectLoaderOptions) {
     super(options.baseDir, 'effects', ['yarg', 'audio'], 'effect')
@@ -108,6 +128,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
 
     await this.queueForFile(filePath, async () => {
       this.assertGroupIdFree(filePath, mode, content.group.id, 'Choose a different group ID.')
+      this.assertKeepsCompiledEffects(filePath, compileErrorsOf(content))
 
       await this.writeSavedFile(
         filePath,
@@ -132,9 +153,9 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
 
   /**
    * Every valid effect file of a mode by group id, read from disk in one pass. A loaded file that
-   * is invalid on disk serves the last version that loaded, and other invalid files are skipped. A
-   * group id two files share goes to the file the loader let hold it, or else to the first in name
-   * order.
+   * is invalid on disk, or in which an effect that compiled stops compiling, serves the last
+   * version that loaded, and other invalid files are skipped. A group id two files share goes to
+   * the file the loader let hold it, or else to the first in name order.
    */
   public async readEffectFilesByGroupId(mode: EffectMode): Promise<Map<string, EffectFile>> {
     const dir = this.dirs[mode]
@@ -146,12 +167,18 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
         continue
       }
       const filePath = path.join(dir, file)
+      const loaded = this.loadedFiles.get(path.resolve(filePath))
       try {
-        const effectFile = await this.readFile(filePath).catch((error: unknown) => {
-          const loaded = this.loadedFiles.get(path.resolve(filePath))
-          if (!loaded) throw error
-          return loaded
-        })
+        const effectFile = await this.readFile(filePath).then(
+          (onDisk) =>
+            loaded && this.lostEffects(filePath, compileErrorsOf(onDisk)).length > 0
+              ? loaded.file
+              : onDisk,
+          (error: unknown) => {
+            if (!loaded) throw error
+            return loaded.file
+          },
+        )
         if (this.groupIdHolder(filePath, mode, effectFile.group.id)) {
           continue
         }
@@ -167,8 +194,9 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
   }
 
   /**
-   * Load a file and hold its group id. A load that fails leaves a loaded file's last good version
-   * holding the id and serving, and the caller reports the error.
+   * Load a file and hold its group id. A load that fails, or in which an effect that compiles in
+   * the last good version stops compiling, leaves that version holding the id and serving, and the
+   * caller reports the error.
    */
   protected async readAndRegister(mode: EffectMode, filePath: string): Promise<EffectFileSummary> {
     const contents = await fs.readFile(filePath, 'utf-8')
@@ -187,27 +215,22 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
       throw new Error('Validation returned no data')
     }
 
+    // Each effect compiles at load (and so at save, which calls loadFile), so an action payload
+    // that cannot run is listed on the file summary the editor shows.
+    const compileErrors = compileErrorsOf(file)
+    this.assertKeepsCompiledEffects(filePath, compileErrors)
+
     const displaced = this.claimGroupId(filePath, mode, file.group.id)
     if (displaced !== undefined) {
       this.groupHolders.delete(displaced)
       this.refuseGroupId(displaced, mode, file.group.id, filePath)
     }
     this.holdGroupId(filePath, { mode, groupId: file.group.id })
-    this.loadedFiles.set(path.resolve(filePath), file)
+    const compiledIds = new Set(
+      file.effects.map((effect) => effect.id).filter((id) => !compileErrors.has(id)),
+    )
+    this.loadedFiles.set(path.resolve(filePath), { file, compiledIds })
     if (renames.size > 0) this.variableRenames.set(filePath, renames)
-
-    // Compile each effect at load (and so at save, which calls loadFile) so invalid action
-    // payloads surface on the file summary for the editor rather than only at runtime when a
-    // cue first references the effect.
-    const compileErrors: string[] = []
-    for (const effect of file.effects) {
-      try {
-        EffectCompiler.compile(effect)
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        compileErrors.push(`Effect '${effect.name ?? effect.id}': ${message}`)
-      }
-    }
 
     const saved = await this.writeMigratedFile(filePath, parsed, changes)
     const warnings = validation.warnings ?? []
@@ -223,7 +246,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
       mode,
       updatedAt: Date.now(),
       bundled: file.bundled ?? false,
-      errors: compileErrors.length > 0 ? compileErrors : undefined,
+      errors: compileErrors.size > 0 ? [...compileErrors.values()] : undefined,
       warnings: warnings.length > 0 ? warnings : undefined,
       migrations: saved.migrations,
       unsaved: saved.unsaved,
@@ -231,6 +254,26 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
 
     this.updateSummary(summary)
     return summary
+  }
+
+  /**
+   * The compile errors, out of `compileErrors`, of the effects that compile in the last good
+   * version of a loaded file. Any one of them keeps that version serving, so the cues raising those
+   * effects keep them.
+   */
+  private lostEffects(filePath: string, compileErrors: ReadonlyMap<string, string>): string[] {
+    const loaded = this.loadedFiles.get(path.resolve(filePath))
+    if (!loaded) return []
+    return [...compileErrors].filter(([id]) => loaded.compiledIds.has(id)).map(([, error]) => error)
+  }
+
+  /** Throw when a version of a loaded file stops an effect compiling that compiles now. */
+  private assertKeepsCompiledEffects(
+    filePath: string,
+    compileErrors: ReadonlyMap<string, string>,
+  ): void {
+    const lost = this.lostEffects(filePath, compileErrors)
+    if (lost.length > 0) throw new Error(lost.join(', '))
   }
 
   /**

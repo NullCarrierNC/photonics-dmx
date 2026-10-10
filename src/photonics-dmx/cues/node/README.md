@@ -155,7 +155,9 @@ label, category and port shape the editor draws each one with.
 
 JSON files are validated against AJV schemas before load. Invalid files are reported (e.g. in the loader summary).
 A file that has never loaded is not registered, and a loaded file that turns invalid keeps its last good version
-serving. The cue editor validates on save and displays errors.
+serving. So does a loaded cue file whose group stops building, and a loaded effect file in which an effect that
+compiled stops compiling. The cue editor validates on save and displays errors, and the loaders refuse a save they
+would refuse to load in place of the version serving.
 
 Compilers additionally enforce graph shape: cues require actions reachable from system events and event listeners;
 effects require effect-listener entry points. Shared physical action rules (targets, set-position, set-color,
@@ -168,7 +170,8 @@ in `validation.ts`. Those two checks live in `schema/helpers.ts` with the rest o
 An invalid effect graph is rejected at validation time just like an invalid cue graph. `EffectCompiler` also refuses
 an effect with a loop through an action or event raiser in which no node can wait, as an effect re-enters those nodes
 within one pass, and an effect with a variable scoped to the cue group. Like a cue that fails to compile, that effect
-is listed on its file's summary and left out of the cues that raise it, and the rest of the file loads.
+is listed on its file's summary and left out of the cues that raise it, and the rest of the file loads, unless it
+compiled in the version serving, which then keeps serving.
 
 A cue file's envelope accepts the whole net event superset rather than only its own mode's vocabulary, so a file
 that already reads outside its list keeps loading. What that would otherwise hide, an event a mode can never
