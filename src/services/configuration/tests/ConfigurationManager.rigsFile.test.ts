@@ -320,4 +320,19 @@ describe('a light id two rigs hold', () => {
     expect(report.message).toContain(`'${stage.config.frontLights[0].id}'`)
     expect(report.message).toContain("rig 'Stage'")
   })
+
+  it('refuses a rig save holding a light id another rig holds and keeps the file', async () => {
+    const dir = freshConfigDir()
+    copyV070(dir, ['dmxRigs.json', 'lights.json', 'prefs.json'])
+    const cm = new ConfigurationManager()
+    await cm.settled()
+    const text = fs.readFileSync(rigsPath(dir), 'utf8')
+    const [stage] = cm.getDmxRigs()
+    const copy = { ...structuredClone(stage), id: 'rig-copy', name: 'Copy', active: false }
+
+    await expect(cm.saveDmxRig(copy)).rejects.toThrow(`'${stage.config.frontLights[0].id}'`)
+
+    expect(cm.getDmxRigs().map((rig) => rig.name)).toEqual(['Stage'])
+    expect(fs.readFileSync(rigsPath(dir), 'utf8')).toBe(text)
+  })
 })

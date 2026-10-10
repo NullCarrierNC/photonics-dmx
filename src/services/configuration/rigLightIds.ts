@@ -20,6 +20,19 @@ function rigLightIds(rig: DmxRig): Set<string> {
   return new Set(LIGHT_LISTS.flatMap((list) => rig.config[list].map((light) => light.id)))
 }
 
+/** Throw when `rig` holds a light id one of the `others` holds. */
+export function assertOwnLightIds(rig: DmxRig, others: readonly DmxRig[]): void {
+  const ids = rigLightIds(rig)
+  for (const other of others) {
+    const shared = [...rigLightIds(other)].find((id) => ids.has(id))
+    if (shared !== undefined) {
+      throw new Error(
+        `Light id '${shared}' in rig '${rig.name}' is already in rig '${other.name}'. Each rig needs light ids of its own.`,
+      )
+    }
+  }
+}
+
 /**
  * Give each light whose id an earlier rig holds a new id, the same in every list of its rig, and
  * name each one through `report`.
