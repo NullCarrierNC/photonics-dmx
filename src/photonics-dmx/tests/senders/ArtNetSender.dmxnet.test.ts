@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
 
 jest.mock('dgram', () => {
-  const { FakeUdpSocket } =
-    jest.requireActual<typeof import('../helpers/fakeDgram')>('../helpers/fakeDgram')
+  const { FakeUdpSocket } = jest.requireActual<typeof import('../helpers/fakeUdpSocket')>(
+    '../helpers/fakeUdpSocket',
+  )
   return { Socket: FakeUdpSocket, createSocket: (options: unknown) => new FakeUdpSocket(options) }
 })
 
 import { ArtNetSender, type ArtNetSenderOptions } from '../../senders/ArtNetSender'
-import { fakeSockets } from '../helpers/fakeDgram'
+import { fakeSockets } from '../helpers/fakeUdpSocket'
 
 const OPTIONS: ArtNetSenderOptions = {
   universe: 0,

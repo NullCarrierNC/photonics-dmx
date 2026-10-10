@@ -26,7 +26,7 @@ jest.mock('../../utils/windowUtils', () => ({
 
 /** Binds at once, reporting listening in the same call. */
 class BindingUdpSocket extends FakeUdpSocket {
-  override bind = jest.fn((_port: number, cb?: () => void) => {
+  override bind = jest.fn((_port?: number | (() => void), cb?: () => void) => {
     cb?.()
     this.emit('listening')
   })
@@ -38,7 +38,7 @@ jest.mock('dgram', () => ({
 
 /** Fails at runtime in the same tick it starts listening, before the awaiting enable resumes. */
 class FailsOnceListeningSocket extends BindingUdpSocket {
-  override bind = jest.fn((_port: number, cb?: () => void) => {
+  override bind = jest.fn((_port?: number | (() => void), cb?: () => void) => {
     cb?.()
     this.emit('listening')
     this.emit('error', new Error('socket failed while starting'))

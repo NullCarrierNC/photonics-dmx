@@ -33,29 +33,11 @@ jest.mock('../../utils/windowUtils', () => ({
 
 jest.mock('dgram', () => {
   const { FakeUdpSocket } = jest.requireActual<
-    typeof import('../../../photonics-dmx/tests/helpers/fakeDgram')
-  >('../../../photonics-dmx/tests/helpers/fakeDgram')
-  /** Reports listening once bound, and runs a close callback, as a real socket does. */
-  class ListeningSocket extends FakeUdpSocket {
-    override bind(...args: unknown[]): this {
-      super.bind(...args)
-      setImmediate(() => this.emit('listening'))
-      return this
-    }
-
-    override close(callback?: () => void): this {
-      super.close()
-      if (callback) setImmediate(callback)
-      return this
-    }
-
-    address(): { address: string; port: number } {
-      return { address: '0.0.0.0', port: this.bound ?? 0 }
-    }
-  }
+    typeof import('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  >('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
   return {
-    Socket: ListeningSocket,
-    createSocket: (options: unknown) => new ListeningSocket(options),
+    Socket: FakeUdpSocket,
+    createSocket: (options: unknown) => new FakeUdpSocket(options),
   }
 })
 
@@ -65,7 +47,7 @@ import { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
 import { YargNetworkListener } from '../../../photonics-dmx/listeners/YARG/YargNetworkListener'
 import { VirtualTime } from '../../../photonics-dmx/sim/VirtualTime'
 import { rigFiles } from '../../wireCheck/wireScenario'
-import { fakeSockets } from '../../../photonics-dmx/tests/helpers/fakeDgram'
+import { fakeSockets } from '../../../photonics-dmx/tests/helpers/fakeUdpSocket'
 import { buildYargPacket } from '../../../photonics-dmx/tests/helpers/yargPacket'
 import {
   buildGameStatePacket,
