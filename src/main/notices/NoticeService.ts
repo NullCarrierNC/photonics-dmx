@@ -87,7 +87,8 @@ export class NoticeService {
   private firstCheckTimer: ReturnType<typeof setTimeout> | null = null
   private changeTimer: ReturnType<typeof setTimeout> | null = null
   private started = false
-  private disposed = false
+  /** Aborted by `dispose`, which cancels the fetches in flight. */
+  private readonly lifetime = new AbortController()
   private readonly now: () => number
   private readonly timeoutMs: number
   /** Settles once the cached feed has been read. */
@@ -113,12 +114,21 @@ export class NoticeService {
     this.firstCheckTimer.unref?.()
   }
 
-  dispose(): void {
-    this.disposed = true
+  /**
+   * Stops the timers and cancels the check and image fetches in flight, settling once they have
+   * stopped. The service writes no settings or cache after this.
+   */
+  async dispose(): Promise<void> {
+    this.lifetime.abort()
     if (this.firstCheckTimer) clearTimeout(this.firstCheckTimer)
     this.firstCheckTimer = null
     if (this.changeTimer) clearTimeout(this.changeTimer)
     this.changeTimer = null
+    await Promise.allSettled([this.inFlight, ...this.imageFetches.values()])
+  }
+
+  private get disposed(): boolean {
+    return this.lifetime.signal.aborted
   }
 
   /**
@@ -200,9 +210,10 @@ export class NoticeService {
 
   /** Writes the notice settings one change at a time, each from the result of the last. */
   private updatePrefs(change: (prefs: NoticePrefs) => NoticePrefs): Promise<void> {
-    const write = this.prefsWrite.then(() =>
-      this.options.prefs.set(change(this.options.prefs.get())),
-    )
+    const write = this.prefsWrite.then(() => {
+      if (this.disposed) throw new Error('The notice service has stopped')
+      return this.options.prefs.set(change(this.options.prefs.get()))
+    })
     this.prefsWrite = write.catch(() => undefined)
     return write
   }
@@ -248,11 +259,16 @@ export class NoticeService {
 
   private async fetchFeed(): Promise<NoticeCheckResult> {
     const { feedUrl, cacheDir } = this.options
-    const result = await boundedFetch(this.options.fetch, feedUrl, {
-      timeoutMs: this.timeoutMs,
-      maxBytes: FEED_MAX_BYTES,
-      acceptsContentType: (type) => mimeType(type) === 'application/json',
-    })
+    const result = await boundedFetch(
+      this.options.fetch,
+      feedUrl,
+      {
+        timeoutMs: this.timeoutMs,
+        maxBytes: FEED_MAX_BYTES,
+        acceptsContentType: (type) => mimeType(type) === 'application/json',
+      },
+      this.lifetime.signal,
+    )
     if (!result.ok) {
       log.debug(`Notice check failed: ${result.reason}`)
       return { outcome: 'failed' }
@@ -269,6 +285,7 @@ export class NoticeService {
       log.debug('Notice feed is not an array')
       return { outcome: 'failed' }
     }
+    if (this.disposed) return { outcome: 'failed' }
 
     const before = new Set(this.applicable().map((notice) => notice.id))
     const fetchedAt = new Date(this.now()).toISOString()
@@ -283,6 +300,7 @@ export class NoticeService {
     } catch (error) {
       log.warn('Failed to record the notice check time:', error)
     }
+    if (this.disposed) return { outcome: 'failed' }
     try {
       await pruneNoticeImages(cacheDir, items)
     } catch (error) {
@@ -301,6 +319,7 @@ export class NoticeService {
   /** Caches the images of the notices that apply, so they show offline. */
   private async prefetchImages(): Promise<void> {
     for (const notice of this.applicable()) {
+      if (this.disposed) return
       if (notice.image) await this.imageDataUrl(notice.id)
     }
   }
@@ -310,11 +329,17 @@ export class NoticeService {
     const cached = await readCachedNoticeImage(cacheDir, notice)
     if (cached) return toDataUrl(cached.bytes, cached.contentType)
     if (!notice.image) return null
-    const result = await boundedFetch(this.options.fetch, notice.image.url, {
-      timeoutMs: this.timeoutMs,
-      maxBytes: IMAGE_MAX_BYTES,
-      acceptsContentType: (type) => Object.hasOwn(NOTICE_IMAGE_TYPES, mimeType(type)),
-    })
+    const result = await boundedFetch(
+      this.options.fetch,
+      notice.image.url,
+      {
+        timeoutMs: this.timeoutMs,
+        maxBytes: IMAGE_MAX_BYTES,
+        acceptsContentType: (type) => Object.hasOwn(NOTICE_IMAGE_TYPES, mimeType(type)),
+      },
+      this.lifetime.signal,
+    )
+    if (this.disposed) return null
     if (!result.ok) {
       log.debug(`Notice ${notice.id} image failed: ${result.reason}`)
       return null

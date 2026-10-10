@@ -73,6 +73,30 @@ export function redirectingFetch(body: unknown): NoticeFetch {
   }
 }
 
+/**
+ * A fetch whose calls wait for `release`, then answer from `respond`, as do any calls made after
+ * it. A call rejects once its signal aborts.
+ */
+export function heldFetch(respond: (url: string) => Response): {
+  fetch: NoticeFetch
+  release: () => void
+} {
+  let released = false
+  const waiting: (() => void)[] = []
+  return {
+    fetch: (url, init) =>
+      new Promise((resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        if (released) resolve(respond(url))
+        else waiting.push(() => resolve(respond(url)))
+      }),
+    release: () => {
+      released = true
+      for (const answer of waiting.splice(0)) answer()
+    },
+  }
+}
+
 /** A fetch that never answers until its signal aborts. */
 export const hangingFetch: NoticeFetch = (_url, init) =>
   new Promise((_resolve, reject) => {

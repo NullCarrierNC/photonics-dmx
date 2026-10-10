@@ -49,6 +49,27 @@ describe('boundedFetch', () => {
     expect(result).toEqual({ ok: false, reason: 'timed out after 50 ms' })
   })
 
+  it('stops a request when it is cancelled', async () => {
+    const cancel = new AbortController()
+    const pending = boundedFetch(hangingFetch, URL_, limits, cancel.signal)
+
+    cancel.abort()
+
+    expect(await pending).toEqual({ ok: false, reason: 'cancelled' })
+  })
+
+  it('makes no request once cancelled', async () => {
+    const { fetch, calls } = fakeFetch(async () => jsonResponse([]))
+    const cancel = new AbortController()
+    cancel.abort()
+
+    expect(await boundedFetch(fetch, URL_, limits, cancel.signal)).toEqual({
+      ok: false,
+      reason: 'cancelled',
+    })
+    expect(calls).toHaveLength(0)
+  })
+
   it('fails on a network error', async () => {
     const { fetch } = fakeFetch(async () => {
       throw new TypeError('net::ERR_INTERNET_DISCONNECTED')

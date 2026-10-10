@@ -227,7 +227,8 @@ export class Application {
           log.error('Failed to release the blackout shortcut:', error)
         }
 
-        this.notices?.dispose()
+        // Notice work still in flight stops here, so it writes nothing after the settings settle.
+        await this.notices?.dispose()
 
         // Shutdown controller manager
         if (this.controllerManager) {

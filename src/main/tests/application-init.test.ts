@@ -27,7 +27,7 @@ jest.mock('electron', () => ({
 }))
 
 const startNotices = jest.fn()
-const disposeNotices = jest.fn()
+const disposeNotices = jest.fn(async () => {})
 const checkNotices = jest.fn(async () => ({ outcome: 'up-to-date' }))
 const requestPage = jest.fn()
 jest.mock('../notices/NoticeService', () => ({
@@ -153,6 +153,24 @@ describe('Application init', () => {
     await application.shutdown()
 
     expect(disposeNotices).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets the notice work stop before the settings settle on shutdown', async () => {
+    const order: string[] = []
+    disposeNotices.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      order.push('notices stopped')
+    })
+    configSettled.mockImplementationOnce(async () => {
+      order.push('settings settled')
+    })
+    controllerInit.mockResolvedValue(undefined)
+    const application = new Application()
+    await application.init()
+
+    await application.shutdown()
+
+    expect(order).toEqual(['notices stopped', 'settings settled'])
   })
 })
 

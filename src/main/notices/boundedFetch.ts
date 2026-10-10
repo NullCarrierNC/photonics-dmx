@@ -44,13 +44,18 @@ async function readCapped(response: Response, maxBytes: number): Promise<Uint8Ar
   return bytes
 }
 
+/** Fetches `url` within `limits`. Aborting `cancel` stops the request and fails it. */
 export async function boundedFetch(
   fetchFn: NoticeFetch,
   url: string,
   limits: BoundedFetchLimits,
+  cancel?: AbortSignal,
 ): Promise<BoundedFetchResult> {
+  if (cancel?.aborted) return { ok: false, reason: 'cancelled' }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), limits.timeoutMs)
+  const onCancel = (): void => controller.abort()
+  cancel?.addEventListener('abort', onCancel)
   try {
     const response = await fetchFn(url, {
       method: 'GET',
@@ -77,11 +82,13 @@ export async function boundedFetch(
     if (!bytes) return { ok: false, reason: `body over ${limits.maxBytes} bytes` }
     return { ok: true, bytes, contentType }
   } catch (error) {
+    if (cancel?.aborted) return { ok: false, reason: 'cancelled' }
     if (controller.signal.aborted) {
       return { ok: false, reason: `timed out after ${limits.timeoutMs} ms` }
     }
     return { ok: false, reason: error instanceof Error ? error.message : String(error) }
   } finally {
     clearTimeout(timer)
+    cancel?.removeEventListener('abort', onCancel)
   }
 }
