@@ -36,12 +36,13 @@ export function registerPreferencesDiagnosticsConfigHandlers(
 
   handleInvoke(ipcMain, CONFIG.SAVE_PREFS, log, async (_, updates: unknown) => {
     try {
-      const validation = validatePreferencesSave(updates)
+      const config = controllerManager.getConfig()
+      const validation = validatePreferencesSave(updates, () => config.getAudioGameModeConfig())
       if (!validation.ok) {
         return { success: false, error: validation.error }
       }
       const masterAtSaveStart = controllerManager.getMasterOutput().getSnapshot()
-      await controllerManager.getConfig().updatePreferences(validation.value)
+      await config.updatePreferences(validation.value)
       return await applyAfterSave(log, 'preferences', () =>
         applySavedPreferences(validation.value, {
           controllerManager,

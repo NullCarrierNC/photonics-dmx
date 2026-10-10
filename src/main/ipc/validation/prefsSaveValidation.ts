@@ -4,6 +4,7 @@
  */
 
 import type { AppPreferences } from '../../../services/configuration/configurationDefaults'
+import type { AudioGameModeConfig } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
 import { isPlainObject, type ValidationResult } from './primitives'
 import { validatePreferencesPayload } from './prefsValidation'
 
@@ -82,8 +83,13 @@ const NESTED_PREFERENCE_FIELDS = {
  * Validates a SAVE_PREFS payload. A payload that could only be an attempt to fill the disk is
  * refused before it is read, and fields a nested preference object does not have are dropped, so
  * nothing but preferences reaches prefs.json.
+ *
+ * @param storedAudioGameMode The stored audio game mode, read when the payload carries one.
  */
-export function validatePreferencesSave(data: unknown): ValidationResult<Partial<AppPreferences>> {
+export function validatePreferencesSave(
+  data: unknown,
+  storedAudioGameMode: () => AudioGameModeConfig,
+): ValidationResult<Partial<AppPreferences>> {
   let size: number
   try {
     size = JSON.stringify(data)?.length ?? 0
@@ -94,7 +100,7 @@ export function validatePreferencesSave(data: unknown): ValidationResult<Partial
     return { ok: false, error: 'Preferences payload is too large' }
   }
 
-  const validation = validatePreferencesPayload(data)
+  const validation = validatePreferencesPayload(data, storedAudioGameMode)
   if (!validation.ok) return validation
 
   const cleaned = validation.value as Record<string, unknown>

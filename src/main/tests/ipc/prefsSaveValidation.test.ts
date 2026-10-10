@@ -1,12 +1,18 @@
 import { describe, expect, it } from '@jest/globals'
 import { validatePreferencesSave } from '../../ipc/validation/prefsSaveValidation'
+import { DEFAULT_AUDIO_GAME_MODE } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
+
+const shippedGameMode = () => DEFAULT_AUDIO_GAME_MODE
 
 describe('validatePreferencesSave', () => {
   it('drops the notice settings, which main alone writes', () => {
-    const result = validatePreferencesSave({
-      advancedModeEnabled: true,
-      notices: { enabled: false, dismissedIds: [1, 2, 3], lastCheckedAt: null },
-    })
+    const result = validatePreferencesSave(
+      {
+        advancedModeEnabled: true,
+        notices: { enabled: false, dismissedIds: [1, 2, 3], lastCheckedAt: null },
+      },
+      shippedGameMode,
+    )
 
     expect(result.ok).toBe(true)
     if (!result.ok) return
@@ -14,17 +20,20 @@ describe('validatePreferencesSave', () => {
   })
 
   it('keeps the fields a nested preference object has and drops the rest', () => {
-    const result = validatePreferencesSave({
-      windowState: { width: 800, height: 600, x: 10, y: 20, payload: 'x'.repeat(100) },
-      brightness: { low: 40, medium: 100, high: 180, max: 255, extra: { deep: true } },
-      dmxOutputConfig: {
-        sacnEnabled: true,
-        artNetEnabled: false,
-        enttecProEnabled: false,
-        openDmxEnabled: false,
-        smuggled: 1,
+    const result = validatePreferencesSave(
+      {
+        windowState: { width: 800, height: 600, x: 10, y: 20, payload: 'x'.repeat(100) },
+        brightness: { low: 40, medium: 100, high: 180, max: 255, extra: { deep: true } },
+        dmxOutputConfig: {
+          sacnEnabled: true,
+          artNetEnabled: false,
+          enttecProEnabled: false,
+          openDmxEnabled: false,
+          smuggled: 1,
+        },
       },
-    })
+      shippedGameMode,
+    )
 
     expect(result.ok).toBe(true)
     if (!result.ok) return
@@ -38,6 +47,7 @@ describe('validatePreferencesSave', () => {
       JSON.parse(
         '{"dmxOutputConfig":{"sacnEnabled":true,"artNetEnabled":false,"enttecProEnabled":false,"openDmxEnabled":false,"constructor":"x","toString":"y"}}',
       ),
+      shippedGameMode,
     )
 
     expect(result.ok).toBe(true)
@@ -51,10 +61,13 @@ describe('validatePreferencesSave', () => {
   })
 
   it('keeps the sender configs to their own fields', () => {
-    const result = validatePreferencesSave({
-      sacnConfig: { universe: 1, useUnicast: false, script: 'alert(1)' },
-      enttecProConfig: { port: 'COM3', dmxSpeed: 40, extra: [1, 2, 3] },
-    })
+    const result = validatePreferencesSave(
+      {
+        sacnConfig: { universe: 1, useUnicast: false, script: 'alert(1)' },
+        enttecProConfig: { port: 'COM3', dmxSpeed: 40, extra: [1, 2, 3] },
+      },
+      shippedGameMode,
+    )
 
     expect(result.ok).toBe(true)
     if (!result.ok) return
@@ -63,16 +76,19 @@ describe('validatePreferencesSave', () => {
   })
 
   it('refuses a payload far larger than any preferences file', () => {
-    const result = validatePreferencesSave({
-      leftMenuCollapsed: true,
-      padding: 'x'.repeat(2_000_000),
-    })
+    const result = validatePreferencesSave(
+      {
+        leftMenuCollapsed: true,
+        padding: 'x'.repeat(2_000_000),
+      },
+      shippedGameMode,
+    )
 
     expect(result.ok).toBe(false)
   })
 
   it('still refuses what the preference validator refuses', () => {
-    expect(validatePreferencesSave({ clockRate: 'fast' }).ok).toBe(false)
-    expect(validatePreferencesSave({ notAPreference: 1 }).ok).toBe(false)
+    expect(validatePreferencesSave({ clockRate: 'fast' }, shippedGameMode).ok).toBe(false)
+    expect(validatePreferencesSave({ notAPreference: 1 }, shippedGameMode).ok).toBe(false)
   })
 })
