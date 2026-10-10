@@ -186,15 +186,18 @@ describe('yargPacketParser', () => {
     expect(result.kind).toBe('reject')
   })
 
-  it('decodes unknown v6 at valid v5 size with warning flag', () => {
+  it('prefix-only decodes unknown v6 at the v5 size, with warning flag', () => {
     const buf = buildYargPacket({ datagramVersion: 6, ...buildCrossVersionLogicalFields() })
     expect(buf.length).toBe(getExpectedPacketSize(5, 1))
     const result = parseYargPacket(buf, minVersion)
     expect(result.kind).toBe('cue')
     if (result.kind !== 'cue') return
     expect(result.newerVersionWarning).toBe(true)
-    expect(result.data.beat).toBe('Strong')
     expect(result.data.datagramVersion).toBe(6)
+    expect(result.data.lightingCue).toBe(CueType.Frenzy)
+    expect(result.data.beat).toBe('Off')
+    expect(result.data.strobeState).toBe('Strobe_Off')
+    expect(result.data.keyframe).toBe('Off')
   })
 
   it('prefix-only decodes unknown v6 with mismatched size', () => {

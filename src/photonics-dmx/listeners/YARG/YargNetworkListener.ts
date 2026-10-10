@@ -319,8 +319,14 @@ export class YargNetworkListener extends EventEmitter {
         return
       }
       const result = parseYargPacket(buffer, this.getMinSupportedDatagramVersion())
-      if (result.kind === 'reject') this.rejectMonitor.rejected(result.datagramVersion)
-      else this.rejectMonitor.accepted()
+      if (result.kind === 'reject') {
+        this.rejectMonitor.rejected(result.datagramVersion)
+      } else if (result.kind === 'cue' && result.newerVersionWarning) {
+        // A newer version is read only in part, so it counts as a datagram this build cannot read.
+        this.rejectMonitor.rejected(result.data.datagramVersion)
+      } else {
+        this.rejectMonitor.accepted()
+      }
 
       switch (result.kind) {
         case 'shutdown': {

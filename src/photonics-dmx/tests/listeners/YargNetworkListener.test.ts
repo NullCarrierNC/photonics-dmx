@@ -929,6 +929,36 @@ describe('YargNetworkListener', () => {
   describe('newer-version warning', () => {
     type YargErrorPayload = { type?: string; severity?: string; datagramVersion?: number }
 
+    it('fires no measure from unknown version packets that keep the v5 size', () => {
+      for (let i = 0; i < 10; i++) {
+        deserializePacket(
+          listener,
+          buildYargPacket({
+            datagramVersion: 6,
+            beat: BeatByte.Measure,
+            bpm: 120 + i,
+            playerStarPower: [],
+          }),
+        )
+      }
+
+      expect(cueHandler.handleMeasure).not.toHaveBeenCalled()
+    })
+
+    it('counts unknown version packets towards the packet format warning', () => {
+      const onFormat = jest.fn()
+      listener.on('packet-format-unrecognised', onFormat)
+
+      for (let i = 0; i < 20; i++) {
+        deserializePacket(
+          listener,
+          buildYargPacket({ datagramVersion: 6, bpm: 120 + i, playerStarPower: [] }),
+        )
+      }
+
+      expect(onFormat).toHaveBeenCalledWith({ datagramVersion: 6 })
+    })
+
     it('emits one warning per listener session for unknown version packets', async () => {
       const onError = jest.fn()
       listener.on('yarg-error', onError)
