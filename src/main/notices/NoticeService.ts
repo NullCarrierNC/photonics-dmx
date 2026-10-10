@@ -23,7 +23,7 @@ import {
   type CachedNoticeFeed,
 } from './noticeCache'
 import { isAllowedNoticeLink, parseNoticeFeed } from './noticeFeed'
-import { noticeApplies } from './noticeFilter'
+import { nextNoticeChange, noticeApplies, type NoticeAudience } from './noticeFilter'
 
 const log = createLogger('notices')
 
@@ -32,6 +32,8 @@ const NOTICE_FETCH_TIMEOUT_MS = 5_000
 const FEED_MAX_BYTES = 256 * 1024
 const IMAGE_MAX_BYTES = 2 * 1024 * 1024
 export const READ_IDS_KEPT = 500
+/** The longest delay `setTimeout` holds. A longer one fires at once. */
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1
 
 interface NoticePrefsStore {
   get(): NoticePrefs
@@ -83,7 +85,9 @@ export class NoticeService {
   private prefsWrite: Promise<void> = Promise.resolve()
   private pageRequested = false
   private firstCheckTimer: ReturnType<typeof setTimeout> | null = null
+  private changeTimer: ReturnType<typeof setTimeout> | null = null
   private started = false
+  private disposed = false
   private readonly now: () => number
   private readonly timeoutMs: number
   /** Settles once the cached feed has been read. */
@@ -110,8 +114,11 @@ export class NoticeService {
   }
 
   dispose(): void {
+    this.disposed = true
     if (this.firstCheckTimer) clearTimeout(this.firstCheckTimer)
     this.firstCheckTimer = null
+    if (this.changeTimer) clearTimeout(this.changeTimer)
+    this.changeTimer = null
   }
 
   /**
@@ -205,14 +212,38 @@ export class NoticeService {
     return this.applicable().find((notice) => notice.id === id)
   }
 
+  private audience(): NoticeAudience {
+    return { appVersion: this.options.appVersion, channel: this.options.channel }
+  }
+
   private applicable(): Notice[] {
-    const audience = { appVersion: this.options.appVersion, channel: this.options.channel }
+    const audience = this.audience()
     const nowMs = this.now()
     return this.feed.items.filter((notice) => noticeApplies(notice, audience, nowMs))
   }
 
   private publish(): void {
     this.options.broadcast(this.snapshot())
+    this.scheduleNextChange()
+  }
+
+  /** Publishes again when a notice for this build is next published or expires. */
+  private scheduleNextChange(): void {
+    if (this.changeTimer) clearTimeout(this.changeTimer)
+    this.changeTimer = null
+    if (this.disposed || !this.options.prefs.get().enabled) return
+    const nowMs = this.now()
+    const next = nextNoticeChange(this.feed.items, this.audience(), nowMs)
+    if (next === null) return
+    this.changeTimer = setTimeout(
+      () => {
+        this.changeTimer = null
+        if (this.now() >= next) this.publish()
+        else this.scheduleNextChange()
+      },
+      Math.min(next - nowMs, MAX_TIMER_DELAY_MS),
+    )
+    this.changeTimer.unref?.()
   }
 
   private async fetchFeed(): Promise<NoticeCheckResult> {

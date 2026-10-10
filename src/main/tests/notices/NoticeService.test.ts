@@ -48,7 +48,7 @@ afterEach(() => {
 })
 
 /** A service over the shared cache folder and prefs, as one launch of the app would make. */
-function launch(fetch: NoticeFetch, appVersion = '0.8.0') {
+function launch(fetch: NoticeFetch, appVersion = '0.8.0', now = () => NOW) {
   const broadcasts: NoticesSnapshot[] = []
   const opened: string[] = []
   const service = new NoticeService({
@@ -68,7 +68,7 @@ function launch(fetch: NoticeFetch, appVersion = '0.8.0') {
     openExternal: async (url) => {
       opened.push(url)
     },
-    now: () => NOW,
+    now,
     timeoutMs: 50,
   })
   return { service, broadcasts, opened }
@@ -214,6 +214,76 @@ describe('NoticeService checks', () => {
 
     expect(storedPrefs.enabled).toBe(true)
     expect(calls).toHaveLength(1)
+  })
+})
+
+describe('NoticeService schedule', () => {
+  const HOUR_MS = 60 * 60 * 1000
+  const DAY_MS = 24 * HOUR_MS
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW, doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  async function launchChecked(items: Record<string, unknown>[]) {
+    const launched = launch(serving(items).fetch, '0.8.0', () => Date.now())
+    await launched.service.loaded
+    await launched.service.check()
+    return launched
+  }
+
+  it('tells every window when a notice expires', async () => {
+    const expiring = feedItem({ id: 750, expires: '2026-10-10T01:00:00Z' })
+    const { broadcasts } = await launchChecked([news, expiring])
+    expect(ids(broadcasts.at(-1)!)).toEqual([716, 750])
+
+    await jest.advanceTimersByTimeAsync(HOUR_MS - 1)
+    expect(ids(broadcasts.at(-1)!)).toEqual([716, 750])
+    await jest.advanceTimersByTimeAsync(1)
+    expect(ids(broadcasts.at(-1)!)).toEqual([716])
+  })
+
+  it('tells every window when a scheduled notice is published', async () => {
+    const scheduled = feedItem({ id: 751, published: '2026-10-10T00:30:00Z' })
+    const { broadcasts } = await launchChecked([news, scheduled])
+    expect(ids(broadcasts.at(-1)!)).toEqual([716])
+
+    await jest.advanceTimersByTimeAsync(HOUR_MS / 2)
+    expect(ids(broadcasts.at(-1)!)).toEqual([751, 716])
+  })
+
+  it('waits past the timer range for a notice published weeks ahead', async () => {
+    const later = feedItem({ id: 752, published: '2026-11-19T00:00:00Z' })
+    const { broadcasts } = await launchChecked([news, later])
+    const published = broadcasts.length
+
+    await jest.advanceTimersByTimeAsync(39 * DAY_MS)
+    expect(broadcasts).toHaveLength(published)
+    await jest.advanceTimersByTimeAsync(DAY_MS)
+    expect(ids(broadcasts.at(-1)!)).toEqual([752, 716])
+  })
+
+  it('republishes nothing for a notice on another channel', async () => {
+    const laser = feedItem({ id: 753, channel: 'laser', expires: '2026-10-10T01:00:00Z' })
+    const { broadcasts } = await launchChecked([news, laser])
+    const published = broadcasts.length
+
+    await jest.advanceTimersByTimeAsync(DAY_MS)
+    expect(broadcasts).toHaveLength(published)
+  })
+
+  it('republishes nothing once disposed', async () => {
+    const expiring = feedItem({ id: 750, expires: '2026-10-10T01:00:00Z' })
+    const { service, broadcasts } = await launchChecked([news, expiring])
+    const published = broadcasts.length
+
+    service.dispose()
+    await jest.advanceTimersByTimeAsync(DAY_MS)
+    expect(broadcasts).toHaveLength(published)
   })
 })
 

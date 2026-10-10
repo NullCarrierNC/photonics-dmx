@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
 import semver from 'semver'
 import { validateNotice } from '../../notices/noticeFeed'
-import { noticeApplies, type NoticeAudience } from '../../notices/noticeFilter'
+import { nextNoticeChange, noticeApplies, type NoticeAudience } from '../../notices/noticeFilter'
 import type { Notice } from '../../../shared/notices'
 import { feedItem, IMAGE_BASES, releaseItem } from '../helpers/noticeFeed'
 
@@ -80,5 +80,36 @@ describe('noticeApplies', () => {
     const expiring = notice(feedItem({ expires: '2026-10-10T02:00:00+02:00' }))
 
     expect(noticeApplies(expiring, audience('0.8.0'), NOW)).toBe(false)
+  })
+})
+
+describe('nextNoticeChange', () => {
+  const public080 = audience('0.8.0')
+
+  it('finds the nearest future published or expires time', () => {
+    const notices = [
+      notice(feedItem({ id: 1, expires: '2026-10-12T00:00:00Z' })),
+      notice(feedItem({ id: 2, published: '2026-10-11T00:00:00Z' })),
+      notice(feedItem({ id: 3, published: '2026-10-09T00:00:00Z' })),
+    ]
+
+    expect(nextNoticeChange(notices, public080, NOW)).toBe(Date.parse('2026-10-11T00:00:00Z'))
+  })
+
+  it('skips times that have passed and notices for another build', () => {
+    const notices = [
+      notice(feedItem({ id: 1, expires: '2026-10-09T00:00:00Z' })),
+      notice(feedItem({ id: 2, channel: 'laser', expires: '2026-10-11T00:00:00Z' })),
+      notice(feedItem({ id: 3, appliesTo: '<0.8.0', expires: '2026-10-11T00:00:00Z' })),
+    ]
+
+    expect(nextNoticeChange(notices, public080, NOW)).toBeNull()
+  })
+
+  it('counts an expiry at the current time as passed', () => {
+    const expiring = notice(feedItem({ expires: '2026-10-10T00:00:00Z' }))
+
+    expect(nextNoticeChange([expiring], public080, NOW)).toBeNull()
+    expect(nextNoticeChange([expiring], public080, NOW - 1)).toBe(NOW)
   })
 })
