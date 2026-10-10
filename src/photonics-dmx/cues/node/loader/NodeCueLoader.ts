@@ -132,6 +132,9 @@ export interface NodeCueKindStrategy {
   cueTypesFor?(mode: NodeCueMode): readonly string[]
   /** Cues of this kind in the file, surfaced on its summary. */
   countCues?(file: NodeCueFile): number
+  /** Why a save of the file is refused. Checked on save only, since what a kind's cues may be keyed
+   *  to can come from files that load after them. */
+  saveRefusals?(file: NodeCueFile, mode: NodeCueMode): string[]
 }
 
 const kindStrategies: NodeCueKindStrategy[] = []
@@ -282,6 +285,10 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     const validation = validateNodeCueFile(content)
     if (!validation.valid) {
       throw new Error(validation.errors.join(', '))
+    }
+    const refusals = strategyForFile(content)?.saveRefusals?.(content, mode) ?? []
+    if (refusals.length > 0) {
+      throw new Error(refusals.join(', '))
     }
 
     const targetDir = this.dirs[mode]
