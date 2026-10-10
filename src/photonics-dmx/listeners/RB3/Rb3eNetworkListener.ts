@@ -12,7 +12,7 @@ import {
   parseStageKitData,
   readNullTerminatedString,
 } from './rb3ePacketParser'
-import type { Rb3ePacketHeader, StageKitPersistentState } from './rb3ePacketParser'
+import type { StageKitPersistentState } from './rb3ePacketParser'
 import { PacketRejectMonitor } from '../packetRejectMonitor'
 
 const log = createLogger('Rb3eNetworkListener')
@@ -20,52 +20,14 @@ const log = createLogger('Rb3eNetworkListener')
 // Use the same port that RB3Enhanced sends to.
 const PORT = 21070
 
-/** The last packet the listener took, which the getters read. */
-type ReceivedPacket = { header: Rb3ePacketHeader; payload: Buffer; cueData: CueData }
-
 /**
- * RB3Enhanced Network Listener
- *
- * This class listens for UDP packets from RB3Enhanced and parses all available data types:
- * - Platform detection (Xbox, Wii, PS3, emulators)
- * - Game state (menus vs in-game)
- * - Song information (name, artist, short name)
- * - Score data (total score, member scores, stars)
- * - StageKit lighting and effects (fog, strobe, LED colors)
- * - Band information (member details, difficulties, track types)
- * - Venue and screen information
- * - Mod data (DX data for custom information)
- * - Build tag information
- *
- * The listener emits both general 'rb3eData' events with complete data and specific events
- * for individual data types.
- *
- * @example
- * ```typescript
- * const listener = new Rb3eNetworkListener(cueHandler);
- *
- * // Listen for all RB3E data
- * listener.on('rb3eData', (data) => {
- *   // handle data
- * });
- *
- * // Listen for specific song information
- * listener.on('rb3eSongName', (songName) => {
- *   // handle song name
- * });
- *
- * // Listen for platform changes
- * listener.on('rb3ePlatform', (platform) => {
- *   // handle platform
- * });
- *
- * listener.start();
- * ```
+ * Listens for RB3Enhanced's UDP datagrams and decodes them. StageKit packets are emitted as
+ * `stagekit:data`, game state and screen changes as `rb3e:gameState` and `rb3e:screenName`, and a
+ * run of datagrams this build cannot read as `packet-format-unrecognised`.
  */
 export class Rb3eNetworkListener extends EventEmitter {
   private server: dgram.Socket | null = null
   private listening = false
-  private lastData: ReceivedPacket | null = null
   // Track persistent strobe state across all packet types
   private _currentStrobeState: StrobeState = 'Strobe_Off'
   // Track persistent fog state (StageKit FogOn/FogOff commands) across all packet types
@@ -257,22 +219,6 @@ export class Rb3eNetworkListener extends EventEmitter {
           log.warn(`Unknown RB3E packet type: ${packetType}`)
           return
       }
-
-      this.lastData = { header, payload, cueData }
-
-      // Emit the enhanced cue data for external consumers
-      this.emit('rb3eData', cueData)
-
-      // Emit specific events for different data types
-      if (cueData.rb3SongName) this.emit('rb3eSongName', cueData.rb3SongName)
-      if (cueData.rb3SongArtist) this.emit('rb3eSongArtist', cueData.rb3SongArtist)
-      if (cueData.rb3SongShortName) this.emit('rb3eSongShortName', cueData.rb3SongShortName)
-      if (cueData.rb3VenueName) this.emit('rb3eVenueName', cueData.rb3VenueName)
-      if (cueData.rb3ScreenName) this.emit('rb3eScreenName', cueData.rb3ScreenName)
-      if (cueData.rb3BandInfo) this.emit('rb3eBandInfo', cueData.rb3BandInfo)
-      if (cueData.rb3ModData) this.emit('rb3eModData', cueData.rb3ModData)
-      if (cueData.rb3Platform) this.emit('rb3ePlatform', cueData.rb3Platform)
-      if (cueData.rb3BuildTag) this.emit('rb3eBuildTag', cueData.rb3BuildTag)
     } catch (error) {
       log.error('Error processing RB3E packet:', error)
       log.error('Packet buffer:', buffer.toString('hex'))
@@ -281,137 +227,6 @@ export class Rb3eNetworkListener extends EventEmitter {
 
   public destroy(): Promise<void> {
     return this.stop()
-  }
-
-  /**
-   * Get the current enhanced cue data
-   * @returns The current CueData with all available RB3E information
-   */
-  public getCurrentData(): CueData | null {
-    return this.lastData ? this.lastData.cueData : null
-  }
-
-  /**
-   * Check if we have received basic RB3E information
-   * @returns True if we have platform and basic game state information
-   */
-  public hasBasicInfo(): boolean {
-    if (!this.lastData) return false
-    const data = this.lastData.cueData
-    return !!(data.rb3Platform && data.rb3Platform !== 'Unknown')
-  }
-
-  /**
-   * Check if we have complete song information
-   * @returns True if we have song name, artist, and basic metadata
-   */
-  public hasSongInfo(): boolean {
-    if (!this.lastData) return false
-    const data = this.lastData.cueData
-    return !!(data.rb3SongName && data.rb3SongArtist && data.rb3SongShortName)
-  }
-
-  /**
-   * Check if we have band information
-   * @returns True if we have band member details
-   */
-  public hasBandInfo(): boolean {
-    if (!this.lastData) return false
-    const data = this.lastData.cueData
-    return !!(data.rb3BandInfo && data.rb3BandInfo.members.length > 0)
-  }
-
-  /**
-   * Get the current platform information
-   * @returns The current platform or 'Unknown'
-   */
-  public getCurrentPlatform(): string {
-    if (!this.lastData) return 'Unknown'
-    return this.lastData.cueData.rb3Platform || 'Unknown'
-  }
-
-  /**
-   * Get the current build tag
-   * @returns The current build tag or empty string
-   */
-  public getCurrentBuildTag(): string {
-    if (!this.lastData) return ''
-    return this.lastData.cueData.rb3BuildTag || ''
-  }
-
-  /**
-   * Get the current persistent strobe state
-   * @returns The current strobe state that persists across all packet types
-   */
-  public getCurrentStrobeState(): StrobeState {
-    return this._currentStrobeState
-  }
-
-  /**
-   * Get the current song information
-   * @returns Object with song name, artist, and short name
-   */
-  public getCurrentSongInfo(): { name: string; artist: string; shortName: string } | null {
-    if (!this.lastData) return null
-    const data = this.lastData.cueData
-    if (!data.rb3SongName || !data.rb3SongArtist || !data.rb3SongShortName) return null
-
-    return {
-      name: data.rb3SongName,
-      artist: data.rb3SongArtist,
-      shortName: data.rb3SongShortName,
-    }
-  }
-
-  /**
-   * Get the current score information
-   * @returns Object with total score, member scores, and stars
-   */
-  public getCurrentScoreInfo(): {
-    totalScore: number
-    memberScores: number[]
-    stars: number
-  } | null {
-    if (!this.lastData) return null
-    const data = this.lastData.cueData
-    if (data.totalScore === undefined || !data.memberScores || data.stars === undefined) return null
-
-    return {
-      totalScore: data.totalScore,
-      memberScores: data.memberScores,
-      stars: data.stars,
-    }
-  }
-
-  /**
-   * Get the current venue and screen information
-   * @returns Object with venue name and screen name
-   */
-  public getCurrentVenueInfo(): { venueName: string; screenName: string } | null {
-    if (!this.lastData) return null
-    const data = this.lastData.cueData
-    if (!data.rb3VenueName || !data.rb3ScreenName) return null
-
-    return {
-      venueName: data.rb3VenueName,
-      screenName: data.rb3ScreenName,
-    }
-  }
-
-  /**
-   * Check if we have received any RB3E data
-   * @returns True if we have received at least one packet
-   */
-  public hasReceivedData(): boolean {
-    return this.lastData !== null
-  }
-
-  /**
-   * Get the timestamp of the last received data
-   * @returns Timestamp in milliseconds or null if no data received
-   */
-  public getLastDataTimestamp(): number | null {
-    return this.lastData ? this.lastData.header.timestamp : null
   }
 
   // Helper Methods for non‐lighting RB3E events
@@ -440,8 +255,6 @@ export class Rb3eNetworkListener extends EventEmitter {
 
     if (gameState === 'Menus') this.endSongStageKitState(cueData)
 
-    // Emit this packet's parsed data. lastData is assigned only at the end of deserializePacket,
-    // so it still holds the previous packet here; read from the cueData parameter instead.
     const event: Rb3GameStateEvent = {
       gameState,
       platform: cueData.rb3Platform || 'Unknown',
@@ -455,12 +268,6 @@ export class Rb3eNetworkListener extends EventEmitter {
     const name = readNullTerminatedString(payload)
     cueData.rb3SongName = name
 
-    // Emit song name event for event processors to handle
-    this.emit('rb3e:songName', {
-      songName: name,
-      timestamp: Date.now(),
-    })
-
     log.info(`RB3E_EVENT_SONG_NAME => ${name}`)
   }
 
@@ -468,24 +275,12 @@ export class Rb3eNetworkListener extends EventEmitter {
     const artist = readNullTerminatedString(payload)
     cueData.rb3SongArtist = artist
 
-    // Emit song artist event for event processors to handle
-    this.emit('rb3e:songArtist', {
-      songArtist: artist,
-      timestamp: Date.now(),
-    })
-
     log.info(`RB3E_EVENT_SONG_ARTIST => ${artist}`)
   }
 
   private handleSongShortName(payload: Buffer, cueData: CueData) {
     const shortName = readNullTerminatedString(payload)
     cueData.rb3SongShortName = shortName
-
-    // Emit song short name event for event processors to handle
-    this.emit('rb3e:songShortName', {
-      songShortName: shortName,
-      timestamp: Date.now(),
-    })
 
     log.info(`RB3E_EVENT_SONG_SHORTNAME => ${shortName}`)
   }
@@ -501,14 +296,6 @@ export class Rb3eNetworkListener extends EventEmitter {
     _cueData.totalScore = totalScore
     _cueData.memberScores = memberScores
     _cueData.stars = stars
-
-    // Emit score event for event processors to handle
-    this.emit('rb3e:score', {
-      totalScore,
-      memberScores,
-      stars,
-      timestamp: Date.now(),
-    })
 
     log.info(
       `RB3E_EVENT_SCORE => totalScore=${totalScore}, stars=${stars}, memberScores=${memberScores}`,
@@ -555,24 +342,12 @@ export class Rb3eNetworkListener extends EventEmitter {
 
     cueData.rb3BandInfo = { members }
 
-    // Emit band info event for event processors to handle
-    this.emit('rb3e:bandInfo', {
-      members,
-      timestamp: Date.now(),
-    })
-
     log.info(`RB3E_EVENT_BAND_INFO => members: ${JSON.stringify(members)}`)
   }
 
   private handleVenueName(payload: Buffer, cueData: CueData) {
     const venue = readNullTerminatedString(payload)
     cueData.rb3VenueName = venue
-
-    // Emit venue name event for event processors to handle
-    this.emit('rb3e:venueName', {
-      venueName: venue,
-      timestamp: Date.now(),
-    })
 
     log.info(`RB3E_EVENT_VENUE_NAME => ${venue}`)
   }
@@ -605,13 +380,6 @@ export class Rb3eNetworkListener extends EventEmitter {
       identifyValue,
       string,
     }
-
-    // Emit DX data event for event processors to handle
-    this.emit('rb3e:dxData', {
-      identifyValue,
-      string,
-      timestamp: Date.now(),
-    })
 
     log.info(`RB3E_EVENT_DX_DATA => identifyValue: ${identifyValue}, string: ${string}`)
   }

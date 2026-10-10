@@ -43,7 +43,7 @@ export const DIFFICULTY_MAP: Record<number, Rb3Difficulty> = {
   255: 'Unknown',
 }
 
-export interface Rb3ePacketHeader {
+interface Rb3ePacketHeader {
   magic: 'RB3E'
   protocolVersion: number
   type: number

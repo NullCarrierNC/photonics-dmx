@@ -11,7 +11,6 @@ import { Rb3eNetworkListener } from '../../listeners/RB3/Rb3eNetworkListener'
 import { resetLogConfiguration, setLogSink } from '../../../shared/logger'
 import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
 import type { StageKitData } from '../../listeners/RB3/rb3eTypes'
-import type { CueData } from '../../cues/types/cueTypes'
 import { buildGameStatePacket, buildRb3ePacket, buildStageKitPacket } from '../helpers/rb3ePacket'
 
 class FakeSocket extends EventEmitter {
@@ -35,26 +34,22 @@ describe('Rb3eNetworkListener events', () => {
     await listener.stop()
   })
 
-  it('emits every event of a datagram each time it arrives', () => {
-    const counts: Record<string, number> = { 'stagekit:data': 0, 'rb3eData': 0 }
-    for (const event of Object.keys(counts)) {
-      listener.on(event, () => {
-        counts[event]++
-      })
-    }
+  it('emits a StageKit datagram each time it arrives', () => {
+    let count = 0
+    listener.on('stagekit:data', () => {
+      count++
+    })
     const packet = buildStageKitPacket(0x0f, Rb3RightChannel.RedLeds)
 
     sock.emit('message', packet)
     sock.emit('message', packet)
 
-    expect(counts).toEqual({ 'stagekit:data': 2, 'rb3eData': 2 })
+    expect(count).toBe(2)
   })
 
-  it('starts the song after a menu with the fog and strobe off', () => {
+  it('starts the song after a menu with the fog off', () => {
     const stageKit: StageKitData[] = []
-    const frames: CueData[] = []
     listener.on('stagekit:data', (data: StageKitData) => stageKit.push(data))
-    listener.on('rb3eData', (data: CueData) => frames.push(data))
     sock.emit('message', buildStageKitPacket(0, Rb3RightChannel.FogOn))
     sock.emit('message', buildStageKitPacket(0, Rb3RightChannel.StrobeFast))
 
@@ -62,8 +57,6 @@ describe('Rb3eNetworkListener events', () => {
     sock.emit('message', buildStageKitPacket(0x0f, Rb3RightChannel.RedLeds))
 
     expect(stageKit.at(-1)?.fog).toBe(false)
-    expect(frames.at(-1)?.fogState).toBe(false)
-    expect(frames.at(-1)?.strobeState).toBe('Strobe_Off')
   })
 
   describe('unrecognised packet format', () => {

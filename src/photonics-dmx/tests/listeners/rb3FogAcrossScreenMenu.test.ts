@@ -5,13 +5,13 @@ let mockSocket: FakeUdpSocket | null = null
 jest.mock('dgram', () => ({ createSocket: () => mockSocket }))
 
 import type { CueRuntime } from '../../cueHandlers/CueRuntime'
-import type { CueData } from '../../cues/types/cueTypes'
 import { Rb3eNetworkListener } from '../../listeners/RB3/Rb3eNetworkListener'
 import {
   RB3_MAIN_HUB_SCREEN,
   RB3_SONG_SELECT_SCREEN,
   Rb3ePacketType,
   Rb3RightChannel,
+  type StageKitData,
 } from '../../listeners/RB3/rb3eTypes'
 import { Rb3StageKitCueProcessor } from '../../processors/Rb3StageKitCueProcessor'
 import { buildGameStatePacket, buildRb3ePacket, buildStageKitPacket } from '../helpers/rb3ePacket'
@@ -51,7 +51,9 @@ afterEach(async () => {
 })
 
 /** Plays a song that ends with fog and a strobe on, enters the menu, and opens a second song. */
-async function songAfterMenu(menuEntry: Buffer): Promise<{ events: string[]; frame: CueData }> {
+async function songAfterMenu(
+  menuEntry: Buffer,
+): Promise<{ events: string[]; frame: StageKitData }> {
   const sock = new FakeUdpSocket()
   sock.bind.mockImplementation(() => sock.emit('listening'))
   mockSocket = sock
@@ -64,8 +66,8 @@ async function songAfterMenu(menuEntry: Buffer): Promise<{ events: string[]; fra
     processor.destroy()
     await listener.stop()
   })
-  const frames: CueData[] = []
-  listener.on('rb3eData', (data: CueData) => frames.push(data))
+  const frames: StageKitData[] = []
+  listener.on('stagekit:data', (data: StageKitData) => frames.push(data))
 
   sock.emit('message', buildGameStatePacket(true))
   sock.emit('message', buildStageKitPacket(0x00, Rb3RightChannel.FogOn))
@@ -83,18 +85,16 @@ describe('RB3 fog and strobe across a menu', () => {
     ['the Menus game state', buildGameStatePacket(false)],
     ['the main hub screen', screenPacket(RB3_MAIN_HUB_SCREEN)],
     ['the song select screen', screenPacket(RB3_SONG_SELECT_SCREEN)],
-  ])('opens the next song with fog and strobe off after %s', async (_entry, menuEntry) => {
+  ])('opens the next song with fog off after %s', async (_entry, menuEntry) => {
     const { events, frame } = await songAfterMenu(menuEntry)
 
     expect(events).toEqual(['led-2'])
-    expect(frame.fogState).toBe(false)
-    expect(frame.strobeState).toBe('Strobe_Off')
+    expect(frame.fog).toBe(false)
   })
 
-  it('keeps fog and strobe across a screen outside the menu', async () => {
+  it('keeps fog across a screen outside the menu', async () => {
     const { frame } = await songAfterMenu(screenPacket('band_select_screen'))
 
-    expect(frame.fogState).toBe(true)
-    expect(frame.strobeState).toBe('Strobe_Fast')
+    expect(frame.fog).toBe(true)
   })
 })
