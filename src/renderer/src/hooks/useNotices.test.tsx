@@ -26,7 +26,6 @@ jest.mock(
 type NoticeChannel =
   | typeof RENDERER_RECEIVE.NOTICES_CHANGED
   | typeof RENDERER_RECEIVE.NOTICES_OPEN_PAGE
-  | typeof RENDERER_RECEIVE.NOTICES_CHECK_RESULT
 
 const handlers: { [C in NoticeChannel]?: IpcHandler<IpcEventMap[C]> } = {}
 const order: string[] = []
@@ -35,15 +34,12 @@ beforeEach(() => {
   resetIpcApiMock()
   delete handlers[RENDERER_RECEIVE.NOTICES_CHANGED]
   delete handlers[RENDERER_RECEIVE.NOTICES_OPEN_PAGE]
-  delete handlers[RENDERER_RECEIVE.NOTICES_CHECK_RESULT]
   order.length = 0
   jest.spyOn(ipcHelpers, 'registerIpcListener').mockImplementation((channel, handler) => {
     order.push(channel)
     if (channel === RENDERER_RECEIVE.NOTICES_CHANGED) {
       handlers[channel] = handler
     } else if (channel === RENDERER_RECEIVE.NOTICES_OPEN_PAGE) {
-      handlers[channel] = handler
-    } else if (channel === RENDERER_RECEIVE.NOTICES_CHECK_RESULT) {
       handlers[channel] = handler
     }
     return jest.fn()
@@ -103,12 +99,15 @@ describe('useNoticesSync', () => {
     expect(store.get(currentPageAtom)).toBe(Pages.Notifications)
   })
 
-  it('reports a check run from the Help menu in a toast', () => {
+  it('checks once the Notifications page shows and reports it in a toast', async () => {
+    jest.mocked(ipcApi.checkForNotices).mockResolvedValue({ outcome: 'new', count: 2 })
     const { store } = renderHookWithProviders(() => useNoticesSync())
 
-    announce(RENDERER_RECEIVE.NOTICES_CHECK_RESULT, { outcome: 'new', count: 2 })
+    announce(RENDERER_RECEIVE.NOTICES_OPEN_PAGE, undefined)
 
-    expect(store.get(toastsAtom).map((toast) => toast.message)).toEqual(['2 new notifications'])
+    await waitFor(() =>
+      expect(store.get(toastsAtom).map((toast) => toast.message)).toEqual(['2 new notifications']),
+    )
   })
 })
 

@@ -72,11 +72,6 @@ export const myValidDmxLightsAtom = atom((get) => {
 
 export const activeDmxLightsConfigAtom = atom<LightingConfiguration | null>(null)
 
-/**
- * True while the Light Layout page has unsaved edits (drives leave navigation / beforeunload).
- */
-export const lightsLayoutHasUnsavedChangesAtom = atom(false)
-
 export type ConfirmRequest = {
   title: string
   message: string

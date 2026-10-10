@@ -36,6 +36,11 @@ export function useUncommittedDraft(uncommitted: boolean): void {
   }, [uncommitted])
 }
 
+/** Whether any guard on this page holds unsaved changes. */
+export function pageHasUnsavedChanges(): boolean {
+  return dirtyGuards > 0
+}
+
 /**
  * While `dirty`, or while a draft field on the page holds uncommitted text, the page refuses to
  * unload, so closing or reloading its window brings up main's Leave or Stay prompt, and main knows

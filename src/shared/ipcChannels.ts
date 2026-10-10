@@ -280,10 +280,11 @@ export const RENDERER_RECEIVE = {
   CONFIG_RECOVERY_QUEUED: 'config:recovery-queued',
   /** The notices to show changed: a check, one read, or notices turned on or off. */
   NOTICES_CHANGED: 'notices:changed',
-  /** Help, Check for Updates was chosen, so the main window shows its Notifications page. */
+  /**
+   * Help, Check for Updates was chosen, so the main window shows its Notifications page and, once
+   * it shows, checks for notices.
+   */
   NOTICES_OPEN_PAGE: 'notices:open-page',
-  /** A check run from the Help menu finished, for the main window to report in a toast. */
-  NOTICES_CHECK_RESULT: 'notices:check-result',
   /** YARG or RB3E is sending a packet format this build does not recognise. */
   PACKET_FORMAT_UNRECOGNISED: 'listener:packet-format-unrecognised',
   /**

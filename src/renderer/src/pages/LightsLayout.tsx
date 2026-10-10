@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useCallback, useLayoutEffect, useRef } from 'react'
 import LightLayoutPreview from '../components/LightLayoutPreview'
 import { findSharedChannelNumbers } from '../components/lightChannelDisplay'
-import { useAtom, useSetAtom, useStore } from 'jotai'
+import { useAtom, useStore } from 'jotai'
 
 import {
   ConfigStrobeType,
@@ -15,7 +15,6 @@ import {
   myDmxLightsAtom,
   dmxRigsAtom,
   activeRigIdAtom,
-  lightsLayoutHasUnsavedChangesAtom,
   lightingPrefsAtom,
 } from '@renderer/atoms'
 import LightsLayoutRigSection from './LightsLayout/LightsLayoutRigSection'
@@ -47,6 +46,7 @@ import { useToast } from '../hooks/useToast'
 import { useTimeout } from '../utils/useTimeout'
 import { useConfirm } from '../hooks/useConfirm'
 import { useUnloadGuard } from '../hooks/useUnloadGuard'
+import { DISCARD_UNSAVED_CHANGES } from '../hooks/useGuardedNavigate'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('LightsLayout')
 
@@ -68,7 +68,6 @@ const LightsLayout = () => {
   const [activeRigId, setActiveRigId] = useAtom(activeRigIdAtom)
   const [prefs] = useAtom(lightingPrefsAtom)
   const advancedModeEnabled = prefs.advancedModeEnabled ?? false
-  const setLightsLayoutUnsaved = useSetAtom(lightsLayoutHasUnsavedChangesAtom)
 
   const [selectedCount, setSelectedCount] = useState<number | null>(() => {
     if (activeConfig?.numLights === 0) return null
@@ -307,26 +306,11 @@ const LightsLayout = () => {
     )
   }, [savedRig, rigLoaded, currentLightingConfig, rigName])
 
-  useLayoutEffect(() => {
-    setLightsLayoutUnsaved(isDirty)
-  }, [isDirty, setLightsLayoutUnsaved])
-
-  useLayoutEffect(() => {
-    return () => {
-      setLightsLayoutUnsaved(false)
-    }
-  }, [setLightsLayoutUnsaved])
-
   useUnloadGuard(isDirty)
 
   const tryConfirmUnsaved = useCallback(async () => {
     if (!isDirty) return true
-    return confirm({
-      title: 'Unsaved changes',
-      message: 'You have unsaved changes to this layout. Leave without saving?',
-      confirmLabel: 'Discard changes',
-      danger: true,
-    })
+    return confirm(DISCARD_UNSAVED_CHANGES)
   }, [isDirty, confirm])
 
   const {

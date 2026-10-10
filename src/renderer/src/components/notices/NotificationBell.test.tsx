@@ -1,14 +1,28 @@
 /** @jest-environment jsdom */
-import { describe, expect, it } from '@jest/globals'
+import { describe, expect, it, jest } from '@jest/globals'
 import { fireEvent, screen } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { noticeView } from '@renderer/tests/helpers/noticeViews'
 import type { NoticeView } from '../../../../shared/notices'
-import { confirmRequestAtom, currentPageAtom, lightsLayoutHasUnsavedChangesAtom } from '../../atoms'
+import { confirmRequestAtom, currentPageAtom } from '../../atoms'
 import { Pages } from '../../types'
 import { noticesAtom } from '../../hooks/useNotices'
+import { useUnloadGuard } from '../../hooks/useUnloadGuard'
 import NotificationBell from './NotificationBell'
 import { mostSevereUnread } from './noticeSeverity'
+
+jest.mock(
+  '../../ipcApi',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcApiMock')>(
+      '@renderer/tests/helpers/ipcApiMock',
+    ).ipcApiMock,
+)
+
+function UnsavedEdits(): null {
+  useUnloadGuard(true)
+  return null
+}
 
 function renderWith(notices: NoticeView[]) {
   return renderWithProviders(<NotificationBell />, {
@@ -62,12 +76,13 @@ describe('NotificationBell', () => {
   })
 
   it('asks before leaving unsaved Light Layout edits', () => {
-    const { store } = renderWithProviders(<NotificationBell />, {
-      seed: (set) => {
-        set(currentPageAtom, Pages.LightLayout)
-        set(lightsLayoutHasUnsavedChangesAtom, true)
-      },
-    })
+    const { store } = renderWithProviders(
+      <>
+        <UnsavedEdits />
+        <NotificationBell />
+      </>,
+      { seed: (set) => set(currentPageAtom, Pages.LightLayout) },
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
 

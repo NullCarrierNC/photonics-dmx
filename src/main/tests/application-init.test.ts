@@ -306,16 +306,14 @@ describe('Application Help menu', () => {
     getMainWindow.mockReturnValue(null)
   })
 
-  it('reports a Check for Updates result to the main window', async () => {
+  it('leaves the Check for Updates check to the Notifications page', async () => {
     const actions = await helpActions(loadedWindow())
 
     actions.checkForUpdates()
 
-    await waitForCall(send, RENDERER_RECEIVE.NOTICES_CHECK_RESULT)
-    expect(checkNotices).toHaveBeenCalledTimes(1)
-    expect(send).toHaveBeenCalledWith(RENDERER_RECEIVE.NOTICES_CHECK_RESULT, {
-      outcome: 'up-to-date',
-    })
+    await settle()
+    expect(send.mock.calls).toEqual([[RENDERER_RECEIVE.NOTICES_OPEN_PAGE, undefined]])
+    expect(checkNotices).not.toHaveBeenCalled()
   })
 
   it('shows the Notifications page in a loaded main window for Check for Updates', async () => {
@@ -353,9 +351,7 @@ describe('Application Help documentation', () => {
   })
 })
 
-/** Waits for `mock` to be called with `first`, through the promise ticks a check takes. */
-async function waitForCall(mock: jest.Mock, first: unknown): Promise<void> {
-  for (let i = 0; i < 10 && !mock.mock.calls.some((call) => call[0] === first); i += 1) {
-    await Promise.resolve()
-  }
+/** Runs the promise ticks a notice check takes. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 10; i += 1) await Promise.resolve()
 }
