@@ -338,7 +338,7 @@ Unlike `replace`, the lower layer is blended in rather than discarded, so the co
 
 ## Available Blend Modes
 
-- **`replace`**: Overwrites lower layer colors (default behavior)
+- **`replace`**: Overwrites lower layer colors (default behavior). A replace layer fading from opaque to transparent blends as `mix` until it lands, so the layers below come up as it fades out.
 - **`add`**: Adds to lower layer colors (good for additive blending)
 - **`mix`**: Alpha-crossfades between the lower layers and this layer by `opacity` (0.0 = lower layers, 1.0 = this layer). Unlike `replace`, partial opacity blends the two colours rather than scaling this layer down from black, so a colour can be flashed over another without fading through black.
 
