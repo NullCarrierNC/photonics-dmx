@@ -28,6 +28,7 @@ import { CURRENT_RIGS_SCHEMA_VERSION } from '../../../photonics-dmx/helpers/ligh
 
 const HISTORICAL = path.join(__dirname, '../../../photonics-dmx/tests/historical')
 const V042 = path.join(HISTORICAL, 'v0.4.2')
+const V070 = path.join(HISTORICAL, 'v0.7.0-alpha.7')
 
 const renameSyncMock = jest.mocked(fs.renameSync)
 const realRenameSync = jest.requireActual<typeof fs>('fs').renameSync
@@ -262,6 +263,76 @@ describe('a dmxRigs.json from a newer rigs schema', () => {
     await expect(cm.deleteDmxRig(cm.getDmxRigs()[0].id)).rejects.toThrow(/newer version/)
 
     expect(cm.getDmxRigs()).toHaveLength(1)
+    expect(fs.readFileSync(rigsPath(dir), 'utf8')).toBe(text)
+  })
+})
+
+describe('a light id two rigs hold', () => {
+  type StoredRig = {
+    id: string
+    name: string
+    active: boolean
+    config: Record<'frontLights' | 'backLights' | 'strobeLights', Array<{ id: string }>>
+  }
+  const idsOf = (rig: StoredRig): string[] =>
+    [...rig.config.frontLights, ...rig.config.backLights, ...rig.config.strobeLights].map(
+      (light) => light.id,
+    )
+
+  const copyV070 = (dir: string, files: string[]): void => {
+    for (const file of files) fs.copyFileSync(path.join(V070, file), path.join(dir, file))
+  }
+
+  /** The alpha.7 Stage rig, and a copy of it that keeps its light ids. */
+  function stageAndCopy(): [StoredRig, StoredRig] {
+    const [stage]: StoredRig[] = JSON.parse(
+      fs.readFileSync(path.join(V070, 'dmxRigs.json'), 'utf8'),
+    ).data.rigs
+    const copy: StoredRig = structuredClone({
+      ...stage,
+      id: 'rig-copy',
+      name: 'Copy',
+      active: false,
+    })
+    copy.config.strobeLights = [structuredClone(copy.config.frontLights[0])]
+    return [stage, copy]
+  }
+
+  it('gives the later rig its own ids, the same in each of its lists, and reports it', async () => {
+    const dir = freshConfigDir()
+    copyV070(dir, ['lights.json', 'prefs.json'])
+    const [stage, copy] = stageAndCopy()
+    const stored = JSON.parse(fs.readFileSync(path.join(V070, 'dmxRigs.json'), 'utf8'))
+    stored.data.rigs = [stage, copy]
+    fs.writeFileSync(rigsPath(dir), JSON.stringify(stored))
+
+    const cm = new ConfigurationManager()
+    await cm.settled()
+
+    const onDisk: StoredRig[] = JSON.parse(fs.readFileSync(rigsPath(dir), 'utf8')).data.rigs
+    expect(idsOf(onDisk[0])).toEqual(idsOf(stage))
+    const copyIds = idsOf(onDisk[1])
+    expect(copyIds.filter((id) => idsOf(stage).includes(id))).toEqual([])
+    expect(onDisk[1].config.strobeLights[0].id).toBe(onDisk[1].config.frontLights[0].id)
+    expect(cm.getDmxRigs().map(idsOf)).toEqual(onDisk.map(idsOf))
+    const [report] = cm.drainConfigCorruptRecovery().filter((r) => r.fileName === 'dmxRigs.json')
+    expect(report).toMatchObject({ reason: 'repaired' })
+    expect(report.message).toContain(`'${stage.config.frontLights[0].id}'`)
+    expect(report.message).toContain("rig 'Stage'")
+  })
+
+  it('refuses a rig save holding a light id another rig holds and keeps the file', async () => {
+    const dir = freshConfigDir()
+    copyV070(dir, ['dmxRigs.json', 'lights.json', 'prefs.json'])
+    const cm = new ConfigurationManager()
+    await cm.settled()
+    const text = fs.readFileSync(rigsPath(dir), 'utf8')
+    const [stage] = cm.getDmxRigs()
+    const copy = { ...structuredClone(stage), id: 'rig-copy', name: 'Copy', active: false }
+
+    await expect(cm.saveDmxRig(copy)).rejects.toThrow(`'${stage.config.frontLights[0].id}'`)
+
+    expect(cm.getDmxRigs().map((rig) => rig.name)).toEqual(['Stage'])
     expect(fs.readFileSync(rigsPath(dir), 'utf8')).toBe(text)
   })
 })

@@ -391,17 +391,17 @@ export abstract class BaseNodeExecutionEngine {
   /**
    * Build the stable effect name for an action submission.
    * Cue: `${cueId}:${nodeId}`; effect: `effect_${defId}_${instanceId}_${nodeId}`.
-   * Inside a for-each-light loop (`iterationIndex >= 0`) the index is appended for unique per-light names.
+   * Inside a for-each body the context's iteration key is appended for unique per-pass names.
    */
-  protected abstract buildEffectName(actionNodeId: string, iterationIndex?: number): string
+  protected abstract buildEffectName(actionNodeId: string, iterKey?: string): string
 
   /**
    * Build the stable effect name for a composed action-chain submission.
    * Cue inserts a `:chain:` infix off the first node id; effect uses a `_chain_` infix. Default
    * delegates to {@link buildEffectName} (kept overridable so subclasses control the infix).
    */
-  protected buildChainEffectName(firstActionNodeId: string, iterationIndex?: number): string {
-    return this.buildEffectName(firstActionNodeId, iterationIndex)
+  protected buildChainEffectName(firstActionNodeId: string, iterKey?: string): string {
+    return this.buildEffectName(firstActionNodeId, iterKey)
   }
 
   /**
@@ -921,9 +921,8 @@ export abstract class BaseNodeExecutionEngine {
         }
 
         // Stable effect name so repeated submissions (e.g. cue-called) queue in the sequencer.
-        // Inside for-each-light, append iteration index for unique per-light effect names.
-        const iterIdx = context.getForEachIterationIndex()
-        const effectName = this.buildEffectName(actionNode.id, iterIdx)
+        // Inside a for-each body, the iteration key gives each pass its own effect name.
+        const effectName = this.buildEffectName(actionNode.id, context.getForEachIterationKey())
 
         this.debugLog(`submit effect nodeId=${actionNode.id} ctx=${context.id}`, {
           effectName,
@@ -980,8 +979,10 @@ export abstract class BaseNodeExecutionEngine {
         return
       }
 
-      const iterIdx = context.getForEachIterationIndex()
-      const chainEffectName = this.buildChainEffectName(actionChain[0].id, iterIdx)
+      const chainEffectName = this.buildChainEffectName(
+        actionChain[0].id,
+        context.getForEachIterationKey(),
+      )
       this.debugLog(`submit action-chain ctx=${context.id}`, {
         effectName: chainEffectName,
         layer: chainData.baseLayer,
@@ -1077,8 +1078,7 @@ export abstract class BaseNodeExecutionEngine {
     }
     const { layer: resolvedLayer, timing: resolvedTiming, fingerprint: positionFp } = resolved
 
-    const iterIdx = context.getForEachIterationIndex()
-    const effectName = this.buildEffectName(actionNode.id, iterIdx)
+    const effectName = this.buildEffectName(actionNode.id, context.getForEachIterationKey())
     if (this.setPositionSubmissionFingerprint.get(effectName) === positionFp) {
       this.emitNodeExecution('deactivated', actionNode.id)
       this.continueToNextNodes(actionNode.id, context)

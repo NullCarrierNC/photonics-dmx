@@ -44,8 +44,8 @@ export class ExecutionContext {
   private batchDepth: number = 0
   /** Per-node state for for-each-light iteration (index for next iteration, length). */
   private forEachLightState: Map<string, { index: number; length: number }> = new Map()
-  /** Current iteration index when inside a for-each-light body (for unique effect naming). */
-  private forEachIterationIndex: number = -1
+  /** The iteration index of each for-each body this point runs inside, outermost first. */
+  private forEachIterationPath: readonly number[] = []
   private completed = false
   private activeTimers: Set<ReturnType<typeof setTimeout>> = new Set()
 
@@ -152,17 +152,22 @@ export class ExecutionContext {
   }
 
   /**
-   * Get the current for-each-light iteration index (-1 when not inside a for-each body).
+   * The iteration index of each enclosing for-each body, outermost first, joined with ':', or
+   * undefined outside a for-each body. Effect names and raiser keys carry it, so every pass of
+   * nested loops submits under names of its own.
    */
-  public getForEachIterationIndex(): number {
-    return this.forEachIterationIndex
+  public getForEachIterationKey(): string | undefined {
+    return this.forEachIterationPath.length > 0 ? this.forEachIterationPath.join(':') : undefined
   }
 
-  /**
-   * Set the current for-each-light iteration index (used for unique effect naming).
-   */
-  public setForEachIterationIndex(index: number): void {
-    this.forEachIterationIndex = index
+  /** The iteration index of each enclosing for-each body, outermost first. */
+  public getForEachIterationPath(): readonly number[] {
+    return this.forEachIterationPath
+  }
+
+  /** Set the iteration index of each enclosing for-each body, outermost first. */
+  public setForEachIterationPath(path: readonly number[]): void {
+    this.forEachIterationPath = path
   }
 
   /**
@@ -298,7 +303,7 @@ export class ExecutionContext {
     this.batchDepth = 0
     this.activeNodes.clear()
     this.forEachLightState.clear()
-    this.forEachIterationIndex = -1
+    this.forEachIterationPath = []
     this.onNodeCompleteCallback = undefined
     this.onContextCompleteCallback = undefined
   }

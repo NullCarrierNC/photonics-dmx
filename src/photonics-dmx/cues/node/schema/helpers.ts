@@ -93,6 +93,17 @@ const repeated = (keys: Iterable<string>): string[] => {
 export const duplicateVariableNames = (variables: readonly VariableDefinition[]): string[] =>
   repeated(variables.map((variable) => variable.name))
 
+/** Each id more than one cue in a file holds, whatever their kinds. */
+export const duplicateCueIds = (cues: readonly { id: string }[]): string[] =>
+  repeated(cues.map((cue) => cue.id))
+
+/**
+ * Each effect id more than one of a cue's effect references names. Raisers find their effect by
+ * that id alone.
+ */
+export const duplicateEffectReferences = (references: readonly { effectId: string }[]): string[] =>
+  repeated(references.map((reference) => reference.effectId))
+
 /** Each node id a graph gives to more than one node, across every node category. */
 export const duplicateNodeIds = (nodes: NodeGraph<BaseEventNode, ActionNode>): string[] => {
   const all = [

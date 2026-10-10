@@ -19,6 +19,7 @@ import {
   type FixtureFaultReport,
 } from '../../photonics-dmx/helpers/fixtureParsing'
 import { NewerDataError, type ConfigRepairReport } from './configCorruptTypes'
+import { giveRigsOwnLightIds, holdsLightLists } from './rigLightIds'
 import type { UserLightsConfig } from './startupMigrations'
 
 /**
@@ -140,7 +141,8 @@ export function loadLightingLayoutFixtures(
 
 /**
  * Rig lights take their fixture type from the loaded `templates` they name, as the rig's template
- * sync does after the load.
+ * sync does after the load. A light whose id an earlier rig holds gets a new id. A file with a rig
+ * missing a light list is left for the file's validator to reject.
  */
 export function loadDmxRigsFixtures(
   data: DmxRigsConfig,
@@ -160,5 +162,8 @@ export function loadDmxRigsFixtures(
         }
       : rig,
   )
-  return settle(data, { ...data, rigs }, faults, reportRepair)
+  const ownIds = rigs.every(holdsLightLists)
+    ? giveRigsOwnLightIds(rigs, (message) => faults.push({ message, kind: 'reset' }))
+    : rigs
+  return settle(data, { ...data, rigs: ownIds }, faults, reportRepair)
 }

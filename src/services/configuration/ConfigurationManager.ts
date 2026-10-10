@@ -22,6 +22,7 @@ import {
   stampFixtureFile,
   stampRigsFixtureSchema,
 } from './fixtureLoading'
+import { assertOwnLightIds } from './rigLightIds'
 import {
   CURRENT_RIGS_SCHEMA_VERSION,
   migrateDmxRigsConfig,
@@ -555,6 +556,10 @@ export class ConfigurationManager {
   async saveDmxRig(rig: DmxRig, opts: { deactivateOthers?: boolean } = {}): Promise<void> {
     const exclusive = opts.deactivateOthers === true && rig.active === true
     await this.dmxRigs.mutate((current) => {
+      assertOwnLightIds(
+        rig,
+        current.rigs.filter((r) => r.id !== rig.id),
+      )
       const rigs = current.rigs.map((r) =>
         exclusive && r.id !== rig.id && r.active ? { ...r, active: false } : r,
       )
