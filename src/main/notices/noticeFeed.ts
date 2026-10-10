@@ -15,6 +15,9 @@ import { isPlainObject } from '../../shared/plainObject'
 
 const NOTICE_TITLE_MAX_CHARS = 200
 const NOTICE_SUMMARY_MAX_CHARS = 280
+const NOTICE_IMAGE_ALT_MAX_CHARS = 200
+const NOTICE_YARG_VERSIONS_MAX = 20
+const NOTICE_YARG_VERSION_MAX_CHARS = 32
 
 const PHOTONICS_HOST = 'photonics.rocks'
 const GITHUB_HOST = 'github.com'
@@ -86,8 +89,12 @@ function isOneOf<T extends string>(values: readonly T[], value: unknown): value 
 const isPositiveInteger = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value > 0
 
-const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === 'string')
+const isYargVersionList = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= NOTICE_YARG_VERSIONS_MAX &&
+  value.every(
+    (item) => typeof item === 'string' && charCount(item) <= NOTICE_YARG_VERSION_MAX_CHARS,
+  )
 
 const isNoticeTime = (value: unknown): value is string => parseNoticeTime(value) !== null
 
@@ -95,9 +102,8 @@ function validateImage(value: unknown, imageBases: readonly string[]): NoticeIma
   if (!isPlainObject(value)) return null
   const { url, width, height, alt } = value
   if (typeof url !== 'string' || !isAllowedNoticeImageUrl(url, imageBases)) return null
-  if (!isPositiveInteger(width) || !isPositiveInteger(height) || typeof alt !== 'string') {
-    return null
-  }
+  if (!isPositiveInteger(width) || !isPositiveInteger(height)) return null
+  if (typeof alt !== 'string' || charCount(alt) > NOTICE_IMAGE_ALT_MAX_CHARS) return null
   return { url, width, height, alt }
 }
 
@@ -125,7 +131,7 @@ export function validateNotice(raw: unknown, imageBases: readonly string[]): Not
     return null
   }
   if (typeof appliesTo !== 'string' || semver.validRange(appliesTo) === null) return null
-  if (!isStringArray(yargVersions)) return null
+  if (!isYargVersionList(yargVersions)) return null
   if (!isNoticeTime(published)) return null
   if (expires !== null && !isNoticeTime(expires)) return null
   if (!Object.hasOwn(raw, 'image')) return null

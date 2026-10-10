@@ -22,8 +22,8 @@ import {
   writeNoticeCache,
   type CachedNoticeFeed,
 } from './noticeCache'
-import { isAllowedNoticeImageUrl, isAllowedNoticeLink, parseNoticeFeed } from './noticeFeed'
-import { noticeApplies } from './noticeFilter'
+import { isAllowedNoticeLink, parseNoticeFeed } from './noticeFeed'
+import { nextNoticeChange, noticeApplies, type NoticeAudience } from './noticeFilter'
 
 const log = createLogger('notices')
 
@@ -32,6 +32,8 @@ const NOTICE_FETCH_TIMEOUT_MS = 5_000
 const FEED_MAX_BYTES = 256 * 1024
 const IMAGE_MAX_BYTES = 2 * 1024 * 1024
 export const READ_IDS_KEPT = 500
+/** The longest delay `setTimeout` holds. A longer one fires at once. */
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1
 
 interface NoticePrefsStore {
   get(): NoticePrefs
@@ -53,14 +55,6 @@ export interface NoticeServiceOptions {
   openExternal: (url: string) => Promise<void>
   now?: () => number
   timeoutMs?: number
-}
-
-const sameOrigin = (a: string, b: string): boolean => {
-  try {
-    return new URL(a).origin === new URL(b).origin
-  } catch {
-    return false
-  }
 }
 
 const mimeType = (contentType: string): string => contentType.split(';')[0].trim().toLowerCase()
@@ -91,7 +85,10 @@ export class NoticeService {
   private prefsWrite: Promise<void> = Promise.resolve()
   private pageRequested = false
   private firstCheckTimer: ReturnType<typeof setTimeout> | null = null
+  private changeTimer: ReturnType<typeof setTimeout> | null = null
   private started = false
+  /** Aborted by `dispose`, which cancels the fetches in flight. */
+  private readonly lifetime = new AbortController()
   private readonly now: () => number
   private readonly timeoutMs: number
   /** Settles once the cached feed has been read. */
@@ -117,9 +114,21 @@ export class NoticeService {
     this.firstCheckTimer.unref?.()
   }
 
-  dispose(): void {
+  /**
+   * Stops the timers and cancels the check and image fetches in flight, settling once they have
+   * stopped. The service writes no settings or cache after this.
+   */
+  async dispose(): Promise<void> {
+    this.lifetime.abort()
     if (this.firstCheckTimer) clearTimeout(this.firstCheckTimer)
     this.firstCheckTimer = null
+    if (this.changeTimer) clearTimeout(this.changeTimer)
+    this.changeTimer = null
+    await Promise.allSettled([this.inFlight, ...this.imageFetches.values()])
+  }
+
+  private get disposed(): boolean {
+    return this.lifetime.signal.aborted
   }
 
   /**
@@ -201,9 +210,10 @@ export class NoticeService {
 
   /** Writes the notice settings one change at a time, each from the result of the last. */
   private updatePrefs(change: (prefs: NoticePrefs) => NoticePrefs): Promise<void> {
-    const write = this.prefsWrite.then(() =>
-      this.options.prefs.set(change(this.options.prefs.get())),
-    )
+    const write = this.prefsWrite.then(() => {
+      if (this.disposed) throw new Error('The notice service has stopped')
+      return this.options.prefs.set(change(this.options.prefs.get()))
+    })
     this.prefsWrite = write.catch(() => undefined)
     return write
   }
@@ -213,24 +223,52 @@ export class NoticeService {
     return this.applicable().find((notice) => notice.id === id)
   }
 
+  private audience(): NoticeAudience {
+    return { appVersion: this.options.appVersion, channel: this.options.channel }
+  }
+
   private applicable(): Notice[] {
-    const audience = { appVersion: this.options.appVersion, channel: this.options.channel }
+    const audience = this.audience()
     const nowMs = this.now()
     return this.feed.items.filter((notice) => noticeApplies(notice, audience, nowMs))
   }
 
   private publish(): void {
     this.options.broadcast(this.snapshot())
+    this.scheduleNextChange()
+  }
+
+  /** Publishes again when a notice for this build is next published or expires. */
+  private scheduleNextChange(): void {
+    if (this.changeTimer) clearTimeout(this.changeTimer)
+    this.changeTimer = null
+    if (this.disposed || !this.options.prefs.get().enabled) return
+    const nowMs = this.now()
+    const next = nextNoticeChange(this.feed.items, this.audience(), nowMs)
+    if (next === null) return
+    this.changeTimer = setTimeout(
+      () => {
+        this.changeTimer = null
+        if (this.now() >= next) this.publish()
+        else this.scheduleNextChange()
+      },
+      Math.min(next - nowMs, MAX_TIMER_DELAY_MS),
+    )
+    this.changeTimer.unref?.()
   }
 
   private async fetchFeed(): Promise<NoticeCheckResult> {
     const { feedUrl, cacheDir } = this.options
-    const result = await boundedFetch(this.options.fetch, feedUrl, {
-      timeoutMs: this.timeoutMs,
-      maxBytes: FEED_MAX_BYTES,
-      acceptsContentType: (type) => mimeType(type) === 'application/json',
-      acceptsFinalUrl: (url) => sameOrigin(url, feedUrl),
-    })
+    const result = await boundedFetch(
+      this.options.fetch,
+      feedUrl,
+      {
+        timeoutMs: this.timeoutMs,
+        maxBytes: FEED_MAX_BYTES,
+        acceptsContentType: (type) => mimeType(type) === 'application/json',
+      },
+      this.lifetime.signal,
+    )
     if (!result.ok) {
       log.debug(`Notice check failed: ${result.reason}`)
       return { outcome: 'failed' }
@@ -247,6 +285,7 @@ export class NoticeService {
       log.debug('Notice feed is not an array')
       return { outcome: 'failed' }
     }
+    if (this.disposed) return { outcome: 'failed' }
 
     const before = new Set(this.applicable().map((notice) => notice.id))
     const fetchedAt = new Date(this.now()).toISOString()
@@ -261,6 +300,7 @@ export class NoticeService {
     } catch (error) {
       log.warn('Failed to record the notice check time:', error)
     }
+    if (this.disposed) return { outcome: 'failed' }
     try {
       await pruneNoticeImages(cacheDir, items)
     } catch (error) {
@@ -279,21 +319,27 @@ export class NoticeService {
   /** Caches the images of the notices that apply, so they show offline. */
   private async prefetchImages(): Promise<void> {
     for (const notice of this.applicable()) {
+      if (this.disposed) return
       if (notice.image) await this.imageDataUrl(notice.id)
     }
   }
 
   private async loadImage(notice: Notice): Promise<string | null> {
-    const { cacheDir, imageBases } = this.options
+    const { cacheDir } = this.options
     const cached = await readCachedNoticeImage(cacheDir, notice)
     if (cached) return toDataUrl(cached.bytes, cached.contentType)
     if (!notice.image) return null
-    const result = await boundedFetch(this.options.fetch, notice.image.url, {
-      timeoutMs: this.timeoutMs,
-      maxBytes: IMAGE_MAX_BYTES,
-      acceptsContentType: (type) => Object.hasOwn(NOTICE_IMAGE_TYPES, mimeType(type)),
-      acceptsFinalUrl: (url) => isAllowedNoticeImageUrl(url, imageBases),
-    })
+    const result = await boundedFetch(
+      this.options.fetch,
+      notice.image.url,
+      {
+        timeoutMs: this.timeoutMs,
+        maxBytes: IMAGE_MAX_BYTES,
+        acceptsContentType: (type) => Object.hasOwn(NOTICE_IMAGE_TYPES, mimeType(type)),
+      },
+      this.lifetime.signal,
+    )
+    if (this.disposed) return null
     if (!result.ok) {
       log.debug(`Notice ${notice.id} image failed: ${result.reason}`)
       return null

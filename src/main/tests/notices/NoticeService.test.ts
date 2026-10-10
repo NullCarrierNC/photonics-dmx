@@ -14,8 +14,10 @@ import {
   fakeFetch,
   feedItem,
   hangingFetch,
+  heldFetch,
   IMAGE_BASES,
   jsonResponse,
+  redirectingFetch,
   releaseItem,
 } from '../helpers/noticeFeed'
 
@@ -36,18 +38,21 @@ const news = feedItem({ id: 716, title: 'Defaults only', url: null })
 
 let cacheDir: string
 let storedPrefs: NoticePrefs
+let launched: NoticeService[] = []
 
 beforeEach(() => {
   cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'photonics-notices-'))
   storedPrefs = { ...DEFAULT_NOTICE_PREFS }
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await Promise.all(launched.map((service) => service.dispose()))
+  launched = []
   fs.rmSync(cacheDir, { recursive: true, force: true })
 })
 
 /** A service over the shared cache folder and prefs, as one launch of the app would make. */
-function launch(fetch: NoticeFetch, appVersion = '0.8.0') {
+function launch(fetch: NoticeFetch, appVersion = '0.8.0', now = () => NOW) {
   const broadcasts: NoticesSnapshot[] = []
   const opened: string[] = []
   const service = new NoticeService({
@@ -67,9 +72,10 @@ function launch(fetch: NoticeFetch, appVersion = '0.8.0') {
     openExternal: async (url) => {
       opened.push(url)
     },
-    now: () => NOW,
+    now,
     timeoutMs: 50,
   })
+  launched.push(service)
   return { service, broadcasts, opened }
 }
 
@@ -194,13 +200,39 @@ describe('NoticeService checks', () => {
       const { service } = launch(fetch)
       service.start()
 
-      service.dispose()
+      await service.dispose()
       await jest.advanceTimersByTimeAsync(FIRST_CHECK_DELAY_MS)
 
       expect(calls).toHaveLength(0)
     } finally {
       jest.useRealTimers()
     }
+  })
+
+  it('writes nothing once disposed during a check', async () => {
+    const { fetch, release } = heldFetch(() => jsonResponse([news]))
+    const { service } = launch(fetch)
+    await service.loaded
+    const checking = service.check()
+
+    await service.dispose()
+    release()
+
+    expect(await checking).toEqual({ outcome: 'failed' })
+    expect(storedPrefs).toEqual(DEFAULT_NOTICE_PREFS)
+    expect(fs.existsSync(path.join(cacheDir, NOTICE_CACHE_FILE))).toBe(false)
+  })
+
+  it('refuses a settings change once disposed', async () => {
+    const { service } = launch(serving([news]).fetch)
+    await service.loaded
+    await service.check()
+    const before = storedPrefs
+
+    await service.dispose()
+
+    await expect(service.markRead(716)).rejects.toThrow()
+    expect(storedPrefs).toBe(before)
   })
 
   it('checks straight away when notices are turned on', async () => {
@@ -213,6 +245,76 @@ describe('NoticeService checks', () => {
 
     expect(storedPrefs.enabled).toBe(true)
     expect(calls).toHaveLength(1)
+  })
+})
+
+describe('NoticeService schedule', () => {
+  const HOUR_MS = 60 * 60 * 1000
+  const DAY_MS = 24 * HOUR_MS
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW, doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  async function launchChecked(items: Record<string, unknown>[]) {
+    const launched = launch(serving(items).fetch, '0.8.0', () => Date.now())
+    await launched.service.loaded
+    await launched.service.check()
+    return launched
+  }
+
+  it('tells every window when a notice expires', async () => {
+    const expiring = feedItem({ id: 750, expires: '2026-10-10T01:00:00Z' })
+    const { broadcasts } = await launchChecked([news, expiring])
+    expect(ids(broadcasts.at(-1)!)).toEqual([716, 750])
+
+    await jest.advanceTimersByTimeAsync(HOUR_MS - 1)
+    expect(ids(broadcasts.at(-1)!)).toEqual([716, 750])
+    await jest.advanceTimersByTimeAsync(1)
+    expect(ids(broadcasts.at(-1)!)).toEqual([716])
+  })
+
+  it('tells every window when a scheduled notice is published', async () => {
+    const scheduled = feedItem({ id: 751, published: '2026-10-10T00:30:00Z' })
+    const { broadcasts } = await launchChecked([news, scheduled])
+    expect(ids(broadcasts.at(-1)!)).toEqual([716])
+
+    await jest.advanceTimersByTimeAsync(HOUR_MS / 2)
+    expect(ids(broadcasts.at(-1)!)).toEqual([751, 716])
+  })
+
+  it('waits past the timer range for a notice published weeks ahead', async () => {
+    const later = feedItem({ id: 752, published: '2026-11-19T00:00:00Z' })
+    const { broadcasts } = await launchChecked([news, later])
+    const published = broadcasts.length
+
+    await jest.advanceTimersByTimeAsync(39 * DAY_MS)
+    expect(broadcasts).toHaveLength(published)
+    await jest.advanceTimersByTimeAsync(DAY_MS)
+    expect(ids(broadcasts.at(-1)!)).toEqual([752, 716])
+  })
+
+  it('republishes nothing for a notice on another channel', async () => {
+    const laser = feedItem({ id: 753, channel: 'laser', expires: '2026-10-10T01:00:00Z' })
+    const { broadcasts } = await launchChecked([news, laser])
+    const published = broadcasts.length
+
+    await jest.advanceTimersByTimeAsync(DAY_MS)
+    expect(broadcasts).toHaveLength(published)
+  })
+
+  it('republishes nothing once disposed', async () => {
+    const expiring = feedItem({ id: 750, expires: '2026-10-10T01:00:00Z' })
+    const { service, broadcasts } = await launchChecked([news, expiring])
+    const published = broadcasts.length
+
+    await service.dispose()
+    await jest.advanceTimersByTimeAsync(DAY_MS)
+    expect(broadcasts).toHaveLength(published)
   })
 })
 
@@ -261,6 +363,7 @@ describe('NoticeService failures', () => {
         .fetch,
     ],
     ['a top-level object', serving({ notices: [news] }).fetch],
+    ['a redirect', redirectingFetch([critical])],
   ]
 
   it.each(failures)('keeps the cached feed and raises nothing on %s', async (_label, fetch) => {
@@ -485,6 +588,25 @@ describe('NoticeService links and images', () => {
     await service.check()
 
     expect(await service.imageDataUrl(740)).toBeNull()
+  })
+
+  it('caches no image once disposed during the prefetch', async () => {
+    const held = heldFetch(
+      () => new Response(PNG_BYTES, { headers: { 'content-type': 'image/png' } }),
+    )
+    const { service } = launch((url, init) =>
+      url === IMAGE_URL ? held.fetch(url, init) : Promise.resolve(jsonResponse([withImage])),
+    )
+    await service.loaded
+    await service.check()
+    const image = service.imageDataUrl(740)
+
+    await service.dispose()
+    held.release()
+
+    expect(await image).toBeNull()
+    const imageDir = path.join(cacheDir, NOTICE_IMAGE_DIR)
+    expect(fs.existsSync(imageDir) ? fs.readdirSync(imageDir) : []).toEqual([])
   })
 
   it('drops cached images no notice holds after a fetch', async () => {
