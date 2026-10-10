@@ -547,7 +547,7 @@ describe('ConfigurationManager', () => {
     it('aligns stale rig snapshots to current templates at load and persists the result', async () => {
       // The user's saved rig was created before Strobe Channel? was enabled on the template, so
       // its frontLights[0].channels record is missing strobeChannel and there is no strobeValues.
-      // The current template (lights.json) has both, and the load reconciles them.
+      // The current template (lights.json) has both, and the load derives the channel.
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
           return JSON.stringify({ effectDebounce: 0 })
@@ -630,8 +630,7 @@ describe('ConfigurationManager', () => {
       const synced = rigs[0]!.config.frontLights[0]!
       // strobe channel filled from template offset (5 - 1 = 4, applied to master 11 → 15)
       expect(synced.channels).toHaveProperty('strobeChannel', 15)
-      // strobeValues materialised from the template
-      expect(synced.strobeValues).toEqual({ slow: 10, medium: 100, fast: 200, fastest: 250 })
+      expect(synced).not.toHaveProperty('strobeValues')
       // rig-owned fields preserved
       expect(synced.id).toBe('l-1')
       expect(synced.isStrobeEnabled).toBe(true)
@@ -645,7 +644,7 @@ describe('ConfigurationManager', () => {
     })
 
     it('writes nothing when the rigs are read', async () => {
-      // Same stale-rig setup: the saved rig is missing strobeChannel/strobeValues, which the load
+      // Same stale-rig setup: the saved rig is missing strobeChannel, which the load
       // heals. getActiveRigs/getDmxRig call getDmxRigs() in bursts, and none of them writes.
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
@@ -726,12 +725,10 @@ describe('ConfigurationManager', () => {
         String(c[0]).includes('dmxRigs.json'),
       )
       expect(rigsWrites).toEqual([])
-      expect(cm.getDmxRigs()[0]!.config.frontLights[0]!.strobeValues).toEqual({
-        slow: 10,
-        medium: 100,
-        fast: 200,
-        fastest: 250,
-      })
+      expect(cm.getDmxRigs()[0]!.config.frontLights[0]!.channels).toHaveProperty(
+        'strobeChannel',
+        15,
+      )
     })
 
     it('syncRigsWithUserLights returns false when nothing changed', async () => {

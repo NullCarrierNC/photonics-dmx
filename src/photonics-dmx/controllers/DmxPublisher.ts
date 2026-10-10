@@ -10,7 +10,12 @@ import type { DmxValuesPayload } from '../../shared/ipcTypes'
 import { DmxLightManager } from './DmxLightManager'
 import { blackoutUniverse, normaliseUniverseBuffer } from '../helpers/dmxHelpers'
 import { resolveMovingHeadAxes, StrobePeakLatch } from './publisherLightOutput'
-import { FixtureChannelWriter, strobeChannelChops, type LightOutput } from './fixtureChannelWriter'
+import {
+  FixtureChannelWriter,
+  strobeChannelChops,
+  type FixtureTemplateLookup,
+  type LightOutput,
+} from './fixtureChannelWriter'
 import type { PublisherSenders } from './SenderManager'
 import { LightStateManager, type LightStatesListener } from './sequencer/LightStateManager'
 import type {
@@ -84,6 +89,8 @@ export interface DmxPublisherOptions {
   masterOutput?: MasterOutputState
   /** Milliseconds to hold wire output, read per frame. See {@link WireOutputDelay}. */
   getLagCompensationMs?: () => number
+  /** A rig light's template, read per strobe channel write, so its strobe speeds apply live. */
+  getFixtureTemplate?: FixtureTemplateLookup
 }
 
 /**
@@ -156,7 +163,7 @@ export class DmxPublisher {
   /** Set once `shutdown` has sent the final blackout. Nothing may reach the wire afterwards. */
   private _isShutDown = false
   /** Turns each light's resolved colour into bytes at its fixture's addresses. */
-  private readonly _channelWriter = new FixtureChannelWriter()
+  private readonly _channelWriter: FixtureChannelWriter
   /** Reused for every light in a frame, so handing one to the writer allocates nothing. */
   private _lightOutput: LightOutput = { red: 0, green: 0, blue: 0, intensity: 0, pan: 0, tilt: 0 }
   /** Steady colour for a fixture whose own strobe channel is chopping. */
@@ -216,6 +223,7 @@ export class DmxPublisher {
     this._lightStateManager = lightStateManager
     this._strobeStateManager = strobeStateManager
     this._strobeFlashGate = new StrobeFlashGate(strobeStateManager)
+    this._channelWriter = new FixtureChannelWriter(options.getFixtureTemplate)
     if (options.timing) {
       this._timing = options.timing
     }

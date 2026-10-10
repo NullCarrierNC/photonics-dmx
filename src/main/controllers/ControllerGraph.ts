@@ -220,6 +220,8 @@ export class ControllerGraph {
             getAudioLagCompensationMs: () => config.getPreference('audioLagCompensationMs'),
           },
         ),
+      getFixtureTemplate: (fixtureId) =>
+        config.getUserLights().find((template) => template.id === fixtureId),
     })
     this.deps.venueFrameProcessor.setVenuePostProcessingEnabled(
       normalizeVenuePostProcessingEnabled(config.getPreference('venuePostProcessingEnabled')),

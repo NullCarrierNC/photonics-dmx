@@ -14,11 +14,12 @@ import {
   setMinLogLevel,
   type LogEntry,
 } from '../../../shared/logger'
-import { FixtureTypes, type DmxFixture, type ExtraChannel, type RgbFixture } from '../../types'
+import { FixtureTypes, type DmxLight, type ExtraChannel, type RgbLight } from '../../types'
 
-function fixture(overrides: Partial<RgbFixture> = {}): RgbFixture {
+function fixture(overrides: Partial<RgbLight> = {}): RgbLight {
   return {
     id: 'fixture-1',
+    fixtureId: 'template-1',
     position: 1,
     fixture: FixtureTypes.RGB,
     label: 'PAR',
@@ -173,7 +174,7 @@ describe('FixtureChannelWriter', () => {
 
   it('writes fixed channels for planned fixtures no light state reached', () => {
     const wire: Record<number, number> = {}
-    const fixtures = new Map<string, DmxFixture>([
+    const fixtures = new Map<string, DmxLight>([
       ['visited', fixture({ extraChannels: [fixed(10, 5)] })],
       ['unvisited', fixture({ extraChannels: [fixed(11, 6)] })],
       ['unplanned', fixture()],
@@ -185,8 +186,52 @@ describe('FixtureChannelWriter', () => {
   })
 })
 
+describe('FixtureChannelWriter strobe channel', () => {
+  const ownValues = { slow: 1, medium: 2, fast: 3, fastest: 4 }
+  const templateValues = { slow: 10, medium: 20, fast: 30, fastest: 40 }
+  const chopping = (overrides: Partial<RgbLight> = {}): RgbLight =>
+    fixture({
+      channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 5 },
+      ...overrides,
+    })
+  const template = fixture({ id: 'template-1', strobeValues: templateValues })
+  const writerWithTemplate = (wire: Record<number, number>): FixtureChannelWriter => {
+    const writer = new FixtureChannelWriter((fixtureId) =>
+      fixtureId === 'template-1' ? template : undefined,
+    )
+    writer.beginRig([wire], null)
+    return writer
+  }
+
+  it("writes the template's value for a light with none of its own", () => {
+    const wire: Record<number, number> = {}
+    writerWithTemplate(wire).writeLight('l1', chopping(), output(), 'fast', false)
+    expect(wire[5]).toBe(30)
+  })
+
+  it("writes the light's own value over its template's", () => {
+    const wire: Record<number, number> = {}
+    const own = chopping({ strobeValues: ownValues })
+    writerWithTemplate(wire).writeLight('l1', own, output(), 'fast', false)
+    expect(wire[5]).toBe(3)
+  })
+
+  it("writes the template's value for a chopping light no light state reached", () => {
+    const wire: Record<number, number> = {}
+    const lights = new Map<string, DmxLight>([['l1', chopping()]])
+    writerWithTemplate(wire).writeUnvisited(lights, new Set(), new Set(['l1']), 'slow')
+    expect(wire[5]).toBe(10)
+  })
+
+  it('writes the default value for a light whose template has none', () => {
+    const wire: Record<number, number> = {}
+    writerFor(wire).writeLight('l1', chopping(), output(), 'fast', false)
+    expect(wire[5]).toBe(192)
+  })
+})
+
 describe('strobeChannelChops', () => {
-  const strobeLight = (strobeChannel: number): RgbFixture =>
+  const strobeLight = (strobeChannel: number): RgbLight =>
     fixture({
       isStrobeEnabled: true,
       channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel },

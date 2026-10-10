@@ -1,5 +1,11 @@
 import equal from 'fast-deep-equal'
-import { clampDerivedDmxChannel, DMX_CHANNEL_MAX, FixtureTypes, isValidDmxChannel } from '../types'
+import {
+  clampDerivedDmxChannel,
+  DEFAULT_STROBE_CHANNEL_VALUES,
+  DMX_CHANNEL_MAX,
+  FixtureTypes,
+  isValidDmxChannel,
+} from '../types'
 import { isRgbFamilyWithStrobeChannel } from './strobeChannelRigInspection'
 import type {
   DmxFixture,
@@ -11,15 +17,16 @@ import type {
   LightingConfiguration,
   RgbDmxChannels,
   RgbMovingHeadDmxChannels,
+  StrobeChannelValues,
 } from '../types'
 
 /**
  * Reconciles rig-stored light snapshots with their source fixture templates from MyLights.
  *
  * Rig lights are stored as snapshot copies of the template they were created from, plus per-light
- * state (DMX position, calibration, etc.). When the user edits a template — adds a strobe channel,
- * adds an amber channel, renames, tunes default strobe values — the rig's snapshot doesn't pick up the
- * change automatically. This module owns the reconciliation rules.
+ * state (DMX position, calibration, etc.). When the user edits a template (adds a strobe channel,
+ * adds an amber channel, renames), the rig's snapshot doesn't pick up the change automatically.
+ * This module owns the reconciliation rules.
  *
  * A rig is an *implementation* of its template: a change to the root template propagates down.
  *
@@ -32,7 +39,6 @@ import type {
  *    channel stays 0. A template with no master (0) gives its channels no offset, so its rig
  *    lights keep their own master, derive every other channel as 0 and are `unplaced` until it
  *    has one. A rig light with no usable master address derives every channel as 0.
- *  - Default `strobeValues` (when the rig has no per-light override)
  *  - `extraChannels`: user-added channels beyond the archetype map. `type`/`value`/`scale` are
  *    copied verbatim; each `channel` is offset-derived from the template the same way the base
  *    channels are (see {@link deriveExtraChannelsForMaster}).
@@ -47,7 +53,9 @@ import type {
  *  - `masterDimmer` — the light's per-rig DMX start address (the one value the rig owns; all
  *    other channels derive from it plus the template offsets)
  *  - `config` overrides — once a moving-head is calibrated per-light, those stick
- *  - `strobeValues` overrides — when explicitly set per-light
+ *  - `strobeValues`, which a rig light carries only when the user sets them on that light. A light
+ *    without them reads its template's at write time ({@link resolveStrobeValues}). A template with
+ *    no strobe channel gives its rig lights none.
  *  - `isStrobeEnabled` — this is a layout-level toggle (LightChannelsConfig's "Use as strobe"),
  *    not a template property after creation
  *
@@ -200,6 +208,17 @@ function syncOrphanedLight(light: DmxLight): { light: DmxLight; changed: boolean
 }
 
 /**
+ * The strobe speed values a light writes to its strobe channel: its own when the user set them on
+ * the light, else its template's, else {@link DEFAULT_STROBE_CHANNEL_VALUES}.
+ */
+export function resolveStrobeValues(
+  light: Pick<DmxFixture, 'strobeValues'>,
+  template: Pick<DmxFixture, 'strobeValues'> | undefined,
+): Readonly<StrobeChannelValues> {
+  return light.strobeValues ?? template?.strobeValues ?? DEFAULT_STROBE_CHANNEL_VALUES
+}
+
+/**
  * Aligns a single rig light to its current template. Returns the input unchanged (same reference,
  * `changed: false`) when the rig already matches the template, or when no template is found and
  * the light has a master ({@link syncOrphanedLight}).
@@ -231,14 +250,7 @@ export function syncDmxLightWithTemplate(
   // without one, or a dedicated strobe, gives the rig light none.
   const templateHasStrobeChannel = isRgbFamilyWithStrobeChannel(template)
 
-  // strobeValues: per-light override is preserved when present; otherwise materialize the template's
-  // defaults onto the rig light so the publisher reads a self-contained snapshot.
-  let nextStrobeValues: DmxLight['strobeValues'] = light.strobeValues
-  if (!templateHasStrobeChannel) {
-    nextStrobeValues = undefined
-  } else if (light.strobeValues == null && template.strobeValues != null) {
-    nextStrobeValues = { ...template.strobeValues }
-  }
+  const nextStrobeValues = templateHasStrobeChannel ? light.strobeValues : undefined
 
   // config: existing rig calibration always wins. Adopt template's defaults only when the rig has
   // none (e.g. fixture-type changed from non-MH to MH). If the template no longer has a config

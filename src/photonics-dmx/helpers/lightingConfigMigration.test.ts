@@ -5,7 +5,14 @@ import {
   DEFAULT_STROBE_CHANNEL_VALUES,
   FixtureTypes,
 } from '../types'
-import type { DmxLight, DmxRig, LightingConfiguration } from '../types'
+import type {
+  DmxFixture,
+  DmxLight,
+  DmxRig,
+  LightingConfiguration,
+  RgbLight,
+  StrobeChannelValues,
+} from '../types'
 import {
   CURRENT_RIGS_SCHEMA_VERSION,
   migrateDmxRigsConfig,
@@ -186,7 +193,7 @@ describe('migrateDmxRigsConfig', () => {
       config: emptyMigratedConfig,
     }
 
-    const { config, changed } = migrateDmxRigsConfig({ rigs: [legacy, alreadyOk] })
+    const { config, changed } = migrateDmxRigsConfig({ rigs: [legacy, alreadyOk] }, [])
 
     expect(changed).toBe(true)
     expect(config.rigs[0]!.config.lightLayout.id).toBe('two-rows')
@@ -202,7 +209,7 @@ describe('migrateDmxRigsConfig', () => {
       config: emptyMigratedConfig,
     }
     const input = { rigs: [rig], schemaVersion: CURRENT_RIGS_SCHEMA_VERSION }
-    const { config, changed } = migrateDmxRigsConfig(input)
+    const { config, changed } = migrateDmxRigsConfig(input, [])
     expect(changed).toBe(false)
     expect(config).toBe(input)
   })
@@ -224,10 +231,13 @@ describe('migrateDmxRigsConfig', () => {
         strobeLights: [],
       },
     }
-    const { config, changed } = migrateDmxRigsConfig({
-      rigs: [rig],
-      schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
-    })
+    const { config, changed } = migrateDmxRigsConfig(
+      {
+        rigs: [rig],
+        schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
+      },
+      [],
+    )
     expect(changed).toBe(false)
     expect(config.rigs[0]!.config.lightLayout.id).toBe('front-back')
     expect(config.rigs[0]).toBe(rig)
@@ -244,10 +254,13 @@ describe('migrateDmxRigsConfig', () => {
         frontLights: [rgbLight('a', 'front'), rgbLight('b', 'front'), rgbLight('c', 'front')],
       },
     }
-    const { config, changed } = migrateDmxRigsConfig({
-      rigs: [rig],
-      schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
-    })
+    const { config, changed } = migrateDmxRigsConfig(
+      {
+        rigs: [rig],
+        schemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
+      },
+      [],
+    )
     expect(changed).toBe(true)
     expect(config.rigs[0]!.config.numLights).toBe(3)
   })
@@ -266,14 +279,14 @@ describe('migrateDmxRigsConfig', () => {
     }
     const input = { rigs: [], schemaVersion: newer }
 
-    expect(migrateDmxRigsConfig(input)).toEqual({ config: input, changed: false })
-    expect(migrateDmxRigsConfig({ rigs: [rig], schemaVersion: newer }).config.schemaVersion).toBe(
-      newer,
-    )
+    expect(migrateDmxRigsConfig(input, [])).toEqual({ config: input, changed: false })
+    expect(
+      migrateDmxRigsConfig({ rigs: [rig], schemaVersion: newer }, []).config.schemaVersion,
+    ).toBe(newer)
   })
 
   it('stamps schemaVersion on first load even when rigs array is empty', () => {
-    const { config, changed } = migrateDmxRigsConfig({ rigs: [] })
+    const { config, changed } = migrateDmxRigsConfig({ rigs: [] }, [])
     expect(changed).toBe(true)
     expect(config.schemaVersion).toBe(CURRENT_RIGS_SCHEMA_VERSION)
     expect(config.rigs).toEqual([])
@@ -297,7 +310,7 @@ describe('migrateDmxRigsConfig', () => {
       },
       outputs: ['sacn', 'opendmx'],
     }
-    const { config, changed } = migrateDmxRigsConfig({ rigs: [rig], schemaVersion: 3 })
+    const { config, changed } = migrateDmxRigsConfig({ rigs: [rig], schemaVersion: 3 }, [])
     expect(changed).toBe(true) // stamp bumped 3 → 4
     expect(config.schemaVersion).toBe(CURRENT_RIGS_SCHEMA_VERSION)
     expect(config.rigs[0]!.outputs).toEqual(['sacn', 'opendmx'])
@@ -317,7 +330,7 @@ describe('migrateDmxRigsConfig', () => {
         strobeLights: [],
       },
     }
-    const { config } = migrateDmxRigsConfig({ rigs: [rig], schemaVersion: 3 })
+    const { config } = migrateDmxRigsConfig({ rigs: [rig], schemaVersion: 3 }, [])
     expect(config.schemaVersion).toBe(CURRENT_RIGS_SCHEMA_VERSION)
     expect(config.rigs[0]!.outputs).toBeUndefined()
   })
@@ -346,10 +359,13 @@ describe('migrateDmxRigsConfig', () => {
       mirrorHoriz: true,
       mirrorVert: true,
     }
-    const { config, changed } = migrateDmxRigsConfig({
-      rigs: [plainRig, mirroredRig],
-      schemaVersion: 4,
-    })
+    const { config, changed } = migrateDmxRigsConfig(
+      {
+        rigs: [plainRig, mirroredRig],
+        schemaVersion: 4,
+      },
+      [],
+    )
     expect(changed).toBe(true) // stamp bumped 4 → 5
     expect(config.schemaVersion).toBe(CURRENT_RIGS_SCHEMA_VERSION)
     expect(config.rigs[0]!.mirrorHoriz).toBeUndefined()
@@ -378,9 +394,83 @@ describe('migrateDmxRigsConfig', () => {
         strobeLights: [],
       },
     }
-    const { config } = migrateDmxRigsConfig({ rigs: [rig], schemaVersion: 3 })
+    const { config } = migrateDmxRigsConfig({ rigs: [rig], schemaVersion: 3 }, [])
     expect(config.rigs[0]!.config.lightLayout.id).toBe('front-back')
     expect(config.schemaVersion).toBe(CURRENT_RIGS_SCHEMA_VERSION)
+  })
+})
+
+describe('migrateDmxRigsConfig strobe speed values', () => {
+  const values = { slow: 60, medium: 128, fast: 192, fastest: 255 }
+  const template: DmxFixture = {
+    id: 'tpl-1',
+    position: 0,
+    fixture: FixtureTypes.RGB,
+    label: 'PAR',
+    name: 'PAR',
+    isStrobeEnabled: false,
+    channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 5 },
+    strobeValues: values,
+  }
+  const strobeLight = (strobeValues: StrobeChannelValues, fixtureId = 'tpl-1'): RgbLight => ({
+    id: 'a',
+    fixtureId,
+    position: 1,
+    fixture: FixtureTypes.RGB,
+    label: 'a',
+    name: 'a',
+    isStrobeEnabled: true,
+    group: 'front',
+    channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 5 },
+    mount: 'floor',
+    strobeValues,
+  })
+  const rigsOf = (light: DmxLight, schemaVersion: number) => ({
+    schemaVersion,
+    rigs: [
+      {
+        id: 'rig-1',
+        name: 'Rig',
+        active: true,
+        config: {
+          numLights: 1,
+          lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
+          strobeType: ConfigStrobeType.AllCapable,
+          frontLights: [light],
+          backLights: [],
+          strobeLights: [light],
+        },
+      },
+    ],
+  })
+  const migratedLights = (light: DmxLight, schemaVersion: number) => {
+    const { config } = migrateDmxRigsConfig(rigsOf(light, schemaVersion), [template])
+    return [...config.rigs[0]!.config.frontLights, ...config.rigs[0]!.config.strobeLights]
+  }
+
+  it("drops values equal to the template's from a file below v9", () => {
+    for (const light of migratedLights(strobeLight({ ...values }), 8)) {
+      expect(light).not.toHaveProperty('strobeValues')
+    }
+  })
+
+  it("keeps values that differ from the template's", () => {
+    const own = { ...values, slow: 30 }
+    for (const light of migratedLights(strobeLight(own), 8)) {
+      expect(light.strobeValues).toEqual(own)
+    }
+  })
+
+  it('keeps the values of a light whose template is gone', () => {
+    for (const light of migratedLights(strobeLight({ ...values }, 'tpl-gone'), 8)) {
+      expect(light.strobeValues).toEqual(values)
+    }
+  })
+
+  it("keeps values equal to the template's in a v9 file, where the user set them", () => {
+    for (const light of migratedLights(strobeLight({ ...values }), 9)) {
+      expect(light.strobeValues).toEqual(values)
+    }
   })
 })
 

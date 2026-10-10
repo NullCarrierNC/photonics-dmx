@@ -1,4 +1,4 @@
-import { DEFAULT_STROBE_CHANNEL_VALUES, isFixtureType, type DmxFixture } from '../types'
+import { isFixtureType, type DmxFixture, type DmxLight } from '../types'
 import type { StrobeSpeedSlot } from '../cues/types/cueTypes'
 import {
   applyChannelMixPlan,
@@ -7,6 +7,7 @@ import {
 } from '../helpers/colorChannelMixer'
 import { buildBrightnessScaleMap, scaleDmxValueByPercent } from '../helpers/brightnessScaling'
 import { hasHardwareStrobeChannel } from '../helpers/strobeChannelRigInspection'
+import { resolveStrobeValues } from '../helpers/rigTemplateSync'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('FixtureChannelWriter')
 
@@ -23,9 +24,8 @@ export function strobeChannelChops(
   return slot != null && inStrobeGroup && hasHardwareStrobeChannel(fixture)
 }
 
-function strobeChannelValue(fixture: DmxFixture, slot: StrobeSpeedSlot): number {
-  return (fixture.strobeValues ?? DEFAULT_STROBE_CHANNEL_VALUES)[slot]
-}
+/** Finds the fixture template a rig light names, read on every strobe channel write. */
+export type FixtureTemplateLookup = (fixtureId: string) => DmxFixture | undefined
 
 /** A light's values once the colour stages have run, ready to address. */
 export interface LightOutput {
@@ -44,6 +44,8 @@ export interface LightOutput {
  * change.
  */
 export class FixtureChannelWriter {
+  constructor(private readonly templateFor: FixtureTemplateLookup = () => undefined) {}
+
   /** Light ids already reported for out-of-range channel numbers. */
   private _reportedBadChannelLights = new Set<string>()
   /** Light ids already reported for excluded extra channels. Separate from the range set, so a
@@ -94,7 +96,7 @@ export class FixtureChannelWriter {
    */
   public writeLight(
     lightId: string,
-    fixture: DmxFixture,
+    fixture: DmxLight,
     output: Readonly<LightOutput>,
     strobeSlot: StrobeSpeedSlot | null,
     additiveWhite: boolean,
@@ -140,7 +142,7 @@ export class FixtureChannelWriter {
           value = output.tilt
           break
         case 'strobeChannel':
-          value = strobeSlot ? strobeChannelValue(fixture, strobeSlot) : 0
+          value = strobeSlot ? this._strobeChannelValue(fixture, strobeSlot) : 0
           break
         default:
           continue
@@ -165,7 +167,7 @@ export class FixtureChannelWriter {
    * need a state, so nothing else goes out.
    */
   public writeUnvisited(
-    fixtures: ReadonlyMap<string, DmxFixture>,
+    fixtures: ReadonlyMap<string, DmxLight>,
     visited: ReadonlySet<string>,
     strobeLightIds: ReadonlySet<string>,
     strobeSlot: StrobeSpeedSlot | null,
@@ -180,13 +182,17 @@ export class FixtureChannelWriter {
         typeof strobeChannel === 'number' &&
         strobeChannelChops(fixture, strobeLightIds.has(lightId), strobeSlot)
       ) {
-        this._write(strobeChannel, strobeChannelValue(fixture, strobeSlot), 'strobeChannel')
+        this._write(strobeChannel, this._strobeChannelValue(fixture, strobeSlot), 'strobeChannel')
       }
       const plan = this._mixPlanFor(fixture)
       if (!plan) continue
       this._warnInvalidExtras(lightId, plan)
       for (const fw of plan.fixedWrites) this._write(fw.channel, fw.value, 'fixed channel')
     }
+  }
+
+  private _strobeChannelValue(light: DmxLight, slot: StrobeSpeedSlot): number {
+    return resolveStrobeValues(light, this.templateFor(light.fixtureId))[slot]
   }
 
   private _write(channelNumber: number, value: number, channelLabel: string): void {

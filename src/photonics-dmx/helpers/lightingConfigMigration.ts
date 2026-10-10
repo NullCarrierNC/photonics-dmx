@@ -1,3 +1,4 @@
+import equal from 'fast-deep-equal'
 import type { DmxFixture, DmxLight, DmxRigsConfig, LightingConfiguration } from '../types'
 import {
   DEFAULT_STROBE_CHANNEL_VALUES,
@@ -38,8 +39,14 @@ const TWO_ROWS_LAYOUT = { id: 'two-rows', label: 'Two Rows (one in front of the 
  *       fixture, `scale` on a colour `extraChannels` entry), synced from their templates. No data
  *       transformation is needed, since an absent field means 100%, so the bump is a marker that
  *       this code understands the fields.
+ *  v9 keeps a rig light's `strobeValues` only as a per-light override. Files below v9 hold a copy
+ *       of the template's values on rig lights the user never set, so a light whose values equal
+ *       its template's drops them and reads the template's ({@link dropTemplateStrobeValueCopies}).
  */
-export const CURRENT_RIGS_SCHEMA_VERSION = 8
+export const CURRENT_RIGS_SCHEMA_VERSION = 9
+
+/** The first rigs schema whose rig lights carry `strobeValues` only as an override. */
+const STROBE_VALUE_OVERRIDES_VERSION = 9
 
 /**
  * A fixture as any build may have stored it, before the migrations below and the parser in
@@ -274,7 +281,42 @@ export function migrateLightingConfiguration(
   }
 }
 
-export function migrateDmxRigsConfig(input: DmxRigsConfig): {
+/**
+ * Drops `strobeValues` from each light whose values deep-equal those of the template it names. A
+ * light whose template is gone, or whose values differ, keeps them.
+ */
+function dropTemplateStrobeValueCopies(
+  config: LightingConfiguration,
+  templates: readonly DmxFixture[],
+): { config: LightingConfiguration; changed: boolean } {
+  let changed = false
+  const dropCopies = (lights: DmxLight[]): DmxLight[] =>
+    lights.map((light) => {
+      if (light.strobeValues === undefined) return light
+      const template = templates.find((candidate) => candidate.id === light.fixtureId)
+      if (!template || !equal(light.strobeValues, template.strobeValues)) return light
+      changed = true
+      const withoutCopy: DmxLight = { ...light }
+      delete withoutCopy.strobeValues
+      return withoutCopy
+    })
+  const next = {
+    ...config,
+    frontLights: dropCopies(config.frontLights),
+    backLights: dropCopies(config.backLights),
+    strobeLights: dropCopies(config.strobeLights),
+  }
+  return changed ? { config: next, changed } : { config, changed }
+}
+
+/**
+ * Brings a rigs file up to {@link CURRENT_RIGS_SCHEMA_VERSION}. `templates` is the fixture library
+ * the rig lights name, which the v9 step compares against.
+ */
+export function migrateDmxRigsConfig(
+  input: DmxRigsConfig,
+  templates: readonly DmxFixture[],
+): {
   config: DmxRigsConfig
   changed: boolean
 } {
@@ -285,12 +327,16 @@ export function migrateDmxRigsConfig(input: DmxRigsConfig): {
   // A newer build's stamp is kept, never brought down to this build's.
   const stamped = Math.max(input.schemaVersion ?? 0, CURRENT_RIGS_SCHEMA_VERSION)
   const atCurrentVersion = input.schemaVersion === stamped
+  const holdsStrobeValueCopies = (input.schemaVersion ?? 0) < STROBE_VALUE_OVERRIDES_VERSION
 
   const nextRigs = input.rigs.map((rig) => {
-    const { config, changed } = migrateLightingConfiguration(rig.config, {
+    const migrated = migrateLightingConfiguration(rig.config, {
       skipLegacyRename: renameMigrationApplied,
     })
-    return changed ? { ...rig, config } : rig
+    const overrides = holdsStrobeValueCopies
+      ? dropTemplateStrobeValueCopies(migrated.config, templates)
+      : migrated
+    return migrated.changed || overrides.changed ? { ...rig, config: overrides.config } : rig
   })
 
   const rigsMutated = nextRigs.some((rig, i) => rig !== input.rigs[i])
