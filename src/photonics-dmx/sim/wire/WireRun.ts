@@ -4,6 +4,7 @@ import { RigChain } from '../../controllers/RigChain'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
 import { MasterOutputState, type MasterOutputSnapshot } from '../../controllers/MasterOutputState'
 import type { PublisherSenders } from '../../controllers/SenderManager'
+import type { FixtureTemplateLookup } from '../../controllers/fixtureChannelWriter'
 import { CueHandler } from '../../cueHandlers/CueHandler'
 import { AudioCueHandler } from '../../cueHandlers/AudioCueHandler'
 import { createAudioMotionCoordinator } from '../../cueHandlers/audioMotionCoordinator'
@@ -56,6 +57,8 @@ export interface WireRunOptions {
   motion?: { groupId: string; cueId: string } | null
   /** The master output controls, when they outlive the run. A run has its own otherwise. */
   masterOutput?: MasterOutputState
+  /** The fixture template each rig light names, as the app's publisher reads it. */
+  getFixtureTemplate?: FixtureTemplateLookup
 }
 
 /**
@@ -103,6 +106,7 @@ export class WireRun {
       outputRateHz: options.outputRateHz ?? 44,
       masterOutput: this.masterOutput,
       getLagCompensationMs: () => options.lagCompensationMs ?? 0,
+      getFixtureTemplate: options.getFixtureTemplate,
     })
     this.publisher.setRigChains([
       { rigId: this.chain.rigId, lightStateManager: this.chain.lightStateManager },

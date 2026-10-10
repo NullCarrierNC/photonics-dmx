@@ -169,7 +169,7 @@ export class ConfigurationManager {
    * every rig or template write, so reads return the stored rigs as they are.
    */
   private reconcileRigs(config: DmxRigsConfig): { config: DmxRigsConfig; changed: boolean } {
-    const migrated = migrateDmxRigsConfig(config)
+    const migrated = migrateDmxRigsConfig(config, this.getUserLights())
     const synced = syncRigsConfigWithUserLights(migrated.config, this.getUserLights())
     return { config: synced.config, changed: migrated.changed || synced.changed }
   }

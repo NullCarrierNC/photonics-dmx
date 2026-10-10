@@ -185,7 +185,6 @@ export function rigFiles(spec: RigSpec): Record<string, unknown> {
       mount: 'floor',
       channels,
       ...(template.config ? { config: template.config } : {}),
-      ...(template.strobeValues ? { strobeValues: template.strobeValues } : {}),
     }
   })
   const front = placed.filter((light) => light.group === 'front')

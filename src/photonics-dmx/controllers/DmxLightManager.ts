@@ -1,13 +1,7 @@
 import { randomBetween } from '../helpers/utils'
 import { backLightBearingIsFlipped } from '../helpers/stageDirections'
 import { getStrobeLightsInConfig } from '../helpers/strobeChannelRigInspection'
-import {
-  LightingConfiguration,
-  TrackedLight,
-  LocationGroup,
-  LightTarget,
-  DmxFixture,
-} from '../types'
+import { LightingConfiguration, TrackedLight, LocationGroup, LightTarget, DmxLight } from '../types'
 import { createLogger } from '../../shared/logger'
 
 const log = createLogger('DmxLightManager')
@@ -32,7 +26,7 @@ export class DmxLightManager {
   /** Ids of {@link _strobeLights} — a cheap membership test for the publish hot path. */
   private _strobeLightIds: Set<string> = new Set<string>()
 
-  private _dmxLights: Map<string, DmxFixture> = new Map<string, DmxFixture>()
+  private _dmxLights: Map<string, DmxLight> = new Map<string, DmxLight>()
   private _lightsCache: Map<string, TrackedLight[]> = new Map<string, TrackedLight[]>()
 
   /** Name of the rig this manager resolves lights for. Empty when there is no rig to name. */
@@ -111,7 +105,7 @@ export class DmxLightManager {
    * @param light  TrackedLight object
    * @returns Matching DmxLight object
    */
-  public getDmxLight(id: string): DmxFixture | undefined {
+  public getDmxLight(id: string): DmxLight | undefined {
     const dmxLight = this._dmxLights.get(id)
     return dmxLight
   }
@@ -120,7 +114,7 @@ export class DmxLightManager {
    * All fixtures this manager owns, keyed by light id. Used by the publisher to reach fixtures no
    * cue has addressed (so their pinned "fixed" channels still publish). Live map — do not mutate.
    */
-  public getAllDmxLights(): ReadonlyMap<string, DmxFixture> {
+  public getAllDmxLights(): ReadonlyMap<string, DmxLight> {
     return this._dmxLights
   }
 

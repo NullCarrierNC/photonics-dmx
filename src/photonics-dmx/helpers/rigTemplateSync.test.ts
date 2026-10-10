@@ -18,6 +18,7 @@ import {
   deriveChannelLayoutForMaster,
   deriveExtraChannelsForMaster,
   maxMasterDimmerForTemplate,
+  resolveStrobeValues,
   syncDmxLightWithTemplate,
   syncLightingConfigurationWithUserLights,
   syncRigsConfigWithUserLights,
@@ -83,8 +84,7 @@ describe('syncDmxLightWithTemplate', () => {
     expect(changed).toBe(true)
     // master dimmer was 11; template strobe offset = 5 − 1 = 4; expected = 11 + 4 = 15
     expect(light.channels).toHaveProperty('strobeChannel', 15)
-    // strobeValues materialized from template defaults
-    expect(light.strobeValues).toEqual({ slow: 10, medium: 100, fast: 200, fastest: 250 })
+    expect(light).not.toHaveProperty('strobeValues')
     // per-light values preserved
     expect(light.channels).toMatchObject({ masterDimmer: 11, red: 12 })
   })
@@ -265,25 +265,19 @@ describe('syncDmxLightWithTemplate', () => {
     expect(light.config).toBeUndefined()
   })
 
-  it('uses DEFAULT_STROBE_CHANNEL_VALUES via the template when materializing fallback values', () => {
-    // Template has strobeChannel but no explicit strobeValues — should not invent defaults on the
-    // rig (publisher uses runtime DEFAULT_STROBE_CHANNEL_VALUES fallback). This documents the
-    // boundary: sync materialises template strobeValues; it doesn't fabricate them.
+  it("keeps a light following its template's strobe values across a template edit", () => {
     const template: DmxFixture = {
       ...baseRgbTemplate,
       channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 5 },
-      // no strobeValues
+      strobeValues: { slow: 60, medium: 128, fast: 192, fastest: 255 },
     }
-    const { light, changed } = syncDmxLightWithTemplate(baseRgbLight, template)
-    expect(changed).toBe(true)
-    expect(light.strobeValues).toBeUndefined()
-    // Sanity: ensure the default constant is still the documented one
-    expect(DEFAULT_STROBE_CHANNEL_VALUES).toEqual({
-      slow: 64,
-      medium: 128,
-      fast: 192,
-      fastest: 255,
-    })
+    const placed = syncDmxLightWithTemplate(baseRgbLight, template).light
+    const edited = { ...template, strobeValues: { ...template.strobeValues!, slow: 30 } }
+
+    const { light } = syncDmxLightWithTemplate(placed, edited)
+
+    expect(light).not.toHaveProperty('strobeValues')
+    expect(resolveStrobeValues(light, edited).slow).toBe(30)
   })
 
   it('derives extraChannels onto the rig light by the master-dimmer offset model', () => {
@@ -523,8 +517,26 @@ describe('syncLightingConfigurationWithUserLights', () => {
     expect(changed).toBe(true)
     for (const arr of [next.frontLights, next.backLights, next.strobeLights]) {
       expect(arr[0]!.channels).toHaveProperty('strobeChannel', 15)
-      expect(arr[0]!.strobeValues).toEqual({ slow: 10, medium: 100, fast: 200, fastest: 250 })
+      expect(arr[0]).not.toHaveProperty('strobeValues')
     }
+  })
+})
+
+describe('resolveStrobeValues', () => {
+  const own = { slow: 1, medium: 2, fast: 3, fastest: 4 }
+  const templates = { slow: 10, medium: 100, fast: 200, fastest: 250 }
+
+  it("takes the light's own values over its template's", () => {
+    expect(resolveStrobeValues({ strobeValues: own }, { strobeValues: templates })).toEqual(own)
+  })
+
+  it("takes the template's values for a light with none", () => {
+    expect(resolveStrobeValues({}, { strobeValues: templates })).toEqual(templates)
+  })
+
+  it('takes the defaults when neither the light nor its template has values', () => {
+    expect(resolveStrobeValues({}, {})).toEqual(DEFAULT_STROBE_CHANNEL_VALUES)
+    expect(resolveStrobeValues({}, undefined)).toEqual(DEFAULT_STROBE_CHANNEL_VALUES)
   })
 })
 

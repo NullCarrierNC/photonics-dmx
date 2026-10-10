@@ -59,11 +59,17 @@ const STALE_RIG: DmxRig = {
 
 let appData: string
 let configDir: string
+let managers: ConfigurationManager[] = []
 
 beforeAll(() => {
   appData = fs.mkdtempSync(path.join(os.tmpdir(), 'photonics-rig-sync-'))
   configDir = path.join(appData, 'Photonics.rocks')
   mockGetPath.mockImplementation((name: string) => (name === 'appData' ? appData : os.tmpdir()))
+})
+
+afterEach(async () => {
+  await Promise.all(managers.map((manager) => manager.settled()))
+  managers = []
 })
 
 afterAll(() => {
@@ -81,7 +87,9 @@ function managerOver(rigs: DmxRig[]): ConfigurationManager {
     path.join(configDir, 'dmxRigs.json'),
     JSON.stringify({ version: 1, data: { schemaVersion: 3, rigs } }),
   )
-  return new ConfigurationManager()
+  const manager = new ConfigurationManager()
+  managers.push(manager)
+  return manager
 }
 
 const storedRigs = (): DmxRig[] =>
@@ -96,7 +104,7 @@ describe('ConfigurationManager rig alignment on write', () => {
     await config.saveDmxRig(STALE_RIG)
 
     expect(firstLight(storedRigs()[0]).channels).toMatchObject({ strobeChannel: 15 })
-    expect(firstLight(config.getDmxRigs()[0]).strobeValues).toEqual(STROBE_VALUES)
+    expect(firstLight(config.getDmxRigs()[0])).not.toHaveProperty('strobeValues')
   })
 
   it('realigns the rigs after one template changes', async () => {
@@ -155,5 +163,37 @@ describe('ConfigurationManager template writes whose rig realignment fails', () 
     await expect(save).rejects.toThrow('disk full')
     expect(config.getUserLights()[0].name).toBe('Wash PAR')
     expect(storedTemplates()[0].name).toBe('Wash PAR')
+  })
+})
+
+describe('ConfigurationManager rig strobe values at load', () => {
+  const placed = (strobeValues: typeof STROBE_VALUES): DmxRig => ({
+    ...STALE_RIG,
+    config: {
+      ...STALE_RIG.config,
+      frontLights: [
+        {
+          ...firstLight(STALE_RIG),
+          fixture: FixtureTypes.RGB,
+          channels: { masterDimmer: 11, red: 12, green: 13, blue: 14, strobeChannel: 15 },
+          strobeValues,
+        },
+      ],
+    },
+  })
+
+  it("drops a light's copy of its template's values and stores the rig without it", async () => {
+    const config = managerOver([placed({ ...STROBE_VALUES })])
+    await config.settled()
+
+    expect(firstLight(config.getDmxRigs()[0])).not.toHaveProperty('strobeValues')
+    expect(firstLight(storedRigs()[0])).not.toHaveProperty('strobeValues')
+  })
+
+  it('keeps values that differ from the template', () => {
+    const own = { ...STROBE_VALUES, fastest: 120 }
+    const config = managerOver([placed(own)])
+
+    expect(firstLight(config.getDmxRigs()[0]).strobeValues).toEqual(own)
   })
 })

@@ -186,6 +186,8 @@ export async function runWireScenario(
         rb3Mode: scenario.rb3Mode,
         motion: scenario.motion ?? null,
         masterOutput,
+        getFixtureTemplate: (fixtureId) =>
+          config.getUserLights().find((template) => template.id === fixtureId),
       })
     }
 

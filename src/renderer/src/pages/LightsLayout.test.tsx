@@ -4,7 +4,7 @@
  *
  * `isDirty` deep-compares the editor's working config (from `activeDmxLightsConfigAtom`) against the
  * saved rig (from `dmxRigsAtom`). `getDmxRigs()` returns backend-canonical rigs: migration +
- * template-sync materialize defaults (e.g. `strobeValues`) the editor never sets. After a save the
+ * template-sync materialize defaults (e.g. `config`) the editor never sets. After a save the
  * `dmxRigsAtom` is reloaded from that canonical read (App.tsx's CONTROLLERS_RESTARTED handler), so
  * `handleSaveChanges` must adopt the same canonical shape for `activeDmxLightsConfigAtom` — otherwise
  * the raw working config never equals the normalized saved rig and the flag stays stuck true.
@@ -130,8 +130,8 @@ const initialRig: DmxRig = {
   },
 }
 
-// Mimics backend normalization on read: materialize a strobeValues default onto every light. The
-// editor's raw config lacks this key, so raw-vs-normalized compares unequal.
+// Mimics backend normalization on read with a key on every light that the editor's raw config
+// lacks, so raw-vs-normalized compares unequal.
 function normalizeForTest(rig: DmxRig): DmxRig {
   const addStrobeValues = (lights: DmxLight[]): DmxLight[] =>
     lights.map((l) => ({ ...l, strobeValues: { ...DEFAULT_STROBE_CHANNEL_VALUES } }))
@@ -152,7 +152,7 @@ beforeEach(() => {
   lastSavedRig = null
   resetIpcApiMock()
   // Reads return the un-normalized rig until a save happens (page loads clean), then the normalized
-  // rig (strobeValues materialized) — the canonical shape the dirty check compares against.
+  // rig, the canonical shape the dirty check compares against.
   getDmxRigsMock.mockImplementation(async () => [
     lastSavedRig ? normalizeForTest(lastSavedRig) : initialRig,
   ])
