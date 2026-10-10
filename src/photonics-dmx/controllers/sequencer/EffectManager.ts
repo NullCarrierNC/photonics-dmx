@@ -66,6 +66,11 @@ export class EffectManager implements IEffectManager {
   private readonly scheduler: EffectScheduler
   /** Name of the rig this manager drives, appended to the duplicate-name warning. */
   private readonly rigLabel: string
+  /**
+   * Whether the blackout fading now has reported a submission it refused. Cleared when one next
+   * passes the gate and when a blackout lands, so each blackout reports once.
+   */
+  private reportedBlackoutRefusal = false
 
   /**
    * @constructor
@@ -106,6 +111,7 @@ export class EffectManager implements IEffectManager {
     this.systemEffects.setOnBlackoutCompleteCallback(() => {
       // Reset layer 0 effect tracking when a blackout completes
       this._lastCalled0LayerEffect = ''
+      this.reportedBlackoutRefusal = false
       // The wipe bypassed the scheduler, so the waiters and runs it left behind are released here.
       // A run counts lights the wipe has taken, so it goes with them.
       this.persistentRuns.clear()
@@ -371,9 +377,16 @@ export class EffectManager implements IEffectManager {
    */
   private passBlackoutGate(name: string, policy: SubmissionPolicy): boolean {
     if (!this.systemEffects.isBlackoutActive()) {
+      this.reportedBlackoutRefusal = false
       return true
     }
-    log.warn(`Cannot ${policy.verb.imperative} effect "${name}" because a blackout is in progress.`)
+    // A cue resubmits on every frame, so the refusals are reported once for the blackout.
+    if (!this.reportedBlackoutRefusal) {
+      this.reportedBlackoutRefusal = true
+      log.warn(
+        `Cannot ${policy.verb.imperative} effect "${name}" because a blackout is in progress. Refusing this and any further submissions until it ends.`,
+      )
+    }
     return false
   }
 
