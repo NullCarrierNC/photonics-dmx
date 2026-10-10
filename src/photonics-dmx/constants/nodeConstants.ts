@@ -209,3 +209,10 @@ export const MAX_NODE_LAYER = BLACKOUT_LAYER - 1
 
 /** Where a blackout leaves a stopped motion pattern's aim, under every layer an action draws on. */
 export const HELD_AIM_LAYER = -1
+
+// ============================================================================
+// Motion
+// ============================================================================
+
+/** The fastest a motion pattern runs, in Hz, on every path. A cue asking for more runs at this. */
+export const MAX_MOTION_PATTERN_SPEED_HZ = 2

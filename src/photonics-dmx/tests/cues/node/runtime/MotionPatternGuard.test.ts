@@ -11,6 +11,7 @@ import { createMockLightingConfig } from '../../../helpers/testFixtures'
 import { fakeLightingController } from '../../../helpers/fakeLightingController'
 import type { CueData } from '../../../../cues/types/cueTypes'
 import { createSequencerHarness } from '../../../helpers/sequencerHarness'
+import { MAX_MOTION_PATTERN_SPEED_HZ } from '../../../../constants/nodeConstants'
 
 type PatternField = Exclude<keyof NodeMotionPatternSetting, 'pattern'>
 
@@ -134,6 +135,37 @@ describe('a set-position value that resolves to a non-finite number', () => {
       const head = harness.getLightState(harness.frontLightIds[0])
       expect(head?.pan).toBeCloseTo(30)
       expect(head?.tilt).toBeCloseTo(40)
+    } finally {
+      harness.cleanup()
+      jest.restoreAllMocks()
+    }
+  })
+})
+
+describe('a motion pattern speed above the ceiling', () => {
+  it.each(['yarg', 'rb3'] as const)('sweeps the head no faster than it on the %s path', (mode) => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const harness = createSequencerHarness({ frontCount: 1, backCount: 0, movingHead: true })
+    try {
+      new MotionNodeCue('g', NodeCueCompiler.compileCue(motionCue('speed', '20'), mode)).execute(
+        frame,
+        harness.sequencer,
+        harness.lightManager,
+      )
+      const seconds = 2
+      const pans: number[] = []
+      for (let elapsed = 0; elapsed < seconds * 1000; elapsed += 10) {
+        harness.advanceBy(10)
+        pans.push(harness.getLightState(harness.frontLightIds[0])?.pan ?? 0)
+      }
+      const steps = pans
+        .slice(1)
+        .map((pan, i) => Math.sign(pan - pans[i]))
+        .filter(Boolean)
+      const reversals = steps.slice(1).filter((step, i) => step !== steps[i]).length
+
+      expect(reversals).toBeGreaterThan(0)
+      expect(reversals).toBeLessThanOrEqual(2 * MAX_MOTION_PATTERN_SPEED_HZ * seconds + 1)
     } finally {
       harness.cleanup()
       jest.restoreAllMocks()

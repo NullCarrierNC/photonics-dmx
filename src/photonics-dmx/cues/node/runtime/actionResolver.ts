@@ -35,7 +35,7 @@ import {
   normalizeBearingDegrees,
   parseBearingFromResolvedValue,
 } from '../../../helpers/stageDirections'
-import { MAX_NODE_LAYER } from '../../../constants/nodeConstants'
+import { MAX_MOTION_PATTERN_SPEED_HZ, MAX_NODE_LAYER } from '../../../constants/nodeConstants'
 import { createLogger } from '../../../../shared/logger'
 
 const log = createLogger('actionResolver')
@@ -225,6 +225,18 @@ export function motionPatternProblem(setting: ResolvedMotionPatternSetting): str
   return notFinite ? `${notFinite[0]} must be finite` : null
 }
 
+/** The pattern's speed in Hz. A finite one past the ceiling warns and runs at the ceiling. */
+function resolveMotionSpeed(speed: ValueSource, context: ExecutionContext): number {
+  const speedHz = resolveNumber(speed, context)
+  if (!Number.isFinite(speedHz) || speedHz <= MAX_MOTION_PATTERN_SPEED_HZ) return speedHz
+  context.unknownValues.report(
+    'motion pattern speed',
+    speedHz,
+    `moving at ${MAX_MOTION_PATTERN_SPEED_HZ} Hz`,
+  )
+  return MAX_MOTION_PATTERN_SPEED_HZ
+}
+
 /**
  * Resolves motion-pattern ValueSources and expands presets into per-axis waveform config.
  */
@@ -234,7 +246,7 @@ export function resolveMotionPattern(
 ): ResolvedMotionPatternSetting {
   const pattern = parseMotionPatternType(resolveString(setting.pattern, context))
 
-  const speedHz = resolveNumber(setting.speed, context)
+  const speedHz = resolveMotionSpeed(setting.speed, context)
   const sizeDeg = resolveNumber(setting.size, context)
   const fanSpreadDeg = setting.fanSpread ? resolveNumber(setting.fanSpread, context) : 0
 
