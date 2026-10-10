@@ -124,3 +124,62 @@ describe('a linear fade that starts on a layer holding nothing', () => {
     expect(green).toBeLessThan(140)
   })
 })
+
+describe('a replace fade from opaque to transparent over a lit base', () => {
+  const fadeOut = (lights: TrackedLight[], base: RGBIO, layer: RGBIO): void => {
+    harness.sequencer.addEffect('base', getEffectSingleColor({ color: base, duration: 0, lights }))
+    run(50)
+    harness.sequencer.addEffect('flash', {
+      id: 'flash',
+      description: 'flash',
+      transitions: [
+        ...getEffectSingleColor({ color: layer, duration: 0, lights, layer: 3 }).transitions,
+        ...fadeTo(lights, { ...layer, opacity: 0 }, 3),
+      ],
+    })
+  }
+
+  it('never shows less than the base on any frame', () => {
+    const lights = setUp()
+    fadeOut(lights, { ...GREEN, intensity: 100 }, RED)
+    for (let frame = 0; frame < 110; frame++) {
+      run(10)
+      expect(harness.getLightState(lights[0].id)?.intensity).toBeGreaterThanOrEqual(100)
+    }
+    expect(harness.getLightState(lights[0].id)).toMatchObject({ red: 0, green: 255 })
+  })
+
+  it('crossfades evenly to the base by 500 ms', () => {
+    const lights = setUp()
+    fadeOut(lights, GREEN, RED)
+    run(500)
+    const state = harness.getLightState(lights[0].id)
+    expect(halfway).toContain(state?.red)
+    expect(halfway).toContain(state?.green)
+    expect(state?.intensity).toBe(255)
+  })
+
+  it('reads half its level at 500 ms over a dark base', () => {
+    const lights = setUp()
+    fadeOut(lights, { ...GREEN, green: 0, intensity: 0 }, RED)
+    run(500)
+    expect(halfway).toContain(harness.getLightState(lights[0].id)?.red)
+  })
+
+  it('fades back up from the crossfade it has reached when a replace fade in starts part way', () => {
+    const lights = setUp()
+    fadeOut(lights, GREEN, RED)
+    run(500)
+    harness.sequencer.addEffect('flash-again', {
+      id: 'flash-again',
+      description: 'flash again',
+      transitions: fadeTo(lights, RED, 3),
+    })
+    for (let frame = 0; frame < 5; frame++) {
+      run(10)
+      const state = harness.getLightState(lights[0].id)
+      expect(state?.intensity).toBe(255)
+      expect(state?.green).toBeGreaterThan(110)
+    }
+  })
+})

@@ -144,13 +144,17 @@ export class LightTransitionController {
       effectiveStartState.opacity = 0
     }
     // A layer that shows nothing fades in its own end colour, so only the opacity ramps. A replace
-    // over lit layers fades from what they show, as it hides them from its first frame.
-    if (effectiveStartState.opacity === 0) {
+    // over lit layers fades from what the light shows, as it hides them from its first frame. That
+    // holds for a layer crossfading into them too, as a replace fading out does.
+    const crossfading =
+      effectiveStartState.blendMode === 'mix' && (effectiveStartState.opacity ?? 1) < 1
+    if (effectiveStartState.opacity === 0 || crossfading) {
       const below =
         (endState.blendMode ?? 'replace') === 'replace' && (endState.opacity ?? 1) > 0
           ? this.blendBelow(lightId, layer, startTime)
           : null
-      const { red, green, blue, intensity } = below ?? endState
+      const shown = below ? blendWithOpacity(below, effectiveStartState) : effectiveStartState
+      const { red, green, blue, intensity } = shown.opacity === 0 ? endState : shown
       Object.assign(effectiveStartState, { red, green, blue, intensity })
       if (below) Object.assign(effectiveStartState, { opacity: 1, blendMode: 'replace' })
     }
