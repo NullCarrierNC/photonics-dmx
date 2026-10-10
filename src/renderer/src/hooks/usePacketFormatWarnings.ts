@@ -4,7 +4,10 @@ import { registerIpcListener } from '../utils/ipcHelpers'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import type { NoticeView, PacketFormatWarning } from '../../../shared/notices'
 
-/** The listeners rejecting a packet format this build does not recognise, one entry each. */
+/**
+ * The listeners rejecting a packet format this build does not recognise, one entry each, as main
+ * last announced them.
+ */
 export const packetFormatWarningsAtom = atom<PacketFormatWarning[]>([])
 
 /** Sources whose warning the user dismissed. They stay hidden until the app restarts. */
@@ -36,13 +39,7 @@ export function usePacketFormatWarningsSync(): void {
   const setWarnings = useSetAtom(packetFormatWarningsAtom)
 
   useEffect(
-    () =>
-      registerIpcListener(RENDERER_RECEIVE.PACKET_FORMAT_UNRECOGNISED, (warning) =>
-        setWarnings((held) => [
-          ...held.filter((entry) => entry.source !== warning.source),
-          warning,
-        ]),
-      ),
+    () => registerIpcListener(RENDERER_RECEIVE.PACKET_FORMAT_WARNINGS, setWarnings),
     [setWarnings],
   )
 }

@@ -11,21 +11,23 @@ import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { withCapturedLogEntries } from '../captureLogSink'
 import { fakeLightingController } from '../../../photonics-dmx/tests/helpers/fakeLightingController'
 
-const mockBind = jest.fn((_port: number, callback: () => void) => {
-  callback()
+/** Binds at once, reporting listening in the same call. */
+jest.mock('dgram', () => {
+  const { EventEmitter } = jest.requireActual<typeof import('events')>('events')
+  return {
+    createSocket: jest.fn(() => {
+      const sock = new EventEmitter()
+      return Object.assign(sock, {
+        bind: (_port: number, callback?: () => void) => {
+          callback?.()
+          sock.emit('listening')
+        },
+        close: (callback?: () => void) => callback?.(),
+        address: () => ({ address: '0.0.0.0', port: 0 }),
+      })
+    }),
+  }
 })
-const mockClose = jest.fn((callback?: () => void) => {
-  if (callback) callback()
-})
-const mockOn = jest.fn()
-
-jest.mock('dgram', () => ({
-  createSocket: jest.fn(() => ({
-    bind: mockBind,
-    close: mockClose,
-    on: mockOn,
-  })),
-}))
 
 function makeDeps(): ListenerCoordinatorDeps & { sendToAllWindows: jest.Mock } {
   const effects = fakeLightingController()
@@ -71,12 +73,18 @@ function makeDeps(): ListenerCoordinatorDeps & { sendToAllWindows: jest.Mock } {
   }
 }
 
-/** The YARG listener a coordinator is running, to emit its events from. */
-function yargListenerOf(lc: ListenerCoordinator): {
-  emit: (event: string, payload: unknown) => void
-} {
-  return (lc as unknown as { yargListener: { emit: (event: string, payload: unknown) => void } })
-    .yargListener
+type EmittingListener = { emit: (event: string, payload?: unknown) => void }
+
+/** A listener a coordinator is running, to emit its events from. */
+function listenerOf(
+  lc: ListenerCoordinator,
+  which: 'yargListener' | 'rb3eListener',
+): EmittingListener {
+  return (lc as unknown as Record<typeof which, EmittingListener>)[which]
+}
+
+function yargListenerOf(lc: ListenerCoordinator): EmittingListener {
+  return listenerOf(lc, 'yargListener')
 }
 
 describe('ListenerCoordinator YARG warning forwarding', () => {
@@ -121,7 +129,15 @@ describe('ListenerCoordinator YARG warning forwarding', () => {
   })
 })
 
-describe('ListenerCoordinator packet format forwarding', () => {
+/** The warnings the coordinator last told every window about. */
+function lastWarnings(deps: { sendToAllWindows: jest.Mock }): unknown {
+  const sent = deps.sendToAllWindows.mock.calls.filter(
+    (call) => call[0] === RENDERER_RECEIVE.PACKET_FORMAT_WARNINGS,
+  )
+  return sent.at(-1)?.[1]
+}
+
+describe('ListenerCoordinator packet format warnings', () => {
   it('tells every window which YARG datagram version it cannot read', async () => {
     const deps = makeDeps()
     const lc = new ListenerCoordinator(deps)
@@ -129,17 +145,46 @@ describe('ListenerCoordinator packet format forwarding', () => {
     const listener = yargListenerOf(lc)
 
     listener.emit('packet-format-unrecognised', { datagramVersion: 7 })
+    expect(lastWarnings(deps)).toEqual([{ source: 'yarg', datagramVersion: 7 }])
     listener.emit('packet-format-unrecognised', {})
-
-    expect(deps.sendToAllWindows).toHaveBeenCalledWith(
-      RENDERER_RECEIVE.PACKET_FORMAT_UNRECOGNISED,
-      { source: 'yarg', datagramVersion: 7 },
-    )
-    expect(deps.sendToAllWindows).toHaveBeenLastCalledWith(
-      RENDERER_RECEIVE.PACKET_FORMAT_UNRECOGNISED,
-      { source: 'yarg' },
-    )
+    expect(lastWarnings(deps)).toEqual([{ source: 'yarg' }])
 
     await lc.disableYarg()
+  })
+
+  it('withdraws the YARG warning once the stream reads again', async () => {
+    const deps = makeDeps()
+    const lc = new ListenerCoordinator(deps)
+    await lc.enableYargInternal()
+    const listener = yargListenerOf(lc)
+
+    listener.emit('packet-format-unrecognised', { datagramVersion: 7 })
+    listener.emit('packet-format-readable')
+
+    expect(lastWarnings(deps)).toEqual([])
+    await lc.disableYarg()
+  })
+
+  it('withdraws the YARG warning when YARG is turned off', async () => {
+    const deps = makeDeps()
+    const lc = new ListenerCoordinator(deps)
+    await lc.enableYargInternal()
+    yargListenerOf(lc).emit('packet-format-unrecognised', { datagramVersion: 7 })
+
+    await lc.disableYarg()
+
+    expect(lastWarnings(deps)).toEqual([])
+  })
+
+  it('withdraws the RB3E warning when RB3 is turned off', async () => {
+    const deps = makeDeps()
+    const lc = new ListenerCoordinator(deps)
+    await lc.enableRb3Internal()
+    listenerOf(lc, 'rb3eListener').emit('packet-format-unrecognised', {})
+    expect(lastWarnings(deps)).toEqual([{ source: 'rb3e' }])
+
+    await lc.disableRb3()
+
+    expect(lastWarnings(deps)).toEqual([])
   })
 })

@@ -150,22 +150,25 @@ describe('PacketFormatBanners', () => {
 })
 
 describe('usePacketFormatWarningsSync', () => {
-  it('holds the latest warning from each listener', () => {
-    let handler: IpcHandler<PacketFormatWarning> | undefined
+  it('shows the warnings main announces and clears the banner when main withdraws them', () => {
+    let handler: IpcHandler<PacketFormatWarning[]> | undefined
     jest.spyOn(ipcHelpers, 'registerIpcListener').mockImplementation((channel, listener) => {
-      if (channel === RENDERER_RECEIVE.PACKET_FORMAT_UNRECOGNISED) handler = listener
+      if (channel === RENDERER_RECEIVE.PACKET_FORMAT_WARNINGS) handler = listener
       return jest.fn()
     })
     const { store } = renderHookWithProviders(() => usePacketFormatWarningsSync())
+    renderWithProviders(<PacketFormatBanners />, { store })
 
-    act(() => handler!({ source: 'yarg', datagramVersion: 6 }))
-    act(() => handler!({ source: 'rb3e' }))
-    act(() => handler!({ source: 'yarg', datagramVersion: 7 }))
-
+    act(() => handler!([{ source: 'rb3e' }, { source: 'yarg', datagramVersion: 7 }]))
     expect(store.get(packetFormatWarningsAtom)).toEqual([
       { source: 'rb3e' },
       { source: 'yarg', datagramVersion: 7 },
     ])
+    expect(screen.getAllByRole('alert')).toHaveLength(2)
+
+    act(() => handler!([]))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     jest.restoreAllMocks()
   })
 })

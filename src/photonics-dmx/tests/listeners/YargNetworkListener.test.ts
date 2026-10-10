@@ -540,6 +540,26 @@ describe('YargNetworkListener', () => {
       expect(onFormat).not.toHaveBeenCalled()
     })
 
+    it('announces the stream readable on the first accepted packet after a warning', () => {
+      const onFormat = jest.fn()
+      const onReadable = jest.fn()
+      listener.on('packet-format-unrecognised', onFormat)
+      listener.on('packet-format-readable', onReadable)
+
+      for (let i = 0; i < 20; i++) {
+        deserializePacket(listener, Buffer.from(`not a yarg packet ${i}`))
+      }
+      expect(onReadable).not.toHaveBeenCalled()
+      deserializePacket(listener, pulsePacket({ bpm: 90 }))
+      deserializePacket(listener, pulsePacket({ bpm: 91 }))
+
+      expect(onReadable).toHaveBeenCalledTimes(1)
+      for (let i = 0; i < 20; i++) {
+        deserializePacket(listener, Buffer.from(`not a yarg packet again ${i}`))
+      }
+      expect(onFormat).toHaveBeenCalledTimes(1)
+    })
+
     it('warns of an unrecognised format once per listener session', async () => {
       listener = new YargNetworkListenerMinV2(cueHandler)
       const onFormat = jest.fn()

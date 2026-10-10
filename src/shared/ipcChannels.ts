@@ -284,8 +284,11 @@ export const RENDERER_RECEIVE = {
   NOTICES_OPEN_PAGE: 'notices:open-page',
   /** A check run from the Help menu finished, for the main window to report in a toast. */
   NOTICES_CHECK_RESULT: 'notices:check-result',
-  /** YARG or RB3E is sending a packet format this build does not recognise. */
-  PACKET_FORMAT_UNRECOGNISED: 'listener:packet-format-unrecognised',
+  /**
+   * The packet format warnings main holds changed: YARG or RB3E is sending a format this build
+   * does not recognise, or its stream reads again, or its listener stopped.
+   */
+  PACKET_FORMAT_WARNINGS: 'listener:packet-format-warnings',
   /**
    * Blackout was latched or released by a writer other than the sidebar, so every window can
    * follow. Main holds the authoritative state but answers SET_MASTER_OUTPUT only to the caller,

@@ -121,6 +121,18 @@ describe('Rb3eNetworkListener events', () => {
       expect(stageKit).toEqual([])
     })
 
+    it('announces the stream readable on the first accepted datagram after a warning', () => {
+      const onReadable = jest.fn()
+      listener.on('packet-format-readable', onReadable)
+
+      for (let i = 0; i < 40; i++) sock.emit('message', badMagic(i))
+      expect(onReadable).not.toHaveBeenCalled()
+      sock.emit('message', buildGameStatePacket(false))
+      sock.emit('message', buildGameStatePacket(false))
+
+      expect(onReadable).toHaveBeenCalledTimes(1)
+    })
+
     it('stays quiet while datagrams are accepted', () => {
       const onFormat = jest.fn()
       listener.on('packet-format-unrecognised', onFormat)

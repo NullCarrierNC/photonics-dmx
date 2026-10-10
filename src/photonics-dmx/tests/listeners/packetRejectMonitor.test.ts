@@ -8,10 +8,12 @@ import {
 function monitorAt(start = 100_000) {
   let now = start
   const onUnrecognised = jest.fn((_datagramVersion: number | undefined) => {})
-  const monitor = new PacketRejectMonitor(onUnrecognised, () => now)
+  const onReadable = jest.fn(() => {})
+  const monitor = new PacketRejectMonitor({ onUnrecognised, onReadable }, () => now)
   return {
     monitor,
     onUnrecognised,
+    onReadable,
     advance: (ms: number) => {
       now += ms
     },
@@ -86,6 +88,33 @@ describe('PacketRejectMonitor', () => {
     reject(clock, PACKET_REJECT_THRESHOLD)
 
     expect(clock.onUnrecognised).not.toHaveBeenCalled()
+  })
+
+  it('announces the stream readable on the first accepted datagram after announcing', () => {
+    const clock = monitorAt()
+    clock.monitor.accepted()
+    expect(clock.onReadable).not.toHaveBeenCalled()
+    clock.advance(PACKET_REJECT_WINDOW_MS)
+    reject(clock, PACKET_REJECT_THRESHOLD)
+    expect(clock.onUnrecognised).toHaveBeenCalledTimes(1)
+
+    clock.monitor.accepted()
+    clock.monitor.accepted()
+
+    expect(clock.onReadable).toHaveBeenCalledTimes(1)
+  })
+
+  it('announces a new run of rejections after the stream was readable again', () => {
+    const clock = monitorAt()
+    reject(clock, PACKET_REJECT_THRESHOLD)
+    clock.monitor.accepted()
+    clock.advance(PACKET_REJECT_WINDOW_MS)
+
+    reject(clock, PACKET_REJECT_THRESHOLD - 1)
+    expect(clock.onUnrecognised).toHaveBeenCalledTimes(1)
+    reject(clock, 1)
+
+    expect(clock.onUnrecognised).toHaveBeenCalledTimes(2)
   })
 
   it('reports each rejection reason as new once until it is reset', () => {
