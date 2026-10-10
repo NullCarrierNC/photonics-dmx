@@ -115,9 +115,10 @@ export class Sequencer implements ILightingController {
    * @param effect The effect configuration
    * @param isPersistent If true, the effect re-queues itself after completing, until a later
    *   submission of the same name is accepted
+   * @returns True when the effect was applied, false when a gate refused it
    */
-  public replaceEffect(name: string, effect: Effect, isPersistent: boolean = false): void {
-    this.effectManager.replaceEffect(name, effect, isPersistent)
+  public replaceEffect(name: string, effect: Effect, isPersistent: boolean = false): boolean {
+    return this.effectManager.replaceEffect(name, effect, isPersistent)
   }
 
   /**
@@ -151,8 +152,8 @@ export class Sequencer implements ILightingController {
   }
 
   /**
-   * {@link updateEffect} with a completion callback, refused while a blackout runs. The waiter held
-   * for `name` is fired with `cancelled = true` before `onComplete` takes its place.
+   * {@link updateEffect} with a completion callback. The waiter held for `name` is fired with
+   * `cancelled = true` before `onComplete` takes its place.
    * @returns True when the effect was applied, false when a gate refused it
    */
   public updateEffectWithCallback(

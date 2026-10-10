@@ -1133,15 +1133,12 @@ export abstract class BaseNodeExecutionEngine {
       }
     } else {
       this.submittedEffects.set(effectName, resolvedLayer)
-      let applied = true
-      if (useSetEffect) {
-        applied = this.sequencer.setEffectUnblockedName(effectName, effect)
-      } else {
-        // set-position is a state-target effect: each new resolved position
-        // must take effect immediately. Queueing behind a stale in-flight
-        // transition would desynchronise per-light motion across beats.
-        this.sequencer.replaceEffect(effectName, effect)
-      }
+      // set-position is a state-target effect: each new resolved position
+      // must take effect immediately. Queueing behind a stale in-flight
+      // transition would desynchronise per-light motion across beats.
+      const applied = useSetEffect
+        ? this.sequencer.setEffectUnblockedName(effectName, effect)
+        : this.sequencer.replaceEffect(effectName, effect)
       if (applied) {
         this.setPositionSubmissionFingerprint.set(effectName, positionFp)
       }

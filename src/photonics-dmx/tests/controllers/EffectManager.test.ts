@@ -258,7 +258,7 @@ describe('EffectManager', () => {
       )
     })
 
-    it('should cancel blackout if adding an effect below blackout threshold (255)', () => {
+    it('leaves an active blackout running when an effect is added', () => {
       // Mock blackout active state
       systemEffects.isBlackoutActive.mockReturnValue(true)
 
@@ -285,8 +285,7 @@ describe('EffectManager', () => {
       // Call the addEffect method
       effectManager.addEffect('test', effect)
 
-      // Verify blackout was canceled
-      expect(systemEffects.cancelBlackout).toHaveBeenCalled()
+      expect(systemEffects.cancelBlackout).not.toHaveBeenCalled()
     })
 
     it('should ignore an effect with no transitions during blackout without throwing', () => {

@@ -187,8 +187,10 @@ export interface IEffectManager {
    * Used for state-target effects (e.g. non-blocking `set-position`) where the
    * latest submission must take effect now and an in-flight stale transition
    * would otherwise produce desynchronised motion.
+   *
+   * @returns True when the effect was applied, false when a gate refused it.
    */
-  replaceEffect(name: string, effect: Effect, isPersistent?: boolean): void
+  replaceEffect(name: string, effect: Effect, isPersistent?: boolean): boolean
   /**
    * `replaceEffect` for a caller that parks on a completion callback. The callback held for the
    * displaced run is fired with `cancelled = true`, so a blocking node waiting on it is released.
@@ -209,8 +211,8 @@ export interface IEffectManager {
    */
   updateEffect(name: string, effect: Effect): void
   /**
-   * `updateEffect` for a caller that parks on completion, refused while a blackout runs. The waiter
-   * held for `name` hears `cancelled = true` before `onComplete` takes its place.
+   * `updateEffect` for a caller that parks on completion. The waiter held for `name` hears
+   * `cancelled = true` before `onComplete` takes its place.
    *
    * @returns True when the effect was applied, false when a gate refused it.
    */
@@ -357,7 +359,7 @@ export interface ILightingController {
    * Cancels any active or queued effect on each (layer, light) targeted by the new
    * effect and starts the new transitions immediately. See {@link IEffectManager.replaceEffect}.
    */
-  replaceEffect(name: string, effect: Effect, isPersistent?: boolean): void
+  replaceEffect(name: string, effect: Effect, isPersistent?: boolean): boolean
   /**
    * `replaceEffect` for a caller that parks on a completion callback.
    * See {@link IEffectManager.replaceEffectWithCallback}.
