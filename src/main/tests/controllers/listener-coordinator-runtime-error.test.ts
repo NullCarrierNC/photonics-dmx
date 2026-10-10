@@ -164,6 +164,25 @@ describe('ListenerCoordinator enable result', () => {
     expect(lc.getIsYargEnabled()).toBe(false)
   })
 
+  it('answers a YARG session that fails as it starts as a failure', async () => {
+    mockNextSocket = new FailsOnceListeningSocket()
+    const deps = makeDeps()
+    const lc = coordinator(deps)
+
+    expect(await lc.enableYarg(true, async () => {})).toMatchObject({ success: false })
+    expect(lc.getIsYargEnabled()).toBe(false)
+    const announced = deps.sendToAllWindows.mock.calls.filter(
+      ([channel]) => channel === RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED,
+    )
+    expect(announced.at(-1)).toEqual([
+      RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED,
+      { listener: 'yarg', enabled: false },
+    ])
+
+    expect(await lc.enableYarg(true, async () => {})).toEqual({ success: true })
+    expect(lc.getIsYargEnabled()).toBe(true)
+  })
+
   it('answers an RB3 start as a success', async () => {
     const lc = coordinator(makeDeps())
 

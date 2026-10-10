@@ -193,6 +193,11 @@ export class ListenerCoordinator {
     )
     try {
       await listener.start()
+      // A socket error between the bind and this point has already torn the session down and
+      // told the renderer, so this enable ends with YARG off.
+      if (this.yargListener !== listener) {
+        return { success: false, error: 'The YARG listener stopped as it started.' }
+      }
       this.setListenerEnabled('yarg', true)
       log.info('YARG listener enabled')
       return { success: true }
