@@ -130,14 +130,8 @@ export class Application {
           .openExternal(DOCUMENTATION_URL)
           .catch((error) => log.error('Failed to open the documentation:', error))
       },
-      checkForUpdates: () => {
-        this.showNotificationsPage(notices)
-        void notices.check().then((result) => {
-          this.windowManager
-            .getMainWindow()
-            ?.webContents.send(RENDERER_RECEIVE.NOTICES_CHECK_RESULT, result)
-        })
-      },
+      // The page asks main for the check once it shows, so staying on unsaved work checks nothing.
+      checkForUpdates: () => this.showNotificationsPage(notices),
       openLogsFolder: () => {
         void shell.openPath(logsDirectory()).then((error) => {
           if (error) log.error(`Failed to open the logs folder: ${error}`)

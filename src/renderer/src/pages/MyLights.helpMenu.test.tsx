@@ -90,4 +90,21 @@ describe('Help, Check for Updates from My Lights with an edited light open', () 
     expect(store.get(toastsAtom)).toEqual([])
     expect(ipcApiMock.checkForNotices).not.toHaveBeenCalled()
   })
+
+  it('checks once the user leaves for the Notifications page', async () => {
+    const store = await editLightThenCheckForUpdates()
+
+    const prompt = screen.getByRole('alertdialog', { name: 'Unsaved changes' })
+    await act(async () =>
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Discard changes' })),
+    )
+
+    expect(store.get(currentPageAtom)).toBe(Pages.Notifications)
+    await waitFor(() =>
+      expect(store.get(toastsAtom).map((toast) => toast.message)).toEqual([
+        "You're up to date. No new notifications.",
+      ]),
+    )
+    expect(store.get(myDmxLightsAtom)[0].name).toBe('Front PAR')
+  })
 })

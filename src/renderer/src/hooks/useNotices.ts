@@ -28,40 +28,38 @@ const CHECK_TOAST_TYPE: Record<NoticeCheckResult['outcome'], ToastType> = {
 
 const CHECK_TOAST_MS = 5000
 
-/** Reports the result of a check the user asked for in a toast. */
-function useNoticeCheckToast(): (result: NoticeCheckResult) => void {
+/** Asks main to check for notices now and reports the result in a toast. */
+function useNoticeCheck(): () => Promise<void> {
   const { showToast } = useToast()
-  return useCallback(
-    (result) =>
-      showToast(noticeCheckMessage(result), CHECK_TOAST_TYPE[result.outcome], CHECK_TOAST_MS),
-    [showToast],
-  )
+  return useCallback(() => {
+    const toast = (result: NoticeCheckResult): void =>
+      showToast(noticeCheckMessage(result), CHECK_TOAST_TYPE[result.outcome], CHECK_TOAST_MS)
+    return checkForNotices().then(toast, (error: unknown) => {
+      log.error('Notice check failed:', error)
+      toast({ outcome: 'failed' })
+    })
+  }, [showToast])
 }
 
 /** Runs a check for notices now and reports it in a toast. */
 export function useCheckForNotices(): { check: () => Promise<void>; checking: boolean } {
-  const toast = useNoticeCheckToast()
+  const runCheck = useNoticeCheck()
   const [checking, setChecking] = useState(false)
   const check = useCallback(async () => {
     setChecking(true)
-    await checkForNotices()
-      .then(toast, (error: unknown) => {
-        log.error('Notice check failed:', error)
-        toast({ outcome: 'failed' })
-      })
-      .finally(() => setChecking(false))
-  }, [toast])
+    await runCheck().finally(() => setChecking(false))
+  }, [runCheck])
   return { check, checking }
 }
 
 /**
  * Keeps noticesAtom on what main holds, and follows the Help menu: Check for Updates shows the
- * Notifications page and ends in a toast. The main window runs it, once.
+ * Notifications page and, once it shows, checks and ends in a toast. The main window runs it, once.
  */
 export function useNoticesSync(): void {
   const setNotices = useSetAtom(noticesAtom)
   const navigate = useGuardedNavigate()
-  const toast = useNoticeCheckToast()
+  const runCheck = useNoticeCheck()
   const { nextGeneration, isCurrentGeneration } = useLatestGenerationGate()
 
   useEffect(() => {
@@ -70,11 +68,13 @@ export function useNoticesSync(): void {
       nextGeneration()
       setNotices(snapshot)
     })
+    const showPageThenCheck = async (): Promise<void> => {
+      if (await navigate(Pages.Notifications)) await runCheck()
+    }
     const stopOpen = registerIpcListener(
       RENDERER_RECEIVE.NOTICES_OPEN_PAGE,
-      () => void navigate(Pages.Notifications),
+      () => void showPageThenCheck(),
     )
-    const stopResult = registerIpcListener(RENDERER_RECEIVE.NOTICES_CHECK_RESULT, toast)
 
     // Asked once the listeners are up, since main answers a waiting page request on this read.
     const token = nextGeneration()
@@ -88,7 +88,6 @@ export function useNoticesSync(): void {
     return () => {
       stopChanged()
       stopOpen()
-      stopResult()
     }
-  }, [setNotices, navigate, toast, nextGeneration, isCurrentGeneration])
+  }, [setNotices, navigate, runCheck, nextGeneration, isCurrentGeneration])
 }
