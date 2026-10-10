@@ -35,6 +35,7 @@ const setup = (overrides: Partial<Args> = {}) => {
     closeJsonEditor,
     revertCurrentFileToDisk,
     setIsDirty,
+    cancelPendingRestore: () => undefined,
     ...overrides,
   }
 
