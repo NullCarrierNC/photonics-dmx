@@ -2,23 +2,24 @@
  * Audio listener payloads: device and band configuration, idle detection and audio game mode.
  */
 
-import { isBrightness, isColor } from '../../../photonics-dmx/types'
+import { isBrightness, isColor } from '../photonics-dmx/types'
 import type {
   AudioBandDefinition,
   AudioConfig,
   AudioGameModeConfig,
   AudioIdleDetectionConfig,
-} from '../../../photonics-dmx/listeners/Audio/AudioTypes'
-import type { ValidationResult } from './primitives'
+} from '../photonics-dmx/listeners/Audio/AudioTypes'
+import type { ValidationResult } from './payloadValidation'
 import {
   AUDIO_BAND_GAIN_MAX,
   AUDIO_BAND_GAIN_MIN,
-} from '../../../photonics-dmx/listeners/Audio/AudioTypes'
-import { isPlainObject, isNonEmptyString, validateNumberInRange } from './primitives'
+} from '../photonics-dmx/listeners/Audio/AudioTypes'
+import { isNonEmptyString, validateNumberInRange } from './payloadValidation'
+import { isPlainObject } from './plainObject'
 import {
   AUDIO_GAME_MODE_DURATION_SEC_MAX,
   AUDIO_GAME_MODE_DURATION_SEC_MIN,
-} from '../../../shared/audioGameModeDuration'
+} from './audioGameModeDuration'
 
 const AUDIO_CONFIG_KEYS = new Set([
   'deviceId',

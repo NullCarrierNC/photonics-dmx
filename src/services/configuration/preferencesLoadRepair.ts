@@ -20,7 +20,7 @@ import {
   DEFAULT_AUDIO_GAME_MODE,
   type AudioIdleDetectionConfig,
 } from '../../photonics-dmx/listeners/Audio/AudioTypes'
-import { validateAudioConfigPayload } from '../../main/ipc/validation/audioValidation'
+import { validateAudioConfigPayload } from '../../shared/audioValidation'
 import {
   CUE_DOMAINS,
   type CueDomain,

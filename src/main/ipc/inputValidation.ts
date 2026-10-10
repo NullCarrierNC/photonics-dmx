@@ -72,4 +72,4 @@ export { validatePreferencesSave } from './validation/prefsSaveValidation'
 export {
   validateAudioConfigPayload,
   validateAudioGameModePayload,
-} from './validation/audioValidation'
+} from '../../shared/audioValidation'
