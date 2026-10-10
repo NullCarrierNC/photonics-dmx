@@ -71,6 +71,8 @@ describe('validateNotice', () => {
     ['appliesTo missing', { appliesTo: undefined }],
     ['yargVersions not an array', { yargVersions: '6.0.0' }],
     ['yargVersions holding a number', { yargVersions: ['6.0.0', 6] }],
+    ['more than 20 yargVersions', { yargVersions: Array.from({ length: 21 }, (_, i) => `${i}`) }],
+    ['a yargVersions entry over 32 characters', { yargVersions: ['x'.repeat(33)] }],
     ['unparseable published', { published: 'yesterday' }],
     ['published without a zone', { published: '2026-10-08T15:58:29' }],
     ['published as a date only', { published: '2026-10-08' }],
@@ -89,6 +91,23 @@ describe('validateNotice', () => {
     expect(validateNotice(feedItem({ title: '🎸'.repeat(200) }), IMAGE_BASES)).not.toBeNull()
   })
 
+  it('keeps 20 yargVersions of up to 32 characters each', () => {
+    const yargVersions = Array.from({ length: 20 }, (_, i) => `${i}`.padEnd(32, 'x'))
+
+    expect(validateNotice(feedItem({ yargVersions }), IMAGE_BASES)?.yargVersions).toEqual(
+      yargVersions,
+    )
+  })
+
+  it('keeps an image whose alt is exactly 200 characters', () => {
+    const notice = validateNotice(
+      feedItem({ image: { ...image, alt: 'x'.repeat(200) } }),
+      IMAGE_BASES,
+    )
+
+    expect(notice?.image?.alt).toHaveLength(200)
+  })
+
   it('drops a release whose version is missing or not semver', () => {
     expect(validateNotice(releaseItem({ version: null }), IMAGE_BASES)).toBeNull()
     expect(validateNotice(releaseItem({ version: 'v0.8' }), IMAGE_BASES)).toBeNull()
@@ -105,6 +124,7 @@ describe('validateNotice', () => {
     ['no width', { ...image, width: undefined }],
     ['a zero height', { ...image, height: 0 }],
     ['alt not a string', { ...image, alt: null }],
+    ['alt over 200 characters', { ...image, alt: 'x'.repeat(201) }],
     ['a string', 'https://photonics.rocks/wp-content/uploads/a.png'],
   ])('keeps the notice without its image when the image has %s', (_label, badImage) => {
     const notice = validateNotice(feedItem({ image: badImage }), IMAGE_BASES)
