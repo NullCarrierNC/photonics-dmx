@@ -256,6 +256,30 @@ const PARITY_CASES: ParityCase[] = [
       expectedMessageMatch: new RegExp(`motionPattern\\.${field} must be a finite number`),
     }),
   ),
+  ...(
+    [
+      ['pan', { mode: 'absolute', pan: Infinity, tilt: 50 }],
+      ['tilt', { mode: 'offset', pan: 10, tilt: -Infinity }],
+      ['bearing', { mode: 'direction', bearing: Infinity, angle: 20 }],
+      ['angle', { mode: 'direction', bearing: 90, angle: Number.NaN }],
+    ] as const
+  ).map(
+    ([field, { mode, ...values }]): ParityCase => ({
+      description: `rejects a non-finite literal set-position ${field}`,
+      action: {
+        ...baseValidAction(),
+        effectType: 'set-position',
+        color: undefined,
+        position: {
+          mode,
+          ...Object.fromEntries(
+            Object.entries(values).map(([key, value]) => [key, { source: 'literal', value }]),
+          ),
+        },
+      },
+      expectedMessageMatch: new RegExp(`position\\.${field} must be a finite number`),
+    }),
+  ),
   {
     description: 'rejects an unknown easing literal',
     action: {

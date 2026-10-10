@@ -27,7 +27,9 @@ interface CueFileJson {
 interface MotionFileJson extends Omit<CueFileJson, 'cues'> {
   cues: Array<{
     name: string
-    nodes: { actions?: Array<{ motionPattern?: { fanSpread?: unknown } }> }
+    nodes: {
+      actions?: Array<{ motionPattern?: { fanSpread?: unknown }; position?: { angle?: unknown } }>
+    }
   }>
 }
 
@@ -101,6 +103,28 @@ describe('reporting a cue file that does not load', () => {
       expect.stringMatching(
         /^user-motion\.json: .*motionPattern\.fanSpread must be a finite number/,
       ),
+    ])
+  })
+
+  it('refuses a motion cue whose set-position angle reads 1e999', async () => {
+    const file: MotionFileJson = JSON.parse(fs.readFileSync(MOTION, 'utf-8'))
+    const vogue = file.cues.find((cue) => cue.name === 'Vogue (Slow)')
+    const position = vogue?.nodes.actions?.find((action) => action.position)?.position
+    if (!vogue || !position) throw new Error('the library has no Vogue (Slow) set-position')
+    position.angle = { source: 'literal', value: 'INF' }
+    file.bundled = false
+    file.group = { id: 'user-motion', name: 'User motion', isDefault: false }
+    file.cues = [vogue]
+    const cuesDir = path.join(baseDir, 'node-data', 'cues', 'yarg')
+    fs.mkdirSync(cuesDir, { recursive: true })
+    const text = JSON.stringify(file, null, 2).replace('"INF"', '1e999')
+    fs.writeFileSync(path.join(cuesDir, 'user-motion.json'), text)
+
+    const result = await loader.loadAll()
+
+    expect(result.failed).toBe(1)
+    expect(result.errors).toEqual([
+      expect.stringMatching(/^user-motion\.json: .*position\.angle must be a finite number/),
     ])
   })
 })

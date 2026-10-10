@@ -32,14 +32,14 @@ export interface ResolvedSetPosition {
 
 /**
  * Resolves a set-position action, or says why there is nothing to move: the action has no position,
- * or its target resolves to no lights.
+ * a number in it is not finite, which warns, or its target resolves to no lights.
  */
 export function resolveSetPosition(
   action: ActionNode,
   context: ExecutionContext,
   lightManager: DmxLightManager,
   lookupVar: (varName: string) => VariableValue | undefined,
-): ResolvedSetPosition | 'no-position' | 'no-lights' {
+): ResolvedSetPosition | 'no-position' | 'non-finite' | 'no-lights' {
   if (!action.position) return 'no-position'
 
   const target: ResolvedActionTarget = {
@@ -47,6 +47,14 @@ export function resolveSetPosition(
     filter: resolveLightTarget(action.target.filter, context),
   }
   const position = resolveActionPosition(action.position, context)
+  const notFinite = Object.entries(position).find(
+    ([, value]) => typeof value === 'number' && !Number.isFinite(value),
+  )
+  if (notFinite) {
+    const [field, value] = notFinite
+    context.unknownValues.report(`set-position ${field}`, value, 'leaving the lights as they are')
+    return 'non-finite'
+  }
   const timing = resolveActionTiming(action.timing, context)
   const layer = resolveActionLayer(action.layer, context)
 

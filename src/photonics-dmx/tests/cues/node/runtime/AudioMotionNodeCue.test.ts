@@ -133,8 +133,8 @@ describe('AudioMotionNodeCue', () => {
       },
       motionPattern: {
         pattern: { source: 'literal', value: 'circle' },
-        speed: { source: 'variable', name: 'bpmVar' },
-        size: { source: 'literal', value: 30 },
+        speed: { source: 'literal', value: 0.5 },
+        size: { source: 'variable', name: 'bpmVar' },
       },
       timing: {
         waitForCondition: { source: 'literal', value: 'none' },
@@ -179,8 +179,8 @@ describe('AudioMotionNodeCue', () => {
     await cue.execute(data, sequencer, lightManager)
     expect(sequencer.addMotionPattern).toHaveBeenCalled()
     const call = (sequencer.addMotionPattern as jest.Mock).mock.calls[0]
-    const resolvedMotion = call[1] as { speedHz: number }
-    expect(resolvedMotion.speedHz).toBe(AUDIO_MOTION_MAX_BPM)
+    const resolvedMotion = call[1] as { sizeDeg: number }
+    expect(resolvedMotion.sizeDeg).toBe(AUDIO_MOTION_MAX_BPM)
   })
 
   it('resolves audio-beat-duration-ms via cue-data into motion-pattern ramp (500 when bpm 0, 600 when bpm 100)', async () => {
