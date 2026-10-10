@@ -80,6 +80,31 @@ describe('configRecoveryMessages', () => {
     expect(messages[0]).not.toMatch(/backup|defaults/)
   })
 
+  it('reports values held at a safe value and keeps the rest', () => {
+    const messages = configRecoveryMessages([
+      { fileName: 'prefs.json', reason: 'failedClosed', message: 'level set to 0' },
+    ])
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toContain('safe value')
+    expect(messages[0]).toContain('level set to 0')
+    expect(messages[0]).toContain('Everything else was kept')
+    expect(messages[0]).not.toMatch(/backup|defaults/)
+  })
+
+  it('reports a value held safe in a newer version file as read here and left on disk', () => {
+    const messages = configRecoveryMessages([
+      {
+        fileName: 'prefs.json',
+        reason: 'failedClosed',
+        message: 'level set to 0',
+        keptOnDisk: true,
+      },
+    ])
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toContain('kept as it is')
+    expect(messages[0]).toContain('level set to 0')
+  })
+
   it('reports a file from a newer version as in use and not saved to', () => {
     const messages = configRecoveryMessages([{ fileName: 'prefs.json', reason: 'newerVersion' }])
     expect(messages).toHaveLength(1)
