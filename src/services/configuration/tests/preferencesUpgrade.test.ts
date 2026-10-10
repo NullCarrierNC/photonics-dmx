@@ -8,10 +8,25 @@ jest.mock('electron', () => ({
 }))
 
 import { PreferencesConfigFile } from '../PreferencesConfigFile'
+import { isPlainObject } from '../../../shared/plainObject'
 import { DEFAULT_PREFERENCES, normalizeNoticePrefs } from '../configurationDefaults'
 import { DEFAULT_AUDIO_CONFIG } from '../../../photonics-dmx/listeners/Audio'
 import { createDefaultCueDomains } from '../cueDomainTypes'
 import { normalizeLagCompensationMs } from '../../../shared/lagCompensation'
+import { reconcileEnabledGroups } from '../../../main/controllers/cueGroupReconcile'
+
+/** The group ids of the YARG lighting libraries this build ships. */
+function shippedYargGroups(): string[] {
+  const dir = path.join(__dirname, '../../../../resources/defaults/node-data/cues/yarg')
+  return fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith('.json'))
+    .map((name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf-8')) as unknown)
+    .filter(
+      (file): file is { group: { id: string } } => isPlainObject(file) && isPlainObject(file.group),
+    )
+    .map((file) => file.group.id)
+}
 
 const createdDirs: string[] = []
 
@@ -216,6 +231,21 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(prefs.cueDomains.rb3Motion).toBeDefined()
   })
 
+  it('enables the shipped Stage Kit group in a YARG domain whose enabled groups are reset', () => {
+    const appData = freshAppData()
+    const shipped = shippedYargGroups()
+    const all = createDefaultCueDomains()
+    seedPrefs(appData, 7, {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: { ...all, yarg: { ...all.yarg, enabledGroups: 'all', knownGroups: shipped } },
+    })
+
+    const { yarg } = new PreferencesConfigFile().get().cueDomains
+    const reconciled = reconcileEnabledGroups(yarg.enabledGroups, yarg.knownGroups, shipped)
+
+    expect(reconciled.active).toEqual(['yarg-stagekit'])
+  })
+
   it('completes a half-written cue domain instead of wiping the file', () => {
     const appData = freshAppData()
     const all = createDefaultCueDomains()
@@ -335,6 +365,29 @@ describe('PreferencesConfigFile upgrade path', () => {
     )
     expect(prefs.effectDebounce).toBe(94)
     expect(prefs.notices).toEqual(DEFAULT_PREFERENCES.notices)
+  })
+
+  it('drops only the stored dismissed notice ids that are not notice ids, and says so', () => {
+    const appData = freshAppData()
+    const lastCheckedAt = '2026-10-01T00:00:00.000Z'
+    seedPrefs(appData, 7, {
+      ...DEFAULT_PREFERENCES,
+      notices: { enabled: false, dismissedIds: [3, 1.5, 0, 'x', 8], lastCheckedAt },
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
+
+    expect(prefs.notices).toEqual({ enabled: false, dismissedIds: [3, 8], lastCheckedAt })
+    expect(onCorruptRecovery.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          reason: 'keysDropped',
+          message:
+            'notices.dismissedIds[1], notices.dismissedIds[2], notices.dismissedIds[3] are not notice ids',
+        }),
+      ],
+    ])
   })
 
   it('keeps the rest of a file whose stored lag compensation is unusable', () => {

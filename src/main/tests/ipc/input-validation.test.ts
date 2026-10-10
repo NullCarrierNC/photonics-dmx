@@ -25,6 +25,9 @@ import {
   validateStringUnion,
 } from '../../ipc/inputValidation'
 import { CueType } from '../../../photonics-dmx/cues/types/cueTypes'
+import { DEFAULT_AUDIO_GAME_MODE } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
+
+const shippedGameMode = () => DEFAULT_AUDIO_GAME_MODE
 import { CUE_CONSISTENCY_WINDOW_MS_MAX } from '../../../shared/cueConsistencyWindow'
 import {
   DMX_OUTPUT_REFRESH_RATE_HZ_DEFAULT,
@@ -241,7 +244,10 @@ describe('inputValidation', () => {
 
     it.each([
       ['a master fader', () => validateMasterOutputPayload({ dimmerPercent: null })],
-      ['a stored master fader', () => validatePreferencesPayload({ masterDimmerPercent: null })],
+      [
+        'a stored master fader',
+        () => validatePreferencesPayload({ masterDimmerPercent: null }, shippedGameMode),
+      ],
     ])('refuses %s of null', (_label, validate) => {
       expect(validate().ok).toBe(false)
     })
@@ -269,7 +275,7 @@ describe('inputValidation', () => {
       { host: '10.0.0.5', refreshRateHz: 'fast' },
     ])('reads the Art-Net settings %p the same way', (settings) => {
       const ipc = validateSenderEnablePayload({ sender: 'artnet', ...settings })
-      const stored = validatePreferencesPayload({ artNetConfig: settings })
+      const stored = validatePreferencesPayload({ artNetConfig: settings }, shippedGameMode)
 
       expect(ipc.ok).toBe(stored.ok)
       if (ipc.ok && stored.ok) {
@@ -286,7 +292,7 @@ describe('inputValidation', () => {
       { networkInterface: 7 },
     ])('reads the sACN settings %p the same way', (settings) => {
       const ipc = validateSenderEnablePayload({ sender: 'sacn', ...settings })
-      const stored = validatePreferencesPayload({ sacnConfig: settings })
+      const stored = validatePreferencesPayload({ sacnConfig: settings }, shippedGameMode)
 
       expect(ipc.ok).toBe(stored.ok)
       if (ipc.ok && stored.ok) {
@@ -491,13 +497,17 @@ describe('inputValidation', () => {
       })
 
       it('holds a stored port to the same rule, with an empty port meaning none chosen', () => {
-        expect(validatePreferencesPayload({ enttecProConfig: { port: '/etc/passwd' } }).ok).toBe(
-          false,
-        )
-        expect(validatePreferencesPayload({ openDmxConfig: { port: '' } }).ok).toBe(true)
-        expect(validatePreferencesPayload({ openDmxConfig: { port: '/dev/ttyUSB0' } }).ok).toBe(
-          true,
-        )
+        expect(
+          validatePreferencesPayload({ enttecProConfig: { port: '/etc/passwd' } }, shippedGameMode)
+            .ok,
+        ).toBe(false)
+        expect(
+          validatePreferencesPayload({ openDmxConfig: { port: '' } }, shippedGameMode).ok,
+        ).toBe(true)
+        expect(
+          validatePreferencesPayload({ openDmxConfig: { port: '/dev/ttyUSB0' } }, shippedGameMode)
+            .ok,
+        ).toBe(true)
       })
     })
 
@@ -1156,46 +1166,61 @@ describe('inputValidation', () => {
 
   describe('validatePreferencesPayload', () => {
     it('holds cueConsistencyWindow to the range the settings box offers', () => {
-      const atCeiling = validatePreferencesPayload({
-        cueConsistencyWindow: CUE_CONSISTENCY_WINDOW_MS_MAX,
-      })
+      const atCeiling = validatePreferencesPayload(
+        {
+          cueConsistencyWindow: CUE_CONSISTENCY_WINDOW_MS_MAX,
+        },
+        shippedGameMode,
+      )
       expect(atCeiling.ok).toBe(true)
       expect(
-        validatePreferencesPayload({ cueConsistencyWindow: CUE_CONSISTENCY_WINDOW_MS_MAX + 1 }).ok,
+        validatePreferencesPayload(
+          { cueConsistencyWindow: CUE_CONSISTENCY_WINDOW_MS_MAX + 1 },
+          shippedGameMode,
+        ).ok,
       ).toBe(false)
     })
 
     it('clamps sacnConfig.refreshRateHz into allowed range', () => {
-      const r = validatePreferencesPayload({
-        sacnConfig: { universe: 1, useUnicast: false, refreshRateHz: 300 },
-      })
+      const r = validatePreferencesPayload(
+        {
+          sacnConfig: { universe: 1, useUnicast: false, refreshRateHz: 300 },
+        },
+        shippedGameMode,
+      )
       expect(r.ok).toBe(true)
       if (r.ok) expect(r.value.sacnConfig?.refreshRateHz).toBe(DMX_OUTPUT_REFRESH_RATE_HZ_MAX)
     })
 
     it('clamps artNetConfig.refreshRateHz into allowed range', () => {
-      const r = validatePreferencesPayload({
-        artNetConfig: {
-          host: '',
-          universe: 0,
-          net: 0,
-          subnet: 0,
-          port: 6454,
-          refreshRateHz: 3,
+      const r = validatePreferencesPayload(
+        {
+          artNetConfig: {
+            host: '',
+            universe: 0,
+            net: 0,
+            subnet: 0,
+            port: 6454,
+            refreshRateHz: 3,
+          },
         },
-      })
+        shippedGameMode,
+      )
       expect(r.ok).toBe(true)
       if (r.ok) expect(r.value.artNetConfig?.refreshRateHz).toBe(DMX_OUTPUT_REFRESH_RATE_HZ_MIN)
     })
 
     it('preserves default-range sacnConfig.refreshRateHz', () => {
-      const r = validatePreferencesPayload({
-        sacnConfig: {
-          universe: 1,
-          useUnicast: false,
-          refreshRateHz: DMX_OUTPUT_REFRESH_RATE_HZ_DEFAULT,
+      const r = validatePreferencesPayload(
+        {
+          sacnConfig: {
+            universe: 1,
+            useUnicast: false,
+            refreshRateHz: DMX_OUTPUT_REFRESH_RATE_HZ_DEFAULT,
+          },
         },
-      })
+        shippedGameMode,
+      )
       expect(r.ok).toBe(true)
       if (r.ok) expect(r.value.sacnConfig?.refreshRateHz).toBe(DMX_OUTPUT_REFRESH_RATE_HZ_DEFAULT)
     })
@@ -1205,7 +1230,7 @@ describe('inputValidation', () => {
     it.each(['10.0.0.5 ; rm -rf /', 'http://10.0.0.5', '10.0.0.5/24', '-leading'])(
       'refuses the Art-Net host %p, which is not an address',
       (host) => {
-        const r = validatePreferencesPayload({ artNetConfig: { host } })
+        const r = validatePreferencesPayload({ artNetConfig: { host } }, shippedGameMode)
         expect(r.ok).toBe(false)
       },
     )
@@ -1215,7 +1240,7 @@ describe('inputValidation', () => {
       ['  10.0.0.5  ', '10.0.0.5'],
       ['', ''],
     ])('accepts the Art-Net host %p and stores it trimmed as %p', (host, stored) => {
-      const r = validatePreferencesPayload({ artNetConfig: { host } })
+      const r = validatePreferencesPayload({ artNetConfig: { host } }, shippedGameMode)
       expect(r.ok).toBe(true)
       if (r.ok) expect(r.value.artNetConfig?.host).toBe(stored)
     })
@@ -1223,13 +1248,15 @@ describe('inputValidation', () => {
     it.each(['fe80::1', 'lighting-desk.local', '10.0.0'])(
       'refuses the Art-Net host %p, which dmxnet cannot send to',
       (host) => {
-        expect(validatePreferencesPayload({ artNetConfig: { host } }).ok).toBe(false)
+        expect(validatePreferencesPayload({ artNetConfig: { host } }, shippedGameMode).ok).toBe(
+          false,
+        )
       },
     )
 
     it('accepts every Art-Net addressing field at the top of its range', () => {
       const inRange = { universe: 15, net: 127, subnet: 15, port: 65535 }
-      expect(validatePreferencesPayload({ artNetConfig: inRange }).ok).toBe(true)
+      expect(validatePreferencesPayload({ artNetConfig: inRange }, shippedGameMode).ok).toBe(true)
     })
 
     it.each([
@@ -1238,51 +1265,65 @@ describe('inputValidation', () => {
       ['subnet', 16],
       ['port', 0],
     ])('rejects an out-of-range Art-Net %s of %p', (field, value) => {
-      const r = validatePreferencesPayload({ artNetConfig: { [field]: value } })
+      const r = validatePreferencesPayload({ artNetConfig: { [field]: value } }, shippedGameMode)
       expect(r.ok).toBe(false)
     })
 
     it('refuses a sACN unicast destination that is not an address', () => {
-      const r = validatePreferencesPayload({
-        sacnConfig: { unicastDestination: 'not a host!' },
-      })
+      const r = validatePreferencesPayload(
+        {
+          sacnConfig: { unicastDestination: 'not a host!' },
+        },
+        shippedGameMode,
+      )
       expect(r.ok).toBe(false)
     })
 
     it.each(['10.0.0.5', ''])('keeps a stored sACN interface of %p', (networkInterface) => {
-      const r = validatePreferencesPayload({ sacnConfig: { networkInterface } })
+      const r = validatePreferencesPayload({ sacnConfig: { networkInterface } }, shippedGameMode)
       expect(r.ok && r.value.sacnConfig?.networkInterface).toBe(networkInterface)
     })
 
     it.each(['en0', 'fe80::1'])('refuses a stored sACN interface of %p', (networkInterface) => {
-      expect(validatePreferencesPayload({ sacnConfig: { networkInterface } }).ok).toBe(false)
+      expect(
+        validatePreferencesPayload({ sacnConfig: { networkInterface } }, shippedGameMode).ok,
+      ).toBe(false)
     })
 
     it.each([1, 63999])('accepts a sACN universe of %p', (universe) => {
-      expect(validatePreferencesPayload({ sacnConfig: { universe } }).ok).toBe(true)
+      expect(validatePreferencesPayload({ sacnConfig: { universe } }, shippedGameMode).ok).toBe(
+        true,
+      )
     })
 
     it.each([64000, 0, -1])('rejects an out-of-range sACN universe of %p', (universe) => {
-      expect(validatePreferencesPayload({ sacnConfig: { universe } }).ok).toBe(false)
+      expect(validatePreferencesPayload({ sacnConfig: { universe } }, shippedGameMode).ok).toBe(
+        false,
+      )
     })
 
     it('rejects a non-boolean sACN useUnicast', () => {
-      expect(validatePreferencesPayload({ sacnConfig: { useUnicast: 'yes' } }).ok).toBe(false)
+      expect(
+        validatePreferencesPayload({ sacnConfig: { useUnicast: 'yes' } }, shippedGameMode).ok,
+      ).toBe(false)
     })
 
     it('rejects non-number sacnConfig.refreshRateHz', () => {
       const payload: Record<string, unknown> = {
         sacnConfig: { refreshRateHz: 'fast' },
       }
-      const r = validatePreferencesPayload(payload)
+      const r = validatePreferencesPayload(payload, shippedGameMode)
       expect(r.ok).toBe(false)
     })
 
     describe('shape validation for pass-through prefs', () => {
       it('accepts a well-formed brightness object', () => {
-        const r = validatePreferencesPayload({
-          brightness: { low: 10, medium: 80, high: 180, max: 255 },
-        })
+        const r = validatePreferencesPayload(
+          {
+            brightness: { low: 10, medium: 80, high: 180, max: 255 },
+          },
+          shippedGameMode,
+        )
         expect(r.ok).toBe(true)
       })
 
@@ -1292,7 +1333,7 @@ describe('inputValidation', () => {
         ['missing level', { low: 10, medium: 80, high: 180 }],
         ['negative level', { low: -1, medium: 80, high: 180, max: 255 }],
       ])('rejects a malformed brightness: %s', (_label, brightness) => {
-        expect(validatePreferencesPayload({ brightness }).ok).toBe(false)
+        expect(validatePreferencesPayload({ brightness }, shippedGameMode).ok).toBe(false)
       })
 
       const payloadAt = (field: string, value: unknown): Record<string, unknown> => {
@@ -1313,7 +1354,7 @@ describe('inputValidation', () => {
         ['blackoutShortcutScope', 'focused'],
         ['blackoutShortcutScope', 'system-wide'],
       ])('accepts a %s of %p from the allowed set', (field, value) => {
-        expect(validatePreferencesPayload(payloadAt(field, value)).ok).toBe(true)
+        expect(validatePreferencesPayload(payloadAt(field, value), shippedGameMode).ok).toBe(true)
       })
 
       it.each([
@@ -1329,16 +1370,19 @@ describe('inputValidation', () => {
         ['blackoutShortcutScope', 'systemwide'],
         ['blackoutShortcutScope', true],
       ])('rejects a %s of %p against the allowed set', (field, value) => {
-        expect(validatePreferencesPayload(payloadAt(field, value)).ok).toBe(false)
+        expect(validatePreferencesPayload(payloadAt(field, value), shippedGameMode).ok).toBe(false)
       })
 
       it('keeps both blackout shortcut keys through the allowlist', () => {
         // The key map is what decides whether a key survives to be saved at all, so a payload that
         // validates but is silently stripped would leave the setting looking broken.
-        const result = validatePreferencesPayload({
-          blackoutShortcutKey: 'backquote',
-          blackoutShortcutScope: 'system-wide',
-        })
+        const result = validatePreferencesPayload(
+          {
+            blackoutShortcutKey: 'backquote',
+            blackoutShortcutScope: 'system-wide',
+          },
+          shippedGameMode,
+        )
         expect(result.ok && result.value.blackoutShortcutKey).toBe('backquote')
         expect(result.ok && result.value.blackoutShortcutScope).toBe('system-wide')
       })
@@ -1351,12 +1395,15 @@ describe('inputValidation', () => {
         [-5, 0],
         [120.6, 121],
       ])('holds a videoLagCompensationMs of %p inside its range as %p', (value, stored) => {
-        const result = validatePreferencesPayload({ videoLagCompensationMs: value })
+        const result = validatePreferencesPayload(
+          { videoLagCompensationMs: value },
+          shippedGameMode,
+        )
         expect(result.ok ? result.value.videoLagCompensationMs : 'rejected').toBe(stored)
       })
 
       it('holds the audio lag compensation the same way', () => {
-        const result = validatePreferencesPayload({ audioLagCompensationMs: 501 })
+        const result = validatePreferencesPayload({ audioLagCompensationMs: 501 }, shippedGameMode)
         expect(result.ok && result.value.audioLagCompensationMs).toBe(500)
       })
 
@@ -1365,27 +1412,36 @@ describe('inputValidation', () => {
         ['videoLagCompensationMs', Number.NaN],
         ['audioLagCompensationMs', null],
       ])('rejects a %s of %p, which is not a usable number', (key, value) => {
-        expect(validatePreferencesPayload({ [key]: value }).ok).toBe(false)
+        expect(validatePreferencesPayload({ [key]: value }, shippedGameMode).ok).toBe(false)
       })
 
       it('keeps both lag compensation keys through the allowlist', () => {
         // The key map is what decides whether a key survives to be saved at all, so a payload that
         // validates but is silently stripped would leave the setting looking broken.
-        const result = validatePreferencesPayload({
-          videoLagCompensationMs: 180,
-          audioLagCompensationMs: 40,
-        })
+        const result = validatePreferencesPayload(
+          {
+            videoLagCompensationMs: 180,
+            audioLagCompensationMs: 40,
+          },
+          shippedGameMode,
+        )
         expect(result.ok && result.value.videoLagCompensationMs).toBe(180)
         expect(result.ok && result.value.audioLagCompensationMs).toBe(40)
       })
 
       it('requires dmxSettingsPrefs expansion flags to be booleans', () => {
-        expect(validatePreferencesPayload({ dmxSettingsPrefs: { artNetExpanded: true } }).ok).toBe(
-          true,
-        )
-        expect(validatePreferencesPayload({ dmxSettingsPrefs: { artNetExpanded: 'yes' } }).ok).toBe(
-          false,
-        )
+        expect(
+          validatePreferencesPayload(
+            { dmxSettingsPrefs: { artNetExpanded: true } },
+            shippedGameMode,
+          ).ok,
+        ).toBe(true)
+        expect(
+          validatePreferencesPayload(
+            { dmxSettingsPrefs: { artNetExpanded: 'yes' } },
+            shippedGameMode,
+          ).ok,
+        ).toBe(false)
       })
 
       describe('simulationSettings shape', () => {
@@ -1399,7 +1455,9 @@ describe('inputValidation', () => {
         }
 
         it('accepts a well-formed simulationSettings', () => {
-          expect(validatePreferencesPayload({ simulationSettings: good }).ok).toBe(true)
+          expect(validatePreferencesPayload({ simulationSettings: good }, shippedGameMode).ok).toBe(
+            true,
+          )
         })
 
         it.each([
@@ -1408,7 +1466,10 @@ describe('inputValidation', () => {
           ['instrument', 'kazoo'],
         ])('rejects a %s of %p', (field, value) => {
           expect(
-            validatePreferencesPayload({ simulationSettings: { ...good, [field]: value } }).ok,
+            validatePreferencesPayload(
+              { simulationSettings: { ...good, [field]: value } },
+              shippedGameMode,
+            ).ok,
           ).toBe(false)
         })
       })
@@ -1422,7 +1483,7 @@ describe('inputValidation', () => {
         ['complex', 'yes'],
         ['clockRate', 'slow'],
       ])('rejects a wrong-typed %s', (key, badValue) => {
-        expect(validatePreferencesPayload({ [key]: badValue }).ok).toBe(false)
+        expect(validatePreferencesPayload({ [key]: badValue }, shippedGameMode).ok).toBe(false)
       })
 
       it.each([
@@ -1430,16 +1491,20 @@ describe('inputValidation', () => {
         ['complex', true],
         ['clockRate', 10],
       ])('accepts a well-typed %s', (key, goodValue) => {
-        const r = validatePreferencesPayload({ [key]: goodValue })
+        const r = validatePreferencesPayload({ [key]: goodValue }, shippedGameMode)
         expect(r.ok).toBe(true)
         expect((r as { value: Record<string, unknown> }).value[key]).toBe(goodValue)
       })
 
       it('keeps yargFallbackCueTimeMs in the payload and bounds it', () => {
-        const r = validatePreferencesPayload({ yargFallbackCueTimeMs: 30000 })
+        const r = validatePreferencesPayload({ yargFallbackCueTimeMs: 30000 }, shippedGameMode)
         expect(r.ok && r.value.yargFallbackCueTimeMs).toBe(30000)
-        expect(validatePreferencesPayload({ yargFallbackCueTimeMs: 600001 }).ok).toBe(false)
-        expect(validatePreferencesPayload({ yargFallbackCueTimeMs: 'later' }).ok).toBe(false)
+        expect(
+          validatePreferencesPayload({ yargFallbackCueTimeMs: 600001 }, shippedGameMode).ok,
+        ).toBe(false)
+        expect(
+          validatePreferencesPayload({ yargFallbackCueTimeMs: 'later' }, shippedGameMode).ok,
+        ).toBe(false)
       })
 
       it.each([
@@ -1447,27 +1512,32 @@ describe('inputValidation', () => {
         [9999, 50],
         [51, 50],
       ])('clamps a clockRate of %p to %p, inside the window the Clock accepts', (rate, stored) => {
-        const r = validatePreferencesPayload({ clockRate: rate })
+        const r = validatePreferencesPayload({ clockRate: rate }, shippedGameMode)
         expect(r.ok && r.value.clockRate).toBe(stored)
       })
     })
 
     describe('window state', () => {
       it('clamps unusable extents rather than losing the whole save', () => {
-        const r = validatePreferencesPayload({ windowState: { width: 0, height: -5 } })
+        const r = validatePreferencesPayload(
+          { windowState: { width: 0, height: -5 } },
+          shippedGameMode,
+        )
         expect(r.ok && r.value.windowState).toEqual({ width: 1, height: 1 })
       })
 
       it('keeps negative coordinates, which are valid on a multi-monitor desktop', () => {
         const state = { width: 800, height: 600, x: -1920, y: 0 }
-        const r = validatePreferencesPayload({ windowState: state })
+        const r = validatePreferencesPayload({ windowState: state }, shippedGameMode)
         expect(r.ok && r.value.windowState).toEqual(state)
       })
 
       it.each(['windowState', 'cueEditorWindowState', 'audioPreviewWindowState'])(
         'rejects a non-finite extent on %s',
         (key) => {
-          expect(validatePreferencesPayload({ [key]: { width: NaN, height: 600 } }).ok).toBe(false)
+          expect(
+            validatePreferencesPayload({ [key]: { width: NaN, height: 600 } }, shippedGameMode).ok,
+          ).toBe(false)
         },
       )
     })
@@ -1476,8 +1546,8 @@ describe('inputValidation', () => {
       it.each(['motionEnabled', 'allowMultipleActiveRigs', 'leftMenuCollapsed'])(
         'rejects a non-boolean %s',
         (key) => {
-          expect(validatePreferencesPayload({ [key]: 'yes' }).ok).toBe(false)
-          expect(validatePreferencesPayload({ [key]: true }).ok).toBe(true)
+          expect(validatePreferencesPayload({ [key]: 'yes' }, shippedGameMode).ok).toBe(false)
+          expect(validatePreferencesPayload({ [key]: true }, shippedGameMode).ok).toBe(true)
         },
       )
 
@@ -1486,7 +1556,7 @@ describe('inputValidation', () => {
         ['openDmxConfig', { port: 'COM3', dmxSpeed: 40 }],
         ['dmxOutputConfig', { sacnEnabled: true }],
       ])('accepts the adapter config %s %p', (key, config) => {
-        expect(validatePreferencesPayload({ [key]: config }).ok).toBe(true)
+        expect(validatePreferencesPayload({ [key]: config }, shippedGameMode).ok).toBe(true)
       })
 
       it.each([
@@ -1494,21 +1564,24 @@ describe('inputValidation', () => {
         ['openDmxConfig', { port: 'COM3', dmxSpeed: 'fast' }],
         ['dmxOutputConfig', { sacnEnabled: 1 }],
       ])('rejects the malformed adapter config %s %p', (key, config) => {
-        expect(validatePreferencesPayload({ [key]: config }).ok).toBe(false)
+        expect(validatePreferencesPayload({ [key]: config }, shippedGameMode).ok).toBe(false)
       })
 
       it.each([NaN, 'fast'])(
         'rejects an unusable enttecProConfig.dmxSpeed of %p without storing it',
         (dmxSpeed) => {
           expect(
-            validatePreferencesPayload({ enttecProConfig: { port: 'COM3', dmxSpeed } }).ok,
+            validatePreferencesPayload(
+              { enttecProConfig: { port: 'COM3', dmxSpeed } },
+              shippedGameMode,
+            ).ok,
           ).toBe(false)
         },
       )
 
       it('clamps a valid enttecProConfig.dmxSpeed to 10-44 without mutating the caller payload', () => {
         const payload = { enttecProConfig: { port: 'COM3', dmxSpeed: 2 } }
-        const result = validatePreferencesPayload(payload)
+        const result = validatePreferencesPayload(payload, shippedGameMode)
 
         expect(result.ok).toBe(true)
         if (result.ok) {
@@ -1524,7 +1597,10 @@ describe('inputValidation', () => {
         [0, 1],
         [200, 44],
       ])('stores an openDmxConfig.dmxSpeed of %p as %p', (dmxSpeed, stored) => {
-        const result = validatePreferencesPayload({ openDmxConfig: { port: 'COM3', dmxSpeed } })
+        const result = validatePreferencesPayload(
+          { openDmxConfig: { port: 'COM3', dmxSpeed } },
+          shippedGameMode,
+        )
         expect(result.ok).toBe(true)
         if (result.ok) {
           const cleaned = result.value as { openDmxConfig?: { dmxSpeed?: number } }
@@ -1538,36 +1614,50 @@ describe('inputValidation', () => {
         { cueDurationMin: 0.001 },
         { cueDurationMax: 601 },
       ])('rejects the malformed audioGameMode %p without storing it', (audioGameMode) => {
-        expect(validatePreferencesPayload({ audioGameMode }).ok).toBe(false)
+        expect(validatePreferencesPayload({ audioGameMode }, shippedGameMode).ok).toBe(false)
       })
 
       it('accepts a well-formed audioGameMode', () => {
-        expect(validatePreferencesPayload({ audioGameMode: { enabled: true } }).ok).toBe(true)
+        expect(
+          validatePreferencesPayload({ audioGameMode: { enabled: true } }, shippedGameMode).ok,
+        ).toBe(true)
       })
 
       it('accepts an audioGameMode duration range at the ends of 1-600 s', () => {
         const audioGameMode = { cueDurationMin: 1, cueDurationMax: 600 }
-        expect(validatePreferencesPayload({ audioGameMode }).ok).toBe(true)
+        expect(validatePreferencesPayload({ audioGameMode }, shippedGameMode).ok).toBe(true)
       })
 
       it('accepts an unregistered activeAudioCueType but caps its length', () => {
-        expect(validatePreferencesPayload({ activeAudioCueType: 'user:authored' }).ok).toBe(true)
-        expect(validatePreferencesPayload({ activeAudioCueType: 42 }).ok).toBe(false)
-        expect(validatePreferencesPayload({ activeAudioCueType: 'x'.repeat(201) }).ok).toBe(false)
+        expect(
+          validatePreferencesPayload({ activeAudioCueType: 'user:authored' }, shippedGameMode).ok,
+        ).toBe(true)
+        expect(validatePreferencesPayload({ activeAudioCueType: 42 }, shippedGameMode).ok).toBe(
+          false,
+        )
+        expect(
+          validatePreferencesPayload({ activeAudioCueType: 'x'.repeat(201) }, shippedGameMode).ok,
+        ).toBe(false)
       })
 
       it('rejects a malformed nested audioConfig update', () => {
         expect(
-          validatePreferencesPayload({
-            audioConfig: { sensitivity: 'loud' },
-          }).ok,
+          validatePreferencesPayload(
+            {
+              audioConfig: { sensitivity: 'loud' },
+            },
+            shippedGameMode,
+          ).ok,
         ).toBe(false)
         expect(
-          validatePreferencesPayload({
-            audioConfig: {
-              beatDetection: { threshold: 0.3, decayRate: 0.8, minInterval: 100 },
+          validatePreferencesPayload(
+            {
+              audioConfig: {
+                beatDetection: { threshold: 0.3, decayRate: 0.8, minInterval: 100 },
+              },
             },
-          }).ok,
+            shippedGameMode,
+          ).ok,
         ).toBe(true)
       })
     })

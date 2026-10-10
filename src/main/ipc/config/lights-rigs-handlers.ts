@@ -18,6 +18,7 @@ import {
 } from '../../../photonics-dmx/helpers/rigImportExport'
 import { migrateLightingConfiguration } from '../../../photonics-dmx/helpers/lightingConfigMigration'
 import { createLogger } from '../../../shared/logger'
+import { writeFileAtomic } from '../../../photonics-dmx/helpers/atomicFileWrite'
 
 const log = createLogger('Ipc.LightsRigs')
 
@@ -174,7 +175,7 @@ export function registerLightsRigsConfigHandlers(
       return { success: false, error: 'User cancelled export.', cancelled: true }
     }
 
-    await fs.writeFile(result.filePath, JSON.stringify(payload, null, 2), 'utf-8')
+    await writeFileAtomic(result.filePath, JSON.stringify(payload, null, 2))
     return { success: true, path: result.filePath }
   })
 

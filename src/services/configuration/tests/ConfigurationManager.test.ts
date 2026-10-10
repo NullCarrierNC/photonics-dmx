@@ -16,12 +16,15 @@ jest.mock('fs', () => ({
   mkdirSync: jest.fn(),
   renameSync: jest.fn(),
   lstatSync: jest.fn(() => ({ isSymbolicLink: () => false })),
+  constants: jest.requireActual('fs').constants,
 }))
 
 jest.mock('fs/promises', () => ({
   writeFile: jest.fn().mockResolvedValue(undefined),
   rename: jest.fn().mockResolvedValue(undefined),
   unlink: jest.fn().mockResolvedValue(undefined),
+  copyFile: jest.fn().mockResolvedValue(undefined),
+  access: jest.fn().mockResolvedValue(undefined),
   open: jest.fn(() =>
     Promise.resolve({ sync: () => Promise.resolve(), close: () => Promise.resolve() }),
   ),

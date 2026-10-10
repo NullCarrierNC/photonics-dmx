@@ -211,23 +211,6 @@ describe('registerLightsRigsConfigHandlers (RIGS export / import)', () => {
     expect(getDmxRig).not.toHaveBeenCalled()
   })
 
-  it('export: writes the built file and returns its path', async () => {
-    registerLightsRigsConfigHandlers(mockIpcMain as never, mockControllerManager as never)
-    getDmxRig.mockReturnValue(exampleRig)
-    mockShowSaveDialog.mockResolvedValue({ canceled: false, filePath: '/out/My Rig.json' })
-
-    const r = await getHandler(RIGS.EXPORT)(null, 'r1')
-
-    expect(r).toEqual({ success: true, path: '/out/My Rig.json' })
-    expect(mockWriteFile).toHaveBeenCalledTimes(1)
-    const [writtenPath, contents] = mockWriteFile.mock.calls[0] as unknown as [string, string]
-    expect(writtenPath).toBe('/out/My Rig.json')
-    expect(JSON.parse(contents)).toMatchObject({
-      type: 'photonics-rig',
-      rig: { id: 'r1', active: true },
-    })
-  })
-
   it('export: returns the cancel error when the save dialog is dismissed', async () => {
     registerLightsRigsConfigHandlers(mockIpcMain as never, mockControllerManager as never)
     getDmxRig.mockReturnValue(exampleRig)

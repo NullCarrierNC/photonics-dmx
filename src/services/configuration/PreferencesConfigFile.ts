@@ -11,6 +11,7 @@ import {
   healStoredAudioConfig,
   healStoredAudioGameMode,
   healStoredClockRate,
+  healStoredNoticeIds,
   healStoredSenderConfigs,
   repairCueDomains,
   seedMissingRequiredPrefs,
@@ -26,9 +27,9 @@ import { isPlainObject } from '../../shared/plainObject'
  * load, top-level keys the schema requires are seeded from the defaults and every cue domain is
  * completed, so a file short of one of them keeps the rest of its settings instead of being moved
  * aside. Stored values a driver or the engine cannot use, a sender configuration, the clock rate,
- * an audio game mode duration window or an audio setting, come back into range in the same pass.
- * Last, any value the schema still rejects goes back to its default, and the file is moved aside
- * only when that is not enough.
+ * an audio game mode duration window or an audio setting, come back into range in the same pass,
+ * and a dismissed notice id that is not one is dropped. Last, any value the schema still rejects
+ * goes back to its default, and the file is moved aside only when that is not enough.
  */
 export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
   constructor(hooks: ConfigFileHooks<AppPreferences> = {}) {
@@ -36,11 +37,14 @@ export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
       validate: validateAppPreferencesData,
       normalizeLoaded: (data, reportRepair) =>
         repairInvalidPreferenceFields(
-          healStoredAudioConfig(
-            healStoredAudioGameMode(
-              healStoredClockRate(
-                healStoredSenderConfigs(
-                  repairCueDomains(seedMissingRequiredPrefs(data)),
+          healStoredNoticeIds(
+            healStoredAudioConfig(
+              healStoredAudioGameMode(
+                healStoredClockRate(
+                  healStoredSenderConfigs(
+                    repairCueDomains(seedMissingRequiredPrefs(data)),
+                    reportRepair,
+                  ),
                   reportRepair,
                 ),
                 reportRepair,

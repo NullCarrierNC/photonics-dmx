@@ -122,7 +122,8 @@ function isSymbolicLink(filePath: string): boolean {
   }
 }
 
-function errorCode(error: unknown): unknown {
+/** The `code` a failed file operation carries, if it carries one. */
+export function errorCode(error: unknown): unknown {
   return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
 }
 

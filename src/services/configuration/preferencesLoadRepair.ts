@@ -1,4 +1,4 @@
-import { DEFAULT_PREFERENCES, type AppPreferences } from './configurationDefaults'
+import { DEFAULT_PREFERENCES, isNoticeId, type AppPreferences } from './configurationDefaults'
 import { REQUIRED_PREFERENCE_KEYS } from './configDataValidators'
 import {
   normalizeEnttecProDmxSpeedHz,
@@ -142,6 +142,32 @@ export function healStoredAudioConfig(
 }
 
 /**
+ * Drops each stored dismissed notice id that is not a notice id, keeping the others and the rest of
+ * the notice settings, so one bad id does not cost the user's notice choice.
+ *
+ * @param report Told which ids were dropped, when any were.
+ */
+export function healStoredNoticeIds(
+  prefs: AppPreferences,
+  report?: ConfigRepairReport,
+): AppPreferences {
+  const notices = prefs?.notices
+  if (!isPlainObject(notices) || !Array.isArray(notices.dismissedIds)) {
+    return prefs
+  }
+  const ids: unknown[] = notices.dismissedIds
+  const bad = ids.flatMap((id, i) => (isNoticeId(id) ? [] : [`notices.dismissedIds[${i}]`]))
+  if (bad.length === 0) {
+    return prefs
+  }
+  report?.(
+    `${bad.join(', ')} ${bad.length === 1 ? 'is not a notice id' : 'are not notice ids'}`,
+    'dropped',
+  )
+  return { ...prefs, notices: { ...notices, dismissedIds: ids.filter(isNoticeId) } }
+}
+
+/**
  * Brings a stored audio game mode cue duration window back to the default window when a bound is
  * outside 1-600 s or the window is inverted, with an absent bound read as its default. The window
  * is replaced whole, so it stays ordered.
@@ -182,7 +208,9 @@ export function healStoredAudioGameMode(
  * again.
  *
  * @param report Told which stored fields changed, one message for each kind of change. A missing
- * rate seeded with its default and a Sub Universe the sender ignored change nothing it sends.
+ * Open DMX rate seeded with its default and a Sub Universe the sender ignored change nothing it
+ * sends. A missing Enttec Pro rate is seeded with its default unreported, which moves a file from
+ * a build with no Enttec rate setting from 20 Hz to 40 Hz.
  */
 export function healStoredSenderConfigs(
   prefs: AppPreferences,

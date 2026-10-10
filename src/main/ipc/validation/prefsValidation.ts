@@ -12,7 +12,7 @@ import {
   MASTER_DIMMER_MIN_PERCENT,
 } from '../../../photonics-dmx/controllers/MasterOutputState'
 import { CUE_DOMAINS } from '../../../services/configuration/cueDomainTypes'
-import { DEFAULT_AUDIO_GAME_MODE } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
+import type { AudioGameModeConfig } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
 import { clampDmxOutputRefreshRateHz } from '../../../shared/dmxOutputRefresh'
 import { validateStoredUsbSenderConfigs } from './usbSenderConfigValidation'
 import { clampClockRateMs } from '../../../shared/clockRate'
@@ -223,9 +223,12 @@ const APP_PREFERENCES_KEYS = new Set(
 /**
  * Validates a preferences update payload, stripping any keys that are not
  * part of AppPreferences so unexpected data is never persisted.
+ *
+ * @param storedAudioGameMode The stored audio game mode, read when the payload carries one.
  */
 export function validatePreferencesPayload(
   data: unknown,
+  storedAudioGameMode: () => AudioGameModeConfig,
 ): ValidationResult<Partial<AppPreferences>> {
   if (!isPlainObject(data)) {
     return { ok: false, error: 'Settings payload must be an object' }
@@ -508,10 +511,10 @@ export function validatePreferencesPayload(
   }
 
   if ('audioGameMode' in cleaned) {
-    // The payload is completed from the defaults, which lets min be checked against max, and
-    // updatePreferences merges that whole config over the stored one, so a field the payload leaves
-    // out goes back to its default.
-    const g = validateAudioGameModePayload(cleaned.audioGameMode, DEFAULT_AUDIO_GAME_MODE)
+    // The payload is completed from the stored config, which lets min be checked against max,
+    // and updatePreferences stores that whole config, so a field the payload leaves out keeps
+    // its value.
+    const g = validateAudioGameModePayload(cleaned.audioGameMode, storedAudioGameMode())
     if (!g.ok) return g
     cleaned.audioGameMode = g.value
   }

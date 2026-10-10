@@ -75,3 +75,12 @@ export function repairedCopyFilePath(
 ): string {
   return timestampedSiblingPath(absoluteFilePath, 'repaired', timestamp)
 }
+
+/** Where a file stored at `version` is kept before a load writes it back changed. */
+export function olderCopyFilePath(
+  absoluteFilePath: string,
+  version: number,
+  timestamp: Date = new Date(),
+): string {
+  return timestampedSiblingPath(absoluteFilePath, `v${version}`, timestamp)
+}

@@ -14,6 +14,7 @@ import {
   MAIN_OWNED_PREFERENCE_KEYS,
   type RendererPreferenceKey,
 } from '../../../services/configuration/configurationDefaults'
+import { DEFAULT_AUDIO_GAME_MODE } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
 
 const FULL = { dimmerPercent: 100, blackout: false, strobeOutputEnabled: true }
 
@@ -51,7 +52,10 @@ function fakeControllerManager() {
 
 describe('preference live apply', () => {
   it('declares every preference the save validator admits', () => {
-    const result = validatePreferencesSave({ ...DEFAULT_PREFERENCES })
+    const result = validatePreferencesSave(
+      { ...DEFAULT_PREFERENCES },
+      () => DEFAULT_AUDIO_GAME_MODE,
+    )
     if (!result.ok) throw new Error(result.error)
 
     const admitted = Object.keys(result.value)
