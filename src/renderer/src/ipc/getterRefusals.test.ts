@@ -56,7 +56,7 @@ import {
   getYargMotionCueGroups,
 } from './cueSelection'
 import { getConsoleActive, getMasterOutput, getStageKitPriority } from './lighting'
-import { getRb3Mode, getRb3Stats } from './listeners'
+import { getPacketFormatWarnings, getRb3Mode, getRb3Stats } from './listeners'
 
 const getters: Array<[string, () => Promise<unknown>]> = [
   ['getPrefs', getPrefs],
@@ -99,6 +99,7 @@ const getters: Array<[string, () => Promise<unknown>]> = [
   ['getEnabledYargMotionCueGroups', getEnabledYargMotionCueGroups],
   ['getMasterOutput', getMasterOutput],
   ['getMotionEnabled', getMotionEnabled],
+  ['getPacketFormatWarnings', getPacketFormatWarnings],
   ['getRb3CueGroups', getRb3CueGroups],
   ['getRb3Mode', getRb3Mode],
   ['getRb3MotionCueGroups', getRb3MotionCueGroups],

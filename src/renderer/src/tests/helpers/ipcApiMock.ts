@@ -271,6 +271,7 @@ const ANSWERS: Api = {
   setConsoleFixtureConfig: async () => accepted,
 
   // Game listeners
+  getPacketFormatWarnings: async () => [],
   getRb3Mode: async () => 'cue',
   getRb3Stats: async () => null,
   enableYarg: async () => accepted,

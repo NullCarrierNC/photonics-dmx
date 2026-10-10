@@ -152,6 +152,18 @@ describe('ListenerCoordinator packet format warnings', () => {
     await lc.disableYarg()
   })
 
+  it('holds the warnings it raised for a window that asks later', async () => {
+    const deps = makeDeps()
+    const lc = new ListenerCoordinator(deps)
+    await lc.enableYargInternal()
+
+    yargListenerOf(lc).emit('packet-format-unrecognised', { datagramVersion: 7 })
+
+    expect(lc.getPacketFormatWarnings()).toEqual([{ source: 'yarg', datagramVersion: 7 }])
+    await lc.disableYarg()
+    expect(lc.getPacketFormatWarnings()).toEqual([])
+  })
+
   it('withdraws the YARG warning once the stream reads again', async () => {
     const deps = makeDeps()
     const lc = new ListenerCoordinator(deps)

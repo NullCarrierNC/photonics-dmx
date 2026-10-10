@@ -179,6 +179,7 @@ export {
   disableYarg,
   enableRb3,
   enableYarg,
+  getPacketFormatWarnings,
   getRb3Mode,
   getRb3Stats,
   setCueStyle,

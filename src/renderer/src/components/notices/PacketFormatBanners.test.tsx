@@ -171,4 +171,34 @@ describe('usePacketFormatWarningsSync', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     jest.restoreAllMocks()
   })
+
+  it('shows a warning main raised before the window opened', async () => {
+    jest.mocked(ipcApi.getPacketFormatWarnings).mockResolvedValue([{ source: 'rb3e' }])
+    jest.spyOn(ipcHelpers, 'registerIpcListener').mockReturnValue(jest.fn())
+    const { store } = renderHookWithProviders(() => usePacketFormatWarningsSync())
+
+    await waitFor(() => expect(store.get(packetFormatWarningsAtom)).toEqual([{ source: 'rb3e' }]))
+    jest.restoreAllMocks()
+  })
+
+  it('keeps an announcement that lands before the read answers', async () => {
+    let answer: (warnings: PacketFormatWarning[]) => void = () => {}
+    jest.mocked(ipcApi.getPacketFormatWarnings).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    let handler: IpcHandler<PacketFormatWarning[]> | undefined
+    jest.spyOn(ipcHelpers, 'registerIpcListener').mockImplementation((channel, listener) => {
+      if (channel === RENDERER_RECEIVE.PACKET_FORMAT_WARNINGS) handler = listener
+      return jest.fn()
+    })
+    const { store } = renderHookWithProviders(() => usePacketFormatWarningsSync())
+
+    act(() => handler!([]))
+    await act(async () => answer([{ source: 'yarg' }]))
+
+    expect(store.get(packetFormatWarningsAtom)).toEqual([])
+    jest.restoreAllMocks()
+  })
 })

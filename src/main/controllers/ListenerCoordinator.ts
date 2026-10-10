@@ -123,9 +123,15 @@ export class ListenerCoordinator {
   }
 
   private sendPacketFormatWarnings(): void {
-    this.deps.sendToAllWindows(RENDERER_RECEIVE.PACKET_FORMAT_WARNINGS, [
-      ...this.packetFormatWarnings.values(),
-    ])
+    this.deps.sendToAllWindows(
+      RENDERER_RECEIVE.PACKET_FORMAT_WARNINGS,
+      this.getPacketFormatWarnings(),
+    )
+  }
+
+  /** The packet format warnings held now, for a window that opens after one was raised. */
+  public getPacketFormatWarnings(): PacketFormatWarning[] {
+    return [...this.packetFormatWarnings.values()]
   }
 
   public async enableYarg(isInitialized: boolean, initAsync: () => Promise<void>): Promise<void> {
