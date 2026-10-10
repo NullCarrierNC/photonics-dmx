@@ -1,9 +1,9 @@
 import { describe, expect, it } from '@jest/globals'
 import { readdirSync, readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
-const yaml = createRequire(require.resolve('app-builder-lib'))('js-yaml') as {
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- js-yaml ships no types
+const yaml = require('js-yaml') as {
   load: (text: string) => { jobs?: Record<string, Record<string, unknown>> }
 }
 

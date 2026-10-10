@@ -3,11 +3,10 @@
  * to the hardened settings. The CLI in packaged-files-check.mjs reads the binary and owns the exit
  * code.
  */
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
-const { createRequire } = require('node:module')
 
-/** js-yaml as electron-builder resolves it, so the file reads here the way a build reads it. */
-const yaml = createRequire(require.resolve('app-builder-lib'))('js-yaml')
+/** js-yaml at the version electron-builder reads its config with, so a file reads the same here. */
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
+const yaml = require('js-yaml')
 
 /**
  * Fuses every build sets. Off: running the binary as plain Node, NODE_OPTIONS, --inspect and the
