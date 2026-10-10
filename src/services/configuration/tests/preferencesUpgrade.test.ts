@@ -306,6 +306,29 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(prefs.notices).toEqual(DEFAULT_PREFERENCES.notices)
   })
 
+  it('drops only the stored dismissed notice ids that are not notice ids, and says so', () => {
+    const appData = freshAppData()
+    const lastCheckedAt = '2026-10-01T00:00:00.000Z'
+    seedPrefs(appData, 7, {
+      ...DEFAULT_PREFERENCES,
+      notices: { enabled: false, dismissedIds: [3, 1.5, 0, 'x', 8], lastCheckedAt },
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
+
+    expect(prefs.notices).toEqual({ enabled: false, dismissedIds: [3, 8], lastCheckedAt })
+    expect(onCorruptRecovery.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          reason: 'keysDropped',
+          message:
+            'notices.dismissedIds[1], notices.dismissedIds[2], notices.dismissedIds[3] are not notice ids',
+        }),
+      ],
+    ])
+  })
+
   it('keeps the rest of a file whose stored lag compensation is unusable', () => {
     // The key is deliberately not declared to the schema, so a hand-edited value cannot send the
     // whole file to corrupt-recovery. Readers normalize it instead.

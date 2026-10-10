@@ -1,4 +1,4 @@
-import { DEFAULT_PREFERENCES, type AppPreferences } from './configurationDefaults'
+import { DEFAULT_PREFERENCES, isNoticeId, type AppPreferences } from './configurationDefaults'
 import { REQUIRED_PREFERENCE_KEYS } from './configDataValidators'
 import {
   normalizeEnttecProDmxSpeedHz,
@@ -95,6 +95,32 @@ export function healStoredAudioIdleLook(
   }
   report?.(`Reset to default: ${reset.join(', ')}`)
   return { ...prefs, audioConfig: { ...audioConfig, idleDetection: healed } }
+}
+
+/**
+ * Drops each stored dismissed notice id that is not a notice id, keeping the others and the rest of
+ * the notice settings, so one bad id does not cost the user's notice choice.
+ *
+ * @param report Told which ids were dropped, when any were.
+ */
+export function healStoredNoticeIds(
+  prefs: AppPreferences,
+  report?: ConfigRepairReport,
+): AppPreferences {
+  const notices = prefs?.notices
+  if (!isPlainObject(notices) || !Array.isArray(notices.dismissedIds)) {
+    return prefs
+  }
+  const ids: unknown[] = notices.dismissedIds
+  const bad = ids.flatMap((id, i) => (isNoticeId(id) ? [] : [`notices.dismissedIds[${i}]`]))
+  if (bad.length === 0) {
+    return prefs
+  }
+  report?.(
+    `${bad.join(', ')} ${bad.length === 1 ? 'is not a notice id' : 'are not notice ids'}`,
+    'dropped',
+  )
+  return { ...prefs, notices: { ...notices, dismissedIds: ids.filter(isNoticeId) } }
 }
 
 /**

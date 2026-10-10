@@ -257,16 +257,16 @@ export const DEFAULT_NOTICE_PREFS: NoticePrefs = {
   lastCheckedAt: null,
 }
 
+/** Whether a stored value is a notice id, which the feed numbers from 1. */
+export const isNoticeId = (id: unknown): id is number =>
+  typeof id === 'number' && Number.isInteger(id) && id > 0
+
 /** The stored notice settings, with each field a file lacks or holds badly at its default. */
 export function normalizeNoticePrefs(value: unknown): NoticePrefs {
   const stored: Record<string, unknown> = isPlainObject(value) ? value : {}
   return {
     enabled: typeof stored.enabled === 'boolean' ? stored.enabled : DEFAULT_NOTICE_PREFS.enabled,
-    dismissedIds: Array.isArray(stored.dismissedIds)
-      ? stored.dismissedIds.filter(
-          (id: unknown): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0,
-        )
-      : [],
+    dismissedIds: Array.isArray(stored.dismissedIds) ? stored.dismissedIds.filter(isNoticeId) : [],
     lastCheckedAt: typeof stored.lastCheckedAt === 'string' ? stored.lastCheckedAt : null,
   }
 }
