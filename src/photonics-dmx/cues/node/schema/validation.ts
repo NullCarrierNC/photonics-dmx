@@ -4,6 +4,7 @@ import { validateAudioEffectSchema, validateYargEffectSchema } from './effectFil
 import {
   checkConditionalValidValues,
   detectCycles,
+  duplicateCueIds,
   duplicateNodeIds,
   duplicateVariableNames,
   extractStructuredErrors,
@@ -78,7 +79,6 @@ interface CueFileValidationSpec<T extends NodeCueFile> {
   /** How a lighting cue of this mode is keyed, and how a clash reads. */
   lightingKey: (cue: T['cues'][number]) => string
   duplicateLightingMessage: (key: string, groupName: string) => string
-  duplicateMotionMessage: (id: string, groupName: string) => string
 }
 
 /**
@@ -266,20 +266,17 @@ function runCueFileValidation<T extends NodeCueFile>(
   }
 
   const seenLightingKeys = new Set<string>()
-  const seenMotionCueIds = new Set<string>()
   for (const cue of fileData.cues) {
-    if (cue.kind === 'lighting') {
-      const key = spec.lightingKey(cue as T['cues'][number])
-      if (seenLightingKeys.has(key)) {
-        semanticErrors.push(spec.duplicateLightingMessage(key, fileData.group.name))
-      }
-      seenLightingKeys.add(key)
-    } else {
-      if (seenMotionCueIds.has(cue.id)) {
-        semanticErrors.push(spec.duplicateMotionMessage(cue.id, fileData.group.name))
-      }
-      seenMotionCueIds.add(cue.id)
+    if (cue.kind !== 'lighting') continue
+    const key = spec.lightingKey(cue as T['cues'][number])
+    if (seenLightingKeys.has(key)) {
+      semanticErrors.push(spec.duplicateLightingMessage(key, fileData.group.name))
     }
+    seenLightingKeys.add(key)
+  }
+  // A cue runs, and names its effects, as its group id and its own id, whatever its kind.
+  for (const id of duplicateCueIds(fileData.cues)) {
+    semanticErrors.push(`Duplicate cue id '${id}' in group '${fileData.group.name}'.`)
   }
 
   for (const cue of fileData.cues) {
@@ -336,8 +333,6 @@ export const validateYargNodeCueFile = (value: unknown): NodeCueValidationResult
       validate: validateYargSchema,
       lightingKey: netLightingKey,
       duplicateLightingMessage: (key, group) => `Duplicate cueType '${key}' in group '${group}'.`,
-      duplicateMotionMessage: (id, group) =>
-        `Duplicate motion cue id '${id}' in motion group '${group}'.`,
     },
     value,
   )
@@ -350,8 +345,6 @@ export const validateRb3NodeCueFile = (value: unknown): NodeCueValidationResult<
       validate: validateRb3Schema,
       lightingKey: netLightingKey,
       duplicateLightingMessage: (key, group) => `Duplicate cueType '${key}' in group '${group}'.`,
-      duplicateMotionMessage: (id, group) =>
-        `Duplicate motion cue id '${id}' in motion group '${group}'.`,
     },
     value,
   )
@@ -367,7 +360,6 @@ export const validateAudioNodeCueFile = (
       lightingKey: audioLightingKey,
       duplicateLightingMessage: (key, group) =>
         `Duplicate audio cue id '${key}' in group '${group}'.`,
-      duplicateMotionMessage: (id, group) => `Duplicate motion cue id '${id}' in group '${group}'.`,
     },
     value,
   )

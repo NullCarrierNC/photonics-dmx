@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
 import {
   validateAudioEffectFile,
+  validateAudioNodeCueFile,
   validateYargEffectFile,
   validateYargNodeCueFile,
 } from '../../../cues/node/schema/validation'
@@ -128,4 +129,69 @@ describe('variable names in one effect', () => {
       expect(result.errors).toContain("effect 'Effect': Duplicate variable name: 'level'")
     },
   )
+})
+
+describe('cue ids in one file', () => {
+  const lighting = (cueType: CueType): NetNodeCueDefinition => ({
+    kind: 'lighting',
+    id: 'shared',
+    name: cueType,
+    cueType,
+    style: 'primary',
+    nodes: { events: [called], actions: [paint('a')] },
+    connections: [{ from: 'called', to: 'a' }],
+  })
+  const fileOf = (cues: NetNodeCueDefinition[]) => ({
+    version: 1,
+    mode: 'yarg',
+    group: { id: 'g', name: 'G' },
+    cues,
+  })
+
+  it('refuses two lighting cues with one id', () => {
+    const result = validateYargNodeCueFile(
+      fileOf([lighting(CueType.Verse), lighting(CueType.Chorus)]),
+    )
+    expect(result.valid).toBe(false)
+    expect(result.errors).toContain("Duplicate cue id 'shared' in group 'G'.")
+  })
+
+  it('refuses a lighting cue and a motion cue with one id', () => {
+    const verse = lighting(CueType.Verse)
+    const motion: NetNodeCueDefinition = {
+      kind: 'motion',
+      id: verse.id,
+      name: 'Move',
+      nodes: verse.nodes,
+      connections: verse.connections,
+    }
+    const result = validateYargNodeCueFile(fileOf([verse, motion]))
+    expect(result.valid).toBe(false)
+    expect(result.errors).toContain("Duplicate cue id 'shared' in group 'G'.")
+  })
+
+  it('refuses two audio lighting cues with one id', () => {
+    const audioCue = (cueTypeId: string) => ({
+      kind: 'lighting',
+      id: 'shared',
+      name: cueTypeId,
+      cueTypeId,
+      style: 'primary',
+      nodes: {
+        events: [
+          { id: 'beat', type: 'event', eventType: 'beat', threshold: 0.5, triggerMode: 'edge' },
+        ],
+        actions: [paint('a')],
+      },
+      connections: [{ from: 'beat', to: 'a' }],
+    })
+    const result = validateAudioNodeCueFile({
+      version: 1,
+      mode: 'audio',
+      group: { id: 'g', name: 'G' },
+      cues: [audioCue('custom-one'), audioCue('custom-two')],
+    })
+    expect(result.valid).toBe(false)
+    expect(result.errors).toContain("Duplicate cue id 'shared' in group 'G'.")
+  })
 })
