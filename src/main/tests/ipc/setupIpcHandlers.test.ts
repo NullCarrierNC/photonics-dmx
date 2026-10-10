@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals'
 import { setupIpcHandlers } from '../../ipc'
 import { ALL_INVOKE_CHANNELS, ALL_SEND_CHANNELS, RENDERER_SEND } from '../../../shared/ipcChannels'
 import { fakeNoticeService } from '../helpers/noticeFeed'
+import { eventFromPage, rendererEvent } from '../helpers/rendererEvent'
 
 jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 
@@ -20,24 +21,83 @@ function deepStub(members: Record<string, unknown> = {}): unknown {
   })
 }
 
-function register(controllerManager: unknown = deepStub(), windowManager: unknown = deepStub()) {
+type Registered = (event: unknown, ...args: unknown[]) => unknown
+
+function register(
+  controllerManager: unknown = deepStub(),
+  windowManager: unknown = deepStub(),
+  onBlackoutShortcutChanged: () => void = () => {},
+) {
   const handled: string[] = []
   const listened: string[] = []
+  const invokes = new Map<string, Registered>()
+  const listeners = new Map<string, Registered>()
+  const notices = fakeNoticeService()
   const ipcMain = {
-    handle: (channel: string) => handled.push(channel),
-    on: (channel: string) => listened.push(channel),
+    handle: (channel: string, handler: Registered) => {
+      handled.push(channel)
+      invokes.set(channel, handler)
+    },
+    on: (channel: string, listener: Registered) => {
+      listened.push(channel)
+      listeners.set(channel, listener)
+    },
   }
   setupIpcHandlers(
     ipcMain as never,
     controllerManager as never,
     windowManager as never,
-    () => {},
-    fakeNoticeService(),
+    onBlackoutShortcutChanged,
+    notices,
   )
-  return { handled, listened }
+  return { handled, listened, invokes, listeners, notices }
 }
 
 const sorted = (channels: readonly string[]): string[] => [...channels].sort()
+
+/** A collaborator that answers every member and call with another one, noting each call's path. */
+function recordingStub(path: string, calls: string[]): unknown {
+  const fn = (): unknown => {
+    calls.push(path)
+    return recordingStub(`${path}()`, calls)
+  }
+  return new Proxy(fn, {
+    get: (_target, prop) =>
+      prop === 'then' ? undefined : recordingStub(`${path}.${String(prop)}`, calls),
+  })
+}
+
+/**
+ * Every handler as registered, over collaborators that record what a handler calls. `calls` and
+ * the notice service's mocks start empty once registration is done.
+ */
+function registerRecording() {
+  const calls: string[] = []
+  const { invokes, listeners, notices } = register(
+    recordingStub('controllerManager', calls),
+    recordingStub('windowManager', calls),
+    () => calls.push('onBlackoutShortcutChanged'),
+  )
+  calls.length = 0
+  const noticeCalls = (): string[] =>
+    Object.entries(notices).flatMap(([name, member]) =>
+      jest.isMockFunction(member) && member.mock.calls.length > 0 ? [`notices.${name}`] : [],
+    )
+  return { calls, invokes, listeners, noticeCalls }
+}
+
+/** The sending web contents, which no assertion reads. */
+const sender = (): unknown => recordingStub('sender', [])
+
+const FOREIGN_FRAMES = [
+  ['a web page', eventFromPage('https://evil.example/', { sender: sender() })],
+  ['a local file', eventFromPage('file:///tmp/page.html', { sender: sender() })],
+  ['a look-alike host', eventFromPage('photonics://renderer.evil/page.html', { sender: sender() })],
+  ['a frame that has gone', { senderFrame: null, sender: sender() }],
+] as const
+
+/** Arguments shaped like the ones the renderer sends, so a handler body gets past its checks. */
+const ARGS = [{ rigId: 'rig', buffer: { 1: 255 } }, true]
 
 describe('setupIpcHandlers', () => {
   it('handles every invoke channel exactly once', () => {
@@ -51,6 +111,43 @@ describe('setupIpcHandlers', () => {
     expect(sorted(register().listened)).toEqual(
       sorted([...ALL_SEND_CHANNELS, RENDERER_SEND.UNSAVED_CHANGES]),
     )
+  })
+
+  it.each(FOREIGN_FRAMES)(
+    'refuses every invoke from %s before its handler reaches anything',
+    async (_from, event) => {
+      const { calls, invokes, noticeCalls } = registerRecording()
+      const answeredOtherwise: string[] = []
+      for (const [channel, handler] of invokes) {
+        if (!refused(await handler(event, ...ARGS))) answeredOtherwise.push(channel)
+      }
+
+      expect(answeredOtherwise).toEqual([])
+      expect([...calls, ...noticeCalls()]).toEqual([])
+    },
+  )
+
+  it.each(FOREIGN_FRAMES)(
+    'drops every send from %s before its listener reaches anything',
+    (_from, event) => {
+      const { calls, listeners, noticeCalls } = registerRecording()
+      for (const listener of listeners.values()) listener(event, ...ARGS)
+
+      expect([...calls, ...noticeCalls()]).toEqual([])
+    },
+  )
+
+  it('passes a Photonics page through to the handlers', async () => {
+    const { calls, invokes, listeners } = registerRecording()
+    const event = rendererEvent({ sender: sender() })
+    for (const listener of listeners.values()) listener(event, ...ARGS)
+    const listenerCalls = calls.splice(0)
+    const answers = []
+    for (const handler of invokes.values()) answers.push(await handler(event, ...ARGS))
+
+    expect(listenerCalls).not.toEqual([])
+    expect(calls).not.toEqual([])
+    expect(answers.filter(refused)).toEqual([])
   })
 
   it('mirrors the audio data to the window manager', () => {
@@ -74,3 +171,15 @@ describe('setupIpcHandlers', () => {
     expect(broadcastAudioMirror).toHaveBeenCalledWith(data)
   })
 })
+
+function refused(answer: unknown): boolean {
+  return (
+    typeof answer === 'object' &&
+    answer !== null &&
+    'success' in answer &&
+    answer.success === false &&
+    'error' in answer &&
+    typeof answer.error === 'string' &&
+    answer.error.includes('refused: the sender is not a Photonics page')
+  )
+}
