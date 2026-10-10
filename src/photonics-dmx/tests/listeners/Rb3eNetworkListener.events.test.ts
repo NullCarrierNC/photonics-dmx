@@ -9,7 +9,7 @@ jest.mock('dgram', () => ({
 
 import { Rb3eNetworkListener } from '../../listeners/RB3/Rb3eNetworkListener'
 import { resetLogConfiguration, setLogSink } from '../../../shared/logger'
-import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
+import { Rb3ePacketType, Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
 import type { StageKitData } from '../../listeners/RB3/rb3eTypes'
 import type { CueData } from '../../cues/types/cueTypes'
 import { buildGameStatePacket, buildRb3ePacket, buildStageKitPacket } from '../helpers/rb3ePacket'
@@ -101,6 +101,24 @@ describe('Rb3eNetworkListener events', () => {
       for (let i = 0; i < 40; i++) sock.emit('message', buildRb3ePacket(250))
 
       expect(onFormat).not.toHaveBeenCalled()
+    })
+
+    it('warns after a run of datagrams on a protocol version this build does not read', () => {
+      const onFormat = jest.fn()
+      const stageKit: StageKitData[] = []
+      listener.on('packet-format-unrecognised', onFormat)
+      listener.on('stagekit:data', (data: StageKitData) => stageKit.push(data))
+      const payload = Buffer.from([0xff, Rb3RightChannel.RedLeds, 0, 0])
+
+      for (let i = 0; i < 40; i++) {
+        sock.emit(
+          'message',
+          buildRb3ePacket(Rb3ePacketType.EVENT_STAGEKIT, payload, { protocolVersion: 99 }),
+        )
+      }
+
+      expect(onFormat).toHaveBeenCalledTimes(1)
+      expect(stageKit).toEqual([])
     })
 
     it('stays quiet while datagrams are accepted', () => {
