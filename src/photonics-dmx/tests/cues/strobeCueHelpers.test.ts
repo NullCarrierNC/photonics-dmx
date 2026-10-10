@@ -5,6 +5,7 @@ import {
   cueTypeToStrobeSlot,
   isStrobeCueType,
 } from '../../cues/types/cueTypes'
+import { audioCueTypeToStrobeSlot } from '../../cues/types/audioCueTypes'
 
 describe('isStrobeCueType', () => {
   it('returns true for every strobe variant including Strobe_Off', () => {
@@ -31,5 +32,18 @@ describe('cueTypeToStrobeSlot', () => {
   it('returns null for Strobe_Off and non-strobe cues', () => {
     expect(cueTypeToStrobeSlot(CueType.Strobe_Off)).toBeNull()
     expect(cueTypeToStrobeSlot(CueType.Default)).toBeNull()
+  })
+})
+
+describe('audioCueTypeToStrobeSlot', () => {
+  it('maps each Stage Kit Audio strobe to the speed it names', () => {
+    expect(audioCueTypeToStrobeSlot('audio-sk-strobe-slow')).toBe('slow')
+    expect(audioCueTypeToStrobeSlot('audio-sk-strobe-medium')).toBe('medium')
+    expect(audioCueTypeToStrobeSlot('audio-sk-strobe-fast')).toBe('fast')
+    expect(audioCueTypeToStrobeSlot('audio-sk-strobe-fastest')).toBe('fastest')
+  })
+
+  it('runs any other audio strobe at medium', () => {
+    expect(audioCueTypeToStrobeSlot('my-audio-strobe')).toBe('medium')
   })
 })

@@ -1,6 +1,11 @@
 import { EventEmitter } from 'events'
 import { AudioLightingData, AudioConfig } from '../listeners/Audio/AudioTypes'
-import { AudioCueData, AudioCueType, AudioMotionCueRef } from '../cues/types/audioCueTypes'
+import {
+  AudioCueData,
+  AudioCueType,
+  AudioMotionCueRef,
+  audioCueTypeToStrobeSlot,
+} from '../cues/types/audioCueTypes'
 import { IAudioCue } from '../cues/interfaces/IAudioCue'
 import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
 import { ILightingController } from '../controllers/sequencer/interfaces'
@@ -298,10 +303,7 @@ export class AudioCueHandler extends EventEmitter {
       this.currentStrobeCue?.onStop?.()
       this.currentStrobeCue = cue
     }
-    // Audio strobe cues aren't bucketed into discrete slow/medium/fast/fastest speeds the way YARG
-    // cues are; map any active audio strobe to the medium slot. A future refinement could let each
-    // audio strobe cue declare its preferred slot.
-    this.strobeState.setActive('medium', 'audio')
+    this.strobeState.setActive(audioCueTypeToStrobeSlot(cueType), 'audio')
   }
 
   /** Stops the running strobe and gives up the strobe slot. The frames' next strobe runs. */
