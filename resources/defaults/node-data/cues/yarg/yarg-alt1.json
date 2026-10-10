@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 6,
+  "cueVersion": 7,
   "mode": "yarg",
   "group": {
     "id": "yarg-alt1",
@@ -5417,26 +5417,18 @@
             "assignTo": "strobeLights"
           },
           {
-            "id": "y1-strobes-logic-bpm",
+            "id": "y1-strobes-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "bpm",
-            "assignTo": "bpmVar"
-          },
-          {
-            "id": "y1-strobes-logic-beat",
-            "type": "logic",
-            "logicType": "math",
-            "operator": "divide",
-            "left": {
+            "logicType": "tempo",
+            "assignBeatMs": "beatMs",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
               "source": "literal",
               "value": 60000
-            },
-            "right": {
-              "source": "variable",
-              "name": "bpmVar"
-            },
-            "assignTo": "beatMs"
+            }
           },
           {
             "id": "y1-strobes-logic-endwait",
@@ -5522,14 +5514,10 @@
         },
         {
           "from": "cue-y1-strobe-slow-setup-strobe",
-          "to": "y1-strobes-logic-bpm"
+          "to": "y1-strobes-logic-tempo"
         },
         {
-          "from": "y1-strobes-logic-bpm",
-          "to": "y1-strobes-logic-beat"
-        },
-        {
-          "from": "y1-strobes-logic-beat",
+          "from": "y1-strobes-logic-tempo",
           "to": "y1-strobes-logic-endwait"
         },
         {
@@ -5551,17 +5539,13 @@
             "x": 2.6112363059073687,
             "y": 124.42690353095531
           },
-          "y1-strobes-logic-bpm": {
+          "y1-strobes-logic-tempo": {
             "x": -1.3317337967455387,
             "y": 249.30944520235062
           },
-          "y1-strobes-logic-beat": {
+          "y1-strobes-logic-endwait": {
             "x": 8.15027067437768,
             "y": 368.5372042618692
-          },
-          "y1-strobes-logic-endwait": {
-            "x": 6.37282675690949,
-            "y": 501.040963742882
           },
           "y1-strobes-action": {
             "x": 254.94739373587072,
@@ -5580,13 +5564,6 @@
           "type": "light-array",
           "scope": "cue",
           "initialValue": []
-        },
-        {
-          "name": "bpmVar",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 120,
-          "isParameter": false
         },
         {
           "name": "beatMs",
@@ -5643,26 +5620,18 @@
             "assignTo": "strobeLights"
           },
           {
-            "id": "y1-strobem-logic-bpm",
+            "id": "y1-strobem-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "bpm",
-            "assignTo": "bpmVar"
-          },
-          {
-            "id": "y1-strobem-logic-beat",
-            "type": "logic",
-            "logicType": "math",
-            "operator": "divide",
-            "left": {
+            "logicType": "tempo",
+            "assignBeatMs": "beatMs",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
               "source": "literal",
               "value": 60000
-            },
-            "right": {
-              "source": "variable",
-              "name": "bpmVar"
-            },
-            "assignTo": "beatMs"
+            }
           },
           {
             "id": "y1-strobem-logic-endwait",
@@ -5748,14 +5717,10 @@
         },
         {
           "from": "cue-y1-strobe-medium-setup-strobe",
-          "to": "y1-strobem-logic-bpm"
+          "to": "y1-strobem-logic-tempo"
         },
         {
-          "from": "y1-strobem-logic-bpm",
-          "to": "y1-strobem-logic-beat"
-        },
-        {
-          "from": "y1-strobem-logic-beat",
+          "from": "y1-strobem-logic-tempo",
           "to": "y1-strobem-logic-endwait"
         },
         {
@@ -5777,17 +5742,13 @@
             "x": -0.7183996327221394,
             "y": 130.38730958476663
           },
-          "y1-strobem-logic-bpm": {
+          "y1-strobem-logic-tempo": {
             "x": 9.787516739219427,
             "y": 246.1529263816774
           },
-          "y1-strobem-logic-beat": {
+          "y1-strobem-logic-endwait": {
             "x": -9.14824727922678,
             "y": 375.83471247553825
-          },
-          "y1-strobem-logic-endwait": {
-            "x": 8.10032101906836,
-            "y": 498.81806072965264
           },
           "y1-strobem-action": {
             "x": 268.92404619418085,
@@ -5806,13 +5767,6 @@
           "type": "light-array",
           "scope": "cue",
           "initialValue": []
-        },
-        {
-          "name": "bpmVar",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 120,
-          "isParameter": false
         },
         {
           "name": "beatMs",
@@ -5869,26 +5823,18 @@
             "assignTo": "strobeLights"
           },
           {
-            "id": "y1-strobf-logic-bpm",
+            "id": "y1-strobf-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "bpm",
-            "assignTo": "bpmVar"
-          },
-          {
-            "id": "y1-strobf-logic-beat",
-            "type": "logic",
-            "logicType": "math",
-            "operator": "divide",
-            "left": {
+            "logicType": "tempo",
+            "assignBeatMs": "beatMs",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
               "source": "literal",
               "value": 60000
-            },
-            "right": {
-              "source": "variable",
-              "name": "bpmVar"
-            },
-            "assignTo": "beatMs"
+            }
           },
           {
             "id": "y1-strobf-logic-endwait",
@@ -5974,14 +5920,10 @@
         },
         {
           "from": "cue-y1-strobe-fast-setup-strobe",
-          "to": "y1-strobf-logic-bpm"
+          "to": "y1-strobf-logic-tempo"
         },
         {
-          "from": "y1-strobf-logic-bpm",
-          "to": "y1-strobf-logic-beat"
-        },
-        {
-          "from": "y1-strobf-logic-beat",
+          "from": "y1-strobf-logic-tempo",
           "to": "y1-strobf-logic-endwait"
         },
         {
@@ -6003,17 +5945,13 @@
             "x": 8.317622182890773,
             "y": 132.47657592967153
           },
-          "y1-strobf-logic-bpm": {
+          "y1-strobf-logic-tempo": {
             "x": 1.170234700664878,
             "y": 248.55666078999639
           },
-          "y1-strobf-logic-beat": {
+          "y1-strobf-logic-endwait": {
             "x": 3.01547116599977,
             "y": 378.39113534241915
-          },
-          "y1-strobf-logic-endwait": {
-            "x": -0.5715497564524412,
-            "y": 502.9809641763568
           },
           "y1-strobf-action": {
             "x": 257.35009783506393,
@@ -6032,13 +5970,6 @@
           "type": "light-array",
           "scope": "cue",
           "initialValue": []
-        },
-        {
-          "name": "bpmVar",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 120,
-          "isParameter": false
         },
         {
           "name": "beatMs",
@@ -6095,26 +6026,18 @@
             "assignTo": "strobeLights"
           },
           {
-            "id": "y1-strobfs-logic-bpm",
+            "id": "y1-strobfs-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "bpm",
-            "assignTo": "bpmVar"
-          },
-          {
-            "id": "y1-strobfs-logic-beat",
-            "type": "logic",
-            "logicType": "math",
-            "operator": "divide",
-            "left": {
+            "logicType": "tempo",
+            "assignBeatMs": "beatMs",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
               "source": "literal",
               "value": 60000
-            },
-            "right": {
-              "source": "variable",
-              "name": "bpmVar"
-            },
-            "assignTo": "beatMs"
+            }
           },
           {
             "id": "y1-strobfs-logic-endwait",
@@ -6200,14 +6123,10 @@
         },
         {
           "from": "cue-y1-strobe-fastest-setup-strobe",
-          "to": "y1-strobfs-logic-bpm"
+          "to": "y1-strobfs-logic-tempo"
         },
         {
-          "from": "y1-strobfs-logic-bpm",
-          "to": "y1-strobfs-logic-beat"
-        },
-        {
-          "from": "y1-strobfs-logic-beat",
+          "from": "y1-strobfs-logic-tempo",
           "to": "y1-strobfs-logic-endwait"
         },
         {
@@ -6229,17 +6148,13 @@
             "x": 7.2922754399478436,
             "y": 130.04164745658636
           },
-          "y1-strobfs-logic-bpm": {
+          "y1-strobfs-logic-tempo": {
             "x": 4.3557316940277815,
             "y": 243.45855494588614
           },
-          "y1-strobfs-logic-beat": {
+          "y1-strobfs-logic-endwait": {
             "x": 0.7224715109914541,
             "y": 378.904492828995
-          },
-          "y1-strobfs-logic-endwait": {
-            "x": -8.62659909389913,
-            "y": 501.6202852874994
           },
           "y1-strobfs-action": {
             "x": 262.54882961139083,
@@ -6258,13 +6173,6 @@
           "type": "light-array",
           "scope": "cue",
           "initialValue": []
-        },
-        {
-          "name": "bpmVar",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 120,
-          "isParameter": false
         },
         {
           "name": "beatMs",

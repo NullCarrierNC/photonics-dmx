@@ -121,7 +121,7 @@ export interface TempoLogicNode extends BaseLogicNode {
   barsPerPhrase?: ValueSource // Bars per phrase (default 2)
   minBeatMs?: ValueSource // Clamp floor for the beat (default 250)
   maxBeatMs?: ValueSource // Clamp ceil for the beat (default 1000)
-  fallbackBeatMs?: ValueSource // Beat used when the song reports no tempo (default 461, ~130 BPM)
+  fallbackBeatMs?: ValueSource // Beat used when the song reports no tempo (default 500 ms, 120 BPM)
   assignCycles?: string // Optional: number var written with a BPM-banded cycle count
   cycleBands?: number[] // Ascending BPM thresholds for the cycle count (default [110, 150])
   cycleValues?: number[] // Cycle count per band, length = cycleBands.length + 1 (default [2, 3, 5])

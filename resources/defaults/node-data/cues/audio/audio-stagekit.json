@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 4,
+  "cueVersion": 5,
   "mode": "audio",
   "group": {
     "id": "audio-stagekit",
@@ -1744,12 +1744,6 @@
           "initialValue": 0
         },
         {
-          "name": "bpmVar",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 120
-        },
-        {
           "name": "beatMs",
           "type": "number",
           "scope": "cue",
@@ -1798,26 +1792,18 @@
             "assignTo": "allLights"
           },
           {
-            "id": "sk_audio_search-bpm",
+            "id": "sk_audio_search-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "bpm",
-            "assignTo": "bpmVar"
-          },
-          {
-            "id": "sk_audio_search-beat-ms",
-            "type": "logic",
-            "logicType": "math",
-            "operator": "divide",
-            "left": {
+            "logicType": "tempo",
+            "assignBeatMs": "beatMs",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
               "source": "literal",
               "value": 60000
-            },
-            "right": {
-              "source": "variable",
-              "name": "bpmVar"
-            },
-            "assignTo": "beatMs"
+            }
           },
           {
             "id": "sk_audio_search-step",
@@ -2021,11 +2007,7 @@
           "to": "sk_audio_search-all"
         },
         {
-          "from": "sk_audio_search-bpm",
-          "to": "sk_audio_search-beat-ms"
-        },
-        {
-          "from": "sk_audio_search-beat-ms",
+          "from": "sk_audio_search-tempo",
           "to": "sk_audio_search-step"
         },
         {
@@ -2044,7 +2026,7 @@
         },
         {
           "from": "ev-sk_audio_search-beat",
-          "to": "sk_audio_search-bpm"
+          "to": "sk_audio_search-tempo"
         },
         {
           "from": "sk_audio_search-step",
@@ -2076,13 +2058,9 @@
             "x": 252.62435857765377,
             "y": 203.6948039419949
           },
-          "sk_audio_search-bpm": {
+          "sk_audio_search-tempo": {
             "x": 6.17585077509284,
             "y": 107.45930749177933
-          },
-          "sk_audio_search-beat-ms": {
-            "x": 0.9914457499980927,
-            "y": 215.24921913444996
           },
           "sk_audio_search-step": {
             "x": 3.5688283760100603,

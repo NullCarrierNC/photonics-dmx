@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 4,
+  "cueVersion": 5,
   "mode": "yarg",
   "group": {
     "id": "yarg-motion-default",
@@ -250,13 +250,19 @@
     {
       "id": "motion-wave-slow",
       "name": "Wave (Slow)",
-      "description": "Slow: Horizontal linear sweep ±20° from home; half-cycle per beat (speed = BPM / 240).",
+      "description": "Slow: Horizontal linear sweep ±20° from home, one full sweep cycle per 4/4 bar (speed = BPM / 240).",
       "variables": [
         {
-          "name": "waveBpmSlow",
+          "name": "waveBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "waveBarMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "waveSpeedSlow",
@@ -352,11 +358,19 @@
         ],
         "logic": [
           {
-            "id": "wave-slow-logic-bpm",
+            "id": "wave-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "bpm",
-            "assignTo": "waveBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "waveBeatMsSlow",
+            "assignBarMs": "waveBarMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "wave-slow-logic-speed",
@@ -364,12 +378,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "waveBpmSlow"
+              "source": "literal",
+              "value": 1000
             },
             "right": {
-              "source": "literal",
-              "value": 240
+              "source": "variable",
+              "name": "waveBarMsSlow"
             },
             "assignTo": "waveSpeedSlow"
           }
@@ -382,10 +396,10 @@
       "connections": [
         {
           "from": "wave-slow-event-start",
-          "to": "wave-slow-logic-bpm"
+          "to": "wave-slow-logic-tempo"
         },
         {
-          "from": "wave-slow-logic-bpm",
+          "from": "wave-slow-logic-tempo",
           "to": "wave-slow-logic-speed"
         },
         {
@@ -403,7 +417,7 @@
             "x": 7.410998985171318,
             "y": 326.3504655137658
           },
-          "wave-slow-logic-bpm": {
+          "wave-slow-logic-tempo": {
             "x": 10.957673477008939,
             "y": 105.45375321060419
           },
@@ -423,13 +437,13 @@
     {
       "id": "motion-nod-slow",
       "name": "Nod (Slow)",
-      "description": "Slow: Vertical linear sweep toward downstage and back; one full cycle per beat (speed = BPM / 120).",
+      "description": "Slow: Vertical linear sweep toward downstage and back, one full cycle per two beats (speed = BPM / 120).",
       "variables": [
         {
-          "name": "nodBpmSlow",
+          "name": "nodBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
         },
         {
           "name": "nodSpeedSlow",
@@ -525,11 +539,18 @@
         ],
         "logic": [
           {
-            "id": "nod-slow-logic-bpm",
+            "id": "nod-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "bpm",
-            "assignTo": "nodBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "nodBeatMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "nod-slow-logic-speed",
@@ -537,12 +558,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "nodBpmSlow"
+              "source": "literal",
+              "value": 500
             },
             "right": {
-              "source": "literal",
-              "value": 120
+              "source": "variable",
+              "name": "nodBeatMsSlow"
             },
             "assignTo": "nodSpeedSlow"
           }
@@ -555,10 +576,10 @@
       "connections": [
         {
           "from": "nod-slow-event-start",
-          "to": "nod-slow-logic-bpm"
+          "to": "nod-slow-logic-tempo"
         },
         {
-          "from": "nod-slow-logic-bpm",
+          "from": "nod-slow-logic-tempo",
           "to": "nod-slow-logic-speed"
         },
         {
@@ -576,7 +597,7 @@
             "x": 4.18859326466918,
             "y": 318.7527578547597
           },
-          "nod-slow-logic-bpm": {
+          "nod-slow-logic-tempo": {
             "x": 11.432236863300204,
             "y": 97.46139249578118
           },
@@ -596,13 +617,19 @@
     {
       "id": "motion-cw-sync-slow",
       "name": "Clockwise Sync (Slow)",
-      "description": "Slow: Circle pattern; one full orbit per 4/4 measure (speed = BPM / 480).",
+      "description": "Slow: Circle pattern, one full orbit per two 4/4 bars (speed = BPM / 480).",
       "variables": [
         {
-          "name": "cwBpmSlow",
+          "name": "cwBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "cwBarMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "cwSpeedSlow",
@@ -698,11 +725,19 @@
         ],
         "logic": [
           {
-            "id": "cw-slow-logic-bpm",
+            "id": "cw-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "bpm",
-            "assignTo": "cwBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "cwBeatMsSlow",
+            "assignBarMs": "cwBarMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "cw-slow-logic-speed",
@@ -710,12 +745,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "cwBpmSlow"
+              "source": "literal",
+              "value": 500
             },
             "right": {
-              "source": "literal",
-              "value": 480
+              "source": "variable",
+              "name": "cwBarMsSlow"
             },
             "assignTo": "cwSpeedSlow"
           }
@@ -728,10 +763,10 @@
       "connections": [
         {
           "from": "cw-slow-event-start",
-          "to": "cw-slow-logic-bpm"
+          "to": "cw-slow-logic-tempo"
         },
         {
-          "from": "cw-slow-logic-bpm",
+          "from": "cw-slow-logic-tempo",
           "to": "cw-slow-logic-speed"
         },
         {
@@ -749,7 +784,7 @@
             "x": 10.627741852775216,
             "y": 329.8024906665087
           },
-          "cw-slow-logic-bpm": {
+          "cw-slow-logic-tempo": {
             "x": -3.2182476930320263,
             "y": 95.84484956786036
           },
@@ -769,13 +804,19 @@
     {
       "id": "motion-ccw-sync-slow",
       "name": "Counter-Clockwise Sync (Slow)",
-      "description": "Slow: Same as Clockwise Sync with reverse direction (speed = BPM / 480).",
+      "description": "Slow: Same as Clockwise Sync with reverse direction, one full orbit per two 4/4 bars (speed = BPM / 480).",
       "variables": [
         {
-          "name": "ccwBpmSlow",
+          "name": "ccwBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "ccwBarMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "ccwSpeedSlow",
@@ -871,11 +912,19 @@
         ],
         "logic": [
           {
-            "id": "ccw-slow-logic-bpm",
+            "id": "ccw-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "bpm",
-            "assignTo": "ccwBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "ccwBeatMsSlow",
+            "assignBarMs": "ccwBarMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "ccw-slow-logic-speed",
@@ -883,12 +932,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "ccwBpmSlow"
+              "source": "literal",
+              "value": 500
             },
             "right": {
-              "source": "literal",
-              "value": 480
+              "source": "variable",
+              "name": "ccwBarMsSlow"
             },
             "assignTo": "ccwSpeedSlow"
           }
@@ -901,10 +950,10 @@
       "connections": [
         {
           "from": "ccw-slow-event-start",
-          "to": "ccw-slow-logic-bpm"
+          "to": "ccw-slow-logic-tempo"
         },
         {
-          "from": "ccw-slow-logic-bpm",
+          "from": "ccw-slow-logic-tempo",
           "to": "ccw-slow-logic-speed"
         },
         {
@@ -922,7 +971,7 @@
             "x": 2.2926741633564234,
             "y": 316.43017694726586
           },
-          "ccw-slow-logic-bpm": {
+          "ccw-slow-logic-tempo": {
             "x": 8.82508991472423,
             "y": 107.07233913242817
           },
@@ -942,13 +991,19 @@
     {
       "id": "motion-cw-fan-slow",
       "name": "Clockwise Fan Spread (Slow)",
-      "description": "Slow: Circle with 360° fan spread; measure-synced speed (BPM / 480).",
+      "description": "Slow: Circle with 360° fan spread, one full orbit per two 4/4 bars (speed = BPM / 480).",
       "variables": [
         {
-          "name": "cwfBpmSlow",
+          "name": "cwfBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "cwfBarMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "cwfSpeedSlow",
@@ -1044,11 +1099,19 @@
         ],
         "logic": [
           {
-            "id": "cwf-slow-logic-bpm",
+            "id": "cwf-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "bpm",
-            "assignTo": "cwfBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "cwfBeatMsSlow",
+            "assignBarMs": "cwfBarMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "cwf-slow-logic-speed",
@@ -1056,12 +1119,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "cwfBpmSlow"
+              "source": "literal",
+              "value": 500
             },
             "right": {
-              "source": "literal",
-              "value": 480
+              "source": "variable",
+              "name": "cwfBarMsSlow"
             },
             "assignTo": "cwfSpeedSlow"
           }
@@ -1074,10 +1137,10 @@
       "connections": [
         {
           "from": "cwf-slow-event-start",
-          "to": "cwf-slow-logic-bpm"
+          "to": "cwf-slow-logic-tempo"
         },
         {
-          "from": "cwf-slow-logic-bpm",
+          "from": "cwf-slow-logic-tempo",
           "to": "cwf-slow-logic-speed"
         },
         {
@@ -1095,7 +1158,7 @@
             "x": -6.0910222213715315,
             "y": 331.6095746345818
           },
-          "cwf-slow-logic-bpm": {
+          "cwf-slow-logic-tempo": {
             "x": 11.889837373048067,
             "y": 98.55194218829274
           },
@@ -1115,13 +1178,19 @@
     {
       "id": "motion-ccw-fan-slow",
       "name": "Counter-Clockwise Fan Spread (Slow)",
-      "description": "Slow: Same as Clockwise Fan Spread with reverse direction (BPM / 480).",
+      "description": "Slow: Same as Clockwise Fan Spread with reverse direction, one full orbit per two 4/4 bars (speed = BPM / 480).",
       "variables": [
         {
-          "name": "ccwfBpmSlow",
+          "name": "ccwfBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "ccwfBarMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "ccwfSpeedSlow",
@@ -1217,11 +1286,19 @@
         ],
         "logic": [
           {
-            "id": "ccwf-slow-logic-bpm",
+            "id": "ccwf-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "bpm",
-            "assignTo": "ccwfBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "ccwfBeatMsSlow",
+            "assignBarMs": "ccwfBarMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "ccwf-slow-logic-speed",
@@ -1229,12 +1306,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "ccwfBpmSlow"
+              "source": "literal",
+              "value": 500
             },
             "right": {
-              "source": "literal",
-              "value": 480
+              "source": "variable",
+              "name": "ccwfBarMsSlow"
             },
             "assignTo": "ccwfSpeedSlow"
           }
@@ -1247,10 +1324,10 @@
       "connections": [
         {
           "from": "ccwf-slow-event-start",
-          "to": "ccwf-slow-logic-bpm"
+          "to": "ccwf-slow-logic-tempo"
         },
         {
-          "from": "ccwf-slow-logic-bpm",
+          "from": "ccwf-slow-logic-tempo",
           "to": "ccwf-slow-logic-speed"
         },
         {
@@ -1268,7 +1345,7 @@
             "x": -3.439624149352312,
             "y": 328.2410700432956
           },
-          "ccwf-slow-logic-bpm": {
+          "ccwf-slow-logic-tempo": {
             "x": -3.1217597778886557,
             "y": 93.51743071898818
           },
@@ -1288,13 +1365,19 @@
     {
       "id": "motion-pendulum-slow",
       "name": "Pendulum (Slow)",
-      "description": "Slow: Pan/tilt parabolic back-and-forth (speed = BPM / 240).",
+      "description": "Slow: Pan/tilt parabolic back-and-forth, one full swing cycle per 4/4 bar (speed = BPM / 240).",
       "variables": [
         {
-          "name": "penBpmSlow",
+          "name": "penBeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "penBarMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "penSpeedSlow",
@@ -1386,11 +1469,19 @@
         ],
         "logic": [
           {
-            "id": "pen-slow-logic-bpm",
+            "id": "pen-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "bpm",
-            "assignTo": "penBpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "penBeatMsSlow",
+            "assignBarMs": "penBarMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "pen-slow-logic-speed",
@@ -1398,12 +1489,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "penBpmSlow"
+              "source": "literal",
+              "value": 1000
             },
             "right": {
-              "source": "literal",
-              "value": 240
+              "source": "variable",
+              "name": "penBarMsSlow"
             },
             "assignTo": "penSpeedSlow"
           }
@@ -1416,10 +1507,10 @@
       "connections": [
         {
           "from": "pen-slow-event-start",
-          "to": "pen-slow-logic-bpm"
+          "to": "pen-slow-logic-tempo"
         },
         {
-          "from": "pen-slow-logic-bpm",
+          "from": "pen-slow-logic-tempo",
           "to": "pen-slow-logic-speed"
         },
         {
@@ -1437,7 +1528,7 @@
             "x": 4.18859326466918,
             "y": 318.7527578547597
           },
-          "pen-slow-logic-bpm": {
+          "pen-slow-logic-tempo": {
             "x": 11.432236863300204,
             "y": 97.46139249578118
           },
@@ -1457,13 +1548,19 @@
     {
       "id": "motion-figure8-slow",
       "name": "Figure-8 (Slow)",
-      "description": "Slow: Figure-8 Lissajous in pan/tilt (speed = BPM / 240).",
+      "description": "Slow: Figure-8 Lissajous in pan/tilt, one full figure per 4/4 bar (speed = BPM / 240).",
       "variables": [
         {
-          "name": "fig8BpmSlow",
+          "name": "fig8BeatMsSlow",
           "type": "number",
           "scope": "cue",
-          "initialValue": 120
+          "initialValue": 500
+        },
+        {
+          "name": "fig8BarMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
         },
         {
           "name": "fig8SpeedSlow",
@@ -1555,11 +1652,19 @@
         ],
         "logic": [
           {
-            "id": "fig8-slow-logic-bpm",
+            "id": "fig8-slow-logic-tempo",
             "type": "logic",
-            "logicType": "cue-data",
-            "dataProperty": "bpm",
-            "assignTo": "fig8BpmSlow"
+            "logicType": "tempo",
+            "assignBeatMs": "fig8BeatMsSlow",
+            "assignBarMs": "fig8BarMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
           },
           {
             "id": "fig8-slow-logic-speed",
@@ -1567,12 +1672,12 @@
             "logicType": "math",
             "operator": "divide",
             "left": {
-              "source": "variable",
-              "name": "fig8BpmSlow"
+              "source": "literal",
+              "value": 1000
             },
             "right": {
-              "source": "literal",
-              "value": 240
+              "source": "variable",
+              "name": "fig8BarMsSlow"
             },
             "assignTo": "fig8SpeedSlow"
           }
@@ -1585,10 +1690,10 @@
       "connections": [
         {
           "from": "fig8-slow-event-start",
-          "to": "fig8-slow-logic-bpm"
+          "to": "fig8-slow-logic-tempo"
         },
         {
-          "from": "fig8-slow-logic-bpm",
+          "from": "fig8-slow-logic-tempo",
           "to": "fig8-slow-logic-speed"
         },
         {
@@ -1606,7 +1711,7 @@
             "x": 4.18859326466918,
             "y": 318.7527578547597
           },
-          "fig8-slow-logic-bpm": {
+          "fig8-slow-logic-tempo": {
             "x": 11.432236863300204,
             "y": 97.46139249578118
           },
