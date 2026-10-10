@@ -49,7 +49,7 @@ export class AudioGameModeManager {
    */
   public ensureValidPrimary(): void {
     const pool = this.rotationPool()
-    const eligible = pool.length > 0 ? pool : this.registry.getAvailableCueTypes()
+    const eligible = pool.length > 0 ? pool : this.anyCues()
     if (this.primaryCue !== '' && eligible.includes(this.primaryCue)) {
       // Active cue still valid: leave it and its dwell timer running, just re-broadcast state.
       this.dwell.emit()
@@ -101,18 +101,20 @@ export class AudioGameModeManager {
     this.dwell.schedule(this.config.cueDurationMin, this.config.cueDurationMax)
   }
 
-  /** Non-strobe cues from the enabled groups, or from every group when the enabled ones hold none. */
+  /**
+   * Non-strobe cues from the enabled groups, or from the default group when the enabled ones hold
+   * none. The handler resolves a cue type from those groups only, so every pick here can run.
+   */
   private rotationPool(): AudioCueType[] {
     const enabled = filterPrimaryRotationPool(this.registry, this.registry.getAvailableCueTypes())
     return enabled.length > 0
       ? enabled
-      : filterPrimaryRotationPool(this.registry, this.registry.getAvailableCueTypes(true))
+      : filterPrimaryRotationPool(this.registry, this.registry.getDefaultGroupCueTypes())
   }
 
-  /** Every cue from the enabled groups, or from every group when the enabled ones hold none. */
+  /** Every cue from the enabled groups, or from the default group when they hold none. */
   private anyCues(): AudioCueType[] {
-    const enabled = this.registry.getAvailableCueTypes()
-    return enabled.length > 0 ? enabled : this.registry.getAvailableCueTypes(true)
+    return this.registry.getAvailableCueTypes()
   }
 
   private switchToNextCue(): void {
