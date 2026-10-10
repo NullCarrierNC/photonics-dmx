@@ -179,6 +179,16 @@ export class AudioCueRegistry {
     return Array.from(cueTypes)
   }
 
+  /** The cue types the default group carries and has not disabled, all of which resolve. */
+  public getDefaultGroupCueTypes(): AudioCueType[] {
+    const cueTypes = new Set<AudioCueType>()
+    const defaultId = this.catalog.getDefaultGroupId()
+    if (defaultId) {
+      this.collectCueTypes(defaultId, cueTypes)
+    }
+    return Array.from(cueTypes)
+  }
+
   /**
    * Get a cue implementation from a specific group, falling back to the default group when that
    * group cannot serve the cue.
