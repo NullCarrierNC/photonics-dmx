@@ -101,6 +101,22 @@ type DecodedFile<T> =
   | { ok: false; reason: ConfigCorruptReason; detail: RecoveryDetail; newer?: NewerFile }
 
 /**
+ * Throws when a stored file may not be replaced. A rename replaces a read-only file on some
+ * platforms and fails on others, so the file's own write permission decides, as it does for a
+ * seeded file.
+ */
+async function assertReplaceable(filePath: string): Promise<void> {
+  try {
+    await fsPromises.access(filePath, fs.constants.W_OK)
+  } catch (error) {
+    const code = errorCode(error)
+    if (code === 'ENOENT') return
+    if (code !== 'EACCES' && code !== 'EPERM' && code !== 'EROFS') throw error
+    throw new Error(`${path.basename(filePath)} is read-only and is kept as it is`)
+  }
+}
+
+/**
  * Handles individual configuration file operations
  */
 export class ConfigFile<T> {
@@ -497,6 +513,7 @@ export class ConfigFile<T> {
         }
         this.corruptFileInPlace = false
       }
+      await assertReplaceable(stored)
       if (atLoad) await this.keepOlderCopy(stored)
       await writeFileAtomic(stored, content)
       this.olderCopyVersion = null

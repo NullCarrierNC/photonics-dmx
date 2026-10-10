@@ -26,6 +26,7 @@ jest.mock('fs/promises', () => ({
   rename: jest.fn().mockResolvedValue(undefined),
   unlink: jest.fn().mockResolvedValue(undefined),
   copyFile: jest.fn().mockResolvedValue(undefined),
+  access: jest.fn().mockResolvedValue(undefined),
   open: jest.fn(() =>
     Promise.resolve({ sync: () => Promise.resolve(), close: () => Promise.resolve() }),
   ),
