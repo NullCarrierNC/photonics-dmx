@@ -105,7 +105,7 @@ describe('validatePreferencesSave', () => {
       'Settings payload contains no valid setting keys',
     ],
   ])('names Settings when a payload %s', (_case, payload, error) => {
-    expect(validatePreferencesSave(payload())).toEqual({ ok: false, error })
+    expect(validatePreferencesSave(payload(), shippedGameMode)).toEqual({ ok: false, error })
   })
 
   it('still refuses what the preference validator refuses', () => {
