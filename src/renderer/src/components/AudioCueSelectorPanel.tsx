@@ -436,7 +436,7 @@ const AudioCueSelectorPanel: React.FC<AudioCueSelectorPanelProps> = ({ className
           Audio Reactive Cue
         </h2>
         <span
-          className={`text-xs font-semibold px-2 py-1 rounded ${
+          className={`text-xs font-semibold px-2 py-1 rounded-sm ${
             audioEnabled
               ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100'
               : 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300'

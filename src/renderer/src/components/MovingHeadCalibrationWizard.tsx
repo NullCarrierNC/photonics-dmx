@@ -226,7 +226,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
       {STEP_TITLES.map((t, i) => (
         <span
           key={t}
-          className={`text-xs px-2 py-0.5 rounded ${
+          className={`text-xs px-2 py-0.5 rounded-sm ${
             i === step
               ? 'bg-blue-600 text-white'
               : i < step
@@ -307,7 +307,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
               <button
                 type="button"
                 onClick={() => setConfig((c) => ({ ...c, panDirectionCW: true }))}
-                className={`px-3 py-1 rounded text-sm ${
+                className={`px-3 py-1 rounded-sm text-sm ${
                   config.panDirectionCW
                     ? 'bg-blue-600 text-white'
                     : 'bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-100'
@@ -317,7 +317,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
               <button
                 type="button"
                 onClick={() => setConfig((c) => ({ ...c, panDirectionCW: false }))}
-                className={`px-3 py-1 rounded text-sm ${
+                className={`px-3 py-1 rounded-sm text-sm ${
                   !config.panDirectionCW
                     ? 'bg-blue-600 text-white'
                     : 'bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-100'
@@ -338,7 +338,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
               <button
                 type="button"
                 onClick={() => setConfig((c) => ({ ...c, invertPan: false, invertTilt: false }))}
-                className={`px-3 py-2 rounded text-sm text-left ${
+                className={`px-3 py-2 rounded-sm text-sm text-left ${
                   !config.invertPan && !config.invertTilt
                     ? 'bg-blue-600 text-white'
                     : 'bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-100'
@@ -348,7 +348,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
               <button
                 type="button"
                 onClick={() => setConfig((c) => ({ ...c, invertPan: true, invertTilt: true }))}
-                className={`px-3 py-2 rounded text-sm text-left ${
+                className={`px-3 py-2 rounded-sm text-sm text-left ${
                   config.invertPan && config.invertTilt
                     ? 'bg-blue-600 text-white'
                     : 'bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-100'

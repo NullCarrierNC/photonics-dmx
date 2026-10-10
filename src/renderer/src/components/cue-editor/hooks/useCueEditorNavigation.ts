@@ -25,6 +25,8 @@ interface UseCueEditorNavigationArgs {
    */
   revertCurrentFileToDisk(): Promise<{ doc: EditorDocument | null } | null>
   setIsDirty(dirty: boolean): void
+  /** Drop the startup file restore and any open in flight. */
+  cancelPendingRestore(): void
 }
 
 interface CueEditorNavigation {
@@ -64,6 +66,7 @@ export function useCueEditorNavigation({
   closeJsonEditor,
   revertCurrentFileToDisk,
   setIsDirty,
+  cancelPendingRestore,
 }: UseCueEditorNavigationArgs): CueEditorNavigation {
   const [pendingNavigation, setPendingNavigation] = useState<Navigation | null>(null)
   const discardingRef = useRef(false)
@@ -126,13 +129,15 @@ export function useCueEditorNavigation({
   const guardJsonEditorNavigation = useCallback(
     (action: Navigation) => {
       if (jsonEditorDirty || isDirty) {
+        // The user has chosen where to go, so the startup restore must not land first.
+        cancelPendingRestore()
         setPendingNavigation(() => action)
       } else {
         closeJsonEditor()
         action(editorDoc)
       }
     },
-    [jsonEditorDirty, isDirty, closeJsonEditor, editorDoc],
+    [jsonEditorDirty, isDirty, closeJsonEditor, editorDoc, cancelPendingRestore],
   )
 
   const handleDiscardNavigation = useCallback(async () => {

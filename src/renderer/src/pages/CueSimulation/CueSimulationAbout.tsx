@@ -24,7 +24,7 @@ export const CueSimulationAbout: React.FC<CueSimulationAboutProps> = ({ isOpen, 
         measures, keyframes, and in some cases instrument notes to see how the cues respond.
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mt-4">
-        Which cue groups are enabled is defined in the Preferences menu.
+        Which cue groups are enabled is set in Settings.
       </p>
       <hr className="my-6 border-gray-200 dark:border-gray-600" />
       <p className="text-sm text-gray-600 dark:text-gray-400 mt-4">

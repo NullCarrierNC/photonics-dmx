@@ -126,6 +126,8 @@ describe('ActiveRigsSettings — clears outputs on UI-hide transitions', () => {
     const rigB = makeRig('r2', 'Rig B', ['opendmx'])
     renderWith({ rigs: [rigA, rigB], allowMultipleActiveRigs: true })
     await waitFor(() => expect(screen.queryByText('Rig A')).toBeInTheDocument())
+    // Main lists Rig A alone once Rig B is deleted.
+    getDmxRigsMock.mockResolvedValue([rigA])
 
     // Click delete on Rig B, then confirm.
     const deleteButtons = screen.getAllByText('Delete')
@@ -153,6 +155,7 @@ describe('ActiveRigsSettings — clears outputs on UI-hide transitions', () => {
     const rigB = makeRig('r2', 'Rig B', ['opendmx'])
     renderWith({ rigs: [rigA, rigB], allowMultipleActiveRigs: true })
     await waitFor(() => expect(screen.queryByText('Rig A')).toBeInTheDocument())
+    getDmxRigsMock.mockResolvedValue([rigA])
 
     const deleteButtons = screen.getAllByText('Delete')
     await act(async () => {

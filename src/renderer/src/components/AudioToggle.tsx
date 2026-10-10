@@ -143,7 +143,7 @@ const AudioToggle = ({ notReady = false, disabled = false, className }: AudioTog
               disabled || gameModeSaving ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
             }`}>
             <div
-              className={`w-5 h-5 bg-white rounded-full shadow transform transition-transform duration-200 ${
+              className={`w-5 h-5 bg-white rounded-full shadow-sm transform transition-transform duration-200 ${
                 gameModeEnabled ? 'translate-x-4' : 'translate-x-0'
               }`}></div>
           </button>

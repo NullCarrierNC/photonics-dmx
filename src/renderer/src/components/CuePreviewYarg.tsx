@@ -363,7 +363,7 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
         <h3 className="text-lg font-semibold">{getTitle()}</h3>
         {autoGenStatus && (
           <span
-            className={`text-sm font-medium px-2 py-1 rounded ${
+            className={`text-sm font-medium px-2 py-1 rounded-sm ${
               autoGenStatus === 'Simulation'
                 ? 'bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200'
                 : autoGenStatus === 'Auto-Generated'

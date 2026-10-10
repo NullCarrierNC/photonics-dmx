@@ -111,6 +111,7 @@ const CueEditor: React.FC = () => {
     handleExport,
     handleReload,
     revertCurrentFileToDisk,
+    cancelPendingRestore,
     pendingImport,
     clearPendingImport,
     commitPendingImport,
@@ -192,6 +193,7 @@ const CueEditor: React.FC = () => {
     closeJsonEditor,
     revertCurrentFileToDisk,
     setIsDirty,
+    cancelPendingRestore,
   })
 
   const currentGraphId =

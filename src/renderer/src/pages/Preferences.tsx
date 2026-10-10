@@ -113,7 +113,7 @@ const Preferences: React.FC = () => {
 
       <div
         role="tablist"
-        aria-label="Preference categories"
+        aria-label="Settings categories"
         onKeyDown={handleTabListKeyDown}
         className="flex flex-wrap gap-1 border-b border-gray-200 dark:border-gray-600 pb-2">
         {visibleTabs.map((tab) => (

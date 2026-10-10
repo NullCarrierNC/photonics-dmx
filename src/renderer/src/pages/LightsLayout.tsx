@@ -32,6 +32,7 @@ import {
   buildRigConfigForSave,
   lightingConfigsEqual,
   strobeLightsForMode,
+  lightsSavedForMode,
 } from './LightsLayout/lightsLayoutHelpers'
 import {
   reassignNonStrobeGroups,
@@ -154,13 +155,13 @@ const LightsLayout = () => {
   )
 
   /**
-   * Addresses claimed by more than one light in the rig being edited. Checked across the whole rig
-   * because that is the scope the publisher shares a channel buffer over, and because a per-fixture
-   * check cannot see two lights overlapping each other.
+   * Addresses claimed by more than one light the rig being edited saves. Checked across the whole
+   * rig because that is the scope the publisher shares a channel buffer over, and because a
+   * per-fixture check cannot see two lights overlapping each other.
    */
   const sharedRigChannels = useMemo(
-    () => findSharedChannelNumbers(allPrimaryLights),
-    [allPrimaryLights],
+    () => findSharedChannelNumbers(lightsSavedForMode(allPrimaryLights, selectedStrobe)),
+    [allPrimaryLights, selectedStrobe],
   )
 
   /**
@@ -184,6 +185,8 @@ const LightsLayout = () => {
       // Separate non-strobe lights and strobe lights.
       const nonStrobeLights = prev.filter((l) => l.group !== 'strobe')
       const strobeLights = prev.filter((l) => l.group === 'strobe')
+      // New lights stay clear of the strobe group only while the rig saves it.
+      const savedStrobes = lightsSavedForMode(strobeLights, selectedStrobe)
 
       const updated = [...nonStrobeLights]
       if (updated.length === 0) {
@@ -191,7 +194,7 @@ const LightsLayout = () => {
         if (myFixtures.length > 0 && selectedCount) {
           const firstFixture = myFixtures[0]
           for (let i = 0; i < selectedCount; i++) {
-            const { light, addressCapped } = createLightInstance('front', updated, strobeLights, [
+            const { light, addressCapped } = createLightInstance('front', updated, savedStrobes, [
               firstFixture,
             ])
             if (addressCapped) universeFullRef.current = true
@@ -202,7 +205,7 @@ const LightsLayout = () => {
         // Adjust the count only for non-strobe lights.
         if (selectedCount) {
           while (updated.length < selectedCount) {
-            const { light, addressCapped } = createLightInstance('front', updated, strobeLights)
+            const { light, addressCapped } = createLightInstance('front', updated, savedStrobes)
             if (addressCapped) universeFullRef.current = true
             updated.push(light)
           }
@@ -214,7 +217,7 @@ const LightsLayout = () => {
       // Recombine the non-strobe lights with the dedicated strobe lights.
       return [...updated, ...strobeLights]
     })
-  }, [selectedCount, createLightInstance, myFixtures])
+  }, [selectedCount, selectedStrobe, createLightInstance, myFixtures])
 
   //  Front/Back Assignment
   useEffect(() => {

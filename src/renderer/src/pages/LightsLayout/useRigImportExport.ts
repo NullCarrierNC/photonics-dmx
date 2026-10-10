@@ -23,6 +23,7 @@ import {
 import type { ImportRigSummary } from './components/ImportRigModal'
 import { restartErrorOf, restartFailureMessage, wasCancelled } from '../../ipc/ipcResult'
 import { newRigName } from './lightsLayoutHelpers'
+import { reportRoutingNotCleared, rigsLeftAfterDelete } from '../../utils/rigRouting'
 import type { ToastType } from '../../hooks/useToast'
 import type { ConfirmOptions } from '../../hooks/useConfirm'
 import { createLogger } from '../../../../shared/logger'
@@ -30,36 +31,6 @@ import { createLogger } from '../../../../shared/logger'
 const log = createLogger('useRigImportExport')
 
 type ShowToast = (message: string, type?: ToastType, duration?: number) => void
-
-/**
- * Strip a rig's `outputs` so it falls back to "publish to every enabled wire sender". Applied to the
- * lone survivor when a delete collapses the rig set to one — mirrors ActiveRigsSettings, where the
- * routing UI hides at a single rig and a stale routing choice would otherwise be stuck on invisibly.
- */
-function clearRigOutputs(rig: DmxRig): DmxRig {
-  if (rig.outputs === undefined) {
-    return rig
-  }
-  const { outputs: _omit, ...rest } = rig
-  return rest
-}
-
-type RoutingClear = { listed: DmxRig[]; result?: unknown; failure?: string }
-
-/** Clears the routing of the rig a delete leaves alone on disk, answering the rigs to list. */
-async function clearRoutingOfLoneRig(left: DmxRig[]): Promise<RoutingClear> {
-  if (left.length !== 1) return { listed: left }
-  const cleared = clearRigOutputs(left[0])
-  if (cleared === left[0]) return { listed: left }
-  try {
-    const result = await saveDmxRig(cleared)
-    if (!result.success) return { listed: left, result, failure: result.error }
-    return { listed: [cleared], result }
-  } catch (error) {
-    log.error('Failed to clear the routing of the rig left:', error)
-    return { listed: left, failure: error instanceof Error ? error.message : String(error) }
-  }
-}
 
 /** A parsed, validated import awaiting the user's confirmation in the modal. */
 export type PendingRigImport = {
@@ -376,21 +347,7 @@ export function useRigImportExport({
         return
       }
 
-      // The rigs left are main's canonical list read after the delete, so a rig another window
-      // created meanwhile counts. A single rig left hides the routing UI, so its outputs go.
-      let routing: RoutingClear
-      try {
-        routing = await clearRoutingOfLoneRig(await getDmxRigs())
-      } catch (err) {
-        log.error('Failed to refresh rigs after delete; using local list', err)
-        const remaining = rigs.filter((r) => r.id !== activeRigId)
-        const routed = remaining.length === 1 && remaining[0].outputs !== undefined
-        routing = {
-          listed: remaining,
-          failure: routed ? (err instanceof Error ? err.message : String(err)) : undefined,
-        }
-      }
-
+      const routing = await rigsLeftAfterDelete(rigs.filter((r) => r.id !== activeRigId))
       const { listed } = routing
       setRigs(listed)
       if (listed.length > 0) {
@@ -400,11 +357,7 @@ export function useRigImportExport({
       }
 
       if (routing.failure !== undefined) {
-        showToast(
-          `Rig deleted: ${target.name}, but the output routing of ${listed[0].name} could not be cleared. ${routing.failure}`,
-          'error',
-          8000,
-        )
+        reportRoutingNotCleared(showToast, target.name, listed[0], routing.failure)
         return
       }
       reportLanded(showToast, [res, routing.result], `Rig deleted: ${target.name}`)

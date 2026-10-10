@@ -4,7 +4,14 @@ import { activeRigIdAtom, dmxRigsAtom, lightingPrefsAtom } from '../atoms'
 import { DmxRig, WIRE_SENDER_IDS, WireSenderId } from '../../../photonics-dmx/types'
 import { getDmxRigs, saveDmxRig, deleteDmxRig } from '../ipcApi'
 import { persistPrefs } from '../ipc/persistPrefs'
-import { restartFailureMessage, wasRefused } from '../ipc/ipcResult'
+import { restartErrorOf, restartFailureMessage, wasRefused } from '../ipc/ipcResult'
+import { useToast } from '../hooks/useToast'
+import {
+  clearRigOutputs,
+  reportRigListLoadFailure,
+  reportRoutingNotCleared,
+  rigsLeftAfterDelete,
+} from '../utils/rigRouting'
 import type { IpcErrorResult, IpcSavedResult } from '../../../shared/ipcTypes'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('ActiveRigsSettings')
@@ -50,20 +57,6 @@ function toggleRigOutput(
 }
 
 /**
- * Returns a copy of `rig` with the `outputs` field stripped. Used wherever the routing UI is
- * about to be hidden (rig count collapses to 1, or the user opts out of multi-rig support) so
- * the rig falls back to the legacy "publish to every enabled wire sender" behaviour rather than
- * being silently stuck on a routing decision the user can no longer see or edit.
- */
-function clearRigOutputs(rig: DmxRig): DmxRig {
-  if (rig.outputs === undefined) {
-    return rig
-  }
-  const { outputs: _omit, ...rest } = rig
-  return rest
-}
-
-/**
  * Applies a mirror-flag change to a rig: setting `true` stamps the field, setting `false`
  * (the no-op default) strips it from the stored shape so on-disk configs stay minimal. Mirrors
  * the {@link clearRigOutputs} strip pattern used for the legacy "publish to all" default.
@@ -81,6 +74,7 @@ function setRigMirrorFlag(rig: DmxRig, axis: 'horiz' | 'vert', enabled: boolean)
 }
 
 const ActiveRigsSettings: React.FC = () => {
+  const { showToast } = useToast()
   const [rigs, setRigs] = useAtom(dmxRigsAtom)
   const [prefs, setPrefs] = useAtom(lightingPrefsAtom)
   const [layoutRigId, setLayoutRigId] = useAtom(activeRigIdAtom)
@@ -105,11 +99,12 @@ const ActiveRigsSettings: React.FC = () => {
         setRigs(loadedRigs || [])
       } catch (error) {
         log.error('Failed to load DMX rigs:', error)
+        reportRigListLoadFailure(showToast, error)
       }
     }
 
     void loadRigs()
-  }, [setRigs])
+  }, [setRigs, showToast])
 
   /**
    * Reads what main answered for one rig write and says whether it landed. A refusal, or a restart
@@ -254,28 +249,16 @@ const ActiveRigsSettings: React.FC = () => {
       if (!rigWriteLanded(await deleteDmxRig(rigId), `delete ${name}`)) return
       // Lights Layout picks a surviving rig the next time it opens.
       if (layoutRigId === rigId) setLayoutRigId(null)
-      const remaining = rigs.filter((r) => r.id !== rigId)
 
-      // If deletion collapses the rig set to a single rig, the routing UI is about to be
-      // hidden — strip the survivor's `outputs` so it can't be silently stuck on a routing
-      // choice the user can no longer see or edit.
-      let survivorCleared: DmxRig | null = null
-      if (remaining.length === 1) {
-        const cleared = clearRigOutputs(remaining[0]!)
-        if (
-          cleared !== remaining[0] &&
-          rigWriteLanded(await saveDmxRig(cleared), `save ${cleared.name}`)
-        ) {
-          survivorCleared = cleared
-        }
-      }
-
-      setRigs((prev) =>
-        prev
-          .filter((r) => r.id !== rigId)
-          .map((r) => (survivorCleared && r.id === survivorCleared.id ? survivorCleared : r)),
-      )
+      const routing = await rigsLeftAfterDelete(rigs.filter((r) => r.id !== rigId))
+      setRigs(routing.listed)
       setShowDeleteConfirm(null)
+      if (routing.failure !== undefined) {
+        reportRoutingNotCleared(showToast, name, routing.listed[0], routing.failure)
+        return
+      }
+      const restartError = restartErrorOf(routing.result)
+      if (restartError !== undefined) setSaveError(restartFailureMessage(restartError))
     } catch (error) {
       log.error('Failed to delete rig:', error)
     }

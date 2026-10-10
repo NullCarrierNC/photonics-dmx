@@ -549,7 +549,16 @@ const useCueFiles = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: one-shot restore
   }, [files, effectFiles, fileIO.selectFile, fileIO.selectEffectFile])
 
+  // A navigation the unsaved-changes prompt holds back drops the startup restore and any read in
+  // flight, so neither can replace the unsaved document while the prompt is open.
+  const { supersedeReads } = fileIO
+  const cancelPendingRestore = useCallback(() => {
+    supersedeReads()
+    restoredLastFileRef.current = true
+  }, [supersedeReads])
+
   return {
+    cancelPendingRestore,
     mode,
     cueKind,
     setCueKind,

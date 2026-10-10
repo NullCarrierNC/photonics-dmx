@@ -384,7 +384,7 @@ const DmxConsole: React.FC = () => {
                     onCommit={(channel) =>
                       handleChannelNumberCommit(light, channelName, channelNumber, channel)
                     }
-                    className={`w-20 p-1 border rounded text-sm ${
+                    className={`w-20 p-1 border rounded-sm text-sm ${
                       channelInputModified
                         ? 'border-amber-400 dark:border-amber-500 bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100'
                         : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white'

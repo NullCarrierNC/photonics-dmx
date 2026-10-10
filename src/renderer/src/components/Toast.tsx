@@ -21,7 +21,7 @@ const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismiss }) =>
             pointer-events-auto
             px-4 py-3 rounded-lg shadow-lg
             flex items-center gap-2
-            animate-slideIn
+            animate-slide-in
             ${toast.type === 'success' ? 'bg-green-500 text-white' : ''}
             ${toast.type === 'error' ? 'bg-red-500 text-white' : ''}
             ${toast.type === 'warning' ? 'bg-amber-500 text-white' : ''}
