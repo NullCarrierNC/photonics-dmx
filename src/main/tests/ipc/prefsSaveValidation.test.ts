@@ -71,6 +71,27 @@ describe('validatePreferencesSave', () => {
     expect(result.ok).toBe(false)
   })
 
+  it.each<[string, () => unknown, string]>([
+    [
+      'cannot be read',
+      () => {
+        const circular: Record<string, unknown> = {}
+        circular.self = circular
+        return circular
+      },
+      'Settings payload could not be read',
+    ],
+    ['is too large', () => ({ padding: 'x'.repeat(2_000_000) }), 'Settings payload is too large'],
+    ['is not an object', () => 5, 'Settings payload must be an object'],
+    [
+      'holds no setting',
+      () => ({ notAPreference: 1 }),
+      'Settings payload contains no valid setting keys',
+    ],
+  ])('names Settings when a payload %s', (_case, payload, error) => {
+    expect(validatePreferencesSave(payload())).toEqual({ ok: false, error })
+  })
+
   it('still refuses what the preference validator refuses', () => {
     expect(validatePreferencesSave({ clockRate: 'fast' }).ok).toBe(false)
     expect(validatePreferencesSave({ notAPreference: 1 }).ok).toBe(false)
