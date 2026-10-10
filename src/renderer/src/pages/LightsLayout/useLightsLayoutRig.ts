@@ -5,6 +5,7 @@ import { getDmxRig, getDmxRigs, saveDmxRig } from '../../ipcApi'
 import { orThrow } from '../../ipc/ipcResult'
 import { createDefaultDmxRig } from './lightsLayoutHelpers'
 import { useToast } from '../../hooks/useToast'
+import { reportRigListLoadFailure } from '../../utils/rigRouting'
 import type { Dispatch, SetStateAction } from 'react'
 import { createLogger } from '../../../../shared/logger'
 const log = createLogger('useLightsLayoutRig')
@@ -51,8 +52,7 @@ export function useLightsLayoutRig(
       } catch (error) {
         log.error('Failed to load DMX rigs:', error)
         if (cancelled) return
-        const reason = error instanceof Error ? error.message : String(error)
-        showToast(`Failed to load the rigs. ${reason}`, 'error', 8000)
+        reportRigListLoadFailure(showToast, error)
       }
     }
 
