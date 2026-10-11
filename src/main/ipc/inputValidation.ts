@@ -34,6 +34,7 @@ export {
   validateAudioCueType,
   validateCueRefPayload,
   validateDisabledCuesMap,
+  validatePreferredCueList,
 } from './validation/cueValidation'
 
 export type { MasterOutputUpdate } from './validation/senderValidation'

@@ -9,7 +9,11 @@ import {
 } from '../../controllers/cueDomainBindings'
 import { applyAfterSave, ipcError } from '../ipcResult'
 import { CONFIG } from '../../../shared/ipcChannels'
-import { validateOptionalStringArray, validateDisabledCuesMap } from '../inputValidation'
+import {
+  validateOptionalStringArray,
+  validateDisabledCuesMap,
+  validatePreferredCueList,
+} from '../inputValidation'
 import { createLogger } from '../../../shared/logger'
 import { handleInvoke } from '../handleInvoke'
 const log = createLogger('cue-selection-handlers')
@@ -24,6 +28,8 @@ interface CueGroupDomainSpec {
     setDisabled: string
   }
   disabledLabel: string
+  /** Preferred Cue List channels, for a domain whose binding rolls one. */
+  preferredChannels?: { get: string; set: string }
   /** SET-disabled side effect (refresh selection); runs after disabled is applied. */
   afterSetDisabled?: (controllerManager: ControllerManager) => void
 }
@@ -109,6 +115,53 @@ function registerCueGroupDomain(
       }
     }),
   )
+
+  if (spec.preferredChannels) {
+    registerPreferredCueListHandlers(ipcMain, controllerManager, binding, spec.preferredChannels)
+  }
+}
+
+/**
+ * Register the Preferred Cue List getter and setter for one cue domain. The setter validates,
+ * persists, applies the list to the registry and broadcasts the domain's change event.
+ */
+function registerPreferredCueListHandlers(
+  ipcMain: IpcMain,
+  controllerManager: ControllerManager,
+  binding: CueDomainRegistryBinding,
+  channels: { get: string; set: string },
+): void {
+  const { domain } = binding
+  const serialize = <T>(op: () => Promise<T>): Promise<T> => serializeCueDomainOp(domain, op)
+
+  handleInvoke(ipcMain, channels.get, log, () =>
+    serialize(
+      async () =>
+        controllerManager.getConfig().getPreference('cueDomains')[domain].preferredCueList ?? [],
+    ),
+  )
+
+  handleInvoke(ipcMain, channels.set, log, (_, payload: unknown) =>
+    serialize(async () => {
+      try {
+        const validation = validatePreferredCueList(payload)
+        if (!validation.ok) {
+          return { success: false, error: validation.error }
+        }
+        const config = controllerManager.getConfig()
+        await config.updateCueDomain(domain, { preferredCueList: validation.value })
+        return await applyAfterSave(log, `the preferred ${domain} cues`, () => {
+          binding.setPreferredCueList?.(validation.value)
+          if (binding.changedEvent) {
+            sendToAllWindows(binding.changedEvent, undefined)
+          }
+        })
+      } catch (error) {
+        log.error(`Error setting preferred ${domain} cues:`, error)
+        return ipcError(error)
+      }
+    }),
+  )
 }
 
 export function registerCueSelectionConfigHandlers(
@@ -125,6 +178,10 @@ export function registerCueSelectionConfigHandlers(
         setDisabled: CONFIG.SET_DISABLED_YARG_CUES,
       },
       disabledLabel: 'disabledYargCues',
+      preferredChannels: {
+        get: CONFIG.GET_PREFERRED_YARG_CUES,
+        set: CONFIG.SET_PREFERRED_YARG_CUES,
+      },
     },
     {
       binding: cueDomainBinding('audio'),

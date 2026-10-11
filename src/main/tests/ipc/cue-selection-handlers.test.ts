@@ -5,11 +5,12 @@ import { ICueGroup } from '../../../photonics-dmx/cues/interfaces/INetCueGroup'
 import { CueData, CueType } from '../../../photonics-dmx/cues/types/cueTypes'
 import { ILightingController } from '../../../photonics-dmx/controllers/sequencer/interfaces'
 import { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLightManager'
-import { CONFIG } from '../../../shared/ipcChannels'
+import { CONFIG, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 
 jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 
 import { registerCueSelectionConfigHandlers } from '../../ipc/config/cue-selection-handlers'
+import { sendToAllWindows } from '../../utils/windowUtils'
 import { calledFromRenderer } from '../helpers/rendererEvent'
 
 class MockCue implements INetCue {
@@ -96,6 +97,79 @@ describe('cue-selection-handlers: enabling a group at runtime', () => {
       success: true,
       applyError: 'audio processor gone',
     })
+  })
+})
+
+describe('cue-selection-handlers: the YARG Preferred Cue List', () => {
+  let registry: CueRegistry
+  let handlers: Handlers
+  let updateCueDomain: jest.Mock<(domain: string, patch: object) => Promise<void>>
+  let stored: Record<string, unknown>
+
+  beforeEach(() => {
+    jest.mocked(sendToAllWindows).mockClear()
+    registry = CueRegistry.getInstance()
+    registry.reset()
+    registry.setPreferredCueList([])
+    registry.registerGroup(makeGroup('groupA'))
+    registry.registerGroup(makeGroup('groupB'))
+    registry.setEnabledGroups(['groupA', 'groupB'])
+    registry.setActiveGroups(['groupA', 'groupB'])
+
+    stored = { disabledCues: {} }
+    updateCueDomain = jest.fn(async (_domain: string, patch: object) => {
+      stored = { ...stored, ...patch }
+    })
+    handlers = registerHandlers({
+      getConfig: () => ({
+        updateCueDomain,
+        getPreference: jest.fn(() => ({ yarg: stored })),
+      }),
+    })
+  })
+
+  it('reads an absent list as empty', async () => {
+    expect(await handlers.get(CONFIG.GET_PREFERRED_YARG_CUES)!({})).toEqual([])
+  })
+
+  it('stores the list, applies it to selection and tells every window', async () => {
+    const list = [{ cueType: CueType.Default, groupId: 'groupB', percent: 100 }]
+
+    expect(await handlers.get(CONFIG.SET_PREFERRED_YARG_CUES)!({}, list)).toEqual({
+      success: true,
+    })
+
+    expect(updateCueDomain).toHaveBeenCalledWith('yarg', { preferredCueList: list })
+    expect(await handlers.get(CONFIG.GET_PREFERRED_YARG_CUES)!({})).toEqual(list)
+    expect(registry.getCueImplementation(CueType.Default, 'autogen')!.cueId).toBe('groupB-default')
+    expect(sendToAllWindows).toHaveBeenCalledWith(
+      RENDERER_RECEIVE.YARG_CUE_GROUPS_CHANGED,
+      undefined,
+    )
+  })
+
+  it.each([
+    ['a list that is not an array', { cueType: 'Default', groupId: 'groupB', percent: 10 }],
+    ['an entry past 100 percent', [{ cueType: 'Default', groupId: 'groupB', percent: 101 }]],
+    [
+      'a cue type totalling over 100',
+      [
+        { cueType: 'Default', groupId: 'groupA', percent: 60 },
+        { cueType: 'Default', groupId: 'groupB', percent: 50 },
+      ],
+    ],
+    [
+      'a repeated cue type and group',
+      [
+        { cueType: 'Default', groupId: 'groupA', percent: 10 },
+        { cueType: 'Default', groupId: 'groupA', percent: 10 },
+      ],
+    ],
+  ])('refuses %s without saving it', async (_label, payload) => {
+    const result = await handlers.get(CONFIG.SET_PREFERRED_YARG_CUES)!({}, payload)
+
+    expect(result).toEqual({ success: false, error: expect.any(String) })
+    expect(updateCueDomain).not.toHaveBeenCalled()
   })
 })
 
