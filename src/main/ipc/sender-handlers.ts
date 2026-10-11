@@ -1,5 +1,5 @@
-import { IpcMain } from 'electron'
-import { ControllerManager } from '../controllers/ControllerManager'
+import type { IpcMain, IpcMainInvokeEvent } from 'electron'
+import type { ControllerManager } from '../controllers/ControllerManager'
 import { sendToAllWindows } from '../utils/windowUtils'
 import { ipcError, ipcSuccess } from './ipcResult'
 import { LIGHT, RENDERER_RECEIVE } from '../../shared/ipcChannels'
@@ -7,6 +7,7 @@ import { isPlainObject, validateSenderEnablePayload, validateSenderId } from './
 import { createLogger } from '../../shared/logger'
 import { handleInvoke } from './handleInvoke'
 import { listSacnInterfaceChoices } from '../../photonics-dmx/senders/sacnInterfaces'
+import { PreviewStreamViewers } from './previewStreamViewers'
 
 const log = createLogger('Ipc.Sender')
 
@@ -25,8 +26,19 @@ function senderIdFrom(data: unknown): string | null {
 /**
  * Set up sender-related IPC handlers (enable/disable, sACN config, network interfaces).
  */
-export function setupSenderHandlers(ipcMain: IpcMain, controllerManager: ControllerManager): void {
-  handleInvoke(ipcMain, LIGHT.SENDER_ENABLE, log, async (_, data: unknown) => {
+export function setupSenderHandlers(
+  ipcMain: Pick<IpcMain, 'handle'>,
+  controllerManager: Pick<ControllerManager, 'runSenderOp'>,
+): void {
+  const previewViewers = new PreviewStreamViewers(() => {
+    controllerManager
+      .runSenderOp((senderManager) => senderManager.disableSender('ipc'))
+      .catch((error: unknown) => log.error('Failed to stop the IPC preview stream:', error))
+  })
+  /** The page behind an invoke, absent for a call that did not come from one. */
+  const pageOf = (event: IpcMainInvokeEvent | null) => event?.sender ?? null
+
+  handleInvoke(ipcMain, LIGHT.SENDER_ENABLE, log, async (event, data: unknown) => {
     const payloadValidation = validateSenderEnablePayload(data)
     if (!payloadValidation.ok) {
       sendToAllWindows(RENDERER_RECEIVE.SENDER_ERROR, payloadValidation.error)
@@ -41,6 +53,10 @@ export function setupSenderHandlers(ipcMain: IpcMain, controllerManager: Control
     }
     const config = payloadValidation.value
     const sender = config.sender
+    const page = pageOf(event)
+    if (sender === 'ipc' && page) {
+      previewViewers.add(page)
+    }
     try {
       await controllerManager.runSenderOp(async (senderManager) => {
         if (!senderManager.isSenderEnabled(sender)) {
@@ -58,7 +74,7 @@ export function setupSenderHandlers(ipcMain: IpcMain, controllerManager: Control
     }
   })
 
-  handleInvoke(ipcMain, LIGHT.SENDER_DISABLE, log, async (_, data: unknown) => {
+  handleInvoke(ipcMain, LIGHT.SENDER_DISABLE, log, async (event, data: unknown) => {
     if (data === null || typeof data !== 'object' || !('sender' in data)) {
       const msg = 'Invalid sender disable payload'
       sendToAllWindows(RENDERER_RECEIVE.SENDER_ERROR, msg)
@@ -68,6 +84,11 @@ export function setupSenderHandlers(ipcMain: IpcMain, controllerManager: Control
     if (!senderValidation.ok) {
       sendToAllWindows(RENDERER_RECEIVE.SENDER_ERROR, senderValidation.error)
       return { success: false, error: senderValidation.error }
+    }
+    // The preview stream stays on while another page still shows it.
+    const page = pageOf(event)
+    if (senderValidation.value === 'ipc' && page && !previewViewers.remove(page)) {
+      return ipcSuccess()
     }
     await controllerManager.runSenderOp((senderManager) =>
       senderManager.disableSender(senderValidation.value),

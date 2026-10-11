@@ -1,6 +1,7 @@
 /**
  * IPC tests for setupSenderHandlers (SENDER_ENABLE / SENDER_DISABLE).
  */
+import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { LIGHT, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { setupSenderHandlers } from '../../ipc/sender-handlers'
@@ -15,7 +16,7 @@ const mockIpcMain = {
 }
 
 const enableSender = jest.fn<() => Promise<void>>()
-const disableSender = jest.fn<() => Promise<void>>()
+const disableSender = jest.fn<(id: string) => Promise<void>>()
 const restartSender = jest.fn<(id: string, config: SenderConfig) => Promise<void>>()
 const isSenderEnabled = jest.fn<() => boolean>()
 const getEnabledSenders = jest.fn<() => string[]>()
@@ -73,7 +74,7 @@ describe('setupSenderHandlers', () => {
   })
 
   it('SENDER_ENABLE returns validation error and sends SENDER_ERROR on bad payload', async () => {
-    setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+    setupSenderHandlers(mockIpcMain, mockControllerManager as any)
     validateEnable.mockReturnValue({ ok: false, error: 'nope' })
 
     const h = getHandler(LIGHT.SENDER_ENABLE)
@@ -85,7 +86,7 @@ describe('setupSenderHandlers', () => {
   })
 
   it('SENDER_ENABLE names the sender when a rejected payload still identifies one', async () => {
-    setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+    setupSenderHandlers(mockIpcMain, mockControllerManager as any)
     validateEnable.mockReturnValue({ ok: false, error: 'Invalid universe' })
 
     const h = getHandler(LIGHT.SENDER_ENABLE)
@@ -98,7 +99,7 @@ describe('setupSenderHandlers', () => {
   })
 
   it('SENDER_ENABLE names no sender when the rejected payload identifies none', async () => {
-    setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+    setupSenderHandlers(mockIpcMain, mockControllerManager as any)
     validateEnable.mockReturnValue({ ok: false, error: 'Sender name is required' })
 
     const h = getHandler(LIGHT.SENDER_ENABLE)
@@ -111,7 +112,7 @@ describe('setupSenderHandlers', () => {
   })
 
   it('SENDER_ENABLE returns success when sender already enabled (idempotent)', async () => {
-    setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+    setupSenderHandlers(mockIpcMain, mockControllerManager as any)
     validateEnable.mockReturnValue({ ok: true, value: { sender: 'sacn' } } as any)
     isSenderEnabled.mockReturnValue(true)
 
@@ -123,7 +124,7 @@ describe('setupSenderHandlers', () => {
   })
 
   it('SENDER_ENABLE sends SENDER_START_FAILED and returns error on enable failure', async () => {
-    setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+    setupSenderHandlers(mockIpcMain, mockControllerManager as any)
     validateEnable.mockReturnValue({ ok: true, value: { sender: 'sacn' } } as any)
     isSenderEnabled.mockReturnValue(false)
     enableSender.mockRejectedValue(new Error('bang'))
@@ -139,7 +140,7 @@ describe('setupSenderHandlers', () => {
   })
 
   it('SENDER_DISABLE returns error for invalid sender id', async () => {
-    setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+    setupSenderHandlers(mockIpcMain, mockControllerManager as any)
     const h = getHandler(LIGHT.SENDER_DISABLE)
     const r = (await h(null, { sender: 1 })) as { success: boolean; error: string }
     /* validateSenderId rejects non-string */
@@ -149,7 +150,7 @@ describe('setupSenderHandlers', () => {
 
   describe('UPDATE_SACN_CONFIG', () => {
     it('returns validation error when payload fails validateSenderEnablePayload', async () => {
-      setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+      setupSenderHandlers(mockIpcMain, mockControllerManager as any)
       validateEnable.mockReturnValue({ ok: false, error: 'bad sacn' })
 
       const h = getHandler(LIGHT.UPDATE_SACN_CONFIG)
@@ -160,7 +161,7 @@ describe('setupSenderHandlers', () => {
     })
 
     it('restarts sACN when sender is enabled', async () => {
-      setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+      setupSenderHandlers(mockIpcMain, mockControllerManager as any)
       const validated = {
         sender: 'sacn' as const,
         universe: 2,
@@ -179,7 +180,7 @@ describe('setupSenderHandlers', () => {
     })
 
     it('tells the renderer when the restart leaves sACN off', async () => {
-      setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+      setupSenderHandlers(mockIpcMain, mockControllerManager as any)
       validateEnable.mockReturnValue({
         ok: true,
         value: { sender: 'sacn' as const, universe: 2 },
@@ -199,7 +200,7 @@ describe('setupSenderHandlers', () => {
     })
 
     it('does not restart when sACN is not enabled', async () => {
-      setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+      setupSenderHandlers(mockIpcMain, mockControllerManager as any)
       validateEnable.mockReturnValue({
         ok: true,
         value: { sender: 'sacn' as const, universe: 3 },
@@ -216,7 +217,7 @@ describe('setupSenderHandlers', () => {
 
   describe('UPDATE_ARTNET_CONFIG', () => {
     it('returns validation error when payload fails validateSenderEnablePayload', async () => {
-      setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+      setupSenderHandlers(mockIpcMain, mockControllerManager as any)
       validateEnable.mockReturnValue({ ok: false, error: 'bad artnet' })
 
       const h = getHandler(LIGHT.UPDATE_ARTNET_CONFIG)
@@ -227,7 +228,7 @@ describe('setupSenderHandlers', () => {
     })
 
     it('restarts Art-Net when sender is enabled', async () => {
-      setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+      setupSenderHandlers(mockIpcMain, mockControllerManager as any)
       const validated = {
         sender: 'artnet' as const,
         host: '127.0.0.1',
@@ -256,7 +257,7 @@ describe('setupSenderHandlers', () => {
     })
 
     it('does not restart when Art-Net is not enabled', async () => {
-      setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+      setupSenderHandlers(mockIpcMain, mockControllerManager as any)
       validateEnable.mockReturnValue({
         ok: true,
         value: {
@@ -291,7 +292,7 @@ describe('setupSenderHandlers', () => {
 
     type Result = { success: boolean; error?: string }
     const update = async (payload: unknown): Promise<Result> => {
-      setupSenderHandlers(mockIpcMain as any, mockControllerManager as any)
+      setupSenderHandlers(mockIpcMain, mockControllerManager as any)
       return (await getHandler(LIGHT.UPDATE_ENTTEC_CONFIG)(null, payload)) as Result
     }
 
@@ -383,6 +384,67 @@ describe('setupSenderHandlers', () => {
         sender: 'enttecpro',
         error: r.error,
       })
+    })
+  })
+
+  describe('the IPC preview stream', () => {
+    let nextId = 1
+    const page = () => Object.assign(new EventEmitter(), { id: nextId++ })
+    const enable = (from: EventEmitter) =>
+      getHandler(LIGHT.SENDER_ENABLE)({ sender: from }, { sender: 'ipc' })
+    const disable = (from: EventEmitter) =>
+      getHandler(LIGHT.SENDER_DISABLE)({ sender: from }, { sender: 'ipc' })
+
+    beforeEach(() => {
+      setupSenderHandlers(mockIpcMain, mockControllerManager as any)
+      validateEnable.mockReturnValue({ ok: true, value: { sender: 'ipc' } })
+    })
+
+    it('stops when the only page showing it lets it go', async () => {
+      const main = page()
+      await enable(main)
+
+      await disable(main)
+
+      expect(disableSender).toHaveBeenCalledWith('ipc')
+    })
+
+    it('keeps running while another page shows it', async () => {
+      const main = page()
+      const popOut = page()
+      await enable(main)
+      await enable(popOut)
+
+      await disable(main)
+      expect(disableSender).not.toHaveBeenCalled()
+
+      await disable(popOut)
+      expect(disableSender).toHaveBeenCalledWith('ipc')
+    })
+
+    it('stops once the last page showing it closes', async () => {
+      const main = page()
+      const popOut = page()
+      await enable(main)
+      await enable(popOut)
+      await disable(main)
+
+      popOut.emit('destroyed')
+      await Promise.resolve()
+
+      expect(disableSender).toHaveBeenCalledWith('ipc')
+    })
+
+    it('forgets a page that reloads', async () => {
+      const main = page()
+      const popOut = page()
+      await enable(main)
+      await enable(popOut)
+
+      main.emit('did-navigate')
+      await disable(popOut)
+
+      expect(disableSender).toHaveBeenCalledWith('ipc')
     })
   })
 })
