@@ -193,22 +193,47 @@ const MyLights = () => {
       <h1 className="text-2xl font-bold mb-4 text-gray-800 dark:text-gray-200">My Lights</h1>
 
       {/* prettier-ignore */}
-      <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+      <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         Here you define the types of lights in your setup and map their DMX channels. Create{' '}
         <em>one</em> light for each unique type of fixture in your setup. The lights you create will
         be available in the <em>Lights Layout</em> where different channels can be assigned.
       </p>
 
-      <div className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+      <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+        You <em>must</em> assign a channel value to all channels for a light to be valid. Invalid
+        lights will have a red background and won't be usable in Light Layout.
+      </p>
+      <p className="mb-6 italic font-bold text-orange-400  text-[9pt]">
+        Gobo (colour wheel) based lights are not supported.
+      </p>
+
+      <h3 className="text-lg font-medium mb-3 text-gray-800 dark:text-gray-200">
+        Assigning Channels
+      </h3>
+      <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+        Assign the base channels used for your light. E.g. if your light's manual says that if the
+        Master Dimmer is 1, the Red channel is 2, the Green channel is 3, and the Blue channel is 4,
+        then you would assign 1 to Master Dimmer, 2 to Red, 3 to Green, and 4 to Blue.
+      </p>
+      <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+        Don't assign the same light twice here: in Light Layout you can assign this template to as
+        many different physical lights as you want. This is for defining the channel relationships.
+      </p>
+      <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+        If your light has additional colour channels like White, Amber, etc, pick RGB as the base
+        and then add the additional channels.
+      </p>
+
+      <div className="text-sm text-gray-600 dark:text-gray-400 mb-6">
         <p className="mb-2">
           <strong>Note on Strobes:</strong> there are four possible strobe configurations:
         </p>
         <ol className="mt-0 mb-0 ml-6 list-decimal list-outside space-y-2 pl-2 marker:font-normal marker:text-gray-700 dark:marker:text-gray-300">
           <li className="pl-1">No strobes: strobe effects are just ignored.</li>
           <li className="pl-1">
-            <span className="font-medium text-red-600 dark:text-red-400">Physical Strobe</span>: DMX
-            fixtures specifically designed as a strobe light. They flash on strobe cues in a rig set
-            to Dedicated Strobe Lights or Strobe Enabled Lights.
+            <span className="font-medium">Physical Strobe</span>: DMX fixtures specifically designed
+            as a strobe light. They flash on strobe cues in a rig set to Dedicated Strobe Lights or
+            Strobe Enabled Lights.
           </li>
           <li className="pl-1">
             <span className="font-medium text-green-600 dark:text-green-400">
@@ -231,33 +256,6 @@ const MyLights = () => {
           </li>
         </ol>
       </div>
-      <p className="mb-4 italic font-bold text-orange-400  text-[9pt]">
-        Gobo (colour wheel) based lights are not supported.
-      </p>
-
-      <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
-        You <em>must</em> assign a channel value to all channels for a light to be valid. Invalid
-        lights will have a red background and won't be usable in Light Layout.
-      </p>
-
-      <h3 className="text-lg font-medium mb-3 text-gray-800 dark:text-gray-200">
-        Assigning Channels
-      </h3>
-      <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
-        Assign the base channels used for your light. E.g. if your light's manual says that if the
-        Master Dimmer is 1, the Red channel is 2, the Green channel is 3, and the Blue channel is 4,
-        then you would assign 1 to Master Dimmer, 2 to Red, 3 to Green, and 4 to Blue.
-      </p>
-      <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
-        Don't assign the same light twice here: in Light Layout you can assign this template to as
-        many different physical lights as you want. This is for defining the channel relationships.
-      </p>
-      <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
-        If your fixture has more channels than the base type — a White (an RGBW fixture is RGB plus
-        a White channel), an Amber, UV, a second Red, or a mode/macro channel that must be held at a
-        constant value — add them with Additional Channels in the editor. Added colour channels are
-        driven automatically from the light's colour; you never assign cues to them directly.
-      </p>
 
       <h2 className="text-xl font-semibold mb-2 text-gray-800 dark:text-gray-200">
         Current Lights
