@@ -3,7 +3,7 @@ import { useAtom } from 'jotai'
 import { lightingPrefsAtom, previewRigIdAtom } from '@renderer/atoms'
 import { useActivePreviewRigs } from '@renderer/hooks/useActivePreviewRigs'
 import {
-  LiveLightsDmxPreview,
+  DockedLightsDmxPreview,
   LiveLightsDmxChannelsPreview,
 } from '@renderer/components/LiveDmxPreview'
 import StrobeChannelPreviewNotice from '@renderer/components/StrobeChannelPreviewNotice'
@@ -51,7 +51,7 @@ const DmxPreview: React.FC = () => {
       {selectedRig !== null && rigConfig !== null && (
         <>
           <StrobeChannelPreviewNotice lightingConfig={rigConfig} className="mb-3" />
-          <LiveLightsDmxPreview lightingConfig={rigConfig} />
+          <DockedLightsDmxPreview lightingConfig={rigConfig} />
           <CuePreview
             className={platform === 'AUDIO' ? 'mt-6' : ''}
             showAudioQuickControls={platform === 'AUDIO'}

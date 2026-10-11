@@ -15,7 +15,7 @@ import CuePreviewYarg from '@renderer/components/CuePreviewYarg'
 import CuePreviewAudio from '@renderer/components/CuePreviewAudio'
 import StrobeChannelPreviewNotice from '@renderer/components/StrobeChannelPreviewNotice'
 import {
-  LiveLightsDmxPreview,
+  DockedLightsDmxPreview,
   LiveLightsDmxChannelsPreview,
 } from '@renderer/components/LiveDmxPreview'
 import DmxRigSelector from '@renderer/components/DmxRigSelector'
@@ -561,7 +561,7 @@ const CueSimulation: React.FC = () => {
       {selectedRig !== null && rigConfig !== null && (
         <>
           <StrobeChannelPreviewNotice lightingConfig={rigConfig} className="mb-3" />
-          <LiveLightsDmxPreview lightingConfig={rigConfig} />
+          <DockedLightsDmxPreview lightingConfig={rigConfig} />
         </>
       )}
 

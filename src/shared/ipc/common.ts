@@ -58,6 +58,12 @@ export type LifecyclePhase =
   | 'shuttingDown'
   | 'stopped'
 
+/** Which of the pop-out windows are open. */
+export interface PopOutWindows {
+  dmxPreview: boolean
+  audioPreview: boolean
+}
+
 /**
  * Payload sent from the publisher to the renderer over `RENDERER_RECEIVE.DMX_VALUES`.
  *

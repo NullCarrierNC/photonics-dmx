@@ -7,13 +7,16 @@
  */
 
 export {
+  closeDmxPreviewWindow,
   getAppVersion,
   getCorruptRecoveryEvents,
   getLifecyclePhase,
+  getPopOutWindows,
   getSystemStatus,
   getValidationErrors,
   openAudioPreviewWindow,
   openCueEditorWindow,
+  openDmxPreviewWindow,
   openPath,
   reportUnsavedChanges,
   retryControllerInit,

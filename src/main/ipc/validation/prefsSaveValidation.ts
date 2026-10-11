@@ -77,6 +77,7 @@ const NESTED_PREFERENCE_FIELDS = {
   windowState: WINDOW_STATE_FIELDS,
   cueEditorWindowState: WINDOW_STATE_FIELDS,
   audioPreviewWindowState: WINDOW_STATE_FIELDS,
+  dmxPreviewWindowState: WINDOW_STATE_FIELDS,
 } satisfies Partial<Record<keyof AppPreferences, Record<string, true>>>
 
 /**

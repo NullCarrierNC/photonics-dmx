@@ -73,6 +73,7 @@ export type {
   IpcSuccessResult,
   LifecyclePhase,
   DmxValuesPayload,
+  PopOutWindows,
 } from './ipc/common'
 
 // ---------------------------------------------------------------------------

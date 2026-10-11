@@ -24,6 +24,8 @@ interface LightsDmxPreviewProps {
   dmxValues: Record<number, number>
   /** Controls pinned to the card's bottom-left corner, for anything governing how it draws. */
   cornerControls?: React.ReactNode
+  /** An action pinned to the card's top-right corner, such as opening it in its own window. */
+  headerAction?: React.ReactNode
 }
 
 export {
@@ -67,7 +69,9 @@ const DmxPreviewWithStageLegend: React.FC<{
   showStageLegend?: boolean
   /** Pinned bottom-left, clear of the stage legend and the lights. */
   cornerControls?: React.ReactNode
-}> = ({ children, showStageLegend = true, cornerControls }) => (
+  /** Pinned top-right, clear of the stage legend. */
+  headerAction?: React.ReactNode
+}> = ({ children, showStageLegend = true, cornerControls, headerAction }) => (
   <div
     className={`relative mt-4 rounded-lg bg-gray-200 dark:bg-gray-700 ${
       showStageLegend
@@ -103,6 +107,9 @@ const DmxPreviewWithStageLegend: React.FC<{
     <div className="relative z-0 flex w-full min-w-0 flex-col items-center">{children}</div>
     {cornerControls && (
       <div className="absolute z-2 bottom-1.5 left-1.5 sm:bottom-2 sm:left-3">{cornerControls}</div>
+    )}
+    {headerAction && (
+      <div className="absolute z-2 top-1.5 right-1.5 sm:top-2 sm:right-3">{headerAction}</div>
     )}
   </div>
 )
@@ -283,6 +290,7 @@ const LightsDmxPreview: React.FC<LightsDmxPreviewProps> = ({
   lightingConfig,
   dmxValues,
   cornerControls,
+  headerAction,
 }) => {
   const layoutId = lightingConfig.lightLayout?.id ?? 'front'
   const isStacked = layoutId === 'stacked'
@@ -307,7 +315,8 @@ const LightsDmxPreview: React.FC<LightsDmxPreviewProps> = ({
     return (
       <DmxPreviewWithStageLegend
         showStageLegend={previewMode === '2d'}
-        cornerControls={cornerControls}>
+        cornerControls={cornerControls}
+        headerAction={headerAction}>
         <PreviewDimensionToggle mode={previewMode} onChange={setPreviewMode} />
         {previewMode === '3d' ? (
           preview3d
@@ -349,7 +358,8 @@ const LightsDmxPreview: React.FC<LightsDmxPreviewProps> = ({
   return (
     <DmxPreviewWithStageLegend
       showStageLegend={previewMode === '2d'}
-      cornerControls={cornerControls}>
+      cornerControls={cornerControls}
+      headerAction={headerAction}>
       <PreviewDimensionToggle mode={previewMode} onChange={setPreviewMode} />
       {previewMode === '3d' ? (
         preview3d

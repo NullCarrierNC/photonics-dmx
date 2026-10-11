@@ -40,6 +40,10 @@ export const RIGS = {
 export const WINDOW = {
   OPEN_CUE_EDITOR: 'open-cue-editor-window',
   OPEN_AUDIO_PREVIEW: 'open-audio-preview-window',
+  OPEN_DMX_PREVIEW: 'open-dmx-preview-window',
+  CLOSE_DMX_PREVIEW: 'close-dmx-preview-window',
+  /** Which pop-out windows are open. */
+  GET_POP_OUTS: 'window:get-pop-outs',
 } as const
 
 // ---- Shell ----
@@ -345,6 +349,8 @@ export const RENDERER_RECEIVE = {
   AUDIO_STROBE_STATE: 'audio:strobe-state',
   /** Mirrored AudioLightingData for Audio Preview window (main process → single target window). */
   AUDIO_DATA_MIRROR: 'audio:data-mirror',
+  /** Which pop-out windows are open, after one opens or closes. */
+  POP_OUTS_CHANGED: 'window:pop-outs-changed',
   CUE_STATE_UPDATE: 'cue-state-update',
   DMX_VALUES: 'dmx-values',
   CUE_HANDLED: 'cue-handled',

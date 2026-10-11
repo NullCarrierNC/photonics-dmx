@@ -1532,14 +1532,16 @@ describe('inputValidation', () => {
         expect(r.ok && r.value.windowState).toEqual(state)
       })
 
-      it.each(['windowState', 'cueEditorWindowState', 'audioPreviewWindowState'])(
-        'rejects a non-finite extent on %s',
-        (key) => {
-          expect(
-            validatePreferencesPayload({ [key]: { width: NaN, height: 600 } }, shippedGameMode).ok,
-          ).toBe(false)
-        },
-      )
+      it.each([
+        'windowState',
+        'cueEditorWindowState',
+        'audioPreviewWindowState',
+        'dmxPreviewWindowState',
+      ])('rejects a non-finite extent on %s', (key) => {
+        expect(
+          validatePreferencesPayload({ [key]: { width: NaN, height: 600 } }, shippedGameMode).ok,
+        ).toBe(false)
+      })
     })
 
     describe('booleans, adapter configs and audio', () => {

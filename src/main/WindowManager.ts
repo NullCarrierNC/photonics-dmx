@@ -3,6 +3,7 @@ import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import type { ControllerManager } from './controllers/ControllerManager'
 import { RENDERER_RECEIVE } from '../shared/ipcChannels'
+import type { PopOutWindows } from '../shared/ipc/common'
 import type { AudioLightingData } from '../photonics-dmx/listeners/Audio/AudioTypes'
 import { denyWebContentsWillNavigate } from './rendererSessionSecurity'
 import { rendererPageUrl } from './rendererScheme'
@@ -19,11 +20,15 @@ const onLoadFailure =
   }
 
 /** The windows the app opens, at most one of each. */
-type WindowRole = 'main' | 'cueEditor' | 'audioPreview'
+type WindowRole = 'main' | 'cueEditor' | 'audioPreview' | 'dmxPreview'
 
 interface WindowSpec {
   /** The preference the window's geometry is saved under. */
-  stateKey: 'windowState' | 'cueEditorWindowState' | 'audioPreviewWindowState'
+  stateKey:
+    | 'windowState'
+    | 'cueEditorWindowState'
+    | 'audioPreviewWindowState'
+    | 'dmxPreviewWindowState'
   width: number
   height: number
   /** Names the window in a failed-load log line. */
@@ -51,12 +56,23 @@ const WINDOW_SPECS: Record<WindowRole, WindowSpec> = {
     title: 'Audio Preview - Photonics',
     query: 'audio-preview',
   },
+  dmxPreview: {
+    stateKey: 'dmxPreviewWindowState',
+    width: 900,
+    height: 700,
+    label: 'DMX preview',
+    title: 'DMX Preview - Photonics',
+    query: 'dmx-preview',
+  },
 }
+
+/** The roles that pop a main-window surface out, which the main window hides while they are open. */
+const POP_OUT_ROLES: ReadonlySet<WindowRole> = new Set(['dmxPreview', 'audioPreview'])
 
 const WINDOW_ROLES = Object.keys(WINDOW_SPECS) as WindowRole[]
 
 /** The order a Quit asks about pages with unsaved changes, the main window last. */
-const QUIT_ASK_ORDER: WindowRole[] = ['cueEditor', 'audioPreview', 'main']
+const QUIT_ASK_ORDER: WindowRole[] = ['cueEditor', 'audioPreview', 'dmxPreview', 'main']
 
 /** How long a closing page has to answer before a Quit carries on without it. Pages share it. */
 const CLOSE_ANSWER_MS = 5000
@@ -206,6 +222,7 @@ export class WindowManager {
       },
     })
     this.windows.set(role, window)
+    this.announcePopOuts(role)
 
     // Linux emits only `move` and `resize`. The save waits for the window to settle either way.
     const save = (): void => this.scheduleSave(role)
@@ -221,6 +238,7 @@ export class WindowManager {
       this.unsavedPages.delete(webContentsId)
       if (this.windows.get(role) === window) {
         this.windows.delete(role)
+        this.announcePopOuts(role)
       }
     })
     // The record belongs to the page's document, and a reload the page let go commits a new one.
@@ -365,6 +383,33 @@ export class WindowManager {
    */
   public openAudioPreviewWindow(): BrowserWindow | null {
     return this.openOrFocus('audioPreview')
+  }
+
+  /** Opens the DMX preview pop-out (focuses existing). */
+  public openDmxPreviewWindow(): BrowserWindow | null {
+    return this.openOrFocus('dmxPreview')
+  }
+
+  /** Closes the DMX preview pop-out, so the main window shows the preview again. */
+  public closeDmxPreviewWindow(): void {
+    this.openWindow('dmxPreview')?.close()
+  }
+
+  /** Which pop-out windows are open. */
+  public popOutWindows(): PopOutWindows {
+    return {
+      dmxPreview: this.openWindow('dmxPreview') !== null,
+      audioPreview: this.openWindow('audioPreview') !== null,
+    }
+  }
+
+  /** Tells every window which pop-outs are open, after a pop-out role opens or closes. */
+  private announcePopOuts(role: WindowRole): void {
+    if (!POP_OUT_ROLES.has(role)) return
+    const state = this.popOutWindows()
+    for (const open of WINDOW_ROLES.map((r) => this.openWindow(r))) {
+      open?.webContents.send(RENDERER_RECEIVE.POP_OUTS_CHANGED, state)
+    }
   }
 
   /**

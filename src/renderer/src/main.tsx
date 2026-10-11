@@ -5,6 +5,7 @@ import App from './App'
 import { DarkModeProvider } from './DarkModeProvider'
 import CueEditorWindow from './windows/CueEditorWindow'
 import AudioPreviewWindow from './windows/AudioPreviewWindow'
+import DmxPreviewWindow from './windows/DmxPreviewWindow'
 import WindowShell from './components/WindowShell'
 
 const getRootComponent = () => {
@@ -15,6 +16,9 @@ const getRootComponent = () => {
   }
   if (windowType === 'audio-preview') {
     return <AudioPreviewWindow />
+  }
+  if (windowType === 'dmx-preview') {
+    return <DmxPreviewWindow />
   }
   return <App />
 }
