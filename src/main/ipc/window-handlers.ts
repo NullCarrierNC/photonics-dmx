@@ -35,6 +35,11 @@ export function setupWindowHandlers(ipcMain: IpcMain, windowManager: WindowManag
     }
   })
 
+  handleInvoke(ipcMain, WINDOW.CLOSE_AUDIO_PREVIEW, log, () => {
+    windowManager.closeAudioPreviewWindow()
+    return { success: true }
+  })
+
   handleInvoke(ipcMain, WINDOW.OPEN_DMX_PREVIEW, log, () => {
     try {
       windowManager.openDmxPreviewWindow()

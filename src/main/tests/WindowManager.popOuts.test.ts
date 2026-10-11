@@ -81,4 +81,13 @@ describe('WindowManager pop-out windows', () => {
 
     expect(popOut.close).toHaveBeenCalledTimes(1)
   })
+
+  it('closes the audio preview on request', () => {
+    manager.openAudioPreviewWindow()
+    const popOut = lastBuilt()
+
+    manager.closeAudioPreviewWindow()
+
+    expect(popOut.close).toHaveBeenCalledTimes(1)
+  })
 })

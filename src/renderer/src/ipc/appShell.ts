@@ -21,6 +21,9 @@ export const openCueEditorWindow = () => window.api.invoke(WINDOW.OPEN_CUE_EDITO
 
 export const openAudioPreviewWindow = () => window.api.invoke(WINDOW.OPEN_AUDIO_PREVIEW, undefined)
 
+export const closeAudioPreviewWindow = () =>
+  window.api.invoke(WINDOW.CLOSE_AUDIO_PREVIEW, undefined)
+
 export const openDmxPreviewWindow = () => window.api.invoke(WINDOW.OPEN_DMX_PREVIEW, undefined)
 
 export const closeDmxPreviewWindow = () => window.api.invoke(WINDOW.CLOSE_DMX_PREVIEW, undefined)

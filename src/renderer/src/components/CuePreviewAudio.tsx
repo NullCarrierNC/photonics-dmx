@@ -6,6 +6,13 @@ import { getBandEnergy } from '../../../photonics-dmx/listeners/Audio/bandEnergy
 import { DEFAULT_AUDIO_BANDS } from '../../../photonics-dmx/listeners/Audio/AudioConfig'
 import { EQ_BAND_COLORS } from '../lib/audioEqBandColors'
 import AudioSensitivityControls from './AudioSensitivityControls'
+import PopOutButton from './controls/PopOutButton'
+import PoppedOutPlaceholder from './PoppedOutPlaceholder'
+import { usePopOutWindows } from '../hooks/usePopOutWindows'
+import { closeAudioPreviewWindow, openAudioPreviewWindow } from '../ipcApi'
+import { createLogger } from '../../../shared/logger'
+
+const log = createLogger('CuePreviewAudio')
 
 // Map Color type to RGB values for the preview bars.
 const COLOR_TO_RGB: Record<Color, string> = {
@@ -31,8 +38,13 @@ interface CuePreviewAudioProps {
   className?: string
   /** When false, omit the in-card "Audio Preview" heading (page supplies the title). */
   showTitle?: boolean
-  /** DMX Preview: show Global Sensitivity / Noise Floor under the spectrum (same as Preferences → Audio). */
+  /** Show Global Sensitivity / Noise Floor under the spectrum (same as Preferences → Audio). */
   showAudioQuickControls?: boolean
+  /**
+   * Offers to open the analyzer in its own window, and shows a placeholder while that window is
+   * open.
+   */
+  canPopOut?: boolean
 }
 
 type PreviewRange = {
@@ -50,7 +62,9 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
   className = '',
   showTitle = true,
   showAudioQuickControls = false,
+  canPopOut = false,
 }) => {
+  const { audioPreview: poppedOut } = usePopOutWindows()
   // Read audio data from atom (no IPC needed - data stays in renderer!)
   const audioData = useAtomValue(audioDataAtom)
   const audioConfig = useAtomValue(audioConfigAtom)
@@ -150,10 +164,40 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
 
   const showPulse = showBeatPulse
 
+  if (canPopOut && poppedOut) {
+    return (
+      <PoppedOutPlaceholder
+        what="The Spectrum Analyzer"
+        className={className}
+        onBringBack={() => {
+          closeAudioPreviewWindow().catch((error: unknown) =>
+            log.error('Failed to close the Spectrum Analyzer window:', error),
+          )
+        }}
+      />
+    )
+  }
+
+  const popOutButton = canPopOut ? (
+    <PopOutButton
+      onClick={() => {
+        openAudioPreviewWindow().catch((error: unknown) =>
+          log.error('Failed to open the Spectrum Analyzer window:', error),
+        )
+      }}
+    />
+  ) : null
+
   if (!audioData) {
     return (
       <div className={`p-3 bg-gray-200 dark:bg-gray-700 rounded-lg ${className}`}>
-        {showTitle && <h3 className="text-lg font-semibold mb-1">Spectrum Analyzer</h3>}
+        {(showTitle || popOutButton) && (
+          <div
+            className={`flex items-center mb-1 ${showTitle ? 'justify-between' : 'justify-end'}`}>
+            {showTitle && <h3 className="text-lg font-semibold">Spectrum Analyzer</h3>}
+            {popOutButton}
+          </div>
+        )}
         <p className="text-gray-500 dark:text-gray-400">Waiting for audio data...</p>
       </div>
     )
@@ -163,14 +207,17 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
 
   return (
     <div className={`p-4 bg-gray-200 dark:bg-gray-700 rounded-lg ${className}`}>
-      {(showTitle || bpm != null) && (
+      {(showTitle || bpm != null || popOutButton) && (
         <div className={`flex items-center mb-3 ${showTitle ? 'justify-between' : 'justify-end'}`}>
           {showTitle && <h3 className="text-lg font-semibold">Spectrum Analyzer</h3>}
-          {bpm != null && (
-            <div className="text-sm font-mono bg-gray-300 dark:bg-gray-600 px-2 py-1 rounded-sm">
-              {bpm.toFixed(0)} BPM
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            {bpm != null && (
+              <div className="text-sm font-mono bg-gray-300 dark:bg-gray-600 px-2 py-1 rounded-sm">
+                {bpm.toFixed(0)} BPM
+              </div>
+            )}
+            {popOutButton}
+          </div>
         </div>
       )}
 
