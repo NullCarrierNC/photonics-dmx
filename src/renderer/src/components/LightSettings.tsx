@@ -18,6 +18,7 @@ import { isStorableBrightnessScale } from '../../../photonics-dmx/helpers/bright
 import { STROBE_VALUE_FIELDS, extraChannelDisplayLabel } from './lightChannelDisplay'
 import { withChannelNumber, withFixtureType, withStrobeChannelOption } from './fixtureTemplateEdits'
 import { DraftNumberField } from './controls/DraftField'
+import { FIELD_CLASS } from './controls/fieldClasses'
 
 function isFixtureConfigKey(name: string): name is keyof FixtureConfig {
   return name in DEFAULT_MOVING_HEAD_FIXTURE_CONFIG
@@ -162,7 +163,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
           value={currentLight.name}
           onChange={handleNameChange}
           placeholder="Enter light name"
-          className="p-2 border border-gray-300 rounded-sm w-full text-black max-w-[360px]"
+          className={`${FIELD_CLASS} w-full max-w-[360px]`}
         />
       </label>
 
@@ -239,7 +240,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
                 max={100}
                 value={currentLight.brightnessScaling?.[key] ?? DEFAULT_BRIGHTNESS_SCALE_PERCENT}
                 onCommit={(percent) => handleBaseScaleChange(key, percent)}
-                className="p-2 border border-gray-300 rounded-sm w-[100px] text-black"
+                className={`${FIELD_CLASS} w-[100px]`}
               />
               <span className="text-sm text-gray-600 dark:text-gray-400">%</span>
             </div>
@@ -259,7 +260,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
                   max={100}
                   value={extra.scale ?? DEFAULT_BRIGHTNESS_SCALE_PERCENT}
                   onCommit={(percent) => handleExtraScaleChange(index, percent)}
-                  className="p-2 border border-gray-300 rounded-sm w-[100px] text-black"
+                  className={`${FIELD_CLASS} w-[100px]`}
                 />
                 <span className="text-sm text-gray-600 dark:text-gray-400">%</span>
               </div>
@@ -292,7 +293,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
                   max={255}
                   value={v}
                   onCommit={(value) => handleStrobeValueChange(key, value)}
-                  className="p-2 border border-gray-300 rounded-sm w-[100px] text-black"
+                  className={`${FIELD_CLASS} w-[100px]`}
                 />
               </div>
             )

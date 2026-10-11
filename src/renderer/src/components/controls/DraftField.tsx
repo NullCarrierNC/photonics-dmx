@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useUncommittedDraft } from '../../hooks/useUnloadGuard'
+import { FIELD_CLASS } from './fieldClasses'
 
 /**
  * Text and number entry that reports a value when the user has finished with it, not per keystroke.
@@ -67,9 +68,6 @@ function useCommitOnUnmount(armed: boolean, commit: () => void): () => void {
   }
 }
 
-const INPUT_CLASS =
-  'border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
-
 interface DraftFieldBaseProps {
   /**
    * Report typed text when the field unmounts before a blur. For a field whose owner outlives it,
@@ -136,7 +134,7 @@ export const DraftTextField: React.FC<DraftTextFieldProps> = ({
           e.currentTarget.blur()
         }
       }}
-      className={className ?? INPUT_CLASS}
+      className={className ?? FIELD_CLASS}
       {...rest}
     />
   )
@@ -266,7 +264,7 @@ const NumberDraftInput: React.FC<
           e.currentTarget.blur()
         }
       }}
-      className={className ?? INPUT_CLASS}
+      className={className ?? FIELD_CLASS}
       {...rest}
     />
   )
