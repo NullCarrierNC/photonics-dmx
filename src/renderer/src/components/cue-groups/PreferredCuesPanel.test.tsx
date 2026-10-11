@@ -235,6 +235,24 @@ describe('PreferredCuesPanel', () => {
     expect(screen.getByText(/from Alpha/)).toBeInTheDocument()
   })
 
+  it('shows extra settings under each cue type heading', async () => {
+    renderWithProviders(
+      <PreferredCuesPanel
+        domain={fakeDomain({
+          entries: [
+            { cueType: 'Chorus', groupId: 'alpha', percent: 20 },
+            { cueType: 'Verse', groupId: 'beta', percent: 10 },
+          ],
+        })}
+        cueTypeExtras={(cueType) => <span>Extras for {cueType}</span>}
+      />,
+    )
+
+    const sections = await screen.findAllByRole('region')
+    expect(within(sections[0]!).getByText('Extras for Chorus')).toBeInTheDocument()
+    expect(within(sections[1]!).getByText('Extras for Verse')).toBeInTheDocument()
+  })
+
   it('reads the list again on any of the changes the domain names', async () => {
     const domain = { ...fakeDomain(), changedEvent: [CHANGED, RENDERER_RECEIVE.NODE_CUES_CHANGED] }
     renderPanel(domain)
