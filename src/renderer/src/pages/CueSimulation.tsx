@@ -11,7 +11,6 @@ import { useActivePreviewRigs } from '@renderer/hooks/useActivePreviewRigs'
 import { EffectSelector } from '../../../photonics-dmx/types'
 import type { PostProcessing } from '../../../photonics-dmx/cues/types/cueTypes'
 import EffectsDropdown from '../components/EffectSelector'
-import DmxSettingsAccordion from '@renderer/components/PhotonicsInputOutputToggles'
 import CuePreviewYarg from '@renderer/components/CuePreviewYarg'
 import CuePreviewAudio from '@renderer/components/CuePreviewAudio'
 import StrobeChannelPreviewNotice from '@renderer/components/StrobeChannelPreviewNotice'
@@ -417,11 +416,6 @@ const CueSimulation: React.FC = () => {
           {settings.saveError}
         </p>
       )}
-
-      {/* Photonics input/output toggle component as the first thing */}
-      <DmxSettingsAccordion startOpen={true} />
-
-      <hr className="my-6 border-gray-200 dark:border-gray-600" />
 
       <CueSimulationAbout isOpen={isAboutOpen} onToggle={() => setIsAboutOpen(!isAboutOpen)} />
 

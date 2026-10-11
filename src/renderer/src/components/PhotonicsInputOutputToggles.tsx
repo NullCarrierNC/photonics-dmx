@@ -1,5 +1,5 @@
-import { useEffect, useState, useMemo } from 'react'
-import { useAtom } from 'jotai'
+import { useEffect, useState } from 'react'
+import { useAtomValue } from 'jotai'
 import ListenerToggle from './ListenerToggle'
 import AudioToggle from './AudioToggle'
 import EnttecProToggle from './EnttecProToggle'
@@ -7,14 +7,8 @@ import SacnToggle from './SacnToggle'
 import ArtNetToggle from './ArtNetToggle'
 import OpenDmxToggle from './OpenDmxToggle'
 import { FaChevronCircleDown, FaChevronCircleRight } from 'react-icons/fa'
-import {
-  audioListenerEnabledAtom,
-  dmxRigsAtom,
-  dmxRigsLoadedAtom,
-  lightingPrefsAtom,
-  myValidDmxLightsAtom,
-} from '../atoms'
-import { useLifecyclePhase, isLifecycleBusy } from '../hooks/useLifecyclePhase'
+import { audioListenerEnabledAtom, lightingPrefsAtom } from '../atoms'
+import { useIoSwitchHolds } from '../hooks/useIoSwitchHolds'
 
 interface DmxSettingsProps {
   startOpen: boolean
@@ -22,26 +16,22 @@ interface DmxSettingsProps {
 
 const DmxSettingsAccordion = ({ startOpen }: DmxSettingsProps) => {
   const [isOpen, setIsOpen] = useState(false)
-  const [validDmxLights] = useAtom(myValidDmxLightsAtom)
-  const [prefs] = useAtom(lightingPrefsAtom)
-  const [rigs] = useAtom(dmxRigsAtom)
-  const [rigsLoaded] = useAtom(dmxRigsLoadedAtom)
+  const prefs = useAtomValue(lightingPrefsAtom)
   const advancedModeEnabled = prefs.advancedModeEnabled ?? false
-  const [audioEnabled] = useAtom(audioListenerEnabledAtom)
+  const audioEnabled = useAtomValue(audioListenerEnabledAtom)
   // Audio lives in Advanced Mode, but running audio holds the game listeners, so its switch stays
   // while it runs.
   const showAudioToggle = advancedModeEnabled || audioEnabled
-  const lifecyclePhase = useLifecyclePhase()
-  // Lock listener and sender toggles while the controller graph is mid-transition (restart, shutdown, failed, etc.).
-  const lifecycleLocked = isLifecycleBusy(lifecyclePhase)
+  const {
+    lifecyclePhase,
+    lifecycleLocked,
+    lightsNotConfigured: hasInvalidConfig,
+    noActiveRig,
+  } = useIoSwitchHolds()
 
   useEffect(() => {
     setIsOpen(startOpen)
   }, [startOpen])
-
-  const hasInvalidConfig = useMemo(() => validDmxLights.length === 0, [validDmxLights.length])
-  // With no active rig the controllers run an empty chain, so the switches work and nothing lights.
-  const noActiveRig = rigsLoaded && !hasInvalidConfig && !rigs.some((rig) => rig.active)
 
   return (
     <div className=" rounded-lg shadow-xs mb-4">

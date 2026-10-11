@@ -27,6 +27,8 @@ export interface SenderToggleProps {
   notReady?: boolean
   disabled?: boolean
   compact?: boolean
+  /** A compact switch for the status bar, without the routed-rigs hint. */
+  statusBar?: boolean
 }
 
 /**
@@ -44,6 +46,7 @@ const SenderToggle: React.FC<SenderToggleProps> = ({
   notReady = false,
   disabled = false,
   compact = false,
+  statusBar = false,
 }) => {
   const [isRunning, setIsRunning] = useAtom(runningAtom)
   const [prefs] = useAtom(lightingPrefsAtom)
@@ -61,15 +64,24 @@ const SenderToggle: React.FC<SenderToggleProps> = ({
     return null
   }
 
+  const toggle = (
+    <ToggleSwitch
+      label={label}
+      checked={isRunning}
+      onToggle={handleToggle}
+      disabled={isRunSwitchHeld(isRunning, notReady, disabled || inFlight)}
+      compact={compact || statusBar}
+      onDark={statusBar}
+    />
+  )
+
+  if (statusBar) {
+    return <div className="shrink-0">{toggle}</div>
+  }
+
   return (
     <div className={compact ? 'flex flex-col gap-1 shrink-0' : 'flex flex-col mb-4 w-[190px]'}>
-      <ToggleSwitch
-        label={label}
-        checked={isRunning}
-        onToggle={handleToggle}
-        disabled={isRunSwitchHeld(isRunning, notReady, disabled || inFlight)}
-        compact={compact}
-      />
+      {toggle}
       <RoutedRigsHint senderId={senderId} compact={compact} />
     </div>
   )

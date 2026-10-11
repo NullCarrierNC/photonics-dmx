@@ -12,12 +12,15 @@ interface OpenDmxToggleProps {
   notReady?: boolean
   disabled?: boolean
   compact?: boolean
+  /** The short status bar switch. */
+  statusBar?: boolean
 }
 
 const OpenDmxToggle = ({
   notReady = false,
   disabled = false,
   compact = false,
+  statusBar = false,
 }: OpenDmxToggleProps) => {
   const [comPort] = useAtom(openDmxComPortAtom)
   const [prefs] = useAtom(lightingPrefsAtom)
@@ -26,13 +29,14 @@ const OpenDmxToggle = ({
   return (
     <SenderToggle
       senderId="opendmx"
-      label="OpenDMX Out"
+      label={statusBar ? 'OpenDMX' : 'OpenDMX Out'}
       runningAtom={senderOpenDmxEnabledAtom}
       prefsFlag="openDmxEnabled"
       // Nothing to open until a COM port or device path is set.
       notReady={notReady || comPort.length < 3}
       disabled={disabled}
       compact={compact}
+      statusBar={statusBar}
       enable={() => enableSender({ sender: 'opendmx', devicePath: comPort, dmxSpeed })}
     />
   )
