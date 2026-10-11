@@ -341,6 +341,11 @@ describe('Application Help menu', () => {
 })
 
 describe('Application Help documentation', () => {
+  beforeEach(() => {
+    getMainWindow.mockReset()
+    setupMenu.mockReset()
+  })
+
   it('opens the documentation in the browser', async () => {
     controllerInit.mockResolvedValue(undefined)
     await new Application().init()
