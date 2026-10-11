@@ -6,6 +6,7 @@ import type { ControllerManager } from './ControllerManager'
 import type { CueDomain, CueDomainPrefs } from '../../services/configuration/cueDomainTypes'
 import type { NodeCueKind, NodeCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
 import type { HeldGroupRename } from '../../photonics-dmx/cues/node/loader/NodeCueLoader'
+import type { PreferredCueEntry } from '../../photonics-dmx/cues/registries/preferredCueRoll'
 import {
   reconcileEnabledGroups,
   renameStoredGroup,
@@ -42,6 +43,8 @@ export interface CueDomainRegistryBinding {
    */
   holdStored: (enabledIds: string[], knownIds: string[]) => void
   setDisabled: (map: Record<string, string[]>) => void
+  /** Declared by the domains that roll a Preferred Cue List. */
+  setPreferredCueList?: (entries: readonly PreferredCueEntry[]) => void
   readStored: (config: ConfigurationManager) => StoredCueGroups
   persist: (config: ConfigurationManager, patch: Partial<CueDomainPrefs>) => Promise<void>
   /** Broadcast to every window when the domain's enabled groups or disabled cues change. */
@@ -113,6 +116,7 @@ const bindings: CueDomainRegistryBinding[] = [
     setEnabled: (ids) => CueRegistry.getInstance().setEnabledGroups(ids),
     holdStored: (enabled, known) => CueRegistry.getInstance().holdStoredGroups(enabled, known),
     setDisabled: (map) => CueRegistry.getInstance().setDisabledCues(map),
+    setPreferredCueList: (entries) => CueRegistry.getInstance().setPreferredCueList(entries),
     ...cueDomainStorage('yarg'),
     changedEvent: RENDERER_RECEIVE.YARG_CUE_GROUPS_CHANGED,
     applyConsistencyWindow: applyYargConsistencyWindow,
@@ -131,6 +135,7 @@ const bindings: CueDomainRegistryBinding[] = [
       applyYargConsistencyWindow(config.getPreference('cueConsistencyWindow'))
       registry.setCueGroupSelectionMode(config.getCueGroupSelectionMode())
       registry.setDisabledCues(config.getPreference('cueDomains').yarg.disabledCues)
+      registry.setPreferredCueList(config.getPreference('cueDomains').yarg.preferredCueList ?? [])
       registry.setStageKitPriority(config.getPreference('stageKitPrefs')?.yargPriority ?? 'random')
     },
   },

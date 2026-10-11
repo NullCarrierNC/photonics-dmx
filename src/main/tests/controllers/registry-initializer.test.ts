@@ -43,13 +43,14 @@ describe('RegistryInitializer', () => {
     jest.restoreAllMocks()
   })
 
-  it('initializeCueRegistry applies enabled groups and consistency window from preferences', async () => {
+  it('initializeCueRegistry applies enabled groups, consistency window and preferred cues from preferences', async () => {
     const registry = {
       setEnabledGroups: jest.fn(),
       getAllGroups: jest.fn().mockReturnValue(['g1', 'g2']),
       setCueConsistencyWindow: jest.fn(),
       setCueGroupSelectionMode: jest.fn(),
       setDisabledCues: jest.fn(),
+      setPreferredCueList: jest.fn(),
       setStageKitPriority: jest.fn(),
     }
     const getInstance = jest.spyOn(CueRegistry, 'getInstance').mockReturnValue(registry as never)
@@ -57,7 +58,12 @@ describe('RegistryInitializer', () => {
     const getPreference = jest.fn((k: string) => {
       if (k === 'cueDomains') {
         return {
-          yarg: { enabledGroups: ['a'], knownGroups: [], disabledCues: { m: [] } },
+          yarg: {
+            enabledGroups: ['a'],
+            knownGroups: [],
+            disabledCues: { m: [] },
+            preferredCueList: [{ cueType: 'Chorus', groupId: 'a', percent: 40 }],
+          },
         }
       }
       if (k === 'cueConsistencyWindow') return 120
@@ -95,15 +101,19 @@ describe('RegistryInitializer', () => {
     expect(registry.setCueConsistencyWindow).toHaveBeenCalledWith(120)
     expect(registry.setCueGroupSelectionMode).toHaveBeenCalledWith('oncePerSong')
     expect(registry.setStageKitPriority).toHaveBeenCalledWith('never')
+    expect(registry.setPreferredCueList).toHaveBeenCalledWith([
+      { cueType: 'Chorus', groupId: 'a', percent: 40 },
+    ])
   })
 
-  it('initializeCueRegistry falls back to random when no stage kit priority is stored', async () => {
+  it('initializeCueRegistry falls back to random and no preferred cues when neither is stored', async () => {
     const registry = {
       setEnabledGroups: jest.fn(),
       getAllGroups: jest.fn().mockReturnValue(['g1', 'g2']),
       setCueConsistencyWindow: jest.fn(),
       setCueGroupSelectionMode: jest.fn(),
       setDisabledCues: jest.fn(),
+      setPreferredCueList: jest.fn(),
       setStageKitPriority: jest.fn(),
     }
     jest.spyOn(CueRegistry, 'getInstance').mockReturnValue(registry as never)
@@ -145,6 +155,7 @@ describe('RegistryInitializer', () => {
     await init.initializeCueRegistry('yarg')
 
     expect(registry.setStageKitPriority).toHaveBeenCalledWith('random')
+    expect(registry.setPreferredCueList).toHaveBeenCalledWith([])
   })
 })
 

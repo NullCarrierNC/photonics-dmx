@@ -6,6 +6,7 @@
 
 import { CONFIG } from '../ipcChannels'
 import type { AudioCueType } from '../../photonics-dmx/cues/types/audioCueTypes'
+import type { PreferredCueEntry } from '../../photonics-dmx/cues/registries/preferredCueRoll'
 import type { AppPreferences } from '../../services/configuration/ConfigurationManager'
 import type { ConfigCorruptInfo } from '../../services/configuration/configCorruptTypes'
 import type { DmxFixture, LightingConfiguration, DmxRig } from '../../photonics-dmx/types'
@@ -137,6 +138,14 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_DISABLED_YARG_CUES]: {
     request: Record<string, string[]>
+    response: IpcAppliedResult | IpcErrorResult
+  }
+  [CONFIG.GET_PREFERRED_YARG_CUES]: {
+    request: void
+    response: PreferredCueEntry[] | IpcErrorResult
+  }
+  [CONFIG.SET_PREFERRED_YARG_CUES]: {
+    request: PreferredCueEntry[]
     response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_DISABLED_AUDIO_CUES]: {

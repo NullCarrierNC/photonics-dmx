@@ -2,6 +2,7 @@
  * Shared types for per-domain cue configuration: the YARG, RB3 and audio lighting domains plus a
  * motion domain for each.
  */
+import type { PreferredCueEntry } from '../../photonics-dmx/cues/registries/preferredCueRoll'
 
 export const CUE_DOMAINS = [
   'yarg',
@@ -40,6 +41,8 @@ export interface CueDomainPrefs {
    *  drawn from [min, max] elapses, then fires on the next trigger edge. */
   cueDurationMin?: number
   cueDurationMax?: number
+  /** Lighting domains: the Preferred Cue List, rolled before the random pick. Absent is empty. */
+  preferredCueList?: PreferredCueEntry[]
 }
 
 export function createDefaultCueDomainPrefs(

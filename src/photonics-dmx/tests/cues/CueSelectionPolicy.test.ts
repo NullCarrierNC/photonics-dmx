@@ -357,6 +357,137 @@ describe('CueSelectionPolicy', () => {
     })
   })
 
+  describe('Preferred Cue List', () => {
+    const registerThree = (): void => {
+      for (const id of ['groupA', 'groupB', 'groupC']) {
+        catalog.register(cueGroup(id, CueStyle.Primary, [CueType.Chorus, CueType.Verse]))
+      }
+      catalog.setActiveGroups(['groupA', 'groupB', 'groupC'])
+    }
+
+    /** Selects Verse then Chorus, so Chorus is a fresh pick once the window is 0. */
+    const freshChorus = (): string => {
+      policy.selectCue(CueType.Verse)
+      return policy.selectCue(CueType.Chorus)!.cueId
+    }
+
+    it('serves the preferred group when the roll lands in its share', () => {
+      registerThree()
+      policy.setCueConsistencyWindow(0)
+      policy.setPreferredCueList([{ cueType: CueType.Chorus, groupId: 'groupB', percent: 30 }])
+      jest
+        .spyOn(Math, 'random')
+        .mockReturnValueOnce(0) // Verse
+        .mockReturnValueOnce(0.29) // preferred roll
+      expect(freshChorus()).toBe('groupB-Chorus')
+    })
+
+    it('falls through to the random pick when the roll misses', () => {
+      registerThree()
+      policy.setCueConsistencyWindow(0)
+      policy.setPreferredCueList([{ cueType: CueType.Chorus, groupId: 'groupB', percent: 30 }])
+      jest
+        .spyOn(Math, 'random')
+        .mockReturnValueOnce(0) // Verse
+        .mockReturnValueOnce(0.3) // preferred roll misses
+        .mockReturnValueOnce(0) // random pick
+      expect(freshChorus()).toBe('groupA-Chorus')
+    })
+
+    it('splits one roll between the entries for a cue type', () => {
+      registerThree()
+      policy.setCueConsistencyWindow(0)
+      policy.setPreferredCueList([
+        { cueType: CueType.Chorus, groupId: 'groupC', percent: 30 },
+        { cueType: CueType.Chorus, groupId: 'groupB', percent: 20 },
+      ])
+      const random = jest.spyOn(Math, 'random')
+
+      random.mockReturnValueOnce(0).mockReturnValueOnce(0.25)
+      expect(freshChorus()).toBe('groupC-Chorus')
+      random.mockReturnValueOnce(0).mockReturnValueOnce(0.45)
+      expect(freshChorus()).toBe('groupB-Chorus')
+      random.mockReturnValueOnce(0).mockReturnValueOnce(0.5).mockReturnValueOnce(0)
+      expect(freshChorus()).toBe('groupA-Chorus')
+    })
+
+    it('skips an entry whose group is inactive or has the cue disabled', () => {
+      registerThree()
+      policy.setCueConsistencyWindow(0)
+      policy.setPreferredCueList([
+        { cueType: CueType.Chorus, groupId: 'groupC', percent: 30 },
+        { cueType: CueType.Chorus, groupId: 'groupB', percent: 20 },
+      ])
+      catalog.setActiveGroups(['groupA', 'groupB'])
+      const random = jest.spyOn(Math, 'random')
+
+      random.mockReturnValueOnce(0).mockReturnValueOnce(0.1)
+      expect(freshChorus()).toBe('groupB-Chorus')
+
+      catalog.setDisabledCues({ groupB: [CueType.Chorus] })
+      random.mockReturnValueOnce(0).mockReturnValueOnce(0)
+      expect(freshChorus()).toBe('groupA-Chorus')
+      expect(random).toHaveBeenCalledTimes(4)
+    })
+
+    it('keeps a selection inside the consistency window without rolling', () => {
+      registerThree()
+      policy.setCueConsistencyWindow(2000)
+      jest.spyOn(Math, 'random').mockReturnValue(0)
+      policy.selectCue(CueType.Chorus)
+      policy.selectCue(CueType.Verse)
+
+      policy.setPreferredCueList([{ cueType: CueType.Chorus, groupId: 'groupB', percent: 100 }])
+      expect(policy.selectCue(CueType.Chorus)!.cueId).toBe('groupA-Chorus')
+
+      mockNowMs += 2001
+      policy.selectCue(CueType.Verse)
+      expect(policy.selectCue(CueType.Chorus)!.cueId).toBe('groupB-Chorus')
+    })
+
+    it('keeps a held cue on its group at a window of 0', () => {
+      registerThree()
+      policy.setCueConsistencyWindow(0)
+      jest.spyOn(Math, 'random').mockReturnValue(0)
+      policy.selectCue(CueType.Chorus)
+
+      policy.setPreferredCueList([{ cueType: CueType.Chorus, groupId: 'groupB', percent: 100 }])
+      for (let i = 0; i < 30; i++) {
+        expect(policy.selectCue(CueType.Chorus)!.cueId).toBe('groupA-Chorus')
+      }
+    })
+
+    it('leaves tracked cues to the stage kit group', () => {
+      registerThree()
+      catalog.setStageKitGroup('groupA')
+      policy.setCueConsistencyWindow(0)
+      policy.setPreferredCueList([{ cueType: CueType.Chorus, groupId: 'groupB', percent: 100 }])
+
+      expect(policy.selectCue(CueType.Chorus, 'tracked')!.cueId).toBe('groupA-Chorus')
+      expect(policy.selectCue(CueType.Verse, 'autogen')).not.toBeNull()
+      expect(policy.selectCue(CueType.Chorus, 'autogen')!.cueId).toBe('groupB-Chorus')
+    })
+
+    it('seeds the once-per-song lock from a preferred pick', () => {
+      registerThree()
+      policy.setCueGroupSelectionMode('oncePerSong')
+      policy.onSongStart()
+      policy.setPreferredCueList([{ cueType: CueType.Chorus, groupId: 'groupC', percent: 100 }])
+      jest.spyOn(Math, 'random').mockReturnValue(0)
+
+      expect(policy.selectCue(CueType.Chorus)!.cueId).toBe('groupC-Chorus')
+      expect(policy.selectCue(CueType.Verse)!.cueId).toBe('groupC-Verse')
+    })
+
+    it('survives a reset', () => {
+      registerThree()
+      policy.setPreferredCueList([{ cueType: CueType.Chorus, groupId: 'groupC', percent: 100 }])
+      policy.reset()
+
+      expect(policy.selectCue(CueType.Chorus, 'autogen')!.cueId).toBe('groupC-Chorus')
+    })
+  })
+
   describe('consistency management', () => {
     it('drops the pin for a group that is cleared or deactivated', () => {
       registerPair(CueStyle.Primary)

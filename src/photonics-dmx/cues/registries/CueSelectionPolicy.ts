@@ -2,6 +2,7 @@ import { CueType, isStrobeCueType } from '../types/cueTypes'
 import { INetCue, CueStyle } from '../interfaces/INetCue'
 import type { LightingCueGroupCatalog } from './CueGroupCatalog'
 import { keepsSelection } from './cueHoldRule'
+import { PreferredCueList, type PreferredCueEntry } from './preferredCueRoll'
 import { createLogger } from '../../../shared/logger'
 import { monotonicNowMs } from '../../../shared/time'
 
@@ -61,10 +62,10 @@ function resetCueRoleState(role: CueRoleState): void {
 /**
  * Where a resolved selection came from: 'stagekit' is an explicit priority override, 'locked' is
  * the once-per-song group, 'consistent' is the group pinned inside the consistency window,
- * 'random' is a fresh roll, and 'direct' is a caller-chosen group (simulation, RB3
- * preferredCueGroup).
+ * 'preferred' is a fresh pick won by a Preferred Cue List entry, 'random' is a fresh roll, and
+ * 'direct' is a caller-chosen group (simulation, RB3 preferredCueGroup).
  */
-type SelectionSource = 'stagekit' | 'locked' | 'consistent' | 'random' | 'direct'
+type SelectionSource = 'stagekit' | 'locked' | 'consistent' | 'preferred' | 'random' | 'direct'
 
 /** A validated selection ready to be recorded against a role. */
 interface RoleSelection {
@@ -92,11 +93,11 @@ export interface TrackedCueStatus {
 }
 
 /**
- * The lighting-cue selection policy behind CueRegistry: stage kit priority, the once-per-song
- * lock, the consistency window, random selection with default-group fallback, per-slot counters
- * reported with each resolution, and the cue-state updates emitted to the frontend. Candidate
- * validation is answered by the injected catalog; this class owns every piece of mutable
- * selection state.
+ * The lighting-cue selection policy behind CueRegistry: stage kit priority, the once-per-song lock,
+ * the consistency window, the Preferred Cue List, random selection with default-group fallback,
+ * per-slot counters reported with each resolution, and the cue-state updates emitted to the
+ * frontend. Candidate validation is answered by the injected catalog, and this class owns every
+ * piece of mutable selection state.
  */
 export class CueSelectionPolicy {
   /** Last called cue and source group per slot, with the consecutive-call counter for that slot */
@@ -118,6 +119,9 @@ export class CueSelectionPolicy {
   /** When once-per-song lock is active, this is the single group used for every cue in the song (null until first cue request) */
   private lockedGroupIdForSong: string | null = null
 
+  /** Rolled before the random pick on a fresh pick */
+  private readonly preferredCues = new PreferredCueList()
+
   /** Current stage kit priority preference */
   private stageKitPriority: 'prefer-for-tracked' | 'random' | 'never' = 'prefer-for-tracked'
 
@@ -136,8 +140,8 @@ export class CueSelectionPolicy {
   }
 
   /**
-   * Reset every piece of selection state except the consistency window, which survives a registry
-   * reset.
+   * Reset every piece of selection state except the consistency window and the Preferred Cue List,
+   * which survive a registry reset.
    */
   public reset(): void {
     this.resetRoleState()
@@ -152,8 +156,8 @@ export class CueSelectionPolicy {
    * Select a cue implementation for the given cue type.
    *
    * Priority order: the stage kit group when priority applies, then the once-per-song lock or the
-   * consistency window, then a uniform random pick over active groups with the default group as
-   * fallback.
+   * consistency window, then the Preferred Cue List roll, then a uniform random pick over active
+   * groups with the default group as fallback.
    *
    * @param cueType The type of cue to get
    * @param trackMode The track mode ('tracked', 'autogen', or 'simulated')
@@ -203,8 +207,14 @@ export class CueSelectionPolicy {
       }
     }
 
-    // No consistent selection available, get a new random selection
-    const selection = this.getRandomCueFromActiveGroups(cueType)
+    // No consistent selection available, so this is a fresh pick: the Preferred Cue List rolls
+    // first, then a new random selection
+    const isCandidate = (id: string): boolean =>
+      this.catalog.isActive(id) && this.catalog.cueFrom(id, cueType) !== null
+    const preferred = this.preferredCues.roll(cueType, isCandidate, Math.random)
+    const selection = preferred
+      ? { groupId: preferred, isFallback: false }
+      : this.getRandomCueFromActiveGroups(cueType)
     if (!selection) {
       // Dedup consecutive identical misses: an always-active cue slot (RB3) with no cue registered
       // is queried ~30x/s, which would otherwise flood the log with the same error.
@@ -229,7 +239,7 @@ export class CueSelectionPolicy {
       cue,
       groupId: selection.groupId,
       isFallback: selection.isFallback,
-      source: 'random',
+      source: preferred ? 'preferred' : 'random',
     })
   }
 
@@ -277,6 +287,14 @@ export class CueSelectionPolicy {
 
   public getCueConsistencyWindow(): number {
     return this.cueConsistencyWindow
+  }
+
+  /**
+   * Set the Preferred Cue List. It applies from the next fresh pick, so a cue held or inside the
+   * consistency window keeps its group.
+   */
+  public setPreferredCueList(entries: readonly PreferredCueEntry[]): void {
+    this.preferredCues.set(entries)
   }
 
   /** Set the cue group selection mode (once per song vs within a song). */

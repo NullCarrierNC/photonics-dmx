@@ -4,6 +4,8 @@
 
 import type { AudioCueType } from '../../../photonics-dmx/cues/types/audioCueTypes'
 import type { ValidationResult } from './primitives'
+import type { PreferredCueEntry } from '../../../photonics-dmx/cues/registries/preferredCueRoll'
+import { keptPreferredCueEntries, PREFERRED_CUE_TOTAL_MAX } from '../../../shared/preferredCueList'
 import {
   CueType,
   DrumNoteType,
@@ -215,6 +217,23 @@ export function validateCueRefPayload(
     return { ok: false, error: 'groupId and cueId are required' }
   }
   return { ok: true, value: { groupId, cueId } }
+}
+
+/**
+ * Validates a whole Preferred Cue List. Every entry has to be one the stored list can keep.
+ */
+export function validatePreferredCueList(value: unknown): ValidationResult<PreferredCueEntry[]> {
+  const kept = keptPreferredCueEntries(value)
+  if (kept === null) {
+    return { ok: false, error: 'preferredCueList must be an array' }
+  }
+  if (!Array.isArray(value) || kept.length !== value.length) {
+    return {
+      ok: false,
+      error: `preferredCueList entries need a cue type, a group and a whole percent, one per cue type and group, totalling ${PREFERRED_CUE_TOTAL_MAX} at most per cue type`,
+    }
+  }
+  return { ok: true, value: kept }
 }
 
 /**

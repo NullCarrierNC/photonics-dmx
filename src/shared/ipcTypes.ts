@@ -45,6 +45,7 @@ export type {
 } from '../photonics-dmx/cues/node/loader/EffectLoader'
 export type { CueData, CueType } from '../photonics-dmx/cues/types/cueTypes'
 export type { AudioCueType } from '../photonics-dmx/cues/types/audioCueTypes'
+export type { PreferredCueEntry } from '../photonics-dmx/cues/registries/preferredCueRoll'
 export type { AppPreferences } from '../services/configuration/ConfigurationManager'
 export type {
   DmxFixture,

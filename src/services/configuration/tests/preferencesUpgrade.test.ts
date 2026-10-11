@@ -268,6 +268,39 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(prefs.cueDomains.rb3Motion.disabledCues).toEqual({})
   })
 
+  it('keeps only the Preferred Cue List entries it can, and the rest of the file', () => {
+    const appData = freshAppData()
+    const all = createDefaultCueDomains()
+    seedPrefs(appData, 7, {
+      ...DEFAULT_PREFERENCES,
+      clockRate: 43,
+      cueDomains: {
+        ...all,
+        yarg: {
+          ...all.yarg,
+          preferredCueList: [
+            { cueType: 'Chorus', groupId: 'a', percent: 60 },
+            { cueType: 'Chorus', groupId: 'b', percent: 50 },
+            { cueType: 'Verse', groupId: 'a', percent: 'lots' },
+            { cueType: 'Verse', groupId: 'b', percent: 20 },
+          ],
+        },
+        rb3: { ...all.rb3, preferredCueList: 'none' },
+      },
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(prefs.clockRate).toBe(43)
+    expect(prefs.cueDomains.yarg.preferredCueList).toEqual([
+      { cueType: 'Chorus', groupId: 'a', percent: 60 },
+      { cueType: 'Verse', groupId: 'b', percent: 20 },
+    ])
+    expect(prefs.cueDomains.rb3.preferredCueList).toBeUndefined()
+  })
+
   it('loads a same-version file that predates whiteChannelMixMode without wiping it', () => {
     const appData = freshAppData()
     const { whiteChannelMixMode: _omitted, ...withoutKey } = DEFAULT_PREFERENCES

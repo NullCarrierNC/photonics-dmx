@@ -11,6 +11,7 @@ import { ipv4AddressForInterface } from '../../photonics-dmx/senders/sacnInterfa
 import { isPlainObject } from '../../shared/plainObject'
 import { clampClockRateMs } from '../../shared/clockRate'
 import { isRb3SwitchTimerBound } from '../../shared/rb3SwitchTimer'
+import { keptPreferredCueEntries } from '../../shared/preferredCueList'
 import { isAudioGameModeDuration } from '../../shared/audioGameModeDuration'
 import {
   DEFAULT_AUDIO_CONFIG,
@@ -301,6 +302,13 @@ function hasBadDwell(stored: unknown): boolean {
   )
 }
 
+/** Whether a stored domain carries a Preferred Cue List with anything it cannot keep. */
+function hasBadPreferredCueList(stored: unknown): boolean {
+  if (!isPlainObject(stored) || stored.preferredCueList === undefined) return false
+  const list = stored.preferredCueList
+  return !Array.isArray(list) || keptPreferredCueEntries(list)?.length !== list.length
+}
+
 /**
  * A complete domain built from what was stored, with anything absent or the wrong shape taken from
  * the defaults. Every value is freshly allocated, so nothing here aliases DEFAULT_PREFERENCES.
@@ -331,6 +339,11 @@ function repairCueDomain(domain: CueDomain, stored: unknown): CueDomainPrefs {
     delete overrides.cueDurationMin
     delete overrides.cueDurationMax
   }
+  if (overrides.preferredCueList !== undefined) {
+    const kept = keptPreferredCueEntries(overrides.preferredCueList)
+    if (kept === null) delete overrides.preferredCueList
+    else overrides.preferredCueList = kept
+  }
   return createDefaultCueDomainPrefs(domain, overrides as Partial<CueDomainPrefs>)
 }
 
@@ -343,7 +356,8 @@ function repairCueDomain(domain: CueDomain, stored: unknown): CueDomainPrefs {
  * and sends the whole prefs.json to corrupt-recovery, which renames it aside and writes defaults.
  * The shortfalls that get here are a domain added to `CUE_DOMAINS` after the file was written, a
  * write interrupted part way, a hand edit, and any future addition to the required list. A domain
- * whose switch-timer range has a bound outside 1-600 s takes the default range.
+ * whose switch-timer range has a bound outside 1-600 s takes the default range, and a Preferred Cue
+ * List keeps only the entries it can.
  *
  * Returns the same object when no domain needs repair, because `ConfigFile` compares by
  * reference to decide whether to persist and a fresh object every load would rewrite the file every
@@ -356,7 +370,10 @@ export function repairCueDomains(prefs: AppPreferences): AppPreferences {
     return prefs
   }
   const needsRepair = CUE_DOMAINS.filter(
-    (d) => !cueDomainIsComplete(domains[d]) || hasBadDwell(domains[d]),
+    (d) =>
+      !cueDomainIsComplete(domains[d]) ||
+      hasBadDwell(domains[d]) ||
+      hasBadPreferredCueList(domains[d]),
   )
   if (needsRepair.length === 0) {
     return prefs

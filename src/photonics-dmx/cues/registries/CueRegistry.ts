@@ -10,6 +10,7 @@ import {
   type TrackedCueStatus,
 } from './CueSelectionPolicy'
 import { MotionCueAccess } from './MotionCueAccess'
+import type { PreferredCueEntry } from './preferredCueRoll'
 import { MotionNodeCue } from '../node/runtime/MotionNodeCue'
 import {
   releaseGroupFrom,
@@ -178,8 +179,8 @@ export class CueRegistry {
 
   /**
    * Get a cue implementation with randomized selection for new cues. See CueSelectionPolicy for
-   * the full priority ladder (stage kit priority, once-per-song lock, consistency window, and
-   * random with default fallback).
+   * the full priority ladder (stage kit priority, once-per-song lock, consistency window, the
+   * Preferred Cue List, and random with default fallback).
    * @param cueType The type of cue to get
    * @param trackMode The track mode ('tracked', 'autogen', or 'simulated')
    * @returns The cue implementation or null if not found
@@ -224,6 +225,11 @@ export class CueRegistry {
    */
   public getCueConsistencyWindow(): number {
     return this.selection.getCueConsistencyWindow()
+  }
+
+  /** Replace the Preferred Cue List from preferences. */
+  public setPreferredCueList(entries: readonly PreferredCueEntry[]): void {
+    this.selection.setPreferredCueList(entries)
   }
 
   /**

@@ -11,6 +11,7 @@ const yargRegistry = {
   setCueConsistencyWindow: jest.fn(),
   setCueGroupSelectionMode: jest.fn(),
   setDisabledCues: jest.fn(),
+  setPreferredCueList: jest.fn(),
   setStageKitPriority: jest.fn(),
 }
 

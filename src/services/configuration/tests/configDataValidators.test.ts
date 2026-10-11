@@ -46,6 +46,21 @@ describe('validateAppPreferencesData selectionMode enum', () => {
   })
 })
 
+describe('validateAppPreferencesData preferredCueList', () => {
+  it('accepts a domain with and without a Preferred Cue List', () => {
+    const p = validPrefs()
+    p.cueDomains.yarg.preferredCueList = [{ cueType: 'Chorus', groupId: 'a', percent: 40 }]
+    expect(validateAppPreferencesData(p).valid).toBe(true)
+    expect(validateAppPreferencesData(validPrefs()).valid).toBe(true)
+  })
+
+  it('rejects an entry with a percent outside 0-100', () => {
+    const p = validPrefs()
+    p.cueDomains.yarg.preferredCueList = [{ cueType: 'Chorus', groupId: 'a', percent: 101 }]
+    expect(validateAppPreferencesData(p).valid).toBe(false)
+  })
+})
+
 // The AJV schemas are additionalProperties:true, so an added optional field must NOT trip the
 // corruption-recovery path (which would wipe the file). These pin that invariant for extraChannels.
 describe('extraChannels does not trigger config corruption-recovery', () => {

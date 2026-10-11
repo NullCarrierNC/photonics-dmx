@@ -1,7 +1,7 @@
 /**
  * How cues are chosen: the consistency window, selection modes, and the cue groups.
  */
-import type { CueType } from '../../../shared/ipcTypes'
+import type { CueType, PreferredCueEntry } from '../../../shared/ipcTypes'
 import { CONFIG, LIGHT } from '../../../shared/ipcChannels'
 import { orThrow } from './ipcResult'
 
@@ -127,6 +127,12 @@ export const getEnabledCueGroups = () =>
 
 export const setEnabledCueGroups = (groupIds: string[]) =>
   window.api.invoke(CONFIG.SET_ENABLED_CUE_GROUPS, groupIds)
+
+export const getPreferredYargCues = () =>
+  window.api.invoke(CONFIG.GET_PREFERRED_YARG_CUES, undefined).then(orThrow)
+
+export const setPreferredYargCues = (entries: PreferredCueEntry[]) =>
+  window.api.invoke(CONFIG.SET_PREFERRED_YARG_CUES, entries)
 
 export const getCueSourceGroup = (cueType: CueType) =>
   window.api.invoke(LIGHT.GET_CUE_SOURCE_GROUP, cueType)
