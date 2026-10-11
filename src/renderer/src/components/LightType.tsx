@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { FixtureTypes, isFixtureType, LightTypes } from '../../../photonics-dmx/types'
+import { FIELD_CLASS } from './controls/fieldClasses'
 
 interface LightTypeProps {
   selectedType: FixtureTypes // Currently selected light type
@@ -24,10 +25,7 @@ const LightType: React.FC<LightTypeProps> = ({ selectedType, onTypeChange }) => 
   return (
     <label className="flex flex-col items-start w-full">
       <span className="mb-2 text-gray-700 dark:text-gray-300">Light Type</span>
-      <select
-        value={currentType}
-        onChange={handleTypeChange}
-        className="p-2 border border-gray-300 rounded-sm w-full text-black">
+      <select value={currentType} onChange={handleTypeChange} className={`${FIELD_CLASS} w-full`}>
         {LightTypes.map((lightType) => (
           <option key={lightType.fixture} value={lightType.fixture}>
             {lightType.label}

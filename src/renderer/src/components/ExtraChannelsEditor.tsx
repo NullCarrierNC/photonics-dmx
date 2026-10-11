@@ -13,6 +13,7 @@ import {
   findDuplicateChannelNumbers,
 } from './lightChannelDisplay'
 import { DraftNumberField } from './controls/DraftField'
+import { FIELD_CLASS, FIELD_ERROR_CLASS } from './controls/fieldClasses'
 
 interface ExtraChannelsEditorProps {
   light: DmxFixture
@@ -88,7 +89,7 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
               onChange={(e) => {
                 if (isExtraChannelType(e.target.value)) handleTypeChange(i, e.target.value)
               }}
-              className="p-2 border border-gray-300 rounded-sm text-black grow">
+              className={`${FIELD_CLASS} grow`}>
               {offeredTypes.map((type) => (
                 <option key={type} value={type}>
                   {EXTRA_CHANNEL_TYPE_LABELS[type]}
@@ -101,9 +102,7 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
               max={512}
               value={extra.channel}
               onCommit={(channel) => handleChannelChange(i, channel)}
-              className={`p-2 border border-gray-300 rounded-sm w-[100px] text-black ${
-                extra.channel === 0 ? 'text-red-500 font-bold' : ''
-              }`}
+              className={`${extra.channel === 0 ? FIELD_ERROR_CLASS : FIELD_CLASS} w-[100px]`}
             />
             {extra.type === 'fixed' && (
               <span
@@ -116,7 +115,7 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
                   max={255}
                   value={extra.value ?? 0}
                   onCommit={(value) => handleValueChange(i, value)}
-                  className="p-2 border border-gray-300 rounded-sm w-[80px] text-black"
+                  className={`${FIELD_CLASS} w-[80px]`}
                 />
               </span>
             )}

@@ -8,6 +8,7 @@ import {
 } from '../../../photonics-dmx/types'
 import { sortBaseChannelEntries } from './lightChannelDisplay'
 import { DraftNumberField } from './controls/DraftField'
+import { FIELD_CLASS, FIELD_ERROR_CLASS } from './controls/fieldClasses'
 
 function fixtureConfigLabel(key: string): string {
   if (key === 'panDirectionCW') {
@@ -83,11 +84,7 @@ const DmxChannels: React.FC<DmxChannelsProps> = ({ light, onChannelChange }) => 
                 max={boundsFor(channelName).max}
                 value={value}
                 onCommit={(newValue) => onChannelChange(channelName, newValue)}
-                className={`p-2 border ${
-                  allowZero ? 'border-gray-300' : 'border-gray-300'
-                } rounded-sm w-[100px] text-black ${
-                  value === 0 && !allowZero ? 'text-red-500 font-bold' : ''
-                }`}
+                className={`${value === 0 && !allowZero ? FIELD_ERROR_CLASS : FIELD_CLASS} w-[100px]`}
               />
             ) : typeof value === 'boolean' ? (
               <input
