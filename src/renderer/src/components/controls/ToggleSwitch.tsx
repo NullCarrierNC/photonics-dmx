@@ -7,14 +7,16 @@ export interface ToggleSwitchProps {
   disabled?: boolean
   /** Smaller label and switch, for inline rows such as the calibration wizard. */
   compact?: boolean
+  /** Light label text, for the dark status bar. */
+  onDark?: boolean
 }
 
 /**
  * The sliding on/off switch used across the settings surfaces.
  *
- * The output sender and game listener switches draw from here, so the colour animation and the
- * label spacing match where they share a row. The audio, smoothing and cue editor toolbar switches
- * draw their own.
+ * The output sender, game listener and audio switches draw from here, so the colour animation and
+ * the label spacing match where they share a row. The game mode, smoothing and cue editor toolbar
+ * switches draw their own.
  */
 export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   label,
@@ -22,6 +24,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   onToggle,
   disabled = false,
   compact = false,
+  onDark = false,
 }) => (
   <div
     className={
@@ -31,7 +34,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
     }>
     <label
       className={`${compact ? 'text-sm font-medium' : 'text-lg font-semibold'} ${
-        disabled ? 'text-gray-500' : 'text-gray-900 dark:text-gray-100'
+        disabled ? 'text-gray-500' : onDark ? 'text-gray-100' : 'text-gray-900 dark:text-gray-100'
       }`}>
       {label}
     </label>

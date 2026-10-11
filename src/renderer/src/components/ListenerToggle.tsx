@@ -38,13 +38,20 @@ interface ListenerToggleProps {
    */
   notReady?: boolean
   disabled?: boolean
+  /** The short status bar switch. */
+  statusBar?: boolean
 }
 
 /**
  * The switch for one game listener. Only one listener runs at a time, so a stopped switch is held
  * while the other game listener or audio runs.
  */
-const ListenerToggle = ({ listener, notReady = false, disabled = false }: ListenerToggleProps) => {
+const ListenerToggle = ({
+  listener,
+  notReady = false,
+  disabled = false,
+  statusBar = false,
+}: ListenerToggleProps) => {
   const { name, enabledAtom, otherAtom, enable, disable } = LISTENERS[listener]
   const [isEnabled, setIsEnabled] = useAtom(enabledAtom)
   const isOtherEnabled = useAtomValue(otherAtom)
@@ -78,12 +85,14 @@ const ListenerToggle = ({ listener, notReady = false, disabled = false }: Listen
   }
 
   return (
-    <div className="mb-4 w-[190px]">
+    <div className={statusBar ? 'shrink-0' : 'mb-4 w-[190px]'}>
       <ToggleSwitch
-        label={`Enable ${name}`}
+        label={statusBar ? name : `Enable ${name}`}
         checked={isEnabled}
         onToggle={handleToggle}
         disabled={held}
+        compact={statusBar}
+        onDark={statusBar}
       />
     </div>
   )

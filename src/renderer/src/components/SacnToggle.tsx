@@ -12,20 +12,28 @@ interface SacnToggleProps {
   disabled?: boolean
   /** Smaller label and switch for inline rows (e.g. calibration wizard). */
   compact?: boolean
+  /** The short status bar switch. */
+  statusBar?: boolean
 }
 
-const SacnToggle = ({ notReady = false, disabled = false, compact = false }: SacnToggleProps) => {
+const SacnToggle = ({
+  notReady = false,
+  disabled = false,
+  compact = false,
+  statusBar = false,
+}: SacnToggleProps) => {
   const [sacnConfig] = useAtom(sacnConfigAtom)
 
   return (
     <SenderToggle
       senderId="sacn"
-      label="sACN Out"
+      label={statusBar ? 'sACN' : 'sACN Out'}
       runningAtom={senderSacnEnabledAtom}
       prefsFlag="sacnEnabled"
       notReady={notReady}
       disabled={disabled}
       compact={compact}
+      statusBar={statusBar}
       enable={() =>
         enableSender({
           sender: 'sacn',
