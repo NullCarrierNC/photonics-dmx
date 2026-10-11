@@ -3,11 +3,10 @@ import { useAtom } from 'jotai'
 import {
   audioListenerEnabledAtom,
   lightingPrefsAtom,
-  previewRigIdAtom,
   rb3eListenerEnabledAtom,
   yargListenerEnabledAtom,
 } from '@renderer/atoms'
-import { useActivePreviewRigs } from '@renderer/hooks/useActivePreviewRigs'
+import { usePreviewRigPicker } from '@renderer/hooks/usePreviewRigPicker'
 import { EffectSelector } from '../../../photonics-dmx/types'
 import type { PostProcessing } from '../../../photonics-dmx/cues/types/cueTypes'
 import EffectsDropdown from '../components/EffectSelector'
@@ -87,8 +86,7 @@ const CueSimulation: React.FC = () => {
   const [selectedGroupId, setSelectedGroupId] = useState<string>('')
   const [currentGroup, setCurrentGroup] = useState<CueGroup | null>(null)
   const [isAboutOpen, setIsAboutOpen] = useState(false)
-  const [selectedRigId, setSelectedRigId] = useAtom(previewRigIdAtom)
-  const activeRigs = useActivePreviewRigs()
+  const rigPicker = usePreviewRigPicker()
   const { selectedRig, rigConfig } = useDmxPreview()
   const [selectedVenueSize, setSelectedVenueSize] = useState<'NoVenue' | 'Small' | 'Large'>('Large')
   const [selectedBpm, setSelectedBpm] = useState<number>(120)
@@ -424,13 +422,7 @@ const CueSimulation: React.FC = () => {
 
       <CueSimulationAbout isOpen={isAboutOpen} onToggle={() => setIsAboutOpen(!isAboutOpen)} />
 
-      {advancedModeEnabled && (
-        <DmxRigSelector
-          rigs={activeRigs}
-          selectedRigId={selectedRigId}
-          onRigChange={setSelectedRigId}
-        />
-      )}
+      {advancedModeEnabled && <DmxRigSelector {...rigPicker} />}
 
       <div className="my-6">
         <h2 className="text-xl font-bold mb-2 text-gray-800 dark:text-gray-200">

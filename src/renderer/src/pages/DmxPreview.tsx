@@ -1,7 +1,7 @@
 import React from 'react'
 import { useAtom } from 'jotai'
-import { lightingPrefsAtom, previewRigIdAtom } from '@renderer/atoms'
-import { useActivePreviewRigs } from '@renderer/hooks/useActivePreviewRigs'
+import { lightingPrefsAtom } from '@renderer/atoms'
+import { usePreviewRigPicker } from '@renderer/hooks/usePreviewRigPicker'
 import {
   DockedLightsDmxPreview,
   LiveLightsDmxChannelsPreview,
@@ -16,8 +16,7 @@ import { useCuePreviewInputPlatform } from '@renderer/hooks/useCuePreviewInputPl
 const DmxPreview: React.FC = () => {
   const [prefs] = useAtom(lightingPrefsAtom)
   const advancedModeEnabled = prefs.advancedModeEnabled ?? false
-  const [selectedRigId, setSelectedRigId] = useAtom(previewRigIdAtom)
-  const activeRigs = useActivePreviewRigs()
+  const rigPicker = usePreviewRigPicker()
   const { selectedRig, rigConfig } = useDmxPreview()
   const platform = useCuePreviewInputPlatform()
 
@@ -35,13 +34,7 @@ const DmxPreview: React.FC = () => {
         <strong>Note:</strong> It does not monitor for sACN/ArtNet data on the network.
       </p>
 
-      {advancedModeEnabled && (
-        <DmxRigSelector
-          rigs={activeRigs}
-          selectedRigId={selectedRigId}
-          onRigChange={setSelectedRigId}
-        />
-      )}
+      {advancedModeEnabled && <DmxRigSelector {...rigPicker} />}
 
       <hr className="my-6 border-gray-200 dark:border-gray-600" />
 
