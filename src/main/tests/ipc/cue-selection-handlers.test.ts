@@ -32,9 +32,23 @@ function makeGroup(id: string): ICueGroup {
 
 const refreshAudioCueSelection = jest.fn()
 
+type Handlers = Map<string, (...args: unknown[]) => unknown>
+
+/** Registers the handlers against a stub ipcMain and the given controller, keyed by channel. */
+function registerHandlers(controllerManager: object): Handlers {
+  const handlers: Handlers = new Map()
+  const ipcMain = {
+    handle: (channel: string, fn: (...args: unknown[]) => unknown) =>
+      handlers.set(channel, calledFromRenderer(fn)),
+    on: jest.fn(),
+  }
+  registerCueSelectionConfigHandlers(ipcMain as never, controllerManager as never)
+  return handlers
+}
+
 describe('cue-selection-handlers: enabling a group at runtime', () => {
   let registry: CueRegistry
-  let handlers: Map<string, (...args: unknown[]) => unknown>
+  let handlers: Handlers
 
   beforeEach(() => {
     registry = CueRegistry.getInstance()
@@ -42,12 +56,6 @@ describe('cue-selection-handlers: enabling a group at runtime', () => {
     registry.registerGroup(makeGroup('groupA'))
     registry.registerGroup(makeGroup('groupB'))
 
-    handlers = new Map()
-    const ipcMain = {
-      handle: (channel: string, fn: (...args: unknown[]) => unknown) =>
-        handlers.set(channel, calledFromRenderer(fn)),
-      on: jest.fn(),
-    }
     const controllerManager = {
       getConfig: () => ({
         updateCueDomain: jest.fn(async () => {}),
@@ -59,7 +67,7 @@ describe('cue-selection-handlers: enabling a group at runtime', () => {
       refreshAudioCueSelection,
     }
 
-    registerCueSelectionConfigHandlers(ipcMain as any, controllerManager as any)
+    handlers = registerHandlers(controllerManager)
   })
 
   it('makes a group enabled at runtime immediately active and selectable (no restart)', async () => {
@@ -114,12 +122,6 @@ describe('cue-selection-handlers: GET/SET serialization per domain', () => {
     })
     let writes = 0
 
-    const handlers = new Map<string, (...args: unknown[]) => unknown>()
-    const ipcMain = {
-      handle: (channel: string, fn: (...args: unknown[]) => unknown) =>
-        handlers.set(channel, calledFromRenderer(fn)),
-      on: jest.fn(),
-    }
     const config = {
       getAllPreferences: () => ({ cueDomains: stored, stageKitPrefs: { yargPriority: 'random' } }),
       getPreference: (key: string) => (key === 'cueDomains' ? stored : undefined),
@@ -131,9 +133,7 @@ describe('cue-selection-handlers: GET/SET serialization per domain', () => {
         Object.assign(stored[domain], patch)
       }),
     }
-    const controllerManager = { getConfig: () => config }
-
-    registerCueSelectionConfigHandlers(ipcMain as never, controllerManager as never)
+    const handlers = registerHandlers({ getConfig: () => config })
     const getEnabled = handlers.get(CONFIG.GET_ENABLED_CUE_GROUPS)!
     const setEnabled = handlers.get(CONFIG.SET_ENABLED_CUE_GROUPS)!
 
