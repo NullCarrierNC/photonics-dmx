@@ -24,6 +24,7 @@ import CueRegistrySelector from '@renderer/components/CueRegistrySelector'
 import StageKitLedPanel from '@renderer/components/StageKitLedPanel'
 import CueSimulationAbout from './CueSimulation/CueSimulationAbout'
 import CueSimulationActions from './CueSimulation/CueSimulationActions'
+import CueSimulationGameType from './CueSimulation/CueSimulationGameType'
 import CueSimulationInstrument from './CueSimulation/CueSimulationInstrument'
 import CueSimulationMotion from './CueSimulation/CueSimulationMotion'
 import CueSimulationPostProcessing from './CueSimulation/CueSimulationPostProcessing'
@@ -407,6 +408,10 @@ const CueSimulation: React.FC = () => {
     }
   }, [selectedGroup, selectedGroupId, selectedRegistryType])
 
+  // Post-processing is a YARG venue signal, so RB3 mode has nothing to drive it, and the preference
+  // being off means output would ignore whatever was picked.
+  const showPostProcessing = selectedRegistryType !== 'RB3E' && venuePostProcessingEnabled
+
   return (
     <div className="p-6 w-full mx-auto bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-200">
       <h1 className="text-2xl font-bold mb-4 text-gray-800 dark:text-gray-200">Cue Simulation</h1>
@@ -445,22 +450,6 @@ const CueSimulation: React.FC = () => {
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap gap-4 mb-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Game Type
-                </label>
-                <select
-                  value={selectedRegistryType}
-                  onChange={(e) => handleRegistryChange(e.target.value as CueRegistryType)}
-                  className="p-2 pr-8 border rounded-sm dark:bg-gray-700 dark:text-gray-200 h-10"
-                  style={{ width: '150px' }}>
-                  <option value="YARG">YARG</option>
-                  <option value="RB3E">RB3E</option>
-                </select>
-              </div>
-            </div>
-
             <div className="flex flex-col lg:flex-row lg:items-end gap-4">
               <div>
                 <CueRegistrySelector
@@ -474,6 +463,12 @@ const CueSimulation: React.FC = () => {
                   preferredGroupId={settings.heldGroupId}
                   selectedRegistryType={selectedRegistryType}
                   ready={settings.restored}
+                  leading={
+                    <CueSimulationGameType
+                      value={selectedRegistryType}
+                      onChange={handleRegistryChange}
+                    />
+                  }
                 />
               </div>
               <div className="lg:w-64">
@@ -543,20 +538,22 @@ const CueSimulation: React.FC = () => {
               disabled={!selectedGroupId || locked}
             />
           )}
-          {/* Post-processing is a YARG venue signal, so RB3 mode has nothing to drive it, and the
-              preference being off means output would ignore whatever was picked. */}
-          {selectedRegistryType !== 'RB3E' && venuePostProcessingEnabled && (
-            <CueSimulationPostProcessing
-              selectedState={selectedPostProcessing}
-              onStateChange={(state) => void handlePostProcessingChange(state)}
-              disabled={locked}
-            />
-          )}
-          {advancedModeEnabled && (
-            <CueSimulationMotion
-              platform={selectedRegistryType === 'RB3E' ? 'rb3' : 'yarg'}
-              disabled={locked}
-            />
+          {(showPostProcessing || advancedModeEnabled) && (
+            <div className="mt-6 flex flex-col lg:flex-row lg:items-start gap-6">
+              {showPostProcessing && (
+                <CueSimulationPostProcessing
+                  selectedState={selectedPostProcessing}
+                  onStateChange={(state) => void handlePostProcessingChange(state)}
+                  disabled={locked}
+                />
+              )}
+              {advancedModeEnabled && (
+                <CueSimulationMotion
+                  platform={selectedRegistryType === 'RB3E' ? 'rb3' : 'yarg'}
+                  disabled={locked}
+                />
+              )}
+            </div>
           )}
         </>
       )}

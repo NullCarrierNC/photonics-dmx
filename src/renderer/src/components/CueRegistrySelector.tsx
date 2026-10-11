@@ -46,6 +46,8 @@ interface CueRegistrySelectorProps {
    * registry with one group gets its only choice picked.
    */
   ready?: boolean
+  /** Controls drawn at the start of the row, before Venue Size. */
+  leading?: React.ReactNode
 
   /**
    * When true, the component will initialize with the currently active group selected.
@@ -64,6 +66,7 @@ const CueRegistrySelector: React.FC<CueRegistrySelectorProps> = ({
   preferredGroupId = '',
   selectedRegistryType,
   ready = true,
+  leading,
 }) => {
   // Tagged with the registry they were fetched for, so a list from the previous registry is never
   // used to pick a group in the new one.
@@ -146,6 +149,7 @@ const CueRegistrySelector: React.FC<CueRegistrySelectorProps> = ({
 
   return (
     <div className="flex items-center gap-4">
+      {leading}
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
           Venue Size

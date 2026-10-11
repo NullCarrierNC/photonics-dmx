@@ -1,4 +1,7 @@
 import React from 'react'
+import { useAtom } from 'jotai'
+import { atomWithStorage, createJSONStorage } from 'jotai/utils'
+import { FaChevronCircleDown, FaChevronCircleRight } from 'react-icons/fa'
 import { InstrumentNoteType, DrumNoteType } from '../../../../photonics-dmx/cues/types/cueTypes'
 
 type InstrumentType = 'guitar' | 'bass' | 'keys' | 'drums'
@@ -50,6 +53,13 @@ const DRUM_NOTES = [
   DrumNoteType.Kick,
 ]
 
+/** Whether the panel is open, kept between visits and app restarts. */
+const instrumentOpenAtom = atomWithStorage<boolean>(
+  'photonics.cueSim.instrumentOpen',
+  false,
+  createJSONStorage<boolean>(() => localStorage),
+)
+
 const INSTRUMENT_NOTES = [
   InstrumentNoteType.Green,
   InstrumentNoteType.Red,
@@ -59,63 +69,76 @@ const INSTRUMENT_NOTES = [
 ]
 
 /**
- * Instrument selector and note simulation buttons for Cue Simulation.
+ * Instrument selector and note simulation buttons for Cue Simulation, in a collapsible panel.
  */
 export const CueSimulationInstrument: React.FC<CueSimulationInstrumentProps> = ({
   selectedInstrument,
   onInstrumentChange,
   onSimulateNote,
   disabled,
-}) => (
-  <div className="mt-6">
-    <h3 className="text-lg font-semibold mb-3 text-gray-800 dark:text-gray-200">
-      Instrument Simulation
-    </h3>
-    <div className="flex flex-wrap items-end gap-4">
-      <div>
-        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-          Instrument
-        </label>
-        <select
-          value={selectedInstrument}
-          onChange={(e) => onInstrumentChange(e.target.value as InstrumentType)}
-          className="p-2 border rounded-sm dark:bg-gray-700 dark:text-gray-200"
-          style={{ width: '150px' }}
-          disabled={disabled}>
-          <option value="bass">Bass</option>
-          <option value="drums">Drums</option>
-          <option value="guitar">Guitar</option>
-          <option value="keys">Keys</option>
-        </select>
-      </div>
-      <div>
-        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-          Notes
-        </label>
-        <div className="flex flex-wrap gap-2">
-          {selectedInstrument === 'drums'
-            ? DRUM_NOTES.map((note) => (
-                <button
-                  key={note}
-                  onClick={() => onSimulateNote(note)}
-                  className={drumNoteClass(note)}
-                  disabled={disabled}>
-                  {note}
-                </button>
-              ))
-            : INSTRUMENT_NOTES.map((note) => (
-                <button
-                  key={note}
-                  onClick={() => onSimulateNote(note)}
-                  className={instrumentNoteClass(note)}
-                  disabled={disabled}>
-                  {note}
-                </button>
-              ))}
+}) => {
+  const [isOpen, setIsOpen] = useAtom(instrumentOpenAtom)
+
+  return (
+    <div className="mt-6 bg-white dark:bg-gray-700 rounded-lg shadow-xs border border-gray-200 dark:border-gray-600">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        className="w-full px-4 py-3 text-left font-medium text-gray-900 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-inset rounded-t-lg flex items-center justify-between"
+        onClick={() => setIsOpen((open) => !open)}>
+        <span>Instrument Simulation</span>
+        {isOpen ? <FaChevronCircleDown size={20} /> : <FaChevronCircleRight size={20} />}
+      </button>
+      {isOpen && (
+        <div className="px-4 pb-4">
+          <div className="mt-3 flex flex-wrap items-end gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Instrument
+              </label>
+              <select
+                value={selectedInstrument}
+                onChange={(e) => onInstrumentChange(e.target.value as InstrumentType)}
+                className="p-2 border rounded-sm dark:bg-gray-700 dark:text-gray-200"
+                style={{ width: '150px' }}
+                disabled={disabled}>
+                <option value="bass">Bass</option>
+                <option value="drums">Drums</option>
+                <option value="guitar">Guitar</option>
+                <option value="keys">Keys</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                Notes
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {selectedInstrument === 'drums'
+                  ? DRUM_NOTES.map((note) => (
+                      <button
+                        key={note}
+                        onClick={() => onSimulateNote(note)}
+                        className={drumNoteClass(note)}
+                        disabled={disabled}>
+                        {note}
+                      </button>
+                    ))
+                  : INSTRUMENT_NOTES.map((note) => (
+                      <button
+                        key={note}
+                        onClick={() => onSimulateNote(note)}
+                        className={instrumentNoteClass(note)}
+                        disabled={disabled}>
+                        {note}
+                      </button>
+                    ))}
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
     </div>
-  </div>
-)
+  )
+}
 
 export default CueSimulationInstrument
