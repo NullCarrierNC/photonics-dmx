@@ -35,6 +35,23 @@ export function setupWindowHandlers(ipcMain: IpcMain, windowManager: WindowManag
     }
   })
 
+  handleInvoke(ipcMain, WINDOW.OPEN_DMX_PREVIEW, log, () => {
+    try {
+      windowManager.openDmxPreviewWindow()
+      return { success: true }
+    } catch (error) {
+      log.error('Failed to open DMX preview window:', error)
+      return ipcError(error)
+    }
+  })
+
+  handleInvoke(ipcMain, WINDOW.CLOSE_DMX_PREVIEW, log, () => {
+    windowManager.closeDmxPreviewWindow()
+    return { success: true }
+  })
+
+  handleInvoke(ipcMain, WINDOW.GET_POP_OUTS, log, () => windowManager.popOutWindows())
+
   // Pages report their unsaved changes, so a Quit can ask about each before any window closes.
   ipcMain.on(RENDERER_SEND.UNSAVED_CHANGES, (event, unsaved: unknown) => {
     if (refusesSender(event, RENDERER_SEND.UNSAVED_CHANGES, log)) {

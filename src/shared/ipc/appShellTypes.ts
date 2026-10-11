@@ -8,7 +8,7 @@
 import { RIGS, WINDOW, SHELL, LIFECYCLE, NOTICES } from '../ipcChannels'
 import type { DmxFixture, DmxRig } from '../../photonics-dmx/types'
 import type { NoticeCheckResult, NoticesSnapshot } from '../notices'
-import type { IpcErrorResult, IpcSuccessResult, LifecyclePhase } from './common'
+import type { IpcErrorResult, IpcSuccessResult, LifecyclePhase, PopOutWindows } from './common'
 
 export interface AppShellInvokeMap {
   // ---- Rigs (import / export) ----
@@ -51,6 +51,18 @@ export interface AppShellInvokeMap {
   [WINDOW.OPEN_AUDIO_PREVIEW]: {
     request: void
     response: IpcSuccessResult | IpcErrorResult
+  }
+  [WINDOW.OPEN_DMX_PREVIEW]: {
+    request: void
+    response: IpcSuccessResult | IpcErrorResult
+  }
+  [WINDOW.CLOSE_DMX_PREVIEW]: {
+    request: void
+    response: IpcSuccessResult | IpcErrorResult
+  }
+  [WINDOW.GET_POP_OUTS]: {
+    request: void
+    response: PopOutWindows | IpcErrorResult
   }
 
   // ---- Shell ----

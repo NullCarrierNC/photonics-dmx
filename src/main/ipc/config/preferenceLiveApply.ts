@@ -157,6 +157,7 @@ export const PREFERENCE_LIVE_APPLY: Record<RendererPreferenceKey, LiveApply | ty
     windowState: PERSIST_ONLY,
     cueEditorWindowState: PERSIST_ONLY,
     audioPreviewWindowState: PERSIST_ONLY,
+    dmxPreviewWindowState: PERSIST_ONLY,
     dmxSettingsPrefs: PERSIST_ONLY,
     activeAudioCueType: PERSIST_ONLY,
 

@@ -206,6 +206,7 @@ const APP_PREFERENCES_KEY_MAP: Record<RendererPreferenceKey, true> = {
   windowState: true,
   cueEditorWindowState: true,
   audioPreviewWindowState: true,
+  dmxPreviewWindowState: true,
   whiteChannelMixMode: true,
   venuePostProcessingEnabled: true,
   masterDimmerPercent: true,
@@ -476,7 +477,12 @@ export function validatePreferencesPayload(
     }
   }
 
-  for (const key of ['windowState', 'cueEditorWindowState', 'audioPreviewWindowState'] as const) {
+  for (const key of [
+    'windowState',
+    'cueEditorWindowState',
+    'audioPreviewWindowState',
+    'dmxPreviewWindowState',
+  ] as const) {
     if (key in cleaned) {
       const w = validateWindowStatePayload(cleaned[key], key)
       if (!w.ok) return w

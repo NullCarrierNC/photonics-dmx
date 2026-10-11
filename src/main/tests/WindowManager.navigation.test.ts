@@ -25,6 +25,7 @@ const OPENERS = [
   ['main', (manager: WindowManager) => manager.createMainWindow()],
   ['cue editor', (manager: WindowManager) => manager.openCueEditorWindow()],
   ['audio preview', (manager: WindowManager) => manager.openAudioPreviewWindow()],
+  ['DMX preview', (manager: WindowManager) => manager.openDmxPreviewWindow()],
 ] as const
 
 function builtWindow(open: (manager: WindowManager) => unknown): FakeBrowserWindow {

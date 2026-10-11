@@ -18,6 +18,9 @@ function registered() {
   const windowManager = {
     openCueEditorWindow: jest.fn(),
     openAudioPreviewWindow: jest.fn(),
+    openDmxPreviewWindow: jest.fn(),
+    closeDmxPreviewWindow: jest.fn(),
+    popOutWindows: jest.fn(() => ({ dmxPreview: true, audioPreview: false })),
     setUnsavedChanges: jest.fn(),
   }
   const handlers = new Map<string, (event: unknown, payload?: unknown) => Promise<unknown>>()
@@ -41,6 +44,7 @@ describe('window IPC', () => {
   it.each([
     [WINDOW.OPEN_CUE_EDITOR, 'openCueEditorWindow'],
     [WINDOW.OPEN_AUDIO_PREVIEW, 'openAudioPreviewWindow'],
+    [WINDOW.OPEN_DMX_PREVIEW, 'openDmxPreviewWindow'],
   ] as const)('%s opens its window', async (channel, open) => {
     const { invoke, windowManager } = registered()
 
@@ -51,6 +55,7 @@ describe('window IPC', () => {
   it.each([
     [WINDOW.OPEN_CUE_EDITOR, 'openCueEditorWindow'],
     [WINDOW.OPEN_AUDIO_PREVIEW, 'openAudioPreviewWindow'],
+    [WINDOW.OPEN_DMX_PREVIEW, 'openDmxPreviewWindow'],
   ] as const)('%s answers with the reason when the window cannot open', async (channel, open) => {
     const { invoke, windowManager } = registered()
     windowManager[open].mockImplementation(() => {
@@ -58,6 +63,22 @@ describe('window IPC', () => {
     })
 
     await expect(invoke(channel)).resolves.toEqual({ success: false, error: 'display gone' })
+  })
+
+  it('closes the DMX preview', async () => {
+    const { invoke, windowManager } = registered()
+
+    await expect(invoke(WINDOW.CLOSE_DMX_PREVIEW)).resolves.toEqual({ success: true })
+    expect(windowManager.closeDmxPreviewWindow).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers which pop-outs are open', async () => {
+    const { invoke } = registered()
+
+    await expect(invoke(WINDOW.GET_POP_OUTS)).resolves.toEqual({
+      dmxPreview: true,
+      audioPreview: false,
+    })
   })
 
   it('records what a page reports about its unsaved changes', () => {

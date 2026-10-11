@@ -180,6 +180,12 @@ export interface AppPreferences {
     x?: number
     y?: number
   }
+  dmxPreviewWindowState?: {
+    width: number
+    height: number
+    x?: number
+    y?: number
+  }
   notices?: NoticePrefs
 }
 

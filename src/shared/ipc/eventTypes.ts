@@ -23,7 +23,12 @@ import type {
   AudioLightingData,
 } from '../../photonics-dmx/listeners/Audio/AudioTypes'
 import type { Rb3GameModeSchedulePayload } from '../../photonics-dmx/processors/Rb3GameModeManager'
-import type { DmxValuesPayload, LifecyclePhase, MotionCueChangePayload } from './common'
+import type {
+  DmxValuesPayload,
+  LifecyclePhase,
+  MotionCueChangePayload,
+  PopOutWindows,
+} from './common'
 
 export interface IpcSendMap {
   [CUE.SET_LISTEN_CUE_DATA]: boolean
@@ -112,6 +117,7 @@ export interface IpcEventMap {
     strobeCueType: string | null
   }
   [RENDERER_RECEIVE.AUDIO_DATA_MIRROR]: AudioLightingData
+  [RENDERER_RECEIVE.POP_OUTS_CHANGED]: PopOutWindows
   [RENDERER_RECEIVE.CUE_STATE_UPDATE]: CueStateUpdatePayload
   [RENDERER_RECEIVE.DMX_VALUES]: DmxValuesPayload
   [RENDERER_RECEIVE.CUE_HANDLED]: CueData

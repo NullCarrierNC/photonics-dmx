@@ -6,7 +6,8 @@ const mockLoadURL = jest.fn((_url: string) => Promise.resolve())
 jest.mock('electron', () => ({
   BrowserWindow: jest.fn(() => ({
     on: jest.fn(),
-    webContents: { setWindowOpenHandler: jest.fn(), on: jest.fn() },
+    isDestroyed: () => false,
+    webContents: { setWindowOpenHandler: jest.fn(), on: jest.fn(), send: jest.fn() },
     loadFile: mockLoadFile,
     loadURL: mockLoadURL,
   })),
@@ -86,6 +87,7 @@ describe('WindowManager renderer loads', () => {
     ],
     ['cue editor', (manager: WindowManager) => manager.openCueEditorWindow(), {}],
     ['audio preview', (manager: WindowManager) => manager.openAudioPreviewWindow(), {}],
+    ['DMX preview', (manager: WindowManager) => manager.openDmxPreviewWindow(), {}],
   ])(
     'opens the %s page with only its sandboxed, isolated, Node-free preferences',
     async (_role, open, extra) => {
