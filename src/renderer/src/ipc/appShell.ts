@@ -21,6 +21,13 @@ export const openCueEditorWindow = () => window.api.invoke(WINDOW.OPEN_CUE_EDITO
 
 export const openAudioPreviewWindow = () => window.api.invoke(WINDOW.OPEN_AUDIO_PREVIEW, undefined)
 
+export const openDmxPreviewWindow = () => window.api.invoke(WINDOW.OPEN_DMX_PREVIEW, undefined)
+
+export const closeDmxPreviewWindow = () => window.api.invoke(WINDOW.CLOSE_DMX_PREVIEW, undefined)
+
+export const getPopOutWindows = () =>
+  window.api.invoke(WINDOW.GET_POP_OUTS, undefined).then(orThrow)
+
 /** Tells main whether this page holds unsaved changes, so a Quit asks about it first. */
 export const reportUnsavedChanges = (unsaved: boolean) =>
   window.api.sendToMain(RENDERER_SEND.UNSAVED_CHANGES, unsaved)

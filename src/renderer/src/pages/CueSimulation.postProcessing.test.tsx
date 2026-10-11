@@ -29,6 +29,7 @@ jest.mock('@renderer/hooks/useDmxPreview', () => ({
 // cases look at the rendered rig.
 jest.mock('@renderer/components/LiveDmxPreview', () => ({
   LiveLightsDmxPreview: () => null,
+  DockedLightsDmxPreview: () => null,
   LiveLightsDmxChannelsPreview: () => null,
 }))
 
