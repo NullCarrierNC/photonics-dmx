@@ -2,7 +2,7 @@
  * The Preferred Cue List panel for one domain: entries grouped by cue type, each naming its source
  * group with the percent chance it wins a fresh pick, plus a row to add one.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createLogger } from '../../../../shared/logger'
 import type { IpcEventChannel, PreferredCueEntry } from '../../../../shared/ipcTypes'
 import { PREFERRED_CUE_TOTAL_MAX } from '../../../../shared/preferredCueList'
@@ -50,7 +50,14 @@ const STATUS_LABEL = {
   'cue-off': 'Skipped while the cue is disabled in this group',
 } as const
 
-export function PreferredCuesPanel({ domain }: { domain: PreferredCuesDomain }): JSX.Element {
+export function PreferredCuesPanel({
+  domain,
+  cueTypeExtras,
+}: {
+  domain: PreferredCuesDomain
+  /** Extra settings shown under a cue type's heading, for a domain with per-cue-type options. */
+  cueTypeExtras?: (cueType: string) => ReactNode
+}): JSX.Element {
   const log = useMemo(() => createLogger(domain.key), [domain.key])
   const [state, setState] = useState<DomainState>(EMPTY_STATE)
   const [loading, setLoading] = useState(true)
@@ -188,6 +195,7 @@ export function PreferredCuesPanel({ domain }: { domain: PreferredCuesDomain }):
                 {liveTotal}% preferred, {PREFERRED_CUE_TOTAL_MAX - liveTotal}% random
               </span>
             </div>
+            {cueTypeExtras ? <div className="pl-4">{cueTypeExtras(cueType)}</div> : null}
             {entries.map((entry) => {
               const status = entryStatus(entry, state)
               const name = groupName(entry.groupId)
