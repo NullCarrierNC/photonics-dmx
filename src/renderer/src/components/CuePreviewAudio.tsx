@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { useAtomValue } from 'jotai'
-import { audioDataAtom, audioConfigAtom } from '../atoms'
+import { audioDataAtom } from '../atoms'
+import { useAudioConfigFields } from '../hooks/useAudioConfigFields'
 import type { Color } from '../../../photonics-dmx/types'
 import { getBandEnergy } from '../../../photonics-dmx/listeners/Audio/bandEnergy'
 import { DEFAULT_AUDIO_BANDS } from '../../../photonics-dmx/listeners/Audio/AudioConfig'
@@ -67,36 +68,31 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
   const { audioPreview: poppedOut } = usePopOutWindows()
   // Read audio data from atom (no IPC needed - data stays in renderer!)
   const audioData = useAtomValue(audioDataAtom)
-  const audioConfig = useAtomValue(audioConfigAtom)
+  // Read from main, which every window reaches, so the pop-out shows the stored bands too.
+  const {
+    values: { bands },
+  } = useAudioConfigFields({ bands: DEFAULT_AUDIO_BANDS })
   const [showBeatPulse, setShowBeatPulse] = useState(false)
   const hideBeatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Map band definitions from config to PreviewRange format
-  const displayRanges: PreviewRange[] = useMemo(() => {
-    if (!audioConfig?.bands) {
-      return DEFAULT_AUDIO_BANDS.map((band, index) => ({
+  const displayRanges: PreviewRange[] = useMemo(
+    () =>
+      bands.map((band, index) => ({
         id: band.id,
         name: band.name,
         minHz: band.minHz,
         maxHz: band.maxHz,
         color: EQ_BAND_COLORS[index] || 'white',
-      }))
-    }
-    return audioConfig.bands.map((band, index) => ({
-      id: band.id,
-      name: band.name,
-      minHz: band.minHz,
-      maxHz: band.maxHz,
-      color: EQ_BAND_COLORS[index] || 'white',
-    }))
-  }, [audioConfig])
+      })),
+    [bands],
+  )
 
   const energy = audioData?.energy ?? audioData?.overallLevel ?? 0
   const bandValuesById: Record<string, number> = useMemo(() => {
     const raw = audioData?.rawFrequencyData
     const sr = audioData?.sampleRate
     const fft = audioData?.fftSize
-    const bands = audioConfig?.bands || DEFAULT_AUDIO_BANDS
 
     if (raw?.length && sr != null && fft != null) {
       // Calculate energy for each band using its configured frequency range
@@ -112,13 +108,7 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
       fallback[band.id] = energy * (1.0 - index * 0.15)
     })
     return fallback
-  }, [
-    audioData?.rawFrequencyData,
-    audioData?.sampleRate,
-    audioData?.fftSize,
-    audioConfig?.bands,
-    energy,
-  ])
+  }, [audioData?.rawFrequencyData, audioData?.sampleRate, audioData?.fftSize, bands, energy])
 
   // Beat indicator: minimum hold time via ref timer so single-frame beats stay visible.
   // Do not clear when beatDetected goes false on the next frame — that caused flicker.

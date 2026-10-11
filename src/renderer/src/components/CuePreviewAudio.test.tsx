@@ -8,6 +8,10 @@ import * as ipcApi from '../ipcApi'
 import { audioDataAtom } from '../atoms'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import type { AudioLightingData } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
+import {
+  DEFAULT_AUDIO_BANDS,
+  DEFAULT_AUDIO_CONFIG,
+} from '../../../photonics-dmx/listeners/Audio/AudioConfig'
 import CuePreviewAudio from './CuePreviewAudio'
 import AudioPreviewPage from '../pages/AudioPreviewPage'
 
@@ -35,12 +39,34 @@ const frame: AudioLightingData = {
   energy: 0.4,
 }
 
+const withBand = (name: string) => ({
+  ...DEFAULT_AUDIO_CONFIG,
+  bands: [{ ...DEFAULT_AUDIO_BANDS[0], name }, ...DEFAULT_AUDIO_BANDS.slice(1)],
+})
+
 const popOutButton = () => screen.queryByRole('button', { name: 'Open in its own window' })
 const popOuts = (audioPreview: boolean) => ({ dmxPreview: false, audioPreview })
 
 describe('CuePreviewAudio', () => {
   beforeEach(() => {
     resetIpcApiMock()
+  })
+
+  it('names the bands as stored, without needing prefs loaded', async () => {
+    jest.mocked(ipcApi.getAudioConfig).mockResolvedValue(withBand('Rumble'))
+
+    renderWithProviders(<CuePreviewAudio />, { seed: (set) => set(audioDataAtom, frame) })
+
+    expect(await screen.findByText('Rumble')).toBeTruthy()
+  })
+
+  it('follows band changes made in another window', async () => {
+    renderWithProviders(<CuePreviewAudio />, { seed: (set) => set(audioDataAtom, frame) })
+    await waitFor(() => expect(ipcApi.getAudioConfig).toHaveBeenCalled())
+
+    act(() => emitIpc(RENDERER_RECEIVE.AUDIO_CONFIG_UPDATE, withBand('Thump')))
+
+    expect(screen.getByText('Thump')).toBeTruthy()
   })
 
   it('offers no pop-out unless the host asks for one', () => {

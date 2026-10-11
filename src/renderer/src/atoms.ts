@@ -277,12 +277,6 @@ export const lightingPrefsAtom = atom<LightingPreferences>({})
  */
 export const showNodeIdsAtom = atom<boolean>(false)
 
-// Audio configuration atoms
-export const audioConfigAtom = atom((get) => {
-  const prefs = get(lightingPrefsAtom)
-  return prefs.audioConfig
-})
-
 /**
  * Atoms for tracking current cue state (pushed from backend)
  */
