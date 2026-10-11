@@ -112,3 +112,16 @@ describe('MovingHeadCalibrationWizard range boxes', () => {
     expect(pan.value).toBe(shown)
   })
 })
+
+describe('MovingHeadCalibrationWizard pan direction step', () => {
+  it('asks whether the beam rotates clockwise, with the words spaced', async () => {
+    renderWizard()
+    await screen.findByLabelText('Pan range (deg)')
+    next()
+    next()
+
+    expect(screen.getByText(/Does the beam rotate/).textContent).toContain(
+      'Does the beam rotate clockwise when viewed from above?',
+    )
+  })
+})
