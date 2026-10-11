@@ -46,6 +46,19 @@ const cueDomainEntrySchema = {
     },
     probabilityPercent: { type: 'number' },
     minimumHoldMs: { type: 'number' },
+    preferredCueList: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['cueType', 'groupId', 'percent'],
+        properties: {
+          cueType: { type: 'string' },
+          groupId: { type: 'string' },
+          percent: { type: 'integer', minimum: 0, maximum: 100 },
+        },
+        additionalProperties: true,
+      },
+    },
   },
   additionalProperties: true,
 } as const
