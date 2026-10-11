@@ -34,8 +34,9 @@ export const CueSimulationAbout: React.FC<CueSimulationAboutProps> = ({ isOpen, 
         such as the notes being played.
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mt-4">
-        If you have DMX output enabled above the effect will be sent to your lighting rig. Compare
-        this with the DMX Preview to confirm the configuration of your lights is correct.
+        If a DMX output is switched on in the bar along the bottom of the window, the effect will be
+        sent to your lighting rig. Compare this with the DMX Preview to confirm the configuration of
+        your lights is correct.
       </p>
     </div>
   </div>

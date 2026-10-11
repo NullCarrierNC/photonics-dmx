@@ -7,7 +7,6 @@ import {
   LiveLightsDmxChannelsPreview,
 } from '@renderer/components/LiveDmxPreview'
 import StrobeChannelPreviewNotice from '@renderer/components/StrobeChannelPreviewNotice'
-import DmxSettingsAccordion from '@renderer/components/PhotonicsInputOutputToggles'
 import CuePreview from '@renderer/components/CuePreview'
 import DmxRigSelector from '@renderer/components/DmxRigSelector'
 import AudioCueSelectorPanel from '@renderer/components/AudioCueSelectorPanel'
@@ -35,8 +34,6 @@ const DmxPreview: React.FC = () => {
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         <strong>Note:</strong> It does not monitor for sACN/ArtNet data on the network.
       </p>
-
-      <DmxSettingsAccordion startOpen={true} />
 
       {advancedModeEnabled && (
         <DmxRigSelector

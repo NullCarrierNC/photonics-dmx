@@ -21,10 +21,6 @@ jest.mock(
       '@renderer/tests/helpers/ipcListenerStub',
     ).ipcListenerStub,
 )
-jest.mock('@renderer/components/PhotonicsInputOutputToggles', () => ({
-  __esModule: true,
-  default: () => null,
-}))
 
 import NetworkDebug from './NetworkDebug'
 
