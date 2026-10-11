@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useAtom } from 'jotai'
 import { lightingPrefsAtom } from '../atoms'
 import YargEnabledCueGroups from '../components/YargEnabledCueGroups'
+import YargPreferredCues from '../components/YargPreferredCues'
 import AudioEnabledCueGroups from '../components/AudioEnabledCueGroups'
 import Rb3EnabledCueGroups from '../components/Rb3EnabledCueGroups'
 import MotionEnabledCueGroups from '../components/MotionEnabledCueGroups'
@@ -161,6 +162,7 @@ const Preferences: React.FC = () => {
         {effectiveTab === 'yarg' && (
           <>
             <YargEnabledCueGroups />
+            {advancedModeEnabled && <YargPreferredCues />}
             {motionMasterEnabled && <MotionEnabledCueGroups platform="yarg" />}
             <StageKitYargPrioritySettings />
             <VenuePostProcessingSettings />

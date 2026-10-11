@@ -41,6 +41,10 @@ jest.mock('../components/YargEnabledCueGroups', () => ({
   __esModule: true,
   default: () => <div data-testid="prefs-yarg-cues" />,
 }))
+jest.mock('../components/YargPreferredCues', () => ({
+  __esModule: true,
+  default: () => <div data-testid="prefs-yarg-preferred" />,
+}))
 jest.mock('../components/MotionEnabledCueGroups', () => ({
   __esModule: true,
   default: ({ platform }: { platform: string }) => <div data-testid={`prefs-motion-${platform}`} />,
@@ -90,7 +94,7 @@ describe('Preferences', () => {
     jest.mocked(ipcApi.getMotionEnabled).mockResolvedValue(true)
   })
 
-  it('with Advanced Mode off hides Audio tab, Active Rigs, and only Advanced toggle on Advanced tab', () => {
+  it('with Advanced Mode off hides Audio tab, Active Rigs, the YARG Preferred Cue List, and only Advanced toggle on Advanced tab', () => {
     renderWithProviders(<Preferences />)
 
     expect(screen.getByRole('tablist', { name: 'Settings categories' })).toBeInTheDocument()
@@ -100,6 +104,10 @@ describe('Preferences', () => {
     expect(screen.getByTestId('prefs-dmx-output')).toBeInTheDocument()
     expect(screen.getByTestId('prefs-brightness')).toBeInTheDocument()
     expect(screen.getByTestId('prefs-white-mix-mode')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'YARG' }))
+    expect(screen.getByTestId('prefs-yarg-cues')).toBeInTheDocument()
+    expect(screen.queryByTestId('prefs-yarg-preferred')).toBeNull()
 
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }))
     expect(screen.getByTestId('prefs-advanced-mode')).toBeInTheDocument()
@@ -112,7 +120,7 @@ describe('Preferences', () => {
     expect(screen.getByTestId('prefs-lag-compensation')).toBeInTheDocument()
   })
 
-  it('with Advanced Mode on shows Audio tab, Active Rigs, and full Advanced tab content', () => {
+  it('with Advanced Mode on shows Audio tab, Active Rigs, the YARG Preferred Cue List, and full Advanced tab content', () => {
     renderWithProviders(<Preferences />, {
       seed: (set) => set(lightingPrefsAtom, { advancedModeEnabled: true }),
     })
@@ -122,6 +130,7 @@ describe('Preferences', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'YARG' }))
     expect(screen.getByTestId('prefs-yarg-cues')).toBeInTheDocument()
+    expect(screen.getByTestId('prefs-yarg-preferred')).toBeInTheDocument()
     expect(screen.getByTestId('prefs-motion-yarg')).toBeInTheDocument()
     expect(screen.getByTestId('prefs-stagekit-yarg')).toBeInTheDocument()
     expect(motionMaster()).toBeNull()
