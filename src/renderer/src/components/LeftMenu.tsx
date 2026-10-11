@@ -12,14 +12,14 @@ import {
   FiExternalLink,
   FiBell,
 } from 'react-icons/fi'
-import { MdGraphicEq, MdTune } from 'react-icons/md'
+import { MdTune } from 'react-icons/md'
 import { useAtom, useAtomValue } from 'jotai'
 import { Pages } from './../types'
 import { currentPageAtom, lightingPrefsAtom } from './../atoms'
 import { noticesAtom } from '../hooks/useNotices'
 import { mostSevereUnread, SEVERITY_DOT } from './notices/noticeSeverity'
 import { useGuardedNavigate } from '../hooks/useGuardedNavigate'
-import { openCueEditorWindow, openAudioPreviewWindow } from '../ipcApi'
+import { openCueEditorWindow } from '../ipcApi'
 import { createLogger } from '../../../shared/logger'
 
 const log = createLogger('LeftMenu')
@@ -45,10 +45,6 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
 
   const handleCueEditorClick = () => {
     openCueEditorWindow().catch((error) => log.error('Failed to open the cue editor:', error))
-  }
-
-  const handleAudioPreviewClick = () => {
-    openAudioPreviewWindow().catch((error) => log.error('Failed to open the audio preview:', error))
   }
 
   const buttonClasses = (menuName: Pages) =>
@@ -117,20 +113,6 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
 
         {advancedModeEnabled && (
           <>
-            {/* Audio Preview — separate window (no main route; never show as selected) */}
-            <button
-              onClick={handleAudioPreviewClick}
-              className={`flex items-center ${isCollapsed ? 'justify-center' : 'space-x-2'} p-2 hover:text-gray-400 text-gray-800 dark:text-gray-300`}
-              title={isCollapsed ? 'Audio Preview' : undefined}>
-              <MdGraphicEq className="text-xl" />
-              {!isCollapsed && (
-                <span className="text-[10pt] flex items-center gap-1">
-                  Spectrum Analyzer
-                  <FiExternalLink className="text-[10pt]" />
-                </span>
-              )}
-            </button>
-
             {/* Cue Editor Button */}
             <button
               onClick={handleCueEditorClick}

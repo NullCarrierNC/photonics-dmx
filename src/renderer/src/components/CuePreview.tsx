@@ -44,7 +44,13 @@ const CuePreview: React.FC<CuePreviewProps> = ({
       />
     )
   } else if (platform === 'AUDIO') {
-    return <CuePreviewAudio className={className} showAudioQuickControls={showAudioQuickControls} />
+    return (
+      <CuePreviewAudio
+        className={className}
+        showAudioQuickControls={showAudioQuickControls}
+        canPopOut
+      />
+    )
   }
 
   // Default state when no platform is detected yet

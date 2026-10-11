@@ -53,7 +53,7 @@ const WINDOW_SPECS: Record<WindowRole, WindowSpec> = {
     width: 560,
     height: 584,
     label: 'audio preview',
-    title: 'Audio Preview - Photonics',
+    title: 'Spectrum Analyzer - Photonics',
     query: 'audio-preview',
   },
   dmxPreview: {
@@ -383,6 +383,11 @@ export class WindowManager {
    */
   public openAudioPreviewWindow(): BrowserWindow | null {
     return this.openOrFocus('audioPreview')
+  }
+
+  /** Closes the audio preview pop-out, so the main window shows the spectrum again. */
+  public closeAudioPreviewWindow(): void {
+    this.openWindow('audioPreview')?.close()
   }
 
   /** Opens the DMX preview pop-out (focuses existing). */

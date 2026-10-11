@@ -40,6 +40,7 @@ export const RIGS = {
 export const WINDOW = {
   OPEN_CUE_EDITOR: 'open-cue-editor-window',
   OPEN_AUDIO_PREVIEW: 'open-audio-preview-window',
+  CLOSE_AUDIO_PREVIEW: 'close-audio-preview-window',
   OPEN_DMX_PREVIEW: 'open-dmx-preview-window',
   CLOSE_DMX_PREVIEW: 'close-dmx-preview-window',
   /** Which pop-out windows are open. */

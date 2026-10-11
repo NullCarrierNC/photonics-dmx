@@ -65,6 +65,7 @@ const ANSWERS: Api = {
   retryControllerInit: async () => accepted,
   openCueEditorWindow: async () => accepted,
   openAudioPreviewWindow: async () => accepted,
+  closeAudioPreviewWindow: async () => accepted,
   openDmxPreviewWindow: async () => accepted,
   closeDmxPreviewWindow: async () => accepted,
   getPopOutWindows: async () => ({ dmxPreview: false, audioPreview: false }),

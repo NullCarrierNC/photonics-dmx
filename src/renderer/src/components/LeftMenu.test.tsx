@@ -29,15 +29,18 @@ function renderLeftMenu(advancedModeEnabled: boolean) {
 }
 
 describe('LeftMenu', () => {
-  it('hides Spectrum Analyzer and Cue Editor when Advanced Mode is off', () => {
+  it('hides Cue Editor when Advanced Mode is off', () => {
     renderLeftMenu(false)
-    expect(screen.queryByText('Spectrum Analyzer')).toBeNull()
     expect(screen.queryByText('Cue Editor')).toBeNull()
   })
 
-  it('shows Spectrum Analyzer and Cue Editor when Advanced Mode is on', () => {
+  it('shows Cue Editor when Advanced Mode is on', () => {
     renderLeftMenu(true)
-    expect(screen.getByText('Spectrum Analyzer')).toBeInTheDocument()
     expect(screen.getByText('Cue Editor')).toBeInTheDocument()
+  })
+
+  it('has no Spectrum Analyzer entry, even in Advanced Mode', () => {
+    renderLeftMenu(true)
+    expect(screen.queryByText('Spectrum Analyzer')).toBeNull()
   })
 })

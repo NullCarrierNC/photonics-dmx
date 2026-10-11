@@ -9,7 +9,7 @@ const AudioPreviewPage: React.FC = () => {
         <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-200">Spectrum Analyzer</h1>
         <AudioToggle className="mb-0 w-auto min-w-[190px]" />
       </div>
-      <CuePreviewAudio showTitle={false} />
+      <CuePreviewAudio showTitle={false} showAudioQuickControls />
     </div>
   )
 }

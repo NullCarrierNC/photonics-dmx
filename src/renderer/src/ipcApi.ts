@@ -7,6 +7,7 @@
  */
 
 export {
+  closeAudioPreviewWindow,
   closeDmxPreviewWindow,
   getAppVersion,
   getCorruptRecoveryEvents,

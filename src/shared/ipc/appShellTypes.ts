@@ -52,6 +52,10 @@ export interface AppShellInvokeMap {
     request: void
     response: IpcSuccessResult | IpcErrorResult
   }
+  [WINDOW.CLOSE_AUDIO_PREVIEW]: {
+    request: void
+    response: IpcSuccessResult | IpcErrorResult
+  }
   [WINDOW.OPEN_DMX_PREVIEW]: {
     request: void
     response: IpcSuccessResult | IpcErrorResult

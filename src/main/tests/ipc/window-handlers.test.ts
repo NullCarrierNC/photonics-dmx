@@ -20,6 +20,7 @@ function registered() {
     openAudioPreviewWindow: jest.fn(),
     openDmxPreviewWindow: jest.fn(),
     closeDmxPreviewWindow: jest.fn(),
+    closeAudioPreviewWindow: jest.fn(),
     popOutWindows: jest.fn(() => ({ dmxPreview: true, audioPreview: false })),
     setUnsavedChanges: jest.fn(),
   }
@@ -65,11 +66,14 @@ describe('window IPC', () => {
     await expect(invoke(channel)).resolves.toEqual({ success: false, error: 'display gone' })
   })
 
-  it('closes the DMX preview', async () => {
+  it.each([
+    [WINDOW.CLOSE_DMX_PREVIEW, 'closeDmxPreviewWindow'],
+    [WINDOW.CLOSE_AUDIO_PREVIEW, 'closeAudioPreviewWindow'],
+  ] as const)('%s closes its window', async (channel, close) => {
     const { invoke, windowManager } = registered()
 
-    await expect(invoke(WINDOW.CLOSE_DMX_PREVIEW)).resolves.toEqual({ success: true })
-    expect(windowManager.closeDmxPreviewWindow).toHaveBeenCalledTimes(1)
+    await expect(invoke(channel)).resolves.toEqual({ success: true })
+    expect(windowManager[close]).toHaveBeenCalledTimes(1)
   })
 
   it('answers which pop-outs are open', async () => {

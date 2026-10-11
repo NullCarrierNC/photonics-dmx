@@ -568,7 +568,7 @@ const CueSimulation: React.FC = () => {
       <hr className="my-6 border-gray-200 dark:border-gray-600" />
 
       {isAudioReactiveEnabled ? (
-        <CuePreviewAudio className="mb-0" />
+        <CuePreviewAudio className="mb-0" canPopOut />
       ) : (
         <CuePreviewYarg
           className="mb-0"
