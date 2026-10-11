@@ -442,7 +442,7 @@ const CueSimulation: React.FC = () => {
           </div>
         ) : (
           <>
-            <div className="flex flex-col lg:flex-row lg:items-end gap-4">
+            <div className="flex flex-wrap items-end gap-4">
               <div>
                 <CueRegistrySelector
                   onRegistryChange={handleRegistryChange}
@@ -463,7 +463,7 @@ const CueSimulation: React.FC = () => {
                   }
                 />
               </div>
-              <div className="lg:w-64">
+              <div className="w-64 max-w-full">
                 <EffectsDropdown
                   onSelect={(effect) => void handleEffectSelect(effect)}
                   groupId={selectedGroupId}
