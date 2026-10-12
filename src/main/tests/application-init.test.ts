@@ -84,18 +84,21 @@ import { Application } from '../application'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { resetLogConfiguration, setLogSink } from '../../shared/logger'
 
+/** Resets every mock init() reaches, so each test starts from the defaults. */
+function resetInitMocks(): void {
+  jest.clearAllMocks()
+  controllerInit.mockReset()
+  controllerShutdown.mockReset()
+  controllerShutdown.mockResolvedValue(undefined)
+  createMainWindow.mockReset()
+  getMainWindow.mockReset()
+  setControllerManager.mockReset()
+  setupIpcHandlers.mockReset()
+  setupMenu.mockReset()
+}
+
 describe('Application init', () => {
-  beforeEach(() => {
-    jest.clearAllMocks()
-    controllerInit.mockReset()
-    controllerShutdown.mockReset()
-    controllerShutdown.mockResolvedValue(undefined)
-    createMainWindow.mockReset()
-    getMainWindow.mockReset()
-    setControllerManager.mockReset()
-    setupIpcHandlers.mockReset()
-    setupMenu.mockReset()
-  })
+  beforeEach(resetInitMocks)
 
   it('brings up the window and IPC before the controllers', async () => {
     const order: string[] = []
@@ -341,10 +344,7 @@ describe('Application Help menu', () => {
 })
 
 describe('Application Help documentation', () => {
-  beforeEach(() => {
-    getMainWindow.mockReset()
-    setupMenu.mockReset()
-  })
+  beforeEach(resetInitMocks)
 
   it('opens the documentation in the browser', async () => {
     controllerInit.mockResolvedValue(undefined)
