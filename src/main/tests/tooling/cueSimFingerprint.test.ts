@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CueSimulator } from '../../../photonics-dmx/sim/CueSimulator'
+import { RETIRED_ALT1 } from '../../../photonics-dmx/tests/helpers/retiredLibraries'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const {
@@ -30,6 +31,7 @@ let scratch: string
 beforeAll(() => {
   scratch = mkdtempSync(join(tmpdir(), 'cue-sim-fingerprint-'))
   cpSync(DEFAULTS, scratch, { recursive: true })
+  copyFileSync(RETIRED_ALT1, join(scratch, LIBRARY_FILE))
 })
 
 afterAll(() => {
@@ -61,7 +63,7 @@ async function stompFingerprint(baseDir: string): Promise<unknown> {
 }
 
 describe('cue-sim fingerprint', () => {
-  it("moves when the colour of a bundled cue's one-frame flash changes", async () => {
+  it("moves when the colour of a cue's one-frame flash changes", async () => {
     const path = join(scratch, LIBRARY_FILE)
     const library: Library = JSON.parse(readFileSync(path, 'utf8'))
     const flash = library.cues
@@ -70,12 +72,12 @@ describe('cue-sim fingerprint', () => {
     if (!flash) throw new Error('Stomp has no y1-stomp-a2 action')
     expect(flash.color.name.value).toBe('white')
 
-    const bundled = await stompFingerprint(DEFAULTS)
+    const before = await stompFingerprint(scratch)
     flash.color.name.value = 'yellow'
     writeFileSync(path, JSON.stringify(library))
     const edited = await stompFingerprint(scratch)
 
-    expect(compareFingerprints(new Map([[KEY, bundled]]), new Map([[KEY, edited]])).moved).toEqual([
+    expect(compareFingerprints(new Map([[KEY, before]]), new Map([[KEY, edited]])).moved).toEqual([
       KEY,
     ])
   })

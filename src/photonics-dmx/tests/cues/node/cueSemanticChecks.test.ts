@@ -9,6 +9,7 @@
 import { beforeEach, describe, expect, it } from '@jest/globals'
 import * as fs from 'fs'
 import * as path from 'path'
+import { RETIRED_ALT1 } from '../../helpers/retiredLibraries'
 import {
   __resetCueSemanticChecksForTests,
   registerCueSemanticCheck,
@@ -191,13 +192,9 @@ describe('the built-in cue-called execution policy check', () => {
 describe('the built-in action literal check', () => {
   beforeEach(() => __resetCueSemanticChecksForTests())
 
-  /** Give the first action of a bundled library a wait-until condition. */
-  const withWaitUntil = (
-    mode: string,
-    file: string,
-    condition: string,
-  ): Record<string, unknown> => {
-    const parsed = JSON.parse(fs.readFileSync(path.join(CUE_ROOT, mode, file), 'utf8'))
+  /** Give the first action of the library at `file` a wait-until condition. */
+  const withWaitUntil = (file: string, condition: string): Record<string, unknown> => {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
     const cue = (
       parsed.cues as { nodes: { actions?: { timing: Record<string, unknown> }[] } }[]
     ).find((c) => (c.nodes.actions ?? []).length > 0)
@@ -206,7 +203,9 @@ describe('the built-in action literal check', () => {
   }
 
   it('warns when an rb3 action waits until a YARG song event', () => {
-    const result = validateRb3NodeCueFile(withWaitUntil('rb3', 'rb3-stagekit.json', 'measure'))
+    const result = validateRb3NodeCueFile(
+      withWaitUntil(path.join(CUE_ROOT, 'rb3', 'rb3-stagekit.json'), 'measure'),
+    )
 
     expect(result.valid).toBe(true)
     expect(result.valid && result.warnings.join('\n')).toContain(
@@ -215,7 +214,7 @@ describe('the built-in action literal check', () => {
   })
 
   it('leaves a condition the mode raises alone', () => {
-    const result = validateYargNodeCueFile(withWaitUntil('yarg', 'yarg-alt1.json', 'measure'))
+    const result = validateYargNodeCueFile(withWaitUntil(RETIRED_ALT1, 'measure'))
 
     expect(result.valid && result.warnings).toEqual([])
   })
@@ -271,9 +270,9 @@ describe('the built-in light-array text check', () => {
     }
   }
 
-  /** The bundled alt1 library, with its Dischord cue handed to `edit`. */
+  /** The retired alt1 library, with its Dischord cue handed to `edit`. */
   const withDischord = (edit: (cue: DischordJson) => void): Record<string, unknown> => {
-    const file = JSON.parse(fs.readFileSync(path.join(CUE_ROOT, 'yarg', 'yarg-alt1.json'), 'utf8'))
+    const file = JSON.parse(fs.readFileSync(RETIRED_ALT1, 'utf8'))
     edit((file.cues as DischordJson[]).find((c) => c.name === 'Dischord')!)
     return file
   }

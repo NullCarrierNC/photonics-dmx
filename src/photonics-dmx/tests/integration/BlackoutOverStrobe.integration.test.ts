@@ -12,6 +12,7 @@ import { getEffectSingleColor } from '../../effects/effectSingleColor'
 import { createSequencerHarness } from '../helpers/sequencerHarness'
 import { loadCoreEffectRegistry } from '../helpers/effectRegistry'
 import { loadRb3CueFile } from '../helpers/rb3CueFile'
+import { RETIRED_ALT1 } from '../helpers/retiredLibraries'
 
 const NODE_DATA = path.join(__dirname, '../../../../resources/defaults/node-data')
 const STROBES = [
@@ -22,16 +23,14 @@ const STROBES = [
 ]
 
 function yargCues(file: string): NetNodeCueDefinition[] {
-  const result = validateYargNodeCueFile(
-    JSON.parse(fs.readFileSync(path.join(NODE_DATA, 'cues/yarg', file), 'utf8')),
-  )
-  if (!result.valid) throw new Error(`${file} failed validation`)
+  const result = validateYargNodeCueFile(JSON.parse(fs.readFileSync(file, 'utf8')))
+  if (!result.valid) throw new Error(`${path.basename(file)} failed validation`)
   return result.data.cues
 }
 
 const LIBRARIES: Array<[string, 'yarg' | 'rb3', NetNodeCueDefinition[]]> = [
-  ['yarg-stagekit', 'yarg', yargCues('yarg-stagekit.json')],
-  ['yarg-alt1', 'yarg', yargCues('yarg-alt1.json')],
+  ['yarg-stagekit', 'yarg', yargCues(path.join(NODE_DATA, 'cues/yarg/yarg-stagekit.json'))],
+  ['yarg-alt1', 'yarg', yargCues(RETIRED_ALT1)],
   ['rb3-stagekit', 'rb3', loadRb3CueFile('rb3-stagekit').cues],
 ]
 

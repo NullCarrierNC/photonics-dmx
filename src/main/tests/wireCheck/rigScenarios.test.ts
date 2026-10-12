@@ -7,6 +7,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { scenarioProblems, type WireScenario } from '../../wireCheck/wireScenario'
+import { alt1CueFiles } from '../../../photonics-dmx/tests/helpers/retiredLibraries'
 
 let mockAppData = ''
 
@@ -42,6 +43,10 @@ describe('the rig check scenarios', () => {
     const raw: unknown = JSON.parse(fs.readFileSync(path.join(SCENARIOS, name), 'utf-8'))
     expect(scenarioProblems(raw)).toEqual([])
     const scenario = raw as WireScenario
+    // The app does not bundle yarg-alt1, so its scenarios carry the retired copy.
+    if (scenario.yargLibrary === 'yarg-alt1') {
+      scenario.cueFiles = { ...alt1CueFiles(), ...scenario.cueFiles }
+    }
 
     const recording = await runWireScenario(scenario, mockAppData)
     const { check } = evaluate(scenario, recording)

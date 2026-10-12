@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import type { WireScenario } from '../../wireCheck/wireScenario'
 import * as atomicFileWrite from '../../../photonics-dmx/helpers/atomicFileWrite'
 import { CURRENT_RIGS_SCHEMA_VERSION } from '../../../photonics-dmx/helpers/lightingConfigMigration'
+import { alt1CueFiles } from '../../../photonics-dmx/tests/helpers/retiredLibraries'
 
 let mockAppData = ''
 
@@ -233,6 +234,7 @@ describe('runWireScenario', () => {
       name: 'stomp',
       rig: twoPars,
       yargLibrary: 'yarg-alt1',
+      cueFiles: alt1CueFiles(),
       steps: [{ type: 'yarg', cue: 'Stomp', durationMs: 400, events }],
     })
     const dark = await runWireScenario(stomp([]), mockAppData)

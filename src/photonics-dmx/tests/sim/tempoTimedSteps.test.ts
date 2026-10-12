@@ -1,7 +1,8 @@
-import { describe, expect, it, jest } from '@jest/globals'
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals'
 import { CueSimulator } from '../../sim/CueSimulator'
 import type { SimLightSample, SimTimeline } from '../../sim/types'
 import { DEFAULT_BEAT_MS } from '../../helpers/tempo'
+import { alt1DataDir } from '../helpers/retiredLibraries'
 
 // Each case loads a cue library and runs two seconds of virtual frames.
 jest.setTimeout(60000)
@@ -45,10 +46,17 @@ const STROBE_BEAT_DIVISOR: Array<[string, number]> = [
 ]
 
 describe('the yarg-alt1 strobes', () => {
+  let alt1: ReturnType<typeof alt1DataDir>
+  beforeAll(() => {
+    alt1 = alt1DataDir()
+  })
+  afterAll(() => alt1.dispose())
+
   /** The dark gaps between the flashes of `cue` at `bpm`. */
   async function darkGaps(cue: string, bpm: number): Promise<number[]> {
     const sim = await CueSimulator.create({
       library: 'yarg-alt1',
+      baseDir: alt1.baseDir,
       frontCount: 1,
       backCount: 0,
       strobeCount: 1,

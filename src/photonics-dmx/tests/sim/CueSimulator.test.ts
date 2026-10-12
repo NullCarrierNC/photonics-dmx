@@ -1,6 +1,7 @@
-import { describe, it, expect, jest } from '@jest/globals'
+import { afterAll, beforeAll, describe, it, expect, jest } from '@jest/globals'
 import { CueSimulator } from '../../sim/CueSimulator'
 import type { SimSample, SimTimeline } from '../../sim/types'
+import { alt1DataDir } from '../helpers/retiredLibraries'
 
 // Loads a cue library and runs many virtual frames, and the first test also absorbs the library
 // load, which is over the 5s default on a slower CI runner.
@@ -259,26 +260,34 @@ describe('CueSimulator', () => {
     })
   })
 
-  it('refuses a cue that only the default library carries', async () => {
-    const sim = await CueSimulator.create({ library: 'yarg-alt1', bpm: 0 })
-    try {
-      expect(() => sim.setCue('Warm_Automatic')).toThrow(
-        /Unknown cue 'Warm_Automatic' in 'yarg-alt1'/,
-      )
-    } finally {
-      sim.dispose()
-    }
-  })
+  describe('against yarg-alt1', () => {
+    let alt1: ReturnType<typeof alt1DataDir>
+    beforeAll(() => {
+      alt1 = alt1DataDir()
+    })
+    afterAll(() => alt1.dispose())
 
-  it('refuses a scenario cue change to a cue that only the default library carries', async () => {
-    const sim = await CueSimulator.create({ library: 'yarg-alt1', bpm: 0 })
-    try {
-      sim.setCue('Cool_Automatic')
-      sim.schedule({ at: 100, cue: 'Warm_Automatic' })
-      await expect(sim.run(300)).rejects.toThrow(/Unknown cue 'Warm_Automatic' in 'yarg-alt1'/)
-    } finally {
-      sim.dispose()
-    }
+    it('refuses a cue that only the default library carries', async () => {
+      const sim = await CueSimulator.create({ library: 'yarg-alt1', baseDir: alt1.baseDir, bpm: 0 })
+      try {
+        expect(() => sim.setCue('Warm_Automatic')).toThrow(
+          /Unknown cue 'Warm_Automatic' in 'yarg-alt1'/,
+        )
+      } finally {
+        sim.dispose()
+      }
+    })
+
+    it('refuses a scenario cue change to a cue that only the default library carries', async () => {
+      const sim = await CueSimulator.create({ library: 'yarg-alt1', baseDir: alt1.baseDir, bpm: 0 })
+      try {
+        sim.setCue('Cool_Automatic')
+        sim.schedule({ at: 100, cue: 'Warm_Automatic' })
+        await expect(sim.run(300)).rejects.toThrow(/Unknown cue 'Warm_Automatic' in 'yarg-alt1'/)
+      } finally {
+        sim.dispose()
+      }
+    })
   })
 
   it('runs a cue the handler acts on itself in a library that carries no such cue', async () => {
