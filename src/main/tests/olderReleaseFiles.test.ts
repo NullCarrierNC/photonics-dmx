@@ -275,6 +275,7 @@ const EXPECTED: Record<string, Expected> = {
       noKind('audio-stagekit.json'),
     ],
     unsaved: [readByEffects('yarg-alt1.json', strobeLayers), stageKitReads],
+    retired: ['yarg-alt1.json'],
   },
   'v0.5.5-alpha.5': {
     settings: { ...v5Defaults, ...artNetDefaults },
@@ -296,7 +297,7 @@ const EXPECTED: Record<string, Expected> = {
     },
     cues: [harmonyEasing],
     unsaved: [readByEffects('yarg-alt1.json', strobeLayers), stageKitReads],
-    retired: ['audio-motion-fast.json', 'yarg-motion-fast.json'],
+    retired: ['audio-motion-fast.json', 'yarg-alt1.json', 'yarg-motion-fast.json'],
   },
   'v0.6.1-alpha.6': {
     cues: [harmonyEasing],
@@ -306,7 +307,7 @@ const EXPECTED: Record<string, Expected> = {
     refused: [
       "tests.json: No audio cue in the group compiled. audio cue 'custom-audio-cue': Action 'action-fe655c4d-85a9-4321-ae5c-53a7f125c434' timing.waitForCondition 'audio-trigger' is not a known wait condition.",
     ],
-    retired: ['audio-motion-fast.json', 'tests.json'],
+    retired: ['audio-motion-fast.json', 'tests.json', 'yarg-alt1.json'],
   },
   'v0.6.2-alpha.6': {
     settings: artNetDefaults,
@@ -316,7 +317,7 @@ const EXPECTED: Record<string, Expected> = {
       rigs: { Stage: [...lightsFromV062, `${strobeRow.rig} strobeChannel=35`] },
       rigLayouts: { Stage: 'front-back' },
     },
-    retired: ['audio-motion-fast.json'],
+    retired: ['audio-motion-fast.json', 'yarg-alt1.json'],
     config: [...strobeRowRepairs.layout(false), strobeRowRepairs.rig],
     cues: [harmonyEasing],
     unsaved: [alt1Reads, stageKitReads],
@@ -324,7 +325,7 @@ const EXPECTED: Record<string, Expected> = {
   'v0.6.2-alpha.6-user': {
     cues: [harmonyEasing],
     unsaved: [alt1Reads, stageKitReads],
-    retired: ['audio-motion-fast.json'],
+    retired: ['audio-motion-fast.json', 'yarg-alt1.json'],
   },
   'v0.7.0-alpha.7': {
     // The v7 prefs upgrade moves every install onto RB3 cue mode.
@@ -337,6 +338,7 @@ const EXPECTED: Record<string, Expected> = {
     },
     cues: [harmonyEasing],
     unsaved: [alt1Reads, stageKitReads, rb3StageKitReads],
+    retired: ['yarg-alt1.json'],
   },
   'v0.7.0-alpha.7-user': {
     settings: {
@@ -368,6 +370,7 @@ const EXPECTED: Record<string, Expected> = {
       stageKitReads,
       rb3StageKitReads,
     ],
+    retired: ['yarg-alt1.json'],
   },
   'f3f851db': {
     fixtures: {
@@ -668,7 +671,7 @@ describe('the files a user saved through the v0.7.0-alpha.7 build', () => {
     await removeAppData()
   })
 
-  it('replaces the edited shipped library with the newer shipped one, keeping the edit beside it', async () => {
+  it('retires an edited shipped library this build does not ship, keeping the edit', async () => {
     seed(baseDir, set, () => true)
     const alt1 = 'node-data/cues/yarg/yarg-alt1.json'
 
@@ -676,15 +679,11 @@ describe('the files a user saved through the v0.7.0-alpha.7 build', () => {
     await copyDefaultData('', baseDir)
     const outcome = await loadNodeFiles(baseDir)
 
-    const shipped = JSON.parse(
-      fs.readFileSync(path.join(__dirname, '../../../resources/defaults', alt1), 'utf-8'),
-    ) as { cues: unknown[] }
-    const onDisk: unknown = JSON.parse(fs.readFileSync(path.join(baseDir, alt1), 'utf-8'))
-    expect(onDisk).toEqual({ ...shipped, bundled: true })
+    expect(fs.existsSync(path.join(baseDir, alt1))).toBe(false)
     expect(keptBeside(path.join(baseDir, alt1))).toEqual([
-      { name: 'yarg-alt1.json.v2', text: corpusText(set, alt1) },
+      { name: 'yarg-alt1.json.retired', text: corpusText(set, alt1) },
     ])
-    expect(outcome.cueFiles).toContain(`yarg-alt1.json: yarg-alt1, ${shipped.cues.length} cues`)
+    expect(outcome.cueFiles.filter((line) => line.startsWith('yarg-alt1.json'))).toEqual([])
   })
 
   it("keeps the imported library as the user's, under its own group id", async () => {

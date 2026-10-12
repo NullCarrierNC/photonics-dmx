@@ -26,6 +26,7 @@ import type { EffectLoader } from '../../../photonics-dmx/cues/node/loader/Effec
 import { getCueRegistry } from '../../../photonics-dmx/cues/registries/cueRegistries'
 import { AudioCueRegistry } from '../../../photonics-dmx/cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
+import { RETIRED_ALT1 } from '../../../photonics-dmx/tests/helpers/retiredLibraries'
 
 const BUNDLED = path.join(__dirname, '../../../../resources/defaults/node-data')
 const LIBRARY = 'yarg-alt1'
@@ -50,7 +51,7 @@ describe('a disabled library whose group id changes while the app runs', () => {
     })
     fs.mkdirSync(path.join(dataDir, 'cues', 'yarg'), { recursive: true })
     libraryPath = path.join(dataDir, 'cues', 'yarg', `${LIBRARY}.json`)
-    fs.copyFileSync(path.join(BUNDLED, 'cues', 'yarg', `${LIBRARY}.json`), libraryPath)
+    fs.copyFileSync(RETIRED_ALT1, libraryPath)
     getCueRegistry('yarg').reset()
     getCueRegistry('rb3').reset()
     AudioCueRegistry.getInstance().reset()

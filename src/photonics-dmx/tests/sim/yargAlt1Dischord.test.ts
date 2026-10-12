@@ -1,9 +1,10 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { describe, expect, it, jest } from '@jest/globals'
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals'
 import { CueSimulator } from '../../sim/CueSimulator'
 import type { SimTimeline } from '../../sim/types'
+import { alt1DataDir } from '../helpers/retiredLibraries'
 
 // Loading the library is over the 5s default on a slower CI runner.
 jest.setTimeout(30000)
@@ -38,6 +39,12 @@ async function openingBlue(library: string, count: number, baseDir?: string): Pr
 }
 
 describe('yarg-alt1 Dischord', () => {
+  let alt1: ReturnType<typeof alt1DataDir>
+  beforeAll(() => {
+    alt1 = alt1DataDir()
+  })
+  afterAll(() => alt1.dispose())
+
   it.each([
     [1, [1]],
     [2, [2]],
@@ -51,7 +58,7 @@ describe('yarg-alt1 Dischord', () => {
   ])(
     'opens with the middle third of the front and of the back lights in blue on %i-light groups',
     async (count, middle) => {
-      expect(await openingBlue('yarg-alt1', count)).toEqual([
+      expect(await openingBlue('yarg-alt1', count, alt1.baseDir)).toEqual([
         ...middle.map((position) => `front-${position}`),
         ...middle.map((position) => `back-${count + position}`),
       ])
@@ -81,6 +88,7 @@ describe('yarg-alt1 Dischord', () => {
     const play = async (hits: number[]): Promise<SimTimeline> => {
       const sim = await CueSimulator.create({
         library: 'yarg-alt1',
+        baseDir: alt1.baseDir,
         frontCount: 4,
         backCount: 4,
         bpm: 120,
