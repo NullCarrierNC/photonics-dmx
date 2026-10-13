@@ -27,6 +27,12 @@ export const getYargFallbackCueTimeMs = () =>
 export const setYargFallbackCueTimeMs = (fallbackMs: number) =>
   window.api.invoke(LIGHT.SET_YARG_FALLBACK_CUE_TIME_MS, fallbackMs)
 
+export const getYargCueMaxLifetimeMs = () =>
+  window.api.invoke(LIGHT.GET_YARG_CUE_MAX_LIFETIME_MS, undefined)
+
+export const setYargCueMaxLifetimeMs = (lifetimeMs: number) =>
+  window.api.invoke(LIGHT.SET_YARG_CUE_MAX_LIFETIME_MS, lifetimeMs)
+
 export const getMotionCueProbabilityPercent = () =>
   window.api.invoke(LIGHT.GET_MOTION_CUE_PROBABILITY_PERCENT, undefined)
 

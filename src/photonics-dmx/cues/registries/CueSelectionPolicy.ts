@@ -111,6 +111,8 @@ export class CueSelectionPolicy {
   private cueConsistencyWindow: number = 2000 // 2 seconds in milliseconds
   private lastCueExecutionTime: Map<CueType, number> = new Map()
   private lastCueGroupSelection: Map<CueType, { groupId: string; isFallback: boolean }> = new Map()
+  /** The group each expired cue type held, which its next pick avoids. */
+  private readonly expiredGroups = new Map<CueType, string>()
 
   /** Cue group selection mode: withinSong = can change during song; oncePerSong = one group for all cues in the song */
   private cueGroupSelectionMode: 'oncePerSong' | 'withinSong' = 'withinSong'
@@ -167,6 +169,9 @@ export class CueSelectionPolicy {
     cueType: CueType,
     trackMode: 'tracked' | 'autogen' | 'simulated' = 'tracked',
   ): INetCue | null {
+    const expiredGroup = this.expiredGroups.get(cueType)
+    this.expiredGroups.delete(cueType)
+
     // When trackMode='tracked' and stageKitPriority='prefer-for-tracked', prefer the stage kit
     // group. When trackMode='simulated', ignore stage kit priority to allow testing all groups.
     // This serves tracked cues from the stage kit group directly and does not engage the
@@ -193,8 +198,11 @@ export class CueSelectionPolicy {
     // The once-per-song lock (when seeded) labels the selection source for the whole song.
     const lockHolds = this.lockSelectionsForSong && this.lockedGroupIdForSong !== null
 
-    // Check consistency first before getting a new random selection
-    const consistentSelection = this.shouldUseConsistentSelection(cueType, trackMode === 'autogen')
+    // Check consistency first before getting a new random selection. An expired cue picks afresh.
+    const consistentSelection =
+      expiredGroup === undefined
+        ? this.shouldUseConsistentSelection(cueType, trackMode === 'autogen')
+        : null
     if (consistentSelection) {
       const cue = this.catalog.cueFrom(consistentSelection.groupId, cueType)
       if (cue) {
@@ -210,11 +218,11 @@ export class CueSelectionPolicy {
     // No consistent selection available, so this is a fresh pick: the Preferred Cue List rolls
     // first, then a new random selection
     const isCandidate = (id: string): boolean =>
-      this.catalog.isActive(id) && this.catalog.cueFrom(id, cueType) !== null
+      id !== expiredGroup && this.catalog.isActive(id) && this.catalog.cueFrom(id, cueType) !== null
     const preferred = this.preferredCues.roll(cueType, isCandidate, Math.random)
     const selection = preferred
       ? { groupId: preferred, isFallback: false }
-      : this.getRandomCueFromActiveGroups(cueType)
+      : this.getRandomCueFromActiveGroups(cueType, expiredGroup)
     if (!selection) {
       // Dedup consecutive identical misses: an always-active cue slot (RB3) with no cue registered
       // is queried ~30x/s, which would otherwise flood the log with the same error.
@@ -340,10 +348,21 @@ export class CueSelectionPolicy {
     return this.stageKitPriority
   }
 
+  /**
+   * The cue type outlived its lifetime: its next pick is a fresh one that avoids the group it
+   * holds, when another active group serves it. Once Per Song keeps the song's group.
+   */
+  public expireSelection(cueType: CueType): void {
+    const held = this.lastCueGroupSelection.get(cueType)
+    if (this.cueGroupSelectionMode === 'oncePerSong' || !held) return
+    this.expiredGroups.set(cueType, held.groupId)
+  }
+
   /** Clear all consistency tracking data. */
   public clearConsistencyTracking(): void {
     this.lastCueExecutionTime.clear()
     this.lastCueGroupSelection.clear()
+    this.expiredGroups.clear()
   }
 
   /** Clear consistency tracking for a specific cue type. */
@@ -594,12 +613,16 @@ export class CueSelectionPolicy {
    * 3. If default is NOT active, it's normally not considered
    * 4. But if no active group has the cue, use default as fallback (even if active)
    * @param cueType The type of cue to find
+   * @param avoidGroupId A group to pass over while another active group has the cue
    * @returns Object with group ID and whether it's a fallback, or null if not found
    */
   private getRandomCueFromActiveGroups(
     cueType: CueType,
+    avoidGroupId?: string,
   ): { groupId: string; isFallback: boolean } | null {
-    const availableGroups = this.catalog.getActiveGroupsImplementing(cueType)
+    const implementing = this.catalog.getActiveGroupsImplementing(cueType)
+    const others = implementing.filter((id) => id !== avoidGroupId)
+    const availableGroups = others.length > 0 ? others : implementing
 
     if (availableGroups.length > 0) {
       const randomIndex = Math.floor(Math.random() * availableGroups.length)

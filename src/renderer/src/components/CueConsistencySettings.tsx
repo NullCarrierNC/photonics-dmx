@@ -32,6 +32,7 @@ import {
 } from './CueConsistencySettings/fields'
 import { useProbabilitySaver } from './CueConsistencySettings/useProbabilitySaver'
 import { DraftNumberField } from './controls/DraftField'
+import YargCueLifetimeField from './YargCueLifetimeField'
 import { useWriteQueue } from '../hooks/useWriteQueue'
 import { createLogger } from '../../../shared/logger'
 import {
@@ -42,6 +43,9 @@ import {
 import { RB3_SWITCH_TIMER_SEC_MAX, RB3_SWITCH_TIMER_SEC_MIN } from '../../../shared/rb3SwitchTimer'
 
 const log = createLogger('CueConsistencySettings')
+
+const NUMBER_FIELD_CLASS =
+  'w-32 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed'
 
 type CueGroupSelectionMode = 'oncePerSong' | 'withinSong'
 type MotionGroupSelectionMode = 'oncePerSong' | 'perCueChange' | 'none'
@@ -336,11 +340,11 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
         Cue Consistency Settings
       </h2>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
-        A cue that keeps playing always stays on the group it was given. The consistency window
-        decides what happens when a cue comes back after another one. I.e. if Cue A came from Group
-        B, Cue A called again within this window uses Group B&apos;s version again, and after the
-        window a new group is picked. With &quot;Once Per Song&quot;, the cue group is chosen when
-        the song starts and stays fixed for the entire song.
+        A cue that keeps playing stays on the group it was given. The consistency window decides
+        what happens when a cue comes back after another one. I.e. if Cue A came from Group B, Cue A
+        called again within this window uses Group B&apos;s version again, and after the window a
+        new group is picked. With &quot;Once Per Song&quot;, the cue group is chosen when the song
+        starts and stays fixed for the entire song.
       </p>
 
       <div className="space-y-4">
@@ -378,7 +382,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
               step={100}
               value={consistencyWindow}
               onCommit={handleConsistencyWindowChange}
-              className="w-32 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              className={NUMBER_FIELD_CLASS}
               disabled={isLoading || isSaving}
               placeholder="10000"
             />
@@ -390,6 +394,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
             seconds). Maximum is 300000ms (5 minutes).
           </p>
         </div>
+        <YargCueLifetimeField className={NUMBER_FIELD_CLASS} />
         <SelectionModeField
           id="yarg-motion-group-selection-mode"
           label="YARG motion cue selection mode"

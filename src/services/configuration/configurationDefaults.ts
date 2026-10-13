@@ -32,6 +32,7 @@ import {
   type BlackoutShortcutScope,
 } from '../../shared/blackoutShortcut'
 import { LAG_COMPENSATION_MS_DEFAULT } from '../../shared/lagCompensation'
+import { YARG_CUE_MAX_LIFETIME_MS_DEFAULT } from '../../shared/yargCueLifetime'
 import { isPlainObject } from '../../shared/plainObject'
 
 /** The website notice feed's settings. Main writes these, and the renderer turns them on or off. */
@@ -90,6 +91,11 @@ export interface AppPreferences {
    * fires, then re-fires each window. 0 disables the feature. Default 20000.
    */
   yargFallbackCueTimeMs: number
+  /**
+   * Milliseconds a YARG lighting cue may hold before the next beat moves it to another group. 0
+   * disables the feature, which is the default.
+   */
+  yargCueMaxLifetimeMs: number
   cueConsistencyWindow: number
   clockRate: number
   /**
@@ -284,6 +290,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   cueConsistencyWindow: 10000,
   motionEnabled: true,
   yargFallbackCueTimeMs: 20000,
+  yargCueMaxLifetimeMs: YARG_CUE_MAX_LIFETIME_MS_DEFAULT,
   clockRate: 10,
   globalDmxPublishingRateHz: DMX_OUTPUT_REFRESH_RATE_HZ_MAX,
   activeAudioCueType: '' as AudioCueType,

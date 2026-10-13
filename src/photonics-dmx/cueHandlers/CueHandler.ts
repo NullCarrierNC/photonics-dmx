@@ -597,6 +597,11 @@ class CueHandler extends EventEmitter {
     this.currentSecondaryType = null
   }
 
+  /** The cue type outlived its lifetime, so its next pick avoids the group it holds. */
+  public expireCueSelection(cueType: CueType): void {
+    this.registry.expireCueSelection(cueType)
+  }
+
   /** Stop the active cue. Used by simulation so restarting the same cue works reliably. */
   public stopActiveCue(): void {
     this.stopCurrentCue()

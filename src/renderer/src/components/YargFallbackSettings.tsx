@@ -1,11 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React from 'react'
 import { getYargFallbackCueTimeMs, setYargFallbackCueTimeMs } from '../ipcApi'
-import { createLogger } from '../../../shared/logger'
-import { persistSetting } from '../ipc/persistPrefs'
+import { useSecondsSetting } from '../hooks/useSecondsSetting'
 import { DraftNumberField } from './controls/DraftField'
 import { SaveErrorAlert } from './controls/SaveErrorAlert'
-
-const log = createLogger('YargFallbackSettings')
 
 const MIN_SECONDS = 0
 const MAX_SECONDS = 600
@@ -16,49 +13,17 @@ const MAX_SECONDS = 600
  * disables the feature. Stored as milliseconds; displayed in seconds.
  */
 const YargFallbackSettings: React.FC = () => {
-  const [seconds, setSeconds] = useState(20)
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const result = await getYargFallbackCueTimeMs()
-        if (result?.success === true && typeof result.fallbackMs === 'number') {
-          setSeconds(Math.round(result.fallbackMs / 1000))
-        }
-      } catch (error) {
-        log.error('Failed to load YARG fallback time:', error)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-    void load()
-  }, [])
-
-  const handleChange = useCallback(
-    async (value: number) => {
-      if (isSaving) return
-      const clampedSeconds = Math.max(MIN_SECONDS, Math.min(MAX_SECONDS, Math.round(value)))
-      const previous = seconds
-      setSeconds(clampedSeconds)
-      setSaveError(null)
-      setIsSaving(true)
-      const saved = await persistSetting(
-        () => setYargFallbackCueTimeMs(clampedSeconds * 1000),
-        'the fallback time',
-        setSaveError,
-      )
-      if (saved === null) {
-        setSeconds(previous)
-      } else if (typeof saved.fallbackMs === 'number') {
-        setSeconds(Math.round(saved.fallbackMs / 1000))
-      }
-      setIsSaving(false)
+  const { seconds, isLoading, isSaving, saveError, commit } = useSecondsSetting({
+    initialSeconds: 20,
+    maxSeconds: MAX_SECONDS,
+    what: 'the fallback time',
+    load: async () => {
+      const result = await getYargFallbackCueTimeMs()
+      return result?.success === true ? result.fallbackMs : undefined
     },
-    [isSaving, seconds],
-  )
+    save: setYargFallbackCueTimeMs,
+    saved: (result) => result.fallbackMs,
+  })
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
@@ -91,7 +56,7 @@ const YargFallbackSettings: React.FC = () => {
             max={MAX_SECONDS}
             step={1}
             value={seconds}
-            onCommit={(value) => void handleChange(value)}
+            onCommit={(value) => void commit(value)}
             disabled={isLoading || isSaving}
             className="w-28 border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50"
             placeholder="20"

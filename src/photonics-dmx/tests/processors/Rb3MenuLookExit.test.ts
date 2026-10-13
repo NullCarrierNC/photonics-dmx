@@ -31,6 +31,7 @@ function recordingRuntime(frames: CueData[]): CueRuntime {
     resetSessionState: jest.fn(),
     handleSongEvent: jest.fn(),
     requestMotionRepick: jest.fn(),
+    expireCueSelection: jest.fn(),
   }
 }
 

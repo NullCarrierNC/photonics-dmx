@@ -166,6 +166,10 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
     this.runtimes.yarg.requestMotionRepick()
   }
 
+  public expireCueSelection(cueType: CueType): void {
+    this.runtimes.yarg.expireCueSelection(cueType)
+  }
+
   // ── Audio ─────────────────────────────────────────────────────────────────────────────
 
   public audioSetMotionEnabled(enabled: boolean): void {

@@ -26,13 +26,22 @@ const rb3Registry = {
 }
 
 let storedWindow = 10000
+let storedLifetime = 0
 
 let rb3SelectionMode: 'oncePerSong' | 'withinSong' = 'withinSong'
 
 const mockConfig = {
-  getPreference: jest.fn((key: unknown) => (key === 'cueConsistencyWindow' ? storedWindow : {})),
-  setPreference: jest.fn(async (_key: unknown, value: unknown) => {
-    storedWindow = value as number
+  getPreference: jest.fn((key: unknown) =>
+    key === 'cueConsistencyWindow'
+      ? storedWindow
+      : key === 'yargCueMaxLifetimeMs'
+        ? storedLifetime
+        : {},
+  ),
+  setPreference: jest.fn(async (key: unknown, value: unknown) => {
+    if (typeof value !== 'number') return
+    if (key === 'yargCueMaxLifetimeMs') storedLifetime = value
+    else storedWindow = value
   }) as jest.MockedFunction<(key: unknown, value: unknown) => Promise<void>>,
   updateCueDomain: jest.fn(async (_domain: string, patch: Record<string, unknown>) => {
     if (patch.selectionMode) rb3SelectionMode = patch.selectionMode as typeof rb3SelectionMode
@@ -55,18 +64,26 @@ import { setupCueSelectionPrefsHandlers } from '../../ipc/cue-selection-prefs-ha
 import { CUE_CONSISTENCY_WINDOW_MS_MAX } from '../../../shared/cueConsistencyWindow'
 import { calledFromRenderer } from '../helpers/rendererEvent'
 
+type Handlers = Map<string, (event: unknown, ...args: any[]) => Promise<any>>
+
+/** Registers the handlers against the mocks, keyed by channel. */
+function registerHandlers(): Handlers {
+  const handlers: Handlers = new Map()
+  mockIpcMain.handle.mockImplementation((channel: string, handler: any) => {
+    handlers.set(channel, calledFromRenderer(handler))
+  })
+  setupCueSelectionPrefsHandlers(mockIpcMain as never, mockControllerManager as never)
+  return handlers
+}
+
 describe('SET_CUE_CONSISTENCY_WINDOW', () => {
-  let handlers: Map<string, (event: unknown, ...args: any[]) => Promise<any>>
+  let handlers: Handlers
 
   beforeEach(() => {
     jest.clearAllMocks()
     storedWindow = 10000
     rb3SelectionMode = 'withinSong'
-    handlers = new Map()
-    mockIpcMain.handle.mockImplementation((channel: string, handler: any) => {
-      handlers.set(channel, calledFromRenderer(handler))
-    })
-    setupCueSelectionPrefsHandlers(mockIpcMain as never, mockControllerManager as never)
+    handlers = registerHandlers()
   })
 
   it('persists the rounded window and applies it to both lighting registries', async () => {
@@ -105,16 +122,12 @@ describe('SET_CUE_CONSISTENCY_WINDOW', () => {
 })
 
 describe('RB3 cue group selection mode', () => {
-  let handlers: Map<string, (event: unknown, ...args: any[]) => Promise<any>>
+  let handlers: Handlers
 
   beforeEach(() => {
     jest.clearAllMocks()
     rb3SelectionMode = 'withinSong'
-    handlers = new Map()
-    mockIpcMain.handle.mockImplementation((channel: string, handler: any) => {
-      handlers.set(channel, calledFromRenderer(handler))
-    })
-    setupCueSelectionPrefsHandlers(mockIpcMain as never, mockControllerManager as never)
+    handlers = registerHandlers()
   })
 
   it('persists to the rb3 domain and pushes to the RB3 registry, not the YARG one', async () => {
@@ -140,5 +153,33 @@ describe('RB3 cue group selection mode', () => {
     expect(result.success).toBe(false)
     expect(mockConfig.updateCueDomain).not.toHaveBeenCalled()
     expect(rb3Registry.setCueGroupSelectionMode).not.toHaveBeenCalled()
+  })
+})
+
+describe('SET_YARG_CUE_MAX_LIFETIME_MS', () => {
+  let handlers: Handlers
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    storedLifetime = 0
+    handlers = registerHandlers()
+  })
+
+  it('persists the rounded lifetime and reads it back', async () => {
+    const result = await handlers.get(LIGHT.SET_YARG_CUE_MAX_LIFETIME_MS)!({}, 30000.4)
+
+    expect(result).toEqual({ success: true, lifetimeMs: 30000 })
+    expect(mockConfig.setPreference).toHaveBeenCalledWith('yargCueMaxLifetimeMs', 30000)
+    expect(await handlers.get(LIGHT.GET_YARG_CUE_MAX_LIFETIME_MS)!({})).toEqual({
+      success: true,
+      lifetimeMs: 30000,
+    })
+  })
+
+  it('refuses a lifetime past the maximum', async () => {
+    const result = await handlers.get(LIGHT.SET_YARG_CUE_MAX_LIFETIME_MS)!({}, 600001)
+
+    expect(result.success).toBe(false)
+    expect(mockConfig.setPreference).not.toHaveBeenCalled()
   })
 })

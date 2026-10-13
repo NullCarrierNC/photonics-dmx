@@ -173,6 +173,7 @@ export const PREFERENCE_LIVE_APPLY: Record<RendererPreferenceKey, LiveApply | ty
     cueConsistencyWindow: PERSIST_ONLY,
     clockRate: PERSIST_ONLY,
     yargFallbackCueTimeMs: PERSIST_ONLY,
+    yargCueMaxLifetimeMs: PERSIST_ONLY,
     audioConfig: PERSIST_ONLY,
     audioGameMode: PERSIST_ONLY,
     motionEnabled: PERSIST_ONLY,

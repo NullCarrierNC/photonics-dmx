@@ -55,6 +55,7 @@ function makeDeps(): ListenerCoordinatorDeps {
     getRb3MotionCueDurationRangeSec: () => ({ min: 5, max: 20 }),
     getRb3RotationEnabled: () => true,
     getFallbackCueTimeMs: () => 20000,
+    getCueMaxLifetimeMs: () => 0,
     setVenuePostProcessing: jest.fn(),
     sendSenderError: jest.fn(),
     sendToAllWindows: jest.fn(),

@@ -10,6 +10,10 @@ import {
   CUE_CONSISTENCY_WINDOW_MS_MAX,
   CUE_CONSISTENCY_WINDOW_MS_MIN,
 } from '../../shared/cueConsistencyWindow'
+import {
+  YARG_CUE_MAX_LIFETIME_MS_DEFAULT,
+  YARG_CUE_MAX_LIFETIME_MS_MAX,
+} from '../../shared/yargCueLifetime'
 import { validateCueGroupSelectionMode, validateNumberInRange } from './inputValidation'
 import type { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
 import {
@@ -204,6 +208,30 @@ export function setupCueSelectionPrefsHandlers(
     await controllerManager.getConfig().setYargFallbackCueTimeMs(validated.value)
     const fallbackMs = controllerManager.getConfig().getPreference('yargFallbackCueTimeMs') ?? 20000
     return { success: true, fallbackMs }
+  })
+
+  const readCueMaxLifetimeMs = () =>
+    controllerManager.getConfig().getPreference('yargCueMaxLifetimeMs') ??
+    YARG_CUE_MAX_LIFETIME_MS_DEFAULT
+
+  handleInvoke(ipcMain, LIGHT.GET_YARG_CUE_MAX_LIFETIME_MS, log, async () => {
+    return { success: true, lifetimeMs: readCueMaxLifetimeMs() }
+  })
+
+  handleInvoke(ipcMain, LIGHT.SET_YARG_CUE_MAX_LIFETIME_MS, log, async (_, ms: unknown) => {
+    const validated = validateNumberInRange(
+      ms,
+      0,
+      YARG_CUE_MAX_LIFETIME_MS_MAX,
+      'yargCueMaxLifetimeMs',
+    )
+    if (!validated.ok) {
+      return ipcError(new Error(validated.error))
+    }
+    await controllerManager
+      .getConfig()
+      .setPreference('yargCueMaxLifetimeMs', Math.round(validated.value))
+    return { success: true, lifetimeMs: readCueMaxLifetimeMs() }
   })
 
   handleInvoke(ipcMain, LIGHT.GET_RB3_MOTION_CUE_DURATION, log, async () => {

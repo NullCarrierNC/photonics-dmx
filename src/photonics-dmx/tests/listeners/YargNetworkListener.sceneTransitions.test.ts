@@ -21,6 +21,7 @@ class MockCueHandler implements CueRuntime {
   public resetSessionState = jest.fn()
   public handleSongEvent = jest.fn()
   public requestMotionRepick = jest.fn()
+  public expireCueSelection = jest.fn()
 }
 
 const frame = (currentScene: CueData['currentScene'], lightingCue: CueType): CueData => ({

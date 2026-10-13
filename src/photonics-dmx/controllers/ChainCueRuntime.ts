@@ -144,6 +144,12 @@ export class ChainCueRuntime implements CueRuntime {
     )
   }
 
+  public expireCueSelection(cueType: CueType): void {
+    forEachRig(this.dispatchHandlers(), 'expiring a cue', ({ handler }) =>
+      handler.expireCueSelection(cueType),
+    )
+  }
+
   public requestMotionRepick(): void {
     const token = {}
     forEachRig(this.dispatchHandlers(), 'repicking motion', ({ handler }) =>
