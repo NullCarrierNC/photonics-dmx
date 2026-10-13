@@ -28,6 +28,8 @@ export interface LogicNodeEvaluatorContext {
    * no lights passes it undefined; those logic types throw a clear error if used in such a graph.
    */
   lightManager?: DmxLightManager
+  /** Reads the running sequencer's frame interval, when the graph runs on one. */
+  getFrameIntervalMs?: () => number
   cueLevelVarStore: Map<string, VariableValue>
   groupLevelVarStore: Map<string, VariableValue>
   variableDefinitions: VariableDefinition[]
@@ -63,6 +65,7 @@ export function evaluateLogicNode(
     cueId,
     mode,
     lightManager,
+    getFrameIntervalMs: evaluatorContext.getFrameIntervalMs,
     variableDefinitions,
     cueLevelVarStore,
     getVarStore: (varName: string) =>

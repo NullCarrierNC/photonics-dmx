@@ -102,7 +102,7 @@ describe('a bundled strobe cue under a timed blackout', () => {
         h.lightManager,
       )
       let brightest = 0
-      for (let t = 0; t < 100; t += 10) {
+      for (let t = 0; t < 300; t += 10) {
         h.advanceBy(10)
         for (const light of strobeLights) {
           brightest = Math.max(brightest, h.getLightState(light.id)?.red ?? 0)
