@@ -68,6 +68,8 @@ export interface HandlerCtx {
   mode: NodeCueMode
   /** Absent for graphs that drive no lights; the light-dependent handlers throw when it is needed. */
   lightManager?: DmxLightManager
+  /** Reads the running sequencer's frame interval, when the graph runs on one. */
+  getFrameIntervalMs?: () => number
   variableDefinitions: VariableDefinition[]
   /** Needed directly by `frame-gate`, which keeps its counter in an internal cue-store key. */
   cueLevelVarStore: Map<string, VariableValue>

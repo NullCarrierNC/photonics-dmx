@@ -38,6 +38,7 @@ import {
 } from './masterOutputChannels'
 import { createLogger } from '../../shared/logger'
 import { monotonicNowMs } from '../../shared/time'
+import { setDmxOutputRateHz } from './outputPacing'
 const log = createLogger('DmxPublisher')
 
 /** Opaque timer handle so the output governor can be driven by injected fakes in tests. */
@@ -232,6 +233,7 @@ export class DmxPublisher {
     if (typeof hz === 'number' && Number.isFinite(hz) && hz > 0) {
       this._minIntervalMs = 1000 / hz
     }
+    setDmxOutputRateHz(hz ?? 0)
     if (options.whiteChannelMixMode) {
       this._whiteChannelMixMode = options.whiteChannelMixMode
     }
@@ -404,6 +406,7 @@ export class DmxPublisher {
    */
   public setOutputRateHz(hz: number): void {
     const next = typeof hz === 'number' && Number.isFinite(hz) && hz > 0 ? 1000 / hz : 0
+    setDmxOutputRateHz(hz)
     if (next === this._minIntervalMs) {
       return
     }

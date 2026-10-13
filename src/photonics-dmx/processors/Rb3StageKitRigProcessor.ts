@@ -11,6 +11,7 @@
  */
 import { DmxLightManager } from '../controllers/DmxLightManager'
 import { strobeChannelChops } from '../controllers/fixtureChannelWriter'
+import { shortestShownMs } from '../controllers/outputPacing'
 import { ILightingController } from '../controllers/sequencer/interfaces'
 import { StageKitLightMapper } from './StageKitLightMapper'
 import { StageKitConfig } from '../listeners/RB3/StageKitTypes'
@@ -167,15 +168,11 @@ export class Rb3StageKitRigProcessor {
         nominalInterval = 100
     }
 
-    // Each half of a flash needs a frame to start in and a frame to be shown in, and two wire
-    // sends to reach the fixture. Asked to go faster than that, the frames or the sends sample the
-    // same half and the lights hold it, so the run slows to what the frame and the wire can show.
-    const outputRateHz = this.getOutputRateHz()
-    const sendIntervalMs = outputRateHz > 0 ? 1000 / outputRateHz : 0
+    // Asked to go faster than the frames and the wire can show, the frames or the sends sample
+    // the same half and the lights hold it, so the run slows to what they can show.
     const strobeInterval = Math.max(
       nominalInterval,
-      this.sequencer.getFrameIntervalMs() * 2,
-      sendIntervalMs * 2,
+      shortestShownMs(this.sequencer.getFrameIntervalMs(), this.getOutputRateHz()),
     )
     if (strobeInterval !== nominalInterval) {
       log.info(
