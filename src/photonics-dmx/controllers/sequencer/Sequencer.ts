@@ -16,6 +16,7 @@ import { LayerManager } from './LayerManager'
 import { SystemEffectsController } from './SystemEffectsController'
 import { TransitionEngine } from './TransitionEngine'
 import { MotionPatternEngine } from './MotionPatternEngine'
+import { HAND_OVER_LAYER, handOverEffect } from './lookHandOver'
 import type { ClockSource } from './Clock'
 import { monotonicNowMs } from '../../../shared/time'
 import { createLogger } from '../../../shared/logger'
@@ -365,6 +366,16 @@ export class Sequencer implements ILightingController {
    */
   public setState(lights: TrackedLight[], color: RGBIO, time: number): void {
     this.effectManager.setState(lights, color, time)
+  }
+
+  public captureLook(lights: TrackedLight[]): (fadeMs: number) => void {
+    const ltc = this.lightTransitionController
+    const looks = lights.map((light) => ({ light, look: ltc.lookBelow(light.id, HAND_OVER_LAYER) }))
+    return (fadeMs) => {
+      for (const { light, look } of looks) {
+        if (look) this.addEffect(`hand-over:${light.id}`, handOverEffect(light, look, fadeMs))
+      }
+    }
   }
 
   public getFrameIntervalMs(): number {

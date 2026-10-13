@@ -186,6 +186,11 @@ export class LightTransitionController {
     this._currentLayerStates.get(lightId)!.set(layer, { ...effectiveStartState })
   }
 
+  /** The colour a light's layers under `layer` blend to now, or null when they show nothing. */
+  public lookBelow(lightId: string, layer: number): RGBIO | null {
+    return this.blendBelow(lightId, layer, monotonicNowMs())
+  }
+
   /**
    * The colour a light's layers under `layer` blend to at `time`, or null when they show nothing.
    * A layer with a transition in flight is read where that transition is at `time`.
