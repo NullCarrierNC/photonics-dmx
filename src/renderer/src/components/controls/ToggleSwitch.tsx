@@ -7,8 +7,11 @@ export interface ToggleSwitchProps {
   disabled?: boolean
   /** Smaller label and switch, for inline rows such as the calibration wizard. */
   compact?: boolean
-  /** Light label text, for the dark status bar. */
-  onDark?: boolean
+  /**
+   * The status bar's look: the switch leads its label, and the light label turns green while the
+   * switch is on.
+   */
+  statusBar?: boolean
 }
 
 /**
@@ -24,20 +27,22 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   onToggle,
   disabled = false,
   compact = false,
-  onDark = false,
-}) => (
-  <div
-    className={
-      compact
-        ? 'flex items-center gap-2 justify-between'
-        : 'flex items-center gap-4 justify-between'
-    }>
+  statusBar = false,
+}) => {
+  const labelColour = disabled
+    ? 'text-gray-500'
+    : statusBar
+      ? checked
+        ? 'text-green-400'
+        : 'text-gray-100'
+      : 'text-gray-900 dark:text-gray-100'
+  const labelElement = (
     <label
-      className={`${compact ? 'text-sm font-medium' : 'text-lg font-semibold'} ${
-        disabled ? 'text-gray-500' : onDark ? 'text-gray-100' : 'text-gray-900 dark:text-gray-100'
-      }`}>
+      className={`${compact ? 'text-sm font-medium' : 'text-lg font-semibold'} ${labelColour}`}>
       {label}
     </label>
+  )
+  const switchElement = (
     <button
       type="button"
       role="switch"
@@ -53,5 +58,25 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
           checked ? (compact ? 'translate-x-4' : 'translate-x-6') : 'translate-x-0'
         }`}></div>
     </button>
-  </div>
-)
+  )
+
+  if (statusBar) {
+    return (
+      <div className="flex items-center gap-2">
+        {switchElement}
+        {labelElement}
+      </div>
+    )
+  }
+  return (
+    <div
+      className={
+        compact
+          ? 'flex items-center gap-2 justify-between'
+          : 'flex items-center gap-4 justify-between'
+      }>
+      {labelElement}
+      {switchElement}
+    </div>
+  )
+}

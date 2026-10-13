@@ -64,7 +64,7 @@ const AudioToggle = ({
       onToggle={() => void handleToggle()}
       disabled={held || isSaving}
       compact={statusBar}
-      onDark={statusBar}
+      statusBar={statusBar}
     />
   )
 

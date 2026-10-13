@@ -92,7 +92,7 @@ const ListenerToggle = ({
         onToggle={handleToggle}
         disabled={held}
         compact={statusBar}
-        onDark={statusBar}
+        statusBar={statusBar}
       />
     </div>
   )
