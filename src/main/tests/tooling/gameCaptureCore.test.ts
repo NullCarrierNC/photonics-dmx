@@ -1,0 +1,188 @@
+import { describe, expect, it } from '@jest/globals'
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+const {
+  checkSource,
+  captureHeader,
+  createSenderMap,
+  createRowClock,
+  encodeRow,
+  markRow,
+  parseCapture,
+  selectWindow,
+  schedule,
+  latenessStats,
+  scrubDatagram,
+  captureStats,
+} = require('../../../../tools/gameCaptureCore.cjs')
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+type Row = { t: number; s: number; d: Buffer } | { t: number; mark: number; text?: string }
+
+const HEADER = captureHeader('rb3', 21070, new Date('2026-10-13T12:00:00Z'))
+
+/** An RB3E datagram of `type` around `payload`. */
+const rb3e = (type: number, payload: Buffer): Buffer =>
+  Buffer.concat([Buffer.from('RB3E', 'latin1'), Buffer.from([1, type, payload.length, 0]), payload])
+
+const datagram = (t: number, s = 0, bytes = [t & 0xff]): Row => ({ t, s, d: Buffer.from(bytes) })
+
+const capture = (rows: Row[], header: object = HEADER): string =>
+  [header, ...rows].map((row) => encodeRow(row)).join('\n') + '\n'
+
+describe('capture file', () => {
+  it('reads back what it writes, datagrams as bytes and markers as written', () => {
+    const rows = [
+      datagram(0, 0, [1, 2, 255]),
+      { t: 12.5, mark: 1, text: 'strobe stuttered' },
+      datagram(33.345, 1, [0]),
+    ]
+    const read = parseCapture(capture(rows))
+    expect(read.header).toEqual(HEADER)
+    expect(read.rows).toEqual(rows)
+  })
+
+  it('stores datagrams as base64 with no sender address', () => {
+    const line = encodeRow(datagram(1.5, 2, [0x52, 0x42]))
+    expect(JSON.parse(line)).toEqual({ t: 1.5, s: 2, d: 'UkI=' })
+  })
+
+  it('turns away a file without the capture header, or of another version', () => {
+    expect(() => parseCapture('{"ms":0,"u":1}\n')).toThrow('Not a game capture')
+    expect(() => parseCapture(capture([], { ...HEADER, version: 2 }))).toThrow('version 2')
+    expect(() => parseCapture('')).toThrow('empty')
+  })
+
+  it('names the line that is neither a datagram nor a marker', () => {
+    expect(() => parseCapture(capture([]) + '{"t":1}\n')).toThrow('Line 2')
+    expect(() => parseCapture(capture([]) + 'nope\n')).toThrow('Line 2 is not JSON')
+  })
+
+  it('takes rb3 and yarg as sources only', () => {
+    expect(checkSource('yarg')).toBe('yarg')
+    expect(() => checkSource('rb4')).toThrow("not 'rb4'")
+  })
+})
+
+describe('recording', () => {
+  it('numbers senders in the order first heard and counts each', () => {
+    const senders = createSenderMap()
+    expect(senders.indexOf('10.0.0.5', 5000)).toBe(0)
+    expect(senders.indexOf('10.0.0.6', 5000)).toBe(1)
+    expect(senders.indexOf('10.0.0.5', 5000)).toBe(0)
+    expect(senders.indexOf('10.0.0.5', 5001)).toBe(2)
+    expect(senders.counts()).toEqual([2, 1, 1])
+  })
+
+  it('times rows from the first one, to the microsecond', () => {
+    const clock = createRowClock()
+    expect(clock.at(5000.1234567)).toBe(0)
+    expect(clock.at(5033.4567891)).toBe(33.333)
+  })
+
+  it('keeps a marker note and drops an empty one', () => {
+    expect(markRow(4, 2, '  flash late \n')).toEqual({ t: 4, mark: 2, text: 'flash late' })
+    expect(markRow(4, 3, '   ')).toEqual({ t: 4, mark: 3 })
+  })
+})
+
+describe('playback window', () => {
+  const rows: Row[] = [
+    datagram(0),
+    datagram(30),
+    { t: 45, mark: 1 },
+    datagram(60),
+    datagram(90),
+    { t: 100, mark: 2 },
+    datagram(120),
+  ]
+
+  it('plays every row by default and repeats one median interval after the last', () => {
+    const window = selectWindow(rows, {})
+    expect(window).toMatchObject({ startMs: 0, endMs: 120, periodMs: 150 })
+    expect(window.rows).toHaveLength(rows.length)
+  })
+
+  it('runs from one marker to another, the period ending at the second', () => {
+    const window = selectWindow(rows, { fromMark: 1, toMark: 2 })
+    expect(window).toMatchObject({ startMs: 45, endMs: 100, periodMs: 55 })
+    expect(window.rows.map((row: Row) => row.t)).toEqual([45, 60, 90, 100])
+  })
+
+  it('takes times in ms as well as markers', () => {
+    expect(selectWindow(rows, { fromMs: 60 }).rows.map((row: Row) => row.t)).toEqual([
+      60, 90, 100, 120,
+    ])
+  })
+
+  it('turns away a window with nothing to send, ending before it starts, or naming a missing marker', () => {
+    expect(() => selectWindow(rows, { fromMs: 121 })).toThrow('No datagrams')
+    expect(() => selectWindow(rows, { fromMs: 60, toMs: 30 })).toThrow('before it starts')
+    expect(() => selectWindow(rows, { fromMark: 9 })).toThrow('has markers 1, 2')
+    expect(() => selectWindow([datagram(0)], { fromMark: 1 })).toThrow('has no markers')
+    expect(() => selectWindow(rows, { fromMs: 0, fromMark: 1 })).toThrow('not both')
+  })
+
+  it('sends each row at its offset into the window, scaled by speed', () => {
+    const plan = schedule([datagram(45), datagram(60), datagram(100)], 45, 0.5)
+    expect(plan.map((step: { atMs: number }) => step.atMs)).toEqual([0, 30, 110])
+    expect(() => schedule([], 0, 0)).toThrow('above 0')
+  })
+})
+
+describe('lateness', () => {
+  it('reports the median, 95th percentile and worst send', () => {
+    const lateness = Array.from({ length: 100 }, (_, i) => i / 10)
+    expect(latenessStats(lateness)).toEqual({ count: 100, p50: 5, p95: 9.5, max: 9.9 })
+    expect(latenessStats([])).toEqual({ count: 0, p50: 0, p95: 0, max: 0 })
+  })
+})
+
+describe('scrubbing', () => {
+  it('zeroes RB3E song, artist, venue and mod text, keeping the length', () => {
+    for (const type of [2, 3, 4, 8, 10]) {
+      const original = rb3e(type, Buffer.from('Some Song\0'))
+      const scrubbed = scrubDatagram('rb3', original)
+      expect(scrubbed).toHaveLength(original.length)
+      expect(scrubbed.subarray(0, 8)).toEqual(original.subarray(0, 8))
+      expect([...scrubbed.subarray(8)].every((byte) => byte === 0)).toBe(true)
+      expect(original.toString('latin1')).toContain('Some Song')
+    }
+  })
+
+  it('keeps StageKit, state, screen names and anything that is not RB3E', () => {
+    const kept = [
+      rb3e(6, Buffer.from([0, 5])),
+      rb3e(1, Buffer.from([1])),
+      rb3e(9, Buffer.from('song_screen\0')),
+    ]
+    for (const original of kept) {
+      expect(scrubDatagram('rb3', original)).toEqual(original)
+    }
+    expect(
+      scrubDatagram('rb3', Buffer.from('XXXX\0\x02\x03\0abc', 'latin1')).toString('latin1'),
+    ).toContain('abc')
+    expect(scrubDatagram('yarg', rb3e(2, Buffer.from('Song\0')))).toEqual(
+      rb3e(2, Buffer.from('Song\0')),
+    )
+  })
+})
+
+describe('capture stats', () => {
+  it('counts datagrams, markers, bytes and each sender', () => {
+    const rows = [
+      datagram(0, 0, [1, 2]),
+      { t: 5, mark: 1 },
+      datagram(500, 1, [3]),
+      datagram(1000, 0, [4]),
+    ]
+    expect(captureStats(rows)).toEqual({
+      datagrams: 3,
+      marks: 1,
+      bytes: 4,
+      durationMs: 1000,
+      perSecond: 3,
+      senders: [2, 1],
+    })
+  })
+})
