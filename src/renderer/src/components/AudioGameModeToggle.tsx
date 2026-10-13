@@ -64,7 +64,7 @@ const AudioGameModeToggle = ({ disabled = false, statusBar = false }: AudioGameM
     <div
       className={
         statusBar
-          ? 'flex items-center gap-2 shrink-0'
+          ? 'flex flex-row-reverse items-center justify-end gap-2 shrink-0'
           : 'mt-2 flex items-center justify-between gap-2'
       }>
       <span

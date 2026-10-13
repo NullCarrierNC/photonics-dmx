@@ -71,7 +71,7 @@ const SenderToggle: React.FC<SenderToggleProps> = ({
       onToggle={handleToggle}
       disabled={isRunSwitchHeld(isRunning, notReady, disabled || inFlight)}
       compact={compact || statusBar}
-      onDark={statusBar}
+      statusBar={statusBar}
     />
   )
 
