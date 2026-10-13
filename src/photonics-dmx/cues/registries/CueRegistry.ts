@@ -352,6 +352,11 @@ export class CueRegistry {
     this.selection.clearConsistencyTracking()
   }
 
+  /** The cue type outlived its lifetime, so its next pick avoids the group it holds. */
+  public expireCueSelection(cueType: CueType): void {
+    this.selection.expireSelection(cueType)
+  }
+
   /**
    * Clear consistency tracking for a specific cue type.
    * @param cueType The type of cue to clear tracking for

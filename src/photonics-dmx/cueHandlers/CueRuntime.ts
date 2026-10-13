@@ -39,6 +39,8 @@ export interface CueRuntime {
    * switch-timer has elapsed and Light 1 changes state (RB3 has no beat to key motion selection on).
    */
   requestMotionRepick(): void
+  /** The cue type outlived its lifetime, so its next dispatch plays it from another group. */
+  expireCueSelection(cueType: CueType): void
   /** Stop whatever this runtime is currently playing, without tearing the runtime down. */
   stopActiveCue?(): void
   /**

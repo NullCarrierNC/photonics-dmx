@@ -37,6 +37,7 @@ function recordingRuntime(events: string[]): CueRuntime {
       events.push(condition)
     },
     requestMotionRepick: jest.fn(),
+    expireCueSelection: jest.fn(),
   }
 }
 
