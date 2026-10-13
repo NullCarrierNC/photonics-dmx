@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 
 const send = jest.fn()
 jest.mock('electron', () => ({
-  BrowserWindow: { getAllWindows: () => [{ webContents: { send } }] },
+  BrowserWindow: {
+    getAllWindows: () => [
+      { isDestroyed: () => false, webContents: { isDestroyed: () => false, send } },
+    ],
+  },
 }))
 
 import { mainRuntimeBroadcaster, nodeExecutionTelemetry } from '../utils/windowUtils'

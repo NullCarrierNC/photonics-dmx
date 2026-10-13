@@ -3,15 +3,27 @@ import type { RuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { NodeExecutionTelemetry } from './nodeExecutionTelemetry'
 import type { NodeExecutionPayload } from '../../shared/ipc/eventTypes'
+import { createLogger } from '../../shared/logger'
 
+const log = createLogger('windowUtils')
+
+/** Channels a send has already failed on, so each logs once. */
+const failedChannels = new Set<string>()
+
+/**
+ * Sends to every open window. A window being torn down is skipped, and a send that throws is
+ * logged, so a closing window never throws into the code that sent.
+ */
 export const sendToAllWindows = (channel: string, payload: unknown): void => {
-  const windows = BrowserWindow.getAllWindows()
-  if (windows.length === 0) {
-    return
-  }
-
-  for (const window of windows) {
-    window.webContents.send(channel, payload)
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (window.isDestroyed() || window.webContents.isDestroyed()) continue
+    try {
+      window.webContents.send(channel, payload)
+    } catch (error) {
+      if (failedChannels.has(channel)) continue
+      failedChannels.add(channel)
+      log.warn(`Could not send ${channel} to a window:`, error)
+    }
   }
 }
 
