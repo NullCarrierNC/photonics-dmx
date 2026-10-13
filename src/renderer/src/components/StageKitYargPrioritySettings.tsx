@@ -55,11 +55,10 @@ const StageKitYargPrioritySettings: React.FC = () => {
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
       <h2 className="text-xl font-semibold mb-4 border-b pb-2 text-gray-800 dark:text-gray-200 border-gray-200 dark:border-gray-600">
-        Stage Kit Mode (YARG)
+        YARG Stage Kit Mode
       </h2>
 
       <div>
-        <h3 className="text-lg font-medium mb-3 text-gray-800 dark:text-gray-200">YARG</h3>
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
           Stage Kit mode re-creates the original Rock Band Stage Kit lighting effects mapped to your
           DMX lights. It gives the most authentic RB3 style experience, but doesn't take advantange

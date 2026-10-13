@@ -28,7 +28,7 @@ const YargFallbackSettings: React.FC = () => {
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
       <h2 className="text-xl font-semibold mb-4 border-b pb-2 text-gray-800 dark:text-gray-200 border-gray-200 dark:border-gray-600">
-        Fallback Cue (YARG)
+        YARG Fallback Cue
       </h2>
 
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
