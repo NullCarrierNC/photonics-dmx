@@ -1507,6 +1507,17 @@ describe('inputValidation', () => {
         ).toBe(false)
       })
 
+      it('keeps yargCueMaxLifetimeMs in the payload and bounds it', () => {
+        const r = validatePreferencesPayload({ yargCueMaxLifetimeMs: 45000 }, shippedGameMode)
+        expect(r.ok && r.value.yargCueMaxLifetimeMs).toBe(45000)
+        expect(
+          validatePreferencesPayload({ yargCueMaxLifetimeMs: 600001 }, shippedGameMode).ok,
+        ).toBe(false)
+        expect(validatePreferencesPayload({ yargCueMaxLifetimeMs: -1 }, shippedGameMode).ok).toBe(
+          false,
+        )
+      })
+
       it.each([
         [0, 1],
         [9999, 50],

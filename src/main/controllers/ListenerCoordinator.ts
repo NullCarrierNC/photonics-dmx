@@ -43,6 +43,8 @@ export interface ListenerCoordinatorDeps {
   /** False is the RB3 lighting `oncePerSong` mode: hold one primary group for the whole song. */
   getRb3RotationEnabled: () => boolean
   getFallbackCueTimeMs: () => number
+  /** Milliseconds a YARG lighting cue may hold before the next beat moves it to another group. */
+  getCueMaxLifetimeMs: () => number
   /** Applies the venue effect YARG reports to DMX output. */
   setVenuePostProcessing: (state: PostProcessing) => void
   sendSenderError: (message: string) => void
@@ -164,6 +166,7 @@ export class ListenerCoordinator {
     this.domainRuntimes.yarg = this.decorate('yarg', this.deps.getChainFanout().cueRuntime('yarg'))
     const listener = new YargNetworkListener(this.domainRuntimes.yarg, {
       getFallbackCueTimeMs: this.deps.getFallbackCueTimeMs,
+      getCueMaxLifetimeMs: this.deps.getCueMaxLifetimeMs,
       onVenuePostProcessing: this.deps.setVenuePostProcessing,
     })
     this.yargListener = listener

@@ -114,6 +114,8 @@ export const LIGHT = {
   SET_MOTION_CUE_MIN_HOLD_MS: 'set-motion-cue-min-hold-ms',
   GET_YARG_FALLBACK_CUE_TIME_MS: 'get-yarg-fallback-cue-time-ms',
   SET_YARG_FALLBACK_CUE_TIME_MS: 'set-yarg-fallback-cue-time-ms',
+  GET_YARG_CUE_MAX_LIFETIME_MS: 'get-yarg-cue-max-lifetime-ms',
+  SET_YARG_CUE_MAX_LIFETIME_MS: 'set-yarg-cue-max-lifetime-ms',
   GET_MOTION_CUE_PROBABILITY_PERCENT: 'get-motion-cue-probability-percent',
   SET_MOTION_CUE_PROBABILITY_PERCENT: 'set-motion-cue-probability-percent',
   GET_AUDIO_MOTION_CUE_PROBABILITY_PERCENT: 'get-audio-motion-cue-probability-percent',

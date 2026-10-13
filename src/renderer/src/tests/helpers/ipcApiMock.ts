@@ -178,6 +178,11 @@ const ANSWERS: Api = {
     fallbackMs: DEFAULT_PREFERENCES.yargFallbackCueTimeMs,
   }),
   setYargFallbackCueTimeMs: async (fallbackMs) => ({ success: true, fallbackMs }),
+  getYargCueMaxLifetimeMs: async () => ({
+    success: true,
+    lifetimeMs: DEFAULT_PREFERENCES.yargCueMaxLifetimeMs,
+  }),
+  setYargCueMaxLifetimeMs: async (lifetimeMs) => ({ success: true, lifetimeMs }),
   getMotionCueProbabilityPercent: async () => ({ success: true, percent: 50 }),
   setMotionCueProbabilityPercent: async (percent) => ({ success: true, percent }),
   getAudioMotionCueProbabilityPercent: async () => ({ success: true, percent: 50 }),

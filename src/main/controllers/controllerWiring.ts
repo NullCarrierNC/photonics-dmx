@@ -23,6 +23,7 @@ import { RegistryInitializer } from './RegistryInitializer'
 import { VenueFrameProcessor } from '../../photonics-dmx/controllers/VenueFrameProcessor'
 import { readMotionPrefs } from './cueRuntimeDomains'
 import type { LifecyclePhase } from '../../shared/ipcTypes'
+import { YARG_CUE_MAX_LIFETIME_MS_DEFAULT } from '../../shared/yargCueLifetime'
 
 /**
  * The callbacks the controller collaborators need from their owner. ControllerManager implements
@@ -137,6 +138,9 @@ export function buildControllerCollaborators(
         },
         getFallbackCueTimeMs: () =>
           host.getConfig().getPreference('yargFallbackCueTimeMs') ?? 20000,
+        getCueMaxLifetimeMs: () =>
+          host.getConfig().getPreference('yargCueMaxLifetimeMs') ??
+          YARG_CUE_MAX_LIFETIME_MS_DEFAULT,
         setVenuePostProcessing: (state) => {
           host.getVenueFrameProcessor().setVenuePostProcessing(state)
         },

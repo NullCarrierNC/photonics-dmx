@@ -18,6 +18,7 @@ import { validateStoredUsbSenderConfigs } from './usbSenderConfigValidation'
 import { clampClockRateMs } from '../../../shared/clockRate'
 import { clampLagCompensationMs } from '../../../shared/lagCompensation'
 import { CUE_CONSISTENCY_WINDOW_MS_MAX } from '../../../shared/cueConsistencyWindow'
+import { YARG_CUE_MAX_LIFETIME_MS_MAX } from '../../../shared/yargCueLifetime'
 import { BLACKOUT_SHORTCUT_KEYS, BLACKOUT_SHORTCUT_SCOPES } from '../../../shared/blackoutShortcut'
 import {
   isPlainObject,
@@ -190,6 +191,7 @@ const APP_PREFERENCES_KEY_MAP: Record<RendererPreferenceKey, true> = {
   cueConsistencyWindow: true,
   clockRate: true,
   yargFallbackCueTimeMs: true,
+  yargCueMaxLifetimeMs: true,
   globalDmxPublishingRateHz: true,
   dmxOutputConfig: true,
   stageKitPrefs: true,
@@ -441,6 +443,17 @@ export function validatePreferencesPayload(
     )
     if (!v.ok) return v
     cleaned.yargFallbackCueTimeMs = Math.round(v.value)
+  }
+
+  if ('yargCueMaxLifetimeMs' in cleaned) {
+    const v = validateNumberInRange(
+      cleaned.yargCueMaxLifetimeMs,
+      0,
+      YARG_CUE_MAX_LIFETIME_MS_MAX,
+      'yargCueMaxLifetimeMs',
+    )
+    if (!v.ok) return v
+    cleaned.yargCueMaxLifetimeMs = Math.round(v.value)
   }
 
   // Clamped rather than refused, as the clock rate is. Both keys are deliberately absent from the

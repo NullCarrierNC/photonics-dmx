@@ -1003,6 +1003,64 @@ describe('YargNetworkListener', () => {
     })
   })
 
+  describe('cue max lifetime', () => {
+    const LIFETIME_MS = 1000
+    let lifetimeListener: YargNetworkListener
+
+    beforeEach(async () => {
+      jest.useFakeTimers()
+      jest.setSystemTime(0)
+      lifetimeListener = new YargNetworkListener(cueHandler, {
+        getFallbackCueTimeMs: () => 0,
+        getCueMaxLifetimeMs: () => LIFETIME_MS,
+      })
+      await lifetimeListener.start()
+    })
+
+    afterEach(async () => {
+      await lifetimeListener.shutdown()
+      jest.useRealTimers()
+    })
+
+    const frame = (cue: CueType, beat: CueData['beat']): CueData => ({
+      ...defaultCueData,
+      currentScene: 'Gameplay',
+      pauseState: 'Unpaused',
+      lightingCue: cue,
+      beat,
+      keyframe: 'Off',
+    })
+
+    it('expires a held cue on the first beat after its lifetime, before dispatching it', () => {
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Strong'))
+      jest.advanceTimersByTime(LIFETIME_MS - 100)
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Measure'))
+      expect(cueHandler.expireCueSelection).not.toHaveBeenCalled()
+
+      jest.advanceTimersByTime(200)
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Off'))
+      expect(cueHandler.expireCueSelection).not.toHaveBeenCalled()
+      cueHandler.handleCue.mockClear()
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Strong'))
+
+      expect(cueHandler.expireCueSelection).toHaveBeenCalledWith(CueType.Verse)
+      expect(cueHandler.expireCueSelection.mock.invocationCallOrder[0]).toBeLessThan(
+        cueHandler.handleCue.mock.invocationCallOrder[0]!,
+      )
+    })
+
+    it('starts a new lifetime when the chart changes cue or blacks out', () => {
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Strong'))
+      jest.advanceTimersByTime(LIFETIME_MS - 100)
+      lifetimeListener.processCueData(frame(CueType.Blackout_Fast, 'Strong'))
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Strong'))
+      jest.advanceTimersByTime(200)
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Measure'))
+
+      expect(cueHandler.expireCueSelection).not.toHaveBeenCalled()
+    })
+  })
+
   describe('fallback cue', () => {
     const FALLBACK_MS = 2000
     let fbListener: YargNetworkListener

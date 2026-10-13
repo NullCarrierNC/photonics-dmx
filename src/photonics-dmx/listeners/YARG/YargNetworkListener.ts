@@ -25,6 +25,7 @@ import {
   shouldForwardFrame,
 } from './yargFrameDispatch'
 import { DEFAULT_STROBE_WATCHDOG_MS, StrobeWatchdog } from '../../processors/strobeWatchdog'
+import { CueLifetime } from './cueLifetime'
 
 const log = createLogger('YargNetworkListener')
 
@@ -87,6 +88,8 @@ export class YargNetworkListener extends EventEmitter {
   private lastFallbackFireAt = 0
   /** Polls for the fallback condition independently of incoming packets (covers YARG going silent). */
   private fallbackTimer: NodeJS.Timeout | null = null
+  /** Moves a lighting cue held past its lifetime to another group on the next beat. */
+  private readonly cueLifetime: CueLifetime
   /** Stops a strobe once YARG has been silent for the window, in every scene and setting. */
   private readonly strobeWatchdog = new StrobeWatchdog(DEFAULT_STROBE_WATCHDOG_MS, () => {
     log.info('YARG: strobe stopped after YARG went silent')
@@ -103,12 +106,14 @@ export class YargNetworkListener extends EventEmitter {
     cueHandler: CueRuntime,
     options?: {
       getFallbackCueTimeMs?: () => number
+      getCueMaxLifetimeMs?: () => number
       onVenuePostProcessing?: (state: PostProcessing) => void
     },
   ) {
     super() // Initialize EventEmitter
     this.cueHandler = cueHandler
     this.getFallbackCueTimeMs = options?.getFallbackCueTimeMs ?? (() => 20000)
+    this.cueLifetime = new CueLifetime(options?.getCueMaxLifetimeMs ?? (() => 0))
     this.onVenuePostProcessing = options?.onVenuePostProcessing ?? ((): void => {})
 
     log.info('YargNetworkListener initialized.')
@@ -228,6 +233,7 @@ export class YargNetworkListener extends EventEmitter {
     }
     this.fallbackActive = true
     this.lastFallbackFireAt = now
+    this.cueLifetime.reset()
     log.info('YARG: Fallback cue triggered (no new lighting cue within fallback window)')
     this.cueHandler.stopActiveStrobe()
     void this.cueHandler.handleCue(CueType.Fallback, {
@@ -287,6 +293,7 @@ export class YargNetworkListener extends EventEmitter {
   private resetSessionInputState(): void {
     this.cueHandler.resetSessionState()
     this.strobeWatchdog.setStrobeRunning(false)
+    this.cueLifetime.reset()
     this.lastData = null
     this.lastReceivedData = null
     this.lastForwardedAt = 0
@@ -428,6 +435,12 @@ export class YargNetworkListener extends EventEmitter {
           // Driving cue (or first blackout of a run): reset the window and clear active Fallback.
           this.lastCueReceivedAt = monotonicNowMs()
           this.fallbackActive = false
+          const onBeat = YargCueData.beat === 'Strong' || YargCueData.beat === 'Measure'
+          if (nonDriving) {
+            this.cueLifetime.reset()
+          } else if (this.cueLifetime.expires(cueType, onBeat, this.lastCueReceivedAt)) {
+            this.cueHandler.expireCueSelection(cueType)
+          }
           void this.cueHandler.handleCue(cueType, YargCueData)
         }
         this.inNonDrivingRun = nonDriving
