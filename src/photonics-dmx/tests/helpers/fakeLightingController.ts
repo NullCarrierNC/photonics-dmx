@@ -35,6 +35,7 @@ const accepting: ILightingController = {
   isLayerFreeForLight: () => true,
   getFrameIntervalMs: () => CLOCK_RATE_MS_DEFAULT,
   setState: () => {},
+  captureLook: () => () => {},
   schedulePanTiltClear: () => {},
   cancelPanTiltClear: () => {},
   addMotionPattern: () => {},

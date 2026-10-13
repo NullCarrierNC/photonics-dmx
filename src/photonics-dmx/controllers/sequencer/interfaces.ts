@@ -413,6 +413,11 @@ export interface ILightingController {
   getActiveEffectsForLight(lightId: string): Map<number, LightEffectState>
   isLayerFreeForLight(layer: number, lightId: string): boolean
   setState(lights: TrackedLight[], color: RGBIO, time: number): void
+  /**
+   * Take each light's look now. The call returned holds it over the cue layers and fades it out
+   * over `fadeMs`, so a cue started in between fades in under the look it replaces.
+   */
+  captureLook(lights: TrackedLight[]): (fadeMs: number) => void
 
   /**
    * Milliseconds between frames. A caller that changes state on its own timer reads this to stay

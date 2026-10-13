@@ -11,6 +11,7 @@ import {
 } from '../cues/types/cueTypes'
 import type { MotionCueRef } from '../cues/types/cueTypes'
 import { ILightingController } from '../controllers/sequencer/interfaces'
+import { HAND_OVER_FADE_MS } from '../controllers/sequencer/lookHandOver'
 import { DmxLightManager } from '../controllers/DmxLightManager'
 import { StrobeStateManager } from '../controllers/StrobeStateManager'
 import { INetCue, CueStyle } from '../cues/interfaces/INetCue'
@@ -432,6 +433,7 @@ class CueHandler extends EventEmitter {
     const cue = forcedCue ?? this.registry.getCueImplementation(cueType, trackMode)
 
     const runs: Promise<void>[] = []
+    let handOver: ((fadeMs: number) => void) | null = null
     if (cue) {
       const incomingIsSecondary = cue.style === CueStyle.Secondary
       // End a running fade before this cue executes (see the field comment). Beyond the chart's
@@ -467,6 +469,12 @@ class CueHandler extends EventEmitter {
       } else {
         // Primary: stop previous primary when switching to a different cue instance (e.g. different group); leave secondary untouched.
         if (this.currentPrimaryCue && this.currentPrimaryCue !== cue) {
+          // Another library's take on the same cue type fades in under the look it replaces.
+          if (this.currentPrimaryCue.cueId === cue.cueId) {
+            handOver = this._sequencer.captureLook(
+              this._lightManager.getLights(['front', 'back'], 'all'),
+            )
+          }
           this.currentPrimaryCue.onStop?.()
           this.currentPrimaryCue = null
         }
@@ -474,6 +482,8 @@ class CueHandler extends EventEmitter {
       }
 
       runs.push(this.runCue(cue, cueType, historicCueData))
+      // Drawn after the cue's first submission, which clears the rig.
+      handOver?.(HAND_OVER_FADE_MS)
     } else if (incomingIsStrobe) {
       // A strobe speed with no cue to run leaves the strobe slot empty.
       this.stopActiveStrobe()
