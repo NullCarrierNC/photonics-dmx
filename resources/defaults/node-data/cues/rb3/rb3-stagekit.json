@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 8,
+  "cueVersion": 9,
   "mode": "rb3",
   "group": {
     "id": "rb3-stagekit",
@@ -13,7 +13,7 @@
     {
       "id": "cue-skv2-strobe-slow",
       "name": "Strobe Slow",
-      "description": "White strobe, dark then lit for 200 ms each, never shorter than the rig can show.",
+      "description": "White strobe, lit then dark for 200 ms each, never shorter than the rig can show.",
       "cueType": "Strobe_Slow",
       "style": "secondary",
       "kind": "lighting",
@@ -220,11 +220,11 @@
         },
         {
           "from": "cue-skv2-strobe-slow-half",
-          "to": "cue-skv2-strobe-slow-dark"
+          "to": "cue-skv2-strobe-slow-lit"
         },
         {
-          "from": "cue-skv2-strobe-slow-dark",
-          "to": "cue-skv2-strobe-slow-lit"
+          "from": "cue-skv2-strobe-slow-lit",
+          "to": "cue-skv2-strobe-slow-dark"
         }
       ],
       "layout": {
@@ -251,11 +251,11 @@
           },
           "cue-skv2-strobe-slow-dark": {
             "x": 300,
-            "y": 360
+            "y": 600
           },
           "cue-skv2-strobe-slow-lit": {
             "x": 300,
-            "y": 600
+            "y": 360
           }
         },
         "viewport": {
@@ -291,7 +291,7 @@
     {
       "id": "cue-skv2-strobe-medium",
       "name": "Strobe Medium",
-      "description": "White strobe, dark then lit for 100 ms each, never shorter than the rig can show.",
+      "description": "White strobe, lit then dark for 100 ms each, never shorter than the rig can show.",
       "cueType": "Strobe_Medium",
       "style": "secondary",
       "kind": "lighting",
@@ -498,11 +498,11 @@
         },
         {
           "from": "cue-skv2-strobe-medium-half",
-          "to": "cue-skv2-strobe-medium-dark"
+          "to": "cue-skv2-strobe-medium-lit"
         },
         {
-          "from": "cue-skv2-strobe-medium-dark",
-          "to": "cue-skv2-strobe-medium-lit"
+          "from": "cue-skv2-strobe-medium-lit",
+          "to": "cue-skv2-strobe-medium-dark"
         }
       ],
       "layout": {
@@ -529,11 +529,11 @@
           },
           "cue-skv2-strobe-medium-dark": {
             "x": 300,
-            "y": 360
+            "y": 600
           },
           "cue-skv2-strobe-medium-lit": {
             "x": 300,
-            "y": 600
+            "y": 360
           }
         },
         "viewport": {
@@ -569,7 +569,7 @@
     {
       "id": "cue-skv2-strobe-fast",
       "name": "Strobe Fast",
-      "description": "White strobe, dark then lit for 50 ms each, never shorter than the rig can show.",
+      "description": "White strobe, lit then dark for 50 ms each, never shorter than the rig can show.",
       "cueType": "Strobe_Fast",
       "style": "secondary",
       "kind": "lighting",
@@ -776,11 +776,11 @@
         },
         {
           "from": "cue-skv2-strobe-fast-half",
-          "to": "cue-skv2-strobe-fast-dark"
+          "to": "cue-skv2-strobe-fast-lit"
         },
         {
-          "from": "cue-skv2-strobe-fast-dark",
-          "to": "cue-skv2-strobe-fast-lit"
+          "from": "cue-skv2-strobe-fast-lit",
+          "to": "cue-skv2-strobe-fast-dark"
         }
       ],
       "layout": {
@@ -807,11 +807,11 @@
           },
           "cue-skv2-strobe-fast-dark": {
             "x": 300,
-            "y": 360
+            "y": 600
           },
           "cue-skv2-strobe-fast-lit": {
             "x": 300,
-            "y": 600
+            "y": 360
           }
         },
         "viewport": {
@@ -847,7 +847,7 @@
     {
       "id": "cue-skv2-strobe-fastest",
       "name": "Strobe Fastest",
-      "description": "White strobe, dark then lit for 25 ms each, never shorter than the rig can show.",
+      "description": "White strobe, lit then dark for 25 ms each, never shorter than the rig can show.",
       "cueType": "Strobe_Fastest",
       "style": "secondary",
       "kind": "lighting",
@@ -1054,11 +1054,11 @@
         },
         {
           "from": "cue-skv2-strobe-fastest-half",
-          "to": "cue-skv2-strobe-fastest-dark"
+          "to": "cue-skv2-strobe-fastest-lit"
         },
         {
-          "from": "cue-skv2-strobe-fastest-dark",
-          "to": "cue-skv2-strobe-fastest-lit"
+          "from": "cue-skv2-strobe-fastest-lit",
+          "to": "cue-skv2-strobe-fastest-dark"
         }
       ],
       "layout": {
@@ -1085,11 +1085,11 @@
           },
           "cue-skv2-strobe-fastest-dark": {
             "x": 300,
-            "y": 360
+            "y": 600
           },
           "cue-skv2-strobe-fastest-lit": {
             "x": 300,
-            "y": 600
+            "y": 360
           }
         },
         "viewport": {

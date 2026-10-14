@@ -28,18 +28,28 @@ const rig: WireScenario['rig'] = {
 }
 
 type Speed = 'slow' | 'medium' | 'fast' | 'fastest'
+type Mode = 'cue' | 'direct'
+type StrobeCommand = { atMs: number; strobe: Speed | 'off' }
 
-/** When light A turns white, in ms from the strobe command. */
-async function flashStarts(rb3Mode: 'cue' | 'direct', strobe: Speed): Promise<number[]> {
+/** One send at the scenarios' 44 Hz output, as close as two flashes can be told apart. */
+const SEND_MS = 1000 / 44
+const STROBE_WINDOW_MS = 1000
+
+/** When light A turns white, in ms from the first strobe command. */
+async function flashStarts(
+  rb3Mode: Mode,
+  commands: StrobeCommand[],
+  durationMs: number,
+): Promise<number[]> {
   const recording = await runWireScenario(
     {
-      name: `${rb3Mode}-${strobe}`,
+      name: `${rb3Mode}-${commands.map((c) => c.strobe).join('-')}`,
       rig,
       rb3Mode,
       outputRateHz: 44,
       steps: [
         { type: 'rb3', stageKit: [{ atMs: 0, bank: 'blue', leds: 255 }], durationMs: 300 },
-        { type: 'rb3', stageKit: [{ atMs: 0, strobe }], durationMs: 1000, mark: 'strobe' },
+        { type: 'rb3', stageKit: commands, durationMs, mark: 'strobe' },
       ],
     },
     mockAppData,
@@ -55,6 +65,29 @@ async function flashStarts(rb3Mode: 'cue' | 'direct', strobe: Speed): Promise<nu
   return starts
 }
 
+/**
+ * The game pulsing strobes as single flashes, as RB3 sent them in a live song: slow strobes held
+ * for one 200 ms half each and repeated, then fastest and slow back to back.
+ */
+const PULSES: { strobe: Speed; fromMs: number; toMs: number }[] = [
+  { strobe: 'slow', fromMs: 0, toMs: 97 },
+  { strobe: 'slow', fromMs: 630, toMs: 830 },
+  { strobe: 'slow', fromMs: 1260, toMs: 1460 },
+  { strobe: 'slow', fromMs: 1890, toMs: 2090 },
+  { strobe: 'slow', fromMs: 2520, toMs: 2724 },
+  { strobe: 'slow', fromMs: 3150, toMs: 3350 },
+  { strobe: 'fastest', fromMs: 3780, toMs: 3913 },
+  { strobe: 'slow', fromMs: 3913, toMs: 4113 },
+]
+
+function pulseCommands(): StrobeCommand[] {
+  return PULSES.flatMap(({ strobe, fromMs, toMs }, i) => {
+    const next = PULSES[i + 1]
+    const on: StrobeCommand = { atMs: fromMs, strobe }
+    return next?.fromMs === toMs ? [on] : [on, { atMs: toMs, strobe: 'off' }]
+  })
+}
+
 describe('RB3 cue mode strobes', () => {
   beforeEach(() => {
     mockAppData = fs.mkdtempSync(path.join(os.tmpdir(), 'rb3-strobe-'))
@@ -65,13 +98,26 @@ describe('RB3 cue mode strobes', () => {
   })
 
   it.each<Speed>(['slow', 'medium', 'fast', 'fastest'])(
-    'flash %s on the direct mode timing',
+    'flash %s on the direct mode timing, lit from the command',
     async (strobe) => {
-      const direct = await flashStarts('direct', strobe)
-      const cue = await flashStarts('cue', strobe)
+      const command = [{ atMs: 0, strobe }]
+      // A flash at the very end of the window can fall either side of it.
+      const inWindow = (starts: number[]): number[] =>
+        starts.filter((at) => at < STROBE_WINDOW_MS - SEND_MS)
+      const direct = inWindow(await flashStarts('direct', command, STROBE_WINDOW_MS))
+      const cue = inWindow(await flashStarts('cue', command, STROBE_WINDOW_MS))
 
+      expect(direct[0]).toBeLessThanOrEqual(SEND_MS)
       expect(cue).toHaveLength(direct.length)
-      cue.forEach((at, i) => expect(Math.abs(at - direct[i])).toBeLessThanOrEqual(10))
+      cue.forEach((at, i) => expect(Math.abs(at - direct[i])).toBeLessThanOrEqual(SEND_MS))
     },
   )
+
+  it.each<Mode>(['cue', 'direct'])('flash each strobe the game pulses in %s mode', async (mode) => {
+    const starts = await flashStarts(mode, pulseCommands(), 4500)
+
+    for (const { fromMs, toMs } of PULSES) {
+      expect(starts.some((at) => at >= fromMs && at <= toMs + SEND_MS)).toBe(true)
+    }
+  })
 })

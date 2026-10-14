@@ -355,9 +355,10 @@ export class Rb3StageKitRigProcessor {
     dmxLightIndices: number[],
     startedAt: number,
   ): void {
-    // Each half of a flash starts on a multiple of the interval since the strobe began.
+    // Each half of a flash starts on a multiple of the interval since the strobe began, lit half
+    // first, so a strobe the game holds for a single interval still shows one flash.
     const elapsed = Math.max(0, monotonicNowMs() - startedAt)
-    let isOn = Math.floor(elapsed / interval) % 2 === 1
+    let isOn = Math.floor(elapsed / interval) % 2 === 0
     const flashing = [...targetLights, ...dedicatedLights]
     if (flashing.length === 0) {
       return

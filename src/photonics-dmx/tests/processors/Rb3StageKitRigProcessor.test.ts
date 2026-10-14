@@ -168,6 +168,8 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
   it('keeps the requested rate when a packet repeats', () => {
     proc.applyStrobeEffect('fast')
     jest.advanceTimersByTime(200)
+    setState.mockClear()
+    jest.advanceTimersByTime(200)
     const alone = setState.mock.calls.length
 
     setState.mockClear()
@@ -202,7 +204,7 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
         .map(([, color]) => color as { red: number; green: number; blue: number })
 
     proc.applyStrobeEffect('slow')
-    jest.advanceTimersByTime(250)
+    jest.advanceTimersByTime(50)
     setState.mockClear()
     proc.applyLightData([0], 'red')
     jest.advanceTimersByTime(100)
@@ -221,9 +223,8 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
     proc.applyStrobeEffect('slow')
     const strobed = (): number[] => proc.getActiveLightSummary().strobedLights
 
-    jest.advanceTimersByTime(250)
     expect(strobed()).toEqual([0, 1])
-    jest.advanceTimersByTime(200)
+    jest.advanceTimersByTime(250)
     expect(strobed()).toEqual([])
     jest.advanceTimersByTime(200)
     expect(strobed()).toEqual([0, 1])

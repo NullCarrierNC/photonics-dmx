@@ -276,8 +276,8 @@ describe('runWireScenario', () => {
       expect: {
         states: [
           { ch: { '2': 255, '3-4': 0, '5-8': 0 }, atMs: 60, holdMs: 400 },
-          { ch: { '9': 255 }, atMs: 550 },
-          { ch: { '9': 0 }, atMs: 610 },
+          { ch: { '9': 255 }, atMs: 510 },
+          { ch: { '9': 0 }, atMs: 560 },
         ],
       },
     }
