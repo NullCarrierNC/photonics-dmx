@@ -46,6 +46,11 @@ export class AccessoryOutputState {
     this.rebuild()
   }
 
+  /** The enabled accessories, as the latest list left them. A new list is a new array. */
+  public getAccessories(): readonly DmxAccessory[] {
+    return this.accessories
+  }
+
   public isFiring(id: string): boolean {
     return this.firing.has(id)
   }

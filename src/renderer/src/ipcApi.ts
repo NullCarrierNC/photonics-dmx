@@ -172,6 +172,7 @@ export {
 export {
   disableConsole,
   enableConsole,
+  getAccessoryStates,
   getClockRate,
   getConsoleActive,
   getMasterOutput,
@@ -182,6 +183,7 @@ export {
   setConsoleFixtureConfig,
   setMasterOutput,
   setStageKitPriority,
+  testAccessory,
 } from './ipc/lighting'
 
 export {

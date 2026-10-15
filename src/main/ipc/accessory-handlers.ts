@@ -1,10 +1,11 @@
 import type { IpcMain } from 'electron'
 import type { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
-import { CONFIG, RENDERER_RECEIVE } from '../../shared/ipcChannels'
+import { CONFIG, LIGHT, RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import type { IpcErrorResult, IpcSuccessResult } from '../../shared/ipcTypes'
 import type { DmxAccessory } from '../../photonics-dmx/types/accessories'
+import type { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
 import { handleInvoke } from './handleInvoke'
-import { validateDmxAccessoriesPayload } from './inputValidation'
+import { isNonEmptyString, isPlainObject, validateDmxAccessoriesPayload } from './inputValidation'
 import { sendToAllWindows } from '../utils/windowUtils'
 import { createLogger } from '../../shared/logger'
 
@@ -14,6 +15,7 @@ const log = createLogger('accessory-handlers')
 export interface AccessoryHandlerHost {
   getConfig(): Pick<ConfigurationManager, 'getAccessories' | 'saveAccessories'>
   setAccessories(accessories: readonly DmxAccessory[]): void
+  getAccessoryRuntime(): Pick<AccessoryRuntime, 'getStates' | 'test'>
 }
 
 /** Saves a list from the renderer and tells every window. Applies without a controller restart. */
@@ -31,6 +33,17 @@ export async function saveAccessoryList(
   return { success: true }
 }
 
+/** Fires one accessory from the DMX Setup page. */
+export function testAccessory(
+  host: Pick<AccessoryHandlerHost, 'getAccessoryRuntime'>,
+  data: unknown,
+): IpcSuccessResult | IpcErrorResult {
+  if (!isPlainObject(data) || !isNonEmptyString(data.id)) {
+    return { success: false, error: 'Test accessory payload must name an accessory' }
+  }
+  return host.getAccessoryRuntime().test(data.id)
+}
+
 export function setupAccessoryHandlers(
   ipcMain: Pick<IpcMain, 'handle'>,
   host: AccessoryHandlerHost,
@@ -39,4 +52,8 @@ export function setupAccessoryHandlers(
   handleInvoke(ipcMain, CONFIG.SAVE_ACCESSORIES, log, (_, data: unknown) =>
     saveAccessoryList(host, data),
   )
+  handleInvoke(ipcMain, LIGHT.GET_ACCESSORY_STATES, log, () =>
+    host.getAccessoryRuntime().getStates(),
+  )
+  handleInvoke(ipcMain, LIGHT.TEST_ACCESSORY, log, (_, data: unknown) => testAccessory(host, data))
 }

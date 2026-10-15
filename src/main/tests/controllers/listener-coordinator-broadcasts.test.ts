@@ -112,6 +112,19 @@ describe('ListenerCoordinator listener announcements', () => {
     ])
   })
 
+  it('tells the accessory triggers each time a game listener stops', async () => {
+    const onListenerStopped = jest.fn()
+    const lc = new ListenerCoordinator({ ...makeDeps(), onListenerStopped })
+    coordinators.push(lc)
+
+    await lc.enableYarg(true, async () => {})
+    expect(onListenerStopped).not.toHaveBeenCalled()
+    await lc.enableRb3(true, async () => {})
+    await lc.disableRb3()
+
+    expect(onListenerStopped).toHaveBeenCalledTimes(2)
+  })
+
   it('tells every window YARG is off when RB3 takes over from it', async () => {
     const deps = makeDeps()
     const lc = new ListenerCoordinator(deps)

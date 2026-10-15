@@ -159,6 +159,8 @@ export const LIGHT = {
   CONSOLE_DISABLE: 'console-disable',
   CONSOLE_SEND_DMX: 'console-send-dmx',
   CONSOLE_SET_FIXTURE_CONFIG: 'console-set-fixture-config',
+  GET_ACCESSORY_STATES: 'get-accessory-states',
+  TEST_ACCESSORY: 'test-accessory',
 } as const
 
 // ---- Config ----
@@ -316,6 +318,8 @@ export const RENDERER_RECEIVE = {
   BLACKOUT_SHORTCUT_CHANGED: 'blackout-shortcut:changed',
   /** The DMX accessory list was saved, so every window reads the new one. */
   ACCESSORIES_CHANGED: 'accessories:changed',
+  /** An accessory started or ended a burst or cooldown. */
+  ACCESSORY_STATES_CHANGED: 'accessories:states-changed',
   AUDIO_ENABLE: 'audio:enable',
   AUDIO_DISABLE: 'audio:disable',
   /** Broadcast after SET_AUDIO_ENABLED so all windows sync Enable Audio UI. */

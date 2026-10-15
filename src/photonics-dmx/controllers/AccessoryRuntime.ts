@@ -1,0 +1,290 @@
+import equal from 'fast-deep-equal'
+import type { AccessoryTrigger, DmxAccessory, TriggeredAccessory } from '../types/accessories'
+import { isCueType, isStrobeCueType, type CueData, type CueType } from '../cues/types/cueTypes'
+import type { AccessoryOutputState } from './AccessoryOutputState'
+import type { MasterOutputState } from './MasterOutputState'
+import { monotonicNowMs } from '../../shared/time'
+
+type TimerHandle = ReturnType<typeof setTimeout>
+
+export interface AccessoryTimers {
+  now(): number
+  setTimer(cb: () => void, ms: number): TimerHandle
+  clearTimer(handle: TimerHandle): void
+}
+
+const REAL_TIMERS: AccessoryTimers = {
+  now: () => monotonicNowMs(),
+  setTimer: (cb, ms) => setTimeout(cb, ms),
+  clearTimer: (handle) => clearTimeout(handle),
+}
+
+type AccessoryPhase = 'idle' | 'firing' | 'cooldown'
+
+/** What the DMX Setup page shows for one accessory. */
+export interface AccessoryStateView {
+  id: string
+  phase: AccessoryPhase
+  /** Until the burst or cooldown ends. 0 while idle. */
+  remainingMs: number
+}
+
+/** What holds a burst on: fog or a strobe for as long as the game holds it, or a held key. */
+type HeldBy = { kind: 'fog' } | { kind: 'strobe' } | { kind: 'key'; trigger: number } | null
+
+interface Entry {
+  accessory: TriggeredAccessory
+  phase: AccessoryPhase
+  heldBy: HeldBy
+  until: number
+  timer: TimerHandle | null
+}
+
+export interface AccessoryRuntimeDeps {
+  output: Pick<AccessoryOutputState, 'getAccessories' | 'setFiring' | 'subscribe'>
+  master: Pick<MasterOutputState, 'isAccessoriesOutputEnabled' | 'isBlackoutActive' | 'subscribe'>
+  /** Whether YARG, RB3E or audio is enabled. Simulations are refused while one is. */
+  liveInputEnabled(): boolean
+  /** Whether a held fault holds every input. */
+  inputsHeld(): boolean
+  onStatesChanged(states: AccessoryStateView[]): void
+  timers?: AccessoryTimers
+}
+
+export type AccessoryTestResult = { success: true } | { success: false; error: string }
+
+/**
+ * Turns game, strobe and key triggers into accessory bursts, each capped at the accessory's max
+ * duration and followed by its cooldown. A burst held by fog, a strobe or a held key ends early
+ * when that source lets go, and a source still on when the cap runs out fires nothing more until it
+ * goes off and on again.
+ *
+ * Game triggers fire only while a live input runs, which is never while a simulation does. The
+ * Accessories gate and blackout refuse every fire and end every burst.
+ */
+export class AccessoryRuntime {
+  private readonly timers: AccessoryTimers
+  private entries = new Map<string, Entry>()
+  private list: readonly DmxAccessory[] = []
+  private yargFog = false
+  private yargBonus = false
+  private yargCue: CueType | null = null
+  private rb3Fog = false
+  private strobe = false
+  private readonly unsubscribes: Array<() => void>
+
+  constructor(private readonly deps: AccessoryRuntimeDeps) {
+    this.timers = deps.timers ?? REAL_TIMERS
+    this.syncList(false)
+    this.unsubscribes = [
+      deps.output.subscribe(() => this.syncList()),
+      deps.master.subscribe(() => {
+        if (!this.outputOpen()) this.stopAll()
+      }),
+    ]
+  }
+
+  public dispose(): void {
+    for (const unsubscribe of this.unsubscribes) unsubscribe()
+    this.stopAll()
+  }
+
+  public getStates(): AccessoryStateView[] {
+    const now = this.timers.now()
+    return [...this.entries.values()].map(({ accessory, phase, until }) => ({
+      id: accessory.id,
+      phase,
+      remainingMs: phase === 'idle' ? 0 : Math.max(0, Math.round(until - now)),
+    }))
+  }
+
+  /** One YARG frame. Fog, the bonus effect and a new lighting cue are taken on their edges. */
+  public observeYargFrame(frame: CueData): void {
+    if (frame.trackMode === 'simulated') return
+    if (frame.fogState !== this.yargFog) {
+      this.yargFog = frame.fogState
+      this.fogEdge(frame.fogState)
+    }
+    if (frame.bonusEffect !== this.yargBonus) {
+      this.yargBonus = frame.bonusEffect
+      if (frame.bonusEffect) this.fireGame((t) => t.type === 'bonus-effect')
+    }
+    const cue = frame.lightingCue
+    if (
+      typeof cue === 'string' &&
+      isCueType(cue) &&
+      !isStrobeCueType(cue) &&
+      cue !== this.yargCue
+    ) {
+      this.yargCue = cue
+      this.fireGame((t) => t.type === 'cue-types' && t.cueTypes.includes(cue))
+    }
+  }
+
+  /** The fog state each RB3E StageKit packet leaves. */
+  public observeRb3Fog(fog: boolean): void {
+    if (fog === this.rb3Fog) return
+    this.rb3Fog = fog
+    this.fogEdge(fog)
+  }
+
+  /** Whether a strobe holds the strobe slot, on every change of the slot. */
+  public strobeChanged(active: boolean): void {
+    if (active === this.strobe) return
+    this.strobe = active
+    if (active) this.fireGame((t) => t.type === 'strobe', { kind: 'strobe' })
+    else this.release((held) => held?.kind === 'strobe')
+  }
+
+  /** A key trigger's press or release. `trigger` is its index in the accessory's triggers. */
+  public keyEdge(id: string, trigger: number, edge: 'down' | 'up'): void {
+    const entry = this.entries.get(id)
+    const key = entry?.accessory.triggers[trigger]
+    if (!entry || key?.type !== 'key') return
+    if (edge === 'up') {
+      if (entry.heldBy?.kind === 'key' && entry.heldBy.trigger === trigger) this.end(entry)
+      return
+    }
+    if (!this.outputOpen()) return
+    this.fire(entry, key.mode === 'while-held' ? { kind: 'key', trigger } : null)
+  }
+
+  /** Fires one accessory for its max duration, as a one-shot key would. */
+  public test(id: string): AccessoryTestResult {
+    const entry = this.entries.get(id)
+    if (!entry)
+      return { success: false, error: 'That accessory has no triggers or is not enabled.' }
+    if (this.deps.master.isBlackoutActive()) {
+      return { success: false, error: 'Blackout is on, so no accessory can fire.' }
+    }
+    if (!this.deps.master.isAccessoriesOutputEnabled()) {
+      return { success: false, error: 'Accessories are disabled in Global Output.' }
+    }
+    if (entry.phase === 'cooldown') {
+      return { success: false, error: `${entry.accessory.name} is cooling down.` }
+    }
+    this.fire(entry, null)
+    return { success: true }
+  }
+
+  /**
+   * Forgets the game state a stopped input left, so its next session starts from fog off, and ends
+   * any burst that fog held.
+   */
+  public resetGameState(): void {
+    this.yargFog = false
+    this.yargBonus = false
+    this.yargCue = null
+    this.rb3Fog = false
+    this.release((held) => held?.kind === 'fog')
+  }
+
+  /** Ends every burst and cooldown, for a gate, a blackout or a controller restart. */
+  public stopAll(): void {
+    let changed = false
+    for (const entry of this.entries.values()) {
+      if (entry.phase === 'idle') continue
+      this.clearTimer(entry)
+      if (entry.phase === 'firing') this.deps.output.setFiring(entry.accessory.id, false)
+      entry.phase = 'idle'
+      entry.heldBy = null
+      changed = true
+    }
+    if (changed) this.announce()
+  }
+
+  private outputOpen(): boolean {
+    return this.deps.master.isAccessoriesOutputEnabled() && !this.deps.master.isBlackoutActive()
+  }
+
+  private fogEdge(on: boolean): void {
+    if (on) this.fireGame((t) => t.type === 'fog', { kind: 'fog' })
+    else this.release((held) => held?.kind === 'fog')
+  }
+
+  /** Fires every accessory with a matching trigger, if a game trigger may fire now. */
+  private fireGame(matches: (trigger: AccessoryTrigger) => boolean, heldBy: HeldBy = null): void {
+    if (!this.outputOpen() || !this.deps.liveInputEnabled() || this.deps.inputsHeld()) return
+    for (const entry of this.entries.values()) {
+      if (entry.accessory.triggers.some(matches)) this.fire(entry, heldBy)
+    }
+  }
+
+  private fire(entry: Entry, heldBy: HeldBy): void {
+    if (entry.phase !== 'idle') return
+    entry.phase = 'firing'
+    entry.heldBy = heldBy
+    entry.until = this.timers.now() + entry.accessory.maxDurationMs
+    entry.timer = this.timers.setTimer(() => this.end(entry), entry.accessory.maxDurationMs)
+    this.deps.output.setFiring(entry.accessory.id, true)
+    this.announce()
+  }
+
+  private release(heldBy: (held: HeldBy) => boolean): void {
+    for (const entry of this.entries.values()) {
+      if (entry.phase === 'firing' && heldBy(entry.heldBy)) this.end(entry)
+    }
+  }
+
+  /** Ends a burst, into the cooldown when the accessory has one. */
+  private end(entry: Entry): void {
+    if (entry.phase !== 'firing') return
+    this.clearTimer(entry)
+    this.deps.output.setFiring(entry.accessory.id, false)
+    entry.heldBy = null
+    const cooldown = entry.accessory.cooldownMs
+    if (cooldown > 0) {
+      entry.phase = 'cooldown'
+      entry.until = this.timers.now() + cooldown
+      entry.timer = this.timers.setTimer(() => {
+        entry.timer = null
+        entry.phase = 'idle'
+        this.announce()
+      }, cooldown)
+    } else {
+      entry.phase = 'idle'
+    }
+    this.announce()
+  }
+
+  /** Lets go of an entry the list replaced or removed, turning it off if it still fires. */
+  private drop(entry: Entry): void {
+    this.clearTimer(entry)
+    if (entry.phase === 'firing') this.deps.output.setFiring(entry.accessory.id, false)
+  }
+
+  private clearTimer(entry: Entry): void {
+    if (entry.timer !== null) this.timers.clearTimer(entry.timer)
+    entry.timer = null
+  }
+
+  /**
+   * Follows the output state's triggered accessories. One saved unchanged keeps its burst, and one
+   * that changed or went starts over idle. A fixed value accessory has nothing to fire.
+   */
+  private syncList(announce = true): void {
+    const list = this.deps.output.getAccessories()
+    if (list === this.list) return
+    this.list = list
+    const next = new Map<string, Entry>()
+    for (const accessory of list) {
+      if (accessory.type !== 'triggered') continue
+      const kept = this.entries.get(accessory.id)
+      if (kept && equal(kept.accessory, accessory)) {
+        next.set(accessory.id, kept)
+        continue
+      }
+      if (kept) this.drop(kept)
+      next.set(accessory.id, { accessory, phase: 'idle', heldBy: null, until: 0, timer: null })
+    }
+    for (const [id, entry] of this.entries) {
+      if (!next.has(id)) this.drop(entry)
+    }
+    this.entries = next
+    if (announce) this.announce()
+  }
+
+  private announce(): void {
+    this.deps.onStatesChanged(this.getStates())
+  }
+}

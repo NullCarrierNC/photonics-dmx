@@ -7,6 +7,7 @@
 import { LIGHT } from '../ipcChannels'
 import type { FixtureConfig, SenderConfig } from '../../photonics-dmx/types'
 import type { MasterOutputSnapshot } from '../../photonics-dmx/controllers/MasterOutputState'
+import type { AccessoryStateView } from '../../photonics-dmx/controllers/AccessoryRuntime'
 import type { IpcErrorResult, IpcSavedResult, IpcSuccessResult } from './common'
 
 export interface SenderInvokeMap {
@@ -76,6 +77,15 @@ export interface SenderInvokeMap {
   [LIGHT.GET_CONSOLE_ACTIVE]: {
     request: void
     response: boolean | IpcErrorResult
+  }
+  [LIGHT.GET_ACCESSORY_STATES]: {
+    request: void
+    response: AccessoryStateView[] | IpcErrorResult
+  }
+  /** Fires one accessory for its max duration, refused while the gate or blackout holds it off. */
+  [LIGHT.TEST_ACCESSORY]: {
+    request: { id: string }
+    response: IpcSuccessResult | IpcErrorResult
   }
   [LIGHT.CONSOLE_SET_FIXTURE_CONFIG]: {
     request: {

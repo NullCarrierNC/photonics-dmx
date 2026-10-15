@@ -99,6 +99,7 @@ export class YargNetworkListener extends EventEmitter {
   // --- Venue post-processing ---
   /** Receives the venue effect YARG is applying on screen, on change only. */
   private readonly onVenuePostProcessing: (state: PostProcessing) => void
+  private readonly onFrame: (frame: CueData) => void
   /** Last state handed to {@link onVenuePostProcessing}; null before the first packet of a session. */
   private lastPostProcessing: PostProcessing | null = null
 
@@ -108,6 +109,8 @@ export class YargNetworkListener extends EventEmitter {
       getFallbackCueTimeMs?: () => number
       getCueMaxLifetimeMs?: () => number
       onVenuePostProcessing?: (state: PostProcessing) => void
+      /** Each forwarded frame, for consumers outside cue dispatch. */
+      onFrame?: (frame: CueData) => void
     },
   ) {
     super() // Initialize EventEmitter
@@ -115,6 +118,7 @@ export class YargNetworkListener extends EventEmitter {
     this.getFallbackCueTimeMs = options?.getFallbackCueTimeMs ?? (() => 20000)
     this.cueLifetime = new CueLifetime(options?.getCueMaxLifetimeMs ?? (() => 0))
     this.onVenuePostProcessing = options?.onVenuePostProcessing ?? ((): void => {})
+    this.onFrame = options?.onFrame ?? ((): void => {})
 
     log.info('YargNetworkListener initialized.')
   }
@@ -403,6 +407,7 @@ export class YargNetworkListener extends EventEmitter {
       return
     }
 
+    this.onFrame(YargCueData)
     const scene = this.handleSceneTransition(YargCueData.currentScene)
 
     // Read off the raw frame rather than the cue dispatch below, which is skipped for unknown cue
