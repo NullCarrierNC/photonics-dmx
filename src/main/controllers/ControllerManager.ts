@@ -526,6 +526,10 @@ export class ControllerManager {
     return this.accessoryRuntime
   }
 
+  public getAccessoryOutput(): AccessoryOutputState {
+    return this.accessoryOutput
+  }
+
   /**
    * Restart controllers to pick up configuration changes
    * This shuts down existing controllers and reinitializes them

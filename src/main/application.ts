@@ -5,6 +5,7 @@ import { ControllerManager } from './controllers/ControllerManager'
 import { setupMenu, type HelpMenuActions } from './menu'
 import { logsDirectory } from './logging/logsDirectory'
 import { BlackoutShortcut } from './blackoutShortcut'
+import { AccessoryKeyShortcuts } from './accessoryKeyShortcuts'
 import { toggleMasterBlackout } from './ipc/master-output-handlers'
 import {
   normalizeBlackoutShortcutKey,
@@ -30,6 +31,7 @@ export class Application {
   private applicationShutdownPromise: Promise<void> | null = null
   private applicationShutdownCompleted = false
   private readonly blackoutShortcut = new BlackoutShortcut()
+  private readonly accessoryKeys = new AccessoryKeyShortcuts()
   private notices: NoticeService | null = null
 
   /**
@@ -111,6 +113,15 @@ export class Application {
       )
     } catch (error) {
       log.error('Failed to arm the blackout shortcut:', error)
+    }
+    try {
+      this.accessoryKeys.init(
+        ({ id, trigger }) =>
+          this.controllerManager.getAccessoryRuntime().keyEdge(id, trigger, 'down'),
+        this.controllerManager.getAccessoryOutput(),
+      )
+    } catch (error) {
+      log.error('Failed to arm the accessory keys:', error)
     }
 
     // Initialize controllers
@@ -231,6 +242,11 @@ export class Application {
           this.blackoutShortcut.dispose()
         } catch (error) {
           log.error('Failed to release the blackout shortcut:', error)
+        }
+        try {
+          this.accessoryKeys.dispose()
+        } catch (error) {
+          log.error('Failed to release the accessory keys:', error)
         }
 
         // Notice work still in flight stops here, so it writes nothing after the settings settle.

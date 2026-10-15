@@ -79,6 +79,10 @@ jest.mock('../blackoutShortcut', () => ({
   })),
 }))
 
+jest.mock('../accessoryKeyShortcuts', () => ({
+  AccessoryKeyShortcuts: jest.fn(() => ({ init: jest.fn(), dispose: jest.fn() })),
+}))
+
 import { shell } from 'electron'
 import { Application } from '../application'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
