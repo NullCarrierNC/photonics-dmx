@@ -8,6 +8,7 @@ import LightsDmxChannelsPreview from './LightsDmxChannelsPreview'
 import BrightnessScalingPreviewToggle from './BrightnessScalingPreviewToggle'
 import PopOutButton from './controls/PopOutButton'
 import PoppedOutPlaceholder from './PoppedOutPlaceholder'
+import { AccessoryChannelsPreview, AccessoryPreviewStrip } from './accessories/AccessoryPreview'
 import { usePopOutWindows } from '../hooks/usePopOutWindows'
 import { closeDmxPreviewWindow, openDmxPreviewWindow } from '../ipcApi'
 import { createLogger } from '../../../shared/logger'
@@ -42,13 +43,16 @@ export const LiveLightsDmxPreview: React.FC<{
 }> = ({ lightingConfig, headerAction }) => {
   const dmxValues = useEffectiveDmxValues(lightingConfig)
   return (
-    <LightsDmxPreview
-      lightingConfig={lightingConfig}
-      dmxValues={dmxValues}
-      // In the card rather than on the page, so every host places it identically.
-      cornerControls={<BrightnessScalingPreviewToggle lightingConfig={lightingConfig} />}
-      headerAction={headerAction}
-    />
+    <>
+      <LightsDmxPreview
+        lightingConfig={lightingConfig}
+        dmxValues={dmxValues}
+        // In the card rather than on the page, so every host places it identically.
+        cornerControls={<BrightnessScalingPreviewToggle lightingConfig={lightingConfig} />}
+        headerAction={headerAction}
+      />
+      <AccessoryPreviewStrip />
+    </>
   )
 }
 
@@ -94,5 +98,10 @@ export const LiveLightsDmxChannelsPreview: React.FC<{ lightingConfig: LightingCo
   lightingConfig,
 }) => {
   const dmxValues = useEffectiveDmxValues(lightingConfig)
-  return <LightsDmxChannelsPreview lightingConfig={lightingConfig} dmxValues={dmxValues} />
+  return (
+    <>
+      <LightsDmxChannelsPreview lightingConfig={lightingConfig} dmxValues={dmxValues} />
+      <AccessoryChannelsPreview />
+    </>
+  )
 }
