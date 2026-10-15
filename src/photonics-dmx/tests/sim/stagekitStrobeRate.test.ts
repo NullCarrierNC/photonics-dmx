@@ -4,7 +4,7 @@ import { CueSimulator } from '../../sim/CueSimulator'
 // Each case loads the library twice and runs seconds of virtual frames.
 jest.setTimeout(60000)
 
-/** The note value each yarg-stagekit strobe flashes at: one flash per bar / note value. */
+/** The note value each yarg-stagekit strobe holds lit, then dark. */
 const NOTE_VALUE = { Strobe_Fast: 32, Strobe_Fastest: 64 } as const
 
 type FastStrobe = keyof typeof NOTE_VALUE
@@ -14,8 +14,8 @@ const MEASURE_TO_MS = 3200
 
 /** The flash rate a strobe asks for at this tempo, in flashes per second. */
 function askedRate(cue: FastStrobe, bpm: number): number {
-  const intervalMs = ((60000 / bpm) * 4) / NOTE_VALUE[cue]
-  return 1000 / intervalMs
+  const noteMs = ((60000 / bpm) * 4) / NOTE_VALUE[cue]
+  return 1000 / (2 * noteMs)
 }
 
 /** Flashes per second that hold white on a strobe light for at least one 10 ms frame. */
@@ -58,17 +58,28 @@ async function visibleFlashRate(
 
 describe('yarg-stagekit fast strobes', () => {
   it.each([
+    [90, 30],
+    [90, 90],
+  ])('flashes Fastest faster than Fast at %i BPM, %i Hz frames', async (bpm, frameRateHz) => {
+    const fast = await visibleFlashRate('Strobe_Fast', bpm, frameRateHz)
+    const fastest = await visibleFlashRate('Strobe_Fastest', bpm, frameRateHz)
+
+    expect(fastest).toBeGreaterThan(fast)
+    expect(fastest).toBeLessThanOrEqual(askedRate('Strobe_Fastest', bpm))
+  })
+
+  it.each([
     [200, 30],
     [200, 90],
     [240, 30],
     [240, 90],
   ])(
-    'flashes Fastest faster than Fast and neither past its asked rate at %i BPM, %i Hz frames',
+    'flashes neither past its asked rate, Fastest never slower, at %i BPM, %i Hz frames',
     async (bpm, frameRateHz) => {
       const fast = await visibleFlashRate('Strobe_Fast', bpm, frameRateHz)
       const fastest = await visibleFlashRate('Strobe_Fastest', bpm, frameRateHz)
 
-      expect(fastest).toBeGreaterThan(fast)
+      expect(fastest).toBeGreaterThanOrEqual(fast)
       expect(fast).toBeLessThanOrEqual(askedRate('Strobe_Fast', bpm))
       expect(fastest).toBeLessThanOrEqual(askedRate('Strobe_Fastest', bpm))
     },

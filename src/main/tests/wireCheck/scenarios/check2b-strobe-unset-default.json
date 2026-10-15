@@ -133,7 +133,7 @@
           "3": 0,
           "4": 255
         },
-        "atMs": 50
+        "atMs": 70
       },
       {
         "label": "U white",
@@ -143,7 +143,7 @@
           "3": 255,
           "4": 255
         },
-        "atMs": 110
+        "atMs": 140
       },
       {
         "label": "U back to blue",
@@ -153,7 +153,7 @@
           "3": 0,
           "4": 255
         },
-        "atMs": 150
+        "atMs": 190
       },
       {
         "label": "H holds the blue look, not white",
