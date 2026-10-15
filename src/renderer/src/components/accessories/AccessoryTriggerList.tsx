@@ -4,8 +4,11 @@ import type { AccessoryTrigger } from '../../../../photonics-dmx/types/accessori
 import type { CueType } from '../../../../photonics-dmx/cues/types/cueTypes'
 import { FIELD_CLASS } from '../controls/fieldClasses'
 import { ACCESSORY_CUE_TYPE_OPTIONS, cueTypeLabel, triggerLabel } from './accessoryDisplay'
+import { AccessoryKeyTrigger } from './AccessoryKeyTrigger'
 
-type AddableType = 'fog' | 'strobe' | 'bonus-effect' | 'cue-types'
+const NEW_KEY = { code: 'F9', ctrl: false, alt: false, shift: false, meta: false }
+
+type AddableType = 'fog' | 'strobe' | 'bonus-effect' | 'cue-types' | 'key'
 
 const ADDABLE: ReadonlyArray<{ type: AddableType; label: string; help: string }> = [
   {
@@ -27,6 +30,11 @@ const ADDABLE: ReadonlyArray<{ type: AddableType; label: string; help: string }>
     type: 'cue-types',
     label: 'Lighting cues',
     help: 'YARG only. Fires for the max duration when one of the chosen cues starts.',
+  },
+  {
+    type: 'key',
+    label: 'Key',
+    help: 'A key press fires it.',
   },
 ]
 
@@ -53,7 +61,11 @@ export function AccessoryTriggerList({
   const add = (type: AddableType): void => {
     onChange([
       ...triggers,
-      type === 'cue-types' ? { type, cueTypes: [ACCESSORY_CUE_TYPE_OPTIONS[0]] } : { type },
+      type === 'cue-types'
+        ? { type, cueTypes: [ACCESSORY_CUE_TYPE_OPTIONS[0]] }
+        : type === 'key'
+          ? { type, binding: NEW_KEY, mode: 'one-shot', scope: 'focused' }
+          : { type },
     ])
   }
   const replace = (index: number, trigger: AccessoryTrigger): void =>
@@ -90,6 +102,9 @@ export function AccessoryTriggerList({
                 <FiTrash2 />
               </button>
             </div>
+            {trigger.type === 'key' && (
+              <AccessoryKeyTrigger trigger={trigger} onChange={(next) => replace(index, next)} />
+            )}
             {trigger.type === 'cue-types' && (
               <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1">
                 {ACCESSORY_CUE_TYPE_OPTIONS.map((cueType) => (
@@ -117,7 +132,10 @@ export function AccessoryTriggerList({
         className={FIELD_CLASS}>
         <option value="">Add a trigger...</option>
         {ADDABLE.map((entry) => (
-          <option key={entry.type} value={entry.type} disabled={has(entry.type)}>
+          <option
+            key={entry.type}
+            value={entry.type}
+            disabled={entry.type !== 'key' && has(entry.type)}>
             {entry.label}
           </option>
         ))}

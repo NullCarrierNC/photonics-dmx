@@ -28,10 +28,10 @@ export interface AccessoryKeyBinding {
 }
 
 export const ACCESSORY_KEY_MODES = ['one-shot', 'while-held'] as const
-type AccessoryKeyMode = (typeof ACCESSORY_KEY_MODES)[number]
+export type AccessoryKeyMode = (typeof ACCESSORY_KEY_MODES)[number]
 
 export const ACCESSORY_KEY_SCOPES = ['focused', 'system-wide'] as const
-type AccessoryKeyScope = (typeof ACCESSORY_KEY_SCOPES)[number]
+export type AccessoryKeyScope = (typeof ACCESSORY_KEY_SCOPES)[number]
 
 /**
  * What fires an accessory. Fog and strobe hold it on while the game holds them, up to the max
