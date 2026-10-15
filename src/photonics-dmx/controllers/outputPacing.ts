@@ -24,3 +24,8 @@ export function shortestShownMs(frameIntervalMs: number, outputRateHz: number): 
   const sendIntervalMs = outputRateHz > 0 ? 1000 / outputRateHz : 0
   return Math.max(frameIntervalMs * 2, sendIntervalMs * 2)
 }
+
+/** From a strobe command, the frame its first flash is drawn in, then the shortest flash. */
+export function firstFlashMs(frameIntervalMs: number, outputRateHz: number): number {
+  return frameIntervalMs + shortestShownMs(frameIntervalMs, outputRateHz)
+}

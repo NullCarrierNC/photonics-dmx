@@ -35,12 +35,12 @@ type StrobeCommand = { atMs: number; strobe: Speed | 'off' }
 const SEND_MS = 1000 / 44
 const STROBE_WINDOW_MS = 1000
 
-/** When light A turns white, in ms from the first strobe command. */
-async function flashStarts(
+/** Light A's white sends from the first strobe command, as ms after it. */
+async function whiteSends(
   rb3Mode: Mode,
   commands: StrobeCommand[],
   durationMs: number,
-): Promise<number[]> {
+): Promise<{ ms: number; white: boolean }[]> {
   const recording = await runWireScenario(
     {
       name: `${rb3Mode}-${commands.map((c) => c.strobe).join('-')}`,
@@ -55,12 +55,25 @@ async function flashStarts(
     mockAppData,
   )
   const start = recording.marks.strobe
+  return recording.sends
+    .filter((send) => send.ms >= start)
+    .map((send) => ({
+      ms: send.ms - start,
+      white: (send.buffer[2] ?? 0) > 200 && (send.buffer[3] ?? 0) > 200,
+    }))
+}
+
+/** When light A turns white, in ms from the first strobe command. */
+async function flashStarts(
+  rb3Mode: Mode,
+  commands: StrobeCommand[],
+  durationMs: number,
+): Promise<number[]> {
   const starts: number[] = []
   let white = false
-  for (const send of recording.sends) {
-    const now = (send.buffer[2] ?? 0) > 200 && (send.buffer[3] ?? 0) > 200
-    if (now && !white && send.ms >= start) starts.push(send.ms - start)
-    white = now
+  for (const send of await whiteSends(rb3Mode, commands, durationMs)) {
+    if (send.white && !white) starts.push(send.ms)
+    white = send.white
   }
   return starts
 }
@@ -120,4 +133,24 @@ describe('RB3 cue mode strobes', () => {
       expect(starts.some((at) => at >= fromMs && at <= toMs + SEND_MS)).toBe(true)
     }
   })
+
+  it.each<Mode>(['cue', 'direct'])(
+    'show a strobe the game pulses for 4 ms for two sends in %s mode',
+    async (mode) => {
+      const sends = await whiteSends(
+        mode,
+        [
+          { atMs: 0, strobe: 'slow' },
+          { atMs: 4, strobe: 'off' },
+        ],
+        500,
+      )
+      const on = sends.find((send) => send.white)
+      const off = sends.find((send) => on !== undefined && send.ms > on.ms && !send.white)
+
+      expect(on).toBeDefined()
+      expect(off).toBeDefined()
+      expect(off!.ms - on!.ms).toBeGreaterThanOrEqual(2 * SEND_MS)
+    },
+  )
 })

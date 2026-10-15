@@ -19,6 +19,7 @@ import type { Rb3GameStateEvent, StageKitData } from '../listeners/RB3/rb3eTypes
 import { Rb3MenuFramePump } from './rb3MenuAnimation'
 import { isActiveGameplayPacket } from './rb3GameplayEvidence'
 import { StrobeWatchdog } from './strobeWatchdog'
+import { StrobeStopHold } from '../controllers/strobeStopHold'
 import type { StrobeSpeedSlot } from '../cues/types/cueTypes'
 import type { RGBIO } from '../types'
 import { createLogger } from '../../shared/logger'
@@ -59,6 +60,8 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   private _currentStrobeType: StrobeSpeedSlot | null = null
   // When the running strobe began, which every rig takes its flash phase from.
   private _strobeStartedAt = 0
+  // Holds a strobe off until the strobe's first flash has been shown.
+  private readonly strobeStopHold = new StrobeStopHold()
   // Last screen RB3E reported, so a repeat of it is not a screen change.
   private lastScreenName: string | null = null
   private readonly unsubscribeStrobeGate: () => void
@@ -276,9 +279,11 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
 
     if (strobeEffect === 'off') {
       this.strobeWatchdog.setStrobeRunning(false)
-      this.clearStrobeEffects()
+      this.stopStrobeAfterFirstFlash()
     } else if (strobeEffect) {
       this.strobeWatchdog.setStrobeRunning(true)
+      // A strobe back on before its stop landed carries on as it was.
+      this.strobeStopHold.cancel()
       // A repeated packet names the strobe already running, so only a change of type starts one.
       if (strobeEffect !== this._currentStrobeType) {
         this.startStrobe(strobeEffect)
@@ -421,9 +426,19 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
    * strobe channels the way a cue-mode strobe does.
    */
   private setStrobeType(strobeType: StrobeSpeedSlot | null): void {
+    this.strobeStopHold.cancel()
     this._currentStrobeType = strobeType
     if (strobeType) this._strobeStartedAt = monotonicNowMs()
     this.chainFanout.strobeState.setActive(strobeType, 'net')
+  }
+
+  /** Stops the strobe as a strobe off asks, once its first flash has been shown on every rig. */
+  private stopStrobeAfterFirstFlash(): void {
+    let holdMs = 0
+    if (this._currentStrobeType !== null && this.chainFanout.strobeState.isOutputEnabled()) {
+      for (const rig of this.rigs.values()) holdMs = Math.max(holdMs, rig.firstFlashMs())
+    }
+    this.strobeStopHold.stopAfter(this._strobeStartedAt, holdMs, () => this.clearStrobeEffects())
   }
 
   private clearStrobeEffects(): void {
@@ -581,6 +596,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
    */
   public destroy(): void {
     this.unsubscribeStrobeGate()
+    this.strobeStopHold.cancel()
     this.turnOffAllRigs().catch((error) => {
       log.error('StageKitDirectProcessor: Error clearing lights during destroy:', error)
     })

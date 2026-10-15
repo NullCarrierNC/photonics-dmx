@@ -717,6 +717,8 @@ describe('StageKit strobe watchdog', () => {
       strobeEffect: 'off',
       timestamp: Date.now(),
     })
+    expect(chainFanout.strobeState.getActive()).toBe('slow')
+    jest.advanceTimersByTime(100)
     expect(chainFanout.strobeState.getActive()).toBeNull()
   })
 
