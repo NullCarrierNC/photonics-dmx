@@ -178,6 +178,7 @@ export {
   getMasterOutput,
   getRunningMotionCue,
   getStageKitPriority,
+  sendAccessoryKeyEdge,
   sendConsoleDmx,
   setClockRate,
   setConsoleFixtureConfig,

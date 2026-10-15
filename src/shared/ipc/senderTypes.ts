@@ -87,6 +87,11 @@ export interface SenderInvokeMap {
     request: { id: string }
     response: IpcSuccessResult | IpcErrorResult
   }
+  /** A key trigger pressed or released in a Photonics window. `trigger` indexes its triggers. */
+  [LIGHT.ACCESSORY_KEY_EDGE]: {
+    request: { id: string; trigger: number; edge: 'down' | 'up' }
+    response: IpcSuccessResult | IpcErrorResult
+  }
   [LIGHT.CONSOLE_SET_FIXTURE_CONFIG]: {
     request: {
       rigId: string

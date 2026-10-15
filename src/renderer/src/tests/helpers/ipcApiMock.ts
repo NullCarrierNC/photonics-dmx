@@ -279,6 +279,7 @@ const ANSWERS: Api = {
   getMasterOutput: async () => MASTER_OUTPUT,
   getAccessoryStates: async () => [],
   testAccessory: async () => accepted,
+  sendAccessoryKeyEdge: async () => accepted,
   setMasterOutput: async (update) => ({ success: true, state: { ...MASTER_OUTPUT, ...update } }),
   enableConsole: async () => accepted,
   disableConsole: async () => accepted,

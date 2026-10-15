@@ -4,6 +4,7 @@ import { useMasterOutputSync } from '../hooks/useMasterOutputSync'
 import { useAudioEnabledSync } from '../hooks/useAudioEnabledSync'
 import { useListenerEnabledSync } from '../hooks/useListenerEnabledSync'
 import { useAccessoriesSync } from '../hooks/useAccessoriesSync'
+import { useAccessoryKeyTriggers } from '../hooks/useAccessoryKeyTriggers'
 import { ToastStack } from './Toast'
 import { ConfirmModalHost } from './ConfirmModalHost'
 
@@ -19,6 +20,7 @@ const WindowShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   useAudioEnabledSync()
   useListenerEnabledSync()
   useAccessoriesSync()
+  useAccessoryKeyTriggers()
   useBlackoutShortcut()
   return (
     <>
