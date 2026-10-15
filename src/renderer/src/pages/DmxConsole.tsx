@@ -452,11 +452,9 @@ const DmxConsole: React.FC = () => {
     rigConfig.strobeLights.length === 0
 
   return (
-    <div className="p-6 w-full max-w-7xl mx-auto bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-200">
-      <h1 className="text-2xl font-bold mb-4 text-gray-800 dark:text-gray-200">DMX Console</h1>
-
+    <div>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">
-        The DMX Console allows you to manually control the lights you have configured in Lights
+        The DMX Console allows you to manually control the lights you have configured in Light
         Layout. This lets you confirm your channel assignments are correct for each light.
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">

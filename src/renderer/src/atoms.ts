@@ -21,7 +21,7 @@ import {
  */
 export const currentPageAtom = atom<Pages>(Pages.Status)
 
-export type DmxSetupTab = 'templates' | 'layout' | 'accessories'
+export type DmxSetupTab = 'templates' | 'layout' | 'accessories' | 'console'
 
 /** The DMX Setup page's open tab, kept while the user visits other pages. */
 export const dmxSetupTabAtom = atom<DmxSetupTab>('templates')

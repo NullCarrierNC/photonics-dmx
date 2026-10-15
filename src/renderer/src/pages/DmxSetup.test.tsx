@@ -26,6 +26,7 @@ jest.mock('./DmxAccessories', () => ({
   __esModule: true,
   default: () => <p>accessories tab</p>,
 }))
+jest.mock('./DmxConsole', () => ({ __esModule: true, default: () => <p>console tab</p> }))
 
 import DmxSetup from './DmxSetup'
 
@@ -46,12 +47,19 @@ describe('DmxSetup', () => {
     expect(store.get(dmxSetupTabAtom)).toBe('layout')
   })
 
-  it('offers the DMX Accessories tab', () => {
+  it('offers the DMX Accessories and DMX Console tabs, in that order', () => {
     renderWithProviders(<DmxSetup />)
 
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Light Templates',
+      'Light Layout',
+      'DMX Accessories',
+      'DMX Console',
+    ])
     fireEvent.click(screen.getByRole('tab', { name: 'DMX Accessories' }))
-
     expect(screen.getByText('accessories tab')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'DMX Console' }))
+    expect(screen.getByText('console tab')).toBeInTheDocument()
   })
 
   it('reopens on the tab the user left it on', () => {

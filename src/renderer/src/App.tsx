@@ -396,7 +396,7 @@ export const App = (): JSX.Element => {
 
   // Load DMX rigs at app start so any page that surfaces rig-aware UI (e.g. RoutedRigsHint
   // under the wire-sender toggles on the Status page) has data on first paint instead of
-  // waiting for a route that happens to fetch rigs itself (Light Layout, DMX Console, etc.).
+  // waiting for a route that happens to fetch rigs itself (Light Layout, the DMX Console, etc.).
   useEffect(() => {
     const loadDmxRigs = async (): Promise<void> => {
       try {
