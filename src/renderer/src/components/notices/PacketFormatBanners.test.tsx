@@ -141,14 +141,14 @@ describe('PacketFormatBanners', () => {
     )
   })
 
-  it('checks nothing when the user stays on unsaved Light Layout edits', async () => {
+  it('checks nothing when the user stays on unsaved DMX Setup edits', async () => {
     const store = renderWith([{ source: 'yarg' }], [], { unsaved: true })
-    act(() => store.set(currentPageAtom, Pages.LightLayout))
+    act(() => store.set(currentPageAtom, Pages.DmxSetup))
 
     fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
     await act(async () => store.get(confirmRequestAtom)!.resolve(false))
 
-    expect(store.get(currentPageAtom)).toBe(Pages.LightLayout)
+    expect(store.get(currentPageAtom)).toBe(Pages.DmxSetup)
     expect(ipcApiMock.checkForNotices).not.toHaveBeenCalled()
   })
 

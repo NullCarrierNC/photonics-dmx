@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 /**
- * My Lights opens its editor in a modal. These cover what opens it, that saving and deleting still
+ * Light Templates opens its editor in a modal. These cover what opens it, that saving and deleting still
  * persist through the same optimistic path, and the discard guard: dismissing an edited light asks
  * first and keeps the editor open when the prompt is declined.
  */
@@ -31,7 +31,7 @@ jest.mock(
 const saveMyLights = jest.mocked(ipcApi.saveMyLights)
 
 // Imported after the mocks are set up.
-import MyLights from './MyLights'
+import LightTemplates from './LightTemplates'
 import { ToastStack } from '../components/Toast'
 import ConfirmModalHost from '../components/ConfirmModalHost'
 
@@ -52,7 +52,7 @@ function renderPage(lights: DmxFixture[] = [fixture()]) {
   // The window's toast stack and confirm host render beside the page, as the app renders them.
   return renderWithProviders(
     <>
-      <MyLights />
+      <LightTemplates />
       <ToastStack />
       <ConfirmModalHost />
     </>,
@@ -77,7 +77,7 @@ beforeEach(() => {
 })
 afterEach(() => cleanup())
 
-describe('MyLights editor modal', () => {
+describe('Light Templates editor modal', () => {
   it('stays closed until a light is chosen', () => {
     renderPage()
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -258,7 +258,7 @@ function unloadIsRefused(): boolean {
   return event.defaultPrevented
 }
 
-describe('MyLights unsaved changes on window close', () => {
+describe('Light Templates unsaved changes on window close', () => {
   const reportUnsavedChanges = jest.mocked(ipcApi.reportUnsavedChanges)
 
   it('lets the window close while the open light is unchanged', () => {

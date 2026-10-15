@@ -14,8 +14,7 @@ const Header: React.FC = () => {
   // the Cue Editor (see AppPageRouter), so it carries that page's title.
   const pageTitles: Record<Pages, string> = {
     [Pages.Status]: 'Status',
-    [Pages.MyLights]: 'My Lights',
-    [Pages.LightLayout]: 'Light Layout',
+    [Pages.DmxSetup]: 'DMX Setup',
     [Pages.DmxConsole]: 'DMX Console',
     [Pages.NetworkDebug]: 'Network Debug',
     [Pages.CuePreview]: 'DMX Preview',

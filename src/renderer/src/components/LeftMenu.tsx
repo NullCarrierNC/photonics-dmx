@@ -2,7 +2,6 @@ import * as React from 'react'
 import { FaMoon, FaSun, FaLightbulb, FaPlay, FaInfinity } from 'react-icons/fa'
 import {
   FiActivity,
-  FiLayout,
   FiCpu,
   FiInfo,
   FiSettings,
@@ -66,22 +65,13 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           {!isCollapsed && <span className="text-[10pt]">Status</span>}
         </button>
 
-        {/* My Lights Button */}
+        {/* DMX Setup Button */}
         <button
-          onClick={() => void handleMenuClick(Pages.MyLights)}
-          className={buttonClasses(Pages.MyLights)}
-          title={isCollapsed ? 'My Lights' : undefined}>
+          onClick={() => void handleMenuClick(Pages.DmxSetup)}
+          className={buttonClasses(Pages.DmxSetup)}
+          title={isCollapsed ? 'DMX Setup' : undefined}>
           <FaLightbulb className="text-xl" />
-          {!isCollapsed && <span className="text-[10pt]">My Lights</span>}
-        </button>
-
-        {/* Light Layout Button */}
-        <button
-          onClick={() => void handleMenuClick(Pages.LightLayout)}
-          className={buttonClasses(Pages.LightLayout)}
-          title={isCollapsed ? 'Light Layout' : undefined}>
-          <FiLayout className="text-xl" />
-          {!isCollapsed && <span className="text-[10pt]">Light Layout</span>}
+          {!isCollapsed && <span className="text-[10pt]">DMX Setup</span>}
         </button>
 
         {/* DMX Console */}

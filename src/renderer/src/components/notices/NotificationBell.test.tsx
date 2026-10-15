@@ -75,19 +75,19 @@ describe('NotificationBell', () => {
     expect(container.querySelector('svg')).toHaveClass('text-red-500')
   })
 
-  it('asks before leaving unsaved Light Layout edits', () => {
+  it('asks before leaving unsaved DMX Setup edits', () => {
     const { store } = renderWithProviders(
       <>
         <UnsavedEdits />
         <NotificationBell />
       </>,
-      { seed: (set) => set(currentPageAtom, Pages.LightLayout) },
+      { seed: (set) => set(currentPageAtom, Pages.DmxSetup) },
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
 
     expect(store.get(confirmRequestAtom)?.title).toBe('Unsaved changes')
-    expect(store.get(currentPageAtom)).toBe(Pages.LightLayout)
+    expect(store.get(currentPageAtom)).toBe(Pages.DmxSetup)
   })
 
   it('opens the Notifications page', () => {

@@ -12,8 +12,7 @@ jest.mock(
     ).ipcApiMock,
 )
 jest.mock('../pages/Status', () => ({ __esModule: true, default: () => 'page:Status' }))
-jest.mock('../pages/MyLights', () => ({ __esModule: true, default: () => 'page:MyLights' }))
-jest.mock('../pages/LightsLayout', () => ({ __esModule: true, default: () => 'page:LightsLayout' }))
+jest.mock('../pages/DmxSetup', () => ({ __esModule: true, default: () => 'page:DmxSetup' }))
 jest.mock('../pages/NetworkDebug', () => ({ __esModule: true, default: () => 'page:NetworkDebug' }))
 jest.mock('../pages/DmxPreview', () => ({ __esModule: true, default: () => 'page:DmxPreview' }))
 jest.mock('../pages/CueSimulation', () => ({
@@ -37,8 +36,7 @@ describe('AppPageRouter', () => {
 
   it.each([
     [Pages.Status, 'page:Status'],
-    [Pages.MyLights, 'page:MyLights'],
-    [Pages.LightLayout, 'page:LightsLayout'],
+    [Pages.DmxSetup, 'page:DmxSetup'],
     [Pages.DmxConsole, 'page:DmxConsole'],
     [Pages.CuePreview, 'page:DmxPreview'],
     [Pages.CueSimulation, 'page:CueSimulation'],

@@ -444,7 +444,7 @@ const LightsLayout = () => {
   const { frontCount, backCount } = splitLights(selectedCount || 0, assignedToBack)
 
   return (
-    <div className="p-6 w-full mx-auto bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-200">
+    <div>
       {pendingImport !== null && (
         <ImportRigModal
           key={pendingImport.sourceBasename}
@@ -490,8 +490,8 @@ const LightsLayout = () => {
       ) : myFixtures.length === 0 ? (
         <div className="mt-8 text-center text-lg font-semibold text-orange-600">
           You have configured lights, but they need valid channel assignments. <br />
-          Please go to My Lights and assign channel values greater than 0 to all channels for your
-          lights.
+          Please go to Light Templates and assign channel values greater than 0 to all channels for
+          your lights.
         </div>
       ) : (
         <>

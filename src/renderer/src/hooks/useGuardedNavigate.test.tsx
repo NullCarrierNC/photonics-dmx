@@ -27,7 +27,7 @@ function renderOn(page: Pages, unsaved: boolean) {
 
 describe('useGuardedNavigate', () => {
   it('switches page straight away when nothing is unsaved', async () => {
-    const { result, store } = renderOn(Pages.LightLayout, false)
+    const { result, store } = renderOn(Pages.DmxSetup, false)
 
     await act(async () => expect(await result.current(Pages.Notifications)).toBe(true))
 
@@ -35,8 +35,8 @@ describe('useGuardedNavigate', () => {
     expect(store.get(confirmRequestAtom)).toBeNull()
   })
 
-  it('stays on Light Layout when the user keeps their unsaved edits', async () => {
-    const { result, store } = renderOn(Pages.LightLayout, true)
+  it('stays on DMX Setup when the user keeps their unsaved edits', async () => {
+    const { result, store } = renderOn(Pages.DmxSetup, true)
 
     let switched: Promise<boolean> = Promise.resolve(true)
     act(() => {
@@ -49,11 +49,11 @@ describe('useGuardedNavigate', () => {
     })
 
     expect(await switched).toBe(false)
-    expect(store.get(currentPageAtom)).toBe(Pages.LightLayout)
+    expect(store.get(currentPageAtom)).toBe(Pages.DmxSetup)
   })
 
-  it('leaves Light Layout when the user discards their edits', async () => {
-    const { result, store } = renderOn(Pages.LightLayout, true)
+  it('leaves DMX Setup when the user discards their edits', async () => {
+    const { result, store } = renderOn(Pages.DmxSetup, true)
 
     let switched: Promise<boolean> = Promise.resolve(false)
     act(() => {
@@ -69,18 +69,18 @@ describe('useGuardedNavigate', () => {
   })
 
   it('asks before leaving any page that guards unsaved changes', () => {
-    const { result, store } = renderOn(Pages.MyLights, true)
+    const { result, store } = renderOn(Pages.DmxConsole, true)
 
     act(() => void result.current(Pages.Notifications))
 
     expect(store.get(confirmRequestAtom)?.title).toBe('Unsaved changes')
-    expect(store.get(currentPageAtom)).toBe(Pages.MyLights)
+    expect(store.get(currentPageAtom)).toBe(Pages.DmxConsole)
   })
 
   it('asks nothing when the page asked for is the one shown', async () => {
-    const { result, store } = renderOn(Pages.LightLayout, true)
+    const { result, store } = renderOn(Pages.DmxSetup, true)
 
-    await act(async () => expect(await result.current(Pages.LightLayout)).toBe(true))
+    await act(async () => expect(await result.current(Pages.DmxSetup)).toBe(true))
 
     expect(store.get(confirmRequestAtom)).toBeNull()
   })

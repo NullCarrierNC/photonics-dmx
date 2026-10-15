@@ -14,7 +14,7 @@ import { useConfirm } from '../hooks/useConfirm'
 import { useUnloadGuard } from '../hooks/useUnloadGuard'
 import { createLogger } from '../../../shared/logger'
 
-const log = createLogger('MyLights')
+const log = createLogger('LightTemplates')
 
 /** Whether any light in any rig is built from the template with this id. */
 function placedInARig(rigs: DmxRig[], templateId: string): boolean {
@@ -32,7 +32,8 @@ function joinNames(names: string[]): string {
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
-const MyLights = () => {
+/** The DMX Setup tab where each kind of fixture gets its channel template. */
+const LightTemplates = () => {
   const { showToast } = useToast()
   const confirm = useConfirm()
   const [myLights, setMyLights] = useAtom(myDmxLightsAtom)
@@ -189,14 +190,12 @@ const MyLights = () => {
     currentLight && currentLight.id && myLights.some((light) => light.id === currentLight.id)
 
   return (
-    <div className="p-6 w-full mx-auto bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-200">
-      <h1 className="text-2xl font-bold mb-4 text-gray-800 dark:text-gray-200">My Lights</h1>
-
+    <div>
       {/* prettier-ignore */}
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         Here you define the types of lights in your setup and map their DMX channels. Create{' '}
         <em>one</em> light for each unique type of fixture in your setup. The lights you create will
-        be available in the <em>Lights Layout</em> where different channels can be assigned.
+        be available in the <em>Light Layout</em> where different channels can be assigned.
       </p>
 
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
@@ -297,4 +296,4 @@ const MyLights = () => {
   )
 }
 
-export default MyLights
+export default LightTemplates
