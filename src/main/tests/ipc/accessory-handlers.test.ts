@@ -11,8 +11,13 @@ jest.mock('../../utils/windowUtils', () => ({
 
 function setup() {
   const saveAccessories = jest.fn(async (_accessories: DmxAccessory[]) => {})
-  const host = { getConfig: () => ({ getAccessories: () => [], saveAccessories }) }
-  return { save: (data: unknown) => saveAccessoryList(host, data), saveAccessories }
+  const setAccessories = jest.fn((_accessories: readonly DmxAccessory[]) => {})
+  const host = { getConfig: () => ({ getAccessories: () => [], saveAccessories }), setAccessories }
+  return {
+    save: (data: unknown) => saveAccessoryList(host, data),
+    saveAccessories,
+    setAccessories,
+  }
 }
 
 beforeEach(() => {
@@ -20,12 +25,13 @@ beforeEach(() => {
 })
 
 describe('saveAccessoryList', () => {
-  it('saves a valid list and tells every window', async () => {
-    const { save, saveAccessories } = setup()
+  it('saves a valid list, applies it and tells every window', async () => {
+    const { save, saveAccessories, setAccessories } = setup()
 
     expect(await save([smokeMachine()])).toEqual({ success: true })
 
     expect(saveAccessories).toHaveBeenCalledWith([smokeMachine()])
+    expect(setAccessories).toHaveBeenCalledWith([smokeMachine()])
     expect(sendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.ACCESSORIES_CHANGED, [
       smokeMachine(),
     ])

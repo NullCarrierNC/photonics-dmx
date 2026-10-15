@@ -2,7 +2,7 @@ limit 600
 Auto-generated: non-test sources under src/ that exceed the line limit.
 Regenerate after a split with node tools/size-budget.mjs --write, which only lowers or removes entries. Raise or add one by hand, in the commit whose code needs it.
 1217 src/photonics-dmx/cues/node/runtime/BaseNodeExecutionEngine.ts
-881 src/photonics-dmx/controllers/DmxPublisher.ts
+939 src/photonics-dmx/controllers/DmxPublisher.ts
 726 src/renderer/src/components/cue-editor/lib/graphLayout.ts
 726 src/services/configuration/ConfigFile.ts
 723 src/photonics-dmx/cues/node/runtime/NodeExecutionEngine.ts
@@ -16,10 +16,10 @@ Regenerate after a split with node tools/size-budget.mjs --write, which only low
 640 src/photonics-dmx/cues/registries/CueSelectionPolicy.ts
 638 src/photonics-dmx/controllers/sequencer/EffectScheduler.ts
 630 src/services/configuration/ConfigurationManager.ts
+620 src/main/controllers/ControllerManager.ts
 619 src/photonics-dmx/controllers/sequencer/EffectManager.ts
 615 src/main/controllers/ListenerCoordinator.ts
 615 src/photonics-dmx/listeners/YARG/YargNetworkListener.ts
 612 src/renderer/src/components/cue-editor/hooks/useCueFiles.ts
 612 src/renderer/src/services/AudioCaptureManager.ts
-610 src/main/controllers/ControllerManager.ts
 610 src/photonics-dmx/cues/registries/CueRegistry.ts

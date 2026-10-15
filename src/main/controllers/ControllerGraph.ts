@@ -11,6 +11,7 @@ import { DmxLightManager } from '../../photonics-dmx/controllers/DmxLightManager
 import { DmxPublisher } from '../../photonics-dmx/controllers/DmxPublisher'
 import { VenueFrameProcessor } from '../../photonics-dmx/controllers/VenueFrameProcessor'
 import { MasterOutputState } from '../../photonics-dmx/controllers/MasterOutputState'
+import type { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
 import { SenderManager } from '../../photonics-dmx/controllers/SenderManager'
 import { LightingConfiguration, ConfigStrobeType } from '../../photonics-dmx/types'
 import { CueHandler } from '../../photonics-dmx/cueHandlers/CueHandler'
@@ -41,6 +42,7 @@ export interface ControllerGraphDeps {
   chainFanout: ChainFanout
   venueFrameProcessor: VenueFrameProcessor
   masterOutput: MasterOutputState
+  accessoryOutput?: AccessoryOutputState
 }
 
 /**
@@ -208,6 +210,7 @@ export class ControllerGraph {
       ),
       frameProcessor: this.deps.venueFrameProcessor,
       masterOutput: this.deps.masterOutput,
+      accessoryOutput: this.deps.accessoryOutput,
       // Read per frame, so both values and a change of input apply without a restart.
       getLagCompensationMs: () =>
         resolveLagCompensationMs(
@@ -227,9 +230,11 @@ export class ControllerGraph {
     this.deps.venueFrameProcessor.setVenuePostProcessingEnabled(
       normalizeVenuePostProcessingEnabled(config.getPreference('venuePostProcessingEnabled')),
     )
-    // The first build seeds the persisted half of the master output controls. Later builds keep
-    // the live state, which can hold a change whose save failed, and blackout is session-only.
+    // The first build seeds the persisted half of the master output controls and the accessory
+    // list. Later builds keep the live state, which can hold a change whose save failed, and
+    // blackout is session-only.
     if (!this.masterOutputSeeded) {
+      this.deps.accessoryOutput?.setAccessories(config.getAccessories())
       this.deps.masterOutput.setDimmerPercent(
         normalizeMasterDimmerPercent(config.getPreference('masterDimmerPercent')),
       )

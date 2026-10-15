@@ -96,6 +96,7 @@ export function stubConfig(prefs: Record<string, unknown> = {}): ConfigurationMa
     getCueGroupSelectionMode: () => 'withinSong',
     getDmxRig: (id: string) => ({ id }),
     getActiveRigs: () => [],
+    getAccessories: () => [],
   } as unknown as ConfigurationManager
 }
 

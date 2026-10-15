@@ -1,0 +1,33 @@
+import type { WireSenderId } from '../types/rigs'
+import type { AccessoryRow } from './AccessoryOutputState'
+
+/**
+ * Writes the accessory rows into a frame, after the lights, so a channel an accessory shares with a
+ * light carries the accessory's value. While the gate is off every row writes 0. Blackout is left
+ * to the master output, which zeroes the accessory channels as each frame leaves.
+ */
+export function writeAccessoryRows(
+  rows: readonly AccessoryRow[],
+  gateOpen: boolean,
+  targetsFor: (outputs: WireSenderId[] | undefined) => readonly WireSenderId[],
+  bufferFor: (wireId: WireSenderId) => Record<number, number>,
+  preview: Record<number, number> | null,
+): void {
+  for (const row of rows) {
+    const value = gateOpen ? row.value : 0
+    for (const wireId of targetsFor(row.outputs)) bufferFor(wireId)[row.channel] = value
+    if (preview !== null) preview[row.channel] = value
+  }
+}
+
+/** The accessory channels each wire slot carries, which blackout zeroes. */
+export function accessoryChannels(rows: readonly AccessoryRow[], wireId: WireSenderId): number[] {
+  return rows
+    .filter((row) => row.outputs === undefined || row.outputs.includes(wireId))
+    .map((row) => row.channel)
+}
+
+/** Identifies the rows by channel and routing, so a value change alone does not rebuild plans. */
+export function accessoryLayoutKey(rows: readonly AccessoryRow[]): string {
+  return rows.map((row) => `${row.channel}:${row.outputs?.join('+') ?? '*'}`).join(',')
+}

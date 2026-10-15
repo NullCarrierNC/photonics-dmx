@@ -9,6 +9,8 @@ import type { DmxValuesPayload } from '../../shared/ipcTypes'
 import { blackoutUniverse } from '../helpers/dmxHelpers'
 import { scaleDmxValueByPercent } from '../helpers/brightnessScaling'
 import { MASTER_DIMMER_MAX_PERCENT, type MasterOutputState } from './MasterOutputState'
+import type { AccessoryRow } from './AccessoryOutputState'
+import { accessoryChannels } from './publisherAccessoryOutput'
 
 /**
  * Whether a fixture's master dimmer channel dims it: an address that no other channel of the
@@ -72,6 +74,16 @@ export function buildMasterChannelPlan(fixtures: Iterable<DmxFixture>): MasterCh
 
 const CONSOLE_BLACKOUT = blackoutUniverse()
 
+/** `plan` with blackout also zeroing `channels`, for the accessory channels on a wire. */
+function withBlackoutChannels(plan: MasterChannelPlan, channels: number[]): MasterChannelPlan {
+  if (channels.length === 0) return plan
+  const blackoutOnly = new Set(plan.blackoutOnly)
+  for (const channel of channels) {
+    if (!plan.level.has(channel)) blackoutOnly.add(channel)
+  }
+  return { ...plan, blackoutOnly }
+}
+
 /**
  * A frame as the master output leaves it. Returns `buffer` itself when the controls change
  * nothing, and a new object otherwise.
@@ -110,6 +122,13 @@ export class MasterOutputPlans {
   private rigs: Array<[string, PlannedRig]> = []
   private readonly rigPlans = new Map<string, MasterChannelPlan>()
   private readonly slotPlans = new Map<WireSenderId, MasterChannelPlan>()
+  private accessoryRows: readonly AccessoryRow[] = []
+  /** Blackout zeroes the accessory channels in the preview, and nothing else there. */
+  private accessoryPreviewPlan: MasterChannelPlan = {
+    level: new Set(),
+    blackoutOnly: new Set(),
+    wholeUniverse: false,
+  }
 
   constructor(
     private readonly master: Pick<MasterOutputState, 'getOutputPercent' | 'isBlackoutActive'>,
@@ -124,14 +143,28 @@ export class MasterOutputPlans {
     this.slotPlans.clear()
   }
 
-  /** The plan for a wire slot's frame, over the rigs routed to it. */
+  /** Takes the accessory rows whose channels or routing changed. */
+  public setAccessoryRows(rows: readonly AccessoryRow[]): void {
+    this.accessoryRows = rows
+    this.accessoryPreviewPlan = {
+      level: new Set(),
+      blackoutOnly: new Set(rows.map((row) => row.channel)),
+      wholeUniverse: false,
+    }
+    this.slotPlans.clear()
+  }
+
+  /** The plan for a wire slot's frame, over the rigs and accessories routed to it. */
   public slot(wireId: WireSenderId): MasterChannelPlan {
     let plan = this.slotPlans.get(wireId)
     if (plan === undefined) {
       const fixtures = this.rigs
         .filter(([, { rig }]) => rig.outputs === undefined || rig.outputs.includes(wireId))
         .flatMap(([, { manager }]) => [...manager.getAllDmxLights().values()])
-      plan = buildMasterChannelPlan(fixtures)
+      plan = withBlackoutChannels(
+        buildMasterChannelPlan(fixtures),
+        accessoryChannels(this.accessoryRows, wireId),
+      )
       this.slotPlans.set(wireId, plan)
     }
     return plan
@@ -150,6 +183,11 @@ export class MasterOutputPlans {
       const plan = this.rigPlans.get(rigId)
       rigBuffers[rigId] = plan ? applyMasterToFrame(buffer, plan, this.master) : buffer
     }
-    return { kind: 'rigs', rigBuffers }
+    if (payload.accessories === undefined) return { kind: 'rigs', rigBuffers }
+    return {
+      kind: 'rigs',
+      rigBuffers,
+      accessories: applyMasterToFrame(payload.accessories, this.accessoryPreviewPlan, this.master),
+    }
   }
 }

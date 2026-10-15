@@ -3,6 +3,8 @@ import { DmxLightManager } from '../../photonics-dmx/controllers/DmxLightManager
 import { DmxPublisher } from '../../photonics-dmx/controllers/DmxPublisher'
 import { VenueFrameProcessor } from '../../photonics-dmx/controllers/VenueFrameProcessor'
 import { MasterOutputState } from '../../photonics-dmx/controllers/MasterOutputState'
+import { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
+import type { DmxAccessory } from '../../photonics-dmx/types/accessories'
 import { SenderManager } from '../../photonics-dmx/controllers/SenderManager'
 import { CueHandler } from '../../photonics-dmx/cueHandlers/CueHandler'
 import { ProcessorManager } from '../../photonics-dmx/processors/ProcessorManager'
@@ -114,6 +116,8 @@ export class ControllerManager {
    * reported survives a controller restart, and so publisher rebuilds do not drop it.
    */
   private readonly venueFrameProcessor = new VenueFrameProcessor()
+  /** The DMX accessory channels, owned here so a publisher rebuild keeps what fires. */
+  private readonly accessoryOutput = new AccessoryOutputState()
   /** The built controller-object graph: chains, clock, publisher, cue handlers, loaders. */
   private readonly graph: ControllerGraph
 
@@ -170,6 +174,7 @@ export class ControllerManager {
         chainFanout: this.chainFanout,
         venueFrameProcessor: this.venueFrameProcessor,
         masterOutput: this.masterOutput,
+        accessoryOutput: this.accessoryOutput,
       })
   }
 
@@ -492,6 +497,11 @@ export class ControllerManager {
 
   public getIsRb3Enabled(): boolean {
     return this.listenerLifecycle.yargRb3.getIsRb3Enabled()
+  }
+
+  /** Applies a saved accessory list to the running output. */
+  public setAccessories(accessories: readonly DmxAccessory[]): void {
+    this.accessoryOutput.setAccessories(accessories)
   }
 
   /**

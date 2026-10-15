@@ -6,6 +6,8 @@ jest.mock('../../utils/windowUtils', () => ({
   mainRuntimeBroadcaster: { emit: jest.fn() },
 }))
 
+import { AccessoryOutputState } from '../../../photonics-dmx/controllers/AccessoryOutputState'
+import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
 import { ControllerGraph, type ControllerGraphDeps } from '../../controllers/ControllerGraph'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
@@ -19,10 +21,12 @@ function makeGraph(
   prefs: Record<string, unknown> = {},
   senderManager?: SenderManager,
   masterOutput = new MasterOutputState(),
+  accessoryOutput?: AccessoryOutputState,
 ): ControllerGraph {
   const config = {
     getPreference: (key: string) => prefs[key],
     getActiveRigs: () => [],
+    getAccessories: () => [smokeMachine()],
   } as unknown as ConfigurationManager
   const deps: ControllerGraphDeps = {
     getConfig: () => config,
@@ -35,6 +39,7 @@ function makeGraph(
     chainFanout: new ChainFanout(),
     venueFrameProcessor: new VenueFrameProcessor(),
     masterOutput,
+    accessoryOutput,
   }
   return new ControllerGraph(deps)
 }
@@ -213,13 +218,14 @@ describe('ControllerGraph master output', () => {
     prefs: Record<string, unknown>,
     master: MasterOutputState,
     between: () => void = () => {},
+    accessoryOutput?: AccessoryOutputState,
   ): void {
     jest.useFakeTimers()
     const senderManager = new SenderManager({
       broadcaster: { emit: () => {} },
       hasReceivers: () => false,
     })
-    const graph = makeGraph({ clockRate: 10, ...prefs }, senderManager, master)
+    const graph = makeGraph({ clockRate: 10, ...prefs }, senderManager, master, accessoryOutput)
     try {
       graph.buildChains()
       between()
@@ -231,6 +237,23 @@ describe('ControllerGraph master output', () => {
       jest.useRealTimers()
     }
   }
+
+  it('seeds the accessory list on the first build and leaves it to live changes after', () => {
+    const output = new AccessoryOutputState()
+    let seeded: unknown
+    build(
+      {},
+      new MasterOutputState(),
+      () => {
+        seeded = output.getRows().map((row) => row.channel)
+        output.setAccessories([])
+      },
+      output,
+    )
+
+    expect(seeded).toEqual([100])
+    expect(output.getRows()).toEqual([])
+  })
 
   it('seeds the dimmer and both gates from preferences on the first build', () => {
     const master = new MasterOutputState()
