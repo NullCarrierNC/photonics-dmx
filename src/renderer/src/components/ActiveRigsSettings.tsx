@@ -17,7 +17,7 @@ import { createLogger } from '../../../shared/logger'
 const log = createLogger('ActiveRigsSettings')
 
 /** Human label for each wire sender, shown next to per-rig output checkboxes. */
-const WIRE_SENDER_LABELS: Record<WireSenderId, string> = {
+export const WIRE_SENDER_LABELS: Record<WireSenderId, string> = {
   sacn: 'sACN',
   artnet: 'Art-Net',
   enttecpro: 'Enttec Pro',

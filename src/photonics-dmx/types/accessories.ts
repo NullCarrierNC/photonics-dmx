@@ -87,6 +87,7 @@ export const ACCESSORIES_SCHEMA_VERSION = 1
 
 export const ACCESSORY_MAX_DURATION_MS_MIN = 100
 export const ACCESSORY_MAX_DURATION_MS_MAX = 60_000
+export const ACCESSORY_MAX_DURATION_MS_DEFAULT = 3_000
 export const ACCESSORY_COOLDOWN_MS_MAX = 300_000
 
 /** Function keys, which no typing or game control needs, so the OS hook can take them. */

@@ -22,6 +22,10 @@ function TemplatesStub(): React.JSX.Element {
 
 jest.mock('./LightTemplates', () => ({ __esModule: true, default: () => TemplatesStub() }))
 jest.mock('./LightsLayout', () => ({ __esModule: true, default: () => <p>layout tab</p> }))
+jest.mock('./DmxAccessories', () => ({
+  __esModule: true,
+  default: () => <p>accessories tab</p>,
+}))
 
 import DmxSetup from './DmxSetup'
 
@@ -40,6 +44,14 @@ describe('DmxSetup', () => {
     expect(screen.getByText('layout tab')).toBeInTheDocument()
     expect(screen.queryByText('templates tab')).toBeNull()
     expect(store.get(dmxSetupTabAtom)).toBe('layout')
+  })
+
+  it('offers the DMX Accessories tab', () => {
+    renderWithProviders(<DmxSetup />)
+
+    fireEvent.click(screen.getByRole('tab', { name: 'DMX Accessories' }))
+
+    expect(screen.getByText('accessories tab')).toBeInTheDocument()
   })
 
   it('reopens on the tab the user left it on', () => {
