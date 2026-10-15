@@ -96,7 +96,7 @@ describe('LightsLayoutCanvas template master warning', () => {
     renderCanvas([addressed, parAt('B', 2, 5)], [noMaster])
 
     expect(screen.getByText(/until PAR has/)).toHaveTextContent(
-      'The light at position 2 stays dark until PAR has a Master Dimmer channel in My Lights.',
+      'The light at position 2 stays dark until PAR has a Master Dimmer channel in Light Templates.',
     )
   })
 
@@ -104,7 +104,7 @@ describe('LightsLayoutCanvas template master warning', () => {
     renderCanvas([parAt('D', 4, 9), parAt('B', 2, 5), parAt('C', 3, 0)], [noMaster])
 
     expect(screen.getByText(/until PAR has/)).toHaveTextContent(
-      'The lights at positions 2, 3 and 4 stay dark until PAR has a Master Dimmer channel in My Lights.',
+      'The lights at positions 2, 3 and 4 stay dark until PAR has a Master Dimmer channel in Light Templates.',
     )
   })
 
@@ -112,6 +112,6 @@ describe('LightsLayoutCanvas template master warning', () => {
     const withMaster = { ...noMaster, channels: { ...noMaster.channels, masterDimmer: 1 } }
     renderCanvas([parAt('B', 2, 5)], [withMaster])
 
-    expect(screen.queryByText(/Master Dimmer channel in My Lights/)).toBeNull()
+    expect(screen.queryByText(/Master Dimmer channel in Light Templates/)).toBeNull()
   })
 })

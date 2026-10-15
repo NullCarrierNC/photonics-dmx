@@ -25,7 +25,7 @@ interface LightsLayoutCanvasProps {
   allPrimaryLights: DmxLight[]
   currentLightingConfig: LightingConfiguration
   myFixtures: SavedFixture[]
-  /** Every template in My Lights, including the ones a rig cannot use yet. */
+  /** Every light template, including the ones a rig cannot use yet. */
   fixtureLibrary: DmxFixture[]
   activeRigId: string | null
   highlightedLight: number | null
@@ -122,8 +122,8 @@ const LightsLayoutCanvas: React.FC<LightsLayoutCanvasProps> = ({
             role="status"
             className="rounded-sm border border-amber-500 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
             {positions.length === 1
-              ? `The light at position ${positions[0]} stays dark until ${name} has a Master Dimmer channel in My Lights.`
-              : `The lights at positions ${joinPositions(positions)} stay dark until ${name} has a Master Dimmer channel in My Lights.`}
+              ? `The light at position ${positions[0]} stays dark until ${name} has a Master Dimmer channel in Light Templates.`
+              : `The lights at positions ${joinPositions(positions)} stay dark until ${name} has a Master Dimmer channel in Light Templates.`}
           </div>
         ))}
         <LightChannelAssignmentSection

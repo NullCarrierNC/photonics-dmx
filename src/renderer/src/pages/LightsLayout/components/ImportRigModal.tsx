@@ -3,9 +3,9 @@ import Modal from '../../../components/Modal'
 import { isSubmitShortcut } from '../../../utils/isSubmitShortcut'
 
 export type ImportRigSummary = {
-  /** New templates that will be added to My Lights. */
+  /** New templates that will be added to Light Templates. */
   templatesToAddCount: number
-  /** Templates reused from existing My Lights (matched by id or identical settings). */
+  /** Templates reused from existing Light Templates (matched by id or identical settings). */
   templatesReusedCount: number
   /** Rig lights whose fixture wasn't included in the file; they'll be imported unlinked. */
   orphanCount: number
@@ -98,12 +98,12 @@ const ImportRigModal: React.FC<Props> = ({
           <div className="font-semibold text-gray-700 dark:text-gray-300">Light templates</div>
           <p className="text-gray-600 dark:text-gray-400">
             {templatesToAddCount === 0
-              ? 'No new light templates: all are already in My Lights.'
-              : `${templatesToAddCount} new template${templatesToAddCount === 1 ? '' : 's'} will be added to My Lights.`}
+              ? 'No new light templates: all are already in Light Templates.'
+              : `${templatesToAddCount} new template${templatesToAddCount === 1 ? '' : 's'} will be added to Light Templates.`}
           </p>
           {templatesReusedCount > 0 && (
             <p className="text-gray-600 dark:text-gray-400">
-              {templatesReusedCount} reused from your existing My Lights (not duplicated).
+              {templatesReusedCount} reused from your existing Light Templates (not duplicated).
             </p>
           )}
           {orphanCount > 0 && (

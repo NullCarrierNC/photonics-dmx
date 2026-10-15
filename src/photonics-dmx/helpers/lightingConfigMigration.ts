@@ -232,7 +232,7 @@ export type MigrateLightingConfigurationOptions = {
  * sets `mount` on each fixture when missing, and brings a `numLights` above the front and back
  * light count down to that count.
  *
- * The Lights Layout editor writes `numLights` as the front and back light count, and on open adds
+ * The Light Layout editor writes `numLights` as the front and back light count, and on open adds
  * lights until the rig has that many. A rig with no lights keeps its count, which the editor builds
  * that many lights from.
  */

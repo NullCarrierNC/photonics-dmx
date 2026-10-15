@@ -464,7 +464,7 @@ const DmxConsole: React.FC = () => {
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         <strong>Note:</strong> Changing DMX colour channel numbers here is temporary for this
-        session only and is <strong>not saved</strong> to your rig or My Lights configuration.
+        session only and is <strong>not saved</strong> to your rig or light templates.
       </p>
 
       <div className="mb-8 flex flex-wrap items-end gap-6 pt-4">
@@ -534,8 +534,7 @@ const DmxConsole: React.FC = () => {
             </div>
             <div className="ml-3">
               <h3 className="text-sm font-medium text-yellow-800 dark:text-yellow-200">
-                No lights are configured on this rig. Add lights in My Lights and assign them in
-                Lights Layout.
+                No lights are configured on this rig. Add them in DMX Setup.
               </h3>
             </div>
           </div>

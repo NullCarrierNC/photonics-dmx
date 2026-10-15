@@ -59,7 +59,7 @@ This is Gatekeeper blocking the app because it’s not currently signed. To bypa
 
 ## Upgrading from Previous Versions
 
-Alpha 7 modified how lights with extra channels are configured. If your lights support additional colour channels like White, Amber, etc, you can configure these in the My Lights template. Once updated these additional channels will be used by Photonics!
+Alpha 7 modified how lights with extra channels are configured. If your lights support additional colour channels like White, Amber, etc, you can configure these in the light's template under DMX Setup. Once updated these additional channels will be used by Photonics!
 
 Alpha 5 introduced a new light layout, `stacked`. This is for lights mounted on a truss or T-bar where some may be up-firing while others are down-firing.
 

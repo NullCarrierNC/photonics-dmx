@@ -31,7 +31,7 @@ export function useIoSwitchHolds(): IoSwitchHolds {
   } else if (lifecycleLocked) {
     sharedHoldReason = 'The lighting controllers are starting or stopping.'
   } else if (lightsNotConfigured) {
-    sharedHoldReason = 'Configure your lights in My Lights and Lights Layout first.'
+    sharedHoldReason = 'Configure your lights in DMX Setup first.'
   }
 
   return { lifecyclePhase, lifecycleLocked, lightsNotConfigured, noActiveRig, sharedHoldReason }

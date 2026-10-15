@@ -1,5 +1,5 @@
 /**
- * Rig list reads and the output routing kept in step with them, shared by Lights Layout and
+ * Rig list reads and the output routing kept in step with them, shared by Light Layout and
  * Settings, Active Rigs.
  */
 import type { DmxRig } from '../../../photonics-dmx/types'

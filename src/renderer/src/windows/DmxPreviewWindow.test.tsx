@@ -48,6 +48,6 @@ describe('DmxPreviewWindow', () => {
 
     renderWithProviders(<DmxPreviewWindow />)
 
-    expect(screen.getByText(/Create and activate a rig in Lights Layout/)).toBeTruthy()
+    expect(screen.getByText(/Create and activate a rig in DMX Setup/)).toBeTruthy()
   })
 })

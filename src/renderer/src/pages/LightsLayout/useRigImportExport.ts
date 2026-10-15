@@ -37,7 +37,7 @@ export type PendingRigImport = {
   sourceBasename: string
   /** The validated rig from the file (not yet re-linked / renamed). */
   rig: DmxRig
-  /** New templates to persist to My Lights on commit. */
+  /** New templates to persist to Light Templates on commit. */
   templatesToAdd: DmxFixture[]
   /** Imported template id → final template id, for re-linking the rig's `fixtureId`s. */
   fixtureIdMap: Record<string, string>
@@ -161,7 +161,7 @@ export function useRigImportExport({
         )
       }
 
-      // Preview the de-dup against the current My Lights so the modal can summarize it.
+      // Preview the de-dup against the current light templates so the modal can summarize it.
       const { templatesToAdd, fixtureIdMap, reusedCount } = reconcileImportedTemplates(
         result.templates,
         myFixtureLibrary,
@@ -334,7 +334,7 @@ export function useRigImportExport({
 
     const confirmed = await confirm({
       title: 'Delete rig',
-      message: `Delete "${target.name}"? This permanently removes the rig. Your My Lights templates are not affected.`,
+      message: `Delete "${target.name}"? This permanently removes the rig. Your light templates are not affected.`,
       confirmLabel: 'Delete rig',
       danger: true,
     })

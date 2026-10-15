@@ -2,7 +2,7 @@ import { CURRENT_RIGS_SCHEMA_VERSION } from '../../photonics-dmx/helpers/lightin
 import type { PlayStep } from '../../photonics-dmx/sim/wire/playStep'
 import { isPlainObject } from '../../shared/plainObject'
 
-/** Saves new fixture templates, as My Lights does, and restarts the rig on the result. */
+/** Saves new fixture templates, as Light Templates does, and restarts the rig on the result. */
 interface SaveTemplatesStep {
   type: 'saveTemplates'
   templates: unknown[]
@@ -38,11 +38,11 @@ interface LightSpec {
   /** A `strobe` light sits in the strobe row only, as a dedicated strobe. */
   group: 'front' | 'back' | 'strobe'
   address: number
-  /** "Use as strobe" in Lights Layout. */
+  /** "Use as strobe" in Light Layout. */
   strobe?: boolean
 }
 
-/** A rig described by its templates and where each light sits, as Lights Layout places them. */
+/** A rig described by its templates and where each light sits, as Light Layout places them. */
 export interface RigSpec {
   templates: TemplateSpec[]
   lights: LightSpec[]

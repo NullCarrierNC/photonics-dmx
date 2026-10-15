@@ -157,13 +157,13 @@ describe('StatusBar', () => {
     )
   })
 
-  it('points held switches at My Lights while no lights are set up', async () => {
+  it('points held switches at DMX Setup while no lights are set up', async () => {
     await renderBar({ lights: [] })
 
     for (const name of ['YARG', 'sACN']) {
       const button = switchNamed(name)
       await waitFor(() =>
-        expect(button.closest('[title]')?.getAttribute('title')).toMatch(/My Lights/),
+        expect(button.closest('[title]')?.getAttribute('title')).toMatch(/DMX Setup/),
       )
       expect(button.disabled).toBe(true)
     }
