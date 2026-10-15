@@ -56,6 +56,7 @@ const MasterOutputSidebar: React.FC = () => {
     dimmerPercent,
     blackout,
     strobeOutputEnabled: strobeEnabled,
+    accessoriesOutputEnabled: accessoriesEnabled,
   } = useAtomValue(masterOutputAtom)
   const setMaster = useSetAtom(masterOutputAtom)
   const applyLive = useSetAtom(applyMasterOutputAtom)
@@ -105,6 +106,19 @@ const MasterOutputSidebar: React.FC = () => {
       if (saved) setPrefs((prev) => ({ ...prev, strobeOutputEnabled: next }))
     })
   }, [strobeEnabled, applyLive, reportFailure, setMaster, setPrefs])
+
+  const toggleAccessories = useCallback((): void => {
+    const next = !accessoriesEnabled
+    setMaster((prev) => ({ ...prev, accessoriesOutputEnabled: next }))
+    void applyLive({ accessoriesOutputEnabled: next })
+    void persistPrefs(
+      { accessoriesOutputEnabled: next },
+      'the accessories output setting',
+      reportFailure,
+    ).then((saved) => {
+      if (saved) setPrefs((prev) => ({ ...prev, accessoriesOutputEnabled: next }))
+    })
+  }, [accessoriesEnabled, applyLive, reportFailure, setMaster, setPrefs])
 
   return (
     <div
@@ -165,7 +179,7 @@ const MasterOutputSidebar: React.FC = () => {
         </span>
       </div>
 
-      <div className="pb-3 shrink-0">
+      <div className="pb-3 shrink-0 flex flex-col gap-2">
         <button
           type="button"
           onClick={toggleStrobe}
@@ -182,6 +196,21 @@ const MasterOutputSidebar: React.FC = () => {
           }
           className={`${TOGGLE_BASE} ${strobeEnabled ? TOGGLE_ALERT : TOGGLE_SAFE}`}>
           {strobeEnabled ? 'Strobes Enabled' : 'Strobes Disabled'}
+        </button>
+        <button
+          type="button"
+          onClick={toggleAccessories}
+          disabled={consoleActive}
+          aria-pressed={!accessoriesEnabled}
+          title={
+            consoleActive
+              ? 'The accessories toggle is disabled when the console is enabled.'
+              : accessoriesEnabled
+                ? 'DMX accessories are running'
+                : 'Every DMX accessory is held off'
+          }
+          className={`${TOGGLE_BASE} ${accessoriesEnabled ? TOGGLE_ALERT : TOGGLE_SAFE}`}>
+          {accessoriesEnabled ? 'Accessories Enabled' : 'Accessories Disabled'}
         </button>
       </div>
     </div>

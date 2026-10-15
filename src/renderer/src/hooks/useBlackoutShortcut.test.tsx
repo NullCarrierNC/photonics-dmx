@@ -18,6 +18,7 @@ const FULL: MasterOutputSnapshot = {
   dimmerPercent: 100,
   blackout: false,
   strobeOutputEnabled: true,
+  accessoriesOutputEnabled: true,
 }
 
 let api: WindowApiStub

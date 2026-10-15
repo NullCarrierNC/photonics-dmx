@@ -5,6 +5,7 @@ import {
   normalizeVenuePostProcessingEnabled,
   normalizeMasterDimmerPercent,
   normalizeStrobeOutputEnabled,
+  normalizeAccessoriesOutputEnabled,
 } from '../../services/configuration/configurationDefaults'
 import { DmxLightManager } from '../../photonics-dmx/controllers/DmxLightManager'
 import { DmxPublisher } from '../../photonics-dmx/controllers/DmxPublisher'
@@ -234,6 +235,9 @@ export class ControllerGraph {
       )
       this.deps.masterOutput.setStrobeOutputEnabled(
         normalizeStrobeOutputEnabled(config.getPreference('strobeOutputEnabled')),
+      )
+      this.deps.masterOutput.setAccessoriesOutputEnabled(
+        normalizeAccessoriesOutputEnabled(config.getPreference('accessoriesOutputEnabled')),
       )
       this.masterOutputSeeded = true
     }

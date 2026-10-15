@@ -45,6 +45,7 @@ export const setMasterOutput = (update: {
   dimmerPercent?: number
   blackout?: boolean
   strobeOutputEnabled?: boolean
+  accessoriesOutputEnabled?: boolean
 }) => window.api.invoke(LIGHT.SET_MASTER_OUTPUT, update)
 
 // ---------------------------------------------------------------------------

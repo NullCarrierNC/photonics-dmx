@@ -51,6 +51,7 @@ const MASTER_OUTPUT = {
   dimmerPercent: DEFAULT_MASTER_DIMMER_PERCENT,
   blackout: false,
   strobeOutputEnabled: true,
+  accessoriesOutputEnabled: true,
 }
 
 /**

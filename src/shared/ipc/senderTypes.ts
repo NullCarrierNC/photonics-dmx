@@ -60,6 +60,7 @@ export interface SenderInvokeMap {
       dimmerPercent?: number
       blackout?: boolean
       strobeOutputEnabled?: boolean
+      accessoriesOutputEnabled?: boolean
     }
     response: (IpcSuccessResult & { state: MasterOutputSnapshot }) | IpcErrorResult
   }

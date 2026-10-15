@@ -12,6 +12,7 @@ describe('MasterOutputState', () => {
       dimmerPercent: DEFAULT_MASTER_DIMMER_PERCENT,
       blackout: false,
       strobeOutputEnabled: true,
+      accessoriesOutputEnabled: true,
     })
     expect(state.getOutputPercent()).toBe(100)
   })
@@ -62,6 +63,19 @@ describe('MasterOutputState', () => {
     expect(state.getOutputPercent()).toBe(50)
   })
 
+  it('tracks the accessories output gate on its own', () => {
+    const state = new MasterOutputState()
+    const listener = jest.fn()
+    state.subscribe(listener)
+
+    state.setAccessoriesOutputEnabled(false)
+    state.setAccessoriesOutputEnabled(false)
+
+    expect(state.isAccessoriesOutputEnabled()).toBe(false)
+    expect(state.isStrobeOutputEnabled()).toBe(true)
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
   describe('subscribers', () => {
     it('hear each change with the controls it left', () => {
       const state = new MasterOutputState()
@@ -73,9 +87,30 @@ describe('MasterOutputState', () => {
       state.setStrobeOutputEnabled(false)
 
       expect(listener.mock.calls).toEqual([
-        [{ dimmerPercent: 40, blackout: false, strobeOutputEnabled: true }],
-        [{ dimmerPercent: 40, blackout: true, strobeOutputEnabled: true }],
-        [{ dimmerPercent: 40, blackout: true, strobeOutputEnabled: false }],
+        [
+          {
+            dimmerPercent: 40,
+            blackout: false,
+            strobeOutputEnabled: true,
+            accessoriesOutputEnabled: true,
+          },
+        ],
+        [
+          {
+            dimmerPercent: 40,
+            blackout: true,
+            strobeOutputEnabled: true,
+            accessoriesOutputEnabled: true,
+          },
+        ],
+        [
+          {
+            dimmerPercent: 40,
+            blackout: true,
+            strobeOutputEnabled: false,
+            accessoriesOutputEnabled: true,
+          },
+        ],
       ])
     })
 

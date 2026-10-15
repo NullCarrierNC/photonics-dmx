@@ -232,14 +232,23 @@ describe('ControllerGraph master output', () => {
     }
   }
 
-  it('seeds the dimmer and strobe gate from preferences on the first build', () => {
+  it('seeds the dimmer and both gates from preferences on the first build', () => {
     const master = new MasterOutputState()
     let afterFirst: unknown
-    build({ masterDimmerPercent: 40, strobeOutputEnabled: false }, master, () => {
-      afterFirst = master.getSnapshot()
-    })
+    build(
+      { masterDimmerPercent: 40, strobeOutputEnabled: false, accessoriesOutputEnabled: false },
+      master,
+      () => {
+        afterFirst = master.getSnapshot()
+      },
+    )
 
-    expect(afterFirst).toEqual({ dimmerPercent: 40, blackout: false, strobeOutputEnabled: false })
+    expect(afterFirst).toEqual({
+      dimmerPercent: 40,
+      blackout: false,
+      strobeOutputEnabled: false,
+      accessoriesOutputEnabled: false,
+    })
   })
 
   it('keeps a live master change whose save failed through a rebuild', () => {
@@ -253,6 +262,7 @@ describe('ControllerGraph master output', () => {
       dimmerPercent: 30,
       blackout: false,
       strobeOutputEnabled: false,
+      accessoriesOutputEnabled: true,
     })
   })
 })

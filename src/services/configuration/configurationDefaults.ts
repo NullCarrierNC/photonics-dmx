@@ -141,6 +141,8 @@ export interface AppPreferences {
   masterDimmerPercent?: number
   /** When false, strobe cues are held back from the rig: no flash, no hardware strobe channel. */
   strobeOutputEnabled?: boolean
+  /** When false, every DMX accessory is held off. */
+  accessoriesOutputEnabled?: boolean
   /** Which key toggles the master blackout. */
   blackoutShortcutKey?: BlackoutShortcutKey
   /** How far that key reaches. */
@@ -231,6 +233,11 @@ export function normalizeMasterDimmerPercent(value: unknown): number {
 
 /** Normalizes the persisted strobe output gate. Absent means strobes are enabled. */
 export function normalizeStrobeOutputEnabled(value: unknown): boolean {
+  return typeof value === 'boolean' ? value : true
+}
+
+/** Normalizes the persisted accessories output gate. Absent means accessories are enabled. */
+export function normalizeAccessoriesOutputEnabled(value: unknown): boolean {
   return typeof value === 'boolean' ? value : true
 }
 
@@ -349,6 +356,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   venuePostProcessingEnabled: true,
   masterDimmerPercent: DEFAULT_MASTER_DIMMER_PERCENT,
   strobeOutputEnabled: true,
+  accessoriesOutputEnabled: true,
   blackoutShortcutKey: DEFAULT_BLACKOUT_SHORTCUT_KEY,
   blackoutShortcutScope: DEFAULT_BLACKOUT_SHORTCUT_SCOPE,
   videoLagCompensationMs: LAG_COMPENSATION_MS_DEFAULT,

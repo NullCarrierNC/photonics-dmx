@@ -22,6 +22,7 @@ export const masterOutputAtom = atom<MasterOutputSnapshot>({
   dimmerPercent: DEFAULT_MASTER_DIMMER_PERCENT,
   blackout: false,
   strobeOutputEnabled: true,
+  accessoriesOutputEnabled: true,
 })
 
 /** Monotonic: the newest interaction wins over any read or write already in flight. */
@@ -53,7 +54,12 @@ export const applyMasterOutputAtom = atom(
   async (
     get,
     set,
-    update: { dimmerPercent?: number; blackout?: boolean; strobeOutputEnabled?: boolean },
+    update: {
+      dimmerPercent?: number
+      blackout?: boolean
+      strobeOutputEnabled?: boolean
+      accessoriesOutputEnabled?: boolean
+    },
   ): Promise<void> => {
     const generation = get(syncGenerationAtom) + 1
     set(syncGenerationAtom, generation)
