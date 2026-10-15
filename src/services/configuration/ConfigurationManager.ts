@@ -2,6 +2,7 @@ import { ConfigFile } from './ConfigFile'
 import { PreferencesConfigFile } from './PreferencesConfigFile'
 import type { ConfigCorruptInfo } from './configCorruptTypes'
 import {
+  validateAccessoriesData,
   validateDmxRigsData,
   validateLightingLayoutData,
   validateUserLightsData,
@@ -23,6 +24,12 @@ import {
   stampRigsFixtureSchema,
 } from './fixtureLoading'
 import { assertOwnLightIds } from './rigLightIds'
+import { DEFAULT_ACCESSORIES, loadAccessories, stampAccessoriesFile } from './accessoryLoading'
+import {
+  ACCESSORIES_SCHEMA_VERSION,
+  type DmxAccessoriesConfig,
+  type DmxAccessory,
+} from '../../photonics-dmx/types/accessories'
 import {
   CURRENT_RIGS_SCHEMA_VERSION,
   migrateDmxRigsConfig,
@@ -85,6 +92,7 @@ export class ConfigurationManager {
   private userLights: ConfigFile<UserLightsConfig>
   private lightingLayout: ConfigFile<LightingConfiguration>
   private dmxRigs: ConfigFile<DmxRigsConfig>
+  private accessories: ConfigFile<DmxAccessoriesConfig>
   private configCorruptRecovery: ConfigCorruptInfo[] = []
   private onRecoveryQueued: (() => void) | undefined
 
@@ -97,7 +105,13 @@ export class ConfigurationManager {
 
   /** Resolves once every settings file has finished the saves queued so far, landed or not. */
   public async settled(): Promise<void> {
-    const files = [this.preferences, this.userLights, this.lightingLayout, this.dmxRigs]
+    const files = [
+      this.preferences,
+      this.userLights,
+      this.lightingLayout,
+      this.dmxRigs,
+      this.accessories,
+    ]
     await Promise.all(files.map((file) => file.settled()))
   }
 
@@ -162,6 +176,20 @@ export class ConfigurationManager {
       dmxRigs: this.dmxRigs,
     })
     this.reconcileDmxRigsAtLoad()
+    // Created by the first save, so an install with no accessories has no file for them.
+    this.accessories = new ConfigFile('accessories.json', DEFAULT_ACCESSORIES, 1, {
+      onCorruptRecovery: onCorrupt,
+      validate: validateAccessoriesData,
+      normalizeLoaded: loadAccessories,
+      dataVersions: [
+        {
+          of: storedVersion('schemaVersion'),
+          readsUpTo: ACCESSORIES_SCHEMA_VERSION,
+          stamp: stampAccessoriesFile,
+        },
+      ],
+      writeDefaultsWhenMissing: false,
+    })
   }
 
   /**
@@ -423,6 +451,14 @@ export class ConfigurationManager {
   /**
    * Gets the default light types (templates)
    */
+  getAccessories(): DmxAccessory[] {
+    return this.accessories.get().accessories
+  }
+
+  async saveAccessories(accessories: DmxAccessory[]): Promise<void> {
+    await this.accessories.mutate((current) => ({ ...current, accessories }))
+  }
+
   getLightLibrary(): DmxFixture[] {
     return LightTypes
   }

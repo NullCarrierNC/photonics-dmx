@@ -80,6 +80,7 @@ export {
 export {
   deleteDmxRig,
   exportRig,
+  getAccessories,
   getActiveRigs,
   getDmxRig,
   getDmxRigs,
@@ -88,6 +89,7 @@ export {
   getMyLights,
   getPrefs,
   pickRigImportFile,
+  saveAccessories,
   saveDmxRig,
   saveLightLayout,
   saveMyLights,

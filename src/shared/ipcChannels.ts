@@ -166,6 +166,8 @@ export const CONFIG = {
   GET_LIGHT_LIBRARY: 'get-light-library',
   GET_MY_LIGHTS: 'get-my-lights',
   SAVE_MY_LIGHTS: 'save-my-lights',
+  GET_ACCESSORIES: 'get-accessories',
+  SAVE_ACCESSORIES: 'save-accessories',
   GET_LIGHT_LAYOUT: 'get-light-layout',
   SAVE_LIGHT_LAYOUT: 'save-light-layout',
   GET_DMX_RIGS: 'get-dmx-rigs',
@@ -312,6 +314,8 @@ export const RENDERER_RECEIVE = {
    * window that missed an earlier change would otherwise apply half of this one.
    */
   BLACKOUT_SHORTCUT_CHANGED: 'blackout-shortcut:changed',
+  /** The DMX accessory list was saved, so every window reads the new one. */
+  ACCESSORIES_CHANGED: 'accessories:changed',
   AUDIO_ENABLE: 'audio:enable',
   AUDIO_DISABLE: 'audio:disable',
   /** Broadcast after SET_AUDIO_ENABLED so all windows sync Enable Audio UI. */

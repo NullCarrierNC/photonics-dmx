@@ -9,6 +9,7 @@ import type {
   DmxRig,
   LightingConfiguration,
 } from '../../../shared/ipcTypes'
+import type { DmxAccessory } from '../../../photonics-dmx/types/accessories'
 import { CONFIG, RIGS } from '../../../shared/ipcChannels'
 import { orThrow } from './ipcResult'
 
@@ -22,6 +23,12 @@ export const getLightLibrary = () =>
 export const getMyLights = () => window.api.invoke(CONFIG.GET_MY_LIGHTS, undefined).then(orThrow)
 
 export const saveMyLights = (data: DmxFixture[]) => window.api.invoke(CONFIG.SAVE_MY_LIGHTS, data)
+
+export const getAccessories = () =>
+  window.api.invoke(CONFIG.GET_ACCESSORIES, undefined).then(orThrow)
+
+export const saveAccessories = (data: DmxAccessory[]) =>
+  window.api.invoke(CONFIG.SAVE_ACCESSORIES, data)
 
 export const getLightLayout = () =>
   window.api.invoke(CONFIG.GET_LIGHT_LAYOUT, undefined).then(orThrow)

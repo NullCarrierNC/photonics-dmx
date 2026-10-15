@@ -146,6 +146,8 @@ const ANSWERS: Api = {
   getLightLibrary: async () => [],
   getMyLights: async () => [],
   saveMyLights: async () => accepted,
+  getAccessories: async () => [],
+  saveAccessories: async () => accepted,
   getLightLayout: async () => ({
     numLights: 0,
     lightLayout: { id: '', label: '' },

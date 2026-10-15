@@ -11,6 +11,7 @@ import { setupShellHandlers } from './shell-handlers'
 import { setupWindowHandlers } from './window-handlers'
 import { setupConsoleHandlers } from './console-handlers'
 import { setupMasterOutputHandlers } from './master-output-handlers'
+import { setupAccessoryHandlers } from './accessory-handlers'
 import { setupLifecycleHandlers } from './lifecycle-handlers'
 import { setupNoticeHandlers, type NoticeChannelTarget } from './notice-handlers'
 
@@ -34,6 +35,7 @@ export function setupIpcHandlers(
   setupLightHandlers(ipcMain, controllerManager)
   setupConsoleHandlers(ipcMain, controllerManager)
   setupMasterOutputHandlers(ipcMain, controllerManager)
+  setupAccessoryHandlers(ipcMain, controllerManager)
   setupCueHandlers(ipcMain, controllerManager)
   setupNodeCueHandlers(ipcMain, controllerManager)
   setupEffectHandlers(ipcMain, controllerManager)

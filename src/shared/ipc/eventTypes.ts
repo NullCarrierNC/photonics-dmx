@@ -11,6 +11,7 @@
 import { CUE, LIGHT, RENDERER_RECEIVE, RENDERER_SEND } from '../ipcChannels'
 import type { MasterOutputSnapshot } from '../../photonics-dmx/controllers/MasterOutputState'
 import type { BlackoutShortcutBinding } from '../blackoutShortcut'
+import type { DmxAccessory } from '../../photonics-dmx/types/accessories'
 import type { NoticesSnapshot, PacketFormatWarning } from '../notices'
 import type { Rb3RunningMode } from './listenerTypes'
 import type { CueData, CueType } from '../../photonics-dmx/cues/types/cueTypes'
@@ -90,6 +91,7 @@ export interface IpcEventMap {
   [RENDERER_RECEIVE.PACKET_FORMAT_WARNINGS]: PacketFormatWarning[]
   [RENDERER_RECEIVE.MASTER_OUTPUT_CHANGED]: MasterOutputSnapshot
   [RENDERER_RECEIVE.BLACKOUT_SHORTCUT_CHANGED]: BlackoutShortcutBinding
+  [RENDERER_RECEIVE.ACCESSORIES_CHANGED]: DmxAccessory[]
   [RENDERER_RECEIVE.AUDIO_ENABLE]: AudioConfig
   [RENDERER_RECEIVE.AUDIO_DISABLE]: undefined
   [RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED]: { enabled: boolean }
