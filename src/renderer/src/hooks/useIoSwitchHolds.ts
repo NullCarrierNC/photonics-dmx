@@ -13,6 +13,13 @@ export interface IoSwitchHolds {
   noActiveRig: boolean
   /** Why a held switch is held, for its tooltip, or null when only its own state holds it. */
   sharedHoldReason: string | null
+  /**
+   * No input can start, as no light is configured or the DMX Console holds the wire. The console
+   * leaves the outputs free.
+   */
+  inputsNotReady: boolean
+  /** Why a held input switch is held, for its tooltip, or null when only its own state holds it. */
+  inputHoldReason: string | null
 }
 
 /** The holds the input and output switches share, wherever they are drawn. */
@@ -34,5 +41,19 @@ export function useIoSwitchHolds(): IoSwitchHolds {
     sharedHoldReason = 'Configure your lights in DMX Setup first.'
   }
 
-  return { lifecyclePhase, lifecycleLocked, lightsNotConfigured, noActiveRig, sharedHoldReason }
+  const consoleHoldsInputs = lifecyclePhase === 'consoleMode'
+  const inputsNotReady = lightsNotConfigured || consoleHoldsInputs
+  const inputHoldReason = consoleHoldsInputs
+    ? 'Close the DMX Console before enabling an input.'
+    : sharedHoldReason
+
+  return {
+    lifecyclePhase,
+    lifecycleLocked,
+    lightsNotConfigured,
+    noActiveRig,
+    sharedHoldReason,
+    inputsNotReady,
+    inputHoldReason,
+  }
 }

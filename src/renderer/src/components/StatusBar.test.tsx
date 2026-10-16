@@ -169,6 +169,20 @@ describe('StatusBar', () => {
     }
   })
 
+  it('holds the input switches while the DMX Console holds the wire', async () => {
+    jest.mocked(ipcApi.getLifecyclePhase).mockResolvedValue('consoleMode')
+    await renderBar({ advanced: true })
+
+    for (const name of ['YARG', 'RB3E', 'Audio']) {
+      const button = switchNamed(name)
+      await waitFor(() => expect(button.disabled).toBe(true))
+      expect(button.closest('[title]')?.getAttribute('title')).toBe(
+        'Close the DMX Console before enabling an input.',
+      )
+    }
+    expect(switchNamed('sACN').disabled).toBe(false)
+  })
+
   it('gives a free switch no tooltip', async () => {
     await renderBar()
 
