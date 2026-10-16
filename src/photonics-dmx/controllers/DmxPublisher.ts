@@ -104,7 +104,7 @@ export interface DmxPublisherOptions {
  *
  * No `opacity`: by the time light state reaches the publisher, LightTransitionController has
  * already consumed the strobe's opacity envelope into rgb/intensity (replace-mode blend does
- * `channel * opacity`) and emits a constant `opacity: 1.0`. So peak brightness — not opacity —
+ * `channel * opacity`) and emits a constant `opacity: 1.0`. So peak brightness, not opacity,
  * is the signal that identifies the cue's highest-opacity moment.
  */
 /**
@@ -335,7 +335,7 @@ export class DmxPublisher {
       this._lightStateManager.offLightStatesUpdated(this.publish)
       this._lightStateManager = null
     }
-    // Clear aggregated state — light ids that belonged to chains we're dropping must not
+    // Clear aggregated state: light ids that belonged to chains we're dropping must not
     // survive into the next frame.
     this._aggregatedLights.clear()
 
@@ -593,8 +593,8 @@ export class DmxPublisher {
       }
     }
 
-    // Per-rig IPC buffers — fresh map each frame; entries are written only for active rigs that
-    // produce any channel writes. Allocations are small (rig count is typically 1–3, each
+    // Per-rig IPC buffers, a fresh map each frame, written only for the active rigs that
+    // produce any channel writes. Allocations are small (rig count is typically 1 to 3, each
     // buffer is sparse).
     const ipcRigBuffers: Record<string, Record<number, number>> = {}
 
@@ -640,7 +640,7 @@ export class DmxPublisher {
         ipcRigBuffers[rigId] = ipcBuffer
       }
       if (wireTargets.length === 0 && !ipcEnabled) {
-        // Nowhere this rig's channels could go — skip the per-light work.
+        // Nowhere this rig's channels could go, so skip the per-light work.
         continue
       }
 
@@ -709,7 +709,7 @@ export class DmxPublisher {
         }
 
         // Hardware-strobe peak-hold: stock strobe cues flash opacity, which the blender folds
-        // into rgb/intensity — so the post-blend stream swings between the peak (highest-opacity)
+        // into rgb/intensity, so the post-blend stream swings between the peak (highest-opacity)
         // colour and the underlying primary cue. For a strobe-channel light we want a steady
         // colour while its hardware strobe channel does the chopping, so we track the brightest
         // sample seen since the strobe became active and always emit that. Brightness metric is
@@ -827,12 +827,12 @@ export class DmxPublisher {
 
   /**
    * IPC rate cap: mirrors `_minIntervalMs` (so a 44 Hz preference doesn't produce 100 Hz of
-   * renderer traffic) but is significantly simpler than the wire-slot governor — no dirty-skip
+   * renderer traffic) but is significantly simpler than the wire-slot governor: no dirty-skip
    * (the renderer tolerates redundant frames cheaply) and a single trailing timer to flush the
    * latest payload at the end of an idle window.
    *
    * Per-rig buffers in the payload are allocated fresh each frame (not reused across frames),
-   * so stashing `pending = payload` is safe — there's no risk of the next frame overwriting
+   * so stashing `pending = payload` is safe. There's no risk of the next frame overwriting
    * its entries.
    */
   private _dispatchIpc(payload: DmxValuesPayload): void {
