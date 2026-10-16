@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { EventEmitter } from 'node:events'
 import { LIGHT, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import { reloadPage, routePage } from '../helpers/pageNavigation'
 
 const mockIpcMain = {
   handle: jest.fn() as jest.MockedFunction<(...args: unknown[]) => void>,
@@ -132,8 +133,7 @@ describe('setupConsoleHandlers', () => {
     register(manager)
     const page = new EventEmitter()
     const enable = getHandler(LIGHT.CONSOLE_ENABLE)
-    const reload = () =>
-      page.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    const reload = () => reloadPage(page)
 
     await enable({ sender: page }, { rigId: 'rig-1' })
     reload()
@@ -209,18 +209,14 @@ describe('console entry queued behind another lifecycle op', () => {
   })
 
   it('leaves the rig out of console mode when the page reloads before the entry runs', async () => {
-    const { manager, pub } = await enableWhilePageGoes((p) =>
-      p.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false }),
-    )
+    const { manager, pub } = await enableWhilePageGoes(reloadPage)
 
     expect(manager.getConsoleModeController().getConsoleRestore()).toBeNull()
     expect(pub.isManual()).toBe(false)
   })
 
   it('opens console mode for a page that stays through the wait', async () => {
-    const { result, manager, pub, page } = await enableWhilePageGoes((p) =>
-      p.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true }),
-    )
+    const { result, manager, pub, page } = await enableWhilePageGoes(routePage)
 
     expect(result).toEqual({ success: true })
     expect(manager.getLifecyclePhase()).toBe('consoleMode')

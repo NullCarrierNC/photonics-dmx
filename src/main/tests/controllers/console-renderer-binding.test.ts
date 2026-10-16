@@ -6,6 +6,7 @@ import { describe, expect, it, jest } from '@jest/globals'
 import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import { bindConsoleModeToRenderer } from '../../controllers/consoleRendererBinding'
+import { denyNavigation, reloadPage, routePage } from '../helpers/pageNavigation'
 import { ConsoleModeController } from '../../controllers/ConsoleModeController'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 
@@ -20,7 +21,7 @@ describe('console mode follows the page that opened it', () => {
     const { emitter, webContents } = fakeWebContents()
     bindConsoleModeToRenderer(webContents, disable)
 
-    emitter.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    reloadPage(emitter)
 
     expect(disable).toHaveBeenCalledTimes(1)
   })
@@ -50,8 +51,17 @@ describe('console mode follows the page that opened it', () => {
     const { emitter, webContents } = fakeWebContents()
     bindConsoleModeToRenderer(webContents, disable)
 
-    emitter.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
-    emitter.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false })
+    routePage(emitter)
+
+    expect(disable).not.toHaveBeenCalled()
+  })
+
+  it('stays in console mode when the page starts a navigation the app denies', async () => {
+    const disable = jest.fn(async () => ({ success: true }))
+    const { emitter, webContents } = fakeWebContents()
+    bindConsoleModeToRenderer(webContents, disable)
+
+    denyNavigation(emitter)
 
     expect(disable).not.toHaveBeenCalled()
   })
@@ -61,7 +71,7 @@ describe('console mode follows the page that opened it', () => {
     const { emitter, webContents } = fakeWebContents()
     bindConsoleModeToRenderer(webContents, disable)
 
-    emitter.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    reloadPage(emitter)
     emitter.emit('destroyed')
 
     expect(disable).toHaveBeenCalledTimes(1)
@@ -71,9 +81,9 @@ describe('console mode follows the page that opened it', () => {
     const { emitter, webContents } = fakeWebContents()
     bindConsoleModeToRenderer(webContents, async () => ({ success: true }))
 
-    emitter.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    reloadPage(emitter)
 
-    for (const event of ['did-start-navigation', 'destroyed', 'render-process-gone']) {
+    for (const event of ['did-navigate', 'destroyed', 'render-process-gone']) {
       expect({ event, listeners: emitter.listenerCount(event) }).toEqual({ event, listeners: 0 })
     }
   })
@@ -100,7 +110,7 @@ describe('console mode follows the page that opened it', () => {
 
     const { emitter, webContents } = fakeWebContents()
     bindConsoleModeToRenderer(webContents, () => consoleMode.disableConsoleMode())
-    emitter.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    reloadPage(emitter)
     await Promise.resolve()
 
     expect(clearManualBuffer).toHaveBeenCalled()

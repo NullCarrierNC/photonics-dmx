@@ -3,6 +3,10 @@ import type { WebContents } from 'electron'
 /**
  * Call `onGone` once, the first time the page reloads, navigates, closes or stops running. The
  * returned function removes the listeners without calling it.
+ *
+ * A navigation counts once it commits a new document. `did-navigate` fires for the main frame
+ * only and never for the in-app router's same-document moves, and a navigation `will-navigate`
+ * denies never commits, so the page that started it is still there.
  */
 export function onRendererGone(
   webContents: WebContents,
@@ -10,18 +14,12 @@ export function onRendererGone(
 ): () => void {
   let settled = false
 
-  const onNavigate = (details: { isMainFrame: boolean; isSameDocument: boolean }): void => {
-    // A same-document navigation is the in-app router moving between pages, which the page itself
-    // handles. Only a real document load takes the page's renderer state with it.
-    if (details.isMainFrame && !details.isSameDocument) {
-      settle('navigated')
-    }
-  }
+  const onNavigated = (): void => settle('navigated')
   const onDestroyed = (): void => settle('closed')
   const onProcessGone = (): void => settle('stopped')
 
   const detach = (): void => {
-    webContents.off('did-start-navigation', onNavigate)
+    webContents.off('did-navigate', onNavigated)
     webContents.off('destroyed', onDestroyed)
     webContents.off('render-process-gone', onProcessGone)
   }
@@ -36,7 +34,7 @@ export function onRendererGone(
 
   webContents.once('destroyed', onDestroyed)
   webContents.once('render-process-gone', onProcessGone)
-  webContents.on('did-start-navigation', onNavigate)
+  webContents.on('did-navigate', onNavigated)
   return () => {
     settled = true
     detach()
