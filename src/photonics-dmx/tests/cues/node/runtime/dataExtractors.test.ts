@@ -254,5 +254,15 @@ describe('dataExtractors', () => {
         setDmxOutputRateHz(0)
       }
     })
+
+    it('gives the first strobe flash a frame and a send on top of the shortest flash', () => {
+      setDmxOutputRateHz(20)
+      try {
+        const lightManager = new DmxLightManager(createMockLightingConfig())
+        expect(extractConfigDataValue('first-flash-ms', lightManager, () => 10)).toBe(160)
+      } finally {
+        setDmxOutputRateHz(0)
+      }
+    })
   })
 })

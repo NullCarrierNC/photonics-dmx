@@ -11,7 +11,11 @@ import { NodeCueMode } from '../../types/nodeCueTypes'
 import { parsePatternPropertyId, configLightGroupToLocationGroups } from '../utils/patternUtils'
 import { getCueDomain } from '../../domains'
 import { CONFIG_LIGHT_ARRAY_GROUPS } from '../../../constants/nodeConstants'
-import { getDmxOutputRateHz, shortestShownMs } from '../../../controllers/outputPacing'
+import {
+  firstFlashMs,
+  getDmxOutputRateHz,
+  shortestShownMs,
+} from '../../../controllers/outputPacing'
 import { CLOCK_RATE_MS_DEFAULT } from '../../../../shared/clockRate'
 
 /**
@@ -35,8 +39,8 @@ export function extractCueDataValue(
  * Returns either a number (for counts and timings) or TrackedLight[] (for arrays).
  * Uses shared constants for DRY pattern filter handling.
  *
- * @param getFrameIntervalMs Reads the running sequencer's frame interval for `shortest-flash-ms`.
- *   The default clock rate stands in for a graph run without a sequencer.
+ * @param getFrameIntervalMs Reads the running sequencer's frame interval for `shortest-flash-ms`
+ *   and `first-flash-ms`. The default clock rate stands in for a graph run without a sequencer.
  */
 export function extractConfigDataValue(
   property: string,
@@ -47,6 +51,8 @@ export function extractConfigDataValue(
   switch (property) {
     case 'shortest-flash-ms':
       return shortestShownMs(getFrameIntervalMs?.() ?? CLOCK_RATE_MS_DEFAULT, getDmxOutputRateHz())
+    case 'first-flash-ms':
+      return firstFlashMs(getFrameIntervalMs?.() ?? CLOCK_RATE_MS_DEFAULT, getDmxOutputRateHz())
     case 'total-lights':
       return lightManager.getLightsInGroup(['front', 'back']).length
     case 'front-lights-count':

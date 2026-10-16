@@ -186,7 +186,7 @@ describe('RB3 cue mode strobes', () => {
     },
   )
 
-  const pulsedCases = (['direct'] as const).flatMap((mode) =>
+  const pulsedCases = (['cue', 'direct'] as const).flatMap((mode) =>
     (['medium', 'fast', 'fastest'] as const).map((strobe): [Speed, Mode] => [strobe, mode]),
   )
 
@@ -206,7 +206,7 @@ describe('RB3 cue mode strobes', () => {
     },
   )
 
-  const busyCases = (['direct'] as const).flatMap((mode) =>
+  const busyCases = (['cue', 'direct'] as const).flatMap((mode) =>
     (['slow', 'medium', 'fast', 'fastest'] as const).flatMap((strobe) =>
       [10, 20, 30].map((bankLeadMs): [Speed, Mode, number] => [strobe, mode, bankLeadMs]),
     ),

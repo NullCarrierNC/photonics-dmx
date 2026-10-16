@@ -58,10 +58,10 @@ rb3__rb3-motion-default__rb3-motion-wave b75924a131bd 66397a.415471.b0e8bb.14611
 rb3__rb3-stagekit-reversed__RB3 4f795f889f40 f5090b.52a734.c5844c.cec662.7d7c15.5e27cc.08cd78.b22dc5.d71b32.d71b32 6490.e3b0.6949.f047.e3b0.3456.e3b0.e3b0.b4b3.e3b0.e3b0.d371.e3b0.24fd.e3b0.e3b0.e3b0
 rb3__rb3-stagekit-wash__RB3 f6f19d96af2d e70b14.696f52.8a1c5f.0fe883.94148e.555e80.623763.a1120f.d71b32.d71b32 f650.e3b0.0259.8efb.e3b0.1b0a.e3b0.e3b0.533a.e3b0.e3b0.bb17.e3b0.271a.e3b0.e3b0.e3b0
 rb3__rb3-stagekit__RB3 6a99c41193be b22dc5.08cd78.5e27cc.7d7c15.cec662.c5844c.52a734.f5090b.d71b32.d71b32 b7c6.e3b0.f3dd.9ef0.e3b0.e88d.e3b0.e3b0.c983.e3b0.e3b0.fc97.e3b0.c035.e3b0.e3b0.e3b0
-rb3__rb3-stagekit__Strobe_Fast 0a4bcb8e1c2b d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.15f494.15f494 cd47.8bb1.b1ca.cd96.c66f.8a56.941c.ff7c.8c7d.ee3a.4011.3f2a.8afe.f42b.7e4a.130e.e3b0
-rb3__rb3-stagekit__Strobe_Fastest 18b42aaeda5d d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.9ba9e1.9ba9e1 050b.8aff.f862.5780.cc61.9b74.3a09.f1fc.be8a.c83c.8985.f4d0.b97f.fe43.9f82.ba66.e3b0
-rb3__rb3-stagekit__Strobe_Medium 557b23685a8c d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.e1e7da.e1e7da 215c.1d62.bd36.521b.78d1.cdd8.aa1b.5b77.c806.f0c1.8ba9.c015.2fc6.e0c6.580e.5042.e3b0
-rb3__rb3-stagekit__Strobe_Slow 241cd3875034 d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.90d44b.90d44b 1f45.1f93.4e62.4309.cfc9.f9d7.7b8a.dc7c.a162.971c.93bb.78cc.af21.f0aa.4a17.7af1.e3b0
+rb3__rb3-stagekit__Strobe_Fast 7e02f589a11e d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.1f32f4.1f32f4 c52b.8e47.4d8b.577d.514f.d2f6.03ed.67bf.a256.66db.a397.51dc.740e.bd38.0e21.0100.e3b0
+rb3__rb3-stagekit__Strobe_Fastest b651b93245c0 d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.7c0bfe.7c0bfe 00f0.994b.ea8c.98dc.e72e.033f.477e.3bf9.df4f.8b4f.e36e.81ea.a158.69c4.fe13.72a2.e3b0
+rb3__rb3-stagekit__Strobe_Medium 193a346dfa0b d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.53b715.53b715 b1e8.5cda.a4a1.6511.647a.6c44.211c.98ea.2b73.7be7.58ff.2745.707f.a0c3.39cb.6216.e3b0
+rb3__rb3-stagekit__Strobe_Slow 839375101a03 d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.c252c2.c252c2 db3b.1f93.3367.4309.7d22.30da.7b8a.bf17.acc4.971c.86af.78cc.e958.9de7.4a17.8154.e3b0
 rb3__rb3-trail__RB3 ca323bf31e72 fb4bd8.1d2c7e.840621.921e8b.c10081.0af0d3.054907.96c674.d71b32.d71b32 b7c6.e3b0.3274.f648.86ac.2bf5.adc7.83cf.c983.e3b0.e3b0.1ac3.1046.b7bd.e91d.a4af.e3b0
 yarg__stage-kit-alt-1__Cool_Manual f13fa5c4f2f7 4c4d44.951b0a.376f8f.a2775d.ae9afc.aebf8b.8f4d7a.6e31b6.d71b32.d71b32 5154.1c74.e3b0.e3b0.fa4c.e3b0.e3b0.380a.e3b0.e3b0.9901.e3b0.0f1a.e3b0.e3b0.e3b0.e3b0
 yarg__stage-kit-alt-1__Harmony 36710aeee4ef e5e42a.181801.4a6063.0db733.f630a9.8320ef.0328b7.16b1ef.d71b32.d71b32 c35f.e3b0.cb9b.e3b0.702f.e3b0.dfb4.e3b0.093e.e3b0.c8fa.e3b0.dcbd.e3b0.0167.e3b0.e3b0
