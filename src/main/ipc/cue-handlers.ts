@@ -1,4 +1,5 @@
 import { handleInvoke } from './handleInvoke'
+import { ipcError } from './ipcResult'
 import { refusesSender } from './senderOrigin'
 import { IpcMain } from 'electron'
 import { ControllerManager } from '../controllers/ControllerManager'
@@ -15,9 +16,28 @@ const log = createLogger('cue-handlers')
  */
 export function setupCueHandlers(ipcMain: IpcMain, controllerManager: ControllerManager): void {
   // The YARG and RB3 switches. Each answers once the queued change is done, and a refused or failed
-  // change answers as a failure, so the switch can go back.
-  handleInvoke(ipcMain, CUE.YARG_LISTENER_ENABLED, log, () => controllerManager.enableYarg())
-  handleInvoke(ipcMain, CUE.RB3E_LISTENER_ENABLED, log, () => controllerManager.enableRb3())
+  // change answers as a failure, so the switch can go back. A listener that fails to start reports
+  // on its error channel itself. A start the lifecycle refuses never reaches the listener, so the
+  // refusal is reported on that channel here.
+  const startSwitches = [
+    [CUE.YARG_LISTENER_ENABLED, RENDERER_RECEIVE.YARG_ERROR, () => controllerManager.enableYarg()],
+    [CUE.RB3E_LISTENER_ENABLED, RENDERER_RECEIVE.RB3_ERROR, () => controllerManager.enableRb3()],
+  ] as const
+  for (const [channel, errorChannel, start] of startSwitches) {
+    handleInvoke(ipcMain, channel, log, async () => {
+      try {
+        return await start()
+      } catch (error) {
+        const refusal = ipcError(error)
+        sendToAllWindows(errorChannel, {
+          type: 'start-refused',
+          message: refusal.error,
+          autoDisabled: true,
+        })
+        return refusal
+      }
+    })
+  }
   const stopSwitches = [
     [CUE.YARG_LISTENER_DISABLED, () => controllerManager.disableYarg()],
     [CUE.RB3E_LISTENER_DISABLED, () => controllerManager.disableRb3()],

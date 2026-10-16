@@ -13,6 +13,7 @@ import ListenerToggle from './ListenerToggle'
 import AudioToggle from './AudioToggle'
 import AudioSmoothingSettings from './AudioSmoothingSettings'
 import { installWindowApi } from '@renderer/tests/helpers/windowApiStub'
+import { ToastStack } from './Toast'
 
 jest.mock(
   '../ipcApi',
@@ -82,6 +83,25 @@ describe('toggle switches', () => {
 
     expect(switchNamed('Enable Audio')).toBeDisabled()
     expect(ipcApiMock.setAudioEnabled).not.toHaveBeenCalled()
+  })
+
+  it('says why main refused to start audio', async () => {
+    jest
+      .mocked(ipcApi.setAudioEnabled)
+      .mockResolvedValueOnce(refused('Close the DMX Console before enabling an input.'))
+    renderWithProviders(
+      <>
+        <AudioToggle />
+        <ToastStack />
+      </>,
+    )
+
+    fireEvent.click(switchNamed('Enable Audio'))
+
+    expect(
+      await screen.findByText('Audio: Close the DMX Console before enabling an input.'),
+    ).toBeInTheDocument()
+    expect(switchNamed('Enable Audio')).toHaveAttribute('aria-checked', 'false')
   })
 
   it.each([
