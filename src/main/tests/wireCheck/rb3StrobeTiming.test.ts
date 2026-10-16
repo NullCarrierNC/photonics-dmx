@@ -30,6 +30,7 @@ const rig: WireScenario['rig'] = {
 type Speed = 'slow' | 'medium' | 'fast' | 'fastest'
 type Mode = 'cue' | 'direct'
 type StrobeCommand = { atMs: number; strobe: Speed | 'off' }
+type StageKitCommand = StrobeCommand | { atMs: number; bank: 'blue'; leds: number }
 
 /** One send at the scenarios' 44 Hz output, as close as two flashes can be told apart. */
 const SEND_MS = 1000 / 44
@@ -38,12 +39,12 @@ const STROBE_WINDOW_MS = 1000
 /** Light A's white sends from the first strobe command, as ms after it. */
 async function whiteSends(
   rb3Mode: Mode,
-  commands: StrobeCommand[],
+  commands: StageKitCommand[],
   durationMs: number,
 ): Promise<{ ms: number; white: boolean }[]> {
   const recording = await runWireScenario(
     {
-      name: `${rb3Mode}-${commands.map((c) => c.strobe).join('-')}`,
+      name: `${rb3Mode}-${commands.map((c) => ('strobe' in c ? c.strobe : c.bank)).join('-')}`,
       rig,
       rb3Mode,
       outputRateHz: 44,
@@ -76,6 +77,26 @@ async function flashStarts(
     white = send.white
   }
   return starts
+}
+
+/** Light A's white spans on the wire, each from its first white send to the next send that is not. */
+function whiteSpans(sends: { ms: number; white: boolean }[]): { on: number; off: number }[] {
+  const spans: { on: number; off: number }[] = []
+  for (const [i, send] of sends.entries()) {
+    if (!send.white || sends[i - 1]?.white) continue
+    const off = sends.slice(i).find((later) => !later.white)
+    spans.push({ on: send.ms, off: off?.ms ?? Infinity })
+  }
+  return spans
+}
+
+/** How long light A's first flash stays white on the wire, from its first white send. */
+function firstFlashOnWire(sends: { ms: number; white: boolean }[]): number {
+  const on = sends.find((send) => send.white)
+  const off = sends.find((send) => on !== undefined && send.ms > on.ms && !send.white)
+  expect(on).toBeDefined()
+  expect(off).toBeDefined()
+  return off!.ms - on!.ms
 }
 
 /**
@@ -126,13 +147,24 @@ describe('RB3 cue mode strobes', () => {
     },
   )
 
-  it.each<Mode>(['cue', 'direct'])('flash each strobe the game pulses in %s mode', async (mode) => {
-    const starts = await flashStarts(mode, pulseCommands(), 4500)
+  it.each<Mode>(['cue', 'direct'])(
+    'flash each strobe the game pulses, a pulse straight after another lit for a full flash, in %s mode',
+    async (mode) => {
+      const spans = whiteSpans(await whiteSends(mode, pulseCommands(), 4500))
 
-    for (const { fromMs, toMs } of PULSES) {
-      expect(starts.some((at) => at >= fromMs && at <= toMs + SEND_MS)).toBe(true)
-    }
-  })
+      PULSES.forEach(({ fromMs, toMs }, i) => {
+        const windowEnd = toMs + SEND_MS
+        if (PULSES[i - 1]?.toMs === fromMs) {
+          const litInWindow = Math.max(
+            ...spans.map(({ on, off }) => Math.min(off, windowEnd) - Math.max(on, fromMs)),
+          )
+          expect(litInWindow).toBeGreaterThanOrEqual(2 * SEND_MS)
+        } else {
+          expect(spans.some(({ on }) => on >= fromMs && on <= windowEnd)).toBe(true)
+        }
+      })
+    },
+  )
 
   it.each<Mode>(['cue', 'direct'])(
     'show a strobe the game pulses for 4 ms for two sends in %s mode',
@@ -151,6 +183,49 @@ describe('RB3 cue mode strobes', () => {
       expect(on).toBeDefined()
       expect(off).toBeDefined()
       expect(off!.ms - on!.ms).toBeGreaterThanOrEqual(2 * SEND_MS)
+    },
+  )
+
+  const pulsedCases = (['direct'] as const).flatMap((mode) =>
+    (['medium', 'fast', 'fastest'] as const).map((strobe): [Speed, Mode] => [strobe, mode]),
+  )
+
+  it.each(pulsedCases)(
+    'show a %s strobe the game pulses for 4 ms for two sends in %s mode',
+    async (strobe, mode) => {
+      const sends = await whiteSends(
+        mode,
+        [
+          { atMs: 0, strobe },
+          { atMs: 4, strobe: 'off' },
+        ],
+        500,
+      )
+
+      expect(firstFlashOnWire(sends)).toBeGreaterThanOrEqual(2 * SEND_MS)
+    },
+  )
+
+  const busyCases = (['direct'] as const).flatMap((mode) =>
+    (['slow', 'medium', 'fast', 'fastest'] as const).flatMap((strobe) =>
+      [10, 20, 30].map((bankLeadMs): [Speed, Mode, number] => [strobe, mode, bankLeadMs]),
+    ),
+  )
+
+  it.each(busyCases)(
+    'show a %s strobe pulsed for 4 ms for two sends in %s mode, %i ms after an LED bank change',
+    async (strobe, mode, bankLeadMs) => {
+      const sends = await whiteSends(
+        mode,
+        [
+          { atMs: 0, bank: 'blue', leds: 0x01 },
+          { atMs: bankLeadMs, strobe },
+          { atMs: bankLeadMs + 4, strobe: 'off' },
+        ],
+        500,
+      )
+
+      expect(firstFlashOnWire(sends)).toBeGreaterThanOrEqual(2 * SEND_MS)
     },
   )
 })
