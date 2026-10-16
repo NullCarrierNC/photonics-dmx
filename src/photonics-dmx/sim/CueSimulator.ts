@@ -4,6 +4,8 @@ import { LightStateManager } from '../controllers/sequencer/LightStateManager'
 import { LightTransitionController } from '../controllers/sequencer/LightTransitionController'
 import { Sequencer } from '../controllers/sequencer/Sequencer'
 import { RGBIO } from '../types'
+import { getDmxOutputRateHz, setDmxOutputRateHz } from '../controllers/outputPacing'
+import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../shared/dmxOutputRefresh'
 import { NodeCueLoader } from '../cues/node/loader/NodeCueLoader'
 import { EffectLoader } from '../cues/node/loader/EffectLoader'
 import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
@@ -64,6 +66,11 @@ export interface CueSimulatorOptions {
   sampling?: SimSampling
   /** Sequencer frame granularity; production default is 10 ms. */
   frameStepMs?: number
+  /**
+   * The rate the app's DMX publisher sends at, which sets the shortest flash cue graphs draw.
+   * Defaults to the app's default publishing rate. It is set process-wide for the run.
+   */
+  outputRateHz?: number
   /** Audio only: the starting input level from 0 to 1. */
   level?: number
   /**
@@ -137,6 +144,8 @@ export class CueSimulator {
   private constructor(
     private readonly virtualTime: VirtualTime,
     opts: ResolvedOptions,
+    /** The output rate the process held before this run, put back on dispose. */
+    private readonly outputRateBefore: number,
   ) {
     this.opts = opts
     this.venue = opts.venue
@@ -175,17 +184,21 @@ export class CueSimulator {
       sampleIntervalMs: options.sampleIntervalMs ?? 50,
       sampling: options.sampling ?? 'interval',
       frameStepMs: options.frameStepMs ?? 10,
+      outputRateHz: options.outputRateHz ?? DMX_OUTPUT_REFRESH_RATE_HZ_MAX,
       level: options.level ?? 0.6,
       motion: options.motion ?? null,
     }
 
     const virtualTime = new VirtualTime({ frameStepMs: resolved.frameStepMs })
     virtualTime.install()
+    const outputRateBefore = getDmxOutputRateHz()
+    setDmxOutputRateHz(resolved.outputRateHz)
     try {
-      const sim = new CueSimulator(virtualTime, resolved)
+      const sim = new CueSimulator(virtualTime, resolved, outputRateBefore)
       await sim.init()
       return sim
     } catch (error) {
+      setDmxOutputRateHz(outputRateBefore)
       virtualTime.dispose()
       throw error
     }
@@ -437,7 +450,7 @@ export class CueSimulator {
     return this.lastTimeline
   }
 
-  /** Tear down the sequencer/handler and restore real timers. Safe to call once. */
+  /** Tear down the sequencer/handler, restore real timers and the output rate. Call once only. */
   public dispose(): void {
     try {
       this.driver.shutdown()
@@ -455,6 +468,7 @@ export class CueSimulator {
       registryFor(this.opts.domain).reset()
       this.lightStateManager.shutdown()
     } finally {
+      setDmxOutputRateHz(this.outputRateBefore)
       this.virtualTime.dispose()
     }
   }
