@@ -1,5 +1,5 @@
 /**
- * Fixture archetypes, their channel layouts, and the library of built-in light types.
+ * Fixture types, their channel layouts, and the library of built-in light types.
  */
 import type { BaseDmxFixture } from './dmxChannels'
 import {
@@ -28,7 +28,7 @@ export const LEGACY_FIXTURE_RGB_STROBE = 'rgb/s'
 export const LEGACY_FIXTURE_RGBW_STROBE = 'rgbw/s'
 
 /**
- * Legacy fixture identifiers for the discrete RGBW archetypes, replaced by RGB(+MH) carrying a
+ * Legacy fixture identifiers for the discrete RGBW fixture types, replaced by RGB(+MH) carrying a
  * `white` {@link ExtraChannel}. Retained for migration only - a white emitter is just one more
  * channel the substitution mixer drives, so a dedicated type earned nothing.
  */
@@ -108,8 +108,8 @@ export function isExtraChannelType(value: unknown): value is ExtraChannelType {
 }
 
 /**
- * One user-added channel on a fixture template beyond its archetype's closed channel map. Stored as
- * an ordered array on {@link DmxFixture.extraChannels}, and duplicates of a type are valid (all
+ * One user-added channel on a fixture template beyond its fixture type's closed channel map. Stored
+ * as an ordered array on {@link DmxFixture.extraChannels}, and duplicates of a type are valid (all
  * duplicates receive the same derived value at publish time). No per-row id: template dedup on
  * import (see rigImportExport `sameTemplateContent`) deep-equals everything except id/position, so a
  * random per-row id would break it - the UI keys rows by array index instead.

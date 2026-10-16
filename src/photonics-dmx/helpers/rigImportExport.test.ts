@@ -35,7 +35,7 @@ const rgbTemplate: DmxFixture = {
   channels: { masterDimmer: 0, red: 1, green: 2, blue: 3 },
 }
 
-/** An RGB fixture carrying a white extra — what the discrete RGBW archetype migrates to. */
+/** An RGB fixture carrying a white extra, the shape a discrete RGBW fixture type migrates to. */
 const rgbwTemplate: DmxFixture = {
   id: 'tpl-rgbw',
   position: 0,
