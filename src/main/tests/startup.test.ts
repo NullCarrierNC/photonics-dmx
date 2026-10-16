@@ -357,6 +357,18 @@ describe('main startup', () => {
     expect(appExit).not.toHaveBeenCalled()
   })
 
+  it('quits on the next Quit after closing the windows failed', async () => {
+    closeWindowsForQuit.mockRejectedValueOnce(new Error('the window state could not be saved'))
+    await startUp()
+
+    await quit()
+    expect(appExit).not.toHaveBeenCalled()
+    await quit()
+
+    expect(closeWindowsForQuit).toHaveBeenCalledTimes(2)
+    expect(appExit).toHaveBeenCalledWith(0)
+  })
+
   it('keeps the configuration account recording when a packaged build raises the floor', async () => {
     // The floor answers to the engine, which logs per frame. These scopes log a handful of lines a
     // launch and are the only record of what a migration or a recovery did to the user's own files.
