@@ -12,6 +12,7 @@ import {
   InstrumentNoteType,
 } from '../../../photonics-dmx/cues/types/cueTypes'
 import { AudioCueRegistry } from '../../../photonics-dmx/cues/registries/AudioCueRegistry'
+import { STAGE_KIT_PRIORITIES } from '../../../services/configuration/preferenceBounds'
 import {
   isPlainObject,
   isNonEmptyString,
@@ -22,7 +23,6 @@ import { MAX_BPM, MIN_BPM } from '../../../photonics-dmx/listeners/YARG/yargFiel
 
 const YARG_AUDIO_MOTION_SELECTION_MODES = ['oncePerSong', 'perCueChange', 'none'] as const
 const CUE_GROUP_SELECTION_MODES = ['oncePerSong', 'withinSong'] as const
-const STAGE_KIT_PRIORITIES = ['prefer-for-tracked', 'random', 'never'] as const
 export const RB3_PROCESSING_MODES = ['direct', 'cue'] as const
 
 export type YargAudioMotionSelectionMode = (typeof YARG_AUDIO_MOTION_SELECTION_MODES)[number]

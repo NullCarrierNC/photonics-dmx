@@ -13,12 +13,10 @@ import {
 } from '../../../photonics-dmx/controllers/MasterOutputState'
 import { CUE_DOMAINS } from '../../../services/configuration/cueDomainTypes'
 import type { AudioGameModeConfig } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
-import { clampDmxOutputRefreshRateHz } from '../../../shared/dmxOutputRefresh'
 import { validateStoredUsbSenderConfigs } from './usbSenderConfigValidation'
 import { clampClockRateMs } from '../../../shared/clockRate'
 import { clampLagCompensationMs } from '../../../shared/lagCompensation'
-import { CUE_CONSISTENCY_WINDOW_MS_MAX } from '../../../shared/cueConsistencyWindow'
-import { YARG_CUE_MAX_LIFETIME_MS_MAX } from '../../../shared/yargCueLifetime'
+import { PREFERENCE_BOUNDS, clampToRange } from '../../../services/configuration/preferenceBounds'
 import { BLACKOUT_SHORTCUT_KEYS, BLACKOUT_SHORTCUT_SCOPES } from '../../../shared/blackoutShortcut'
 import {
   isPlainObject,
@@ -106,10 +104,11 @@ function validateCueDomainsPayload(
       if (typeof o.probabilityPercent !== 'number' || Number.isNaN(o.probabilityPercent)) {
         return { ok: false, error: `cueDomains.${d}.probabilityPercent must be a number` }
       }
+      const { min, max } = PREFERENCE_BOUNDS['cueDomains.*.probabilityPercent']
       const r = validateNumberInRange(
         o.probabilityPercent,
-        0,
-        100,
+        min,
+        max,
         `cueDomains.${d}.probabilityPercent`,
       )
       if (!r.ok) {
@@ -121,7 +120,8 @@ function validateCueDomainsPayload(
       if (typeof o.minimumHoldMs !== 'number' || Number.isNaN(o.minimumHoldMs)) {
         return { ok: false, error: `cueDomains.${d}.minimumHoldMs must be a number` }
       }
-      const r = validateNumberInRange(o.minimumHoldMs, 0, 600000, `cueDomains.${d}.minimumHoldMs`)
+      const { min, max } = PREFERENCE_BOUNDS['cueDomains.*.minimumHoldMs']
+      const r = validateNumberInRange(o.minimumHoldMs, min, max, `cueDomains.${d}.minimumHoldMs`)
       if (!r.ok) {
         return r
       }
@@ -134,13 +134,17 @@ function validateCueDomainsPayload(
   return { ok: true, value: out }
 }
 
-/** Upper bound on a persisted window edge, wide enough for any real multi-monitor desktop. */
-const WINDOW_DIMENSION_MAX = 100000
-
 /** Cap on a persisted audio cue id, so an unbounded string can't be written to prefs. */
 const MAX_AUDIO_CUE_TYPE_LENGTH = 200
 
 type PersistedWindowState = { width: number; height: number; x?: number; y?: number }
+
+const WINDOW_STATE_KEYS = [
+  'windowState',
+  'cueEditorWindowState',
+  'audioPreviewWindowState',
+  'dmxPreviewWindowState',
+] as const
 
 /**
  * Shape-check a persisted window rectangle. These feed the BrowserWindow constructor, which
@@ -150,7 +154,7 @@ type PersistedWindowState = { width: number; height: number; x?: number; y?: num
  */
 function validateWindowStatePayload(
   value: unknown,
-  field: string,
+  field: (typeof WINDOW_STATE_KEYS)[number],
 ): ValidationResult<PersistedWindowState> {
   if (!isPlainObject(value)) {
     return { ok: false, error: `${field} must be an object` }
@@ -161,7 +165,7 @@ function validateWindowStatePayload(
     if (typeof n !== 'number' || !Number.isFinite(n)) {
       return { ok: false, error: `${field}.${key} must be a finite number` }
     }
-    out[key] = Math.round(Math.max(1, Math.min(WINDOW_DIMENSION_MAX, n)))
+    out[key] = clampToRange(n, PREFERENCE_BOUNDS[`${field}.${key}`])
   }
   for (const key of ['x', 'y'] as const) {
     if (value[key] === undefined) continue
@@ -250,8 +254,8 @@ export function validatePreferencesPayload(
   }
 
   if ('cueConsistencyWindow' in cleaned) {
-    const max = CUE_CONSISTENCY_WINDOW_MS_MAX
-    const v = validateNumberInRange(cleaned.cueConsistencyWindow, 0, max, 'cueConsistencyWindow')
+    const { min, max } = PREFERENCE_BOUNDS.cueConsistencyWindow
+    const v = validateNumberInRange(cleaned.cueConsistencyWindow, min, max, 'cueConsistencyWindow')
     if (!v.ok) return v
     cleaned.cueConsistencyWindow = Math.round(v.value)
   }
@@ -302,7 +306,10 @@ export function validatePreferencesPayload(
     if (typeof hz !== 'number' || !Number.isFinite(hz)) {
       return { ok: false, error: 'globalDmxPublishingRateHz must be a finite number' }
     }
-    cleaned.globalDmxPublishingRateHz = clampDmxOutputRefreshRateHz(hz)
+    cleaned.globalDmxPublishingRateHz = clampToRange(
+      hz,
+      PREFERENCE_BOUNDS.globalDmxPublishingRateHz,
+    )
   }
 
   if ('sacnConfig' in cleaned) {
@@ -328,8 +335,9 @@ export function validatePreferencesPayload(
     }
     for (const level of ['low', 'medium', 'high', 'max'] as const) {
       const v = b[level]
-      if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 255) {
-        return { ok: false, error: `brightness.${level} must be an integer 0-255` }
+      const { min, max } = PREFERENCE_BOUNDS[`brightness.${level}`]
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) {
+        return { ok: false, error: `brightness.${level} must be an integer ${min}-${max}` }
       }
     }
   }
@@ -435,7 +443,8 @@ export function validatePreferencesPayload(
   // effectDebounce, complex and clockRate are required with a declared type by the prefs schema, so
   // a wrong type here is what routes the file to corrupt-recovery on the next load.
   if ('effectDebounce' in cleaned) {
-    const v = validateNumberInRange(cleaned.effectDebounce, 0, 60000, 'effectDebounce')
+    const { min, max } = PREFERENCE_BOUNDS.effectDebounce
+    const v = validateNumberInRange(cleaned.effectDebounce, min, max, 'effectDebounce')
     if (!v.ok) return v
     cleaned.effectDebounce = Math.round(v.value)
   }
@@ -443,10 +452,11 @@ export function validatePreferencesPayload(
   // Same bound the dedicated SET_YARG_FALLBACK_CUE_TIME_MS channel applies, so a value that is
   // legal through one write path is legal through the other.
   if ('yargFallbackCueTimeMs' in cleaned) {
+    const { min, max } = PREFERENCE_BOUNDS.yargFallbackCueTimeMs
     const v = validateNumberInRange(
       cleaned.yargFallbackCueTimeMs,
-      0,
-      600000,
+      min,
+      max,
       'yargFallbackCueTimeMs',
     )
     if (!v.ok) return v
@@ -454,12 +464,8 @@ export function validatePreferencesPayload(
   }
 
   if ('yargCueMaxLifetimeMs' in cleaned) {
-    const v = validateNumberInRange(
-      cleaned.yargCueMaxLifetimeMs,
-      0,
-      YARG_CUE_MAX_LIFETIME_MS_MAX,
-      'yargCueMaxLifetimeMs',
-    )
+    const { min, max } = PREFERENCE_BOUNDS.yargCueMaxLifetimeMs
+    const v = validateNumberInRange(cleaned.yargCueMaxLifetimeMs, min, max, 'yargCueMaxLifetimeMs')
     if (!v.ok) return v
     cleaned.yargCueMaxLifetimeMs = Math.round(v.value)
   }
@@ -498,12 +504,7 @@ export function validatePreferencesPayload(
     }
   }
 
-  for (const key of [
-    'windowState',
-    'cueEditorWindowState',
-    'audioPreviewWindowState',
-    'dmxPreviewWindowState',
-  ] as const) {
+  for (const key of WINDOW_STATE_KEYS) {
     if (key in cleaned) {
       const w = validateWindowStatePayload(cleaned[key], key)
       if (!w.ok) return w
