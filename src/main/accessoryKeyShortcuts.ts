@@ -1,12 +1,9 @@
-import { app, BrowserWindow, globalShortcut } from 'electron'
+import { FocusGatedShortcuts } from './focusGatedShortcuts'
 import { accessoryKeyAccelerator, type DmxAccessory } from '../photonics-dmx/types/accessories'
 import type { AccessoryOutputState } from '../photonics-dmx/controllers/AccessoryOutputState'
 import { createLogger } from '../shared/logger'
 
 const log = createLogger('accessoryKeyShortcuts')
-
-/** Long enough to swallow the blur that precedes a focus when moving between our own windows. */
-const RECONCILE_DEBOUNCE_MS = 50
 
 type KeyTarget = { id: string; trigger: number }
 
@@ -40,46 +37,15 @@ function systemWideTargets(accessories: readonly DmxAccessory[]): Map<string, Ke
  */
 export class AccessoryKeyShortcuts {
   private onFire: ((target: KeyTarget) => void) | null = null
-  private targets = new Map<string, KeyTarget[]>()
-  private readonly registered = new Set<string>()
-  private readonly failuresLogged = new Set<string>()
-  private reconcileTimer: NodeJS.Timeout | null = null
   private source: Pick<AccessoryOutputState, 'getAccessories' | 'subscribe'> | null = null
   private sourceList: readonly DmxAccessory[] | null = null
   private unsubscribe: (() => void) | null = null
-
-  private reconcile(): void {
-    this.reconcileTimer = null
-    const inBackground =
-      BrowserWindow.getFocusedWindow() === null && BrowserWindow.getAllWindows().length > 0
-    const wanted = inBackground ? new Set(this.targets.keys()) : new Set<string>()
-
-    for (const accelerator of [...this.registered]) {
-      if (wanted.has(accelerator)) continue
-      globalShortcut.unregister(accelerator)
-      this.registered.delete(accelerator)
-    }
-    for (const accelerator of wanted) {
-      if (this.registered.has(accelerator)) continue
-      const fire = (): void => {
-        for (const target of this.targets.get(accelerator) ?? []) this.onFire?.(target)
-      }
-      if (globalShortcut.register(accelerator, fire)) {
-        this.registered.add(accelerator)
-      } else if (!this.failuresLogged.has(accelerator)) {
-        this.failuresLogged.add(accelerator)
-        log.warn(
-          `Could not register ${accelerator} as a system-wide accessory key, most likely because ` +
-            'another application holds it. It still fires while Photonics has focus.',
-        )
-      }
-    }
-  }
-
-  private readonly scheduleReconcile = (): void => {
-    if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
-    this.reconcileTimer = setTimeout(() => this.reconcile(), RECONCILE_DEBOUNCE_MS)
-  }
+  private readonly shortcuts = new FocusGatedShortcuts((accelerator) => {
+    log.warn(
+      `Could not register ${accelerator} as a system-wide accessory key, most likely because ` +
+        'another application holds it. It still fires while Photonics has focus.',
+    )
+  })
 
   /** Takes the accessory list again when a save or the first graph build replaces it. */
   private readonly followSource = (): void => {
@@ -100,34 +66,26 @@ export class AccessoryKeyShortcuts {
     this.onFire = fire
     this.source = source
     this.unsubscribe = source.subscribe(this.followSource)
-    app.on('browser-window-focus', this.scheduleReconcile)
-    app.on('browser-window-blur', this.scheduleReconcile)
-    app.on('browser-window-created', this.scheduleReconcile)
-    app.on('window-all-closed', this.scheduleReconcile)
     this.followSource()
+    this.shortcuts.watch()
   }
 
   /** Rebinds to a new accessory list. Takes effect at once. */
   public set(accessories: readonly DmxAccessory[]): void {
-    this.targets = systemWideTargets(accessories)
-    this.failuresLogged.clear()
-    if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
-    this.reconcile()
+    const shortcuts = new Map<string, () => void>()
+    for (const [accelerator, targets] of systemWideTargets(accessories)) {
+      shortcuts.set(accelerator, () => {
+        for (const target of targets) this.onFire?.(target)
+      })
+    }
+    this.shortcuts.set(shortcuts)
   }
 
   /** Releases every key and stops watching. Called from the application's own shutdown. */
   public dispose(): void {
-    if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
-    this.reconcileTimer = null
     this.unsubscribe?.()
     this.unsubscribe = null
-    app.removeListener('browser-window-focus', this.scheduleReconcile)
-    app.removeListener('browser-window-blur', this.scheduleReconcile)
-    app.removeListener('browser-window-created', this.scheduleReconcile)
-    app.removeListener('window-all-closed', this.scheduleReconcile)
-    for (const accelerator of this.registered) globalShortcut.unregister(accelerator)
-    this.registered.clear()
-    this.targets.clear()
+    this.shortcuts.dispose()
     this.onFire = null
     this.source = null
     this.sourceList = null
