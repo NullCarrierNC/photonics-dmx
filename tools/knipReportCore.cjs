@@ -1,12 +1,20 @@
 /**
  * Reading knip's JSON report for the knip budget: how many unused files, unused exports, unused
- * exported types, duplicate exports, unused dependencies and unlisted dependencies it names, in the
- * budgeted default mode and in the reported-only production mode, which leaves tests out and so
- * sees exports only tests reach.
+ * exported types, duplicate exports, unused dependencies, unused devDependencies and unlisted
+ * dependencies it names, in the budgeted default mode and in the reported-only production mode,
+ * which leaves tests out and so sees exports only tests reach.
  */
 
 /** The issue types the budget holds, by the key knip's JSON report gives each. */
-const KNIP_ISSUE_TYPES = ['files', 'exports', 'types', 'duplicates', 'dependencies', 'unlisted']
+const KNIP_ISSUE_TYPES = [
+  'files',
+  'exports',
+  'types',
+  'duplicates',
+  'dependencies',
+  'devDependencies',
+  'unlisted',
+]
 
 /**
  * @param {{ issues?: Array<Record<string, unknown>> }} report knip's `--reporter json` output

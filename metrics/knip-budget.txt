@@ -3,6 +3,7 @@ exports 104
 types 135
 duplicates 15
 dependencies 1
+devDependencies 4
 unlisted 5
-Auto-generated: knip issues by type: unused files, unused exports, unused exported types, duplicate exports, unused dependencies and unlisted dependencies.
+Auto-generated: knip issues by type: unused files, unused exports, unused exported types, duplicate exports, unused dependencies, unused devDependencies and unlisted dependencies.
 Lower these when removing dead code. Do not raise them without a deliberate pass.

@@ -1,9 +1,10 @@
 /**
  * Counts what knip reports as unused files, unused exports, unused exported types, duplicate
- * exports, unused dependencies and unlisted dependencies against metrics/knip-budget.txt, so none
- * of them grows without a budget update, and names the unused files so a count that differs
- * between machines shows which ones. The same counts in production mode, where an export only
- * tests reach is unused, are advisory: they are printed beside the budget and never fail the check.
+ * exports, unused dependencies, unused devDependencies and unlisted dependencies against
+ * metrics/knip-budget.txt, so none of them grows without a budget update, and names the unused
+ * files so a count that differs between machines shows which ones. The same counts in production
+ * mode, where an export only tests reach is unused, are advisory: they are printed beside the
+ * budget and never fail the check.
  */
 import { execFileSync } from 'node:child_process'
 import { join, dirname } from 'node:path'
@@ -47,6 +48,6 @@ runCountBudget({
   budgetFile: 'metrics/knip-budget.txt',
   label: 'Knip',
   counted:
-    'knip issues by type: unused files, unused exports, unused exported types, duplicate exports, unused dependencies and unlisted dependencies.',
+    'knip issues by type: unused files, unused exports, unused exported types, duplicate exports, unused dependencies, unused devDependencies and unlisted dependencies.',
   note: 'Lower these when removing dead code. Do not raise them without a deliberate pass.',
 })
