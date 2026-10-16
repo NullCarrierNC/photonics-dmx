@@ -12,7 +12,7 @@ import { setupCueHandlers } from '../../ipc/cue-handlers'
 import { CUE } from '../../../shared/ipcChannels'
 import { eventFromPage, rendererEvent } from '../helpers/rendererEvent'
 
-describe('CUE_STYLE payload validation (C-27)', () => {
+describe('CUE_STYLE payload validation', () => {
   const setPreference = jest.fn((_key: string, _value: unknown) => Promise.resolve())
   const controllerManager = {
     getConfig: () => ({ setPreference }),
