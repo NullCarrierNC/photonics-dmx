@@ -175,8 +175,8 @@ export class AccessoryRuntime {
   }
 
   /**
-   * Forgets the game state a stopped input left, so its next session starts from fog off, and ends
-   * any burst that fog held.
+   * Forgets the game state a stopped input or a quit game left, so its next session starts from fog
+   * off, and ends any burst that fog held.
    */
   public resetGameState(): void {
     this.yargFog = false
