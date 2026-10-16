@@ -7,8 +7,8 @@ import { getAudioGameMode } from '../ipcApi'
 import { registerIpcListener } from '../utils/ipcHelpers'
 import { DEFAULT_AUDIO_IDLE_DETECTION } from '../../../photonics-dmx/listeners/Audio/AudioConfig'
 import { useAudioConfigFields } from '../hooks/useAudioConfigFields'
-import { useCommitOnRelease } from '../hooks/useCommitOnRelease'
 import { DraftNumberField } from './controls/DraftField'
+import { LevelRow } from './controls/LevelRow'
 import { createLogger } from '../../../shared/logger'
 import { SaveErrorAlert } from './controls/SaveErrorAlert'
 const log = createLogger('AudioIdleDetectionSettings')
@@ -62,7 +62,6 @@ const AudioIdleDetectionSettings: React.FC = () => {
   const write = (patch: Partial<typeof idle>): void => {
     void audio.save({ idleDetection: { ...idle, ...patch } })
   }
-  const thresholdRelease = useCommitOnRelease(() => void audio.commit())
 
   if (!audio.loaded) {
     return <p className="text-sm text-gray-600 dark:text-gray-400">Loading idle detection…</p>
@@ -97,30 +96,19 @@ const AudioIdleDetectionSettings: React.FC = () => {
         </label>
       </div>
 
-      <div>
-        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-          Minimum overall energy threshold ({idle.thresholdPct}%)
-        </label>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={1}
-          className="w-full max-w-md h-2 rounded-lg appearance-none cursor-pointer accent-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
-          value={idle.thresholdPct}
-          disabled={fieldsDisabled}
-          onChange={(e) => {
-            audio.set({
-              idleDetection: {
-                ...idle,
-                thresholdPct: Math.max(0, Math.min(100, Math.round(Number(e.target.value)))),
-              },
-            })
-            thresholdRelease.changed()
-          }}
-          {...thresholdRelease.props}
-        />
-      </div>
+      <LevelRow
+        label="Minimum overall energy threshold (%)"
+        numberLabel="Minimum overall energy threshold percent"
+        min={0}
+        max={100}
+        step={1}
+        value={idle.thresholdPct}
+        fillPercent={idle.thresholdPct}
+        disabled={fieldsDisabled}
+        compact={false}
+        onSlide={(value) => audio.set({ idleDetection: { ...idle, thresholdPct: value } })}
+        onCommit={(value) => write({ thresholdPct: Math.max(0, Math.min(100, Math.round(value))) })}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
