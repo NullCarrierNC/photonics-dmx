@@ -16,6 +16,7 @@ import type {
   CueStateUpdatePayload,
   NodeCueRuntimeErrorPayload,
 } from '../../../shared/ipcTypes'
+import type { Rb3ErrorPayload } from '../../../shared/ipc/eventTypes'
 import type { AudioConfig } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
 import {
   ENTTEC_PRO_DEFAULT_REFRESH_RATE_HZ,
@@ -39,7 +40,7 @@ export interface UseAppIpcListenersParams {
     severity?: 'error' | 'warning'
     datagramVersion?: number
   }) => void
-  handleRb3Error: (payload: { type: string; message: string; autoDisabled?: boolean }) => void
+  handleRb3Error: (payload: Rb3ErrorPayload) => void
   handleNodeCueRuntimeError: (payload: NodeCueRuntimeErrorPayload) => void
   handleSenderNetworkError: (data: { sender: string; error: string; autoDisabled: boolean }) => void
   handleCueStateUpdate: (cueState: CueStateUpdatePayload) => void
@@ -152,7 +153,7 @@ async function collectConfigRecoveries(
 /**
  * Sets up IPC listeners for the main app window. Subscriptions register once; handlers always see
  * the latest props via a ref. Initial fetches (version, prefs, validation, corrupt recovery) run
- * on mount only — not on unrelated state changes (e.g. layout config edits).
+ * on mount only, not on unrelated state changes (e.g. layout config edits).
  */
 export function useAppIpcListeners(params: UseAppIpcListenersParams): void {
   const latest = useLatestRef(params)
@@ -218,8 +219,7 @@ export function useAppIpcListeners(params: UseAppIpcListenersParams): void {
     const onSenderError = (msg: string) => p().handleSenderError(msg)
     const onYargError = (payload: { type: string; message: string; autoDisabled?: boolean }) =>
       p().handleYargError(payload)
-    const onRb3Error = (payload: { type: string; message: string; autoDisabled?: boolean }) =>
-      p().handleRb3Error(payload)
+    const onRb3Error = (payload: Rb3ErrorPayload) => p().handleRb3Error(payload)
     const onNodeCueRuntimeError = (payload: NodeCueRuntimeErrorPayload) =>
       p().handleNodeCueRuntimeError(payload)
     const onSenderNetworkError = (data: { sender: string; error: string; autoDisabled: boolean }) =>

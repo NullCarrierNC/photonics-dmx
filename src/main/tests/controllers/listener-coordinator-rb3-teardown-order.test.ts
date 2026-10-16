@@ -11,7 +11,7 @@ import {
   ListenerCoordinator,
   type ListenerCoordinatorDeps,
 } from '../../controllers/ListenerCoordinator'
-import { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLightManager'
+import { fourLightManager } from '../helpers/fourLightRig'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
@@ -50,7 +50,7 @@ interface Fixture {
 
 function makeFixture(): Fixture {
   const effects = fakeLightingController()
-  const dmx = {} as DmxLightManager
+  const dmx = fourLightManager()
   const fakeChain = {
     rigId: 'stub',
     isPrimary: true,

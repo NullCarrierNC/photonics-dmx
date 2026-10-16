@@ -767,6 +767,38 @@ describe('StageKit strobe watchdog', () => {
     expect(chainFanout.strobeState.getActive()).toBe('fast')
   })
 
+  function cutWarnings(): unknown[][] {
+    return jest
+      .mocked(console.warn)
+      .mock.calls.filter((args) => args.some((a) => String(a).includes('outlived its packets')))
+  }
+
+  it('does not cut a strobe the menu already stopped', () => {
+    emitStrobe('fast')
+    networkListener.emit('rb3e:gameState', {
+      gameState: 'Menus',
+      platform: 'RB3E',
+      timestamp: Date.now(),
+      cueData: null,
+    })
+    expect(processor.getStatus().hasActiveStrobeEffects).toBe(false)
+    const slotWrites = jest.spyOn(chainFanout.strobeState, 'setActive')
+
+    jest.advanceTimersByTime(WINDOW_MS + 500)
+
+    expect(cutWarnings()).toEqual([])
+    expect(slotWrites).not.toHaveBeenCalled()
+  })
+
+  it('does not cut a strobe the console screen change already stopped', () => {
+    emitStrobe('fast')
+    networkListener.emit('rb3e:screenName', { screenName: 'pause_screen', timestamp: Date.now() })
+
+    jest.advanceTimersByTime(WINDOW_MS + 500)
+
+    expect(cutWarnings()).toEqual([])
+  })
+
   it('starts a fresh strobe after one is cut and the console asks again', () => {
     emitStrobe('fast')
     jest.advanceTimersByTime(WINDOW_MS + 500)

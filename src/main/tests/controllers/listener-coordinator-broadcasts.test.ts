@@ -6,7 +6,7 @@ import {
 } from '../../controllers/ListenerCoordinator'
 import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
-import type { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLightManager'
+import { fourLightManager } from '../helpers/fourLightRig'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
 import type { ProcessingMode } from '../../../photonics-dmx/processors/ProcessorManager'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
@@ -40,7 +40,7 @@ function makeDeps(
     {
       rigId: 'stub',
       isPrimary: true,
-      dmxLightManager: {} as DmxLightManager,
+      dmxLightManager: fourLightManager(),
       sequencer,
       cueHandlers: { yarg: null, rb3: null },
       audioCueHandler: null,

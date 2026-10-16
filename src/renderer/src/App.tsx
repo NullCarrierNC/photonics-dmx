@@ -61,6 +61,7 @@ import { registerIpcListener } from './utils/ipcHelpers'
 import { configRecoveryMessages, type ConfigRecoveryFile } from './utils/configRecoveryMessages'
 import { cueFileLoadMessages } from './utils/cueFileLoadMessages'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
+import type { Rb3ErrorPayload } from '../../shared/ipc/eventTypes'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('App')
 
@@ -119,12 +120,21 @@ export const App = (): JSX.Element => {
   const handleYargError = useYargErrorHandler({ showToast, setYargEnabled })
 
   const handleRb3Error = useCallback(
-    (payload: { type: string; message: string; autoDisabled?: boolean }): void => {
-      log.error('RB3E error:', payload)
+    (payload: Rb3ErrorPayload): void => {
+      const isWarning = payload.severity === 'warning'
+      if (isWarning) {
+        log.warn('RB3E warning:', payload)
+      } else {
+        log.error('RB3E error:', payload)
+      }
       if (payload.autoDisabled) {
         setRb3Enabled(false)
       }
-      showToast(`RB3E: ${payload.message}`, 'error', 5000)
+      showToast(
+        `RB3E: ${payload.message}`,
+        isWarning ? 'warning' : 'error',
+        isWarning ? 10000 : 5000,
+      )
     },
     [showToast, setRb3Enabled],
   )

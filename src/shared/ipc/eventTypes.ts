@@ -72,6 +72,15 @@ export interface NodeCueRuntimeErrorPayload {
   message: string
 }
 
+/** An RB3E problem for every window. A warning leaves the listener running. */
+export interface Rb3ErrorPayload {
+  type: string
+  message: string
+  /** The listener stopped, so its switch goes off. */
+  autoDisabled?: boolean
+  severity?: 'error' | 'warning'
+}
+
 export interface IpcEventMap {
   [RENDERER_RECEIVE.SENDER_START_FAILED]: { sender: string; error: string }
   [RENDERER_RECEIVE.SENDER_ERROR]: string
@@ -83,7 +92,7 @@ export interface IpcEventMap {
     severity?: 'error' | 'warning'
     datagramVersion?: number
   }
-  [RENDERER_RECEIVE.RB3_ERROR]: { type: string; message: string; autoDisabled?: boolean }
+  [RENDERER_RECEIVE.RB3_ERROR]: Rb3ErrorPayload
   [RENDERER_RECEIVE.CONTROLLERS_RESTARTED]: undefined
   [RENDERER_RECEIVE.DMX_RIGS_CHANGED]: undefined
   [RENDERER_RECEIVE.CONFIG_RECOVERY_QUEUED]: undefined

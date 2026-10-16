@@ -3,7 +3,7 @@ import {
   ListenerCoordinator,
   type ListenerCoordinatorDeps,
 } from '../../controllers/ListenerCoordinator'
-import { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLightManager'
+import { fourLightManager } from '../helpers/fourLightRig'
 import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
@@ -31,7 +31,7 @@ jest.mock('dgram', () => {
 
 function makeDeps(): ListenerCoordinatorDeps & { sendToAllWindows: jest.Mock } {
   const effects = fakeLightingController()
-  const dmx = {} as DmxLightManager
+  const dmx = fourLightManager()
   const fakeChain = {
     rigId: 'stub',
     isPrimary: true,
