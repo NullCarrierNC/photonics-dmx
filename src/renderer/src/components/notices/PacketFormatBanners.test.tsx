@@ -62,7 +62,7 @@ function renderWith(
     {
       seed: (set) => {
         set(packetFormatWarningsAtom, warnings)
-        set(noticesAtom, { enabled: true, notices })
+        set(noticesAtom, { enabled: true, permissionAnswered: true, notices })
       },
     },
   ).store

@@ -57,6 +57,8 @@ export interface NoticeView {
 
 export interface NoticesSnapshot {
   enabled: boolean
+  /** False until the user has said yes or no to the checks, which the main window asks once. */
+  permissionAnswered: boolean
   /** Every notice that applies to this build now, newest first. */
   notices: NoticeView[]
 }

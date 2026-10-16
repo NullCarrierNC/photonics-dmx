@@ -30,9 +30,7 @@ const NoticesSettings: React.FC = () => {
         Notifications
       </h2>
       <p id="notices-description" className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-        Photonics checks photonics.rocks for new releases, advisories and news when it starts. Like
-        any web request, the check sends the app version, your operating system and your language,
-        and nothing about your rig.
+        Photonics checks photonics.rocks for new releases, advisories and news when it starts.
       </p>
       <label className="flex items-center gap-3 cursor-pointer select-none">
         <input

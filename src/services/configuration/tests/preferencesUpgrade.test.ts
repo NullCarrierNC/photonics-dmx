@@ -377,6 +377,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(prefs.yargFallbackCueTimeMs).toBe(95)
     expect(normalizeNoticePrefs(prefs.notices)).toEqual({
       enabled: true,
+      permissionAnswered: false,
       dismissedIds: [],
       lastCheckedAt: null,
     })
@@ -387,7 +388,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
       cueConsistencyWindow: 1234,
-      notices: { enabled: 'yes', dismissedIds: [1, 2, 3], lastCheckedAt: 5 },
+      notices: { enabled: 'yes', permissionAnswered: 1, dismissedIds: [1, 2, 3], lastCheckedAt: 5 },
     })
 
     const onCorruptRecovery = jest.fn()
@@ -397,12 +398,18 @@ describe('PreferencesConfigFile upgrade path', () => {
       [
         expect.objectContaining({
           reason: 'repaired',
-          message: 'Reset to default: notices.enabled, notices.lastCheckedAt',
+          message:
+            'Reset to default: notices.enabled, notices.permissionAnswered, notices.lastCheckedAt',
         }),
       ],
     ])
     expect(prefs.cueConsistencyWindow).toBe(1234)
-    expect(prefs.notices).toEqual({ enabled: true, dismissedIds: [1, 2, 3], lastCheckedAt: null })
+    expect(prefs.notices).toEqual({
+      enabled: true,
+      permissionAnswered: false,
+      dismissedIds: [1, 2, 3],
+      lastCheckedAt: null,
+    })
   })
 
   it('resets stored dismissed notice ids that are not a list and keeps the notice choice', () => {

@@ -17,7 +17,12 @@ import { createLogger } from '../../../shared/logger'
 const log = createLogger('useNotices')
 
 /** The website notifications main holds for this build, as it last announced them. */
-export const noticesAtom = atom<NoticesSnapshot>({ enabled: true, notices: [] })
+// Answered until main says otherwise, so the permission dialog never shows before main has spoken.
+export const noticesAtom = atom<NoticesSnapshot>({
+  enabled: true,
+  permissionAnswered: true,
+  notices: [],
+})
 
 const CHECK_TOAST_TYPE: Record<NoticeCheckResult['outcome'], ToastType> = {
   'new': 'info',

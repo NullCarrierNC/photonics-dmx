@@ -57,7 +57,7 @@ function announce<C extends NoticeChannel>(channel: C, payload: IpcEventMap[C]):
 
 describe('useNoticesSync', () => {
   it('reads the notices once its listeners are up', async () => {
-    const snapshot = { enabled: true, notices: [noticeView()] }
+    const snapshot = { enabled: true, permissionAnswered: true, notices: [noticeView()] }
     ipcApiMock.getNotices.mockImplementation(async () => {
       order.push('read')
       return snapshot
@@ -72,7 +72,7 @@ describe('useNoticesSync', () => {
   it('follows the notices main announces', async () => {
     const { store } = renderHookWithProviders(() => useNoticesSync())
     await waitFor(() => expect(ipcApiMock.getNotices).toHaveBeenCalled())
-    const snapshot = { enabled: true, notices: [noticeView({ id: 720 })] }
+    const snapshot = { enabled: true, permissionAnswered: true, notices: [noticeView({ id: 720 })] }
 
     announce(RENDERER_RECEIVE.NOTICES_CHANGED, snapshot)
 
@@ -83,10 +83,14 @@ describe('useNoticesSync', () => {
     let answer: (value: unknown) => void = () => {}
     ipcApiMock.getNotices.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
     const { store } = renderHookWithProviders(() => useNoticesSync())
-    const announced = { enabled: true, notices: [noticeView({ id: 720 })] }
+    const announced = {
+      enabled: true,
+      permissionAnswered: true,
+      notices: [noticeView({ id: 720 })],
+    }
 
     announce(RENDERER_RECEIVE.NOTICES_CHANGED, announced)
-    await act(async () => answer({ enabled: true, notices: [] }))
+    await act(async () => answer({ enabled: true, permissionAnswered: true, notices: [] }))
 
     expect(store.get(noticesAtom)).toEqual(announced)
   })

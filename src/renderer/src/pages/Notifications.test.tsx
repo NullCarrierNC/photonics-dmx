@@ -41,7 +41,7 @@ describe('Notifications', () => {
   })
 
   it('lists every notification in the order main gives, with its title and date', () => {
-    renderWith({ enabled: true, notices: [withImage, read] })
+    renderWith({ enabled: true, permissionAnswered: true, notices: [withImage, read] })
 
     expect(rows().map((row) => within(row).getAllByRole('button').at(-1)?.textContent)).toEqual([
       'Unread: New DMX loop',
@@ -53,7 +53,7 @@ describe('Notifications', () => {
   })
 
   it('shows unread titles bright and read titles grey', () => {
-    renderWith({ enabled: true, notices: [withImage, read] })
+    renderWith({ enabled: true, permissionAnswered: true, notices: [withImage, read] })
 
     expect(screen.getByRole('button', { name: 'Unread: New DMX loop' })).toHaveClass(
       'dark:text-white',
@@ -63,7 +63,7 @@ describe('Notifications', () => {
 
   it('shows a thumbnail through main, or an icon for the kind without an image', async () => {
     jest.mocked(ipcApi.getNoticeImage).mockResolvedValue('data:image/png;base64,AA==')
-    renderWith({ enabled: true, notices: [withImage, read] })
+    renderWith({ enabled: true, permissionAnswered: true, notices: [withImage, read] })
 
     expect(await within(rows()[0]).findByRole('img', { name: 'A DMX loop' })).toHaveAttribute(
       'src',
@@ -75,7 +75,7 @@ describe('Notifications', () => {
   })
 
   it('opens an unread notification in full from its title and marks it read', async () => {
-    renderWith({ enabled: true, notices: [withImage] })
+    renderWith({ enabled: true, permissionAnswered: true, notices: [withImage] })
 
     fireEvent.click(screen.getByRole('button', { name: 'Unread: New DMX loop' }))
 
@@ -85,7 +85,7 @@ describe('Notifications', () => {
   })
 
   it('opens a notification from its image too', () => {
-    renderWith({ enabled: true, notices: [withImage] })
+    renderWith({ enabled: true, permissionAnswered: true, notices: [withImage] })
 
     fireEvent.click(screen.getByRole('button', { name: 'Open New DMX loop' }))
 
@@ -93,7 +93,7 @@ describe('Notifications', () => {
   })
 
   it('opens a read notification without marking it again', () => {
-    renderWith({ enabled: true, notices: [read] })
+    renderWith({ enabled: true, permissionAnswered: true, notices: [read] })
 
     fireEvent.click(screen.getByRole('button', { name: 'Old news' }))
 
@@ -102,7 +102,7 @@ describe('Notifications', () => {
   })
 
   it('opens the link from the full notification, and closes it', async () => {
-    renderWith({ enabled: true, notices: [withImage] })
+    renderWith({ enabled: true, permissionAnswered: true, notices: [withImage] })
     fireEvent.click(screen.getByRole('button', { name: 'Unread: New DMX loop' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Open photonics.rocks' }))
@@ -114,7 +114,7 @@ describe('Notifications', () => {
 
   it('checks for updates and reports the result in a toast', async () => {
     jest.mocked(ipcApi.checkForNotices).mockResolvedValue({ outcome: 'new', count: 1 })
-    const store = renderWith({ enabled: true, notices: [] })
+    const store = renderWith({ enabled: true, permissionAnswered: true, notices: [] })
 
     fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
 
@@ -124,19 +124,19 @@ describe('Notifications', () => {
   })
 
   it('titles the list beside its check for updates', () => {
-    renderWith({ enabled: true, notices: [] })
+    renderWith({ enabled: true, permissionAnswered: true, notices: [] })
 
     expect(screen.getByRole('heading', { name: 'Latest Notifications' })).toBeInTheDocument()
   })
 
   it('says when there are no notifications', () => {
-    renderWith({ enabled: true, notices: [] })
+    renderWith({ enabled: true, permissionAnswered: true, notices: [] })
 
     expect(screen.getByText('No notifications right now.')).toBeInTheDocument()
   })
 
   it('says when notifications are turned off', () => {
-    renderWith({ enabled: false, notices: [] })
+    renderWith({ enabled: false, permissionAnswered: true, notices: [] })
 
     expect(screen.getByText('Notifications are turned off in Settings.')).toBeInTheDocument()
   })

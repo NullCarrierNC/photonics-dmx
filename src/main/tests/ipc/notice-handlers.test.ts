@@ -20,7 +20,11 @@ describe('notice handlers', () => {
   })
 
   it('answers the snapshot once the cache has loaded', async () => {
-    expect(await register()(NOTICES.GET_STATE)).toEqual({ enabled: true, notices: [] })
+    expect(await register()(NOTICES.GET_STATE)).toEqual({
+      enabled: true,
+      permissionAnswered: true,
+      notices: [],
+    })
   })
 
   it('shows the Notifications page in the window that asks while a page request waits', async () => {

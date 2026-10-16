@@ -107,7 +107,9 @@ export const hangingFetch: NoticeFetch = (_url, init) =>
 export function fakeNoticeService() {
   return {
     loaded: Promise.resolve(),
-    snapshot: jest.fn((): NoticesSnapshot => ({ enabled: true, notices: [] })),
+    snapshot: jest.fn(
+      (): NoticesSnapshot => ({ enabled: true, permissionAnswered: true, notices: [] }),
+    ),
     check: jest.fn(async (): Promise<NoticeCheckResult> => ({ outcome: 'up-to-date' })),
     markRead: jest.fn(async (_id: number) => undefined),
     openLink: jest.fn(async (_id: number) => true),

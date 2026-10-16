@@ -19,7 +19,7 @@ const LABEL = 'Check for notifications'
 
 function renderWith(enabled: boolean) {
   renderWithProviders(<NoticesSettings />, {
-    seed: (set) => set(noticesAtom, { enabled, notices: [] }),
+    seed: (set) => set(noticesAtom, { enabled, permissionAnswered: true, notices: [] }),
   })
 }
 
