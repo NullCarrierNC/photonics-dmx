@@ -68,4 +68,22 @@ describe('useAccessoriesSync', () => {
 
     expect(store.get(accessoriesAtom)[0]?.name).toBe('New')
   })
+
+  it('keeps announced states over a read that answers later', async () => {
+    type States = Awaited<ReturnType<typeof ipcApiMock.getAccessoryStates>>
+    let answer: (states: States) => void = () => {}
+    ipcApiMock.getAccessoryStates.mockImplementation(
+      () => new Promise<States>((resolve) => (answer = resolve)),
+    )
+    const { store } = renderHookWithProviders(() => useAccessoriesSync())
+
+    act(() =>
+      emitIpc(RENDERER_RECEIVE.ACCESSORY_STATES_CHANGED, [
+        { id: 'smoke-1', phase: 'idle', remainingMs: 0 },
+      ]),
+    )
+    await act(async () => answer([{ id: 'smoke-1', phase: 'firing', remainingMs: 900 }]))
+
+    expect(store.get(accessoryStatesAtom)['smoke-1']?.phase).toBe('idle')
+  })
 })
