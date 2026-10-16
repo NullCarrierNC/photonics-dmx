@@ -123,7 +123,7 @@ function TriggeredFields({
 
       <AccessoryChannelRows
         title="DMX Output Channels"
-        help="Each channel takes its on value while the accessory fires and its off value otherwise."
+        help="Each channel takes its on value while the accessory fires and its off value otherwise. Blackout and the Accessories switch in Global Output set it to 0."
         rows={accessory.channels}
         columns={[
           { key: 'channel', label: 'Channel', max: 512 },

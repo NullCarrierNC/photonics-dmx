@@ -132,8 +132,8 @@ const DmxAccessories = () => {
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         The max duration caps every burst, however long the game asks for, so a long fog does not
-        fill a small room. The Accessories switch in Global Output and blackout hold every accessory
-        off.
+        fill a small room. The Accessories switch in Global Output and blackout set every accessory
+        channel to 0.
       </p>
 
       {held && (
