@@ -10,6 +10,7 @@ import type { PreferredCueEntry } from '../../photonics-dmx/cues/registries/pref
 import type { AppPreferences } from '../../services/configuration/ConfigurationManager'
 import type { ConfigCorruptInfo } from '../../services/configuration/configCorruptTypes'
 import type { DmxFixture, LightingConfiguration, DmxRig } from '../../photonics-dmx/types'
+import type { DmxAccessory } from '../../photonics-dmx/types/accessories'
 import type {
   AudioConfig,
   AudioGameModeConfig,
@@ -41,6 +42,14 @@ export interface ConfigInvokeMap {
   [CONFIG.SAVE_MY_LIGHTS]: {
     request: DmxFixture[]
     response: IpcSavedResult | IpcErrorResult
+  }
+  [CONFIG.GET_ACCESSORIES]: {
+    request: void
+    response: DmxAccessory[] | IpcErrorResult
+  }
+  [CONFIG.SAVE_ACCESSORIES]: {
+    request: DmxAccessory[]
+    response: IpcSuccessResult | IpcErrorResult
   }
   [CONFIG.GET_LIGHT_LAYOUT]: {
     request: void

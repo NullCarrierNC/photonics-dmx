@@ -17,6 +17,7 @@ const FULL: MasterOutputSnapshot = {
   dimmerPercent: 100,
   blackout: false,
   strobeOutputEnabled: true,
+  accessoriesOutputEnabled: true,
 }
 
 let answers: WindowApiAnswers
@@ -65,6 +66,7 @@ describe('useMasterOutputSync', () => {
       dimmerPercent: 45,
       blackout: true,
       strobeOutputEnabled: false,
+      accessoriesOutputEnabled: true,
     })
     const { store } = mount()
 

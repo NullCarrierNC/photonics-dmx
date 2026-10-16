@@ -13,6 +13,7 @@ export interface MasterOutputUpdate {
   dimmerPercent?: number
   blackout?: boolean
   strobeOutputEnabled?: boolean
+  accessoriesOutputEnabled?: boolean
 }
 
 /**

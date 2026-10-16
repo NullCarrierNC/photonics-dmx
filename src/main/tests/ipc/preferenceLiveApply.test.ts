@@ -16,7 +16,12 @@ import {
 } from '../../../services/configuration/configurationDefaults'
 import { DEFAULT_AUDIO_GAME_MODE } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
 
-const FULL = { dimmerPercent: 100, blackout: false, strobeOutputEnabled: true }
+const FULL = {
+  dimmerPercent: 100,
+  blackout: false,
+  strobeOutputEnabled: true,
+  accessoriesOutputEnabled: true,
+}
 
 function fakeControllerManager() {
   const master = { update: jest.fn() }
@@ -66,6 +71,17 @@ describe('preference live apply', () => {
     for (const key of admitted) {
       expect(PREFERENCE_LIVE_APPLY).toHaveProperty(key)
     }
+  })
+
+  it('applies an accessories gate another writer saved', () => {
+    const { controllerManager, master } = fakeControllerManager()
+
+    applySavedPreferences(
+      { accessoriesOutputEnabled: false },
+      { controllerManager, onBlackoutShortcutChanged: jest.fn(), masterAtSaveStart: FULL },
+    )
+
+    expect(master.update).toHaveBeenCalledWith({ accessoriesOutputEnabled: false })
   })
 
   it('applies both master controls of a save in one update', () => {

@@ -3,6 +3,10 @@ import { DmxLightManager } from '../../photonics-dmx/controllers/DmxLightManager
 import { DmxPublisher } from '../../photonics-dmx/controllers/DmxPublisher'
 import { VenueFrameProcessor } from '../../photonics-dmx/controllers/VenueFrameProcessor'
 import { MasterOutputState } from '../../photonics-dmx/controllers/MasterOutputState'
+import { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
+import { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
+import type { StrobeSpeedSlot } from '../../photonics-dmx/cues/types/cueTypes'
+import type { DmxAccessory } from '../../photonics-dmx/types/accessories'
 import { SenderManager } from '../../photonics-dmx/controllers/SenderManager'
 import { CueHandler } from '../../photonics-dmx/cueHandlers/CueHandler'
 import { ProcessorManager } from '../../photonics-dmx/processors/ProcessorManager'
@@ -114,6 +118,10 @@ export class ControllerManager {
    * reported survives a controller restart, and so publisher rebuilds do not drop it.
    */
   private readonly venueFrameProcessor = new VenueFrameProcessor()
+  /** The DMX accessory channels, owned here so a publisher rebuild keeps what fires. */
+  private readonly accessoryOutput = new AccessoryOutputState()
+  /** Turns fog, strobe, game and key triggers into accessory bursts. */
+  private readonly accessoryRuntime: AccessoryRuntime
   /** The built controller-object graph: chains, clock, publisher, cue handlers, loaders. */
   private readonly graph: ControllerGraph
 
@@ -146,6 +154,18 @@ export class ControllerManager {
       new ControllerLifecycle((phase) => {
         sendToAllWindows(RENDERER_RECEIVE.LIFECYCLE_PHASE_CHANGED, phase)
       })
+    this.accessoryRuntime = new AccessoryRuntime({
+      output: this.accessoryOutput,
+      master: this.masterOutput,
+      liveInputEnabled: () =>
+        this.getIsYargEnabled() || this.getIsRb3Enabled() || this.getIsAudioEnabled(),
+      inputsHeld: () => this.lifecycle.isFaulted(),
+      onStatesChanged: (states) =>
+        sendToAllWindows(RENDERER_RECEIVE.ACCESSORY_STATES_CHANGED, states),
+    })
+    this.chainFanout.strobeState.on('change', (slot: StrobeSpeedSlot | null) => {
+      this.accessoryRuntime.strobeChanged(slot !== null)
+    })
     const collaborators = buildControllerCollaborators(this.asControllerHost(), deps.collaborators)
     this.senderLifecycle = collaborators.senderLifecycle
     this.testEffectRunner = collaborators.testEffectRunner
@@ -157,6 +177,7 @@ export class ControllerManager {
     this.addOnControllerRestart(() => {
       this.testEffectRunner.cancel()
       this.rb3TestEffectRunner.cancel()
+      this.accessoryRuntime.stopAll()
     })
     this.simulations.add({ name: 'test effect', stop: () => this.stopTestEffect() })
     this.graph =
@@ -170,6 +191,7 @@ export class ControllerManager {
         chainFanout: this.chainFanout,
         venueFrameProcessor: this.venueFrameProcessor,
         masterOutput: this.masterOutput,
+        accessoryOutput: this.accessoryOutput,
       })
   }
 
@@ -178,6 +200,7 @@ export class ControllerManager {
     return {
       getConfig: () => this.config,
       getChainFanout: () => this.chainFanout,
+      getAccessoryRuntime: () => this.accessoryRuntime,
       getRigChains: () => this.graph.getChains(),
       getDmxLightManager: () => this.graph.getDmxLightManager(),
       getEffectsController: () => this.graph.getEffectsController(),
@@ -492,6 +515,15 @@ export class ControllerManager {
 
   public getIsRb3Enabled(): boolean {
     return this.listenerLifecycle.yargRb3.getIsRb3Enabled()
+  }
+
+  /** Applies a saved accessory list to the running output, which the triggers follow. */
+  public setAccessories(accessories: readonly DmxAccessory[]): void {
+    this.accessoryOutput.setAccessories(accessories)
+  }
+
+  public getAccessoryRuntime(): AccessoryRuntime {
+    return this.accessoryRuntime
   }
 
   /**

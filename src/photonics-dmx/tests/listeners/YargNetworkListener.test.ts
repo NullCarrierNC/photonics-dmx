@@ -1382,6 +1382,23 @@ describe('YargNetworkListener', () => {
     })
   })
 
+  describe('frame callback', () => {
+    it('hands every forwarded frame to the callback, fog included', async () => {
+      const frames: CueData[] = []
+      const frameListener = new YargNetworkListener(cueHandler, {
+        onFrame: (frame) => frames.push(frame),
+      })
+      const fogOn = { ...defaultCueData, currentScene: 'Gameplay' as const, fogState: true }
+
+      frameListener.processCueData(fogOn)
+      frameListener.processCueData(fogOn)
+      frameListener.processCueData({ ...fogOn, fogState: false })
+
+      expect(frames.map((frame) => frame.fogState)).toEqual([true, false])
+      await frameListener.shutdown()
+    })
+  })
+
   describe('venue post-processing', () => {
     let states: string[]
     let ppListener: YargNetworkListener

@@ -65,6 +65,7 @@ describe('master output handlers', () => {
       dimmerPercent: 60,
       blackout: true,
       strobeOutputEnabled: true,
+      accessoriesOutputEnabled: true,
     })
   })
 
@@ -75,7 +76,12 @@ describe('master output handlers', () => {
 
     expect(result).toEqual({
       success: true,
-      state: { dimmerPercent: 80, blackout: true, strobeOutputEnabled: true },
+      state: {
+        dimmerPercent: 80,
+        blackout: true,
+        strobeOutputEnabled: true,
+        accessoriesOutputEnabled: true,
+      },
     })
     // Omitted fields are untouched, so the fader survives a blackout toggle.
     expect(master.getDimmerPercent()).toBe(80)
@@ -94,6 +100,7 @@ describe('master output handlers', () => {
       dimmerPercent: 25,
       blackout: true,
       strobeOutputEnabled: false,
+      accessoriesOutputEnabled: true,
     })
     expect(changes).toHaveBeenCalledTimes(1)
   })
@@ -130,6 +137,7 @@ describe('master output handlers', () => {
         dimmerPercent: 100,
         blackout: true,
         strobeOutputEnabled: true,
+        accessoriesOutputEnabled: true,
       })
     })
 

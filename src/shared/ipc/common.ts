@@ -78,5 +78,10 @@ export interface PopOutWindows {
  * Consumers select between modes via discriminated narrowing on `kind`.
  */
 export type DmxValuesPayload =
-  | { kind: 'rigs'; rigBuffers: Record<string, Record<number, number>> }
+  | {
+      kind: 'rigs'
+      rigBuffers: Record<string, Record<number, number>>
+      /** The DMX accessory channels, present while any accessory is enabled. */
+      accessories?: Record<number, number>
+    }
   | { kind: 'manual'; buffer: Record<number, number> }

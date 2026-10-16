@@ -33,6 +33,7 @@ export interface MasterOutputUpdate {
   dimmerPercent?: number
   blackout?: boolean
   strobeOutputEnabled?: boolean
+  accessoriesOutputEnabled?: boolean
 }
 
 /**
@@ -69,6 +70,13 @@ export function validateMasterOutputPayload(value: unknown): ValidationResult<Ma
       return { ok: false, error: 'strobeOutputEnabled must be a boolean' }
     }
     out.strobeOutputEnabled = value.strobeOutputEnabled
+  }
+
+  if (value.accessoriesOutputEnabled !== undefined) {
+    if (typeof value.accessoriesOutputEnabled !== 'boolean') {
+      return { ok: false, error: 'accessoriesOutputEnabled must be a boolean' }
+    }
+    out.accessoriesOutputEnabled = value.accessoriesOutputEnabled
   }
 
   if (Object.keys(out).length === 0) {

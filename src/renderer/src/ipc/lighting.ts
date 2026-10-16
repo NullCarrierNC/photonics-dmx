@@ -40,11 +40,17 @@ export const setClockRate = (clockRate: number) =>
 export const getMasterOutput = () =>
   window.api.invoke(LIGHT.GET_MASTER_OUTPUT, undefined).then(orThrow)
 
+export const getAccessoryStates = () =>
+  window.api.invoke(LIGHT.GET_ACCESSORY_STATES, undefined).then(orThrow)
+
+export const testAccessory = (id: string) => window.api.invoke(LIGHT.TEST_ACCESSORY, { id })
+
 /** Partial update: omitted fields are left as they are. Returns the resulting state. */
 export const setMasterOutput = (update: {
   dimmerPercent?: number
   blackout?: boolean
   strobeOutputEnabled?: boolean
+  accessoriesOutputEnabled?: boolean
 }) => window.api.invoke(LIGHT.SET_MASTER_OUTPUT, update)
 
 // ---------------------------------------------------------------------------

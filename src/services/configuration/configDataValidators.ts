@@ -8,6 +8,7 @@ import {
   type DmxFixture,
   type LightingConfiguration,
 } from '../../photonics-dmx/types'
+import type { DmxAccessoriesConfig } from '../../photonics-dmx/types/accessories'
 
 function makeAjv(): Ajv {
   const ajv = new Ajv({ allErrors: true, allowUnionTypes: true, strict: false })
@@ -130,6 +131,21 @@ const userLightsDataSchema = {
 
 const validateUserLightsCompiled = ajv.compile(userLightsDataSchema)
 
+const accessoriesDataSchema = {
+  type: 'object',
+  required: ['accessories'],
+  properties: {
+    accessories: {
+      type: 'array',
+      items: { type: 'object', additionalProperties: true },
+    },
+    schemaVersion: { type: 'number' },
+  },
+  additionalProperties: true,
+}
+
+const validateAccessoriesCompiled = ajv.compile(accessoriesDataSchema)
+
 const lightingStrobe = new Set<string>(Object.values(ConfigStrobeType) as string[])
 
 const layoutDataSchema = {
@@ -245,6 +261,10 @@ export function appPreferenceErrors(data: unknown): ErrorObject[] {
 
 export function validateUserLightsData(data: { lights: DmxFixture[] }): ConfigValidationOutcome {
   return runValidate(validateUserLightsCompiled, data, 'lights')
+}
+
+export function validateAccessoriesData(data: DmxAccessoriesConfig): ConfigValidationOutcome {
+  return runValidate(validateAccessoriesCompiled, data, 'accessories')
 }
 
 export function validateLightingLayoutData(data: LightingConfiguration): ConfigValidationOutcome {

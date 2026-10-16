@@ -21,6 +21,7 @@ import { SenderLifecycleController } from './SenderLifecycleController'
 import { ConsoleModeController } from './ConsoleModeController'
 import { RegistryInitializer } from './RegistryInitializer'
 import { VenueFrameProcessor } from '../../photonics-dmx/controllers/VenueFrameProcessor'
+import type { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
 import { readMotionPrefs } from './cueRuntimeDomains'
 import type { LifecyclePhase } from '../../shared/ipcTypes'
 import { YARG_CUE_MAX_LIFETIME_MS_DEFAULT } from '../../shared/yargCueLifetime'
@@ -54,6 +55,8 @@ export interface ControllerHost {
   pauseRb3(): Promise<void>
   pauseAudio(): Promise<void>
   restartControllers(): Promise<void>
+  /** The accessory triggers the listeners feed. */
+  getAccessoryRuntime?(): AccessoryRuntime
 }
 
 /** The collaborators ControllerManager runs on, built by {@link buildControllerCollaborators}. */
@@ -144,6 +147,9 @@ export function buildControllerCollaborators(
         setVenuePostProcessing: (state) => {
           host.getVenueFrameProcessor().setVenuePostProcessing(state)
         },
+        onYargFrame: (frame) => host.getAccessoryRuntime?.().observeYargFrame(frame),
+        onRb3Fog: (fog) => host.getAccessoryRuntime?.().observeRb3Fog(fog),
+        onListenerStopped: () => host.getAccessoryRuntime?.().resetGameState(),
         sendSenderError: (message: string) => {
           sendToAllWindows(RENDERER_RECEIVE.SENDER_ERROR, message)
         },

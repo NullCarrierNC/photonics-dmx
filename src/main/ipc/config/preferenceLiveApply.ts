@@ -97,6 +97,12 @@ const applyMasterOutput: LiveApply = (saved, { controllerManager, masterAtSaveSt
   ) {
     update.strobeOutputEnabled = saved.strobeOutputEnabled
   }
+  if (
+    typeof saved.accessoriesOutputEnabled === 'boolean' &&
+    saved.accessoriesOutputEnabled !== masterAtSaveStart.accessoriesOutputEnabled
+  ) {
+    update.accessoriesOutputEnabled = saved.accessoriesOutputEnabled
+  }
   controllerManager.getMasterOutput().update(update)
 }
 
@@ -140,6 +146,7 @@ export const PREFERENCE_LIVE_APPLY: Record<RendererPreferenceKey, LiveApply | ty
     venuePostProcessingEnabled: applyVenuePostProcessing,
     masterDimmerPercent: applyMasterOutput,
     strobeOutputEnabled: applyMasterOutput,
+    accessoriesOutputEnabled: applyMasterOutput,
     blackoutShortcutKey: applyBlackoutShortcut,
     blackoutShortcutScope: applyBlackoutShortcut,
     rb3Prefs: applyRb3ProcessingMode,

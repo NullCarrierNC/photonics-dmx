@@ -80,6 +80,7 @@ export {
 export {
   deleteDmxRig,
   exportRig,
+  getAccessories,
   getActiveRigs,
   getDmxRig,
   getDmxRigs,
@@ -88,6 +89,7 @@ export {
   getMyLights,
   getPrefs,
   pickRigImportFile,
+  saveAccessories,
   saveDmxRig,
   saveLightLayout,
   saveMyLights,
@@ -170,6 +172,7 @@ export {
 export {
   disableConsole,
   enableConsole,
+  getAccessoryStates,
   getClockRate,
   getConsoleActive,
   getMasterOutput,
@@ -180,6 +183,7 @@ export {
   setConsoleFixtureConfig,
   setMasterOutput,
   setStageKitPriority,
+  testAccessory,
 } from './ipc/lighting'
 
 export {

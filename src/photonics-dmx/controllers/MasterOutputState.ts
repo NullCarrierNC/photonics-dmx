@@ -8,6 +8,8 @@ export interface MasterOutputSnapshot {
   dimmerPercent: number
   blackout: boolean
   strobeOutputEnabled: boolean
+  /** When false, no DMX accessory fires and every accessory channel writes 0. */
+  accessoriesOutputEnabled: boolean
 }
 
 /** Called with the controls as a change left them. */
@@ -30,6 +32,7 @@ export class MasterOutputState {
   private _dimmerPercent: number = DEFAULT_MASTER_DIMMER_PERCENT
   private _blackout: boolean = false
   private _strobeOutputEnabled: boolean = true
+  private _accessoriesOutputEnabled: boolean = true
   private readonly _listeners = new Set<MasterOutputListener>()
 
   /** Calls `listener` after each change that moves a control. Returns its unsubscribe. */
@@ -52,11 +55,15 @@ export class MasterOutputState {
     if (update.strobeOutputEnabled !== undefined) {
       this._strobeOutputEnabled = update.strobeOutputEnabled
     }
+    if (update.accessoriesOutputEnabled !== undefined) {
+      this._accessoriesOutputEnabled = update.accessoriesOutputEnabled
+    }
     const after = this.getSnapshot()
     if (
       after.dimmerPercent === before.dimmerPercent &&
       after.blackout === before.blackout &&
-      after.strobeOutputEnabled === before.strobeOutputEnabled
+      after.strobeOutputEnabled === before.strobeOutputEnabled &&
+      after.accessoriesOutputEnabled === before.accessoriesOutputEnabled
     ) {
       return
     }
@@ -103,6 +110,14 @@ export class MasterOutputState {
     this.update({ strobeOutputEnabled: enabled })
   }
 
+  public isAccessoriesOutputEnabled(): boolean {
+    return this._accessoriesOutputEnabled
+  }
+
+  public setAccessoriesOutputEnabled(enabled: boolean): void {
+    this.update({ accessoriesOutputEnabled: enabled })
+  }
+
   /**
    * The level the publisher applies to a frame: the dimmer level, or 0 while blacked out.
    * Blackout overrides without moving the level, so releasing it restores the operator's fader
@@ -117,6 +132,7 @@ export class MasterOutputState {
       dimmerPercent: this._dimmerPercent,
       blackout: this._blackout,
       strobeOutputEnabled: this._strobeOutputEnabled,
+      accessoriesOutputEnabled: this._accessoriesOutputEnabled,
     }
   }
 }

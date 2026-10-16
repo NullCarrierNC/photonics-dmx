@@ -39,6 +39,8 @@ import {
 import { createLogger } from '../../shared/logger'
 import { monotonicNowMs } from '../../shared/time'
 import { setDmxOutputRateHz } from './outputPacing'
+import type { AccessoryOutputState } from './AccessoryOutputState'
+import { accessoryLayoutKey, writeAccessoryRows } from './publisherAccessoryOutput'
 const log = createLogger('DmxPublisher')
 
 /** Opaque timer handle so the output governor can be driven by injected fakes in tests. */
@@ -93,6 +95,8 @@ export interface DmxPublisherOptions {
   getLagCompensationMs?: () => number
   /** A rig light's template, read per strobe channel write, so its strobe speeds apply live. */
   getFixtureTemplate?: FixtureTemplateLookup
+  /** The DMX accessory channels written into every frame. Same ownership rule as `masterOutput`. */
+  accessoryOutput?: AccessoryOutputState
 }
 
 /**
@@ -194,6 +198,12 @@ export class DmxPublisher {
   private _lastIpcPayload: DmxValuesPayload | null = null
   /** The strobe gate the last published frame was computed under. */
   private _framesStrobeGate = true
+  /** The accessories gate the last published frame was computed under. */
+  private _framesAccessoryGate = true
+  private readonly _accessoryOutput: AccessoryOutputState | null
+  private readonly _unsubscribeAccessoryOutput: () => void
+  /** The accessory channels and routing the master plans were last given. */
+  private _accessoryLayout = ''
   /** What the master output acts on in each rig's and each wire slot's frame. */
   private readonly _masterPlans: MasterOutputPlans
   /** Re-pointed per rig rather than rebuilt. */
@@ -241,6 +251,10 @@ export class DmxPublisher {
     this._masterOutput = options.masterOutput ?? new MasterOutputState()
     this._masterPlans = new MasterOutputPlans(this._masterOutput)
     this._unsubscribeMasterOutput = this._masterOutput.subscribe(() => this.refreshOutput())
+    this._accessoryOutput = options.accessoryOutput ?? null
+    this._syncAccessoryLayout()
+    this._unsubscribeAccessoryOutput =
+      this._accessoryOutput?.subscribe(this._onAccessoryChange) ?? ((): void => {})
     // The governor sends through the delay, so the hold sits below its rate gate and leaves its
     // dirty-skip and trailing-timer bookkeeping on real time.
     this._wireDelay = new WireOutputDelay<MasterChannelPlan>(
@@ -277,6 +291,28 @@ export class DmxPublisher {
       return
     }
     queueMicrotask(() => this._republish(this._lastPublishedLights))
+  }
+
+  /**
+   * An accessory turning on or off goes out even when no light changed, on the chain path riding
+   * the flush a light update in the same tick queued.
+   */
+  private readonly _onAccessoryChange = (): void => {
+    this._syncAccessoryLayout()
+    if (this._chainSubscriptions.length > 0) {
+      this._schedulePublishFlush()
+      return
+    }
+    queueMicrotask(() => this._republish(this._lastPublishedLights))
+  }
+
+  /** Gives the master plans the accessory channels when their channels or routing move. */
+  private _syncAccessoryLayout(): void {
+    const rows = this._accessoryOutput?.getRows() ?? []
+    const layout = accessoryLayoutKey(rows)
+    if (layout === this._accessoryLayout) return
+    this._accessoryLayout = layout
+    this._masterPlans.setAccessoryRows(rows)
   }
 
   /**
@@ -439,8 +475,12 @@ export class DmxPublisher {
       return
     }
     const strobeGate = this._masterOutput.isStrobeOutputEnabled()
-    if (strobeGate !== this._framesStrobeGate && !this._manualMode) {
+    const accessoryGate = this._masterOutput.isAccessoriesOutputEnabled()
+    const gateMoved =
+      strobeGate !== this._framesStrobeGate || accessoryGate !== this._framesAccessoryGate
+    if (gateMoved && !this._manualMode) {
       this._framesStrobeGate = strobeGate
+      this._framesAccessoryGate = accessoryGate
       // The governor reset puts the re-emit on the leading edge.
       this._resetGovernorAllSlots()
       this._wireDelay.emitNow(() => this.publishNow(this._lastPublishedLights))
@@ -726,7 +766,20 @@ export class DmxPublisher {
       )
     }
 
-    // 5. Release channels that stopped being addressed, then dispatch each wire slot through its
+    // 5. The accessories, after the lights, so a channel both use carries the accessory's value.
+    const accessoryRows = this._accessoryOutput?.getRows() ?? []
+    this._framesAccessoryGate = this._masterOutput.isAccessoriesOutputEnabled()
+    const accessoryPreview: Record<number, number> | null =
+      ipcEnabled && accessoryRows.length > 0 ? {} : null
+    writeAccessoryRows(
+      accessoryRows,
+      this._framesAccessoryGate,
+      (outputs) => this._resolveRigOutputs({ outputs }, enabledWireSenders),
+      (wireId) => this._governor.slotFor(wireId).buffer,
+      accessoryPreview,
+    )
+
+    // 6. Release channels that stopped being addressed, then dispatch each wire slot through its
     //    per-slot governor. A slot with nothing left to say sends nothing.
     for (const wireId of enabledWireSenders) {
       const slot = this._governor.slotFor(wireId)
@@ -736,9 +789,13 @@ export class DmxPublisher {
       }
     }
 
-    // 6. Dispatch the per-rig IPC payload through its own (simpler) rate cap.
+    // 7. Dispatch the per-rig IPC payload through its own (simpler) rate cap.
     if (ipcEnabled) {
-      this._dispatchIpc({ kind: 'rigs', rigBuffers: ipcRigBuffers })
+      this._dispatchIpc(
+        accessoryPreview === null
+          ? { kind: 'rigs', rigBuffers: ipcRigBuffers }
+          : { kind: 'rigs', rigBuffers: ipcRigBuffers, accessories: accessoryPreview },
+      )
     }
   }
 
@@ -844,6 +901,7 @@ export class DmxPublisher {
       }
       this._strobeStateManager.off('change', this._onStrobeSlotChange)
       this._unsubscribeMasterOutput()
+      this._unsubscribeAccessoryOutput()
       for (const sub of this._chainSubscriptions) {
         sub.lightStateManager.offLightStatesUpdated(sub.handler)
       }

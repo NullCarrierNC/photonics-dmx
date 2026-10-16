@@ -1,0 +1,130 @@
+import { describe, expect, it } from '@jest/globals'
+import { parseDmxAccessory, parseDmxAccessoryList } from './accessoryParsing'
+import { fixedAccessory, smokeMachine } from '../tests/helpers/accessories'
+import { CueType } from '../cues/types/cueTypes'
+
+const parse = (overrides: Record<string, unknown>) =>
+  parseDmxAccessory({ ...smokeMachine(), ...overrides }, 'a')
+
+const errorOf = (overrides: Record<string, unknown>): string => {
+  const result = parse(overrides)
+  return result.ok ? '' : result.error
+}
+
+describe('parseDmxAccessory', () => {
+  it('reads a complete accessory as stored', () => {
+    const accessory = smokeMachine({
+      triggers: [
+        { type: 'fog' },
+        { type: 'strobe' },
+        { type: 'bonus-effect' },
+        { type: 'cue-types', cueTypes: [CueType.Stomp] },
+        {
+          type: 'key',
+          binding: { code: 'F9', ctrl: false, alt: false, shift: false, meta: false },
+          mode: 'one-shot',
+          scope: 'system-wide',
+        },
+      ],
+      outputs: ['sacn'],
+    })
+
+    expect(parseDmxAccessory(accessory, 'a')).toEqual({ ok: true, value: accessory })
+  })
+
+  it('reads a fixed value accessory with no triggers or durations', () => {
+    const accessory = fixedAccessory({
+      channels: [
+        { channel: 101, value: 40 },
+        { channel: 102, value: 0 },
+      ],
+    })
+
+    expect(parseDmxAccessory(accessory, 'a')).toEqual({ ok: true, value: accessory })
+  })
+
+  it('leaves out fields this build does not know', () => {
+    const result = parseDmxAccessory({ ...fixedAccessory(), kind: 'smoke', maxDurationMs: 50 }, 'a')
+
+    expect(result).toEqual({ ok: true, value: fixedAccessory() })
+  })
+
+  it.each([
+    [{ name: ' ' }, 'a.name must be set'],
+    [{ type: 'laser' }, 'a.type must be one of: triggered, fixed'],
+    [{ channels: [] }, 'a.channels must hold at least one channel'],
+    [{ channels: [{ channel: 513, onValue: 255, offValue: 0 }] }, 'a.channels[0].channel'],
+    [{ channels: [{ channel: 1, onValue: 256, offValue: 0 }] }, 'a.channels[0].onValue'],
+    [
+      {
+        channels: [
+          { channel: 100, onValue: 255, offValue: 0 },
+          { channel: 100, onValue: 9, offValue: 0 },
+        ],
+      },
+      'a uses channel 100 twice',
+    ],
+    [{ maxDurationMs: 50 }, 'a.maxDurationMs must be 100 to 60000'],
+    [{ cooldownMs: -1 }, 'a.cooldownMs must be 0 to 300000'],
+    [{ triggers: [{ type: 'confetti' }] }, 'a.triggers[0].type confetti'],
+    [{ outputs: ['ipc'] }, 'a.outputs holds ipc'],
+  ])('refuses %j', (overrides, error) => {
+    expect(errorOf(overrides)).toContain(error)
+  })
+
+  it('refuses a strobe cue type, which the strobe trigger covers', () => {
+    expect(
+      errorOf({ triggers: [{ type: 'cue-types', cueTypes: [CueType.Strobe_Fast] }] }),
+    ).toContain('not a lighting cue')
+  })
+
+  const key = (code: string, extra: Record<string, unknown> = {}) => ({
+    type: 'key',
+    binding: { code, ctrl: false, alt: false, shift: false, meta: false },
+    mode: 'one-shot',
+    scope: 'focused',
+    ...extra,
+  })
+
+  it('refuses Escape as a trigger key', () => {
+    expect(errorOf({ triggers: [key('Escape')] })).toContain('reserved')
+  })
+
+  it('takes a bare letter in focus but not system wide', () => {
+    expect(parse({ triggers: [key('KeyS')] }).ok).toBe(true)
+    expect(errorOf({ triggers: [key('KeyS', { scope: 'system-wide' })] })).toContain('function key')
+  })
+
+  it('takes a chord system wide', () => {
+    const chord = key('KeyS', { scope: 'system-wide' })
+    chord.binding = { ...chord.binding, ctrl: true }
+
+    expect(parse({ triggers: [chord] }).ok).toBe(true)
+  })
+
+  it('refuses a held key system wide', () => {
+    expect(
+      errorOf({ triggers: [key('F9', { scope: 'system-wide', mode: 'while-held' })] }),
+    ).toContain('cannot be held system wide')
+  })
+})
+
+describe('parseDmxAccessoryList', () => {
+  it('refuses an id used twice', () => {
+    const result = parseDmxAccessoryList([smokeMachine(), smokeMachine()], 'list')
+
+    expect(result).toEqual({ ok: false, error: 'list holds the id smoke-1 twice' })
+  })
+})
+
+describe('parseDmxAccessory for a fixed value accessory', () => {
+  it.each([
+    [{ channels: [] }, 'a.channels must hold at least one channel'],
+    [{ channels: [{ channel: 101, value: 256 }] }, 'a.channels[0].value must be 0 to 255'],
+    [{ channels: [{ channel: 101, onValue: 255, offValue: 0 }] }, 'a.channels[0].value'],
+  ])('refuses %j', (overrides, error) => {
+    const result = parseDmxAccessory({ ...fixedAccessory(), ...overrides }, 'a')
+
+    expect(result.ok ? '' : result.error).toContain(error)
+  })
+})

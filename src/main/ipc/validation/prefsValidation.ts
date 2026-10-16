@@ -213,6 +213,7 @@ const APP_PREFERENCES_KEY_MAP: Record<RendererPreferenceKey, true> = {
   venuePostProcessingEnabled: true,
   masterDimmerPercent: true,
   strobeOutputEnabled: true,
+  accessoriesOutputEnabled: true,
   blackoutShortcutKey: true,
   blackoutShortcutScope: true,
   videoLagCompensationMs: true,
@@ -287,6 +288,13 @@ export function validatePreferencesPayload(
 
   if ('strobeOutputEnabled' in cleaned && typeof cleaned.strobeOutputEnabled !== 'boolean') {
     return { ok: false, error: 'strobeOutputEnabled must be a boolean' }
+  }
+
+  if (
+    'accessoriesOutputEnabled' in cleaned &&
+    typeof cleaned.accessoriesOutputEnabled !== 'boolean'
+  ) {
+    return { ok: false, error: 'accessoriesOutputEnabled must be a boolean' }
   }
 
   if ('globalDmxPublishingRateHz' in cleaned) {

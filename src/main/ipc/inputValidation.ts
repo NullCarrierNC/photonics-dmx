@@ -68,6 +68,7 @@ export {
 export { validateOpenablePath, validatePathUnderAllowedRoots } from './validation/pathValidation'
 
 export { validatePreferencesPayload } from './validation/prefsValidation'
+export { validateDmxAccessoriesPayload } from './validation/accessoryValidation'
 export { validatePreferencesSave } from './validation/prefsSaveValidation'
 
 export {

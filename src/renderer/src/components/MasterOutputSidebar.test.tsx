@@ -33,6 +33,7 @@ const FULL: MasterOutputSnapshot = {
   dimmerPercent: 100,
   blackout: false,
   strobeOutputEnabled: true,
+  accessoriesOutputEnabled: true,
 }
 
 let answers: WindowApiAnswers
@@ -76,7 +77,12 @@ const savedPrefs = (): unknown[] => callsOn(CONFIG.SAVE_PREFS)
 
 describe('MasterOutputSidebar', () => {
   it('seeds itself from main rather than from prefs', async () => {
-    mainHolding({ dimmerPercent: 45, blackout: true, strobeOutputEnabled: false })
+    mainHolding({
+      dimmerPercent: 45,
+      blackout: true,
+      strobeOutputEnabled: false,
+      accessoriesOutputEnabled: true,
+    })
     await renderSidebar()
 
     await waitFor(() => expect(screen.getByText('45%')).toBeTruthy())
@@ -147,10 +153,20 @@ describe('MasterOutputSidebar', () => {
     restartHandler?.()
     await waitFor(() => expect(resolvers).toHaveLength(2))
 
-    resolvers[1]!({ dimmerPercent: 80, blackout: false, strobeOutputEnabled: true })
+    resolvers[1]!({
+      dimmerPercent: 80,
+      blackout: false,
+      strobeOutputEnabled: true,
+      accessoriesOutputEnabled: true,
+    })
     await waitFor(() => expect(screen.getByText('80%')).toBeTruthy())
 
-    resolvers[0]!({ dimmerPercent: 10, blackout: false, strobeOutputEnabled: true })
+    resolvers[0]!({
+      dimmerPercent: 10,
+      blackout: false,
+      strobeOutputEnabled: true,
+      accessoriesOutputEnabled: true,
+    })
     await waitFor(() => expect(screen.getByText('80%')).toBeTruthy())
     expect(screen.queryByText('10%')).toBeNull()
     register.mockRestore()
@@ -169,7 +185,12 @@ describe('MasterOutputSidebar', () => {
     await renderSidebar()
     expect(callsOn(LIGHT.GET_MASTER_OUTPUT)).toHaveLength(1)
 
-    mainHolding({ dimmerPercent: 25, blackout: true, strobeOutputEnabled: false })
+    mainHolding({
+      dimmerPercent: 25,
+      blackout: true,
+      strobeOutputEnabled: false,
+      accessoriesOutputEnabled: true,
+    })
     restartHandler?.()
 
     await waitFor(() => expect(callsOn(LIGHT.GET_MASTER_OUTPUT)).toHaveLength(2))
@@ -217,7 +238,12 @@ describe('MasterOutputSidebar', () => {
     await waitFor(() => expect(screen.getByText('60%')).toBeTruthy())
 
     // The mount read was in flight before the drag and resolves with a value from before it.
-    resolvers[0]!({ dimmerPercent: 100, blackout: false, strobeOutputEnabled: true })
+    resolvers[0]!({
+      dimmerPercent: 100,
+      blackout: false,
+      strobeOutputEnabled: true,
+      accessoriesOutputEnabled: true,
+    })
     await waitFor(() => expect(screen.getByText('60%')).toBeTruthy())
     expect(screen.queryByText('100%')).toBeNull()
   })
@@ -271,7 +297,12 @@ describe('MasterOutputSidebar', () => {
     unmount()
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
 
-    resolvers[0]!({ dimmerPercent: 42, blackout: false, strobeOutputEnabled: true })
+    resolvers[0]!({
+      dimmerPercent: 42,
+      blackout: false,
+      strobeOutputEnabled: true,
+      accessoriesOutputEnabled: true,
+    })
     await Promise.resolve()
     await Promise.resolve()
 
@@ -336,6 +367,29 @@ describe('MasterOutputSidebar', () => {
     await waitFor(() => expect(setsMasterOutput()).toContainEqual({ strobeOutputEnabled: false }))
     await waitFor(() => expect(savedPrefs()).toContainEqual({ strobeOutputEnabled: false }))
     expect(screen.getByText('Strobes Disabled')).toBeTruthy()
+  })
+
+  it('toggles the accessories gate live and persists it', async () => {
+    await renderSidebar()
+
+    fireEvent.click(screen.getByText('Accessories Enabled'))
+
+    await waitFor(() =>
+      expect(setsMasterOutput()).toContainEqual({ accessoriesOutputEnabled: false }),
+    )
+    await waitFor(() => expect(savedPrefs()).toContainEqual({ accessoriesOutputEnabled: false }))
+    expect(screen.getByText('Accessories Disabled')).toBeTruthy()
+  })
+
+  it('locks the accessories toggle while main holds the DMX Console', async () => {
+    answers[LIGHT.GET_CONSOLE_ACTIVE] = () => true
+    await renderSidebar()
+    const toggle = screen.getByRole('button', { name: 'Accessories Enabled' })
+
+    await waitFor(() => expect(toggle).toBeDisabled())
+    fireEvent.click(toggle)
+
+    expect(setsMasterOutput()).toHaveLength(0)
   })
 
   it('locks the strobe toggle while main holds the DMX Console, and a click sends nothing', async () => {
