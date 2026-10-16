@@ -5,7 +5,7 @@ import { randomUUID as nodeRandomUUID } from 'node:crypto'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
-import { dmxRigsAtom, confirmRequestAtom } from '../atoms'
+import { dmxRigsAtom, confirmRequestAtom, lightingPrefsAtom } from '../atoms'
 import { accessoriesAtom, accessoriesLoadedAtom, accessoryStatesAtom } from '../state/accessories'
 import { masterOutputAtom } from '../state/masterOutput'
 import { fixedAccessory, smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
@@ -47,7 +47,10 @@ const STAGE: DmxRig = {
   }),
 }
 
-function renderPage(accessories: DmxAccessory[] = [smokeMachine()]) {
+function renderPage(
+  accessories: DmxAccessory[] = [smokeMachine()],
+  prefs: Record<string, unknown> = {},
+) {
   return renderWithProviders(
     <>
       <DmxAccessories />
@@ -59,6 +62,7 @@ function renderPage(accessories: DmxAccessory[] = [smokeMachine()]) {
         set(accessoriesAtom, accessories)
         set(accessoriesLoadedAtom, true)
         set(dmxRigsAtom, [STAGE])
+        set(lightingPrefsAtom, prefs)
       },
     },
   )
@@ -203,5 +207,28 @@ describe('DmxAccessories', () => {
       type: 'fixed',
       channels: [{ channel: 5, value: 255 }],
     })
+  })
+
+  it('says an accessory holding the blackout key stays off', () => {
+    renderPage(
+      [
+        smokeMachine({
+          enabled: false,
+          triggers: [
+            {
+              type: 'key',
+              binding: { code: 'Backquote', ctrl: false, alt: false, shift: true, meta: false },
+              mode: 'one-shot',
+              scope: 'focused',
+            },
+          ],
+        }),
+      ],
+      { blackoutShortcutKey: 'backquote', blackoutShortcutScope: 'focused' },
+    )
+
+    expect(within(screen.getByTestId('accessory-smoke-1')).getByRole('note')).toHaveTextContent(
+      'Shift+Backquote is the blackout key',
+    )
   })
 })

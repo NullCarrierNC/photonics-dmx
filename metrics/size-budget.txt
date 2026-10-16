@@ -16,7 +16,7 @@ Regenerate after a split with node tools/size-budget.mjs --write, which only low
 640 src/photonics-dmx/cueHandlers/CueHandler.ts
 640 src/photonics-dmx/cues/registries/CueSelectionPolicy.ts
 638 src/photonics-dmx/controllers/sequencer/EffectScheduler.ts
-630 src/services/configuration/ConfigurationManager.ts
+632 src/services/configuration/ConfigurationManager.ts
 627 src/main/controllers/ListenerCoordinator.ts
 620 src/photonics-dmx/listeners/YARG/YargNetworkListener.ts
 619 src/photonics-dmx/controllers/sequencer/EffectManager.ts

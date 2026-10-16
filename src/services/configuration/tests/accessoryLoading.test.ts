@@ -3,6 +3,9 @@ import { loadAccessories } from '../accessoryLoading'
 import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
 import type { DmxAccessoriesConfig } from '../../../photonics-dmx/types/accessories'
 
+const ESCAPE = { key: 'escape', scope: 'focused' } as const
+const BACKQUOTE = { key: 'backquote', scope: 'focused' } as const
+
 const stored = (accessories: unknown[]): DmxAccessoriesConfig => ({
   accessories: accessories as DmxAccessoriesConfig['accessories'],
   schemaVersion: 1,
@@ -13,7 +16,7 @@ describe('loadAccessories', () => {
     const data = stored([smokeMachine()])
     const report = jest.fn()
 
-    expect(loadAccessories(data, report)).toBe(data)
+    expect(loadAccessories(data, report, ESCAPE)).toBe(data)
     expect(report).not.toHaveBeenCalled()
   })
 
@@ -21,7 +24,11 @@ describe('loadAccessories', () => {
     const report = jest.fn()
     const good = smokeMachine({ id: 'good' })
 
-    const loaded = loadAccessories(stored([{ ...smokeMachine(), channels: [] }, good]), report)
+    const loaded = loadAccessories(
+      stored([{ ...smokeMachine(), channels: [] }, good]),
+      report,
+      ESCAPE,
+    )
 
     expect(loaded.accessories).toEqual([good])
     expect(report).toHaveBeenCalledWith(expect.stringContaining('at least one channel'), 'dropped')
@@ -30,9 +37,32 @@ describe('loadAccessories', () => {
   it('drops a second accessory with an id already loaded', () => {
     const report = jest.fn()
 
-    const loaded = loadAccessories(stored([smokeMachine(), smokeMachine({ name: 'Copy' })]), report)
+    const loaded = loadAccessories(
+      stored([smokeMachine(), smokeMachine({ name: 'Copy' })]),
+      report,
+      ESCAPE,
+    )
 
     expect(loaded.accessories).toEqual([smokeMachine()])
     expect(report).toHaveBeenCalledWith(expect.stringContaining('smoke-1'), 'dropped')
+  })
+
+  it('turns off an accessory whose key the blackout key takes and says so', () => {
+    const report = jest.fn()
+    const backtick = smokeMachine({
+      triggers: [
+        {
+          type: 'key',
+          binding: { code: 'Backquote', ctrl: false, alt: false, shift: false, meta: false },
+          mode: 'one-shot',
+          scope: 'focused',
+        },
+      ],
+    })
+
+    const loaded = loadAccessories(stored([backtick]), report, BACKQUOTE)
+
+    expect(loaded.accessories).toEqual([{ ...backtick, enabled: false }])
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('Fogger'), 'failedClosed')
   })
 })

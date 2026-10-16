@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react'
-import type { DmxAccessory } from '../../../../photonics-dmx/types/accessories'
+import { useAtomValue } from 'jotai'
+import { blackoutKeyTrigger, type DmxAccessory } from '../../../../photonics-dmx/types/accessories'
 import { monotonicNowMs } from '../../../../shared/time'
+import { blackoutShortcutOf } from '../../../../shared/blackoutShortcut'
+import { lightingPrefsAtom } from '../../atoms'
 import type { ReceivedAccessoryState } from '../../state/accessories'
-import { triggerSummary } from './accessoryDisplay'
+import { keyBindingLabel, triggerSummary } from './accessoryDisplay'
 import { worstConflictLevel, type AccessoryConflict } from './accessoryChannelConflicts'
 import { AccessoryConflictList } from './AccessoryConflictList'
 
@@ -60,6 +63,10 @@ const AccessoryCard: React.FC<AccessoryCardProps> = ({
   onEdit,
 }) => {
   const level = worstConflictLevel(conflicts)
+  const onBlackoutKey = blackoutKeyTrigger(
+    accessory,
+    blackoutShortcutOf(useAtomValue(lightingPrefsAtom)),
+  )
   const border =
     level === 'critical'
       ? 'border-red-500'
@@ -109,6 +116,13 @@ const AccessoryCard: React.FC<AccessoryCardProps> = ({
           ? `${triggerSummary(accessory.triggers)}, up to ${accessory.maxDurationMs / 1000}s`
           : 'Fixed value, held whenever output runs'}
       </div>
+
+      {onBlackoutKey && (
+        <p role="note" className="text-xs text-red-700 dark:text-red-400">
+          {keyBindingLabel(onBlackoutKey.binding)} is the blackout key, so this accessory stays off
+          until it has another key.
+        </p>
+      )}
 
       <AccessoryConflictList conflicts={conflicts} />
 

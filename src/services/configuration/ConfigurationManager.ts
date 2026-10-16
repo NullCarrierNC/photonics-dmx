@@ -25,6 +25,7 @@ import {
 } from './fixtureLoading'
 import { assertOwnLightIds } from './rigLightIds'
 import { DEFAULT_ACCESSORIES, loadAccessories, stampAccessoriesFile } from './accessoryLoading'
+import { blackoutShortcutOf } from '../../shared/blackoutShortcut'
 import {
   ACCESSORIES_SCHEMA_VERSION,
   type DmxAccessoriesConfig,
@@ -180,7 +181,8 @@ export class ConfigurationManager {
     this.accessories = new ConfigFile('accessories.json', DEFAULT_ACCESSORIES, 1, {
       onCorruptRecovery: onCorrupt,
       validate: validateAccessoriesData,
-      normalizeLoaded: loadAccessories,
+      normalizeLoaded: (data, reportRepair) =>
+        loadAccessories(data, reportRepair, blackoutShortcutOf(this.getAllPreferences())),
       dataVersions: [
         {
           of: storedVersion('schemaVersion'),

@@ -10,6 +10,9 @@ import { refused, resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
 import { lightingPrefsAtom } from '../atoms'
 import BlackoutShortcutSettings from './BlackoutShortcutSettings'
+import { accessoriesAtom } from '../state/accessories'
+import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
+import type { DmxAccessory } from '../../../photonics-dmx/types/accessories'
 
 jest.mock(
   '../ipcApi',
@@ -23,9 +26,12 @@ const savePrefs = jest.mocked(ipcApi.savePrefs)
 const KEY = 'Key'
 const BINDING = 'Binding'
 
-function renderWith(prefs: Record<string, unknown> = {}) {
+function renderWith(prefs: Record<string, unknown> = {}, accessories: DmxAccessory[] = []) {
   return renderWithProviders(<BlackoutShortcutSettings />, {
-    seed: (set) => set(lightingPrefsAtom, prefs),
+    seed: (set) => {
+      set(lightingPrefsAtom, prefs)
+      set(accessoriesAtom, accessories)
+    },
   }).store
 }
 
@@ -56,6 +62,25 @@ describe('BlackoutShortcutSettings', () => {
     it('reflects a stored key', () => {
       renderWith({ blackoutShortcutKey: 'backquote' })
       expect(select(KEY).value).toBe('backquote')
+    })
+
+    it('names the accessories the backtick turned off', () => {
+      const backtick = smokeMachine({
+        enabled: false,
+        triggers: [
+          {
+            type: 'key',
+            binding: { code: 'IntlBackslash', ctrl: false, alt: false, shift: false, meta: false },
+            mode: 'one-shot',
+            scope: 'focused',
+          },
+        ],
+      })
+      renderWith({ blackoutShortcutKey: 'backquote' }, [backtick, smokeMachine({ id: 'other' })])
+
+      expect(screen.getByRole('note')).toHaveTextContent(
+        'Off while the backtick is the blackout key: Fogger.',
+      )
     })
 
     it('persists a change and updates the prefs atom', async () => {

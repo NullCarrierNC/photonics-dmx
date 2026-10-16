@@ -224,3 +224,19 @@ export function blackoutKeyTrigger(
   }
   return null
 }
+
+/** The list with each enabled accessory holding a key the blackout key takes turned off. */
+export function withBlackoutKeyAccessoriesOff(
+  accessories: readonly DmxAccessory[],
+  blackout: BlackoutShortcutBinding,
+): { accessories: DmxAccessory[]; turnedOff: DmxAccessory[] } {
+  const turnedOff = accessories.filter(
+    (accessory) => accessory.enabled && blackoutKeyTrigger(accessory, blackout) !== null,
+  )
+  return {
+    accessories: accessories.map((accessory) =>
+      turnedOff.includes(accessory) ? { ...accessory, enabled: false } : accessory,
+    ),
+    turnedOff,
+  }
+}
