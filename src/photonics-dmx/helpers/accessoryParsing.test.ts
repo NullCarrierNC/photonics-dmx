@@ -51,7 +51,7 @@ describe('parseDmxAccessory', () => {
 
   it.each([
     [{ name: ' ' }, 'a.name must be set'],
-    [{ type: 'laser' }, 'a.type must be one of: triggered, fixed'],
+    [{ type: 'spotlight' }, 'a.type must be one of: triggered, fixed'],
     [{ channels: [] }, 'a.channels must hold at least one channel'],
     [{ channels: [{ channel: 513, onValue: 255, offValue: 0 }] }, 'a.channels[0].channel'],
     [{ channels: [{ channel: 1, onValue: 256, offValue: 0 }] }, 'a.channels[0].onValue'],
