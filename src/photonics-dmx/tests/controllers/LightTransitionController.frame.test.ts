@@ -416,6 +416,26 @@ describe('LightTransitionController frame loop', () => {
     })
   })
 
+  describe('a frame gap past the orphan cutoff', () => {
+    it('lands an in-flight fade on its end colour', () => {
+      ltc.setTransition('l', 0, color({ red: 0 }), color({ red: 255 }), 1000, 'linear')
+      frame(T0 + 500)
+      expect(published('l').red).toBe(128)
+
+      frame(T0 + 6500)
+      expect(published('l').red).toBe(255)
+      expect(ltc.getAllLightIds()).not.toContain('l')
+    })
+
+    it('lands an in-flight fade to black dark', () => {
+      ltc.setTransition('l', 0, color({ red: 255 }), color({ red: 0 }), 1000, 'linear')
+      frame(T0 + 500)
+
+      frame(T0 + 6500)
+      expect(published('l').red).toBe(0)
+    })
+  })
+
   describe('a fault in the frame body', () => {
     /**
      * Make the blend throw, which is inside the try the frame body runs in.
