@@ -40,4 +40,33 @@ describe('captureLook', () => {
       h.cleanup()
     }
   })
+
+  it('keeps the light lit through an opening fade longer than the hand-over', () => {
+    const h = createSequencerHarness({ frontCount: 2, backCount: 2 })
+    try {
+      const lights = h.lightManager.getLights(['front'], 'all')
+      h.sequencer.setEffect(
+        'old',
+        getEffectSingleColor({ color: blue, duration: 0, lights, layer: 0 }),
+      )
+      h.advanceBy(20)
+
+      const handOver = h.sequencer.captureLook(lights)
+      h.sequencer.setEffect(
+        'new',
+        getEffectSingleColor({ color: red, duration: 400, lights, layer: 0 }),
+      )
+      handOver(HAND_OVER_FADE_MS)
+      const levels: number[] = []
+      for (let ms = 0; ms < 500; ms += 10) {
+        h.advanceBy(10)
+        const state = h.getLightState(lights[0].id)
+        levels.push((state?.red ?? 0) + (state?.blue ?? 0))
+      }
+      expect(Math.min(...levels)).toBeGreaterThanOrEqual(250)
+      expect(h.getLightState(lights[0].id)).toMatchObject({ red: 255, blue: 0 })
+    } finally {
+      h.cleanup()
+    }
+  })
 })
