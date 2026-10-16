@@ -1,0 +1,257 @@
+import React, { useMemo } from 'react'
+import { useAtomValue } from 'jotai'
+import Modal from '../Modal'
+import { FIELD_CLASS } from '../controls/fieldClasses'
+import { WIRE_SENDER_LABELS } from '../ActiveRigsSettings'
+import { lightingPrefsAtom } from '../../atoms'
+import type { DmxAccessory, TriggeredAccessory } from '../../../../photonics-dmx/types/accessories'
+import { WIRE_SENDER_IDS, type WireSenderId } from '../../../../photonics-dmx/types'
+import { parseDmxAccessory } from '../../../../photonics-dmx/helpers/accessoryParsing'
+import { switchAccessoryType } from './accessoryDisplay'
+import { AccessoryChannelRows } from './AccessoryChannelRows'
+import { AccessoryTriggerList } from './AccessoryTriggerList'
+import { AccessoryConflictList } from './AccessoryConflictList'
+import type { AccessoryConflict } from './accessoryChannelConflicts'
+
+interface AccessoryEditorModalProps {
+  accessory: DmxAccessory
+  onChange: (accessory: DmxAccessory) => void
+  conflicts: readonly AccessoryConflict[]
+  onSave: () => void
+  onCancel: () => void
+  /** Omitted for an accessory that has not been saved yet. */
+  onDelete?: () => void
+  saving: boolean
+}
+
+/** The wire outputs switched on in Settings. */
+function useEnabledWireOutputs(): WireSenderId[] {
+  const config = useAtomValue(lightingPrefsAtom).dmxOutputConfig
+  const enabled: Record<WireSenderId, boolean> = {
+    sacn: config?.sacnEnabled ?? true,
+    artnet: config?.artNetEnabled ?? false,
+    enttecpro: config?.enttecProEnabled ?? false,
+    opendmx: config?.openDmxEnabled ?? false,
+  }
+  return WIRE_SENDER_IDS.filter((id) => enabled[id])
+}
+
+const seconds = (ms: number): number => Math.round(ms / 100) / 10
+const millis = (raw: string): number => (raw === '' ? Number.NaN : Math.round(Number(raw) * 1000))
+
+const SECTION_TITLE = 'text-sm font-semibold text-gray-800 dark:text-gray-200'
+
+/** The triggers, durations and output channels of a triggered accessory. */
+function TriggeredFields({
+  accessory,
+  onChange,
+}: {
+  accessory: TriggeredAccessory
+  onChange: (accessory: TriggeredAccessory) => void
+}): React.JSX.Element {
+  return (
+    <>
+      <AccessoryTriggerList
+        triggers={accessory.triggers}
+        onChange={(triggers) => onChange({ ...accessory, triggers })}
+      />
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label className="flex flex-col gap-1 text-sm">
+          Max duration (seconds)
+          <input
+            type="number"
+            min={0.1}
+            max={60}
+            step={0.1}
+            value={Number.isFinite(accessory.maxDurationMs) ? seconds(accessory.maxDurationMs) : ''}
+            onChange={(event) =>
+              onChange({ ...accessory, maxDurationMs: millis(event.target.value) })
+            }
+            className={FIELD_CLASS}
+          />
+          <span className="text-xs text-gray-500 dark:text-gray-400">
+            The longest a single burst runs, however long the game asks for.
+          </span>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Cooldown (seconds)
+          <input
+            type="number"
+            min={0}
+            max={300}
+            step={0.1}
+            value={Number.isFinite(accessory.cooldownMs) ? seconds(accessory.cooldownMs) : ''}
+            onChange={(event) => onChange({ ...accessory, cooldownMs: millis(event.target.value) })}
+            className={FIELD_CLASS}
+          />
+          <span className="text-xs text-gray-500 dark:text-gray-400">
+            After a burst, no trigger fires it again until this has passed.
+          </span>
+        </label>
+      </div>
+
+      <AccessoryChannelRows
+        title="DMX Output Channels"
+        help="Each channel takes its on value while the accessory fires and its off value otherwise."
+        rows={accessory.channels}
+        columns={[
+          { key: 'channel', label: 'Channel', max: 512 },
+          { key: 'onValue', label: 'On value', max: 255 },
+          { key: 'offValue', label: 'Off value', max: 255 },
+        ]}
+        onChange={(channels) => onChange({ ...accessory, channels })}
+        newRow={() => ({ channel: Number.NaN, onValue: 255, offValue: 0 })}
+        addLabel="+ Channel"
+        allowEmpty={false}
+      />
+    </>
+  )
+}
+
+/** Edits one accessory. Purely presentational, the page owns the working copy and the save. */
+const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
+  accessory,
+  onChange,
+  conflicts,
+  onSave,
+  onCancel,
+  onDelete,
+  saving,
+}) => {
+  const outputs = useEnabledWireOutputs()
+  const problem = useMemo(() => {
+    const parsed = parseDmxAccessory(accessory, 'Accessory')
+    return parsed.ok ? null : parsed.error
+  }, [accessory])
+
+  const routed = (id: WireSenderId): boolean =>
+    accessory.outputs === undefined || accessory.outputs.includes(id)
+  const toggleOutput = (id: WireSenderId): void => {
+    const current = accessory.outputs ?? [...WIRE_SENDER_IDS]
+    const next = current.includes(id) ? current.filter((o) => o !== id) : [...current, id]
+    const all = WIRE_SENDER_IDS.every((o) => next.includes(o))
+    const { outputs: _dropped, ...rest } = accessory
+    onChange(all ? rest : { ...rest, outputs: next })
+  }
+
+  return (
+    <Modal
+      onClose={onCancel}
+      labelledBy="accessory-editor-title"
+      backdropClassName="p-4"
+      panelClassName="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 text-gray-900 dark:text-gray-100">
+      <h2 id="accessory-editor-title" className="text-xl font-bold">
+        {onDelete ? `Edit ${accessory.name}` : 'Add Accessory'}
+      </h2>
+
+      <div className="flex items-end gap-4">
+        <label className="flex flex-col gap-1 text-sm grow">
+          Name
+          <input
+            type="text"
+            value={accessory.name}
+            onChange={(event) => onChange({ ...accessory, name: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex items-center gap-2 text-sm pb-2">
+          <input
+            type="checkbox"
+            checked={accessory.enabled}
+            onChange={(event) => onChange({ ...accessory, enabled: event.target.checked })}
+          />
+          Enabled
+        </label>
+      </div>
+
+      <div className="flex flex-col gap-1 text-sm">
+        <label htmlFor="accessory-type">Type</label>
+        <select
+          id="accessory-type"
+          aria-describedby="accessory-type-help"
+          value={accessory.type}
+          onChange={(event) => {
+            if (event.target.value !== accessory.type) onChange(switchAccessoryType(accessory))
+          }}
+          className={FIELD_CLASS}>
+          <option value="triggered">Triggered</option>
+          <option value="fixed">Fixed value</option>
+        </select>
+        <span id="accessory-type-help" className="text-xs text-gray-500 dark:text-gray-400">
+          {accessory.type === 'triggered'
+            ? 'Fires its channels when a trigger does, for at most the max duration.'
+            : 'Holds its channels at fixed values whenever output runs, such as a hazer level or a fan.'}
+        </span>
+      </div>
+
+      {accessory.type === 'triggered' ? (
+        <TriggeredFields accessory={accessory} onChange={onChange} />
+      ) : (
+        <AccessoryChannelRows
+          title="DMX Output Channels"
+          help="Each channel holds its value whenever output runs."
+          rows={accessory.channels}
+          columns={[
+            { key: 'channel', label: 'Channel', max: 512 },
+            { key: 'value', label: 'Value', max: 255 },
+          ]}
+          onChange={(channels) => onChange({ ...accessory, channels })}
+          newRow={() => ({ channel: Number.NaN, value: 0 })}
+          addLabel="+ Channel"
+          allowEmpty={false}
+        />
+      )}
+
+      {outputs.length > 1 && (
+        <fieldset className="space-y-1">
+          <legend className={SECTION_TITLE}>DMX Adapters</legend>
+          <div className="flex flex-wrap gap-4 text-sm">
+            {WIRE_SENDER_IDS.filter((id) => outputs.includes(id)).map((id) => (
+              <label key={id} className="flex items-center gap-1">
+                <input type="checkbox" checked={routed(id)} onChange={() => toggleOutput(id)} />
+                {WIRE_SENDER_LABELS[id]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      <AccessoryConflictList conflicts={conflicts} />
+      {problem && (
+        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          {problem}
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-2 justify-between items-center pt-3 border-t border-gray-200 dark:border-gray-600">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={saving || problem !== null}
+            className="px-4 py-2 bg-green-500 text-white rounded-sm hover:bg-green-600 disabled:opacity-50 text-sm">
+            Save
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-4 py-2 bg-gray-400 text-white rounded-sm hover:bg-gray-500 text-sm">
+            Cancel
+          </button>
+        </div>
+        {onDelete && (
+          <button
+            type="button"
+            onClick={onDelete}
+            disabled={saving}
+            className="px-4 py-2 bg-red-500 text-white rounded-sm hover:bg-red-600 disabled:opacity-50 text-sm">
+            Delete
+          </button>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+export default AccessoryEditorModal

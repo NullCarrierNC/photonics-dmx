@@ -1,0 +1,196 @@
+import { useState } from 'react'
+import { useAtom, useAtomValue } from 'jotai'
+import equal from 'fast-deep-equal'
+import type { DmxAccessory } from '../../../photonics-dmx/types/accessories'
+import { dmxRigsAtom } from '../atoms'
+import { accessoriesAtom, accessoriesLoadedAtom, accessoryStatesAtom } from '../state/accessories'
+import { masterOutputAtom } from '../state/masterOutput'
+import { saveAccessories, testAccessory } from '../ipcApi'
+import { useToast } from '../hooks/useToast'
+import { useConfirm } from '../hooks/useConfirm'
+import { useUnloadGuard } from '../hooks/useUnloadGuard'
+import AccessoryCard from '../components/accessories/AccessoryCard'
+import AccessoryEditorModal from '../components/accessories/AccessoryEditorModal'
+import {
+  accessoryChannelConflicts,
+  worstConflictLevel,
+} from '../components/accessories/accessoryChannelConflicts'
+import { newAccessory } from '../components/accessories/accessoryDisplay'
+import { createLogger } from '../../../shared/logger'
+
+const log = createLogger('DmxAccessories')
+
+/** The DMX Setup tab for smoke machines, sparks, flames and anything else a trigger fires. */
+const DmxAccessories = () => {
+  const { showToast } = useToast()
+  const confirm = useConfirm()
+  const [accessories, setAccessories] = useAtom(accessoriesAtom)
+  const loaded = useAtomValue(accessoriesLoadedAtom)
+  const states = useAtomValue(accessoryStatesAtom)
+  const rigs = useAtomValue(dmxRigsAtom)
+  const { accessoriesOutputEnabled, blackout } = useAtomValue(masterOutputAtom)
+
+  const [editing, setEditing] = useState<DmxAccessory | null>(null)
+  const [baseline, setBaseline] = useState<DmxAccessory | null>(null)
+  const [saving, setSaving] = useState(false)
+  const unsaved = !equal(editing, baseline)
+  useUnloadGuard(unsaved)
+
+  const open = (accessory: DmxAccessory): void => {
+    setEditing(accessory)
+    setBaseline(accessory)
+  }
+  const close = (): void => {
+    setEditing(null)
+    setBaseline(null)
+  }
+
+  const conflictsFor = (accessory: DmxAccessory) =>
+    accessoryChannelConflicts(accessory, rigs, accessories)
+
+  /** Writes the list, putting the previous one back and saying so if the write fails. */
+  const persist = async (next: DmxAccessory[]): Promise<boolean> => {
+    const previous = accessories
+    setAccessories(next)
+    setSaving(true)
+    try {
+      const result = await saveAccessories(next)
+      if (result.success) return true
+      showToast(result.error, 'error', 5000)
+    } catch (error) {
+      log.error('Failed to save the DMX accessories', error)
+      showToast('Failed to save the DMX accessories.', 'error', 5000)
+    } finally {
+      setSaving(false)
+    }
+    setAccessories(previous)
+    return false
+  }
+
+  const handleSave = async (): Promise<void> => {
+    if (!editing || saving) return
+    if (worstConflictLevel(conflictsFor(editing)) === 'critical') {
+      const go = await confirm({
+        title: 'Channel conflict',
+        message: `${editing.name} shares a channel that is already in use. It will write over it every frame.`,
+        confirmLabel: 'Save anyway',
+        cancelLabel: 'Keep editing',
+      })
+      if (!go) return
+    }
+    const exists = accessories.some((a) => a.id === editing.id)
+    const next = exists
+      ? accessories.map((a) => (a.id === editing.id ? editing : a))
+      : [...accessories, editing]
+    if (await persist(next)) close()
+  }
+
+  const handleDelete = async (): Promise<void> => {
+    if (!editing || saving) return
+    const go = await confirm({
+      title: 'Confirm Delete',
+      message: `Delete ${editing.name}?`,
+      confirmLabel: 'Delete',
+      danger: true,
+    })
+    if (!go) return
+    if (await persist(accessories.filter((a) => a.id !== editing.id))) close()
+  }
+
+  const handleCancel = async (): Promise<void> => {
+    if (unsaved) {
+      const discard = await confirm({
+        title: 'Discard changes?',
+        message: 'This accessory has unsaved changes. Closing the editor will lose them.',
+        confirmLabel: 'Discard',
+        danger: true,
+      })
+      if (!discard) return
+    }
+    close()
+  }
+
+  const handleTest = async (accessory: DmxAccessory): Promise<void> => {
+    try {
+      const result = await testAccessory(accessory.id)
+      if (!result.success) showToast(result.error, 'error', 5000)
+    } catch (error) {
+      log.error('Failed to test the accessory', error)
+      showToast('Failed to test the accessory.', 'error', 5000)
+    }
+  }
+
+  const held = !accessoriesOutputEnabled || blackout
+
+  return (
+    <div>
+      <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+        Accessories are DMX devices that are not lights, such as smoke machines, cold spark units
+        and flame units. A triggered accessory sets its channels when a trigger fires: fog from YARG
+        or RB3, a strobe, a YARG cue, or the Test button. A fixed value accessory holds its channels
+        at set values, such as a hazer level or a fan.
+      </p>
+      <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+        The max duration caps every burst, however long the game asks for, so a long fog does not
+        fill a small room. The Accessories switch in Global Output and blackout hold every accessory
+        off.
+      </p>
+
+      {held && (
+        <div
+          role="status"
+          className="mb-4 p-3 rounded-sm border border-amber-400 bg-amber-50 dark:bg-amber-900/20 text-sm text-amber-800 dark:text-amber-200">
+          {blackout
+            ? 'Blackout is on, so every accessory is held off.'
+            : 'Accessories are disabled in Global Output, so every accessory is held off.'}
+        </div>
+      )}
+
+      {accessories.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-6">
+          {accessories.map((accessory) => (
+            <AccessoryCard
+              key={accessory.id}
+              accessory={accessory}
+              state={states[accessory.id]}
+              conflicts={conflictsFor(accessory)}
+              busy={saving}
+              onToggleEnabled={(enabled) =>
+                void persist(
+                  accessories.map((a) => (a.id === accessory.id ? { ...a, enabled } : a)),
+                )
+              }
+              onTest={() => void handleTest(accessory)}
+              onEdit={() => open(accessory)}
+            />
+          ))}
+        </div>
+      ) : (
+        loaded && <p className="text-sm text-gray-500 mb-4">No accessories configured</p>
+      )}
+
+      <button
+        type="button"
+        onClick={() => open(newAccessory(rigs, accessories))}
+        className="px-4 py-2 bg-blue-500 text-white rounded-sm hover:bg-blue-600">
+        + Accessory
+      </button>
+
+      {editing && (
+        <AccessoryEditorModal
+          accessory={editing}
+          onChange={setEditing}
+          conflicts={conflictsFor(editing)}
+          onSave={() => void handleSave()}
+          onCancel={() => void handleCancel()}
+          onDelete={
+            accessories.some((a) => a.id === editing.id) ? () => void handleDelete() : undefined
+          }
+          saving={saving}
+        />
+      )}
+    </div>
+  )
+}
+
+export default DmxAccessories

@@ -1,0 +1,145 @@
+import React, { useEffect, useState } from 'react'
+import type { DmxAccessory } from '../../../../photonics-dmx/types/accessories'
+import { monotonicNowMs } from '../../../../shared/time'
+import type { ReceivedAccessoryState } from '../../state/accessories'
+import { triggerSummary } from './accessoryDisplay'
+import { worstConflictLevel, type AccessoryConflict } from './accessoryChannelConflicts'
+import { AccessoryConflictList } from './AccessoryConflictList'
+
+/** Seconds left in a burst or cooldown, ticking down from when the state arrived. */
+function useSecondsLeft(state: ReceivedAccessoryState | undefined): number | null {
+  const [now, setNow] = useState(() => monotonicNowMs())
+  const active = state !== undefined && state.phase !== 'idle'
+  useEffect(() => {
+    if (!active) return
+    const timer = setInterval(() => setNow(monotonicNowMs()), 250)
+    return () => clearInterval(timer)
+  }, [active])
+  if (!active) return null
+  const left = state.remainingMs - (now - state.receivedAt)
+  return Math.max(0, Math.ceil(left / 100) / 10)
+}
+
+function StateBadge({ state }: { state: ReceivedAccessoryState | undefined }): React.JSX.Element {
+  const left = useSecondsLeft(state)
+  if (state?.phase === 'firing') {
+    return (
+      <span className="text-xs font-semibold text-green-700 dark:text-green-400">
+        Firing {left !== null ? `${left.toFixed(1)}s` : ''}
+      </span>
+    )
+  }
+  if (state?.phase === 'cooldown') {
+    return (
+      <span className="text-xs text-amber-700 dark:text-amber-400">
+        Cooling down {left !== null ? `${left.toFixed(1)}s` : ''}
+      </span>
+    )
+  }
+  return <span className="text-xs text-gray-500 dark:text-gray-400">Idle</span>
+}
+
+interface AccessoryCardProps {
+  accessory: DmxAccessory
+  state: ReceivedAccessoryState | undefined
+  conflicts: readonly AccessoryConflict[]
+  busy: boolean
+  onToggleEnabled: (enabled: boolean) => void
+  onTest: () => void
+  onEdit: () => void
+}
+
+/** One accessory: what it drives, what fires it, and whether it is firing now. */
+const AccessoryCard: React.FC<AccessoryCardProps> = ({
+  accessory,
+  state,
+  conflicts,
+  busy,
+  onToggleEnabled,
+  onTest,
+  onEdit,
+}) => {
+  const level = worstConflictLevel(conflicts)
+  const border =
+    level === 'critical'
+      ? 'border-red-500'
+      : level === 'warning'
+        ? 'border-amber-500'
+        : 'border-transparent'
+
+  return (
+    <div
+      data-testid={`accessory-${accessory.id}`}
+      className={`flex flex-col gap-2 p-4 rounded-lg shadow-sm border-2 ${border} bg-gray-300 dark:bg-[#303548] text-gray-800 dark:text-gray-200 ${
+        accessory.enabled ? '' : 'opacity-60'
+      }`}>
+      <div className="flex items-center gap-2">
+        <span className="text-lg font-semibold grow truncate">{accessory.name}</span>
+        <label className="flex items-center gap-1 text-xs">
+          <input
+            type="checkbox"
+            checked={accessory.enabled}
+            disabled={busy}
+            onChange={(event) => onToggleEnabled(event.target.checked)}
+          />
+          Enabled
+        </label>
+      </div>
+
+      <ul className="text-sm space-y-0.5">
+        {accessory.type === 'triggered'
+          ? accessory.channels.map(({ channel, onValue, offValue }) => (
+              <li key={channel} className="flex justify-between">
+                <span>Channel {channel}</span>
+                <span>
+                  on {onValue}, off {offValue}
+                </span>
+              </li>
+            ))
+          : accessory.channels.map(({ channel, value }) => (
+              <li key={channel} className="flex justify-between">
+                <span>Channel {channel}</span>
+                <span>{value}</span>
+              </li>
+            ))}
+      </ul>
+
+      <div className="text-xs text-gray-600 dark:text-gray-400">
+        {accessory.type === 'triggered'
+          ? `${triggerSummary(accessory.triggers)}, up to ${accessory.maxDurationMs / 1000}s`
+          : 'Fixed value, held whenever output runs'}
+      </div>
+
+      <AccessoryConflictList conflicts={conflicts} />
+
+      <div className="flex items-center justify-between gap-2 pt-1">
+        {!accessory.enabled ? (
+          <span className="text-xs text-gray-500">Disabled</span>
+        ) : accessory.type === 'fixed' ? (
+          <span className="text-xs text-gray-600 dark:text-gray-400">Always on</span>
+        ) : (
+          <StateBadge state={state} />
+        )}
+        <div className="flex gap-2">
+          {accessory.type === 'triggered' && (
+            <button
+              type="button"
+              onClick={onTest}
+              disabled={!accessory.enabled || busy}
+              className="px-3 py-1 text-xs rounded-sm bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50">
+              Test
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onEdit}
+            className="px-3 py-1 text-xs rounded-sm border border-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700">
+            Edit
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default AccessoryCard

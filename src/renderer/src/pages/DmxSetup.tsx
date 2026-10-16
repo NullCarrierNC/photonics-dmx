@@ -7,10 +7,12 @@ import { DISCARD_UNSAVED_CHANGES } from '../hooks/useGuardedNavigate'
 import { pageHasUnsavedChanges } from '../hooks/useUnloadGuard'
 import LightTemplates from './LightTemplates'
 import LightsLayout from './LightsLayout'
+import DmxAccessories from './DmxAccessories'
 
 const TABS: PageTab<DmxSetupTab>[] = [
   { id: 'templates', label: 'Light Templates' },
   { id: 'layout', label: 'Light Layout' },
+  { id: 'accessories', label: 'DMX Accessories' },
 ]
 
 /** Everything that describes the rig on the wire, one tab each. */
@@ -45,6 +47,10 @@ const DmxSetup: React.FC = () => {
 
       <PageTabPanel baseId={baseId} tab="layout" selected={tab} className="pt-2">
         <LightsLayout />
+      </PageTabPanel>
+
+      <PageTabPanel baseId={baseId} tab="accessories" selected={tab} className="pt-2">
+        <DmxAccessories />
       </PageTabPanel>
     </div>
   )
