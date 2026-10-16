@@ -123,7 +123,7 @@ function rigData(strobeB: number): Record<string, unknown> {
 function boot(files: { lights: unknown; rigs: unknown }): ConfigurationManager {
   mockStoredFile = (name) => {
     if (!nodePath.normalize(name).startsWith(nodePath.normalize(APP_DATA))) return null
-    if (name.endsWith('prefs.json')) return JSON.stringify({ effectDebounce: 0 })
+    if (name.endsWith('prefs.json')) return JSON.stringify({ clockRate: 10 })
     if (name.endsWith('dmxRigs.json')) return JSON.stringify(files.rigs)
     if (name.endsWith('lights.json')) return JSON.stringify(files.lights)
     return '{}'

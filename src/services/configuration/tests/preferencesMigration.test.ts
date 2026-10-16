@@ -23,7 +23,7 @@ import {
 describe('migratePrefsV3ToV4', () => {
   it('maps flat v3 keys into cueDomains and drops legacy top-level fields', () => {
     const flat = {
-      effectDebounce: 10,
+      yargFallbackCueTimeMs: 10,
       enabledCueGroups: ['a', 'b'],
       knownYargCueGroups: ['a', 'b'],
       enabledAudioCueGroups: ['c'],
@@ -46,7 +46,7 @@ describe('migratePrefsV3ToV4', () => {
       cueGroupSelectionMode: 'oncePerSong' as const,
     }
     const out = migratePrefsV3ToV4(flat, DEFAULT_PREFERENCES)
-    expect(out.effectDebounce).toBe(10)
+    expect(out.yargFallbackCueTimeMs).toBe(10)
     expect('enabledCueGroups' in out).toBe(false)
     expect(out.cueDomains.yarg.enabledGroups).toEqual(['a', 'b'])
     expect(out.cueDomains.yarg.selectionMode).toBe('oncePerSong')
@@ -85,7 +85,7 @@ describe('migratePrefsV3ToV4', () => {
 
   it('is idempotent when the input is already a merged v4 object', () => {
     const flatV3 = {
-      effectDebounce: 1,
+      yargFallbackCueTimeMs: 1,
       enabledCueGroups: ['a'],
     }
     const once = migratePrefsV3ToV4(flatV3, DEFAULT_PREFERENCES)
@@ -134,7 +134,7 @@ describe('migratePrefsV4ToV5', () => {
   it('preserves unrelated preferences and selection modes', () => {
     const v4 = {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 42,
+      yargFallbackCueTimeMs: 42,
       cueDomains: {
         ...createDefaultCueDomains(),
         yarg: {
@@ -150,7 +150,7 @@ describe('migratePrefsV4ToV5', () => {
       },
     }
     const out = migratePrefsV4ToV5(v4, DEFAULT_PREFERENCES)
-    expect(out.effectDebounce).toBe(42)
+    expect(out.yargFallbackCueTimeMs).toBe(42)
     expect(out.cueDomains.yarg.enabledGroups).toEqual(['stagekit', 'custom'])
     expect(out.cueDomains.yarg.selectionMode).toBe('oncePerSong')
     expect(out.cueDomains.yargMotion.selectionMode).toBe('none')
@@ -158,7 +158,7 @@ describe('migratePrefsV4ToV5', () => {
   })
 
   it('falls back to defaults when cueDomains or stageKitPrefs are missing', () => {
-    const partial = { effectDebounce: 7 } as unknown
+    const partial = { yargFallbackCueTimeMs: 7 } as unknown
     const out = migratePrefsV4ToV5(partial, DEFAULT_PREFERENCES)
     expect(out.cueConsistencyWindow).toBe(10000)
     expect(out.stageKitPrefs!.yargPriority).toBe('random')
@@ -205,7 +205,7 @@ describe('migratePrefsV5ToV6', () => {
     const all = createDefaultCueDomains()
     const v5 = {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 33,
+      yargFallbackCueTimeMs: 33,
       cueDomains: {
         ...fourOldDomains(),
         yarg: { ...all.yarg, enabledGroups: ['stagekit', 'custom'] },
@@ -215,7 +215,7 @@ describe('migratePrefsV5ToV6', () => {
     expect(out.cueDomains.rb3).toEqual(createDefaultCueDomainPrefs('rb3'))
     expect(out.cueDomains.rb3Motion).toEqual(createDefaultCueDomainPrefs('rb3Motion'))
     expect(out.cueDomains.yarg.enabledGroups).toEqual(['stagekit', 'custom'])
-    expect(out.effectDebounce).toBe(33)
+    expect(out.yargFallbackCueTimeMs).toBe(33)
   })
 
   it('leaves an already-populated rb3 domain untouched', () => {
@@ -233,7 +233,7 @@ describe('migratePrefsV5ToV6', () => {
   })
 
   it('falls back to default domains when cueDomains is missing', () => {
-    const out = migratePrefsV5ToV6({ effectDebounce: 5 } as unknown, DEFAULT_PREFERENCES)
+    const out = migratePrefsV5ToV6({ yargFallbackCueTimeMs: 5 } as unknown, DEFAULT_PREFERENCES)
     for (const d of CUE_DOMAINS) {
       expect(out.cueDomains[d]).toBeDefined()
     }
@@ -251,12 +251,12 @@ describe('migratePrefsV6ToV7', () => {
   it('moves a direct-mode install onto cue mode, preserving everything else', () => {
     const v6 = {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 44,
+      yargFallbackCueTimeMs: 44,
       rb3Prefs: { processingMode: 'direct' as const },
     }
     const out = migratePrefsV6ToV7(v6)
     expect(out.rb3Prefs).toEqual({ processingMode: 'cue' })
-    expect(out.effectDebounce).toBe(44)
+    expect(out.yargFallbackCueTimeMs).toBe(44)
     expect(out.cueDomains).toEqual(v6.cueDomains)
   })
 
@@ -326,7 +326,7 @@ describe('healStoredSenderConfigs', () => {
   it('brings a stored universe below the range up to the lowest sACN defines', () => {
     const prefs = {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 9,
+      yargFallbackCueTimeMs: 9,
       sacnConfig: { universe: 0, useUnicast: true, unicastDestination: '10.0.0.4' },
     } as AppPreferences
 
@@ -336,7 +336,7 @@ describe('healStoredSenderConfigs', () => {
     expect(out.sacnConfig?.universe).toBe(1)
     expect(out.sacnConfig?.useUnicast).toBe(true)
     expect(out.sacnConfig?.unicastDestination).toBe('10.0.0.4')
-    expect(out.effectDebounce).toBe(9)
+    expect(out.yargFallbackCueTimeMs).toBe(9)
   })
 })
 
@@ -388,13 +388,17 @@ describe('healStoredClockRate', () => {
   })
 
   it('brings a rate above the window down to the slowest the clock accepts', () => {
-    const prefs = { ...DEFAULT_PREFERENCES, clockRate: 100, effectDebounce: 4 } as AppPreferences
+    const prefs = {
+      ...DEFAULT_PREFERENCES,
+      clockRate: 100,
+      yargFallbackCueTimeMs: 4,
+    } as AppPreferences
 
     const out = healStoredClockRate(prefs)
 
     expect(out).not.toBe(prefs)
     expect(out.clockRate).toBe(50)
-    expect(out.effectDebounce).toBe(4)
+    expect(out.yargFallbackCueTimeMs).toBe(4)
   })
 })
 
@@ -541,7 +545,7 @@ describe('repairCueDomains', () => {
     const all = createDefaultCueDomains()
     const prefs = {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 9,
+      yargFallbackCueTimeMs: 9,
       cueDomains: {
         yarg: { ...all.yarg, enabledGroups: ['stagekit', 'mine'] },
         audio: all.audio,
@@ -551,7 +555,7 @@ describe('repairCueDomains', () => {
     } as unknown as AppPreferences
     const out = repairCueDomains(prefs)
     expect(out).not.toBe(prefs)
-    expect(out.effectDebounce).toBe(9)
+    expect(out.yargFallbackCueTimeMs).toBe(9)
     expect(out.cueDomains.yarg.enabledGroups).toEqual(['stagekit', 'mine'])
     expect(out.cueDomains.rb3).toEqual(createDefaultCueDomainPrefs('rb3'))
     expect(out.cueDomains.rb3Motion).toEqual(createDefaultCueDomainPrefs('rb3Motion'))

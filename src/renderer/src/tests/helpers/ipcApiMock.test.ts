@@ -4,13 +4,7 @@ import { DEFAULT_PREFERENCES } from '../../../../services/configuration/configur
 import { accepted, ipcApiMock, resetIpcApiMock } from './ipcApiMock'
 
 /** Exports that send to main and return nothing. */
-const SENDS = [
-  'setCueStyle',
-  'setListenCueData',
-  'reportUnsavedChanges',
-  'sendAudioData',
-  'sendConsoleDmx',
-]
+const SENDS = ['setListenCueData', 'reportUnsavedChanges', 'sendAudioData', 'sendConsoleDmx']
 
 /** Getters whose declared answer includes undefined. */
 const MAY_ANSWER_UNDEFINED = ['getDmxRig']

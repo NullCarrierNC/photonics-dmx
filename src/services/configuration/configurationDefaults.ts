@@ -50,8 +50,6 @@ export interface NoticePrefs {
  * Per-domain cue lists and motion settings live under `cueDomains`.
  */
 export interface AppPreferences {
-  effectDebounce: number
-  complex: boolean
   enttecProConfig?: {
     port: string
     dmxSpeed: number
@@ -100,7 +98,7 @@ export interface AppPreferences {
   clockRate: number
   /**
    * Global publisher output rate cap (Hz). Sits upstream of all enabled senders and bounds how
-   * often the DmxPublisher hands frames to the SenderManager — protects cheap USB / low-end
+   * often the DmxPublisher hands frames to the SenderManager, which protects cheap USB / low-end
    * sACN adapters from being fed at the render tick rate. Per-sender refresh settings still
    * pace individual wire links below this cap.
    */
@@ -291,8 +289,6 @@ export function normalizeNoticePrefs(value: unknown): NoticePrefs {
 }
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
-  effectDebounce: 0,
-  complex: true,
   cueDomains: createDefaultCueDomains(),
   cueConsistencyWindow: 10000,
   motionEnabled: true,

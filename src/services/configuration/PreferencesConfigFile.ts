@@ -6,6 +6,7 @@ import {
   migratePrefsV4ToV5,
   migratePrefsV5ToV6,
   migratePrefsV6ToV7,
+  migratePrefsV7ToV8,
 } from './preferencesMigration'
 import {
   foldStraySenderFlatKeys,
@@ -25,20 +26,21 @@ import { isPlainObject } from '../../shared/plainObject'
 /**
  * App preferences (prefs.json) with v3 → v4 migration into `cueDomains`, a one-time v4 → v5 refresh
  * of the settings whose shipped defaults changed, a v5 → v6 seeding of the `rb3` / `rb3Motion` cue
- * domains for files that predate them, and a one-time v6 → v7 move onto RB3 cue mode. On every
- * load, top-level keys the schema requires are seeded from the defaults and every cue domain is
- * completed, so a file short of one of them keeps the rest of its settings instead of being moved
- * aside. Every value the settings save bounds loads as the value the save would write, unreported.
- * A v2 flat USB sender key a later file carries is folded into the nested sender settings. Stored
- * values a driver or the engine cannot use, a sender configuration, the clock rate, an audio
- * game mode duration window or an audio setting, come back into range in the same pass, a
- * notice setting the schema rejects goes back to its default on its own, and a dismissed notice id
- * that is not one is dropped. Last, any value the schema still rejects goes
- * back to its default, and the file is moved aside only when that is not enough.
+ * domains for files that predate them, a one-time v6 → v7 move onto RB3 cue mode, and a v7 → v8
+ * drop of two settings nothing reads. On every load, top-level keys the schema requires are seeded
+ * from the defaults and every cue domain is completed, so a file short of one of them keeps the
+ * rest of its settings and stays where it is. Every value the settings save bounds loads as
+ * the value the save would write, unreported. A v2 flat USB sender key a later file carries is
+ * folded into the nested sender settings. Stored values a driver or the engine cannot use, a
+ * sender configuration, the clock rate, an audio game mode duration window or an audio setting,
+ * come back into range in the same pass, a notice setting the schema rejects goes back to its
+ * default on its own, and a dismissed notice id that is not one is dropped. Last, any value the
+ * schema still rejects goes back to its default, and the file is moved aside only when that is not
+ * enough.
  */
 export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
   constructor(hooks: ConfigFileHooks<AppPreferences> = {}) {
-    super('prefs.json', DEFAULT_PREFERENCES, 7, {
+    super('prefs.json', DEFAULT_PREFERENCES, 8, {
       validate: validateAppPreferencesData,
       normalizeLoaded: (data, reportRepair) =>
         repairInvalidPreferenceFields(
@@ -88,6 +90,9 @@ export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
     }
     if (fromVersion === 6 && toVersion === 7) {
       return migratePrefsV6ToV7(data)
+    }
+    if (fromVersion === 7 && toVersion === 8) {
+      return migratePrefsV7ToV8(data)
     }
     return data
   }

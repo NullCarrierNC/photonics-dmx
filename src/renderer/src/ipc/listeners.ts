@@ -29,5 +29,3 @@ export const disableRb3 = () => window.api.invoke(CUE.RB3E_LISTENER_DISABLED, un
 
 export const setListenCueData = (shouldListen: boolean) =>
   window.api.send(CUE.SET_LISTEN_CUE_DATA, shouldListen)
-
-export const setCueStyle = (style: 'simple' | 'complex') => window.api.send(CUE.CUE_STYLE, style)

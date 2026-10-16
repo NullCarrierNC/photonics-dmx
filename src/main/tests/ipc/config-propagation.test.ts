@@ -293,7 +293,7 @@ describe('SAVE_PREFS publisher hot-swap', () => {
   })
 
   it('leaves the mode alone when the payload does not carry it', async () => {
-    const result = await handlers.get(CONFIG.SAVE_PREFS)!({}, { effectDebounce: 5 })
+    const result = await handlers.get(CONFIG.SAVE_PREFS)!({}, { leftMenuCollapsed: true })
 
     expect(result).toEqual({ success: true })
     expect(mockPublisher.setWhiteChannelMixMode).not.toHaveBeenCalled()
@@ -389,7 +389,7 @@ describe('SAVE_PREFS publisher hot-swap', () => {
   })
 
   it('leaves the blackout shortcut alone when the payload does not carry it', async () => {
-    await handlers.get(CONFIG.SAVE_PREFS)!({}, { effectDebounce: 5 })
+    await handlers.get(CONFIG.SAVE_PREFS)!({}, { leftMenuCollapsed: true })
 
     expect(mockSetBlackoutShortcut).not.toHaveBeenCalled()
   })

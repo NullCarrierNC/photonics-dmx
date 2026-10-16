@@ -296,7 +296,6 @@ const ANSWERS: Api = {
   enableRb3: async () => accepted,
   disableRb3: async () => accepted,
   setListenCueData: () => {},
-  setCueStyle: () => {},
 
   // Senders
   getNetworkInterfaces: async () => ({ success: true, interfaces: [] }),

@@ -184,8 +184,6 @@ function validateWindowStatePayload(
  * key it does not carry, so every preference that persists through a save is listed here.
  */
 const APP_PREFERENCES_KEY_MAP: Record<RendererPreferenceKey, true> = {
-  effectDebounce: true,
-  complex: true,
   enttecProConfig: true,
   openDmxConfig: true,
   artNetConfig: true,
@@ -440,15 +438,6 @@ export function validatePreferencesPayload(
     }
   }
 
-  // effectDebounce, complex and clockRate are required with a declared type by the prefs schema, so
-  // a wrong type here is what routes the file to corrupt-recovery on the next load.
-  if ('effectDebounce' in cleaned) {
-    const { min, max } = PREFERENCE_BOUNDS.effectDebounce
-    const v = validateNumberInRange(cleaned.effectDebounce, min, max, 'effectDebounce')
-    if (!v.ok) return v
-    cleaned.effectDebounce = Math.round(v.value)
-  }
-
   // Same bound the dedicated SET_YARG_FALLBACK_CUE_TIME_MS channel applies, so a value that is
   // legal through one write path is legal through the other.
   if ('yargFallbackCueTimeMs' in cleaned) {
@@ -493,12 +482,7 @@ export function validatePreferencesPayload(
     cleaned.clockRate = clampClockRateMs(rate)
   }
 
-  for (const key of [
-    'complex',
-    'motionEnabled',
-    'allowMultipleActiveRigs',
-    'leftMenuCollapsed',
-  ] as const) {
+  for (const key of ['motionEnabled', 'allowMultipleActiveRigs', 'leftMenuCollapsed'] as const) {
     if (key in cleaned && typeof cleaned[key] !== 'boolean') {
       return { ok: false, error: `${key} must be a boolean` }
     }

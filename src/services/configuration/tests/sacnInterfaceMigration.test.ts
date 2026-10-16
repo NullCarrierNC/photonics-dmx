@@ -80,10 +80,10 @@ describe('stored sACN network interface', () => {
 
     it('loads a stored interface name as its address, keeps the rest of the file and says so', () => {
       const onCorruptRecovery = jest.fn()
-      const prefs = load({ ...withInterface('en0'), effectDebounce: 77 }, onCorruptRecovery)
+      const prefs = load({ ...withInterface('en0'), yargFallbackCueTimeMs: 77 }, onCorruptRecovery)
 
       expect(prefs.sacnConfig?.networkInterface).toBe('10.0.0.5')
-      expect(prefs.effectDebounce).toBe(77)
+      expect(prefs.yargFallbackCueTimeMs).toBe(77)
       expect(onCorruptRecovery.mock.calls).toEqual([
         [
           expect.objectContaining({

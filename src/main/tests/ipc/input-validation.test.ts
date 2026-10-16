@@ -351,7 +351,7 @@ describe('inputValidation', () => {
       }
     })
 
-    it('accepts artnet legacy maxOutputRate and clamps Hz into 10–44', () => {
+    it('accepts artnet legacy maxOutputRate and clamps Hz into 10-44', () => {
       const result = validateSenderEnablePayload({
         sender: 'artnet',
         host: '127.0.0.1',
@@ -383,7 +383,7 @@ describe('inputValidation', () => {
       },
     )
 
-    it('accepts sacn legacy maxOutputRate and clamps Hz into 10–44', () => {
+    it('accepts sacn legacy maxOutputRate and clamps Hz into 10-44', () => {
       const result = validateSenderEnablePayload({
         sender: 'sacn',
         universe: 1,
@@ -1064,7 +1064,7 @@ describe('inputValidation', () => {
         ...fields,
       })
 
-      it('accepts integer percents 0–100 on base channels and colour extras', () => {
+      it('accepts integer percents 0-100 on base channels and colour extras', () => {
         const result = validateDmxFixturesArray([
           fixtureWith({
             brightnessScaling: { red: 0, green: 80, blue: 99 },
@@ -1151,7 +1151,7 @@ describe('inputValidation', () => {
 
     describe('default roots', () => {
       // Outside a real Electron runtime the packaged check fails closed, so the defaults here are
-      // homedir + tmpdir WITHOUT cwd — the same roots a packaged app gets. (A packaged app launched
+      // homedir + tmpdir WITHOUT cwd, the same roots a packaged app gets. (A packaged app launched
       // from Finder has cwd '/', under which every path would pass.)
       it('rejects a system path with the default roots', () => {
         expect(validatePathUnderAllowedRoots('/etc/hosts').ok).toBe(false)
@@ -1475,20 +1475,18 @@ describe('inputValidation', () => {
       })
     })
 
-    // effectDebounce, complex and clockRate are required with a declared type by the prefs schema,
-    // so a wrong type reaching disk sends the whole file to corrupt-recovery on the next load.
+    // cueConsistencyWindow and clockRate are required with a declared type by the prefs schema, so
+    // a wrong type reaching disk sends the whole file to corrupt-recovery on the next load.
     describe('schema-required scalars', () => {
       it.each([
-        ['effectDebounce', 'x'],
-        ['complex', 'yes'],
+        ['cueConsistencyWindow', 'x'],
         ['clockRate', 'slow'],
       ])('rejects a wrong-typed %s', (key, badValue) => {
         expect(validatePreferencesPayload({ [key]: badValue }, shippedGameMode).ok).toBe(false)
       })
 
       it.each([
-        ['effectDebounce', 250],
-        ['complex', true],
+        ['cueConsistencyWindow', 250],
         ['clockRate', 10],
       ])('accepts a well-typed %s', (key, goodValue) => {
         const r = validatePreferencesPayload({ [key]: goodValue }, shippedGameMode)

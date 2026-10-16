@@ -52,7 +52,7 @@ describe('ConfigurationManager', () => {
     ;(fs.existsSync as jest.Mock).mockReturnValue(true)
     ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
       if (path.includes('prefs.json')) {
-        return JSON.stringify({ effectDebounce: 0, complex: true })
+        return JSON.stringify({ yargFallbackCueTimeMs: 0, motionEnabled: true })
       } else if (path.includes('lights.json')) {
         return JSON.stringify({ lights: [] })
       } else if (path.includes('lightsLayout.json')) {
@@ -79,23 +79,25 @@ describe('ConfigurationManager', () => {
 
   describe('Preferences', () => {
     test('should get preference value', () => {
-      const value = configManager.getPreference('effectDebounce')
+      const value = configManager.getPreference('yargFallbackCueTimeMs')
       expect(value).toBe(0)
     })
 
     test('writes a set preference to prefs.json', async () => {
       await clearLoadWrites()
 
-      await configManager.setPreference('effectDebounce', 100)
+      await configManager.setPreference('yargFallbackCueTimeMs', 100)
 
-      expect(writtenData('prefs.json')).toEqual([expect.objectContaining({ effectDebounce: 100 })])
+      expect(writtenData('prefs.json')).toEqual([
+        expect.objectContaining({ yargFallbackCueTimeMs: 100 }),
+      ])
     })
 
     test('should get all preferences', () => {
       const prefs = configManager.getAllPreferences()
       expect(prefs).toMatchObject({
-        effectDebounce: 0,
-        complex: true,
+        yargFallbackCueTimeMs: 0,
+        motionEnabled: true,
         enttecProConfig: { port: '' },
         cueDomains: expect.objectContaining({
           yarg: expect.objectContaining({ enabledGroups: expect.any(Array) }),
@@ -106,10 +108,10 @@ describe('ConfigurationManager', () => {
     test('writes several updated preferences to prefs.json in one save', async () => {
       await clearLoadWrites()
 
-      await configManager.updatePreferences({ effectDebounce: 50, complex: false })
+      await configManager.updatePreferences({ yargFallbackCueTimeMs: 50, motionEnabled: false })
 
       expect(writtenData('prefs.json')).toEqual([
-        expect.objectContaining({ effectDebounce: 50, complex: false }),
+        expect.objectContaining({ yargFallbackCueTimeMs: 50, motionEnabled: false }),
       ])
     })
 
@@ -232,7 +234,7 @@ describe('ConfigurationManager', () => {
     const bootWithLegacyRgbw = (): ConfigurationManager => {
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 0, complex: true })
+          return JSON.stringify({ yargFallbackCueTimeMs: 0, motionEnabled: true })
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({
@@ -326,13 +328,13 @@ describe('ConfigurationManager', () => {
       // Mock legacy format (no version info)
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 50, complex: false })
+          return JSON.stringify({ yargFallbackCueTimeMs: 50, motionEnabled: false })
         }
         return '{}'
       })
 
       const configManager = new ConfigurationManager()
-      const value = configManager.getPreference('effectDebounce')
+      const value = configManager.getPreference('yargFallbackCueTimeMs')
       expect(value).toBe(50)
     })
 
@@ -342,14 +344,14 @@ describe('ConfigurationManager', () => {
         if (path.includes('prefs.json')) {
           return JSON.stringify({
             version: 1,
-            data: { effectDebounce: 75, complex: true },
+            data: { yargFallbackCueTimeMs: 75, motionEnabled: true },
           })
         }
         return '{}'
       })
 
       const configManager = new ConfigurationManager()
-      const value = configManager.getPreference('effectDebounce')
+      const value = configManager.getPreference('yargFallbackCueTimeMs')
       expect(value).toBe(75)
     })
 
@@ -363,7 +365,7 @@ describe('ConfigurationManager', () => {
       ;(fs.existsSync as jest.Mock).mockReturnValue(true)
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 0, complex: true })
+          return JSON.stringify({ yargFallbackCueTimeMs: 0, motionEnabled: true })
         } else if (path.includes('lights.json')) {
           return JSON.stringify({ lights: [] })
         } else if (path.includes('lightsLayout.json')) {
@@ -380,7 +382,7 @@ describe('ConfigurationManager', () => {
       })
 
       const testConfigManager = new ConfigurationManager()
-      await testConfigManager.setPreference('effectDebounce', 100)
+      await testConfigManager.setPreference('yargFallbackCueTimeMs', 100)
 
       // Verify the saved data includes version information (writeFile is called with temp path and content)
       const writeCalls = (fsPromises.writeFile as jest.Mock).mock.calls.filter((c) =>
@@ -390,9 +392,9 @@ describe('ConfigurationManager', () => {
       const lastWriteCall = writeCalls[writeCalls.length - 1]
       const content = lastWriteCall[1]
       const savedData = JSON.parse(content)
-      expect(savedData).toHaveProperty('version', 7)
+      expect(savedData).toHaveProperty('version', 8)
       expect(savedData).toHaveProperty('data')
-      expect(savedData.data).toHaveProperty('effectDebounce', 100)
+      expect(savedData.data).toHaveProperty('yargFallbackCueTimeMs', 100)
     })
   })
 
@@ -515,7 +517,7 @@ describe('ConfigurationManager', () => {
           return JSON.stringify({ version: 1, data: { rigs: 1 } })
         }
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 0, complex: true })
+          return JSON.stringify({ yargFallbackCueTimeMs: 0, motionEnabled: true })
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({ lights: [] })
@@ -553,7 +555,7 @@ describe('ConfigurationManager', () => {
       // The current template (lights.json) has both, and the load derives the channel.
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 0 })
+          return JSON.stringify({ yargFallbackCueTimeMs: 0 })
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({
@@ -651,7 +653,7 @@ describe('ConfigurationManager', () => {
       // heals. getActiveRigs/getDmxRig call getDmxRigs() in bursts, and none of them writes.
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 0 })
+          return JSON.stringify({ yargFallbackCueTimeMs: 0 })
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({
@@ -771,7 +773,7 @@ describe('ConfigurationManager', () => {
           })
         }
         if (path.includes('prefs.json')) {
-          return JSON.stringify({ effectDebounce: 0 })
+          return JSON.stringify({ yargFallbackCueTimeMs: 0 })
         }
         return '{}'
       })

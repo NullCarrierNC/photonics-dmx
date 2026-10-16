@@ -68,7 +68,7 @@ function boot(files: {
 }): ConfigurationManager {
   ;(fs.existsSync as jest.Mock).mockReturnValue(true)
   ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
-    if (path.includes('prefs.json')) return JSON.stringify({ effectDebounce: 0 })
+    if (path.includes('prefs.json')) return JSON.stringify({ clockRate: 10 })
     if (path.includes('lights.json')) {
       return JSON.stringify(files.lightsFile ?? { lights: files.lights ?? [] })
     }

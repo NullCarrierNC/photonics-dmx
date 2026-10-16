@@ -34,7 +34,7 @@ export const LEGACY_FLAT_CUE_PREF_KEYS = new Set<string>([
   'cueGroupSelectionMode',
 ])
 
-/** v2 flat USB sender fields — merged into `enttecProConfig` / `openDmxConfig` (never left top-level in v4). */
+/** v2 flat USB sender fields, merged into `enttecProConfig` / `openDmxConfig` (never left top-level in v4). */
 export const LEGACY_FLAT_SENDER_PREF_KEYS = new Set<string>([
   'enttecProPort',
   'openDmxPort',
@@ -237,7 +237,7 @@ export function migratePrefsV3ToV4(legacy: unknown, defaults: AppPreferences): A
 /**
  * Settings whose shipped defaults changed in v5. Existing prefs carried over from earlier
  * versions are bumped to these values once (when the file is below v5); every other field is
- * preserved. New installs never run this — they start at v5 with the current DEFAULT_PREFERENCES.
+ * preserved. New installs never run this: they start at v5 with the current DEFAULT_PREFERENCES.
  *
  * This is a deliberate one-time overwrite of these specific fields, including any value the user
  * had previously set for them; it is not a general "reset to defaults".
@@ -272,7 +272,7 @@ export function migratePrefsV4ToV5(legacy: unknown, defaults: AppPreferences): A
 
 /**
  * Seeds cue-domain entries added after v5 (`rb3`, `rb3Motion`) when a stored prefs.json predates
- * them. Every other field is preserved untouched. New installs never run this — they start at the
+ * them. Every other field is preserved untouched. New installs never run this: they start at the
  * current version with the full DEFAULT_PREFERENCES.
  */
 export function migratePrefsV5ToV6(legacy: unknown, defaults: AppPreferences): AppPreferences {
@@ -304,6 +304,24 @@ export function migratePrefsV6ToV7(prefs: AppPreferences): AppPreferences {
     return prefs
   }
   return { ...prefs, rb3Prefs: { ...prefs.rb3Prefs, processingMode: 'cue' } }
+}
+
+/** Settings older builds stored and nothing reads. */
+const RETIRED_PREF_KEYS = ['effectDebounce', 'complex'] as const
+
+/**
+ * Drops the settings nothing reads from a stored file, keeping every other field. Data that is not
+ * an object is left for validation to reject.
+ */
+export function migratePrefsV7ToV8(prefs: AppPreferences): AppPreferences {
+  if (!isPlainObject(prefs)) {
+    return prefs
+  }
+  const kept = { ...prefs }
+  for (const key of RETIRED_PREF_KEYS) {
+    delete kept[key]
+  }
+  return kept
 }
 
 function pickNonLegacyTopLevel(src: Record<string, unknown>): Partial<AppPreferences> {

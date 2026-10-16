@@ -6,7 +6,7 @@ import { createDefaultCueDomainPrefs, createDefaultCueDomains } from '../cueDoma
 const stored = (overrides: Record<string, unknown>): AppPreferences =>
   ({
     ...structuredClone(DEFAULT_PREFERENCES),
-    effectDebounce: 77,
+    yargFallbackCueTimeMs: 77,
     ...overrides,
   }) as AppPreferences
 
@@ -28,7 +28,7 @@ describe('repairInvalidPreferenceFields', () => {
     const report = jest.fn()
     const repaired = repairInvalidPreferenceFields(stored({ clockRate: 'fast' }), report)
     expect(repaired.clockRate).toBe(DEFAULT_PREFERENCES.clockRate)
-    expect(repaired.effectDebounce).toBe(77)
+    expect(repaired.yargFallbackCueTimeMs).toBe(77)
     expect(report).toHaveBeenCalledWith(expect.stringContaining('clockRate'))
   })
 

@@ -94,19 +94,4 @@ export function setupCueHandlers(ipcMain: IpcMain, controllerManager: Controller
     }
     syncMirror()
   })
-
-  // Set cue style
-  ipcMain.on(CUE.CUE_STYLE, (event, style: unknown) => {
-    if (refusesSender(event, CUE.CUE_STYLE, log)) {
-      return
-    }
-    if (style !== 'simple' && style !== 'complex') {
-      log.warn(`Ignoring invalid cue style payload: ${String(style)}`)
-      return
-    }
-    controllerManager
-      .getConfig()
-      .setPreference('complex', style === 'complex')
-      .catch((err) => log.error('Failed to save cue style preference:', err))
-  })
 }

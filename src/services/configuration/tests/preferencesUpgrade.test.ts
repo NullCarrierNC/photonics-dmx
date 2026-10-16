@@ -52,13 +52,13 @@ afterAll(() => {
 describe('PreferencesConfigFile upgrade path', () => {
   it('resets one wrong-typed value, keeps the rest of the file and reports the repair', () => {
     const appData = freshAppData()
-    seedPrefs(appData, 7, { ...DEFAULT_PREFERENCES, effectDebounce: 77, clockRate: 'fast' })
+    seedPrefs(appData, 8, { ...DEFAULT_PREFERENCES, yargFallbackCueTimeMs: 77, clockRate: 'fast' })
 
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
     expect(prefs.clockRate).toBe(DEFAULT_PREFERENCES.clockRate)
-    expect(prefs.effectDebounce).toBe(77)
+    expect(prefs.yargFallbackCueTimeMs).toBe(77)
     expect(onCorruptRecovery).toHaveBeenCalledTimes(1)
     expect(onCorruptRecovery).toHaveBeenCalledWith(expect.objectContaining({ reason: 'repaired' }))
     const files = fs.readdirSync(path.join(appData, 'Photonics.rocks'))
@@ -73,7 +73,7 @@ describe('PreferencesConfigFile upgrade path', () => {
       idleColor: 'mauve',
       idleBrightness: 'blinding',
     }
-    seedPrefs(appData, 7, {
+    seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
       audioConfig: { ...DEFAULT_AUDIO_CONFIG, sensitivity: 4, idleDetection },
     })
@@ -96,7 +96,7 @@ describe('PreferencesConfigFile upgrade path', () => {
 
   it('loads each stored audio setting the IPC checks refuse as its default', () => {
     const appData = freshAppData()
-    seedPrefs(appData, 7, {
+    seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
       audioConfig: {
         ...DEFAULT_AUDIO_CONFIG,
@@ -130,7 +130,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const all = createDefaultCueDomains()
     seedPrefs(appData, 5, {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 77,
+      yargFallbackCueTimeMs: 77,
       cueDomains: {
         yarg: { ...all.yarg, enabledGroups: ['stagekit', 'mine'] },
         audio: all.audio,
@@ -143,7 +143,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
-    expect(prefs.effectDebounce).toBe(77)
+    expect(prefs.yargFallbackCueTimeMs).toBe(77)
     expect(prefs.cueDomains.yarg.enabledGroups).toEqual(['stagekit', 'mine'])
     expect(prefs.cueDomains.rb3).toBeDefined()
     expect(prefs.cueDomains.rb3Motion).toBeDefined()
@@ -151,7 +151,7 @@ describe('PreferencesConfigFile upgrade path', () => {
 
   it('loads a stored clock rate slower than the window as the slowest in it, and says so', () => {
     const appData = freshAppData()
-    seedPrefs(appData, 7, { ...DEFAULT_PREFERENCES, clockRate: 100, effectDebounce: 12 })
+    seedPrefs(appData, 8, { ...DEFAULT_PREFERENCES, clockRate: 100, yargFallbackCueTimeMs: 12 })
 
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
@@ -160,14 +160,14 @@ describe('PreferencesConfigFile upgrade path', () => {
       [expect.objectContaining({ reason: 'adjusted', message: 'Adjusted: clockRate' })],
     ])
     expect(prefs.clockRate).toBe(50)
-    expect(prefs.effectDebounce).toBe(12)
+    expect(prefs.yargFallbackCueTimeMs).toBe(12)
   })
 
   it('loads a stored audio game mode duration outside 1-600 s as the default range, and says so', () => {
     const appData = freshAppData()
-    seedPrefs(appData, 7, {
+    seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 21,
+      yargFallbackCueTimeMs: 21,
       audioGameMode: { enabled: true, cueDurationMin: 0.001, cueDurationMax: 601 },
     })
 
@@ -183,14 +183,14 @@ describe('PreferencesConfigFile upgrade path', () => {
       ],
     ])
     expect(prefs.audioGameMode).toEqual({ enabled: true, cueDurationMin: 5, cueDurationMax: 20 })
-    expect(prefs.effectDebounce).toBe(21)
+    expect(prefs.yargFallbackCueTimeMs).toBe(21)
   })
 
   it('loads a stored sACN universe the protocol does not define as the lowest one it does, and says so', () => {
     const appData = freshAppData()
-    seedPrefs(appData, 7, {
+    seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 33,
+      yargFallbackCueTimeMs: 33,
       sacnConfig: { ...DEFAULT_PREFERENCES.sacnConfig, universe: 0 },
     })
 
@@ -201,7 +201,7 @@ describe('PreferencesConfigFile upgrade path', () => {
       [expect.objectContaining({ reason: 'adjusted', message: 'Adjusted: sacnConfig.universe' })],
     ])
     expect(prefs.sacnConfig?.universe).toBe(1)
-    expect(prefs.effectDebounce).toBe(33)
+    expect(prefs.yargFallbackCueTimeMs).toBe(33)
   })
 
   it('seeds cue domains missing from a same-version file instead of wiping it', () => {
@@ -210,9 +210,9 @@ describe('PreferencesConfigFile upgrade path', () => {
     // A current-version file written before a domain was added to CUE_DOMAINS: rb3/rb3Motion
     // absent. Without load-time seeding the AJV required-check would fail and corrupt-recovery
     // would wipe prefs.
-    seedPrefs(appData, 7, {
+    seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 55,
+      yargFallbackCueTimeMs: 55,
       cueDomains: {
         yarg: { ...all.yarg, enabledGroups: ['stagekit', 'mine'] },
         audio: all.audio,
@@ -225,7 +225,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
-    expect(prefs.effectDebounce).toBe(55)
+    expect(prefs.yargFallbackCueTimeMs).toBe(55)
     expect(prefs.cueDomains.yarg.enabledGroups).toEqual(['stagekit', 'mine'])
     expect(prefs.cueDomains.rb3).toBeDefined()
     expect(prefs.cueDomains.rb3Motion).toBeDefined()
@@ -235,7 +235,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const appData = freshAppData()
     const shipped = shippedYargGroups()
     const all = createDefaultCueDomains()
-    seedPrefs(appData, 7, {
+    seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
       cueDomains: { ...all, yarg: { ...all.yarg, enabledGroups: 'all', knownGroups: shipped } },
     })
@@ -252,7 +252,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     // A domain present but short of knownGroups and disabledCues, which a write interrupted part
     // way or a hand edit leaves behind. The AJV required-check runs per domain, so without
     // load-time repair this one domain costs the user every setting in the file.
-    seedPrefs(appData, 7, {
+    seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
       clockRate: 42,
       cueDomains: { ...all, rb3Motion: { enabledGroups: ['mine'] } },
@@ -271,7 +271,7 @@ describe('PreferencesConfigFile upgrade path', () => {
   it('keeps only the Preferred Cue List entries it can, and the rest of the file', () => {
     const appData = freshAppData()
     const all = createDefaultCueDomains()
-    seedPrefs(appData, 7, {
+    seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
       clockRate: 43,
       cueDomains: {
@@ -304,26 +304,26 @@ describe('PreferencesConfigFile upgrade path', () => {
   it('loads a same-version file that predates whiteChannelMixMode without wiping it', () => {
     const appData = freshAppData()
     const { whiteChannelMixMode: _omitted, ...withoutKey } = DEFAULT_PREFERENCES
-    seedPrefs(appData, 7, { ...withoutKey, effectDebounce: 77 })
+    seedPrefs(appData, 8, { ...withoutKey, yargFallbackCueTimeMs: 77 })
 
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
-    expect(prefs.effectDebounce).toBe(77)
+    expect(prefs.yargFallbackCueTimeMs).toBe(77)
     expect(prefs.whiteChannelMixMode).toBeUndefined()
   })
 
   it('loads a same-version file that predates venuePostProcessingEnabled without wiping it', () => {
     const appData = freshAppData()
     const { venuePostProcessingEnabled: _omitted, ...withoutKey } = DEFAULT_PREFERENCES
-    seedPrefs(appData, 7, { ...withoutKey, effectDebounce: 88 })
+    seedPrefs(appData, 8, { ...withoutKey, yargFallbackCueTimeMs: 88 })
 
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
-    expect(prefs.effectDebounce).toBe(88)
+    expect(prefs.yargFallbackCueTimeMs).toBe(88)
     expect(prefs.venuePostProcessingEnabled).toBeUndefined()
   })
 
@@ -334,13 +334,13 @@ describe('PreferencesConfigFile upgrade path', () => {
       blackoutShortcutScope: _omittedScope,
       ...withoutKeys
     } = DEFAULT_PREFERENCES
-    seedPrefs(appData, 7, { ...withoutKeys, effectDebounce: 99 })
+    seedPrefs(appData, 8, { ...withoutKeys, yargFallbackCueTimeMs: 99 })
 
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
-    expect(prefs.effectDebounce).toBe(99)
+    expect(prefs.yargFallbackCueTimeMs).toBe(99)
     // Optional keys stay absent rather than being seeded, so every reader defaults for itself.
     expect(prefs.blackoutShortcutKey).toBeUndefined()
     expect(prefs.blackoutShortcutScope).toBeUndefined()
@@ -353,13 +353,13 @@ describe('PreferencesConfigFile upgrade path', () => {
       audioLagCompensationMs: _omittedAudio,
       ...withoutKey
     } = DEFAULT_PREFERENCES
-    seedPrefs(appData, 7, { ...withoutKey, effectDebounce: 97 })
+    seedPrefs(appData, 8, { ...withoutKey, yargFallbackCueTimeMs: 97 })
 
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
-    expect(prefs.effectDebounce).toBe(97)
+    expect(prefs.yargFallbackCueTimeMs).toBe(97)
     // Optional keys stay absent rather than being seeded, so every reader defaults for itself.
     expect(prefs.videoLagCompensationMs).toBeUndefined()
     expect(prefs.audioLagCompensationMs).toBeUndefined()
@@ -368,13 +368,13 @@ describe('PreferencesConfigFile upgrade path', () => {
   it('loads a same-version file that predates notices with the notice defaults', () => {
     const appData = freshAppData()
     const { notices: _omitted, ...withoutKey } = DEFAULT_PREFERENCES
-    seedPrefs(appData, 7, { ...withoutKey, effectDebounce: 95 })
+    seedPrefs(appData, 8, { ...withoutKey, yargFallbackCueTimeMs: 95 })
 
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
-    expect(prefs.effectDebounce).toBe(95)
+    expect(prefs.yargFallbackCueTimeMs).toBe(95)
     expect(normalizeNoticePrefs(prefs.notices)).toEqual({
       enabled: true,
       dismissedIds: [],
@@ -384,7 +384,7 @@ describe('PreferencesConfigFile upgrade path', () => {
 
   it('resets only the stored notice fields the schema rejects, keeps the rest and reports it', () => {
     const appData = freshAppData()
-    seedPrefs(appData, 7, {
+    seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
       cueConsistencyWindow: 1234,
       notices: { enabled: 'yes', dismissedIds: [1, 2, 3], lastCheckedAt: 5 },
@@ -407,7 +407,7 @@ describe('PreferencesConfigFile upgrade path', () => {
 
   it('resets stored dismissed notice ids that are not a list and keeps the notice choice', () => {
     const appData = freshAppData()
-    seedPrefs(appData, 7, {
+    seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
       notices: { enabled: false, dismissedIds: 'none', lastCheckedAt: null },
     })
@@ -420,7 +420,7 @@ describe('PreferencesConfigFile upgrade path', () => {
   it('drops only the stored dismissed notice ids that are not notice ids, and says so', () => {
     const appData = freshAppData()
     const lastCheckedAt = '2026-10-01T00:00:00.000Z'
-    seedPrefs(appData, 7, {
+    seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
       notices: { enabled: false, dismissedIds: [3, 1.5, 0, 'x', 8], lastCheckedAt },
     })
@@ -444,9 +444,9 @@ describe('PreferencesConfigFile upgrade path', () => {
     // The key is deliberately not declared to the schema, so a hand-edited value cannot send the
     // whole file to corrupt-recovery. Readers normalize it instead.
     const appData = freshAppData()
-    seedPrefs(appData, 7, {
+    seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 96,
+      yargFallbackCueTimeMs: 96,
       videoLagCompensationMs: 'fast' as unknown as number,
     })
 
@@ -454,7 +454,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
-    expect(prefs.effectDebounce).toBe(96)
+    expect(prefs.yargFallbackCueTimeMs).toBe(96)
     expect(normalizeLagCompensationMs(prefs.videoLagCompensationMs)).toBe(0)
   })
 
@@ -462,7 +462,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const appData = freshAppData()
     seedPrefs(appData, 6, {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 64,
+      yargFallbackCueTimeMs: 64,
       rb3Prefs: { processingMode: 'direct' },
     })
 
@@ -471,14 +471,14 @@ describe('PreferencesConfigFile upgrade path', () => {
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     expect(prefs.rb3Prefs?.processingMode).toBe('cue')
-    expect(prefs.effectDebounce).toBe(64)
+    expect(prefs.yargFallbackCueTimeMs).toBe(64)
   })
 
   it('keeps the direct mode a user chose in a stored v7 file, launch after launch', () => {
     const appData = freshAppData()
     seedPrefs(appData, 7, {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 65,
+      yargFallbackCueTimeMs: 65,
       rb3Prefs: { processingMode: 'direct' },
     })
 
@@ -489,7 +489,32 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     expect(first.rb3Prefs?.processingMode).toBe('direct')
     expect(second.rb3Prefs?.processingMode).toBe('direct')
-    expect(second.effectDebounce).toBe(65)
+    expect(second.yargFallbackCueTimeMs).toBe(65)
+  })
+
+  it('drops the two settings nothing reads from a stored v7 file and keeps the rest', async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 7, {
+      ...DEFAULT_PREFERENCES,
+      effectDebounce: 5,
+      complex: false,
+      cueConsistencyWindow: 4321,
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const config = new PreferencesConfigFile({ onCorruptRecovery })
+    await config.settled()
+
+    expect(Object.keys(config.get())).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/^(effectDebounce|complex)$/)]),
+    )
+    expect(config.get().cueConsistencyWindow).toBe(4321)
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
+    const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    expect(stored).toMatchObject({ version: 8, data: { cueConsistencyWindow: 4321 } })
+    expect(isPlainObject(stored) && stored.data).not.toHaveProperty('effectDebounce')
+    expect(isPlainObject(stored) && stored.data).not.toHaveProperty('complex')
   })
 
   it('migrates a stored v4 file end-to-end without throwing or recovering', () => {
@@ -497,7 +522,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const all = createDefaultCueDomains()
     seedPrefs(appData, 4, {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 21,
+      yargFallbackCueTimeMs: 21,
       cueDomains: {
         yarg: all.yarg,
         audio: all.audio,
@@ -510,24 +535,24 @@ describe('PreferencesConfigFile upgrade path', () => {
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
-    expect(prefs.effectDebounce).toBe(21)
+    expect(prefs.yargFallbackCueTimeMs).toBe(21)
     expect(prefs.cueDomains.rb3).toBeDefined()
     expect(prefs.cueDomains.rb3Motion).toBeDefined()
   })
 })
 
 describe('PreferencesConfigFile required-key seeding', () => {
-  it.each(['clockRate', 'effectDebounce', 'complex', 'cueConsistencyWindow'] as const)(
+  it.each(['clockRate', 'cueConsistencyWindow'] as const)(
     'seeds a same-version file missing %s instead of wiping it',
     (missingKey) => {
       const appData = freshAppData()
       const stored: Record<string, unknown> = {
         ...DEFAULT_PREFERENCES,
-        effectDebounce: 91,
+        yargFallbackCueTimeMs: 91,
         cueDomains: createDefaultCueDomains(),
       }
       delete stored[missingKey]
-      seedPrefs(appData, 7, stored)
+      seedPrefs(appData, 8, stored)
 
       const onCorruptRecovery = jest.fn()
       const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
@@ -535,15 +560,13 @@ describe('PreferencesConfigFile required-key seeding', () => {
       expect(onCorruptRecovery).not.toHaveBeenCalled()
       expect(prefs[missingKey]).toEqual(DEFAULT_PREFERENCES[missingKey])
       // Everything else the file carried survives.
-      if (missingKey !== 'effectDebounce') {
-        expect(prefs.effectDebounce).toBe(91)
-      }
+      expect(prefs.yargFallbackCueTimeMs).toBe(91)
     },
   )
 
   it('keeps a stored value that happens to match nothing in the defaults', () => {
     const appData = freshAppData()
-    seedPrefs(appData, 7, {
+    seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
       clockRate: 7,
       cueDomains: createDefaultCueDomains(),
@@ -579,10 +602,10 @@ describe('PreferencesConfigFile loaded values', () => {
     [
       'a same-version file missing cueDomains',
       7,
-      { effectDebounce: 5, complex: true, clockRate: 20, cueConsistencyWindow: 1000 },
+      { yargFallbackCueTimeMs: 5, complex: true, clockRate: 20, cueConsistencyWindow: 1000 },
     ],
-    ['a version 3 file', 3, { effectDebounce: 5, complex: true, clockRate: 20 }],
-    ['a version 5 file', 5, { effectDebounce: 5, complex: true, clockRate: 20 }],
+    ['a version 3 file', 3, { yargFallbackCueTimeMs: 5, complex: true, clockRate: 20 }],
+    ['a version 5 file', 5, { yargFallbackCueTimeMs: 5, complex: true, clockRate: 20 }],
   ])('share no object with the defaults after loading %s', (_, version, data) => {
     seedPrefs(freshAppData(), version, data)
 
