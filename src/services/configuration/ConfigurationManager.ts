@@ -353,7 +353,7 @@ export class ConfigurationManager {
 
   /**
    * Fallback cue time (ms): how long with no new YARG lighting cue before the auto Fallback cue
-   * fires while a song plays. Clamps to 0–600000; 0 disables the feature.
+   * fires while a song plays. Clamps to 0 to 600000; 0 disables the feature.
    */
   async setYargFallbackCueTimeMs(ms: number): Promise<void> {
     const clamped = Math.max(0, Math.min(600000, Math.round(ms)))

@@ -93,7 +93,7 @@ export function validateSenderId(value: unknown): ValidationResult<string> {
 
 /**
  * Validates a per-rig mirror flag (`mirrorHoriz` / `mirrorVert`). The field is optional on the
- * wire payload — undefined, missing, or explicit `false` all normalize to `undefined`, which
+ * wire payload: undefined, missing, or explicit `false` all normalize to `undefined`, which
  * the caller drops from the saved rig so we don't persist the no-op default. Anything other
  * than a boolean is rejected.
  */
@@ -111,7 +111,7 @@ export function validateRigMirrorFlag(
 }
 
 /**
- * Validates a per-rig `outputs` field. The field is optional on the wire payload — undefined or
+ * Validates a per-rig `outputs` field. The field is optional on the wire payload: undefined or
  * missing means "publish to every enabled wire sender" (legacy default). When present it must be
  * an array of {@link WireSenderId} strings; duplicates are collapsed.
  */
