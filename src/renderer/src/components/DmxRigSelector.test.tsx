@@ -16,6 +16,13 @@ jest.mock(
       '@renderer/tests/helpers/ipcApiMock',
     ).ipcApiMock,
 )
+jest.mock(
+  '../utils/ipcHelpers',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcListenerStub')>(
+      '@renderer/tests/helpers/ipcListenerStub',
+    ).ipcListenerStub,
+)
 
 function rig(id: string, active: boolean): DmxRig {
   return {

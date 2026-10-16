@@ -284,6 +284,11 @@ export const RENDERER_RECEIVE = {
   RB3_ERROR: 'rb3-error',
   CONTROLLERS_RESTARTED: 'controllers-restarted',
   /**
+   * A DMX rig was saved or deleted, so every window reads the rigs again. Sent before the restart
+   * the write may start, and whether or not that restart succeeds.
+   */
+  DMX_RIGS_CHANGED: 'dmx-rigs:changed',
+  /**
    * A settings file recovery happened while the app runs. Collect it with
    * GET_CORRUPT_RECOVERY_EVENTS.
    */

@@ -1,11 +1,13 @@
 /** @jest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { waitFor } from '@testing-library/react'
+import { act, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
+import { emitIpc, resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
 import * as ipcApi from '../ipcApi'
 import { previewRigIdAtom } from '../atoms'
 import { useActivePreviewRigs } from './useActivePreviewRigs'
+import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import type { DmxRig } from '../../../photonics-dmx/types'
 import { createMockLightingConfig } from '../../../photonics-dmx/tests/helpers/testFixtures'
 
@@ -15,6 +17,13 @@ jest.mock(
     jest.requireActual<typeof import('@renderer/tests/helpers/ipcApiMock')>(
       '@renderer/tests/helpers/ipcApiMock',
     ).ipcApiMock,
+)
+jest.mock(
+  '../utils/ipcHelpers',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcListenerStub')>(
+      '@renderer/tests/helpers/ipcListenerStub',
+    ).ipcListenerStub,
 )
 
 const activeRig = (id: string): DmxRig => ({
@@ -32,6 +41,7 @@ const Harness = () => {
 describe('useActivePreviewRigs', () => {
   beforeEach(() => {
     resetIpcApiMock()
+    resetIpcListenerStub()
     localStorage.clear()
     jest
       .mocked(ipcApi.getActiveRigs)
@@ -58,5 +68,32 @@ describe('useActivePreviewRigs', () => {
     await waitFor(() => expect(ipcApi.getActiveRigs).toHaveBeenCalled())
     await Promise.resolve()
     expect(store.get(previewRigIdAtom)).toBe('rig-b')
+  })
+
+  it.each([RENDERER_RECEIVE.CONTROLLERS_RESTARTED, RENDERER_RECEIVE.DMX_RIGS_CHANGED])(
+    'moves the preview rig onto the new active rig on %s',
+    async (channel) => {
+      const { store } = renderWithProviders(<Harness />, {
+        seed: (set) => set(previewRigIdAtom, 'rig-b'),
+      })
+      await waitFor(() => expect(ipcApi.getActiveRigs).toHaveBeenCalledTimes(1))
+
+      jest.mocked(ipcApi.getActiveRigs).mockResolvedValue([activeRig('rig-c')])
+      act(() => emitIpc(channel, undefined))
+
+      await waitFor(() => expect(store.get(previewRigIdAtom)).toBe('rig-c'))
+    },
+  )
+
+  it('clears the preview rig when no rig is active any more', async () => {
+    const { store } = renderWithProviders(<Harness />, {
+      seed: (set) => set(previewRigIdAtom, 'rig-a'),
+    })
+    await waitFor(() => expect(ipcApi.getActiveRigs).toHaveBeenCalledTimes(1))
+
+    jest.mocked(ipcApi.getActiveRigs).mockResolvedValue([])
+    act(() => emitIpc(RENDERER_RECEIVE.CONTROLLERS_RESTARTED, undefined))
+
+    await waitFor(() => expect(store.get(previewRigIdAtom)).toBeNull())
   })
 })

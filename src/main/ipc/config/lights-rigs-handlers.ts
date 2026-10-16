@@ -5,7 +5,7 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import { ControllerManager } from '../../controllers/ControllerManager'
 import { ipcSuccess, restartAfterSave } from '../ipcResult'
-import { CONFIG, RIGS } from '../../../shared/ipcChannels'
+import { CONFIG, RENDERER_RECEIVE, RIGS } from '../../../shared/ipcChannels'
 import {
   validateLightingConfiguration,
   validateDmxFixturesArray,
@@ -20,6 +20,7 @@ import {
 import { migrateLightingConfiguration } from '../../../photonics-dmx/helpers/lightingConfigMigration'
 import { createLogger } from '../../../shared/logger'
 import { writeFileAtomic } from '../../../photonics-dmx/helpers/atomicFileWrite'
+import { sendToAllWindows } from '../../utils/windowUtils'
 
 const log = createLogger('Ipc.LightsRigs')
 
@@ -130,6 +131,7 @@ export function registerLightsRigsConfigHandlers(
     await config.saveDmxRig(rig, {
       deactivateOthers: config.getPreference('allowMultipleActiveRigs') !== true,
     })
+    sendToAllWindows(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
 
     const isNowOrWasActive = rig.active || previousActiveState
     if (isNowOrWasActive) {
@@ -149,6 +151,7 @@ export function registerLightsRigsConfigHandlers(
     const wasActive = rig?.active ?? false
 
     await config.deleteDmxRig(id)
+    sendToAllWindows(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
 
     if (wasActive) {
       return restartAfterSave(() => controllerManager.restartControllers())
