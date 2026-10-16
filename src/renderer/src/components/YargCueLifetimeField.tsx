@@ -44,7 +44,8 @@ const YargCueLifetimeField: React.FC<{ className: string }> = ({ className }) =>
         <span className="text-sm text-gray-600 dark:text-gray-400">seconds (0 = disabled)</span>
       </div>
       <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-        A cue held this long moves to a new group on the next beat. Maximum is 600 seconds (10
+        A cue held this long moves to a new group on the next beat. With Stage Kit Priority on
+        Prefer for tracked, tracked songs keep the Stage Kit group. Maximum is 600 seconds (10
         minutes).
       </p>
       <SaveErrorAlert message={saveError} />
