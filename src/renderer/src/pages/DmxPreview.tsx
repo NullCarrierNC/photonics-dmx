@@ -1,6 +1,4 @@
 import React from 'react'
-import { useAtom } from 'jotai'
-import { lightingPrefsAtom } from '@renderer/atoms'
 import { usePreviewRigPicker } from '@renderer/hooks/usePreviewRigPicker'
 import {
   DockedLightsDmxPreview,
@@ -12,10 +10,9 @@ import DmxRigSelector from '@renderer/components/DmxRigSelector'
 import AudioCueSelectorPanel from '@renderer/components/AudioCueSelectorPanel'
 import { useDmxPreview } from '@renderer/hooks/useDmxPreview'
 import { useCuePreviewInputPlatform } from '@renderer/hooks/useCuePreviewInputPlatform'
+import { NO_ACTIVE_RIG_MESSAGE } from '@renderer/utils/rigMessages'
 
 const DmxPreview: React.FC = () => {
-  const [prefs] = useAtom(lightingPrefsAtom)
-  const advancedModeEnabled = prefs.advancedModeEnabled ?? false
   const rigPicker = usePreviewRigPicker()
   const { selectedRig, rigConfig } = useDmxPreview()
   const platform = useCuePreviewInputPlatform()
@@ -53,11 +50,7 @@ const DmxPreview: React.FC = () => {
         </>
       )}
       {selectedRig === null && (
-        <p className="text-gray-600 dark:text-gray-400 mt-4">
-          {advancedModeEnabled
-            ? 'Please select a rig to preview DMX data.'
-            : 'No active rigs configured. Create and activate a rig in DMX Setup to see DMX preview.'}
-        </p>
+        <p className="text-gray-600 dark:text-gray-400 mt-4">{NO_ACTIVE_RIG_MESSAGE}</p>
       )}
     </div>
   )

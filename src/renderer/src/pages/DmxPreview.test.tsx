@@ -70,6 +70,16 @@ describe('DmxPreview without Advanced Mode', () => {
     await waitFor(() => expect(ipcApi.saveDmxRig).toHaveBeenCalledWith({ ...stage, active: true }))
   })
 
+  it('names where to make a rig active while none is', () => {
+    renderPage([rig('stage', false)], false)
+
+    expect(
+      screen.getByText(
+        'No rig is active. Choose one with Active DMX Rig on DMX Preview, or under Active Rigs in Settings.',
+      ),
+    ).toBeTruthy()
+  })
+
   it('shows no preview picker while several rigs may be active', () => {
     renderPage([rig('stage', true), rig('club', true)], true)
 

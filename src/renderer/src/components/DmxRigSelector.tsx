@@ -13,13 +13,13 @@ const DmxRigSelector: React.FC<PreviewRigPicker> = ({
   busy,
   error,
 }) => {
+  // With no active rig to preview the page says where to make one active.
+  if (rigs.length === 0 && !switchesActiveRig) return null
   if (rigs.length === 0) {
     return (
       <div className="mb-6">
         <p className="text-sm text-gray-600 dark:text-gray-400">
-          {switchesActiveRig
-            ? 'No rigs configured. Create a rig in DMX Setup to see DMX preview.'
-            : 'No active rigs configured. Create and activate a rig in DMX Setup to see DMX preview.'}
+          No rigs configured. Create a rig in DMX Setup to see DMX preview.
         </p>
       </div>
     )

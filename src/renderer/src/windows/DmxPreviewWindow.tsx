@@ -4,6 +4,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary'
 import { LiveLightsDmxPreview } from '../components/LiveDmxPreview'
 import { useActivePreviewRigs } from '../hooks/useActivePreviewRigs'
 import { useDmxPreview } from '../hooks/useDmxPreview'
+import { NO_ACTIVE_RIG_MESSAGE } from '../utils/rigMessages'
 
 /** The live 2D / 3D preview on its own, for the rig the main window has selected. */
 const DmxPreviewContent: React.FC = () => {
@@ -11,11 +12,7 @@ const DmxPreviewContent: React.FC = () => {
   const { selectedRig, rigConfig } = useDmxPreview()
 
   if (selectedRig === null || rigConfig === null) {
-    return (
-      <p className="text-gray-600 dark:text-gray-400">
-        No active rigs configured. Create and activate a rig in DMX Setup to see DMX preview.
-      </p>
-    )
+    return <p className="text-gray-600 dark:text-gray-400">{NO_ACTIVE_RIG_MESSAGE}</p>
   }
 
   return (
