@@ -4,7 +4,13 @@ import Modal from '../Modal'
 import { FIELD_CLASS } from '../controls/fieldClasses'
 import { WIRE_SENDER_LABELS } from '../ActiveRigsSettings'
 import { lightingPrefsAtom } from '../../atoms'
-import type { DmxAccessory, TriggeredAccessory } from '../../../../photonics-dmx/types/accessories'
+import {
+  ACCESSORY_COOLDOWN_MS_MAX,
+  ACCESSORY_MAX_DURATION_MS_MAX,
+  ACCESSORY_MAX_DURATION_MS_MIN,
+  type DmxAccessory,
+  type TriggeredAccessory,
+} from '../../../../photonics-dmx/types/accessories'
 import { WIRE_SENDER_IDS, type WireSenderId } from '../../../../photonics-dmx/types'
 import { parseDmxAccessory } from '../../../../photonics-dmx/helpers/accessoryParsing'
 import { switchAccessoryType } from './accessoryDisplay'
@@ -38,8 +44,24 @@ function useEnabledWireOutputs(): WireSenderId[] {
   return WIRE_SENDER_IDS.filter((id) => enabled[id])
 }
 
-const seconds = (ms: number): number => Math.round(ms / 100) / 10
 const millis = (raw: string): number => (raw === '' ? Number.NaN : Math.round(Number(raw) * 1000))
+
+/** A duration out of range, said in the seconds the fields use, or null. */
+function durationProblem(accessory: DmxAccessory): string | null {
+  if (accessory.type !== 'triggered') return null
+  const { maxDurationMs, cooldownMs } = accessory
+  if (
+    !Number.isFinite(maxDurationMs) ||
+    maxDurationMs < ACCESSORY_MAX_DURATION_MS_MIN ||
+    maxDurationMs > ACCESSORY_MAX_DURATION_MS_MAX
+  ) {
+    return `Max duration must be ${ACCESSORY_MAX_DURATION_MS_MIN / 1000} to ${ACCESSORY_MAX_DURATION_MS_MAX / 1000} seconds.`
+  }
+  if (!Number.isFinite(cooldownMs) || cooldownMs < 0 || cooldownMs > ACCESSORY_COOLDOWN_MS_MAX) {
+    return `Cooldown must be 0 to ${ACCESSORY_COOLDOWN_MS_MAX / 1000} seconds.`
+  }
+  return null
+}
 
 const SECTION_TITLE = 'text-sm font-semibold text-gray-800 dark:text-gray-200'
 
@@ -68,7 +90,7 @@ function TriggeredFields({
             min={0.1}
             max={60}
             step={0.1}
-            value={Number.isFinite(accessory.maxDurationMs) ? seconds(accessory.maxDurationMs) : ''}
+            value={Number.isFinite(accessory.maxDurationMs) ? accessory.maxDurationMs / 1000 : ''}
             onChange={(event) =>
               onChange({ ...accessory, maxDurationMs: millis(event.target.value) })
             }
@@ -89,7 +111,7 @@ function TriggeredFields({
             min={0}
             max={300}
             step={0.1}
-            value={Number.isFinite(accessory.cooldownMs) ? seconds(accessory.cooldownMs) : ''}
+            value={Number.isFinite(accessory.cooldownMs) ? accessory.cooldownMs / 1000 : ''}
             onChange={(event) => onChange({ ...accessory, cooldownMs: millis(event.target.value) })}
             className={FIELD_CLASS}
           />
@@ -138,7 +160,7 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
   const missed = routingShown ? [] : outputs.filter((id) => !routed(id))
   const problem = useMemo(() => {
     const parsed = parseDmxAccessory(accessory, 'Accessory', blackoutShortcutOf(prefs))
-    return parsed.ok ? null : parsed.error
+    return parsed.ok ? null : durationProblem(accessory) ?? parsed.error
   }, [accessory, prefs])
   const save = (): void => {
     const { outputs: _hidden, ...unrouted } = accessory

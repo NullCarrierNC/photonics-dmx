@@ -258,4 +258,15 @@ describe('DmxAccessories', () => {
     await waitFor(() => expect(saveAccessories).toHaveBeenCalledTimes(1))
     expect(saveAccessories.mock.calls[0]![0][0]).not.toHaveProperty('outputs')
   })
+
+  it('shows a typed duration as typed and refuses it in seconds', () => {
+    renderPage()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    const maxDuration = screen.getByLabelText('Max duration (seconds)')
+    fireEvent.change(maxDuration, { target: { value: '0.05' } })
+
+    expect(maxDuration).toHaveValue(0.05)
+    expect(screen.getByRole('alert')).toHaveTextContent('Max duration must be 0.1 to 60 seconds.')
+  })
 })
