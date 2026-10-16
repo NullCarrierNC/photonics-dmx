@@ -15,7 +15,7 @@ Entry point and orchestration for the Photonics DMX desktop app. Runs in the Nod
 | Component           | Role                                                                                                        |
 | ------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `Application`       | Creates WindowManager and ControllerManager; initializes on `app.whenReady()`                               |
-| `WindowManager`     | Main window, cue editor window, and audio preview window; state persistence; create/destroy                 |
+| `WindowManager`     | Main, cue editor, audio and DMX preview windows; pop-out state; unsaved-changes prompt; state persistence   |
 | `ControllerManager` | Facade over the controller object graph and its lifecycle; the surface IPC handlers and the Application use |
 
 ## Controllers
@@ -63,7 +63,7 @@ Handlers are registered in `ipc/index.ts`. Domain split:
 | `node-cue-handlers`  | NODE_CUES       | Node cue CRUD, import/export, validate, list, reload, cue types, debug toggle                                                        |
 | `effect-handlers`    | EFFECTS         | Effect CRUD, import/export, validate                                                                                                 |
 | `shell-handlers`     | SHELL           | Open folder, open path                                                                                                               |
-| `window-handlers`    | WINDOW          | Open cue editor and audio preview windows                                                                                            |
+| `window-handlers`    | WINDOW          | Open the cue editor, open and close the audio and DMX preview windows, pop-out state, unsaved-changes reports                        |
 | `lifecycle-handlers` | LIFECYCLE       | Lifecycle phase (get + push) and retrying initialization after a failed startup                                                      |
 
 Simulation handlers cover the beat, keyframe, measure, instrument note and post-processing events
