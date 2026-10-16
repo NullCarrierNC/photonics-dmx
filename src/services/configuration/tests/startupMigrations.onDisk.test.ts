@@ -9,6 +9,7 @@ jest.mock('electron', () => ({
 
 import { ConfigurationManager } from '../ConfigurationManager'
 import { DEFAULT_PREFERENCES } from '../configurationDefaults'
+import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../../shared/dmxOutputRefresh'
 
 const createdDirs: string[] = []
 
@@ -112,6 +113,24 @@ describe('startup migrations on a real config directory', () => {
     expect(onDisk.complex).toBe(true)
     expect(onDisk.enttecProConfig?.port).toBe('/dev/tty.usbserial-STRAY')
     expect(onDisk).not.toHaveProperty('enttecProPort')
+  })
+})
+
+describe('a stray flat sender key at launch', () => {
+  it('loads a stray Open DMX rate beside the nested block within the Open DMX range', async () => {
+    const dir = freshConfigDir()
+    const prefs: Record<string, unknown> = Object.fromEntries(Object.entries(DEFAULT_PREFERENCES))
+    prefs.openDmxConfig = { port: '', dmxSpeed: 40 }
+    prefs.openDmxSpeed = 500
+    fs.writeFileSync(path.join(dir, 'prefs.json'), JSON.stringify({ version: 7, data: prefs }))
+
+    const cm = new ConfigurationManager()
+    await cm.settled()
+
+    expect(cm.getPreference('openDmxConfig')?.dmxSpeed).toBe(DMX_OUTPUT_REFRESH_RATE_HZ_MAX)
+    const onDisk = readData(dir, 'prefs.json') as { openDmxConfig?: { dmxSpeed?: number } }
+    expect(onDisk.openDmxConfig?.dmxSpeed).toBe(DMX_OUTPUT_REFRESH_RATE_HZ_MAX)
+    expect(onDisk).not.toHaveProperty('openDmxSpeed')
   })
 })
 

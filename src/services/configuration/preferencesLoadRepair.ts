@@ -1,6 +1,11 @@
 import { DEFAULT_PREFERENCES, isNoticeId, type AppPreferences } from './configurationDefaults'
 import { REQUIRED_PREFERENCE_KEYS } from './configDataValidators'
 import {
+  applyLegacySenderFlatToNested,
+  hasStraySenderFlatKeys,
+  LEGACY_FLAT_SENDER_PREF_KEYS,
+} from './preferencesMigration'
+import {
   normalizeEnttecProDmxSpeedHz,
   normalizeOpenDmxSpeedHz,
 } from '../../shared/dmxOutputRefresh'
@@ -247,6 +252,22 @@ export function healStoredAudioGameMode(
   }
   report?.('Reset to default: audioGameMode.cueDurationMin, audioGameMode.cueDurationMax')
   return { ...prefs, audioGameMode: healed }
+}
+
+/**
+ * Folds the flat USB sender keys of a v2 file, `enttecProPort`, `openDmxPort` and `openDmxSpeed`,
+ * into `enttecProConfig` and `openDmxConfig` when a later file carries them, as a hand edit can.
+ * The sender repairs run on the folded settings after it.
+ */
+export function foldStraySenderFlatKeys(prefs: AppPreferences): AppPreferences {
+  if (!isPlainObject(prefs) || !hasStraySenderFlatKeys(prefs)) {
+    return prefs
+  }
+  const base = { ...prefs }
+  for (const key of LEGACY_FLAT_SENDER_PREF_KEYS) {
+    delete base[key]
+  }
+  return applyLegacySenderFlatToNested(prefs, base)
 }
 
 /**

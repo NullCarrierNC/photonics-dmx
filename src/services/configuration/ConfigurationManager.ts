@@ -172,7 +172,6 @@ export class ConfigurationManager {
     })
 
     runStartupMigrations({
-      preferences: this.preferences,
       lightingLayout: this.lightingLayout,
       dmxRigs: this.dmxRigs,
     })

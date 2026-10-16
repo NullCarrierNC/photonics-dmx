@@ -8,6 +8,7 @@ import {
   migratePrefsV6ToV7,
 } from './preferencesMigration'
 import {
+  foldStraySenderFlatKeys,
   healStoredAudioConfig,
   healStoredAudioGameMode,
   healStoredClockRate,
@@ -28,7 +29,8 @@ import { isPlainObject } from '../../shared/plainObject'
  * load, top-level keys the schema requires are seeded from the defaults and every cue domain is
  * completed, so a file short of one of them keeps the rest of its settings instead of being moved
  * aside. Every value the settings save bounds loads as the value the save would write, unreported.
- * Stored values a driver or the engine cannot use, a sender configuration, the clock rate, an audio
+ * A v2 flat USB sender key a later file carries is folded into the nested sender settings. Stored
+ * values a driver or the engine cannot use, a sender configuration, the clock rate, an audio
  * game mode duration window or an audio setting, come back into range in the same pass, and a
  * dismissed notice id that is not one is dropped. Last, any value the schema still rejects goes
  * back to its default, and the file is moved aside only when that is not enough.
@@ -44,7 +46,9 @@ export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
               healStoredAudioGameMode(
                 healStoredClockRate(
                   healStoredSenderConfigs(
-                    healStoredPreferenceBounds(repairCueDomains(seedMissingRequiredPrefs(data))),
+                    foldStraySenderFlatKeys(
+                      healStoredPreferenceBounds(repairCueDomains(seedMissingRequiredPrefs(data))),
+                    ),
                     reportRepair,
                   ),
                   reportRepair,

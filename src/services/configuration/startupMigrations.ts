@@ -6,13 +6,6 @@
  * the files it touches rather than the whole manager.
  */
 import type { ConfigFile } from './ConfigFile'
-import type { PreferencesConfigFile } from './PreferencesConfigFile'
-import type { AppPreferences } from './configurationDefaults'
-import {
-  applyLegacySenderFlatToNested,
-  hasStraySenderFlatKeys,
-  LEGACY_FLAT_SENDER_PREF_KEYS,
-} from './preferencesMigration'
 import { migrateLightingConfiguration } from '../../photonics-dmx/helpers/lightingConfigMigration'
 import {
   ConfigStrobeType,
@@ -48,25 +41,6 @@ export function migrateLightingLayoutFixtureSchema(
   }
   lightingLayout.applyLoadMigration(config)
   log.info('[Photonics Config] Migrated the lighting layout')
-}
-
-/**
- * v4+ prefs already nest USB sender config. If `enttecProPort` / `openDmxPort` / `openDmxSpeed`
- * appear (e.g. manual file edit or pre-v4 stragglers), fold them into `enttecProConfig` and
- * `openDmxConfig` and persist. Normal migration runs in PreferencesConfigFile v3→v4.
- */
-export function normalizeStraySenderFlatKeys(preferences: PreferencesConfigFile): void {
-  const full = { ...preferences.get() } as unknown as Record<string, unknown>
-  if (!hasStraySenderFlatKeys(full)) {
-    return
-  }
-
-  const base = { ...preferences.get() } as AppPreferences
-  for (const k of LEGACY_FLAT_SENDER_PREF_KEYS) {
-    delete (base as unknown as Record<string, unknown>)[k]
-  }
-  const next = applyLegacySenderFlatToNested(full, base)
-  preferences.applyLoadMigration(next)
 }
 
 /**
@@ -115,7 +89,6 @@ export function migrateToDmxRigs(
 
 /** Every config file the startup migrations touch. */
 export interface MigratableConfigFiles {
-  preferences: PreferencesConfigFile
   lightingLayout: ConfigFile<LightingConfiguration>
   dmxRigs: ConfigFile<DmxRigsConfig>
 }
@@ -126,6 +99,5 @@ export interface MigratableConfigFiles {
  */
 export function runStartupMigrations(files: MigratableConfigFiles): void {
   migrateLightingLayoutFixtureSchema(files.lightingLayout)
-  normalizeStraySenderFlatKeys(files.preferences)
   migrateToDmxRigs(files.lightingLayout, files.dmxRigs)
 }
