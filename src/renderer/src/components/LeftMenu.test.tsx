@@ -34,6 +34,7 @@ describe('LeftMenu', () => {
     expect(screen.getByText('DMX Setup')).toBeInTheDocument()
     expect(screen.queryByText('My Lights')).toBeNull()
     expect(screen.queryByText('Light Layout')).toBeNull()
+    expect(screen.queryByText('DMX Console')).toBeNull()
   })
 
   it('hides Cue Editor when Advanced Mode is off', () => {

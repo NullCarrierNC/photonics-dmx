@@ -161,6 +161,7 @@ export const LIGHT = {
   CONSOLE_SET_FIXTURE_CONFIG: 'console-set-fixture-config',
   GET_ACCESSORY_STATES: 'get-accessory-states',
   TEST_ACCESSORY: 'test-accessory',
+  ACCESSORY_KEY_EDGE: 'accessory-key-edge',
 } as const
 
 // ---- Config ----

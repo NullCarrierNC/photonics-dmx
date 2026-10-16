@@ -11,7 +11,6 @@ import {
   FiExternalLink,
   FiBell,
 } from 'react-icons/fi'
-import { MdTune } from 'react-icons/md'
 import { useAtom, useAtomValue } from 'jotai'
 import { Pages } from './../types'
 import { currentPageAtom, lightingPrefsAtom } from './../atoms'
@@ -72,15 +71,6 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           title={isCollapsed ? 'DMX Setup' : undefined}>
           <FaLightbulb className="text-xl" />
           {!isCollapsed && <span className="text-[10pt]">DMX Setup</span>}
-        </button>
-
-        {/* DMX Console */}
-        <button
-          onClick={() => void handleMenuClick(Pages.DmxConsole)}
-          className={buttonClasses(Pages.DmxConsole)}
-          title={isCollapsed ? 'DMX Console' : undefined}>
-          <MdTune className="text-xl" />
-          {!isCollapsed && <span className="text-[10pt]">DMX Console</span>}
         </button>
 
         {/* Cue Preview Button */}

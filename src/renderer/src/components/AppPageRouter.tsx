@@ -6,7 +6,6 @@ import DmxPreview from '../pages/DmxPreview'
 import CueSimulation from '../pages/CueSimulation'
 import About from '../pages/About'
 import Preferences from '../pages/Preferences'
-import DmxConsole from '../pages/DmxConsole'
 import Notifications from '../pages/Notifications'
 import { openCueEditorWindow } from '../ipcApi'
 import { createLogger } from '../../../shared/logger'
@@ -27,8 +26,6 @@ export function AppPageRouter({ currentPage }: AppPageRouterProps): JSX.Element 
       return <Status />
     case Pages.DmxSetup:
       return <DmxSetup />
-    case Pages.DmxConsole:
-      return <DmxConsole />
     case Pages.CuePreview:
       return <DmxPreview />
     case Pages.CueSimulation:

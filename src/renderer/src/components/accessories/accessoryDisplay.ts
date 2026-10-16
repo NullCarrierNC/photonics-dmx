@@ -31,7 +31,7 @@ export const ACCESSORY_CUE_TYPE_OPTIONS: readonly CueType[] = Object.values(ligh
 )
 
 /** "F9", "Ctrl+Shift+S", "Alt+1". */
-function keyBindingLabel(binding: AccessoryKeyBinding): string {
+export function keyBindingLabel(binding: AccessoryKeyBinding): string {
   const key = binding.code.replace(/^Key/, '').replace(/^Digit/, '')
   const mods = [
     binding.ctrl ? 'Ctrl' : null,

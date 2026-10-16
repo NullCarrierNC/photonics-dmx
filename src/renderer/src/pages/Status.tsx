@@ -17,7 +17,7 @@ const Status = () => {
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
           You will need to configure your lights in <em>DMX Setup</em> before they will be available
           for use. Once they're setup, you can confirm they're working as expected with the{' '}
-          <em>DMX Console</em>.
+          <em>DMX Console</em> tab there.
         </p>
       </div>
 

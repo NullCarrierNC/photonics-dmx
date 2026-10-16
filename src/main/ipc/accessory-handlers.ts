@@ -15,7 +15,7 @@ const log = createLogger('accessory-handlers')
 export interface AccessoryHandlerHost {
   getConfig(): Pick<ConfigurationManager, 'getAccessories' | 'saveAccessories'>
   setAccessories(accessories: readonly DmxAccessory[]): void
-  getAccessoryRuntime(): Pick<AccessoryRuntime, 'getStates' | 'test'>
+  getAccessoryRuntime(): Pick<AccessoryRuntime, 'getStates' | 'test' | 'keyEdge'>
 }
 
 /** Saves a list from the renderer and tells every window. Applies without a controller restart. */
@@ -44,6 +44,24 @@ export function testAccessory(
   return host.getAccessoryRuntime().test(data.id)
 }
 
+/** A key trigger's press or release from a renderer's key listener. */
+export function accessoryKeyEdge(
+  host: Pick<AccessoryHandlerHost, 'getAccessoryRuntime'>,
+  data: unknown,
+): IpcSuccessResult | IpcErrorResult {
+  if (
+    !isPlainObject(data) ||
+    !isNonEmptyString(data.id) ||
+    typeof data.trigger !== 'number' ||
+    !Number.isInteger(data.trigger) ||
+    (data.edge !== 'down' && data.edge !== 'up')
+  ) {
+    return { success: false, error: 'Accessory key edge payload is malformed' }
+  }
+  host.getAccessoryRuntime().keyEdge(data.id, data.trigger, data.edge)
+  return { success: true }
+}
+
 export function setupAccessoryHandlers(
   ipcMain: Pick<IpcMain, 'handle'>,
   host: AccessoryHandlerHost,
@@ -56,4 +74,7 @@ export function setupAccessoryHandlers(
     host.getAccessoryRuntime().getStates(),
   )
   handleInvoke(ipcMain, LIGHT.TEST_ACCESSORY, log, (_, data: unknown) => testAccessory(host, data))
+  handleInvoke(ipcMain, LIGHT.ACCESSORY_KEY_EDGE, log, (_, data: unknown) =>
+    accessoryKeyEdge(host, data),
+  )
 }

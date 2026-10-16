@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
-import { saveAccessoryList, testAccessory } from '../../ipc/accessory-handlers'
+import { accessoryKeyEdge, saveAccessoryList, testAccessory } from '../../ipc/accessory-handlers'
 import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
 import type { DmxAccessory } from '../../../photonics-dmx/types/accessories'
 
@@ -15,7 +15,11 @@ function setup() {
   const host = {
     getConfig: () => ({ getAccessories: () => [], saveAccessories }),
     setAccessories,
-    getAccessoryRuntime: () => ({ getStates: () => [], test: () => ({ success: true as const }) }),
+    getAccessoryRuntime: () => ({
+      getStates: () => [],
+      test: () => ({ success: true as const }),
+      keyEdge: () => {},
+    }),
   }
   return {
     save: (data: unknown) => saveAccessoryList(host, data),
@@ -59,6 +63,7 @@ describe('testAccessory', () => {
   const runtime = {
     getStates: () => [],
     test: jest.fn((_id: string) => ({ success: true as const })),
+    keyEdge: jest.fn(),
   }
   const host = { getAccessoryRuntime: () => runtime }
 
@@ -71,6 +76,31 @@ describe('testAccessory', () => {
     expect(testAccessory(host, { id: '' })).toEqual({
       success: false,
       error: 'Test accessory payload must name an accessory',
+    })
+  })
+})
+
+describe('accessoryKeyEdge', () => {
+  const keyEdge = jest.fn((_id: string, _trigger: number, _edge: 'down' | 'up') => {})
+  const host = {
+    getAccessoryRuntime: () => ({
+      getStates: () => [],
+      test: () => ({ success: true as const }),
+      keyEdge,
+    }),
+  }
+
+  it('hands a press to the runtime', () => {
+    expect(accessoryKeyEdge(host, { id: 'smoke-1', trigger: 0, edge: 'down' })).toEqual({
+      success: true,
+    })
+    expect(keyEdge).toHaveBeenCalledWith('smoke-1', 0, 'down')
+  })
+
+  it('refuses a malformed edge', () => {
+    expect(accessoryKeyEdge(host, { id: 'smoke-1', trigger: 0.5, edge: 'down' })).toEqual({
+      success: false,
+      error: 'Accessory key edge payload is malformed',
     })
   })
 })

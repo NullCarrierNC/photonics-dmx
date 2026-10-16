@@ -69,12 +69,12 @@ describe('useGuardedNavigate', () => {
   })
 
   it('asks before leaving any page that guards unsaved changes', () => {
-    const { result, store } = renderOn(Pages.DmxConsole, true)
+    const { result, store } = renderOn(Pages.CueSimulation, true)
 
     act(() => void result.current(Pages.Notifications))
 
     expect(store.get(confirmRequestAtom)?.title).toBe('Unsaved changes')
-    expect(store.get(currentPageAtom)).toBe(Pages.DmxConsole)
+    expect(store.get(currentPageAtom)).toBe(Pages.CueSimulation)
   })
 
   it('asks nothing when the page asked for is the one shown', async () => {

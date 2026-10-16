@@ -15,7 +15,6 @@ const Header: React.FC = () => {
   const pageTitles: Record<Pages, string> = {
     [Pages.Status]: 'Status',
     [Pages.DmxSetup]: 'DMX Setup',
-    [Pages.DmxConsole]: 'DMX Console',
     [Pages.NetworkDebug]: 'Network Debug',
     [Pages.CuePreview]: 'DMX Preview',
     [Pages.CueSimulation]: 'Cue Simulation',
