@@ -67,21 +67,21 @@ const DmxAccessories = () => {
     return false
   }
 
-  const handleSave = async (): Promise<void> => {
-    if (!editing || saving) return
-    if (worstConflictLevel(conflictsFor(editing)) === 'critical') {
+  const handleSave = async (saved: DmxAccessory): Promise<void> => {
+    if (saving) return
+    if (worstConflictLevel(conflictsFor(saved)) === 'critical') {
       const go = await confirm({
         title: 'Channel conflict',
-        message: `${editing.name} shares a channel that is already in use. It will write over it every frame.`,
+        message: `${saved.name} shares a channel that is already in use. It will write over it every frame.`,
         confirmLabel: 'Save anyway',
         cancelLabel: 'Keep editing',
       })
       if (!go) return
     }
-    const exists = accessories.some((a) => a.id === editing.id)
+    const exists = accessories.some((a) => a.id === saved.id)
     const next = exists
-      ? accessories.map((a) => (a.id === editing.id ? editing : a))
-      : [...accessories, editing]
+      ? accessories.map((a) => (a.id === saved.id ? saved : a))
+      : [...accessories, saved]
     if (await persist(next)) close()
   }
 
@@ -181,7 +181,7 @@ const DmxAccessories = () => {
           accessory={editing}
           onChange={setEditing}
           conflicts={conflictsFor(editing)}
-          onSave={() => void handleSave()}
+          onSave={(saved) => void handleSave(saved)}
           onCancel={() => void handleCancel()}
           onDelete={
             accessories.some((a) => a.id === editing.id) ? () => void handleDelete() : undefined

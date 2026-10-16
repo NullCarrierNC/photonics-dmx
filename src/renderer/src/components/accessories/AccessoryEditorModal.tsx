@@ -18,7 +18,8 @@ interface AccessoryEditorModalProps {
   accessory: DmxAccessory
   onChange: (accessory: DmxAccessory) => void
   conflicts: readonly AccessoryConflict[]
-  onSave: () => void
+  /** Called with the accessory as it saves, which drops a routing the editor does not show. */
+  onSave: (accessory: DmxAccessory) => void
   onCancel: () => void
   /** Omitted for an accessory that has not been saved yet. */
   onDelete?: () => void
@@ -122,13 +123,22 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
 }) => {
   const outputs = useEnabledWireOutputs()
   const prefs = useAtomValue(lightingPrefsAtom)
+  const routed = (id: WireSenderId): boolean =>
+    accessory.outputs === undefined || accessory.outputs.includes(id)
+  // The DMX Adapters field shows only with two or more adapters enabled. While it is hidden the
+  // accessory saves with no routing, so it publishes to every enabled adapter.
+  const routingShown = outputs.length > 1
+  const routedNowhere = routingShown && !outputs.some(routed)
+  const missed = routingShown ? [] : outputs.filter((id) => !routed(id))
   const problem = useMemo(() => {
     const parsed = parseDmxAccessory(accessory, 'Accessory', blackoutShortcutOf(prefs))
     return parsed.ok ? null : parsed.error
   }, [accessory, prefs])
+  const save = (): void => {
+    const { outputs: _hidden, ...unrouted } = accessory
+    onSave(routingShown ? accessory : unrouted)
+  }
 
-  const routed = (id: WireSenderId): boolean =>
-    accessory.outputs === undefined || accessory.outputs.includes(id)
   const toggleOutput = (id: WireSenderId): void => {
     const current = accessory.outputs ?? [...WIRE_SENDER_IDS]
     const next = current.includes(id) ? current.filter((o) => o !== id) : [...current, id]
@@ -205,7 +215,13 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
         />
       )}
 
-      {outputs.length > 1 && (
+      {missed.length > 0 && (
+        <p role="note" className="text-xs text-amber-700 dark:text-amber-400">
+          {`Not routed to ${missed.map((id) => WIRE_SENDER_LABELS[id]).join(', ')}. `}
+          Saving routes it to every enabled DMX adapter.
+        </p>
+      )}
+      {routingShown && (
         <fieldset className="space-y-1">
           <legend className={SECTION_TITLE}>DMX Adapters</legend>
           <div className="flex flex-wrap gap-4 text-sm">
@@ -220,9 +236,11 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
       )}
 
       <AccessoryConflictList conflicts={conflicts} />
-      {problem && (
+      {(routedNowhere || problem) && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {problem}
+          {routedNowhere
+            ? 'Tick at least one DMX adapter, or the accessory reaches no wire.'
+            : problem}
         </p>
       )}
 
@@ -230,8 +248,8 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={onSave}
-            disabled={saving || problem !== null}
+            onClick={save}
+            disabled={saving || problem !== null || routedNowhere}
             className="px-4 py-2 bg-green-500 text-white rounded-sm hover:bg-green-600 disabled:opacity-50 text-sm">
             Save
           </button>

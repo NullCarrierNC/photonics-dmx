@@ -231,4 +231,30 @@ describe('DmxAccessories', () => {
       'Shift+Backquote is the blackout key',
     )
   })
+
+  it('holds Save while no enabled DMX adapter is ticked', () => {
+    renderPage([smokeMachine()], {
+      dmxOutputConfig: { sacnEnabled: true, artNetEnabled: true },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByLabelText('sACN'))
+    fireEvent.click(screen.getByLabelText('Art-Net'))
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Tick at least one DMX adapter')
+  })
+
+  it('saves a hidden routing as every enabled adapter', async () => {
+    renderPage([smokeMachine({ outputs: ['artnet'] })], {
+      dmxOutputConfig: { sacnEnabled: true, artNetEnabled: false },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.getByRole('note')).toHaveTextContent('Not routed to sACN.')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(saveAccessories).toHaveBeenCalledTimes(1))
+    expect(saveAccessories.mock.calls[0]![0][0]).not.toHaveProperty('outputs')
+  })
 })
