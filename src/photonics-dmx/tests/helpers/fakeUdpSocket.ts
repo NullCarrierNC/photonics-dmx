@@ -40,7 +40,14 @@ export class FakeUdpSocket extends EventEmitter {
 
   setBroadcast = jest.fn((): void => {})
 
-  setMulticastInterface = jest.fn((): void => {})
+  setMulticastInterface = jest.fn((address: string): void => {
+    if (refusedMulticastInterfaces.has(address)) {
+      throw Object.assign(new Error('setMulticastInterface EADDRNOTAVAIL'), {
+        code: 'EADDRNOTAVAIL',
+        syscall: 'setMulticastInterface',
+      })
+    }
+  })
 
   send = jest.fn((...args: unknown[]): void => {
     if (this.closed) throw notRunning()
@@ -61,3 +68,9 @@ export class FakeUdpSocket extends EventEmitter {
 
 /** Every fake socket created, oldest first. A suite that reads it empties it between tests. */
 export const fakeSockets: FakeUdpSocket[] = []
+
+/**
+ * Local addresses the system refuses as a multicast interface, which `setMulticastInterface` throws
+ * on at once as node:dgram does. A suite that fills it empties it between tests.
+ */
+export const refusedMulticastInterfaces = new Set<string>()
