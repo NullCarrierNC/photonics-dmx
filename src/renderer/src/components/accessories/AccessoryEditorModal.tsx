@@ -14,6 +14,12 @@ import {
 import { WIRE_SENDER_IDS, type WireSenderId } from '../../../../photonics-dmx/types'
 import { parseDmxAccessory } from '../../../../photonics-dmx/helpers/accessoryParsing'
 import { switchAccessoryType } from './accessoryDisplay'
+import {
+  routesTo,
+  routingShown as showsRouting,
+  useEnabledWireOutputs,
+  withOutputToggled,
+} from './accessoryRouting'
 import { AccessoryChannelRows } from './AccessoryChannelRows'
 import { AccessoryTriggerList } from './AccessoryTriggerList'
 import { AccessoryConflictList } from './AccessoryConflictList'
@@ -30,18 +36,6 @@ interface AccessoryEditorModalProps {
   /** Omitted for an accessory that has not been saved yet. */
   onDelete?: () => void
   saving: boolean
-}
-
-/** The wire outputs switched on in Settings. */
-function useEnabledWireOutputs(): WireSenderId[] {
-  const config = useAtomValue(lightingPrefsAtom).dmxOutputConfig
-  const enabled: Record<WireSenderId, boolean> = {
-    sacn: config?.sacnEnabled ?? true,
-    artnet: config?.artNetEnabled ?? false,
-    enttecpro: config?.enttecProEnabled ?? false,
-    opendmx: config?.openDmxEnabled ?? false,
-  }
-  return WIRE_SENDER_IDS.filter((id) => enabled[id])
 }
 
 const millis = (raw: string): number => (raw === '' ? Number.NaN : Math.round(Number(raw) * 1000))
@@ -153,11 +147,8 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
   const prefs = useAtomValue(lightingPrefsAtom)
   // The accessory as it was before the last Type switch, so switching back restores it.
   const [otherType, setOtherType] = useState<DmxAccessory | null>(null)
-  const routed = (id: WireSenderId): boolean =>
-    accessory.outputs === undefined || accessory.outputs.includes(id)
-  // The DMX Adapters field shows only with two or more adapters enabled. While it is hidden the
-  // accessory saves with no routing, so it publishes to every enabled adapter.
-  const routingShown = outputs.length > 1
+  const routed = (id: WireSenderId): boolean => routesTo(accessory, id)
+  const routingShown = showsRouting(outputs)
   const routedNowhere = routingShown && !outputs.some(routed)
   const missed = routingShown ? [] : outputs.filter((id) => !routed(id))
   const problem = useMemo(() => {
@@ -167,14 +158,6 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
   const save = (): void => {
     const { outputs: _hidden, ...unrouted } = accessory
     onSave(routingShown ? accessory : unrouted)
-  }
-
-  const toggleOutput = (id: WireSenderId): void => {
-    const current = accessory.outputs ?? [...WIRE_SENDER_IDS]
-    const next = current.includes(id) ? current.filter((o) => o !== id) : [...current, id]
-    const all = WIRE_SENDER_IDS.every((o) => next.includes(o))
-    const { outputs: _dropped, ...rest } = accessory
-    onChange(all ? rest : { ...rest, outputs: next })
   }
 
   return (
@@ -259,7 +242,11 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
           <div className="flex flex-wrap gap-4 text-sm">
             {WIRE_SENDER_IDS.filter((id) => outputs.includes(id)).map((id) => (
               <label key={id} className="flex items-center gap-1">
-                <input type="checkbox" checked={routed(id)} onChange={() => toggleOutput(id)} />
+                <input
+                  type="checkbox"
+                  checked={routed(id)}
+                  onChange={() => onChange(withOutputToggled(accessory, id))}
+                />
                 {WIRE_SENDER_LABELS[id]}
               </label>
             ))}
