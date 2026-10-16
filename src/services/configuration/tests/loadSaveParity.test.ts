@@ -1,0 +1,175 @@
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+
+const mockGetPath = jest.fn()
+jest.mock('electron', () => ({
+  app: { getPath: (n: string) => mockGetPath(n) },
+}))
+
+import { PreferencesConfigFile } from '../PreferencesConfigFile'
+import { DEFAULT_PREFERENCES } from '../configurationDefaults'
+import { validatePreferencesSave } from '../../../main/ipc/validation/prefsSaveValidation'
+import { isPlainObject } from '../../../shared/plainObject'
+import { DEFAULT_AUDIO_GAME_MODE } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
+
+const createdDirs: string[] = []
+
+function freshConfigDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photonics-parity-'))
+  createdDirs.push(dir)
+  mockGetPath.mockImplementation((name: string) => (name === 'appData' ? dir : os.tmpdir()))
+  const configDir = path.join(dir, 'Photonics.rocks')
+  fs.mkdirSync(configDir, { recursive: true })
+  return configDir
+}
+
+afterAll(() => {
+  for (const d of createdDirs) {
+    fs.rmSync(d, { recursive: true, force: true })
+  }
+})
+
+/** A stored window rectangle for the window keys the defaults leave out. */
+const STORED_WINDOW = { width: 800, height: 600, x: 10, y: 20 }
+
+function getAt(root: unknown, keys: readonly string[]): unknown {
+  let node = root
+  for (const key of keys) {
+    if (!isPlainObject(node)) return undefined
+    node = node[key]
+  }
+  return node
+}
+
+/** Defaults with `value` at `keys`, any missing window rectangle on the way filled in. */
+function prefsWith(keys: readonly string[], value: unknown): Record<string, unknown> {
+  const prefs: Record<string, unknown> = Object.fromEntries(
+    Object.entries(structuredClone(DEFAULT_PREFERENCES)),
+  )
+  let node = prefs
+  keys.forEach((key, i) => {
+    if (i === keys.length - 1) {
+      node[key] = value
+      return
+    }
+    const child = node[key]
+    const parent: Record<string, unknown> = isPlainObject(child) ? child : { ...STORED_WINDOW }
+    node[key] = parent
+    node = parent
+  })
+  return prefs
+}
+
+/** The save payload that carries `value` at `keys`, its parent object complete. */
+function payloadWith(keys: readonly string[], value: unknown): Record<string, unknown> {
+  const top = keys[0]!
+  return { [top]: prefsWith(keys, value)[top] }
+}
+
+function save(keys: readonly string[], value: unknown) {
+  return validatePreferencesSave(payloadWith(keys, value), () => DEFAULT_AUDIO_GAME_MODE)
+}
+
+const WINDOW_KEYS = [
+  'windowState',
+  'cueEditorWindowState',
+  'audioPreviewWindowState',
+  'dmxPreviewWindowState',
+] as const
+
+const MOTION_DOMAINS = ['yargMotion', 'audioMotion', 'rb3Motion'] as const
+
+/** Each bounded preference with a stored value outside the save's range. */
+const OUT_OF_RANGE: Array<[string, unknown]> = [
+  ['globalDmxPublishingRateHz', 0.001],
+  ['globalDmxPublishingRateHz', 1],
+  ['globalDmxPublishingRateHz', 500],
+  ['cueConsistencyWindow', 1e9],
+  ['cueConsistencyWindow', -5],
+  ['effectDebounce', -1],
+  ['effectDebounce', 1e6],
+  ['yargFallbackCueTimeMs', -5],
+  ['yargFallbackCueTimeMs', 9e9],
+  ['yargCueMaxLifetimeMs', 1e12],
+  ['yargCueMaxLifetimeMs', -1],
+  ['brightness.high', 999],
+  ['brightness.max', -3],
+  ['brightness.low', 40.6],
+  ...WINDOW_KEYS.flatMap(
+    (key): Array<[string, unknown]> => [
+      [`${key}.width`, 0],
+      [`${key}.height`, -10],
+      [`${key}.width`, 1e9],
+    ],
+  ),
+  ['stageKitPrefs.yargPriority', 'garbage'],
+  ...MOTION_DOMAINS.flatMap(
+    (domain): Array<[string, unknown]> => [
+      [`cueDomains.${domain}.probabilityPercent`, 500],
+      [`cueDomains.${domain}.probabilityPercent`, -1],
+      [`cueDomains.${domain}.minimumHoldMs`, -100],
+      [`cueDomains.${domain}.minimumHoldMs`, 1e9],
+    ],
+  ),
+]
+
+describe('a stored preference outside the range the save holds it to', () => {
+  it.each(OUT_OF_RANGE)('loads %s = %p as a value the save writes', (field, stored) => {
+    const keys = field.split('.')
+    const configDir = freshConfigDir()
+    fs.writeFileSync(
+      path.join(configDir, 'prefs.json'),
+      JSON.stringify({ version: 7, data: prefsWith(keys, stored) }),
+    )
+    const onCorruptRecovery = jest.fn()
+
+    const loaded = getAt(new PreferencesConfigFile({ onCorruptRecovery }).get(), keys)
+
+    const savedRaw = save(keys, stored)
+    if (savedRaw.ok) {
+      expect(loaded).toEqual(getAt(savedRaw.value, keys))
+    } else {
+      const savedLoaded = save(keys, loaded)
+      expect(savedLoaded.ok && getAt(savedLoaded.value, keys)).toEqual(loaded)
+    }
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['globalDmxPublishingRateHz', 1, 10],
+    ['cueConsistencyWindow', 1e9, 300000],
+    ['brightness.max', -3, 0],
+    ['windowState.height', -10, 1],
+    ['stageKitPrefs.yargPriority', 'garbage', 'random'],
+    ['cueDomains.yargMotion.probabilityPercent', 500, 100],
+  ])('loads %s = %p as %p and writes it back to the file', (field, stored, expected) => {
+    const keys = field.split('.')
+    const configDir = freshConfigDir()
+    const file = path.join(configDir, 'prefs.json')
+    fs.writeFileSync(file, JSON.stringify({ version: 7, data: prefsWith(keys, stored) }))
+
+    const config = new PreferencesConfigFile()
+
+    expect(getAt(config.get(), keys)).toEqual(expected)
+    return config.settled().then(() => {
+      const onDisk: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
+      expect(getAt(onDisk, ['data', ...keys])).toEqual(expected)
+    })
+  })
+
+  it('leaves a file whose bounded preferences are all in range as it was written', async () => {
+    const configDir = freshConfigDir()
+    const file = path.join(configDir, 'prefs.json')
+    const text = JSON.stringify({
+      version: 7,
+      data: prefsWith(['windowState'], { ...STORED_WINDOW }),
+    })
+    fs.writeFileSync(file, text)
+
+    const config = new PreferencesConfigFile()
+    await config.settled()
+
+    expect(fs.readFileSync(file, 'utf-8')).toBe(text)
+  })
+})

@@ -23,6 +23,12 @@ import {
 } from '../../photonics-dmx/listeners/Audio/AudioTypes'
 import { validateAudioConfigPayload } from '../../shared/audioValidation'
 import {
+  PREFERENCE_BOUNDS,
+  clampToRange,
+  type PreferenceChoice,
+  type PreferenceRange,
+} from './preferenceBounds'
+import {
   CUE_DOMAINS,
   type CueDomain,
   type CueDomainPrefs,
@@ -70,6 +76,52 @@ export function healStoredClockRate(
   }
   report?.('Adjusted: clockRate', 'adjusted')
   return { ...prefs, clockRate: rate }
+}
+
+function boundValue(value: unknown, bound: PreferenceRange | PreferenceChoice): unknown {
+  if ('choices' in bound) {
+    return typeof value === 'string' && bound.choices.includes(value) ? value : bound.fallback
+  }
+  return typeof value === 'number' && !Number.isNaN(value) ? clampToRange(value, bound) : value
+}
+
+/** `node` with the value at `keys` within `bound`, copied along the path only where it changes. */
+function boundAt(
+  node: unknown,
+  keys: readonly string[],
+  bound: PreferenceRange | PreferenceChoice,
+): unknown {
+  const [key, ...rest] = keys
+  if (key === undefined) return boundValue(node, bound)
+  if (!isPlainObject(node)) return node
+  let out = node
+  for (const k of key === '*' ? Object.keys(node) : [key]) {
+    if (!Object.hasOwn(node, k)) continue
+    const bounded = boundAt(node[k], rest, bound)
+    if (bounded !== node[k]) {
+      if (out === node) out = { ...node }
+      out[k] = bounded
+    }
+  }
+  return out
+}
+
+/**
+ * Brings each stored preference the settings save bounds into that bound, as the save would: a
+ * number to the nearest whole one in range, any value outside a set of choices to its fallback. A
+ * ranged value that is not a number is left for the schema. Returns the preferences it was given
+ * when nothing changes.
+ */
+export function healStoredPreferenceBounds(prefs: AppPreferences): AppPreferences {
+  if (!isPlainObject(prefs)) return prefs
+  let next = prefs
+  for (const [path, bound] of Object.entries(PREFERENCE_BOUNDS)) {
+    const [top = '', ...rest] = path.split('.')
+    if (!Object.hasOwn(next, top)) continue
+    const bounded = boundAt(next[top], rest, bound)
+    if (bounded !== next[top]) next = { ...next, [top]: bounded }
+  }
+  return next
 }
 
 type StoredAudioConfig = NonNullable<AppPreferences['audioConfig']>
