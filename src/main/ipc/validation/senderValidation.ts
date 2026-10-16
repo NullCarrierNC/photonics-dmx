@@ -26,15 +26,8 @@ import { isPlainObject, isNonEmptyString, validateHost, validateNumberInRange } 
 import {
   MASTER_DIMMER_MAX_PERCENT,
   MASTER_DIMMER_MIN_PERCENT,
+  type MasterOutputUpdate,
 } from '../../../photonics-dmx/controllers/MasterOutputState'
-
-/** Fields a SET_MASTER_OUTPUT payload may carry. All optional, see the channel's request type. */
-export interface MasterOutputUpdate {
-  dimmerPercent?: number
-  blackout?: boolean
-  strobeOutputEnabled?: boolean
-  accessoriesOutputEnabled?: boolean
-}
 
 /**
  * Validates a master-output update. Every field is optional so one channel serves the fader and

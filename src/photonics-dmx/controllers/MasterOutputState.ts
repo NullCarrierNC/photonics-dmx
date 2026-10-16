@@ -12,6 +12,9 @@ export interface MasterOutputSnapshot {
   accessoriesOutputEnabled: boolean
 }
 
+/** The fields a caller may change in one go. Anything absent is left as it is. */
+export type MasterOutputUpdate = Partial<MasterOutputSnapshot>
+
 /** Called with the controls as a change left them. */
 export type MasterOutputListener = (snapshot: MasterOutputSnapshot) => void
 
@@ -44,7 +47,7 @@ export class MasterOutputState {
   }
 
   /** Applies the given controls together, notifying once when any of them moved. */
-  public update(update: Partial<MasterOutputSnapshot>): void {
+  public update(update: MasterOutputUpdate): void {
     const before = this.getSnapshot()
     if (update.dimmerPercent !== undefined) {
       this._setDimmerPercent(update.dimmerPercent)
