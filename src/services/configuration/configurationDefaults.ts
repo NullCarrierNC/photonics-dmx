@@ -33,6 +33,7 @@ import {
 } from '../../shared/blackoutShortcut'
 import { LAG_COMPENSATION_MS_DEFAULT } from '../../shared/lagCompensation'
 import { YARG_CUE_MAX_LIFETIME_MS_DEFAULT } from '../../shared/yargCueLifetime'
+import { CUE_CONSISTENCY_WINDOW_MS_DEFAULT } from '../../shared/cueConsistencyWindow'
 import { isPlainObject } from '../../shared/plainObject'
 
 /** The website notice feed's settings. Main writes these, and the renderer turns them on or off. */
@@ -290,7 +291,7 @@ export function normalizeNoticePrefs(value: unknown): NoticePrefs {
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
   cueDomains: createDefaultCueDomains(),
-  cueConsistencyWindow: 10000,
+  cueConsistencyWindow: CUE_CONSISTENCY_WINDOW_MS_DEFAULT,
   motionEnabled: true,
   yargFallbackCueTimeMs: 20000,
   yargCueMaxLifetimeMs: YARG_CUE_MAX_LIFETIME_MS_DEFAULT,

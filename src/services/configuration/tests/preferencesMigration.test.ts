@@ -5,6 +5,7 @@ import {
   migratePrefsV4ToV5,
   migratePrefsV5ToV6,
   migratePrefsV6ToV7,
+  migratePrefsV8ToV9,
 } from '../preferencesMigration'
 import {
   healStoredAudioGameMode,
@@ -107,7 +108,7 @@ describe('migratePrefsV4ToV5', () => {
       },
     }
     const out = migratePrefsV4ToV5(v4, DEFAULT_PREFERENCES)
-    expect(out.cueConsistencyWindow).toBe(10000)
+    expect(out.cueConsistencyWindow).toBe(2500)
     expect(out.stageKitPrefs!.yargPriority).toBe('random')
     expect(out.cueDomains.yargMotion.probabilityPercent).toBe(50)
     expect(out.cueDomains.audioMotion.probabilityPercent).toBe(50)
@@ -125,7 +126,7 @@ describe('migratePrefsV4ToV5', () => {
       },
     }
     const out = migratePrefsV4ToV5(v4, DEFAULT_PREFERENCES)
-    expect(out.cueConsistencyWindow).toBe(10000)
+    expect(out.cueConsistencyWindow).toBe(2500)
     expect(out.stageKitPrefs!.yargPriority).toBe('random')
     expect(out.cueDomains.yargMotion.probabilityPercent).toBe(50)
     expect(out.cueDomains.audioMotion.probabilityPercent).toBe(50)
@@ -160,7 +161,7 @@ describe('migratePrefsV4ToV5', () => {
   it('falls back to defaults when cueDomains or stageKitPrefs are missing', () => {
     const partial = { yargFallbackCueTimeMs: 7 } as unknown
     const out = migratePrefsV4ToV5(partial, DEFAULT_PREFERENCES)
-    expect(out.cueConsistencyWindow).toBe(10000)
+    expect(out.cueConsistencyWindow).toBe(2500)
     expect(out.stageKitPrefs!.yargPriority).toBe('random')
     expect(out.cueDomains.yargMotion.probabilityPercent).toBe(50)
     expect(out.cueDomains.audioMotion.probabilityPercent).toBe(50)
@@ -264,6 +265,23 @@ describe('migratePrefsV6ToV7', () => {
     const { rb3Prefs: _omitted, ...v6 } = DEFAULT_PREFERENCES
     const out = migratePrefsV6ToV7(v6)
     expect(out.rb3Prefs).toEqual({ processingMode: 'cue' })
+  })
+})
+
+describe('migratePrefsV8ToV9', () => {
+  it('moves a window at the old 10000 ms default onto the current default', () => {
+    const out = migratePrefsV8ToV9({
+      ...DEFAULT_PREFERENCES,
+      cueConsistencyWindow: 10000,
+      yargFallbackCueTimeMs: 45,
+    })
+    expect(out.cueConsistencyWindow).toBe(2500)
+    expect(out.yargFallbackCueTimeMs).toBe(45)
+  })
+
+  it.each([0, 1500, 9999, 30000])('keeps a window of %i ms', (cueConsistencyWindow) => {
+    const out = migratePrefsV8ToV9({ ...DEFAULT_PREFERENCES, cueConsistencyWindow })
+    expect(out.cueConsistencyWindow).toBe(cueConsistencyWindow)
   })
 })
 

@@ -189,7 +189,7 @@ describe('a prefs.json written by a newer version', () => {
   it('uses its settings and saves nothing over it', async () => {
     const dir = freshConfigDir()
     const newer = { ...structuredClone(DEFAULT_PREFERENCES), clockRate: 25, fromNewer: true }
-    const content = JSON.stringify({ version: 9, data: newer })
+    const content = JSON.stringify({ version: 10, data: newer })
     fs.writeFileSync(path.join(dir, 'prefs.json'), content)
 
     const cm = new ConfigurationManager()
@@ -208,7 +208,7 @@ describe('a prefs.json written by a newer version', () => {
 describe('a prefs.json holding no usable settings', () => {
   const storedPrefs = { ...structuredClone(DEFAULT_PREFERENCES), clockRate: 33 }
   it.each([
-    ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((version) => [
+    ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((version) => [
       `data null at version ${version}`,
       JSON.stringify({ version, data: null }),
     ]),
@@ -217,7 +217,7 @@ describe('a prefs.json holding no usable settings', () => {
     ['a bare null', 'null'],
     ['a bare list', JSON.stringify([storedPrefs])],
     ['data with no version', JSON.stringify({ data: storedPrefs })],
-    ['a version with no data', JSON.stringify({ version: 8, ...storedPrefs })],
+    ['a version with no data', JSON.stringify({ version: 9, ...storedPrefs })],
   ])('moves %s aside and starts from the defaults', async (_, text) => {
     const dir = freshConfigDir()
     fs.writeFileSync(path.join(dir, 'prefs.json'), text)

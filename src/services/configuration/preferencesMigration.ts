@@ -324,6 +324,21 @@ export function migratePrefsV7ToV8(prefs: AppPreferences): AppPreferences {
   return kept
 }
 
+/** The consistency window every build shipped as its default until settings version 9. */
+const RETIRED_CUE_CONSISTENCY_WINDOW_MS = 10000
+
+/**
+ * Moves a consistency window still at the retired default onto the current one. A one-time
+ * overwrite, so any other stored window stays, and data that is not an object is left for
+ * validation to reject.
+ */
+export function migratePrefsV8ToV9(prefs: AppPreferences): AppPreferences {
+  if (!isPlainObject(prefs) || prefs.cueConsistencyWindow !== RETIRED_CUE_CONSISTENCY_WINDOW_MS) {
+    return prefs
+  }
+  return { ...prefs, cueConsistencyWindow: DEFAULT_PREFERENCES.cueConsistencyWindow }
+}
+
 function pickNonLegacyTopLevel(src: Record<string, unknown>): Partial<AppPreferences> {
   const o: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(src)) {
