@@ -9,31 +9,12 @@ import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import {
   DEFAULT_BLACKOUT_SHORTCUT_KEY,
   DEFAULT_BLACKOUT_SHORTCUT_SCOPE,
+  isBlackoutKeyPress,
   type BlackoutShortcutBinding,
-  type BlackoutShortcutKey,
 } from '../../../shared/blackoutShortcut'
 import { createLogger } from '../../../shared/logger'
 
 const log = createLogger('useBlackoutShortcut')
-
-/**
- * Whether this press is the bound key.
- *
- * Escape matches on `key`, which is remap-independent: Caps Lock remapped to Escape, a common
- * setup, reports `key: 'Escape'` with `code: 'CapsLock'`, and matching the code would quietly lose
- * the panic key for those users.
- *
- * Backquote matches the physical position or the printed character, because neither alone covers
- * every layout. `code` binds the position, which is what muscle memory for a panic key really is,
- * but on a UK or ISO Mac keyboard that position is the section key and the one printing a backtick
- * reports `IntlBackslash`.
- */
-function matchesKey(event: KeyboardEvent, key: BlackoutShortcutKey): boolean {
-  if (key === 'escape') {
-    return event.key === 'Escape'
-  }
-  return event.code === 'Backquote' || event.key === '`' || event.key === '~'
-}
 
 /** Whether a key landed inside a modal dialog that closes on Escape. */
 function isInsideEscapeDialog(target: EventTarget | null): boolean {
@@ -106,12 +87,14 @@ export function useBlackoutShortcut(): void {
     }
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (!matchesKey(event, key)) return
-      // A chord is somebody else's shortcut. Cmd+backtick cycles windows on macOS, Ctrl+backtick
-      // toggles a terminal panel by long habit, and AltGr+backtick is literally ctrl+alt on
-      // Windows. Shift is deliberately not disqualifying: shift+backtick is a tilde on the same
-      // physical key, and a panic press cannot depend on whether Shift happened to be down.
-      if (event.ctrlKey || event.metaKey || event.altKey) return
+      const press = {
+        code: event.code,
+        key: event.key,
+        ctrl: event.ctrlKey,
+        alt: event.altKey,
+        meta: event.metaKey,
+      }
+      if (!isBlackoutKeyPress(press, key)) return
       // Held keys auto-repeat around 30 times a second, and every repeat would be a write and a
       // full DMX re-publish, strobing the rig off the panic key.
       if (event.repeat) return
@@ -130,6 +113,7 @@ export function useBlackoutShortcut(): void {
       // bound, Escape still reaches the drag and blackout stays available mid-rearrangement.
       if (key === 'escape' && isEscapeClaimed()) return
 
+      // Stopping here keeps the press from the accessory keys, which listen one step later.
       event.preventDefault()
       event.stopPropagation()
       toggleBlackout()

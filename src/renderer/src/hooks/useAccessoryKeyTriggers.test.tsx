@@ -56,8 +56,8 @@ describe('useAccessoryKeyTriggers', () => {
   it('sends the press and the release of a bound key', () => {
     mount(key('KeyS'))
 
-    fireEvent.keyDown(window, { code: 'KeyS' })
-    fireEvent.keyUp(window, { code: 'KeyS' })
+    fireEvent.keyDown(document.body, { code: 'KeyS' })
+    fireEvent.keyUp(document.body, { code: 'KeyS' })
 
     expect(sendEdge.mock.calls).toEqual([
       ['smoke-1', 1, 'down'],
@@ -68,10 +68,10 @@ describe('useAccessoryKeyTriggers', () => {
   it('matches a chord only with exactly its modifiers', () => {
     mount(key('KeyS', { ctrl: true }))
 
-    fireEvent.keyDown(window, { code: 'KeyS' })
-    fireEvent.keyDown(window, { code: 'KeyS', ctrlKey: true, shiftKey: true })
+    fireEvent.keyDown(document.body, { code: 'KeyS' })
+    fireEvent.keyDown(document.body, { code: 'KeyS', ctrlKey: true, shiftKey: true })
     expect(sendEdge).not.toHaveBeenCalled()
-    fireEvent.keyDown(window, { code: 'KeyS', ctrlKey: true })
+    fireEvent.keyDown(document.body, { code: 'KeyS', ctrlKey: true })
 
     expect(sendEdge).toHaveBeenCalledWith('smoke-1', 1, 'down')
   })
@@ -79,8 +79,8 @@ describe('useAccessoryKeyTriggers', () => {
   it('ignores the repeats of a held key', () => {
     mount(key('F9'))
 
-    fireEvent.keyDown(window, { code: 'F9' })
-    fireEvent.keyDown(window, { code: 'F9', repeat: true })
+    fireEvent.keyDown(document.body, { code: 'F9' })
+    fireEvent.keyDown(document.body, { code: 'F9', repeat: true })
 
     expect(sendEdge).toHaveBeenCalledTimes(1)
   })
@@ -109,7 +109,7 @@ describe('useAccessoryKeyTriggers', () => {
 
   it('lets go of a held key when the window loses focus', () => {
     mount(key('F9'))
-    fireEvent.keyDown(window, { code: 'F9' })
+    fireEvent.keyDown(document.body, { code: 'F9' })
 
     act(() => {
       window.dispatchEvent(new Event('blur'))
@@ -121,7 +121,7 @@ describe('useAccessoryKeyTriggers', () => {
   it('binds nothing for a disabled accessory', () => {
     mount(key('F9'), false)
 
-    fireEvent.keyDown(window, { code: 'F9' })
+    fireEvent.keyDown(document.body, { code: 'F9' })
 
     expect(sendEdge).not.toHaveBeenCalled()
   })

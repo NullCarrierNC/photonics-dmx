@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut } from 'electron'
+import { FocusGatedShortcuts } from './focusGatedShortcuts'
 import {
   DEFAULT_BLACKOUT_SHORTCUT_KEY,
   DEFAULT_BLACKOUT_SHORTCUT_SCOPE,
@@ -21,9 +21,6 @@ const log = createLogger('blackoutShortcut')
  * the key goes back to the other applications until a window opens again.
  */
 
-/** Long enough to swallow the blur that precedes a focus when moving between our own windows. */
-const RECONCILE_DEBOUNCE_MS = 50
-
 /**
  * Electron 43 types an accelerator as a bare string, so a wrong spelling here is a `register` that
  * returns false at runtime rather than a compile error. The backtick spelling is the one to suspect
@@ -42,58 +39,20 @@ export class BlackoutShortcut {
   private key: BlackoutShortcutKey = DEFAULT_BLACKOUT_SHORTCUT_KEY
   private scope: BlackoutShortcutScope = DEFAULT_BLACKOUT_SHORTCUT_SCOPE
   private onToggle: (() => void) | null = null
-  private reconcileTimer: NodeJS.Timeout | null = null
-  /**
-   * The accelerator actually held, which can lag what the preference now asks for. Releasing
-   * names this one, so a key change while armed frees the old key before the new one is taken.
-   */
-  private registeredAccelerator: string | null = null
-  private registerFailureLogged = false
+  private readonly shortcuts = new FocusGatedShortcuts((accelerator) => {
+    // The binding still works while Photonics has focus, so the preference stays on.
+    log.warn(
+      `Could not register ${accelerator} as a system-wide shortcut, most likely because another ` +
+        'application holds it. The key still toggles blackout while Photonics has focus.',
+    )
+  })
 
-  private reconcile(): void {
-    this.reconcileTimer = null
-
-    // Electron says which window has focus, which stays correct for any number of windows as
-    // focus passes between them.
-    const inBackground =
-      BrowserWindow.getFocusedWindow() === null && BrowserWindow.getAllWindows().length > 0
-    const wanted = this.scope === 'system-wide' && inBackground ? ACCELERATORS[this.key] : null
-
-    if (wanted === this.registeredAccelerator) {
-      return
-    }
-
-    if (this.registeredAccelerator !== null) {
-      globalShortcut.unregister(this.registeredAccelerator)
-      this.registeredAccelerator = null
-    }
-
-    if (wanted === null) {
-      return
-    }
-
-    if (globalShortcut.register(wanted, () => this.onToggle?.())) {
-      this.registeredAccelerator = wanted
-      return
-    }
-
-    if (!this.registerFailureLogged) {
-      // Once, not once per blur. The binding still works while Photonics has focus, so the
-      // preference stays on.
-      log.warn(
-        `Could not register ${wanted} as a system-wide shortcut, most likely because another ` +
-          'application holds it. The key still toggles blackout while Photonics has focus.',
-      )
-      this.registerFailureLogged = true
-    }
-  }
-
-  /** An arrow, so adding and removing it as a focus listener names the same function. */
-  private readonly scheduleReconcile = (): void => {
-    if (this.reconcileTimer) {
-      clearTimeout(this.reconcileTimer)
-    }
-    this.reconcileTimer = setTimeout(() => this.reconcile(), RECONCILE_DEBOUNCE_MS)
+  private apply(): void {
+    this.shortcuts.set(
+      this.scope === 'system-wide'
+        ? new Map([[ACCELERATORS[this.key], () => this.onToggle?.()]])
+        : new Map(),
+    )
   }
 
   /**
@@ -106,13 +65,8 @@ export class BlackoutShortcut {
     this.onToggle = toggle
     this.key = binding.key
     this.scope = binding.scope
-
-    app.on('browser-window-focus', this.scheduleReconcile)
-    app.on('browser-window-blur', this.scheduleReconcile)
-    app.on('browser-window-created', this.scheduleReconcile)
-    app.on('window-all-closed', this.scheduleReconcile)
-
-    this.reconcile()
+    this.apply()
+    this.shortcuts.watch()
   }
 
   /** Applies a preference change. Takes effect without a restart. */
@@ -123,12 +77,7 @@ export class BlackoutShortcut {
     }
     this.key = next.key
     this.scope = next.scope
-    this.registerFailureLogged = false
-    // Immediately rather than debounced: this is a deliberate user action, not a focus transient.
-    if (this.reconcileTimer) {
-      clearTimeout(this.reconcileTimer)
-    }
-    this.reconcile()
+    this.apply()
   }
 
   /**
@@ -138,22 +87,9 @@ export class BlackoutShortcut {
    * `app.exit()`, which never emits it.
    */
   public dispose(): void {
-    if (this.reconcileTimer) {
-      clearTimeout(this.reconcileTimer)
-      this.reconcileTimer = null
-    }
-    app.removeListener('browser-window-focus', this.scheduleReconcile)
-    app.removeListener('browser-window-blur', this.scheduleReconcile)
-    app.removeListener('browser-window-created', this.scheduleReconcile)
-    app.removeListener('window-all-closed', this.scheduleReconcile)
-
-    if (this.registeredAccelerator !== null) {
-      globalShortcut.unregister(this.registeredAccelerator)
-      this.registeredAccelerator = null
-    }
+    this.shortcuts.dispose()
     this.onToggle = null
     this.key = DEFAULT_BLACKOUT_SHORTCUT_KEY
     this.scope = DEFAULT_BLACKOUT_SHORTCUT_SCOPE
-    this.registerFailureLogged = false
   }
 }

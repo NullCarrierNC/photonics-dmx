@@ -1,10 +1,16 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useAtomValue } from 'jotai'
 import Modal from '../Modal'
 import { FIELD_CLASS } from '../controls/fieldClasses'
 import { WIRE_SENDER_LABELS } from '../ActiveRigsSettings'
 import { lightingPrefsAtom } from '../../atoms'
-import type { DmxAccessory, TriggeredAccessory } from '../../../../photonics-dmx/types/accessories'
+import {
+  ACCESSORY_COOLDOWN_MS_MAX,
+  ACCESSORY_MAX_DURATION_MS_MAX,
+  ACCESSORY_MAX_DURATION_MS_MIN,
+  type DmxAccessory,
+  type TriggeredAccessory,
+} from '../../../../photonics-dmx/types/accessories'
 import { WIRE_SENDER_IDS, type WireSenderId } from '../../../../photonics-dmx/types'
 import { parseDmxAccessory } from '../../../../photonics-dmx/helpers/accessoryParsing'
 import { switchAccessoryType } from './accessoryDisplay'
@@ -12,12 +18,14 @@ import { AccessoryChannelRows } from './AccessoryChannelRows'
 import { AccessoryTriggerList } from './AccessoryTriggerList'
 import { AccessoryConflictList } from './AccessoryConflictList'
 import type { AccessoryConflict } from './accessoryChannelConflicts'
+import { blackoutShortcutOf } from '../../../../shared/blackoutShortcut'
 
 interface AccessoryEditorModalProps {
   accessory: DmxAccessory
   onChange: (accessory: DmxAccessory) => void
   conflicts: readonly AccessoryConflict[]
-  onSave: () => void
+  /** Called with the accessory as it saves, which drops a routing the editor does not show. */
+  onSave: (accessory: DmxAccessory) => void
   onCancel: () => void
   /** Omitted for an accessory that has not been saved yet. */
   onDelete?: () => void
@@ -36,8 +44,24 @@ function useEnabledWireOutputs(): WireSenderId[] {
   return WIRE_SENDER_IDS.filter((id) => enabled[id])
 }
 
-const seconds = (ms: number): number => Math.round(ms / 100) / 10
 const millis = (raw: string): number => (raw === '' ? Number.NaN : Math.round(Number(raw) * 1000))
+
+/** A duration out of range, said in the seconds the fields use, or null. */
+function durationProblem(accessory: DmxAccessory): string | null {
+  if (accessory.type !== 'triggered') return null
+  const { maxDurationMs, cooldownMs } = accessory
+  if (
+    !Number.isFinite(maxDurationMs) ||
+    maxDurationMs < ACCESSORY_MAX_DURATION_MS_MIN ||
+    maxDurationMs > ACCESSORY_MAX_DURATION_MS_MAX
+  ) {
+    return `Max duration must be ${ACCESSORY_MAX_DURATION_MS_MIN / 1000} to ${ACCESSORY_MAX_DURATION_MS_MAX / 1000} seconds.`
+  }
+  if (!Number.isFinite(cooldownMs) || cooldownMs < 0 || cooldownMs > ACCESSORY_COOLDOWN_MS_MAX) {
+    return `Cooldown must be 0 to ${ACCESSORY_COOLDOWN_MS_MAX / 1000} seconds.`
+  }
+  return null
+}
 
 const SECTION_TITLE = 'text-sm font-semibold text-gray-800 dark:text-gray-200'
 
@@ -57,43 +81,49 @@ function TriggeredFields({
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <label className="flex flex-col gap-1 text-sm">
-          Max duration (seconds)
+        <div className="flex flex-col gap-1 text-sm">
+          <label htmlFor="accessory-max-duration">Max duration (seconds)</label>
           <input
+            id="accessory-max-duration"
+            aria-describedby="accessory-max-duration-help"
             type="number"
             min={0.1}
             max={60}
             step={0.1}
-            value={Number.isFinite(accessory.maxDurationMs) ? seconds(accessory.maxDurationMs) : ''}
+            value={Number.isFinite(accessory.maxDurationMs) ? accessory.maxDurationMs / 1000 : ''}
             onChange={(event) =>
               onChange({ ...accessory, maxDurationMs: millis(event.target.value) })
             }
             className={FIELD_CLASS}
           />
-          <span className="text-xs text-gray-500 dark:text-gray-400">
+          <span
+            id="accessory-max-duration-help"
+            className="text-xs text-gray-500 dark:text-gray-400">
             The longest a single burst runs, however long the game asks for.
           </span>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Cooldown (seconds)
+        </div>
+        <div className="flex flex-col gap-1 text-sm">
+          <label htmlFor="accessory-cooldown">Cooldown (seconds)</label>
           <input
+            id="accessory-cooldown"
+            aria-describedby="accessory-cooldown-help"
             type="number"
             min={0}
             max={300}
             step={0.1}
-            value={Number.isFinite(accessory.cooldownMs) ? seconds(accessory.cooldownMs) : ''}
+            value={Number.isFinite(accessory.cooldownMs) ? accessory.cooldownMs / 1000 : ''}
             onChange={(event) => onChange({ ...accessory, cooldownMs: millis(event.target.value) })}
             className={FIELD_CLASS}
           />
-          <span className="text-xs text-gray-500 dark:text-gray-400">
+          <span id="accessory-cooldown-help" className="text-xs text-gray-500 dark:text-gray-400">
             After a burst, no trigger fires it again until this has passed.
           </span>
-        </label>
+        </div>
       </div>
 
       <AccessoryChannelRows
         title="DMX Output Channels"
-        help="Each channel takes its on value while the accessory fires and its off value otherwise."
+        help="Each channel takes its on value while the accessory fires and its off value otherwise. Blackout and the Accessories switch in Global Output set it to 0."
         rows={accessory.channels}
         columns={[
           { key: 'channel', label: 'Channel', max: 512 },
@@ -120,13 +150,25 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
   saving,
 }) => {
   const outputs = useEnabledWireOutputs()
-  const problem = useMemo(() => {
-    const parsed = parseDmxAccessory(accessory, 'Accessory')
-    return parsed.ok ? null : parsed.error
-  }, [accessory])
-
+  const prefs = useAtomValue(lightingPrefsAtom)
+  // The accessory as it was before the last Type switch, so switching back restores it.
+  const [otherType, setOtherType] = useState<DmxAccessory | null>(null)
   const routed = (id: WireSenderId): boolean =>
     accessory.outputs === undefined || accessory.outputs.includes(id)
+  // The DMX Adapters field shows only with two or more adapters enabled. While it is hidden the
+  // accessory saves with no routing, so it publishes to every enabled adapter.
+  const routingShown = outputs.length > 1
+  const routedNowhere = routingShown && !outputs.some(routed)
+  const missed = routingShown ? [] : outputs.filter((id) => !routed(id))
+  const problem = useMemo(() => {
+    const parsed = parseDmxAccessory(accessory, 'Accessory', blackoutShortcutOf(prefs))
+    return parsed.ok ? null : durationProblem(accessory) ?? parsed.error
+  }, [accessory, prefs])
+  const save = (): void => {
+    const { outputs: _hidden, ...unrouted } = accessory
+    onSave(routingShown ? accessory : unrouted)
+  }
+
   const toggleOutput = (id: WireSenderId): void => {
     const current = accessory.outputs ?? [...WIRE_SENDER_IDS]
     const next = current.includes(id) ? current.filter((o) => o !== id) : [...current, id]
@@ -172,7 +214,9 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
           aria-describedby="accessory-type-help"
           value={accessory.type}
           onChange={(event) => {
-            if (event.target.value !== accessory.type) onChange(switchAccessoryType(accessory))
+            if (event.target.value === accessory.type) return
+            onChange(switchAccessoryType(accessory, otherType))
+            setOtherType(accessory)
           }}
           className={FIELD_CLASS}>
           <option value="triggered">Triggered</option>
@@ -203,7 +247,13 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
         />
       )}
 
-      {outputs.length > 1 && (
+      {missed.length > 0 && (
+        <p role="note" className="text-xs text-amber-700 dark:text-amber-400">
+          {`Not routed to ${missed.map((id) => WIRE_SENDER_LABELS[id]).join(', ')}. `}
+          Saving routes it to every enabled DMX adapter.
+        </p>
+      )}
+      {routingShown && (
         <fieldset className="space-y-1">
           <legend className={SECTION_TITLE}>DMX Adapters</legend>
           <div className="flex flex-wrap gap-4 text-sm">
@@ -218,9 +268,11 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
       )}
 
       <AccessoryConflictList conflicts={conflicts} />
-      {problem && (
+      {(routedNowhere || problem) && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {problem}
+          {routedNowhere
+            ? 'Tick at least one DMX adapter, or the accessory reaches no wire.'
+            : problem}
         </p>
       )}
 
@@ -228,8 +280,8 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={onSave}
-            disabled={saving || problem !== null}
+            onClick={save}
+            disabled={saving || problem !== null || routedNowhere}
             className="px-4 py-2 bg-green-500 text-white rounded-sm hover:bg-green-600 disabled:opacity-50 text-sm">
             Save
           </button>

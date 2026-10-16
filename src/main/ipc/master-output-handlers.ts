@@ -4,17 +4,12 @@ import { LIGHT, RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { handleInvoke } from './handleInvoke'
 import { validateMasterOutputPayload } from './inputValidation'
 import { sendToAllWindows } from '../utils/windowUtils'
-import type { MasterOutputSnapshot } from '../../photonics-dmx/controllers/MasterOutputState'
+import type {
+  MasterOutputSnapshot,
+  MasterOutputUpdate,
+} from '../../photonics-dmx/controllers/MasterOutputState'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('master-output-handlers')
-
-/** The fields a caller may change in one go. Anything absent is left as it is. */
-export interface MasterOutputUpdate {
-  dimmerPercent?: number
-  blackout?: boolean
-  strobeOutputEnabled?: boolean
-  accessoriesOutputEnabled?: boolean
-}
 
 /**
  * Applies a master output change, which the publisher follows, returning the state main holds

@@ -97,28 +97,42 @@ export function newAccessory(
   }
 }
 
-/** The same accessory as the other type, keeping its name, routing and channel numbers. */
-export function switchAccessoryType(accessory: DmxAccessory): DmxAccessory {
+/**
+ * The same accessory as the other type, keeping its name, routing and channel numbers. `before` is
+ * the accessory as it last was that type, whose triggers, durations and values come back with it.
+ */
+export function switchAccessoryType(
+  accessory: DmxAccessory,
+  before: DmxAccessory | null = null,
+): DmxAccessory {
   const { id, name, enabled, outputs } = accessory
   const base = { id, name, enabled, ...(outputs !== undefined ? { outputs } : {}) }
   if (accessory.type === 'triggered') {
+    const kept = before?.type === 'fixed' ? before.channels : []
     const fixed: FixedAccessory = {
       ...base,
       type: 'fixed',
-      channels: accessory.channels.map(({ channel, onValue }) => ({ channel, value: onValue })),
+      channels: accessory.channels.map(({ channel, onValue }) => ({
+        channel,
+        value: kept.find((row) => row.channel === channel)?.value ?? onValue,
+      })),
     }
     return fixed
   }
+  const kept = before?.type === 'triggered' ? before : null
   return {
     ...base,
     type: 'triggered',
-    channels: accessory.channels.map(({ channel, value }) => ({
-      channel,
-      onValue: value,
-      offValue: 0,
-    })),
-    maxDurationMs: ACCESSORY_MAX_DURATION_MS_DEFAULT,
-    cooldownMs: 0,
-    triggers: [{ type: 'fog' }],
+    channels: accessory.channels.map(
+      ({ channel, value }) =>
+        kept?.channels.find((row) => row.channel === channel) ?? {
+          channel,
+          onValue: value,
+          offValue: 0,
+        },
+    ),
+    maxDurationMs: kept?.maxDurationMs ?? ACCESSORY_MAX_DURATION_MS_DEFAULT,
+    cooldownMs: kept?.cooldownMs ?? 0,
+    triggers: kept?.triggers ?? [{ type: 'fog' }],
   }
 }

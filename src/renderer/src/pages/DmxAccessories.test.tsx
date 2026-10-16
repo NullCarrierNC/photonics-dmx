@@ -5,7 +5,7 @@ import { randomUUID as nodeRandomUUID } from 'node:crypto'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
-import { dmxRigsAtom, confirmRequestAtom } from '../atoms'
+import { dmxRigsAtom, confirmRequestAtom, lightingPrefsAtom } from '../atoms'
 import { accessoriesAtom, accessoriesLoadedAtom, accessoryStatesAtom } from '../state/accessories'
 import { masterOutputAtom } from '../state/masterOutput'
 import { fixedAccessory, smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
@@ -47,7 +47,10 @@ const STAGE: DmxRig = {
   }),
 }
 
-function renderPage(accessories: DmxAccessory[] = [smokeMachine()]) {
+function renderPage(
+  accessories: DmxAccessory[] = [smokeMachine()],
+  prefs: Record<string, unknown> = {},
+) {
   return renderWithProviders(
     <>
       <DmxAccessories />
@@ -59,6 +62,7 @@ function renderPage(accessories: DmxAccessory[] = [smokeMachine()]) {
         set(accessoriesAtom, accessories)
         set(accessoriesLoadedAtom, true)
         set(dmxRigsAtom, [STAGE])
+        set(lightingPrefsAtom, prefs)
       },
     },
   )
@@ -191,6 +195,7 @@ describe('DmxAccessories', () => {
     renderPage([])
 
     fireEvent.click(screen.getByRole('button', { name: '+ Accessory' }))
+    expect(screen.getByLabelText('Max duration (seconds)')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'fixed' } })
 
     expect(screen.queryByText('Triggers')).toBeNull()
@@ -203,5 +208,83 @@ describe('DmxAccessories', () => {
       type: 'fixed',
       channels: [{ channel: 5, value: 255 }],
     })
+  })
+
+  it('says an accessory holding the blackout key stays off', () => {
+    renderPage(
+      [
+        smokeMachine({
+          enabled: false,
+          triggers: [
+            {
+              type: 'key',
+              binding: { code: 'Backquote', ctrl: false, alt: false, shift: true, meta: false },
+              mode: 'one-shot',
+              scope: 'focused',
+            },
+          ],
+        }),
+      ],
+      { blackoutShortcutKey: 'backquote', blackoutShortcutScope: 'focused' },
+    )
+
+    expect(within(screen.getByTestId('accessory-smoke-1')).getByRole('note')).toHaveTextContent(
+      'Shift+Backquote is the blackout key',
+    )
+  })
+
+  it('holds Save while no enabled DMX adapter is ticked', () => {
+    renderPage([smokeMachine()], {
+      dmxOutputConfig: { sacnEnabled: true, artNetEnabled: true },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByLabelText('sACN'))
+    fireEvent.click(screen.getByLabelText('Art-Net'))
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Tick at least one DMX adapter')
+  })
+
+  it('saves a hidden routing as every enabled adapter', async () => {
+    renderPage([smokeMachine({ outputs: ['artnet'] })], {
+      dmxOutputConfig: { sacnEnabled: true, artNetEnabled: false },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.getByRole('note')).toHaveTextContent('Not routed to sACN.')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(saveAccessories).toHaveBeenCalledTimes(1))
+    expect(saveAccessories.mock.calls[0]![0][0]).not.toHaveProperty('outputs')
+  })
+
+  it('shows a typed duration as typed and refuses it in seconds', () => {
+    renderPage()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    const maxDuration = screen.getByLabelText('Max duration (seconds)')
+    fireEvent.change(maxDuration, { target: { value: '0.05' } })
+
+    expect(maxDuration).toHaveValue(0.05)
+    expect(screen.getByRole('alert')).toHaveTextContent('Max duration must be 0.1 to 60 seconds.')
+  })
+
+  it('keeps the triggers and durations across a switch to fixed and back', async () => {
+    const strobed = smokeMachine({
+      triggers: [{ type: 'strobe' }],
+      maxDurationMs: 5000,
+      cooldownMs: 2000,
+      channels: [{ channel: 100, onValue: 200, offValue: 10 }],
+    })
+    renderPage([strobed])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'fixed' } })
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'triggered' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(saveAccessories).toHaveBeenCalledTimes(1))
+    expect(saveAccessories.mock.calls[0]![0][0]).toEqual(strobed)
   })
 })

@@ -1,6 +1,8 @@
 import React, { useCallback, useState } from 'react'
-import { useAtom } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { lightingPrefsAtom } from '../atoms'
+import { accessoriesAtom } from '../state/accessories'
+import { blackoutKeyTrigger } from '../../../photonics-dmx/types/accessories'
 import { persistPrefs } from '../ipc/persistPrefs'
 import {
   DEFAULT_BLACKOUT_SHORTCUT_KEY,
@@ -55,6 +57,9 @@ const BlackoutShortcutSettings: React.FC = () => {
 
   const key = prefs.blackoutShortcutKey ?? DEFAULT_BLACKOUT_SHORTCUT_KEY
   const scope = prefs.blackoutShortcutScope ?? DEFAULT_BLACKOUT_SHORTCUT_SCOPE
+  const accessoriesOff = useAtomValue(accessoriesAtom).filter(
+    (accessory) => blackoutKeyTrigger(accessory, { key, scope }) !== null,
+  )
 
   /** Each select saves only its own preference, so a refused save of one cannot revert the other. */
   const save = useCallback(
@@ -113,6 +118,13 @@ const BlackoutShortcutSettings: React.FC = () => {
         className="text-xs text-gray-500 dark:text-gray-400 mt-2 mb-4">
         {keyDescription(key)}
       </p>
+      {accessoriesOff.length > 0 && (
+        <p role="note" className="text-xs text-red-600 dark:text-red-400 -mt-2 mb-4">
+          Off while the backtick is the blackout key:{' '}
+          {accessoriesOff.map(({ name }) => name).join(', ')}. Record another key for each in DMX
+          Setup, DMX Accessories.
+        </p>
+      )}
 
       <label
         htmlFor="blackout-shortcut-scope"

@@ -26,15 +26,8 @@ import { isPlainObject, isNonEmptyString, validateHost, validateNumberInRange } 
 import {
   MASTER_DIMMER_MAX_PERCENT,
   MASTER_DIMMER_MIN_PERCENT,
+  type MasterOutputUpdate,
 } from '../../../photonics-dmx/controllers/MasterOutputState'
-
-/** Fields a SET_MASTER_OUTPUT payload may carry. All optional, see the channel's request type. */
-export interface MasterOutputUpdate {
-  dimmerPercent?: number
-  blackout?: boolean
-  strobeOutputEnabled?: boolean
-  accessoriesOutputEnabled?: boolean
-}
 
 /**
  * Validates a master-output update. Every field is optional so one channel serves the fader and
@@ -100,7 +93,7 @@ export function validateSenderId(value: unknown): ValidationResult<string> {
 
 /**
  * Validates a per-rig mirror flag (`mirrorHoriz` / `mirrorVert`). The field is optional on the
- * wire payload — undefined, missing, or explicit `false` all normalize to `undefined`, which
+ * wire payload: undefined, missing, or explicit `false` all normalize to `undefined`, which
  * the caller drops from the saved rig so we don't persist the no-op default. Anything other
  * than a boolean is rejected.
  */
@@ -118,7 +111,7 @@ export function validateRigMirrorFlag(
 }
 
 /**
- * Validates a per-rig `outputs` field. The field is optional on the wire payload — undefined or
+ * Validates a per-rig `outputs` field. The field is optional on the wire payload: undefined or
  * missing means "publish to every enabled wire sender" (legacy default). When present it must be
  * an array of {@link WireSenderId} strings; duplicates are collapsed.
  */

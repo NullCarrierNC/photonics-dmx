@@ -6,7 +6,10 @@
 
 import { LIGHT } from '../ipcChannels'
 import type { FixtureConfig, SenderConfig } from '../../photonics-dmx/types'
-import type { MasterOutputSnapshot } from '../../photonics-dmx/controllers/MasterOutputState'
+import type {
+  MasterOutputSnapshot,
+  MasterOutputUpdate,
+} from '../../photonics-dmx/controllers/MasterOutputState'
 import type { AccessoryStateView } from '../../photonics-dmx/controllers/AccessoryRuntime'
 import type { IpcErrorResult, IpcSavedResult, IpcSuccessResult } from './common'
 
@@ -57,12 +60,7 @@ export interface SenderInvokeMap {
    * clamped level corrects the UI rather than leaving it out of step with the rig.
    */
   [LIGHT.SET_MASTER_OUTPUT]: {
-    request: {
-      dimmerPercent?: number
-      blackout?: boolean
-      strobeOutputEnabled?: boolean
-      accessoriesOutputEnabled?: boolean
-    }
+    request: MasterOutputUpdate
     response: (IpcSuccessResult & { state: MasterOutputSnapshot }) | IpcErrorResult
   }
   [LIGHT.CONSOLE_ENABLE]: {

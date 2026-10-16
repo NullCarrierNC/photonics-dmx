@@ -12,8 +12,13 @@ import { validatePreferencesSave } from '../../ipc/inputValidation'
 import {
   DEFAULT_PREFERENCES,
   MAIN_OWNED_PREFERENCE_KEYS,
+  type AppPreferences,
   type RendererPreferenceKey,
 } from '../../../services/configuration/configurationDefaults'
+import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
+import type { DmxAccessory } from '../../../photonics-dmx/types/accessories'
+import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import { sendToAllWindows } from '../../utils/windowUtils'
 import { DEFAULT_AUDIO_GAME_MODE } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
 
 const FULL = {
@@ -30,13 +35,21 @@ function fakeControllerManager() {
     setWhiteChannelMixMode: jest.fn(),
   }
   const venue = { setVenuePostProcessingEnabled: jest.fn() }
-  const getAllPreferences = jest.fn(() => DEFAULT_PREFERENCES)
+  const getAllPreferences = jest.fn((): AppPreferences => DEFAULT_PREFERENCES)
   const applyRb3ProcessingMode = jest.fn(async () => {})
+  const accessories = { list: [] as DmxAccessory[] }
+  const saveAccessories = jest.fn(async (_list: DmxAccessory[]) => {})
+  const setAccessories = jest.fn((_list: readonly DmxAccessory[]) => {})
   const controllerManager: LiveApplyTargets = {
     getMasterOutput: () => master,
     getDmxPublisher: () => publisher,
     getVenueFrameProcessor: () => venue,
-    getConfig: () => ({ getAllPreferences }),
+    getConfig: () => ({
+      getAllPreferences,
+      getAccessories: () => accessories.list,
+      saveAccessories,
+    }),
+    setAccessories,
     applyRb3ProcessingMode,
   }
   const touched = (): number =>
@@ -51,6 +64,10 @@ function fakeControllerManager() {
     master,
     publisher,
     applyRb3ProcessingMode,
+    getAllPreferences,
+    accessories,
+    saveAccessories,
+    setAccessories,
     touched,
   }
 }
@@ -119,6 +136,48 @@ describe('preference live apply', () => {
     )
 
     expect(onBlackoutShortcutChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('turns off an accessory whose key the new blackout key takes', () => {
+    const { controllerManager, getAllPreferences, accessories, saveAccessories, setAccessories } =
+      fakeControllerManager()
+    const backtick = smokeMachine({
+      triggers: [
+        { type: 'fog' },
+        {
+          type: 'key',
+          binding: { code: 'Backquote', ctrl: false, alt: false, shift: false, meta: false },
+          mode: 'one-shot',
+          scope: 'focused',
+        },
+      ],
+    })
+    accessories.list = [backtick, smokeMachine({ id: 'smoke-2' })]
+    getAllPreferences.mockReturnValue({ ...DEFAULT_PREFERENCES, blackoutShortcutKey: 'backquote' })
+
+    applySavedPreferences(
+      { blackoutShortcutKey: 'backquote' },
+      { controllerManager, onBlackoutShortcutChanged: jest.fn(), masterAtSaveStart: FULL },
+    )
+
+    const turnedOff = [{ ...backtick, enabled: false }, smokeMachine({ id: 'smoke-2' })]
+    expect(setAccessories).toHaveBeenCalledWith(turnedOff)
+    expect(saveAccessories).toHaveBeenCalledWith(turnedOff)
+    expect(sendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.ACCESSORIES_CHANGED, turnedOff)
+  })
+
+  it('leaves the accessories alone when no key collides', () => {
+    const { controllerManager, accessories, saveAccessories, setAccessories } =
+      fakeControllerManager()
+    accessories.list = [smokeMachine()]
+
+    applySavedPreferences(
+      { blackoutShortcutKey: 'backquote' },
+      { controllerManager, onBlackoutShortcutChanged: jest.fn(), masterAtSaveStart: FULL },
+    )
+
+    expect(setAccessories).not.toHaveBeenCalled()
+    expect(saveAccessories).not.toHaveBeenCalled()
   })
 
   it('applies an RB3 processing mode save to the running session', () => {

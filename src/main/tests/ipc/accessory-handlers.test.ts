@@ -3,17 +3,25 @@ import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { accessoryKeyEdge, saveAccessoryList, testAccessory } from '../../ipc/accessory-handlers'
 import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
 import type { DmxAccessory } from '../../../photonics-dmx/types/accessories'
+import {
+  DEFAULT_PREFERENCES,
+  type AppPreferences,
+} from '../../../services/configuration/configurationDefaults'
 
 const sendToAllWindows = jest.fn()
 jest.mock('../../utils/windowUtils', () => ({
   sendToAllWindows: (channel: string, payload: unknown) => sendToAllWindows(channel, payload),
 }))
 
-function setup() {
+function setup(prefs: Partial<AppPreferences> = {}) {
   const saveAccessories = jest.fn(async (_accessories: DmxAccessory[]) => {})
   const setAccessories = jest.fn((_accessories: readonly DmxAccessory[]) => {})
   const host = {
-    getConfig: () => ({ getAccessories: () => [], saveAccessories }),
+    getConfig: () => ({
+      getAccessories: () => [],
+      saveAccessories,
+      getAllPreferences: () => ({ ...DEFAULT_PREFERENCES, ...prefs }),
+    }),
     setAccessories,
     getAccessoryRuntime: () => ({
       getStates: () => [],
@@ -56,6 +64,40 @@ describe('saveAccessoryList', () => {
     })
     expect(saveAccessories).not.toHaveBeenCalled()
     expect(sendToAllWindows).not.toHaveBeenCalled()
+  })
+})
+
+describe('saveAccessoryList against the blackout key', () => {
+  const shiftBacktick = smokeMachine({
+    triggers: [
+      {
+        type: 'key',
+        binding: { code: 'Backquote', ctrl: false, alt: false, shift: true, meta: false },
+        mode: 'one-shot',
+        scope: 'focused',
+      },
+    ],
+  })
+
+  it('refuses an accessory keyed on the blackout backtick', async () => {
+    const { save, saveAccessories } = setup({
+      blackoutShortcutKey: 'backquote',
+      blackoutShortcutScope: 'focused',
+    })
+
+    const result = await save([shiftBacktick])
+
+    expect(result).toEqual({
+      success: false,
+      error: 'accessories[0].triggers[0].binding Backquote is the blackout key',
+    })
+    expect(saveAccessories).not.toHaveBeenCalled()
+  })
+
+  it('saves the same key while blackout is on Escape', async () => {
+    const { save } = setup({ blackoutShortcutKey: 'escape' })
+
+    expect(await save([shiftBacktick])).toEqual({ success: true })
   })
 })
 

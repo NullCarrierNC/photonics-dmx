@@ -19,30 +19,36 @@ export function useAccessoriesSync(): void {
   const setLoaded = useSetAtom(accessoriesLoadedAtom)
   const setStates = useSetAtom(accessoryStatesAtom)
 
+  // Each first read stands only while main has announced nothing newer.
   useEffect(() => {
-    let current = true
+    let listCurrent = true
+    let statesCurrent = true
     const stopList = registerIpcListener(RENDERER_RECEIVE.ACCESSORIES_CHANGED, (list) => {
-      current = false
+      listCurrent = false
       setAccessories(list)
       setLoaded(true)
     })
-    const stopStates = registerIpcListener(RENDERER_RECEIVE.ACCESSORY_STATES_CHANGED, (states) =>
-      setStates(statesById(states)),
-    )
+    const stopStates = registerIpcListener(RENDERER_RECEIVE.ACCESSORY_STATES_CHANGED, (states) => {
+      statesCurrent = false
+      setStates(statesById(states))
+    })
     getAccessories().then(
       (list) => {
-        if (!current) return
+        if (!listCurrent) return
         setAccessories(list)
         setLoaded(true)
       },
       (error: unknown) => log.error('Failed to read the DMX accessories:', error),
     )
     getAccessoryStates().then(
-      (states) => setStates(statesById(states)),
+      (states) => {
+        if (statesCurrent) setStates(statesById(states))
+      },
       (error: unknown) => log.error('Failed to read the DMX accessory states:', error),
     )
     return () => {
-      current = false
+      listCurrent = false
+      statesCurrent = false
       stopList()
       stopStates()
     }

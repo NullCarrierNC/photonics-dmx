@@ -53,6 +53,30 @@ describe('AccessoryKeyTrigger', () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ scope: 'focused' }))
   })
 
+  it('moves a chord the OS hook cannot name to the focused scope', () => {
+    const { onChange, recorder } = renderTrigger()
+
+    fireEvent.keyDown(recorder, { code: 'IntlBackslash', ctrlKey: true })
+
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ scope: 'focused' }))
+  })
+
+  it('says a chord on a key the OS hook cannot name stays in focus', () => {
+    renderWithProviders(
+      <AccessoryKeyTrigger
+        trigger={{
+          ...F9,
+          binding: { code: 'Pause', ctrl: true, alt: false, shift: false, meta: false },
+          scope: 'focused',
+        }}
+        onChange={() => {}}
+      />,
+    )
+
+    expect(screen.getByRole('option', { name: 'System wide' })).toBeDisabled()
+    expect(screen.getByText(/System wide cannot take Ctrl\+Pause/)).toBeInTheDocument()
+  })
+
   it('stops recording on Escape and keeps the key it had', () => {
     const { onChange, recorder } = renderTrigger()
 
@@ -69,6 +93,36 @@ describe('AccessoryKeyTrigger', () => {
 
     expect(onChange).not.toHaveBeenCalled()
     expect(screen.getByRole('alert')).toHaveTextContent('The backtick is the blackout key.')
+  })
+
+  it.each([
+    ['Shift+Backquote', { code: 'Backquote', key: '~', shiftKey: true }],
+    ['the ISO backtick key', { code: 'IntlBackslash', key: '`' }],
+    ['Shift on the ISO backtick key', { code: 'IntlBackslash', key: '~', shiftKey: true }],
+    ['a key that prints a backtick', { code: 'Quote', key: '`' }],
+  ])('refuses %s while the backtick is the blackout key', (_name, press) => {
+    const { onChange, recorder } = renderTrigger(F9, 'backquote')
+
+    fireEvent.keyDown(recorder, press)
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('The backtick is the blackout key.')
+  })
+
+  it('takes a chord on the backtick while it is the blackout key', () => {
+    const { onChange, recorder } = renderTrigger(F9, 'backquote')
+
+    fireEvent.keyDown(recorder, { code: 'Backquote', key: '`', ctrlKey: true })
+
+    expect(onChange).toHaveBeenCalled()
+  })
+
+  it('takes the backtick while blackout is on Escape', () => {
+    const { onChange, recorder } = renderTrigger()
+
+    fireEvent.keyDown(recorder, { code: 'Backquote', key: '`' })
+
+    expect(onChange).toHaveBeenCalled()
   })
 
   it('offers no held mode system wide and warns that the key is taken', () => {

@@ -2,18 +2,25 @@ import type { IpcMain } from 'electron'
 import type { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
 import { CONFIG, LIGHT, RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import type { IpcErrorResult, IpcSuccessResult } from '../../shared/ipcTypes'
-import type { DmxAccessory } from '../../photonics-dmx/types/accessories'
+import {
+  withBlackoutKeyAccessoriesOff,
+  type DmxAccessory,
+} from '../../photonics-dmx/types/accessories'
 import type { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
 import { handleInvoke } from './handleInvoke'
 import { isNonEmptyString, isPlainObject, validateDmxAccessoriesPayload } from './inputValidation'
 import { sendToAllWindows } from '../utils/windowUtils'
+import { blackoutShortcutOf, type BlackoutShortcutBinding } from '../../shared/blackoutShortcut'
 import { createLogger } from '../../shared/logger'
 
 const log = createLogger('accessory-handlers')
 
 /** What the accessory handlers read on the controller manager. */
 export interface AccessoryHandlerHost {
-  getConfig(): Pick<ConfigurationManager, 'getAccessories' | 'saveAccessories'>
+  getConfig(): Pick<
+    ConfigurationManager,
+    'getAccessories' | 'saveAccessories' | 'getAllPreferences'
+  >
   setAccessories(accessories: readonly DmxAccessory[]): void
   getAccessoryRuntime(): Pick<AccessoryRuntime, 'getStates' | 'test' | 'keyEdge'>
 }
@@ -23,7 +30,8 @@ export async function saveAccessoryList(
   host: AccessoryHandlerHost,
   data: unknown,
 ): Promise<IpcSuccessResult | IpcErrorResult> {
-  const validation = validateDmxAccessoriesPayload(data)
+  const blackout = blackoutShortcutOf(host.getConfig().getAllPreferences())
+  const validation = validateDmxAccessoriesPayload(data, blackout)
   if (!validation.ok) {
     return { success: false, error: validation.error }
   }
@@ -31,6 +39,25 @@ export async function saveAccessoryList(
   host.setAccessories(validation.value)
   sendToAllWindows(RENDERER_RECEIVE.ACCESSORIES_CHANGED, validation.value)
   return { success: true }
+}
+
+/**
+ * Turns off each enabled accessory holding a key the blackout key now takes, and tells every
+ * window. DMX Setup and the blackout key settings say which and why.
+ */
+export async function turnOffBlackoutKeyAccessories(
+  host: Pick<AccessoryHandlerHost, 'getConfig' | 'setAccessories'>,
+  blackout: BlackoutShortcutBinding,
+): Promise<void> {
+  const { accessories, turnedOff } = withBlackoutKeyAccessoriesOff(
+    host.getConfig().getAccessories(),
+    blackout,
+  )
+  if (turnedOff.length === 0) return
+  log.warn(`Turned off on the blackout key: ${turnedOff.map(({ name }) => name).join(', ')}`)
+  host.setAccessories(accessories)
+  sendToAllWindows(RENDERER_RECEIVE.ACCESSORIES_CHANGED, accessories)
+  await host.getConfig().saveAccessories(accessories)
 }
 
 /** Fires one accessory from the DMX Setup page. */

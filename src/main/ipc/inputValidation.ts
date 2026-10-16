@@ -37,7 +37,6 @@ export {
   validatePreferredCueList,
 } from './validation/cueValidation'
 
-export type { MasterOutputUpdate } from './validation/senderValidation'
 export {
   validateSenderId,
   validateRigMirrorFlag,

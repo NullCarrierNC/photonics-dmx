@@ -102,6 +102,13 @@ describe('parseDmxAccessory', () => {
     expect(parse({ triggers: [chord] }).ok).toBe(true)
   })
 
+  it('refuses a chord system wide on a key the OS hook cannot name', () => {
+    const chord = key('IntlBackslash', { scope: 'system-wide' })
+    chord.binding = { ...chord.binding, ctrl: true }
+
+    expect(errorOf({ triggers: [chord] })).toContain('cannot take')
+  })
+
   it('refuses a held key system wide', () => {
     expect(
       errorOf({ triggers: [key('F9', { scope: 'system-wide', mode: 'while-held' })] }),
@@ -114,6 +121,63 @@ describe('parseDmxAccessoryList', () => {
     const result = parseDmxAccessoryList([smokeMachine(), smokeMachine()], 'list')
 
     expect(result).toEqual({ ok: false, error: 'list holds the id smoke-1 twice' })
+  })
+})
+
+describe('parseDmxAccessory against the blackout key', () => {
+  const BACKQUOTE = { key: 'backquote', scope: 'focused' } as const
+  const keyed = (code: string, mods: Record<string, boolean> = {}, enabled = true) =>
+    smokeMachine({
+      enabled,
+      triggers: [
+        { type: 'fog' },
+        {
+          type: 'key',
+          binding: { code, ctrl: false, alt: false, shift: false, meta: false, ...mods },
+          mode: 'one-shot',
+          scope: 'focused',
+        },
+      ],
+    })
+  const errorWith = (accessory: unknown, blackout: Parameters<typeof parseDmxAccessory>[2]) => {
+    const result = parseDmxAccessory(accessory, 'a', blackout)
+    return result.ok ? '' : result.error
+  }
+
+  it.each([
+    ['Backquote', {}],
+    ['Backquote', { shift: true }],
+    ['IntlBackslash', {}],
+    ['IntlBackslash', { shift: true }],
+  ])(
+    'refuses %s %j on an enabled accessory while the backtick is the blackout key',
+    (code, mods) => {
+      expect(errorWith(keyed(code, mods), BACKQUOTE)).toBe(
+        `a.triggers[1].binding ${code} is the blackout key`,
+      )
+    },
+  )
+
+  it('takes a chord on the backtick, which the blackout key leaves alone', () => {
+    expect(errorWith(keyed('Backquote', { ctrl: true }), BACKQUOTE)).toBe('')
+  })
+
+  it('takes the backtick while blackout is on Escape or has no key', () => {
+    expect(errorWith(keyed('Backquote'), { key: 'escape', scope: 'focused' })).toBe('')
+    expect(errorWith(keyed('Backquote'), { key: 'backquote', scope: 'disabled' })).toBe('')
+  })
+
+  it('keeps a turned off accessory that holds the blackout key', () => {
+    expect(errorWith(keyed('Backquote', {}, false), BACKQUOTE)).toBe('')
+  })
+
+  it('refuses the blackout key in a saved list', () => {
+    const result = parseDmxAccessoryList([keyed('IntlBackslash')], 'list', BACKQUOTE)
+
+    expect(result).toEqual({
+      ok: false,
+      error: 'list[0].triggers[1].binding IntlBackslash is the blackout key',
+    })
   })
 })
 

@@ -19,10 +19,14 @@ jest.mock('electron', () => ({
 }))
 
 import { BrowserWindow, globalShortcut } from 'electron'
-import { AccessoryKeyShortcuts, accessoryAccelerator } from '../accessoryKeyShortcuts'
+import { AccessoryKeyShortcuts } from '../accessoryKeyShortcuts'
 import { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
 import { smokeMachine } from '../../photonics-dmx/tests/helpers/accessories'
-import type { AccessoryKeyBinding } from '../../photonics-dmx/types/accessories'
+import { parseDmxAccessory } from '../../photonics-dmx/helpers/accessoryParsing'
+import {
+  accessoryKeyAccelerator,
+  type AccessoryKeyBinding,
+} from '../../photonics-dmx/types/accessories'
 
 const getFocusedWindow = BrowserWindow.getFocusedWindow as jest.MockedFunction<() => unknown>
 const register = globalShortcut.register as jest.MockedFunction<
@@ -71,18 +75,66 @@ afterEach(() => {
   jest.useRealTimers()
 })
 
-describe('accessoryAccelerator', () => {
+describe('accessoryKeyAccelerator', () => {
   it.each([
     [key('F9'), 'F9'],
     [key('KeyS', { ctrl: true, shift: true }), 'Control+Shift+S'],
     [key('Digit1', { alt: true }), 'Alt+1'],
     [key('BracketLeft', { meta: true }), 'Super+['],
   ])('names %j as %s', (binding, accelerator) => {
-    expect(accessoryAccelerator(binding)).toBe(accelerator)
+    expect(accessoryKeyAccelerator(binding)).toBe(accelerator)
+  })
+
+  it.each([
+    ['NumpadAdd', 'Control+numadd'],
+    ['NumpadSubtract', 'Control+numsub'],
+    ['NumpadMultiply', 'Control+nummult'],
+    ['NumpadDivide', 'Control+numdiv'],
+    ['NumpadDecimal', 'Control+numdec'],
+    ['NumLock', 'Control+Numlock'],
+    ['ScrollLock', 'Control+Scrolllock'],
+    ['PrintScreen', 'Control+PrintScreen'],
+  ])('names Ctrl+%s as %s', (code, accelerator) => {
+    expect(accessoryKeyAccelerator(key(code, { ctrl: true }))).toBe(accelerator)
   })
 
   it('names nothing for a key Electron has no name for', () => {
-    expect(accessoryAccelerator(key('IntlBackslash', { ctrl: true }))).toBeNull()
+    expect(accessoryKeyAccelerator(key('IntlBackslash', { ctrl: true }))).toBeNull()
+  })
+
+  it('names every binding the parser takes system wide', () => {
+    const codes = [
+      ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((letter) => `Key${letter}`),
+      ...Array.from({ length: 10 }, (_, digit) => `Digit${digit}`),
+      ...Array.from({ length: 10 }, (_, digit) => `Numpad${digit}`),
+      ...Array.from({ length: 25 }, (_, n) => `F${n + 1}`),
+      ...['NumpadAdd', 'NumpadSubtract', 'NumpadMultiply', 'NumpadDivide', 'NumpadDecimal'],
+      ...['NumpadEnter', 'NumpadEqual', 'NumpadComma', 'NumLock', 'ScrollLock', 'PrintScreen'],
+      ...['Pause', 'ContextMenu', 'IntlBackslash', 'IntlRo', 'IntlYen', 'Lang1', 'Lang2'],
+      ...['Space', 'Enter', 'Tab', 'Backspace', 'Delete', 'Insert', 'Home', 'End'],
+      ...['PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
+      ...['Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Backslash', 'Semicolon'],
+      ...['Quote', 'Comma', 'Period', 'Slash', 'Backquote', 'CapsLock', 'Help'],
+      ...['AudioVolumeUp', 'MediaPlayPause', 'BrowserBack'],
+    ]
+    const modifiers: Partial<AccessoryKeyBinding>[] = [
+      {},
+      { shift: true },
+      { ctrl: true },
+      { alt: true },
+      { meta: true },
+      { ctrl: true, shift: true },
+    ]
+    const unnamed: string[] = []
+    for (const code of codes) {
+      for (const mods of modifiers) {
+        const parsed = parseDmxAccessory(systemWide(code, mods), 'a')
+        if (parsed.ok && accessoryKeyAccelerator(key(code, mods)) === null) {
+          unnamed.push(`${JSON.stringify(mods)} ${code}`)
+        }
+      }
+    }
+    expect(unnamed).toEqual([])
   })
 })
 

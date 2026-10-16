@@ -5,13 +5,13 @@ import type {
 } from '../../../photonics-dmx/controllers/MasterOutputState'
 import type { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
-import {
-  normalizeBlackoutShortcutKey,
-  normalizeBlackoutShortcutScope,
-  type AppPreferences,
-  type RendererPreferenceKey,
+import type {
+  AppPreferences,
+  RendererPreferenceKey,
 } from '../../../services/configuration/configurationDefaults'
-import type { BlackoutShortcutBinding } from '../../../shared/blackoutShortcut'
+import { blackoutShortcutOf, type BlackoutShortcutBinding } from '../../../shared/blackoutShortcut'
+import type { DmxAccessory } from '../../../photonics-dmx/types/accessories'
+import { turnOffBlackoutKeyAccessories } from '../accessory-handlers'
 import { setGlobalBrightnessConfig } from '../../../photonics-dmx/helpers/dmxHelpers'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { createLogger } from '../../../shared/logger'
@@ -21,7 +21,11 @@ const log = createLogger('preferenceLiveApply')
 
 /** The parts of ControllerManager a live apply reaches. */
 export interface LiveApplyTargets {
-  getConfig(): Pick<ConfigurationManager, 'getAllPreferences'>
+  getConfig(): Pick<
+    ConfigurationManager,
+    'getAllPreferences' | 'getAccessories' | 'saveAccessories'
+  >
+  setAccessories(accessories: readonly DmxAccessory[]): void
   getDmxPublisher(): Pick<DmxPublisher, 'setOutputRateHz' | 'setWhiteChannelMixMode'> | null
   getVenueFrameProcessor(): Pick<VenueFrameProcessor, 'setVenuePostProcessingEnabled'>
   getMasterOutput(): Pick<MasterOutputState, 'update'>
@@ -108,18 +112,18 @@ const applyMasterOutput: LiveApply = (saved, { controllerManager, masterAtSaveSt
 
 // Both halves of the blackout shortcut rebind from here: the OS hook in this process, and the
 // renderer listener in every window, including the one that just saved. The pair is read back from
-// the merged preferences, since a save may carry only one of them.
+// the merged preferences, since a save may carry only one of them. An accessory holding a key the
+// new binding takes is turned off.
 const applyBlackoutShortcut: LiveApply = (
   _saved,
   { controllerManager, onBlackoutShortcutChanged },
 ) => {
-  const saved = controllerManager.getConfig().getAllPreferences()
-  const binding = {
-    key: normalizeBlackoutShortcutKey(saved.blackoutShortcutKey),
-    scope: normalizeBlackoutShortcutScope(saved.blackoutShortcutScope),
-  }
+  const binding = blackoutShortcutOf(controllerManager.getConfig().getAllPreferences())
   onBlackoutShortcutChanged(binding)
   sendToAllWindows(RENDERER_RECEIVE.BLACKOUT_SHORTCUT_CHANGED, binding)
+  turnOffBlackoutKeyAccessories(controllerManager, binding).catch((error) => {
+    log.error('Could not save the accessories turned off on the blackout key:', error)
+  })
 }
 
 // The coordinator reads the mode when RB3 is enabled, so the running session is cycled on the

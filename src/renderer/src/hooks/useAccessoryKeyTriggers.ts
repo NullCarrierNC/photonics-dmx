@@ -4,7 +4,7 @@ import { accessoriesAtom } from '../state/accessories'
 import { sendAccessoryKeyEdge } from '../ipcApi'
 import { isTypingTarget } from '../utils/isTypingTarget'
 import {
-  isSystemWideKeyBinding,
+  isFunctionKeyOrChord,
   type AccessoryKeyBinding,
   type DmxAccessory,
 } from '../../../photonics-dmx/types/accessories'
@@ -53,6 +53,9 @@ function keyTriggers(accessories: readonly DmxAccessory[]) {
  * Fires DMX accessory key triggers from this window. Both scopes are handled here while a Photonics
  * window has focus, and main's OS hook takes the system-wide ones only while none does.
  *
+ * Listens in the capture phase on `document`, one step after the blackout key's listener on
+ * `window`, so a press the blackout key claims stops there and never fires an accessory.
+ *
  * A key people type stands aside while the focus is in a field, as the blackout backtick does. A
  * chord or a function key does not. Releasing the key, or the window losing focus, ends a held one.
  */
@@ -68,7 +71,7 @@ export function useAccessoryKeyTriggers(): void {
       if (event.repeat || event.isComposing || isRecordingTarget(event.target)) return
       for (const { id, trigger, binding } of triggers) {
         if (!matchesBinding(event, binding)) continue
-        if (!isSystemWideKeyBinding(binding) && isTypingTarget(event.target)) continue
+        if (!isFunctionKeyOrChord(binding) && isTypingTarget(event.target)) continue
         event.preventDefault()
         const pressed = { id, trigger, code: event.code }
         held.push(pressed)
@@ -86,12 +89,12 @@ export function useAccessoryKeyTriggers(): void {
     const onKeyUp = (event: KeyboardEvent): void => release(event.code)
     const onBlur = (): void => release(null)
 
-    window.addEventListener('keydown', onKeyDown, { capture: true })
-    window.addEventListener('keyup', onKeyUp, { capture: true })
+    document.addEventListener('keydown', onKeyDown, { capture: true })
+    document.addEventListener('keyup', onKeyUp, { capture: true })
     window.addEventListener('blur', onBlur)
     return () => {
-      window.removeEventListener('keydown', onKeyDown, { capture: true })
-      window.removeEventListener('keyup', onKeyUp, { capture: true })
+      document.removeEventListener('keydown', onKeyDown, { capture: true })
+      document.removeEventListener('keyup', onKeyUp, { capture: true })
       window.removeEventListener('blur', onBlur)
       release(null)
     }
