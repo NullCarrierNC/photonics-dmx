@@ -1,5 +1,6 @@
 import { handleInvoke } from '../handleInvoke'
 import { IpcMain, dialog } from 'electron'
+import { withNativeDialog } from '../../nativeDialogs'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { ControllerManager } from '../../controllers/ControllerManager'
@@ -169,11 +170,13 @@ export function registerLightsRigsConfigHandlers(
     }
     const payload = buildRigExportFile(rig, config.getUserLights())
 
-    const result = await dialog.showSaveDialog({
-      title: 'Export Layout',
-      defaultPath: `${sanitizeRigFilename(rig.name)}.json`,
-      filters: [{ name: 'Photonics Rig Files', extensions: ['json'] }],
-    })
+    const result = await withNativeDialog(() =>
+      dialog.showSaveDialog({
+        title: 'Export Layout',
+        defaultPath: `${sanitizeRigFilename(rig.name)}.json`,
+        filters: [{ name: 'Photonics Rig Files', extensions: ['json'] }],
+      }),
+    )
     if (result.canceled || !result.filePath) {
       return { success: false, error: 'User cancelled export.', cancelled: true }
     }
@@ -185,10 +188,12 @@ export function registerLightsRigsConfigHandlers(
   // Pick + parse + validate a rig export file. Does NOT commit: the renderer resolves template
   // de-duplication and the new rig name in a modal, then persists via SAVE_MY_LIGHTS / SAVE_DMX_RIG.
   handleInvoke(ipcMain, RIGS.IMPORT_PICK, log, async () => {
-    const result = await dialog.showOpenDialog({
-      properties: ['openFile'],
-      filters: [{ name: 'Photonics Rig Files', extensions: ['json'] }],
-    })
+    const result = await withNativeDialog(() =>
+      dialog.showOpenDialog({
+        properties: ['openFile'],
+        filters: [{ name: 'Photonics Rig Files', extensions: ['json'] }],
+      }),
+    )
     if (result.canceled || result.filePaths.length === 0) {
       return { success: false, error: 'User cancelled import.', cancelled: true }
     }

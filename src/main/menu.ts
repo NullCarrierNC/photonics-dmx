@@ -1,4 +1,5 @@
 import { app, Menu, dialog, MenuItemConstructorOptions } from 'electron'
+import { withNativeDialog } from './nativeDialogs'
 import { createLogger } from '../shared/logger'
 
 const log = createLogger('menu')
@@ -12,14 +13,14 @@ export interface HelpMenuActions {
 }
 
 function showAbout(): void {
-  dialog
-    .showMessageBox({
+  withNativeDialog(() =>
+    dialog.showMessageBox({
       type: 'info',
       title: `About ${app.name}`,
       message: `${app.name} PREVIEW v${app.getVersion()}`,
       buttons: ['OK'],
-    })
-    .catch((err) => log.error('Failed to show the About dialog:', err))
+    }),
+  ).catch((err) => log.error('Failed to show the About dialog:', err))
 }
 
 /**

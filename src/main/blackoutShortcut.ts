@@ -17,8 +17,9 @@ const log = createLogger('blackoutShortcut')
  * from every other application. That is only tolerable because the hook is held exclusively while
  * Photonics is in the background: as soon as one of our windows takes focus the hook is dropped and
  * the renderer's own listener takes over, which is what leaves the key free to close dialogs and
- * deselect cue nodes while the app is being used. With no window open, as macOS allows,
- * the key goes back to the other applications until a window opens again.
+ * deselect cue nodes while the app is being used. A native dialog the app opened counts as one of
+ * our windows, so Escape cancels it. With no window open, as macOS allows, the key goes back to the
+ * other applications until a window opens again.
  */
 
 /**

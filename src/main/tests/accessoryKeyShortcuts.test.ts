@@ -20,6 +20,7 @@ jest.mock('electron', () => ({
 
 import { BrowserWindow, globalShortcut } from 'electron'
 import { AccessoryKeyShortcuts } from '../accessoryKeyShortcuts'
+import { openNativeDialog } from './helpers/nativeDialog'
 import { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
 import { smokeMachine } from '../../photonics-dmx/tests/helpers/accessories'
 import { parseDmxAccessory } from '../../photonics-dmx/helpers/accessoryParsing'
@@ -157,6 +158,19 @@ describe('AccessoryKeyShortcuts', () => {
     jest.advanceTimersByTime(50)
 
     expect(unregister).toHaveBeenCalledWith('F9')
+  })
+
+  it('takes no key while a dialog the app opened is up', async () => {
+    output.setAccessories([systemWide('F9')])
+    const closeDialog = openNativeDialog()
+
+    shortcuts.init(fire, output)
+    jest.advanceTimersByTime(50)
+    expect(register).not.toHaveBeenCalled()
+
+    await closeDialog()
+    jest.advanceTimersByTime(50)
+    expect(register).toHaveBeenCalledWith('F9', expect.any(Function))
   })
 
   it('binds nothing for a key bound only in focus', () => {
