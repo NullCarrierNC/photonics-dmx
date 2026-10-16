@@ -10,6 +10,19 @@
  *   5     3
  *     4 (back)
  */
+
+/** The fewest lights a rig needs for RB3 direct mode. */
+export const STAGEKIT_MIN_RIG_LIGHTS = 4
+
+/**
+ * The mapper mode for a rig of `rigLightCount` lights: 4 up to 7 lights, 8 from 8 lights, and null
+ * under {@link STAGEKIT_MIN_RIG_LIGHTS}.
+ */
+export function stageKitMapperMode(rigLightCount: number): 4 | 8 | null {
+  if (rigLightCount < STAGEKIT_MIN_RIG_LIGHTS) return null
+  return rigLightCount < 8 ? 4 : 8
+}
+
 export class StageKitLightMapper {
   private dmxLightCount: number
 

@@ -13,7 +13,11 @@ import { DmxLightManager } from '../controllers/DmxLightManager'
 import { strobeChannelChops } from '../controllers/fixtureChannelWriter'
 import { firstFlashMs, shortestShownMs } from '../controllers/outputPacing'
 import { ILightingController } from '../controllers/sequencer/interfaces'
-import { StageKitLightMapper } from './StageKitLightMapper'
+import {
+  STAGEKIT_MIN_RIG_LIGHTS,
+  StageKitLightMapper,
+  stageKitMapperMode,
+} from './StageKitLightMapper'
 import { StageKitConfig } from '../listeners/RB3/StageKitTypes'
 import { getColor } from '../helpers/dmxHelpers'
 import { Color, RGBIO, TrackedLight } from '../types'
@@ -79,12 +83,12 @@ export class Rb3StageKitRigProcessor {
     this.config = config
 
     const numLights = this.lightManager.getTotalDmxLightCount()
-    if (numLights < 4) {
+    const dmxLightCount = stageKitMapperMode(numLights)
+    if (dmxLightCount === null) {
       throw new Error(
-        `StageKit rig ${rigId} requires at least 4 DMX lights, but only ${numLights} are configured`,
+        `StageKit rig ${rigId} requires at least ${STAGEKIT_MIN_RIG_LIGHTS} DMX lights, but only ${numLights} are configured`,
       )
     }
-    const dmxLightCount: 4 | 8 = numLights < 8 ? 4 : 8
     log.info(`Rig ${rigId}: ${numLights} lights → StageKit mode ${dmxLightCount}`)
 
     this.lightMapper = new StageKitLightMapper(dmxLightCount)

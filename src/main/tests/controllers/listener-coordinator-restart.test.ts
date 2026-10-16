@@ -8,7 +8,7 @@ import {
   ListenerCoordinator,
   type ListenerCoordinatorDeps,
 } from '../../controllers/ListenerCoordinator'
-import { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLightManager'
+import { fourLightManager } from '../helpers/fourLightRig'
 import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import { CueRegistry } from '../../../photonics-dmx/cues/registries/CueRegistry'
@@ -22,7 +22,7 @@ import {
 
 function makeDeps(): ListenerCoordinatorDeps {
   const effects = fakeLightingController()
-  const dmx = {} as DmxLightManager
+  const dmx = fourLightManager()
   // Stub a single rig chain that exposes the effects controller as its sequencer so the
   // disable paths' blackout loops have something to call.
   const fakeChain = {

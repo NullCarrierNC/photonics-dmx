@@ -22,6 +22,7 @@ import type { RuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster
 import { buildDomainChainHandlers } from './cueRuntimeDomains'
 import type { RigChain } from './RigChain'
 import { clearAndBlackOutChains } from './chainBlackout'
+import { rb3DirectModeRefusal } from './rb3DirectRigFit'
 import type { ChainFanout } from './ChainFanout'
 import type { ControllerLifecycle } from './ControllerLifecycle'
 import type { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
@@ -386,6 +387,19 @@ export class ListenerCoordinator {
       log.info('Cannot enable RB3: already enabled or no rig chains')
       return { success: true }
     }
+    const mode = this.deps.getRb3ProcessingMode()
+    // Direct mode maps the Stage Kit LEDs onto at least four lights. With no rig that size it
+    // would answer success and drive nothing, so the switch stays off and says why.
+    const refusal = mode === 'direct' ? rb3DirectModeRefusal(chains) : null
+    if (refusal) {
+      log.warn(`Refusing RB3 direct mode: ${refusal}`)
+      this.deps.sendToAllWindows(RENDERER_RECEIVE.RB3_ERROR, {
+        type: 'rig-too-small',
+        message: refusal,
+        autoDisabled: true,
+      })
+      return { success: false, error: refusal }
+    }
     if (this.isYargEnabled) {
       await this.disableYarg()
     }
@@ -398,7 +412,6 @@ export class ListenerCoordinator {
       }
       chain.rb3MenuCueHandler = new Rb3MenuCueHandler(chain.dmxLightManager, chain.sequencer)
     }
-    const mode = this.deps.getRb3ProcessingMode()
     // Cue mode dispatches an always-active RB3 cue to each chain's own RB3 cue handler (resolved
     // against the RB3 cue registry), driven by the RB3 chain runtime. Direct mode drives the
     // sequencer straight from the packet stream and needs no cue handlers.

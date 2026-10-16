@@ -4,7 +4,7 @@ import {
   ListenerCoordinator,
   type ListenerCoordinatorDeps,
 } from '../../controllers/ListenerCoordinator'
-import { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLightManager'
+import { fourLightManager } from '../helpers/fourLightRig'
 import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import type { CueRuntime } from '../../../photonics-dmx/cueHandlers/CueRuntime'
@@ -64,7 +64,7 @@ function makeChain(sequencer: ReturnType<typeof fakeLightingController>, rigId =
   return {
     rigId,
     isPrimary: true,
-    dmxLightManager: {} as DmxLightManager,
+    dmxLightManager: fourLightManager(),
     sequencer,
     cueHandlers: {
       yarg: null,
@@ -83,7 +83,7 @@ function makeDeps(
   } = {},
 ): ListenerCoordinatorDeps & { sendToAllWindows: jest.Mock } {
   const effects = fakeLightingController()
-  const dmx = {} as DmxLightManager
+  const dmx = fourLightManager()
   const chains = options.chains ?? [makeChain(effects)]
   const chainFanout = new ChainFanout()
   chainFanout.setChains(chains)
