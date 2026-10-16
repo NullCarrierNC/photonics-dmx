@@ -149,6 +149,18 @@ describe('a replace fade from opaque to transparent over a lit base', () => {
     expect(harness.getLightState(lights[0].id)).toMatchObject({ red: 0, green: 255 })
   })
 
+  it('crossfades from the look a part-opacity layer shows, with no dip and no pop', () => {
+    const lights = setUp()
+    fadeOut(lights, GREEN, { ...RED, opacity: 0.5 })
+    run(10)
+    expect(harness.getLightState(lights[0].id)).toMatchObject({ red: 128, green: 0 })
+    for (let frame = 0; frame < 110; frame++) {
+      run(10)
+      expect(harness.getLightState(lights[0].id)?.intensity).toBeGreaterThanOrEqual(127)
+    }
+    expect(harness.getLightState(lights[0].id)).toMatchObject({ red: 0, green: 255 })
+  })
+
   it('crossfades evenly to the base by 500 ms', () => {
     const lights = setUp()
     fadeOut(lights, GREEN, RED)

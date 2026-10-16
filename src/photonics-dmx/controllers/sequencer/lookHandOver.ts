@@ -4,7 +4,11 @@ import type { RGBIO, TrackedLight } from '../../types'
 /** Over every look and under the strobe (254) and blackout (255) layers. */
 export const HAND_OVER_LAYER = 253
 
-/** Long enough to cover a look's opening fade. */
+/**
+ * How long the replaced look takes to fade out. A first step that starts at once fades from the
+ * held look and never dips. A first step that waits for an event starts from transparent, and the
+ * hand-over covers only this much of the wait and the fade after it.
+ */
 export const HAND_OVER_FADE_MS = 100
 
 /**

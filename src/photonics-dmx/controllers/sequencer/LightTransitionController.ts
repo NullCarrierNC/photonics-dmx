@@ -159,6 +159,20 @@ export class LightTransitionController {
       Object.assign(effectiveStartState, { red, green, blue, intensity })
       if (below) Object.assign(effectiveStartState, { opacity: 1, blendMode: 'replace' })
     }
+    // A replace layer at part opacity hides the layers below and shows its colour scaled by that
+    // opacity. A fade of it to transparent starts from that shown colour at full opacity, so it
+    // crossfades into the layers below from where the light is.
+    const startOpacity = effectiveStartState.opacity ?? 1
+    if (
+      (effectiveStartState.blendMode ?? 'replace') === 'replace' &&
+      startOpacity > 0 &&
+      startOpacity < 1 &&
+      (endState.blendMode ?? 'replace') === 'replace' &&
+      endState.opacity === 0
+    ) {
+      const { red, green, blue, intensity } = blendWithOpacity(opaqueBlack(), effectiveStartState)
+      Object.assign(effectiveStartState, { red, green, blue, intensity, opacity: 1 })
+    }
 
     // Prepare transition data
     const data: TransitionData = {
@@ -465,10 +479,11 @@ export class LightTransitionController {
     try {
       const now = frame?.frameStartTime ?? monotonicNowMs()
 
-      // Periodic state validation and cleanup
-      if (now - this.lastStateValidation > this.VALIDATION_INTERVAL) {
+      // Periodic state validation. The orphan sweep runs after the sample pass, so a fade that ran
+      // past its duration during a frame gap lands on its end colour first.
+      const validating = now - this.lastStateValidation > this.VALIDATION_INTERVAL
+      if (validating) {
         validateAllStates(this._currentLayerStates, this._lightStateManager)
-        cleanupOrphanedTransitions(this._transitionsByLight, this._lightStateManager, now)
         this.lastStateValidation = now
       }
 
@@ -533,6 +548,9 @@ export class LightTransitionController {
           }
         }
       })
+      if (validating) {
+        cleanupOrphanedTransitions(this._transitionsByLight, this._lightStateManager, now)
+      }
       // A frame that got all the way through means the fault is over, so the next one reports.
       this._faultReported = false
     } catch (error) {
