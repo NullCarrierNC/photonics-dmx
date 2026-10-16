@@ -33,13 +33,13 @@ import type {
  * **Template-owned** fields are recomputed from the template every time sync runs:
  *  - `fixture`, `label`, `name`
  *  - The entire channel layout. Every channel except `masterDimmer` is derived as
- *    `rigMasterDimmer + (templateChannel - templateMasterDimmer)` — the same offset model
+ *    `rigMasterDimmer + (templateChannel - templateMasterDimmer)`, the same offset model
  *    {@link createDmxLightInstance} and LightChannelsConfig use. Re-laying-out channel offsets in
  *    a template therefore propagates to every rig light using it. An unassigned (0) template
  *    channel stays 0. A template with no master (0) gives its channels no offset, so its rig
  *    lights keep their own master, derive every other channel as 0 and are `unplaced` until it
  *    has one. A rig light with no usable master address derives every channel as 0.
- *  - `extraChannels`: user-added channels beyond the archetype map. `type`/`value`/`scale` are
+ *  - `extraChannels`: user-added channels beyond the fixture type's map. `type`/`value`/`scale` are
  *    copied verbatim; each `channel` is offset-derived from the template the same way the base
  *    channels are (see {@link deriveExtraChannelsForMaster}).
  *  - `brightnessScaling`: the colour trim. No per-rig override, so the template's value replaces
@@ -50,13 +50,13 @@ import type {
  *
  * **Rig-owned** fields are preserved across template edits:
  *  - `id`, `fixtureId`, `position`, `group`, `universe`, `mount`
- *  - `masterDimmer` — the light's per-rig DMX start address (the one value the rig owns; all
+ *  - `masterDimmer`: the light's per-rig DMX start address (the one value the rig owns, all
  *    other channels derive from it plus the template offsets)
- *  - `config` overrides — once a moving-head is calibrated per-light, those stick
+ *  - `config` overrides: once a moving-head is calibrated per-light, those stick
  *  - `strobeValues`, which a rig light carries only when the user sets them on that light. A light
  *    without them reads its template's at write time ({@link resolveStrobeValues}). A template with
  *    no strobe channel gives its rig lights none.
- *  - `isStrobeEnabled` — this is a layout-level toggle (LightChannelsConfig's "Use as strobe"),
+ *  - `isStrobeEnabled`: a layout-level toggle (LightChannelsConfig's "Use as strobe"),
  *    not a template property after creation
  *
  * Orphaned rig lights (whose `fixtureId` resolves to no template) keep their stored channels and
@@ -139,8 +139,8 @@ export function highestChannelUsed(fixture: DmxFixture): number {
  * Highest master dimmer that still leaves room for the whole fixture inside the universe.
  *
  * The master dimmer is the one address a rig owns; every other channel derives from it, so this is
- * the value editors bound. Above it the fixture's upper channels fall outside 1–512, where the IPC
- * validators reject the rig save citing a channel the user never typed directly.
+ * the value editors bound. Above it the fixture's upper channels fall outside 1 to 512, where the
+ * IPC validators reject the rig save citing a channel the user never typed directly.
  */
 export function maxMasterDimmerForTemplate(template: DmxFixture): number {
   return Math.max(1, DMX_CHANNEL_MAX - templateChannelSpan(template))
@@ -241,7 +241,7 @@ export function syncDmxLightWithTemplate(
   // dimmer. This makes template channel re-layouts propagate to existing rig lights. There is no
   // UI that persists an independent per-light channel number (LightChannelsConfig only edits
   // masterDimmer and recomputes the rest), so nothing legitimate is lost by always deriving.
-  // Results land in the persisted 0/1–512 domain, so a fixture addressed near the top of the
+  // Results land in the persisted 0/1-512 domain, so a fixture addressed near the top of the
   // universe stays saveable; out-of-range channels read as unassigned rather than saturating onto
   // one address (see {@link clampDerivedDmxChannel}).
   const layout = deriveChannelLayoutForMaster(template, rigMaster)

@@ -6,8 +6,8 @@
  * saved rig (from `dmxRigsAtom`). `getDmxRigs()` returns backend-canonical rigs: migration +
  * template-sync materialize defaults (e.g. `config`) the editor never sets. After a save the
  * `dmxRigsAtom` is reloaded from that canonical read (App.tsx's CONTROLLERS_RESTARTED handler), so
- * `handleSaveChanges` must adopt the same canonical shape for `activeDmxLightsConfigAtom` — otherwise
- * the raw working config never equals the normalized saved rig and the flag stays stuck true.
+ * `handleSaveChanges` adopts the same canonical shape for `activeDmxLightsConfigAtom`, so the
+ * working config equals the normalized saved rig and the flag clears.
  */
 import { describe, expect, it, jest, beforeEach, afterEach } from '@jest/globals'
 import { screen, fireEvent, act, waitFor, cleanup } from '@testing-library/react'
@@ -181,7 +181,7 @@ function renderPage() {
   }).store
 }
 
-describe('LightsLayout — unsaved-changes flag', () => {
+describe('LightsLayout unsaved-changes flag', () => {
   it('clears the flag after a save even when the backend normalizes the saved config', async () => {
     const store = renderPage()
 
@@ -195,8 +195,8 @@ describe('LightsLayout — unsaved-changes flag', () => {
     await waitFor(() => expect(saveDmxRigMock).toHaveBeenCalled())
 
     // Mimic App.tsx's CONTROLLERS_RESTARTED handler reloading only dmxRigsAtom from the (now
-    // normalized) backend. Without the fix, activeDmxLightsConfigAtom stays raw and the flag is
-    // stuck true; with the fix, handleSaveChanges already adopted the normalized config for both.
+    // normalized) backend. handleSaveChanges has already adopted the normalized config for
+    // activeDmxLightsConfigAtom too, so both sides agree and the flag stays clear.
     await act(async () => {
       store.set(dmxRigsAtom, await getDmxRigsMock())
     })

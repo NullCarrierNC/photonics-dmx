@@ -7,7 +7,7 @@ import {
 } from '../../../photonics-dmx/types'
 
 /**
- * Shared display helpers for a fixture's channel list — the base (archetype) channels plus any
+ * Shared display helpers for a fixture's channel list: the base (fixture type) channels plus any
  * user-added `extraChannels`. DmxChannels, LightChannelsPreview and LightChannelsConfig all sort
  * and label channels from here, so a fixture reads the same way on every screen it appears on.
  */
@@ -21,7 +21,10 @@ export const STROBE_VALUE_FIELDS: ReadonlyArray<{ key: keyof StrobeChannelValues
     { key: 'fastest', label: 'Strobe Fastest' },
   ]
 
-/** Canonical display order for the archetype channels. Unknown keys sort after, alphabetically. */
+/**
+ * Canonical display order for the fixture type's channels. Unknown keys sort after,
+ * alphabetically.
+ */
 export const BASE_CHANNEL_ORDER = [
   'masterDimmer',
   'red',
@@ -68,7 +71,7 @@ export function unassignedBaseChannelLabels(fixture: DmxFixture): string[] {
     .map(([name]) => BASE_CHANNEL_LABELS[name] ?? name)
 }
 
-/** User-facing labels for each extra-channel type — the single source for these strings. */
+/** User-facing labels for each extra-channel type, the single source for these strings. */
 export const EXTRA_CHANNEL_TYPE_LABELS: Record<ExtraChannelType, string> = {
   red: 'Red',
   green: 'Green',
@@ -91,8 +94,8 @@ function baseChannelCountForType(fixture: DmxFixture, type: ExtraChannelType): n
 
 /**
  * Numbered display label for `fixture.extraChannels[index]`, e.g. "Red 2". Counting includes the
- * archetype's base channel of that type (so a red added to an RGB fixture is "Red 2"), and rows of
- * a type that has no base channel start at 1 ("Amber", then "Amber 2"). The numeric suffix is
+ * fixture type's base channel of that type (so a red added to an RGB fixture is "Red 2"), and rows
+ * of a type that has no base channel start at 1 ("Amber", then "Amber 2"). The numeric suffix is
  * omitted when there is only one channel of that type across base + extras.
  */
 export function extraChannelDisplayLabel(fixture: DmxFixture, index: number): string {
@@ -117,7 +120,7 @@ export function extraChannelDisplayLabel(fixture: DmxFixture, index: number): st
 
 /**
  * A fixture is invalid (rendered red) when any base channel number is 0, or any extra channel
- * number is 0 (unassigned). A fixed channel's *value* of 0 is valid — only its channel number
+ * number is 0 (unassigned). A fixed channel's *value* of 0 is valid, only its channel number
  * counts here.
  */
 export function fixtureHasZeroChannel(fixture: DmxFixture): boolean {

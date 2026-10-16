@@ -22,16 +22,16 @@ interface ExtraChannelsEditorProps {
 }
 
 /**
- * Editor for a fixture's user-added channels (beyond its archetype's fixed channel set). Renders a
- * row per {@link DmxFixture.extraChannels} entry (type picker + DMX channel number, plus a constant
- * value input for `fixed` channels), an "+ Add Channel" button, and a non-blocking warning when a
- * DMX number is assigned more than once. Duplicates of a type are allowed. Dedicated STROBE
+ * Editor for a fixture's user-added channels (beyond its fixture type's fixed channel set). Renders
+ * a row per {@link DmxFixture.extraChannels} entry (type picker + DMX channel number, plus a
+ * constant value input for `fixed` channels), an "+ Add Channel" button, and a non-blocking warning
+ * when a DMX number is assigned more than once. Duplicates of a type are allowed. Dedicated STROBE
  * fixtures (colour-less) only offer the "Fixed value" type.
  */
 const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChange }) => {
   const extras = light.extraChannels ?? []
   const isStrobe = light.fixture === FixtureTypes.STROBE
-  // Colour emitters have no residual home on a colour-less strobe — only fixed (mode) channels.
+  // Colour emitters have no residual home on a colour-less strobe: fixed (mode) channels only.
   const offeredTypes: readonly ExtraChannelType[] = isStrobe ? ['fixed'] : EXTRA_CHANNEL_TYPES
 
   const emit = (next: ExtraChannel[]): void => onChange(next.length ? next : undefined)

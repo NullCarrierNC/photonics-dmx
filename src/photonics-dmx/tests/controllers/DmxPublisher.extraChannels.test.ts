@@ -127,7 +127,7 @@ describe('DmxPublisher extra channels', () => {
   })
 
   it("drives a white channel with substitution under 'w-only'", () => {
-    // The RGBW shape after the archetype collapse: RGB plus a white extra on channel 5. White is
+    // The RGBW shape after the fixture type collapse: RGB plus a white extra on channel 5. White is
     // the one emitter whose mixing the White Channel Mix Mode changes, so the mode is pinned here.
     const ctx = setup([
       {
@@ -207,7 +207,7 @@ describe('DmxPublisher extra channels', () => {
 
   it('emits a fixed channel for a strobe-group light no cue addressed', () => {
     // Strobe-group light with isStrobeEnabled false is excluded from cue targeting, so it is never
-    // in the states map — its fixed channel must still publish via the unvisited-fixture pass.
+    // in the states map, yet its fixed channel must still publish via the unvisited-fixture pass.
     const ctx = setup([
       { id: 'l1', fixture: FixtureTypes.RGB, channels: RGB },
       {
@@ -235,10 +235,10 @@ describe('DmxPublisher extra channels', () => {
     ctx.publisher.publish(new Map([['l1', rgbio({ red: 255, green: 191, intensity: 255 })]]))
     ctx.publisher.publish(new Map([['l1', rgbio({ red: 255, green: 191, intensity: 255 })]]))
     const buf = ctx.lastWire()
-    // No buffer key outside 1–512.
+    // No buffer key outside 1 to 512.
     expect(Object.keys(buf).every((k) => Number(k) >= 1 && Number(k) <= 512)).toBe(true)
     expect(buf[600]).toBeUndefined()
-    // Colour still reaches the named channels — an unusable extra costs nothing else.
+    // Colour still reaches the named channels: an unusable extra costs nothing else.
     expect(buf[2]).toBe(255)
     expect(buf[3]).toBe(191)
     const messages = warn.mock.calls.map((c) => c.join(' ')).filter((m) => m.includes('l1'))
@@ -311,7 +311,7 @@ describe('DmxPublisher extra channels', () => {
     ])
     ctx.publisher.publish(new Map([['l1', rgbio({ red: 255, green: 191, intensity: 255 })]]))
     expect(ctx.lastWire()[5]).toBe(255)
-    // Swap to a config whose fixture object has no extras — identity change → plan rebuild → null.
+    // Swap to a config whose fixture object has no extras: identity change → plan rebuild → null.
     ctx.publisher.updateActiveRigs([
       makeRig([{ id: 'l1', fixture: FixtureTypes.RGB, channels: RGB }]),
     ])

@@ -50,15 +50,14 @@ function withExtras(extraChannels: ExtraChannel[]): RgbFixture {
 }
 
 /**
- * What used to be the discrete RGBW archetype: RGB plus a white extra on the channel the named
- * white channel occupied. Every RGBW expectation below is unchanged from when the type existed,
- * which is the point — the mixer treats a white extra exactly as it treated the named channel.
+ * An RGBW fixture as rigs store it: RGB plus a white extra on channel 5. The mixer drives a white
+ * extra as an RGBW fixture's white channel, which the RGBW expectations below hold it to.
  */
 function rgbwFixture(extras: ExtraChannel[] = []): DmxFixture {
   return withExtras([extra('white', 5), ...extras])
 }
 
-describe('buildChannelMixPlan — when a plan is needed', () => {
+describe('buildChannelMixPlan: when a plan is needed', () => {
   it('returns null for a plain RGB fixture (legacy path, bit-for-bit)', () => {
     expect(buildChannelMixPlan(rgbFixture({ channels: RGB_CHANNELS }))).toBeNull()
   })
@@ -90,7 +89,7 @@ describe('buildChannelMixPlan — when a plan is needed', () => {
   })
 })
 
-describe('applyChannelMixPlan — worked vectors', () => {
+describe('applyChannelMixPlan: worked vectors', () => {
   it('1: RGBW (255,191,64) → white=64, red=191, green=127, blue=0', () => {
     const out = mix(rgbwFixture(), 255, 191, 64)
     expect(out).toEqual({ 5: 64, 2: 191, 3: 127, 4: 0 })
@@ -148,10 +147,10 @@ describe('applyChannelMixPlan — worked vectors', () => {
   })
 })
 
-describe('applyChannelMixPlan — white precedence and duplicates', () => {
+describe('applyChannelMixPlan: white precedence and duplicates', () => {
   it('white extracts before the narrower emitters, which take only what it leaves', () => {
     // Stage order is white first, so a neutral target is carried entirely by white and amber gets
-    // nothing — the narrower emitter only ever colours the remainder.
+    // nothing. The narrower emitter only ever colours the remainder.
     const f = withExtras([extra('white', 5), extra('amber', 6)])
     expect(mix(f, 255, 255, 255)).toEqual({ 5: 255, 6: 0, 2: 0, 3: 0, 4: 0 })
   })
@@ -161,12 +160,12 @@ describe('applyChannelMixPlan — white precedence and duplicates', () => {
     const out = mix(f, 255, 191, 0)
     expect(out[5]).toBe(255)
     expect(out[6]).toBe(255)
-    // Subtracted once — residual matches the single-amber vector (#4), not double.
+    // Subtracted once: the residual matches the single-amber vector (#4), not double.
     expect([out[2], out[3], out[4]]).toEqual([0, 0, 0])
   })
 })
 
-describe('applyChannelMixPlan — additive white (strobe mode)', () => {
+describe('applyChannelMixPlan: additive white (strobe mode)', () => {
   it('drives white and rgb together on a neutral flash instead of white alone', () => {
     // Substitution vector #2 puts the whole flash on white and leaves rgb dark.
     expect(mixAdditive(rgbwFixture(), 255, 255, 255)).toEqual({ 5: 255, 2: 255, 3: 255, 4: 255 })
@@ -236,7 +235,7 @@ describe('fixed channels', () => {
     expect(plan.fixedWrites).toEqual([{ channel: 5, value: 42 }])
   })
 
-  it('clamps an out-of-range fixed value into 0–255', () => {
+  it('clamps an out-of-range fixed value into 0 to 255', () => {
     const f = withExtras([extra('fixed', 5, 999)])
     expect(buildChannelMixPlan(f)!.fixedWrites).toEqual([{ channel: 5, value: 255 }])
   })
@@ -319,7 +318,7 @@ describe('reconstruction and bounds invariants', () => {
   ]
 
   for (const set of EMITTER_SETS) {
-    it(`${set.label}: outputs are ints in 0–255 and reconstruct the input within rounding slack`, () => {
+    it(`${set.label}: outputs are ints in 0 to 255 and reconstruct the input within rounding slack`, () => {
       const fixture = withExtras(set.extras)
       const plan = buildChannelMixPlan(fixture)
       expect(plan).not.toBeNull()
@@ -334,8 +333,8 @@ describe('reconstruction and bounds invariants', () => {
               expect(value).toBeLessThanOrEqual(255)
             }
 
-            // Reconstruct perceived RGB. Count each stage once — its channels all share one drive
-            // value and the triple is subtracted once — then add the residual once from a
+            // Reconstruct perceived RGB. Count each stage once (its channels all share one drive
+            // value and the triple is subtracted once), then add the residual once from a
             // representative red/green/blue channel.
             let rr = 0
             let gg = 0

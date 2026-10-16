@@ -15,24 +15,24 @@ const TWO_ROWS_LAYOUT = { id: 'two-rows', label: 'Two Rows (one in front of the 
 
 /**
  * Written to `DmxRigsConfig.schemaVersion`. Bumped past each one-time migration:
- *  v1 — legacy `front-back` → `two-rows` rename and initial mount backfill.
- *  v2 — `rgb/s`/`rgbw/s` collapsed onto plain `rgb`/`rgbw` with `channels.strobeChannel` and
+ *  v1: legacy `front-back` → `two-rows` rename and initial mount backfill.
+ *  v2: `rgb/s`/`rgbw/s` collapsed onto plain `rgb`/`rgbw` with `channels.strobeChannel` and
  *       per-fixture `strobeValues`; legacy `channels.strobeSpeed` renamed to `strobeChannel`.
- *  v3 — rig lights are aligned to their fixture templates on every load (see
+ *  v3: rig lights are aligned to their fixture templates on every load (see
  *       {@link syncRigsConfigWithUserLights}); the schema bump simply marks that one-time pass
  *       has run and the stored data is template-aligned at rest.
- *  v4 — `DmxRig.outputs` field added (optional `WireSenderId[]`; undefined = publish to all
- *       enabled wire senders). No data transformation needed — the bump is a marker that this
+ *  v4: `DmxRig.outputs` field added (optional `WireSenderId[]`, undefined = publish to all
+ *       enabled wire senders). No data transformation needed: the bump is a marker that this
  *       code understands the new field.
- *  v5 — `DmxRig.mirrorHoriz` / `DmxRig.mirrorVert` flags added (optional booleans; absence =
+ *  v5: `DmxRig.mirrorHoriz` / `DmxRig.mirrorVert` flags added (optional booleans, absence =
  *       false). `mirrorHoriz` reverses left/right within each row; `mirrorVert` swaps the
- *       front and back rows. No data transformation needed — the bump is a marker that this
+ *       front and back rows. No data transformation needed: the bump is a marker that this
  *       code understands the new fields.
- *  v6 — rig lights may carry `extraChannels` (user-added channels beyond the archetype map),
- *       synced from their templates via the master-dimmer offset model. No data transformation —
- *       the field materialises onto rig snapshots on the first template sync; the bump is a marker
- *       that this code understands it.
- *  v7 — `rgbw`/`rgbw/mh` collapsed onto `rgb`/`rgb/mh` with the white channel moved into an
+ *  v6: rig lights may carry `extraChannels` (user-added channels beyond the fixture type's
+ *       map), synced from their templates via the master-dimmer offset model. No data
+ *       transformation: the field materialises onto rig snapshots on the first template sync, and
+ *       the bump is a marker that this code understands it.
+ *  v7: `rgbw`/`rgbw/mh` collapsed onto `rgb`/`rgb/mh` with the white channel moved into an
  *       `extraChannels` entry. The substitution mixer drives a white extra exactly as it drove the
  *       named white channel, so migrated fixtures publish identical DMX.
  *  v8 adds per-colour-channel brightness scaling to rig lights (`brightnessScaling` on the
@@ -125,7 +125,7 @@ export function migrateFixtureToStrobeChannelSchema(fixture: LegacyDmxFixture): 
 }
 
 /**
- * Collapses the discrete RGBW archetypes onto RGB(+MH) carrying a `white` {@link ExtraChannel}:
+ * Collapses the discrete RGBW fixture types onto RGB(+MH) carrying a `white` {@link ExtraChannel}:
  *   - `fixture: 'rgbw'` becomes `'rgb'`
  *   - `fixture: 'rgbw/mh'` becomes `'rgb/mh'`
  * with `channels.white` removed and re-expressed as `{ type: 'white', channel: <the old number> }`
@@ -321,7 +321,7 @@ export function migrateDmxRigsConfig(
   changed: boolean
 } {
   // The legacy `front-back` → `two-rows` rename was the v1 migration. Any config that has been
-  // stamped at v1 or beyond has already had it applied — anything still named `front-back` at
+  // stamped at v1 or beyond has already had it applied, so anything still named `front-back` at
   // that point is intentional user-authored data and must be preserved across future schema bumps.
   const renameMigrationApplied = (input.schemaVersion ?? 0) >= 1
   // A newer build's stamp is kept, never brought down to this build's.

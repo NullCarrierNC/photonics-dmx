@@ -1160,11 +1160,11 @@ it('reverse flips pan oscillation direction for non-gimbal pattern', () => {
  * (invertPan=true, invertTilt=true) with the same calibration produce the same stage-relative
  * preview position at each motion tick.
  *
- * This test would have caught all four bugs fixed in the inversion pipeline:
- *   1. DmxPublisher home fallback not mirroring  → home fallback tick would diverge
- *   2. blendWithOpacity dropping pan/tilt        → motion state wouldn't reach publisher
- *   3. MPE config staleness (invertPan unset)    → pan direction would diverge
- *   4. SAVE_DMX_RIG / setConsoleFixtureConfig not restarting → would not apply here (IPC-level)
+ * It holds the links of the inversion pipeline an inverted mount passes through:
+ *   1. DmxPublisher's home fallback mirrors       → the home fallback tick agrees
+ *   2. blendWithOpacity carries pan/tilt          → motion state reaches the publisher
+ *   3. MPE reads the fixture's current invertPan  → pan direction agrees
+ * The controller restart on SAVE_DMX_RIG / setConsoleFixtureConfig is IPC-level and outside it.
  *
  * Math invariant (when panStageDeg = panHome% × panRangeDeg and same for tilt):
  *   floor bearing  = +1 × (logicalMotorDeg − stageDeg) = offset

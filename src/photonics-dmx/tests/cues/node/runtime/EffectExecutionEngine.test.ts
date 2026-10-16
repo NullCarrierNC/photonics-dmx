@@ -1475,7 +1475,7 @@ describe('EffectExecutionEngine', () => {
 
       await engine.triggerEffect(createCueData())
 
-      // Both listeners' downstream actions ran (the old code only ran the first listener).
+      // Every listener's downstream actions run, the second listener's as well as the first's.
       expect(activated).toEqual(expect.arrayContaining(['action-a', 'action-b']))
     })
   })

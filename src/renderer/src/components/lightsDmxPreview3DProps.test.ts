@@ -61,7 +61,7 @@ describe('isMovingHead', () => {
     expect(isMovingHead(rgbMovingHeadFixture())).toBe(true)
   })
 
-  it('treats every other archetype as static', () => {
+  it('treats every other fixture type as static', () => {
     for (const light of [fixture(), strobeFixture()]) {
       expect(isMovingHead(light)).toBe(false)
     }
