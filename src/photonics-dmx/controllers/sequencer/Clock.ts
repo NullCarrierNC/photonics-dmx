@@ -105,7 +105,8 @@ export class Clock implements ClockSource {
     if (this.isRunning) return
 
     this.isRunning = true
-    this.nextTargetTime = this.getCurrentTime() + this.intervalMs
+    // The target holds the ideal time of the last tick, so the first lands one interval out.
+    this.nextTargetTime = this.getCurrentTime()
     this.scheduleNext()
   }
 

@@ -86,6 +86,16 @@ describe('Clock', () => {
       c.destroy()
     })
 
+    it('lands its first tick one interval after start', () => {
+      const c = new Clock(10)
+      c.start()
+      jest.advanceTimersByTime(10)
+      expect(c.getTickCount()).toBe(1)
+      jest.advanceTimersByTime(90)
+      expect(c.getTickCount()).toBe(10)
+      c.destroy()
+    })
+
     it('ticks proportionally fewer times with a larger interval', () => {
       const fast = new Clock(10)
       const slow = new Clock(25)
