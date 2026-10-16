@@ -222,7 +222,6 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     const changed = screenName !== this.lastScreenName
     this.lastScreenName = screenName
     if (changed && this._currentStrobeType !== null) {
-      this.strobeWatchdog.setStrobeRunning(false)
       this.clearStrobeEffects()
     }
     if (!isRb3MenuScreen(screenName)) {
@@ -423,11 +422,13 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
 
   /**
    * Record the strobe the rigs run and put it on the shared strobe slot, which drives the hardware
-   * strobe channels the way a cue-mode strobe does.
+   * strobe channels the way a cue-mode strobe does. Every stop passes through here with null, which
+   * leaves the watchdog nothing to cut.
    */
   private setStrobeType(strobeType: StrobeSpeedSlot | null): void {
     this.strobeStopHold.cancel()
     this._currentStrobeType = strobeType
+    if (strobeType === null) this.strobeWatchdog.setStrobeRunning(false)
     if (strobeType) this._strobeStartedAt = monotonicNowMs()
     this.chainFanout.strobeState.setActive(strobeType, 'net')
   }
@@ -536,7 +537,6 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   }
 
   private handleDisableAll(event: StageKitData): void {
-    this.strobeWatchdog.setStrobeRunning(false)
     this.clearStrobeEffects()
     this.ledBanks.reset()
     this.emit('stagekit:processed', {
