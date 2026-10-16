@@ -305,9 +305,7 @@ describe('Application Help menu', () => {
     webContents: { send, isLoading: () => loading },
   })
 
-  beforeEach(() => {
-    jest.clearAllMocks()
-  })
+  beforeEach(resetInitMocks)
 
   afterEach(() => {
     getMainWindow.mockReturnValue(null)
