@@ -87,8 +87,6 @@ const OUT_OF_RANGE: Array<[string, unknown]> = [
   ['globalDmxPublishingRateHz', 500],
   ['cueConsistencyWindow', 1e9],
   ['cueConsistencyWindow', -5],
-  ['effectDebounce', -1],
-  ['effectDebounce', 1e6],
   ['yargFallbackCueTimeMs', -5],
   ['yargFallbackCueTimeMs', 9e9],
   ['yargCueMaxLifetimeMs', 1e12],
@@ -120,7 +118,7 @@ describe('a stored preference outside the range the save holds it to', () => {
     const configDir = freshConfigDir()
     fs.writeFileSync(
       path.join(configDir, 'prefs.json'),
-      JSON.stringify({ version: 7, data: prefsWith(keys, stored) }),
+      JSON.stringify({ version: 8, data: prefsWith(keys, stored) }),
     )
     const onCorruptRecovery = jest.fn()
 
@@ -147,7 +145,7 @@ describe('a stored preference outside the range the save holds it to', () => {
     const keys = field.split('.')
     const configDir = freshConfigDir()
     const file = path.join(configDir, 'prefs.json')
-    fs.writeFileSync(file, JSON.stringify({ version: 7, data: prefsWith(keys, stored) }))
+    fs.writeFileSync(file, JSON.stringify({ version: 8, data: prefsWith(keys, stored) }))
 
     const config = new PreferencesConfigFile()
 
@@ -162,7 +160,7 @@ describe('a stored preference outside the range the save holds it to', () => {
     const configDir = freshConfigDir()
     const file = path.join(configDir, 'prefs.json')
     const text = JSON.stringify({
-      version: 7,
+      version: 8,
       data: prefsWith(['windowState'], { ...STORED_WINDOW }),
     })
     fs.writeFileSync(file, text)

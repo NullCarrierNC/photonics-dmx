@@ -41,7 +41,6 @@ export const PREFERENCE_BOUNDS = {
     min: CUE_CONSISTENCY_WINDOW_MS_MIN,
     max: CUE_CONSISTENCY_WINDOW_MS_MAX,
   },
-  'effectDebounce': { min: 0, max: 60000 },
   'yargFallbackCueTimeMs': { min: 0, max: 600000 },
   'yargCueMaxLifetimeMs': { min: 0, max: YARG_CUE_MAX_LIFETIME_MS_MAX },
   'brightness.low': BRIGHTNESS_LEVEL,

@@ -156,8 +156,6 @@ export const PREFERENCE_LIVE_APPLY: Record<RendererPreferenceKey, LiveApply | ty
     rb3Prefs: applyRb3ProcessingMode,
 
     // Read where they are used.
-    effectDebounce: PERSIST_ONLY,
-    complex: PERSIST_ONLY,
     stageKitPrefs: PERSIST_ONLY,
     allowMultipleActiveRigs: PERSIST_ONLY,
     advancedModeEnabled: PERSIST_ONLY,

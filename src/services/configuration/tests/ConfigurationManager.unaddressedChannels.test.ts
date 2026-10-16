@@ -121,7 +121,7 @@ function readOlderReleaseSet(release: string): OlderReleaseSet {
 function bootFiles(lightsText: string, rigsText: string): ConfigurationManager {
   mockStoredFile = (name) => {
     if (!nodePath.normalize(name).startsWith(nodePath.normalize(APP_DATA))) return null
-    if (name.endsWith('prefs.json')) return JSON.stringify({ effectDebounce: 0 })
+    if (name.endsWith('prefs.json')) return JSON.stringify({ clockRate: 10 })
     if (name.endsWith('dmxRigs.json')) return rigsText
     if (name.endsWith('lights.json')) return lightsText
     return '{}'

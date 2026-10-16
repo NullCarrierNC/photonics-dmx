@@ -1,5 +1,15 @@
-import { DEFAULT_PREFERENCES, isNoticeId, type AppPreferences } from './configurationDefaults'
+import {
+  DEFAULT_PREFERENCES,
+  isNoticeId,
+  DEFAULT_NOTICE_PREFS,
+  type AppPreferences,
+} from './configurationDefaults'
 import { REQUIRED_PREFERENCE_KEYS } from './configDataValidators'
+import {
+  applyLegacySenderFlatToNested,
+  hasStraySenderFlatKeys,
+  LEGACY_FLAT_SENDER_PREF_KEYS,
+} from './preferencesMigration'
 import {
   normalizeEnttecProDmxSpeedHz,
   normalizeOpenDmxSpeedHz,
@@ -195,29 +205,51 @@ export function healStoredAudioConfig(
 }
 
 /**
- * Drops each stored dismissed notice id that is not a notice id, keeping the others and the rest of
- * the notice settings, so one bad id does not cost the user's notice choice.
+ * Brings each stored notice setting the schema would reject back to its default on its own, and
+ * drops each dismissed notice id that is not a notice id, keeping the others, so one bad field or
+ * id does not cost the user's notice choice or the ids dismissed.
  *
- * @param report Told which ids were dropped, when any were.
+ * @param report Told which fields were reset and which ids were dropped, when any were.
  */
-export function healStoredNoticeIds(
+export function healStoredNotices(
   prefs: AppPreferences,
   report?: ConfigRepairReport,
 ): AppPreferences {
   const notices = prefs?.notices
-  if (!isPlainObject(notices) || !Array.isArray(notices.dismissedIds)) {
+  if (!isPlainObject(notices)) {
     return prefs
   }
-  const ids: unknown[] = notices.dismissedIds
-  const bad = ids.flatMap((id, i) => (isNoticeId(id) ? [] : [`notices.dismissedIds[${i}]`]))
-  if (bad.length === 0) {
+  const next = { ...notices }
+  const reset: string[] = []
+  if ('enabled' in notices && typeof notices.enabled !== 'boolean') {
+    next.enabled = DEFAULT_NOTICE_PREFS.enabled
+    reset.push('notices.enabled')
+  }
+  const checked = notices.lastCheckedAt
+  if ('lastCheckedAt' in notices && checked !== null && typeof checked !== 'string') {
+    next.lastCheckedAt = DEFAULT_NOTICE_PREFS.lastCheckedAt
+    reset.push('notices.lastCheckedAt')
+  }
+  const ids: unknown = notices.dismissedIds
+  if (ids !== undefined && !Array.isArray(ids)) {
+    next.dismissedIds = []
+    reset.push('notices.dismissedIds')
+  }
+  const bad = Array.isArray(ids)
+    ? ids.flatMap((id, i) => (isNoticeId(id) ? [] : [`notices.dismissedIds[${i}]`]))
+    : []
+  if (Array.isArray(ids) && bad.length > 0) next.dismissedIds = ids.filter(isNoticeId)
+  if (reset.length === 0 && bad.length === 0) {
     return prefs
   }
-  report?.(
-    `${bad.join(', ')} ${bad.length === 1 ? 'is not a notice id' : 'are not notice ids'}`,
-    'dropped',
-  )
-  return { ...prefs, notices: { ...notices, dismissedIds: ids.filter(isNoticeId) } }
+  if (reset.length > 0) report?.(`Reset to default: ${reset.join(', ')}`)
+  if (bad.length > 0) {
+    report?.(
+      `${bad.join(', ')} ${bad.length === 1 ? 'is not a notice id' : 'are not notice ids'}`,
+      'dropped',
+    )
+  }
+  return { ...prefs, notices: next }
 }
 
 /**
@@ -247,6 +279,22 @@ export function healStoredAudioGameMode(
   }
   report?.('Reset to default: audioGameMode.cueDurationMin, audioGameMode.cueDurationMax')
   return { ...prefs, audioGameMode: healed }
+}
+
+/**
+ * Folds the flat USB sender keys of a v2 file, `enttecProPort`, `openDmxPort` and `openDmxSpeed`,
+ * into `enttecProConfig` and `openDmxConfig` when a later file carries them, as a hand edit can.
+ * The sender repairs run on the folded settings after it.
+ */
+export function foldStraySenderFlatKeys(prefs: AppPreferences): AppPreferences {
+  if (!isPlainObject(prefs) || !hasStraySenderFlatKeys(prefs)) {
+    return prefs
+  }
+  const base = { ...prefs }
+  for (const key of LEGACY_FLAT_SENDER_PREF_KEYS) {
+    delete base[key]
+  }
+  return applyLegacySenderFlatToNested(prefs, base)
 }
 
 /**

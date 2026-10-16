@@ -35,7 +35,7 @@ const mockControllerManager = {
 }
 
 // Self-contained factories (no outer-const references): the handler value-imports `dialog` and
-// `fs/promises`, so these factories run at module load — before module-body consts initialize.
+// `fs/promises`, so these factories run at module load, before module-body consts initialize.
 // `ipcMain` reaches the handler via its parameter (mockIpcMain), so electron's stub is unused.
 jest.mock('electron', () => ({
   ipcMain: { handle: jest.fn(), on: jest.fn() },
@@ -45,6 +45,7 @@ jest.mock('electron', () => ({
 jest.mock('fs/promises', () => ({
   writeFile: jest.fn(),
   readFile: jest.fn(),
+  stat: jest.fn(() => Promise.resolve({ size: 2048 })),
 }))
 
 type AsyncMock = jest.Mock<(...args: unknown[]) => Promise<unknown>>
@@ -52,6 +53,7 @@ const mockShowSaveDialog = dialog.showSaveDialog as unknown as AsyncMock
 const mockShowOpenDialog = dialog.showOpenDialog as unknown as AsyncMock
 const mockWriteFile = writeFile as unknown as AsyncMock
 const mockReadFile = readFile as unknown as AsyncMock
+const mockStat = jest.requireMock<{ stat: AsyncMock }>('fs/promises').stat
 
 jest.mock('../../utils/windowUtils', () => ({
   sendToAllWindows: jest.fn(),
@@ -194,10 +196,10 @@ describe('registerLightsRigsConfigHandlers (RIGS export / import)', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     getUserLights.mockReturnValue([])
+    registerLightsRigsConfigHandlers(mockIpcMain as never, mockControllerManager as never)
   })
 
   it('export: returns an error when the rig is not found', async () => {
-    registerLightsRigsConfigHandlers(mockIpcMain as never, mockControllerManager as never)
     getDmxRig.mockReturnValue(null)
     const r = await getHandler(RIGS.EXPORT)(null, 'missing')
     expect(r).toEqual({ success: false, error: 'Rig not found.' })
@@ -205,14 +207,12 @@ describe('registerLightsRigsConfigHandlers (RIGS export / import)', () => {
   })
 
   it('export: rejects an empty rig id', async () => {
-    registerLightsRigsConfigHandlers(mockIpcMain as never, mockControllerManager as never)
     const r = await getHandler(RIGS.EXPORT)(null, '')
     expect(r).toMatchObject({ success: false })
     expect(getDmxRig).not.toHaveBeenCalled()
   })
 
   it('export: returns the cancel error when the save dialog is dismissed', async () => {
-    registerLightsRigsConfigHandlers(mockIpcMain as never, mockControllerManager as never)
     getDmxRig.mockReturnValue(exampleRig)
     mockShowSaveDialog.mockResolvedValue({ canceled: true })
     const r = await getHandler(RIGS.EXPORT)(null, 'r1')
@@ -221,7 +221,6 @@ describe('registerLightsRigsConfigHandlers (RIGS export / import)', () => {
   })
 
   it('import-pick: returns the parsed rig + templates without committing', async () => {
-    registerLightsRigsConfigHandlers(mockIpcMain as never, mockControllerManager as never)
     const template = {
       id: 't1',
       position: 0,
@@ -254,14 +253,22 @@ describe('registerLightsRigsConfigHandlers (RIGS export / import)', () => {
   })
 
   it('import-pick: returns the cancel error when dismissed', async () => {
-    registerLightsRigsConfigHandlers(mockIpcMain as never, mockControllerManager as never)
     mockShowOpenDialog.mockResolvedValue({ canceled: true, filePaths: [] })
     const r = await getHandler(RIGS.IMPORT_PICK)(null, undefined)
     expect(r).toEqual({ success: false, error: 'User cancelled import.', cancelled: true })
   })
 
+  it('import-pick: refuses a file far larger than any rig export without reading it', async () => {
+    mockShowOpenDialog.mockResolvedValue({ canceled: false, filePaths: ['/in/rig.json'] })
+    mockStat.mockResolvedValueOnce({ size: 20 * 1024 * 1024 })
+
+    const r = await getHandler(RIGS.IMPORT_PICK)(null, undefined)
+
+    expect(r).toEqual({ success: false, error: 'That file is too large to be a rig export.' })
+    expect(mockReadFile).not.toHaveBeenCalled()
+  })
+
   it('import-pick: rejects malformed JSON', async () => {
-    registerLightsRigsConfigHandlers(mockIpcMain as never, mockControllerManager as never)
     mockShowOpenDialog.mockResolvedValue({ canceled: false, filePaths: ['/in/rig.json'] })
     mockReadFile.mockResolvedValue('{ not json')
     const r = await getHandler(RIGS.IMPORT_PICK)(null, undefined)
@@ -270,7 +277,6 @@ describe('registerLightsRigsConfigHandlers (RIGS export / import)', () => {
   })
 
   it('import-pick: rejects a file that is not a rig export', async () => {
-    registerLightsRigsConfigHandlers(mockIpcMain as never, mockControllerManager as never)
     mockShowOpenDialog.mockResolvedValue({ canceled: false, filePaths: ['/in/rig.json'] })
     mockReadFile.mockResolvedValue(JSON.stringify({ type: 'not-a-rig' }))
     const r = await getHandler(RIGS.IMPORT_PICK)(null, undefined)

@@ -195,7 +195,6 @@ export {
   getPacketFormatWarnings,
   getRb3Mode,
   getRb3Stats,
-  setCueStyle,
   setListenCueData,
 } from './ipc/listeners'
 

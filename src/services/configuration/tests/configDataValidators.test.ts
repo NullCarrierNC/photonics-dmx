@@ -10,8 +10,6 @@ type Prefs = Parameters<typeof validateAppPreferencesData>[0]
 
 function validPrefs(): Prefs {
   return {
-    effectDebounce: 0,
-    complex: false,
     cueDomains: createDefaultCueDomains(),
     cueConsistencyWindow: 2000,
     clockRate: 10,

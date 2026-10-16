@@ -84,7 +84,6 @@ export const CUE = {
   RB3E_LISTENER_ENABLED: 'rb3e-listener-enabled',
   RB3E_LISTENER_DISABLED: 'rb3e-listener-disabled',
   SET_LISTEN_CUE_DATA: 'set-listen-cue-data',
-  CUE_STYLE: 'cue-style',
 } as const
 
 // ---- Light / senders / simulation ----
@@ -274,11 +273,7 @@ export const ALL_INVOKE_CHANNELS: readonly string[] = INVOKE_CHANNEL_GROUPS.flat
  * Every renderer-to-main fire-and-forget channel, the keys of IpcSendMap. The preload forwards
  * `send` on these alone, so an invoke-only channel cannot be sent to.
  */
-export const ALL_SEND_CHANNELS = [
-  CUE.SET_LISTEN_CUE_DATA,
-  CUE.CUE_STYLE,
-  LIGHT.CONSOLE_SEND_DMX,
-] as const
+export const ALL_SEND_CHANNELS = [CUE.SET_LISTEN_CUE_DATA, LIGHT.CONSOLE_SEND_DMX] as const
 
 /** Main process -> renderer (one-way send). Use when main calls webContents.send(). */
 export const RENDERER_RECEIVE = {

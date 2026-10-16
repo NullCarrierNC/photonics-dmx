@@ -9,6 +9,7 @@ jest.mock('electron', () => ({
 
 import { ConfigurationManager } from '../ConfigurationManager'
 import { DEFAULT_PREFERENCES } from '../configurationDefaults'
+import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../../shared/dmxOutputRefresh'
 
 const createdDirs: string[] = []
 
@@ -102,16 +103,34 @@ describe('startup migrations on a real config directory', () => {
     fs.writeFileSync(path.join(dir, 'prefs.json'), JSON.stringify({ version: 7, data: prefs }))
 
     const cm = new ConfigurationManager()
-    await cm.setPreference('complex', true)
+    await cm.setPreference('motionEnabled', false)
 
     expect(cm.getPreference('enttecProConfig')?.port).toBe('/dev/tty.usbserial-STRAY')
     const onDisk = readData(dir, 'prefs.json') as {
       enttecProConfig?: { port?: string }
-      complex?: boolean
+      motionEnabled?: boolean
     }
-    expect(onDisk.complex).toBe(true)
+    expect(onDisk.motionEnabled).toBe(false)
     expect(onDisk.enttecProConfig?.port).toBe('/dev/tty.usbserial-STRAY')
     expect(onDisk).not.toHaveProperty('enttecProPort')
+  })
+})
+
+describe('a stray flat sender key at launch', () => {
+  it('loads a stray Open DMX rate beside the nested block within the Open DMX range', async () => {
+    const dir = freshConfigDir()
+    const prefs: Record<string, unknown> = Object.fromEntries(Object.entries(DEFAULT_PREFERENCES))
+    prefs.openDmxConfig = { port: '', dmxSpeed: 40 }
+    prefs.openDmxSpeed = 500
+    fs.writeFileSync(path.join(dir, 'prefs.json'), JSON.stringify({ version: 7, data: prefs }))
+
+    const cm = new ConfigurationManager()
+    await cm.settled()
+
+    expect(cm.getPreference('openDmxConfig')?.dmxSpeed).toBe(DMX_OUTPUT_REFRESH_RATE_HZ_MAX)
+    const onDisk = readData(dir, 'prefs.json') as { openDmxConfig?: { dmxSpeed?: number } }
+    expect(onDisk.openDmxConfig?.dmxSpeed).toBe(DMX_OUTPUT_REFRESH_RATE_HZ_MAX)
+    expect(onDisk).not.toHaveProperty('openDmxSpeed')
   })
 })
 
@@ -122,10 +141,10 @@ describe('a corrupt prefs.json left in place at launch', () => {
     fs.unlinkSync(path.join(dir, 'prefs.json'))
 
     await cm.setPreference('clockRate', 50)
-    await cm.setPreference('complex', false)
+    await cm.setPreference('motionEnabled', false)
 
     expect(cm.getPreference('clockRate')).toBe(50)
-    expect(readData(dir, 'prefs.json')).toMatchObject({ clockRate: 50, complex: false })
+    expect(readData(dir, 'prefs.json')).toMatchObject({ clockRate: 50, motionEnabled: false })
   })
 
   itWhenRenameCanBeRefused('keeps a hand repair of the file at the next save', async () => {
@@ -134,10 +153,10 @@ describe('a corrupt prefs.json left in place at launch', () => {
     const repaired = { ...structuredClone(DEFAULT_PREFERENCES), clockRate: 33 }
     fs.writeFileSync(path.join(dir, 'prefs.json'), JSON.stringify({ version: 7, data: repaired }))
 
-    await cm.setPreference('complex', false)
+    await cm.setPreference('motionEnabled', false)
 
     expect(cm.getPreference('clockRate')).toBe(33)
-    expect(readData(dir, 'prefs.json')).toMatchObject({ clockRate: 33, complex: false })
+    expect(readData(dir, 'prefs.json')).toMatchObject({ clockRate: 33, motionEnabled: false })
     expect(fs.readdirSync(dir).filter((f) => f.startsWith('prefs.corrupt-'))).toEqual([])
   })
 
@@ -147,12 +166,12 @@ describe('a corrupt prefs.json left in place at launch', () => {
       const dir = freshConfigDir()
       const cm = launchOverCorruptPrefsLeftInPlace(dir)
 
-      await cm.setPreference('complex', false)
+      await cm.setPreference('motionEnabled', false)
 
       const backups = fs.readdirSync(dir).filter((f) => f.startsWith('prefs.corrupt-'))
       expect(backups).toHaveLength(1)
       expect(fs.readFileSync(path.join(dir, backups[0]), 'utf8')).toContain('not json')
-      expect(readData(dir, 'prefs.json')).toMatchObject({ complex: false })
+      expect(readData(dir, 'prefs.json')).toMatchObject({ motionEnabled: false })
     },
   )
 
@@ -170,15 +189,15 @@ describe('a prefs.json written by a newer version', () => {
   it('uses its settings and saves nothing over it', async () => {
     const dir = freshConfigDir()
     const newer = { ...structuredClone(DEFAULT_PREFERENCES), clockRate: 25, fromNewer: true }
-    const content = JSON.stringify({ version: 8, data: newer })
+    const content = JSON.stringify({ version: 9, data: newer })
     fs.writeFileSync(path.join(dir, 'prefs.json'), content)
 
     const cm = new ConfigurationManager()
     const events = cm.drainConfigCorruptRecovery()
-    await expect(cm.setPreference('complex', false)).rejects.toThrow(/newer version/)
+    await expect(cm.setPreference('motionEnabled', false)).rejects.toThrow(/newer version/)
 
     expect(cm.getPreference('clockRate')).toBe(25)
-    expect(cm.getPreference('complex')).toBe(DEFAULT_PREFERENCES.complex)
+    expect(cm.getPreference('motionEnabled')).toBe(DEFAULT_PREFERENCES.motionEnabled)
     expect(fs.readFileSync(path.join(dir, 'prefs.json'), 'utf8')).toBe(content)
     expect(events).toEqual([
       expect.objectContaining({ fileName: 'prefs.json', reason: 'newerVersion' }),
@@ -189,7 +208,7 @@ describe('a prefs.json written by a newer version', () => {
 describe('a prefs.json holding no usable settings', () => {
   const storedPrefs = { ...structuredClone(DEFAULT_PREFERENCES), clockRate: 33 }
   it.each([
-    ...[0, 1, 2, 3, 4, 5, 6, 7].map((version) => [
+    ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((version) => [
       `data null at version ${version}`,
       JSON.stringify({ version, data: null }),
     ]),
@@ -198,13 +217,13 @@ describe('a prefs.json holding no usable settings', () => {
     ['a bare null', 'null'],
     ['a bare list', JSON.stringify([storedPrefs])],
     ['data with no version', JSON.stringify({ data: storedPrefs })],
-    ['a version with no data', JSON.stringify({ version: 7, ...storedPrefs })],
+    ['a version with no data', JSON.stringify({ version: 8, ...storedPrefs })],
   ])('moves %s aside and starts from the defaults', async (_, text) => {
     const dir = freshConfigDir()
     fs.writeFileSync(path.join(dir, 'prefs.json'), text)
 
     const cm = new ConfigurationManager()
-    await cm.setPreference('complex', false)
+    await cm.setPreference('motionEnabled', false)
 
     expect(cm.drainConfigCorruptRecovery()).toEqual([
       expect.objectContaining({ fileName: 'prefs.json', reason: 'schema' }),
@@ -213,6 +232,6 @@ describe('a prefs.json holding no usable settings', () => {
     const backups = fs.readdirSync(dir).filter((f) => f.startsWith('prefs.corrupt-'))
     expect(backups).toHaveLength(1)
     expect(fs.readFileSync(path.join(dir, backups[0]), 'utf8')).toBe(text)
-    expect(readData(dir, 'prefs.json')).toMatchObject({ complex: false })
+    expect(readData(dir, 'prefs.json')).toMatchObject({ motionEnabled: false })
   })
 })

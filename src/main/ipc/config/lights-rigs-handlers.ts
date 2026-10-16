@@ -22,6 +22,9 @@ import { writeFileAtomic } from '../../../photonics-dmx/helpers/atomicFileWrite'
 
 const log = createLogger('Ipc.LightsRigs')
 
+/** Far above any real rig export, which runs to kilobytes. */
+const MAX_RIG_IMPORT_BYTES = 5 * 1024 * 1024
+
 /** Strip path separators and characters illegal in filenames so a rig name is a safe default path. */
 function sanitizeRigFilename(name: string): string {
   const cleaned = name
@@ -179,7 +182,7 @@ export function registerLightsRigsConfigHandlers(
     return { success: true, path: result.filePath }
   })
 
-  // Pick + parse + validate a rig export file. Does NOT commit — the renderer resolves template
+  // Pick + parse + validate a rig export file. Does NOT commit: the renderer resolves template
   // de-duplication and the new rig name in a modal, then persists via SAVE_MY_LIGHTS / SAVE_DMX_RIG.
   handleInvoke(ipcMain, RIGS.IMPORT_PICK, log, async () => {
     const result = await dialog.showOpenDialog({
@@ -191,6 +194,9 @@ export function registerLightsRigsConfigHandlers(
     }
 
     const sourcePath = result.filePaths[0]
+    if ((await fs.stat(sourcePath)).size > MAX_RIG_IMPORT_BYTES) {
+      return { success: false, error: 'That file is too large to be a rig export.' }
+    }
     const raw = await fs.readFile(sourcePath, 'utf-8')
     let parsed: unknown
     try {
