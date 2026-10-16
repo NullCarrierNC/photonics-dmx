@@ -239,8 +239,9 @@ describe('DmxAccessories', () => {
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-    fireEvent.click(screen.getByLabelText('sACN'))
-    fireEvent.click(screen.getByLabelText('Art-Net'))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByLabelText('sACN'))
+    fireEvent.click(within(dialog).getByLabelText('Art-Net'))
 
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     expect(screen.getByRole('alert')).toHaveTextContent('Tick at least one DMX adapter')
@@ -252,11 +253,52 @@ describe('DmxAccessories', () => {
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-    expect(screen.getByRole('note')).toHaveTextContent('Not routed to sACN.')
+    expect(within(screen.getByRole('dialog')).getByRole('note')).toHaveTextContent(
+      'Not routed to sACN.',
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(saveAccessories).toHaveBeenCalledTimes(1))
     expect(saveAccessories.mock.calls[0]![0][0]).not.toHaveProperty('outputs')
+  })
+
+  it('switches a DMX adapter straight from the card', async () => {
+    renderPage([smokeMachine()], {
+      dmxOutputConfig: { sacnEnabled: true, artNetEnabled: true },
+    })
+
+    const adapters = within(screen.getByTestId('accessory-smoke-1')).getByRole('group', {
+      name: 'DMX Adapters',
+    })
+    fireEvent.click(within(adapters).getByLabelText('Art-Net'))
+
+    await waitFor(() =>
+      expect(saveAccessories).toHaveBeenCalledWith([
+        smokeMachine({ outputs: ['sacn', 'enttecpro', 'opendmx'] }),
+      ]),
+    )
+  })
+
+  it('keeps the last routed adapter ticked on the card', () => {
+    renderPage([smokeMachine({ outputs: ['sacn'] })], {
+      dmxOutputConfig: { sacnEnabled: true, artNetEnabled: true },
+    })
+
+    const card = within(screen.getByTestId('accessory-smoke-1'))
+    expect(card.getByLabelText('sACN')).toBeChecked()
+    expect(card.getByLabelText('sACN')).toBeDisabled()
+    expect(card.getByLabelText('Art-Net')).not.toBeChecked()
+    expect(card.getByLabelText('Art-Net')).toBeEnabled()
+  })
+
+  it('shows no adapter choice on the card with one adapter enabled', () => {
+    renderPage([smokeMachine({ outputs: ['artnet'] })], {
+      dmxOutputConfig: { sacnEnabled: true, artNetEnabled: false },
+    })
+
+    const card = within(screen.getByTestId('accessory-smoke-1'))
+    expect(card.queryByRole('group', { name: 'DMX Adapters' })).toBeNull()
+    expect(card.getByRole('note')).toHaveTextContent('Not routed to sACN.')
   })
 
   it('shows a typed duration as typed and refuses it in seconds', () => {

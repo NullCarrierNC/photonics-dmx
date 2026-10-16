@@ -16,6 +16,7 @@ import {
   worstConflictLevel,
 } from '../components/accessories/accessoryChannelConflicts'
 import { newAccessory } from '../components/accessories/accessoryDisplay'
+import { withOutputToggled } from '../components/accessories/accessoryRouting'
 import { createLogger } from '../../../shared/logger'
 
 const log = createLogger('DmxAccessories')
@@ -158,6 +159,11 @@ const DmxAccessories = () => {
               onToggleEnabled={(enabled) =>
                 void persist(
                   accessories.map((a) => (a.id === accessory.id ? { ...a, enabled } : a)),
+                )
+              }
+              onToggleOutput={(id) =>
+                void persist(
+                  accessories.map((a) => (a.id === accessory.id ? withOutputToggled(a, id) : a)),
                 )
               }
               onTest={() => void handleTest(accessory)}
