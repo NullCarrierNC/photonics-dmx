@@ -269,4 +269,22 @@ describe('DmxAccessories', () => {
     expect(maxDuration).toHaveValue(0.05)
     expect(screen.getByRole('alert')).toHaveTextContent('Max duration must be 0.1 to 60 seconds.')
   })
+
+  it('keeps the triggers and durations across a switch to fixed and back', async () => {
+    const strobed = smokeMachine({
+      triggers: [{ type: 'strobe' }],
+      maxDurationMs: 5000,
+      cooldownMs: 2000,
+      channels: [{ channel: 100, onValue: 200, offValue: 10 }],
+    })
+    renderPage([strobed])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'fixed' } })
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'triggered' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(saveAccessories).toHaveBeenCalledTimes(1))
+    expect(saveAccessories.mock.calls[0]![0][0]).toEqual(strobed)
+  })
 })

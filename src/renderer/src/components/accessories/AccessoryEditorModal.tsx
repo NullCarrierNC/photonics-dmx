@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useAtomValue } from 'jotai'
 import Modal from '../Modal'
 import { FIELD_CLASS } from '../controls/fieldClasses'
@@ -151,6 +151,8 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
 }) => {
   const outputs = useEnabledWireOutputs()
   const prefs = useAtomValue(lightingPrefsAtom)
+  // The accessory as it was before the last Type switch, so switching back restores it.
+  const [otherType, setOtherType] = useState<DmxAccessory | null>(null)
   const routed = (id: WireSenderId): boolean =>
     accessory.outputs === undefined || accessory.outputs.includes(id)
   // The DMX Adapters field shows only with two or more adapters enabled. While it is hidden the
@@ -212,7 +214,9 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
           aria-describedby="accessory-type-help"
           value={accessory.type}
           onChange={(event) => {
-            if (event.target.value !== accessory.type) onChange(switchAccessoryType(accessory))
+            if (event.target.value === accessory.type) return
+            onChange(switchAccessoryType(accessory, otherType))
+            setOtherType(accessory)
           }}
           className={FIELD_CLASS}>
           <option value="triggered">Triggered</option>
