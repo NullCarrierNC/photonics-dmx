@@ -572,10 +572,11 @@ export class YargNetworkListener extends EventEmitter {
 
     if (currentScene === 'Gameplay' && this.lastScene !== 'Gameplay') {
       log.info('YARG: Song starting - triggering blackout to clear the previous lighting')
-      // Reset the fallback window so it starts fresh from song start.
+      // The fallback window and the cue lifetime both start fresh from song start.
       this.lastCueReceivedAt = monotonicNowMs()
       this.fallbackActive = false
       this.inNonDrivingRun = false
+      this.cueLifetime.reset()
       // Trigger a fast blackout to clear the previous lighting. The song-start notice follows it
       // because it ends the chart-blackout hold that blackout arms, so a strobe the chart opens
       // with plays.
