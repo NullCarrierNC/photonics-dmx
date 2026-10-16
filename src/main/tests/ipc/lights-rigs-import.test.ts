@@ -3,6 +3,7 @@ import { dialog } from 'electron'
 import { readFile } from 'fs/promises'
 import { RIGS } from '../../../shared/ipcChannels'
 import { registerLightsRigsConfigHandlers } from '../../ipc/config/lights-rigs-handlers'
+import { isNativeDialogOpen } from '../../nativeDialogs'
 import { calledFromRenderer } from '../helpers/rendererEvent'
 
 jest.mock('electron', () => ({
@@ -71,6 +72,19 @@ describe('rig import', () => {
     jest.clearAllMocks()
     handlers.clear()
     registerLightsRigsConfigHandlers(ipcMain as never, {} as never)
+  })
+
+  it('counts the file picker as a dialog the app has open while it is up', async () => {
+    let openDuringPick = false
+    mockShowOpenDialog.mockImplementation(async () => {
+      openDuringPick = isNativeDialogOpen()
+      return { canceled: true, filePaths: [] }
+    })
+
+    await handlers.get(RIGS.IMPORT_PICK)?.(null, undefined)
+
+    expect(openDuringPick).toBe(true)
+    expect(isNativeDialogOpen()).toBe(false)
   })
 
   it('repairs a template stored without a channel map', async () => {

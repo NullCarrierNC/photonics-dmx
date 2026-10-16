@@ -25,6 +25,7 @@ jest.mock('electron', () => ({
 
 import { BrowserWindow, globalShortcut } from 'electron'
 import { BlackoutShortcut } from '../blackoutShortcut'
+import { openNativeDialog } from './helpers/nativeDialog'
 
 const getFocusedWindow = BrowserWindow.getFocusedWindow as jest.MockedFunction<() => unknown | null>
 const getAllWindows = BrowserWindow.getAllWindows as jest.MockedFunction<() => unknown[]>
@@ -130,6 +131,33 @@ describe('blackoutShortcut', () => {
     jest.runAllTimers()
 
     expect(register).not.toHaveBeenCalled()
+  })
+
+  it('leaves the key to a dialog the app opened, and takes it once the dialog closes', async () => {
+    getFocusedWindow.mockReturnValue(A_FOCUSED_WINDOW)
+    shortcut.init(toggle, { key: 'escape', scope: 'system-wide' })
+
+    // A dialog takes focus from every Photonics window while it is up.
+    const closeDialog = openNativeDialog()
+    getFocusedWindow.mockReturnValue(null)
+    emit('browser-window-blur')
+    jest.runAllTimers()
+    expect(register).not.toHaveBeenCalled()
+
+    await closeDialog()
+    jest.runAllTimers()
+
+    expect(register).toHaveBeenCalledWith(ESCAPE, expect.any(Function))
+  })
+
+  it('releases a held key as soon as a dialog opens', async () => {
+    shortcut.init(toggle, { key: 'escape', scope: 'system-wide' })
+    expect(register).toHaveBeenCalledTimes(1)
+
+    const closeDialog = openNativeDialog()
+
+    expect(unregister).toHaveBeenCalledWith(ESCAPE)
+    await closeDialog()
   })
 
   it('toggles blackout when the shortcut fires', () => {

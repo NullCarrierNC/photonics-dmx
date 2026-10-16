@@ -1,4 +1,5 @@
 import { IpcMain, dialog } from 'electron'
+import { withNativeDialog } from '../nativeDialogs'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { ControllerManager } from '../controllers/ControllerManager'
@@ -170,10 +171,12 @@ export function setupNodeCueHandlers(ipcMain: IpcMain, controllerManager: Contro
     if (!tab.ok) {
       return { success: false, error: tab.error }
     }
-    const result = await dialog.showOpenDialog({
-      properties: ['openFile'],
-      filters: [{ name: 'Node Cue Files', extensions: ['json'] }],
-    })
+    const result = await withNativeDialog(() =>
+      dialog.showOpenDialog({
+        properties: ['openFile'],
+        filters: [{ name: 'Node Cue Files', extensions: ['json'] }],
+      }),
+    )
 
     if (result.canceled || result.filePaths.length === 0) {
       return { success: false, error: 'User cancelled import.', cancelled: true }
@@ -222,11 +225,13 @@ export function setupNodeCueHandlers(ipcMain: IpcMain, controllerManager: Contro
     const resolvedSource = loader.resolveCueFilePathForIpc(filePath.value)
     await loader.readFile(resolvedSource) // ensure file is valid/exists
 
-    const result = await dialog.showSaveDialog({
-      title: 'Export Node Cue File',
-      defaultPath: path.basename(resolvedSource),
-      filters: [{ name: 'Node Cue Files', extensions: ['json'] }],
-    })
+    const result = await withNativeDialog(() =>
+      dialog.showSaveDialog({
+        title: 'Export Node Cue File',
+        defaultPath: path.basename(resolvedSource),
+        filters: [{ name: 'Node Cue Files', extensions: ['json'] }],
+      }),
+    )
 
     if (result.canceled || !result.filePath) {
       return { success: false, error: 'User cancelled export.', cancelled: true }

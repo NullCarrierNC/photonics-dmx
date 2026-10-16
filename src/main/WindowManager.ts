@@ -1,4 +1,5 @@
 import { BrowserWindow, dialog, shell, screen, type WebContents } from 'electron'
+import { withNativeDialog } from './nativeDialogs'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import type { ControllerManager } from './controllers/ControllerManager'
@@ -108,7 +109,7 @@ export class WindowManager {
 
   /**
    * Opens a renderer-supplied URL in the system browser, allowing only http(s). Anything else
-   * (file:, smb:, custom protocol handlers, unparseable strings) is dropped and logged — a
+   * (file:, smb:, custom protocol handlers, unparseable strings) is dropped and logged, since a
    * compromised renderer must not be able to launch arbitrary local handlers via window.open.
    */
   private openExternalSafely(url: string): void {
@@ -329,15 +330,17 @@ export class WindowManager {
   /** Asks whether to leave a page that holds unsaved changes. True to leave. */
   private async confirmLeave(window: BrowserWindow): Promise<boolean> {
     try {
-      const { response } = await dialog.showMessageBox(window, {
-        type: 'question',
-        buttons: ['Leave', 'Stay'],
-        defaultId: 1,
-        cancelId: 1,
-        title: 'Unsaved changes',
-        message: 'This page has unsaved changes.',
-        detail: 'Leave anyway and lose them?',
-      })
+      const { response } = await withNativeDialog(() =>
+        dialog.showMessageBox(window, {
+          type: 'question',
+          buttons: ['Leave', 'Stay'],
+          defaultId: 1,
+          cancelId: 1,
+          title: 'Unsaved changes',
+          message: 'This page has unsaved changes.',
+          detail: 'Leave anyway and lose them?',
+        }),
+      )
       return response === 0
     } catch (error) {
       log.error('Could not ask about unsaved changes, keeping the page:', error)
