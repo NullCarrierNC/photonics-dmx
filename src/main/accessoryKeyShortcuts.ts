@@ -1,5 +1,5 @@
 import { app, BrowserWindow, globalShortcut } from 'electron'
-import type { AccessoryKeyBinding, DmxAccessory } from '../photonics-dmx/types/accessories'
+import { accessoryKeyAccelerator, type DmxAccessory } from '../photonics-dmx/types/accessories'
 import type { AccessoryOutputState } from '../photonics-dmx/controllers/AccessoryOutputState'
 import { createLogger } from '../shared/logger'
 
@@ -7,56 +7,6 @@ const log = createLogger('accessoryKeyShortcuts')
 
 /** Long enough to swallow the blur that precedes a focus when moving between our own windows. */
 const RECONCILE_DEBOUNCE_MS = 50
-
-const NAMED_KEYS: Record<string, string> = {
-  Space: 'Space',
-  Enter: 'Enter',
-  Tab: 'Tab',
-  Backspace: 'Backspace',
-  Delete: 'Delete',
-  Insert: 'Insert',
-  Home: 'Home',
-  End: 'End',
-  PageUp: 'PageUp',
-  PageDown: 'PageDown',
-  ArrowUp: 'Up',
-  ArrowDown: 'Down',
-  ArrowLeft: 'Left',
-  ArrowRight: 'Right',
-  Minus: '-',
-  Equal: '=',
-  BracketLeft: '[',
-  BracketRight: ']',
-  Backslash: '\\',
-  Semicolon: ';',
-  Quote: "'",
-  Comma: ',',
-  Period: '.',
-  Slash: '/',
-  Backquote: '`',
-}
-
-/** The Electron accelerator for a binding, or null for a key Electron cannot name. */
-export function accessoryAccelerator(binding: AccessoryKeyBinding): string | null {
-  const { code } = binding
-  const key = /^Key[A-Z]$/.test(code)
-    ? code.slice(3)
-    : /^Digit\d$/.test(code)
-      ? code.slice(5)
-      : /^F\d{1,2}$/.test(code)
-        ? code
-        : /^Numpad\d$/.test(code)
-          ? `num${code.slice(6)}`
-          : NAMED_KEYS[code] ?? null
-  if (key === null) return null
-  const mods = [
-    binding.ctrl ? 'Control' : null,
-    binding.alt ? 'Alt' : null,
-    binding.shift ? 'Shift' : null,
-    binding.meta ? 'Super' : null,
-  ].filter((mod): mod is string => mod !== null)
-  return [...mods, key].join('+')
-}
 
 type KeyTarget = { id: string; trigger: number }
 
@@ -67,7 +17,7 @@ function systemWideTargets(accessories: readonly DmxAccessory[]): Map<string, Ke
     if (!accessory.enabled || accessory.type !== 'triggered') continue
     accessory.triggers.forEach((trigger, index) => {
       if (trigger.type !== 'key' || trigger.scope !== 'system-wide') return
-      const accelerator = accessoryAccelerator(trigger.binding)
+      const accelerator = accessoryKeyAccelerator(trigger.binding)
       if (accelerator === null) {
         log.warn(`${accessory.name}: ${trigger.binding.code} cannot be bound system wide`)
         return

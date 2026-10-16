@@ -10,7 +10,8 @@ import {
   ACCESSORY_MAX_DURATION_MS_MAX,
   ACCESSORY_MAX_DURATION_MS_MIN,
   RESERVED_ACCESSORY_KEY_CODES,
-  isSystemWideKeyBinding,
+  accessoryKeyAccelerator,
+  isFunctionKeyOrChord,
   type AccessoryChannel,
   type AccessoryFixedChannel,
   type AccessoryKeyBinding,
@@ -111,8 +112,11 @@ function parseTrigger(raw: unknown, path: string): Result<AccessoryTrigger> {
         if (raw.mode === 'while-held') {
           return fail(`${path} cannot be held system wide, since the OS reports no key release`)
         }
-        if (!isSystemWideKeyBinding(binding.value)) {
+        if (!isFunctionKeyOrChord(binding.value)) {
           return fail(`${path} needs a function key or a Ctrl, Alt or Meta chord system wide`)
+        }
+        if (accessoryKeyAccelerator(binding.value) === null) {
+          return fail(`${path}: the OS hook cannot take ${binding.value.code} system wide`)
         }
       }
       return {

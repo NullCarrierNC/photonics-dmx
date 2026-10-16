@@ -53,6 +53,30 @@ describe('AccessoryKeyTrigger', () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ scope: 'focused' }))
   })
 
+  it('moves a chord the OS hook cannot name to the focused scope', () => {
+    const { onChange, recorder } = renderTrigger()
+
+    fireEvent.keyDown(recorder, { code: 'IntlBackslash', ctrlKey: true })
+
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ scope: 'focused' }))
+  })
+
+  it('says a chord on a key the OS hook cannot name stays in focus', () => {
+    renderWithProviders(
+      <AccessoryKeyTrigger
+        trigger={{
+          ...F9,
+          binding: { code: 'Pause', ctrl: true, alt: false, shift: false, meta: false },
+          scope: 'focused',
+        }}
+        onChange={() => {}}
+      />,
+    )
+
+    expect(screen.getByRole('option', { name: 'System wide' })).toBeDisabled()
+    expect(screen.getByText(/System wide cannot take Ctrl\+Pause/)).toBeInTheDocument()
+  })
+
   it('stops recording on Escape and keeps the key it had', () => {
     const { onChange, recorder } = renderTrigger()
 

@@ -4,6 +4,7 @@ import { lightingPrefsAtom } from '../../atoms'
 import { FIELD_CLASS } from '../controls/fieldClasses'
 import {
   RESERVED_ACCESSORY_KEY_CODES,
+  isFunctionKeyOrChord,
   isSystemWideKeyBinding,
   type AccessoryKeyBinding,
   type AccessoryKeyMode,
@@ -138,7 +139,9 @@ export function AccessoryKeyTrigger({
       )}
       {!systemWideAllowed && (
         <p className="text-xs text-gray-500 dark:text-gray-400">
-          System wide needs a function key or a Ctrl, Alt or Meta chord.
+          {isFunctionKeyOrChord(trigger.binding)
+            ? `System wide cannot take ${keyBindingLabel(trigger.binding)}, so it fires only while Photonics is in focus.`
+            : 'System wide needs a function key or a Ctrl, Alt or Meta chord.'}
         </p>
       )}
       {trigger.scope === 'system-wide' && (

@@ -4,7 +4,7 @@ import { accessoriesAtom } from '../state/accessories'
 import { sendAccessoryKeyEdge } from '../ipcApi'
 import { isTypingTarget } from '../utils/isTypingTarget'
 import {
-  isSystemWideKeyBinding,
+  isFunctionKeyOrChord,
   type AccessoryKeyBinding,
   type DmxAccessory,
 } from '../../../photonics-dmx/types/accessories'
@@ -68,7 +68,7 @@ export function useAccessoryKeyTriggers(): void {
       if (event.repeat || event.isComposing || isRecordingTarget(event.target)) return
       for (const { id, trigger, binding } of triggers) {
         if (!matchesBinding(event, binding)) continue
-        if (!isSystemWideKeyBinding(binding) && isTypingTarget(event.target)) continue
+        if (!isFunctionKeyOrChord(binding) && isTypingTarget(event.target)) continue
         event.preventDefault()
         const pressed = { id, trigger, code: event.code }
         held.push(pressed)

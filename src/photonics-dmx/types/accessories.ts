@@ -93,12 +93,79 @@ export const ACCESSORY_COOLDOWN_MS_MAX = 300_000
 /** Function keys, which no typing or game control needs, so the OS hook can take them. */
 const FUNCTION_KEY = /^F(?:[1-9]|1\d|2[0-4])$/
 
+/** Electron's accelerator names for the codes it does not spell as the code itself. */
+const ACCELERATOR_KEY_NAMES: Readonly<Record<string, string>> = {
+  Space: 'Space',
+  Enter: 'Enter',
+  Tab: 'Tab',
+  Backspace: 'Backspace',
+  Delete: 'Delete',
+  Insert: 'Insert',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PageUp',
+  PageDown: 'PageDown',
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  ArrowLeft: 'Left',
+  ArrowRight: 'Right',
+  Minus: '-',
+  Equal: '=',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Backslash: '\\',
+  Semicolon: ';',
+  Quote: "'",
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+  Backquote: '`',
+  NumpadAdd: 'numadd',
+  NumpadSubtract: 'numsub',
+  NumpadMultiply: 'nummult',
+  NumpadDivide: 'numdiv',
+  NumpadDecimal: 'numdec',
+  NumLock: 'Numlock',
+  ScrollLock: 'Scrolllock',
+  PrintScreen: 'PrintScreen',
+}
+
+function acceleratorKey(code: string): string | null {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3)
+  if (/^Digit\d$/.test(code)) return code.slice(5)
+  if (FUNCTION_KEY.test(code)) return code
+  if (/^Numpad\d$/.test(code)) return `num${code.slice(6)}`
+  return ACCELERATOR_KEY_NAMES[code] ?? null
+}
+
+/**
+ * The Electron accelerator the OS hook registers for a binding, or null for a key Electron has no
+ * name for, such as Pause, ContextMenu or the ISO key beside left Shift.
+ */
+export function accessoryKeyAccelerator(binding: AccessoryKeyBinding): string | null {
+  const key = acceleratorKey(binding.code)
+  if (key === null) return null
+  const mods = [
+    binding.ctrl ? 'Control' : null,
+    binding.alt ? 'Alt' : null,
+    binding.shift ? 'Shift' : null,
+    binding.meta ? 'Super' : null,
+  ].filter((mod): mod is string => mod !== null)
+  return [...mods, key].join('+')
+}
+
+/** A function key or a chord with Ctrl, Alt or Meta, the keys no typing takes. */
+export function isFunctionKeyOrChord(binding: AccessoryKeyBinding): boolean {
+  return FUNCTION_KEY.test(binding.code) || binding.ctrl || binding.alt || binding.meta
+}
+
 /**
  * Whether a binding may be held system wide. The OS hook takes its key from every other
- * application, so only a function key or a chord with Ctrl, Alt or Meta qualifies.
+ * application, so only a function key or a chord with Ctrl, Alt or Meta qualifies, and only on a
+ * key Electron can name.
  */
 export function isSystemWideKeyBinding(binding: AccessoryKeyBinding): boolean {
-  return FUNCTION_KEY.test(binding.code) || binding.ctrl || binding.alt || binding.meta
+  return isFunctionKeyOrChord(binding) && accessoryKeyAccelerator(binding) !== null
 }
 
 /** Escape closes dialogs and can be the blackout key, so no accessory takes it. */

@@ -102,6 +102,13 @@ describe('parseDmxAccessory', () => {
     expect(parse({ triggers: [chord] }).ok).toBe(true)
   })
 
+  it('refuses a chord system wide on a key the OS hook cannot name', () => {
+    const chord = key('IntlBackslash', { scope: 'system-wide' })
+    chord.binding = { ...chord.binding, ctrl: true }
+
+    expect(errorOf({ triggers: [chord] })).toContain('cannot take')
+  })
+
   it('refuses a held key system wide', () => {
     expect(
       errorOf({ triggers: [key('F9', { scope: 'system-wide', mode: 'while-held' })] }),
