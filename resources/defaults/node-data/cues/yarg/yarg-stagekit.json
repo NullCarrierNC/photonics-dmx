@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 18,
+  "cueVersion": 19,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
@@ -7082,7 +7082,7 @@
     {
       "id": "cue-skv2-strobe-slow",
       "name": "Strobe Slow",
-      "description": "White strobe, lit for a sixteenth note then dark for one, never shorter than the rig can show.",
+      "description": "White strobe, lit for a sixteenth note then dark for one, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueType": "Strobe_Slow",
       "style": "secondary",
       "kind": "lighting",
@@ -7151,7 +7151,7 @@
               },
               "waitUntilTime": {
                 "source": "variable",
-                "name": "halfMs"
+                "name": "litMs"
               },
               "easing": {
                 "source": "literal",
@@ -7304,6 +7304,43 @@
               "value": 1000
             },
             "assignTo": "halfMs"
+          },
+          {
+            "id": "cue-skv2-strobe-slow-first",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "first-flash-ms",
+            "assignTo": "firstMs"
+          },
+          {
+            "id": "cue-skv2-strobe-slow-lit-ms",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "halfMs"
+            },
+            "min": {
+              "source": "variable",
+              "name": "firstMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "litMs"
+          },
+          {
+            "id": "cue-skv2-strobe-slow-first-done",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "firstMs",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
         "eventRaisers": [],
@@ -7315,6 +7352,10 @@
         {
           "from": "cue-skv2-strobe-slow-start",
           "to": "cue-skv2-strobe-slow-lights"
+        },
+        {
+          "from": "cue-skv2-strobe-slow-lights",
+          "to": "cue-skv2-strobe-slow-first"
         },
         {
           "from": "cue-skv2-strobe-slow-called",
@@ -7338,10 +7379,18 @@
         },
         {
           "from": "cue-skv2-strobe-slow-half",
+          "to": "cue-skv2-strobe-slow-lit-ms"
+        },
+        {
+          "from": "cue-skv2-strobe-slow-lit-ms",
           "to": "cue-skv2-strobe-slow-lit"
         },
         {
           "from": "cue-skv2-strobe-slow-lit",
+          "to": "cue-skv2-strobe-slow-first-done"
+        },
+        {
+          "from": "cue-skv2-strobe-slow-first-done",
           "to": "cue-skv2-strobe-slow-dark"
         }
       ],
@@ -7357,11 +7406,11 @@
           },
           "cue-skv2-strobe-slow-lit": {
             "x": 280.0,
-            "y": 900.0
+            "y": 1050.0
           },
           "cue-skv2-strobe-slow-dark": {
             "x": 280.0,
-            "y": 1050.0
+            "y": 1350.0
           },
           "cue-skv2-strobe-slow-lights": {
             "x": 0.0,
@@ -7386,6 +7435,18 @@
           "cue-skv2-strobe-slow-half": {
             "x": 280.0,
             "y": 750.0
+          },
+          "cue-skv2-strobe-slow-first": {
+            "x": 0.0,
+            "y": 300.0
+          },
+          "cue-skv2-strobe-slow-lit-ms": {
+            "x": 280.0,
+            "y": 900.0
+          },
+          "cue-skv2-strobe-slow-first-done": {
+            "x": 280.0,
+            "y": 1200.0
           }
         },
         "viewport": {
@@ -7436,13 +7497,27 @@
           "scope": "cue",
           "initialValue": 125,
           "isParameter": false
+        },
+        {
+          "name": "firstMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "litMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 125,
+          "isParameter": false
         }
       ]
     },
     {
       "id": "cue-skv2-strobe-medium",
       "name": "Strobe Medium",
-      "description": "White strobe, lit for a 24th note then dark for one, never shorter than the rig can show.",
+      "description": "White strobe, lit for a 24th note then dark for one, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueType": "Strobe_Medium",
       "style": "secondary",
       "kind": "lighting",
@@ -7511,7 +7586,7 @@
               },
               "waitUntilTime": {
                 "source": "variable",
-                "name": "halfMs"
+                "name": "litMs"
               },
               "easing": {
                 "source": "literal",
@@ -7664,6 +7739,43 @@
               "value": 1000
             },
             "assignTo": "halfMs"
+          },
+          {
+            "id": "cue-skv2-strobe-medium-first",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "first-flash-ms",
+            "assignTo": "firstMs"
+          },
+          {
+            "id": "cue-skv2-strobe-medium-lit-ms",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "halfMs"
+            },
+            "min": {
+              "source": "variable",
+              "name": "firstMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "litMs"
+          },
+          {
+            "id": "cue-skv2-strobe-medium-first-done",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "firstMs",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
         "eventRaisers": [],
@@ -7675,6 +7787,10 @@
         {
           "from": "cue-skv2-strobe-medium-start",
           "to": "cue-skv2-strobe-medium-lights"
+        },
+        {
+          "from": "cue-skv2-strobe-medium-lights",
+          "to": "cue-skv2-strobe-medium-first"
         },
         {
           "from": "cue-skv2-strobe-medium-called",
@@ -7698,10 +7814,18 @@
         },
         {
           "from": "cue-skv2-strobe-medium-half",
+          "to": "cue-skv2-strobe-medium-lit-ms"
+        },
+        {
+          "from": "cue-skv2-strobe-medium-lit-ms",
           "to": "cue-skv2-strobe-medium-lit"
         },
         {
           "from": "cue-skv2-strobe-medium-lit",
+          "to": "cue-skv2-strobe-medium-first-done"
+        },
+        {
+          "from": "cue-skv2-strobe-medium-first-done",
           "to": "cue-skv2-strobe-medium-dark"
         }
       ],
@@ -7717,11 +7841,11 @@
           },
           "cue-skv2-strobe-medium-lit": {
             "x": 280.0,
-            "y": 900.0
+            "y": 1050.0
           },
           "cue-skv2-strobe-medium-dark": {
             "x": 280.0,
-            "y": 1050.0
+            "y": 1350.0
           },
           "cue-skv2-strobe-medium-lights": {
             "x": 0.0,
@@ -7746,6 +7870,18 @@
           "cue-skv2-strobe-medium-half": {
             "x": 280.0,
             "y": 750.0
+          },
+          "cue-skv2-strobe-medium-first": {
+            "x": 0.0,
+            "y": 300.0
+          },
+          "cue-skv2-strobe-medium-lit-ms": {
+            "x": 280.0,
+            "y": 900.0
+          },
+          "cue-skv2-strobe-medium-first-done": {
+            "x": 280.0,
+            "y": 1200.0
           }
         },
         "viewport": {
@@ -7796,13 +7932,27 @@
           "scope": "cue",
           "initialValue": 125,
           "isParameter": false
+        },
+        {
+          "name": "firstMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "litMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 125,
+          "isParameter": false
         }
       ]
     },
     {
       "id": "cue-skv2-strobe-fast",
       "name": "Strobe Fast",
-      "description": "White strobe, lit for a 32nd note then dark for one, never shorter than the rig can show.",
+      "description": "White strobe, lit for a 32nd note then dark for one, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueType": "Strobe_Fast",
       "style": "secondary",
       "kind": "lighting",
@@ -7871,7 +8021,7 @@
               },
               "waitUntilTime": {
                 "source": "variable",
-                "name": "halfMs"
+                "name": "litMs"
               },
               "easing": {
                 "source": "literal",
@@ -8024,6 +8174,43 @@
               "value": 1000
             },
             "assignTo": "halfMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fast-first",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "first-flash-ms",
+            "assignTo": "firstMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fast-lit-ms",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "halfMs"
+            },
+            "min": {
+              "source": "variable",
+              "name": "firstMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "litMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fast-first-done",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "firstMs",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
         "eventRaisers": [],
@@ -8035,6 +8222,10 @@
         {
           "from": "cue-skv2-strobe-fast-start",
           "to": "cue-skv2-strobe-fast-lights"
+        },
+        {
+          "from": "cue-skv2-strobe-fast-lights",
+          "to": "cue-skv2-strobe-fast-first"
         },
         {
           "from": "cue-skv2-strobe-fast-called",
@@ -8058,10 +8249,18 @@
         },
         {
           "from": "cue-skv2-strobe-fast-half",
+          "to": "cue-skv2-strobe-fast-lit-ms"
+        },
+        {
+          "from": "cue-skv2-strobe-fast-lit-ms",
           "to": "cue-skv2-strobe-fast-lit"
         },
         {
           "from": "cue-skv2-strobe-fast-lit",
+          "to": "cue-skv2-strobe-fast-first-done"
+        },
+        {
+          "from": "cue-skv2-strobe-fast-first-done",
           "to": "cue-skv2-strobe-fast-dark"
         }
       ],
@@ -8077,11 +8276,11 @@
           },
           "cue-skv2-strobe-fast-lit": {
             "x": 280.0,
-            "y": 900.0
+            "y": 1050.0
           },
           "cue-skv2-strobe-fast-dark": {
             "x": 280.0,
-            "y": 1050.0
+            "y": 1350.0
           },
           "cue-skv2-strobe-fast-lights": {
             "x": 0.0,
@@ -8106,6 +8305,18 @@
           "cue-skv2-strobe-fast-half": {
             "x": 280.0,
             "y": 750.0
+          },
+          "cue-skv2-strobe-fast-first": {
+            "x": 0.0,
+            "y": 300.0
+          },
+          "cue-skv2-strobe-fast-lit-ms": {
+            "x": 280.0,
+            "y": 900.0
+          },
+          "cue-skv2-strobe-fast-first-done": {
+            "x": 280.0,
+            "y": 1200.0
           }
         },
         "viewport": {
@@ -8156,13 +8367,27 @@
           "scope": "cue",
           "initialValue": 125,
           "isParameter": false
+        },
+        {
+          "name": "firstMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "litMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 125,
+          "isParameter": false
         }
       ]
     },
     {
       "id": "cue-skv2-strobe-fastest",
       "name": "Strobe Fastest",
-      "description": "White strobe, lit for a 64th note then dark for one, never shorter than the rig can show.",
+      "description": "White strobe, lit for a 64th note then dark for one, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueType": "Strobe_Fastest",
       "style": "secondary",
       "kind": "lighting",
@@ -8231,7 +8456,7 @@
               },
               "waitUntilTime": {
                 "source": "variable",
-                "name": "halfMs"
+                "name": "litMs"
               },
               "easing": {
                 "source": "literal",
@@ -8384,6 +8609,43 @@
               "value": 1000
             },
             "assignTo": "halfMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fastest-first",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "first-flash-ms",
+            "assignTo": "firstMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fastest-lit-ms",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "halfMs"
+            },
+            "min": {
+              "source": "variable",
+              "name": "firstMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "litMs"
+          },
+          {
+            "id": "cue-skv2-strobe-fastest-first-done",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "firstMs",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
         "eventRaisers": [],
@@ -8395,6 +8657,10 @@
         {
           "from": "cue-skv2-strobe-fastest-start",
           "to": "cue-skv2-strobe-fastest-lights"
+        },
+        {
+          "from": "cue-skv2-strobe-fastest-lights",
+          "to": "cue-skv2-strobe-fastest-first"
         },
         {
           "from": "cue-skv2-strobe-fastest-called",
@@ -8418,10 +8684,18 @@
         },
         {
           "from": "cue-skv2-strobe-fastest-half",
+          "to": "cue-skv2-strobe-fastest-lit-ms"
+        },
+        {
+          "from": "cue-skv2-strobe-fastest-lit-ms",
           "to": "cue-skv2-strobe-fastest-lit"
         },
         {
           "from": "cue-skv2-strobe-fastest-lit",
+          "to": "cue-skv2-strobe-fastest-first-done"
+        },
+        {
+          "from": "cue-skv2-strobe-fastest-first-done",
           "to": "cue-skv2-strobe-fastest-dark"
         }
       ],
@@ -8437,11 +8711,11 @@
           },
           "cue-skv2-strobe-fastest-lit": {
             "x": 280.0,
-            "y": 900.0
+            "y": 1050.0
           },
           "cue-skv2-strobe-fastest-dark": {
             "x": 280.0,
-            "y": 1050.0
+            "y": 1350.0
           },
           "cue-skv2-strobe-fastest-lights": {
             "x": 0.0,
@@ -8466,6 +8740,18 @@
           "cue-skv2-strobe-fastest-half": {
             "x": 280.0,
             "y": 750.0
+          },
+          "cue-skv2-strobe-fastest-first": {
+            "x": 0.0,
+            "y": 300.0
+          },
+          "cue-skv2-strobe-fastest-lit-ms": {
+            "x": 280.0,
+            "y": 900.0
+          },
+          "cue-skv2-strobe-fastest-first-done": {
+            "x": 280.0,
+            "y": 1200.0
           }
         },
         "viewport": {
@@ -8512,6 +8798,20 @@
         },
         {
           "name": "halfMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 125,
+          "isParameter": false
+        },
+        {
+          "name": "firstMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "litMs",
           "type": "number",
           "scope": "cue",
           "initialValue": 125,
