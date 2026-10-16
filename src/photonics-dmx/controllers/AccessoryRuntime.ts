@@ -61,7 +61,7 @@ export type AccessoryTestResult = { success: true } | { success: false; error: s
  *
  * Game triggers fire only while a live input runs, which is never while a simulation does. The
  * Accessories gate and blackout refuse every fire and end every burst, and a cooldown keeps
- * counting through them.
+ * counting through them. A held fault refuses every fire, keys and the Test button included.
  */
 export class AccessoryRuntime {
   private readonly timers: AccessoryTimers
@@ -146,7 +146,7 @@ export class AccessoryRuntime {
       if (entry.heldBy?.kind === 'key' && entry.heldBy.trigger === trigger) this.end(entry)
       return
     }
-    if (!this.outputOpen()) return
+    if (!this.outputOpen() || this.deps.inputsHeld()) return
     this.fire(entry, key.mode === 'while-held' ? { kind: 'key', trigger } : null)
   }
 
@@ -160,6 +160,12 @@ export class AccessoryRuntime {
     }
     if (!this.deps.master.isAccessoriesOutputEnabled()) {
       return { success: false, error: 'Accessories are disabled in Global Output.' }
+    }
+    if (this.deps.inputsHeld()) {
+      return {
+        success: false,
+        error: 'The lighting controllers stopped after an error, so no accessory can fire.',
+      }
     }
     if (entry.phase === 'cooldown') {
       return { success: false, error: `${entry.accessory.name} is cooling down.` }

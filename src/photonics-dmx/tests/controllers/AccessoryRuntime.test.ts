@@ -298,6 +298,32 @@ describe('AccessoryRuntime gate and blackout', () => {
   })
 })
 
+describe('AccessoryRuntime held fault', () => {
+  it('refuses a key fire while a held fault holds the inputs', () => {
+    const { runtime, live, firing } = setup([
+      smokeMachine({
+        triggers: [{ type: 'key', binding: F9, mode: 'while-held', scope: 'focused' }],
+      }),
+    ])
+    live.held = true
+
+    runtime.keyEdge('smoke-1', 0, 'down')
+
+    expect(firing()).toBe(false)
+  })
+
+  it('refuses a test fire with the reason while a held fault holds the inputs', () => {
+    const { runtime, live, firing } = setup()
+    live.held = true
+
+    expect(runtime.test('smoke-1')).toEqual({
+      success: false,
+      error: 'The lighting controllers stopped after an error, so no accessory can fire.',
+    })
+    expect(firing()).toBe(false)
+  })
+})
+
 describe('AccessoryRuntime test fire', () => {
   it('fires an accessory for its max duration', () => {
     const { runtime, firing } = setup()
