@@ -4,6 +4,7 @@ import { IpcMain } from 'electron'
 import { ControllerManager } from '../controllers/ControllerManager'
 import { CueData } from '../../photonics-dmx/cues/types/cueTypes'
 import { sendToAllWindows } from '../utils/windowUtils'
+import { onRendererGone } from '../utils/rendererGone'
 import { CUE, RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('cue-handlers')
@@ -62,6 +63,7 @@ export function setupCueHandlers(ipcMain: IpcMain, controllerManager: Controller
 
   // Windows following the cue-data mirror. It runs while any of them follows it, and it follows
   // the listener coordinator, so it carries on through a listener switch and a controller restart.
+  // A page that reloads, navigates, closes or stops running stops following it.
   const mirroring = new Set<number>()
   const watched = new Set<number>()
   let stopMirror: (() => void) | null = null
@@ -86,7 +88,7 @@ export function setupCueHandlers(ipcMain: IpcMain, controllerManager: Controller
     }
     if (!watched.has(windowId)) {
       watched.add(windowId)
-      event.sender.once('destroyed', () => {
+      onRendererGone(event.sender, () => {
         watched.delete(windowId)
         mirroring.delete(windowId)
         syncMirror()
