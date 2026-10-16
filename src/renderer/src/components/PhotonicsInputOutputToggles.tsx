@@ -9,6 +9,7 @@ import OpenDmxToggle from './OpenDmxToggle'
 import { FaChevronCircleDown, FaChevronCircleRight } from 'react-icons/fa'
 import { audioListenerEnabledAtom, lightingPrefsAtom } from '../atoms'
 import { useIoSwitchHolds } from '../hooks/useIoSwitchHolds'
+import { NO_ACTIVE_RIG_MESSAGE } from '../utils/rigMessages'
 
 interface DmxSettingsProps {
   startOpen: boolean
@@ -89,8 +90,7 @@ const DmxSettingsAccordion = ({ startOpen }: DmxSettingsProps) => {
               role="status"
               className="mt-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
               <p className="text-sm font-medium text-yellow-800 dark:text-yellow-200">
-                No rig is active, so nothing reaches your lights. Create and activate a rig in DMX
-                Setup.
+                {NO_ACTIVE_RIG_MESSAGE}
               </p>
             </div>
           )}

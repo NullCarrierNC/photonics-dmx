@@ -3,7 +3,7 @@ import type { LightingConfiguration } from '../../../../photonics-dmx/types'
 import type { DmxRig } from '../../../../photonics-dmx/types'
 import { getDmxRig, getDmxRigs, saveDmxRig } from '../../ipcApi'
 import { orThrow } from '../../ipc/ipcResult'
-import { createDefaultDmxRig } from './lightsLayoutHelpers'
+import { createDefaultDmxRig, lightingConfigsEqual } from './lightsLayoutHelpers'
 import { useToast } from '../../hooks/useToast'
 import { reportRigListLoadFailure } from '../../utils/rigRouting'
 import type { Dispatch, SetStateAction } from 'react'
@@ -14,6 +14,21 @@ type SetRigs = Dispatch<SetStateAction<DmxRig[]>>
 type SetRigId = (id: string) => void
 
 /**
+ * The rig the page opens: the selection while it is on disk, otherwise an active rig, otherwise the
+ * first rig. With `followActiveRig` a selection that is not active gives way to an active rig.
+ */
+function rigToOpen(
+  rigs: readonly DmxRig[],
+  selectedId: string | null,
+  followActiveRig: boolean,
+): string | null {
+  const selected = rigs.find((rig) => rig.id === selectedId)
+  const active = rigs.find((rig) => rig.active)
+  if (selected && (selected.active || !followActiveRig || !active)) return selected.id
+  return (active ?? rigs[0])?.id ?? null
+}
+
+/**
  * Mount-time rig list + default rig creation, and load selected rig when `activeRigId` changes.
  * `rigLoaded` holds true once the selected rig's read has answered with that rig.
  */
@@ -21,7 +36,8 @@ export function useLightsLayoutRig(
   activeRigId: string | null,
   setRigs: SetRigs,
   setActiveRigId: SetRigId,
-  setActiveLightsConfig: (config: LightingConfiguration) => void,
+  setActiveLightsConfig: Dispatch<SetStateAction<LightingConfiguration | null>>,
+  { followActiveRig = false }: { followActiveRig?: boolean } = {},
 ): { rigName: string; setRigName: (name: string) => void; rigLoaded: boolean } {
   const { showToast } = useToast()
   const [rigName, setRigName] = useState('')
@@ -39,9 +55,9 @@ export function useLightsLayoutRig(
 
         // A selection that is not on disk (deleted from Preferences while this page was closed)
         // is replaced like a missing one, so the page never edits a rig that no longer exists.
-        const selectionOnDisk = loadedRigs.some((rig) => rig.id === activeRigId)
-        if (!selectionOnDisk && loadedRigs.length > 0) {
-          setActiveRigId(loadedRigs[0].id)
+        const opened = rigToOpen(loadedRigs, activeRigId, followActiveRig)
+        if (opened !== null && opened !== activeRigId) {
+          setActiveRigId(opened)
         } else if (loadedRigs.length === 0) {
           const defaultRig = createDefaultDmxRig()
           orThrow(await saveDmxRig(defaultRig))
@@ -77,7 +93,11 @@ export function useLightsLayoutRig(
           return
         }
         setRigName(rig.name)
-        setActiveLightsConfig(rig.config)
+        // The form re-seeds from a new config, so an answer matching the config the page already
+        // shows keeps it, along with any edit made before the read answered.
+        setActiveLightsConfig((held) =>
+          held !== null && lightingConfigsEqual(held, rig.config) ? held : rig.config,
+        )
         setLoadedRigId(activeRigId)
       } catch (error) {
         log.error('Failed to load rig configuration:', error)

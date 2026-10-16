@@ -119,7 +119,8 @@ function renderPage() {
         set(dmxRigsAtom, [...mainRigs])
         set(activeDmxLightsConfigAtom, first.config)
         set(myDmxLightsAtom, [fixture])
-        set(lightingPrefsAtom, { advancedModeEnabled: true })
+        // Every rig here is active, which only several active rigs allow.
+        set(lightingPrefsAtom, { advancedModeEnabled: true, allowMultipleActiveRigs: true })
       },
     },
   ).store

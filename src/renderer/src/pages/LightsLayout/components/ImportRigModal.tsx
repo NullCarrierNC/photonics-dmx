@@ -17,6 +17,8 @@ type Props = {
   defaultName: string
   existingRigNamesLower: ReadonlySet<string>
   summary: ImportRigSummary
+  /** The active rig that stops driving the lights once the import is saved, or null for none. */
+  takesOverFrom: string | null
   onCancel: () => void
   onSave: (rigName: string) => void
 }
@@ -27,6 +29,7 @@ const ImportRigModal: React.FC<Props> = ({
   defaultName,
   existingRigNamesLower,
   summary,
+  takesOverFrom,
   onCancel,
   onSave,
 }) => {
@@ -83,14 +86,21 @@ const ImportRigModal: React.FC<Props> = ({
             }`}
             spellCheck={false}
           />
-          {nameTaken ? (
+          {nameTaken && (
             <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
               You already have a layout with this name. A number will be appended to keep it unique.
             </p>
-          ) : (
-            <p className="text-xs text-gray-500 mt-1">
-              The imported layout is added as a new layout; your other layouts are untouched.
+          )}
+          {takesOverFrom !== null ? (
+            <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
+              {`The imported layout is added as a new rig and becomes the active rig. "${takesOverFrom}" stops driving your lights.`}
             </p>
+          ) : (
+            !nameTaken && (
+              <p className="text-xs text-gray-500 mt-1">
+                The imported layout is added as a new layout. Your other layouts are untouched.
+              </p>
+            )
           )}
         </div>
 

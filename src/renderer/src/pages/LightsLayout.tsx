@@ -110,11 +110,13 @@ const LightsLayout = () => {
     return merged
   })
 
+  // Without Advanced Mode there is no rig picker here, so the page edits the active rig.
   const { rigName, setRigName, rigLoaded } = useLightsLayoutRig(
     activeRigId,
     setRigs,
     setActiveRigId,
     setActiveLightsConfig,
+    { followActiveRig: !advancedModeEnabled },
   )
 
   useLightsLayoutActiveConfigSync(
@@ -318,6 +320,7 @@ const LightsLayout = () => {
 
   const {
     pendingImport,
+    importTakesOverFrom,
     writesHeld,
     holdRigWrite,
     handleExport,
@@ -333,6 +336,7 @@ const LightsLayout = () => {
     activeRigId,
     setActiveRigId,
     rigLoaded,
+    allowMultipleActiveRigs: prefs.allowMultipleActiveRigs ?? false,
     setRigName,
     setActiveLightsConfig,
     myFixtureLibrary,
@@ -453,6 +457,7 @@ const LightsLayout = () => {
           defaultName={pendingImport.defaultName}
           existingRigNamesLower={new Set(rigs.map((r) => r.name.trim().toLowerCase()))}
           summary={pendingImport.summary}
+          takesOverFrom={importTakesOverFrom}
           onCancel={clearPendingImport}
           onSave={(name) => void commitPendingImport(name)}
         />

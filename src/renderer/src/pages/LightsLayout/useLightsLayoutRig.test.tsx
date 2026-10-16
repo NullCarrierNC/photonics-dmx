@@ -7,6 +7,8 @@ import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../../ipcApi'
 import { toastsAtom } from '../../hooks/useToast'
 import { useLightsLayoutRig } from './useLightsLayoutRig'
+import type { DmxRig } from '../../../../photonics-dmx/types'
+import { createMockLightingConfig } from '../../../../photonics-dmx/tests/helpers/testFixtures'
 
 jest.mock(
   '../../ipcApi',
@@ -15,6 +17,13 @@ jest.mock(
       '@renderer/tests/helpers/ipcApiMock',
     ).ipcApiMock,
 )
+
+const rig = (id: string, active: boolean): DmxRig => ({
+  id,
+  name: id,
+  active,
+  config: createMockLightingConfig(),
+})
 
 const strict = ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode>
 
@@ -68,6 +77,38 @@ describe('useLightsLayoutRig', () => {
     const setRigs = jest.fn()
     const setActiveRigId = jest.fn()
     renderHook(() => useLightsLayoutRig('b', setRigs, setActiveRigId, jest.fn()))
+
+    await waitFor(() => expect(setRigs).toHaveBeenCalled())
+    await act(async () => {})
+
+    expect(setActiveRigId).not.toHaveBeenCalled()
+  })
+
+  it('opens the active rig when nothing is selected', async () => {
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([rig('spare', false), rig('stage', true)])
+    const setActiveRigId = jest.fn()
+    renderHook(() => useLightsLayoutRig(null, jest.fn(), setActiveRigId, jest.fn()))
+
+    await waitFor(() => expect(setActiveRigId).toHaveBeenCalledWith('stage'))
+  })
+
+  it('moves off an inactive selection onto the active rig when it follows the active rig', async () => {
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([rig('spare', false), rig('stage', true)])
+    const setActiveRigId = jest.fn()
+    renderHook(() =>
+      useLightsLayoutRig('spare', jest.fn(), setActiveRigId, jest.fn(), { followActiveRig: true }),
+    )
+
+    await waitFor(() => expect(setActiveRigId).toHaveBeenCalledWith('stage'))
+  })
+
+  it('keeps an inactive selection while it does not follow the active rig', async () => {
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([rig('spare', false), rig('stage', true)])
+    const setRigs = jest.fn()
+    const setActiveRigId = jest.fn()
+    renderHook(() =>
+      useLightsLayoutRig('spare', setRigs, setActiveRigId, jest.fn(), { followActiveRig: false }),
+    )
 
     await waitFor(() => expect(setRigs).toHaveBeenCalled())
     await act(async () => {})

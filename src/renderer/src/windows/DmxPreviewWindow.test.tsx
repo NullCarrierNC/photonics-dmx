@@ -48,6 +48,6 @@ describe('DmxPreviewWindow', () => {
 
     renderWithProviders(<DmxPreviewWindow />)
 
-    expect(screen.getByText(/Create and activate a rig in DMX Setup/)).toBeTruthy()
+    expect(screen.getByText(/^No rig is active\. Choose one with Active DMX Rig/)).toBeTruthy()
   })
 })

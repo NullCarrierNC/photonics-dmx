@@ -18,6 +18,7 @@ import {
   LiveLightsDmxChannelsPreview,
 } from '@renderer/components/LiveDmxPreview'
 import DmxRigSelector from '@renderer/components/DmxRigSelector'
+import { NO_ACTIVE_RIG_MESSAGE } from '@renderer/utils/rigMessages'
 import { useTimeoutEffect } from '../utils/useTimeout'
 import CueRegistrySelector from '@renderer/components/CueRegistrySelector'
 import StageKitLedPanel from '@renderer/components/StageKitLedPanel'
@@ -422,7 +423,7 @@ const CueSimulation: React.FC = () => {
 
       <CueSimulationAbout isOpen={isAboutOpen} onToggle={() => setIsAboutOpen(!isAboutOpen)} />
 
-      {advancedModeEnabled && <DmxRigSelector {...rigPicker} />}
+      {rigPicker.offered && <DmxRigSelector {...rigPicker} />}
 
       <div className="my-6">
         <h2 className="text-xl font-bold mb-2 text-gray-800 dark:text-gray-200">
@@ -521,7 +522,7 @@ const CueSimulation: React.FC = () => {
               disabled={controllersBusy}
             />
           )}
-          {/* RB3 mode has no instrument-note song events — LED state drives it instead. */}
+          {/* RB3 mode has no instrument-note song events: LED state drives it. */}
           {selectedRegistryType !== 'RB3E' && (
             <CueSimulationInstrument
               selectedInstrument={selectedInstrument}
@@ -582,11 +583,7 @@ const CueSimulation: React.FC = () => {
         </>
       )}
       {selectedRig === null && (
-        <p className="text-gray-600 dark:text-gray-400 mt-4">
-          {advancedModeEnabled
-            ? 'Please select a rig to preview DMX data.'
-            : 'No active rigs configured. Create and activate a rig in DMX Setup to see DMX preview.'}
-        </p>
+        <p className="text-gray-600 dark:text-gray-400 mt-4">{NO_ACTIVE_RIG_MESSAGE}</p>
       )}
     </div>
   )

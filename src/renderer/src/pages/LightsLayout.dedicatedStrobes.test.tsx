@@ -181,4 +181,21 @@ describe('LightsLayout dedicated strobe count', () => {
       })),
     ).toEqual([{ position: 2, channels: strobeRig.config.strobeLights[0].channels }])
   })
+
+  it('keeps an edit made before the rig read answers with the config already shown', async () => {
+    let answerRead!: () => void
+    jest.mocked(ipcApi.getDmxRig).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerRead = () => resolve(answered())
+        }),
+    )
+    renderPage()
+    fireEvent.click(await screen.findByText('strobes-2'))
+    await screen.findByText('strobes-1')
+
+    await act(async () => answerRead())
+
+    expect(screen.getByText('strobes-1')).toBeTruthy()
+  })
 })
