@@ -44,14 +44,15 @@ describe('tallyKnipReport', () => {
         ['types', 1],
         ['duplicates', 1],
         ['dependencies', 2],
+        ['devDependencies', 1],
         ['unlisted', 1],
       ]),
     )
   })
 
   it('reads a report with no issues as zero of each', () => {
-    expect([...tallyKnipReport({ issues: [] }).values()]).toEqual([0, 0, 0, 0, 0, 0])
-    expect([...tallyKnipReport({}).values()]).toEqual([0, 0, 0, 0, 0, 0])
+    expect([...tallyKnipReport({ issues: [] }).values()]).toEqual([0, 0, 0, 0, 0, 0, 0])
+    expect([...tallyKnipReport({}).values()]).toEqual([0, 0, 0, 0, 0, 0, 0])
   })
 })
 
@@ -78,7 +79,10 @@ describe('unusedFilesReport', () => {
 
 describe('knipArgs', () => {
   it('asks for the budgeted issue types as JSON in both modes', () => {
-    const include = ['--include', 'files,exports,types,duplicates,dependencies,unlisted']
+    const include = [
+      '--include',
+      'files,exports,types,duplicates,dependencies,devDependencies,unlisted',
+    ]
 
     expect(knipArgs({ production: false })).toEqual(
       expect.arrayContaining(['--reporter', 'json', ...include]),

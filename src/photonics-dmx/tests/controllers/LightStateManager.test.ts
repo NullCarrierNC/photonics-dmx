@@ -16,7 +16,7 @@ describe('LightStateManager', () => {
     expect(received!.get('l1')?.red).toBe(255)
   })
 
-  it('publishes read-only states under test so a mutating listener fails loudly (C-35 contract)', () => {
+  it('publishes read-only states under test so a mutating listener fails loudly', () => {
     const mgr = new LightStateManager()
     mgr.setLightState('l1', createMockRGBIP({ red: 128 }))
     let caught: unknown = null

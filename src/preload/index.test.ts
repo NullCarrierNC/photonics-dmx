@@ -34,7 +34,7 @@ type PreloadApi = {
   receive: (channel: string, cb: (p: unknown) => void) => () => void
 }
 
-describe('preload IPC channel allowlist (M-11)', () => {
+describe('preload IPC channel allowlist', () => {
   let api: PreloadApi
 
   beforeAll(async () => {

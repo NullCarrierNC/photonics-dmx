@@ -1403,7 +1403,7 @@ describe('EffectExecutionEngine', () => {
     })
   })
 
-  describe('multiple effect-listeners (C-30)', () => {
+  describe('multiple effect-listeners', () => {
     const setColorAction = (id: string) => ({
       id,
       type: 'action' as const,

@@ -308,7 +308,7 @@ describe('NodeCueLoader', () => {
     expect(yargRegistry.getDefaultGroupId()).toBeNull()
   })
 
-  it('unregisters a cue file that vanished from disk on reload (C-11)', async () => {
+  it('unregisters a cue file that vanished from disk on reload', async () => {
     const file = yargMotionOnlyFile()
     const yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')
     fs.mkdirSync(yargDir, { recursive: true })
@@ -318,7 +318,7 @@ describe('NodeCueLoader', () => {
     await loader.loadAll()
     expect(yargRegistry.getGroup('loader-test-yarg-motion')).toBeDefined()
 
-    // Delete the file and reload with no watcher unlink event — the stale group must be dropped.
+    // Delete the file and reload with no watcher unlink event: the stale group must be dropped.
     fs.rmSync(filePath)
     await loader.reload()
 
@@ -870,7 +870,7 @@ describe('NodeCueLoader', () => {
       await expect(loader.saveFile('rb3', 'second.json', file)).rejects.toThrow(
         /already uses group id/,
       )
-      // ...but a YARG file reusing the id is fine — the domains are independent.
+      // ...but a YARG file reusing the id is fine, since the domains are independent.
       const yargFile = yargMotionOnlyFile()
       yargFile.group.id = 'rb3-shared'
       await expect(loader.saveFile('yarg', 'yarg-shared.json', yargFile)).resolves.toMatchObject({
