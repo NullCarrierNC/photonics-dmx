@@ -59,7 +59,7 @@ async function whiteSends(
     .filter((send) => send.ms >= start)
     .map((send) => ({
       ms: send.ms - start,
-      white: (send.buffer[2] ?? 0) > 200 && (send.buffer[3] ?? 0) > 200,
+      white: [2, 3, 4].every((channel) => (send.buffer[channel] ?? 0) > 200),
     }))
 }
 
