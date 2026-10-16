@@ -54,9 +54,9 @@ describe('AccessoryRuntime fog', () => {
   it('fires on YARG fog and stops when the fog stops', () => {
     const { runtime, firing } = setup()
 
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true }))
     expect(firing()).toBe(true)
-    runtime.observeYargFrame(frame({ fogState: false }))
+    runtime.observeCueFrame(frame({ fogState: false }))
 
     expect(firing()).toBe(false)
   })
@@ -64,13 +64,13 @@ describe('AccessoryRuntime fog', () => {
   it('caps a long fog at the max duration and waits for the next fog to fire again', () => {
     const { runtime, firing } = setup([smokeMachine({ maxDurationMs: 1000 })])
 
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true }))
     jest.advanceTimersByTime(1000)
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true }))
     expect(firing()).toBe(false)
 
-    runtime.observeYargFrame(frame({ fogState: false }))
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: false }))
+    runtime.observeCueFrame(frame({ fogState: true }))
     expect(firing()).toBe(true)
   })
 
@@ -87,7 +87,7 @@ describe('AccessoryRuntime fog', () => {
   it('ignores fog in a simulated frame', () => {
     const { runtime, firing } = setup()
 
-    runtime.observeYargFrame(frame({ fogState: true, trackMode: 'simulated' }))
+    runtime.observeCueFrame(frame({ fogState: true, trackMode: 'simulated' }))
 
     expect(firing()).toBe(false)
   })
@@ -96,10 +96,10 @@ describe('AccessoryRuntime fog', () => {
     const { runtime, live, firing } = setup()
     live.input = false
 
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true }))
     expect(firing()).toBe(false)
     live.input = true
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true }))
 
     expect(firing()).toBe(false)
   })
@@ -108,7 +108,7 @@ describe('AccessoryRuntime fog', () => {
     const { runtime, live, firing } = setup()
     live.held = true
 
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true }))
 
     expect(firing()).toBe(false)
   })
@@ -136,8 +136,8 @@ describe('AccessoryRuntime one-shot triggers', () => {
       smokeMachine({ maxDurationMs: 800, triggers: [{ type: 'bonus-effect' }] }),
     ])
 
-    runtime.observeYargFrame(frame({ bonusEffect: true }))
-    runtime.observeYargFrame(frame({ bonusEffect: false }))
+    runtime.observeCueFrame(frame({ bonusEffect: true }))
+    runtime.observeCueFrame(frame({ bonusEffect: false }))
     expect(firing()).toBe(true)
 
     jest.advanceTimersByTime(800)
@@ -152,13 +152,13 @@ describe('AccessoryRuntime one-shot triggers', () => {
       }),
     ])
 
-    runtime.observeYargFrame(frame({ lightingCue: CueType.Stomp }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Stomp }))
     jest.advanceTimersByTime(500)
-    runtime.observeYargFrame(frame({ lightingCue: CueType.Stomp }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Stomp }))
     expect(firing()).toBe(false)
 
-    runtime.observeYargFrame(frame({ lightingCue: CueType.Default }))
-    runtime.observeYargFrame(frame({ lightingCue: CueType.Stomp }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Default }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Stomp }))
     expect(firing()).toBe(true)
   })
 })

@@ -100,7 +100,7 @@ export class AccessoryRuntime {
   }
 
   /** One YARG frame. Fog, the bonus effect and a new lighting cue are taken on their edges. */
-  public observeYargFrame(frame: CueData): void {
+  public observeCueFrame(frame: CueData): void {
     if (frame.trackMode === 'simulated') return
     if (frame.fogState !== this.yargFog) {
       this.yargFog = frame.fogState
