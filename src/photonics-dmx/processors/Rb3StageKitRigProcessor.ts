@@ -11,7 +11,7 @@
  */
 import { DmxLightManager } from '../controllers/DmxLightManager'
 import { strobeChannelChops } from '../controllers/fixtureChannelWriter'
-import { shortestShownMs } from '../controllers/outputPacing'
+import { firstFlashMs, shortestShownMs } from '../controllers/outputPacing'
 import { ILightingController } from '../controllers/sequencer/interfaces'
 import { StageKitLightMapper } from './StageKitLightMapper'
 import { StageKitConfig } from '../listeners/RB3/StageKitTypes'
@@ -98,7 +98,7 @@ export class Rb3StageKitRigProcessor {
 
   public applyLightData(positions: number[], color: string): void {
     if (positions.length === 0) {
-      // Empty positions means "no LEDs lit for this colour bank" — clear this colour
+      // Empty positions means "no LEDs lit for this colour bank". Clear this colour
       // from every light it currently lives on.
       if (color !== 'off') {
         this.clearColorFromAllLights(color)
@@ -170,10 +170,7 @@ export class Rb3StageKitRigProcessor {
 
     // Asked to go faster than the frames and the wire can show, the frames or the sends sample
     // the same half and the lights hold it, so the run slows to what they can show.
-    const strobeInterval = Math.max(
-      nominalInterval,
-      shortestShownMs(this.sequencer.getFrameIntervalMs(), this.getOutputRateHz()),
-    )
+    const strobeInterval = Math.max(nominalInterval, this.shortestFlashMs())
     if (strobeInterval !== nominalInterval) {
       log.info(
         `Rig ${this.rigId}: ${strobeType} strobe runs at ${strobeInterval}ms, the fastest this clock and output rate show`,
@@ -209,6 +206,16 @@ export class Rb3StageKitRigProcessor {
       dmxLightIndices,
       startedAt,
     )
+  }
+
+  /** The shortest a flash can be and still reach this rig's lights, at its clock and output rate. */
+  private shortestFlashMs(): number {
+    return shortestShownMs(this.sequencer.getFrameIntervalMs(), this.getOutputRateHz())
+  }
+
+  /** How long a strobe's first flash stays lit on this rig, counted from the strobe command. */
+  public firstFlashMs(): number {
+    return firstFlashMs(this.sequencer.getFrameIntervalMs(), this.getOutputRateHz())
   }
 
   /** The one name a given strobe type runs under on this rig. */
@@ -355,9 +362,14 @@ export class Rb3StageKitRigProcessor {
     dmxLightIndices: number[],
     startedAt: number,
   ): void {
-    // Each half of a flash starts on a multiple of the interval since the strobe began.
-    const elapsed = Math.max(0, monotonicNowMs() - startedAt)
-    let isOn = Math.floor(elapsed / interval) % 2 === 1
+    // The strobe starts lit, so a strobe the game holds for a single interval still shows one
+    // flash. The first lit half lasts at least the first flash, which counts the frame it waits to
+    // be drawn in and the send it waits behind. Each later half starts on a multiple of the
+    // interval from its end.
+    const firstLitMs = Math.max(interval, this.firstFlashMs())
+    const sinceFirstLit = Math.max(0, monotonicNowMs() - startedAt) - firstLitMs
+    let isOn = sinceFirstLit < 0 || Math.floor(sinceFirstLit / interval) % 2 === 1
+    const untilToggle = sinceFirstLit < 0 ? -sinceFirstLit : interval - (sinceFirstLit % interval)
     const flashing = [...targetLights, ...dedicatedLights]
     if (flashing.length === 0) {
       return
@@ -389,13 +401,10 @@ export class Rb3StageKitRigProcessor {
       }
     }
     let repeat: NodeJS.Timeout | null = null
-    const first = setTimeout(
-      () => {
-        toggle()
-        repeat = setInterval(toggle, interval)
-      },
-      interval - (elapsed % interval),
-    )
+    const first = setTimeout(() => {
+      toggle()
+      repeat = setInterval(toggle, interval)
+    }, untilToggle)
     this.activeStrobeEffects.get(effectName)!.stop = () => {
       clearTimeout(first)
       if (repeat) clearInterval(repeat)

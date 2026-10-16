@@ -14,6 +14,8 @@ import { ILightingController } from '../controllers/sequencer/interfaces'
 import { HAND_OVER_FADE_MS } from '../controllers/sequencer/lookHandOver'
 import { DmxLightManager } from '../controllers/DmxLightManager'
 import { StrobeStateManager } from '../controllers/StrobeStateManager'
+import { firstFlashMs, getDmxOutputRateHz } from '../controllers/outputPacing'
+import { StrobeStopHold } from '../controllers/strobeStopHold'
 import { INetCue, CueStyle } from '../cues/interfaces/INetCue'
 import { CueRegistry } from '../cues/registries/CueRegistry'
 import type { RuntimeBroadcaster } from '../runtime/broadcaster'
@@ -79,6 +81,10 @@ class CueHandler extends EventEmitter {
   private currentSecondaryType: CueType | null = null
   private currentStrobeCue: INetCue | null = null
   private currentStrobeType: CueType | null = null
+  /** When the running strobe cue started. */
+  private strobeStartedAt = 0
+  /** Holds a Strobe_Off until the strobe's first flash has been shown. */
+  private readonly strobeStopHold = new StrobeStopHold()
   /**
    * The strobe Strobes Disabled kept off. The input goes on sending it, and it stays off until the
    * input sends another strobe, the strobe slot is stopped, or the song ends.
@@ -191,6 +197,7 @@ class CueHandler extends EventEmitter {
 
   /** Stops the strobe slot as a Strobe_Off does, leaving per-frame edge baselines alone. */
   public stopActiveStrobe(): void {
+    this.strobeStopHold.cancel()
     this.refusedStrobe = null
     if (this.currentStrobeCue) {
       this.currentStrobeCue.onStop?.()
@@ -198,6 +205,14 @@ class CueHandler extends EventEmitter {
       this.currentStrobeType = null
     }
     this.strobeState.setActive(null, 'net')
+  }
+
+  /** Stops the strobe as Strobe_Off asks, once its first flash has been shown. */
+  private stopStrobeAfterFirstFlash(): void {
+    const holdMs = this.currentStrobeCue
+      ? firstFlashMs(this._sequencer.getFrameIntervalMs(), getDmxOutputRateHz())
+      : 0
+    this.strobeStopHold.stopAfter(this.strobeStartedAt, holdMs, () => this.stopActiveStrobe())
   }
 
   /** Stops the running strobe as a Strobe_Off does, and keeps it off. */
@@ -392,7 +407,7 @@ class CueHandler extends EventEmitter {
           this.emit('cueHandled', historicCueData)
           return
         case CueType.Strobe_Off:
-          this.stopActiveStrobe()
+          this.stopStrobeAfterFirstFlash()
           this.emit('cueHandled', historicCueData)
           return
         case CueType.Keyframe_First:
@@ -451,10 +466,15 @@ class CueHandler extends EventEmitter {
       }
 
       if (incomingIsStrobe) {
+        // A strobe back on before its stop landed carries on as it was.
+        this.strobeStopHold.cancel()
         // Strobes run on top of primary and secondary overlays; track separately so Strobe_Off only clears strobes.
         if (this.currentStrobeCue && this.currentStrobeCue !== cue) {
           this.currentStrobeCue.onStop?.()
           this.currentStrobeCue = null
+        }
+        if (this.currentStrobeCue !== cue) {
+          this.strobeStartedAt = monotonicNowMs()
         }
         this.currentStrobeCue = cue
         this.currentStrobeType = cueType

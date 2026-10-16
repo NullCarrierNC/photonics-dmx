@@ -19,6 +19,7 @@ import type { Rb3GameStateEvent, StageKitData } from '../listeners/RB3/rb3eTypes
 import { Rb3MenuFramePump } from './rb3MenuAnimation'
 import { isActiveGameplayPacket } from './rb3GameplayEvidence'
 import { StrobeWatchdog } from './strobeWatchdog'
+import { StrobeStopHold } from '../controllers/strobeStopHold'
 import type { StrobeSpeedSlot } from '../cues/types/cueTypes'
 import type { RGBIO } from '../types'
 import { createLogger } from '../../shared/logger'
@@ -33,7 +34,7 @@ const log = createLogger('Rb3StageKitDirectProcessor')
 
 export class Rb3StageKitDirectProcessor extends EventEmitter {
   private config: StageKitConfig
-  /** Per-rig render processors keyed by rigId. Order doesn't matter — strobes/colours
+  /** Per-rig render processors keyed by rigId. Order doesn't matter: strobes/colours
    *  run independently per rig. Built once at construction, since a rig change restarts
    *  the controllers. */
   private rigs: Map<string, Rb3StageKitRigProcessor> = new Map()
@@ -59,6 +60,8 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   private _currentStrobeType: StrobeSpeedSlot | null = null
   // When the running strobe began, which every rig takes its flash phase from.
   private _strobeStartedAt = 0
+  // Holds a strobe off until the strobe's first flash has been shown.
+  private readonly strobeStopHold = new StrobeStopHold()
   // Last screen RB3E reported, so a repeat of it is not a screen change.
   private lastScreenName: string | null = null
   private readonly unsubscribeStrobeGate: () => void
@@ -118,7 +121,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
         )
         this.rigs.set(rig.rigId, rig)
       } catch (err) {
-        // Most likely the chain has <4 lights — skip it but keep the others working.
+        // Most likely the chain has <4 lights. Skip it but keep the others working.
         log.warn(`Skipping StageKit rig ${chain.rigId}: ${(err as Error).message}`)
       }
     }
@@ -234,11 +237,11 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     try {
       if (screenName === RB3_MAIN_HUB_SCREEN) {
         log.info(
-          'StageKitDirectProcessor: Main hub screen — applying code-based Default menu cue (rb3e:screenName)',
+          'StageKitDirectProcessor: Main hub screen, applying code-based Default menu cue (rb3e:screenName)',
         )
       } else {
         log.info(
-          'StageKitDirectProcessor: Song select screen — applying code-based Default menu cue (rb3e:screenName)',
+          'StageKitDirectProcessor: Song select screen, applying code-based Default menu cue (rb3e:screenName)',
         )
       }
       this.applyDefaultMenuCueForScreenName(screenName)
@@ -276,9 +279,11 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
 
     if (strobeEffect === 'off') {
       this.strobeWatchdog.setStrobeRunning(false)
-      this.clearStrobeEffects()
+      this.stopStrobeAfterFirstFlash()
     } else if (strobeEffect) {
       this.strobeWatchdog.setStrobeRunning(true)
+      // A strobe back on before its stop landed carries on as it was.
+      this.strobeStopHold.cancel()
       // A repeated packet names the strobe already running, so only a change of type starts one.
       if (strobeEffect !== this._currentStrobeType) {
         this.startStrobe(strobeEffect)
@@ -421,9 +426,19 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
    * strobe channels the way a cue-mode strobe does.
    */
   private setStrobeType(strobeType: StrobeSpeedSlot | null): void {
+    this.strobeStopHold.cancel()
     this._currentStrobeType = strobeType
     if (strobeType) this._strobeStartedAt = monotonicNowMs()
     this.chainFanout.strobeState.setActive(strobeType, 'net')
+  }
+
+  /** Stops the strobe as a strobe off asks, once its first flash has been shown on every rig. */
+  private stopStrobeAfterFirstFlash(): void {
+    let holdMs = 0
+    if (this._currentStrobeType !== null && this.chainFanout.strobeState.isOutputEnabled()) {
+      for (const rig of this.rigs.values()) holdMs = Math.max(holdMs, rig.firstFlashMs())
+    }
+    this.strobeStopHold.stopAfter(this._strobeStartedAt, holdMs, () => this.clearStrobeEffects())
   }
 
   private clearStrobeEffects(): void {
@@ -484,7 +499,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
 
   /**
    * Get colour blending information for a specific colour. The blend itself is
-   * rig-independent — any rig will produce the same result for the same colour set —
+   * rig-independent (any rig will produce the same result for the same colour set),
    * so the coordinator picks any rig to compute it and returns one value.
    */
   public getColorBlendingInfo(color: string): {
@@ -581,6 +596,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
    */
   public destroy(): void {
     this.unsubscribeStrobeGate()
+    this.strobeStopHold.cancel()
     this.turnOffAllRigs().catch((error) => {
       log.error('StageKitDirectProcessor: Error clearing lights during destroy:', error)
     })

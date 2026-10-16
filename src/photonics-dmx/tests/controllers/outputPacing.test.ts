@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from '@jest/globals'
 import {
+  firstFlashMs,
   getDmxOutputRateHz,
   setDmxOutputRateHz,
   shortestShownMs,
@@ -18,6 +19,14 @@ describe('outputPacing', () => {
 
   it('takes two frames when the publisher sends every frame', () => {
     expect(shortestShownMs(10, 0)).toBe(20)
+  })
+
+  it('lights a first flash for its frame, one send and the shortest flash', () => {
+    expect(firstFlashMs(10, 40)).toBe(85)
+  })
+
+  it('lights a first flash for its frame and the shortest flash when every frame is sent', () => {
+    expect(firstFlashMs(10, 0)).toBe(30)
   })
 
   it('records a rate of 0 or below as sending every frame', () => {

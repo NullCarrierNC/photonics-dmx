@@ -24,3 +24,13 @@ export function shortestShownMs(frameIntervalMs: number, outputRateHz: number): 
   const sendIntervalMs = outputRateHz > 0 ? 1000 / outputRateHz : 0
   return Math.max(frameIntervalMs * 2, sendIntervalMs * 2)
 }
+
+/**
+ * How long a strobe's first flash stays lit, counted from the strobe command: the frame it is drawn
+ * in, a send the frame before can hold it back for, then the shortest flash. Each speed's first
+ * lit half and a stop's hold last at least this long, so the flash reaches the wire whole.
+ */
+export function firstFlashMs(frameIntervalMs: number, outputRateHz: number): number {
+  const sendIntervalMs = outputRateHz > 0 ? 1000 / outputRateHz : 0
+  return frameIntervalMs + sendIntervalMs + shortestShownMs(frameIntervalMs, outputRateHz)
+}
