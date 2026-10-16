@@ -209,6 +209,16 @@ describe('CueSelectionPolicy', () => {
       policy.onSongStart()
     })
 
+    it('seeds the lock from the first lighting cue when a strobe resolves before it', () => {
+      jest
+        .spyOn(Math, 'random')
+        .mockReturnValueOnce(rollFor(CueType.Strobe_Fast, 'kit'))
+        .mockReturnValueOnce(rollFor(CueType.Verse, 'alt'))
+
+      expect(policy.selectCue(CueType.Strobe_Fast)!.cueId).toBe('kit-Strobe_Fast')
+      expect(policy.selectCue(CueType.Verse)!.cueId).toBe('alt-Verse')
+    })
+
     it('leaves the song lock to the live cues when a simulated cue resolves first', () => {
       jest
         .spyOn(Math, 'random')

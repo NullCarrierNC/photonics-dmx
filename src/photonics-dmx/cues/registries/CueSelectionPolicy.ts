@@ -264,13 +264,15 @@ export class CueSelectionPolicy {
 
     const cue = this.catalog.cueFrom(selection.groupId, cueType)!
 
-    // The song's group comes from its first live pick. A fallback selection landed on the default
-    // group only because no active group implements the cue type, so it does not seed the lock.
+    // The song's group comes from its first live lighting cue. A strobe ships in few groups, and a
+    // fallback selection landed on the default group only because no active group implements the
+    // cue type, so neither says which group the song should play.
     if (
       record === this.live &&
       this.lockSelectionsForSong &&
       this.lockedGroupIdForSong === null &&
-      !selection.isFallback
+      !selection.isFallback &&
+      !isStrobeCueType(cueType)
     ) {
       this.lockedGroupIdForSong = selection.groupId
     }
