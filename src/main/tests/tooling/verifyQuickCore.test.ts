@@ -86,6 +86,17 @@ describe('planChecks', () => {
     expect(result.testFiles).toEqual(['src/main/controllers/ControllerManager.ts'])
   })
 
+  it('checks a renamed file under its new path only', () => {
+    const result = plan(
+      parseNameStatus('R096\tsrc/renderer/src/pages/Old.tsx\tsrc/renderer/src/pages/New.tsx\n'),
+    )
+
+    expect(result.formatFiles).toEqual(['src/renderer/src/pages/New.tsx'])
+    expect(result.lintFiles).toEqual(['src/renderer/src/pages/New.tsx'])
+    expect(result.testFiles).toEqual(['src/renderer/src/pages/New.tsx'])
+    expect(result.typecheckProjects).toEqual(['web', 'test'])
+  })
+
   it('stays quick for the size and type-escape budgets, which it runs itself', () => {
     expect(plan(modified('metrics/size-budget.txt', 'metrics/type-escape-budget.txt')).mode).toBe(
       'quick',

@@ -84,7 +84,10 @@ function planChecks(changes) {
       reasons.push(`a module was deleted or renamed (${path})`)
     }
   }
-  const present = changes.filter(({ status }) => status !== 'D').map(({ path }) => path)
+  // A deleted file and a rename's old path are gone from the tree, so nothing can check them.
+  const present = changes
+    .filter(({ status }) => status !== 'D' && status !== 'R')
+    .map(({ path }) => path)
   const projects = new Set(present.flatMap(projectsFor))
   return {
     mode: reasons.length > 0 ? 'full' : 'quick',
