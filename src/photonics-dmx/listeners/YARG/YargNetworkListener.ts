@@ -211,7 +211,7 @@ export class YargNetworkListener extends EventEmitter {
 
   /**
    * Fire the auto Fallback cue when a song is playing and no *driving* YARG lighting cue has been
-   * received within the configured window — i.e. YARG has gone silent, or is only streaming a
+   * received within the configured window, i.e. YARG has gone silent, or is only streaming a
    * continuing run of blackout / no-cue cues (the first blackout of a run still counts as driving;
    * see isNonDrivingCueType). Re-fires every window so the registry can re-select a (possibly
    * different) implementation. Runs independently of incoming packets so it still triggers when

@@ -757,7 +757,7 @@ describe('YargNetworkListener', () => {
         listener.processCueData({ ...frame })
       }
 
-      // 80 Hz sampling with a ~33 ms keepalive gate yields ~26–27 lifecycle forwards per second.
+      // 80 Hz sampling with a ~33 ms keepalive gate yields ~26 to 27 lifecycle forwards per second.
       expect(cueHandler.handleCue.mock.calls.length).toBeGreaterThanOrEqual(26)
       expect(cueHandler.handleCue.mock.calls.length).toBeLessThanOrEqual(27)
     })
