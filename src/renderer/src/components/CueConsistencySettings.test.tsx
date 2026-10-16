@@ -198,7 +198,7 @@ describe('CueConsistencySettings load', () => {
 
     await renderPanel()
 
-    expect(control<HTMLInputElement>('consistency-window').value).toBe('10000')
+    expect(control<HTMLInputElement>('consistency-window').value).toBe('2500')
   })
 })
 

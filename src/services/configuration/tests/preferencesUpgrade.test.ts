@@ -492,6 +492,33 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(second.yargFallbackCueTimeMs).toBe(65)
   })
 
+  it('moves a stored v8 window at the old default onto the new one', () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 8, {
+      ...DEFAULT_PREFERENCES,
+      cueConsistencyWindow: 10000,
+      yargFallbackCueTimeMs: 66,
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(prefs.cueConsistencyWindow).toBe(2500)
+    expect(prefs.yargFallbackCueTimeMs).toBe(66)
+  })
+
+  it('keeps a 10000 ms window a user sets after the move, launch after launch', () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 9, { ...DEFAULT_PREFERENCES, cueConsistencyWindow: 10000 })
+
+    const first = new PreferencesConfigFile().get()
+    const second = new PreferencesConfigFile().get()
+
+    expect(first.cueConsistencyWindow).toBe(10000)
+    expect(second.cueConsistencyWindow).toBe(10000)
+  })
+
   it('drops the two settings nothing reads from a stored v7 file and keeps the rest', async () => {
     const appData = freshAppData()
     seedPrefs(appData, 7, {
@@ -512,7 +539,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
-    expect(stored).toMatchObject({ version: 8, data: { cueConsistencyWindow: 4321 } })
+    expect(stored).toMatchObject({ version: 9, data: { cueConsistencyWindow: 4321 } })
     expect(isPlainObject(stored) && stored.data).not.toHaveProperty('effectDebounce')
     expect(isPlainObject(stored) && stored.data).not.toHaveProperty('complex')
   })

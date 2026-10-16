@@ -5,6 +5,7 @@ import { keepsSelection } from './cueHoldRule'
 import { PreferredCueList, type PreferredCueEntry } from './preferredCueRoll'
 import { createLogger } from '../../../shared/logger'
 import { monotonicNowMs } from '../../../shared/time'
+import { CUE_CONSISTENCY_WINDOW_MS_DEFAULT } from '../../../shared/cueConsistencyWindow'
 
 const log = createLogger('CueSelectionPolicy')
 
@@ -135,7 +136,7 @@ export class CueSelectionPolicy {
   private readonly records = [this.live, this.simulated] as const
 
   /** Reuse window for a cue called again after another cue */
-  private cueConsistencyWindow: number = 2000 // 2 seconds in milliseconds
+  private cueConsistencyWindow: number = CUE_CONSISTENCY_WINDOW_MS_DEFAULT
   /** The group each expired live cue type held, which its next live pick avoids. */
   private readonly expiredGroups = new Map<CueType, string>()
 

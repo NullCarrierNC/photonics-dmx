@@ -7,6 +7,7 @@
 
 export const CUE_CONSISTENCY_WINDOW_MS_MIN = 0
 export const CUE_CONSISTENCY_WINDOW_MS_MAX = 300000
+export const CUE_CONSISTENCY_WINDOW_MS_DEFAULT = 2500
 
 /** Brings a typed or stored window into range. */
 export function clampCueConsistencyWindowMs(ms: number): number {

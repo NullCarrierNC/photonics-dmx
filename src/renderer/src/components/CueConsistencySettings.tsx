@@ -36,6 +36,7 @@ import YargCueLifetimeField from './YargCueLifetimeField'
 import { useWriteQueue } from '../hooks/useWriteQueue'
 import { createLogger } from '../../../shared/logger'
 import {
+  CUE_CONSISTENCY_WINDOW_MS_DEFAULT,
   CUE_CONSISTENCY_WINDOW_MS_MAX,
   CUE_CONSISTENCY_WINDOW_MS_MIN,
   clampCueConsistencyWindowMs,
@@ -58,9 +59,9 @@ export interface CueConsistencySettingsProps {
 const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
   motionGloballyEnabled = true,
 }) => {
-  const [consistencyWindow, setConsistencyWindow] = useState(10000)
+  const [consistencyWindow, setConsistencyWindow] = useState(CUE_CONSISTENCY_WINDOW_MS_DEFAULT)
   /** The window the main process last confirmed, which a refused write falls back to. */
-  const savedConsistencyWindow = useRef(10000)
+  const savedConsistencyWindow = useRef(CUE_CONSISTENCY_WINDOW_MS_DEFAULT)
   const [selectionMode, setSelectionMode] = useState<CueGroupSelectionMode>('withinSong')
   const [rb3SelectionMode, setRb3SelectionMode] = useState<CueGroupSelectionMode>('withinSong')
   const [yargMotionSelectionMode, setYargMotionSelectionModeState] =
@@ -384,13 +385,14 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
               onCommit={handleConsistencyWindowChange}
               className={NUMBER_FIELD_CLASS}
               disabled={isLoading || isSaving}
-              placeholder="10000"
+              placeholder={String(CUE_CONSISTENCY_WINDOW_MS_DEFAULT)}
             />
             <span className="text-sm text-gray-600 dark:text-gray-400">milliseconds</span>
           </div>
 
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-            Set to 0 to pick a new group every time a cue comes back. Default is 10000ms (10
+            Set to 0 to pick a new group every time a cue comes back. Default is{' '}
+            {CUE_CONSISTENCY_WINDOW_MS_DEFAULT}ms ({CUE_CONSISTENCY_WINDOW_MS_DEFAULT / 1000}{' '}
             seconds). Maximum is 300000ms (5 minutes).
           </p>
         </div>

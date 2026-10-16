@@ -128,7 +128,7 @@ function storedData(file: CorpusFile): unknown {
 
 /** Settings whose defaults changed in v5, which the load of an older prefs file puts at them. */
 const v5Defaults = {
-  'cueConsistencyWindow': 10000,
+  'cueConsistencyWindow': 2500,
   'stageKitPrefs.yargPriority': 'random',
   'cueDomains.yargMotion.probabilityPercent': 50,
   'cueDomains.audioMotion.probabilityPercent': 50,
@@ -310,7 +310,8 @@ const EXPECTED: Record<string, Expected> = {
     retired: ['audio-motion-fast.json', 'tests.json', 'yarg-alt1.json'],
   },
   'v0.6.2-alpha.6': {
-    settings: artNetDefaults,
+    // The v9 prefs upgrade moves a window at the old 10000 ms default onto the new one.
+    settings: { cueConsistencyWindow: 2500, ...artNetDefaults },
     fixtures: {
       templates: templatesFromV062,
       layout: [...lightsFromV062, 'strobe[0] strobe masterDimmer=31 strobeChannel=35'],
@@ -328,8 +329,9 @@ const EXPECTED: Record<string, Expected> = {
     retired: ['audio-motion-fast.json', 'yarg-alt1.json'],
   },
   'v0.7.0-alpha.7': {
-    // The v7 prefs upgrade moves every install onto RB3 cue mode.
-    settings: { 'rb3Prefs.processingMode': 'cue', ...artNetDefaults },
+    // The v7 prefs upgrade moves every install onto RB3 cue mode, and the v9 upgrade moves a
+    // window at the old 10000 ms default onto the new one.
+    settings: { 'rb3Prefs.processingMode': 'cue', 'cueConsistencyWindow': 2500, ...artNetDefaults },
     fixtures: {
       templates: templatesFromV062,
       layout: lightsFromV062,
