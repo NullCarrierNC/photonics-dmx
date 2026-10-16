@@ -336,3 +336,85 @@ describe('a light id two rigs hold', () => {
     expect(fs.readFileSync(rigsPath(dir), 'utf8')).toBe(text)
   })
 })
+
+describe('a light id one rig holds twice', () => {
+  type StoredLight = { id: string }
+  type StoredRig = {
+    name: string
+    config: Record<'frontLights' | 'backLights' | 'strobeLights', StoredLight[]>
+  }
+
+  function storedRigsWith(change: (rig: StoredRig) => void): unknown {
+    const stored = JSON.parse(fs.readFileSync(path.join(V070, 'dmxRigs.json'), 'utf8'))
+    change(stored.data.rigs[0])
+    return stored
+  }
+
+  it.each([
+    ['its front list', (rig: StoredRig) => rig.config.frontLights.push(rig.config.frontLights[0])],
+    [
+      'its front and back lists',
+      (rig: StoredRig) => rig.config.backLights.push(rig.config.frontLights[0]),
+    ],
+    [
+      'its strobe list',
+      (rig: StoredRig) => {
+        rig.config.strobeLights = [rig.config.frontLights[0], rig.config.frontLights[0]]
+      },
+    ],
+  ])('gives the later light in %s its own id and reports it', async (_, change) => {
+    const dir = freshConfigDir()
+    for (const file of ['lights.json', 'prefs.json']) {
+      fs.copyFileSync(path.join(V070, file), path.join(dir, file))
+    }
+    fs.writeFileSync(rigsPath(dir), JSON.stringify(storedRigsWith(change)))
+
+    const cm = new ConfigurationManager()
+    await cm.settled()
+
+    const [rig] = cm.getDmxRigs()
+    const placed = [...rig.config.frontLights, ...rig.config.backLights].map((light) => light.id)
+    expect(new Set(placed).size).toBe(placed.length)
+    const strobes = rig.config.strobeLights.map((light) => light.id)
+    expect(new Set(strobes).size).toBe(strobes.length)
+    expect(strobes.filter((id) => placed.includes(id)).length).toBeLessThanOrEqual(1)
+    const [report] = cm.drainConfigCorruptRecovery().filter((r) => r.fileName === 'dmxRigs.json')
+    expect(report).toMatchObject({ reason: 'repaired' })
+    expect(report.message).toContain("more than once in rig 'Stage'")
+  })
+
+  it('keeps a strobe copy of a front light on the front light id', async () => {
+    const dir = freshConfigDir()
+    for (const file of ['lights.json', 'prefs.json']) {
+      fs.copyFileSync(path.join(V070, file), path.join(dir, file))
+    }
+    const stored = storedRigsWith((rig) => {
+      rig.config.strobeLights = [rig.config.frontLights[0]]
+    })
+    fs.writeFileSync(rigsPath(dir), JSON.stringify(stored))
+
+    const cm = new ConfigurationManager()
+    await cm.settled()
+
+    const [rig] = cm.getDmxRigs()
+    expect(rig.config.strobeLights[0].id).toBe(rig.config.frontLights[0].id)
+    expect(cm.drainConfigCorruptRecovery().filter((r) => r.fileName === 'dmxRigs.json')).toEqual([])
+  })
+
+  it('refuses a rig save holding one light id twice in its front list', async () => {
+    const dir = freshConfigDir()
+    for (const file of ['dmxRigs.json', 'lights.json', 'prefs.json']) {
+      fs.copyFileSync(path.join(V070, file), path.join(dir, file))
+    }
+    const cm = new ConfigurationManager()
+    await cm.settled()
+    const text = fs.readFileSync(rigsPath(dir), 'utf8')
+    const [stage] = cm.getDmxRigs()
+    const twice = structuredClone(stage)
+    twice.config.frontLights.push({ ...twice.config.frontLights[0] })
+
+    await expect(cm.saveDmxRig(twice)).rejects.toThrow(`'${stage.config.frontLights[0].id}'`)
+
+    expect(fs.readFileSync(rigsPath(dir), 'utf8')).toBe(text)
+  })
+})
