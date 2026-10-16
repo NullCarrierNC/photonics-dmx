@@ -18,6 +18,7 @@ import { NODE_CUES } from '../../../shared/ipcChannels'
 import { NodeCueLoader } from '../../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import { calledFromRenderer } from '../helpers/rendererEvent'
+import { reloadPage, routePage } from '../helpers/pageNavigation'
 
 function setup() {
   const loader = new NodeCueLoader({
@@ -43,13 +44,11 @@ function setup() {
 /** A window's web contents, whose page reloads, crashes, routes or closes on call. */
 function webContents(id: number) {
   const sender = Object.assign(new EventEmitter(), { id })
-  const navigate = (isSameDocument: boolean) =>
-    sender.emit('did-start-navigation', { isMainFrame: true, isSameDocument })
   return {
     event: { sender },
     destroy: () => sender.emit('destroyed'),
-    reload: () => navigate(false),
-    route: () => navigate(true),
+    reload: () => reloadPage(sender),
+    route: () => routePage(sender),
     crash: () => sender.emit('render-process-gone', {}, { reason: 'crashed' }),
   }
 }

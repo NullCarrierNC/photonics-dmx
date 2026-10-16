@@ -74,6 +74,8 @@ export interface WireScenario {
   motion?: { groupId: string; cueId: string }
   /** Cue library files laid over a copy of the bundled node data, by path under `node-data`. */
   cueFiles?: Record<string, unknown>
+  /** As `cueFiles`, each copied from a file named by its path from the repository root. */
+  cueFilePaths?: Record<string, string>
   outputRateHz?: number
   /** Lag compensation, the milliseconds wire output is held. The default is 0. */
   lagCompensationMs?: number
@@ -114,6 +116,9 @@ export function scenarioProblems(raw: unknown): string[] {
   if ((raw.files === undefined) === (raw.rig === undefined)) {
     problems.push('give exactly one of files and rig')
   }
+  if (raw.cueFilePaths !== undefined && !validCueFilePaths(raw.cueFilePaths)) {
+    problems.push('cueFilePaths must map each node-data path to a non-empty file path')
+  }
   if (raw.senders !== undefined && !validSenders(raw.senders)) {
     problems.push('senders must give sacn or artnet a universe from 0 to 63999')
   }
@@ -134,6 +139,13 @@ export function scenarioProblems(raw: unknown): string[] {
     })
   }
   return problems
+}
+
+function validCueFilePaths(paths: unknown): boolean {
+  return (
+    isPlainObject(paths) &&
+    Object.values(paths).every((source) => typeof source === 'string' && source !== '')
+  )
 }
 
 function validSenders(senders: unknown): boolean {

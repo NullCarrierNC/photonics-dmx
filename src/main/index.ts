@@ -253,9 +253,15 @@ async function quitWhenWindowsClose(): Promise<void> {
     return
   }
   quitInProgress = true
-  if (applicationInstance && !(await applicationInstance.closeWindowsForQuit())) {
+  let windowsClosed = false
+  try {
+    windowsClosed = !applicationInstance || (await applicationInstance.closeWindowsForQuit())
+  } finally {
+    // The app keeps running unless every window closed, so the next Quit starts over.
+    if (!windowsClosed) quitInProgress = false
+  }
+  if (!windowsClosed) {
     log.info('Quit cancelled, a window kept its unsaved changes')
-    quitInProgress = false
     return
   }
   await shutdownBeforeQuit()
@@ -264,5 +270,7 @@ async function quitWhenWindowsClose(): Promise<void> {
 app.on('before-quit', (event) => {
   // Prevent the default quit behavior
   event.preventDefault()
-  void quitWhenWindowsClose()
+  quitWhenWindowsClose().catch((error) => {
+    log.error('Could not close the windows for Quit, the app keeps running:', error)
+  })
 })

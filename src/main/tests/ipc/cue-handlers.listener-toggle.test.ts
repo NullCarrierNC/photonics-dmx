@@ -6,6 +6,7 @@ jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 import { setupCueHandlers } from '../../ipc/cue-handlers'
 import { CUE } from '../../../shared/ipcChannels'
 import { eventFromPage, rendererEvent } from '../helpers/rendererEvent'
+import { reloadPage, routePage } from '../helpers/pageNavigation'
 
 type OnHandler = (event: unknown, ...args: unknown[]) => void
 
@@ -139,5 +140,28 @@ describe('setupCueHandlers cue-data mirror', () => {
     window.sender.emit('destroyed')
 
     expect(cueEvents.listenerCount('cueHandled')).toBe(0)
+  })
+
+  it('stops mirroring for a page that reloads, and follows the new page when it asks', () => {
+    const { setListen, cueEvents, windowEvent } = setup()
+    const window = windowEvent(1)
+
+    setListen(window, true)
+    reloadPage(window.sender)
+    expect(cueEvents.listenerCount('cueHandled')).toBe(0)
+
+    setListen(window, true)
+    reloadPage(window.sender)
+    expect(cueEvents.listenerCount('cueHandled')).toBe(0)
+  })
+
+  it('keeps mirroring while the page routes within itself', () => {
+    const { setListen, cueEvents, windowEvent } = setup()
+    const window = windowEvent(1)
+
+    setListen(window, true)
+    routePage(window.sender)
+
+    expect(cueEvents.listenerCount('cueHandled')).toBe(1)
   })
 })
