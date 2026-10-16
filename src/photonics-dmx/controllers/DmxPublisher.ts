@@ -424,14 +424,17 @@ export class DmxPublisher {
     }
   }
 
-  /** Resume cue-driven output. Does nothing when no console buffer holds the output. */
+  /**
+   * Resume cue-driven output, sending the current look at once since paused inputs may send no
+   * frame. Does nothing when no console buffer holds the output.
+   */
   public clearManualBuffer(): void {
     if (!this._manualMode) {
       return
     }
     this._manualMode = false
-    // Resume cue output at the leading edge (next frame sends immediately).
     this._resetGovernorAllSlots()
+    this.publishNow(this._lastPublishedLights)
   }
 
   /**

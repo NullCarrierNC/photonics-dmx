@@ -184,4 +184,16 @@ describe('DmxPublisher accessories', () => {
 
     expect(sender.send.mock.calls.length).toBe(sends)
   })
+
+  it('puts a fixed accessory back on the wire when the console lets go', () => {
+    const { publisher, wire, preview } = setup()
+    publisher.publish(new Map([['l1', LIGHT_ON]]))
+    publisher.setManualBuffer({}, { outputs: undefined })
+    expect(wire()[101]).toBe(0)
+
+    publisher.clearManualBuffer()
+
+    expect(wire()).toMatchObject({ 2: 255, 101: 40 })
+    expect(preview()).toEqual({ 100: 0, 101: 40 })
+  })
 })
