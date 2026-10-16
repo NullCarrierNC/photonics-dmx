@@ -225,6 +225,10 @@ export function healStoredNotices(
     next.enabled = DEFAULT_NOTICE_PREFS.enabled
     reset.push('notices.enabled')
   }
+  if ('permissionAnswered' in notices && typeof notices.permissionAnswered !== 'boolean') {
+    next.permissionAnswered = DEFAULT_NOTICE_PREFS.permissionAnswered
+    reset.push('notices.permissionAnswered')
+  }
   const checked = notices.lastCheckedAt
   if ('lastCheckedAt' in notices && checked !== null && typeof checked !== 'string') {
     next.lastCheckedAt = DEFAULT_NOTICE_PREFS.lastCheckedAt

@@ -36,13 +36,16 @@ const critical = feedItem({
 const warning = feedItem({ id: 720, severity: 'warning', title: 'Check your sACN universe' })
 const news = feedItem({ id: 716, title: 'Defaults only', url: null })
 
+/** An install whose user said yes to the checks. */
+const ANSWERED: NoticePrefs = { ...DEFAULT_NOTICE_PREFS, permissionAnswered: true }
+
 let cacheDir: string
 let storedPrefs: NoticePrefs
 let launched: NoticeService[] = []
 
 beforeEach(() => {
   cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'photonics-notices-'))
-  storedPrefs = { ...DEFAULT_NOTICE_PREFS }
+  storedPrefs = { ...ANSWERED }
 })
 
 afterEach(async () => {
@@ -152,7 +155,7 @@ describe('NoticeService checks', () => {
 
     expect(await service.check()).toEqual({ outcome: 'disabled' })
     expect(calls).toHaveLength(0)
-    expect(service.snapshot()).toEqual({ enabled: false, notices: [] })
+    expect(service.snapshot()).toEqual({ enabled: false, permissionAnswered: true, notices: [] })
   })
 
   it('joins a check already running', async () => {
@@ -219,7 +222,7 @@ describe('NoticeService checks', () => {
     release()
 
     expect(await checking).toEqual({ outcome: 'failed' })
-    expect(storedPrefs).toEqual(DEFAULT_NOTICE_PREFS)
+    expect(storedPrefs).toEqual(ANSWERED)
     expect(fs.existsSync(path.join(cacheDir, NOTICE_CACHE_FILE))).toBe(false)
   })
 
@@ -245,6 +248,52 @@ describe('NoticeService checks', () => {
 
     expect(storedPrefs.enabled).toBe(true)
     expect(calls).toHaveLength(1)
+  })
+})
+
+describe('NoticeService permission', () => {
+  beforeEach(() => {
+    storedPrefs = { ...DEFAULT_NOTICE_PREFS }
+  })
+
+  it('makes no request before the user answers, launch check included', async () => {
+    jest.useFakeTimers()
+    try {
+      const { fetch, calls } = serving([news])
+      const { service } = launch(fetch)
+      service.start()
+      await jest.advanceTimersByTimeAsync(FIRST_CHECK_DELAY_MS)
+
+      expect(await service.check()).toEqual({ outcome: 'disabled' })
+      expect(calls).toHaveLength(0)
+      expect(service.snapshot()).toEqual({ enabled: true, permissionAnswered: false, notices: [] })
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('stores a yes and checks straight away', async () => {
+    const { fetch, calls } = serving([news])
+    const { service, broadcasts } = launch(fetch)
+    await service.loaded
+
+    await service.setEnabled(true)
+
+    expect(storedPrefs).toMatchObject({ enabled: true, permissionAnswered: true })
+    expect(calls).toHaveLength(1)
+    expect(broadcasts.at(-1)).toMatchObject({ enabled: true, permissionAnswered: true })
+  })
+
+  it('stores a no and makes no request', async () => {
+    const { fetch, calls } = serving([news])
+    const { service } = launch(fetch)
+    await service.loaded
+
+    await service.setEnabled(false)
+    await service.check()
+
+    expect(storedPrefs).toMatchObject({ enabled: false, permissionAnswered: true })
+    expect(calls).toHaveLength(0)
   })
 })
 

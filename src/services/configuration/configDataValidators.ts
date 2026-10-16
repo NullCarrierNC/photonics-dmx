@@ -98,6 +98,7 @@ const appPreferencesDataSchema = {
       type: 'object',
       properties: {
         enabled: { type: 'boolean' },
+        permissionAnswered: { type: 'boolean' },
         dismissedIds: { type: 'array', items: { type: 'integer', minimum: 1 } },
         lastCheckedAt: { type: ['string', 'null'] },
       },

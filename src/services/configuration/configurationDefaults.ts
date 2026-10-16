@@ -39,6 +39,8 @@ import { isPlainObject } from '../../shared/plainObject'
 export interface NoticePrefs {
   /** When false, the app never fetches the feed and shows no notices from it. */
   enabled: boolean
+  /** Whether the user has said yes or no to the checks. Nothing is fetched until they have. */
+  permissionAnswered: boolean
   /** Notices the user has read, oldest first. */
   dismissedIds: number[]
   /** When the feed was last fetched, for diagnostics. */
@@ -270,6 +272,7 @@ export type RendererPreferenceKey = Exclude<keyof AppPreferences, MainOwnedPrefe
 
 export const DEFAULT_NOTICE_PREFS: NoticePrefs = {
   enabled: true,
+  permissionAnswered: false,
   dismissedIds: [],
   lastCheckedAt: null,
 }
@@ -283,6 +286,10 @@ export function normalizeNoticePrefs(value: unknown): NoticePrefs {
   const stored: Record<string, unknown> = isPlainObject(value) ? value : {}
   return {
     enabled: typeof stored.enabled === 'boolean' ? stored.enabled : DEFAULT_NOTICE_PREFS.enabled,
+    permissionAnswered:
+      typeof stored.permissionAnswered === 'boolean'
+        ? stored.permissionAnswered
+        : DEFAULT_NOTICE_PREFS.permissionAnswered,
     dismissedIds: Array.isArray(stored.dismissedIds) ? stored.dismissedIds.filter(isNoticeId) : [],
     lastCheckedAt: typeof stored.lastCheckedAt === 'string' ? stored.lastCheckedAt : null,
   }

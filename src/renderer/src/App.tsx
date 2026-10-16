@@ -33,6 +33,7 @@ import { AppPageRouter } from './components/AppPageRouter'
 import SenderErrorIndicator from './components/SenderErrorIndicator'
 import LifecycleFailedBanner from './components/LifecycleFailedBanner'
 import PacketFormatBanners from './components/notices/PacketFormatBanners'
+import NoticesPermissionDialog from './components/notices/NoticesPermissionDialog'
 import { useNoticesSync } from './hooks/useNotices'
 import { usePacketFormatWarningsSync } from './hooks/usePacketFormatWarnings'
 import { useTimeout } from './utils/useTimeout'
@@ -516,6 +517,7 @@ export const App = (): JSX.Element => {
         </div>
       </div>
       <MasterOutputSidebar />
+      <NoticesPermissionDialog />
     </div>
   )
 }

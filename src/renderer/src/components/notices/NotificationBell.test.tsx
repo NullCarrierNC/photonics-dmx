@@ -27,7 +27,7 @@ function UnsavedEdits(): null {
 function renderWith(notices: NoticeView[]) {
   return renderWithProviders(<NotificationBell />, {
     seed: (set) => {
-      set(noticesAtom, { enabled: true, notices })
+      set(noticesAtom, { enabled: true, permissionAnswered: true, notices })
       set(currentPageAtom, Pages.Status)
     },
   }).store
@@ -68,7 +68,8 @@ describe('NotificationBell', () => {
 
   it('turns red for an unread critical notification', () => {
     const { container } = renderWithProviders(<NotificationBell />, {
-      seed: (set) => set(noticesAtom, { enabled: true, notices: [info, critical] }),
+      seed: (set) =>
+        set(noticesAtom, { enabled: true, permissionAnswered: true, notices: [info, critical] }),
     })
 
     expect(screen.getByTestId('notification-dot')).toHaveClass('bg-red-500')

@@ -85,7 +85,7 @@ const ANSWERS: Api = {
   openPath: async () => accepted,
 
   // Website notifications
-  getNotices: async () => ({ enabled: true, notices: [] }),
+  getNotices: async () => ({ enabled: true, permissionAnswered: true, notices: [] }),
   checkForNotices: async () => ({ outcome: 'up-to-date' }),
   markNoticeRead: async () => accepted,
   openNoticeLink: async () => accepted,

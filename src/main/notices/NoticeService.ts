@@ -57,6 +57,9 @@ export interface NoticeServiceOptions {
   timeoutMs?: number
 }
 
+/** Notices are on, and the user said so when asked. */
+const fetchesAllowed = (prefs: NoticePrefs): boolean => prefs.enabled && prefs.permissionAnswered
+
 const mimeType = (contentType: string): string => contentType.split(';')[0].trim().toLowerCase()
 
 function toView(notice: Notice, read: boolean): NoticeView {
@@ -137,7 +140,7 @@ export class NoticeService {
    * channel or version range counts as well as one never seen.
    */
   check(): Promise<NoticeCheckResult> {
-    if (!this.options.prefs.get().enabled) {
+    if (!fetchesAllowed(this.options.prefs.get())) {
       return Promise.resolve({ outcome: 'disabled' })
     }
     this.inFlight ??= this.fetchFeed().finally(() => {
@@ -148,10 +151,12 @@ export class NoticeService {
 
   snapshot(): NoticesSnapshot {
     const prefs = this.options.prefs.get()
-    if (!prefs.enabled) return { enabled: false, notices: [] }
+    const { enabled, permissionAnswered } = prefs
+    if (!fetchesAllowed(prefs)) return { enabled, permissionAnswered, notices: [] }
     const read = new Set(prefs.dismissedIds)
     return {
-      enabled: true,
+      enabled,
+      permissionAnswered,
       notices: this.applicable().map((notice) => toView(notice, read.has(notice.id))),
     }
   }
@@ -181,9 +186,9 @@ export class NoticeService {
     return requested
   }
 
-  /** Turns notices on or off. Turning them on checks straight away. */
+  /** Turns notices on or off, which answers the permission question. Turning them on checks now. */
   async setEnabled(enabled: boolean): Promise<void> {
-    await this.updatePrefs((prefs) => ({ ...prefs, enabled }))
+    await this.updatePrefs((prefs) => ({ ...prefs, enabled, permissionAnswered: true }))
     this.publish()
     if (enabled) void this.check()
   }
@@ -219,7 +224,7 @@ export class NoticeService {
   }
 
   private shownNotice(id: number): Notice | undefined {
-    if (!this.options.prefs.get().enabled) return undefined
+    if (!fetchesAllowed(this.options.prefs.get())) return undefined
     return this.applicable().find((notice) => notice.id === id)
   }
 
@@ -242,7 +247,7 @@ export class NoticeService {
   private scheduleNextChange(): void {
     if (this.changeTimer) clearTimeout(this.changeTimer)
     this.changeTimer = null
-    if (this.disposed || !this.options.prefs.get().enabled) return
+    if (this.disposed || !fetchesAllowed(this.options.prefs.get())) return
     const nowMs = this.now()
     const next = nextNoticeChange(this.feed.items, this.audience(), nowMs)
     if (next === null) return
