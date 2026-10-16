@@ -36,6 +36,75 @@ function retypedEffects(): EffectFile {
   return file
 }
 
+const literal = (value: unknown): { source: 'literal'; value: unknown } => ({
+  source: 'literal',
+  value,
+})
+
+/** A strobe that flashes white on the strobe lights each time it is called. */
+const strobe = {
+  id: 'user-strobe-slow',
+  name: 'Strobe Slow',
+  description: 'White strobe.',
+  cueType: 'Strobe_Slow',
+  style: 'secondary',
+  kind: 'lighting',
+  nodes: {
+    events: [
+      { id: 'user-strobe-start', type: 'event', eventType: 'cue-started' },
+      { id: 'user-strobe-called', type: 'event', eventType: 'cue-called' },
+    ],
+    actions: [],
+    logic: [
+      {
+        id: 'user-strobe-lights',
+        type: 'logic',
+        logicType: 'config-data',
+        dataProperty: 'strobe-lights-array',
+        assignTo: 'strobeLights',
+      },
+    ],
+    eventRaisers: [],
+    eventListeners: [],
+    effectRaisers: [
+      {
+        id: 'user-strobe-flash',
+        type: 'effect-raiser',
+        effectId: 'effect-flash-color',
+        parameterValues: {
+          lights: { source: 'variable', name: 'strobeLights' },
+          layer: literal(254),
+          color: literal('white'),
+          brightness: literal('max'),
+          blendMode: literal('replace'),
+          startCondition: literal('none'),
+          startDelay: literal(0),
+          holdTime: literal(40),
+          durationIn: literal(0),
+          durationOut: literal(0),
+          endWaitCondition: literal('delay'),
+          endWait: literal(85),
+        },
+      },
+    ],
+    notes: [],
+  },
+  connections: [
+    { from: 'user-strobe-start', to: 'user-strobe-lights' },
+    { from: 'user-strobe-called', to: 'user-strobe-flash' },
+  ],
+  variables: [
+    {
+      name: 'strobeLights',
+      type: 'light-array',
+      scope: 'cue',
+      initialValue: [],
+      isParameter: false,
+    },
+  ],
+  effects: [{ effectId: 'effect-flash-color', effectFileId: CORE_EFFECTS, name: 'Flash Colour' }],
+}
+
 /** What each flash-color raiser in a cue file passes for lights, by cue name. */
 function flashLights(text: string): Array<[string, unknown]> {
   const { cues }: { cues: CueJson[] } = JSON.parse(text)
@@ -78,8 +147,6 @@ describe('cue files raising an effect whose parameter is retyped', () => {
     )
 
     stageKit = bundledText('cues', 'yarg-stagekit')
-    const library: { cues: CueJson[] } = JSON.parse(stageKit)
-    const strobe = library.cues.find((cue) => cue.name === 'Strobe Slow')
     userStrobes = JSON.stringify(
       {
         version: 1,
@@ -144,7 +211,7 @@ describe('cue files raising an effect whose parameter is retyped', () => {
 
     expect(summaryOf('user-strobes.json')?.errors).toBeUndefined()
     expect(summaryOf('user-strobes.json')?.unsaved).toEqual([
-      "Reads raiser values by the effects as they are now and is left as it is on disk: A light array passed where an effect takes group names reads as the names of its groups: 'Strobe Slow' raiser 'cue-skv2-strobe-slow-flash' lights reads 'strobe'.",
+      "Reads raiser values by the effects as they are now and is left as it is on disk: A light array passed where an effect takes group names reads as the names of its groups: 'Strobe Slow' raiser 'user-strobe-flash' lights reads 'strobe'.",
     ])
   })
 
