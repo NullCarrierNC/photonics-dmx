@@ -98,7 +98,7 @@ export class Rb3StageKitRigProcessor {
 
   public applyLightData(positions: number[], color: string): void {
     if (positions.length === 0) {
-      // Empty positions means "no LEDs lit for this colour bank" — clear this colour
+      // Empty positions means "no LEDs lit for this colour bank". Clear this colour
       // from every light it currently lives on.
       if (color !== 'off') {
         this.clearColorFromAllLights(color)

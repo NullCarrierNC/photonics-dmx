@@ -34,7 +34,7 @@ const log = createLogger('Rb3StageKitDirectProcessor')
 
 export class Rb3StageKitDirectProcessor extends EventEmitter {
   private config: StageKitConfig
-  /** Per-rig render processors keyed by rigId. Order doesn't matter — strobes/colours
+  /** Per-rig render processors keyed by rigId. Order doesn't matter: strobes/colours
    *  run independently per rig. Built once at construction, since a rig change restarts
    *  the controllers. */
   private rigs: Map<string, Rb3StageKitRigProcessor> = new Map()
@@ -121,7 +121,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
         )
         this.rigs.set(rig.rigId, rig)
       } catch (err) {
-        // Most likely the chain has <4 lights — skip it but keep the others working.
+        // Most likely the chain has <4 lights. Skip it but keep the others working.
         log.warn(`Skipping StageKit rig ${chain.rigId}: ${(err as Error).message}`)
       }
     }
@@ -237,11 +237,11 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     try {
       if (screenName === RB3_MAIN_HUB_SCREEN) {
         log.info(
-          'StageKitDirectProcessor: Main hub screen — applying code-based Default menu cue (rb3e:screenName)',
+          'StageKitDirectProcessor: Main hub screen, applying code-based Default menu cue (rb3e:screenName)',
         )
       } else {
         log.info(
-          'StageKitDirectProcessor: Song select screen — applying code-based Default menu cue (rb3e:screenName)',
+          'StageKitDirectProcessor: Song select screen, applying code-based Default menu cue (rb3e:screenName)',
         )
       }
       this.applyDefaultMenuCueForScreenName(screenName)
@@ -499,7 +499,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
 
   /**
    * Get colour blending information for a specific colour. The blend itself is
-   * rig-independent — any rig will produce the same result for the same colour set —
+   * rig-independent (any rig will produce the same result for the same colour set),
    * so the coordinator picks any rig to compute it and returns one value.
    */
   public getColorBlendingInfo(color: string): {
