@@ -76,6 +76,13 @@ describe('AudioIdleDetectionSettings', () => {
     )
   })
 
+  it('paints the threshold track filled to its value', async () => {
+    await renderPanel()
+
+    const slider = screen.getByLabelText('Minimum overall energy threshold (%)')
+    expect(slider.style.background).toContain(`${(slider as HTMLInputElement).value}%`)
+  })
+
   it('leaves the saved time alone when the field is cleared', async () => {
     const field = await renderPanel()
 
