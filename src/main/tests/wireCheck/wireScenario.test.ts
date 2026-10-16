@@ -67,6 +67,19 @@ describe('wire scenarios', () => {
     ).toEqual([])
   })
 
+  it('needs each cue file path to name a file by a non-empty path', () => {
+    const base = { name: 'x', files: {}, steps: [{ type: 'idle', durationMs: 10 }] }
+    expect(scenarioProblems({ ...base, cueFilePaths: { 'cues/yarg/a.json': '' } })).toEqual([
+      'cueFilePaths must map each node-data path to a non-empty file path',
+    ])
+    expect(scenarioProblems({ ...base, cueFilePaths: ['a.json'] })).toEqual([
+      'cueFilePaths must map each node-data path to a non-empty file path',
+    ])
+    expect(scenarioProblems({ ...base, cueFilePaths: { 'cues/yarg/a.json': 'a.json' } })).toEqual(
+      [],
+    )
+  })
+
   it('places each light at its address by the template offsets, with unassigned channels at 0', () => {
     const files = rigFiles({
       strobeType: 'AllCapable',

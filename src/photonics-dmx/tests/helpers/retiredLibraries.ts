@@ -21,8 +21,3 @@ export function alt1DataDir(): { baseDir: string; dispose: () => void } {
   fs.copyFileSync(RETIRED_ALT1, path.join(cuesDir, 'yarg-alt1.json'))
   return { baseDir, dispose: () => fs.rmSync(baseDir, { recursive: true, force: true }) }
 }
-
-/** yarg-alt1 as wire scenario `cueFiles`, laid over the bundled node data. */
-export function alt1CueFiles(): Record<string, unknown> {
-  return { 'cues/yarg/yarg-alt1.json': JSON.parse(fs.readFileSync(RETIRED_ALT1, 'utf8')) }
-}

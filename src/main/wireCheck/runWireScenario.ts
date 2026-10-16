@@ -19,7 +19,8 @@ import type { DmxLight, WireSenderId } from '../../photonics-dmx/types'
 import { MasterOutputState } from '../../photonics-dmx/controllers/MasterOutputState'
 import { rigFiles, scenarioProblems, type WireScenario } from './wireScenario'
 
-const BUNDLED = path.resolve(__dirname, '../../../resources/defaults')
+const REPO_ROOT = path.resolve(__dirname, '../../..')
+const BUNDLED = path.join(REPO_ROOT, 'resources/defaults')
 
 /** Steps that drive cue input, which reaches the first rig's chain only. */
 const INPUT_STEPS = new Set(['yarg', 'audio', 'rb3'])
@@ -53,14 +54,23 @@ function writeConfigFiles(appDataDir: string, files: Record<string, unknown>): v
   }
 }
 
-/** A copy of the bundled node data with `cueFiles` written over it, for scenario-only cues. */
-function layeredNodeData(dir: string, cueFiles: Record<string, unknown>): string {
+/**
+ * A copy of the bundled node data with the scenario's `cueFilePaths` copied and its `cueFiles`
+ * written over it, for cues the app does not bundle.
+ */
+function layeredNodeData(dir: string, scenario: WireScenario): string {
   const baseDir = path.join(dir, 'cue-data')
   fs.cpSync(path.join(BUNDLED, 'node-data'), path.join(baseDir, 'node-data'), { recursive: true })
-  for (const [file, body] of Object.entries(cueFiles)) {
-    const target = path.join(baseDir, 'node-data', file)
-    fs.mkdirSync(path.dirname(target), { recursive: true })
-    fs.writeFileSync(target, JSON.stringify(body))
+  const target = (file: string): string => {
+    const full = path.join(baseDir, 'node-data', file)
+    fs.mkdirSync(path.dirname(full), { recursive: true })
+    return full
+  }
+  for (const [file, source] of Object.entries(scenario.cueFilePaths ?? {})) {
+    fs.copyFileSync(path.join(REPO_ROOT, source), target(file))
+  }
+  for (const [file, body] of Object.entries(scenario.cueFiles ?? {})) {
+    fs.writeFileSync(target(file), JSON.stringify(body))
   }
   return baseDir
 }
@@ -117,7 +127,8 @@ export async function runWireScenario(
     throw new Error(`Scenario '${String(scenario.name)}': ${problems.join('; ')}`)
   }
   writeConfigFiles(appDataDir, scenario.files ?? (scenario.rig ? rigFiles(scenario.rig) : {}))
-  const baseDir = scenario.cueFiles ? layeredNodeData(appDataDir, scenario.cueFiles) : BUNDLED
+  const baseDir =
+    scenario.cueFiles || scenario.cueFilePaths ? layeredNodeData(appDataDir, scenario) : BUNDLED
 
   let clock: WireClock
   if (mode.forward) {
