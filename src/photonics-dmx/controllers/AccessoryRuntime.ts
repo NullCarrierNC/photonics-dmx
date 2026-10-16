@@ -60,7 +60,8 @@ export type AccessoryTestResult = { success: true } | { success: false; error: s
  * goes off and on again.
  *
  * Game triggers fire only while a live input runs, which is never while a simulation does. The
- * Accessories gate and blackout refuse every fire and end every burst.
+ * Accessories gate and blackout refuse every fire and end every burst, and a cooldown keeps
+ * counting through them.
  */
 export class AccessoryRuntime {
   private readonly timers: AccessoryTimers
@@ -79,7 +80,7 @@ export class AccessoryRuntime {
     this.unsubscribes = [
       deps.output.subscribe(() => this.syncList()),
       deps.master.subscribe(() => {
-        if (!this.outputOpen()) this.stopAll()
+        if (!this.outputOpen()) this.endBursts()
       }),
     ]
   }
@@ -179,11 +180,19 @@ export class AccessoryRuntime {
     this.release((held) => held?.kind === 'fog')
   }
 
-  /** Ends every burst and cooldown, for a gate, a blackout or a controller restart. */
+  /** Ends every burst and cooldown, for a controller restart or a dispose. */
   public stopAll(): void {
+    this.endBursts(true)
+  }
+
+  /**
+   * Ends every burst, for a gate or a blackout, without starting its cooldown. A running cooldown
+   * keeps counting unless `cooldowns` ends it too.
+   */
+  private endBursts(cooldowns = false): void {
     let changed = false
     for (const entry of this.entries.values()) {
-      if (entry.phase === 'idle') continue
+      if (entry.phase === 'idle' || (entry.phase === 'cooldown' && !cooldowns)) continue
       this.clearTimer(entry)
       if (entry.phase === 'firing') this.deps.output.setFiring(entry.accessory.id, false)
       entry.phase = 'idle'

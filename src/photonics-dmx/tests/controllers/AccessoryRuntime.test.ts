@@ -241,6 +241,61 @@ describe('AccessoryRuntime gate and blackout', () => {
 
     expect(firing()).toBe(false)
   })
+
+  it('ends a burst on the gate without starting its cooldown', () => {
+    const { runtime, master, firing } = setup([smokeMachine({ cooldownMs: 2000 })])
+    runtime.observeRb3Fog(true)
+
+    master.setAccessoriesOutputEnabled(false)
+    expect(runtime.getStates()[0]?.phase).toBe('idle')
+    master.setAccessoriesOutputEnabled(true)
+    runtime.observeRb3Fog(false)
+    runtime.observeRb3Fog(true)
+
+    expect(firing()).toBe(true)
+  })
+
+  it('keeps a running cooldown through a gate or blackout toggle', () => {
+    const { runtime, master, firing } = setup([
+      smokeMachine({ maxDurationMs: 500, cooldownMs: 10_000 }),
+    ])
+    runtime.observeRb3Fog(true)
+    runtime.observeRb3Fog(false)
+
+    master.setAccessoriesOutputEnabled(false)
+    master.setAccessoriesOutputEnabled(true)
+    master.setBlackout(true)
+    master.setBlackout(false)
+    runtime.observeRb3Fog(true)
+    expect(firing()).toBe(false)
+    expect(runtime.getStates()[0]?.phase).toBe('cooldown')
+
+    runtime.observeRb3Fog(false)
+    jest.advanceTimersByTime(10_000)
+    runtime.observeRb3Fog(true)
+    expect(firing()).toBe(true)
+  })
+
+  it('ends a running cooldown on a controller restart', () => {
+    const { runtime, firing } = setup([smokeMachine({ maxDurationMs: 500, cooldownMs: 10_000 })])
+    runtime.observeRb3Fog(true)
+    runtime.observeRb3Fog(false)
+
+    runtime.stopAll()
+    runtime.observeRb3Fog(true)
+
+    expect(firing()).toBe(true)
+  })
+
+  it('clears every timer on dispose', () => {
+    const { runtime } = setup([smokeMachine({ maxDurationMs: 500, cooldownMs: 10_000 })])
+    runtime.observeRb3Fog(true)
+    runtime.observeRb3Fog(false)
+
+    runtime.dispose()
+
+    expect(jest.getTimerCount()).toBe(0)
+  })
 })
 
 describe('AccessoryRuntime test fire', () => {
