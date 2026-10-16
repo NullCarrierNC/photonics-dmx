@@ -5,20 +5,35 @@ import { DmxTsSender } from './DmxTsSender'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('EnttecProSender')
 
-/** The Enttec Pro driver, reporting errors on the serial port it opens. */
+/**
+ * The Enttec Pro driver, reporting the loss of the serial port it opens. A failed write raises an
+ * error, and a port that finds its device gone closes with an error and raises none. One unplug
+ * can do both, so the loss is reported once.
+ */
 class ReportingEnttecProDriver extends EnttecUSBDMXProDriver {
+  private lost = false
+
   constructor(
     port: string,
     options: ConstructorParameters<typeof EnttecUSBDMXProDriver>[1],
-    private readonly onPortError: (err: Error) => void,
+    private readonly onPortLost: (err: Error) => void,
   ) {
     super(port, options)
   }
 
   override init(): Promise<void> {
     const opening = super.init()
-    this.serialPort.on('error', this.onPortError)
+    this.serialPort.on('error', this.reportLoss)
+    this.serialPort.on('close', (err?: Error | null) => {
+      if (err) this.reportLoss(err)
+    })
     return opening
+  }
+
+  private readonly reportLoss = (err: Error): void => {
+    if (this.lost) return
+    this.lost = true
+    this.onPortLost(err)
   }
 }
 

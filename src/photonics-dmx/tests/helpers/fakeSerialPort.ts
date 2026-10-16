@@ -11,6 +11,7 @@ export const MockBinding = actual.SerialPortMock.binding
 /** What the helpers reach on a port opened through either serialport copy. */
 export interface OpenedSerialPort {
   readonly port?: { write: (buffer: Buffer) => Promise<void> }
+  _disconnected(err: Error): void
 }
 
 /**
@@ -27,4 +28,12 @@ export function unplug(port: OpenedSerialPort): void {
   }
   binding.write = () =>
     Promise.reject(Object.assign(new Error('Writing to the port failed: EIO'), { code: 'EIO' }))
+}
+
+/**
+ * The port finds its device gone with no write failing: it closes with a disconnect error and
+ * raises no error event.
+ */
+export function disconnect(port: OpenedSerialPort): void {
+  port._disconnected(new Error('Device not configured'))
 }

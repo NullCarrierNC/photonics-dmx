@@ -40,6 +40,7 @@ import type { SenderManager } from '../../../photonics-dmx/controllers/SenderMan
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import { fakeSockets, type FakeUdpSocket } from '../../../photonics-dmx/tests/helpers/fakeUdpSocket'
 import {
+  disconnect,
   MockBinding,
   openedSerialPorts,
   unplug,
@@ -187,6 +188,14 @@ describe('a library error on one sender', () => {
     const { manager, senders: running } = await runningWithThreeSenders()
 
     unplug(openedSerialPorts[0])
+
+    await expectOnlyDisabled(manager, running, 'enttecpro')
+  })
+
+  it('disables the Enttec Pro alone when its port finds the device gone', async () => {
+    const { manager, senders: running } = await runningWithThreeSenders()
+
+    disconnect(openedSerialPorts[0])
 
     await expectOnlyDisabled(manager, running, 'enttecpro')
   })

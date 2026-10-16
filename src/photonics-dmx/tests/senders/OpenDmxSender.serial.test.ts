@@ -21,7 +21,7 @@ jest.mock('enttec-open-dmx-usb/node_modules/serialport', () => {
 
 import { OpenDmxSender } from '../../senders/OpenDmxSender'
 import type { SenderError } from '../../senders/BaseSender'
-import { MockBinding, openedSerialPorts, unplug } from '../helpers/fakeSerialPort'
+import { disconnect, MockBinding, openedSerialPorts, unplug } from '../helpers/fakeSerialPort'
 import { waitFor } from '../helpers/waitFor'
 
 const PORT_PATH = '/dev/tty.usbserial-OD123456'
@@ -48,6 +48,13 @@ describe('OpenDmxSender on the serial port', () => {
     unplug(openedSerialPorts[0])
     await waitFor(() => errors.length > 0)
     await new Promise((resolve) => setTimeout(resolve, 100))
+
+    expect(errors).toEqual([expect.objectContaining({ senderId: 'opendmx', shouldDisable: true })])
+  })
+
+  it('reports a device the port finds gone as an error that disables the sender', async () => {
+    disconnect(openedSerialPorts[0])
+    await waitFor(() => errors.length > 0)
 
     expect(errors).toEqual([expect.objectContaining({ senderId: 'opendmx', shouldDisable: true })])
   })

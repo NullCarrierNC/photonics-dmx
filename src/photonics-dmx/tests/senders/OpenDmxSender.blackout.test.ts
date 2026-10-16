@@ -51,6 +51,8 @@ jest.mock('enttec-open-dmx-usb', () => {
         },
         port: {
           isOpen: true,
+          on: (): void => {},
+          off: (): void => {},
           close: (cb: (err?: Error | null) => void) => {
             mockWritesAtClose = mockWrites.length
             cb()
