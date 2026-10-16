@@ -62,7 +62,7 @@ export function AccessoryTriggerList({
     onChange([
       ...triggers,
       type === 'cue-types'
-        ? { type, cueTypes: [ACCESSORY_CUE_TYPE_OPTIONS[0]] }
+        ? { type, cueTypes: [] }
         : type === 'key'
           ? { type, binding: NEW_KEY, mode: 'one-shot', scope: 'focused' }
           : { type },

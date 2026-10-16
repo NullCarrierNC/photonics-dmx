@@ -25,10 +25,10 @@ const KEYFRAME_CUE_TYPES: ReadonlySet<CueType> = new Set([
   CueType.NoCue,
 ])
 
-/** The YARG lighting cues an accessory can fire on, in the order YARG numbers them. */
-export const ACCESSORY_CUE_TYPE_OPTIONS: readonly CueType[] = Object.values(lightingCueMap).filter(
-  (cueType) => !isStrobeCueType(cueType) && !KEYFRAME_CUE_TYPES.has(cueType),
-)
+/** The YARG lighting cues an accessory can fire on, in alphabetical order of their labels. */
+export const ACCESSORY_CUE_TYPE_OPTIONS: readonly CueType[] = Object.values(lightingCueMap)
+  .filter((cueType) => !isStrobeCueType(cueType) && !KEYFRAME_CUE_TYPES.has(cueType))
+  .sort((a, b) => cueTypeLabel(a).localeCompare(cueTypeLabel(b)))
 
 /** "F9", "Ctrl+Shift+S", "Alt+1". */
 export function keyBindingLabel(binding: AccessoryKeyBinding): string {
