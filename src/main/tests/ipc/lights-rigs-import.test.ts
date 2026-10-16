@@ -13,6 +13,7 @@ jest.mock('electron', () => ({
 jest.mock('fs/promises', () => ({
   writeFile: jest.fn(),
   readFile: jest.fn(),
+  stat: jest.fn(() => Promise.resolve({ size: 2048 })),
 }))
 
 type AsyncMock = jest.Mock<(...args: unknown[]) => Promise<unknown>>

@@ -50,6 +50,7 @@ jest.mock('fs', () => {
 
 jest.mock('fs/promises', () => ({
   readFile: jest.fn(),
+  stat: jest.fn(() => Promise.resolve({ size: 2048 })),
   writeFile: jest.fn(() => Promise.resolve(undefined)),
   rename: jest.fn(() => Promise.resolve(undefined)),
   unlink: jest.fn(() => Promise.resolve(undefined)),
