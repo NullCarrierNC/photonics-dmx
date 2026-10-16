@@ -769,7 +769,7 @@ export class DmxPublisher {
       )
     }
 
-    // 5. The accessories, after the lights, so a channel both use carries the accessory's value.
+    // 5. The accessories, written over the lights before the master output stage.
     const accessoryRows = this._accessoryOutput?.getRows() ?? []
     this._framesAccessoryGate = this._masterOutput.isAccessoriesOutputEnabled()
     const accessoryPreview: Record<number, number> | null =

@@ -140,14 +140,49 @@ describe('DmxPublisher accessories', () => {
     expect(preview()).toEqual({ 100: 0, 101: 0 })
   })
 
-  it('leaves accessory channels out of the master dimmer', () => {
-    const { publisher, master, output, wire } = setup()
+  it('leaves accessory channels no light dims out of the master dimmer', () => {
+    const { publisher, master, output, wire, preview } = setup()
     output.setFiring('smoke-1', true)
     master.setDimmerPercent(50)
 
     publisher.publish(new Map([['l1', LIGHT_ON]]))
 
     expect(wire()).toMatchObject({ 1: 128, 100: 255, 101: 40 })
+    expect(preview()).toEqual({ 100: 255, 101: 40 })
+  })
+
+  it('dims an accessory on a light dimmer channel with the master dimmer, wire and preview', () => {
+    const { publisher, master, output, wire, preview } = setup([
+      smokeMachine({ channels: [{ channel: 1, onValue: 255, offValue: 0 }] }),
+    ])
+    output.setFiring('smoke-1', true)
+    master.setDimmerPercent(50)
+
+    publisher.publish(new Map([['l1', LIGHT_ON]]))
+
+    expect(wire()[1]).toBe(128)
+    expect(preview()).toEqual({ 1: 128 })
+  })
+
+  it('leaves a shared channel undimmed when the light and accessory reach different outputs', () => {
+    const { publisher, master, output, wire, preview } = setup(
+      [
+        smokeMachine({
+          channels: [{ channel: 1, onValue: 255, offValue: 0 }],
+          outputs: ['artnet'],
+        }),
+      ],
+      ['sacn', 'artnet'],
+    )
+    publisher.updateActiveRigs([{ ...RIG, outputs: ['sacn'] }])
+    output.setFiring('smoke-1', true)
+    master.setDimmerPercent(50)
+
+    publisher.publish(new Map([['l1', LIGHT_ON]]))
+
+    expect(wire('sacn')[1]).toBe(128)
+    expect(wire('artnet')[1]).toBe(255)
+    expect(preview()).toEqual({ 1: 255 })
   })
 
   it('sends an accessory only to the outputs it is routed to', () => {
