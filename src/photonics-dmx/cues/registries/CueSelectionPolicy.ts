@@ -60,6 +60,34 @@ function resetCueRoleState(role: CueRoleState): void {
 }
 
 /**
+ * The slot state and the last pick per cue type for one kind of dispatch. Live and simulated
+ * dispatches each keep their own, so a preview or a cue test never decides what a song plays.
+ */
+interface SelectionRecord {
+  /** Last called cue and source group per slot, with the consecutive-call counter for that slot */
+  readonly roles: Record<CueSlot, CueRoleState>
+  readonly lastExecutionTime: Map<CueType, number>
+  readonly lastGroupSelection: Map<CueType, { groupId: string; isFallback: boolean }>
+}
+
+function newSelectionRecord(): SelectionRecord {
+  return {
+    roles: {
+      primary: newCueRoleState(100),
+      secondary: newCueRoleState(50),
+      strobe: newCueRoleState(50),
+    },
+    lastExecutionTime: new Map(),
+    lastGroupSelection: new Map(),
+  }
+}
+
+function forgetCueType(record: SelectionRecord, cueType: CueType): void {
+  record.lastExecutionTime.delete(cueType)
+  record.lastGroupSelection.delete(cueType)
+}
+
+/**
  * Where a resolved selection came from: 'stagekit' is an explicit priority override, 'locked' is
  * the once-per-song group, 'consistent' is the group pinned inside the consistency window,
  * 'preferred' is a fresh pick won by a Preferred Cue List entry, 'random' is a fresh roll, and
@@ -100,18 +128,15 @@ export interface TrackedCueStatus {
  * piece of mutable selection state.
  */
 export class CueSelectionPolicy {
-  /** Last called cue and source group per slot, with the consecutive-call counter for that slot */
-  private readonly roles: Record<CueSlot, CueRoleState> = {
-    primary: newCueRoleState(100),
-    secondary: newCueRoleState(50),
-    strobe: newCueRoleState(50),
-  }
+  /** What live dispatches have picked, which the song lock, expiry and every report read */
+  private readonly live = newSelectionRecord()
+  /** What simulated dispatches have picked */
+  private readonly simulated = newSelectionRecord()
+  private readonly records = [this.live, this.simulated] as const
 
-  /** Reuse window for a cue called again after another cue, and the last pick per cue type */
+  /** Reuse window for a cue called again after another cue */
   private cueConsistencyWindow: number = 2000 // 2 seconds in milliseconds
-  private lastCueExecutionTime: Map<CueType, number> = new Map()
-  private lastCueGroupSelection: Map<CueType, { groupId: string; isFallback: boolean }> = new Map()
-  /** The group each expired cue type held, which its next pick avoids. */
+  /** The group each expired live cue type held, which its next live pick avoids. */
   private readonly expiredGroups = new Map<CueType, string>()
 
   /** Cue group selection mode: withinSong = can change during song; oncePerSong = one group for all cues in the song */
@@ -159,7 +184,8 @@ export class CueSelectionPolicy {
    *
    * Priority order: the stage kit group when priority applies, then the once-per-song lock or the
    * consistency window, then the Preferred Cue List roll, then a uniform random pick over active
-   * groups with the default group as fallback.
+   * groups with the default group as fallback. A simulated pick holds and records against the
+   * simulated record only, and leaves the song lock and cue expiry to live picks.
    *
    * @param cueType The type of cue to get
    * @param trackMode The track mode ('tracked', 'autogen', or 'simulated')
@@ -169,8 +195,9 @@ export class CueSelectionPolicy {
     cueType: CueType,
     trackMode: 'tracked' | 'autogen' | 'simulated' = 'tracked',
   ): INetCue | null {
-    const expiredGroup = this.expiredGroups.get(cueType)
-    this.expiredGroups.delete(cueType)
+    const record = trackMode === 'simulated' ? this.simulated : this.live
+    const expiredGroup = record === this.live ? this.expiredGroups.get(cueType) : undefined
+    if (expiredGroup !== undefined) this.expiredGroups.delete(cueType)
 
     // When trackMode='tracked' and stageKitPriority='prefer-for-tracked', prefer the stage kit
     // group. When trackMode='simulated', ignore stage kit priority to allow testing all groups.
@@ -186,7 +213,7 @@ export class CueSelectionPolicy {
     ) {
       const cue = this.catalog.cueFrom(stageKitGroupId, cueType)
       if (cue) {
-        return this.recordRoleSelection(this.roleFor(cueType, cue), cueType, {
+        return this.recordRoleSelection(record, cueType, {
           cue,
           groupId: stageKitGroupId,
           isFallback: false,
@@ -196,17 +223,18 @@ export class CueSelectionPolicy {
     }
 
     // The once-per-song lock (when seeded) labels the selection source for the whole song.
-    const lockHolds = this.lockSelectionsForSong && this.lockedGroupIdForSong !== null
+    const lockHolds =
+      record === this.live && this.lockSelectionsForSong && this.lockedGroupIdForSong !== null
 
     // Check consistency first before getting a new random selection. An expired cue picks afresh.
     const consistentSelection =
       expiredGroup === undefined
-        ? this.shouldUseConsistentSelection(cueType, trackMode === 'autogen')
+        ? this.shouldUseConsistentSelection(record, cueType, trackMode === 'autogen')
         : null
     if (consistentSelection) {
       const cue = this.catalog.cueFrom(consistentSelection.groupId, cueType)
       if (cue) {
-        return this.recordRoleSelection(this.roleFor(cueType, cue), cueType, {
+        return this.recordRoleSelection(record, cueType, {
           cue,
           groupId: consistentSelection.groupId,
           isFallback: consistentSelection.isFallback,
@@ -236,14 +264,18 @@ export class CueSelectionPolicy {
 
     const cue = this.catalog.cueFrom(selection.groupId, cueType)!
 
-    // A fallback selection means no active group implements this cue type, so it landed on the
-    // default group only because something has to serve it. It does not seed the song lock, which
-    // would otherwise pin every later cue in the song to that group once it turns active.
-    if (this.lockSelectionsForSong && this.lockedGroupIdForSong === null && !selection.isFallback) {
+    // The song's group comes from its first live pick. A fallback selection landed on the default
+    // group only because no active group implements the cue type, so it does not seed the lock.
+    if (
+      record === this.live &&
+      this.lockSelectionsForSong &&
+      this.lockedGroupIdForSong === null &&
+      !selection.isFallback
+    ) {
       this.lockedGroupIdForSong = selection.groupId
     }
 
-    return this.recordRoleSelection(this.roleFor(cueType, cue), cueType, {
+    return this.recordRoleSelection(record, cueType, {
       cue,
       groupId: selection.groupId,
       isFallback: selection.isFallback,
@@ -254,13 +286,18 @@ export class CueSelectionPolicy {
   /**
    * Select from a specific group (deterministic, for simulation and callers that rotate groups
    * themselves, e.g. RB3 preferredCueGroup). Falls back to the default group when the requested
-   * group cannot serve the cue. The resolution is recorded so counters, cue-state updates and
-   * getCueState stay accurate.
+   * group cannot serve the cue. The resolution is recorded against the record `trackMode` names,
+   * so counters, cue-state updates and getCueState stay accurate.
    */
-  public selectFromGroup(cueType: CueType, groupId: string): INetCue | null {
+  public selectFromGroup(
+    cueType: CueType,
+    groupId: string,
+    trackMode: 'tracked' | 'autogen' | 'simulated' = 'tracked',
+  ): INetCue | null {
+    const record = trackMode === 'simulated' ? this.simulated : this.live
     const cue = this.catalog.cueFrom(groupId, cueType)
     if (cue) {
-      return this.recordRoleSelection(this.roleFor(cueType, cue), cueType, {
+      return this.recordRoleSelection(record, cueType, {
         cue,
         groupId,
         isFallback: false,
@@ -272,7 +309,7 @@ export class CueSelectionPolicy {
     if (defaultGroupId) {
       const fallback = this.catalog.cueFrom(defaultGroupId, cueType)
       if (fallback) {
-        return this.recordRoleSelection(this.roleFor(cueType, fallback), cueType, {
+        return this.recordRoleSelection(record, cueType, {
           cue: fallback,
           groupId: defaultGroupId,
           isFallback: true,
@@ -353,40 +390,42 @@ export class CueSelectionPolicy {
    * holds, when another active group serves it. Once Per Song keeps the song's group.
    */
   public expireSelection(cueType: CueType): void {
-    const held = this.lastCueGroupSelection.get(cueType)
+    const held = this.live.lastGroupSelection.get(cueType)
     if (this.cueGroupSelectionMode === 'oncePerSong' || !held) return
     this.expiredGroups.set(cueType, held.groupId)
   }
 
   /** Clear all consistency tracking data. */
   public clearConsistencyTracking(): void {
-    this.lastCueExecutionTime.clear()
-    this.lastCueGroupSelection.clear()
+    for (const record of this.records) {
+      record.lastExecutionTime.clear()
+      record.lastGroupSelection.clear()
+    }
     this.expiredGroups.clear()
   }
 
   /** Clear consistency tracking for a specific cue type. */
   public clearCueConsistencyTracking(cueType: CueType): void {
-    this.lastCueExecutionTime.delete(cueType)
-    this.lastCueGroupSelection.delete(cueType)
+    for (const record of this.records) forgetCueType(record, cueType)
   }
 
   /** Clear consistency tracking for every cue pinned to the given group. */
   public clearGroupConsistencyTracking(groupId: string): void {
-    for (const [cueType, selection] of this.lastCueGroupSelection.entries()) {
-      if (selection.groupId === groupId) {
-        this.lastCueExecutionTime.delete(cueType)
-        this.lastCueGroupSelection.delete(cueType)
+    for (const record of this.records) {
+      for (const [cueType, selection] of record.lastGroupSelection.entries()) {
+        if (selection.groupId === groupId) forgetCueType(record, cueType)
       }
     }
   }
 
   /** Reset the cue selection counters and last selected groups. */
   public resetRoleState(): void {
-    for (const role of Object.values(this.roles)) resetCueRoleState(role)
+    for (const record of this.records) {
+      for (const role of Object.values(record.roles)) resetCueRoleState(role)
+    }
   }
 
-  /** Last-selection snapshots for every slot, for debug reporting. */
+  /** Last live-selection snapshots for every slot, for debug reporting. */
   public roleSnapshots(): {
     lastPrimaryCue: RoleDebugInfo
     lastSecondaryCue: RoleDebugInfo
@@ -399,14 +438,14 @@ export class CueSelectionPolicy {
       isFallback: role.lastIsFallback,
     })
     return {
-      lastPrimaryCue: snapshot(this.roles.primary),
-      lastSecondaryCue: snapshot(this.roles.secondary),
-      lastStrobeCue: snapshot(this.roles.strobe),
+      lastPrimaryCue: snapshot(this.live.roles.primary),
+      lastSecondaryCue: snapshot(this.live.roles.secondary),
+      lastStrobeCue: snapshot(this.live.roles.strobe),
     }
   }
 
   /**
-   * Get the current state of a specific cue.
+   * Get the current live state of a specific cue.
    * @returns The cue state or null if the cue cannot be resolved or was not its slot's last cue
    */
   public getCueState(cueType: CueType): CueStateUpdate | null {
@@ -417,7 +456,7 @@ export class CueSelectionPolicy {
     }
 
     const tempCue = this.catalog.cueFrom(tempSelection.groupId, cueType)!
-    const role = this.roleFor(cueType, tempCue)
+    const role = this.roleFor(this.live, cueType, tempCue)
     if (role.lastCueName === cueType && role.lastCueGroup !== null) {
       return {
         cueType,
@@ -437,8 +476,8 @@ export class CueSelectionPolicy {
     const now = monotonicNowMs()
     const trackedCues: TrackedCueStatus[] = []
 
-    for (const [cueType, executionTime] of this.lastCueExecutionTime.entries()) {
-      const lastSelection = this.lastCueGroupSelection.get(cueType)
+    for (const [cueType, executionTime] of this.live.lastExecutionTime.entries()) {
+      const lastSelection = this.live.lastGroupSelection.get(cueType)
       if (lastSelection) {
         const timeSinceLastExecution = now - executionTime
         trackedCues.push({
@@ -447,6 +486,7 @@ export class CueSelectionPolicy {
           lastGroupId: lastSelection.groupId,
           timeSinceLastExecution,
           isWithinWindow: this.withinConsistencyWindow(
+            this.live,
             cueType,
             lastSelection.groupId,
             timeSinceLastExecution,
@@ -460,11 +500,13 @@ export class CueSelectionPolicy {
 
   /**
    * Check if a cue should use consistent group selection based on the consistency window.
+   * @param record The record the pick holds against, the live one alone following the song lock
    * @param cueType The type of cue to check
    * @param autoGen Whether the song is auto-generated (affects stage kit priority)
    * @returns Object with group ID and fallback flag if consistency should be maintained, null otherwise
    */
   private shouldUseConsistentSelection(
+    record: SelectionRecord,
     cueType: CueType,
     autoGen: boolean = false,
   ): { groupId: string; isFallback: boolean } | null {
@@ -482,11 +524,11 @@ export class CueSelectionPolicy {
     }
 
     const now = monotonicNowMs()
-    const lastExecutionTime = this.lastCueExecutionTime.get(cueType)
-    const lastSelection = this.lastCueGroupSelection.get(cueType)
+    const lastExecutionTime = record.lastExecutionTime.get(cueType)
+    const lastSelection = record.lastGroupSelection.get(cueType)
 
-    // Once-per-song lock: use the single locked group for all cues in the song
-    if (this.lockSelectionsForSong && this.lockedGroupIdForSong !== null) {
+    // Once-per-song lock: use the single locked group for all live cues in the song
+    if (record === this.live && this.lockSelectionsForSong && this.lockedGroupIdForSong !== null) {
       if (
         !this.catalog.hasGroup(this.lockedGroupIdForSong) ||
         !this.catalog.isActive(this.lockedGroupIdForSong)
@@ -495,12 +537,12 @@ export class CueSelectionPolicy {
         return null
       }
       if (this.catalog.cueFrom(this.lockedGroupIdForSong, cueType)) {
-        this.lastCueExecutionTime.set(cueType, now)
+        record.lastExecutionTime.set(cueType, now)
         return { groupId: this.lockedGroupIdForSong, isFallback: false }
       }
       const defaultGroupId = this.catalog.getDefaultGroupId()
       if (defaultGroupId && this.catalog.cueFrom(defaultGroupId, cueType)) {
-        this.lastCueExecutionTime.set(cueType, now)
+        record.lastExecutionTime.set(cueType, now)
         return { groupId: defaultGroupId, isFallback: true }
       }
       return null
@@ -510,30 +552,30 @@ export class CueSelectionPolicy {
     if (
       lastExecutionTime &&
       lastSelection &&
-      this.withinConsistencyWindow(cueType, lastSelection.groupId, now - lastExecutionTime)
+      this.withinConsistencyWindow(record, cueType, lastSelection.groupId, now - lastExecutionTime)
     ) {
       if (this.catalog.cueFrom(lastSelection.groupId, cueType)) {
         if (lastSelection.isFallback) {
           // For fallback groups, ensure no active group has picked up this cue in the meantime.
           // If one has, use that instead of the fallback.
           if (this.catalog.getActiveGroupsImplementing(cueType).length > 0) {
-            this.clearCueConsistencyTracking(cueType)
+            forgetCueType(record, cueType)
             return null
           }
         } else {
           // Non-fallback: require the cached group to still be active (e.g. not toggled off in DMX preview)
           if (!this.catalog.isActive(lastSelection.groupId)) {
-            this.clearCueConsistencyTracking(cueType)
+            forgetCueType(record, cueType)
             return null
           }
         }
 
         // Update the execution time to prevent infinite loops
-        this.lastCueExecutionTime.set(cueType, now)
+        record.lastExecutionTime.set(cueType, now)
         return lastSelection
       } else {
         // The group or cue is no longer available, clear the tracking
-        this.clearCueConsistencyTracking(cueType)
+        forgetCueType(record, cueType)
         return null
       }
     }
@@ -545,41 +587,37 @@ export class CueSelectionPolicy {
    * Whether a cue type called again keeps the group it last got, by {@link keepsSelection}. It is
    * held while it is still the cue type its slot is playing, however far apart its keepalives come.
    */
-  private withinConsistencyWindow(cueType: CueType, groupId: string, sinceLastMs: number): boolean {
+  private withinConsistencyWindow(
+    record: SelectionRecord,
+    cueType: CueType,
+    groupId: string,
+    sinceLastMs: number,
+  ): boolean {
     const cue = this.catalog.cueFrom(groupId, cueType)
-    const held = cue !== null && this.roleFor(cueType, cue).lastCueName === cueType
+    const held = cue !== null && this.roleFor(record, cueType, cue).lastCueName === cueType
     return keepsSelection(held, sinceLastMs, this.cueConsistencyWindow)
   }
 
-  /** Record the execution of a cue for consistency tracking. */
-  private recordCueExecution(
-    cueType: CueType,
-    selection: { groupId: string; isFallback: boolean },
-  ): void {
-    const now = monotonicNowMs()
-    this.lastCueExecutionTime.set(cueType, now)
-    this.lastCueGroupSelection.set(cueType, selection)
-  }
-
   /** The selection state for the CueHandler slot a cue plays in. */
-  private roleFor(cueType: CueType, cue: INetCue): CueRoleState {
-    if (isStrobeCueType(cueType)) return this.roles.strobe
-    return cue.style === CueStyle.Primary ? this.roles.primary : this.roles.secondary
+  private roleFor(record: SelectionRecord, cueType: CueType, cue: INetCue): CueRoleState {
+    if (isStrobeCueType(cueType)) return record.roles.strobe
+    return cue.style === CueStyle.Primary ? record.roles.primary : record.roles.secondary
   }
 
   /**
-   * Record a validated selection against its role and return the cue.
+   * Record a validated selection against its slot in `record` and return the cue.
    *
    * This is the single accounting point for every resolution: the counter restarts whenever the
    * cue type or source group changes and increments otherwise, the last-cue fields always reflect
-   * the selection just made (so getCueState and roleSnapshots answer from live data), the state
-   * update is emitted to the frontend, and the selection is recorded for consistency tracking.
+   * the selection just made, the state update is emitted to the frontend, and the selection is
+   * recorded for consistency tracking.
    */
   private recordRoleSelection(
-    role: CueRoleState,
+    record: SelectionRecord,
     cueType: CueType,
     selection: RoleSelection,
   ): INetCue {
+    const role = this.roleFor(record, cueType, selection.cue)
     const isNewCue = role.lastCueName !== cueType
     const groupChanged = role.lastCueGroup !== selection.groupId
     role.counter = isNewCue || groupChanged ? 1 : role.counter + 1
@@ -598,7 +636,8 @@ export class CueSelectionPolicy {
       })
     }
 
-    this.recordCueExecution(cueType, {
+    record.lastExecutionTime.set(cueType, monotonicNowMs())
+    record.lastGroupSelection.set(cueType, {
       groupId: selection.groupId,
       isFallback: selection.isFallback,
     })

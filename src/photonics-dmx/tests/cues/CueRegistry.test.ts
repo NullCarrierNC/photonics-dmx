@@ -864,6 +864,24 @@ describe('CueRegistry', () => {
       expect(registry.getCueState(CueType.Verse)).toBeNull()
     })
 
+    it('plays the first live cue of a type from its own roll after a simulated one', () => {
+      registry.reset()
+      registry.registerGroup(cueGroup('groupA', CueStyle.Primary))
+      registry.registerGroup(cueGroup('groupB', CueStyle.Primary))
+      registry.setActiveGroups(['groupA', 'groupB'])
+      registry.setStageKitPriority('never')
+      registry.setCueConsistencyWindow(10000)
+      const pool = registry.getActiveGroupsImplementing(CueType.Chorus)
+      const roll = jest.spyOn(Math, 'random').mockReturnValue(0)
+
+      registry.getCueImplementationFromGroup(CueType.Chorus, pool[1], 'simulated')
+      const live = registry.getCueImplementation(CueType.Chorus, 'tracked')
+      roll.mockRestore()
+
+      expect(live).toBe(registry.getGroup(pool[0])?.cues.get(CueType.Chorus))
+      expect(registry.getCueState(CueType.Chorus)).toMatchObject({ groupId: pool[0], counter: 1 })
+    })
+
     it('direct group resolutions record state against the role', () => {
       registry.reset()
       registry.registerGroup(cueGroup('groupA', CueStyle.Secondary))
@@ -872,7 +890,7 @@ describe('CueRegistry', () => {
       const seen = updates(registry)
 
       for (let i = 0; i < 60; i++) {
-        registry.getCueImplementationFromGroup(CueType.Chorus, 'groupA')
+        registry.getCueImplementationFromGroup(CueType.Chorus, 'groupA', 'tracked')
       }
 
       expect(seen).toHaveLength(60)

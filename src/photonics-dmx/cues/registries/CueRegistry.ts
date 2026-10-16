@@ -195,19 +195,19 @@ export class CueRegistry {
   /**
    * Get cue implementation from a specific group (deterministic, for simulation and callers that
    * rotate groups themselves, e.g. RB3 preferredCueGroup). Does not use random selection or mutate
-   * activeGroups; the resolution is still recorded so counters, cue-state updates and getCueState
-   * stay accurate.
+   * activeGroups. The resolution is still recorded, a simulated one apart from live selection, so
+   * counters, cue-state updates and getCueState stay accurate.
    * @param cueType The cue type to resolve
    * @param groupId The group to use (must exist and contain the cue, or fallback to defaultGroup if it has the cue)
-   * @param _trackMode Unused; kept so call sites that pass a mode keep compiling
+   * @param trackMode The track mode, which picks the selection state the resolution records into
    * @returns The cue implementation or null if not found in the group or default fallback
    */
   public getCueImplementationFromGroup(
     cueType: CueType,
     groupId: string,
-    _trackMode: 'tracked' | 'autogen' | 'simulated' = 'simulated',
+    trackMode: 'tracked' | 'autogen' | 'simulated' = 'simulated',
   ): INetCue | null {
-    return this.selection.selectFromGroup(cueType, groupId)
+    return this.selection.selectFromGroup(cueType, groupId, trackMode)
   }
 
   /**
