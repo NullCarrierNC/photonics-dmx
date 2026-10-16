@@ -59,9 +59,11 @@ function TriggeredFields({
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <label className="flex flex-col gap-1 text-sm">
-          Max duration (seconds)
+        <div className="flex flex-col gap-1 text-sm">
+          <label htmlFor="accessory-max-duration">Max duration (seconds)</label>
           <input
+            id="accessory-max-duration"
+            aria-describedby="accessory-max-duration-help"
             type="number"
             min={0.1}
             max={60}
@@ -72,13 +74,17 @@ function TriggeredFields({
             }
             className={FIELD_CLASS}
           />
-          <span className="text-xs text-gray-500 dark:text-gray-400">
+          <span
+            id="accessory-max-duration-help"
+            className="text-xs text-gray-500 dark:text-gray-400">
             The longest a single burst runs, however long the game asks for.
           </span>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Cooldown (seconds)
+        </div>
+        <div className="flex flex-col gap-1 text-sm">
+          <label htmlFor="accessory-cooldown">Cooldown (seconds)</label>
           <input
+            id="accessory-cooldown"
+            aria-describedby="accessory-cooldown-help"
             type="number"
             min={0}
             max={300}
@@ -87,10 +93,10 @@ function TriggeredFields({
             onChange={(event) => onChange({ ...accessory, cooldownMs: millis(event.target.value) })}
             className={FIELD_CLASS}
           />
-          <span className="text-xs text-gray-500 dark:text-gray-400">
+          <span id="accessory-cooldown-help" className="text-xs text-gray-500 dark:text-gray-400">
             After a burst, no trigger fires it again until this has passed.
           </span>
-        </label>
+        </div>
       </div>
 
       <AccessoryChannelRows

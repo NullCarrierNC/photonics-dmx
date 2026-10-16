@@ -195,6 +195,7 @@ describe('DmxAccessories', () => {
     renderPage([])
 
     fireEvent.click(screen.getByRole('button', { name: '+ Accessory' }))
+    expect(screen.getByLabelText('Max duration (seconds)')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'fixed' } })
 
     expect(screen.queryByText('Triggers')).toBeNull()
