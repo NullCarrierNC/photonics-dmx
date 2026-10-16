@@ -259,21 +259,37 @@ function createWaiter() {
   }
 }
 
-/** @param {number} senders @returns {Promise<import('node:dgram').Socket[]>} one bound socket per sender */
+/** @param {import('node:dgram').Socket[]} sockets */
+function closeSockets(sockets) {
+  return Promise.all(sockets.map((socket) => new Promise((resolve) => socket.close(resolve))))
+}
+
+/**
+ * One bound socket per sender. A bind that fails closes the sockets already bound.
+ * @param {number} senders @returns {Promise<import('node:dgram').Socket[]>}
+ */
 async function openSenders(senders) {
   const sockets = []
-  for (let i = 0; i < Math.max(1, senders); i++) {
-    const socket = createSocket('udp4')
-    await new Promise((resolve, reject) => {
-      socket.once('error', reject)
-      socket.bind(0, () => {
-        socket.off('error', reject)
-        socket.on('error', (error) => console.error(`Send failed: ${error.message}`))
-        socket.setBroadcast(true)
-        resolve()
+  try {
+    for (let i = 0; i < Math.max(1, senders); i++) {
+      const socket = createSocket('udp4')
+      await new Promise((resolve, reject) => {
+        socket.once('error', (error) => {
+          socket.close()
+          reject(error)
+        })
+        socket.bind(0, () => {
+          socket.removeAllListeners('error')
+          socket.on('error', (error) => console.error(`Send failed: ${error.message}`))
+          socket.setBroadcast(true)
+          resolve()
+        })
       })
-    })
-    sockets.push(socket)
+      sockets.push(socket)
+    }
+  } catch (error) {
+    await closeSockets(sockets)
+    throw error
   }
   return sockets
 }
@@ -293,23 +309,26 @@ async function play({ header, rows, host, port, window, speed, passes, leadInMs 
   const lateness = []
   let sent = 0
   let anchor = performance.now() + leadInMs
-  for (let pass = 0; pass < passes && !waiter.stopped(); pass++) {
-    for (const { atMs, row } of plan) {
-      const target = anchor + atMs
-      await waiter.until(target)
-      if (waiter.stopped()) break
-      if ('mark' in row) {
-        console.error(`  mark ${row.mark}${row.text === undefined ? '' : `: ${row.text}`}`)
-        continue
+  try {
+    for (let pass = 0; pass < passes && !waiter.stopped(); pass++) {
+      for (const { atMs, row } of plan) {
+        const target = anchor + atMs
+        await waiter.until(target)
+        if (waiter.stopped()) break
+        if ('mark' in row) {
+          console.error(`  mark ${row.mark}${row.text === undefined ? '' : `: ${row.text}`}`)
+          continue
+        }
+        lateness.push(performance.now() - target)
+        sockets[row.s].send(row.d, port, host)
+        sent++
       }
-      lateness.push(performance.now() - target)
-      sockets[row.s].send(row.d, port, host)
-      sent++
+      anchor += picked.periodMs / speed
     }
-    anchor += picked.periodMs / speed
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  } finally {
+    await closeSockets(sockets)
   }
-  await new Promise((resolve) => setTimeout(resolve, 50))
-  await Promise.all(sockets.map((socket) => new Promise((resolve) => socket.close(resolve))))
 
   const stats = latenessStats(lateness)
   console.error(

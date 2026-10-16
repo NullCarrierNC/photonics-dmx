@@ -137,6 +137,8 @@ function parseCapture(text) {
   checkSource(header.source)
   /** @type {CaptureRow[]} */
   const rows = []
+  let senders = 0
+  let lastT = 0
   for (let i = 1; i < lines.length; i++) {
     let row
     try {
@@ -144,10 +146,22 @@ function parseCapture(text) {
     } catch {
       throw new Error(`Line ${i + 1} is not JSON`)
     }
-    if (typeof row.t !== 'number') {
+    if (typeof row.t !== 'number' || !Number.isFinite(row.t)) {
       throw new Error(`Line ${i + 1} has no time`)
     }
+    // Rows are written as they happen, so each is timed at or after the row above it.
+    if (row.t < lastT) {
+      throw new Error(`Line ${i + 1} is timed at ${row.t} ms, before the row above it`)
+    }
+    lastT = row.t
     if (typeof row.d === 'string' && typeof row.s === 'number') {
+      // Senders are numbered in the order first heard, so an index is one already seen or the next.
+      if (!Number.isInteger(row.s) || row.s < 0 || row.s > senders) {
+        throw new Error(
+          `Line ${i + 1} names sender ${row.s}, which must be a whole number from 0 to ${senders}`,
+        )
+      }
+      if (row.s === senders) senders++
       rows.push({ t: row.t, s: row.s, d: Buffer.from(row.d, 'base64') })
     } else if (typeof row.mark === 'number') {
       rows.push(

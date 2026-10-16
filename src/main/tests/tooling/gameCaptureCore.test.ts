@@ -1,4 +1,9 @@
-import { describe, expect, it } from '@jest/globals'
+import { afterEach, describe, expect, it } from '@jest/globals'
+import { spawn } from 'node:child_process'
+import { createSocket, type Socket } from 'node:dgram'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const {
@@ -56,6 +61,23 @@ describe('capture file', () => {
   it('names the line that is neither a datagram nor a marker', () => {
     expect(() => parseCapture(capture([]) + '{"t":1}\n')).toThrow('Line 2')
     expect(() => parseCapture(capture([]) + 'nope\n')).toThrow('Line 2 is not JSON')
+  })
+
+  it('refuses a sender index that is negative, fractional or skips past the senders heard so far', () => {
+    const line = (s: unknown): string => capture([datagram(0)]) + `{"t":1,"s":${s},"d":"AA=="}\n`
+    expect(parseCapture(line(1)).rows).toHaveLength(2)
+    expect(() => parseCapture(line(-1))).toThrow('Line 3')
+    expect(() => parseCapture(line(0.5))).toThrow('Line 3')
+    expect(() => parseCapture(line(2))).toThrow('Line 3')
+    expect(() => parseCapture(line(1e9))).toThrow('Line 3')
+  })
+
+  it('refuses a row timed before the row above it, naming the line', () => {
+    expect(
+      parseCapture(capture([datagram(0), { t: 30, mark: 1 }, datagram(30)])).rows,
+    ).toHaveLength(3)
+    expect(() => parseCapture(capture([datagram(0), datagram(60), datagram(30)]))).toThrow('Line 4')
+    expect(() => parseCapture(capture([datagram(0), { t: -1, mark: 1 }]))).toThrow('Line 3')
   })
 
   it('takes rb3 and yarg as sources only', () => {
@@ -185,4 +207,46 @@ describe('capture stats', () => {
       senders: [2, 1],
     })
   })
+})
+
+describe('playback command', () => {
+  const dirs: string[] = []
+  const sockets: Socket[] = []
+
+  afterEach(async () => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+    await Promise.all(
+      sockets.splice(0).map((socket) => new Promise<void>((done) => socket.close(() => done()))),
+    )
+  })
+
+  it('refuses a capture with a fractional sender index with exit 2, sending nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
+    dirs.push(dir)
+    const file = join(dir, 'bad.ndjson')
+    writeFileSync(file, capture([datagram(0)]) + '{"t":10,"s":0.5,"d":"AA=="}\n')
+
+    const receiver = createSocket('udp4')
+    sockets.push(receiver)
+    let received = 0
+    receiver.on('message', () => received++)
+    await new Promise<void>((done) => receiver.bind(0, '127.0.0.1', () => done()))
+    const port = receiver.address().port
+
+    const script = join(__dirname, '../../../../tools/game-capture.mjs')
+    const child = spawn(
+      process.execPath,
+      [script, '--play', file, '--host', '127.0.0.1', '--port', String(port), '--lead-in', '0'],
+      { stdio: ['ignore', 'ignore', 'pipe'] },
+    )
+    let stderr = ''
+    child.stderr.on('data', (chunk) => (stderr += chunk))
+    const watchdog = setTimeout(() => child.kill('SIGKILL'), 10_000)
+    const code = await new Promise<number | null>((done) => child.on('exit', (exit) => done(exit)))
+    clearTimeout(watchdog)
+
+    expect(code).toBe(2)
+    expect(stderr).toContain('Line 3')
+    expect(received).toBe(0)
+  }, 15_000)
 })
