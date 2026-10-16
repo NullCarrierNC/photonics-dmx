@@ -376,7 +376,7 @@ describe('CueRegistry', () => {
       const firstCue = registry.getCueImplementation(CueType.Cool_Automatic)
       expect(['group1-cool-auto', 'group2-cool-auto']).toContain(firstCue?.cueId)
 
-      // Re-apply same active list (e.g. UI refresh) – should not clear consistency
+      // Re-applying the same active list (e.g. a UI refresh) keeps consistency
       registry.setActiveGroups(['group1', 'group2'])
 
       expect(registry.getCueImplementation(CueType.Cool_Automatic)).toBe(firstCue)
