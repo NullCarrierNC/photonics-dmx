@@ -422,7 +422,7 @@ const CueSimulation: React.FC = () => {
 
       <CueSimulationAbout isOpen={isAboutOpen} onToggle={() => setIsAboutOpen(!isAboutOpen)} />
 
-      {advancedModeEnabled && <DmxRigSelector {...rigPicker} />}
+      {rigPicker.offered && <DmxRigSelector {...rigPicker} />}
 
       <div className="my-6">
         <h2 className="text-xl font-bold mb-2 text-gray-800 dark:text-gray-200">
@@ -521,7 +521,7 @@ const CueSimulation: React.FC = () => {
               disabled={controllersBusy}
             />
           )}
-          {/* RB3 mode has no instrument-note song events — LED state drives it instead. */}
+          {/* RB3 mode has no instrument-note song events: LED state drives it. */}
           {selectedRegistryType !== 'RB3E' && (
             <CueSimulationInstrument
               selectedInstrument={selectedInstrument}

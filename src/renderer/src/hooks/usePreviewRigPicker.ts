@@ -18,6 +18,11 @@ export interface PreviewRigPicker {
   /** A switch of the active rig is under way, which restarts the controllers. */
   busy: boolean
   error: string | null
+  /**
+   * Whether the page shows the picker: always with Advanced Mode, and without it while picking a
+   * rig makes it the active rig, so a rig can be made active in either mode.
+   */
+  offered: boolean
 }
 
 /**
@@ -26,7 +31,9 @@ export interface PreviewRigPicker {
  * active rig, which main applies by deactivating the others in the same write.
  */
 export function usePreviewRigPicker(): PreviewRigPicker {
-  const allowMultiple = useAtomValue(lightingPrefsAtom).allowMultipleActiveRigs ?? false
+  const prefs = useAtomValue(lightingPrefsAtom)
+  const allowMultiple = prefs.allowMultipleActiveRigs ?? false
+  const advancedMode = prefs.advancedModeEnabled ?? false
   const activeRigs = useActivePreviewRigs()
   const [allRigs, setAllRigs] = useAtom(dmxRigsAtom)
   const [selectedRigId, setSelectedRigId] = useAtom(previewRigIdAtom)
@@ -43,6 +50,7 @@ export function usePreviewRigPicker(): PreviewRigPicker {
       switchesActiveRig: false,
       busy: false,
       error: null,
+      offered: advancedMode,
     }
   }
 
@@ -85,5 +93,6 @@ export function usePreviewRigPicker(): PreviewRigPicker {
     switchesActiveRig: true,
     busy,
     error,
+    offered: true,
   }
 }
