@@ -382,22 +382,39 @@ describe('PreferencesConfigFile upgrade path', () => {
     })
   })
 
-  it('resets stored notice settings the schema rejects, keeps the rest and reports it', () => {
+  it('resets only the stored notice fields the schema rejects, keeps the rest and reports it', () => {
     const appData = freshAppData()
     seedPrefs(appData, 7, {
       ...DEFAULT_PREFERENCES,
-      effectDebounce: 94,
-      notices: { enabled: 'yes', dismissedIds: [710, 'x'], lastCheckedAt: null },
+      cueConsistencyWindow: 1234,
+      notices: { enabled: 'yes', dismissedIds: [1, 2, 3], lastCheckedAt: 5 },
     })
 
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
-    expect(onCorruptRecovery).toHaveBeenCalledWith(
-      expect.objectContaining({ reason: 'repaired', message: 'Reset to default: notices' }),
-    )
-    expect(prefs.effectDebounce).toBe(94)
-    expect(prefs.notices).toEqual(DEFAULT_PREFERENCES.notices)
+    expect(onCorruptRecovery.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          reason: 'repaired',
+          message: 'Reset to default: notices.enabled, notices.lastCheckedAt',
+        }),
+      ],
+    ])
+    expect(prefs.cueConsistencyWindow).toBe(1234)
+    expect(prefs.notices).toEqual({ enabled: true, dismissedIds: [1, 2, 3], lastCheckedAt: null })
+  })
+
+  it('resets stored dismissed notice ids that are not a list and keeps the notice choice', () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 7, {
+      ...DEFAULT_PREFERENCES,
+      notices: { enabled: false, dismissedIds: 'none', lastCheckedAt: null },
+    })
+
+    const prefs = new PreferencesConfigFile().get()
+
+    expect(prefs.notices).toEqual({ enabled: false, dismissedIds: [], lastCheckedAt: null })
   })
 
   it('drops only the stored dismissed notice ids that are not notice ids, and says so', () => {

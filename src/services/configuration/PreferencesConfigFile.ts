@@ -12,7 +12,7 @@ import {
   healStoredAudioConfig,
   healStoredAudioGameMode,
   healStoredClockRate,
-  healStoredNoticeIds,
+  healStoredNotices,
   healStoredPreferenceBounds,
   healStoredSenderConfigs,
   repairCueDomains,
@@ -31,8 +31,9 @@ import { isPlainObject } from '../../shared/plainObject'
  * aside. Every value the settings save bounds loads as the value the save would write, unreported.
  * A v2 flat USB sender key a later file carries is folded into the nested sender settings. Stored
  * values a driver or the engine cannot use, a sender configuration, the clock rate, an audio
- * game mode duration window or an audio setting, come back into range in the same pass, and a
- * dismissed notice id that is not one is dropped. Last, any value the schema still rejects goes
+ * game mode duration window or an audio setting, come back into range in the same pass, a
+ * notice setting the schema rejects goes back to its default on its own, and a dismissed notice id
+ * that is not one is dropped. Last, any value the schema still rejects goes
  * back to its default, and the file is moved aside only when that is not enough.
  */
 export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
@@ -41,7 +42,7 @@ export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
       validate: validateAppPreferencesData,
       normalizeLoaded: (data, reportRepair) =>
         repairInvalidPreferenceFields(
-          healStoredNoticeIds(
+          healStoredNotices(
             healStoredAudioConfig(
               healStoredAudioGameMode(
                 healStoredClockRate(
