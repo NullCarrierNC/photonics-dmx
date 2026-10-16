@@ -211,7 +211,7 @@ export class YargNetworkListener extends EventEmitter {
 
   /**
    * Fire the auto Fallback cue when a song is playing and no *driving* YARG lighting cue has been
-   * received within the configured window — i.e. YARG has gone silent, or is only streaming a
+   * received within the configured window, i.e. YARG has gone silent, or is only streaming a
    * continuing run of blackout / no-cue cues (the first blackout of a run still counts as driving;
    * see isNonDrivingCueType). Re-fires every window so the registry can re-select a (possibly
    * different) implementation. Runs independently of incoming packets so it still triggers when
@@ -572,10 +572,11 @@ export class YargNetworkListener extends EventEmitter {
 
     if (currentScene === 'Gameplay' && this.lastScene !== 'Gameplay') {
       log.info('YARG: Song starting - triggering blackout to clear the previous lighting')
-      // Reset the fallback window so it starts fresh from song start.
+      // The fallback window and the cue lifetime both start fresh from song start.
       this.lastCueReceivedAt = monotonicNowMs()
       this.fallbackActive = false
       this.inNonDrivingRun = false
+      this.cueLifetime.reset()
       // Trigger a fast blackout to clear the previous lighting. The song-start notice follows it
       // because it ends the chart-blackout hold that blackout arms, so a strobe the chart opens
       // with plays.

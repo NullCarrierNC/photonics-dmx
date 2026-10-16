@@ -757,7 +757,7 @@ describe('YargNetworkListener', () => {
         listener.processCueData({ ...frame })
       }
 
-      // 80 Hz sampling with a ~33 ms keepalive gate yields ~26–27 lifecycle forwards per second.
+      // 80 Hz sampling with a ~33 ms keepalive gate yields ~26 to 27 lifecycle forwards per second.
       expect(cueHandler.handleCue.mock.calls.length).toBeGreaterThanOrEqual(26)
       expect(cueHandler.handleCue.mock.calls.length).toBeLessThanOrEqual(27)
     })
@@ -1022,9 +1022,13 @@ describe('YargNetworkListener', () => {
       jest.useRealTimers()
     })
 
-    const frame = (cue: CueType, beat: CueData['beat']): CueData => ({
+    const frame = (
+      cue: CueType,
+      beat: CueData['beat'],
+      scene: CueData['currentScene'] = 'Gameplay',
+    ): CueData => ({
       ...defaultCueData,
-      currentScene: 'Gameplay',
+      currentScene: scene,
       pauseState: 'Unpaused',
       lightingCue: cue,
       beat,
@@ -1055,6 +1059,16 @@ describe('YargNetworkListener', () => {
       lifetimeListener.processCueData(frame(CueType.Blackout_Fast, 'Strong'))
       lifetimeListener.processCueData(frame(CueType.Verse, 'Strong'))
       jest.advanceTimersByTime(200)
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Measure'))
+
+      expect(cueHandler.expireCueSelection).not.toHaveBeenCalled()
+    })
+
+    it('starts a new lifetime when a song opens on the cue Practice held', () => {
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Strong', 'Practice'))
+      jest.advanceTimersByTime(LIFETIME_MS + 100)
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Strong'))
+      jest.advanceTimersByTime(LIFETIME_MS - 100)
       lifetimeListener.processCueData(frame(CueType.Verse, 'Measure'))
 
       expect(cueHandler.expireCueSelection).not.toHaveBeenCalled()

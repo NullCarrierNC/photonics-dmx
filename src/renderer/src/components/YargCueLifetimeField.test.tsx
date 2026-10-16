@@ -43,6 +43,14 @@ describe('YargCueLifetimeField', () => {
     await waitFor(() => expect(field).toHaveValue(30))
   })
 
+  it('says Stage Kit priority keeps tracked songs in the Stage Kit group', async () => {
+    await renderField()
+
+    expect(
+      screen.getByText(/Prefer for tracked, tracked songs keep the Stage Kit group/),
+    ).toBeInTheDocument()
+  })
+
   it('shows the saved lifetime again when the save is refused', async () => {
     save.mockResolvedValue({ success: false, error: 'read only' })
     const field = await renderField()
