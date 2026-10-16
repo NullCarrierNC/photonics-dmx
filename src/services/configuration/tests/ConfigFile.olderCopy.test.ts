@@ -7,7 +7,15 @@ jest.mock('electron', () => ({
   app: { getPath: (n: string) => mockGetPath(n) },
 }))
 
+jest.mock('fs/promises', () => {
+  const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
+  return { ...actual, copyFile: jest.fn(actual.copyFile) }
+})
+
+import * as fsPromises from 'fs/promises'
 import { ConfigFile } from '../ConfigFile'
+
+const copyFileMock = jest.mocked(fsPromises.copyFile)
 
 type Stored = { a: number; added?: boolean }
 
@@ -110,6 +118,22 @@ describe('ConfigFile older copy', () => {
     open(filename)
 
     expect(olderCopies(base)).toEqual([])
+  })
+
+  it('keeps the copy at the first save after a load write whose copy failed', async () => {
+    const original = JSON.stringify({ version: 1, data: { a: 7 } })
+    const { filename, base, filePath } = stored(original)
+    copyFileMock.mockImplementationOnce(() =>
+      Promise.reject(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })),
+    )
+
+    const file = open(filename)
+    await file.settled()
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe(original)
+    await file.update({ a: 9 })
+
+    expect(olderCopies(base)).toEqual([{ name: `${base}.v1.json`, text: original }])
+    expect(JSON.parse(fs.readFileSync(filePath, 'utf-8')).data).toEqual({ a: 9 })
   })
 
   it('writes no copy for a file a load creates from the defaults', async () => {

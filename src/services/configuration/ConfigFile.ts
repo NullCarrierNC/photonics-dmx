@@ -146,6 +146,8 @@ export class ConfigFile<T> {
   private newerVersionOnDisk: string | null = null
   /** The version the loaded file was stored at, until a write replaces that file. */
   private olderCopyVersion: number | null = null
+  /** Set while a load write's copy of the stored file has failed and no write has kept one. */
+  private olderCopyOwed = false
   // Serializes every update and read-modify-write turn. `saveChain` only orders the writes, which
   // is not enough on its own: a write publishes `this.data` after it resolves, so a caller that
   // reads while one is in flight starts from the pre-write value and its later write wins.
@@ -515,7 +517,7 @@ export class ConfigFile<T> {
         this.corruptFileInPlace = false
       }
       await assertReplaceable(stored)
-      if (atLoad) await this.keepOlderCopy(stored)
+      if (atLoad || this.olderCopyOwed) await this.keepOlderCopy(stored)
       await writeFileAtomic(stored, content)
       this.olderCopyVersion = null
     } catch (error) {
@@ -527,7 +529,7 @@ export class ConfigFile<T> {
   /**
    * Copies the file the load read to a `.v<version>-<time>` name beside it, once, before a
    * load-time write replaces it. The copy never replaces a file, and a failed copy throws, so the
-   * write waits for the next launch.
+   * write waits, and every later write in the session tries the copy again first.
    */
   private async keepOlderCopy(stored: string): Promise<void> {
     if (this.olderCopyVersion === null) return
@@ -537,9 +539,13 @@ export class ConfigFile<T> {
       log.info(`[Photonics Config] Kept ${path.basename(this.filePath)} as ${path.basename(dest)}`)
     } catch (error) {
       // A file deleted or moved by hand since the load leaves nothing to keep.
-      if (errorCode(error) !== 'ENOENT') throw error
+      if (errorCode(error) !== 'ENOENT') {
+        this.olderCopyOwed = true
+        throw error
+      }
     }
     this.olderCopyVersion = null
+    this.olderCopyOwed = false
   }
 
   /**
