@@ -52,6 +52,8 @@ interface UseRigImportExportParams {
   setActiveRigId: (id: string) => void
   /** Whether the selected rig's read has answered. Every rig write is held until it has. */
   rigLoaded: boolean
+  /** With one active rig allowed, main deactivates the others whenever a rig is saved active. */
+  allowMultipleActiveRigs: boolean
   setRigName: (name: string) => void
   setActiveLightsConfig: (config: LightingConfiguration) => void
   myFixtureLibrary: DmxFixture[]
@@ -79,12 +81,26 @@ function reportLanded(showToast: ShowToast, results: unknown[], success: string)
   showToast(restartFailureMessage(restartError), 'error', 8000)
 }
 
+/**
+ * The rig that stops driving the lights when `incoming` is saved, or undefined when none does.
+ * With one active rig allowed, main deactivates every other rig when an active one is saved.
+ */
+function rigTakenOver(
+  rigs: readonly DmxRig[],
+  incoming: DmxRig,
+  allowMultipleActiveRigs: boolean,
+): DmxRig | undefined {
+  if (allowMultipleActiveRigs || !incoming.active) return undefined
+  return rigs.find((rig) => rig.active && rig.id !== incoming.id)
+}
+
 export function useRigImportExport({
   rigs,
   setRigs,
   activeRigId,
   setActiveRigId,
   rigLoaded,
+  allowMultipleActiveRigs,
   setRigName,
   setActiveLightsConfig,
   myFixtureLibrary,
@@ -97,7 +113,7 @@ export function useRigImportExport({
   const [pendingImport, setPendingImport] = useState<PendingRigImport | null>(null)
 
   // Adopt the backend-canonical rig shape after a save (migration + template sync materialize
-  // derived fields), then select it — mirrors LightsLayout.handleSaveChanges so the new rig is
+  // derived fields), then select it. This mirrors LightsLayout.handleSaveChanges so the new rig is
   // selected and the unsaved indicator stays clean. Falls back to the local rig if the re-read fails.
   const selectSavedRig = useCallback(
     async (newRig: DmxRig) => {
@@ -257,6 +273,21 @@ export function useRigImportExport({
     [holdRigWrite, commitImport],
   )
 
+  // Asks before `incoming` takes output over from the rig driving the lights. True when nothing is
+  // taken over or the user agreed.
+  const confirmTakeover = useCallback(
+    async (incoming: DmxRig, lead: string, title: string, confirmLabel: string) => {
+      const taken = rigTakenOver(rigs, incoming, allowMultipleActiveRigs)
+      if (!taken) return true
+      return confirm({
+        title,
+        message: `${lead} "${taken.name}" stops driving your lights.`,
+        confirmLabel,
+      })
+    },
+    [rigs, allowMultipleActiveRigs, confirm],
+  )
+
   const createRig = useCallback(async () => {
     if (!(await onBeforeDiscardingUnsaved())) return
     const newRig: DmxRig = {
@@ -272,6 +303,8 @@ export function useRigImportExport({
         strobeLights: [],
       },
     }
+    const lead = `"${newRig.name}" starts with no lights and becomes the active rig.`
+    if (!(await confirmTakeover(newRig, lead, 'New Rig', 'Create rig'))) return
     try {
       const res = await saveDmxRig(newRig)
       if (!res.success) {
@@ -289,7 +322,7 @@ export function useRigImportExport({
       log.error('Failed to create new rig:', error)
       showToast('Failed to create rig.', 'error', 5000)
     }
-  }, [onBeforeDiscardingUnsaved, rigs, selectSavedRig, showToast])
+  }, [onBeforeDiscardingUnsaved, rigs, confirmTakeover, selectSavedRig, showToast])
 
   const handleNewRig = useCallback(() => holdRigWrite(createRig), [holdRigWrite, createRig])
 
@@ -305,6 +338,8 @@ export function useRigImportExport({
         source,
         rigs.map((r) => r.name),
       )
+      const lead = `"${newRig.name}" becomes the active rig.`
+      if (!(await confirmTakeover(newRig, lead, 'Duplicate rig', 'Duplicate'))) return
       const res = await saveDmxRig(newRig)
       if (!res.success) {
         showToast(res.error || 'Failed to duplicate layout.', 'error', 5000)
@@ -316,7 +351,7 @@ export function useRigImportExport({
       log.error('Failed to duplicate rig:', error)
       showToast('Failed to duplicate layout.', 'error', 5000)
     }
-  }, [onBeforeDiscardingUnsaved, rigs, activeRigId, selectSavedRig, showToast])
+  }, [onBeforeDiscardingUnsaved, rigs, activeRigId, confirmTakeover, selectSavedRig, showToast])
 
   const handleDuplicate = useCallback(
     () => holdRigWrite(duplicateActiveRig),
@@ -381,8 +416,14 @@ export function useRigImportExport({
     [holdRigWrite, deleteActiveRig],
   )
 
+  // An imported rig is always saved active.
+  const importTakesOverFrom = allowMultipleActiveRigs
+    ? null
+    : rigs.find((rig) => rig.active)?.name ?? null
+
   return {
     pendingImport,
+    importTakesOverFrom,
     writesHeld: writing || !rigLoaded,
     holdRigWrite,
     handleExport,

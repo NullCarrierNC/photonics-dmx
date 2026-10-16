@@ -15,7 +15,7 @@ afterEach(() => cleanup())
 
 const SUMMARY = { templatesToAddCount: 1, templatesReusedCount: 0, orphanCount: 0 }
 
-function open(defaultName: string): void {
+function open(defaultName: string, takesOverFrom: string | null = null): void {
   renderWithProviders(
     <ImportRigModal
       isOpen
@@ -23,6 +23,7 @@ function open(defaultName: string): void {
       defaultName={defaultName}
       existingRigNamesLower={new Set<string>()}
       summary={SUMMARY}
+      takesOverFrom={takesOverFrom}
       onCancel={jest.fn()}
       onSave={jest.fn()}
     />,
@@ -40,6 +41,26 @@ describe('ImportRigModal', () => {
     open('My Rig 2')
 
     expect(screen.getByRole('button', { name: /import/i })).toBeEnabled()
+  })
+
+  it('says which rig stops driving the lights when the import takes over', () => {
+    open('My Rig 2', 'Stage')
+
+    expect(
+      screen.getByText(
+        'The imported layout is added as a new rig and becomes the active rig. "Stage" stops driving your lights.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('says the other layouts are untouched when the import takes over from none', () => {
+    open('My Rig 2')
+
+    expect(
+      screen.getByText(
+        'The imported layout is added as a new layout. Your other layouts are untouched.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('withholds Import when the suggested name is empty', () => {

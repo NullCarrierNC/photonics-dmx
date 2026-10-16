@@ -83,6 +83,7 @@ interface Options {
   proceed?: boolean
   confirmed?: boolean
   rigLoaded?: boolean
+  allowMultipleActiveRigs?: boolean
 }
 
 function renderRigs(options: Options = {}) {
@@ -109,6 +110,8 @@ function renderRigs(options: Options = {}) {
         activeRigId,
         setActiveRigId,
         rigLoaded: options.rigLoaded ?? true,
+        // The shared fixtures hold two active rigs, which only several active rigs allow.
+        allowMultipleActiveRigs: options.allowMultipleActiveRigs ?? true,
         setRigName,
         setActiveLightsConfig,
         myFixtureLibrary: library,
@@ -672,5 +675,76 @@ describe('useRigImportExport saves whose restart fails', () => {
     await run(view, (h) => h.handleDelete())
 
     expect(view.showToast).toHaveBeenCalledWith(RESTART_FAILED, 'error', 8000)
+  })
+})
+
+describe('useRigImportExport with one active rig allowed', () => {
+  const SPARE = rig('s', 'Spare', { active: false })
+  const confirmMessage = (view: View) => view.confirm.mock.calls[0]![0].message
+
+  it('asks before a new rig takes over from the active rig', async () => {
+    const view = renderRigs({
+      rigs: [RIG_A, SPARE],
+      allowMultipleActiveRigs: false,
+      confirmed: false,
+    })
+    await run(view, (h) => h.handleNewRig())
+
+    expect(confirmMessage(view)).toBe(
+      '"Rig 3" starts with no lights and becomes the active rig. "Rig A" stops driving your lights.',
+    )
+    expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
+  })
+
+  it('creates the new rig once the takeover is confirmed', async () => {
+    const view = renderRigs({
+      rigs: [RIG_A, SPARE],
+      allowMultipleActiveRigs: false,
+      confirmed: true,
+    })
+    await run(view, (h) => h.handleNewRig())
+
+    expect(savedRig().active).toBe(true)
+  })
+
+  it('asks before a copy of the active rig takes over from it', async () => {
+    const view = renderRigs({
+      rigs: [RIG_A, SPARE],
+      allowMultipleActiveRigs: false,
+      confirmed: false,
+    })
+    await run(view, (h) => h.handleDuplicate())
+
+    expect(confirmMessage(view)).toBe(
+      '"Rig A (Copy)" becomes the active rig. "Rig A" stops driving your lights.',
+    )
+    expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
+  })
+
+  it('duplicates a rig that is not active without asking', async () => {
+    const view = renderRigs({
+      rigs: [RIG_A, SPARE],
+      allowMultipleActiveRigs: false,
+      activeRigId: 's',
+    })
+    await run(view, (h) => h.handleDuplicate())
+
+    expect(view.confirm).not.toHaveBeenCalled()
+    expect(ipcApi.saveDmxRig).toHaveBeenCalledTimes(1)
+  })
+
+  it('names the active rig an import takes over from', () => {
+    const view = renderRigs({ rigs: [SPARE, RIG_A], allowMultipleActiveRigs: false })
+
+    expect(view.result.current.importTakesOverFrom).toBe('Rig A')
+  })
+
+  it('asks nothing while several rigs may be active', async () => {
+    const view = renderRigs({ rigs: [RIG_A, SPARE], allowMultipleActiveRigs: true })
+    await run(view, (h) => h.handleNewRig())
+    await run(view, (h) => h.handleDuplicate())
+
+    expect(view.confirm).not.toHaveBeenCalled()
+    expect(view.result.current.importTakesOverFrom).toBeNull()
   })
 })

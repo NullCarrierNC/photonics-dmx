@@ -320,6 +320,7 @@ const LightsLayout = () => {
 
   const {
     pendingImport,
+    importTakesOverFrom,
     writesHeld,
     holdRigWrite,
     handleExport,
@@ -335,6 +336,7 @@ const LightsLayout = () => {
     activeRigId,
     setActiveRigId,
     rigLoaded,
+    allowMultipleActiveRigs: prefs.allowMultipleActiveRigs ?? false,
     setRigName,
     setActiveLightsConfig,
     myFixtureLibrary,
@@ -455,6 +457,7 @@ const LightsLayout = () => {
           defaultName={pendingImport.defaultName}
           existingRigNamesLower={new Set(rigs.map((r) => r.name.trim().toLowerCase()))}
           summary={pendingImport.summary}
+          takesOverFrom={importTakesOverFrom}
           onCancel={clearPendingImport}
           onSave={(name) => void commitPendingImport(name)}
         />
