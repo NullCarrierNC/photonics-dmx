@@ -301,6 +301,25 @@ describe('DmxAccessories', () => {
     expect(card.getByRole('note')).toHaveTextContent('Not routed to sACN.')
   })
 
+  it('lists the lighting cues alphabetically with none ticked, and holds Save until one is', () => {
+    renderPage()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(screen.getByLabelText('Add a trigger'), { target: { value: 'cue-types' } })
+
+    const cues = screen
+      .getAllByRole('checkbox')
+      .filter((box) => box.closest('li')?.textContent?.startsWith('Lighting cues'))
+    const labels = cues.map((box) => box.parentElement!.textContent!)
+    expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)))
+    expect(cues.some((box) => (box as HTMLInputElement).checked)).toBe(false)
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Tick at least one lighting cue.')
+
+    fireEvent.click(cues[0]!)
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
   it('shows a typed duration as typed and refuses it in seconds', () => {
     renderPage()
 

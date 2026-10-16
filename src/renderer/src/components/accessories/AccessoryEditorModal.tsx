@@ -57,6 +57,13 @@ function durationProblem(accessory: DmxAccessory): string | null {
   return null
 }
 
+/** A Lighting cues trigger with no cue ticked, which never fires. */
+function cueTriggerProblem(accessory: DmxAccessory): string | null {
+  if (accessory.type !== 'triggered') return null
+  const empty = accessory.triggers.some((t) => t.type === 'cue-types' && t.cueTypes.length === 0)
+  return empty ? 'Tick at least one lighting cue.' : null
+}
+
 const SECTION_TITLE = 'text-sm font-semibold text-gray-800 dark:text-gray-200'
 
 /** The triggers, durations and output channels of a triggered accessory. */
@@ -153,7 +160,9 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
   const missed = routingShown ? [] : outputs.filter((id) => !routed(id))
   const problem = useMemo(() => {
     const parsed = parseDmxAccessory(accessory, 'Accessory', blackoutShortcutOf(prefs))
-    return parsed.ok ? null : durationProblem(accessory) ?? parsed.error
+    return parsed.ok
+      ? null
+      : durationProblem(accessory) ?? cueTriggerProblem(accessory) ?? parsed.error
   }, [accessory, prefs])
   const save = (): void => {
     const { outputs: _hidden, ...unrouted } = accessory
