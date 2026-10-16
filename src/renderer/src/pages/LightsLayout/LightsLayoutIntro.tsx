@@ -28,9 +28,9 @@ const LightsLayoutIntro: React.FC<LightsLayoutIntroProps> = ({ headerRight }) =>
       light configurations. A minimum of 4 lights is recommended.
     </p>
     <p className="mb-1 italic font-bold text-orange-400 text-[9pt]">
-      In the legacy Direct Processing mode, RB3 requires either 4 or 8 lights in your layout. This
-      mode is disabled by default. If you have &gt; 4 but &lt; 8, only the first 4 lights will be
-      used.
+      In the legacy Direct Processing mode, RB3 needs at least 4 lights in your layout. This mode is
+      disabled by default. With 5 to 7 lights it drives the 4 lowest positions, and with more than 8
+      the 8 lowest.
     </p>
     <p className="mb-3 italic font-bold text-orange-400 text-[9pt]">
       Using 8 lights provides the most Stage Kit like experience. 4 lights is good, but will look

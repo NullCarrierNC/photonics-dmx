@@ -22,7 +22,7 @@ import type { RuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster
 import { buildDomainChainHandlers } from './cueRuntimeDomains'
 import type { RigChain } from './RigChain'
 import { clearAndBlackOutChains } from './chainBlackout'
-import { rb3DirectModeRefusal } from './rb3DirectRigFit'
+import { rb3DirectModeNotice, rb3DirectModeRefusal } from './rb3DirectRigFit'
 import type { ChainFanout } from './ChainFanout'
 import type { ControllerLifecycle } from './ControllerLifecycle'
 import type { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
@@ -485,6 +485,8 @@ export class ListenerCoordinator {
       }
       this.setListenerEnabled('rb3', true)
       log.info(`RB3 listener enabled in ${mode} StageKit mode`)
+      const notice = mode === 'direct' ? rb3DirectModeNotice(chains) : null
+      if (notice) this.deps.sendToAllWindows(RENDERER_RECEIVE.RB3_ERROR, notice)
       return { success: true }
     } catch (err) {
       const code = (err as NodeJS.ErrnoException)?.code

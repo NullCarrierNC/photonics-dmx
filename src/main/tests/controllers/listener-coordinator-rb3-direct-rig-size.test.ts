@@ -28,8 +28,14 @@ jest.mock('dgram', () => ({
 
 const chainsBuilt: RigChain[] = []
 
+/** A rig numbered the way the layout editor numbers one: front lights first, then back. */
 function chainFor(spec: RigSpec): RigChain {
   const rig = makeRig(spec)
+  const frontCount = rig.config.frontLights.length
+  rig.config.backLights = rig.config.backLights.map((light, index) => ({
+    ...light,
+    position: frontCount + index + 1,
+  }))
   const chain = new RigChain({
     rigId: rig.id,
     config: rig.config,
@@ -138,5 +144,62 @@ describe('RB3 direct mode on a rig under four lights', () => {
     const coordinator = coordinatorFor(deps)
 
     expect(await coordinator.enableRb3Internal()).toEqual({ success: true })
+  })
+})
+
+describe('RB3 direct mode on a rig it drives in part', () => {
+  it('names the positions it drives on a rig of six lights', async () => {
+    const deps = makeDeps([chainFor({ id: 'six', name: 'Stage', frontCount: 4, backCount: 2 })])
+    const coordinator = coordinatorFor(deps)
+
+    expect(await coordinator.enableRb3Internal()).toEqual({ success: true })
+    expect(rb3Errors(deps)).toEqual([
+      {
+        type: 'rig-partly-driven',
+        severity: 'warning',
+        message: 'Direct mode drives 4 of the 6 lights on rig "Stage", at positions 1, 2, 3 and 4.',
+      },
+    ])
+  })
+
+  it('names the positions it drives on a rig of more than eight lights', async () => {
+    const deps = makeDeps([chainFor({ id: 'ten', name: 'Wall', frontCount: 5, backCount: 5 })])
+    const coordinator = coordinatorFor(deps)
+
+    await coordinator.enableRb3Internal()
+
+    expect(rb3Errors(deps)).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining('drives 8 of the 10 lights on rig "Wall"'),
+      }),
+    ])
+  })
+
+  it('says which rig it leaves dark beside one it drives', async () => {
+    const deps = makeDeps([
+      chainFor({ id: 'main', name: 'Main', frontCount: 8 }),
+      chainFor({ id: 'side', name: 'Side', frontCount: 2 }),
+    ])
+    const coordinator = coordinatorFor(deps)
+
+    expect(await coordinator.enableRb3Internal()).toEqual({ success: true })
+    expect(rb3Errors(deps)).toEqual([
+      expect.objectContaining({
+        severity: 'warning',
+        message: 'Direct mode leaves rig "Side" dark, which has 2 of the 4 lights it needs.',
+      }),
+    ])
+  })
+
+  it('says nothing about a rig of four or eight lights', async () => {
+    const deps = makeDeps([
+      chainFor({ id: 'four', frontCount: 4 }),
+      chainFor({ id: 'eight', frontCount: 4, backCount: 4 }),
+    ])
+    const coordinator = coordinatorFor(deps)
+
+    await coordinator.enableRb3Internal()
+
+    expect(rb3Errors(deps)).toEqual([])
   })
 })

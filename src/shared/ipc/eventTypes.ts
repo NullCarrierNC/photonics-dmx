@@ -41,7 +41,7 @@ export interface IpcSendMap {
 export type IpcSendChannel = keyof IpcSendMap
 
 // ---------------------------------------------------------------------------
-// IpcEventMap — main → renderer push channels (webContents.send / ipcRenderer.on)
+// IpcEventMap: main → renderer push channels (webContents.send / ipcRenderer.on)
 // ---------------------------------------------------------------------------
 
 export interface CueStateUpdatePayload {
@@ -62,7 +62,7 @@ export interface NodeExecutionPayload {
 }
 
 export interface NodeCueRuntimeErrorPayload {
-  /** Graph the error came from — cue: `${groupId}:${cueId}`, effect: the effect definition id —
+  /** Graph the error came from (cue: `${groupId}:${cueId}`, effect: the effect definition id),
    *  matching the editor's currentGraphId (as {@link NodeExecutionPayload.cueId} does) so the highlight
    *  can be scoped to the open graph. Optional: emitters without graph context omit it, and consumers
    *  must still surface an unattributed error rather than drop it. */
@@ -71,6 +71,15 @@ export interface NodeCueRuntimeErrorPayload {
   nodeId: string
   /** Human-readable error message (no longer prefixed with the node id). */
   message: string
+}
+
+/** An RB3E problem for every window. A warning leaves the listener running. */
+export interface Rb3ErrorPayload {
+  type: string
+  message: string
+  /** The listener stopped, so its switch goes off. */
+  autoDisabled?: boolean
+  severity?: 'error' | 'warning'
 }
 
 export interface IpcEventMap {
@@ -84,7 +93,7 @@ export interface IpcEventMap {
     severity?: 'error' | 'warning'
     datagramVersion?: number
   }
-  [RENDERER_RECEIVE.RB3_ERROR]: { type: string; message: string; autoDisabled?: boolean }
+  [RENDERER_RECEIVE.RB3_ERROR]: Rb3ErrorPayload
   [RENDERER_RECEIVE.CONTROLLERS_RESTARTED]: undefined
   [RENDERER_RECEIVE.CONFIG_RECOVERY_QUEUED]: undefined
   [RENDERER_RECEIVE.NOTICES_CHANGED]: NoticesSnapshot
@@ -143,7 +152,7 @@ export interface IpcEventMap {
 export type IpcEventChannel = keyof IpcEventMap
 
 // ---------------------------------------------------------------------------
-// IpcRendererSendMap — renderer → main one-way push (audio data streaming)
+// IpcRendererSendMap: renderer → main one-way push (audio data streaming)
 // ---------------------------------------------------------------------------
 
 export interface IpcRendererSendMap {
