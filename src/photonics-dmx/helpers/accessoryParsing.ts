@@ -11,6 +11,7 @@ import {
   ACCESSORY_MAX_DURATION_MS_MIN,
   RESERVED_ACCESSORY_KEY_CODES,
   accessoryKeyAccelerator,
+  blackoutKeyTrigger,
   isFunctionKeyOrChord,
   type AccessoryChannel,
   type AccessoryFixedChannel,
@@ -23,6 +24,7 @@ import { WIRE_SENDER_IDS, type WireSenderId } from '../types/rigs'
 import { isCueType, isStrobeCueType, type CueType } from '../cues/types/cueTypes'
 import { isPlainObject } from '../../shared/plainObject'
 import type { ValidationResult } from '../../shared/payloadValidation'
+import type { BlackoutShortcutBinding } from '../../shared/blackoutShortcut'
 
 type Result<T> = ValidationResult<T>
 
@@ -177,8 +179,15 @@ function parseChannelRows<T extends { channel: number }>(
   return rows
 }
 
-/** One accessory, built from the fields this build knows. */
-export function parseDmxAccessory(raw: unknown, path: string): Result<DmxAccessory> {
+/**
+ * One accessory, built from the fields this build knows. Given the blackout key, an enabled
+ * accessory may not hold a key trigger that key takes.
+ */
+export function parseDmxAccessory(
+  raw: unknown,
+  path: string,
+  blackout?: BlackoutShortcutBinding,
+): Result<DmxAccessory> {
   if (!isPlainObject(raw)) return fail(`${path} must be an object`)
   if (typeof raw.id !== 'string' || raw.id.trim() === '') return fail(`${path}.id must be set`)
   if (typeof raw.name !== 'string' || raw.name.trim() === '') {
@@ -217,22 +226,30 @@ export function parseDmxAccessory(raw: unknown, path: string): Result<DmxAccesso
   const triggers = parseList(raw.triggers, `${path}.triggers`, parseTrigger)
   if (!triggers.ok) return triggers
 
-  return {
-    ok: true,
-    value: {
-      ...base,
-      type: 'triggered',
-      channels: channels.value,
-      maxDurationMs: raw.maxDurationMs,
-      cooldownMs: raw.cooldownMs,
-      triggers: triggers.value,
-    },
+  const accessory: DmxAccessory = {
+    ...base,
+    type: 'triggered',
+    channels: channels.value,
+    maxDurationMs: raw.maxDurationMs,
+    cooldownMs: raw.cooldownMs,
+    triggers: triggers.value,
   }
+  const taken = blackout && accessory.enabled ? blackoutKeyTrigger(accessory, blackout) : null
+  if (taken) {
+    return fail(
+      `${path}.triggers[${taken.index}].binding ${taken.binding.code} is the blackout key`,
+    )
+  }
+  return { ok: true, value: accessory }
 }
 
 /** The whole list, which also needs its ids unique. */
-export function parseDmxAccessoryList(raw: unknown, path: string): Result<DmxAccessory[]> {
-  const list = parseList(raw, path, parseDmxAccessory)
+export function parseDmxAccessoryList(
+  raw: unknown,
+  path: string,
+  blackout?: BlackoutShortcutBinding,
+): Result<DmxAccessory[]> {
+  const list = parseList(raw, path, (entry, at) => parseDmxAccessory(entry, at, blackout))
   if (!list.ok) return list
   const ids = new Set<string>()
   for (const accessory of list.value) {

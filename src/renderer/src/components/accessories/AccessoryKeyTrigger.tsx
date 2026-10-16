@@ -3,7 +3,7 @@ import { useAtomValue } from 'jotai'
 import { lightingPrefsAtom } from '../../atoms'
 import { FIELD_CLASS } from '../controls/fieldClasses'
 import {
-  RESERVED_ACCESSORY_KEY_CODES,
+  accessoryKeyRefusal,
   isFunctionKeyOrChord,
   isSystemWideKeyBinding,
   type AccessoryKeyBinding,
@@ -11,6 +11,7 @@ import {
   type AccessoryKeyScope,
 } from '../../../../photonics-dmx/types/accessories'
 import { keyBindingLabel } from './accessoryDisplay'
+import { blackoutShortcutOf } from '../../../../shared/blackoutShortcut'
 
 type KeyTrigger = {
   type: 'key'
@@ -31,17 +32,6 @@ const MODIFIER_CODES = new Set([
   'CapsLock',
 ])
 
-/** Why a recorded key cannot be used, or null when it can. */
-function refusal(binding: AccessoryKeyBinding, blackoutBacktick: boolean): string | null {
-  if (RESERVED_ACCESSORY_KEY_CODES.has(binding.code))
-    return 'Escape is kept for dialogs and blackout.'
-  const bare = !binding.ctrl && !binding.alt && !binding.meta && !binding.shift
-  if (blackoutBacktick && bare && binding.code === 'Backquote') {
-    return 'The backtick is the blackout key.'
-  }
-  return null
-}
-
 interface AccessoryKeyTriggerProps {
   trigger: KeyTrigger
   onChange: (trigger: KeyTrigger) => void
@@ -54,9 +44,7 @@ export function AccessoryKeyTrigger({
 }: AccessoryKeyTriggerProps): React.JSX.Element {
   const [recording, setRecording] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const prefs = useAtomValue(lightingPrefsAtom)
-  const blackoutBacktick =
-    prefs.blackoutShortcutKey === 'backquote' && prefs.blackoutShortcutScope !== 'disabled'
+  const blackout = blackoutShortcutOf(useAtomValue(lightingPrefsAtom))
   const systemWideAllowed = isSystemWideKeyBinding(trigger.binding)
 
   const record = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
@@ -75,7 +63,7 @@ export function AccessoryKeyTrigger({
       shift: event.shiftKey,
       meta: event.metaKey,
     }
-    const reason = refusal(binding, blackoutBacktick)
+    const reason = accessoryKeyRefusal(binding, blackout, event.key)
     setProblem(reason)
     if (reason !== null) return
     setRecording(false)

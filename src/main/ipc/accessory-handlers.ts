@@ -7,13 +7,17 @@ import type { AccessoryRuntime } from '../../photonics-dmx/controllers/Accessory
 import { handleInvoke } from './handleInvoke'
 import { isNonEmptyString, isPlainObject, validateDmxAccessoriesPayload } from './inputValidation'
 import { sendToAllWindows } from '../utils/windowUtils'
+import { blackoutShortcutOf } from '../../shared/blackoutShortcut'
 import { createLogger } from '../../shared/logger'
 
 const log = createLogger('accessory-handlers')
 
 /** What the accessory handlers read on the controller manager. */
 export interface AccessoryHandlerHost {
-  getConfig(): Pick<ConfigurationManager, 'getAccessories' | 'saveAccessories'>
+  getConfig(): Pick<
+    ConfigurationManager,
+    'getAccessories' | 'saveAccessories' | 'getAllPreferences'
+  >
   setAccessories(accessories: readonly DmxAccessory[]): void
   getAccessoryRuntime(): Pick<AccessoryRuntime, 'getStates' | 'test' | 'keyEdge'>
 }
@@ -23,7 +27,8 @@ export async function saveAccessoryList(
   host: AccessoryHandlerHost,
   data: unknown,
 ): Promise<IpcSuccessResult | IpcErrorResult> {
-  const validation = validateDmxAccessoriesPayload(data)
+  const blackout = blackoutShortcutOf(host.getConfig().getAllPreferences())
+  const validation = validateDmxAccessoriesPayload(data, blackout)
   if (!validation.ok) {
     return { success: false, error: validation.error }
   }

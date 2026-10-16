@@ -12,6 +12,7 @@ import { AccessoryChannelRows } from './AccessoryChannelRows'
 import { AccessoryTriggerList } from './AccessoryTriggerList'
 import { AccessoryConflictList } from './AccessoryConflictList'
 import type { AccessoryConflict } from './accessoryChannelConflicts'
+import { blackoutShortcutOf } from '../../../../shared/blackoutShortcut'
 
 interface AccessoryEditorModalProps {
   accessory: DmxAccessory
@@ -120,10 +121,11 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
   saving,
 }) => {
   const outputs = useEnabledWireOutputs()
+  const prefs = useAtomValue(lightingPrefsAtom)
   const problem = useMemo(() => {
-    const parsed = parseDmxAccessory(accessory, 'Accessory')
+    const parsed = parseDmxAccessory(accessory, 'Accessory', blackoutShortcutOf(prefs))
     return parsed.ok ? null : parsed.error
-  }, [accessory])
+  }, [accessory, prefs])
 
   const routed = (id: WireSenderId): boolean =>
     accessory.outputs === undefined || accessory.outputs.includes(id)
