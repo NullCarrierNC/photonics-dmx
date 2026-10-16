@@ -113,6 +113,7 @@ export function useBlackoutShortcut(): void {
       // bound, Escape still reaches the drag and blackout stays available mid-rearrangement.
       if (key === 'escape' && isEscapeClaimed()) return
 
+      // Stopping here keeps the press from the accessory keys, which listen one step later.
       event.preventDefault()
       event.stopPropagation()
       toggleBlackout()
