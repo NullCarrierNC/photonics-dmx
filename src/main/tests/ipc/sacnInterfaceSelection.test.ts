@@ -5,6 +5,7 @@ import { setupSenderHandlers } from '../../ipc/sender-handlers'
 import { validateSenderEnablePayload } from '../../ipc/validation/senderValidation'
 import { SacnSender } from '../../../photonics-dmx/senders/SacnSender'
 import { fakeNetworkInterfaces } from '../../../photonics-dmx/tests/helpers/fakeNetworkInterfaces'
+import { fakeSockets } from '../../../photonics-dmx/tests/helpers/fakeUdpSocket'
 import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (...args: unknown[]) => unknown
@@ -18,13 +19,18 @@ jest.mock('electron', () => ({
 }))
 jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 
-const mockSacnOptions: Array<{ iface?: string }> = []
-jest.mock('sacn', () => ({
-  Sender: jest.fn().mockImplementation((options: unknown) => {
-    mockSacnOptions.push(options as { iface?: string })
-    return { send: () => Promise.resolve(), close: () => {} }
-  }),
-}))
+jest.mock('dgram', () => {
+  const { FakeUdpSocket } = jest.requireActual<
+    typeof import('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  >('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  return { Socket: FakeUdpSocket, createSocket: (options: unknown) => new FakeUdpSocket(options) }
+})
+
+/** The interface the one sACN socket sends multicast from. */
+function multicastInterface(): unknown {
+  expect(fakeSockets).toHaveLength(1)
+  return fakeSockets[0].setMulticastInterface.mock.calls.at(-1)?.[0]
+}
 
 async function offeredInterfaces(): Promise<Array<{ name: string; value: string }>> {
   // The picker reads no controller state.
@@ -47,7 +53,7 @@ describe('sACN network interface selection', () => {
   afterEach(async () => {
     await sender?.stop().catch(() => {})
     sender = undefined
-    mockSacnOptions.length = 0
+    fakeSockets.length = 0
     jest.restoreAllMocks()
   })
 
@@ -71,14 +77,14 @@ describe('sACN network interface selection', () => {
     sender = new SacnSender(enable.value)
     await sender.start()
 
-    expect(mockSacnOptions.at(-1)?.iface).toBe('10.0.0.5')
+    expect(multicastInterface()).toBe('10.0.0.5')
   })
 
   it('refuses to start on an address no interface carries', async () => {
     sender = new SacnSender({ universe: 1, networkInterface: '10.0.0.99' })
 
     await expect(sender.start()).rejects.toThrow("Network interface address '10.0.0.99'")
-    expect(mockSacnOptions).toHaveLength(0)
+    expect(fakeSockets).toHaveLength(0)
   })
 
   it('refuses to start on an interface name', async () => {
@@ -91,6 +97,6 @@ describe('sACN network interface selection', () => {
     sender = new SacnSender({ universe: 1, networkInterface: '127.0.0.1' })
     await sender.start()
 
-    expect(mockSacnOptions.at(-1)?.iface).toBe('127.0.0.1')
+    expect(multicastInterface()).toBe('127.0.0.1')
   })
 })

@@ -64,6 +64,20 @@ async function sendFinalFrame(device: EnttecOpenDMXUSBDevice): Promise<void> {
   }
 }
 
+/** The part of the serial port the device library opens that the adapter uses. */
+interface DevicePort {
+  readonly isOpen: boolean
+  on(event: 'close', listener: (err?: Error | null) => void): unknown
+  off(event: 'close', listener: (err?: Error | null) => void): unknown
+  drain(cb: (err?: Error | null) => void): void
+  close(cb: (err?: Error | null) => void): void
+}
+
+/** The device library keeps its port private. */
+function devicePort(device: EnttecOpenDMXUSBDevice): DevicePort {
+  return device['port']
+}
+
 /** Minimal device interface used by OpenDmxSender (and by tests for injection). */
 interface IOpenDmxDeviceAdapter {
   start(): Promise<void>
@@ -78,6 +92,7 @@ class OpenDmxDeviceAdapter implements IOpenDmxDeviceAdapter {
   private readonly intervalMs: number
   private readonly onError?: (err: Error) => void
   private readonly usleep?: UsleepFn | null
+  private lost = false
 
   constructor(path: string, options: OpenDmxDeviceOptions = {}) {
     this.path = path
@@ -90,9 +105,8 @@ class OpenDmxDeviceAdapter implements IOpenDmxDeviceAdapter {
   start(): Promise<void> {
     return new Promise((resolve, reject) => {
       this.device = new EnttecOpenDMXUSBDevice(this.path, false, this.usleep ?? undefined)
-      if (this.onError) {
-        this.device.on('error', this.onError)
-      }
+      this.device.on('error', this.reportLoss)
+      devicePort(this.device).on('close', this.reportDisconnect)
       const onReady = (): void => {
         this.device!.off('ready', onReady)
         this.device!.off('error', onError)
@@ -113,6 +127,20 @@ class OpenDmxDeviceAdapter implements IOpenDmxDeviceAdapter {
     })
   }
 
+  /**
+   * A failed write raises the device's error event, and a port that finds its device gone closes
+   * with an error and raises none. One unplug can do both, so the loss is reported once.
+   */
+  private readonly reportLoss = (err: Error): void => {
+    if (this.lost) return
+    this.lost = true
+    this.onError?.(err)
+  }
+
+  private readonly reportDisconnect = (err?: Error | null): void => {
+    if (err) this.reportLoss(err)
+  }
+
   writeChannels(buffer: Record<number, number>): void {
     if (this.device) {
       this.device.setChannels(buffer)
@@ -124,10 +152,10 @@ class OpenDmxDeviceAdapter implements IOpenDmxDeviceAdapter {
       return
     }
     const device = this.device
+    const port = devicePort(device)
 
-    if (this.onError) {
-      device.off('error', this.onError)
-    }
+    device.off('error', this.reportLoss)
+    port.off('close', this.reportDisconnect)
     // Clearing the buffer first means an in-flight pass of the device's send loop already carries
     // zeros. Stopping that loop is what makes the cleared buffer stay unsent, so the frame goes out
     // here instead, before the port closes.
@@ -135,21 +163,13 @@ class OpenDmxDeviceAdapter implements IOpenDmxDeviceAdapter {
     device.stopSending()
     await sendFinalFrame(device)
 
-    type PortWithClose = {
-      isOpen: boolean
-      close: (cb: (err?: Error | null) => void) => void
-      drain?: (cb: (err?: Error | null) => void) => void
-    }
-    const port = (device as unknown as { port?: PortWithClose }).port
-    if (port && port.isOpen) {
-      if (typeof port.drain === 'function') {
-        try {
-          await new Promise<void>((resolve, reject) => {
-            port.drain!((err?: Error | null) => (err ? reject(err) : resolve()))
-          })
-        } catch {
-          // Best effort; continue to close
-        }
+    if (port.isOpen) {
+      try {
+        await new Promise<void>((resolve, reject) => {
+          port.drain((err?: Error | null) => (err ? reject(err) : resolve()))
+        })
+      } catch {
+        // Best effort; continue to close
       }
       try {
         await new Promise<void>((resolve, reject) => {
@@ -164,13 +184,8 @@ class OpenDmxDeviceAdapter implements IOpenDmxDeviceAdapter {
 }
 
 export class OpenDmxSender extends BaseSender {
-  /** Consecutive send() failures before the sender reports itself unusable (transient USB write
-   *  errors are normal at per-frame rates; a streak means the device is gone). */
-  private static readonly MAX_SEND_FAILURES = 3
-
   private device: IOpenDmxDeviceAdapter | undefined
   private dmxUniverse: number
-  private consecutiveSendFailures = 0
   private readonly deviceFactory?: (
     path: string,
     options: OpenDmxDeviceOptions,
@@ -237,21 +252,20 @@ export class OpenDmxSender extends BaseSender {
     }
   }
 
+  /**
+   * Copies the frame into the device's buffer, which its own send loop puts on the port. The copy
+   * fails only for a sender not started or a channel or value out of DMX range. That frame is
+   * dropped and reported, and the sender carries on. A failing port reaches the device's error
+   * event instead, which disables the sender.
+   */
   public async send(universeBuffer: Record<number, number>): Promise<boolean> {
     try {
       this.verifySenderStarted()
       this.device!.writeChannels(universeBuffer)
-      this.consecutiveSendFailures = 0
       return true
     } catch (err) {
       log.error('OpenDmxSender error:', err)
-      // Per-frame USB writes can fail transiently, so a single failure only reports; a sustained
-      // streak means the device is gone (unplug) and the sender must auto-disable like the
-      // start-path failures do — otherwise frames error forever with the toggle still on.
-      this.consecutiveSendFailures++
-      const shouldDisable = this.consecutiveSendFailures >= OpenDmxSender.MAX_SEND_FAILURES
-      const errorEvent = new SenderError(err, { senderId: 'opendmx', shouldDisable })
-      this.emitSenderError(errorEvent)
+      this.emitSenderError(new SenderError(err, { senderId: 'opendmx' }))
       return false
     }
   }

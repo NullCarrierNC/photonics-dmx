@@ -38,8 +38,14 @@ import type { ControllerManager } from '../../controllers/ControllerManager'
 import { clearSenderErrorTracking } from '../../senderErrorTracking'
 import type { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
-import { fakeSockets, type FakeUdpSocket } from '../../../photonics-dmx/tests/helpers/fakeUdpSocket'
 import {
+  fakeSockets,
+  refusedMulticastInterfaces,
+  type FakeUdpSocket,
+} from '../../../photonics-dmx/tests/helpers/fakeUdpSocket'
+import { fakeNetworkInterfaces } from '../../../photonics-dmx/tests/helpers/fakeNetworkInterfaces'
+import {
+  disconnect,
   MockBinding,
   openedSerialPorts,
   unplug,
@@ -128,6 +134,8 @@ afterEach(async () => {
   fakeSockets.length = 0
   openedSerialPorts.length = 0
   MockBinding.reset()
+  refusedMulticastInterfaces.clear()
+  jest.restoreAllMocks()
 })
 
 describe('a library error on one sender', () => {
@@ -189,5 +197,35 @@ describe('a library error on one sender', () => {
     unplug(openedSerialPorts[0])
 
     await expectOnlyDisabled(manager, running, 'enttecpro')
+  })
+
+  it('disables the Enttec Pro alone when its port finds the device gone', async () => {
+    const { manager, senders: running } = await runningWithThreeSenders()
+
+    disconnect(openedSerialPorts[0])
+
+    await expectOnlyDisabled(manager, running, 'enttecpro')
+  })
+})
+
+describe('an sACN interface the system refuses for multicast', () => {
+  it('leaves sACN off and the other senders running', async () => {
+    jest
+      .spyOn(jest.requireActual<typeof import('os')>('os'), 'networkInterfaces')
+      .mockImplementation(fakeNetworkInterfaces)
+    const { manager, senders: running } = await runningWithThreeSenders()
+    await running.disableSender('sacn')
+    refusedMulticastInterfaces.add('10.0.0.5')
+
+    await expect(
+      running.enableSender('sacn', 'sacn', {
+        sender: 'sacn',
+        universe: 1,
+        networkInterface: '10.0.0.5',
+      }),
+    ).rejects.toThrow("'10.0.0.5'")
+    await new Promise((resolve) => setImmediate(resolve))
+
+    await expectOnlyDisabled(manager, running, 'sacn')
   })
 })

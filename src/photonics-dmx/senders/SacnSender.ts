@@ -26,6 +26,21 @@ function isLookupFailure(err: unknown): boolean {
   )
 }
 
+/** Whether the socket bound, once it has either bound or failed to. */
+function bindSettled(socket: Socket): Promise<boolean> {
+  return new Promise((resolve) => {
+    const settle = (bound: boolean): void => {
+      socket.off('listening', onListening)
+      socket.off('error', onError)
+      resolve(bound)
+    }
+    const onListening = (): void => settle(true)
+    const onError = (): void => settle(false)
+    socket.once('listening', onListening)
+    socket.once('error', onError)
+  })
+}
+
 export interface SacnConfig {
   universe?: number
   /** The IPv4 address of the interface to send from. Absent lets the system choose. */
@@ -77,12 +92,13 @@ export class SacnSender extends BaseSender {
     // Configure sender options (sacn library does not export types for Sender options). The
     // library's own `minRefreshRate` stays off: it resends on a fixed timer alongside new frames,
     // which doubles the packet rate while the look changes, so send() arms the resends instead.
+    // Its `iface` stays off too, since it sets the interface inside its bind callback where a
+    // refusal is thrown with nothing to catch it. The interface is set below once the socket binds.
     const senderOptions: {
       universe: number
       port: number
       reuseAddr: boolean
       defaultPacketOptions: { sourceName: string; useRawDmxValues: boolean }
-      iface?: string
       useUnicastDestination?: string
     } = {
       universe: validUniverse,
@@ -94,12 +110,9 @@ export class SacnSender extends BaseSender {
       },
     }
 
-    // The chosen interface is held as its IPv4 address, which the library binds multicast to.
-    if (networkInterface) {
-      if (!isLocalIPv4Address(networkInterface)) {
-        throw new Error(`Network interface address '${networkInterface}' not found`)
-      }
-      senderOptions.iface = networkInterface
+    // The chosen interface is held as its IPv4 address, which multicast goes out from.
+    if (networkInterface && !isLocalIPv4Address(networkInterface)) {
+      throw new Error(`Network interface address '${networkInterface}' not found`)
     }
 
     // Add unicast destination if specified
@@ -107,17 +120,47 @@ export class SacnSender extends BaseSender {
       senderOptions.useUnicastDestination = unicastDestination
     }
 
-    this.sender = new Sender(senderOptions)
-    this.reportSocketErrors(this.sender)
+    const sender = new Sender(senderOptions)
+    this.sender = sender
+    const socket = this.reportSocketErrors(sender)
+    if (networkInterface) {
+      await this.sendMulticastFrom(sender, socket, networkInterface)
+    }
   }
 
-  /** sacn binds its socket as it is built and listens for none of that socket's errors. */
-  private reportSocketErrors(sender: Sender): void {
+  /**
+   * sacn binds its socket as it is built and listens for none of that socket's errors. Answers the
+   * socket, or null when the library holds none.
+   */
+  private reportSocketErrors(sender: Sender): Socket | null {
     const socket: unknown = sender['socket']
     if (socket instanceof Socket) {
       socket.on('error', (err) => this.reportLibraryError(err, 'sacn'))
-    } else {
-      log.warn('The sacn sender has no socket to watch, so its socket errors go unreported')
+      return socket
+    }
+    log.warn('The sacn sender has no socket to watch, so its socket errors go unreported')
+    return null
+  }
+
+  /**
+   * Sends multicast from `address` once the socket has bound. An address the system refuses for
+   * multicast fails the start, which leaves the other senders running. A socket that fails to bind
+   * has already reported it through its error listener.
+   */
+  private async sendMulticastFrom(
+    sender: Sender,
+    socket: Socket | null,
+    address: string,
+  ): Promise<void> {
+    try {
+      if (!socket) throw new Error('the sACN library holds no socket to set it on')
+      if (!(await bindSettled(socket))) return
+      socket.setMulticastInterface(address)
+    } catch (err) {
+      sender.close()
+      this.sender = undefined
+      const reason = err instanceof Error ? err.message : String(err)
+      throw new Error(`Network interface address '${address}' cannot send sACN: ${reason}`)
     }
   }
 
