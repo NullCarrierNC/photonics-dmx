@@ -460,7 +460,7 @@ describe('ActiveRigsSettings while a rig write is in flight', () => {
   })
 })
 
-describe('ActiveRigsSettings delete and the Lights Layout selection', () => {
+describe('ActiveRigsSettings delete and the Light Layout selection', () => {
   async function deleteRig(index: number): Promise<void> {
     fireEvent.click(screen.getAllByText('Delete')[index]!)
     await act(async () => {
@@ -468,7 +468,7 @@ describe('ActiveRigsSettings delete and the Lights Layout selection', () => {
     })
   }
 
-  it('lets Lights Layout pick again when the rig it has open is deleted', async () => {
+  it('lets Light Layout pick again when the rig it has open is deleted', async () => {
     const store = renderWith({
       rigs: [makeRig('r1', 'Rig A'), makeRig('r2', 'Rig B', undefined, false)],
       allowMultipleActiveRigs: false,
@@ -482,7 +482,7 @@ describe('ActiveRigsSettings delete and the Lights Layout selection', () => {
     expect(store.get(activeRigIdAtom)).toBeNull()
   })
 
-  it('leaves the Lights Layout selection alone when another rig is deleted', async () => {
+  it('leaves the Light Layout selection alone when another rig is deleted', async () => {
     const store = renderWith({
       rigs: [makeRig('r1', 'Rig A'), makeRig('r2', 'Rig B', undefined, false)],
       allowMultipleActiveRigs: false,
@@ -496,7 +496,7 @@ describe('ActiveRigsSettings delete and the Lights Layout selection', () => {
     expect(store.get(activeRigIdAtom)).toBe('r1')
   })
 
-  it('keeps the Lights Layout selection when the delete is refused', async () => {
+  it('keeps the Light Layout selection when the delete is refused', async () => {
     deleteDmxRigMock.mockResolvedValue(refused('EPERM: rigs.json') as never)
     const store = renderWith({
       rigs: [makeRig('r1', 'Rig A'), makeRig('r2', 'Rig B', undefined, false)],

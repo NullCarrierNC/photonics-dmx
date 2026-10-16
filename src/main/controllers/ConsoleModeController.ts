@@ -311,7 +311,7 @@ export class ConsoleModeController {
       .getUserLights()
       .find((f) => f.id === fixtureId)
     if (!fixture) {
-      return { success: false, error: 'Fixture template not found in My Lights' }
+      return { success: false, error: 'Light template not found' }
     }
     if (!isMovingHead(fixture)) {
       return { success: false, error: 'Fixture template is not a moving head' }

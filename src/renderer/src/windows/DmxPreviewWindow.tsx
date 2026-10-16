@@ -13,7 +13,7 @@ const DmxPreviewContent: React.FC = () => {
   if (selectedRig === null || rigConfig === null) {
     return (
       <p className="text-gray-600 dark:text-gray-400">
-        No active rigs configured. Create and activate a rig in Lights Layout to see DMX preview.
+        No active rigs configured. Create and activate a rig in DMX Setup to see DMX preview.
       </p>
     )
   }

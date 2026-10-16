@@ -99,7 +99,7 @@ function scenarioSenders(scenario: WireScenario): Map<WireSenderId, number> {
 /**
  * Runs a scenario the way the app runs a rig: its config files load through the real
  * ConfigurationManager, and each step drives the rig's cue handlers on a virtual clock while the
- * publisher's sends are recorded. A `saveTemplates` step saves through My Lights' path and
+ * publisher's sends are recorded. A `saveTemplates` step saves through Light Templates' path and
  * restarts the rig, as the app's controllers restart on a template save. A `master` step sets the
  * master output controls as the Global Output sidebar does. With `forward`, the run
  * is on the app's real clock so a real sender keeps the app's pace.

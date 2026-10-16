@@ -454,8 +454,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
         body = (
           <div className="space-y-3 text-sm">
             <p className="text-gray-700 dark:text-gray-300">
-              Confirm calibration values. Save writes to this rig and the matching My Lights
-              template.
+              Confirm calibration values. Save writes to this rig and the matching light template.
             </p>
             <MotorEdgeHomeWarnings panHome={config.panHome} tiltHome={config.tiltHome} />
             <ul className="space-y-1 font-mono text-xs bg-gray-100 dark:bg-gray-900 p-3 rounded-sm max-h-48 overflow-y-auto">

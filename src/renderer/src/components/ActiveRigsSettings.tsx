@@ -247,7 +247,7 @@ const ActiveRigsSettings: React.FC = () => {
       const name = rigs.find((r) => r.id === rigId)?.name ?? 'the rig'
       setSaveError(null)
       if (!rigWriteLanded(await deleteDmxRig(rigId), `delete ${name}`)) return
-      // Lights Layout picks a surviving rig the next time it opens.
+      // Light Layout picks a surviving rig the next time it opens.
       if (layoutRigId === rigId) setLayoutRigId(null)
 
       const routing = await rigsLeftAfterDelete(rigs.filter((r) => r.id !== rigId))
@@ -322,7 +322,7 @@ const ActiveRigsSettings: React.FC = () => {
 
       {rigs.length === 0 ? (
         <p className="text-gray-600 dark:text-gray-400">
-          No rigs configured. Create a rig in Lights Layout.
+          No rigs configured. Create a rig in DMX Setup.
         </p>
       ) : (
         <div className="overflow-x-auto">

@@ -27,14 +27,14 @@ jest.mock(
     ).ipcListenerStub,
 )
 
-import MyLights from './MyLights'
+import LightTemplates from './LightTemplates'
 import ConfirmModalHost from '../components/ConfirmModalHost'
 import { useNoticesSync } from '../hooks/useNotices'
 
 function Window() {
   useNoticesSync()
   const page = useAtomValue(currentPageAtom)
-  return page === Pages.MyLights ? <MyLights /> : <p>{`page:${page}`}</p>
+  return page === Pages.DmxSetup ? <LightTemplates /> : <p>{`page:${page}`}</p>
 }
 
 const light: RgbFixture = {
@@ -55,7 +55,7 @@ async function editLightThenCheckForUpdates() {
     </>,
     {
       seed: (set) => {
-        set(currentPageAtom, Pages.MyLights)
+        set(currentPageAtom, Pages.DmxSetup)
         set(myDmxLightsAtom, [light])
       },
     },
@@ -78,14 +78,14 @@ afterEach(() => {
   resetIpcListenerStub()
 })
 
-describe('Help, Check for Updates from My Lights with an edited light open', () => {
+describe('Help, Check for Updates from Light Templates with an edited light open', () => {
   it('asks first, and staying keeps the edit and checks nothing', async () => {
     const store = await editLightThenCheckForUpdates()
 
     const prompt = screen.getByRole('alertdialog', { name: 'Unsaved changes' })
     await act(async () => fireEvent.click(within(prompt).getByRole('button', { name: 'Cancel' })))
 
-    expect(store.get(currentPageAtom)).toBe(Pages.MyLights)
+    expect(store.get(currentPageAtom)).toBe(Pages.DmxSetup)
     expect(screen.getByDisplayValue('Renamed PAR')).toBeInTheDocument()
     expect(store.get(toastsAtom)).toEqual([])
     expect(ipcApiMock.checkForNotices).not.toHaveBeenCalled()

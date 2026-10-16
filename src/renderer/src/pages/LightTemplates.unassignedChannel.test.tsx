@@ -22,7 +22,7 @@ jest.mock(
 
 const saveMyLights = jest.mocked(ipcApi.saveMyLights)
 
-import MyLights from './MyLights'
+import LightTemplates from './LightTemplates'
 import ConfirmModalHost from '../components/ConfirmModalHost'
 
 const PAR = rgbFixture({
@@ -45,7 +45,7 @@ function rigUsing(templateId: string): DmxRig {
 function renderPage(lights: DmxFixture[], rigs: DmxRig[]) {
   return renderWithProviders(
     <>
-      <MyLights />
+      <LightTemplates />
       <ConfirmModalHost />
     </>,
     {

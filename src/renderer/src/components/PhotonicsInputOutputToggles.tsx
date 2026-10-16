@@ -89,8 +89,8 @@ const DmxSettingsAccordion = ({ startOpen }: DmxSettingsProps) => {
               role="status"
               className="mt-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
               <p className="text-sm font-medium text-yellow-800 dark:text-yellow-200">
-                No rig is active, so nothing reaches your lights. Create and activate a rig in
-                Lights Layout.
+                No rig is active, so nothing reaches your lights. Create and activate a rig in DMX
+                Setup.
               </p>
             </div>
           )}
@@ -108,7 +108,7 @@ const DmxSettingsAccordion = ({ startOpen }: DmxSettingsProps) => {
                 </div>
                 <div className="ml-3">
                   <h3 className="text-sm font-medium text-yellow-800 dark:text-yellow-200">
-                    You must configure your lights in My Lights and Lights Layout first.
+                    You must configure your lights in DMX Setup first.
                   </h3>
                 </div>
               </div>

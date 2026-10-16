@@ -18,8 +18,8 @@ const DmxRigSelector: React.FC<PreviewRigPicker> = ({
       <div className="mb-6">
         <p className="text-sm text-gray-600 dark:text-gray-400">
           {switchesActiveRig
-            ? 'No rigs configured. Create a rig in Lights Layout to see DMX preview.'
-            : 'No active rigs configured. Create and activate a rig in Lights Layout to see DMX preview.'}
+            ? 'No rigs configured. Create a rig in DMX Setup to see DMX preview.'
+            : 'No active rigs configured. Create and activate a rig in DMX Setup to see DMX preview.'}
         </p>
       </div>
     )

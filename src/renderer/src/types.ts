@@ -1,7 +1,6 @@
 export enum Pages {
   Status = 'Status',
-  MyLights = 'MyLights',
-  LightLayout = 'LightLayout',
+  DmxSetup = 'DmxSetup',
   DmxConsole = 'DmxConsole',
   NetworkDebug = 'NetworkDebug',
   CuePreview = 'CuePreview',

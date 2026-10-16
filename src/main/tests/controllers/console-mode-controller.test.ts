@@ -380,7 +380,7 @@ describe('ConsoleModeController', () => {
       config: { panHome: 50 },
     })
 
-    expect(result).toEqual({ success: false, error: 'Fixture template not found in My Lights' })
+    expect(result).toEqual({ success: false, error: 'Light template not found' })
     expect(saveDmxRig).not.toHaveBeenCalled()
   })
 

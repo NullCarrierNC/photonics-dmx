@@ -29,6 +29,13 @@ function renderLeftMenu(advancedModeEnabled: boolean) {
 }
 
 describe('LeftMenu', () => {
+  it('lists DMX Setup as one entry for the templates and the layout', () => {
+    renderLeftMenu(false)
+    expect(screen.getByText('DMX Setup')).toBeInTheDocument()
+    expect(screen.queryByText('My Lights')).toBeNull()
+    expect(screen.queryByText('Light Layout')).toBeNull()
+  })
+
   it('hides Cue Editor when Advanced Mode is off', () => {
     renderLeftMenu(false)
     expect(screen.queryByText('Cue Editor')).toBeNull()

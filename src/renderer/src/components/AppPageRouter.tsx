@@ -1,7 +1,6 @@
 import { Pages } from '../types'
 import Status from '../pages/Status'
-import MyLights from '../pages/MyLights'
-import LightsLayout from '../pages/LightsLayout'
+import DmxSetup from '../pages/DmxSetup'
 import NetworkDebug from '../pages/NetworkDebug'
 import DmxPreview from '../pages/DmxPreview'
 import CueSimulation from '../pages/CueSimulation'
@@ -26,10 +25,8 @@ export function AppPageRouter({ currentPage }: AppPageRouterProps): JSX.Element 
   switch (currentPage) {
     case Pages.Status:
       return <Status />
-    case Pages.MyLights:
-      return <MyLights />
-    case Pages.LightLayout:
-      return <LightsLayout />
+    case Pages.DmxSetup:
+      return <DmxSetup />
     case Pages.DmxConsole:
       return <DmxConsole />
     case Pages.CuePreview:

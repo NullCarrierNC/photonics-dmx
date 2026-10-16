@@ -1,21 +1,18 @@
 import React from 'react'
 
 interface LightsLayoutIntroProps {
-  /** Optional controls rendered on the same row as the title, aligned to the right (e.g. import/export). */
+  /** Optional controls rendered above the intro, aligned to the right (e.g. import/export). */
   headerRight?: React.ReactNode
 }
 
 /**
- * Intro copy and usage notes for the Lights Layout page.
+ * Intro copy and usage notes for the Light Layout tab.
  */
 const LightsLayoutIntro: React.FC<LightsLayoutIntroProps> = ({ headerRight }) => (
   <>
-    <div className="flex items-center justify-between gap-4 mb-4">
-      <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-200">Lights Layout</h1>
-      {headerRight ? <div className="flex items-center gap-2 shrink-0">{headerRight}</div> : null}
-    </div>
+    {headerRight ? <div className="flex justify-end gap-2 mb-4">{headerRight}</div> : null}
     <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
-      The Lights Layout allows you to assign the lights you created in My Lights to specific
+      The Light Layout allows you to assign the lights you created in Light Templates to specific
       lighting fixture positions and to configure their DMX channels.
     </p>
     <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">

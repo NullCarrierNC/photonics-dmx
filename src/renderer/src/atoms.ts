@@ -21,6 +21,11 @@ import {
  */
 export const currentPageAtom = atom<Pages>(Pages.Status)
 
+export type DmxSetupTab = 'templates' | 'layout'
+
+/** The DMX Setup page's open tab, kept while the user visits other pages. */
+export const dmxSetupTabAtom = atom<DmxSetupTab>('templates')
+
 /**
  * Atom for storing available DmxLight fixture types
  */

@@ -585,7 +585,7 @@ const CueSimulation: React.FC = () => {
         <p className="text-gray-600 dark:text-gray-400 mt-4">
           {advancedModeEnabled
             ? 'Please select a rig to preview DMX data.'
-            : 'No active rigs configured. Create and activate a rig in Lights Layout to see DMX preview.'}
+            : 'No active rigs configured. Create and activate a rig in DMX Setup to see DMX preview.'}
         </p>
       )}
     </div>
