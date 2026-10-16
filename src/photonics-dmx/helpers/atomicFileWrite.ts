@@ -122,6 +122,12 @@ function isSymbolicLink(filePath: string): boolean {
   }
 }
 
+/** Whether a failure is one another process holding the file can cause. */
+export function isLockFailure(error: unknown): boolean {
+  const code = errorCode(error)
+  return typeof code === 'string' && TRANSIENT_LOCK_CODES.has(code)
+}
+
 /** The `code` a failed file operation carries, if it carries one. */
 export function errorCode(error: unknown): unknown {
   return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined

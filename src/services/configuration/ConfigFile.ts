@@ -15,6 +15,7 @@ import { migrateStepwise, readEnvelope, type ConfigWithVersion } from './configF
 import {
   errorCode,
   isDanglingLink,
+  isLockFailure,
   linkTargetPath,
   readFileSyncWithRetry,
   readFileWithRetry,
@@ -281,6 +282,7 @@ export class ConfigFile<T> {
       fileContent = readFileSyncWithRetry(this.filePath)
     } catch (error) {
       log.error(`[Photonics Config] Failed to read ${this.filePath}:`, error)
+      if (isLockFailure(error)) return this.holdLockedFile(error)
       // Treat an unreadable file like a parse/schema failure: back it up and surface a
       // recovery event instead of silently masking the user's config with defaults.
       return this.recoverToDefault('read', { parseOrMigrateError: error })
@@ -320,6 +322,26 @@ export class ConfigFile<T> {
    * A link whose target is missing, such as a synced file not restored yet, stays as it is with
    * defaults in use. The next turn loads the target if it is back, and a save otherwise writes it.
    */
+  /**
+   * A file another process still holds after the read's retries stays where it is with defaults in
+   * use, so the next change loads it once it reads, and moves it aside when it still does not.
+   */
+  private holdLockedFile(error: unknown): T {
+    this.corruptFileInPlace = true
+    const fileName = path.basename(this.filePath)
+    const reason = error instanceof Error ? error.message : String(error)
+    const message = `${reason}; the file is left in place and defaults are in use until it can be read.`
+    log.warn(`[Photonics Config] ${fileName}: ${message}`)
+    this.onCorruptRecovery?.({
+      fileName,
+      filePath: this.filePath,
+      reason: 'read',
+      message,
+      leftInPlace: true,
+    })
+    return this.freshDefaults()
+  }
+
   private holdDanglingLink(): T {
     this.corruptFileInPlace = true
     const fileName = path.basename(this.filePath)
@@ -691,7 +713,7 @@ export class ConfigFile<T> {
    * Commits a load-time migration: the new shape becomes readable immediately, and the write to
    * disk follows. {@link update} deliberately publishes only after a successful save, which is
    * right for user edits (a failed write must not leave the app showing state it didn't persist)
-   * but wrong for a migration — every reader between startup and the write landing would get the
+   * but wrong for a migration: every reader between startup and the write landing would get the
    * legacy shape the rest of the app no longer understands. A failed write is logged and left for
    * the next launch to retry, since the in-memory shape is the correct one either way.
    *

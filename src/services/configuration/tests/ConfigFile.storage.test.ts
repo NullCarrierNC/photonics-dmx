@@ -81,6 +81,12 @@ const backupsOf = (filename: string): string[] =>
     .readdirSync(elsewhere)
     .filter((f) => f.startsWith(`${path.basename(filename, '.json')}.corrupt-`))
 
+/** The file in the config folder and the copies kept beside it. */
+const filesOf = (filename: string): string[] =>
+  fs
+    .readdirSync(configDir)
+    .filter((f) => f === filename || f.startsWith(`${path.basename(filename, '.json')}.`))
+
 const repairCopiesIn = (dir: string, filename: string): string[] =>
   fs.readdirSync(dir).filter((f) => f.startsWith(`${path.basename(filename, '.json')}.repaired-`))
 
@@ -101,7 +107,53 @@ describe('ConfigFile reading a stored file', () => {
 
     expect(cf.get().token).toBe('stored')
     expect(recoveries).toEqual([])
-    expect(fs.readdirSync(configDir).filter((f) => f.includes('.corrupt-'))).toEqual([])
+    expect(filesOf(filename).filter((f) => f.includes('.corrupt-'))).toEqual([])
+  })
+})
+
+describe('ConfigFile reading a stored file held locked past the retries', () => {
+  it.each(['EBUSY', 'EPERM', 'EACCES'])(
+    'keeps a file refused with %s in place and loads it at the next change',
+    async (code) => {
+      const filename = nextName()
+      fs.writeFileSync(path.join(configDir, filename), envelope('stored'))
+      readFileSyncMock.mockImplementation((file, options) => {
+        if (String(file).endsWith(filename)) throw errno(code)
+        return actualFs.readFileSync(file, options)
+      })
+
+      const { cf, recoveries } = open(filename)
+      readFileSyncMock.mockImplementation(actualFs.readFileSync)
+
+      expect(cf.get().token).toBe('default')
+      expect(recoveries).toEqual([
+        expect.objectContaining({ fileName: filename, reason: 'read', leftInPlace: true }),
+      ])
+      expect(filesOf(filename).filter((f) => f.includes('.corrupt-'))).toEqual([])
+
+      await cf.mutate((current) => ({ ...current }))
+
+      expect(cf.get().token).toBe('stored')
+      expect(recoveries).toHaveLength(1)
+      expect(filesOf(filename)).toEqual([filename])
+    },
+  )
+
+  it('moves a file that still cannot be read aside at the next save', async () => {
+    const filename = nextName()
+    fs.writeFileSync(path.join(configDir, filename), envelope('stored'))
+    readFileSyncMock.mockImplementation((file, options) => {
+      if (String(file).endsWith(filename)) throw errno('EACCES')
+      return actualFs.readFileSync(file, options)
+    })
+    const { cf } = open(filename)
+    readFileSyncMock.mockImplementation(actualFs.readFileSync)
+    fs.writeFileSync(path.join(configDir, filename), '{ not json')
+
+    await cf.update({ token: 'saved' })
+
+    expect(tokenIn(path.join(configDir, filename))).toBe('saved')
+    expect(filesOf(filename)).toEqual([expect.stringContaining('.corrupt-'), filename])
   })
 })
 

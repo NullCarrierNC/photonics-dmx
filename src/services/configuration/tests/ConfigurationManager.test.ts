@@ -438,7 +438,7 @@ describe('ConfigurationManager', () => {
     it('renames an unreadable prefs file, uses defaults, and reports recovery', () => {
       ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
         if (path.includes('prefs.json')) {
-          throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+          throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' })
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({ lights: [] })
