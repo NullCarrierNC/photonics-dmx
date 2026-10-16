@@ -161,6 +161,26 @@ describe('SAVE_DMX_RIG config propagation', () => {
     expect(mockControllerManager.restartControllers).not.toHaveBeenCalled()
   })
 
+  it('tells every window the rigs changed, before the restart', async () => {
+    mockConfig.getDmxRig.mockReturnValue(null)
+    const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
+    await handler({}, makeRig('rig-1', true))
+    expect(mockSendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
+    expect(mockSendToAllWindows.mock.invocationCallOrder[0]).toBeLessThan(
+      mockControllerManager.restartControllers.mock.invocationCallOrder[0],
+    )
+  })
+
+  it('tells every window the rigs changed when the restart fails', async () => {
+    mockConfig.getDmxRig.mockReturnValue(null)
+    mockControllerManager.restartControllers.mockImplementationOnce(() =>
+      Promise.reject(new Error('teardown failed')),
+    )
+    const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
+    await handler({}, makeRig('rig-1', true))
+    expect(mockSendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
+  })
+
   it('returns { success: true } on a valid save', async () => {
     mockConfig.getDmxRig.mockReturnValue(null)
     const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
@@ -233,6 +253,13 @@ describe('DELETE_DMX_RIG propagation', () => {
     const handler = handlers.get(CONFIG.DELETE_DMX_RIG)!
     await handler({}, 'rig-1')
     expect(mockControllerManager.restartControllers).not.toHaveBeenCalled()
+  })
+
+  it('tells every window the rigs changed', async () => {
+    mockConfig.getDmxRig.mockReturnValue({ active: false })
+    const handler = handlers.get(CONFIG.DELETE_DMX_RIG)!
+    await handler({}, 'rig-1')
+    expect(mockSendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
   })
 
   it('returns { success: true } on a valid delete', async () => {

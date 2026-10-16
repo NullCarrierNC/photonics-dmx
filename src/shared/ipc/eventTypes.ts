@@ -41,7 +41,7 @@ export interface IpcSendMap {
 export type IpcSendChannel = keyof IpcSendMap
 
 // ---------------------------------------------------------------------------
-// IpcEventMap — main → renderer push channels (webContents.send / ipcRenderer.on)
+// IpcEventMap: main → renderer push channels (webContents.send / ipcRenderer.on)
 // ---------------------------------------------------------------------------
 
 export interface CueStateUpdatePayload {
@@ -62,7 +62,7 @@ export interface NodeExecutionPayload {
 }
 
 export interface NodeCueRuntimeErrorPayload {
-  /** Graph the error came from — cue: `${groupId}:${cueId}`, effect: the effect definition id —
+  /** Graph the error came from (cue: `${groupId}:${cueId}`, effect: the effect definition id),
    *  matching the editor's currentGraphId (as {@link NodeExecutionPayload.cueId} does) so the highlight
    *  can be scoped to the open graph. Optional: emitters without graph context omit it, and consumers
    *  must still surface an unattributed error rather than drop it. */
@@ -86,6 +86,7 @@ export interface IpcEventMap {
   }
   [RENDERER_RECEIVE.RB3_ERROR]: { type: string; message: string; autoDisabled?: boolean }
   [RENDERER_RECEIVE.CONTROLLERS_RESTARTED]: undefined
+  [RENDERER_RECEIVE.DMX_RIGS_CHANGED]: undefined
   [RENDERER_RECEIVE.CONFIG_RECOVERY_QUEUED]: undefined
   [RENDERER_RECEIVE.NOTICES_CHANGED]: NoticesSnapshot
   [RENDERER_RECEIVE.NOTICES_OPEN_PAGE]: undefined
@@ -143,7 +144,7 @@ export interface IpcEventMap {
 export type IpcEventChannel = keyof IpcEventMap
 
 // ---------------------------------------------------------------------------
-// IpcRendererSendMap — renderer → main one-way push (audio data streaming)
+// IpcRendererSendMap: renderer → main one-way push (audio data streaming)
 // ---------------------------------------------------------------------------
 
 export interface IpcRendererSendMap {
