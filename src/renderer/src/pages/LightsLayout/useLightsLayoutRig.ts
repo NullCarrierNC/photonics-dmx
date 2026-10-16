@@ -3,7 +3,7 @@ import type { LightingConfiguration } from '../../../../photonics-dmx/types'
 import type { DmxRig } from '../../../../photonics-dmx/types'
 import { getDmxRig, getDmxRigs, saveDmxRig } from '../../ipcApi'
 import { orThrow } from '../../ipc/ipcResult'
-import { createDefaultDmxRig } from './lightsLayoutHelpers'
+import { createDefaultDmxRig, lightingConfigsEqual } from './lightsLayoutHelpers'
 import { useToast } from '../../hooks/useToast'
 import { reportRigListLoadFailure } from '../../utils/rigRouting'
 import type { Dispatch, SetStateAction } from 'react'
@@ -21,7 +21,7 @@ export function useLightsLayoutRig(
   activeRigId: string | null,
   setRigs: SetRigs,
   setActiveRigId: SetRigId,
-  setActiveLightsConfig: (config: LightingConfiguration) => void,
+  setActiveLightsConfig: Dispatch<SetStateAction<LightingConfiguration | null>>,
 ): { rigName: string; setRigName: (name: string) => void; rigLoaded: boolean } {
   const { showToast } = useToast()
   const [rigName, setRigName] = useState('')
@@ -77,7 +77,11 @@ export function useLightsLayoutRig(
           return
         }
         setRigName(rig.name)
-        setActiveLightsConfig(rig.config)
+        // The form re-seeds from a new config, so an answer matching the config the page already
+        // shows keeps it, along with any edit made before the read answered.
+        setActiveLightsConfig((held) =>
+          held !== null && lightingConfigsEqual(held, rig.config) ? held : rig.config,
+        )
         setLoadedRigId(activeRigId)
       } catch (error) {
         log.error('Failed to load rig configuration:', error)
