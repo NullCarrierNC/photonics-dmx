@@ -194,6 +194,81 @@ describe('CueSelectionPolicy', () => {
     })
   })
 
+  describe('once per song lock', () => {
+    const rollFor = (cueType: CueType, groupId: string): number => {
+      const pool = catalog.getActiveGroupsImplementing(cueType)
+      return (pool.indexOf(groupId) + 0.5) / pool.length
+    }
+
+    beforeEach(() => {
+      catalog.register(cueGroup('kit', CueStyle.Primary, [CueType.Verse, CueType.Strobe_Fast]))
+      catalog.register(cueGroup('alt', CueStyle.Primary, [CueType.Verse]))
+      catalog.setActiveGroups(['kit', 'alt'])
+      policy.setStageKitPriority('never')
+      policy.setCueGroupSelectionMode('oncePerSong')
+      policy.onSongStart()
+    })
+
+    it('seeds the lock from the first lighting cue when a strobe resolves before it', () => {
+      jest
+        .spyOn(Math, 'random')
+        .mockReturnValueOnce(rollFor(CueType.Strobe_Fast, 'kit'))
+        .mockReturnValueOnce(rollFor(CueType.Verse, 'alt'))
+
+      expect(policy.selectCue(CueType.Strobe_Fast)!.cueId).toBe('kit-Strobe_Fast')
+      expect(policy.selectCue(CueType.Verse)!.cueId).toBe('alt-Verse')
+    })
+
+    it('leaves the song lock to the live cues when a simulated cue resolves first', () => {
+      jest
+        .spyOn(Math, 'random')
+        .mockReturnValueOnce(rollFor(CueType.Verse, 'kit'))
+        .mockReturnValueOnce(rollFor(CueType.Verse, 'alt'))
+
+      expect(policy.selectCue(CueType.Verse, 'simulated')!.cueId).toBe('kit-Verse')
+      expect(policy.selectCue(CueType.Verse, 'tracked')!.cueId).toBe('alt-Verse')
+    })
+  })
+
+  describe('simulated dispatch', () => {
+    beforeEach(() => {
+      registerPair(CueStyle.Primary)
+      policy.setStageKitPriority('never')
+      policy.setCueConsistencyWindow(10000)
+    })
+
+    it('leaves the first live cue of a simulated cue type to its own roll', () => {
+      const pool = catalog.getActiveGroupsImplementing(CueType.Verse)
+      jest.spyOn(Math, 'random').mockReturnValueOnce(0.99).mockReturnValueOnce(0)
+
+      expect(policy.selectCue(CueType.Verse, 'simulated')!.cueId).toBe(`${pool[1]}-Verse`)
+      expect(policy.selectCue(CueType.Verse, 'tracked')!.cueId).toBe(`${pool[0]}-Verse`)
+    })
+
+    it('leaves the live slot state and its cue state report to live cues', () => {
+      policy.selectFromGroup(CueType.Chorus, 'groupA', 'tracked')
+      policy.selectFromGroup(CueType.Verse, 'groupB', 'simulated')
+
+      expect(policy.roleSnapshots().lastPrimaryCue).toMatchObject({
+        name: CueType.Chorus,
+        group: 'groupA',
+        counter: 1,
+      })
+      expect(policy.getCueState(CueType.Verse)).toBeNull()
+      expect(seen.map((u) => u.groupId)).toEqual(['groupA', 'groupB'])
+    })
+
+    it('keeps a simulated cue on its group across simulated dispatches', () => {
+      let flip = 0
+      jest.spyOn(Math, 'random').mockImplementation(() => (flip++ % 2 === 0 ? 0 : 0.99))
+
+      const first = policy.selectCue(CueType.Verse, 'simulated')!
+      for (let i = 0; i < 30; i++) {
+        expect(policy.selectCue(CueType.Verse, 'simulated')).toBe(first)
+      }
+    })
+  })
+
   describe('role accounting', () => {
     it('counts consecutive resolutions and restarts on cue type change', () => {
       catalog.register(cueGroup('only', CueStyle.Primary, [CueType.Chorus, CueType.Verse]))
