@@ -110,11 +110,13 @@ const LightsLayout = () => {
     return merged
   })
 
+  // Without Advanced Mode there is no rig picker here, so the page edits the active rig.
   const { rigName, setRigName, rigLoaded } = useLightsLayoutRig(
     activeRigId,
     setRigs,
     setActiveRigId,
     setActiveLightsConfig,
+    { followActiveRig: !advancedModeEnabled },
   )
 
   useLightsLayoutActiveConfigSync(
