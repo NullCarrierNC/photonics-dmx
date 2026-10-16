@@ -24,15 +24,15 @@ import OpenDmxToggle from './OpenDmxToggle'
  * Why a stopped input switch is held: the shared reason first, then the input already running,
  * since only one runs at a time.
  */
-function inputHoldReason(
+function heldInputReason(
   running: boolean,
-  sharedHoldReason: string | null,
+  holdReason: string | null,
   lifecycleLocked: boolean,
   runningOther: string | null,
 ): string | undefined {
-  if (lifecycleLocked) return sharedHoldReason ?? undefined
+  if (lifecycleLocked) return holdReason ?? undefined
   if (running) return undefined
-  if (sharedHoldReason) return sharedHoldReason
+  if (holdReason) return holdReason
   if (runningOther) return `Only one input runs at a time. Turn off ${runningOther} first.`
   return undefined
 }
@@ -54,7 +54,13 @@ const StatusBar: React.FC = () => {
   const isEnttecProEnabled = useAtomValue(senderEnttecProEnabledAtom)
   const isOpenDmxEnabled = useAtomValue(senderOpenDmxEnabledAtom)
   const prefs = useAtomValue(lightingPrefsAtom)
-  const { lifecycleLocked, lightsNotConfigured, sharedHoldReason } = useIoSwitchHolds()
+  const {
+    lifecycleLocked,
+    lightsNotConfigured,
+    sharedHoldReason,
+    inputsNotReady,
+    inputHoldReason,
+  } = useIoSwitchHolds()
   const barRef = useRef<HTMLDivElement>(null)
   useWrapAlignedColumns(barRef)
   // Audio lives in Advanced Mode, but running audio holds the game listeners, so its switch stays
@@ -75,7 +81,7 @@ const StatusBar: React.FC = () => {
     return null
   }
   const inputTitle = (running: boolean, input: 'yarg' | 'rb3' | 'audio') =>
-    inputHoldReason(running, sharedHoldReason, lifecycleLocked, runningInput(input))
+    heldInputReason(running, inputHoldReason, lifecycleLocked, runningInput(input))
   const outputTitle = (running: boolean) =>
     lifecycleLocked || (lightsNotConfigured && !running) ? sharedHoldReason ?? undefined : undefined
 
@@ -91,7 +97,7 @@ const StatusBar: React.FC = () => {
           <span className={SWITCH_SLOT} data-switch-slot title={inputTitle(isYargEnabled, 'yarg')}>
             <ListenerToggle
               listener="yarg"
-              notReady={lightsNotConfigured}
+              notReady={inputsNotReady}
               disabled={lifecycleLocked}
               statusBar
             />
@@ -99,7 +105,7 @@ const StatusBar: React.FC = () => {
           <span className={SWITCH_SLOT} data-switch-slot title={inputTitle(isRb3Enabled, 'rb3')}>
             <ListenerToggle
               listener="rb3"
-              notReady={lightsNotConfigured}
+              notReady={inputsNotReady}
               disabled={lifecycleLocked}
               statusBar
             />
@@ -109,7 +115,7 @@ const StatusBar: React.FC = () => {
               className={SWITCH_SLOT}
               data-switch-slot
               title={inputTitle(isAudioEnabled, 'audio')}>
-              <AudioToggle notReady={lightsNotConfigured} disabled={lifecycleLocked} statusBar />
+              <AudioToggle notReady={inputsNotReady} disabled={lifecycleLocked} statusBar />
             </span>
           )}
           {isAudioEnabled && (

@@ -1,10 +1,11 @@
-import { describe, it, expect, jest } from '@jest/globals'
+import { beforeEach, describe, it, expect, jest } from '@jest/globals'
 import { EventEmitter } from 'events'
 
 jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 
 import { setupCueHandlers } from '../../ipc/cue-handlers'
-import { CUE } from '../../../shared/ipcChannels'
+import { sendToAllWindows } from '../../utils/windowUtils'
+import { CUE, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { eventFromPage, rendererEvent } from '../helpers/rendererEvent'
 import { reloadPage, routePage } from '../helpers/pageNavigation'
 
@@ -20,6 +21,10 @@ const SWITCHES = [
 ] as const
 
 describe('setupCueHandlers listener switches', () => {
+  beforeEach(() => {
+    jest.mocked(sendToAllWindows).mockClear()
+  })
+
   function setup(change: () => Promise<unknown>) {
     const handlers = new Map<string, InvokeHandler>()
     const ipcMain = {
@@ -64,6 +69,34 @@ describe('setupCueHandlers listener switches', () => {
         success: false,
         error: expect.stringContaining('shutting down'),
       })
+    },
+  )
+
+  it.each([
+    [CUE.YARG_LISTENER_ENABLED, RENDERER_RECEIVE.YARG_ERROR],
+    [CUE.RB3E_LISTENER_ENABLED, RENDERER_RECEIVE.RB3_ERROR],
+  ])('tells every window why %s refused to start', async (channel, errorChannel) => {
+    const { handlers } = setup(async () => {
+      throw new Error('Close the DMX Console before enabling an input.')
+    })
+
+    await handlers.get(channel)!(rendererEvent())
+
+    expect(sendToAllWindows).toHaveBeenCalledWith(errorChannel, {
+      type: 'start-refused',
+      message: 'Close the DMX Console before enabling an input.',
+      autoDisabled: true,
+    })
+  })
+
+  it.each([CUE.YARG_LISTENER_ENABLED, CUE.RB3E_LISTENER_ENABLED])(
+    'leaves a listener that could not start for %s to report its own failure',
+    async (channel) => {
+      const { handlers } = setup(async () => ({ success: false, error: 'Port in use.' }))
+
+      await handlers.get(channel)!(rendererEvent())
+
+      expect(sendToAllWindows).not.toHaveBeenCalled()
     },
   )
 })

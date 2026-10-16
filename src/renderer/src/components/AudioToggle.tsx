@@ -7,6 +7,7 @@ import {
 } from '../atoms'
 import { setAudioEnabled } from '../ipcApi'
 import { createLogger } from '../../../shared/logger'
+import { useToast } from '../hooks/useToast'
 import { isRunSwitchHeld } from './controls/runSwitchHold'
 import { ToggleSwitch } from './controls/ToggleSwitch'
 import AudioGameModeToggle from './AudioGameModeToggle'
@@ -33,6 +34,7 @@ const AudioToggle = ({
   const isYargEnabled = useAtomValue(yargListenerEnabledAtom)
   const isRb3Enabled = useAtomValue(rb3eListenerEnabledAtom)
   const [isSaving, setIsSaving] = useState(false)
+  const { showToast } = useToast()
   // Only one listener runs at a time, so a game listener holds audio off.
   const held = isRunSwitchHeld(isAudioEnabled, notReady || isYargEnabled || isRb3Enabled, disabled)
 
@@ -48,6 +50,8 @@ const AudioToggle = ({
       if (!result.success) {
         log.error('Failed to save audio enabled state:', result.error)
         setIsAudioEnabled(!newState) // Revert on failure
+        // Audio has no error channel of its own, so the window whose switch was pressed says why.
+        showToast(`Audio: ${result.error}`, 'error', 5000)
       }
     } catch (error) {
       log.error('Failed to save audio enabled state:', error)
