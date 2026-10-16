@@ -114,7 +114,7 @@ export class StageKitLightMapper {
     if (this.dmxLightCount === 8) {
       return 'Direct 1:1 mapping with natural ring progression (8 StageKit LEDs → 8 DMX lights: Front:1-4, Back:8-5)'
     } else {
-      return 'Continuous chase mapping (8 StageKit LEDs → 4 DMX lights: 0→1→2→3→1→2→3→4 pattern, DMX 1-4)'
+      return 'Continuous chase mapping (8 StageKit LEDs → 4 DMX lights: 1→2→3→4→1→2→3→4 pattern, DMX 1-4)'
     }
   }
 
