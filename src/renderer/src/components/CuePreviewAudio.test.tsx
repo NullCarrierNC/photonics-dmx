@@ -14,6 +14,7 @@ import {
 } from '../../../photonics-dmx/listeners/Audio/AudioConfig'
 import CuePreviewAudio from './CuePreviewAudio'
 import AudioPreviewPage from '../pages/AudioPreviewPage'
+import AudioPreferencesTabContent from './AudioPreferencesTabContent'
 
 jest.mock(
   '../ipcApi',
@@ -92,6 +93,13 @@ describe('CuePreviewAudio', () => {
     expect(popOutButton()).toBeTruthy()
   })
 
+  it('keeps the gain and noise floor controls while it waits for audio', async () => {
+    renderWithProviders(<CuePreviewAudio showAudioQuickControls />)
+
+    expect(screen.getByText('Waiting for audio data...')).toBeTruthy()
+    expect(await screen.findByText('Noise Floor')).toBeTruthy()
+  })
+
   it('shows a placeholder while the analyzer window is open, and closes it from there', async () => {
     jest.mocked(ipcApi.getPopOutWindows).mockResolvedValue(popOuts(true))
     renderWithProviders(<CuePreviewAudio canPopOut />, {
@@ -128,5 +136,24 @@ describe('AudioPreviewPage', () => {
 
     expect(await screen.findByText('Noise Floor')).toBeTruthy()
     expect(popOutButton()).toBeNull()
+  })
+})
+
+describe('AudioPreferencesTabContent', () => {
+  beforeEach(() => {
+    resetIpcApiMock()
+  })
+
+  it('shows the analyzer without its quick controls, even while its own window is open', async () => {
+    renderWithProviders(<AudioPreferencesTabContent />, {
+      seed: (set) => set(audioDataAtom, frame),
+    })
+    act(() => emitIpc(RENDERER_RECEIVE.POP_OUTS_CHANGED, popOuts(true)))
+
+    expect(screen.getByRole('heading', { name: 'Spectrum Analyzer' })).toBeTruthy()
+    expect(screen.getByText('120 BPM')).toBeTruthy()
+    expect(popOutButton()).toBeNull()
+    expect(await screen.findAllByText('Noise Floor')).toHaveLength(1)
+    expect(screen.queryByLabelText('Strobe threshold numeric')).toBeNull()
   })
 })

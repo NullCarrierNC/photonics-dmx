@@ -2,6 +2,7 @@ import React from 'react'
 import AudioToggle from './AudioToggle'
 import AudioDeviceSelector from './AudioDeviceSelector'
 import AudioSensitivityControls from './AudioSensitivityControls'
+import CuePreviewAudio from './CuePreviewAudio'
 import AudioStrobeSettings from './AudioStrobeSettings'
 import AudioBandSettings from './AudioBandSettings'
 import AudioBeatDetection from './AudioBeatDetection'
@@ -46,6 +47,13 @@ const AudioPreferencesTabContent: React.FC = () => {
           </h3>
           <AudioIdleDetectionSettings />
         </div>
+      </div>
+
+      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 dark:border-gray-700">
+        <h2 className="text-xl font-semibold mb-4 border-b pb-2 text-gray-800 dark:text-gray-200 border-gray-200 dark:border-gray-600">
+          Spectrum Analyzer
+        </h2>
+        <CuePreviewAudio showTitle={false} />
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 dark:border-gray-700">

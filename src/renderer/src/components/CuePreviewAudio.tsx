@@ -39,7 +39,7 @@ interface CuePreviewAudioProps {
   className?: string
   /** When false, omit the in-card "Audio Preview" heading (page supplies the title). */
   showTitle?: boolean
-  /** Show Global Sensitivity / Noise Floor under the spectrum (same as Preferences → Audio). */
+  /** Show the gain, noise floor and strobe controls under the spectrum, with or without audio. */
   showAudioQuickControls?: boolean
   /**
    * Offers to open the analyzer in its own window, and shows a placeholder while that window is
@@ -189,6 +189,11 @@ const CuePreviewAudio: React.FC<CuePreviewAudioProps> = ({
           </div>
         )}
         <p className="text-gray-500 dark:text-gray-400">Waiting for audio data...</p>
+        {showAudioQuickControls && (
+          <div className="border-t border-gray-300 dark:border-gray-600 pt-4 mt-4">
+            <AudioSensitivityControls compact />
+          </div>
+        )}
       </div>
     )
   }
