@@ -164,13 +164,8 @@ class OpenDmxDeviceAdapter implements IOpenDmxDeviceAdapter {
 }
 
 export class OpenDmxSender extends BaseSender {
-  /** Consecutive send() failures before the sender reports itself unusable (transient USB write
-   *  errors are normal at per-frame rates; a streak means the device is gone). */
-  private static readonly MAX_SEND_FAILURES = 3
-
   private device: IOpenDmxDeviceAdapter | undefined
   private dmxUniverse: number
-  private consecutiveSendFailures = 0
   private readonly deviceFactory?: (
     path: string,
     options: OpenDmxDeviceOptions,
@@ -237,21 +232,20 @@ export class OpenDmxSender extends BaseSender {
     }
   }
 
+  /**
+   * Copies the frame into the device's buffer, which its own send loop puts on the port. The copy
+   * fails only for a sender not started or a channel or value out of DMX range. That frame is
+   * dropped and reported, and the sender carries on. A failing port reaches the device's error
+   * event instead, which disables the sender.
+   */
   public async send(universeBuffer: Record<number, number>): Promise<boolean> {
     try {
       this.verifySenderStarted()
       this.device!.writeChannels(universeBuffer)
-      this.consecutiveSendFailures = 0
       return true
     } catch (err) {
       log.error('OpenDmxSender error:', err)
-      // Per-frame USB writes can fail transiently, so a single failure only reports; a sustained
-      // streak means the device is gone (unplug) and the sender must auto-disable like the
-      // start-path failures do — otherwise frames error forever with the toggle still on.
-      this.consecutiveSendFailures++
-      const shouldDisable = this.consecutiveSendFailures >= OpenDmxSender.MAX_SEND_FAILURES
-      const errorEvent = new SenderError(err, { senderId: 'opendmx', shouldDisable })
-      this.emitSenderError(errorEvent)
+      this.emitSenderError(new SenderError(err, { senderId: 'opendmx' }))
       return false
     }
   }
