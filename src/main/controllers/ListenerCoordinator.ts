@@ -65,8 +65,8 @@ export interface ListenerCoordinatorDeps {
   onYargFrame?: (frame: CueData) => void
   /** The fog state each RB3E StageKit packet leaves. */
   onRb3Fog?: (fog: boolean) => void
-  /** A game listener stopped, whatever stopped it. */
-  onListenerStopped?: () => void
+  /** A game session ended: a game listener stopped, whatever stopped it, or YARG quit. */
+  onGameSessionEnded?: () => void
 }
 
 export class ListenerCoordinator {
@@ -110,7 +110,7 @@ export class ListenerCoordinator {
   private setListenerEnabled(listener: 'yarg' | 'rb3', enabled: boolean): void {
     if (!enabled) {
       this.withdrawPacketFormatWarning(listener === 'yarg' ? 'yarg' : 'rb3e')
-      this.deps.onListenerStopped?.()
+      this.deps.onGameSessionEnded?.()
     }
     if (listener === 'yarg') {
       this.isYargEnabled = enabled
@@ -196,6 +196,7 @@ export class ListenerCoordinator {
         }
         // A listener this session no longer owns has nothing left to tear down.
         if (this.yargListener !== listener) return
+        if (errorData.type === 'yarg-shutdown') this.deps.onGameSessionEnded?.()
         // A runtime socket error closes the socket, so the listener is off whatever the toggle
         // says. Clear the enabled flag too, so the UI reports it off and a re-enable can start
         // it again, and leave the rig dark as a disable does. A cue that fails to stop is

@@ -3,8 +3,9 @@ import type { AccessoryRow } from './AccessoryOutputState'
 
 /**
  * Writes the accessory rows into a frame, after the lights, so a channel an accessory shares with a
- * light carries the accessory's value. While the gate is off every row writes 0. Blackout is left
- * to the master output, which zeroes the accessory channels as each frame leaves.
+ * light carries the accessory's value. While the gate is off every row writes 0. Blackout and the
+ * master dimmer are left to the master output: blackout zeroes the accessory channels as each frame
+ * leaves, and the dimmer scales one only where it is a light's level channel on that output.
  */
 export function writeAccessoryRows(
   rows: readonly AccessoryRow[],

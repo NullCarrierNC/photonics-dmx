@@ -11,6 +11,7 @@ import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
 import type { ProcessingMode } from '../../../photonics-dmx/processors/ProcessorManager'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { fakeLightingController } from '../../../photonics-dmx/tests/helpers/fakeLightingController'
+import { buildYargShutdownPacket } from '../../../photonics-dmx/tests/helpers/yargPacket'
 
 class FakeUdpSocket extends EventEmitter {
   bind = jest.fn((_port: number, cb?: () => void) => {
@@ -21,8 +22,14 @@ class FakeUdpSocket extends EventEmitter {
   address = jest.fn(() => ({ address: '0.0.0.0', port: 21070 }))
 }
 
+const mockSockets: FakeUdpSocket[] = []
+
 jest.mock('dgram', () => ({
-  createSocket: jest.fn(() => new FakeUdpSocket()),
+  createSocket: jest.fn(() => {
+    const socket = new FakeUdpSocket()
+    mockSockets.push(socket)
+    return socket
+  }),
 }))
 
 function makeDeps(
@@ -113,16 +120,28 @@ describe('ListenerCoordinator listener announcements', () => {
   })
 
   it('tells the accessory triggers each time a game listener stops', async () => {
-    const onListenerStopped = jest.fn()
-    const lc = new ListenerCoordinator({ ...makeDeps(), onListenerStopped })
+    const onGameSessionEnded = jest.fn()
+    const lc = new ListenerCoordinator({ ...makeDeps(), onGameSessionEnded })
     coordinators.push(lc)
 
     await lc.enableYarg(true, async () => {})
-    expect(onListenerStopped).not.toHaveBeenCalled()
+    expect(onGameSessionEnded).not.toHaveBeenCalled()
     await lc.enableRb3(true, async () => {})
     await lc.disableRb3()
 
-    expect(onListenerStopped).toHaveBeenCalledTimes(2)
+    expect(onGameSessionEnded).toHaveBeenCalledTimes(2)
+  })
+
+  it('tells the accessory triggers when YARG says the game quit', async () => {
+    const onGameSessionEnded = jest.fn()
+    const lc = new ListenerCoordinator({ ...makeDeps(), onGameSessionEnded })
+    coordinators.push(lc)
+    await lc.enableYarg(true, async () => {})
+
+    mockSockets.at(-1)?.emit('message', buildYargShutdownPacket())
+
+    expect(onGameSessionEnded).toHaveBeenCalledTimes(1)
+    expect(lc.getIsYargEnabled()).toBe(true)
   })
 
   it('tells every window YARG is off when RB3 takes over from it', async () => {

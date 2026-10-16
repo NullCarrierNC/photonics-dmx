@@ -54,9 +54,9 @@ describe('AccessoryRuntime fog', () => {
   it('fires on YARG fog and stops when the fog stops', () => {
     const { runtime, firing } = setup()
 
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true }))
     expect(firing()).toBe(true)
-    runtime.observeYargFrame(frame({ fogState: false }))
+    runtime.observeCueFrame(frame({ fogState: false }))
 
     expect(firing()).toBe(false)
   })
@@ -64,13 +64,13 @@ describe('AccessoryRuntime fog', () => {
   it('caps a long fog at the max duration and waits for the next fog to fire again', () => {
     const { runtime, firing } = setup([smokeMachine({ maxDurationMs: 1000 })])
 
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true }))
     jest.advanceTimersByTime(1000)
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true }))
     expect(firing()).toBe(false)
 
-    runtime.observeYargFrame(frame({ fogState: false }))
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: false }))
+    runtime.observeCueFrame(frame({ fogState: true }))
     expect(firing()).toBe(true)
   })
 
@@ -87,7 +87,7 @@ describe('AccessoryRuntime fog', () => {
   it('ignores fog in a simulated frame', () => {
     const { runtime, firing } = setup()
 
-    runtime.observeYargFrame(frame({ fogState: true, trackMode: 'simulated' }))
+    runtime.observeCueFrame(frame({ fogState: true, trackMode: 'simulated' }))
 
     expect(firing()).toBe(false)
   })
@@ -96,10 +96,10 @@ describe('AccessoryRuntime fog', () => {
     const { runtime, live, firing } = setup()
     live.input = false
 
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true }))
     expect(firing()).toBe(false)
     live.input = true
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true }))
 
     expect(firing()).toBe(false)
   })
@@ -108,7 +108,7 @@ describe('AccessoryRuntime fog', () => {
     const { runtime, live, firing } = setup()
     live.held = true
 
-    runtime.observeYargFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true }))
 
     expect(firing()).toBe(false)
   })
@@ -136,8 +136,8 @@ describe('AccessoryRuntime one-shot triggers', () => {
       smokeMachine({ maxDurationMs: 800, triggers: [{ type: 'bonus-effect' }] }),
     ])
 
-    runtime.observeYargFrame(frame({ bonusEffect: true }))
-    runtime.observeYargFrame(frame({ bonusEffect: false }))
+    runtime.observeCueFrame(frame({ bonusEffect: true }))
+    runtime.observeCueFrame(frame({ bonusEffect: false }))
     expect(firing()).toBe(true)
 
     jest.advanceTimersByTime(800)
@@ -152,13 +152,13 @@ describe('AccessoryRuntime one-shot triggers', () => {
       }),
     ])
 
-    runtime.observeYargFrame(frame({ lightingCue: CueType.Stomp }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Stomp }))
     jest.advanceTimersByTime(500)
-    runtime.observeYargFrame(frame({ lightingCue: CueType.Stomp }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Stomp }))
     expect(firing()).toBe(false)
 
-    runtime.observeYargFrame(frame({ lightingCue: CueType.Default }))
-    runtime.observeYargFrame(frame({ lightingCue: CueType.Stomp }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Default }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Stomp }))
     expect(firing()).toBe(true)
   })
 })
@@ -239,6 +239,87 @@ describe('AccessoryRuntime gate and blackout', () => {
 
     master.setBlackout(true)
 
+    expect(firing()).toBe(false)
+  })
+
+  it('ends a burst on the gate without starting its cooldown', () => {
+    const { runtime, master, firing } = setup([smokeMachine({ cooldownMs: 2000 })])
+    runtime.observeRb3Fog(true)
+
+    master.setAccessoriesOutputEnabled(false)
+    expect(runtime.getStates()[0]?.phase).toBe('idle')
+    master.setAccessoriesOutputEnabled(true)
+    runtime.observeRb3Fog(false)
+    runtime.observeRb3Fog(true)
+
+    expect(firing()).toBe(true)
+  })
+
+  it('keeps a running cooldown through a gate or blackout toggle', () => {
+    const { runtime, master, firing } = setup([
+      smokeMachine({ maxDurationMs: 500, cooldownMs: 10_000 }),
+    ])
+    runtime.observeRb3Fog(true)
+    runtime.observeRb3Fog(false)
+
+    master.setAccessoriesOutputEnabled(false)
+    master.setAccessoriesOutputEnabled(true)
+    master.setBlackout(true)
+    master.setBlackout(false)
+    runtime.observeRb3Fog(true)
+    expect(firing()).toBe(false)
+    expect(runtime.getStates()[0]?.phase).toBe('cooldown')
+
+    runtime.observeRb3Fog(false)
+    jest.advanceTimersByTime(10_000)
+    runtime.observeRb3Fog(true)
+    expect(firing()).toBe(true)
+  })
+
+  it('ends a running cooldown on a controller restart', () => {
+    const { runtime, firing } = setup([smokeMachine({ maxDurationMs: 500, cooldownMs: 10_000 })])
+    runtime.observeRb3Fog(true)
+    runtime.observeRb3Fog(false)
+
+    runtime.stopAll()
+    runtime.observeRb3Fog(true)
+
+    expect(firing()).toBe(true)
+  })
+
+  it('clears every timer on dispose', () => {
+    const { runtime } = setup([smokeMachine({ maxDurationMs: 500, cooldownMs: 10_000 })])
+    runtime.observeRb3Fog(true)
+    runtime.observeRb3Fog(false)
+
+    runtime.dispose()
+
+    expect(jest.getTimerCount()).toBe(0)
+  })
+})
+
+describe('AccessoryRuntime held fault', () => {
+  it('refuses a key fire while a held fault holds the inputs', () => {
+    const { runtime, live, firing } = setup([
+      smokeMachine({
+        triggers: [{ type: 'key', binding: F9, mode: 'while-held', scope: 'focused' }],
+      }),
+    ])
+    live.held = true
+
+    runtime.keyEdge('smoke-1', 0, 'down')
+
+    expect(firing()).toBe(false)
+  })
+
+  it('refuses a test fire with the reason while a held fault holds the inputs', () => {
+    const { runtime, live, firing } = setup()
+    live.held = true
+
+    expect(runtime.test('smoke-1')).toEqual({
+      success: false,
+      error: 'The lighting controllers stopped after an error, so no accessory can fire.',
+    })
     expect(firing()).toBe(false)
   })
 })

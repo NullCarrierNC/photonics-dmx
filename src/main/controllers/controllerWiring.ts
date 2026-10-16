@@ -147,9 +147,9 @@ export function buildControllerCollaborators(
         setVenuePostProcessing: (state) => {
           host.getVenueFrameProcessor().setVenuePostProcessing(state)
         },
-        onYargFrame: (frame) => host.getAccessoryRuntime?.().observeYargFrame(frame),
+        onYargFrame: (frame) => host.getAccessoryRuntime?.().observeCueFrame(frame),
         onRb3Fog: (fog) => host.getAccessoryRuntime?.().observeRb3Fog(fog),
-        onListenerStopped: () => host.getAccessoryRuntime?.().resetGameState(),
+        onGameSessionEnded: () => host.getAccessoryRuntime?.().resetGameState(),
         sendSenderError: (message: string) => {
           sendToAllWindows(RENDERER_RECEIVE.SENDER_ERROR, message)
         },
