@@ -94,7 +94,11 @@ describe('console mode follows the page that opened it', () => {
     const consoleMode = new ConsoleModeController({
       getConfig: () => ({ getDmxRig: () => ({ id: 'rig-1' }) }) as unknown as ConfigurationManager,
       ensureInitialized: async () => {},
-      getDmxPublisher: () => ({ setManualBuffer, clearManualBuffer }),
+      getDmxPublisher: () => ({
+        setManualBuffer,
+        clearManualBuffer,
+        releaseManualBuffer: jest.fn(),
+      }),
       getListenerSnapshot: () => ({ yarg: false, rb3: false }),
       getIsAudioEnabled: () => false,
       getLifecyclePhase: () => 'consoleMode',

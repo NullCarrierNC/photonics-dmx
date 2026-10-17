@@ -429,12 +429,22 @@ export class DmxPublisher {
    * frame. Does nothing when no console buffer holds the output.
    */
   public clearManualBuffer(): void {
+    if (this.releaseManualBuffer()) {
+      this.publishNow(this._lastPublishedLights)
+    }
+  }
+
+  /**
+   * Hand the output back to cue frames without sending one, for a shutdown or a fault that sends
+   * its own blackout next. Returns whether a console buffer held the output.
+   */
+  public releaseManualBuffer(): boolean {
     if (!this._manualMode) {
-      return
+      return false
     }
     this._manualMode = false
     this._resetGovernorAllSlots()
-    this.publishNow(this._lastPublishedLights)
+    return true
   }
 
   /**
@@ -895,7 +905,7 @@ export class DmxPublisher {
 
   public shutdown(): void {
     try {
-      this.clearManualBuffer()
+      this.releaseManualBuffer()
       // Remove all event listeners (single-source path uses removeAllListeners; per-chain
       // path uses per-subscription off()).
       if (this._lightStateManager) {

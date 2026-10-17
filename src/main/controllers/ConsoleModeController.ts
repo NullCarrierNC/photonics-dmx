@@ -107,6 +107,7 @@ export interface ConsoleModeControllerDeps {
   getDmxPublisher: () => {
     setManualBuffer: (buffer: Record<number, number>, rig: ManualOutputRig) => void
     clearManualBuffer: () => void
+    releaseManualBuffer: () => void
   } | null
   getListenerSnapshot: () => ListenerChannelSnapshot
   getIsAudioEnabled: () => boolean
@@ -241,20 +242,28 @@ export class ConsoleModeController {
     { success: true } | { success: false; error: string }
   > {
     // Released with or without console state to restore, so no manual buffer outlives a disable.
-    this.disables++
     this.deps.getDmxPublisher()?.clearManualBuffer()
+    this.close()
+    return { success: true }
+  }
+
+  /**
+   * Leave console mode for the fault response, and tell the open console page why it closed. The
+   * wire keeps the console frame until the fault's blackout.
+   */
+  public async leaveAfterFault(): Promise<void> {
+    if (this.consoleRestore === null) return
+    this.deps.getDmxPublisher()?.releaseManualBuffer()
+    this.close()
+    this.deps.announceConsoleLeft(CONSOLE_LEFT_AFTER_FAULT_MESSAGE)
+  }
+
+  private close(): void {
+    this.disables++
     this.consoleRestore = null
     this.consoleRig = null
     this.consoleBuffer = {}
     this.announceActiveChange()
-    return { success: true }
-  }
-
-  /** Leave console mode for the fault response, and tell the open console page why it closed. */
-  public async leaveAfterFault(): Promise<void> {
-    if (this.consoleRestore === null) return
-    await this.disableConsoleMode()
-    this.deps.announceConsoleLeft(CONSOLE_LEFT_AFTER_FAULT_MESSAGE)
   }
 
   /**
