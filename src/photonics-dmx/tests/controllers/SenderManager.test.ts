@@ -55,6 +55,7 @@ function controllableEnttec(): {
       onSendError: jest.fn(),
       getConfiguredPort: jest.fn(() => null),
       getUniverse: jest.fn(() => 0),
+      getOutputRateHz: jest.fn(() => options.dmxSpeed),
     }
     built.push(sender)
     return sender

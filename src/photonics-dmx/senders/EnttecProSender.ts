@@ -59,6 +59,11 @@ export class EnttecProSender extends DmxTsSender {
     )
   }
 
+  /** The driver writes its buffer `dmxSpeed` times a second, the default rate when unset. */
+  public override getOutputRateHz(): number {
+    return this.options.dmxSpeed || ENTTEC_PRO_DEFAULT_REFRESH_RATE_HZ
+  }
+
   protected describeTarget(): string {
     return `port ${this.port}`
   }

@@ -38,7 +38,7 @@ import {
 } from './masterOutputChannels'
 import { createLogger } from '../../shared/logger'
 import { monotonicNowMs } from '../../shared/time'
-import { setDmxOutputRateHz } from './outputPacing'
+import { setDmxPublisherRateHz } from './outputPacing'
 import type { AccessoryOutputState } from './AccessoryOutputState'
 import { accessoryLayoutKey, writeAccessoryRows } from './publisherAccessoryOutput'
 const log = createLogger('DmxPublisher')
@@ -243,7 +243,7 @@ export class DmxPublisher {
     if (typeof hz === 'number' && Number.isFinite(hz) && hz > 0) {
       this._minIntervalMs = 1000 / hz
     }
-    setDmxOutputRateHz(hz ?? 0)
+    setDmxPublisherRateHz(hz ?? 0)
     if (options.whiteChannelMixMode) {
       this._whiteChannelMixMode = options.whiteChannelMixMode
     }
@@ -445,7 +445,7 @@ export class DmxPublisher {
    */
   public setOutputRateHz(hz: number): void {
     const next = typeof hz === 'number' && Number.isFinite(hz) && hz > 0 ? 1000 / hz : 0
-    setDmxOutputRateHz(hz)
+    setDmxPublisherRateHz(hz)
     if (next === this._minIntervalMs) {
       return
     }

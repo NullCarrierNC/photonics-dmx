@@ -4,7 +4,7 @@ import { LightStateManager } from '../controllers/sequencer/LightStateManager'
 import { LightTransitionController } from '../controllers/sequencer/LightTransitionController'
 import { Sequencer } from '../controllers/sequencer/Sequencer'
 import { RGBIO } from '../types'
-import { getDmxOutputRateHz, setDmxOutputRateHz } from '../controllers/outputPacing'
+import { getDmxPublisherRateHz, setDmxPublisherRateHz } from '../controllers/outputPacing'
 import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../shared/dmxOutputRefresh'
 import { NodeCueLoader } from '../cues/node/loader/NodeCueLoader'
 import { EffectLoader } from '../cues/node/loader/EffectLoader'
@@ -191,14 +191,14 @@ export class CueSimulator {
 
     const virtualTime = new VirtualTime({ frameStepMs: resolved.frameStepMs })
     virtualTime.install()
-    const outputRateBefore = getDmxOutputRateHz()
-    setDmxOutputRateHz(resolved.outputRateHz)
+    const outputRateBefore = getDmxPublisherRateHz()
+    setDmxPublisherRateHz(resolved.outputRateHz)
     try {
       const sim = new CueSimulator(virtualTime, resolved, outputRateBefore)
       await sim.init()
       return sim
     } catch (error) {
-      setDmxOutputRateHz(outputRateBefore)
+      setDmxPublisherRateHz(outputRateBefore)
       virtualTime.dispose()
       throw error
     }
@@ -468,7 +468,7 @@ export class CueSimulator {
       registryFor(this.opts.domain).reset()
       this.lightStateManager.shutdown()
     } finally {
-      setDmxOutputRateHz(this.outputRateBefore)
+      setDmxPublisherRateHz(this.outputRateBefore)
       this.virtualTime.dispose()
     }
   }

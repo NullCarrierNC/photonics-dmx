@@ -2,12 +2,16 @@ import { afterEach, describe, expect, it } from '@jest/globals'
 import {
   firstFlashMs,
   getDmxOutputRateHz,
-  setDmxOutputRateHz,
+  setDmxPublisherRateHz,
+  setWireOutputRateHz,
   shortestShownMs,
 } from '../../controllers/outputPacing'
 
 describe('outputPacing', () => {
-  afterEach(() => setDmxOutputRateHz(0))
+  afterEach(() => {
+    setDmxPublisherRateHz(0)
+    setWireOutputRateHz(0)
+  })
 
   it('takes two sends when the wire is slower than the frames', () => {
     expect(shortestShownMs(10, 40)).toBe(50)
@@ -30,9 +34,20 @@ describe('outputPacing', () => {
   })
 
   it('records a rate of 0 or below as sending every frame', () => {
-    setDmxOutputRateHz(44)
+    setDmxPublisherRateHz(44)
     expect(getDmxOutputRateHz()).toBe(44)
-    setDmxOutputRateHz(-1)
+    setDmxPublisherRateHz(-1)
     expect(getDmxOutputRateHz()).toBe(0)
+  })
+
+  it('reaches the wire at the slower of the publisher and the slowest output', () => {
+    setDmxPublisherRateHz(44)
+    setWireOutputRateHz(20)
+    expect(getDmxOutputRateHz()).toBe(20)
+    setWireOutputRateHz(0)
+    expect(getDmxOutputRateHz()).toBe(44)
+    setDmxPublisherRateHz(0)
+    setWireOutputRateHz(15)
+    expect(getDmxOutputRateHz()).toBe(15)
   })
 })

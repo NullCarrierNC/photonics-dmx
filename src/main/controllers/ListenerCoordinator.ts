@@ -55,7 +55,7 @@ export interface ListenerCoordinatorDeps {
   setCueHandlerRef: (h: CueHandler | null) => void
   setRb3CueHandlerRef: (h: CueHandler | null) => void
   getRb3ProcessingMode: () => ProcessingMode
-  /** The Global DMX Publishing Rate, which RB3 direct-mode strobes slow to. */
+  /** The slowest DMX output rate, which RB3 direct-mode strobes slow to. */
   getDmxOutputRateHz?: () => number
   /**
    * Wrap a domain's runtime before the listener or processor consumes it, so an additional

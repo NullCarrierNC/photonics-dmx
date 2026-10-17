@@ -81,6 +81,11 @@ export abstract class BaseSender {
     return null
   }
 
+  /** The most frames a second this sender sends, 0 when it sends each frame as it comes. */
+  public getOutputRateHz(): number {
+    return this.minIntervalMs > 0 ? 1000 / this.minIntervalMs : 0
+  }
+
   /**
    * Verifies that the sender is ready to send data.
    * @throws Error if the sender is not started.

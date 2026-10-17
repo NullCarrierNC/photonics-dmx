@@ -40,6 +40,10 @@ describe('EnttecProSender', () => {
     it('reports the configured universe', () => {
       expect(new EnttecProSender('COM1', { dmxSpeed: 40 }, 'uni1', 3).getUniverse()).toBe(3)
     })
+
+    it('reports its configured rate as its output rate', () => {
+      expect(new EnttecProSender('COM1', { dmxSpeed: 25 }, 'uni1', 0).getOutputRateHz()).toBe(25)
+    })
   })
 
   describe('stop', () => {

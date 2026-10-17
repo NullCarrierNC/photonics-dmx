@@ -6,6 +6,7 @@ import {
   normalizeOpenDmxSpeedHz,
 } from '../../shared/dmxOutputRefresh'
 import { BaseSender, SenderError } from '../senders/BaseSender'
+import { setWireOutputRateHz } from './outputPacing'
 import { IpcSender } from '../senders/IpcSender'
 import { ArtNetSender } from '../senders/ArtNetSender'
 import { SacnSender } from '../senders/SacnSender'
@@ -241,6 +242,7 @@ export class SenderManager {
 
         // Only add to enabled senders after successful startup
         this.enabledSenders.set(id, sender)
+        this.recordWireOutputRate()
         log.info(`Direct sender with ID "${id}" enabled and started successfully.`)
 
         // Remove from initializing set
@@ -298,6 +300,7 @@ export class SenderManager {
     sender.removeSendError(this.handleSenderError)
     this.enabledSenders.delete(id)
     this.initializingSenders.delete(id)
+    this.recordWireOutputRate()
 
     try {
       await sender.stop()
@@ -340,6 +343,7 @@ export class SenderManager {
     }
     this.enabledSenders.clear()
     this.initializingSenders.clear()
+    this.recordWireOutputRate()
     await Promise.all(
       detached.map(async ([id, sender]) => {
         try {
@@ -515,8 +519,17 @@ export class SenderManager {
     const sender = this.enabledSenders.get(senderId) ?? null
     if (sender) {
       this.enabledSenders.delete(senderId)
+      this.recordWireOutputRate()
     }
     return sender
+  }
+
+  /** Records the slowest rate among the enabled wire senders for the flash sizes cues read. */
+  private recordWireOutputRate(): void {
+    const rates = [...this.enabledSenders.values()]
+      .map((sender) => sender.getOutputRateHz())
+      .filter((hz) => hz > 0)
+    setWireOutputRateHz(rates.length > 0 ? Math.min(...rates) : 0)
   }
 
   /** A callback that throws is logged, and the sender that started stays enabled. */
