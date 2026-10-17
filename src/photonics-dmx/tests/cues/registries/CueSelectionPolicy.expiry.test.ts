@@ -27,7 +27,8 @@ describe('CueSelectionPolicy cue expiry', () => {
   let catalog: LightingCueGroupCatalog
   let policy: CueSelectionPolicy
 
-  const pickedGroup = (): string | undefined => policy.selectCue(CueType.Verse)?.id.split('-')[0]
+  const pickedGroup = (trackMode: 'tracked' | 'autogen' = 'tracked'): string | undefined =>
+    policy.selectCue(CueType.Verse, trackMode)?.id.split('-')[0]
 
   beforeEach(() => {
     catalog = new CueGroupCatalog<CueType, INetCue, ICueGroup>()
@@ -76,5 +77,15 @@ describe('CueSelectionPolicy cue expiry', () => {
     policy.expireSelection(CueType.Verse)
 
     expect(pickedGroup()).toBe('g1')
+  })
+
+  it('moves a held autogen cue off the Stage Kit group under Prefer for tracked', () => {
+    catalog.designateDefaults({ isStageKit: true }, 'g1')
+    policy.setStageKitPriority('prefer-for-tracked')
+    expect(pickedGroup('autogen')).toBe('g1')
+
+    policy.expireSelection(CueType.Verse)
+
+    expect(pickedGroup('autogen')).toBe('g2')
   })
 })

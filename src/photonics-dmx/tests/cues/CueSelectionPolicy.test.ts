@@ -201,7 +201,9 @@ describe('CueSelectionPolicy', () => {
     }
 
     beforeEach(() => {
-      catalog.register(cueGroup('kit', CueStyle.Primary, [CueType.Verse, CueType.Strobe_Fast]))
+      catalog.register(
+        cueGroup('kit', CueStyle.Primary, [CueType.Verse, CueType.Strobe_Fast, CueType.Fallback]),
+      )
       catalog.register(cueGroup('alt', CueStyle.Primary, [CueType.Verse]))
       catalog.setActiveGroups(['kit', 'alt'])
       policy.setStageKitPriority('never')
@@ -216,6 +218,16 @@ describe('CueSelectionPolicy', () => {
         .mockReturnValueOnce(rollFor(CueType.Verse, 'alt'))
 
       expect(policy.selectCue(CueType.Strobe_Fast)!.cueId).toBe('kit-Strobe_Fast')
+      expect(policy.selectCue(CueType.Verse)!.cueId).toBe('alt-Verse')
+    })
+
+    it('seeds the lock from the first lighting cue when the Fallback cue resolves before it', () => {
+      jest
+        .spyOn(Math, 'random')
+        .mockReturnValueOnce(rollFor(CueType.Fallback, 'kit'))
+        .mockReturnValueOnce(rollFor(CueType.Verse, 'alt'))
+
+      expect(policy.selectCue(CueType.Fallback)!.cueId).toBe('kit-Fallback')
       expect(policy.selectCue(CueType.Verse)!.cueId).toBe('alt-Verse')
     })
 

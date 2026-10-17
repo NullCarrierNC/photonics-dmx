@@ -265,15 +265,16 @@ export class CueSelectionPolicy {
 
     const cue = this.catalog.cueFrom(selection.groupId, cueType)!
 
-    // The song's group comes from its first live lighting cue. A strobe ships in few groups, and a
-    // fallback selection landed on the default group only because no active group implements the
-    // cue type, so neither says which group the song should play.
+    // The song's group comes from its first live lighting cue. A strobe and the automatic Fallback
+    // cue ship in few groups, and a fallback selection landed on the default group only because no
+    // active group implements the cue type, so none of them says which group the song should play.
     if (
       record === this.live &&
       this.lockSelectionsForSong &&
       this.lockedGroupIdForSong === null &&
       !selection.isFallback &&
-      !isStrobeCueType(cueType)
+      !isStrobeCueType(cueType) &&
+      cueType !== CueType.Fallback
     ) {
       this.lockedGroupIdForSong = selection.groupId
     }
@@ -390,7 +391,8 @@ export class CueSelectionPolicy {
 
   /**
    * The cue type outlived its lifetime: its next pick is a fresh one that avoids the group it
-   * holds, when another active group serves it. Once Per Song keeps the song's group.
+   * holds, when another active group serves it. Once Per Song keeps the song's group, and Stage
+   * Kit priority Prefer for tracked keeps a tracked song on the Stage Kit group.
    */
   public expireSelection(cueType: CueType): void {
     const held = this.live.lastGroupSelection.get(cueType)
