@@ -61,6 +61,8 @@ export interface NodeExecutionEngineOptions {
   firstSubmissionUsesSetEffectRef?: { use: boolean }
   runtimeCallbacks?: NodeRuntimeCallbacks
   consumeInitialClearPolicy?: () => boolean
+  /** Marks every effect this cue submits, its raised effects' included, as drawn over the look. */
+  overlay?: boolean
   /** Invoked on each context start/complete/cancel/blocked/running so the owner can drive its ExecutionStateMachine. */
   onContextLifecycle?: (contextId: string, event: ContextLifecycleEvent) => void
   /** Re-entry policy; defaults to 'strict'. */
@@ -108,6 +110,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
       firstSubmissionUsesSetEffectRef: options.firstSubmissionUsesSetEffectRef,
       runtimeCallbacks: options.runtimeCallbacks,
       consumeInitialClearPolicy: options.consumeInitialClearPolicy,
+      overlay: options.overlay,
     })
     this.compiledCue = compiledCue
     this.cueId = cueId
@@ -520,6 +523,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
           firstSubmissionUsesSetEffectRef: this.firstSubmissionUsesSetEffectRef,
           runtimeCallbacks: this.runtimeCallbacks,
           consumeInitialClearPolicy: this.consumeInitialClearPolicy,
+          overlay: this.overlay,
           // The raising cue's mode, so cue-data inside the effect reads the frame that raised it.
           callerMode: this.mode,
           unknownValues: this.unknownValues,

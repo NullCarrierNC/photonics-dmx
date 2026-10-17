@@ -175,6 +175,76 @@ describe('a set that replaces the look', () => {
     expect(h.getLightState(h.frontLightIds[0])?.red).toBeLessThan(60)
   })
 
+  const WHITE: RGBIO = { ...RED, green: 255, blue: 255 }
+
+  /** An overlay on layer 254 of the first front light, held `heldMs` and then gone. */
+  const overlay = (
+    color: RGBIO,
+    heldMs: number,
+    onComplete: (cancelled: boolean) => void,
+  ): void => {
+    const lights = h.lightManager
+      .getLights(['front', 'back'], 'all')
+      .filter((l) => l.id === h.frontLightIds[0])
+    const step = (c: RGBIO, untilTime: number) =>
+      getEffectSingleColor({
+        color: c,
+        duration: 0,
+        waitUntil: 'delay',
+        untilTime,
+        lights,
+        layer: 254,
+      }).transitions
+    h.sequencer.addEffectUnblockedNameWithCallback(
+      'overlay',
+      {
+        id: 'overlay',
+        description: 'overlay',
+        transitions: [...step(color, heldMs), ...step({ ...color, opacity: 0 }, 0)],
+        overlay: true,
+      },
+      onComplete,
+    )
+  }
+
+  it('keeps an effect drawn over the look running through a set, and drops the old look', () => {
+    show('red', RED)
+    h.sequencer.addEffect(
+      'red wash',
+      getEffectSingleColor({
+        color: RED,
+        duration: 0,
+        lights: h.lightManager.getLights(['front', 'back'], 'all'),
+        layer: 3,
+      }),
+    )
+    const completions: boolean[] = []
+    overlay(WHITE, 200, (cancelled) => completions.push(cancelled))
+    h.advanceBy(50)
+
+    show('green', GREEN)
+    h.advanceBy(10)
+
+    expect(completions).toEqual([])
+    expect(h.getLightState(h.frontLightIds[0])).toMatchObject({ red: 255, green: 255, blue: 255 })
+    stepFrames(250)
+    expect(completions).toEqual([false])
+    expect(h.getLightState(h.frontLightIds[0])).toMatchObject({ red: 0, green: 255 })
+  })
+
+  it('starts a fade into the new look from the look under an overlay', () => {
+    show('red', RED)
+    overlay({ ...WHITE, opacity: 0 }, 500, () => {})
+    h.advanceBy(50)
+
+    show('green', GREEN, 300)
+    h.advanceBy(10)
+
+    const light = h.getLightState(h.frontLightIds[0])
+    expect(light?.red ?? 0).toBeGreaterThan(200)
+    expect(light?.intensity ?? 0).toBeGreaterThan(200)
+  })
+
   it('blacks the rig out at once on an explicit clear', () => {
     show('red', RED)
     h.advanceBy(50)

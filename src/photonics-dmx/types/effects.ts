@@ -12,6 +12,11 @@ export interface Effect {
   id: string
   description: string
   transitions: EffectTransition[]
+  /**
+   * Drawn over the look by an overlay cue, such as a strobe. A set that replaces the look leaves it
+   * running.
+   */
+  overlay?: boolean
 }
 
 /**

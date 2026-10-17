@@ -101,7 +101,10 @@ export class PersistentRunRegistry {
     }
   }
 
-  public clear(): void {
-    this.runs.clear()
+  /** Cancels every run, except those of `kept` names. */
+  public clear(kept: ReadonlySet<string> = new Set()): void {
+    for (const [runId, run] of this.runs) {
+      if (!kept.has(run.name)) this.runs.delete(runId)
+    }
   }
 }

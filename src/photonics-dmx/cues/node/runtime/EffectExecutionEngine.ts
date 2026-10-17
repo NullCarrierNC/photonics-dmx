@@ -30,6 +30,8 @@ export interface EffectExecutionEngineOptions {
   firstSubmissionUsesSetEffectRef?: { use: boolean }
   runtimeCallbacks?: NodeRuntimeCallbacks
   consumeInitialClearPolicy?: () => boolean
+  /** Whether the raising cue draws over the look. */
+  overlay?: boolean
   /** Re-entry policy; defaults to 'relaxed'. */
   revisitPolicy?: RevisitPolicy
   /**
@@ -100,6 +102,7 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
       firstSubmissionUsesSetEffectRef: options.firstSubmissionUsesSetEffectRef,
       runtimeCallbacks: options.runtimeCallbacks,
       consumeInitialClearPolicy: options.consumeInitialClearPolicy,
+      overlay: options.overlay,
     })
     this.instanceId = ++EffectExecutionEngine.nextInstanceId
     if (options.takeOver) {

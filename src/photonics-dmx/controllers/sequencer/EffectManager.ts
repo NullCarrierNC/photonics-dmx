@@ -40,7 +40,7 @@ const log = createLogger('EffectManager')
  *
  * Provides six key methods for effects:
  * - addEffect: Adds an effect, replacing existing ones (if on same layer) or queueing
- * - setEffect: Like addEffect but clears all effects on all layers first
+ * - setEffect: Like addEffect but first clears every effect not drawn over the look
  * - replaceEffect: Per-(layer, light) replace; cancels active/queued for the same
  *   targets and starts the new transitions immediately, easing from current state.
  *   Use for state-target effects like non-blocking set-position where the latest
@@ -281,7 +281,7 @@ export class EffectManager implements IEffectManager {
   }
 
   /**
-   * Adds a new effect and clears all other effects that were running.
+   * Adds a new effect and clears every other running effect not drawn over the look.
    * Used for significant changes in scenes. E.g., from Menu to in-game.
    *
    * @param name The name of the effect
@@ -332,7 +332,7 @@ export class EffectManager implements IEffectManager {
         // at once, so the scene is not cleared on every re-trigger.
         this.removeEffect(name, 0)
       } else {
-        this.removeAllEffects(true)
+        this.clearLook()
       }
     }
 
@@ -518,6 +518,30 @@ export class EffectManager implements IEffectManager {
    * `holdLook` the lights keep the previous look until the next frame, for a set that replaces it.
    */
   public removeAllEffects(holdLook = false): void {
+    this.clearEffects(holdLook, new Set())
+  }
+
+  /**
+   * Clears the look for a set that replaces it, holding it until the next frame. Every effect drawn
+   * over the look (see `Effect.overlay`) runs on untouched, with its waiters and persistent runs.
+   */
+  private clearLook(): void {
+    const overlays = new Set<string>()
+    for (const slots of [
+      this.layerManager.getActiveEffects(),
+      this.layerManager.getEffectQueue(),
+    ]) {
+      for (const byLight of slots.values()) {
+        for (const entry of byLight.values()) {
+          if (entry.effect.overlay) overlays.add(entry.name)
+        }
+      }
+    }
+    this.clearEffects(true, overlays)
+  }
+
+  /** Removes every effect but the `kept` names. See {@link removeAllEffects}. */
+  private clearEffects(holdLook: boolean, kept: ReadonlySet<string>): void {
     // Cancel any active blackouts first
     if (this.systemEffects.isBlackoutActive()) {
       log.warn('Cancelling blackout for removeAllEffects')
@@ -529,24 +553,65 @@ export class EffectManager implements IEffectManager {
     this.lightTransitionController.beginClearingSequence()
 
     try {
-      // 1. Clear all active effects and queues (stops new effects from starting)
-      this.layerManager.clearAllActiveEffects()
-      this.layerManager.clearAllQueuedEffects()
+      // 1. Clear the active effects and queues (stops new effects from starting)
+      const { over, freed } = this.dropEffectsExcept(kept)
 
       // 2. Clear layer tracking (prevents stale state)
       this.layerManager.clearAllLayerTracking()
 
       // 3. Clear the transitions, publishing black unless the look is held for its replacement
-      this.lightTransitionController.clearAllTransitions(holdLook)
+      this.lightTransitionController.clearAllTransitions(holdLook, over)
+
+      // A kept entry queued behind a removed effect takes its slot now.
+      for (const [layer, lightId] of freed) {
+        this.scheduler.startNextEffectInQueue(layer, lightId)
+      }
 
       // 4. Reset effect tracking state; cancel (not just drop) pending callbacks so blocking graph
       //    nodes waiting on these effects are told their action ended instead of stranding.
       this._lastCalled0LayerEffect = ''
-      this.persistentRuns.clear()
-      this.effectCallbacks.cancelAll()
+      this.persistentRuns.clear(kept)
+      this.effectCallbacks.cancelAll(kept)
     } finally {
       // Always release the clearing lock, even if an error occurs
       this.lightTransitionController.endClearingSequence()
+    }
+  }
+
+  /**
+   * Removes every active and queued effect but the `kept` names.
+   * @returns `over`, the layers each light runs a kept effect on, and `freed`, the slots as layer
+   *   and light left empty with a kept entry queued
+   */
+  private dropEffectsExcept(kept: ReadonlySet<string>): {
+    over: Map<string, Set<number>>
+    freed: Array<[number, string]>
+  } {
+    const over = new Map<string, Set<number>>()
+    if (kept.size === 0) {
+      this.layerManager.clearAllActiveEffects()
+      this.layerManager.clearAllQueuedEffects()
+      return { over, freed: [] }
+    }
+    const freed: Array<[number, string]> = []
+    for (const [layer, byLight] of Array.from(this.layerManager.getActiveEffects())) {
+      for (const [lightId, entry] of Array.from(byLight)) {
+        if (kept.has(entry.name)) {
+          over.set(lightId, (over.get(lightId) ?? new Set<number>()).add(layer))
+          continue
+        }
+        this.layerManager.removeActiveEffect(layer, lightId)
+        if (this.layerManager.getQueuedEffect(layer, lightId)) freed.push([layer, lightId])
+      }
+    }
+    for (const [layer, byLight] of Array.from(this.layerManager.getEffectQueue())) {
+      for (const [lightId, entry] of Array.from(byLight)) {
+        if (!kept.has(entry.name)) this.layerManager.removeQueuedEffect(layer, lightId)
+      }
+    }
+    return {
+      over,
+      freed: freed.filter(([layer, lightId]) => this.layerManager.getQueuedEffect(layer, lightId)),
     }
   }
 
