@@ -5,7 +5,8 @@ import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import { emitIpc } from '@renderer/tests/helpers/ipcListenerStub'
 import * as ipcApi from '../ipcApi'
-import { audioDataAtom } from '../atoms'
+import { audioDataAtom, myDmxLightsAtom } from '../atoms'
+import { FixtureTypes, type DmxFixture } from '../../../photonics-dmx/types'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import type { AudioLightingData } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
 import {
@@ -140,8 +141,50 @@ describe('AudioPreviewPage', () => {
 })
 
 describe('AudioPreferencesTabContent', () => {
+  const template: DmxFixture = {
+    id: 'tpl-1',
+    position: 1,
+    fixture: FixtureTypes.RGB,
+    label: 'Par',
+    name: 'Par',
+    isStrobeEnabled: false,
+    channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 },
+  }
+  const audioSwitch = () =>
+    screen.getByRole('switch', { name: 'Enable Audio' }) as HTMLButtonElement
+
   beforeEach(() => {
     resetIpcApiMock()
+  })
+
+  it('offers Enable Audio while the controllers run and a light is configured', async () => {
+    renderWithProviders(<AudioPreferencesTabContent />, {
+      seed: (set) => set(myDmxLightsAtom, [template]),
+    })
+
+    await waitFor(() => expect(ipcApi.getLifecyclePhase).toHaveBeenCalled())
+    expect(audioSwitch().disabled).toBe(false)
+  })
+
+  it.each([
+    ['restarting', 'The lighting controllers are starting or stopping.'],
+    ['consoleMode', 'Close the DMX Console before enabling an input.'],
+  ] as const)('holds Enable Audio while the controllers are %s', async (phase, reason) => {
+    jest.mocked(ipcApi.getLifecyclePhase).mockResolvedValue(phase)
+    renderWithProviders(<AudioPreferencesTabContent />, {
+      seed: (set) => set(myDmxLightsAtom, [template]),
+    })
+
+    await waitFor(() =>
+      expect(audioSwitch().closest('[title]')?.getAttribute('title')).toBe(reason),
+    )
+    expect(audioSwitch().disabled).toBe(true)
+  })
+
+  it('holds Enable Audio while no light is configured', async () => {
+    renderWithProviders(<AudioPreferencesTabContent />)
+
+    await waitFor(() => expect(audioSwitch().disabled).toBe(true))
   })
 
   it('shows the analyzer without its quick controls, even while its own window is open', async () => {

@@ -307,6 +307,69 @@ describe('DmxConsole rig without Advanced Mode', () => {
   })
 })
 
+describe('DmxConsole output switches', () => {
+  const template: DmxFixture = {
+    id: 'tpl-1',
+    position: 1,
+    fixture: FixtureTypes.RGB,
+    label: 'Par',
+    name: 'Par',
+    isStrobeEnabled: false,
+    channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 },
+  }
+
+  async function sacnSwitch(templates: DmxFixture[]): Promise<HTMLButtonElement> {
+    renderWithProviders(<DmxConsole />, {
+      seed: (set) => {
+        set(previewRigIdAtom, rig.id)
+        set(myDmxLightsAtom, templates)
+        set(lightingPrefsAtom, {
+          dmxOutputConfig: {
+            sacnEnabled: true,
+            artNetEnabled: false,
+            enttecProEnabled: false,
+            openDmxEnabled: false,
+          },
+        })
+      },
+    })
+    return (await screen.findByRole('switch', { name: 'sACN Out' })) as HTMLButtonElement
+  }
+
+  beforeEach(() => {
+    resetIpcApiMock()
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([rig])
+    jest.mocked(ipcApi.getDmxRig).mockResolvedValue(rig)
+  })
+
+  afterEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it('offers an output while the controllers run and a light is configured', async () => {
+    const sacn = await sacnSwitch([template])
+
+    await waitFor(() => expect(ipcApi.getLifecyclePhase).toHaveBeenCalled())
+    expect(sacn.disabled).toBe(false)
+  })
+
+  it.each(['restarting', 'failed'] as const)(
+    'holds an output while the controllers are %s',
+    async (phase) => {
+      jest.mocked(ipcApi.getLifecyclePhase).mockResolvedValue(phase)
+      const sacn = await sacnSwitch([template])
+
+      await waitFor(() => expect(sacn.disabled).toBe(true))
+    },
+  )
+
+  it('holds an output while no light is configured', async () => {
+    const sacn = await sacnSwitch([])
+
+    expect(sacn.disabled).toBe(true)
+  })
+})
+
 describe('DmxConsole rig change while an enable is in flight', () => {
   const otherRig: DmxRig = {
     ...rig,

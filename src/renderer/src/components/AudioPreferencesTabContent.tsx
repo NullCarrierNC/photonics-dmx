@@ -1,5 +1,5 @@
 import React from 'react'
-import AudioToggle from './AudioToggle'
+import HeldAudioToggle from './HeldAudioToggle'
 import AudioDeviceSelector from './AudioDeviceSelector'
 import AudioSensitivityControls from './AudioSensitivityControls'
 import CuePreviewAudio from './CuePreviewAudio'
@@ -22,7 +22,7 @@ const AudioPreferencesTabContent: React.FC = () => {
           Enable audio-reactive lighting to make your DMX lights respond to music from your
           microphone or audio input device.
         </p>
-        <AudioToggle />
+        <HeldAudioToggle />
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 dark:border-gray-700">

@@ -2,10 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAtomValue } from 'jotai'
 import ListenerToggle from './ListenerToggle'
 import AudioToggle from './AudioToggle'
-import EnttecProToggle from './EnttecProToggle'
-import SacnToggle from './SacnToggle'
-import ArtNetToggle from './ArtNetToggle'
-import OpenDmxToggle from './OpenDmxToggle'
+import DmxOutputToggles from './DmxOutputToggles'
 import { FaChevronCircleDown, FaChevronCircleRight } from 'react-icons/fa'
 import { audioListenerEnabledAtom, lightingPrefsAtom } from '../atoms'
 import { useIoSwitchHolds } from '../hooks/useIoSwitchHolds'
@@ -71,10 +68,7 @@ const DmxSettingsAccordion = ({ startOpen }: DmxSettingsProps) => {
               DMX Output
             </h3>
             <div className="flex flex-row gap-8 items-start flex-wrap">
-              <SacnToggle notReady={hasInvalidConfig} disabled={lifecycleLocked} />
-              <ArtNetToggle notReady={hasInvalidConfig} disabled={lifecycleLocked} />
-              <EnttecProToggle notReady={hasInvalidConfig} disabled={lifecycleLocked} />
-              <OpenDmxToggle notReady={hasInvalidConfig} disabled={lifecycleLocked} />
+              <DmxOutputToggles />
             </div>
           </div>
           {lifecyclePhase === 'failed' && (

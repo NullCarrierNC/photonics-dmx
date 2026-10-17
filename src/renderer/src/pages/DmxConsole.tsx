@@ -23,10 +23,7 @@ import LightsDmxPreview from '../components/LightsDmxPreview'
 import ConsoleChannelRow from '../components/ConsoleChannelRow'
 import StrobeChannelPreviewNotice from '../components/StrobeChannelPreviewNotice'
 import { DmxRigSelectField } from '../components/DmxRigSelectField'
-import SacnToggle from '../components/SacnToggle'
-import ArtNetToggle from '../components/ArtNetToggle'
-import EnttecProToggle from '../components/EnttecProToggle'
-import OpenDmxToggle from '../components/OpenDmxToggle'
+import DmxOutputToggles from '../components/DmxOutputToggles'
 import { useRigDmxValues } from '../hooks/useRigDmxValues'
 import { useIpcPreviewSender } from '@renderer/hooks/useIpcPreviewSender'
 import { DraftNumberField, type CommitOutcome } from '../components/controls/DraftField'
@@ -522,10 +519,7 @@ const DmxConsole: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-row gap-8 items-start flex-wrap">
-          <SacnToggle />
-          <ArtNetToggle />
-          <EnttecProToggle />
-          <OpenDmxToggle />
+          <DmxOutputToggles />
         </div>
       </div>
 

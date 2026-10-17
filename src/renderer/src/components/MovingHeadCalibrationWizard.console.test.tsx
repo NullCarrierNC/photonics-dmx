@@ -35,6 +35,8 @@ import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import { emitIpc } from '@renderer/tests/helpers/ipcListenerStub'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import * as ipcApi from '../ipcApi'
+import { lightingPrefsAtom, myDmxLightsAtom } from '../atoms'
+import { FixtureTypes, type DmxFixture } from '../../../photonics-dmx/types'
 import MovingHeadCalibrationWizard from './MovingHeadCalibrationWizard'
 import {
   createMockLightingConfig,
@@ -145,5 +147,53 @@ describe('MovingHeadCalibrationWizard console mode', () => {
     view.unmount()
 
     await waitFor(() => expect(jest.mocked(ipcApi.disableConsole)).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('MovingHeadCalibrationWizard output switches', () => {
+  const template: DmxFixture = {
+    id: 'tpl-1',
+    position: 1,
+    fixture: FixtureTypes.RGB,
+    label: 'Par',
+    name: 'Par',
+    isStrobeEnabled: false,
+    channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 },
+  }
+
+  async function sacnSwitch(): Promise<HTMLButtonElement> {
+    renderWithProviders(wizard, {
+      seed: (set) => {
+        set(myDmxLightsAtom, [template])
+        set(lightingPrefsAtom, {
+          dmxOutputConfig: {
+            sacnEnabled: true,
+            artNetEnabled: false,
+            enttecProEnabled: false,
+            openDmxEnabled: false,
+          },
+        })
+      },
+    })
+    return (await screen.findByRole('switch', { name: 'sACN Out' })) as HTMLButtonElement
+  }
+
+  beforeEach(() => {
+    resetIpcApiMock()
+  })
+
+  it('offers an output while the controllers run', async () => {
+    jest.mocked(ipcApi.getLifecyclePhase).mockResolvedValue('consoleMode')
+    const sacn = await sacnSwitch()
+
+    await waitFor(() => expect(ipcApi.getLifecyclePhase).toHaveBeenCalled())
+    expect(sacn.disabled).toBe(false)
+  })
+
+  it('holds an output while the controllers restart', async () => {
+    jest.mocked(ipcApi.getLifecyclePhase).mockResolvedValue('restarting')
+    const sacn = await sacnSwitch()
+
+    await waitFor(() => expect(sacn.disabled).toBe(true))
   })
 })
