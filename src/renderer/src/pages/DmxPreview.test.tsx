@@ -62,12 +62,38 @@ describe('DmxPreview without Advanced Mode', () => {
 
   it('offers the active rig picker, which makes the chosen rig active', async () => {
     const stage = rig('stage', false)
+    jest.mocked(ipcApi.getDmxRig).mockResolvedValue(stage)
     renderPage([stage], false)
 
     expect(screen.getByText('Active DMX Rig:')).toBeTruthy()
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'stage' } })
 
     await waitFor(() => expect(ipcApi.saveDmxRig).toHaveBeenCalledWith({ ...stage, active: true }))
+  })
+
+  it('makes the rig main holds active, with the calibration main saved', async () => {
+    const cached = rig('stage', false)
+    const stored: DmxRig = { ...cached, config: { ...cached.config, numLights: 2 } }
+    jest.mocked(ipcApi.getDmxRig).mockResolvedValue(stored)
+    renderPage([cached], false)
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'stage' } })
+
+    await waitFor(() => expect(ipcApi.saveDmxRig).toHaveBeenCalledTimes(1))
+    expect(ipcApi.getDmxRig).toHaveBeenCalledWith('stage')
+    expect(ipcApi.saveDmxRig).toHaveBeenCalledWith({ ...stored, active: true })
+  })
+
+  it('says so and writes nothing when the chosen rig is gone from main', async () => {
+    jest.mocked(ipcApi.getDmxRig).mockResolvedValue(undefined)
+    renderPage([rig('stage', false)], false)
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'stage' } })
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Could not make stage rig the active rig. It is not saved.',
+    )
+    expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
   })
 
   it('names where to make a rig active while none is', () => {
