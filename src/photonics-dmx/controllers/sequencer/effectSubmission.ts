@@ -73,9 +73,14 @@ export const SET_EFFECT_UNBLOCKED_NAME: SubmissionPolicy = {
 
 /**
  * What became of a submission: it was applied, it was refused because an effect of the same name
- * is already running, or a gate refused it (a blackout, or an effect with no transitions).
+ * is already running, or a gate refused it (a blackout, or an effect that targets no light).
  */
 export type SubmissionOutcome = 'applied' | 'duplicate-name' | 'refused'
+
+/** Whether an effect has nothing to draw: no transitions, or none that targets a light. */
+export function targetsNoLight(effect: Effect): boolean {
+  return effect.transitions.every((transition) => transition.lights.length === 0)
+}
 
 /** Whether an effect draws on the blackout's layer, which the sequencer keeps for the blackout. */
 export function drawsOnBlackoutLayer(effect: Effect): boolean {

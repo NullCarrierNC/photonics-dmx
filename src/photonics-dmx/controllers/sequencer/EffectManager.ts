@@ -17,6 +17,7 @@ import {
   SET_EFFECT_UNBLOCKED_NAME,
   UPDATE_EFFECT,
   drawsOnBlackoutLayer,
+  targetsNoLight,
   type SubmissionOutcome,
   type SubmissionPolicy,
 } from './effectSubmission'
@@ -129,11 +130,11 @@ export class EffectManager implements IEffectManager {
   }
 
   /**
-   * Warns and reports true when an effect carries nothing to run, so callers can bail out.
+   * Warns and reports true when an effect targets no light, so callers can bail out.
    */
-  private hasNoTransitions(name: string, effect: Effect): boolean {
-    if (effect.transitions.length === 0) {
-      log.warn(`Effect "${name}" has no transitions. Ignoring.`)
+  private hasNothingToDraw(name: string, effect: Effect): boolean {
+    if (targetsNoLight(effect)) {
+      log.warn(`Effect "${name}" targets no light. Ignoring.`)
       return true
     }
     return false
@@ -169,18 +170,12 @@ export class EffectManager implements IEffectManager {
 
     // The latest accepted submission of a name owns the loop, whether or not it is itself
     // persistent. Only accepted submissions reach here, and a callback raised by the 'set' clearing
-    // step runs before this line, so this submission supersedes any the callback made. An effect
-    // targeting no lights registers no run and retires none.
-    const targetsAnyLight = [...transitionsByLayerAndLight.values()].some(
-      (layerMap) => layerMap.size > 0,
-    )
-    if (targetsAnyLight) {
-      this.persistentRuns.cancelByName(name)
-      // Entries still queued under the runs just cancelled go with them, including on slots this
-      // submission does not cover. Sweeping before the apply leaves the entries this submission is
-      // about to queue alone.
-      this.scheduler.dropQueuedByName(name)
-    }
+    // step runs before this line, so this submission supersedes any the callback made.
+    this.persistentRuns.cancelByName(name)
+    // Entries still queued under the runs just cancelled go with them, including on slots this
+    // submission does not cover. Sweeping before the apply leaves the entries this submission is
+    // about to queue alone.
+    this.scheduler.dropQueuedByName(name)
 
     const persistentRunId = isPersistent
       ? this.persistentRuns.register(name, effect, transitionsByLayerAndLight)
@@ -308,7 +303,7 @@ export class EffectManager implements IEffectManager {
       log.warn(`Effect "${name}" draws on the blackout's layer. Ignoring.`)
       return 'refused'
     }
-    if (this.hasNoTransitions(name, effect)) {
+    if (this.hasNothingToDraw(name, effect)) {
       return 'refused'
     }
     if (!this.passBlackoutGate(name, policy)) {
