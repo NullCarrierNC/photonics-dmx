@@ -68,6 +68,7 @@ export type NoticeCheckResult =
   | { outcome: 'up-to-date' }
   | { outcome: 'failed' }
   | { outcome: 'disabled' }
+  | { outcome: 'not-asked' }
 
 /**
  * A listener is rejecting a run of datagrams with none accepted, so the game is sending a packet
@@ -90,5 +91,7 @@ export function noticeCheckMessage(result: NoticeCheckResult): string {
       return "Couldn't reach photonics.rocks. Showing saved notifications."
     case 'disabled':
       return 'Notifications are turned off in Settings.'
+    case 'not-asked':
+      return 'Checking starts once you answer the Notifications question.'
   }
 }

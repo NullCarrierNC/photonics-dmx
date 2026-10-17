@@ -281,7 +281,7 @@ describe('NoticeService permission', () => {
       service.start()
       await jest.advanceTimersByTimeAsync(FIRST_CHECK_DELAY_MS)
 
-      expect(await service.check()).toEqual({ outcome: 'disabled' })
+      expect(await service.check()).toEqual({ outcome: 'not-asked' })
       expect(calls).toHaveLength(0)
       expect(service.snapshot()).toEqual({ enabled: true, permissionAnswered: false, notices: [] })
     } finally {

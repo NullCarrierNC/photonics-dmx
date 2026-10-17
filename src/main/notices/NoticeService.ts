@@ -137,14 +137,14 @@ export class NoticeService {
   }
 
   /**
-   * Fetches the feed unless notices are off, joining a check already running. New means unread and
-   * applying to this build now but not before the check, so a notice moved onto this build's
-   * channel or version range counts as well as one never seen.
+   * Fetches the feed unless notices are off or the user has not answered yet, joining a check
+   * already running. New means unread and applying to this build now but not before the check, so
+   * a notice moved onto this build's channel or version range counts as well as one never seen.
    */
   check(): Promise<NoticeCheckResult> {
-    if (!fetchesAllowed(this.options.prefs.get())) {
-      return Promise.resolve({ outcome: 'disabled' })
-    }
+    const prefs = this.options.prefs.get()
+    if (!prefs.permissionAnswered) return Promise.resolve({ outcome: 'not-asked' })
+    if (!fetchesAllowed(prefs)) return Promise.resolve({ outcome: 'disabled' })
     this.checkedThisLaunch = true
     if (this.firstCheckTimer) clearTimeout(this.firstCheckTimer)
     this.firstCheckTimer = null

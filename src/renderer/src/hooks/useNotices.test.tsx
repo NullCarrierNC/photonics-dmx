@@ -125,6 +125,11 @@ describe('useCheckForNotices', () => {
       'warning',
     ],
     [{ outcome: 'disabled' }, 'Notifications are turned off in Settings.', 'info'],
+    [
+      { outcome: 'not-asked' },
+      'Checking starts once you answer the Notifications question.',
+      'info',
+    ],
   ])('ends a check that answers %j with one toast', async (result, message, type) => {
     jest.mocked(ipcApi.checkForNotices).mockResolvedValue(result)
     const { result: hook, store } = renderHookWithProviders(() => useCheckForNotices())
