@@ -1,11 +1,7 @@
 import { RGBIO, Transition } from '../../types'
 import { blendWithOpacity, opaqueBlack, transparentColor } from './lightBlending'
 import { copyAims, drawsColour, dropAims, restoreLayers } from './positionLayers'
-import {
-  cleanupOrphanedTransitions,
-  emergencyStateReset,
-  validateAllStates,
-} from './transitionHealth'
+import { emergencyStateReset, validateAllStates } from './transitionHealth'
 import { stepTransition } from './transitionStep'
 import { LightStateManager } from './LightStateManager'
 import type { FrameContext } from './interfaces'
@@ -479,10 +475,8 @@ export class LightTransitionController {
     try {
       const now = frame?.frameStartTime ?? monotonicNowMs()
 
-      // Periodic state validation. The orphan sweep runs after the sample pass, so a fade that ran
-      // past its duration during a frame gap lands on its end colour first.
-      const validating = now - this.lastStateValidation > this.VALIDATION_INTERVAL
-      if (validating) {
+      // Periodic state validation
+      if (now - this.lastStateValidation > this.VALIDATION_INTERVAL) {
         validateAllStates(this._currentLayerStates, this._lightStateManager)
         this.lastStateValidation = now
       }
@@ -548,9 +542,6 @@ export class LightTransitionController {
           }
         }
       })
-      if (validating) {
-        cleanupOrphanedTransitions(this._transitionsByLight, this._lightStateManager, now)
-      }
       // A frame that got all the way through means the fault is over, so the next one reports.
       this._faultReported = false
     } catch (error) {

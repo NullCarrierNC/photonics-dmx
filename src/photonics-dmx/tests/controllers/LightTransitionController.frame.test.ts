@@ -416,7 +416,7 @@ describe('LightTransitionController frame loop', () => {
     })
   })
 
-  describe('a frame gap past the orphan cutoff', () => {
+  describe('a frame gap longer than the fade', () => {
     it('lands an in-flight fade on its end colour', () => {
       ltc.setTransition('l', 0, color({ red: 0 }), color({ red: 255 }), 1000, 'linear')
       frame(T0 + 500)

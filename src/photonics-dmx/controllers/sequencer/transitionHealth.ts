@@ -1,6 +1,6 @@
 /**
- * The frame loop's housekeeping: clamping a light state back into range, reaping transitions that
- * outlived their duration, and the reset the controller falls back on when a frame throws.
+ * The frame loop's housekeeping: clamping a light state back into range, and the reset the
+ * controller falls back on when a frame throws.
  *
  * These read and write the controller's maps, so they take them as arguments rather than closing
  * over them.
@@ -11,9 +11,6 @@ import type { LightStateManager } from './LightStateManager'
 import type { TransitionData } from './LightTransitionController'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('LightTransitionController')
-
-/** Absolute floor for the orphan cutoff, before a transition's own duration extends it. */
-export const MIN_TRANSITION_AGE_MS = 5000
 
 /** A channel clamped to 0-`max`, with a value that is not a number read as 0. */
 function clampChannel(value: number, max: number): number {
@@ -76,37 +73,6 @@ export function validateAllStates(
           `Corrected invalid state for light ${lightId} (position ${position}), layer ${layer}`,
         )
         layerMap.set(layer, corrected)
-      }
-    }
-  }
-}
-
-/**
- * Drops transitions that have been running well past their duration.
- *
- * A longer transition gets a proportionally longer grace period, so a legitimate multi-second fade
- * is not reaped mid-fade.
- */
-export function cleanupOrphanedTransitions(
-  transitionsByLight: Map<string, Map<number, TransitionData>>,
-  lightStateManager: LightStateManager,
-  currentTime: number,
-): void {
-  for (const [lightId, layerMap] of transitionsByLight.entries()) {
-    for (const [layer, transitionData] of layerMap.entries()) {
-      const duration = transitionData.transition.transform.duration
-      const maxTransitionAge = Math.max(MIN_TRANSITION_AGE_MS, duration * 1.5)
-      if (currentTime - transitionData.startTime > maxTransitionAge) {
-        const position = lightPosition(lightStateManager, lightId)
-        log.warn(
-          `Removing orphaned transition for light ${lightId} (position ${position}), layer ${layer}`,
-        )
-        layerMap.delete(layer)
-
-        // Clean up empty layer maps
-        if (layerMap.size === 0) {
-          transitionsByLight.delete(lightId)
-        }
       }
     }
   }

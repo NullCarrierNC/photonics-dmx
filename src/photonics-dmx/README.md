@@ -13,7 +13,7 @@ If you see the term `light` this is the virtual representation used within the l
 2. `Processors`: handle game events and convert them to lighting effects. YARG and audio use node cue processing. RB3E uses either direct StageKit-to-DMX processing or node cues, depending on the RB3 processing mode preference.
 3. `Sequencer`: the central coordinator of the lighting system that manages the lifecycle of effects and transitions. It oversees the EffectManager and other components.
 4. `EffectManager`: receives effect data and orchestrates the creation and management of transitions. Handles effect queueing and scheduling, assigns persistent runs, and restarts them only after every light in the run completes.
-5. `LightTransitionController`: runs the per-frame transition loop and handles transform timing. Sampling one transition at one instant lives in `transitionStep.ts`, the easing and layer blending maths in `lightBlending.ts`, and range clamping and orphan reaping in `transitionHealth.ts`.
+5. `LightTransitionController`: runs the per-frame transition loop and handles transform timing. Sampling one transition at one instant lives in `transitionStep.ts`, the easing and layer blending maths in `lightBlending.ts`, and range clamping and the fault reset in `transitionHealth.ts`.
 6. `LayerManager`: tracks each light's state on a per-light-per-layer basis and is responsible for calculating the final results when layers are flattened.
 7. `DmxLightManager`: manages the virtual representation of the physical DMX fixtures.
 8. `DmxPublisher`: maps the abstract light state to each fixture's specific DMX channels using the fixture profiles defined in the configuration.
@@ -123,7 +123,7 @@ The sequencing system contains several other components, though these are mainly
 - `MotionPatternEngine` and `motionGeometry.ts`: Pan and tilt motion patterns for moving head fixtures.
 - `lightBlending.ts`: Easing, interpolation, and the layer blend maths.
 - `transitionStep.ts`: Samples a single transition at a single instant.
-- `transitionHealth.ts`: Clamps light state into range and reaps orphaned transitions.
+- `transitionHealth.ts`: Clamps light state into range and resets every light when a frame throws.
 
 #### Centralized Timing
 
