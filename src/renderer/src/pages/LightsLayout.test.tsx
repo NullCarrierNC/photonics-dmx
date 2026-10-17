@@ -51,14 +51,30 @@ const saveDmxRigMock = jest.mocked(ipcApi.saveDmxRig)
 jest.mock('../components/LightLayoutPreview', () => ({ __esModule: true, default: () => null }))
 jest.mock('../components/Toast', () => ({ __esModule: true, default: () => null }))
 // The form is one button that raises the light count by one, as picking the next count does.
-jest.mock('./LightsLayout/LightsLayoutForm', () => ({
-  __esModule: true,
-  default: (props: { selectedCount: number | null; setSelectedCount: (n: number) => void }) => (
-    <button type="button" onClick={() => props.setSelectedCount((props.selectedCount ?? 0) + 1)}>
-      {`count-is-${String(props.selectedCount)}`}
-    </button>
-  ),
-}))
+// Each render the form commits records the count it shows and whether Save is enabled with it.
+const formCommits: Array<{ count: number | null; saveEnabled: boolean }> = []
+jest.mock('./LightsLayout/LightsLayoutForm', () => {
+  const { useLayoutEffect } = jest.requireActual<typeof import('react')>('react')
+  return {
+    __esModule: true,
+    default: function Form(props: {
+      selectedCount: number | null
+      setSelectedCount: (n: number) => void
+    }) {
+      useLayoutEffect(() => {
+        const saveEnabled = screen.getByText('Save Changes').matches(':enabled')
+        formCommits.push({ count: props.selectedCount, saveEnabled })
+      })
+      return (
+        <button
+          type="button"
+          onClick={() => props.setSelectedCount((props.selectedCount ?? 0) + 1)}>
+          {`count-is-${String(props.selectedCount)}`}
+        </button>
+      )
+    },
+  }
+})
 jest.mock('./LightsLayout/LightChannelAssignmentSection', () => ({
   __esModule: true,
   default: () => null,
@@ -140,10 +156,31 @@ function normalizeForTest(rig: DmxRig): DmxRig {
   }
 }
 
+// A second rig on disk with three lights.
+const otherRig: DmxRig = {
+  id: 'r2',
+  name: 'Rig B',
+  active: false,
+  config: {
+    numLights: 3,
+    lightLayout: { id: 'front', label: 'Front only' },
+    strobeType: ConfigStrobeType.None,
+    frontLights: [1, 2, 3].map((position) => ({
+      ...initialFront,
+      id: `b${position}`,
+      position,
+      channels: { masterDimmer: 100 + position * 4, red: 0, green: 0, blue: 0 },
+    })),
+    backLights: [],
+    strobeLights: [],
+  },
+}
+
 let lastSavedRig: DmxRig | null = null
 
 beforeEach(() => {
   lastSavedRig = null
+  formCommits.length = 0
   resetIpcApiMock()
   // Reads return the un-normalized rig until a save happens (page loads clean), then the normalized
   // rig, the canonical shape the dirty check compares against.
@@ -179,7 +216,7 @@ describe('LightsLayout unsaved-changes flag', () => {
     const store = renderPage()
 
     // Page loads clean: both sides come from the same un-normalized read.
-    await waitFor(() => expect(screen.getByText('Save Changes')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
     await waitFor(() => expect(pageHasUnsavedChanges()).toBe(false))
 
     await act(async () => {
@@ -233,25 +270,6 @@ describe('LightsLayout save confirmation', () => {
 })
 
 describe('LightsLayout save that answers after a rig switch', () => {
-  const otherRig: DmxRig = {
-    id: 'r2',
-    name: 'Rig B',
-    active: false,
-    config: {
-      numLights: 3,
-      lightLayout: { id: 'front', label: 'Front only' },
-      strobeType: ConfigStrobeType.None,
-      frontLights: [1, 2, 3].map((position) => ({
-        ...initialFront,
-        id: `b${position}`,
-        position,
-        channels: { masterDimmer: 100 + position * 4, red: 0, green: 0, blue: 0 },
-      })),
-      backLights: [],
-      strobeLights: [],
-    },
-  }
-
   it('keeps the rig the user switched to in the editor and holds Save while it waits', async () => {
     let answerSave!: () => void
     saveDmxRigMock.mockImplementation(
@@ -271,6 +289,7 @@ describe('LightsLayout save that answers after a rig switch', () => {
       },
     })
     const save = await screen.findByText('Save Changes')
+    await waitFor(() => expect(save).toBeEnabled())
 
     await act(async () => {
       fireEvent.click(save)
@@ -322,7 +341,7 @@ describe('LightsLayout saves lights the save check accepts', () => {
         set(lightingPrefsAtom, {})
       },
     })
-    await waitFor(() => expect(screen.getByText('Save Changes')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
     await act(async () => {
       fireEvent.click(screen.getByText('Save Changes'))
     })
@@ -374,7 +393,8 @@ describe('LightsLayout edits made while a save runs', () => {
     )
     renderPage()
     const save = await screen.findByText('Save Changes')
-    await waitFor(() => expect(pageHasUnsavedChanges()).toBe(false))
+    await waitFor(() => expect(save).toBeEnabled())
+    expect(pageHasUnsavedChanges()).toBe(false)
 
     await act(async () => {
       fireEvent.click(save)
@@ -417,6 +437,7 @@ describe('LightsLayout light count in a rig with dedicated strobes', () => {
       },
     })
     const save = await screen.findByText('Save Changes')
+    await waitFor(() => expect(save).toBeEnabled())
     await act(async () => {
       fireEvent.click(screen.getByText(countShown))
     })
@@ -503,6 +524,33 @@ describe('LightsLayout before the rig read answers', () => {
 
     await waitFor(() => expect(lastSavedRig?.config.numLights).toBe(2))
     expect(lastSavedRig?.id).toBe(initialRig.id)
+  })
+})
+
+describe('LightsLayout unlocking once the rig read answers', () => {
+  const countsShownWithSaveEnabled = (): Array<number | null> =>
+    formCommits.filter((commit) => commit.saveEnabled).map((commit) => commit.count)
+
+  it('enables Save only in a render whose form shows the rig', async () => {
+    renderPage()
+    await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
+
+    expect([...new Set(countsShownWithSaveEnabled())]).toEqual([1])
+  })
+
+  it('enables Save after a rig switch only in a render whose form shows the new rig', async () => {
+    getDmxRigsMock.mockImplementation(async () => [initialRig, otherRig])
+    getDmxRigMock.mockImplementation(async (id: string) => (id === 'r2' ? otherRig : initialRig))
+    const store = renderPage()
+    await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
+    formCommits.length = 0
+
+    act(() => {
+      store.set(activeRigIdAtom, 'r2')
+    })
+    await waitFor(() => expect(screen.getByText('count-is-3')).toBeEnabled())
+
+    expect([...new Set(countsShownWithSaveEnabled())]).toEqual([3])
   })
 })
 
