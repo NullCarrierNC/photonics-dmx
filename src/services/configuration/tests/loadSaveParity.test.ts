@@ -112,6 +112,82 @@ const OUT_OF_RANGE: Array<[string, unknown]> = [
   ),
 ]
 
+/** Each bounded preference with a stored value that is not a number. */
+const NOT_A_NUMBER: Array<[string, unknown]> = [
+  ['globalDmxPublishingRateHz', '30'],
+  ['brightness.low', '40'],
+  ['brightness.max', null],
+  ...WINDOW_KEYS.flatMap(
+    (key): Array<[string, unknown]> => [
+      [`${key}.width`, '800'],
+      [`${key}.height`, true],
+    ],
+  ),
+]
+
+describe('a stored bounded preference that is not a number', () => {
+  it.each(NOT_A_NUMBER)('loads %s = %p as a setting the save writes', (field, stored) => {
+    const keys = field.split('.')
+    const top = keys[0]!
+    const configDir = freshConfigDir()
+    fs.writeFileSync(
+      path.join(configDir, 'prefs.json'),
+      JSON.stringify({ version: 9, data: { ...prefsWith(keys, stored), clockRate: 7 } }),
+    )
+    const onCorruptRecovery = jest.fn()
+
+    const loaded: Record<string, unknown> = {
+      ...new PreferencesConfigFile({ onCorruptRecovery }).get(),
+    }
+
+    if (loaded[top] !== undefined) {
+      const saved = validatePreferencesSave({ [top]: loaded[top] }, () => DEFAULT_AUDIO_GAME_MODE)
+      expect(saved.ok).toBe(true)
+    }
+    expect(loaded.clockRate).toBe(7)
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+  })
+
+  it('loads a stored publishing rate that is not a number as the default rate', () => {
+    const configDir = freshConfigDir()
+    fs.writeFileSync(
+      path.join(configDir, 'prefs.json'),
+      JSON.stringify({ version: 9, data: prefsWith(['globalDmxPublishingRateHz'], '30') }),
+    )
+
+    const prefs = new PreferencesConfigFile().get()
+
+    expect(prefs.globalDmxPublishingRateHz).toBe(DEFAULT_PREFERENCES.globalDmxPublishingRateHz)
+  })
+
+  it('loads a brightness level that is not a number as its default and keeps the others', () => {
+    const configDir = freshConfigDir()
+    const brightness = { low: '40', medium: 90, high: 200, max: 240 }
+    fs.writeFileSync(
+      path.join(configDir, 'prefs.json'),
+      JSON.stringify({ version: 9, data: prefsWith(['brightness'], brightness) }),
+    )
+
+    const prefs = new PreferencesConfigFile().get()
+
+    expect(prefs.brightness).toEqual({ low: 40, medium: 90, high: 200, max: 240 })
+  })
+
+  it('drops the saved rect of a window whose edge is not a number and keeps the others', () => {
+    const configDir = freshConfigDir()
+    const data = {
+      ...prefsWith(['windowState', 'width'], '800'),
+      cueEditorWindowState: { ...STORED_WINDOW },
+    }
+    fs.writeFileSync(path.join(configDir, 'prefs.json'), JSON.stringify({ version: 9, data }))
+
+    const prefs = new PreferencesConfigFile().get()
+
+    expect(prefs.windowState).toBeUndefined()
+    expect(prefs.cueEditorWindowState).toEqual(STORED_WINDOW)
+  })
+})
+
 describe('a stored preference outside the range the save holds it to', () => {
   it.each(OUT_OF_RANGE)('loads %s = %p as a value the save writes', (field, stored) => {
     const keys = field.split('.')

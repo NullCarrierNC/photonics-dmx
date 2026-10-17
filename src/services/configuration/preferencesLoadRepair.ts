@@ -94,30 +94,47 @@ export function healStoredClockRate(
   return { ...prefs, clockRate: rate }
 }
 
-function boundValue(value: unknown, bound: PreferenceRange | PreferenceChoice): unknown {
+/**
+ * Marks a stored value with no default to take, which is removed with each object above it that has
+ * no default either.
+ */
+const NO_DEFAULT = Symbol('no default')
+
+function boundValue(
+  value: unknown,
+  bound: PreferenceRange | PreferenceChoice,
+  fallback: unknown,
+): unknown {
   if ('choices' in bound) {
     return typeof value === 'string' && bound.choices.includes(value) ? value : bound.fallback
   }
-  return typeof value === 'number' && !Number.isNaN(value) ? clampToRange(value, bound) : value
+  if (typeof value === 'number' && Number.isFinite(value)) return clampToRange(value, bound)
+  return fallback === undefined ? NO_DEFAULT : fallback
 }
 
-/** `node` with the value at `keys` within `bound`, copied along the path only where it changes. */
+/**
+ * `node` with the value at `keys` within `bound`, copied along the path only where it changes.
+ * `fallback` is the default at the same path, and NO_DEFAULT comes back when neither the value at
+ * `keys` nor `node` has one.
+ */
 function boundAt(
   node: unknown,
+  fallback: unknown,
   keys: readonly string[],
   bound: PreferenceRange | PreferenceChoice,
 ): unknown {
   const [key, ...rest] = keys
-  if (key === undefined) return boundValue(node, bound)
+  if (key === undefined) return boundValue(node, bound, fallback)
   if (!isPlainObject(node)) return node
   let out = node
   for (const k of key === '*' ? Object.keys(node) : [key]) {
     if (!Object.hasOwn(node, k)) continue
-    const bounded = boundAt(node[k], rest, bound)
-    if (bounded !== node[k]) {
-      if (out === node) out = { ...node }
-      out[k] = bounded
-    }
+    const bounded = boundAt(node[k], isPlainObject(fallback) ? fallback[k] : undefined, rest, bound)
+    if (bounded === node[k]) continue
+    if (bounded === NO_DEFAULT && fallback === undefined) return NO_DEFAULT
+    if (out === node) out = { ...node }
+    if (bounded === NO_DEFAULT) delete out[k]
+    else out[k] = bounded
   }
   return out
 }
@@ -125,17 +142,21 @@ function boundAt(
 /**
  * Brings each stored preference the settings save bounds into that bound, as the save would: a
  * number to the nearest whole one in range, any value outside a set of choices to its fallback. A
- * ranged value that is not a number is left for the schema. Returns the preferences it was given
- * when nothing changes.
+ * ranged value that is not a finite number takes its default, and one with no default, such as a
+ * window edge, drops the object holding it, so that window opens at its default size. Returns the
+ * preferences it was given when nothing changes.
  */
 export function healStoredPreferenceBounds(prefs: AppPreferences): AppPreferences {
   if (!isPlainObject(prefs)) return prefs
+  const defaults: Record<string, unknown> = { ...DEFAULT_PREFERENCES }
   let next = prefs
   for (const [path, bound] of Object.entries(PREFERENCE_BOUNDS)) {
     const [top = '', ...rest] = path.split('.')
     if (!Object.hasOwn(next, top)) continue
-    const bounded = boundAt(next[top], rest, bound)
-    if (bounded !== next[top]) next = { ...next, [top]: bounded }
+    const bounded = boundAt(next[top], defaults[top], rest, bound)
+    if (bounded === next[top]) continue
+    next = { ...next, [top]: bounded }
+    if (bounded === NO_DEFAULT) delete next[top]
   }
   return next
 }
