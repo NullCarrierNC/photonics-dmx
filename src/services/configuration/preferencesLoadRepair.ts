@@ -462,6 +462,18 @@ function hasBadDwell(stored: unknown): boolean {
   )
 }
 
+/**
+ * Whether a stored domain's switch-timer range is inverted, with an absent bound read as the
+ * domain's default.
+ */
+function hasInvertedDwell(domain: CueDomain, stored: unknown): boolean {
+  if (!isPlainObject(stored)) return false
+  const defaults = createDefaultCueDomainPrefs(domain)
+  const min = stored.cueDurationMin ?? defaults.cueDurationMin
+  const max = stored.cueDurationMax ?? defaults.cueDurationMax
+  return typeof min === 'number' && typeof max === 'number' && min > max
+}
+
 /** Whether a stored domain carries a Preferred Cue List with anything it cannot keep. */
 function hasBadPreferredCueList(stored: unknown): boolean {
   if (!isPlainObject(stored) || stored.preferredCueList === undefined) return false
@@ -504,7 +516,14 @@ function repairCueDomain(domain: CueDomain, stored: unknown): CueDomainPrefs {
     if (kept === null) delete overrides.preferredCueList
     else overrides.preferredCueList = kept
   }
-  return createDefaultCueDomainPrefs(domain, overrides as Partial<CueDomainPrefs>)
+  const repaired = createDefaultCueDomainPrefs(domain, overrides as Partial<CueDomainPrefs>)
+  const { cueDurationMin: min, cueDurationMax: max } = repaired
+  // An inverted range is put in order, as the switch-timer save puts it.
+  if (min !== undefined && max !== undefined && min > max) {
+    repaired.cueDurationMin = max
+    repaired.cueDurationMax = min
+  }
+  return repaired
 }
 
 /**
@@ -516,8 +535,8 @@ function repairCueDomain(domain: CueDomain, stored: unknown): CueDomainPrefs {
  * and sends the whole prefs.json to corrupt-recovery, which renames it aside and writes defaults.
  * The shortfalls that get here are a domain added to `CUE_DOMAINS` after the file was written, a
  * write interrupted part way, a hand edit, and any future addition to the required list. A domain
- * whose switch-timer range has a bound outside 1-600 s takes the default range, and a Preferred Cue
- * List keeps only the entries it can.
+ * whose switch-timer range has a bound outside 1-600 s takes the default range, an inverted range
+ * is put in order, and a Preferred Cue List keeps only the entries it can.
  *
  * Returns the same object when no domain needs repair, because `ConfigFile` compares by
  * reference to decide whether to persist and a fresh object every load would rewrite the file every
@@ -533,6 +552,7 @@ export function repairCueDomains(prefs: AppPreferences): AppPreferences {
     (d) =>
       !cueDomainIsComplete(domains[d]) ||
       hasBadDwell(domains[d]) ||
+      hasInvertedDwell(d, domains[d]) ||
       hasBadPreferredCueList(domains[d]),
   )
   if (needsRepair.length === 0) {

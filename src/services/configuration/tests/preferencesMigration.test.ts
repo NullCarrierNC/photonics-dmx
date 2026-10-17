@@ -578,6 +578,27 @@ describe('repairCueDomains', () => {
     expect(out.cueDomains.rb3Motion.probabilityPercent).toBe(70)
   })
 
+  it.each([
+    [{ cueDurationMin: 30, cueDurationMax: 10 }, 10, 30],
+    [{ cueDurationMin: 30 }, 20, 30],
+    [{ cueDurationMax: 2 }, 2, 5],
+  ])('puts a stored switch-timer range of %o in order as %p to %p', (range, min, max) => {
+    const all = createDefaultCueDomains()
+    const rb3Motion = { ...all.rb3Motion, probabilityPercent: 70 }
+    delete rb3Motion.cueDurationMin
+    delete rb3Motion.cueDurationMax
+    const prefs: AppPreferences = {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: { ...all, rb3Motion: { ...rb3Motion, ...range } },
+    }
+
+    const out = repairCueDomains(prefs)
+
+    expect(out.cueDomains.rb3Motion.cueDurationMin).toBe(min)
+    expect(out.cueDomains.rb3Motion.cueDurationMax).toBe(max)
+    expect(out.cueDomains.rb3Motion.probabilityPercent).toBe(70)
+  })
+
   it('keeps a stored switch-timer range at the ends of 1-600 s', () => {
     const all = createDefaultCueDomains()
     const prefs: AppPreferences = {
