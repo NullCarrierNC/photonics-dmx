@@ -29,6 +29,7 @@ const CHECK_TOAST_TYPE: Record<NoticeCheckResult['outcome'], ToastType> = {
   'up-to-date': 'success',
   'failed': 'warning',
   'disabled': 'info',
+  'not-asked': 'info',
 }
 
 const CHECK_TOAST_MS = 5000
