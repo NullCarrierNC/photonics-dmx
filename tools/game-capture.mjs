@@ -137,9 +137,11 @@ function describeSocketError(error, port) {
 function record({ source, port, out, note, durationMs, idleMs, scrub }) {
   return new Promise((resolve, reject) => {
     const file = createWriteStream(out)
+    // Watched from creation: a file that cannot open errors and closes before the socket does.
+    const fileClosed = new Promise((done) => file.on('close', done))
     const sink = out.endsWith('.gz') ? createGzip() : null
     sink?.pipe(file)
-    file.on('error', (error) => finish(error))
+    file.on('error', (error) => finish(new Error(`Could not write ${out}: ${error.message}`)))
     const stream = sink ?? file
     const write = (row) => stream.write(encodeRow(row) + '\n')
     write(captureHeader(source, port, new Date(), note))
@@ -162,7 +164,7 @@ function record({ source, port, out, note, durationMs, idleMs, scrub }) {
       input.close()
       socket.close(() => {
         stream.end()
-        file.on('close', () =>
+        void fileClosed.then(() =>
           error
             ? reject(error)
             : resolve({
