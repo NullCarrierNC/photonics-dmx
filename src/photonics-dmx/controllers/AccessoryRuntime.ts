@@ -186,7 +186,7 @@ export class AccessoryRuntime {
     this.release((held) => held?.kind === 'fog')
   }
 
-  /** Ends every burst and cooldown, for a controller restart or a dispose. */
+  /** Ends every burst and cooldown, for a controller restart, a held fault or a dispose. */
   public stopAll(): void {
     this.endBursts(true)
   }

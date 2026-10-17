@@ -17,6 +17,8 @@ function faultHost(listeners: ReturnType<typeof inputStops>): FaultHost {
     getChainFanout: () => fanout,
     getConsoleModeController: () => ({ leaveAfterFault: async () => {} }),
     preemptSimulation: async () => {},
+    getAccessoryRuntime: () => ({ stopAll: () => {} }),
+    getAccessoryOutput: () => ({ setHeld: () => {} }),
     getListenerLifecycle: () => listeners,
   }
 }

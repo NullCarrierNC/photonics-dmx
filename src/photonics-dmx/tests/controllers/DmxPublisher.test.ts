@@ -287,6 +287,23 @@ describe('DmxPublisher', () => {
     expect(mockSenderManager.send).toHaveBeenCalled()
   })
 
+  it('shuts down from the console with one frame, the blackout', () => {
+    const config = createMockLightingConfig()
+    publisher.updateActiveRigs([{ id: 'r1', name: 'R1', active: true, config }])
+    const lights = new Map<string, RGBIO>()
+    lights.set('test-fixture-1', createMockRGBIP({ red: 255, green: 0, blue: 0 }))
+    publisher.publish(lights)
+    publisher.setManualBuffer({ 10: 50 }, { outputs: undefined })
+    mockSenderManager.send.mockClear()
+
+    publisher.shutdown()
+
+    expect(mockSenderManager.send.mock.calls).toHaveLength(1)
+    const [, frame] = mockSenderManager.send.mock.calls[0]
+    expect(Object.keys(frame)).toHaveLength(512)
+    expect(Object.values(frame).every((value) => value === 0)).toBe(true)
+  })
+
   it('setManualBuffer stays quiet once the publisher has shut down', () => {
     // The publisher is torn down first now, so the rest of the app shutdown is a window in which a
     // late console message could otherwise re-light the rig after its final blackout.

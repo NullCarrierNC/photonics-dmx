@@ -38,7 +38,11 @@ describe('ConsoleModeController', () => {
             getDmxRig: jest.fn().mockReturnValue({ id: 'rig-1' }),
           }) as never,
         ensureInitialized: init as () => Promise<void>,
-        getDmxPublisher: () => ({ setManualBuffer, clearManualBuffer: jest.fn() }),
+        getDmxPublisher: () => ({
+          setManualBuffer,
+          clearManualBuffer: jest.fn(),
+          releaseManualBuffer: jest.fn(),
+        }),
       }),
     )
     c.setOnConsoleEnter(onConsoleEnter)
@@ -74,6 +78,7 @@ describe('ConsoleModeController', () => {
         getDmxPublisher: () => ({
           setManualBuffer: jest.fn(),
           clearManualBuffer: jest.fn(),
+          releaseManualBuffer: jest.fn(),
         }),
         getListenerSnapshot: () => ({ yarg: true, rb3: true }),
         pauseYarg,
@@ -97,6 +102,7 @@ describe('ConsoleModeController', () => {
         getDmxPublisher: () => ({
           setManualBuffer: jest.fn(),
           clearManualBuffer: jest.fn(),
+          releaseManualBuffer: jest.fn(),
         }),
         getIsAudioEnabled: () => true,
         pauseAudio,
@@ -118,6 +124,7 @@ describe('ConsoleModeController', () => {
         getDmxPublisher: () => ({
           setManualBuffer: jest.fn(),
           clearManualBuffer,
+          releaseManualBuffer: jest.fn(),
         }),
         getListenerSnapshot: () => ({ yarg: true, rb3: true }),
         pauseYarg: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
@@ -141,7 +148,11 @@ describe('ConsoleModeController', () => {
     const c = new ConsoleModeController(
       baseDeps({
         getConfig: stubConfig,
-        getDmxPublisher: () => ({ setManualBuffer: jest.fn(), clearManualBuffer }),
+        getDmxPublisher: () => ({
+          setManualBuffer: jest.fn(),
+          clearManualBuffer,
+          releaseManualBuffer: jest.fn(),
+        }),
       }),
     )
 
@@ -154,7 +165,11 @@ describe('ConsoleModeController', () => {
     const c = new ConsoleModeController(
       baseDeps({
         getConfig: () => ({ getDmxRig: jest.fn().mockReturnValue({ id: 'rig' }) }) as never,
-        getDmxPublisher: () => ({ setManualBuffer, clearManualBuffer: jest.fn() }),
+        getDmxPublisher: () => ({
+          setManualBuffer,
+          clearManualBuffer: jest.fn(),
+          releaseManualBuffer: jest.fn(),
+        }),
       }),
     )
     c.setOnConsoleEnter(null)
@@ -173,7 +188,11 @@ describe('ConsoleModeController', () => {
     const c = new ConsoleModeController(
       baseDeps({
         getConfig: () => ({ getDmxRig: jest.fn().mockReturnValue({ id: 'rig' }) }) as never,
-        getDmxPublisher: () => ({ setManualBuffer, clearManualBuffer: jest.fn() }),
+        getDmxPublisher: () => ({
+          setManualBuffer,
+          clearManualBuffer: jest.fn(),
+          releaseManualBuffer: jest.fn(),
+        }),
       }),
     )
 
@@ -187,7 +206,11 @@ describe('ConsoleModeController', () => {
     const c = new ConsoleModeController(
       baseDeps({
         getConfig: () => ({ getDmxRig: jest.fn().mockReturnValue({ id: 'rig' }) }) as never,
-        getDmxPublisher: () => ({ setManualBuffer, clearManualBuffer: jest.fn() }),
+        getDmxPublisher: () => ({
+          setManualBuffer,
+          clearManualBuffer: jest.fn(),
+          releaseManualBuffer: jest.fn(),
+        }),
       }),
     )
     c.setOnConsoleEnter(null)
@@ -204,7 +227,11 @@ describe('ConsoleModeController', () => {
     const c = new ConsoleModeController(
       baseDeps({
         getConfig: () => Object.assign(stubConfig(), { getDmxRig: () => ({ id: 'rig' }) }),
-        getDmxPublisher: () => ({ setManualBuffer, clearManualBuffer: jest.fn() }),
+        getDmxPublisher: () => ({
+          setManualBuffer,
+          clearManualBuffer: jest.fn(),
+          releaseManualBuffer: jest.fn(),
+        }),
       }),
     )
     await c.enableConsoleMode('rig')
@@ -224,7 +251,11 @@ describe('ConsoleModeController', () => {
     const c = new ConsoleModeController(
       baseDeps({
         getConfig: () => Object.assign(stubConfig(), { getDmxRig: (id: string) => rigs[id] }),
-        getDmxPublisher: () => ({ setManualBuffer, clearManualBuffer: jest.fn() }),
+        getDmxPublisher: () => ({
+          setManualBuffer,
+          clearManualBuffer: jest.fn(),
+          releaseManualBuffer: jest.fn(),
+        }),
       }),
     )
     await c.enableConsoleMode('a')
@@ -246,7 +277,11 @@ describe('ConsoleModeController', () => {
     const c = new ConsoleModeController(
       baseDeps({
         getConfig: () => Object.assign(stubConfig(), { getDmxRig: () => stored }),
-        getDmxPublisher: () => ({ setManualBuffer, clearManualBuffer: jest.fn() }),
+        getDmxPublisher: () => ({
+          setManualBuffer,
+          clearManualBuffer: jest.fn(),
+          releaseManualBuffer: jest.fn(),
+        }),
       }),
     )
     await c.enableConsoleMode('a')
@@ -333,6 +368,9 @@ describe('ConsoleModeController', () => {
             manualOutput = true
           },
           clearManualBuffer: () => {
+            manualOutput = false
+          },
+          releaseManualBuffer: () => {
             manualOutput = false
           },
         }),

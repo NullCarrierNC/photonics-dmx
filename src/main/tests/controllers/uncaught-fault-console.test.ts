@@ -21,6 +21,7 @@ import {
   rgbLight,
 } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import type { ControllerManager } from '../../controllers/ControllerManager'
+import type { ControllerLifecycle } from '../../controllers/ControllerLifecycle'
 import { sendToAllWindows } from '../../utils/windowUtils'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { restartGraph, stubbedManager } from './lifecycleStub'
@@ -32,7 +33,14 @@ describe('an uncaught exception while the DMX console is open', () => {
   let chain: RigChain
   let publisher: DmxPublisher
   let manager: ControllerManager
+  let lifecycle: ControllerLifecycle
   let universe: Record<number, number>
+  let publisherSender: {
+    getEnabledWireSenders: () => string[]
+    isIpcEnabled: () => boolean
+    sendIpc: () => void
+    send: (wireId: string, buffer: Record<number, number>) => Promise<boolean>
+  }
   let nowSpy: jest.SpiedFunction<typeof performance.now>
 
   const run = async (frames: number): Promise<void> => {
@@ -59,7 +67,7 @@ describe('an uncaught exception while the DMX console is open', () => {
     })
     chain = new RigChain({ rigId: 'A', config, clock })
     universe = {}
-    const sender = {
+    const sender: typeof publisherSender = {
       getEnabledWireSenders: () => ['artnet'],
       isIpcEnabled: () => false,
       sendIpc: () => {},
@@ -68,17 +76,20 @@ describe('an uncaught exception while the DMX console is open', () => {
         return Promise.resolve(true)
       },
     }
+    publisherSender = sender
     publisher = new DmxPublisher(sender as never, null, new StrobeStateManager())
     publisher.setRigChains([chain])
     publisher.updateActiveRigs([{ id: 'A', name: 'A', active: true, config } as DmxRig])
 
     const graph = restartGraph()
     jest.mocked(graph.getDmxPublisher).mockReturnValue(publisher)
-    manager = stubbedManager({
+    const stubbed = stubbedManager({
       ownConsoleMode: true,
       graph,
       init: async () => {},
-    }).manager
+    })
+    manager = stubbed.manager
+    lifecycle = stubbed.lifecycle
     manager.getChainFanout().setChains([chain])
 
     chain.sequencer.setState(
@@ -113,6 +124,21 @@ describe('an uncaught exception while the DMX console is open', () => {
 
     expect(universe[1]).toBe(0)
     expect(universe[UNMAPPED]).toBe(0)
+  })
+
+  it('goes from the console frame straight to the blackout', async () => {
+    const reds: number[] = []
+    const send = publisherSender.send
+    publisherSender.send = (wireId, buffer) => {
+      reds.push(buffer[1] ?? 0)
+      return send(wireId, buffer)
+    }
+
+    manager.handleUncaughtException(new Error('frame path threw'))
+    await lifecycle.awaitFaultResponse()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+
+    expect(reds).toEqual([0])
   })
 
   it('tells the open console page that the console has closed and points to Retry', async () => {

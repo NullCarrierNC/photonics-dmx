@@ -3,6 +3,8 @@ import type { ListenerCoordinator } from './ListenerCoordinator'
 import type { AudioController } from './AudioController'
 import type { ChainFanout } from '../../photonics-dmx/controllers/ChainFanout'
 import type { ConsoleModeController } from './ConsoleModeController'
+import type { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
+import type { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
 import { isNetworkSendError } from './SenderLifecycleController'
 import { createLogger } from '../../shared/logger'
 
@@ -16,6 +18,8 @@ export interface FaultHost {
   getChainFanout(): ChainFanout
   getConsoleModeController(): Pick<ConsoleModeController, 'leaveAfterFault'>
   preemptSimulation(): Promise<void>
+  getAccessoryRuntime(): Pick<AccessoryRuntime, 'stopAll'>
+  getAccessoryOutput(): Pick<AccessoryOutputState, 'setHeld'>
   getListenerLifecycle(): {
     yargRb3: Pick<ListenerCoordinator, 'disableYarg' | 'disableRb3'>
     audio: Pick<AudioController, 'disableAudio'>
@@ -57,7 +61,8 @@ async function boundedStep(name: string, step: () => Promise<void>): Promise<boo
  * manual buffer. The simulations stop off the queue, before the blackout, and a simulation start
  * waiting on the queue is refused once its turn comes. The chain fanout holds every input's
  * dispatch from the moment the fault is marked. The running cues stop and the strobe slot clears
- * before the blackout, and the inputs stop straight after it. Each step is bounded so a wedged one
+ * before the blackout. After it the accessories end their bursts and hold every channel at 0 until
+ * the graph build that lifts the fault, and the inputs stop. Each step is bounded so a wedged one
  * cannot hold up the rest. A restart asked for meanwhile starts once the response has settled. The
  * process carries on, since DMX receivers hold the last frame they got and an exit would leave the
  * rig lit.
@@ -91,6 +96,10 @@ export async function holdFailedAfterFault(
       host.getChainFanout().strobeState.reset(),
     )
     await boundedStep('Blackout', () => host.getChainFanout().blackout(0))
+    await boundedStep('Holding the accessories off', async () => {
+      host.getAccessoryRuntime().stopAll()
+      host.getAccessoryOutput().setHeld(true)
+    })
     await stopInputs()
 
     // An enable or restart running now binds its input as it lands, so the inputs are stopped

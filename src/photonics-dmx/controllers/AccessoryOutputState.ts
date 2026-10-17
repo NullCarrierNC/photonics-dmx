@@ -10,13 +10,15 @@ export interface AccessoryRow {
 
 /**
  * The channels the enabled accessories write: a triggered accessory's at its on or off value by
- * whether it is firing, a fixed value accessory's at their values. Owned for the life of the
- * process, so a controller restart keeps the list, and read by each publisher the graph builds.
+ * whether it is firing, a fixed value accessory's at their values, and every one at 0 while held.
+ * Owned for the life of the process, so a controller restart keeps the list, and read by each
+ * publisher the graph builds.
  */
 export class AccessoryOutputState {
   private accessories: DmxAccessory[] = []
   private readonly firing = new Set<string>()
   private rows: AccessoryRow[] = []
+  private held = false
   private readonly listeners = new Set<() => void>()
 
   /** Calls `listener` after each change to the rows. Returns its unsubscribe. */
@@ -46,6 +48,13 @@ export class AccessoryOutputState {
     this.rebuild()
   }
 
+  /** Holds every accessory channel at 0, fixed value ones included, until released. */
+  public setHeld(held: boolean): void {
+    if (this.held === held) return
+    this.held = held
+    this.rebuild()
+  }
+
   /** The enabled accessories, as the latest list left them. A new list is a new array. */
   public getAccessories(): readonly DmxAccessory[] {
     return this.accessories
@@ -62,6 +71,9 @@ export class AccessoryOutputState {
   private rebuild(): void {
     this.rows = this.accessories.flatMap((accessory) => {
       const outputs = accessory.outputs
+      if (this.held) {
+        return accessory.channels.map(({ channel }) => ({ channel, value: 0, outputs }))
+      }
       if (accessory.type === 'fixed') {
         return accessory.channels.map(({ channel, value }) => ({ channel, value, outputs }))
       }
