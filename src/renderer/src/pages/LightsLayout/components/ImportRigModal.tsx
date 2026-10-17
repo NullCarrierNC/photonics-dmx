@@ -65,7 +65,7 @@ const ImportRigModal: React.FC<Props> = ({
       onKeyDown={handleKeyDown}
       panelClassName="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6 w-[500px] max-w-[90vw]">
       <h2 id={titleId} className="text-lg font-bold mb-1">
-        Import Layout
+        Import Rig
       </h2>
       <p className="text-xs text-gray-500 mb-4">From {sourceBasename}</p>
 

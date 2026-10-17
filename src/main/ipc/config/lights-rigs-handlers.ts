@@ -151,7 +151,7 @@ export function registerLightsRigsConfigHandlers(
 
     const result = await withNativeDialog(() =>
       dialog.showSaveDialog({
-        title: 'Export Layout',
+        title: 'Export Rig',
         defaultPath: `${sanitizeRigFilename(rig.name)}.json`,
         filters: [{ name: 'Photonics Rig Files', extensions: ['json'] }],
       }),

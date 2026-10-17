@@ -145,6 +145,18 @@ export const consoleRigIdAtom = atomWithStorage<string | null>(
   rigIdLocalStorage,
 )
 
+export const CONSOLE_PREVIEW_RIG_STORAGE_KEY = 'photonics.dmx.consolePreviewRigId'
+
+/**
+ * The rig the DMX Console page shows, set while that page is open and null otherwise. The pop-out
+ * DMX preview window draws this rig, as the console draws it, whenever it is set.
+ */
+export const consolePreviewRigIdAtom = atomWithStorage<string | null>(
+  CONSOLE_PREVIEW_RIG_STORAGE_KEY,
+  null,
+  rigIdLocalStorage,
+)
+
 /**
  * The rig the DMX Console shows: its own choice while that rig exists, otherwise the preview rig
  * the other pages settled on, otherwise the first rig.

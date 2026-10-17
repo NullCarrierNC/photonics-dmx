@@ -56,6 +56,28 @@ export const LiveLightsDmxPreview: React.FC<{
   )
 }
 
+/** Whether the DMX preview window is open, with the calls that open it and bring it back. */
+export function useDmxPreviewPopOut(): {
+  poppedOut: boolean
+  popOut: () => void
+  bringBack: () => void
+} {
+  const { dmxPreview: poppedOut } = usePopOutWindows()
+  return {
+    poppedOut,
+    popOut: () => {
+      openDmxPreviewWindow().catch((error: unknown) =>
+        log.error('Failed to open the DMX preview window:', error),
+      )
+    },
+    bringBack: () => {
+      closeDmxPreviewWindow().catch((error: unknown) =>
+        log.error('Failed to close the DMX preview window:', error),
+      )
+    },
+  }
+}
+
 /**
  * The live preview on a main window page, with the button that opens it in its own window. While
  * that window is open the page shows a placeholder in its place.
@@ -63,33 +85,16 @@ export const LiveLightsDmxPreview: React.FC<{
 export const DockedLightsDmxPreview: React.FC<{ lightingConfig: LightingConfiguration }> = ({
   lightingConfig,
 }) => {
-  const { dmxPreview: poppedOut } = usePopOutWindows()
+  const { poppedOut, popOut, bringBack } = useDmxPreviewPopOut()
 
   if (poppedOut) {
-    return (
-      <PoppedOutPlaceholder
-        what="The preview"
-        onBringBack={() => {
-          closeDmxPreviewWindow().catch((error: unknown) =>
-            log.error('Failed to close the DMX preview window:', error),
-          )
-        }}
-      />
-    )
+    return <PoppedOutPlaceholder what="The preview" onBringBack={bringBack} />
   }
 
   return (
     <LiveLightsDmxPreview
       lightingConfig={lightingConfig}
-      headerAction={
-        <PopOutButton
-          onClick={() => {
-            openDmxPreviewWindow().catch((error: unknown) =>
-              log.error('Failed to open the DMX preview window:', error),
-            )
-          }}
-        />
-      }
+      headerAction={<PopOutButton onClick={popOut} />}
     />
   )
 }

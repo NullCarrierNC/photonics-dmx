@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useAtom, useAtomValue } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import {
   DmxLight,
   DmxRig,
@@ -13,6 +13,7 @@ import { leaveConsole } from '../utils/leaveConsole'
 import { registerIpcListener } from '../utils/ipcHelpers'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import {
+  consolePreviewRigIdAtom,
   consoleRigIdAtom,
   consoleRigIdFor,
   lightingPrefsAtom,
@@ -20,6 +21,9 @@ import {
   previewRigIdAtom,
 } from '../atoms'
 import LightsDmxPreview from '../components/LightsDmxPreview'
+import { useDmxPreviewPopOut } from '../components/LiveDmxPreview'
+import PopOutButton from '../components/controls/PopOutButton'
+import PoppedOutPlaceholder from '../components/PoppedOutPlaceholder'
 import ConsoleChannelRow from '../components/ConsoleChannelRow'
 import StrobeChannelPreviewNotice from '../components/StrobeChannelPreviewNotice'
 import { DmxRigSelectField } from '../components/DmxRigSelectField'
@@ -94,6 +98,14 @@ const DmxConsole: React.FC = () => {
   useEffect(() => {
     selectedRigIdRef.current = selectedRigId
   }, [selectedRigId])
+
+  // The pop-out preview window draws this page's rig while the page is open.
+  const setConsolePreviewRigId = useSetAtom(consolePreviewRigIdAtom)
+  useEffect(() => {
+    setConsolePreviewRigId(selectedRigId)
+  }, [selectedRigId, setConsolePreviewRigId])
+  useEffect(() => () => setConsolePreviewRigId(null), [setConsolePreviewRigId])
+  const previewPopOut = useDmxPreviewPopOut()
 
   useEffect(() => {
     let cancelled = false
@@ -454,14 +466,14 @@ const DmxConsole: React.FC = () => {
 
   return (
     <div>
-      <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">
+      <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         The DMX Console allows you to manually control the lights you have configured in Light
         Layout. This lets you confirm your channel assignments are correct for each light.
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         When the console is enabled, game support is disabled.
       </p>
-      <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+      <p className="text-sm mb-4 italic font-bold text-yellow-400">
         <strong>Note:</strong> Changing DMX colour channel numbers here is temporary for this
         session only and is <strong>not saved</strong> to your rig or light templates.
       </p>
@@ -551,9 +563,17 @@ const DmxConsole: React.FC = () => {
               Light Preview
             </h2>
             <StrobeChannelPreviewNotice lightingConfig={rigConfig} className="mb-3" />
-            {/* No scaling toggle: console output bypasses scaling (see setManualBuffer), so a
-                scaled preview would not be what this page sends. */}
-            <LightsDmxPreview lightingConfig={rigConfig} dmxValues={dmxValues} />
+            {previewPopOut.poppedOut ? (
+              <PoppedOutPlaceholder what="The preview" onBringBack={previewPopOut.bringBack} />
+            ) : (
+              // No scaling toggle: console output bypasses scaling (see setManualBuffer), so a
+              // scaled preview would not be what this page sends.
+              <LightsDmxPreview
+                lightingConfig={rigConfig}
+                dmxValues={dmxValues}
+                headerAction={<PopOutButton onClick={previewPopOut.popOut} />}
+              />
+            )}
           </div>
 
           <div className="bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-200 rounded-lg py-3">

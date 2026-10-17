@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useAtom, useAtomValue } from 'jotai'
 import equal from 'fast-deep-equal'
+import { FaChevronCircleDown, FaChevronCircleRight } from 'react-icons/fa'
 
 import LightSettingsModal from '../components/LightSettingsModal'
 import LightChannelsPreview from '../components/LightChannelsPreview'
@@ -49,6 +50,7 @@ const LightTemplates = () => {
    */
   const [editorBaseline, setEditorBaseline] = useState<DmxFixture | null>(null)
   const [saving, setSaving] = useState(false)
+  const [strobeNoteOpen, setStrobeNoteOpen] = useState(false)
   const hasUnsavedChanges = !equal(currentLight, editorBaseline)
   useUnloadGuard(hasUnsavedChanges)
 
@@ -224,36 +226,45 @@ const LightTemplates = () => {
       </p>
 
       <div className="text-sm text-gray-600 dark:text-gray-400 mb-6">
-        <p className="mb-2">
-          <strong>Note on Strobes:</strong> there are four possible strobe configurations:
-        </p>
-        <ol className="mt-0 mb-0 ml-6 list-decimal list-outside space-y-2 pl-2 marker:font-normal marker:text-gray-700 dark:marker:text-gray-300">
-          <li className="pl-1">No strobes: strobe effects are just ignored.</li>
-          <li className="pl-1">
-            <span className="font-medium">Physical Strobe</span>: DMX fixtures specifically designed
-            as a strobe light. They flash on strobe cues in a rig set to Dedicated Strobe Lights or
-            Strobe Enabled Lights.
-          </li>
-          <li className="pl-1">
-            <span className="font-medium text-green-600 dark:text-green-400">
-              Strobe Enabled Lights
-            </span>
-            : Regular RGB PAR lights that also act as strobes. The flashing is achieved by manually
-            flashing the DMX channels. This works for most lights, but the speed of the strobe is
-            limited by your hardware. This is the recommended mode.
-          </li>
-          <li className="pl-1">
-            <span className="font-medium text-orange-600 dark:text-orange-400">
-              Strobe Channels
-            </span>
-            : Regular RGB PAR lights that have a dedicated strobe channel. The flashing is achieved
-            by the light's hardware itself. This generally provides the fastest strobe speeds, but
-            is difficult to exactly match in-game. No two lights use the same speed values, so you
-            will have to experiment with the values to get the best result. If you have a mix of
-            makes/models of lights, this is even more difficult to sync up. We recommend using
-            Strobe Enabled Lights.
-          </li>
-        </ol>
+        <button
+          type="button"
+          className="flex flex-row gap-2 items-center text-left mb-2"
+          aria-expanded={strobeNoteOpen}
+          onClick={() => setStrobeNoteOpen(!strobeNoteOpen)}>
+          <span>
+            <strong>Note on Strobes:</strong> there are four possible strobe configurations
+          </span>
+          {strobeNoteOpen ? <FaChevronCircleDown size={16} /> : <FaChevronCircleRight size={16} />}
+        </button>
+        {strobeNoteOpen && (
+          <ol className="mt-0 mb-0 ml-6 list-decimal list-outside space-y-2 pl-2 marker:font-normal marker:text-gray-700 dark:marker:text-gray-300">
+            <li className="pl-1">No strobes: strobe effects are just ignored.</li>
+            <li className="pl-1">
+              <span className="font-medium">Physical Strobe</span>: DMX fixtures specifically
+              designed as a strobe light. They flash on strobe cues in a rig set to Dedicated Strobe
+              Lights or Strobe Enabled Lights.
+            </li>
+            <li className="pl-1">
+              <span className="font-medium text-green-600 dark:text-green-400">
+                Strobe Enabled Lights
+              </span>
+              : Regular RGB PAR lights that also act as strobes. The flashing is achieved by
+              manually flashing the DMX channels. This works for most lights, but the speed of the
+              strobe is limited by your hardware. This is the recommended mode.
+            </li>
+            <li className="pl-1">
+              <span className="font-medium text-orange-600 dark:text-orange-400">
+                Strobe Channels
+              </span>
+              : Regular RGB PAR lights that have a dedicated strobe channel. The flashing is
+              achieved by the light's hardware itself. This generally provides the fastest strobe
+              speeds, but is difficult to exactly match in-game. No two lights use the same speed
+              values, so you will have to experiment with the values to get the best result. If you
+              have a mix of makes/models of lights, this is even more difficult to sync up. We
+              recommend using Strobe Enabled Lights.
+            </li>
+          </ol>
+        )}
       </div>
 
       <h2 className="text-xl font-semibold mb-2 text-gray-800 dark:text-gray-200">

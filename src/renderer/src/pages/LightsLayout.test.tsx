@@ -66,6 +66,7 @@ jest.mock('./LightsLayout/LightChannelAssignmentSection', () => ({
 jest.mock('./LightsLayout/LightsLayoutIntro', () => ({ __esModule: true, default: () => null }))
 jest.mock('./LightsLayout/LightsLayoutRigSection', () => ({
   __esModule: true,
+  ...jest.requireActual<object>('./LightsLayout/LightsLayoutRigSection'),
   default: () => null,
 }))
 
@@ -297,6 +298,23 @@ describe('LightsLayout import dialog', () => {
     await act(async () => {})
 
     expect(importRigModalRenders).toHaveLength(0)
+  })
+
+  it('offers Import Rig before any light templates exist', async () => {
+    renderWithProviders(<LightsLayout />, {
+      seed: (set) => {
+        set(activeRigIdAtom, 'r1')
+        set(dmxRigsAtom, [initialRig])
+        set(myDmxLightsAtom, [])
+        set(lightingPrefsAtom, { advancedModeEnabled: true })
+      },
+    })
+
+    expect(screen.getByText('You need to configure some lights first.')).toBeInTheDocument()
+    const importRig = screen.getByRole('button', { name: 'Import Rig' })
+    await waitFor(() => expect(importRig).toBeEnabled())
+    fireEvent.click(importRig)
+    await waitFor(() => expect(ipcApi.pickRigImportFile).toHaveBeenCalledTimes(1))
   })
 })
 

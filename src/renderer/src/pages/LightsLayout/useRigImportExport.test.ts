@@ -307,7 +307,7 @@ describe('useRigImportExport commit', () => {
     expect(view.result.current.activeRigId).toBe(savedRig().id)
     expect(view.result.current.rigName).toBe('Club')
     expect(view.result.current.pendingImport).toBeNull()
-    expect(view.showToast).toHaveBeenCalledWith('Layout imported: Club', 'success', 4000)
+    expect(view.showToast).toHaveBeenCalledWith('Rig imported: Club', 'success', 4000)
   })
 
   it('keeps the import when its templates cannot be saved', async () => {
@@ -626,7 +626,7 @@ describe('useRigImportExport saves whose restart fails', () => {
 
     expect(view.result.current.activeRigId).toBe(savedRig().id)
     expect(view.showToast).toHaveBeenCalledWith(RESTART_FAILED, 'error', 8000)
-    expect(view.showToast).not.toHaveBeenCalledWith('Layout imported: Club', 'success', 4000)
+    expect(view.showToast).not.toHaveBeenCalledWith('Rig imported: Club', 'success', 4000)
   })
 
   it('says the lights did not restart after saving the imported templates', async () => {
