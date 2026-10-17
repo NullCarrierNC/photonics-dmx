@@ -444,7 +444,7 @@ export const App = (): JSX.Element => {
         style={{ width: `${sidebarWidth}px` }}>
         {/* Sidebar Header */}
         <div
-          className={`h-16 bg-gray-800 dark:bg-gray-950 text-white flex items-center ${isLeftMenuCollapsed ? 'justify-center' : 'p-2'}`}>
+          className={`h-16 bg-gray-800 dark:bg-gray-950 text-white flex items-center ${isLeftMenuCollapsed ? 'justify-center' : 'px-4 py-3'}`}>
           <img
             src={squareLogo}
             alt="Logo"
