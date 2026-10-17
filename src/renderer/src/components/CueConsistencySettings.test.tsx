@@ -172,6 +172,25 @@ describe('CueConsistencySettings switch timer refusals', () => {
   })
 })
 
+describe('CueConsistencySettings hold time refusals', () => {
+  it.each([
+    ['motion-min-hold-ms', mocks.setMotionCueMinHoldMs, mocks.getMotionCueMinHoldMs],
+    ['rb3-motion-min-hold-ms', mocks.setRb3MotionCueMinHoldMs, mocks.getRb3MotionCueMinHoldMs],
+  ])('shows the stored %s when the save throws', async (id, save, read) => {
+    save.mockImplementationOnce(() => Promise.reject(new Error('refused')))
+    await renderPanel({ motionGloballyEnabled: true })
+    read.mockImplementation(() => ok({ minHoldMs: 7000 }))
+
+    fireEvent.change(control(id), { target: { value: '9000' } })
+    await act(async () => {
+      fireEvent.blur(control(id))
+    })
+
+    expect(save).toHaveBeenCalledWith(9000)
+    await waitFor(() => expect(control<HTMLInputElement>(id).value).toBe('7000'))
+  })
+})
+
 describe('CueConsistencySettings load', () => {
   it('reads every preference it renders, in one pass', async () => {
     await renderPanel()

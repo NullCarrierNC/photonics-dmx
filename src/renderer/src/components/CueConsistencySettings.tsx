@@ -50,6 +50,7 @@ const NUMBER_FIELD_CLASS =
 
 type CueGroupSelectionMode = 'oncePerSong' | 'withinSong'
 type MotionGroupSelectionMode = 'oncePerSong' | 'perCueChange' | 'none'
+type MinHoldAnswer = Awaited<ReturnType<typeof setMotionCueMinHoldMs>>
 
 export interface CueConsistencySettingsProps {
   /** When false, YARG/audio motion selection mode controls are disabled (global Motion master off). */
@@ -246,60 +247,63 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
     })
   }
 
-  const handleMotionMinHoldChange = useCallback(
-    (value: number) => {
+  /**
+   * Shows a hold time at once, saves it once any write before it has landed, and shows what main
+   * stored when the save is refused or throws.
+   */
+  const saveMinHold = useCallback(
+    (
+      value: number,
+      apply: (ms: number) => void,
+      save: (ms: number) => Promise<MinHoldAnswer>,
+      read: () => Promise<MinHoldAnswer>,
+      what: string,
+    ): Promise<void> => {
       const newValue = Math.max(0, Math.min(600000, value))
-      setMotionMinHoldMsState(newValue)
+      apply(newValue)
+      const showStored = async (): Promise<void> => {
+        try {
+          const reload = await read()
+          if (reload.success && typeof reload.minHoldMs === 'number') apply(reload.minHoldMs)
+        } catch (reloadError) {
+          log.error(`Failed to re-read ${what}:`, reloadError)
+        }
+      }
       return queueWrite(async () => {
         try {
-          const result = await setMotionCueMinHoldMs(newValue)
+          const result = await save(newValue)
           if (result.success && typeof result.minHoldMs === 'number') {
-            setMotionMinHoldMsState(result.minHoldMs)
+            apply(result.minHoldMs)
           } else if (!result.success) {
-            log.error('Failed to save motion min hold:', result.error)
-            const reload = await getMotionCueMinHoldMs()
-            if (reload.success && typeof reload.minHoldMs === 'number') {
-              setMotionMinHoldMsState(reload.minHoldMs)
-            }
+            log.error(`Failed to save ${what}:`, result.error)
+            await showStored()
           }
         } catch (error) {
-          log.error('Failed to save motion min hold:', error)
-          try {
-            const reload = await getMotionCueMinHoldMs()
-            if (reload.success && typeof reload.minHoldMs === 'number') {
-              setMotionMinHoldMsState(reload.minHoldMs)
-            }
-          } catch (reloadError) {
-            log.error('Failed to re-read motion min hold:', reloadError)
-          }
+          log.error(`Failed to save ${what}:`, error)
+          await showStored()
         }
       })
     },
     [queueWrite],
   )
 
-  const handleRb3MinHoldChange = useCallback(
-    (value: number) => {
-      const newValue = Math.max(0, Math.min(600000, value))
-      setRb3MotionMinHoldMsState(newValue)
-      return queueWrite(async () => {
-        try {
-          const result = await setRb3MotionCueMinHoldMs(newValue)
-          if (result.success && typeof result.minHoldMs === 'number') {
-            setRb3MotionMinHoldMsState(result.minHoldMs)
-          } else if (!result.success) {
-            const reload = await getRb3MotionCueMinHoldMs()
-            if (reload.success && typeof reload.minHoldMs === 'number') {
-              setRb3MotionMinHoldMsState(reload.minHoldMs)
-            }
-          }
-        } catch (error) {
-          log.error('Failed to save RB3 motion min hold:', error)
-        }
-      })
-    },
-    [queueWrite],
-  )
+  const handleMotionMinHoldChange = (value: number): Promise<void> =>
+    saveMinHold(
+      value,
+      setMotionMinHoldMsState,
+      setMotionCueMinHoldMs,
+      getMotionCueMinHoldMs,
+      'motion min hold',
+    )
+
+  const handleRb3MinHoldChange = (value: number): Promise<void> =>
+    saveMinHold(
+      value,
+      setRb3MotionMinHoldMsState,
+      setRb3MotionCueMinHoldMs,
+      getRb3MotionCueMinHoldMs,
+      'RB3 motion min hold',
+    )
 
   const handleRb3DurationChange = useCallback(
     (min: number, max: number) => {
