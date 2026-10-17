@@ -209,6 +209,9 @@ export abstract class BaseAudioNodeCue {
    */
   protected abstract skipEffectRemovalOnStop(): boolean
 
+  /** When true, the cue's effects draw over the look (see `Effect.overlay`). */
+  protected abstract drawsOverLook(): boolean
+
   async execute(
     data: AudioCueData,
     sequencer: ILightingController,
@@ -241,6 +244,7 @@ export abstract class BaseAudioNodeCue {
         {
           firstSubmissionUsesSetEffectRef: state.firstSubmissionUsesSetEffectRef,
           onContextLifecycle: state.esmLifecycle.onContextLifecycle,
+          overlay: this.drawsOverLook(),
           debug: this.debug,
           unknownValues: this.unknownValues,
         },
@@ -342,7 +346,7 @@ export abstract class BaseAudioNodeCue {
             this.reportLevelError(event.id, 'resolving action', error)
             continue
           }
-          const effect = ActionEffectFactory.buildEffect({
+          const built = ActionEffectFactory.buildEffect({
             action,
             lights,
             waitCondition: 'none',
@@ -351,6 +355,7 @@ export abstract class BaseAudioNodeCue {
             resolvedTiming,
             resolvedLayer: layer,
           })
+          const effect = built && this.drawsOverLook() ? { ...built, overlay: true } : built
 
           if (effect) {
             const running = state.activeLevelEffects.get(effectKey)

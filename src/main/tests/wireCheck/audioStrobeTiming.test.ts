@@ -37,28 +37,31 @@ const STROBES = [
 ]
 
 /**
- * Light A's white sends from the strobe frame, as ms after it. The look runs alone for `leadMs`,
- * the frames carry `strobe` for `strobeMs`, from a beat when `onBeat`, then run on without one for
- * 600 ms, each step starting on a beat.
+ * Light A's white sends from the strobe frame, as ms after it. The cool look runs alone for
+ * `leadMs`, the frames carry `strobe` for `strobeMs`, from a beat unless `between` beats, then run
+ * on without one for 600 ms, each step starting on a beat. With `change`, the look turns warm once
+ * that many ms of the strobe have passed.
  */
 async function whiteSends(
   strobe: string,
   strobeMs: number,
   leadMs: number,
-  onBeat = true,
+  { between = false, change = strobeMs }: { between?: boolean; change?: number } = {},
 ): Promise<{ ms: number; white: boolean }[]> {
-  const step = (durationMs: number, bpm = 120) =>
-    ({ type: 'audio', cue: 'audio-sk-cool-auto', level: 0.6, bpm, durationMs }) as const
+  const step = (durationMs: number, cue = 'audio-sk-cool-auto', bpm = 120) =>
+    ({ type: 'audio', cue, level: 0.6, bpm, durationMs }) as const
+  const after = change < strobeMs ? 'audio-sk-warm-auto' : 'audio-sk-cool-auto'
   const recording = await runWireScenario(
     {
-      name: `audio-${strobe}-${strobeMs}-${leadMs}-${onBeat}`,
+      name: `audio-${strobe}-${strobeMs}-${leadMs}-${between}-${change}`,
       rig,
       audioLibrary: 'audio-stagekit',
       outputRateHz: 44,
       steps: [
         step(leadMs),
-        { ...step(strobeMs, onBeat ? 120 : 0), strobe, mark: 'strobe' },
-        step(600),
+        { ...step(change, 'audio-sk-cool-auto', between ? 0 : 120), strobe, mark: 'strobe' },
+        ...(change < strobeMs ? [{ ...step(strobeMs - change, after), strobe }] : []),
+        step(600, after),
       ],
     },
     mockAppData,
@@ -107,6 +110,23 @@ describe('Stage Kit Audio strobe flashes', () => {
   )
 
   it.each(STROBES)('show no flash for %s strobed for one frame between beats', async (strobe) => {
-    expect(whiteSpans(await whiteSends(strobe, AUDIO_FRAME_MS, 300, false))).toEqual([])
+    expect(whiteSpans(await whiteSends(strobe, AUDIO_FRAME_MS, 300, { between: true }))).toEqual([])
   })
+
+  it.each([50, 120, 200, 260])(
+    'keep audio-sk-strobe-medium on its period when the look changes %i ms in',
+    async (change) => {
+      const spans = whiteSpans(
+        await whiteSends('audio-sk-strobe-medium', 1500, 300, { change }),
+      ).filter(({ on }) => on < 1400)
+
+      // Fading in for 20 ms, lit for 80, then fading out over 200.
+      const periodMs = 300
+      expect(spans.length).toBeGreaterThan(3)
+      for (const [i, span] of spans.slice(1).entries()) {
+        expect(span.on - spans[i].on).toBeGreaterThanOrEqual(periodMs - SEND_MS)
+        expect(span.on - spans[i].off).toBeGreaterThanOrEqual(2 * SEND_MS)
+      }
+    },
+  )
 })
