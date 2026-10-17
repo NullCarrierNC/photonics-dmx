@@ -1,7 +1,10 @@
 /** @jest-environment jsdom */
-import { describe, expect, it, jest } from '@jest/globals'
+import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { screen } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
+import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
+import * as ipcApi from '../ipcApi'
+import { DEFAULT_PREFERENCES } from '../../../services/configuration/configurationDefaults'
 import { ConfigStrobeType, type DmxRig } from '../../../photonics-dmx/types'
 
 const rig: DmxRig = {
@@ -22,6 +25,13 @@ let mockPreview: { selectedRig: DmxRig | null; rigConfig: DmxRig['config'] | nul
   rigConfig: null,
 }
 
+jest.mock(
+  '../ipcApi',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcApiMock')>(
+      '@renderer/tests/helpers/ipcApiMock',
+    ).ipcApiMock,
+)
 jest.mock('../hooks/useDmxPreview', () => ({ useDmxPreview: () => mockPreview }))
 jest.mock('../hooks/useActivePreviewRigs', () => ({ useActivePreviewRigs: () => [] }))
 // The disc/stage preview pulls in a three.js font asset jsdom can't load.
@@ -33,6 +43,10 @@ jest.mock('../components/LightsDmxPreview', () => ({
 import DmxPreviewWindow from './DmxPreviewWindow'
 
 describe('DmxPreviewWindow', () => {
+  beforeEach(() => {
+    resetIpcApiMock()
+  })
+
   it('shows the selected rig without a pop-out button of its own', () => {
     mockPreview = { selectedRig: rig, rigConfig: rig.config }
 
@@ -43,11 +57,28 @@ describe('DmxPreviewWindow', () => {
     expect(screen.queryByRole('button', { name: 'Open in its own window' })).toBeNull()
   })
 
-  it('says how to get a rig when none is active', () => {
+  it('says how to get a rig when none is active', async () => {
     mockPreview = { selectedRig: null, rigConfig: null }
 
     renderWithProviders(<DmxPreviewWindow />)
 
-    expect(screen.getByText(/^No rig is active\. Choose one with Active DMX Rig/)).toBeTruthy()
+    expect(
+      await screen.findByText(/^No rig is active\. Choose one with Active DMX Rig/),
+    ).toBeTruthy()
+  })
+
+  it('names the controls the main window offers while several rigs may be active', async () => {
+    mockPreview = { selectedRig: null, rigConfig: null }
+    jest.mocked(ipcApi.getPrefs).mockResolvedValue({
+      ...DEFAULT_PREFERENCES,
+      advancedModeEnabled: true,
+      allowMultipleActiveRigs: true,
+    })
+
+    renderWithProviders(<DmxPreviewWindow />)
+
+    expect(
+      await screen.findByText('No rig is active. Make one active under Active Rigs in Settings.'),
+    ).toBeTruthy()
   })
 })

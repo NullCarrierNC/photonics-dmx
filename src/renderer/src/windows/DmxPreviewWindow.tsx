@@ -1,18 +1,51 @@
 import * as React from 'react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { LiveLightsDmxPreview } from '../components/LiveDmxPreview'
 import { useActivePreviewRigs } from '../hooks/useActivePreviewRigs'
 import { useDmxPreview } from '../hooks/useDmxPreview'
-import { NO_ACTIVE_RIG_MESSAGE } from '../utils/rigMessages'
+import { getPrefs } from '../ipcApi'
+import { noActiveRigMessage, type RigModePrefs } from '../utils/rigMessages'
+import { createLogger } from '../../../shared/logger'
+
+const log = createLogger('DmxPreviewWindow')
+
+/**
+ * The rig mode preferences, read from main when the window opens and whenever it gains focus, since
+ * this window holds no copy of the preferences. Null until the first read answers.
+ */
+function useRigModePrefs(): RigModePrefs | null {
+  const [prefs, setPrefs] = useState<RigModePrefs | null>(null)
+
+  useEffect(() => {
+    let closed = false
+    const read = (): void => {
+      getPrefs()
+        .then(({ advancedModeEnabled, allowMultipleActiveRigs }) => {
+          if (!closed) setPrefs({ advancedModeEnabled, allowMultipleActiveRigs })
+        })
+        .catch((error) => log.error('Failed to read the rig mode preferences:', error))
+    }
+    read()
+    window.addEventListener('focus', read)
+    return () => {
+      closed = true
+      window.removeEventListener('focus', read)
+    }
+  }, [])
+
+  return prefs
+}
 
 /** The live 2D / 3D preview on its own, for the rig the main window has selected. */
 const DmxPreviewContent: React.FC = () => {
   useActivePreviewRigs()
   const { selectedRig, rigConfig } = useDmxPreview()
+  const rigModePrefs = useRigModePrefs()
 
   if (selectedRig === null || rigConfig === null) {
-    return <p className="text-gray-600 dark:text-gray-400">{NO_ACTIVE_RIG_MESSAGE}</p>
+    if (rigModePrefs === null) return null
+    return <p className="text-gray-600 dark:text-gray-400">{noActiveRigMessage(rigModePrefs)}</p>
   }
 
   return (

@@ -46,10 +46,10 @@ const rig = (id: string, active: boolean): DmxRig => ({
   },
 })
 
-function renderPage(rigs: DmxRig[], allowMultipleActiveRigs: boolean) {
+function renderPage(rigs: DmxRig[], allowMultipleActiveRigs: boolean, advancedModeEnabled = false) {
   return renderWithProviders(<DmxPreview />, {
     seed: (set) => {
-      set(lightingPrefsAtom, { advancedModeEnabled: false, allowMultipleActiveRigs })
+      set(lightingPrefsAtom, { advancedModeEnabled, allowMultipleActiveRigs })
       set(dmxRigsAtom, rigs)
     },
   })
@@ -96,12 +96,22 @@ describe('DmxPreview without Advanced Mode', () => {
     expect(ipcApi.saveDmxRig).not.toHaveBeenCalled()
   })
 
-  it('names where to make a rig active while none is', () => {
+  it('names the picker on this page while no rig is active', () => {
     renderPage([rig('stage', false)], false)
 
+    expect(screen.getByRole('combobox')).toBeTruthy()
+    expect(
+      screen.getByText('No rig is active. Choose one with Active DMX Rig on DMX Preview.'),
+    ).toBeTruthy()
+  })
+
+  it('names Advanced Mode then Active Rigs while several rigs may be active and none is', () => {
+    renderPage([rig('stage', false)], true)
+
+    expect(screen.queryByRole('combobox')).toBeNull()
     expect(
       screen.getByText(
-        'No rig is active. Choose one with Active DMX Rig on DMX Preview, or under Active Rigs in Settings.',
+        'No rig is active. Turn on Advanced Mode on the Advanced tab of Settings, then make one active under Active Rigs.',
       ),
     ).toBeTruthy()
   })
@@ -110,5 +120,30 @@ describe('DmxPreview without Advanced Mode', () => {
     renderPage([rig('stage', true), rig('club', true)], true)
 
     expect(screen.queryByRole('combobox')).toBeNull()
+  })
+})
+
+describe('DmxPreview in Advanced Mode', () => {
+  beforeEach(() => {
+    resetIpcApiMock()
+  })
+
+  it('names the picker and Active Rigs while one rig may be active and none is', () => {
+    renderPage([rig('stage', false)], false, true)
+
+    expect(
+      screen.getByText(
+        'No rig is active. Choose one with Active DMX Rig on DMX Preview, or under Active Rigs in Settings.',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('names Active Rigs alone while several rigs may be active and none is', () => {
+    renderPage([rig('stage', false)], true, true)
+
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(
+      screen.getByText('No rig is active. Make one active under Active Rigs in Settings.'),
+    ).toBeTruthy()
   })
 })
