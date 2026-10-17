@@ -216,7 +216,7 @@ describe('LightsLayout unsaved-changes flag', () => {
     const store = renderPage()
 
     // Page loads clean: both sides come from the same un-normalized read.
-    await waitFor(() => expect(screen.getByText('Save Changes')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
     await waitFor(() => expect(pageHasUnsavedChanges()).toBe(false))
 
     await act(async () => {
@@ -289,6 +289,7 @@ describe('LightsLayout save that answers after a rig switch', () => {
       },
     })
     const save = await screen.findByText('Save Changes')
+    await waitFor(() => expect(save).toBeEnabled())
 
     await act(async () => {
       fireEvent.click(save)
@@ -340,7 +341,7 @@ describe('LightsLayout saves lights the save check accepts', () => {
         set(lightingPrefsAtom, {})
       },
     })
-    await waitFor(() => expect(screen.getByText('Save Changes')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
     await act(async () => {
       fireEvent.click(screen.getByText('Save Changes'))
     })
@@ -392,7 +393,8 @@ describe('LightsLayout edits made while a save runs', () => {
     )
     renderPage()
     const save = await screen.findByText('Save Changes')
-    await waitFor(() => expect(pageHasUnsavedChanges()).toBe(false))
+    await waitFor(() => expect(save).toBeEnabled())
+    expect(pageHasUnsavedChanges()).toBe(false)
 
     await act(async () => {
       fireEvent.click(save)
@@ -435,6 +437,7 @@ describe('LightsLayout light count in a rig with dedicated strobes', () => {
       },
     })
     const save = await screen.findByText('Save Changes')
+    await waitFor(() => expect(save).toBeEnabled())
     await act(async () => {
       fireEvent.click(screen.getByText(countShown))
     })

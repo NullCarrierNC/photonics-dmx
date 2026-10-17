@@ -119,8 +119,15 @@ function renderPage() {
   ).store
 }
 
+// A rig write button once it is offered, which needs the rig read answered.
+async function offeredButton(name: string): Promise<HTMLElement> {
+  const button = await screen.findByRole('button', { name })
+  await waitFor(() => expect(button).toBeEnabled())
+  return button
+}
+
 async function deleteActiveRig(): Promise<void> {
-  fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  fireEvent.click(await offeredButton('Delete'))
   const prompt = await screen.findByRole('alertdialog')
   fireEvent.click(within(prompt).getByRole('button', { name: 'Delete rig' }))
   await waitFor(() => expect(ipcApi.deleteDmxRig).toHaveBeenCalledTimes(1))
@@ -160,7 +167,7 @@ describe('LightsLayout rig delete and save', () => {
         }),
     )
     renderPage()
-    const remove = await screen.findByRole('button', { name: 'Delete' })
+    const remove = await offeredButton('Delete')
 
     fireEvent.click(screen.getByText('Save Changes'))
     expect(remove).toBeDisabled()
@@ -174,7 +181,7 @@ describe('LightsLayout rig delete and save', () => {
 
   it('offers Save Changes again once the delete prompt is declined', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    fireEvent.click(await offeredButton('Delete'))
     const prompt = await screen.findByRole('alertdialog')
     fireEvent.click(within(prompt).getByRole('button', { name: 'Cancel' }))
 
@@ -220,7 +227,7 @@ describe('LightsLayout rig writes', () => {
     )
     renderPage()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'New Rig' }))
+    fireEvent.click(await offeredButton('New Rig'))
     await waitFor(() => expect(ipcApi.saveDmxRig).toHaveBeenCalledTimes(1))
     for (const button of rigWriteButtons()) expect(button).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
@@ -243,7 +250,7 @@ describe('LightsLayout rig writes', () => {
       return { success: true }
     })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'New Rig' }))
+    fireEvent.click(await offeredButton('New Rig'))
     await waitFor(() => expect(ipcApi.saveDmxRig).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.getByRole('button', { name: 'New Rig' })).toBeEnabled())
 

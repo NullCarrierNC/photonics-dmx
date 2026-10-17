@@ -131,8 +131,7 @@ async function renderLoaded(rig: DmxRig) {
       set(lightingPrefsAtom, {})
     },
   })
-  await waitFor(() => expect(ipcApi.getDmxRig).toHaveBeenCalled())
-  await act(async () => {})
+  await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
 }
 
 describe('LightsLayout after leaving Dedicated strobe mode', () => {

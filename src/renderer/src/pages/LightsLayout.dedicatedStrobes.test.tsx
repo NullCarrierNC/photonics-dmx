@@ -157,8 +157,7 @@ describe('LightsLayout dedicated strobe count', () => {
 
   it('keeps strobe 1 and its channels when the count drops to one', async () => {
     renderPage()
-    await waitFor(() => expect(ipcApi.getDmxRig).toHaveBeenCalled())
-    await act(async () => {})
+    await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
     fireEvent.click(screen.getByText('strobes-2'))
     await screen.findByText('strobes-1')
     await act(async () => {
