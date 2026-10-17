@@ -1,7 +1,7 @@
 /**
  * One transition sampled at one instant: where its colour has reached, and whether it is done.
  */
-import type { RGBIO } from '../../types'
+import type { BlendMode, RGBIO } from '../../types'
 import { getEasingValue, interpolate, interpolateFloat } from './lightBlending'
 import { correctLightState } from './transitionHealth'
 import type { TransitionData } from './LightTransitionController'
@@ -22,15 +22,15 @@ function interpolatePosition(start: number, end: number, t: number): number {
 }
 
 /**
- * Whether a transition takes an opaque replace layer to transparent. Such a fade blends as mix
- * until it lands, so the layers below come up as it goes and the light never dips towards black.
+ * The blend mode a transition draws with until it lands. A fade to transparent keeps the start's
+ * mode, so the light moves on from what the layer showed. An opaque replace blends as mix, so the
+ * layers below come up as it goes and the light never dips towards black.
  */
-function fadesOutOverBelow(startState: RGBIO, endState: RGBIO): boolean {
-  return (
-    (endState.blendMode ?? 'replace') === 'replace' &&
-    (endState.opacity ?? 1) === 0 &&
-    (startState.opacity ?? 1) >= 1
-  )
+function fadeOutBlendMode(startState: RGBIO, endState: RGBIO): BlendMode {
+  if ((endState.opacity ?? 1) !== 0) return endState.blendMode
+  const startMode = startState.blendMode ?? 'replace'
+  if (startMode !== 'replace') return startMode
+  return (startState.opacity ?? 1) >= 1 ? 'mix' : endState.blendMode
 }
 
 /**
@@ -55,7 +55,7 @@ export function stepTransition(data: TransitionData, now: number): TransitionSte
     blue: interpolate(startState.blue, endState.blue, easedProgress),
     intensity: interpolate(startState.intensity, endState.intensity, easedProgress),
     opacity: interpolateFloat(startState.opacity ?? 1.0, endState.opacity ?? 1.0, easedProgress),
-    blendMode: progress < 1 && fadesOutOverBelow(startState, endState) ? 'mix' : endState.blendMode,
+    blendMode: progress < 1 ? fadeOutBlendMode(startState, endState) : endState.blendMode,
   }
 
   if (startState.pan !== undefined || endState.pan !== undefined) {

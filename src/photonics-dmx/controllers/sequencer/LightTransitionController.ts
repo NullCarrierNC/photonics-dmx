@@ -160,14 +160,13 @@ export class LightTransitionController {
       if (below) Object.assign(effectiveStartState, { opacity: 1, blendMode: 'replace' })
     }
     // A replace layer at part opacity hides the layers below and shows its colour scaled by that
-    // opacity. A fade of it to transparent starts from that shown colour at full opacity, so it
-    // crossfades into the layers below from where the light is.
+    // opacity. A fade of it to transparent in any blend mode starts from that shown colour at full
+    // opacity, so it crossfades into the layers below from where the light is.
     const startOpacity = effectiveStartState.opacity ?? 1
     if (
       (effectiveStartState.blendMode ?? 'replace') === 'replace' &&
       startOpacity > 0 &&
       startOpacity < 1 &&
-      (endState.blendMode ?? 'replace') === 'replace' &&
       endState.opacity === 0
     ) {
       const { red, green, blue, intensity } = blendWithOpacity(opaqueBlack(), effectiveStartState)
