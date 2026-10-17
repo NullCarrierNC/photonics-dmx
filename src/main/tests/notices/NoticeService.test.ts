@@ -196,6 +196,23 @@ describe('NoticeService checks', () => {
     }
   })
 
+  it('takes a check on demand before the launch check as the launch check', async () => {
+    jest.useFakeTimers()
+    try {
+      const { fetch, calls } = fakeFetch(async () => jsonResponse([], { status: 503 }))
+      const { service } = launch(fetch)
+      service.start()
+      await jest.advanceTimersByTimeAsync(1000)
+
+      await service.check()
+      await jest.advanceTimersByTimeAsync(FIRST_CHECK_DELAY_MS)
+
+      expect(calls).toHaveLength(1)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('makes no check when disposed before the launch check', async () => {
     jest.useFakeTimers()
     try {
@@ -282,6 +299,23 @@ describe('NoticeService permission', () => {
     expect(storedPrefs).toMatchObject({ enabled: true, permissionAnswered: true })
     expect(calls).toHaveLength(1)
     expect(broadcasts.at(-1)).toMatchObject({ enabled: true, permissionAnswered: true })
+  })
+
+  it('checks once in a launch whose question is answered yes before the launch check', async () => {
+    jest.useFakeTimers()
+    try {
+      const { fetch, calls } = fakeFetch(async () => jsonResponse([], { status: 503 }))
+      const { service } = launch(fetch)
+      service.start()
+      await jest.advanceTimersByTimeAsync(1000)
+
+      await service.setEnabled(true)
+      await jest.advanceTimersByTimeAsync(FIRST_CHECK_DELAY_MS)
+
+      expect(calls).toHaveLength(1)
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it('stores a no and makes no request', async () => {

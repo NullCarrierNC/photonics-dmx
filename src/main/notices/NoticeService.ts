@@ -1,7 +1,7 @@
 /**
  * Keeps the notice feed: reads the cache at launch, checks the website once a few seconds after the
- * main window shows, and on demand. A failed check keeps what it had and says nothing unless the
- * user asked for it.
+ * main window shows, and on demand. A check made sooner is that launch's check. A failed check
+ * keeps what it had and says nothing unless the user asked for it.
  */
 import type {
   Notice,
@@ -90,6 +90,7 @@ export class NoticeService {
   private firstCheckTimer: ReturnType<typeof setTimeout> | null = null
   private changeTimer: ReturnType<typeof setTimeout> | null = null
   private started = false
+  private checkedThisLaunch = false
   /** Aborted by `dispose`, which cancels the fetches in flight. */
   private readonly lifetime = new AbortController()
   private readonly now: () => number
@@ -106,10 +107,11 @@ export class NoticeService {
     })
   }
 
-  /** Arms the launch check. Called once the main window is showing. */
+  /** Arms the launch check unless a check has run. Called once the main window is showing. */
   start(): void {
     if (this.started) return
     this.started = true
+    if (this.checkedThisLaunch) return
     this.firstCheckTimer = setTimeout(() => {
       this.firstCheckTimer = null
       void this.check()
@@ -143,6 +145,9 @@ export class NoticeService {
     if (!fetchesAllowed(this.options.prefs.get())) {
       return Promise.resolve({ outcome: 'disabled' })
     }
+    this.checkedThisLaunch = true
+    if (this.firstCheckTimer) clearTimeout(this.firstCheckTimer)
+    this.firstCheckTimer = null
     this.inFlight ??= this.fetchFeed().finally(() => {
       this.inFlight = null
     })
