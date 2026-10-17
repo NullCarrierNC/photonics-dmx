@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 5,
+  "cueVersion": 6,
   "mode": "audio",
   "group": {
     "id": "audio-stagekit",
@@ -2094,7 +2094,7 @@
     {
       "id": "cue-sk-audio-strobe-slow",
       "name": "Strobe Slow",
-      "description": "White flash on strobes (fade 30/120/350 ms).",
+      "description": "White flash on strobes from the beat (fade 30/120/350 ms), never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueTypeId": "audio-sk-strobe-slow",
       "effects": [
         {
@@ -2115,10 +2115,149 @@
           }
         ],
         "actions": [],
-        "logic": [],
+        "logic": [
+          {
+            "id": "sk_audio_strobe_slow-idle",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "flashing"
+            },
+            "right": {
+              "source": "literal",
+              "value": 0
+            }
+          },
+          {
+            "id": "sk_audio_strobe_slow-flashing",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "flashing",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "sk_audio_strobe_slow-floor",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "shortest-flash-ms",
+            "assignTo": "floorMs"
+          },
+          {
+            "id": "sk_audio_strobe_slow-first",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "first-flash-ms",
+            "assignTo": "firstMs"
+          },
+          {
+            "id": "sk_audio_strobe_slow-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "literal",
+              "value": 120
+            },
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "holdMs"
+          },
+          {
+            "id": "sk_audio_strobe_slow-first-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "holdMs"
+            },
+            "min": {
+              "source": "variable",
+              "name": "firstMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "firstHoldMs"
+          },
+          {
+            "id": "sk_audio_strobe_slow-fade",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "literal",
+              "value": 350
+            },
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "fadeOutMs"
+          }
+        ],
         "eventRaisers": [],
         "eventListeners": [],
         "effectRaisers": [
+          {
+            "id": "sk_audio_strobe_slow-first-flash",
+            "type": "effect-raiser",
+            "effectId": "effect-audio-flash",
+            "isPersistent": false,
+            "parameterValues": {
+              "group": {
+                "source": "literal",
+                "value": "strobe"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 200
+              },
+              "color": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "fadeInMs": {
+                "source": "literal",
+                "value": 30
+              },
+              "holdMs": {
+                "source": "variable",
+                "name": "firstHoldMs"
+              },
+              "fadeOutMs": {
+                "source": "variable",
+                "name": "fadeOutMs"
+              }
+            }
+          },
           {
             "id": "sk_audio_strobe_slow-flash",
             "type": "effect-raiser",
@@ -2154,12 +2293,12 @@
                 "value": 30
               },
               "holdMs": {
-                "source": "literal",
-                "value": 120
+                "source": "variable",
+                "name": "holdMs"
               },
               "fadeOutMs": {
-                "source": "literal",
-                "value": 350
+                "source": "variable",
+                "name": "fadeOutMs"
               }
             }
           }
@@ -2169,6 +2308,39 @@
       "connections": [
         {
           "from": "ev-sk_audio_strobe_slow-beat",
+          "to": "sk_audio_strobe_slow-idle"
+        },
+        {
+          "from": "sk_audio_strobe_slow-idle",
+          "to": "sk_audio_strobe_slow-flashing",
+          "fromPort": "true"
+        },
+        {
+          "from": "sk_audio_strobe_slow-flashing",
+          "to": "sk_audio_strobe_slow-floor"
+        },
+        {
+          "from": "sk_audio_strobe_slow-floor",
+          "to": "sk_audio_strobe_slow-first"
+        },
+        {
+          "from": "sk_audio_strobe_slow-first",
+          "to": "sk_audio_strobe_slow-hold"
+        },
+        {
+          "from": "sk_audio_strobe_slow-hold",
+          "to": "sk_audio_strobe_slow-first-hold"
+        },
+        {
+          "from": "sk_audio_strobe_slow-first-hold",
+          "to": "sk_audio_strobe_slow-fade"
+        },
+        {
+          "from": "sk_audio_strobe_slow-fade",
+          "to": "sk_audio_strobe_slow-first-flash"
+        },
+        {
+          "from": "sk_audio_strobe_slow-first-flash",
           "to": "sk_audio_strobe_slow-flash"
         }
       ],
@@ -2178,9 +2350,41 @@
             "x": 0,
             "y": 0
           },
+          "sk_audio_strobe_slow-idle": {
+            "x": 0,
+            "y": 90
+          },
+          "sk_audio_strobe_slow-flashing": {
+            "x": 0,
+            "y": 180
+          },
+          "sk_audio_strobe_slow-floor": {
+            "x": 0,
+            "y": 270
+          },
+          "sk_audio_strobe_slow-first": {
+            "x": 0,
+            "y": 360
+          },
+          "sk_audio_strobe_slow-hold": {
+            "x": 0,
+            "y": 450
+          },
+          "sk_audio_strobe_slow-first-hold": {
+            "x": 0,
+            "y": 540
+          },
+          "sk_audio_strobe_slow-fade": {
+            "x": 0,
+            "y": 630
+          },
+          "sk_audio_strobe_slow-first-flash": {
+            "x": 0,
+            "y": 720
+          },
           "sk_audio_strobe_slow-flash": {
-            "x": -32,
-            "y": 80
+            "x": 0,
+            "y": 810
           }
         },
         "viewport": {
@@ -2190,12 +2394,56 @@
         }
       },
       "style": "strobe",
-      "kind": "lighting"
+      "kind": "lighting",
+      "variables": [
+        {
+          "name": "flashing",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "floorMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "firstMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 120,
+          "isParameter": false
+        },
+        {
+          "name": "firstHoldMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 120,
+          "isParameter": false
+        },
+        {
+          "name": "fadeOutMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 350,
+          "isParameter": false
+        }
+      ]
     },
     {
       "id": "cue-sk-audio-strobe-medium",
       "name": "Strobe Medium",
-      "description": "White flash on strobes (fade 20/80/200 ms).",
+      "description": "White flash on strobes from the beat (fade 20/80/200 ms), never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueTypeId": "audio-sk-strobe-medium",
       "effects": [
         {
@@ -2216,10 +2464,149 @@
           }
         ],
         "actions": [],
-        "logic": [],
+        "logic": [
+          {
+            "id": "sk_audio_strobe_medium-idle",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "flashing"
+            },
+            "right": {
+              "source": "literal",
+              "value": 0
+            }
+          },
+          {
+            "id": "sk_audio_strobe_medium-flashing",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "flashing",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "sk_audio_strobe_medium-floor",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "shortest-flash-ms",
+            "assignTo": "floorMs"
+          },
+          {
+            "id": "sk_audio_strobe_medium-first",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "first-flash-ms",
+            "assignTo": "firstMs"
+          },
+          {
+            "id": "sk_audio_strobe_medium-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "literal",
+              "value": 80
+            },
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "holdMs"
+          },
+          {
+            "id": "sk_audio_strobe_medium-first-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "holdMs"
+            },
+            "min": {
+              "source": "variable",
+              "name": "firstMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "firstHoldMs"
+          },
+          {
+            "id": "sk_audio_strobe_medium-fade",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "literal",
+              "value": 200
+            },
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "fadeOutMs"
+          }
+        ],
         "eventRaisers": [],
         "eventListeners": [],
         "effectRaisers": [
+          {
+            "id": "sk_audio_strobe_medium-first-flash",
+            "type": "effect-raiser",
+            "effectId": "effect-audio-flash",
+            "isPersistent": false,
+            "parameterValues": {
+              "group": {
+                "source": "literal",
+                "value": "strobe"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 200
+              },
+              "color": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "fadeInMs": {
+                "source": "literal",
+                "value": 20
+              },
+              "holdMs": {
+                "source": "variable",
+                "name": "firstHoldMs"
+              },
+              "fadeOutMs": {
+                "source": "variable",
+                "name": "fadeOutMs"
+              }
+            }
+          },
           {
             "id": "sk_audio_strobe_medium-flash",
             "type": "effect-raiser",
@@ -2255,12 +2642,12 @@
                 "value": 20
               },
               "holdMs": {
-                "source": "literal",
-                "value": 80
+                "source": "variable",
+                "name": "holdMs"
               },
               "fadeOutMs": {
-                "source": "literal",
-                "value": 200
+                "source": "variable",
+                "name": "fadeOutMs"
               }
             }
           }
@@ -2270,6 +2657,39 @@
       "connections": [
         {
           "from": "ev-sk_audio_strobe_medium-beat",
+          "to": "sk_audio_strobe_medium-idle"
+        },
+        {
+          "from": "sk_audio_strobe_medium-idle",
+          "to": "sk_audio_strobe_medium-flashing",
+          "fromPort": "true"
+        },
+        {
+          "from": "sk_audio_strobe_medium-flashing",
+          "to": "sk_audio_strobe_medium-floor"
+        },
+        {
+          "from": "sk_audio_strobe_medium-floor",
+          "to": "sk_audio_strobe_medium-first"
+        },
+        {
+          "from": "sk_audio_strobe_medium-first",
+          "to": "sk_audio_strobe_medium-hold"
+        },
+        {
+          "from": "sk_audio_strobe_medium-hold",
+          "to": "sk_audio_strobe_medium-first-hold"
+        },
+        {
+          "from": "sk_audio_strobe_medium-first-hold",
+          "to": "sk_audio_strobe_medium-fade"
+        },
+        {
+          "from": "sk_audio_strobe_medium-fade",
+          "to": "sk_audio_strobe_medium-first-flash"
+        },
+        {
+          "from": "sk_audio_strobe_medium-first-flash",
           "to": "sk_audio_strobe_medium-flash"
         }
       ],
@@ -2279,9 +2699,41 @@
             "x": 0,
             "y": 0
           },
+          "sk_audio_strobe_medium-idle": {
+            "x": 0,
+            "y": 90
+          },
+          "sk_audio_strobe_medium-flashing": {
+            "x": 0,
+            "y": 180
+          },
+          "sk_audio_strobe_medium-floor": {
+            "x": 0,
+            "y": 270
+          },
+          "sk_audio_strobe_medium-first": {
+            "x": 0,
+            "y": 360
+          },
+          "sk_audio_strobe_medium-hold": {
+            "x": 0,
+            "y": 450
+          },
+          "sk_audio_strobe_medium-first-hold": {
+            "x": 0,
+            "y": 540
+          },
+          "sk_audio_strobe_medium-fade": {
+            "x": 0,
+            "y": 630
+          },
+          "sk_audio_strobe_medium-first-flash": {
+            "x": 0,
+            "y": 720
+          },
           "sk_audio_strobe_medium-flash": {
-            "x": -34,
-            "y": 92
+            "x": 0,
+            "y": 810
           }
         },
         "viewport": {
@@ -2291,12 +2743,56 @@
         }
       },
       "style": "strobe",
-      "kind": "lighting"
+      "kind": "lighting",
+      "variables": [
+        {
+          "name": "flashing",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "floorMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "firstMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 80,
+          "isParameter": false
+        },
+        {
+          "name": "firstHoldMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 80,
+          "isParameter": false
+        },
+        {
+          "name": "fadeOutMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 200,
+          "isParameter": false
+        }
+      ]
     },
     {
       "id": "cue-sk-audio-strobe-fast",
       "name": "Strobe Fast",
-      "description": "White flash on strobes (fade 15/40/100 ms).",
+      "description": "White flash on strobes from the beat (fade 15/40/100 ms), never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueTypeId": "audio-sk-strobe-fast",
       "effects": [
         {
@@ -2317,10 +2813,149 @@
           }
         ],
         "actions": [],
-        "logic": [],
+        "logic": [
+          {
+            "id": "sk_audio_strobe_fast-idle",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "flashing"
+            },
+            "right": {
+              "source": "literal",
+              "value": 0
+            }
+          },
+          {
+            "id": "sk_audio_strobe_fast-flashing",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "flashing",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "sk_audio_strobe_fast-floor",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "shortest-flash-ms",
+            "assignTo": "floorMs"
+          },
+          {
+            "id": "sk_audio_strobe_fast-first",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "first-flash-ms",
+            "assignTo": "firstMs"
+          },
+          {
+            "id": "sk_audio_strobe_fast-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "literal",
+              "value": 40
+            },
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "holdMs"
+          },
+          {
+            "id": "sk_audio_strobe_fast-first-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "holdMs"
+            },
+            "min": {
+              "source": "variable",
+              "name": "firstMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "firstHoldMs"
+          },
+          {
+            "id": "sk_audio_strobe_fast-fade",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "literal",
+              "value": 100
+            },
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "fadeOutMs"
+          }
+        ],
         "eventRaisers": [],
         "eventListeners": [],
         "effectRaisers": [
+          {
+            "id": "sk_audio_strobe_fast-first-flash",
+            "type": "effect-raiser",
+            "effectId": "effect-audio-flash",
+            "isPersistent": false,
+            "parameterValues": {
+              "group": {
+                "source": "literal",
+                "value": "strobe"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 200
+              },
+              "color": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "fadeInMs": {
+                "source": "literal",
+                "value": 15
+              },
+              "holdMs": {
+                "source": "variable",
+                "name": "firstHoldMs"
+              },
+              "fadeOutMs": {
+                "source": "variable",
+                "name": "fadeOutMs"
+              }
+            }
+          },
           {
             "id": "sk_audio_strobe_fast-flash",
             "type": "effect-raiser",
@@ -2356,12 +2991,12 @@
                 "value": 15
               },
               "holdMs": {
-                "source": "literal",
-                "value": 40
+                "source": "variable",
+                "name": "holdMs"
               },
               "fadeOutMs": {
-                "source": "literal",
-                "value": 100
+                "source": "variable",
+                "name": "fadeOutMs"
               }
             }
           }
@@ -2371,6 +3006,39 @@
       "connections": [
         {
           "from": "ev-sk_audio_strobe_fast-beat",
+          "to": "sk_audio_strobe_fast-idle"
+        },
+        {
+          "from": "sk_audio_strobe_fast-idle",
+          "to": "sk_audio_strobe_fast-flashing",
+          "fromPort": "true"
+        },
+        {
+          "from": "sk_audio_strobe_fast-flashing",
+          "to": "sk_audio_strobe_fast-floor"
+        },
+        {
+          "from": "sk_audio_strobe_fast-floor",
+          "to": "sk_audio_strobe_fast-first"
+        },
+        {
+          "from": "sk_audio_strobe_fast-first",
+          "to": "sk_audio_strobe_fast-hold"
+        },
+        {
+          "from": "sk_audio_strobe_fast-hold",
+          "to": "sk_audio_strobe_fast-first-hold"
+        },
+        {
+          "from": "sk_audio_strobe_fast-first-hold",
+          "to": "sk_audio_strobe_fast-fade"
+        },
+        {
+          "from": "sk_audio_strobe_fast-fade",
+          "to": "sk_audio_strobe_fast-first-flash"
+        },
+        {
+          "from": "sk_audio_strobe_fast-first-flash",
           "to": "sk_audio_strobe_fast-flash"
         }
       ],
@@ -2380,9 +3048,41 @@
             "x": 0,
             "y": 0
           },
-          "sk_audio_strobe_fast-flash": {
-            "x": -18,
+          "sk_audio_strobe_fast-idle": {
+            "x": 0,
             "y": 90
+          },
+          "sk_audio_strobe_fast-flashing": {
+            "x": 0,
+            "y": 180
+          },
+          "sk_audio_strobe_fast-floor": {
+            "x": 0,
+            "y": 270
+          },
+          "sk_audio_strobe_fast-first": {
+            "x": 0,
+            "y": 360
+          },
+          "sk_audio_strobe_fast-hold": {
+            "x": 0,
+            "y": 450
+          },
+          "sk_audio_strobe_fast-first-hold": {
+            "x": 0,
+            "y": 540
+          },
+          "sk_audio_strobe_fast-fade": {
+            "x": 0,
+            "y": 630
+          },
+          "sk_audio_strobe_fast-first-flash": {
+            "x": 0,
+            "y": 720
+          },
+          "sk_audio_strobe_fast-flash": {
+            "x": 0,
+            "y": 810
           }
         },
         "viewport": {
@@ -2392,12 +3092,56 @@
         }
       },
       "style": "strobe",
-      "kind": "lighting"
+      "kind": "lighting",
+      "variables": [
+        {
+          "name": "flashing",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "floorMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "firstMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 40,
+          "isParameter": false
+        },
+        {
+          "name": "firstHoldMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 40,
+          "isParameter": false
+        },
+        {
+          "name": "fadeOutMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 100,
+          "isParameter": false
+        }
+      ]
     },
     {
       "id": "cue-sk-audio-strobe-fastest",
       "name": "Strobe Fastest",
-      "description": "White flash on strobes (fade 10/25/50 ms).",
+      "description": "White flash on strobes from the beat (fade 10/25/50 ms), never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueTypeId": "audio-sk-strobe-fastest",
       "effects": [
         {
@@ -2418,10 +3162,149 @@
           }
         ],
         "actions": [],
-        "logic": [],
+        "logic": [
+          {
+            "id": "sk_audio_strobe_fastest-idle",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "flashing"
+            },
+            "right": {
+              "source": "literal",
+              "value": 0
+            }
+          },
+          {
+            "id": "sk_audio_strobe_fastest-flashing",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "flashing",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "sk_audio_strobe_fastest-floor",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "shortest-flash-ms",
+            "assignTo": "floorMs"
+          },
+          {
+            "id": "sk_audio_strobe_fastest-first",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "first-flash-ms",
+            "assignTo": "firstMs"
+          },
+          {
+            "id": "sk_audio_strobe_fastest-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "literal",
+              "value": 25
+            },
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "holdMs"
+          },
+          {
+            "id": "sk_audio_strobe_fastest-first-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "variable",
+              "name": "holdMs"
+            },
+            "min": {
+              "source": "variable",
+              "name": "firstMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "firstHoldMs"
+          },
+          {
+            "id": "sk_audio_strobe_fastest-fade",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "literal",
+              "value": 50
+            },
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "fadeOutMs"
+          }
+        ],
         "eventRaisers": [],
         "eventListeners": [],
         "effectRaisers": [
+          {
+            "id": "sk_audio_strobe_fastest-first-flash",
+            "type": "effect-raiser",
+            "effectId": "effect-audio-flash",
+            "isPersistent": false,
+            "parameterValues": {
+              "group": {
+                "source": "literal",
+                "value": "strobe"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 200
+              },
+              "color": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "fadeInMs": {
+                "source": "literal",
+                "value": 10
+              },
+              "holdMs": {
+                "source": "variable",
+                "name": "firstHoldMs"
+              },
+              "fadeOutMs": {
+                "source": "variable",
+                "name": "fadeOutMs"
+              }
+            }
+          },
           {
             "id": "sk_audio_strobe_fastest-flash",
             "type": "effect-raiser",
@@ -2457,12 +3340,12 @@
                 "value": 10
               },
               "holdMs": {
-                "source": "literal",
-                "value": 25
+                "source": "variable",
+                "name": "holdMs"
               },
               "fadeOutMs": {
-                "source": "literal",
-                "value": 50
+                "source": "variable",
+                "name": "fadeOutMs"
               }
             }
           }
@@ -2472,6 +3355,39 @@
       "connections": [
         {
           "from": "ev-sk_audio_strobe_fastest-beat",
+          "to": "sk_audio_strobe_fastest-idle"
+        },
+        {
+          "from": "sk_audio_strobe_fastest-idle",
+          "to": "sk_audio_strobe_fastest-flashing",
+          "fromPort": "true"
+        },
+        {
+          "from": "sk_audio_strobe_fastest-flashing",
+          "to": "sk_audio_strobe_fastest-floor"
+        },
+        {
+          "from": "sk_audio_strobe_fastest-floor",
+          "to": "sk_audio_strobe_fastest-first"
+        },
+        {
+          "from": "sk_audio_strobe_fastest-first",
+          "to": "sk_audio_strobe_fastest-hold"
+        },
+        {
+          "from": "sk_audio_strobe_fastest-hold",
+          "to": "sk_audio_strobe_fastest-first-hold"
+        },
+        {
+          "from": "sk_audio_strobe_fastest-first-hold",
+          "to": "sk_audio_strobe_fastest-fade"
+        },
+        {
+          "from": "sk_audio_strobe_fastest-fade",
+          "to": "sk_audio_strobe_fastest-first-flash"
+        },
+        {
+          "from": "sk_audio_strobe_fastest-first-flash",
           "to": "sk_audio_strobe_fastest-flash"
         }
       ],
@@ -2481,9 +3397,41 @@
             "x": 0,
             "y": 0
           },
+          "sk_audio_strobe_fastest-idle": {
+            "x": 0,
+            "y": 90
+          },
+          "sk_audio_strobe_fastest-flashing": {
+            "x": 0,
+            "y": 180
+          },
+          "sk_audio_strobe_fastest-floor": {
+            "x": 0,
+            "y": 270
+          },
+          "sk_audio_strobe_fastest-first": {
+            "x": 0,
+            "y": 360
+          },
+          "sk_audio_strobe_fastest-hold": {
+            "x": 0,
+            "y": 450
+          },
+          "sk_audio_strobe_fastest-first-hold": {
+            "x": 0,
+            "y": 540
+          },
+          "sk_audio_strobe_fastest-fade": {
+            "x": 0,
+            "y": 630
+          },
+          "sk_audio_strobe_fastest-first-flash": {
+            "x": 0,
+            "y": 720
+          },
           "sk_audio_strobe_fastest-flash": {
-            "x": -36,
-            "y": 68
+            "x": 0,
+            "y": 810
           }
         },
         "viewport": {
@@ -2493,7 +3441,51 @@
         }
       },
       "style": "strobe",
-      "kind": "lighting"
+      "kind": "lighting",
+      "variables": [
+        {
+          "name": "flashing",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "floorMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "firstMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 25,
+          "isParameter": false
+        },
+        {
+          "name": "firstHoldMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 25,
+          "isParameter": false
+        },
+        {
+          "name": "fadeOutMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 50,
+          "isParameter": false
+        }
+      ]
     },
     {
       "id": "cue-sk-audio-frenzy",
