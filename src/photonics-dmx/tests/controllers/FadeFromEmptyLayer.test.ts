@@ -271,3 +271,54 @@ describe('a fade to transparent over a lit base, by start and end blend mode', (
     },
   )
 })
+
+describe('a layer fading to transparent over a lit base', () => {
+  const BASE: RGBIO = { ...GREEN, green: 100, intensity: 100 }
+  const LAYER: RGBIO = { ...RED, intensity: 100 }
+  const TRANSPARENT: RGBIO = { ...RED, red: 0, intensity: 0, opacity: 0 }
+
+  /** The light on each 10 ms frame from the layer at rest until the fade lands. */
+  const fadeFrames = (layer: RGBIO): RGBIO[] => {
+    const lights = setUp()
+    harness.sequencer.addEffect('base', getEffectSingleColor({ color: BASE, duration: 0, lights }))
+    run(50)
+    harness.sequencer.addEffect('flash', {
+      id: 'flash',
+      description: 'flash',
+      transitions: [
+        ...getEffectSingleColor({ color: layer, duration: 0, lights, layer: 3 }).transitions,
+        ...fadeTo(lights, { ...TRANSPARENT, blendMode: layer.blendMode }, 3),
+      ],
+    })
+    const frames: RGBIO[] = []
+    for (let frame = 0; frame < 100; frame++) {
+      run(10)
+      frames.push(harness.getLightState(lights[0].id)!)
+    }
+    return frames
+  }
+
+  /** How far the per-frame step of any channel strays across the fade, past the first frame. */
+  const stepSpread = (frames: RGBIO[]): number => {
+    const channels = ['red', 'green', 'blue', 'intensity'] as const
+    return Math.max(
+      ...channels.map((channel) => {
+        const steps = frames.slice(2).map((frame, i) => frame[channel] - frames[i + 1][channel])
+        return Math.max(...steps) - Math.min(...steps)
+      }),
+    )
+  }
+
+  it.each<[BlendMode, number]>([
+    ['add', 1],
+    ['mix', 1],
+    ['mix', 0.5],
+    ['replace', 1],
+    ['replace', 0.5],
+  ])('falls in a straight line from %s at opacity %s', (blendMode, opacity) => {
+    const frames = fadeFrames({ ...LAYER, blendMode, opacity })
+
+    expect(stepSpread(frames)).toBeLessThanOrEqual(1)
+    expect(frames.at(-1)).toMatchObject({ red: 0, green: 100, intensity: 100 })
+  })
+})
