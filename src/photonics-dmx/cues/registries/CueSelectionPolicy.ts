@@ -325,8 +325,8 @@ export class CueSelectionPolicy {
 
   /**
    * Set how long a cue called again after another cue reuses the group it last got. A held cue
-   * keeps its group whatever the window.
-   * @param windowMs The consistency window in milliseconds (default: 2000ms)
+   * keeps its group whatever the window. It starts at {@link CUE_CONSISTENCY_WINDOW_MS_DEFAULT}.
+   * @param windowMs The consistency window in milliseconds
    */
   public setCueConsistencyWindow(windowMs: number): void {
     this.cueConsistencyWindow = Math.max(0, windowMs)

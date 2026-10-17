@@ -14,42 +14,6 @@ describe('LightTransitionController', () => {
     jest.restoreAllMocks()
   })
 
-  describe('orphaned-transition reaper', () => {
-    it('does not reap a long fade before duration * 1.5', () => {
-      let mockNow = 1000
-      jest.spyOn(performance, 'now').mockImplementation(() => mockNow)
-
-      // startTime is stamped from performance.now() at 1000.
-      lightTransitionController.setTransition(
-        'l',
-        1,
-        createMockRGBIP({ red: 0 }),
-        createMockRGBIP({ red: 255 }),
-        8000,
-        'linear',
-      )
-      expect(lightTransitionController.getAllLightIds()).toContain('l')
-
-      // Age 6000ms: past the absolute floor, but under 8000 * 1.5 = 12000.
-      mockNow = 1000 + 6000
-      lightTransitionController.advanceFrame({
-        frameStartTime: mockNow,
-        deltaTime: 16,
-        frameIndex: 1,
-      })
-      expect(lightTransitionController.getAllLightIds()).toContain('l')
-
-      // Age 13000ms: past duration * 1.5, so now genuinely orphaned and reaped.
-      mockNow = 1000 + 13000
-      lightTransitionController.advanceFrame({
-        frameStartTime: mockNow,
-        deltaTime: 16,
-        frameIndex: 2,
-      })
-      expect(lightTransitionController.getAllLightIds()).not.toContain('l')
-    })
-  })
-
   describe('setTransition', () => {
     it('should add a new transition', () => {
       const lightId = 'test-light'

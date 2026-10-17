@@ -770,6 +770,35 @@ describe('NodeCueLoader', () => {
       expect(errorsOf('b.json')).toBeUndefined()
     })
 
+    it('keeps serving the last good group of a file edited onto an id another file holds', async () => {
+      writeMotionFile('a.json', 'from-a')
+      const edited = writeMotionFile('b.json', 'from-b')
+      const own = JSON.parse(fs.readFileSync(edited, 'utf-8'))
+      fs.writeFileSync(edited, JSON.stringify({ ...own, group: { ...own.group, id: 'own-id' } }))
+      await loader.loadAll()
+
+      await loader.reportChange(writeMotionFile('b.json', 'from-b-edited'))
+
+      expect(served()).toEqual(['from-a'])
+      expect([...(yargRegistry.getGroup('own-id')?.motionCues?.keys() ?? [])]).toEqual(['from-b'])
+      expect(errorsOf('b.json')).toEqual([refusal('b.json', 'a.json').slice('b.json: '.length)])
+    })
+
+    it('moves a file serving its last good group onto the id once the holder is deleted', async () => {
+      const holder = writeMotionFile('a.json', 'from-a')
+      const edited = writeMotionFile('b.json', 'from-b')
+      const own = JSON.parse(fs.readFileSync(edited, 'utf-8'))
+      fs.writeFileSync(edited, JSON.stringify({ ...own, group: { ...own.group, id: 'own-id' } }))
+      await loader.loadAll()
+      await loader.reportChange(writeMotionFile('b.json', 'from-b-edited'))
+
+      await loader.deleteFile(holder)
+
+      expect(served()).toEqual(['from-b-edited'])
+      expect(yargRegistry.getGroup('own-id')).toBeUndefined()
+      expect(errorsOf('b.json')).toBeUndefined()
+    })
+
     it('keeps an audio group turned off when an earlier-named file takes its id', async () => {
       const audioDir = path.join(tmpDir, 'node-data', 'cues', 'audio')
       fs.mkdirSync(audioDir, { recursive: true })

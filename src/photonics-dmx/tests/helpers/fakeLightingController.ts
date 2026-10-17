@@ -2,7 +2,7 @@ import { jest } from '@jest/globals'
 import type { ILightingController } from '../../controllers/sequencer/interfaces'
 import type { Effect } from '../../types'
 import { CLOCK_RATE_MS_DEFAULT } from '../../../shared/clockRate'
-import { drawsOnBlackoutLayer } from '../../controllers/sequencer/effectSubmission'
+import { drawsOnBlackoutLayer, targetsNoLight } from '../../controllers/sequencer/effectSubmission'
 
 type Member = keyof ILightingController
 
@@ -175,11 +175,11 @@ export function completingLightingController(
     wipe()
   }
   /**
-   * A gate refuses an effect with nothing to draw, one drawing on the blackout's layer, and every
+   * A gate refuses an effect that targets no light, one drawing on the blackout's layer, and every
    * submission while a blackout fades.
    */
   const refused = (effect: Effect): boolean =>
-    effect.transitions.length === 0 || drawsOnBlackoutLayer(effect) || blackoutPending()
+    targetsNoLight(effect) || drawsOnBlackoutLayer(effect) || blackoutPending()
   const add = (name: string, effect: Effect): boolean => {
     if (refused(effect)) return false
     place(name, effect)

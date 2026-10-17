@@ -13,7 +13,7 @@ import { monotonicNowMs } from '../../../shared/time'
  * - Manages active effects across different layers and lights
  * - Maintains queued effects waiting to be activated per light
  * - Tracks layer usage with timestamps for cleanup operations
- * - Prevents "stuck" lights by cleaning up unused layers after grace periods
+ * - Forgets the tracking of a layer that has held no effect for a grace period
  * - Provides blackout threshold control for layer-specific operations
  *
  * Layer conventions:
@@ -196,7 +196,8 @@ export class LayerManager implements ILayerManager {
   }
 
   /**
-   * Cleans up unused layers after a grace period
+   * Drops the empty tracking entries of a layer unused for the grace period. What the lights show
+   * is the transition controller's, and this leaves it alone.
    * @param now The current timestamp
    */
   public cleanupUnusedLayers(now: number): void {

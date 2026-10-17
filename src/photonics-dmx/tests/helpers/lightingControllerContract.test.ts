@@ -404,6 +404,25 @@ describe.each([
     })
   })
 
+  it('refuses an effect whose transitions target no light', () => {
+    withSubject((s) => {
+      const waiter = jest.fn()
+      const noLights = redEffect([], 1)
+
+      expect(s.controller.addEffectUnblockedNameWithCallback('nowhere', noLights, waiter)).toBe(
+        false,
+      )
+      expect(s.controller.setEffectUnblockedNameWithCallback('nowhere', noLights, waiter)).toBe(
+        false,
+      )
+      expect(s.controller.replaceEffectWithCallback('nowhere', noLights, waiter)).toBe(false)
+      s.controller.removeAllEffects()
+      s.frame()
+
+      expect(waiter).not.toHaveBeenCalled()
+    })
+  })
+
   it('refuses an effect with no transitions under a name already running', () => {
     withSubject((s) => {
       const running = jest.fn()
