@@ -40,7 +40,7 @@ import {
 import { useLightsLayoutRig } from './LightsLayout/useLightsLayoutRig'
 import { useLightsLayoutDrag } from './LightsLayout/useLightsLayoutDrag'
 import LightsLayoutCanvas from './LightsLayout/LightsLayoutCanvas'
-import { useLightsLayoutActiveConfigSync } from './LightsLayout/useLightsLayoutActiveConfigSync'
+import { useSeedLightsLayoutForm } from './LightsLayout/useSeedLightsLayoutForm'
 import { useToast } from '../hooks/useToast'
 import { useTimeout } from '../utils/useTimeout'
 import { useConfirm } from '../hooks/useConfirm'
@@ -60,9 +60,6 @@ const rigToolbarButton =
 const LightsLayout = () => {
   const { showToast } = useToast()
   const confirm = useConfirm()
-  // The open rig's config, which the form seeds from. The form stays locked until the read of the
-  // open rig answers.
-  const [activeConfig, setActiveLightsConfig] = useState<LightingConfiguration | null>(null)
   const [myFixtures] = useAtom(myValidDmxLightsAtom)
   const [myFixtureLibrary, setMyFixtureLibrary] = useAtom(myDmxLightsAtom)
   const [rigs, setRigs] = useAtom(dmxRigsAtom)
@@ -84,23 +81,23 @@ const LightsLayout = () => {
 
   const [allPrimaryLights, setAllPrimaryLights] = useState<DmxLight[]>([])
 
-  // Without Advanced Mode there is no rig picker here, so the page edits the active rig.
-  const { rigName, setRigName, rigLoaded, rigReadFailed } = useLightsLayoutRig(
-    activeRigId,
-    setRigs,
-    setActiveRigId,
-    setActiveLightsConfig,
-    { followActiveRig: !advancedModeEnabled },
-  )
-
-  useLightsLayoutActiveConfigSync(
-    activeConfig,
+  const seedForm = useSeedLightsLayoutForm(
     setSelectedCount,
     setSelectedLayout,
     setAssignedToBack,
     setSelectedStrobe,
     setDedicatedStrobeCount,
     setAllPrimaryLights,
+  )
+
+  // Without Advanced Mode there is no rig picker here, so the page edits the active rig. The form
+  // stays locked until the read of the open rig answers.
+  const { rigName, setRigName, rigLoaded, rigReadFailed } = useLightsLayoutRig(
+    activeRigId,
+    setRigs,
+    setActiveRigId,
+    seedForm,
+    { followActiveRig: !advancedModeEnabled },
   )
 
   //  Available Layouts
@@ -312,7 +309,7 @@ const LightsLayout = () => {
     rigLoaded,
     allowMultipleActiveRigs: prefs.allowMultipleActiveRigs ?? false,
     setRigName,
-    setActiveLightsConfig,
+    setActiveLightsConfig: seedForm,
     myFixtureLibrary,
     setMyFixtureLibrary,
     onBeforeDiscardingUnsaved: tryConfirmUnsaved,
@@ -378,7 +375,7 @@ const LightsLayout = () => {
       const applyToEditor = (config: LightingConfiguration): void => {
         if (store.get(activeRigIdAtom) !== updatedRig.id) return
         if (!lightingConfigsEqual(workingConfigRef.current, sentWorkingConfig)) return
-        setActiveLightsConfig(config)
+        seedForm(config)
       }
       try {
         const freshRigs = await getDmxRigs()

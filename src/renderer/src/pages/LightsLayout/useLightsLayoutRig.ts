@@ -30,14 +30,14 @@ function rigToOpen(
 
 /**
  * Mount-time rig list + default rig creation, and load selected rig when `activeRigId` changes.
- * `rigLoaded` holds true once the selected rig's read has answered with that rig, and
- * `rigReadFailed` once that read has failed.
+ * `rigLoaded` holds true once the selected rig's read has answered with that rig and `seedForm` has
+ * taken its config, and `rigReadFailed` once that read has failed.
  */
 export function useLightsLayoutRig(
   activeRigId: string | null,
   setRigs: SetRigs,
   setActiveRigId: SetRigId,
-  setActiveLightsConfig: (config: LightingConfiguration) => void,
+  seedForm: (config: LightingConfiguration) => void,
   { followActiveRig = false }: { followActiveRig?: boolean } = {},
 ): {
   rigName: string
@@ -99,8 +99,9 @@ export function useLightsLayoutRig(
           log.warn('No rig on disk for', activeRigId)
           return
         }
+        // The form takes the rig in the update that unlocks it, so an enabled Save shows this rig.
         setRigName(rig.name)
-        setActiveLightsConfig(rig.config)
+        seedForm(rig.config)
         setLoadedRigId(activeRigId)
       } catch (error) {
         log.error('Failed to load rig configuration:', error)
@@ -117,7 +118,7 @@ export function useLightsLayoutRig(
     return () => {
       cancelled = true
     }
-  }, [activeRigId, setActiveLightsConfig, showToast])
+  }, [activeRigId, seedForm, showToast])
 
   return {
     rigName,
