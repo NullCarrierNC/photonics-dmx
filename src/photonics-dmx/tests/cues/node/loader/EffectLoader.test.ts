@@ -662,6 +662,23 @@ describe('EffectLoader with a group id two files on disk share', () => {
     expect(errorsOf('b.json')).not.toContainEqual(expect.stringContaining('already uses'))
   })
 
+  it('keeps serving the last good file edited onto an id another file holds', async () => {
+    writeEffectFile('a.json', 'From a')
+    const own = minimalYargEffectFixture('own-effects')
+    own.effects = own.effects.map((effect) => ({ ...effect, name: 'From b' }))
+    fs.writeFileSync(path.join(yargDir, 'b.json'), JSON.stringify(own), 'utf-8')
+    await loader.loadAll()
+
+    await loader.reportChange(writeEffectFile('b.json', 'From b edited'))
+
+    const byGroupId = await loader.readEffectFilesByGroupId('yarg')
+    expect(byGroupId.get('shared-effects')?.effects[0].name).toBe('From a')
+    expect(byGroupId.get('own-effects')?.effects[0].name).toBe('From b')
+    expect(errorsOf('b.json')).toEqual([
+      "The yarg effect file a.json already uses group id 'shared-effects'. Import this file to give it a group ID of its own.",
+    ])
+  })
+
   it('hands the id to the refused file when the holder is saved under a new id', async () => {
     writeEffectFile('a.json', 'From a')
     writeEffectFile('b.json', 'From b')

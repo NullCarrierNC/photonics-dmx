@@ -553,7 +553,6 @@ export abstract class BaseNodeFileLoader<
     const holder = this.groupIdHolder(filePath, mode, groupId)
     if (holder === undefined) return undefined
     if (path.basename(holder) < path.basename(filePath)) {
-      this.removeRegistration(filePath)
       this.refusedGroupIds.set(filePath, { mode, groupId })
       throw this.groupIdTaken(holder, mode, groupId, GROUP_ID_REFUSED_ADVICE)
     }

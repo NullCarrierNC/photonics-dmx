@@ -153,9 +153,10 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
 
   /**
    * Every valid effect file of a mode by group id, read from disk in one pass. A loaded file that
-   * is invalid on disk, or in which an effect that compiled stops compiling, serves the last
-   * version that loaded, and other invalid files are skipped. A group id two files share goes to
-   * the file the loader let hold it, or else to the first in name order.
+   * is invalid on disk, names a group id another file holds, or in which an effect that compiled
+   * stops compiling, serves the last version that loaded, and other invalid files are skipped. A
+   * group id two files share goes to the file the loader let hold it, or else to the first in name
+   * order.
    */
   public async readEffectFilesByGroupId(mode: EffectMode): Promise<Map<string, EffectFile>> {
     const dir = this.dirs[mode]
@@ -171,7 +172,9 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
       try {
         const effectFile = await this.readFile(filePath).then(
           (onDisk) =>
-            loaded && this.lostEffects(filePath, compileErrorsOf(onDisk)).length > 0
+            loaded &&
+            (this.lostEffects(filePath, compileErrorsOf(onDisk)).length > 0 ||
+              this.groupIdHolder(filePath, mode, onDisk.group.id) !== undefined)
               ? loaded.file
               : onDisk,
           (error: unknown) => {
