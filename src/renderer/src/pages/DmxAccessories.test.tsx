@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { randomUUID as nodeRandomUUID } from 'node:crypto'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
+import { resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
 import * as ipcApi from '../ipcApi'
 import { dmxRigsAtom, confirmRequestAtom, lightingPrefsAtom } from '../atoms'
 import { accessoriesAtom, accessoriesLoadedAtom, accessoryStatesAtom } from '../state/accessories'
@@ -29,6 +30,14 @@ jest.mock(
     jest.requireActual<typeof import('@renderer/tests/helpers/ipcApiMock')>(
       '@renderer/tests/helpers/ipcApiMock',
     ).ipcApiMock,
+)
+
+jest.mock(
+  '../utils/ipcHelpers',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcListenerStub')>(
+      '@renderer/tests/helpers/ipcListenerStub',
+    ).ipcListenerStub,
 )
 
 const saveAccessories = jest.mocked(ipcApi.saveAccessories)
@@ -70,6 +79,7 @@ function renderPage(
 
 beforeEach(() => {
   resetIpcApiMock()
+  resetIpcListenerStub()
 })
 
 afterEach(() => {
@@ -152,6 +162,59 @@ describe('DmxAccessories', () => {
     expect(saveAccessories).not.toHaveBeenCalled()
   })
 
+  it('asks before the card enables an accessory on a channel an active rig uses', async () => {
+    const onDimmer = smokeMachine({
+      enabled: false,
+      channels: [{ channel: 1, onValue: 255, offValue: 0 }],
+    })
+    renderPage([onDimmer])
+    const enabled = within(screen.getByTestId('accessory-smoke-1')).getByLabelText('Enabled')
+
+    fireEvent.click(enabled)
+    expect(await screen.findByText('Channel conflict')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByText('Channel conflict')).toBeNull())
+    expect(saveAccessories).not.toHaveBeenCalled()
+
+    fireEvent.click(enabled)
+    fireEvent.click(await screen.findByRole('button', { name: 'Save anyway' }))
+    await waitFor(() =>
+      expect(saveAccessories).toHaveBeenCalledWith([{ ...onDimmer, enabled: true }]),
+    )
+  })
+
+  it('asks before the card routes an accessory onto an adapter an active rig uses', async () => {
+    const onDimmer = smokeMachine({
+      outputs: ['artnet'],
+      channels: [{ channel: 1, onValue: 255, offValue: 0 }],
+    })
+    const { store } = renderPage([onDimmer], {
+      dmxOutputConfig: { sacnEnabled: true, artNetEnabled: true },
+    })
+    act(() => store.set(dmxRigsAtom, [{ ...STAGE, outputs: ['sacn'] }]))
+
+    const adapters = within(screen.getByTestId('accessory-smoke-1')).getByRole('group', {
+      name: 'DMX Adapters',
+    })
+    fireEvent.click(within(adapters).getByLabelText('sACN'))
+
+    await waitFor(() => expect(store.get(confirmRequestAtom)?.title).toBe('Channel conflict'))
+    await act(async () => store.get(confirmRequestAtom)!.resolve(false))
+    expect(saveAccessories).not.toHaveBeenCalled()
+  })
+
+  it('disables an accessory on a channel an active rig uses with no question', async () => {
+    const onDimmer = smokeMachine({ channels: [{ channel: 1, onValue: 255, offValue: 0 }] })
+    const { store } = renderPage([onDimmer])
+
+    fireEvent.click(within(screen.getByTestId('accessory-smoke-1')).getByLabelText('Enabled'))
+
+    await waitFor(() =>
+      expect(saveAccessories).toHaveBeenCalledWith([{ ...onDimmer, enabled: false }]),
+    )
+    expect(store.get(confirmRequestAtom)).toBeFalsy()
+  })
+
   it('holds Save while a field is out of range', () => {
     renderPage()
 
@@ -181,6 +244,15 @@ describe('DmxAccessories', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Accessories are disabled in Global Output',
     )
+  })
+
+  it('says the DMX Console holds every accessory off while it is open', async () => {
+    jest.mocked(ipcApi.getConsoleActive).mockImplementation(async () => true)
+    renderPage()
+
+    expect(
+      await screen.findByText('The DMX Console holds the output, so every accessory is held off.'),
+    ).toBeVisible()
   })
 
   it('shows a fixed value accessory as always on, with no Test', () => {

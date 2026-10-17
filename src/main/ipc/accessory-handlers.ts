@@ -43,22 +43,26 @@ export async function saveAccessoryList(
 }
 
 /**
- * Turns off each enabled accessory holding a key the blackout key now takes, and tells every
- * window. DMX Setup and the blackout key settings say which and why.
+ * Turns off each enabled accessory holding a key the blackout key now takes, saves the list, and
+ * applies it and tells every window. DMX Setup and the blackout key settings say which and why.
  */
 export async function turnOffBlackoutKeyAccessories(
-  host: Pick<AccessoryHandlerHost, 'getConfig' | 'setAccessories'>,
+  host: {
+    getConfig(): Pick<ConfigurationManager, 'updateAccessories'>
+    setAccessories(accessories: readonly DmxAccessory[]): void
+  },
   blackout: BlackoutShortcutBinding,
 ): Promise<void> {
-  const { accessories, turnedOff } = withBlackoutKeyAccessoriesOff(
-    host.getConfig().getAccessories(),
-    blackout,
-  )
+  let turnedOff: DmxAccessory[] = []
+  const accessories = await host.getConfig().updateAccessories((current) => {
+    const result = withBlackoutKeyAccessoriesOff(current, blackout)
+    turnedOff = result.turnedOff
+    return turnedOff.length === 0 ? current : result.accessories
+  })
   if (turnedOff.length === 0) return
   log.warn(`Turned off on the blackout key: ${turnedOff.map(({ name }) => name).join(', ')}`)
   host.setAccessories(accessories)
   sendToAllWindows(RENDERER_RECEIVE.ACCESSORIES_CHANGED, accessories)
-  await host.getConfig().saveAccessories(accessories)
 }
 
 /** Fires one accessory from the DMX Setup page. */

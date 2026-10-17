@@ -149,6 +149,33 @@ describe('AccessoryKeyShortcuts', () => {
     expect(fire).toHaveBeenCalledWith({ id: 'smoke-1', trigger: 1 })
   })
 
+  it('fires once for a key held down while the OS repeats it', () => {
+    output.setAccessories([systemWide('F9')])
+    shortcuts.init(fire, output)
+    const press = register.mock.calls[0]![1]
+
+    press()
+    jest.advanceTimersByTime(500)
+    for (let i = 0; i < 60; i++) {
+      press()
+      jest.advanceTimersByTime(33)
+    }
+
+    expect(fire).toHaveBeenCalledTimes(1)
+  })
+
+  it('fires again for a fresh press once the key has been let go', () => {
+    output.setAccessories([systemWide('F9')])
+    shortcuts.init(fire, output)
+    const press = register.mock.calls[0]![1]
+
+    press()
+    jest.advanceTimersByTime(1500)
+    press()
+
+    expect(fire).toHaveBeenCalledTimes(2)
+  })
+
   it('lets go of the key while a Photonics window has focus', () => {
     output.setAccessories([systemWide('F9')])
     shortcuts.init(fire, output)

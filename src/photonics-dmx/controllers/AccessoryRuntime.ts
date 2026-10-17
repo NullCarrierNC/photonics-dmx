@@ -1,6 +1,13 @@
 import equal from 'fast-deep-equal'
 import type { AccessoryTrigger, DmxAccessory, TriggeredAccessory } from '../types/accessories'
-import { isCueType, isStrobeCueType, type CueData, type CueType } from '../cues/types/cueTypes'
+import {
+  isCueType,
+  isKeyframeCueType,
+  isMenuSideCueType,
+  isStrobeCueType,
+  type CueData,
+  type CueType,
+} from '../cues/types/cueTypes'
 import type { AccessoryOutputState } from './AccessoryOutputState'
 import type { MasterOutputState } from './MasterOutputState'
 import { monotonicNowMs } from '../../shared/time'
@@ -20,6 +27,16 @@ const REAL_TIMERS: AccessoryTimers = {
 }
 
 type AccessoryPhase = 'idle' | 'firing' | 'cooldown'
+
+/**
+ * Whether a cue in YARG's lighting-cue byte starts a look, as the YARG listener reads the byte: a
+ * strobe rides the strobe byte, a keyframe steps the running cue on, and a menu-side cue during
+ * gameplay describes a screen the player has left.
+ */
+function startsLook(cue: CueType, frame: CueData): boolean {
+  if (isStrobeCueType(cue) || isKeyframeCueType(cue)) return false
+  return !(frame.currentScene === 'Gameplay' && isMenuSideCueType(cue))
+}
 
 /** What the DMX Setup page shows for one accessory. */
 export interface AccessoryStateView {
@@ -47,6 +64,8 @@ export interface AccessoryRuntimeDeps {
   liveInputEnabled(): boolean
   /** Whether a held fault holds every input. */
   inputsHeld(): boolean
+  /** Whether the DMX Console holds the wire, open or opening. */
+  consoleHoldsWire(): boolean
   onStatesChanged(states: AccessoryStateView[]): void
   timers?: AccessoryTimers
 }
@@ -60,8 +79,9 @@ export type AccessoryTestResult = { success: true } | { success: false; error: s
  * goes off and on again.
  *
  * Game triggers fire only while a live input runs, which is never while a simulation does. The
- * Accessories gate and blackout refuse every fire and end every burst, and a cooldown keeps
- * counting through them. A held fault refuses every fire, keys and the Test button included.
+ * Accessories gate, blackout and the DMX Console holding the wire refuse every fire and end every
+ * burst, and a cooldown keeps counting through them. A held fault refuses every fire, keys and the
+ * Test button included.
  */
 export class AccessoryRuntime {
   private readonly timers: AccessoryTimers
@@ -114,7 +134,7 @@ export class AccessoryRuntime {
     if (
       typeof cue === 'string' &&
       isCueType(cue) &&
-      !isStrobeCueType(cue) &&
+      startsLook(cue, frame) &&
       cue !== this.yargCue
     ) {
       this.yargCue = cue
@@ -161,6 +181,12 @@ export class AccessoryRuntime {
     if (!this.deps.master.isAccessoriesOutputEnabled()) {
       return { success: false, error: 'Accessories are disabled in Global Output.' }
     }
+    if (this.deps.consoleHoldsWire()) {
+      return {
+        success: false,
+        error: 'The DMX Console holds the output, so no accessory can fire.',
+      }
+    }
     if (this.deps.inputsHeld()) {
       return {
         success: false,
@@ -186,14 +212,19 @@ export class AccessoryRuntime {
     this.release((held) => held?.kind === 'fog')
   }
 
+  /** Takes the DMX Console opening or closing, ending every burst once it holds the wire. */
+  public consoleChanged(): void {
+    if (!this.outputOpen()) this.endBursts()
+  }
+
   /** Ends every burst and cooldown, for a controller restart, a held fault or a dispose. */
   public stopAll(): void {
     this.endBursts(true)
   }
 
   /**
-   * Ends every burst, for a gate or a blackout, without starting its cooldown. A running cooldown
-   * keeps counting unless `cooldowns` ends it too.
+   * Ends every burst, for a gate, a blackout or the console, without starting its cooldown. A
+   * running cooldown keeps counting unless `cooldowns` ends it too.
    */
   private endBursts(cooldowns = false): void {
     let changed = false
@@ -209,7 +240,11 @@ export class AccessoryRuntime {
   }
 
   private outputOpen(): boolean {
-    return this.deps.master.isAccessoriesOutputEnabled() && !this.deps.master.isBlackoutActive()
+    return (
+      this.deps.master.isAccessoriesOutputEnabled() &&
+      !this.deps.master.isBlackoutActive() &&
+      !this.deps.consoleHoldsWire()
+    )
   }
 
   private fogEdge(on: boolean): void {

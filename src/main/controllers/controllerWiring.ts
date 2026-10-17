@@ -203,8 +203,10 @@ export function buildControllerCollaborators(
       pauseAudio: () => host.pauseAudio(),
       restartControllers: () => host.restartControllers(),
       announceConsoleLeft: (reason) => sendToAllWindows(RENDERER_RECEIVE.CONSOLE_LEFT, { reason }),
-      announceConsoleActive: (active) =>
-        sendToAllWindows(RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED, active),
+      announceConsoleActive: (active) => {
+        host.getAccessoryRuntime?.().consoleChanged()
+        sendToAllWindows(RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED, active)
+      },
     })
 
   return {

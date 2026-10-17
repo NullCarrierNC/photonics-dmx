@@ -119,6 +119,7 @@ export function senderLifecycleStub() {
 export function consoleModeStub() {
   return {
     getConsoleRestore: jest.fn().mockReturnValue(null),
+    isConsoleActive: jest.fn().mockReturnValue(false),
     onControllersReinitializedWhileConsoleOpen: jest.fn(),
     trackEntry: <T>(entry: () => Promise<T>): Promise<T> => entry(),
   }

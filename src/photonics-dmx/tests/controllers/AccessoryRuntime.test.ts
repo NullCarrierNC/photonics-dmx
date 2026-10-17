@@ -13,13 +13,14 @@ function setup(accessories: DmxAccessory[] = [smokeMachine()]) {
   const output = new AccessoryOutputState()
   output.setAccessories(accessories)
   const master = new MasterOutputState()
-  const live = { input: true, held: false }
+  const live = { input: true, held: false, console: false }
   const states: AccessoryStateView[][] = []
   const runtime = new AccessoryRuntime({
     output,
     master,
     liveInputEnabled: () => live.input,
     inputsHeld: () => live.held,
+    consoleHoldsWire: () => live.console,
     onStatesChanged: (s) => states.push(s),
     timers: {
       now: () => Date.now(),
@@ -159,6 +160,55 @@ describe('AccessoryRuntime one-shot triggers', () => {
 
     runtime.observeCueFrame(frame({ lightingCue: CueType.Default }))
     runtime.observeCueFrame(frame({ lightingCue: CueType.Stomp }))
+    expect(firing()).toBe(true)
+  })
+
+  it.each([CueType.Keyframe_First, CueType.Keyframe_Next, CueType.Keyframe_Previous])(
+    'keeps the cue it fired on through a %s',
+    (keyframe) => {
+      const { runtime, firing } = setup([
+        smokeMachine({
+          maxDurationMs: 500,
+          triggers: [{ type: 'cue-types', cueTypes: [CueType.Verse] }],
+        }),
+      ])
+
+      runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+      jest.advanceTimersByTime(500)
+      runtime.observeCueFrame(frame({ lightingCue: keyframe }))
+      runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+
+      expect(firing()).toBe(false)
+    },
+  )
+
+  it.each([CueType.Menu, CueType.Score])(
+    'keeps the cue it fired on through a %s during gameplay',
+    (menuSide) => {
+      const { runtime, firing } = setup([
+        smokeMachine({
+          maxDurationMs: 500,
+          triggers: [{ type: 'cue-types', cueTypes: [CueType.Verse, menuSide] }],
+        }),
+      ])
+
+      runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+      jest.advanceTimersByTime(500)
+      runtime.observeCueFrame(frame({ lightingCue: menuSide }))
+      expect(firing()).toBe(false)
+      runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+
+      expect(firing()).toBe(false)
+    },
+  )
+
+  it('fires on the menu cue outside gameplay', () => {
+    const { runtime, firing } = setup([
+      smokeMachine({ triggers: [{ type: 'cue-types', cueTypes: [CueType.Menu] }] }),
+    ])
+
+    runtime.observeCueFrame(frame({ currentScene: 'Menu', lightingCue: CueType.Menu }))
+
     expect(firing()).toBe(true)
   })
 })
@@ -320,6 +370,47 @@ describe('AccessoryRuntime held fault', () => {
       success: false,
       error: 'The lighting controllers stopped after an error, so no accessory can fire.',
     })
+    expect(firing()).toBe(false)
+  })
+})
+
+describe('AccessoryRuntime with the DMX Console holding the wire', () => {
+  it('ends a burst when the console takes the wire', () => {
+    const { runtime, live, firing } = setup([smokeMachine({ maxDurationMs: 60_000 })])
+    runtime.test('smoke-1')
+
+    live.console = true
+    runtime.consoleChanged()
+
+    expect(firing()).toBe(false)
+    expect(runtime.getStates()[0]?.phase).toBe('idle')
+  })
+
+  it('refuses a test fire with the reason', () => {
+    const { runtime, live, firing } = setup()
+    live.console = true
+
+    expect(runtime.test('smoke-1')).toEqual({
+      success: false,
+      error: 'The DMX Console holds the output, so no accessory can fire.',
+    })
+    expect(firing()).toBe(false)
+  })
+
+  it('refuses key and game fires', () => {
+    const { runtime, live, firing } = setup([
+      smokeMachine({
+        triggers: [
+          { type: 'fog' },
+          { type: 'key', binding: F9, mode: 'one-shot', scope: 'focused' },
+        ],
+      }),
+    ])
+    live.console = true
+
+    runtime.keyEdge('smoke-1', 1, 'down')
+    runtime.observeRb3Fog(true)
+
     expect(firing()).toBe(false)
   })
 })

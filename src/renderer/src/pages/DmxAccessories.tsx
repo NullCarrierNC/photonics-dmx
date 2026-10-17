@@ -9,6 +9,7 @@ import { saveAccessories, testAccessory } from '../ipcApi'
 import { useToast } from '../hooks/useToast'
 import { useConfirm } from '../hooks/useConfirm'
 import { useUnloadGuard } from '../hooks/useUnloadGuard'
+import { useConsoleActive } from '../hooks/useConsoleActive'
 import AccessoryCard from '../components/accessories/AccessoryCard'
 import AccessoryEditorModal from '../components/accessories/AccessoryEditorModal'
 import {
@@ -30,6 +31,7 @@ const DmxAccessories = () => {
   const states = useAtomValue(accessoryStatesAtom)
   const rigs = useAtomValue(dmxRigsAtom)
   const { accessoriesOutputEnabled, blackout } = useAtomValue(masterOutputAtom)
+  const consoleActive = useConsoleActive()
 
   const [editing, setEditing] = useState<DmxAccessory | null>(null)
   const [baseline, setBaseline] = useState<DmxAccessory | null>(null)
@@ -68,17 +70,20 @@ const DmxAccessories = () => {
     return false
   }
 
+  /** Asks before an enabled accessory is saved onto a channel an active rig or accessory writes. */
+  const confirmConflicts = async (saved: DmxAccessory, cancelLabel: string): Promise<boolean> => {
+    if (!saved.enabled || worstConflictLevel(conflictsFor(saved)) !== 'critical') return true
+    return confirm({
+      title: 'Channel conflict',
+      message: `${saved.name} shares a channel that is already in use. It will write over it every frame.`,
+      confirmLabel: 'Save anyway',
+      cancelLabel,
+    })
+  }
+
   const handleSave = async (saved: DmxAccessory): Promise<void> => {
     if (saving) return
-    if (worstConflictLevel(conflictsFor(saved)) === 'critical') {
-      const go = await confirm({
-        title: 'Channel conflict',
-        message: `${saved.name} shares a channel that is already in use. It will write over it every frame.`,
-        confirmLabel: 'Save anyway',
-        cancelLabel: 'Keep editing',
-      })
-      if (!go) return
-    }
+    if (!(await confirmConflicts(saved, 'Keep editing'))) return
     const exists = accessories.some((a) => a.id === saved.id)
     const next = exists
       ? accessories.map((a) => (a.id === saved.id ? saved : a))
@@ -111,6 +116,12 @@ const DmxAccessories = () => {
     close()
   }
 
+  const saveFromCard = async (saved: DmxAccessory): Promise<void> => {
+    if (saving) return
+    if (!(await confirmConflicts(saved, 'Cancel'))) return
+    await persist(accessories.map((a) => (a.id === saved.id ? saved : a)))
+  }
+
   const handleTest = async (accessory: DmxAccessory): Promise<void> => {
     try {
       const result = await testAccessory(accessory.id)
@@ -121,7 +132,7 @@ const DmxAccessories = () => {
     }
   }
 
-  const held = !accessoriesOutputEnabled || blackout
+  const held = !accessoriesOutputEnabled || blackout || consoleActive
 
   return (
     <div>
@@ -143,7 +154,9 @@ const DmxAccessories = () => {
           className="mb-4 p-3 rounded-sm border border-amber-400 bg-amber-50 dark:bg-amber-900/20 text-sm text-amber-800 dark:text-amber-200">
           {blackout
             ? 'Blackout is on, so every accessory is held off.'
-            : 'Accessories are disabled in Global Output, so every accessory is held off.'}
+            : consoleActive
+              ? 'The DMX Console holds the output, so every accessory is held off.'
+              : 'Accessories are disabled in Global Output, so every accessory is held off.'}
         </div>
       )}
 
@@ -156,16 +169,8 @@ const DmxAccessories = () => {
               state={states[accessory.id]}
               conflicts={conflictsFor(accessory)}
               busy={saving}
-              onToggleEnabled={(enabled) =>
-                void persist(
-                  accessories.map((a) => (a.id === accessory.id ? { ...a, enabled } : a)),
-                )
-              }
-              onToggleOutput={(id) =>
-                void persist(
-                  accessories.map((a) => (a.id === accessory.id ? withOutputToggled(a, id) : a)),
-                )
-              }
+              onToggleEnabled={(enabled) => void saveFromCard({ ...accessory, enabled })}
+              onToggleOutput={(id) => void saveFromCard(withOutputToggled(accessory, id))}
               onTest={() => void handleTest(accessory)}
               onEdit={() => open(accessory)}
             />

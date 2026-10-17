@@ -23,6 +23,7 @@ export {
   cueTypeToStrobeSlot,
   isCueType,
   isHandlerOwnedCueType,
+  isKeyframeCueType,
   isMenuSideCueType,
   isNonDrivingCueType,
   isStrobeCueType,

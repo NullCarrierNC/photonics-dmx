@@ -160,6 +160,7 @@ export class ControllerManager {
       liveInputEnabled: () =>
         this.getIsYargEnabled() || this.getIsRb3Enabled() || this.getIsAudioEnabled(),
       inputsHeld: () => this.lifecycle.isFaulted(),
+      consoleHoldsWire: () => this.consoleMode.isConsoleActive(),
       onStatesChanged: (states) =>
         sendToAllWindows(RENDERER_RECEIVE.ACCESSORY_STATES_CHANGED, states),
     })
