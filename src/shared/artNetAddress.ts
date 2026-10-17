@@ -11,3 +11,6 @@ export const ART_NET_BOUNDS = {
 } as const
 
 export type ArtNetBoundedField = keyof typeof ART_NET_BOUNDS
+
+/** The highest 15-bit Port-Address: Net in its top 7 bits, then Subnet and Universe in 4 each. */
+export const ART_NET_PORT_ADDRESS_MAX = 32767

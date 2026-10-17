@@ -17,6 +17,12 @@ import {
 import { isIPv4 } from 'net'
 import type { ConfigRepairReport } from './configCorruptTypes'
 import { clampSacnUniverse } from '../../shared/sacnUniverse'
+import {
+  ART_NET_BOUNDS,
+  ART_NET_PORT_ADDRESS_MAX,
+  type ArtNetBoundedField,
+} from '../../shared/artNetAddress'
+import { validateNumberInRange } from '../../shared/payloadValidation'
 import { ipv4AddressForInterface } from '../../photonics-dmx/senders/sacnInterfaces'
 import { isPlainObject } from '../../shared/plainObject'
 import { clampClockRateMs } from '../../shared/clockRate'
@@ -88,30 +94,47 @@ export function healStoredClockRate(
   return { ...prefs, clockRate: rate }
 }
 
-function boundValue(value: unknown, bound: PreferenceRange | PreferenceChoice): unknown {
+/**
+ * Marks a stored value with no default to take, which is removed with each object above it that has
+ * no default either.
+ */
+const NO_DEFAULT = Symbol('no default')
+
+function boundValue(
+  value: unknown,
+  bound: PreferenceRange | PreferenceChoice,
+  fallback: unknown,
+): unknown {
   if ('choices' in bound) {
     return typeof value === 'string' && bound.choices.includes(value) ? value : bound.fallback
   }
-  return typeof value === 'number' && !Number.isNaN(value) ? clampToRange(value, bound) : value
+  if (typeof value === 'number' && Number.isFinite(value)) return clampToRange(value, bound)
+  return fallback === undefined ? NO_DEFAULT : fallback
 }
 
-/** `node` with the value at `keys` within `bound`, copied along the path only where it changes. */
+/**
+ * `node` with the value at `keys` within `bound`, copied along the path only where it changes.
+ * `fallback` is the default at the same path, and NO_DEFAULT comes back when neither the value at
+ * `keys` nor `node` has one.
+ */
 function boundAt(
   node: unknown,
+  fallback: unknown,
   keys: readonly string[],
   bound: PreferenceRange | PreferenceChoice,
 ): unknown {
   const [key, ...rest] = keys
-  if (key === undefined) return boundValue(node, bound)
+  if (key === undefined) return boundValue(node, bound, fallback)
   if (!isPlainObject(node)) return node
   let out = node
   for (const k of key === '*' ? Object.keys(node) : [key]) {
     if (!Object.hasOwn(node, k)) continue
-    const bounded = boundAt(node[k], rest, bound)
-    if (bounded !== node[k]) {
-      if (out === node) out = { ...node }
-      out[k] = bounded
-    }
+    const bounded = boundAt(node[k], isPlainObject(fallback) ? fallback[k] : undefined, rest, bound)
+    if (bounded === node[k]) continue
+    if (bounded === NO_DEFAULT && fallback === undefined) return NO_DEFAULT
+    if (out === node) out = { ...node }
+    if (bounded === NO_DEFAULT) delete out[k]
+    else out[k] = bounded
   }
   return out
 }
@@ -119,17 +142,21 @@ function boundAt(
 /**
  * Brings each stored preference the settings save bounds into that bound, as the save would: a
  * number to the nearest whole one in range, any value outside a set of choices to its fallback. A
- * ranged value that is not a number is left for the schema. Returns the preferences it was given
- * when nothing changes.
+ * ranged value that is not a finite number takes its default, and one with no default, such as a
+ * window edge, drops the object holding it, so that window opens at its default size. Returns the
+ * preferences it was given when nothing changes.
  */
 export function healStoredPreferenceBounds(prefs: AppPreferences): AppPreferences {
   if (!isPlainObject(prefs)) return prefs
+  const defaults: Record<string, unknown> = { ...DEFAULT_PREFERENCES }
   let next = prefs
   for (const [path, bound] of Object.entries(PREFERENCE_BOUNDS)) {
     const [top = '', ...rest] = path.split('.')
     if (!Object.hasOwn(next, top)) continue
-    const bounded = boundAt(next[top], rest, bound)
-    if (bounded !== next[top]) next = { ...next, [top]: bounded }
+    const bounded = boundAt(next[top], defaults[top], rest, bound)
+    if (bounded === next[top]) continue
+    next = { ...next, [top]: bounded }
+    if (bounded === NO_DEFAULT) delete next[top]
   }
   return next
 }
@@ -302,20 +329,43 @@ export function foldStraySenderFlatKeys(prefs: AppPreferences): AppPreferences {
 }
 
 /**
+ * An Art-Net block with each address field the settings save refuses brought back. A whole Universe
+ * from 16 to 32767 is a flat 15-bit Port-Address, so it moves into Net, Subnet and Universe. Any
+ * other address field the save refuses takes its default.
+ */
+function healStoredArtNetAddress<T extends Record<string, unknown>>(artNet: T): T {
+  let out = artNet
+  const { universe } = artNet
+  const flat = typeof universe === 'number' && Number.isInteger(universe)
+  if (flat && universe >= 16 && universe <= ART_NET_PORT_ADDRESS_MAX) {
+    out = { ...out, net: universe >> 8, subnet: (universe >> 4) & 15, universe: universe & 15 }
+  }
+  for (const field of Object.keys(ART_NET_BOUNDS) as ArtNetBoundedField[]) {
+    const value = out[field]
+    if (value === undefined || value === null) continue
+    const { min, max } = ART_NET_BOUNDS[field]
+    if (validateNumberInRange(value, min, max, field, { integer: true }).ok) continue
+    out = { ...out, [field]: DEFAULT_PREFERENCES.artNetConfig?.[field] }
+  }
+  return out
+}
+
+/**
  * Brings stored sender settings that the drivers cannot use back into range.
  *
  * A universe outside what sACN defines makes the sender throw as it is built, which leaves the
  * output off on this launch and every later one. An sACN interface held as a name or a non-IPv4
  * address moves onto that interface's IPv4 address, or back to the system choice when this machine
  * has no such interface. An Art-Net Sub Universe from 1 to 255 is the port address's low byte, so
- * it moves into Subnet and Universe, and any other one is dropped. Returns the preferences it was
- * given when there is nothing to bring back, so a load that changes nothing is not written out
- * again.
+ * it moves into Subnet and Universe, and any other one is dropped. An Art-Net address field the
+ * settings save refuses is brought back after it. Returns the preferences it was given when there
+ * is nothing to bring back, so a load that changes nothing is not written out again.
  *
  * @param report Told which stored fields changed, one message for each kind of change. A missing
  * Open DMX rate seeded with its default and a Sub Universe the sender ignored change nothing it
  * sends. A missing Enttec Pro rate is seeded with its default unreported, which moves a file from
- * a build with no Enttec rate setting from 20 Hz to 40 Hz.
+ * a build with no Enttec rate setting from 20 Hz to 40 Hz. An Art-Net address field brought back
+ * is unreported.
  */
 export function healStoredSenderConfigs(
   prefs: AppPreferences,
@@ -358,6 +408,12 @@ export function healStoredSenderConfigs(
     // A falsy Sub Universe is one dmxnet ignores, so dropping it moves no address.
     if (fits) adjusted.push('artNetConfig.subuni')
     else if (subuni) dropped.push('artNetConfig.subuni')
+  }
+
+  const artNetAddress = next?.artNetConfig
+  if (isPlainObject(artNetAddress)) {
+    const healed = healStoredArtNetAddress(artNetAddress)
+    if (healed !== artNetAddress) next = { ...next, artNetConfig: healed }
   }
 
   const enttec = next?.enttecProConfig
@@ -406,6 +462,18 @@ function hasBadDwell(stored: unknown): boolean {
   )
 }
 
+/**
+ * Whether a stored domain's switch-timer range is inverted, with an absent bound read as the
+ * domain's default.
+ */
+function hasInvertedDwell(domain: CueDomain, stored: unknown): boolean {
+  if (!isPlainObject(stored)) return false
+  const defaults = createDefaultCueDomainPrefs(domain)
+  const min = stored.cueDurationMin ?? defaults.cueDurationMin
+  const max = stored.cueDurationMax ?? defaults.cueDurationMax
+  return typeof min === 'number' && typeof max === 'number' && min > max
+}
+
 /** Whether a stored domain carries a Preferred Cue List with anything it cannot keep. */
 function hasBadPreferredCueList(stored: unknown): boolean {
   if (!isPlainObject(stored) || stored.preferredCueList === undefined) return false
@@ -448,7 +516,14 @@ function repairCueDomain(domain: CueDomain, stored: unknown): CueDomainPrefs {
     if (kept === null) delete overrides.preferredCueList
     else overrides.preferredCueList = kept
   }
-  return createDefaultCueDomainPrefs(domain, overrides as Partial<CueDomainPrefs>)
+  const repaired = createDefaultCueDomainPrefs(domain, overrides as Partial<CueDomainPrefs>)
+  const { cueDurationMin: min, cueDurationMax: max } = repaired
+  // An inverted range is put in order, as the switch-timer save puts it.
+  if (min !== undefined && max !== undefined && min > max) {
+    repaired.cueDurationMin = max
+    repaired.cueDurationMax = min
+  }
+  return repaired
 }
 
 /**
@@ -460,8 +535,8 @@ function repairCueDomain(domain: CueDomain, stored: unknown): CueDomainPrefs {
  * and sends the whole prefs.json to corrupt-recovery, which renames it aside and writes defaults.
  * The shortfalls that get here are a domain added to `CUE_DOMAINS` after the file was written, a
  * write interrupted part way, a hand edit, and any future addition to the required list. A domain
- * whose switch-timer range has a bound outside 1-600 s takes the default range, and a Preferred Cue
- * List keeps only the entries it can.
+ * whose switch-timer range has a bound outside 1-600 s takes the default range, an inverted range
+ * is put in order, and a Preferred Cue List keeps only the entries it can.
  *
  * Returns the same object when no domain needs repair, because `ConfigFile` compares by
  * reference to decide whether to persist and a fresh object every load would rewrite the file every
@@ -477,6 +552,7 @@ export function repairCueDomains(prefs: AppPreferences): AppPreferences {
     (d) =>
       !cueDomainIsComplete(domains[d]) ||
       hasBadDwell(domains[d]) ||
+      hasInvertedDwell(d, domains[d]) ||
       hasBadPreferredCueList(domains[d]),
   )
   if (needsRepair.length === 0) {
