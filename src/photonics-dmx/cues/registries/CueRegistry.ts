@@ -213,7 +213,7 @@ export class CueRegistry {
   /**
    * Set how long a cue called again after another cue reuses the group it last got. A held cue
    * keeps its group whatever the window.
-   * @param windowMs The consistency window in milliseconds (default: 2000ms)
+   * @param windowMs The consistency window in milliseconds
    */
   public setCueConsistencyWindow(windowMs: number): void {
     this.selection.setCueConsistencyWindow(windowMs)
