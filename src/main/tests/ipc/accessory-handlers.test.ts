@@ -1,6 +1,12 @@
+import type { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
-import { accessoryKeyEdge, saveAccessoryList, testAccessory } from '../../ipc/accessory-handlers'
+import { LIGHT, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import {
+  saveAccessoryList,
+  setupAccessoryHandlers,
+  testAccessory,
+} from '../../ipc/accessory-handlers'
+import { fakeIpcMain, fakePage } from '../helpers/simulationHost'
 import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
 import type { DmxAccessory } from '../../../photonics-dmx/types/accessories'
 import {
@@ -122,27 +128,77 @@ describe('testAccessory', () => {
   })
 })
 
-describe('accessoryKeyEdge', () => {
+describe('an accessory key edge', () => {
   const keyEdge = jest.fn((_id: string, _trigger: number, _edge: 'down' | 'up') => {})
-  const host = {
-    getAccessoryRuntime: () => ({
-      getStates: () => [],
-      test: () => ({ success: true as const }),
-      keyEdge,
-    }),
+
+  function pageHoldingKeys() {
+    keyEdge.mockClear()
+    const ipc = fakeIpcMain()
+    setupAccessoryHandlers(ipc.ipcMain, {
+      getConfig: () => ({
+        getAccessories: () => [],
+        saveAccessories: async () => {},
+        getAllPreferences: () => DEFAULT_PREFERENCES,
+      }),
+      setAccessories: () => {},
+      getAccessoryRuntime: () => ({
+        getStates: () => [],
+        test: () => ({ success: true }),
+        keyEdge,
+      }),
+    })
+    const edge = (from: EventEmitter, id: string, edge: 'down' | 'up', trigger = 0) =>
+      ipc.invokeFrom(from, LIGHT.ACCESSORY_KEY_EDGE, { id, trigger, edge })
+    return { page: ipc.page, edge }
   }
 
-  it('hands a press to the runtime', () => {
-    expect(accessoryKeyEdge(host, { id: 'smoke-1', trigger: 0, edge: 'down' })).toEqual({
-      success: true,
-    })
+  it('hands a press to the runtime', async () => {
+    const { page, edge } = pageHoldingKeys()
+
+    expect(await edge(page, 'smoke-1', 'down')).toEqual({ success: true })
     expect(keyEdge).toHaveBeenCalledWith('smoke-1', 0, 'down')
   })
 
-  it('refuses a malformed edge', () => {
-    expect(accessoryKeyEdge(host, { id: 'smoke-1', trigger: 0.5, edge: 'down' })).toEqual({
+  it('refuses a malformed edge', async () => {
+    const { page, edge } = pageHoldingKeys()
+
+    expect(await edge(page, 'smoke-1', 'down', 0.5)).toEqual({
       success: false,
       error: 'Accessory key edge payload is malformed',
     })
+  })
+
+  it.each(['destroyed', 'render-process-gone'])(
+    'is released when its page emits %s',
+    async (gone) => {
+      const { page, edge } = pageHoldingKeys()
+      await edge(page, 'smoke-1', 'down')
+
+      page.emit(gone)
+
+      expect(keyEdge).toHaveBeenLastCalledWith('smoke-1', 0, 'up')
+    },
+  )
+
+  it('is released once, by the page that let it go', async () => {
+    const { page, edge } = pageHoldingKeys()
+    await edge(page, 'smoke-1', 'down')
+    await edge(page, 'smoke-1', 'up')
+
+    page.emit('destroyed')
+
+    expect(keyEdge.mock.calls.filter(([, , sent]) => sent === 'up')).toHaveLength(1)
+  })
+
+  it('leaves the keys another page holds down', async () => {
+    const { page, edge } = pageHoldingKeys()
+    const other = fakePage()
+    await edge(page, 'smoke-1', 'down')
+    await edge(other, 'fan-1', 'down')
+
+    other.emit('destroyed')
+
+    expect(keyEdge).toHaveBeenCalledWith('fan-1', 0, 'up')
+    expect(keyEdge).not.toHaveBeenCalledWith('smoke-1', 0, 'up')
   })
 })

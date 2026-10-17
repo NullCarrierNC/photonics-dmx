@@ -8,6 +8,13 @@ import { rendererEvent } from './rendererEvent'
 
 type InvokeHandler = (event: unknown, ...args: unknown[]) => unknown
 
+let nextPageId = 1
+
+/** A page's web contents, which emits what Electron's does as the page goes. */
+export function fakePage(): EventEmitter & { id: number } {
+  return Object.assign(new EventEmitter(), { id: nextPageId++ })
+}
+
 /**
  * An ipcMain that keeps the invoke handlers registered on it, and calls one by channel with an
  * event from a Photonics page carrying `eventFields`. `page` is the sender's web contents, and
@@ -15,7 +22,7 @@ type InvokeHandler = (event: unknown, ...args: unknown[]) => unknown
  */
 export function fakeIpcMain(eventFields: object = {}): {
   ipcMain: IpcMain
-  page: EventEmitter
+  page: EventEmitter & { id: number }
   invoke: (channel: string, ...args: unknown[]) => Promise<unknown>
   invokeFrom: (page: EventEmitter, channel: string, ...args: unknown[]) => Promise<unknown>
 } {
@@ -26,7 +33,7 @@ export function fakeIpcMain(eventFields: object = {}): {
     },
     on: () => {},
   }
-  const page = new EventEmitter()
+  const page = fakePage()
   const invokeFrom = async (sender: EventEmitter, channel: string, ...args: unknown[]) =>
     handlers.get(channel)!(rendererEvent({ sender, ...eventFields }), ...args)
   return {
