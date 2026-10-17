@@ -6,6 +6,7 @@ import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
 import { DEFAULT_PREFERENCES } from '../../../services/configuration/configurationDefaults'
 import { ConfigStrobeType, type DmxRig } from '../../../photonics-dmx/types'
+import type { useDmxPreview } from '../hooks/useDmxPreview'
 
 const rig: DmxRig = {
   id: 'live',
@@ -20,9 +21,10 @@ const rig: DmxRig = {
     strobeLights: [],
   },
 }
-let mockPreview: { selectedRig: DmxRig | null; rigConfig: DmxRig['config'] | null } = {
+let mockPreview: ReturnType<typeof useDmxPreview> = {
   selectedRig: null,
   rigConfig: null,
+  status: 'none',
 }
 
 jest.mock(
@@ -48,7 +50,7 @@ describe('DmxPreviewWindow', () => {
   })
 
   it('shows the selected rig without a pop-out button of its own', () => {
-    mockPreview = { selectedRig: rig, rigConfig: rig.config }
+    mockPreview = { selectedRig: rig, rigConfig: rig.config, status: 'ready' }
 
     renderWithProviders(<DmxPreviewWindow />)
 
@@ -58,7 +60,7 @@ describe('DmxPreviewWindow', () => {
   })
 
   it('says how to get a rig when none is active', async () => {
-    mockPreview = { selectedRig: null, rigConfig: null }
+    mockPreview = { selectedRig: null, rigConfig: null, status: 'none' }
 
     renderWithProviders(<DmxPreviewWindow />)
 
@@ -68,7 +70,7 @@ describe('DmxPreviewWindow', () => {
   })
 
   it('names the controls the main window offers while several rigs may be active', async () => {
-    mockPreview = { selectedRig: null, rigConfig: null }
+    mockPreview = { selectedRig: null, rigConfig: null, status: 'none' }
     jest.mocked(ipcApi.getPrefs).mockResolvedValue({
       ...DEFAULT_PREFERENCES,
       advancedModeEnabled: true,

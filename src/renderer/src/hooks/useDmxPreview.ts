@@ -4,12 +4,14 @@ import { dmxValuesAtom, previewRigIdAtom } from '@renderer/atoms'
 import { registerIpcListener } from '../utils/ipcHelpers'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { getActiveRigs, getDmxRig } from '../ipcApi'
-import { holdPreviewRigToActive } from './useActivePreviewRigs'
+import { activeRigsReadAtom, holdPreviewRigToActive } from './useActivePreviewRigs'
 import { useRigDmxValues } from './useRigDmxValues'
 import { useIpcPreviewSender } from './useIpcPreviewSender'
 import type { DmxRig, LightingConfiguration } from '../../../photonics-dmx/types'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('useDmxPreview')
+
+export type PreviewRigStatus = 'loading' | 'ready' | 'none' | 'failed'
 
 /**
  * Shared hook for DMX preview: rig loading, IPC sender lifecycle, and DMX value listening.
@@ -27,10 +29,14 @@ const log = createLogger('useDmxPreview')
 export function useDmxPreview(): {
   selectedRig: DmxRig | null
   rigConfig: LightingConfiguration | null
+  status: PreviewRigStatus
 } {
   const selectedRigId = useAtomValue(previewRigIdAtom)
-  const [selectedRig, setSelectedRig] = useState<DmxRig | null>(null)
-  const [rigConfig, setRigConfig] = useState<LightingConfiguration | null>(null)
+  const activeRigsRead = useAtomValue(activeRigsReadAtom)
+  // The newest answer for a rig id: the rig, undefined when main holds no such rig, or a failure.
+  const [rigRead, setRigRead] = useState<{ rigId: string; rig?: DmxRig; failed?: true } | null>(
+    null,
+  )
   const setDmxValues = useSetAtom(dmxValuesAtom)
   const store = useStore()
 
@@ -45,31 +51,17 @@ export function useDmxPreview(): {
 
   useEffect(() => {
     let cancelled = false
-    const loadRigConfig = async () => {
-      if (!selectedRigId) {
-        setSelectedRig(null)
-        setRigConfig(null)
-        return
-      }
-
+    const loadRigConfig = async (rigId: string) => {
       try {
-        const rig = await getDmxRig(selectedRigId)
-
-        if (cancelled) return
-        if (rig) {
-          setSelectedRig(rig)
-          setRigConfig(rig.config)
-        }
+        const rig = await getDmxRig(rigId)
+        if (!cancelled) setRigRead({ rigId, rig })
       } catch (error) {
         log.error('Failed to load rig configuration:', error)
-        if (!cancelled) {
-          setSelectedRig(null)
-          setRigConfig(null)
-        }
+        if (!cancelled) setRigRead({ rigId, failed: true })
       }
     }
 
-    void loadRigConfig()
+    if (selectedRigId) void loadRigConfig(selectedRigId)
     return () => {
       cancelled = true
     }
@@ -85,10 +77,7 @@ export function useDmxPreview(): {
         const rigId = holdPreviewRigToActive(store, await getActiveRigs())
         if (!rigId) return
         const rig = await getDmxRig(rigId)
-        if (rig && store.get(previewRigIdAtom) === rigId) {
-          setSelectedRig(rig)
-          setRigConfig(rig.config)
-        }
+        if (rig && store.get(previewRigIdAtom) === rigId) setRigRead({ rigId, rig })
       } catch (err) {
         log.error('useDmxPreview: failed to refresh rig config after restart', err)
       }
@@ -102,5 +91,29 @@ export function useDmxPreview(): {
   // Publish the selected rig's live buffer into the atom the preview surfaces read.
   useRigDmxValues(selectedRigIdRef, setDmxValues)
 
-  return { selectedRig, rigConfig }
+  const read = rigRead !== null && rigRead.rigId === selectedRigId ? rigRead : null
+  const selectedRig = read?.rig ?? null
+  return {
+    selectedRig,
+    rigConfig: selectedRig?.config ?? null,
+    status: previewRigStatus(selectedRigId, activeRigsRead, read),
+  }
+}
+
+/**
+ * Where the preview rig stands: loading until main has answered which rigs are active and sent the
+ * preview rig, none when no rig is active or main holds no such rig, failed when a read fails.
+ */
+function previewRigStatus(
+  rigId: string | null,
+  activeRigsRead: 'pending' | 'read' | 'failed',
+  read: { rig?: DmxRig; failed?: true } | null,
+): PreviewRigStatus {
+  if (rigId === null) {
+    if (activeRigsRead === 'pending') return 'loading'
+    return activeRigsRead === 'failed' ? 'failed' : 'none'
+  }
+  if (read === null) return 'loading'
+  if (read.failed) return 'failed'
+  return read.rig ? 'ready' : 'none'
 }

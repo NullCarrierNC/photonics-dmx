@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useStore } from 'jotai'
+import { atom, useStore } from 'jotai'
 import { getActiveRigs } from '../ipcApi'
 import { previewRigIdAtom, resolveLastUsedRigId } from '../atoms'
 import { registerIpcListener } from '../utils/ipcHelpers'
@@ -10,6 +10,9 @@ import { createLogger } from '../../../shared/logger'
 const log = createLogger('useActivePreviewRigs')
 
 type Store = ReturnType<typeof useStore>
+
+/** Whether main has said which rigs are active: pending until it does, failed if it never has. */
+export const activeRigsReadAtom = atom<'pending' | 'read' | 'failed'>('pending')
 
 /** Moves the shared preview rig id onto one of `activeRigs` when it is not on one, and returns it. */
 export function holdPreviewRigToActive(store: Store, activeRigs: readonly DmxRig[]): string | null {
@@ -45,8 +48,12 @@ export function useActivePreviewRigs(): DmxRig[] {
         if (unmounted || thisRead !== latestRead) return
         setRigs(activeRigs)
         holdPreviewRigToActive(store, activeRigs)
+        store.set(activeRigsReadAtom, 'read')
       } catch (error) {
         log.error('Failed to load the active rigs:', error)
+        if (!unmounted && store.get(activeRigsReadAtom) === 'pending') {
+          store.set(activeRigsReadAtom, 'failed')
+        }
       }
     }
 

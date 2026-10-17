@@ -22,7 +22,7 @@ jest.mock(
     ).ipcListenerStub,
 )
 jest.mock('@renderer/hooks/useDmxPreview', () => ({
-  useDmxPreview: () => ({ selectedRig: null, rigConfig: null }),
+  useDmxPreview: () => ({ selectedRig: null, rigConfig: null, status: 'none' }),
 }))
 jest.mock('@renderer/components/LiveDmxPreview', () => ({
   DockedLightsDmxPreview: () => null,

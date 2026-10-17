@@ -18,7 +18,6 @@ import {
   LiveLightsDmxChannelsPreview,
 } from '@renderer/components/LiveDmxPreview'
 import DmxRigSelector from '@renderer/components/DmxRigSelector'
-import { noActiveRigMessage } from '@renderer/utils/rigMessages'
 import { useTimeoutEffect } from '../utils/useTimeout'
 import CueRegistrySelector from '@renderer/components/CueRegistrySelector'
 import StageKitLedPanel from '@renderer/components/StageKitLedPanel'
@@ -42,6 +41,7 @@ import {
   stopMotionCueSimulation,
 } from '../ipcApi'
 import { useDmxPreview } from '@renderer/hooks/useDmxPreview'
+import PreviewRigStatusMessage from '@renderer/components/PreviewRigStatusMessage'
 import { isLifecycleBusy, useLifecyclePhase } from '@renderer/hooks/useLifecyclePhase'
 import { createLogger } from '../../../shared/logger'
 import {
@@ -88,7 +88,7 @@ const CueSimulation: React.FC = () => {
   const [currentGroup, setCurrentGroup] = useState<CueGroup | null>(null)
   const [isAboutOpen, setIsAboutOpen] = useState(false)
   const rigPicker = usePreviewRigPicker()
-  const { selectedRig, rigConfig } = useDmxPreview()
+  const { selectedRig, rigConfig, status: previewRigStatus } = useDmxPreview()
   const [selectedVenueSize, setSelectedVenueSize] = useState<'NoVenue' | 'Small' | 'Large'>('Large')
   const [selectedBpm, setSelectedBpm] = useState<number>(120)
 
@@ -582,9 +582,11 @@ const CueSimulation: React.FC = () => {
           <LiveLightsDmxChannelsPreview lightingConfig={rigConfig} />
         </>
       )}
-      {selectedRig === null && (
-        <p className="text-gray-600 dark:text-gray-400 mt-4">{noActiveRigMessage(lightingPrefs)}</p>
-      )}
+      <PreviewRigStatusMessage
+        status={previewRigStatus}
+        rigModePrefs={lightingPrefs}
+        className="mt-4"
+      />
     </div>
   )
 }

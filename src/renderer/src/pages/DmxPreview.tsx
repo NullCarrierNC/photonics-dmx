@@ -11,12 +11,12 @@ import DmxRigSelector from '@renderer/components/DmxRigSelector'
 import AudioCueSelectorPanel from '@renderer/components/AudioCueSelectorPanel'
 import { useDmxPreview } from '@renderer/hooks/useDmxPreview'
 import { useCuePreviewInputPlatform } from '@renderer/hooks/useCuePreviewInputPlatform'
-import { noActiveRigMessage } from '@renderer/utils/rigMessages'
+import PreviewRigStatusMessage from '@renderer/components/PreviewRigStatusMessage'
 import { lightingPrefsAtom } from '@renderer/atoms'
 
 const DmxPreview: React.FC = () => {
   const rigPicker = usePreviewRigPicker()
-  const { selectedRig, rigConfig } = useDmxPreview()
+  const { selectedRig, rigConfig, status } = useDmxPreview()
   const platform = useCuePreviewInputPlatform()
   const prefs = useAtomValue(lightingPrefsAtom)
 
@@ -52,9 +52,7 @@ const DmxPreview: React.FC = () => {
           <LiveLightsDmxChannelsPreview lightingConfig={rigConfig} />
         </>
       )}
-      {selectedRig === null && (
-        <p className="text-gray-600 dark:text-gray-400 mt-4">{noActiveRigMessage(prefs)}</p>
-      )}
+      <PreviewRigStatusMessage status={status} rigModePrefs={prefs} className="mt-4" />
     </div>
   )
 }
