@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import type { IpcMain } from 'electron'
 import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
@@ -9,11 +10,14 @@ type InvokeHandler = (event: unknown, ...args: unknown[]) => unknown
 
 /**
  * An ipcMain that keeps the invoke handlers registered on it, and calls one by channel with an
- * event from a Photonics page carrying `eventFields`.
+ * event from a Photonics page carrying `eventFields`. `page` is the sender's web contents, and
+ * `invokeFrom` calls a handler from another page.
  */
 export function fakeIpcMain(eventFields: object = {}): {
   ipcMain: IpcMain
+  page: EventEmitter
   invoke: (channel: string, ...args: unknown[]) => Promise<unknown>
+  invokeFrom: (page: EventEmitter, channel: string, ...args: unknown[]) => Promise<unknown>
 } {
   const handlers = new Map<string, InvokeHandler>()
   const registrar = {
@@ -22,9 +26,14 @@ export function fakeIpcMain(eventFields: object = {}): {
     },
     on: () => {},
   }
+  const page = new EventEmitter()
+  const invokeFrom = async (sender: EventEmitter, channel: string, ...args: unknown[]) =>
+    handlers.get(channel)!(rendererEvent({ sender, ...eventFields }), ...args)
   return {
     ipcMain: registrar as unknown as IpcMain,
-    invoke: async (channel, ...args) => handlers.get(channel)!(rendererEvent(eventFields), ...args),
+    page,
+    invoke: (channel, ...args) => invokeFrom(page, channel, ...args),
+    invokeFrom,
   }
 }
 

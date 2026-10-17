@@ -1,5 +1,5 @@
 import { handleInvoke } from './handleInvoke'
-import { IpcMain } from 'electron'
+import type { IpcMain, WebContents } from 'electron'
 import type { ControllerManager } from '../controllers/ControllerManager'
 import type { ConsoleModeController } from '../controllers/ConsoleModeController'
 import { LifecycleAbortedError } from '../controllers/ControllerLifecycle'
@@ -24,6 +24,7 @@ import {
 import { AudioCueRegistry } from '../../photonics-dmx/cues/registries/AudioCueRegistry'
 import { isPostProcessingState } from '../../photonics-dmx/helpers/venuePostProcessing'
 import { sendToAllWindows } from '../utils/windowUtils'
+import { onRendererGone } from '../utils/rendererGone'
 import { ipcError } from './ipcResult'
 import { createMockAudioCueData, createMockCueData, type MockCueDataOptions } from './mockCueData'
 import { sendMotionSimCleared, sendMotionSimStarted } from './motionSimulationEvents'
@@ -153,6 +154,51 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     error: 'The simulation was stopped before it started.',
   }
 
+  /** Stop Test Cue, which ends a test effect and any simulated cue left on the chains. */
+  const stopTestCue = async (): Promise<boolean> => {
+    stops.testEffect++
+    try {
+      await controllerManager.stopTestEffect()
+      await stopSimulatedCue()
+      return true
+    } catch (error) {
+      log.error('Error stopping test effect:', error)
+      return false
+    }
+  }
+  // The stop ends the simulator's own cues at any time, and homes the heads only while the chains
+  // are the simulation's to touch.
+  const stopMotion = async (): Promise<void> => {
+    stops.motion++
+    if (chainsHeldRefusal(controllerManager)) sendMotionSimCleared(sim.clearActive())
+    else stopMotionSimAndNotify()
+  }
+  const stopsOf: Record<SimulationKind, () => Promise<unknown>> = {
+    testEffect: stopTestCue,
+    motion: stopMotion,
+  }
+
+  // Each simulation stops with the page that last asked to start it, as no other page knows it
+  // runs. Its own stop releases the page.
+  const startedBy: Record<SimulationKind, { page: WebContents; release: () => void } | null> = {
+    testEffect: null,
+    motion: null,
+  }
+  const releasePage = (kind: SimulationKind): void => {
+    startedBy[kind]?.release()
+    startedBy[kind] = null
+  }
+  const bindToPage = (kind: SimulationKind, page: WebContents): void => {
+    if (startedBy[kind]?.page === page) return
+    releasePage(kind)
+    const release = onRendererGone(page, (reason) => {
+      startedBy[kind] = null
+      log.info(`Stopping the ${kind} simulation: the page that started it ${reason}`)
+      stopsOf[kind]().catch((error: unknown) => log.error(`Error stopping ${kind}:`, error))
+    })
+    startedBy[kind] = { page, release }
+  }
+
   /**
    * Runs a simulation request on the lifecycle queue, answering `refused` when the refusal holds
    * as it arrives or once its turn comes, or a shutdown begins while it waits. The request reads
@@ -243,7 +289,8 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     }
   })
 
-  handleInvoke(ipcMain, LIGHT.START_TEST_EFFECT, log, async (_, data: unknown) => {
+  handleInvoke(ipcMain, LIGHT.START_TEST_EFFECT, log, async (event, data: unknown) => {
+    bindToPage('testEffect', event.sender)
     try {
       return await startTestEffect('yarg', data)
     } catch (error) {
@@ -257,7 +304,8 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
   // re-dispatches on an interval so a held strobe re-fires `cue-called` continuously (a single
   // dispatch would flash once). Firing is refused while the live RB3E listener owns the rig chains
   // (same guard as every simulate handler).
-  handleInvoke(ipcMain, LIGHT.START_RB3_TEST_EFFECT, log, async (_, data: unknown) => {
+  handleInvoke(ipcMain, LIGHT.START_RB3_TEST_EFFECT, log, async (event, data: unknown) => {
+    bindToPage('testEffect', event.sender)
     try {
       return await startTestEffect('rb3', data)
     } catch (error) {
@@ -290,16 +338,9 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     }
   })
 
-  handleInvoke(ipcMain, LIGHT.STOP_TEST_EFFECT, log, async () => {
-    stops.testEffect++
-    try {
-      await controllerManager.stopTestEffect()
-      await stopSimulatedCue()
-      return true
-    } catch (error) {
-      log.error('Error stopping test effect:', error)
-      return false
-    }
+  handleInvoke(ipcMain, LIGHT.STOP_TEST_EFFECT, log, () => {
+    releasePage('testEffect')
+    return stopTestCue()
   })
 
   // Drives the same publisher state the YARG listener feeds, so a real packet arriving later
@@ -356,8 +397,9 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
       log,
       // Answers true once the event fired and false for anything else, a throw included, since the
       // renderer reads the answer as a boolean.
-      (_, data: unknown) =>
-        runSimulatedCue(refusedFalse, async () => {
+      (event, data: unknown) => {
+        bindToPage('testEffect', event.sender)
+        return runSimulatedCue(refusedFalse, async () => {
           if (!controllerManager.getIsInitialized()) return false
           const context = validateSimulationContextPayload(data)
           if (!context.ok) {
@@ -396,11 +438,13 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
             log.error(`Error simulating a ${timing.what}:`, error)
             return false
           }
-        }),
+        })
+      },
     )
   }
 
-  handleInvoke(ipcMain, LIGHT.SIMULATE_INSTRUMENT_NOTE, log, async (_, data: unknown) => {
+  handleInvoke(ipcMain, LIGHT.SIMULATE_INSTRUMENT_NOTE, log, async (event, data: unknown) => {
+    bindToPage('testEffect', event.sender)
     try {
       const payload = validateInstrumentNotePayload(data)
       if (!payload.ok) {
@@ -472,6 +516,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
    * in the platform's registry, clears the running simulation and runs the cue once per chain.
    */
   async function startMotionSimulation<TData, TCue extends SimulatedMotionCue<TData>>(
+    page: WebContents,
     data: unknown,
     domain: MotionRuntimeDomain,
     label: string,
@@ -479,6 +524,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     cueDataFor: (groupId: string) => TData,
     remember: (cue: TCue) => void,
   ) {
+    bindToPage('motion', page)
     return runSimulation(
       refusalAnswer,
       async (refusalNow) => {
@@ -527,8 +573,9 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
   const netMotionCueData = (groupId: string): CueData =>
     simCueData({ venueSize: 'Small', bpm: 120, simulationCueGroup: groupId })
 
-  handleInvoke(ipcMain, LIGHT.START_YARG_MOTION_CUE_SIMULATION, log, (_, data: unknown) =>
+  handleInvoke(ipcMain, LIGHT.START_YARG_MOTION_CUE_SIMULATION, log, (event, data: unknown) =>
     startMotionSimulation(
+      event.sender,
       data,
       'yarg',
       'YARG',
@@ -539,8 +586,9 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
   )
 
   // RB3 motion has no beat to re-run on, so the one start drives its time-based motion.
-  handleInvoke(ipcMain, LIGHT.START_RB3_MOTION_CUE_SIMULATION, log, (_, data: unknown) =>
+  handleInvoke(ipcMain, LIGHT.START_RB3_MOTION_CUE_SIMULATION, log, (event, data: unknown) =>
     startMotionSimulation(
+      event.sender,
       data,
       'rb3',
       'RB3',
@@ -550,8 +598,9 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     ),
   )
 
-  handleInvoke(ipcMain, LIGHT.START_AUDIO_MOTION_CUE_SIMULATION, log, (_, data: unknown) =>
+  handleInvoke(ipcMain, LIGHT.START_AUDIO_MOTION_CUE_SIMULATION, log, (event, data: unknown) =>
     startMotionSimulation(
+      event.sender,
       data,
       'audio',
       'Audio',
@@ -561,12 +610,9 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     ),
   )
 
-  // The stop ends the simulator's own cues at any time, and homes the heads only while the chains
-  // are the simulation's to touch.
   handleInvoke(ipcMain, LIGHT.STOP_MOTION_CUE_SIMULATION, log, async () => {
-    stops.motion++
-    if (chainsHeldRefusal(controllerManager)) sendMotionSimCleared(sim.clearActive())
-    else stopMotionSimAndNotify()
+    releasePage('motion')
+    await stopMotion()
     return { success: true as const }
   })
 
