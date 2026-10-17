@@ -55,7 +55,7 @@ const DEFAULT_KEEPALIVE_MS = 33
 export interface Rb3StageKitCueProcessorOptions {
   /** Keepalive re-dispatch interval; null disables the timer (tests drive tick() directly). */
   keepaliveMs?: number | null
-  /** How long a strobe survives console silence before the keepalive drops it. 0 disables the cut. */
+  /** How long a strobe survives RB3E silence before the keepalive drops it. 0 disables the cut. */
   strobeWatchdogMs?: number
   /** Menu-look dispatch (the ChainFanout in production); drives the RB3 menu cue while in menus.
    *  Omitted in unit tests that only exercise the gameplay cue path. */
@@ -89,8 +89,9 @@ export class Rb3StageKitCueProcessor {
   // The bank the latest lighting packet lit, which ledColor names while it stays lit.
   private lastColour: ColourBank | 'off' = 'off'
   private inMenu = false
-  // Gameplay evidence gate: the keepalive stays silent until the first StageKit packet (or an InGame
-  // game-state) arrives, so cue mode doesn't dispatch a blank RB3 look at ~30 Hz before a song starts.
+  // Gameplay evidence gate: the keepalive stays silent until the first gameplay StageKit packet (or
+  // an InGame game-state) arrives, so cue mode doesn't dispatch a blank RB3 look at ~30 Hz before a
+  // song starts.
   private started = false
   // Last song-span value (started && !inMenu); syncSongSpan fires song notifications on its edges.
   private wasInSong = false
@@ -112,6 +113,7 @@ export class Rb3StageKitCueProcessor {
   })
 
   private readonly boundStageKit = (data: StageKitData): void => this.handleStageKit(data)
+  private readonly boundPacket = (): void => this.strobeWatchdog.packetSeen()
   private readonly boundGameState = (data: { gameState: string }): void =>
     this.handleGameState(data)
   private readonly boundScreenName = (data: { screenName: string }): void =>
@@ -152,6 +154,7 @@ export class Rb3StageKitCueProcessor {
   startListening(listener: EventEmitter): void {
     this.stopListening()
     this.listener = listener
+    listener.on('rb3e:packet', this.boundPacket)
     listener.on('stagekit:data', this.boundStageKit)
     listener.on('rb3e:gameState', this.boundGameState)
     // Screen-name events drive menu entry (state cleanup + the menu look when a dispatch is wired).
@@ -164,6 +167,7 @@ export class Rb3StageKitCueProcessor {
 
   stopListening(): void {
     if (this.listener) {
+      this.listener.off('rb3e:packet', this.boundPacket)
       this.listener.off('stagekit:data', this.boundStageKit)
       this.listener.off('rb3e:gameState', this.boundGameState)
       this.listener.off('rb3e:screenName', this.boundScreenName)
@@ -288,16 +292,15 @@ export class Rb3StageKitCueProcessor {
   }
 
   private handleStageKit(data: StageKitData): void {
-    if (this.inMenu) {
-      // Menu-time packets: only active gameplay evidence (a lit colour bank, a strobe turning on,
-      // or fog turning on) pulls the processor out of the menu. End-of-song teardown traffic —
-      // DisableAll, strobe/fog off, bank clears — leaves the menu look running, and a lost or
-      // late InGame game-state event no longer keeps the song's opening packets from rendering.
+    if (this.inMenu || !this.started) {
+      // In a menu or before any song, only active gameplay evidence (a lit colour bank, a strobe
+      // turning on, or fog turning on) starts the song. End-of-song teardown traffic (DisableAll,
+      // strobe or fog off, bank clears) leaves the menu look running and starts nothing, and a
+      // lost or late InGame game-state event still lets the song's opening packets render.
       if (!isActiveGameplayPacket(data)) return
       this.exitMenu()
     }
     this.started = true // a real packet is gameplay evidence; the keepalive may run
-    this.strobeWatchdog.packetSeen()
     this.syncSongSpan()
     const before = this.ledSnapshot()
 

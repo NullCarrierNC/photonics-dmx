@@ -68,6 +68,52 @@ describe('Rb3GameModeManager', () => {
     expect(onSwitchDue).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the group on a Light-1 edge once rotation turns off after a switch armed', () => {
+    const onSwitchDue = jest.fn()
+    const onPrimaryChange = jest.fn()
+    let rotate = true
+    const mgr = new Rb3GameModeManager(
+      () => ['g1', 'g2'],
+      () => ({ min: 5, max: 5 }),
+      onSwitchDue,
+      () => rotate,
+    )
+    mgr.setOnPrimaryCueChange(onPrimaryChange)
+
+    mockNowMs = 1000
+    mgr.start()
+    const group = mgr.getActivePrimaryGroupId()
+    mockNowMs = 6500
+    mgr.tick()
+    rotate = false
+    mgr.notifyLight1Edge()
+
+    expect(mgr.getActivePrimaryGroupId()).toBe(group)
+    expect(onSwitchDue).not.toHaveBeenCalled()
+    expect(onPrimaryChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows no pending switch once rotation turns off', () => {
+    const schedules: Rb3GameModeSchedulePayload[] = []
+    let rotate = true
+    const mgr = new Rb3GameModeManager(
+      () => ['g1', 'g2'],
+      () => ({ min: 5, max: 5 }),
+      jest.fn(),
+      () => rotate,
+    )
+    mgr.setOnScheduleChange((p) => schedules.push(p))
+
+    mockNowMs = 1000
+    mgr.start()
+    mockNowMs = 6500
+    mgr.tick()
+    rotate = false
+    mgr.tick()
+
+    expect(schedules.at(-1)).toEqual({ deadlineMs: expect.any(Number), pending: false })
+  })
+
   it('arms on the countdown then fires on the next Light-1 edge, and re-arms', () => {
     const onSwitchDue = jest.fn()
     const mgr = new Rb3GameModeManager(

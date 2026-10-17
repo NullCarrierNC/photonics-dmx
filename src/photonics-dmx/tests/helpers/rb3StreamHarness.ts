@@ -153,16 +153,19 @@ export function createRb3StreamHarness(options: Rb3StreamHarnessOptions = {}): R
     fanout,
     processor,
     wire,
-    gameState: (state) =>
+    gameState: (state) => {
+      listener.emit('rb3e:packet')
       listener.emit('rb3e:gameState', {
         gameState: state,
         platform: 'RB3E',
         timestamp: now,
         cueData: null,
-      }),
+      })
+    },
     stageKit: (left, right) => {
       const parsed = parseStageKitData(left, right, stageKitState, now)
       stageKitState = parsed.state
+      listener.emit('rb3e:packet')
       listener.emit('stagekit:data', parsed.data)
     },
     step: async (ms, onTick) => {

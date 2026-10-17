@@ -619,6 +619,7 @@ describe('StageKit strobe watchdog', () => {
   }
 
   function emitStrobe(speed: 'slow' | 'medium' | 'fast' | 'fastest'): void {
+    networkListener.emit('rb3e:packet')
     networkListener.emit('stagekit:data', {
       positions: [],
       color: 'off',
@@ -674,6 +675,17 @@ describe('StageKit strobe watchdog', () => {
     for (let elapsed = 0; elapsed < WINDOW_MS * 3; elapsed += WINDOW_MS / 2) {
       jest.advanceTimersByTime(WINDOW_MS / 2)
       emitStrobe('fast')
+    }
+
+    expect(processor.getStatus().hasActiveStrobeEffects).toBe(true)
+  })
+
+  it('leaves a strobe running while the game sends packets with no StageKit change', () => {
+    emitStrobe('fast')
+
+    for (let elapsed = 0; elapsed < WINDOW_MS * 3; elapsed += WINDOW_MS / 2) {
+      jest.advanceTimersByTime(WINDOW_MS / 2)
+      networkListener.emit('rb3e:packet')
     }
 
     expect(processor.getStatus().hasActiveStrobeEffects).toBe(true)

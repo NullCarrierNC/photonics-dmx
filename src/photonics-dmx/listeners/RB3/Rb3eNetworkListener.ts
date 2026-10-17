@@ -21,9 +21,10 @@ const log = createLogger('Rb3eNetworkListener')
 const PORT = 21070
 
 /**
- * Listens for RB3Enhanced's UDP datagrams and decodes them. StageKit packets are emitted as
- * `stagekit:data`, game state and screen changes as `rb3e:gameState` and `rb3e:screenName`, and a
- * run of datagrams this build cannot read as `packet-format-unrecognised`.
+ * Listens for RB3Enhanced's UDP datagrams and decodes them. Every datagram it reads is announced as
+ * `rb3e:packet`, StageKit packets are emitted as `stagekit:data`, game state and screen changes as
+ * `rb3e:gameState` and `rb3e:screenName`, and a run of datagrams this build cannot read as
+ * `packet-format-unrecognised`.
  */
 export class Rb3eNetworkListener extends EventEmitter {
   private server: dgram.Socket | null = null
@@ -164,6 +165,8 @@ export class Rb3eNetworkListener extends EventEmitter {
         return
       }
       this.rejectMonitor.accepted()
+      // Any datagram, score and band info among them, shows the game is still there.
+      this.emit('rb3e:packet')
 
       const { header, payload } = parsed
       const packetType = header.type

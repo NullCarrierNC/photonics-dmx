@@ -19,9 +19,9 @@ export class Rb3GameModeManager {
   private onPrimaryCueChange: ((groupId: string | null) => void) | null = null
 
   /**
-   * @param getRotationEnabled Read live on every tick: false is the RB3 lighting domain's
-   *   `oncePerSong` mode, where `start()` still picks a group but no switch is ever armed. Reading
-   *   it per tick rather than per song means a change mid-song takes effect without a restart.
+   * @param getRotationEnabled Read live on every tick and Light-1 edge: false is the RB3 lighting
+   *   domain's `oncePerSong` mode, where `start()` still picks a group but no switch is armed or
+   *   fired. Reading it live means a change mid-song takes effect without a restart.
    */
   constructor(
     private readonly getPrimaryGroupPool: () => string[],
@@ -59,21 +59,32 @@ export class Rb3GameModeManager {
     this.dwell.emitCleared()
   }
 
-  /** Run on the ~30 Hz keepalive tick: arm a pending switch once the countdown has elapsed. */
+  /**
+   * Run on the ~30 Hz keepalive tick: arm a pending switch once the countdown has elapsed. With
+   * rotation off, a switch already pending is dropped.
+   */
   public tick(): void {
-    if (!this.started || this.dwell.isPending) return
-    if (!this.getRotationEnabled()) return
+    if (!this.started) return
+    if (!this.getRotationEnabled()) {
+      if (this.dwell.isPending) {
+        this.dwell.clearPending()
+        this.dwell.emit()
+      }
+      return
+    }
+    if (this.dwell.isPending) return
     this.dwell.armIfElapsed()
   }
 
   /**
    * Run on any Light-1 (led-1 / led-1-off) edge: once the countdown has elapsed, rotate the primary
    * group, re-arm the timer, and re-roll motion. A no-op until the timer elapses, so edges before the
-   * deadline are ignored. Emission order per switch: primary change (only when the group actually
-   * changes), then schedule, then motion re-roll, matching the audio flow.
+   * deadline are ignored, and a no-op while rotation is off. Emission order per switch: primary
+   * change (only when the group actually changes), then schedule, then motion re-roll, matching the
+   * audio flow.
    */
   public notifyLight1Edge(): void {
-    if (!this.started || !this.dwell.isPending) return
+    if (!this.started || !this.dwell.isPending || !this.getRotationEnabled()) return
     this.dwell.clearPending()
     const changed = this.switchToNextGroup()
     this.scheduleNext()

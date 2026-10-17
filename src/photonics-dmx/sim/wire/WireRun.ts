@@ -193,6 +193,7 @@ export class WireRun {
       this.rb3Processor = new Rb3StageKitCueProcessor(this.fanout.cueRuntime('rb3'))
       this.rb3Processor.startListening(this.rb3Input)
     }
+    this.rb3Input.emit('rb3e:packet')
     this.rb3Input.emit('rb3e:gameState', {
       gameState: 'InGame',
       platform: 'RB3E',
@@ -212,6 +213,7 @@ export class WireRun {
     }
     const { data, state } = parseStageKitData(left, right, this.stageKitState, Date.now())
     this.stageKitState = state
+    this.rb3Input.emit('rb3e:packet')
     this.rb3Input.emit('stagekit:data', data)
   }
 
