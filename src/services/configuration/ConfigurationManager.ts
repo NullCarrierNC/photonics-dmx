@@ -460,6 +460,21 @@ export class ConfigurationManager {
     await this.accessories.mutate((current) => ({ ...current, accessories }))
   }
 
+  /**
+   * Saves the list `change` makes of the stored one, read in the same serialised turn as the
+   * write. Returns the list it leaves.
+   */
+  async updateAccessories(
+    change: (current: DmxAccessory[]) => DmxAccessory[],
+  ): Promise<DmxAccessory[]> {
+    let next: DmxAccessory[] = []
+    await this.accessories.mutate((current) => {
+      next = change(current.accessories)
+      return next === current.accessories ? current : { ...current, accessories: next }
+    })
+    return next
+  }
+
   getLightLibrary(): DmxFixture[] {
     return LightTypes
   }

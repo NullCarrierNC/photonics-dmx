@@ -21,10 +21,7 @@ const log = createLogger('preferenceLiveApply')
 
 /** The parts of ControllerManager a live apply reaches. */
 export interface LiveApplyTargets {
-  getConfig(): Pick<
-    ConfigurationManager,
-    'getAllPreferences' | 'getAccessories' | 'saveAccessories'
-  >
+  getConfig(): Pick<ConfigurationManager, 'getAllPreferences' | 'updateAccessories'>
   setAccessories(accessories: readonly DmxAccessory[]): void
   getDmxPublisher(): Pick<DmxPublisher, 'setOutputRateHz' | 'setWhiteChannelMixMode'> | null
   getVenueFrameProcessor(): Pick<VenueFrameProcessor, 'setVenuePostProcessingEnabled'>

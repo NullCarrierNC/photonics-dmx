@@ -38,7 +38,7 @@ function fakeControllerManager() {
   const getAllPreferences = jest.fn((): AppPreferences => DEFAULT_PREFERENCES)
   const applyRb3ProcessingMode = jest.fn(async () => {})
   const accessories = { list: [] as DmxAccessory[] }
-  const saveAccessories = jest.fn(async (_list: DmxAccessory[]) => {})
+  const saveAccessories = jest.fn((_list: DmxAccessory[]) => {})
   const setAccessories = jest.fn((_list: readonly DmxAccessory[]) => {})
   const controllerManager: LiveApplyTargets = {
     getMasterOutput: () => master,
@@ -46,8 +46,12 @@ function fakeControllerManager() {
     getVenueFrameProcessor: () => venue,
     getConfig: () => ({
       getAllPreferences,
-      getAccessories: () => accessories.list,
-      saveAccessories,
+      updateAccessories: async (change: (current: DmxAccessory[]) => DmxAccessory[]) => {
+        const next = change(accessories.list)
+        if (next !== accessories.list) saveAccessories(next)
+        accessories.list = next
+        return next
+      },
     }),
     setAccessories,
     applyRb3ProcessingMode,
@@ -138,7 +142,7 @@ describe('preference live apply', () => {
     expect(onBlackoutShortcutChanged).toHaveBeenCalledTimes(1)
   })
 
-  it('turns off an accessory whose key the new blackout key takes', () => {
+  it('turns off an accessory whose key the new blackout key takes', async () => {
     const { controllerManager, getAllPreferences, accessories, saveAccessories, setAccessories } =
       fakeControllerManager()
     const backtick = smokeMachine({
@@ -160,13 +164,15 @@ describe('preference live apply', () => {
       { controllerManager, onBlackoutShortcutChanged: jest.fn(), masterAtSaveStart: FULL },
     )
 
+    await new Promise<void>((resolve) => setImmediate(resolve))
+
     const turnedOff = [{ ...backtick, enabled: false }, smokeMachine({ id: 'smoke-2' })]
     expect(setAccessories).toHaveBeenCalledWith(turnedOff)
     expect(saveAccessories).toHaveBeenCalledWith(turnedOff)
     expect(sendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.ACCESSORIES_CHANGED, turnedOff)
   })
 
-  it('leaves the accessories alone when no key collides', () => {
+  it('leaves the accessories alone when no key collides', async () => {
     const { controllerManager, accessories, saveAccessories, setAccessories } =
       fakeControllerManager()
     accessories.list = [smokeMachine()]
@@ -175,6 +181,8 @@ describe('preference live apply', () => {
       { blackoutShortcutKey: 'backquote' },
       { controllerManager, onBlackoutShortcutChanged: jest.fn(), masterAtSaveStart: FULL },
     )
+
+    await new Promise<void>((resolve) => setImmediate(resolve))
 
     expect(setAccessories).not.toHaveBeenCalled()
     expect(saveAccessories).not.toHaveBeenCalled()
