@@ -391,7 +391,8 @@ export class CueSelectionPolicy {
 
   /**
    * The cue type outlived its lifetime: its next pick is a fresh one that avoids the group it
-   * holds, when another active group serves it. Once Per Song keeps the song's group.
+   * holds, when another active group serves it. Once Per Song keeps the song's group, and Stage
+   * Kit priority Prefer for tracked keeps a tracked song on the Stage Kit group.
    */
   public expireSelection(cueType: CueType): void {
     const held = this.live.lastGroupSelection.get(cueType)
