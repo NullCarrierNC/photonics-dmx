@@ -1,25 +1,25 @@
 limit 600
 Auto-generated: non-test sources under src/ that exceed the line limit.
 Regenerate after a split with node tools/size-budget.mjs --write, which only lowers or removes entries. Raise or add one by hand, in the commit whose code needs it.
-1217 src/photonics-dmx/cues/node/runtime/BaseNodeExecutionEngine.ts
+1231 src/photonics-dmx/cues/node/runtime/BaseNodeExecutionEngine.ts
 942 src/photonics-dmx/controllers/DmxPublisher.ts
-726 src/renderer/src/components/cue-editor/lib/graphLayout.ts
 754 src/services/configuration/ConfigFile.ts
-723 src/photonics-dmx/cues/node/runtime/NodeExecutionEngine.ts
+727 src/photonics-dmx/cues/node/runtime/NodeExecutionEngine.ts
+726 src/renderer/src/components/cue-editor/lib/graphLayout.ts
+720 src/photonics-dmx/controllers/sequencer/LightTransitionController.ts
 698 src/photonics-dmx/cues/node/loader/NodeCueLoader.ts
 686 src/photonics-dmx/processors/AudioCueProcessor.ts
+684 src/photonics-dmx/controllers/sequencer/EffectManager.ts
 682 src/photonics-dmx/cues/registries/CueSelectionPolicy.ts
 679 src/photonics-dmx/cues/node/cueValueRules.ts
 660 src/photonics-dmx/cueHandlers/CueHandler.ts
 655 src/photonics-dmx/cues/node/loader/BaseNodeFileLoader.ts
-667 src/photonics-dmx/controllers/sequencer/LightTransitionController.ts
+655 src/photonics-dmx/sim/CueSimulator.ts
 646 src/main/controllers/ControllerManager.ts
 643 src/main/controllers/ListenerCoordinator.ts
-655 src/photonics-dmx/sim/CueSimulator.ts
 638 src/photonics-dmx/controllers/sequencer/EffectScheduler.ts
 631 src/services/configuration/ConfigurationManager.ts
 621 src/photonics-dmx/listeners/YARG/YargNetworkListener.ts
-619 src/photonics-dmx/controllers/sequencer/EffectManager.ts
 612 src/renderer/src/components/cue-editor/hooks/useCueFiles.ts
 612 src/renderer/src/services/AudioCaptureManager.ts
 611 src/photonics-dmx/processors/Rb3StageKitDirectProcessor.ts

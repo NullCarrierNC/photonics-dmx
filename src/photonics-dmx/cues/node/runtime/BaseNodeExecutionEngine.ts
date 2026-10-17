@@ -93,6 +93,8 @@ export interface BaseEngineDeps {
   firstSubmissionUsesSetEffectRef?: { use: boolean }
   runtimeCallbacks?: NodeRuntimeCallbacks
   consumeInitialClearPolicy?: () => boolean
+  /** Marks every effect the engine submits as drawn over the look (see `Effect.overlay`). */
+  overlay?: boolean
 }
 
 export abstract class BaseNodeExecutionEngine {
@@ -120,6 +122,8 @@ export abstract class BaseNodeExecutionEngine {
   /** Source of the "first submission uses setEffect" decision when set (CueSession supplies it via GraphExecutionEngine); used in place of {@link firstSubmissionUsesSetEffectRef}. */
   protected readonly consumeInitialClearPolicy?: () => boolean
   protected readonly runtimeCallbacks?: NodeRuntimeCallbacks
+  /** Whether this engine's effects draw over the look. */
+  protected readonly overlay: boolean
 
   constructor(deps: BaseEngineDeps) {
     this.sequencer = deps.sequencer
@@ -129,6 +133,7 @@ export abstract class BaseNodeExecutionEngine {
     this.firstSubmissionUsesSetEffectRef = deps.firstSubmissionUsesSetEffectRef
     this.runtimeCallbacks = deps.runtimeCallbacks
     this.consumeInitialClearPolicy = deps.consumeInitialClearPolicy
+    this.overlay = deps.overlay ?? false
   }
 
   // --- Abstract / overridable hooks for the genuine differences ---------------
@@ -181,6 +186,11 @@ export abstract class BaseNodeExecutionEngine {
   }
 
   // --- Shared logic -----------------------------------------------------------
+
+  /** The effect as this engine submits it, marked as drawn over the look for an overlay engine. */
+  private marked(effect: Effect | null): Effect | null {
+    return effect && this.overlay ? { ...effect, overlay: true } : effect
+  }
 
   /** Returns whether the next effect submission should use setEffect, and consumes the policy. */
   protected getAndConsumeInitialClearPolicy(): boolean {
@@ -905,16 +915,18 @@ export abstract class BaseNodeExecutionEngine {
       }
 
       const submitSingleAction = (): void => {
-        const effect = ActionEffectFactory.buildEffect({
-          action: resolvedAction,
-          lights,
-          waitCondition: undefined,
-          waitTime: 0,
-          resolvedTarget,
-          resolvedColor,
-          resolvedTiming,
-          resolvedLayer,
-        })
+        const effect = this.marked(
+          ActionEffectFactory.buildEffect({
+            action: resolvedAction,
+            lights,
+            waitCondition: undefined,
+            waitTime: 0,
+            resolvedTarget,
+            resolvedColor,
+            resolvedTiming,
+            resolvedLayer,
+          }),
+        )
 
         if (!effect) {
           // Failed to build effect, continue immediately
@@ -1002,11 +1014,13 @@ export abstract class BaseNodeExecutionEngine {
         this.emitNodeExecution('activated', nodeId),
       )
 
-      const composedEffect = ActionEffectFactory.buildEffectChain(
-        mapSetColorChainStepsForEffectFactory(
-          chainData.steps,
-          chainData.baseLights,
-          chainData.baseLayer,
+      const composedEffect = this.marked(
+        ActionEffectFactory.buildEffectChain(
+          mapSetColorChainStepsForEffectFactory(
+            chainData.steps,
+            chainData.baseLights,
+            chainData.baseLayer,
+          ),
         ),
       )
 
@@ -1094,7 +1108,7 @@ export abstract class BaseNodeExecutionEngine {
       return
     }
 
-    const effect = buildSetPositionEffect(resolved)
+    const effect = this.marked(buildSetPositionEffect(resolved))
     if (!effect) {
       log.warn(`Failed to create set-position effect for action ${actionNode.id}`)
       this.emitNodeExecution('deactivated', actionNode.id)

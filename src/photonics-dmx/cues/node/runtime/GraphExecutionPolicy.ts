@@ -55,6 +55,8 @@ export interface GraphExecutionPolicy {
   readonly revisitPolicy: RevisitPolicy
   /** When true, first effect submission uses setEffect (consumed from session). */
   readonly useInitialClearPolicy: boolean
+  /** When true, the run's effects draw over the look and a set replacing the look keeps them. */
+  readonly overlay: boolean
   /** When true, this run can spawn nested effect runs (cue only). */
   readonly canInvokeEffects: boolean
   /** Prefix for logging and effect naming (e.g. "cue:groupId:cueType" or "effect:effectId"). */
@@ -77,12 +79,14 @@ function cueLikeGraphPolicy(
   groupId: string,
   cueId: string,
   useInitialClearPolicy: boolean,
+  overlay: boolean,
 ): GraphExecutionPolicy {
   return {
     entryEventTypes: ['cue-started', 'cue-called'],
     queuing: true,
     revisitPolicy: 'strict',
     useInitialClearPolicy,
+    overlay,
     canInvokeEffects: true,
     getLogPrefix: () => `cue:${groupId}:${cueId}`,
     getEntryNodes(compiled, parameters, entryContext): BaseEventNode[] {
@@ -137,7 +141,7 @@ function cueLikeGraphPolicy(
  * First effect submission may use setEffect to clear prior effects (primary visual cue behaviour).
  */
 export function cueGraphPolicy(groupId: string, cueId: string): GraphExecutionPolicy {
-  return cueLikeGraphPolicy(groupId, cueId, true)
+  return cueLikeGraphPolicy(groupId, cueId, true, false)
 }
 
 /**
@@ -146,14 +150,14 @@ export function cueGraphPolicy(groupId: string, cueId: string): GraphExecutionPo
  * Motion-pattern actions skip re-adding when the resolved config matches an active run (see NodeExecutionEngine).
  */
 export function motionCueGraphPolicy(groupId: string, cueId: string): GraphExecutionPolicy {
-  return cueLikeGraphPolicy(groupId, cueId, false)
+  return cueLikeGraphPolicy(groupId, cueId, false, false)
 }
 
 /**
- * Secondary lighting cue graph policy: never uses the initial setEffect clear. A secondary look
- * draws over the primary, so its first submission adds to the sequencer and leaves the primary's
- * effects running.
+ * Secondary lighting cue graph policy: never uses the initial setEffect clear. A secondary look,
+ * strobes among them, draws over the primary. Its first submission leaves the primary's effects
+ * running, and a new primary's clear leaves the secondary's effects running.
  */
 export function secondaryCueGraphPolicy(groupId: string, cueId: string): GraphExecutionPolicy {
-  return cueLikeGraphPolicy(groupId, cueId, false)
+  return cueLikeGraphPolicy(groupId, cueId, false, true)
 }

@@ -1,7 +1,7 @@
 /**
  * Visual and motion cue policies share the same entry events (cue-started, cue-called, beat, etc.).
- * Motion and secondary lighting cues differ only by useInitialClearPolicy (no setEffect clear on
- * first submission).
+ * Motion and secondary lighting cues make no setEffect clear on first submission, and secondary
+ * lighting cues draw over the look.
  */
 
 import { describe, expect, it } from '@jest/globals'
@@ -113,6 +113,12 @@ describe('GraphExecutionPolicy motion vs visual', () => {
     expect(secondaryCueGraphPolicy('g', 'c').entryEventTypes).toEqual(
       cueGraphPolicy('g', 'c').entryEventTypes,
     )
+  })
+
+  it('only the secondary lighting policy draws over the look', () => {
+    expect(secondaryCueGraphPolicy('g', 'c').overlay).toBe(true)
+    expect(cueGraphPolicy('g', 'c').overlay).toBe(false)
+    expect(motionCueGraphPolicy('g', 'c').overlay).toBe(false)
   })
 
   it('motion cue policy entryEventTypes includes cue-started and cue-called', () => {

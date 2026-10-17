@@ -67,6 +67,16 @@ export function restoreLayers<T>(into: ByLight<T>, from: ByLight<T>): void {
   from.forEach((layers, lightId) => into.set(lightId, layers))
 }
 
+/** Adds copied layers to each light's layers, keeping the ones already there. */
+export function mergeLayers<T>(into: ByLight<T>, from: ByLight<T>): void {
+  for (const [lightId, layers] of from) {
+    if (layers.size === 0) continue
+    const held = into.get(lightId) ?? new Map<number, T>()
+    layers.forEach((entry, layer) => held.set(layer, entry))
+    into.set(lightId, held)
+  }
+}
+
 /** Deletes the layers that only aim and the moves heading to one, leaving each light's entry. */
 export function dropAims(states: ByLight<RGBIO>, transitions: ByLight<TransitionData>): void {
   for (const layers of transitions.values()) {

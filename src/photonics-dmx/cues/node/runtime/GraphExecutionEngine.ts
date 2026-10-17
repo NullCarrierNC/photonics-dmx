@@ -166,6 +166,7 @@ export class GraphExecutionEngine {
       {
         runtimeCallbacks: this.callbacks,
         consumeInitialClearPolicy: () => this.session.consumeInitialClearPolicy(),
+        overlay: this.policy.overlay,
         onContextLifecycle: this.esmLifecycle.onContextLifecycle,
         revisitPolicy: this.policy.revisitPolicy,
         debug: this.debug,

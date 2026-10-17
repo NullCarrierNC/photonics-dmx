@@ -65,10 +65,14 @@ export class EffectCallbackRegistry {
     }
   }
 
-  /** Fire every held callback with `cancelled = true`, then drop them all. */
-  public cancelAll(): void {
-    const pending = [...this.callbacks.values()].flat()
-    this.callbacks.clear()
+  /** Fire every held callback with `cancelled = true` and drop it, except those of `kept` names. */
+  public cancelAll(kept: ReadonlySet<string> = new Set()): void {
+    const pending: CompletionCallback[] = []
+    for (const [name, held] of this.callbacks) {
+      if (kept.has(name)) continue
+      pending.push(...held)
+      this.callbacks.delete(name)
+    }
     for (const callback of pending) {
       try {
         callback(true)

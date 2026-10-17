@@ -175,10 +175,10 @@ export class Sequencer implements ILightingController {
   }
 
   /**
-   * Clears all running effects and starts a new effect. A repeated set of the same name that
-   * targets layer 0 removes only that name's layer-0 run and restarts it at once, so a re-triggered
-   * scene is not torn down each time. On any other layer, a light still running the name queues
-   * this submission behind its current pass.
+   * Clears all running effects but those drawn over the look (see `Effect.overlay`) and starts a
+   * new effect. A repeated set of the same name that targets layer 0 removes only that name's
+   * layer-0 run and restarts it at once, so a re-triggered scene is not torn down each time. On any
+   * other layer, a light still running the name queues this submission behind its current pass.
    *
    * @param name The name of the effect
    * @param effect The effect configuration
