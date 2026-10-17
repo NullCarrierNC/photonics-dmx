@@ -89,93 +89,33 @@ describe('SystemEffectsController', () => {
   })
 
   describe('blackout', () => {
-    it('should set blackout transitions for all lights', async () => {
-      // Reset mocks
-      jest.clearAllMocks()
+    it('fades every tracked light to black on the blackout layer', async () => {
+      const done = systemEffectsController.blackout(1000)
 
-      // Set up test data
-      const movingHeadLight = { id: 'moving-head-1' }
-      const rgbLight = { id: 'rgb-fixture-1' }
-      const blackoutDuration = 1000
-
-      // Mock the internal methods
-      ;(systemEffectsController as any).getLights = jest
-        .fn()
-        .mockReturnValue([movingHeadLight, rgbLight])
-
-      // Set isBlackingOut to true to simulate blackout state
-      ;(systemEffectsController as any).isBlackingOut = true
-
-      // Since we're manually setting isBlackingOut, we can skip the sequencer facade
-      // and directly call the methods on the controller to simulate the effects
-      lightTransitionController.setTransition(
-        'moving-head-1',
-        255,
-        createMockRGBIP(),
-        createMockRGBIP({ red: 0, green: 0, blue: 0, intensity: 0 }),
-        blackoutDuration,
-        'linear',
-      )
-
-      lightTransitionController.setTransition(
-        'rgb-fixture-1',
-        255,
-        createMockRGBIP(),
-        createMockRGBIP({ red: 0, green: 0, blue: 0, intensity: 0 }),
-        blackoutDuration,
-        'linear',
-      )
-
-      // Verify blackout state is active
       expect(systemEffectsController.isBlackoutActive()).toBe(true)
+      for (const lightId of ['moving-head-1', 'rgb-fixture-1']) {
+        expect(lightTransitionController.setTransition).toHaveBeenCalledWith(
+          lightId,
+          255,
+          expect.any(Object),
+          expect.objectContaining({ red: 0, green: 0, blue: 0, intensity: 0, opacity: 1 }),
+          1000,
+          'linear',
+        )
+      }
 
-      // Verify setTransition was called for each light
-      expect(lightTransitionController.setTransition).toHaveBeenCalledWith(
-        'moving-head-1',
-        255, // Blackout layer
-        expect.any(Object), // startState
-        expect.objectContaining({
-          red: 0,
-          green: 0,
-          blue: 0,
-          intensity: 0,
-        }), // endState
-        expect.any(Number), // duration
-        expect.any(String), // easing
-      )
-
-      expect(lightTransitionController.setTransition).toHaveBeenCalledWith(
-        'rgb-fixture-1',
-        255, // Blackout layer
-        expect.any(Object), // startState
-        expect.objectContaining({
-          red: 0,
-          green: 0,
-          blue: 0,
-          intensity: 0,
-        }), // endState
-        expect.any(Number), // duration
-        expect.any(String), // easing
-      )
+      await jest.advanceTimersByTimeAsync(1100)
+      await done
     })
 
-    it('should cancel existing blackout when requested', async () => {
-      // Set isBlackingOut to true to simulate active blackout
-      ;(systemEffectsController as any).isBlackingOut = true
-
-      // Verify blackout is active
+    it('cancels a running blackout and drops its fade', async () => {
+      const done = systemEffectsController.blackout(1000)
       expect(systemEffectsController.isBlackoutActive()).toBe(true)
 
-      // Manually set blackout state to false
-      ;(systemEffectsController as any).isBlackingOut = false
+      systemEffectsController.cancelBlackout()
+      await done
 
-      // Simulate removing transitions by layer
-      lightTransitionController.removeTransitionsByLayer(255)
-
-      // Verify blackout is no longer active
       expect(systemEffectsController.isBlackoutActive()).toBe(false)
-
-      // Verify transitions were cleared
       expect(lightTransitionController.removeTransitionsByLayer).toHaveBeenCalledWith(255)
     })
   })
