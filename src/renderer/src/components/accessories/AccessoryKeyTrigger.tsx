@@ -46,6 +46,8 @@ export function AccessoryKeyTrigger({
   const [problem, setProblem] = useState<string | null>(null)
   const blackout = blackoutShortcutOf(useAtomValue(lightingPrefsAtom))
   const systemWideAllowed = isSystemWideKeyBinding(trigger.binding)
+  // The window's blackout listener takes a bare backtick before the recorder sees it.
+  const backtickIsBlackout = blackout.key === 'backquote' && blackout.scope !== 'disabled'
 
   const record = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
     if (!recording) return
@@ -120,6 +122,11 @@ export function AccessoryKeyTrigger({
           </option>
         </select>
       </div>
+      {recording && backtickIsBlackout && (
+        <p className="text-xs text-gray-500 dark:text-gray-400">
+          The backtick is the blackout key, so pressing it here toggles blackout.
+        </p>
+      )}
       {problem && (
         <p role="alert" className="text-xs text-red-600 dark:text-red-400">
           {problem}
