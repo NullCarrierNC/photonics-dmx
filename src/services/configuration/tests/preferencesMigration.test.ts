@@ -385,6 +385,43 @@ describe('a stored Art-Net Sub Universe', () => {
   })
 })
 
+describe('a stored Art-Net address the settings save refuses', () => {
+  const withArtNet = (artNetConfig: Record<string, unknown>): AppPreferences =>
+    ({ ...DEFAULT_PREFERENCES, artNetConfig }) as AppPreferences
+  const stored = { host: '10.0.0.5', net: 2, subnet: 0, universe: 3, port: 6454 }
+
+  it.each([
+    [16, 0, 1, 0],
+    [20, 0, 1, 4],
+    [300, 1, 2, 12],
+    [32767, 127, 15, 15],
+  ])('moves a Universe of %p into Net %p, Subnet %p and Universe %p', (flat, net, subnet, low) => {
+    const out = healStoredSenderConfigs(withArtNet({ ...stored, universe: flat }))
+
+    expect(out.artNetConfig).toEqual({ ...stored, net, subnet, universe: low })
+  })
+
+  it.each([
+    ['universe', 40000, 0],
+    ['universe', 20.5, 0],
+    ['universe', -1, 0],
+    ['universe', 'twenty', 0],
+    ['subnet', 16, 0],
+    ['net', 128, 0],
+    ['port', 70000, 6454],
+  ])('loads a stored %s of %p as its default %p', (field, value, fallback) => {
+    const out = healStoredSenderConfigs(withArtNet({ ...stored, [field]: value }))
+
+    expect(out.artNetConfig).toEqual({ ...stored, [field]: fallback })
+  })
+
+  it('loads a Universe of 20 as an address the enable payload accepts', () => {
+    const out = healStoredSenderConfigs(withArtNet({ ...stored, universe: 20 }))
+
+    expect(validateSenderEnablePayload({ sender: 'artnet', ...out.artNetConfig }).ok).toBe(true)
+  })
+})
+
 describe('a healed sACN universe starts a sender', () => {
   it('heals a stored zero into a universe the enable payload accepts', () => {
     const prefs = {

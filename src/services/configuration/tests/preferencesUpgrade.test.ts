@@ -14,6 +14,14 @@ import { DEFAULT_AUDIO_CONFIG } from '../../../photonics-dmx/listeners/Audio'
 import { createDefaultCueDomains } from '../cueDomainTypes'
 import { normalizeLagCompensationMs } from '../../../shared/lagCompensation'
 import { reconcileEnabledGroups } from '../../../main/controllers/cueGroupReconcile'
+import { validatePreferencesSave } from '../../../main/ipc/validation/prefsSaveValidation'
+import { validateSenderEnablePayload } from '../../../main/ipc/validation/senderValidation'
+import { DEFAULT_AUDIO_GAME_MODE } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
+
+const ALPHA7_USER = path.join(
+  __dirname,
+  '../../../photonics-dmx/tests/historical/v0.7.0-alpha.7-user',
+)
 
 /** The group ids of the YARG lighting libraries this build ships. */
 function shippedYargGroups(): string[] {
@@ -202,6 +210,20 @@ describe('PreferencesConfigFile upgrade path', () => {
     ])
     expect(prefs.sacnConfig?.universe).toBe(1)
     expect(prefs.yargFallbackCueTimeMs).toBe(33)
+  })
+
+  it('loads an alpha.7 Art-Net Universe above 15 as an address the enable and the save take', () => {
+    const appData = freshAppData()
+    const stored = JSON.parse(fs.readFileSync(path.join(ALPHA7_USER, 'prefs.json'), 'utf-8'))
+    stored.data.artNetConfig = { ...stored.data.artNetConfig, subnet: 0, subuni: 0, universe: 20 }
+    seedPrefs(appData, stored.version, stored.data)
+
+    const { artNetConfig } = new PreferencesConfigFile().get()
+
+    expect(artNetConfig).toEqual(expect.objectContaining({ net: 0, subnet: 1, universe: 4 }))
+    expect(validateSenderEnablePayload({ sender: 'artnet', ...artNetConfig }).ok).toBe(true)
+    const host = { artNetConfig: { ...artNetConfig, host: '10.0.0.5' } }
+    expect(validatePreferencesSave(host, () => DEFAULT_AUDIO_GAME_MODE).ok).toBe(true)
   })
 
   it('seeds cue domains missing from a same-version file instead of wiping it', () => {

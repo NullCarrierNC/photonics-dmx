@@ -17,6 +17,12 @@ import {
 import { isIPv4 } from 'net'
 import type { ConfigRepairReport } from './configCorruptTypes'
 import { clampSacnUniverse } from '../../shared/sacnUniverse'
+import {
+  ART_NET_BOUNDS,
+  ART_NET_PORT_ADDRESS_MAX,
+  type ArtNetBoundedField,
+} from '../../shared/artNetAddress'
+import { validateNumberInRange } from '../../shared/payloadValidation'
 import { ipv4AddressForInterface } from '../../photonics-dmx/senders/sacnInterfaces'
 import { isPlainObject } from '../../shared/plainObject'
 import { clampClockRateMs } from '../../shared/clockRate'
@@ -302,20 +308,43 @@ export function foldStraySenderFlatKeys(prefs: AppPreferences): AppPreferences {
 }
 
 /**
+ * An Art-Net block with each address field the settings save refuses brought back. A whole Universe
+ * from 16 to 32767 is a flat 15-bit Port-Address, so it moves into Net, Subnet and Universe. Any
+ * other address field the save refuses takes its default.
+ */
+function healStoredArtNetAddress<T extends Record<string, unknown>>(artNet: T): T {
+  let out = artNet
+  const { universe } = artNet
+  const flat = typeof universe === 'number' && Number.isInteger(universe)
+  if (flat && universe >= 16 && universe <= ART_NET_PORT_ADDRESS_MAX) {
+    out = { ...out, net: universe >> 8, subnet: (universe >> 4) & 15, universe: universe & 15 }
+  }
+  for (const field of Object.keys(ART_NET_BOUNDS) as ArtNetBoundedField[]) {
+    const value = out[field]
+    if (value === undefined || value === null) continue
+    const { min, max } = ART_NET_BOUNDS[field]
+    if (validateNumberInRange(value, min, max, field, { integer: true }).ok) continue
+    out = { ...out, [field]: DEFAULT_PREFERENCES.artNetConfig?.[field] }
+  }
+  return out
+}
+
+/**
  * Brings stored sender settings that the drivers cannot use back into range.
  *
  * A universe outside what sACN defines makes the sender throw as it is built, which leaves the
  * output off on this launch and every later one. An sACN interface held as a name or a non-IPv4
  * address moves onto that interface's IPv4 address, or back to the system choice when this machine
  * has no such interface. An Art-Net Sub Universe from 1 to 255 is the port address's low byte, so
- * it moves into Subnet and Universe, and any other one is dropped. Returns the preferences it was
- * given when there is nothing to bring back, so a load that changes nothing is not written out
- * again.
+ * it moves into Subnet and Universe, and any other one is dropped. An Art-Net address field the
+ * settings save refuses is brought back after it. Returns the preferences it was given when there
+ * is nothing to bring back, so a load that changes nothing is not written out again.
  *
  * @param report Told which stored fields changed, one message for each kind of change. A missing
  * Open DMX rate seeded with its default and a Sub Universe the sender ignored change nothing it
  * sends. A missing Enttec Pro rate is seeded with its default unreported, which moves a file from
- * a build with no Enttec rate setting from 20 Hz to 40 Hz.
+ * a build with no Enttec rate setting from 20 Hz to 40 Hz. An Art-Net address field brought back
+ * is unreported.
  */
 export function healStoredSenderConfigs(
   prefs: AppPreferences,
@@ -358,6 +387,12 @@ export function healStoredSenderConfigs(
     // A falsy Sub Universe is one dmxnet ignores, so dropping it moves no address.
     if (fits) adjusted.push('artNetConfig.subuni')
     else if (subuni) dropped.push('artNetConfig.subuni')
+  }
+
+  const artNetAddress = next?.artNetConfig
+  if (isPlainObject(artNetAddress)) {
+    const healed = healStoredArtNetAddress(artNetAddress)
+    if (healed !== artNetAddress) next = { ...next, artNetConfig: healed }
   }
 
   const enttec = next?.enttecProConfig
