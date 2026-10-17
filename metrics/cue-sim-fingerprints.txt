@@ -2,7 +2,7 @@ duration 4000 bpm 120 front 4 back 4 strobe 2 level 0.6 window 250 sampling publ
 Auto-generated: seeded bundled-cue simulations. Each line holds the cue, its timeline digest, a digest per light in rig order and a digest per window.
 Rewrite with `npm run cue-sim:check -- --write` in the commit whose cue or engine change moved them.
 audio__audio-70s-light-organs__audio-70s-bass-cymbal 2d98cb0e60e3 80f3cc.80f3cc.80f3cc.80f3cc.80f3cc.80f3cc.80f3cc.80f3cc.d71b32.d71b32 4920.e3b0.e3b0.8e5c.e3b0.e3b0.506b.e3b0.e3b0.f7f7.e3b0.e3b0.0a10.31c6.e3b0.e3b0.e3b0
-audio__audio-70s-light-organs__audio-70s-beat-strobe 5546fd9d2089 2eafa1.2eafa1.2eafa1.2eafa1.2eafa1.2eafa1.2eafa1.2eafa1.d71b32.d71b32 ad96.a281.86d4.4d97.b9e9.4f7e.7f39.26a6.6f06.712d.460b.9656.f318.6b5b.9452.c03c.e3b0
+audio__audio-70s-light-organs__audio-70s-beat-strobe 0833b1f17efc 1b7a30.1b7a30.1b7a30.1b7a30.1b7a30.1b7a30.1b7a30.1b7a30.d71b32.d71b32 2f14.fc7a.4498.4de1.cf66.dc24.eaa9.cd94.b3b6.5e5e.b395.6f61.613e.a5f9.c5f4.4758.e3b0
 audio__audio-70s-light-organs__audio-70s-eight-band 09e66ee116fe 3c7b17.49ff17.123db6.6dfc7c.50be08.fc710e.78638b.0d2f31.d71b32.d71b32 6437.e3b0.e3b0.2341.ee64.e3b0.af57.1cdd.8640.606a.4b7a.e3b0.8f40.867e.8989.90f1.e3b0
 audio__audio-70s-light-organs__audio-70s-instrument-isolation 2d7eba24ef11 80f3cc.80f3cc.195972.195972.d27410.d27410.d27410.d27410.d71b32.d71b32 0038.e3b0.e3b0.e94b.e3b0.e3b0.7f82.446c.e3b0.ba71.e3b0.e3b0.64a7.54d4.e3b0.e3b0.e3b0
 audio__audio-70s-light-organs__audio-70s-layered-spectrum 0775a78b56bd 8c5310.8c5310.8c5310.8c5310.8c5310.8c5310.8c5310.8c5310.d71b32.d71b32 32b6.e3b0.e3b0.1f6c.1860.e3b0.4dfb.e3b0.e3b0.1f0c.1ce3.e3b0.0400.d9e3.e3b0.e3b0.e3b0
@@ -24,7 +24,7 @@ audio__audio-motion-default__motion-searchlights 1a14913f151c 8c1ae1.856d65.6389
 audio__audio-motion-default__motion-still 1a33bbb950dc d8fb2f.88a299.99631f.7a5044.b434e7.966b73.b5a88f.62564f.d71b32.d71b32 ddd3.e3b0.2f6b.e3b0.9998.e3b0.16d8.e3b0.2078.e3b0.f1c6.e3b0.9f46.e3b0.3f89.e3b0.e3b0
 audio__audio-motion-default__motion-vogue-slow fb7f33fb2f20 dde7e6.d1476e.5cba75.58800f.d419f7.5ae4be.e489ab.1d4fb7.d71b32.d71b32 23f3.e3b0.de00.2631.769e.e3b0.6f2e.e3b0.990e.e3b0.01bb.07b4.8e6b.e3b0.94d6.e3b0.e3b0
 audio__audio-motion-default__motion-wave-slow ff52d4441e22 87a782.b8c700.b478e1.1696e8.5b42d9.d7972d.34f8d9.fff02a.d71b32.d71b32 a67c.bb6f.54af.f8e3.a805.43f6.b231.efae.f40f.754f.e8d1.6033.f1c9.0b34.5463.654a.e3b0
-audio__audio-rock__audio-rock-arena-flash 9c5bbcb78e9c 9965ed.9965ed.9965ed.9965ed.34417e.34417e.34417e.34417e.d71b32.d71b32 3450.e3b0.4f0b.e3b0.03e8.e3b0.ee74.e3b0.9aab.e3b0.0335.e3b0.69c4.e3b0.0cf8.e3b0.e3b0
+audio__audio-rock__audio-rock-arena-flash 250f0a569f19 7ebfac.7ebfac.7ebfac.7ebfac.5f8581.5f8581.5f8581.5f8581.d71b32.d71b32 c633.e3b0.c5ba.e3b0.d55f.e3b0.3e68.e3b0.8744.e3b0.b948.e3b0.5ffa.e3b0.c671.e3b0.e3b0
 audio__audio-rock__audio-rock-kick-snare ad6260b08a9c e4636b.e4636b.d0f648.d0f648.c062c2.c062c2.c062c2.c062c2.d71b32.d71b32 2a86.e3b0.e3b0.9667.e3b0.e3b0.8893.cfa5.1504.9ddd.e3b0.e3b0.e3b0.a6ce.2642.4786.e3b0
 audio__audio-rock__audio-rock-metal-wall 924d4d5634ae 65734b.65734b.65734b.65734b.65734b.65734b.65734b.65734b.d71b32.d71b32 d9ef.e3b0.e3b0.f8b1.e3b0.e3b0.4dfb.e3b0.e3b0.69c4.c04e.e3b0.3ced.df49.c5bf.ffa4.e3b0
 audio__audio-rock__audio-rock-power-chord d14e0b493e16 56633f.56633f.56633f.56633f.56633f.56633f.56633f.56633f.d71b32.d71b32 d2a9.e3b0.e3b0.542d.e3b0.e3b0.b202.e3b0.e3b0.b641.ba2f.e3b0.1c07.bc1b.c470.bc61.e3b0
@@ -36,10 +36,10 @@ audio__audio-stagekit__audio-sk-harmony 07d51df2876d 842476.c360ca.217cdb.5cc221
 audio__audio-stagekit__audio-sk-intro dd14103f2c50 15ee55.15ee55.15ee55.15ee55.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32 b96a.e3b0.e3b0.d79c.e3b0.e3b0.e3b0.e3b0.e3b0.6be8.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0
 audio__audio-stagekit__audio-sk-searchlights 5def52ae6ca4 e37f40.4a68f5.e37017.d22a01.52e871.ea47ef.a375a4.3bd518.d71b32.d71b32 1f3d.8d30.2e6d.a3ee.e4a7.39d8.79af.c6dd.edb1.a96e.9721.4e6e.4198.aa2e.855d.26aa.e3b0
 audio__audio-stagekit__audio-sk-silhouettes 38e0da468f97 d8774d.d8774d.d8774d.d8774d.d8774d.d8774d.d8774d.d8774d.d71b32.d71b32 8c62.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0.e3b0
-audio__audio-stagekit__audio-sk-strobe-fast 0e96a7b9d9e8 d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.4a84e3.4a84e3 0b76.2641.12ec.9f4a.8fe0.2fec.9c1f.d5a2.f46e.869a.e2a3.9636.441e.6ee4.536c.60d8.e3b0
-audio__audio-stagekit__audio-sk-strobe-fastest 79e2fc9a9c20 d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.0cbddb.0cbddb fd10.3b92.334c.fa25.b1d1.61ef.bcc0.29c9.5fbb.fbe4.c85f.b7ae.d2e4.e286.3e54.7926.e3b0
-audio__audio-stagekit__audio-sk-strobe-medium 8c1cffda8c51 d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.3ca9b1.3ca9b1 e949.6cc3.18e6.6268.efbc.b85f.9ed3.3a4b.8277.a8cc.bead.184c.124c.467b.cdc6.bc7c.1969
-audio__audio-stagekit__audio-sk-strobe-slow 6dc1daa9b204 d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.7c3e7d.7c3e7d 8a9e.576b.5909.277d.f665.bc3f.3e69.9d13.ed01.f2bd.a2eb.a763.1d02.1dc0.52fb.e618.e3b0
+audio__audio-stagekit__audio-sk-strobe-fast d41f57185106 d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.f704e5.f704e5 0079.6a6e.22b9.f56e.f82a.6f09.9ea2.aaa2.31bb.4db4.7bf8.4cb8.d222.78b9.8d0d.dc40.1d60
+audio__audio-stagekit__audio-sk-strobe-fastest 03f6c3b686c4 d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.17d821.17d821 3253.7aab.084b.ca4c.2d59.6e3a.b812.a283.2a8c.7738.5ac6.3870.66c0.70ed.a068.a548.e3b0
+audio__audio-stagekit__audio-sk-strobe-medium 1ee97479e29e d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.bb9c4a.bb9c4a a1af.5e0e.44f8.5c40.14f9.7b62.ccfc.57ee.a8a9.d282.1ef2.7367.d4bc.917b.a545.3e1f.1969
+audio__audio-stagekit__audio-sk-strobe-slow 5e3818e1675b d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.d71b32.b7e25f.b7e25f 7b1a.8b0c.ec8b.15e1.37f8.b8ed.ab32.3468.dbb8.d736.9ef3.4ce9.3b30.35f5.cf33.d9d5.e3b0
 audio__audio-stagekit__audio-sk-sweep 8cb4fe694615 63f7aa.af2796.d0db07.a9723b.63f7aa.af2796.d0db07.a9723b.d71b32.d71b32 7b1b.e3b0.bb29.e3b0.e901.e3b0.18f9.e3b0.43ff.e3b0.d561.e3b0.7138.e3b0.4ace.e3b0.e3b0
 audio__audio-stagekit__audio-sk-warm-auto 9be8b6d3585a 4591c5.874ace.65b1dd.8c67bf.090d5c.bd964e.c22f72.14ed5b.d71b32.d71b32 5c6a.e3b0.74f8.e3b0.37f7.e3b0.31e4.e3b0.2f2c.e3b0.352e.e3b0.bb01.e3b0.6aab.e3b0.e3b0
 rb3__rb3-bloom__RB3 c08fa29eb9ce ff4931.0bef35.16e15d.f63608.eb1662.5b0fb1.3b7933.7138f4.d71b32.d71b32 b7c6.e3b0.f3dd.9ef0.e3b0.e88d.e3b0.e3b0.949e.e3b0.e3b0.75da.e3b0.c035.e3b0.e3b0.e3b0
