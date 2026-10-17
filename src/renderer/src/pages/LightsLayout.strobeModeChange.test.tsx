@@ -5,13 +5,7 @@ import { randomUUID as nodeRandomUUID } from 'node:crypto'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
-import {
-  activeDmxLightsConfigAtom,
-  activeRigIdAtom,
-  dmxRigsAtom,
-  lightingPrefsAtom,
-  myDmxLightsAtom,
-} from '../atoms'
+import { activeRigIdAtom, dmxRigsAtom, lightingPrefsAtom, myDmxLightsAtom } from '../atoms'
 import {
   ConfigStrobeType,
   FixtureTypes,
@@ -133,7 +127,6 @@ async function renderLoaded(rig: DmxRig) {
     seed: (set) => {
       set(activeRigIdAtom, rig.id)
       set(dmxRigsAtom, [rig])
-      set(activeDmxLightsConfigAtom, rig.config)
       set(myDmxLightsAtom, [fixture])
       set(lightingPrefsAtom, {})
     },

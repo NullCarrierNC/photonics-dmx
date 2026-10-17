@@ -10,7 +10,7 @@ import { emitIpc } from '@renderer/tests/helpers/ipcListenerStub'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
-import { lightingPrefsAtom, myDmxLightsAtom, previewRigIdAtom } from '../atoms'
+import { consoleRigIdAtom, lightingPrefsAtom, myDmxLightsAtom, previewRigIdAtom } from '../atoms'
 import DmxConsole from './DmxConsole'
 import {
   ConfigStrobeType,
@@ -271,6 +271,102 @@ describe('DmxConsole rig choice', () => {
     act(() => store.set(previewRigIdAtom, rig.id))
 
     await waitFor(() => expect(select.value).toBe(rig.id))
+  })
+})
+
+describe('DmxConsole rig without Advanced Mode', () => {
+  const spare: DmxRig = { ...rig, id: 'rig-2', name: 'Rig two', active: false }
+
+  beforeEach(() => {
+    resetIpcApiMock()
+    localStorage.clear()
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([spare, rig])
+    jest
+      .mocked(ipcApi.getDmxRig)
+      .mockImplementation(async (id: string) => [rig, spare].find((r) => r.id === id))
+  })
+
+  afterEach(() => {
+    jest.clearAllMocks()
+    localStorage.clear()
+  })
+
+  it('opens the active rig and names it, whatever an earlier Advanced session chose', async () => {
+    renderWithProviders(<DmxConsole />, {
+      seed: (set) => {
+        set(lightingPrefsAtom, { advancedModeEnabled: false })
+        set(consoleRigIdAtom, spare.id)
+        set(previewRigIdAtom, spare.id)
+      },
+    })
+
+    expect(await screen.findByText('Rig one')).toBeTruthy()
+    await waitFor(() => expect(ipcApi.getDmxRig).toHaveBeenCalledWith(rig.id))
+    expect(ipcApi.getDmxRig).not.toHaveBeenCalledWith(spare.id)
+    expect(screen.queryByRole('combobox')).toBeNull()
+  })
+})
+
+describe('DmxConsole output switches', () => {
+  const template: DmxFixture = {
+    id: 'tpl-1',
+    position: 1,
+    fixture: FixtureTypes.RGB,
+    label: 'Par',
+    name: 'Par',
+    isStrobeEnabled: false,
+    channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 },
+  }
+
+  async function sacnSwitch(templates: DmxFixture[]): Promise<HTMLButtonElement> {
+    renderWithProviders(<DmxConsole />, {
+      seed: (set) => {
+        set(previewRigIdAtom, rig.id)
+        set(myDmxLightsAtom, templates)
+        set(lightingPrefsAtom, {
+          dmxOutputConfig: {
+            sacnEnabled: true,
+            artNetEnabled: false,
+            enttecProEnabled: false,
+            openDmxEnabled: false,
+          },
+        })
+      },
+    })
+    return (await screen.findByRole('switch', { name: 'sACN Out' })) as HTMLButtonElement
+  }
+
+  beforeEach(() => {
+    resetIpcApiMock()
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([rig])
+    jest.mocked(ipcApi.getDmxRig).mockResolvedValue(rig)
+  })
+
+  afterEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it('offers an output while the controllers run and a light is configured', async () => {
+    const sacn = await sacnSwitch([template])
+
+    await waitFor(() => expect(ipcApi.getLifecyclePhase).toHaveBeenCalled())
+    expect(sacn.disabled).toBe(false)
+  })
+
+  it.each(['restarting', 'failed'] as const)(
+    'holds an output while the controllers are %s',
+    async (phase) => {
+      jest.mocked(ipcApi.getLifecyclePhase).mockResolvedValue(phase)
+      const sacn = await sacnSwitch([template])
+
+      await waitFor(() => expect(sacn.disabled).toBe(true))
+    },
+  )
+
+  it('holds an output while no light is configured', async () => {
+    const sacn = await sacnSwitch([])
+
+    expect(sacn.disabled).toBe(true)
   })
 })
 

@@ -1,7 +1,6 @@
 import { useAtom, useSetAtom } from 'jotai'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
-  activeDmxLightsConfigAtom,
   currentPageAtom,
   dmxLightsLibraryAtom,
   dmxRigsAtom,
@@ -54,7 +53,6 @@ import {
   setAudioEnabled,
   getLightLibrary,
   getMyLights,
-  getLightLayout,
   getDmxRigs,
   getSystemStatus,
 } from './ipcApi'
@@ -79,7 +77,6 @@ export const App = (): JSX.Element => {
   const setLightLibrary = useSetAtom(dmxLightsLibraryAtom)
   const setDmxRigs = useSetAtom(dmxRigsAtom)
   const setDmxRigsLoaded = useSetAtom(dmxRigsLoadedAtom)
-  const [, setActiveLightsConfig] = useAtom(activeDmxLightsConfigAtom)
   const [currentPage] = useAtom(currentPageAtom)
   const { isDarkMode, toggleDarkMode } = useDarkMode()
   const [, setPrefs] = useAtom(lightingPrefsAtom)
@@ -390,20 +387,6 @@ export const App = (): JSX.Element => {
 
     void loadMyLights()
   }, [setMyLights])
-
-  // Load light layout effect
-  useEffect(() => {
-    const loadLightLayout = async (): Promise<void> => {
-      try {
-        const data = await getLightLayout()
-        setActiveLightsConfig(data || null)
-      } catch (error) {
-        log.error('Failed to load light layout:', error)
-      }
-    }
-
-    void loadLightLayout()
-  }, [setActiveLightsConfig])
 
   // Load DMX rigs at app start so any page that surfaces rig-aware UI (e.g. RoutedRigsHint
   // under the wire-sender toggles on the Status page) has data on first paint instead of

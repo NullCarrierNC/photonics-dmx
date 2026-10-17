@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useAtom, useAtomValue } from 'jotai'
 import { dmxRigsAtom, lightingPrefsAtom, previewRigIdAtom } from '../atoms'
-import { saveDmxRig } from '../ipcApi'
+import { getDmxRig, saveDmxRig } from '../ipcApi'
 import { restartErrorOf, restartFailureMessage, wasRefused } from '../ipc/ipcResult'
 import { useActivePreviewRigs } from './useActivePreviewRigs'
 import type { DmxRig } from '../../../photonics-dmx/types'
@@ -28,7 +28,8 @@ export interface PreviewRigPicker {
 /**
  * The rig picker DMX Preview and Cue Simulation share. With several active rigs allowed it picks
  * which active rig to preview. With one allowed it lists every rig, and picking one makes it the
- * active rig, which main applies by deactivating the others in the same write.
+ * active rig, which main applies by deactivating the others in the same write. The rig is re-read
+ * from main for that write, so a calibration main saved since the list was read stays on the rig.
  */
 export function usePreviewRigPicker(): PreviewRigPicker {
   const prefs = useAtomValue(lightingPrefsAtom)
@@ -65,7 +66,12 @@ export function usePreviewRigPicker(): PreviewRigPicker {
     setBusy(true)
     setError(null)
     try {
-      const result = await saveDmxRig({ ...rig, active: true })
+      const stored = await getDmxRig(rigId)
+      if (!stored) {
+        setError(`Could not make ${rig.name} the active rig. It is not saved.`)
+        return
+      }
+      const result = await saveDmxRig({ ...stored, active: true })
       if (wasRefused(result)) {
         log.error(`Refused to make ${rig.name} the active rig:`, result.error)
         setError(`Could not make ${rig.name} the active rig. ${result.error ?? ''}`.trim())

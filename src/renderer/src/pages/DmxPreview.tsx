@@ -1,4 +1,5 @@
 import React from 'react'
+import { useAtomValue } from 'jotai'
 import { usePreviewRigPicker } from '@renderer/hooks/usePreviewRigPicker'
 import {
   DockedLightsDmxPreview,
@@ -10,12 +11,14 @@ import DmxRigSelector from '@renderer/components/DmxRigSelector'
 import AudioCueSelectorPanel from '@renderer/components/AudioCueSelectorPanel'
 import { useDmxPreview } from '@renderer/hooks/useDmxPreview'
 import { useCuePreviewInputPlatform } from '@renderer/hooks/useCuePreviewInputPlatform'
-import { NO_ACTIVE_RIG_MESSAGE } from '@renderer/utils/rigMessages'
+import PreviewRigStatusMessage from '@renderer/components/PreviewRigStatusMessage'
+import { lightingPrefsAtom } from '@renderer/atoms'
 
 const DmxPreview: React.FC = () => {
   const rigPicker = usePreviewRigPicker()
-  const { selectedRig, rigConfig } = useDmxPreview()
+  const { selectedRig, rigConfig, status } = useDmxPreview()
   const platform = useCuePreviewInputPlatform()
+  const prefs = useAtomValue(lightingPrefsAtom)
 
   return (
     <div className="p-6 w-full mx-auto bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-200">
@@ -49,9 +52,7 @@ const DmxPreview: React.FC = () => {
           <LiveLightsDmxChannelsPreview lightingConfig={rigConfig} />
         </>
       )}
-      {selectedRig === null && (
-        <p className="text-gray-600 dark:text-gray-400 mt-4">{NO_ACTIVE_RIG_MESSAGE}</p>
-      )}
+      <PreviewRigStatusMessage status={status} rigModePrefs={prefs} className="mt-4" />
     </div>
   )
 }

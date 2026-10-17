@@ -46,6 +46,7 @@ function Picker() {
 
 function renderPicker(rigs: DmxRig[], allowMultipleActiveRigs: boolean) {
   jest.mocked(ipcApi.getActiveRigs).mockResolvedValue(rigs.filter((r) => r.active))
+  jest.mocked(ipcApi.getDmxRig).mockImplementation(async (id) => rigs.find((r) => r.id === id))
   return renderWithProviders(<Picker />, {
     seed: (set) => {
       set(lightingPrefsAtom, { allowMultipleActiveRigs })

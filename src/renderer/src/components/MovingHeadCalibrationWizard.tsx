@@ -24,10 +24,7 @@ import { enableConsole, disableConsole, sendConsoleDmx, setConsoleFixtureConfig 
 import { leaveConsole } from '../utils/leaveConsole'
 import { registerIpcListener } from '../utils/ipcHelpers'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
-import SacnToggle from './SacnToggle'
-import ArtNetToggle from './ArtNetToggle'
-import EnttecProToggle from './EnttecProToggle'
-import OpenDmxToggle from './OpenDmxToggle'
+import DmxOutputToggles from './DmxOutputToggles'
 import LightsDmxPreview3D from './LightsDmxPreview3D'
 import { MotorEdgeHomeWarnings } from './MotorEdgeHomeWarnings'
 import { useIpcPreviewSender } from '@renderer/hooks/useIpcPreviewSender'
@@ -499,10 +496,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
       </p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
         <span className="text-sm font-medium text-gray-700 dark:text-gray-300">DMX Output</span>
-        <SacnToggle compact />
-        <ArtNetToggle compact />
-        <EnttecProToggle compact />
-        <OpenDmxToggle compact />
+        <DmxOutputToggles compact />
       </div>
       {progress}
       <div className="flex flex-col sm:flex-row gap-4 mb-4">

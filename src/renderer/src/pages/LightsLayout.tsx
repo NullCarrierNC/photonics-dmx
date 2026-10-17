@@ -10,7 +10,6 @@ import {
   LightingConfiguration,
 } from '../../../photonics-dmx/types'
 import {
-  activeDmxLightsConfigAtom,
   myValidDmxLightsAtom,
   myDmxLightsAtom,
   dmxRigsAtom,
@@ -26,7 +25,6 @@ import { getDmxRigs, saveDmxRig } from '../ipcApi'
 import { restartErrorOf, restartFailureMessage } from '../ipc/ipcResult'
 import {
   LIGHT_LAYOUTS,
-  isTwoRowPrimaryLayout,
   splitLights,
   createDmxLightInstance,
   buildRigConfigForSave,
@@ -62,7 +60,9 @@ const rigToolbarButton =
 const LightsLayout = () => {
   const { showToast } = useToast()
   const confirm = useConfirm()
-  const [activeConfig, setActiveLightsConfig] = useAtom(activeDmxLightsConfigAtom)
+  // The open rig's config, which the form seeds from. The form stays locked until the read of the
+  // open rig answers.
+  const [activeConfig, setActiveLightsConfig] = useState<LightingConfiguration | null>(null)
   const [myFixtures] = useAtom(myValidDmxLightsAtom)
   const [myFixtureLibrary, setMyFixtureLibrary] = useAtom(myDmxLightsAtom)
   const [rigs, setRigs] = useAtom(dmxRigsAtom)
@@ -70,48 +70,22 @@ const LightsLayout = () => {
   const [prefs] = useAtom(lightingPrefsAtom)
   const advancedModeEnabled = prefs.advancedModeEnabled ?? false
 
-  const [selectedCount, setSelectedCount] = useState<number | null>(() => {
-    if (activeConfig?.numLights === 0) return null
-    return activeConfig?.numLights || 4
-  })
-  const [selectedLayout, setSelectedLayout] = useState<string>(
-    () => activeConfig?.lightLayout.id || 'front',
-  )
-
-  const initialAssignedToBack = useMemo(() => {
-    if (activeConfig && isTwoRowPrimaryLayout(activeConfig.lightLayout.id)) {
-      return activeConfig.backLights.length > 0 ? activeConfig.backLights.length : 'None'
-    }
-    return 'None'
-  }, [activeConfig])
-
-  const [assignedToBack, setAssignedToBack] = useState<number | 'None'>(initialAssignedToBack)
-  const [selectedStrobe, setSelectedStrobe] = useState<ConfigStrobeType>(
-    () => activeConfig?.strobeType || ConfigStrobeType.None,
-  )
-
-  // Dedicated strobe count, seeded from the config like the fields above (0 unless Dedicated).
-  const [dedicatedStrobeCount, setDedicatedStrobeCount] = useState<number>(() =>
-    activeConfig?.strobeType === ConfigStrobeType.Dedicated ? activeConfig.strobeLights.length : 0,
-  )
+  const [selectedCount, setSelectedCount] = useState<number | null>(null)
+  const [selectedLayout, setSelectedLayout] = useState<string>('front')
+  const [assignedToBack, setAssignedToBack] = useState<number | 'None'>('None')
+  const [selectedStrobe, setSelectedStrobe] = useState<ConfigStrobeType>(ConfigStrobeType.None)
+  // Dedicated strobe count, 0 unless the strobe type is Dedicated.
+  const [dedicatedStrobeCount, setDedicatedStrobeCount] = useState<number>(0)
 
   const [highlightedLight, setHighlightedLight] = useState<number | null>(null)
   const [showSuccessMessage, setShowSuccessMessage] = useState(false)
   const store = useStore()
   const hideSuccessMessage = useTimeout(() => setShowSuccessMessage(false), 3000)
 
-  const [allPrimaryLights, setAllPrimaryLights] = useState<DmxLight[]>(() => {
-    const front = activeConfig?.frontLights || []
-    const back = activeConfig?.backLights || []
-    const merged = [
-      ...front.map((l) => ({ ...l, group: 'front' as const })),
-      ...back.map((l) => ({ ...l, group: 'back' as const })),
-    ]
-    return merged
-  })
+  const [allPrimaryLights, setAllPrimaryLights] = useState<DmxLight[]>([])
 
   // Without Advanced Mode there is no rig picker here, so the page edits the active rig.
-  const { rigName, setRigName, rigLoaded } = useLightsLayoutRig(
+  const { rigName, setRigName, rigLoaded, rigReadFailed } = useLightsLayoutRig(
     activeRigId,
     setRigs,
     setActiveRigId,
@@ -512,49 +486,60 @@ const LightsLayout = () => {
               onDuplicate={() => void handleDuplicate()}
               onDelete={() => void handleDelete()}
               writesHeld={writesHeld}
+              rigLoaded={rigLoaded}
             />
           )}
 
-          <LightsLayoutForm
-            selectedCount={selectedCount}
-            setSelectedCount={setSelectedCount}
-            selectedLayout={selectedLayout}
-            setSelectedLayout={setSelectedLayout}
-            assignedToBack={assignedToBack}
-            setAssignedToBack={setAssignedToBack}
-            assignedToBackOptions={assignedToBackOptions}
-            availableLayouts={availableLayouts}
-            allPrimaryLightsCountBack={allPrimaryLights.filter((l) => l.group === 'back').length}
-            selectedStrobe={selectedStrobe}
-            setSelectedStrobe={setSelectedStrobe}
-            dedicatedStrobeCount={dedicatedStrobeCount}
-            setDedicatedStrobeCount={setDedicatedStrobeCount}
-          />
+          {!rigLoaded && (
+            <p role="status" className="mb-4 text-sm text-gray-600 dark:text-gray-400">
+              {rigReadFailed ? 'Could not load the rig.' : 'Loading the rig…'}
+            </p>
+          )}
+          <fieldset disabled={!rigLoaded} aria-busy={!rigLoaded} className="min-w-0">
+            <LightsLayoutForm
+              selectedCount={selectedCount}
+              setSelectedCount={setSelectedCount}
+              selectedLayout={selectedLayout}
+              setSelectedLayout={setSelectedLayout}
+              assignedToBack={assignedToBack}
+              setAssignedToBack={setAssignedToBack}
+              assignedToBackOptions={assignedToBackOptions}
+              availableLayouts={availableLayouts}
+              allPrimaryLightsCountBack={allPrimaryLights.filter((l) => l.group === 'back').length}
+              selectedStrobe={selectedStrobe}
+              setSelectedStrobe={setSelectedStrobe}
+              dedicatedStrobeCount={dedicatedStrobeCount}
+              setDedicatedStrobeCount={setDedicatedStrobeCount}
+            />
+          </fieldset>
 
-          {/* Light Layout Preview */}
-          <LightLayoutPreview
-            layoutId={selectedLayout}
-            frontCount={frontCount}
-            backCount={backCount}
-            highlightedLight={highlightedLight}
-            selectedStrobe={selectedStrobe}
-          />
+          {rigLoaded && (
+            <>
+              <LightLayoutPreview
+                layoutId={selectedLayout}
+                frontCount={frontCount}
+                backCount={backCount}
+                highlightedLight={highlightedLight}
+                selectedStrobe={selectedStrobe}
+              />
 
-          <LightsLayoutCanvas
-            drag={drag}
-            sharedRigChannels={sharedRigChannels}
-            rigName={rigName}
-            selectedLayout={selectedLayout}
-            selectedStrobe={selectedStrobe}
-            allPrimaryLights={allPrimaryLights}
-            currentLightingConfig={currentLightingConfig}
-            myFixtures={myFixtures}
-            fixtureLibrary={myFixtureLibrary}
-            activeRigId={activeRigId}
-            highlightedLight={highlightedLight}
-            onLightClick={handleLightClick}
-            onLightChange={handleLightChange}
-          />
+              <LightsLayoutCanvas
+                drag={drag}
+                sharedRigChannels={sharedRigChannels}
+                rigName={rigName}
+                selectedLayout={selectedLayout}
+                selectedStrobe={selectedStrobe}
+                allPrimaryLights={allPrimaryLights}
+                currentLightingConfig={currentLightingConfig}
+                myFixtures={myFixtures}
+                fixtureLibrary={myFixtureLibrary}
+                activeRigId={activeRigId}
+                highlightedLight={highlightedLight}
+                onLightClick={handleLightClick}
+                onLightChange={handleLightChange}
+              />
+            </>
+          )}
 
           {/* Success Message */}
           {showSuccessMessage && (
@@ -566,7 +551,7 @@ const LightsLayout = () => {
           {/* Save Button */}
           <button
             onClick={() => void holdRigWrite(handleSaveChanges)}
-            disabled={writesHeld}
+            disabled={writesHeld || !rigLoaded}
             className="px-4 py-2 bg-blue-500 text-white rounded-sm hover:bg-blue-600 disabled:opacity-50 mt-4 mb-10">
             Save Changes
           </button>

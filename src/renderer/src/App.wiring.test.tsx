@@ -4,13 +4,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import { ipcApiMock, resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import { resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
-import {
-  activeDmxLightsConfigAtom,
-  currentPageAtom,
-  dmxLightsLibraryAtom,
-  dmxRigsAtom,
-  myDmxLightsAtom,
-} from './atoms'
+import { currentPageAtom, dmxLightsLibraryAtom, dmxRigsAtom, myDmxLightsAtom } from './atoms'
 import { Pages } from './types'
 
 jest.mock('./services/AudioCaptureManager', () => ({
@@ -60,7 +54,6 @@ import { DarkModeProvider } from './DarkModeProvider'
 
 const library = [{ id: 'library-light' }]
 const myLights = [{ id: 'my-light' }]
-const layout = { numLights: 4 }
 const rigs = [{ id: 'rig-1' }]
 
 function renderApp(page: Pages = Pages.Status) {
@@ -82,20 +75,18 @@ beforeEach(() => {
   ipcApiMock.getAudioEnabled.mockResolvedValue(false as never)
   ipcApiMock.getLightLibrary.mockResolvedValue(library as never)
   ipcApiMock.getMyLights.mockResolvedValue(myLights as never)
-  ipcApiMock.getLightLayout.mockResolvedValue(layout as never)
   ipcApiMock.getDmxRigs.mockResolvedValue(rigs as never)
 })
 
 afterEach(() => cleanup())
 
 describe('App', () => {
-  it('loads the light library, my lights, the layout and the rigs into their atoms', async () => {
+  it('loads the light library, my lights and the rigs into their atoms', async () => {
     const { store } = renderApp()
 
     await waitFor(() => expect(store.get(dmxRigsAtom)).toEqual(rigs))
     expect(store.get(dmxLightsLibraryAtom)).toEqual(library)
     expect(store.get(myDmxLightsAtom)).toEqual(myLights)
-    expect(store.get(activeDmxLightsConfigAtom)).toEqual(layout)
   })
 
   it('routes the current page and follows a page change', async () => {

@@ -133,3 +133,50 @@ describe('DmxPreviewWindow when the active rig changes elsewhere', () => {
     expect(screen.queryByText('Rig A')).toBeNull()
   })
 })
+
+describe('DmxPreviewWindow while the rig loads', () => {
+  beforeEach(() => {
+    resetIpcApiMock()
+    resetIpcListenerStub()
+    localStorage.clear()
+    rigsOnDisk = [rig('a', 'Rig A', true)]
+    jest
+      .mocked(ipcApi.getActiveRigs)
+      .mockImplementation(async () => rigsOnDisk.filter((r) => r.active))
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  it('says the rig is loading while its read is unanswered', async () => {
+    jest.mocked(ipcApi.getDmxRig).mockReturnValue(new Promise(() => {}))
+    renderWithProviders(<DmxPreviewWindow />, { seed: (set) => set(previewRigIdAtom, 'a') })
+
+    expect(await screen.findByText('Loading the rig…')).toBeTruthy()
+    expect(screen.queryByText(/No rig is active/)).toBeNull()
+  })
+
+  it('says the rig is loading while the active rigs are unread', async () => {
+    jest.mocked(ipcApi.getActiveRigs).mockReturnValue(new Promise(() => {}))
+    renderWithProviders(<DmxPreviewWindow />)
+
+    expect(await screen.findByText('Loading the rig…')).toBeTruthy()
+    expect(screen.queryByText(/No rig is active/)).toBeNull()
+  })
+
+  it('says the rig could not be loaded when its read fails', async () => {
+    jest.mocked(ipcApi.getDmxRig).mockRejectedValue(new Error('offline'))
+    renderWithProviders(<DmxPreviewWindow />, { seed: (set) => set(previewRigIdAtom, 'a') })
+
+    expect(await screen.findByText('Could not load the rig to preview.')).toBeTruthy()
+    expect(screen.queryByText(/No rig is active/)).toBeNull()
+  })
+
+  it('says no rig is active once main answers with none', async () => {
+    rigsOnDisk = [rig('a', 'Rig A', false)]
+    renderWithProviders(<DmxPreviewWindow />)
+
+    expect(await screen.findByText(/^No rig is active\./)).toBeTruthy()
+  })
+})

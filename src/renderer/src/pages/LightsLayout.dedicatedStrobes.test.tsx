@@ -5,13 +5,7 @@ import { randomUUID as nodeRandomUUID } from 'node:crypto'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
-import {
-  activeDmxLightsConfigAtom,
-  activeRigIdAtom,
-  dmxRigsAtom,
-  lightingPrefsAtom,
-  myDmxLightsAtom,
-} from '../atoms'
+import { activeRigIdAtom, dmxRigsAtom, lightingPrefsAtom, myDmxLightsAtom } from '../atoms'
 import {
   ConfigStrobeType,
   FixtureTypes,
@@ -140,7 +134,6 @@ function renderPage() {
     seed: (set) => {
       set(activeRigIdAtom, strobeRig.id)
       set(dmxRigsAtom, [strobeRig])
-      set(activeDmxLightsConfigAtom, strobeRig.config)
       set(myDmxLightsAtom, [fixture])
       set(lightingPrefsAtom, {})
     },
@@ -148,10 +141,9 @@ function renderPage() {
 }
 
 describe('LightsLayout dedicated strobe count', () => {
-  it('shows the strobes the config holds while the rig read is unanswered', async () => {
-    jest.mocked(ipcApi.getDmxRig).mockReturnValue(new Promise(() => {}))
+  it('shows the strobes the rig holds once its read answers', async () => {
     renderPage()
-    await screen.findByText('strobes-2')
+    await waitFor(() => expect(screen.getByText('strobes-2')).toBeEnabled())
     await act(async () => {})
 
     const strobeIdsShown = new Set(
@@ -180,22 +172,5 @@ describe('LightsLayout dedicated strobe count', () => {
         channels: held.channels,
       })),
     ).toEqual([{ position: 2, channels: strobeRig.config.strobeLights[0].channels }])
-  })
-
-  it('keeps an edit made before the rig read answers with the config already shown', async () => {
-    let answerRead!: () => void
-    jest.mocked(ipcApi.getDmxRig).mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          answerRead = () => resolve(answered())
-        }),
-    )
-    renderPage()
-    fireEvent.click(await screen.findByText('strobes-2'))
-    await screen.findByText('strobes-1')
-
-    await act(async () => answerRead())
-
-    expect(screen.getByText('strobes-1')).toBeTruthy()
   })
 })

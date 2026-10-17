@@ -2,14 +2,11 @@ import { useEffect, useState } from 'react'
 import { useAtomValue } from 'jotai'
 import ListenerToggle from './ListenerToggle'
 import AudioToggle from './AudioToggle'
-import EnttecProToggle from './EnttecProToggle'
-import SacnToggle from './SacnToggle'
-import ArtNetToggle from './ArtNetToggle'
-import OpenDmxToggle from './OpenDmxToggle'
+import DmxOutputToggles from './DmxOutputToggles'
 import { FaChevronCircleDown, FaChevronCircleRight } from 'react-icons/fa'
 import { audioListenerEnabledAtom, lightingPrefsAtom } from '../atoms'
 import { useIoSwitchHolds } from '../hooks/useIoSwitchHolds'
-import { NO_ACTIVE_RIG_MESSAGE } from '../utils/rigMessages'
+import { noActiveRigMessage } from '../utils/rigMessages'
 
 interface DmxSettingsProps {
   startOpen: boolean
@@ -71,10 +68,7 @@ const DmxSettingsAccordion = ({ startOpen }: DmxSettingsProps) => {
               DMX Output
             </h3>
             <div className="flex flex-row gap-8 items-start flex-wrap">
-              <SacnToggle notReady={hasInvalidConfig} disabled={lifecycleLocked} />
-              <ArtNetToggle notReady={hasInvalidConfig} disabled={lifecycleLocked} />
-              <EnttecProToggle notReady={hasInvalidConfig} disabled={lifecycleLocked} />
-              <OpenDmxToggle notReady={hasInvalidConfig} disabled={lifecycleLocked} />
+              <DmxOutputToggles />
             </div>
           </div>
           {lifecyclePhase === 'failed' && (
@@ -90,7 +84,7 @@ const DmxSettingsAccordion = ({ startOpen }: DmxSettingsProps) => {
               role="status"
               className="mt-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
               <p className="text-sm font-medium text-yellow-800 dark:text-yellow-200">
-                {NO_ACTIVE_RIG_MESSAGE}
+                {noActiveRigMessage(prefs)}
               </p>
             </div>
           )}

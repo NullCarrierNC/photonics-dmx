@@ -21,7 +21,6 @@ import { DEFAULT_PREFERENCES } from '../../../../services/configuration/configur
 import { DEFAULT_AUDIO_GAME_MODE } from '../../../../photonics-dmx/listeners/Audio/AudioTypes'
 import { DEFAULT_AUDIO_CONFIG } from '../../../../photonics-dmx/listeners/Audio/AudioConfig'
 import { DEFAULT_MASTER_DIMMER_PERCENT } from '../../../../photonics-dmx/controllers/MasterOutputState'
-import { ConfigStrobeType } from '../../../../photonics-dmx/types'
 
 /** What main answers when it accepted a write. */
 export const accepted = { success: true } as const
@@ -149,15 +148,6 @@ const ANSWERS: Api = {
   saveMyLights: async () => accepted,
   getAccessories: async () => [],
   saveAccessories: async () => accepted,
-  getLightLayout: async () => ({
-    numLights: 0,
-    lightLayout: { id: '', label: '' },
-    strobeType: ConfigStrobeType.None,
-    frontLights: [],
-    backLights: [],
-    strobeLights: [],
-  }),
-  saveLightLayout: async () => accepted,
   getPrefs: async () => DEFAULT_PREFERENCES,
   savePrefs: async () => accepted,
   getDmxRigs: async () => [],

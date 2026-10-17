@@ -23,10 +23,7 @@ import LightsDmxPreview from '../components/LightsDmxPreview'
 import ConsoleChannelRow from '../components/ConsoleChannelRow'
 import StrobeChannelPreviewNotice from '../components/StrobeChannelPreviewNotice'
 import { DmxRigSelectField } from '../components/DmxRigSelectField'
-import SacnToggle from '../components/SacnToggle'
-import ArtNetToggle from '../components/ArtNetToggle'
-import EnttecProToggle from '../components/EnttecProToggle'
-import OpenDmxToggle from '../components/OpenDmxToggle'
+import DmxOutputToggles from '../components/DmxOutputToggles'
 import { useRigDmxValues } from '../hooks/useRigDmxValues'
 import { useIpcPreviewSender } from '@renderer/hooks/useIpcPreviewSender'
 import { DraftNumberField, type CommitOutcome } from '../components/controls/DraftField'
@@ -56,13 +53,16 @@ const DmxConsole: React.FC = () => {
   // The rig the console is open on, or opening for. The page shows that rig until the console
   // closes, whatever the preview rig does meanwhile.
   const [openRigId, setOpenRigId] = useState<string | null>(null)
+  // Without Advanced Mode there is no rig picker here, so the console opens the active rig.
   const selectedRigId =
     openRigId ??
-    consoleRigIdFor(
-      consoleChoice,
-      previewRigId,
-      rigs.map((r) => r.id),
-    )
+    (advancedModeEnabled
+      ? consoleRigIdFor(
+          consoleChoice,
+          previewRigId,
+          rigs.map((r) => r.id),
+        )
+      : (rigs.find((r) => r.active) ?? rigs[0])?.id ?? null)
   // Templates drive which channels are displayed (so e.g. a newly-added Strobe Channel surfaces
   // without needing to re-save the rig); per-light DMX channel numbers still come from the rig.
   const [myLights] = useAtom(myDmxLightsAtom)
@@ -444,6 +444,7 @@ const DmxConsole: React.FC = () => {
       ? selectedRig
       : null
   const rigConfig: LightingConfiguration | null = selectedRigForUi?.config ?? null
+  const selectedRigName = rigs.find((r) => r.id === selectedRigId)?.name ?? null
 
   const hasNoLights =
     rigConfig != null &&
@@ -466,7 +467,7 @@ const DmxConsole: React.FC = () => {
       </p>
 
       <div className="mb-8 flex flex-wrap items-end gap-6 pt-4">
-        {advancedModeEnabled && (
+        {advancedModeEnabled ? (
           <DmxRigSelectField
             className="mb-0"
             label="Rig"
@@ -476,6 +477,13 @@ const DmxConsole: React.FC = () => {
             disabled={enabling}
             showInactiveSuffix
           />
+        ) : (
+          selectedRigName !== null && (
+            <div>
+              <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Rig</p>
+              <p className="py-2 text-gray-900 dark:text-white">{selectedRigName}</p>
+            </div>
+          )
         )}
         <div className="flex flex-wrap items-center gap-4">
           <button
@@ -511,10 +519,7 @@ const DmxConsole: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-row gap-8 items-start flex-wrap">
-          <SacnToggle />
-          <ArtNetToggle />
-          <EnttecProToggle />
-          <OpenDmxToggle />
+          <DmxOutputToggles />
         </div>
       </div>
 

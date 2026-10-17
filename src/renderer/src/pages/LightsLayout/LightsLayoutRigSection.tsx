@@ -17,6 +17,8 @@ interface LightsLayoutRigSectionProps {
   onDelete: () => void
   /** Greys New Rig, Duplicate and Delete while rig writes are held. */
   writesHeld: boolean
+  /** The open rig's read has answered, so its name can be edited. */
+  rigLoaded: boolean
 }
 
 const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
@@ -30,6 +32,7 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
   onDuplicate,
   onDelete,
   writesHeld,
+  rigLoaded,
 }) => {
   const selectRig = async (nextId: string): Promise<void> => {
     if (!(await onBeforeDiscardingUnsaved())) return
@@ -82,7 +85,8 @@ const LightsLayoutRigSection: React.FC<LightsLayoutRigSectionProps> = ({
             type="text"
             value={rigName}
             onChange={(e) => setRigName(e.target.value)}
-            className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white min-w-[150px]"
+            disabled={!rigLoaded}
+            className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white min-w-[150px] disabled:opacity-50 disabled:cursor-not-allowed"
             placeholder="Rig Name"
           />
         </div>

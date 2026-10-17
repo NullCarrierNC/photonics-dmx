@@ -3,7 +3,7 @@ import type { LightingConfiguration } from '../../../../photonics-dmx/types'
 import type { DmxRig } from '../../../../photonics-dmx/types'
 import { getDmxRig, getDmxRigs, saveDmxRig } from '../../ipcApi'
 import { orThrow } from '../../ipc/ipcResult'
-import { createDefaultDmxRig, lightingConfigsEqual } from './lightsLayoutHelpers'
+import { createDefaultDmxRig } from './lightsLayoutHelpers'
 import { useToast } from '../../hooks/useToast'
 import { reportRigListLoadFailure } from '../../utils/rigRouting'
 import type { Dispatch, SetStateAction } from 'react'
@@ -30,18 +30,25 @@ function rigToOpen(
 
 /**
  * Mount-time rig list + default rig creation, and load selected rig when `activeRigId` changes.
- * `rigLoaded` holds true once the selected rig's read has answered with that rig.
+ * `rigLoaded` holds true once the selected rig's read has answered with that rig, and
+ * `rigReadFailed` once that read has failed.
  */
 export function useLightsLayoutRig(
   activeRigId: string | null,
   setRigs: SetRigs,
   setActiveRigId: SetRigId,
-  setActiveLightsConfig: Dispatch<SetStateAction<LightingConfiguration | null>>,
+  setActiveLightsConfig: (config: LightingConfiguration) => void,
   { followActiveRig = false }: { followActiveRig?: boolean } = {},
-): { rigName: string; setRigName: (name: string) => void; rigLoaded: boolean } {
+): {
+  rigName: string
+  setRigName: (name: string) => void
+  rigLoaded: boolean
+  rigReadFailed: boolean
+} {
   const { showToast } = useToast()
   const [rigName, setRigName] = useState('')
   const [loadedRigId, setLoadedRigId] = useState<string | null>(null)
+  const [failedRigId, setFailedRigId] = useState<string | null>(null)
 
   useEffect(() => {
     // A cleared effect stops before it writes, so a remount (StrictMode runs this twice) cannot
@@ -93,15 +100,12 @@ export function useLightsLayoutRig(
           return
         }
         setRigName(rig.name)
-        // The form re-seeds from a new config, so an answer matching the config the page already
-        // shows keeps it, along with any edit made before the read answered.
-        setActiveLightsConfig((held) =>
-          held !== null && lightingConfigsEqual(held, rig.config) ? held : rig.config,
-        )
+        setActiveLightsConfig(rig.config)
         setLoadedRigId(activeRigId)
       } catch (error) {
         log.error('Failed to load rig configuration:', error)
         if (cancelled) return
+        setFailedRigId(activeRigId)
         const reason = error instanceof Error ? error.message : String(error)
         showToast(`Failed to load the rig. ${reason}`, 'error', 8000)
       }
@@ -115,5 +119,10 @@ export function useLightsLayoutRig(
     }
   }, [activeRigId, setActiveLightsConfig, showToast])
 
-  return { rigName, setRigName, rigLoaded: activeRigId !== null && loadedRigId === activeRigId }
+  return {
+    rigName,
+    setRigName,
+    rigLoaded: activeRigId !== null && loadedRigId === activeRigId,
+    rigReadFailed: activeRigId !== null && failedRigId === activeRigId,
+  }
 }

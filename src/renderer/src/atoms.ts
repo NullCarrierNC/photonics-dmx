@@ -3,7 +3,6 @@ import { atomWithStorage, createJSONStorage } from 'jotai/utils'
 import type { AppPreferences } from '../../services/configuration/configurationDefaults'
 import {
   DmxFixture,
-  LightingConfiguration,
   DmxRig,
   isSavedFixture,
   normalizeFixtureConfig,
@@ -74,8 +73,6 @@ export const myValidDmxLightsAtom = atom((get) => {
   // Sort the filtered list alphabetically by DmxLight name
   return validDmxLights.sort((a, b) => a.name.localeCompare(b.name))
 })
-
-export const activeDmxLightsConfigAtom = atom<LightingConfiguration | null>(null)
 
 export type ConfirmRequest = {
   title: string

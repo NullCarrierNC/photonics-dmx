@@ -22,7 +22,6 @@ import {
   validateDmxFixturesArray,
   validateDmxRigPayload,
   validateEffectSavePayload,
-  validateLightingConfiguration,
   validateMotionSelectionMode,
   validateNodeCueSavePayload,
   validateNumberInRange,
@@ -162,12 +161,6 @@ type ValidatorMapAlignment = [
   >,
   AssertTrue<
     Assignable<
-      ValidatorOk<typeof validateLightingConfiguration>,
-      IpcInvokeMap[typeof CONFIG.SAVE_LIGHT_LAYOUT]['request']
-    >
-  >,
-  AssertTrue<
-    Assignable<
       ValidatorOk<typeof validateDmxRigPayload>,
       IpcInvokeMap[typeof CONFIG.SAVE_DMX_RIG]['request']
     >
@@ -300,9 +293,8 @@ describe('IpcInvokeMap ↔ inputValidation contract', () => {
       true,
       true,
       true,
-      true,
     ]
-    expect(_alignmentProof).toHaveLength(32)
+    expect(_alignmentProof).toHaveLength(31)
   })
 
   it('types every other invoke response with the failure handleInvoke can answer', () => {

@@ -2,19 +2,22 @@ import React, { useId } from 'react'
 import { useCommitOnRelease } from '../../hooks/useCommitOnRelease'
 import { DraftNumberField } from './DraftField'
 
-/** The blue fill up to `percent` that shows where a slider sits. */
-const filledTo = (percent: number): React.CSSProperties => ({
-  background: `linear-gradient(to right, #3b82f6 0%, #3b82f6 ${percent}%, #e5e7eb ${percent}%, #e5e7eb 100%)`,
-})
+/** The fill up to `percent` that shows where a slider sits, grey while the slider is disabled. */
+const filledTo = (percent: number, disabled: boolean): React.CSSProperties => {
+  const fill = disabled ? '#9ca3af' : '#3b82f6'
+  return {
+    background: `linear-gradient(to right, ${fill} 0%, ${fill} ${percent}%, #e5e7eb ${percent}%, #e5e7eb 100%)`,
+  }
+}
 
 export const COMPACT_LABEL_CLASS =
   'text-sm font-medium text-gray-700 dark:text-gray-300 shrink-0 whitespace-nowrap'
 const COMPACT_RANGE_CLASS =
-  'flex-1 min-w-0 h-2 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer slider disabled:cursor-not-allowed'
+  'flex-1 min-w-0 h-2 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer slider disabled:opacity-50 disabled:cursor-not-allowed'
 const COMPACT_NUMBER_CLASS =
   'w-16 shrink-0 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-sm dark:bg-gray-700 dark:text-white text-center'
 const FULL_RANGE_CLASS =
-  'flex-1 h-2 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer slider'
+  'flex-1 h-2 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer slider disabled:opacity-50 disabled:cursor-not-allowed'
 const FULL_NUMBER_CLASS =
   'w-16 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-sm dark:bg-gray-700 dark:text-white text-center'
 
@@ -83,7 +86,7 @@ export const LevelRow: React.FC<LevelRowProps> = ({
         {...release.props}
         disabled={disabled}
         className={compact ? COMPACT_RANGE_CLASS : FULL_RANGE_CLASS}
-        style={filledTo(fillPercent)}
+        style={filledTo(fillPercent, disabled)}
       />
       <DraftNumberField
         min={min}

@@ -60,7 +60,6 @@ beforeEach(() => {
   ipcApiMock.getDmxRigs.mockResolvedValue([] as never)
   ipcApiMock.getLightLibrary.mockResolvedValue([] as never)
   ipcApiMock.getMyLights.mockResolvedValue([] as never)
-  ipcApiMock.getLightLayout.mockResolvedValue(null as never)
 })
 
 afterEach(() => cleanup())

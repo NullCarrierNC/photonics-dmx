@@ -6,12 +6,7 @@ import * as path from 'path'
 import { ControllerManager } from '../../controllers/ControllerManager'
 import { ipcSuccess, restartAfterSave } from '../ipcResult'
 import { CONFIG, RENDERER_RECEIVE, RIGS } from '../../../shared/ipcChannels'
-import {
-  validateLightingConfiguration,
-  validateDmxFixturesArray,
-  validateDmxRigPayload,
-  validateRigId,
-} from '../inputValidation'
+import { validateDmxFixturesArray, validateDmxRigPayload, validateRigId } from '../inputValidation'
 import {
   buildRigExportFile,
   loadRigExportFixtures,
@@ -62,25 +57,6 @@ export function registerLightsRigsConfigHandlers(
       return restartAfterSave(() => controllerManager.restartControllers())
     }
     return ipcSuccess()
-  })
-
-  handleInvoke(ipcMain, CONFIG.GET_LIGHT_LAYOUT, log, async () => {
-    try {
-      return controllerManager.getConfig().getLightingLayout()
-    } catch (error) {
-      log.error('Error fetching light layout:', error)
-      throw error
-    }
-  })
-
-  handleInvoke(ipcMain, CONFIG.SAVE_LIGHT_LAYOUT, log, async (_, data: unknown) => {
-    const validation = validateLightingConfiguration(data)
-    if (!validation.ok) {
-      return { success: false, error: validation.error }
-    }
-    // The standalone layout only seeds the first rig at startup. No running controller reads it.
-    await controllerManager.getConfig().updateLightingLayout(validation.value)
-    return { success: true }
   })
 
   handleInvoke(ipcMain, CONFIG.GET_DMX_RIGS, log, async () => {

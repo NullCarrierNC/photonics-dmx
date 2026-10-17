@@ -2,11 +2,11 @@
 /**
  * Light Layout clears its unsaved-changes flag after a successful save.
  *
- * `isDirty` deep-compares the editor's working config (from `activeDmxLightsConfigAtom`) against the
+ * `isDirty` deep-compares the editor's working config (seeded from the rig read) against the
  * saved rig (from `dmxRigsAtom`). `getDmxRigs()` returns backend-canonical rigs: migration +
  * template-sync materialize defaults (e.g. `config`) the editor never sets. After a save the
  * `dmxRigsAtom` is reloaded from that canonical read (App.tsx's CONTROLLERS_RESTARTED handler), so
- * `handleSaveChanges` adopts the same canonical shape for `activeDmxLightsConfigAtom`, so the
+ * `handleSaveChanges` adopts the same canonical shape for the editor's config, so the
  * working config equals the normalized saved rig and the flag clears.
  */
 import { describe, expect, it, jest, beforeEach, afterEach } from '@jest/globals'
@@ -15,13 +15,7 @@ import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
 import { randomUUID as nodeRandomUUID } from 'node:crypto'
-import {
-  activeDmxLightsConfigAtom,
-  activeRigIdAtom,
-  dmxRigsAtom,
-  lightingPrefsAtom,
-  myDmxLightsAtom,
-} from './../atoms'
+import { activeRigIdAtom, dmxRigsAtom, lightingPrefsAtom, myDmxLightsAtom } from './../atoms'
 import { toastsAtom } from '../hooks/useToast'
 import { pageHasUnsavedChanges } from '../hooks/useUnloadGuard'
 import {
@@ -172,7 +166,6 @@ function renderPage() {
     seed: (set) => {
       set(activeRigIdAtom, 'r1')
       set(dmxRigsAtom, [initialRig])
-      set(activeDmxLightsConfigAtom, initialRig.config)
       // myValidDmxLightsAtom (the editor's usable fixtures) is derived from myDmxLightsAtom,
       // filtering to fixtures whose channels are all above 0, and the fixture below qualifies.
       set(myDmxLightsAtom, [fixture])
@@ -195,8 +188,8 @@ describe('LightsLayout unsaved-changes flag', () => {
     await waitFor(() => expect(saveDmxRigMock).toHaveBeenCalled())
 
     // Mimic App.tsx's CONTROLLERS_RESTARTED handler reloading only dmxRigsAtom from the (now
-    // normalized) backend. handleSaveChanges has already adopted the normalized config for
-    // activeDmxLightsConfigAtom too, so both sides agree and the flag stays clear.
+    // normalized) backend. handleSaveChanges has already adopted the normalized config for the
+    // editor too, so both sides agree and the flag stays clear.
     await act(async () => {
       store.set(dmxRigsAtom, await getDmxRigsMock())
     })
@@ -216,7 +209,6 @@ describe('LightsLayout save confirmation', () => {
       seed: (set) => {
         set(activeRigIdAtom, 'r1')
         set(dmxRigsAtom, [initialRig])
-        set(activeDmxLightsConfigAtom, initialRig.config)
         set(myDmxLightsAtom, [fixture])
         set(lightingPrefsAtom, {})
       },
@@ -274,7 +266,6 @@ describe('LightsLayout save that answers after a rig switch', () => {
       seed: (set) => {
         set(activeRigIdAtom, 'r1')
         set(dmxRigsAtom, [initialRig, otherRig])
-        set(activeDmxLightsConfigAtom, initialRig.config)
         set(myDmxLightsAtom, [fixture])
         set(lightingPrefsAtom, {})
       },
@@ -287,12 +278,12 @@ describe('LightsLayout save that answers after a rig switch', () => {
     expect(save).toBeDisabled()
     act(() => {
       store.set(activeRigIdAtom, 'r2')
-      store.set(activeDmxLightsConfigAtom, otherRig.config)
     })
+    await screen.findByText('count-is-3')
     await act(async () => answerSave())
 
     expect(store.get(activeRigIdAtom)).toBe('r2')
-    expect(store.get(activeDmxLightsConfigAtom)?.numLights).toBe(3)
+    expect(screen.getByText('count-is-3')).toBeInTheDocument()
     await waitFor(() => expect(save).toBeEnabled())
   })
 })
@@ -327,7 +318,6 @@ describe('LightsLayout saves lights the save check accepts', () => {
       seed: (set) => {
         set(activeRigIdAtom, rig.id)
         set(dmxRigsAtom, [rig])
-        set(activeDmxLightsConfigAtom, rig.config)
         set(myDmxLightsAtom, [fixture])
         set(lightingPrefsAtom, {})
       },
@@ -422,7 +412,6 @@ describe('LightsLayout light count in a rig with dedicated strobes', () => {
       seed: (set) => {
         set(activeRigIdAtom, rig.id)
         set(dmxRigsAtom, [rig])
-        set(activeDmxLightsConfigAtom, rig.config)
         set(myDmxLightsAtom, [fixture])
         set(lightingPrefsAtom, {})
       },
@@ -474,6 +463,46 @@ describe('LightsLayout light count in a rig with dedicated strobes', () => {
     )
 
     expect(channelsOf(saved.config.frontLights[0])).toEqual([11, 12, 13, 14])
+  })
+})
+
+describe('LightsLayout before the rig read answers', () => {
+  it('shows the form locked and takes no edit until the rig arrives', async () => {
+    let answerRead!: () => void
+    getDmxRigMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerRead = () => resolve(initialRig)
+        }),
+    )
+    renderPage()
+    await waitFor(() => expect(getDmxRigMock).toHaveBeenCalled())
+
+    expect(screen.getByText('Loading the rig…')).toBeInTheDocument()
+    const count = screen.getByText(/^count-is-/)
+    expect(count).toBeDisabled()
+    expect(screen.getByText('Save Changes')).toBeDisabled()
+    fireEvent.click(count)
+    await act(async () => answerRead())
+
+    expect(screen.queryByText('Loading the rig…')).toBeNull()
+    expect(screen.getByText('count-is-1')).toBeEnabled()
+  })
+
+  it('edits and saves the rig once its read answers', async () => {
+    renderPage()
+    const count = await screen.findByText('count-is-1')
+    await waitFor(() => expect(count).toBeEnabled())
+
+    await act(async () => {
+      fireEvent.click(count)
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByText('Save Changes'))
+    })
+
+    await waitFor(() => expect(lastSavedRig?.config.numLights).toBe(2))
+    expect(lastSavedRig?.id).toBe(initialRig.id)
   })
 })
 
