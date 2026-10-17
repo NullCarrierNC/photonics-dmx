@@ -5,7 +5,7 @@ import { MasterOutputState } from '../../controllers/MasterOutputState'
 import { createMockCueData } from '../../../main/ipc/mockCueData'
 import { CueType, type CueData } from '../../cues/types/cueTypes'
 import { fixedAccessory, smokeMachine } from '../helpers/accessories'
-import type { DmxAccessory } from '../../types/accessories'
+import type { DmxAccessory, TriggeredAccessory } from '../../types/accessories'
 
 const F9 = { code: 'F9', ctrl: false, alt: false, shift: false, meta: false }
 
@@ -144,6 +144,14 @@ describe('AccessoryRuntime one-shot triggers', () => {
     jest.advanceTimersByTime(800)
     expect(firing()).toBe(false)
   })
+})
+
+describe('AccessoryRuntime lighting cue triggers', () => {
+  function cueSetup(cueTypes: CueType[], fields: Partial<TriggeredAccessory> = {}) {
+    return setup([
+      smokeMachine({ maxDurationMs: 5000, triggers: [{ type: 'cue-types', cueTypes }], ...fields }),
+    ])
+  }
 
   it('fires on a listed cue once, however often YARG sends it again', () => {
     const { runtime, firing } = setup([
@@ -208,6 +216,119 @@ describe('AccessoryRuntime one-shot triggers', () => {
     ])
 
     runtime.observeCueFrame(frame({ currentScene: 'Menu', lightingCue: CueType.Menu }))
+
+    expect(firing()).toBe(true)
+  })
+
+  it('ends a burst when the cue changes to one it does not list, into its cooldown', () => {
+    const { runtime, firing } = cueSetup([CueType.Verse], { cooldownMs: 2000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    jest.advanceTimersByTime(1000)
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Chorus }))
+    expect(firing()).toBe(false)
+    expect(runtime.getStates()[0]).toEqual({ id: 'smoke-1', phase: 'cooldown', remainingMs: 2000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    expect(firing()).toBe(false)
+    jest.advanceTimersByTime(2000)
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Chorus }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    expect(firing()).toBe(true)
+  })
+
+  it('holds a burst across listed cues until the max duration from the first one', () => {
+    const { runtime, firing } = cueSetup([CueType.Verse, CueType.Chorus], { cooldownMs: 2000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    jest.advanceTimersByTime(3000)
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Chorus }))
+    jest.advanceTimersByTime(1999)
+    expect(firing()).toBe(true)
+
+    jest.advanceTimersByTime(1)
+    expect(firing()).toBe(false)
+    expect(runtime.getStates()[0]?.phase).toBe('cooldown')
+  })
+
+  it.each([CueType.Keyframe_First, CueType.Keyframe_Next, CueType.Keyframe_Previous])(
+    'holds a burst through a %s and ends it on the next unlisted cue',
+    (keyframe) => {
+      const { runtime, firing } = cueSetup([CueType.Verse])
+
+      runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+      runtime.observeCueFrame(frame({ lightingCue: keyframe }))
+      expect(firing()).toBe(true)
+
+      runtime.observeCueFrame(frame({ lightingCue: CueType.Chorus }))
+      expect(firing()).toBe(false)
+    },
+  )
+
+  it.each([CueType.Menu, CueType.Score])(
+    'holds a burst through a %s during gameplay and ends it on the next unlisted cue',
+    (menuSide) => {
+      const { runtime, firing } = cueSetup([CueType.Verse])
+
+      runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+      runtime.observeCueFrame(frame({ lightingCue: menuSide }))
+      expect(firing()).toBe(true)
+
+      runtime.observeCueFrame(frame({ lightingCue: CueType.Chorus }))
+      expect(firing()).toBe(false)
+    },
+  )
+
+  it('holds a burst through a strobe and ends it on the next unlisted cue', () => {
+    const { runtime, firing } = cueSetup([CueType.Verse])
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.strobeChanged(true)
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Strobe_Fast }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Strobe_Off }))
+    runtime.strobeChanged(false)
+    expect(firing()).toBe(true)
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Chorus }))
+    expect(firing()).toBe(false)
+  })
+
+  it.each([
+    CueType.Blackout_Fast,
+    CueType.Blackout_Slow,
+    CueType.Blackout_Spotlight,
+    CueType.NoCue,
+  ])('ends a burst on a %s cue, into its cooldown', (blackout) => {
+    const { runtime, firing } = cueSetup([CueType.Verse], { cooldownMs: 2000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.observeCueFrame(frame({ lightingCue: blackout }))
+
+    expect(firing()).toBe(false)
+    expect(runtime.getStates()[0]?.phase).toBe('cooldown')
+  })
+
+  it('ends a burst its cue held when the game session ends', () => {
+    const { runtime, firing } = cueSetup([CueType.Verse])
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.resetGameState()
+
+    expect(firing()).toBe(false)
+  })
+
+  it('keeps a burst a key fired through a change to an unlisted cue', () => {
+    const { runtime, firing } = setup([
+      smokeMachine({
+        triggers: [
+          { type: 'cue-types', cueTypes: [CueType.Verse] },
+          { type: 'key', binding: F9, mode: 'one-shot', scope: 'focused' },
+        ],
+      }),
+    ])
+
+    runtime.keyEdge('smoke-1', 1, 'down')
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Chorus }))
 
     expect(firing()).toBe(true)
   })
