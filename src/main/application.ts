@@ -78,14 +78,15 @@ export class Application {
       notices,
     )
 
-    // A packaged build started for CI's launch check reports on the main window, then exits.
+    // A packaged build started for CI's launch check reports on the main window, then quits the
+    // way a user's Quit does, so the check also covers a packaged shutdown.
     const smokeReport = packagedSmokeReportPath(app.isPackaged, process.env)
     if (smokeReport) {
       void reportPackagedSmoke(
         this.windowManager.getMainWindow()?.webContents ?? null,
         app.getVersion(),
         smokeReport,
-        (code) => app.exit(code),
+        () => app.quit(),
       )
     }
     this.controllerManager

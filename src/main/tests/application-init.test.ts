@@ -13,13 +13,17 @@ const closeWindowsForQuit = jest.fn(async () => true)
 const isQuitting = jest.fn(() => false)
 const configSettled = jest.fn(async () => {})
 const focusMainWindow = jest.fn()
+let mockIsPackaged = false
 
 jest.mock('electron', () => ({
   app: {
     getPath: jest.fn(() => '/tmp/photonics-test'),
     getVersion: () => '0.8.0',
-    isPackaged: false,
+    get isPackaged() {
+      return mockIsPackaged
+    },
     quit: jest.fn(),
+    exit: jest.fn(),
   },
   ipcMain: {},
   net: { fetch: jest.fn() },
@@ -83,8 +87,12 @@ jest.mock('../accessoryKeyShortcuts', () => ({
   AccessoryKeyShortcuts: jest.fn(() => ({ init: jest.fn(), dispose: jest.fn() })),
 }))
 
-import { shell } from 'electron'
+import { mkdtempSync, readFileSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { app, shell } from 'electron'
 import { Application } from '../application'
+import { PACKAGED_SMOKE_ENV } from '../packagedSmoke'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { resetLogConfiguration, setLogSink } from '../../shared/logger'
 
@@ -178,6 +186,30 @@ describe('Application init', () => {
     await application.shutdown()
 
     expect(order).toEqual(['notices stopped', 'settings settled'])
+  })
+
+  it('reports a packaged smoke launch, then quits through the app quit', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'photonics-smoke-'))
+    const resultPath = join(dir, 'result.json')
+    mockIsPackaged = true
+    process.env[PACKAGED_SMOKE_ENV] = resultPath
+    try {
+      controllerInit.mockResolvedValue(undefined)
+
+      await new Application().init()
+      await new Promise((resolve) => setImmediate(resolve))
+
+      expect(JSON.parse(readFileSync(resultPath, 'utf8'))).toEqual({
+        passed: false,
+        detail: 'there is no main window',
+      })
+      expect(app.quit).toHaveBeenCalledTimes(1)
+      expect(app.exit).not.toHaveBeenCalled()
+    } finally {
+      mockIsPackaged = false
+      delete process.env[PACKAGED_SMOKE_ENV]
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

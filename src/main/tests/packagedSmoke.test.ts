@@ -174,46 +174,46 @@ describe('reportPackagedSmoke', () => {
   }
 
   it(
-    'writes a passing result and exits 0',
+    'writes a passing result, then quits',
     withResultFile(async (path) => {
       const page = new FakePage()
       page.finishLoad(RENDERER_PAGE)
-      const exit = jest.fn()
+      const quit = jest.fn()
 
-      await reportPackagedSmoke(page, VERSION, path, exit)
+      await reportPackagedSmoke(page, VERSION, path, quit)
 
       expect(JSON.parse(readFileSync(path, 'utf8')).passed).toBe(true)
-      expect(exit).toHaveBeenCalledWith(0)
+      expect(quit).toHaveBeenCalledTimes(1)
     }),
   )
 
   it(
-    'writes a failing result and exits 1 when there is no main window',
+    'writes a failing result, then quits, when there is no main window',
     withResultFile(async (path) => {
-      const exit = jest.fn()
+      const quit = jest.fn()
 
-      await reportPackagedSmoke(null, VERSION, path, exit)
+      await reportPackagedSmoke(null, VERSION, path, quit)
 
       expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
         passed: false,
         detail: 'there is no main window',
       })
-      expect(exit).toHaveBeenCalledWith(1)
+      expect(quit).toHaveBeenCalledTimes(1)
     }),
   )
 
-  it('exits 1 when the result cannot be written', async () => {
+  it('quits when the result cannot be written', async () => {
     const page = new FakePage()
     page.finishLoad(RENDERER_PAGE)
-    const exit = jest.fn()
+    const quit = jest.fn()
 
     await reportPackagedSmoke(
       page,
       VERSION,
       join(tmpdir(), 'no-such-dir-photonics', 'r.json'),
-      exit,
+      quit,
     )
 
-    expect(exit).toHaveBeenCalledWith(1)
+    expect(quit).toHaveBeenCalledTimes(1)
   })
 })
