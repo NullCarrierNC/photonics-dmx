@@ -29,7 +29,7 @@ const ADDABLE: ReadonlyArray<{ type: AddableType; label: string; help: string }>
   {
     type: 'cue-types',
     label: 'Lighting cues',
-    help: 'YARG only. Fires for the max duration when one of the chosen cues starts.',
+    help: 'YARG only. On while one of the chosen cues plays, up to the max duration.',
   },
   {
     type: 'key',

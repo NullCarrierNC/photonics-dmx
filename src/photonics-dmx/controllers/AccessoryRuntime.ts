@@ -38,6 +38,11 @@ function startsLook(cue: CueType, frame: CueData): boolean {
   return !(frame.currentScene === 'Gameplay' && isMenuSideCueType(cue))
 }
 
+/** Whether a trigger lists the lighting cue. */
+function listsCue(trigger: AccessoryTrigger, cue: CueType): boolean {
+  return trigger.type === 'cue-types' && trigger.cueTypes.includes(cue)
+}
+
 /** What the DMX Setup page shows for one accessory. */
 export interface AccessoryStateView {
   id: string
@@ -46,8 +51,16 @@ export interface AccessoryStateView {
   remainingMs: number
 }
 
-/** What holds a burst on: fog or a strobe for as long as the game holds it, or a held key. */
-type HeldBy = { kind: 'fog' } | { kind: 'strobe' } | { kind: 'key'; trigger: number } | null
+/**
+ * What holds a burst on: fog, a strobe or a listed lighting cue for as long as the game holds it,
+ * or a held key.
+ */
+type HeldBy =
+  | { kind: 'fog' }
+  | { kind: 'strobe' }
+  | { kind: 'cue' }
+  | { kind: 'key'; trigger: number }
+  | null
 
 interface Entry {
   accessory: TriggeredAccessory
@@ -74,9 +87,10 @@ export type AccessoryTestResult = { success: true } | { success: false; error: s
 
 /**
  * Turns game, strobe and key triggers into accessory bursts, each capped at the accessory's max
- * duration and followed by its cooldown. A burst held by fog, a strobe or a held key ends early
- * when that source lets go, and a source still on when the cap runs out fires nothing more until it
- * goes off and on again.
+ * duration and followed by its cooldown. A burst held by fog, a strobe, a lighting cue or a held
+ * key ends early when that source lets go, and a source still on when the cap runs out fires
+ * nothing more until it goes off and on again. A lighting cue lets go when the look changes to a
+ * cue the accessory does not list.
  *
  * Game triggers fire only while a live input runs, which is never while a simulation does. The
  * Accessories gate, blackout and the DMX Console holding the wire refuse every fire and end every
@@ -138,7 +152,11 @@ export class AccessoryRuntime {
       cue !== this.yargCue
     ) {
       this.yargCue = cue
-      this.fireGame((t) => t.type === 'cue-types' && t.cueTypes.includes(cue))
+      this.release(
+        (held, accessory) =>
+          held?.kind === 'cue' && !accessory.triggers.some((t) => listsCue(t, cue)),
+      )
+      this.fireGame((t) => listsCue(t, cue), { kind: 'cue' })
     }
   }
 
@@ -202,14 +220,14 @@ export class AccessoryRuntime {
 
   /**
    * Forgets the game state a stopped input or a quit game left, so its next session starts from fog
-   * off, and ends any burst that fog held.
+   * off, and ends any burst that fog or a lighting cue held.
    */
   public resetGameState(): void {
     this.yargFog = false
     this.yargBonus = false
     this.yargCue = null
     this.rb3Fog = false
-    this.release((held) => held?.kind === 'fog')
+    this.release((held) => held?.kind === 'fog' || held?.kind === 'cue')
   }
 
   /** Takes the DMX Console opening or closing, ending every burst once it holds the wire. */
@@ -270,9 +288,9 @@ export class AccessoryRuntime {
     this.announce()
   }
 
-  private release(heldBy: (held: HeldBy) => boolean): void {
+  private release(letsGo: (held: HeldBy, accessory: TriggeredAccessory) => boolean): void {
     for (const entry of this.entries.values()) {
-      if (entry.phase === 'firing' && heldBy(entry.heldBy)) this.end(entry)
+      if (entry.phase === 'firing' && letsGo(entry.heldBy, entry.accessory)) this.end(entry)
     }
   }
 
