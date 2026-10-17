@@ -6,13 +6,7 @@ import type { ReactNode } from 'react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
-import {
-  activeDmxLightsConfigAtom,
-  activeRigIdAtom,
-  dmxRigsAtom,
-  lightingPrefsAtom,
-  myDmxLightsAtom,
-} from '../atoms'
+import { activeRigIdAtom, dmxRigsAtom, lightingPrefsAtom, myDmxLightsAtom } from '../atoms'
 import { toastsAtom } from '../hooks/useToast'
 import { pageHasUnsavedChanges } from '../hooks/useUnloadGuard'
 import {
@@ -117,7 +111,6 @@ function renderPage() {
       seed: (set) => {
         set(activeRigIdAtom, first.id)
         set(dmxRigsAtom, [...mainRigs])
-        set(activeDmxLightsConfigAtom, first.config)
         set(myDmxLightsAtom, [fixture])
         // Every rig here is active, which only several active rigs allow.
         set(lightingPrefsAtom, { advancedModeEnabled: true, allowMultipleActiveRigs: true })
@@ -285,6 +278,7 @@ describe('LightsLayout before the rig read answers', () => {
     expect(store.get(toastsAtom)[0]).toEqual(
       expect.objectContaining({ message: 'Failed to load the rig. offline', type: 'error' }),
     )
+    expect(screen.getByText('Could not load the rig.')).toBeInTheDocument()
     expect(pageHasUnsavedChanges()).toBe(false)
     for (const button of rigWriteButtons()) expect(button).toBeDisabled()
     fireEvent.click(screen.getByText('Save Changes'))

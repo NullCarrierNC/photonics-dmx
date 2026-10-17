@@ -34,7 +34,6 @@ const getAppVersion = jest.mocked(ipcApi.getAppVersion)
 const getPrefs = jest.mocked(ipcApi.getPrefs)
 const getValidationErrors = jest.mocked(ipcApi.getValidationErrors)
 const getCorruptRecoveryEvents = jest.mocked(ipcApi.getCorruptRecoveryEvents)
-const saveLightLayout = jest.mocked(ipcApi.saveLightLayout)
 
 const loggerMocks = jest.requireMock<{
   __testLoggerMocks: { warn: jest.Mock; error: jest.Mock }
@@ -75,12 +74,6 @@ describe('useAppIpcListeners', () => {
     getPrefs.mockResolvedValue({} as never)
     getValidationErrors.mockResolvedValue([])
     getCorruptRecoveryEvents.mockResolvedValue({ files: [] } as never)
-  })
-
-  it('does not call saveLightLayout (layout is persisted from LightsLayout / explicit save only)', async () => {
-    renderHook(() => useAppIpcListeners(minimalParams()))
-    await waitFor(() => expect(getPrefs).toHaveBeenCalled())
-    expect(saveLightLayout).not.toHaveBeenCalled()
   })
 
   it('runs initial fetches once; rerender does not trigger additional fetches', async () => {

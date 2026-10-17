@@ -54,7 +54,6 @@ const mockConfig = {
   getDmxRigs: jest.fn(async () => []),
   getLightLibrary: jest.fn().mockReturnValue([]),
   getUserLights: jest.fn().mockReturnValue([]),
-  getLightingLayout: jest.fn().mockReturnValue(null),
   getAllPreferences: jest.fn().mockReturnValue({}),
 }
 
@@ -371,30 +370,6 @@ describe('CONFIG motion IPC (config-handlers)', () => {
       expect(mockConfig.saveDmxRig).toHaveBeenCalledWith(expect.anything(), {
         deactivateOthers: false,
       })
-    })
-  })
-
-  describe('SAVE_LIGHT_LAYOUT', () => {
-    it('saves the standalone layout without restarting the controllers', async () => {
-      const updateLightingLayout = jest.fn(async () => {})
-      ;(mockConfig as Record<string, unknown>).updateLightingLayout = updateLightingLayout
-      const handler = handlers.get(CONFIG.SAVE_LIGHT_LAYOUT)!
-
-      const result = await handler(
-        {},
-        {
-          numLights: 0,
-          lightLayout: { id: 'default-layout', label: 'Default' },
-          strobeType: ConfigStrobeType.None,
-          frontLights: [],
-          backLights: [],
-          strobeLights: [],
-        },
-      )
-
-      expect(result).toEqual({ success: true })
-      expect(updateLightingLayout).toHaveBeenCalled()
-      expect(mockControllerManager.restartControllers).not.toHaveBeenCalled()
     })
   })
 })

@@ -1,14 +1,9 @@
 /**
- * Light library, layout, preferences and rigs.
+ * Light library, preferences and rigs.
  *
  * The getters answer with a bare value, so a refusal from main becomes a throw here.
  */
-import type {
-  AppPreferences,
-  DmxFixture,
-  DmxRig,
-  LightingConfiguration,
-} from '../../../shared/ipcTypes'
+import type { AppPreferences, DmxFixture, DmxRig } from '../../../shared/ipcTypes'
 import type { DmxAccessory } from '../../../photonics-dmx/types/accessories'
 import { CONFIG, RIGS } from '../../../shared/ipcChannels'
 import { orThrow } from './ipcResult'
@@ -29,12 +24,6 @@ export const getAccessories = () =>
 
 export const saveAccessories = (data: DmxAccessory[]) =>
   window.api.invoke(CONFIG.SAVE_ACCESSORIES, data)
-
-export const getLightLayout = () =>
-  window.api.invoke(CONFIG.GET_LIGHT_LAYOUT, undefined).then(orThrow)
-
-export const saveLightLayout = (data: LightingConfiguration) =>
-  window.api.invoke(CONFIG.SAVE_LIGHT_LAYOUT, data)
 
 // ---------------------------------------------------------------------------
 // Preferences

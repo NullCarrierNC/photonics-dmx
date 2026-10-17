@@ -9,7 +9,7 @@ import type { AudioCueType } from '../../photonics-dmx/cues/types/audioCueTypes'
 import type { PreferredCueEntry } from '../../photonics-dmx/cues/registries/preferredCueRoll'
 import type { AppPreferences } from '../../services/configuration/ConfigurationManager'
 import type { ConfigCorruptInfo } from '../../services/configuration/configCorruptTypes'
-import type { DmxFixture, LightingConfiguration, DmxRig } from '../../photonics-dmx/types'
+import type { DmxFixture, DmxRig } from '../../photonics-dmx/types'
 import type { DmxAccessory } from '../../photonics-dmx/types/accessories'
 import type {
   AudioConfig,
@@ -49,14 +49,6 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SAVE_ACCESSORIES]: {
     request: DmxAccessory[]
-    response: IpcSuccessResult | IpcErrorResult
-  }
-  [CONFIG.GET_LIGHT_LAYOUT]: {
-    request: void
-    response: LightingConfiguration | IpcErrorResult
-  }
-  [CONFIG.SAVE_LIGHT_LAYOUT]: {
-    request: LightingConfiguration
     response: IpcSuccessResult | IpcErrorResult
   }
   [CONFIG.GET_DMX_RIGS]: {

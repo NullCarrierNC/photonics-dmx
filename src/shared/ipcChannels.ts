@@ -170,8 +170,6 @@ export const CONFIG = {
   SAVE_MY_LIGHTS: 'save-my-lights',
   GET_ACCESSORIES: 'get-accessories',
   SAVE_ACCESSORIES: 'save-accessories',
-  GET_LIGHT_LAYOUT: 'get-light-layout',
-  SAVE_LIGHT_LAYOUT: 'save-light-layout',
   GET_DMX_RIGS: 'get-dmx-rigs',
   GET_DMX_RIG: 'get-dmx-rig',
   GET_ACTIVE_RIGS: 'get-active-rigs',

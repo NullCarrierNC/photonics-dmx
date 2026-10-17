@@ -20,7 +20,7 @@ function rigNamed(name: string): DmxRig {
   }
 }
 
-function renderSection(writesHeld: boolean) {
+function renderSection(writesHeld: boolean, rigLoaded = true) {
   const props = {
     rigs: [rigNamed('Rig 1'), rigNamed('Rig 2')],
     activeRigId: 'Rig 1',
@@ -32,6 +32,7 @@ function renderSection(writesHeld: boolean) {
     onDuplicate: jest.fn(),
     onDelete: jest.fn(),
     writesHeld,
+    rigLoaded,
   }
   render(<LightsLayoutRigSection {...props} />)
   return props
@@ -49,5 +50,17 @@ describe('LightsLayoutRigSection rig writes', () => {
     const props = renderSection(false)
     fireEvent.click(screen.getByRole('button', { name: 'New Rig' }))
     expect(props.onNewRig).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('LightsLayoutRigSection rig name', () => {
+  it('locks the name until the rig read answers', () => {
+    renderSection(false, false)
+    expect(screen.getByPlaceholderText('Rig Name')).toBeDisabled()
+  })
+
+  it('offers the name once the rig read answers', () => {
+    renderSection(false)
+    expect(screen.getByPlaceholderText('Rig Name')).toBeEnabled()
   })
 })
