@@ -7,7 +7,10 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
-import { DEFAULT_AUDIO_IDLE_DETECTION } from '../../../photonics-dmx/listeners/Audio/AudioConfig'
+import {
+  DEFAULT_AUDIO_CONFIG,
+  DEFAULT_AUDIO_IDLE_DETECTION,
+} from '../../../photonics-dmx/listeners/Audio/AudioConfig'
 import AudioIdleDetectionSettings from './AudioIdleDetectionSettings'
 
 jest.mock(
@@ -81,6 +84,20 @@ describe('AudioIdleDetectionSettings', () => {
 
     const slider = screen.getByLabelText('Minimum overall energy threshold (%)')
     expect(slider.style.background).toContain(`${(slider as HTMLInputElement).value}%`)
+  })
+
+  it('greys the threshold slider while idle detection is off', async () => {
+    loadAudioConfig.mockResolvedValue({
+      ...DEFAULT_AUDIO_CONFIG,
+      idleDetection: { ...DEFAULT_AUDIO_IDLE_DETECTION, enabled: false },
+    })
+    await renderPanel()
+
+    const slider = screen.getByLabelText('Minimum overall energy threshold (%)')
+    expect(slider).toBeDisabled()
+    expect(slider.className).toContain('disabled:opacity-50')
+    expect(slider.className).toContain('disabled:cursor-not-allowed')
+    expect(slider.style.background).toMatch(/#9ca3af|rgb\(156, 163, 175\)/)
   })
 
   it('leaves the saved time alone when the field is cleared', async () => {
