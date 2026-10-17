@@ -71,8 +71,10 @@ export const resolveColor = (color: ResolvedColorSetting, intensityScale: number
   const rgb = getColor(color.name, color.brightness, color.blendMode ?? 'replace')
   const clampedIntensityScale = clamp(intensityScale, 0, 1)
   rgb.intensity = Math.round(rgb.intensity * clampedIntensityScale)
-  // Use opacity from color setting if provided, otherwise default to 1.0
-  rgb.opacity = color.opacity !== undefined ? clamp(color.opacity, 0, 1) : 1.0
+  // Transparent draws nothing at any opacity. Black at opacity 1 is the colour that draws black.
+  if (color.name !== 'transparent') {
+    rgb.opacity = color.opacity !== undefined ? clamp(color.opacity, 0, 1) : 1.0
+  }
   return rgb
 }
 

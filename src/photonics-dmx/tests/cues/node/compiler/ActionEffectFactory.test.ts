@@ -595,6 +595,32 @@ describe('ActionEffectFactory resolving an authored action', () => {
     expect(over.transform.color).toEqual(one.transform.color)
   })
 
+  it.each([undefined, 1, 0.5])('draws transparent at opacity 0 for an opacity of %s', (opacity) => {
+    const transparent = firstTransition(
+      setColor(
+        color({
+          name: literal('transparent'),
+          blendMode: literal('mix'),
+          ...(opacity === undefined ? {} : { opacity: literal(opacity) }),
+        }),
+      ),
+    )
+
+    expect(transparent.transform.color).toMatchObject({
+      red: 0,
+      green: 0,
+      blue: 0,
+      intensity: 0,
+      opacity: 0,
+    })
+  })
+
+  it('draws black opaque at the default opacity', () => {
+    const black = firstTransition(setColor(color({ name: literal('black'), opacity: literal(1) })))
+
+    expect(black.transform.color).toMatchObject({ red: 0, intensity: 0, opacity: 1 })
+  })
+
   it('reads timing literals, and falls back for variables and non-numeric values', () => {
     const literalTiming = firstTransition(
       setColor(color(), {

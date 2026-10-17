@@ -49,11 +49,14 @@ export function stepTransition(data: TransitionData, now: number): TransitionSte
   const progress = duration > 0 ? Math.max(0, Math.min(elapsed / duration, 1)) : 1
   const easedProgress = getEasingValue(progress, transition.transform.easing)
 
+  // A fade to a layer that shows nothing holds the layer's colour and ramps only its opacity, so
+  // the light moves in a straight line to what is below. It lands on the end colour.
+  const colourTo = progress < 1 && (endState.opacity ?? 1) === 0 ? startState : endState
   const state: RGBIO = {
-    red: interpolate(startState.red, endState.red, easedProgress),
-    green: interpolate(startState.green, endState.green, easedProgress),
-    blue: interpolate(startState.blue, endState.blue, easedProgress),
-    intensity: interpolate(startState.intensity, endState.intensity, easedProgress),
+    red: interpolate(startState.red, colourTo.red, easedProgress),
+    green: interpolate(startState.green, colourTo.green, easedProgress),
+    blue: interpolate(startState.blue, colourTo.blue, easedProgress),
+    intensity: interpolate(startState.intensity, colourTo.intensity, easedProgress),
     opacity: interpolateFloat(startState.opacity ?? 1.0, endState.opacity ?? 1.0, easedProgress),
     blendMode: progress < 1 ? fadeOutBlendMode(startState, endState) : endState.blendMode,
   }
