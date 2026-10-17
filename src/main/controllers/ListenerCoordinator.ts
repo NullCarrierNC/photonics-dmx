@@ -22,6 +22,7 @@ import type { RuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster
 import { buildDomainChainHandlers } from './cueRuntimeDomains'
 import type { RigChain } from './RigChain'
 import { clearAndBlackOutChains } from './chainBlackout'
+import { drivesNoRig, NO_ACTIVE_RIG_REFUSAL } from './noRigChain'
 import { rb3DirectModeNotice, rb3DirectModeRefusal } from './rb3DirectRigFit'
 import type { ChainFanout } from './ChainFanout'
 import type { ControllerLifecycle } from './ControllerLifecycle'
@@ -148,6 +149,15 @@ export class ListenerCoordinator {
     return [...this.packetFormatWarnings.values()]
   }
 
+  /** Refuses an input start while no rig is active, and turns that input's switch off. */
+  private refuseWithoutRig(input: NetCueMode): IpcErrorResult {
+    const message = NO_ACTIVE_RIG_REFUSAL
+    log.warn(`Refusing to start ${input}: no rig is active`)
+    const channel = input === 'yarg' ? RENDERER_RECEIVE.YARG_ERROR : RENDERER_RECEIVE.RB3_ERROR
+    this.deps.sendToAllWindows(channel, { type: 'no-active-rig', message, autoDisabled: true })
+    return { success: false, error: message }
+  }
+
   /** Starts YARG. A listener that does not start answers as a failure. */
   public async enableYarg(
     isInitialized: boolean,
@@ -161,11 +171,12 @@ export class ListenerCoordinator {
   }
 
   public async enableYargInternal(): Promise<IpcSuccessResult | IpcErrorResult> {
-    const chains = this.deps.getRigChains()
-    if (this.isYargEnabled || chains.length === 0) {
-      log.info('Cannot enable YARG: already enabled or no rig chains')
+    if (this.isYargEnabled) {
+      log.info('YARG is already enabled')
       return { success: true }
     }
+    const chains = this.deps.getRigChains()
+    if (drivesNoRig(chains)) return this.refuseWithoutRig('yarg')
     if (this.isRb3Enabled || this.rb3TeardownPromise) {
       await this.disableRb3()
     }
@@ -382,11 +393,12 @@ export class ListenerCoordinator {
     // A runtime error or a manual disable may still be tearing down the previous session. Joining
     // it here keeps that teardown from acting on the session this call is about to build.
     await this.rb3TeardownPromise
-    const chains = this.deps.getRigChains()
-    if (this.isRb3Enabled || chains.length === 0) {
-      log.info('Cannot enable RB3: already enabled or no rig chains')
+    if (this.isRb3Enabled) {
+      log.info('RB3 is already enabled')
       return { success: true }
     }
+    const chains = this.deps.getRigChains()
+    if (drivesNoRig(chains)) return this.refuseWithoutRig('rb3')
     const mode = this.deps.getRb3ProcessingMode()
     // Direct mode maps the Stage Kit LEDs onto at least four lights. With no rig that size it
     // would answer success and drive nothing, so the switch stays off and says why.
