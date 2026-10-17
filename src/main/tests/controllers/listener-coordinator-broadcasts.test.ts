@@ -1,4 +1,3 @@
-import { EventEmitter } from 'events'
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
 import {
   ListenerCoordinator,
@@ -12,25 +11,22 @@ import type { ProcessingMode } from '../../../photonics-dmx/processors/Processor
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { fakeLightingController } from '../../../photonics-dmx/tests/helpers/fakeLightingController'
 import { buildYargShutdownPacket } from '../../../photonics-dmx/tests/helpers/yargPacket'
-
-class FakeUdpSocket extends EventEmitter {
-  bind = jest.fn((_port: number, cb?: () => void) => {
-    cb?.()
-    this.emit('listening')
-  })
-  close = jest.fn((cb?: () => void) => cb?.())
-  address = jest.fn(() => ({ address: '0.0.0.0', port: 21070 }))
-}
+import type { FakeUdpSocket } from '../../../photonics-dmx/tests/helpers/fakeUdpSocket'
 
 const mockSockets: FakeUdpSocket[] = []
 
-jest.mock('dgram', () => ({
-  createSocket: jest.fn(() => {
-    const socket = new FakeUdpSocket()
-    mockSockets.push(socket)
-    return socket
-  }),
-}))
+jest.mock('dgram', () => {
+  const { FakeUdpSocket } = jest.requireActual<
+    typeof import('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  >('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  return {
+    createSocket: jest.fn(() => {
+      const socket = new FakeUdpSocket()
+      mockSockets.push(socket)
+      return socket
+    }),
+  }
+})
 
 function makeDeps(
   getRb3ProcessingMode: () => ProcessingMode = () => 'direct',

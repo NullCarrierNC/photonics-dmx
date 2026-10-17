@@ -1,4 +1,3 @@
-import { EventEmitter } from 'events'
 import * as dgram from 'dgram'
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
 import {
@@ -13,18 +12,12 @@ import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { ManualTestClock } from '../../../photonics-dmx/tests/helpers/sequencerHarness'
 import { makeRig, type RigSpec } from '../../../photonics-dmx/tests/helpers/multiRigFixtures'
 
-class FakeUdpSocket extends EventEmitter {
-  bind = jest.fn((_port: number, cb?: () => void) => {
-    cb?.()
-    this.emit('listening')
-  })
-  close = jest.fn((cb?: () => void) => cb?.())
-  address = jest.fn(() => ({ address: '0.0.0.0', port: 21070 }))
-}
-
-jest.mock('dgram', () => ({
-  createSocket: jest.fn(() => new FakeUdpSocket()),
-}))
+jest.mock('dgram', () => {
+  const { FakeUdpSocket } = jest.requireActual<
+    typeof import('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  >('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  return { createSocket: jest.fn(() => new FakeUdpSocket()) }
+})
 
 const chainsBuilt: RigChain[] = []
 

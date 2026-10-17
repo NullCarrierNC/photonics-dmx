@@ -21,14 +21,6 @@ import {
 } from '../../../photonics-dmx/tests/helpers/fakeLightingController'
 import { FakeUdpSocket } from '../../../photonics-dmx/tests/helpers/fakeUdpSocket'
 
-/** Binds at once, reporting listening in the same call. */
-class BindingUdpSocket extends FakeUdpSocket {
-  override bind = jest.fn((_port?: number | (() => void), cb?: () => void) => {
-    cb?.()
-    this.emit('listening')
-  })
-}
-
 jest.mock('dgram', () => ({
   createSocket: jest.fn(),
 }))
@@ -96,7 +88,7 @@ describe('ListenerCoordinator RB3 teardown order', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
-    jest.mocked(dgram.createSocket).mockImplementation(() => new BindingUdpSocket() as never)
+    jest.mocked(dgram.createSocket).mockImplementation(() => new FakeUdpSocket() as never)
     fixture = makeFixture()
   })
 
@@ -107,19 +99,13 @@ describe('ListenerCoordinator RB3 teardown order', () => {
   it('closes the socket before it clears the rig', async () => {
     await fixture.coordinator.enableRb3Internal()
     const socket = currentSocket()
-    const order: string[] = []
-    socket.close.mockImplementation((cb?: () => void) => {
-      order.push('close')
-      cb?.()
-    })
-    fixture.effects.removeAllEffects.mockImplementation(() => {
-      order.push('clear')
-    })
+    fixture.effects.removeAllEffects.mockClear()
 
     await fixture.coordinator.disableRb3()
 
-    expect(order[0]).toBe('close')
-    expect(order).toContain('clear')
+    const [closedAt] = socket.close.mock.invocationCallOrder
+    const [clearedAt] = fixture.effects.removeAllEffects.mock.invocationCallOrder
+    expect(clearedAt).toBeGreaterThan(closedAt)
   })
 
   it('tears down once when a socket failure and a manual disable race', async () => {
