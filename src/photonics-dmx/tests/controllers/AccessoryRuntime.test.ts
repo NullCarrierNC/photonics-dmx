@@ -161,6 +161,55 @@ describe('AccessoryRuntime one-shot triggers', () => {
     runtime.observeCueFrame(frame({ lightingCue: CueType.Stomp }))
     expect(firing()).toBe(true)
   })
+
+  it.each([CueType.Keyframe_First, CueType.Keyframe_Next, CueType.Keyframe_Previous])(
+    'keeps the cue it fired on through a %s',
+    (keyframe) => {
+      const { runtime, firing } = setup([
+        smokeMachine({
+          maxDurationMs: 500,
+          triggers: [{ type: 'cue-types', cueTypes: [CueType.Verse] }],
+        }),
+      ])
+
+      runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+      jest.advanceTimersByTime(500)
+      runtime.observeCueFrame(frame({ lightingCue: keyframe }))
+      runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+
+      expect(firing()).toBe(false)
+    },
+  )
+
+  it.each([CueType.Menu, CueType.Score])(
+    'keeps the cue it fired on through a %s during gameplay',
+    (menuSide) => {
+      const { runtime, firing } = setup([
+        smokeMachine({
+          maxDurationMs: 500,
+          triggers: [{ type: 'cue-types', cueTypes: [CueType.Verse, menuSide] }],
+        }),
+      ])
+
+      runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+      jest.advanceTimersByTime(500)
+      runtime.observeCueFrame(frame({ lightingCue: menuSide }))
+      expect(firing()).toBe(false)
+      runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+
+      expect(firing()).toBe(false)
+    },
+  )
+
+  it('fires on the menu cue outside gameplay', () => {
+    const { runtime, firing } = setup([
+      smokeMachine({ triggers: [{ type: 'cue-types', cueTypes: [CueType.Menu] }] }),
+    ])
+
+    runtime.observeCueFrame(frame({ currentScene: 'Menu', lightingCue: CueType.Menu }))
+
+    expect(firing()).toBe(true)
+  })
 })
 
 describe('AccessoryRuntime strobe', () => {

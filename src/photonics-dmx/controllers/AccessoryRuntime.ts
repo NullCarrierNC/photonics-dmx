@@ -1,6 +1,13 @@
 import equal from 'fast-deep-equal'
 import type { AccessoryTrigger, DmxAccessory, TriggeredAccessory } from '../types/accessories'
-import { isCueType, isStrobeCueType, type CueData, type CueType } from '../cues/types/cueTypes'
+import {
+  isCueType,
+  isKeyframeCueType,
+  isMenuSideCueType,
+  isStrobeCueType,
+  type CueData,
+  type CueType,
+} from '../cues/types/cueTypes'
 import type { AccessoryOutputState } from './AccessoryOutputState'
 import type { MasterOutputState } from './MasterOutputState'
 import { monotonicNowMs } from '../../shared/time'
@@ -20,6 +27,16 @@ const REAL_TIMERS: AccessoryTimers = {
 }
 
 type AccessoryPhase = 'idle' | 'firing' | 'cooldown'
+
+/**
+ * Whether a cue in YARG's lighting-cue byte starts a look, as the YARG listener reads the byte: a
+ * strobe rides the strobe byte, a keyframe steps the running cue on, and a menu-side cue during
+ * gameplay describes a screen the player has left.
+ */
+function startsLook(cue: CueType, frame: CueData): boolean {
+  if (isStrobeCueType(cue) || isKeyframeCueType(cue)) return false
+  return !(frame.currentScene === 'Gameplay' && isMenuSideCueType(cue))
+}
 
 /** What the DMX Setup page shows for one accessory. */
 export interface AccessoryStateView {
@@ -114,7 +131,7 @@ export class AccessoryRuntime {
     if (
       typeof cue === 'string' &&
       isCueType(cue) &&
-      !isStrobeCueType(cue) &&
+      startsLook(cue, frame) &&
       cue !== this.yargCue
     ) {
       this.yargCue = cue

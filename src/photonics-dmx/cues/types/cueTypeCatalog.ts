@@ -103,6 +103,17 @@ export function isMenuSideCueType(cueType: CueType): boolean {
   return MENU_SIDE_CUE_TYPES.includes(cueType)
 }
 
+const KEYFRAME_CUE_TYPES: ReadonlySet<CueType> = new Set([
+  CueType.Keyframe_First,
+  CueType.Keyframe_Next,
+  CueType.Keyframe_Previous,
+])
+
+/** True for a keyframe cue, which steps the running cue on and starts no look of its own. */
+export function isKeyframeCueType(cueType: CueType): boolean {
+  return KEYFRAME_CUE_TYPES.has(cueType)
+}
+
 /**
  * Cues the cue handler acts on itself (blackouts, the strobe off signal, keyframes). No library
  * implementation runs for them, so every library can play them.
