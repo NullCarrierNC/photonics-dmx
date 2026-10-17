@@ -83,14 +83,34 @@ function parseArgs(argv) {
 
 /** @param {string[]} paths @returns {string[]} the scenario files, folders expanded to their .json files */
 function scenarioFiles(paths) {
-  return paths.flatMap((path) =>
-    statSync(path).isDirectory()
+  return paths.flatMap((path) => {
+    let isDirectory
+    try {
+      isDirectory = statSync(path).isDirectory()
+    } catch {
+      // Its scenario fails to load and is reported with the reason.
+      return [path]
+    }
+    return isDirectory
       ? readdirSync(path)
           .filter((name) => name.endsWith('.json'))
           .sort()
           .map((name) => join(path, name))
-      : [path],
-  )
+      : [path]
+  })
+}
+
+/**
+ * Reads a scenario file, or carries the reason it cannot be read or parsed, reported as a scenario
+ * that could not run.
+ * @param {string} file @returns {{ file: string, scenario?: object, error?: string }}
+ */
+function loadScenario(file) {
+  try {
+    return { file, scenario: JSON.parse(readFileSync(file, 'utf8')) }
+  } catch (error) {
+    return { file, error: error instanceof Error ? error.message : String(error) }
+  }
 }
 
 /**
@@ -173,6 +193,8 @@ async function runLoopback(scenarios, transport, port) {
         startTimeoutMs: START_TIMEOUT_MS,
       })
       results.push({ ...result, wire: { ...(await logger.stop()), universe: recorded } })
+    } catch (error) {
+      results.push({ outcome: 'failed', message: error instanceof Error ? error.message : error })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -193,20 +215,29 @@ function report(heading, rows, check, table) {
 }
 
 async function main() {
-  const { paths, table, out, transport, port } = parseArgs(process.argv.slice(2))
-  const scenarios = scenarioFiles(paths).map((file) => ({
-    file,
-    scenario: JSON.parse(readFileSync(file, 'utf8')),
-  }))
-  const results =
+  let args
+  try {
+    args = parseArgs(process.argv.slice(2))
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error)
+    process.exitCode = 2
+    return
+  }
+  const { paths, table, out, transport, port } = args
+  const loaded = scenarioFiles(paths).map(loadScenario)
+  const scenarios = loaded.filter(({ scenario }) => scenario !== undefined)
+  const ran =
     transport === undefined
       ? await runHeadless(scenarios)
       : await runLoopback(scenarios, transport, port)
+  const results = loaded.map(({ error }) =>
+    error === undefined ? ran.shift() : { outcome: 'unreadable', message: error },
+  )
 
   let failed = 0
   results.forEach((result, index) => {
-    const { file, scenario } = scenarios[index]
-    console.log(`\n## ${scenario.name ?? basename(file)}`)
+    const { file, scenario } = loaded[index]
+    console.log(`\n## ${scenario?.name ?? basename(file)}`)
     if (result.outcome !== 'done') {
       failed++
       console.log(`ERROR (${result.outcome}): ${result.message}`)
@@ -242,5 +273,5 @@ async function main() {
 
 main().catch((error) => {
   console.error(error instanceof Error ? error.message : error)
-  process.exitCode = 2
+  process.exitCode = 1
 })
