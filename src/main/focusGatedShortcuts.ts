@@ -5,11 +5,18 @@ import { isNativeDialogOpen, onNativeDialogChange } from './nativeDialogs'
 const RECONCILE_DEBOUNCE_MS = 50
 
 /**
+ * The accelerators that go back to the OS while a native dialog is up, since Escape cancels one.
+ * The other keys a held binding can name, the backquote, function keys and chords, stay held.
+ */
+const DIALOG_ACCELERATORS: ReadonlySet<string> = new Set(['Escape'])
+
+/**
  * OS-level shortcuts held only while no Photonics window has focus. Electron cannot observe a global
  * shortcut without consuming it, so a held key is taken from every other application, and handing
  * it back whenever one of our windows takes focus leaves the renderer's own listener in charge.
- * With no window open, as macOS allows, the keys go back to the other applications too. A native
- * dialog the app opened counts as the app having focus, so its keys stay with the dialog.
+ * With no window open, as macOS allows, the keys go back to the other applications too. Electron
+ * cannot tell a native dialog the app opened from another application having focus, so while one
+ * is up only the keys a dialog answers to are given back, and the rest stay held.
  */
 export class FocusGatedShortcuts {
   private wanted = new Map<string, () => void>()
@@ -24,10 +31,15 @@ export class FocusGatedShortcuts {
   private reconcile(): void {
     this.reconcileTimer = null
     const inBackground =
-      BrowserWindow.getFocusedWindow() === null &&
-      BrowserWindow.getAllWindows().length > 0 &&
-      !isNativeDialogOpen()
-    const held = inBackground ? new Set(this.wanted.keys()) : new Set<string>()
+      BrowserWindow.getFocusedWindow() === null && BrowserWindow.getAllWindows().length > 0
+    const dialogOpen = isNativeDialogOpen()
+    const held = new Set(
+      inBackground
+        ? [...this.wanted.keys()].filter(
+            (accelerator) => !(dialogOpen && DIALOG_ACCELERATORS.has(accelerator)),
+          )
+        : [],
+    )
 
     // Releasing first frees a key that is changing before its replacement is taken.
     for (const accelerator of [...this.registered]) {
@@ -51,7 +63,7 @@ export class FocusGatedShortcuts {
     this.reconcileTimer = setTimeout(() => this.reconcile(), RECONCILE_DEBOUNCE_MS)
   }
 
-  /** Releases at once when a dialog opens, and waits out the focus change when one closes. */
+  /** Gives a dialog its keys when it opens, and waits out the focus change when it closes. */
   private readonly followDialogs = (): void => {
     if (!isNativeDialogOpen()) {
       this.scheduleReconcile()

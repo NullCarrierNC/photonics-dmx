@@ -150,6 +150,32 @@ describe('blackoutShortcut', () => {
     expect(register).toHaveBeenCalledWith(ESCAPE, expect.any(Function))
   })
 
+  it('gives Escape to a dialog the app left up while the user is in another app', async () => {
+    shortcut.init(toggle, { key: 'escape', scope: 'system-wide' })
+    const closeDialog = openNativeDialog()
+
+    emit('browser-window-blur')
+    jest.advanceTimersByTime(10_000)
+    await closeDialog()
+
+    expect(unregister).toHaveBeenCalledWith(ESCAPE)
+    expect(register).toHaveBeenCalledTimes(1)
+  })
+
+  it('holds a backquote binding through a dialog the app left up, and fires on it', async () => {
+    shortcut.init(toggle, { key: 'backquote', scope: 'system-wide' })
+    const closeDialog = openNativeDialog()
+
+    emit('browser-window-blur')
+    jest.advanceTimersByTime(10_000)
+    const releasedWhileUp = unregister.mock.calls.length
+    register.mock.calls.at(-1)![1]()
+    await closeDialog()
+
+    expect(releasedWhileUp).toBe(0)
+    expect(toggle).toHaveBeenCalledTimes(1)
+  })
+
   it('releases a held key as soon as a dialog opens', async () => {
     shortcut.init(toggle, { key: 'escape', scope: 'system-wide' })
     expect(register).toHaveBeenCalledTimes(1)
