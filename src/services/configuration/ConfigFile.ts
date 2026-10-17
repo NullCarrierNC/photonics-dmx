@@ -147,7 +147,10 @@ export class ConfigFile<T> {
   private newerVersionOnDisk: string | null = null
   /** The version the loaded file was stored at, until a write replaces that file. */
   private olderCopyVersion: number | null = null
-  /** Set while a load write's copy of the stored file has failed and no write has kept one. */
+  /**
+   * Set while the stored file is owed its copy and no write has kept one: a load write's copy
+   * failed, or a file adopted after the load needs the repair or migration the load gives it.
+   */
   private olderCopyOwed = false
   // Serializes every update and read-modify-write turn. `saveChain` only orders the writes, which
   // is not enough on its own: a write publishes `this.data` after it resolves, so a caller that
@@ -549,9 +552,10 @@ export class ConfigFile<T> {
   }
 
   /**
-   * Copies the file the load read to a `.v<version>-<time>` name beside it, once, before a
-   * load-time write replaces it. The copy never replaces a file, and a failed copy throws, so the
-   * write waits, and every later write in the session tries the copy again first.
+   * Copies the file the load read, or a later turn adopted, to a `.v<version>-<time>` name beside
+   * it, once, before a write that repairs or migrates it replaces it. The copy never replaces a
+   * file, and a failed copy throws, so the write waits, and every later write in the session tries
+   * the copy again first.
    */
   private async keepOlderCopy(stored: string): Promise<void> {
     if (this.olderCopyVersion === null) return
@@ -702,6 +706,9 @@ export class ConfigFile<T> {
       log.info(`[Photonics Config] Adopted the repaired ${path.basename(this.filePath)}`)
       if (decoded.newer !== undefined) {
         this.holdNewerFile(decoded.newer, true)
+      } else {
+        this.olderCopyVersion = decoded.version
+        this.olderCopyOwed = decoded.needsPersist
       }
     } else if (decoded.newer !== undefined) {
       this.corruptFileInPlace = false

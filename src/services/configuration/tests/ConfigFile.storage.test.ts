@@ -139,6 +139,28 @@ describe('ConfigFile reading a stored file held locked past the retries', () => 
     },
   )
 
+  it('keeps the file under its older version before the next change writes it anew', async () => {
+    const filename = nextName()
+    const filePath = path.join(configDir, filename)
+    fs.writeFileSync(filePath, envelope('stored'))
+    readFileSyncMock.mockImplementation((file, options) => {
+      if (String(file).endsWith(filename)) throw errno('EBUSY')
+      return actualFs.readFileSync(file, options)
+    })
+    const cf = new ConfigFile<Stored>(filename, { token: 'default' }, 2)
+    readFileSyncMock.mockImplementation(actualFs.readFileSync)
+
+    await cf.mutate((current) => ({ ...current, token: 'changed' }))
+
+    const copies = filesOf(filename).filter((f) => f.includes('.v1-'))
+    expect(copies).toHaveLength(1)
+    expect(fs.readFileSync(path.join(configDir, copies[0]), 'utf8')).toBe(envelope('stored'))
+    expect(JSON.parse(fs.readFileSync(filePath, 'utf8'))).toEqual({
+      version: 2,
+      data: { token: 'changed' },
+    })
+  })
+
   it('moves a file that still cannot be read aside at the next save', async () => {
     const filename = nextName()
     fs.writeFileSync(path.join(configDir, filename), envelope('stored'))
