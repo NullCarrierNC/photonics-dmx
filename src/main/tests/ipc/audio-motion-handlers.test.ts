@@ -9,6 +9,7 @@ import { withCollaboratorGetters } from './managerFacades'
 import { sendToAllWindows } from '../../utils/windowUtils'
 import { CueRegistry } from '../../../photonics-dmx/cues/registries/CueRegistry'
 import { calledFromRenderer } from '../helpers/rendererEvent'
+import type { IpcErrorResult, IpcSuccessResult } from '../../../shared/ipcTypes'
 
 const mockIpcMain = {
   handle: jest.fn() as jest.MockedFunction<(...args: unknown[]) => void>,
@@ -19,7 +20,9 @@ const updateAudioConfig = jest.fn(async () => {}) as jest.MockedFunction<
 >
 const getAudioConfig = jest.fn()
 const disableAudio = jest.fn(async () => {})
-const enableAudio = jest.fn(async () => {})
+const enableAudio = jest.fn<() => Promise<IpcSuccessResult | IpcErrorResult>>(async () => ({
+  success: true,
+}))
 const getIsAudioEnabled = jest.fn()
 const updateLiveAudioConfig = jest.fn()
 
@@ -121,7 +124,7 @@ describe('SAVE_AUDIO_CONFIG', () => {
     getIsAudioEnabled.mockReturnValue(true)
     updateAudioConfig.mockResolvedValue(undefined)
     disableAudio.mockResolvedValue(undefined)
-    enableAudio.mockResolvedValue(undefined)
+    enableAudio.mockResolvedValue({ success: true })
   })
 
   it('restarts capture when clearing to the system default device', async () => {
@@ -218,6 +221,16 @@ describe('SAVE_AUDIO_CONFIG', () => {
     expect(updateAudioConfig).toHaveBeenCalledWith({ enabled: true })
   })
 
+  it('answers a landed save as saved and names why audio refused to start', async () => {
+    stubStoredConfig({ deviceId: 'mic-1' })
+    getIsAudioEnabled.mockReturnValue(false)
+    enableAudio.mockResolvedValueOnce({ success: false, error: 'no rig is active' })
+
+    const result = await getHandler(CONFIG.SAVE_AUDIO_CONFIG)(null, { enabled: true })
+
+    expect(result).toEqual({ success: true, applyError: 'no rig is active' })
+  })
+
   it('answers a landed save as saved and names the failure when the live update throws', async () => {
     stubStoredConfig({ deviceId: 'mic-1' })
     updateLiveAudioConfig.mockImplementationOnce(() => {
@@ -261,6 +274,15 @@ describe('SAVE_AUDIO_CONFIG', () => {
     getIsAudioEnabled.mockReturnValue(true)
     await handler(null, { enabled: true })
     expect(enableAudio).toHaveBeenCalled()
+  })
+})
+
+describe('SET_AUDIO_ENABLED', () => {
+  it('answers the refusal of an audio start', async () => {
+    const refusal = { success: false, error: 'No rig is active, so it cannot start.' }
+    enableAudio.mockResolvedValueOnce(refusal)
+
+    expect(await getHandler(CONFIG.SET_AUDIO_ENABLED)(null, true)).toEqual(refusal)
   })
 })
 

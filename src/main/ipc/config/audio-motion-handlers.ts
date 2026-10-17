@@ -248,7 +248,10 @@ export function registerAudioMotionConfigHandlers(
         log.info('Device changed, restarting audio capture...')
         try {
           await controllerManager.disableAudio()
-          await controllerManager.enableAudio()
+          const restarted = await controllerManager.enableAudio()
+          if (!restarted.success) {
+            warning = `Saved, but audio capture did not restart: ${restarted.error}`
+          }
         } catch (error) {
           log.error('Failed to restart audio with new device:', error)
           // The selection stays saved, and the renderer hears that capture is not running on it.
@@ -263,7 +266,8 @@ export function registerAudioMotionConfigHandlers(
 
       if (validatedUpdates.enabled !== undefined) {
         if (validatedUpdates.enabled) {
-          await controllerManager.enableAudio()
+          const started = await controllerManager.enableAudio()
+          if (!started.success) throw new Error(started.error)
         } else {
           await controllerManager.disableAudio()
         }
@@ -281,12 +285,8 @@ export function registerAudioMotionConfigHandlers(
     if (typeof enabled !== 'boolean') {
       return { success: false, error: 'enabled must be a boolean' }
     }
-    if (enabled) {
-      await controllerManager.enableAudio()
-    } else {
-      await controllerManager.disableAudio()
-    }
-
+    if (enabled) return controllerManager.enableAudio()
+    await controllerManager.disableAudio()
     return { success: true }
   })
 }

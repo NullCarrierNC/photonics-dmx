@@ -13,7 +13,6 @@ import { VenueFrameProcessor } from '../../photonics-dmx/controllers/VenueFrameP
 import { MasterOutputState } from '../../photonics-dmx/controllers/MasterOutputState'
 import type { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
 import { SenderManager } from '../../photonics-dmx/controllers/SenderManager'
-import { LightingConfiguration, ConfigStrobeType } from '../../photonics-dmx/types'
 import { CueHandler } from '../../photonics-dmx/cueHandlers/CueHandler'
 import { Clock } from '../../photonics-dmx/controllers/sequencer/Clock'
 import { ILightingController } from '../../photonics-dmx/controllers/sequencer/interfaces'
@@ -25,6 +24,7 @@ import { mainRuntimeBroadcaster } from '../utils/windowUtils'
 import { RigChain } from './RigChain'
 import { ChainFanout } from './ChainFanout'
 import { buildDomainChainHandlers, readMotionPrefs } from './cueRuntimeDomains'
+import { buildNoRigChain } from './noRigChain'
 import { createLogger } from '../../shared/logger'
 import { TeardownSteps } from '../../photonics-dmx/helpers/teardownSteps'
 import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../shared/dmxOutputRefresh'
@@ -153,22 +153,7 @@ export class ControllerGraph {
 
     if (activeRigs.length === 0) {
       log.warn('No active DMX rigs found. DMX output will be disabled.')
-      const emptyConfig: LightingConfiguration = {
-        numLights: 0,
-        lightLayout: { id: 'default-layout', label: 'Default Layout' },
-        strobeType: ConfigStrobeType.None,
-        frontLights: [],
-        backLights: [],
-        strobeLights: [],
-      }
-      this.rigChains = [
-        new RigChain({
-          rigId: 'empty',
-          config: emptyConfig,
-          clock: this.clock,
-          isPrimary: true,
-        }),
-      ]
+      this.rigChains = [buildNoRigChain(this.clock)]
     } else {
       log.info(`Initializing ${activeRigs.length} active DMX rig(s)`)
       // One chain per active rig. The first chain is marked primary so its handlers own

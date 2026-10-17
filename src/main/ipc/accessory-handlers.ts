@@ -1,4 +1,4 @@
-import type { IpcMain } from 'electron'
+import type { IpcMain, WebContents } from 'electron'
 import type { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
 import { CONFIG, LIGHT, RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import type { IpcErrorResult, IpcSuccessResult } from '../../shared/ipcTypes'
@@ -10,6 +10,7 @@ import type { AccessoryRuntime } from '../../photonics-dmx/controllers/Accessory
 import { handleInvoke } from './handleInvoke'
 import { isNonEmptyString, isPlainObject, validateDmxAccessoriesPayload } from './inputValidation'
 import { sendToAllWindows } from '../utils/windowUtils'
+import { onRendererGone } from '../utils/rendererGone'
 import { blackoutShortcutOf, type BlackoutShortcutBinding } from '../../shared/blackoutShortcut'
 import { createLogger } from '../../shared/logger'
 
@@ -71,9 +72,11 @@ export function testAccessory(
   return host.getAccessoryRuntime().test(data.id)
 }
 
-/** A key trigger's press or release from a renderer's key listener. */
-export function accessoryKeyEdge(
+/** A key trigger's press or release from the key listener of `page`. */
+function accessoryKeyEdge(
   host: Pick<AccessoryHandlerHost, 'getAccessoryRuntime'>,
+  heldKeys: KeysHeldByPage,
+  page: WebContents,
   data: unknown,
 ): IpcSuccessResult | IpcErrorResult {
   if (
@@ -86,7 +89,42 @@ export function accessoryKeyEdge(
     return { success: false, error: 'Accessory key edge payload is malformed' }
   }
   host.getAccessoryRuntime().keyEdge(data.id, data.trigger, data.edge)
+  heldKeys.follow(page, { id: data.id, trigger: data.trigger }, data.edge)
   return { success: true }
+}
+
+type HeldKey = { id: string; trigger: number }
+
+/** The keys each page holds down, each released when its page reloads, closes or stops running. */
+class KeysHeldByPage {
+  private readonly pages = new Map<number, { keys: Map<string, HeldKey>; stop: () => void }>()
+
+  constructor(private readonly release: (key: HeldKey) => void) {}
+
+  follow(page: WebContents, key: HeldKey, edge: 'down' | 'up'): void {
+    const name = `${key.id}#${key.trigger}`
+    const held = this.pages.get(page.id)
+    if (edge === 'up') {
+      held?.keys.delete(name)
+      if (held?.keys.size === 0) this.forget(page.id)
+      return
+    }
+    if (held) {
+      held.keys.set(name, key)
+      return
+    }
+    const keys = new Map([[name, key]])
+    const stop = onRendererGone(page, () => {
+      this.pages.delete(page.id)
+      for (const down of keys.values()) this.release(down)
+    })
+    this.pages.set(page.id, { keys, stop })
+  }
+
+  private forget(pageId: number): void {
+    this.pages.get(pageId)?.stop()
+    this.pages.delete(pageId)
+  }
 }
 
 export function setupAccessoryHandlers(
@@ -101,7 +139,10 @@ export function setupAccessoryHandlers(
     host.getAccessoryRuntime().getStates(),
   )
   handleInvoke(ipcMain, LIGHT.TEST_ACCESSORY, log, (_, data: unknown) => testAccessory(host, data))
-  handleInvoke(ipcMain, LIGHT.ACCESSORY_KEY_EDGE, log, (_, data: unknown) =>
-    accessoryKeyEdge(host, data),
+  const heldKeys = new KeysHeldByPage(({ id, trigger }) =>
+    host.getAccessoryRuntime().keyEdge(id, trigger, 'up'),
+  )
+  handleInvoke(ipcMain, LIGHT.ACCESSORY_KEY_EDGE, log, (event, data: unknown) =>
+    accessoryKeyEdge(host, heldKeys, event.sender, data),
   )
 }

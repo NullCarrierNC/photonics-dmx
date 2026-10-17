@@ -12,12 +12,14 @@ import {
 import { AudioCueRegistry } from '../../photonics-dmx/cues/registries/AudioCueRegistry'
 import { AudioCueType, AudioMotionCueRef } from '../../photonics-dmx/cues/types/audioCueTypes'
 import { RENDERER_RECEIVE, RENDERER_SEND } from '../../shared/ipcChannels'
+import type { IpcErrorResult, IpcSuccessResult } from '../../shared/ipcTypes'
 import { createLogger } from '../../shared/logger'
 import { TeardownSteps } from '../../photonics-dmx/helpers/teardownSteps'
 import { validateAudioLightingData } from '../ipc/audioLightingValidation'
 import { isFromRenderer } from '../ipc/senderOrigin'
 import type { RigChain } from './RigChain'
 import { clearAndBlackOutChains } from './chainBlackout'
+import { drivesNoRig, NO_ACTIVE_RIG_REFUSAL } from './noRigChain'
 import type { ChainFanout } from './ChainFanout'
 const log = createLogger('AudioController')
 
@@ -77,23 +79,30 @@ export class AudioController {
     this.captureContentsId = fn
   }
 
-  public async enableAudio(isInitialized: boolean, initAsync: () => Promise<void>): Promise<void> {
+  /** Starts audio. A start refused for want of an active rig answers as a failure. */
+  public async enableAudio(
+    isInitialized: boolean,
+    initAsync: () => Promise<void>,
+  ): Promise<IpcSuccessResult | IpcErrorResult> {
     if (!isInitialized) {
       log.info('Initializing system before enabling Audio')
       await initAsync()
     }
-    await this.enableAudioInternal()
+    return this.enableAudioInternal()
   }
 
-  public enableAudioInternal(): Promise<void> {
+  public enableAudioInternal(): Promise<IpcSuccessResult | IpcErrorResult> {
     return this.serialize(() => this.startAudio())
   }
 
-  private async startAudio(): Promise<void> {
-    const chains = this.deps.getRigChains()
-    if (this.isAudioEnabled || chains.length === 0) {
-      log.info('Cannot enable Audio: already enabled or no rig chains')
-      return
+  private async startAudio(): Promise<IpcSuccessResult | IpcErrorResult> {
+    if (this.isAudioEnabled) {
+      log.info('Audio is already enabled')
+      return { success: true }
+    }
+    if (drivesNoRig(this.deps.getRigChains())) {
+      log.warn('Refusing to start audio: no rig is active')
+      return { success: false, error: NO_ACTIVE_RIG_REFUSAL }
     }
     const audioConfig = this.deps.config.getAudioConfig()
     try {
@@ -172,6 +181,7 @@ export class AudioController {
       this.isAudioEnabled = true
       this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED, { enabled: true })
       log.info('Audio enabled successfully')
+      return { success: true }
     } catch (error) {
       log.error('Failed to enable audio:', error)
       this.releaseProcessor()

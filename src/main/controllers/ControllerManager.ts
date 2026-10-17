@@ -558,13 +558,13 @@ export class ControllerManager {
     })
   }
 
-  /** Enable audio listener and processor. */
-  public async enableAudio(): Promise<void> {
-    await this.lifecycle.runQueuedEnable(async () => {
+  /** Enable audio listener and processor. A refused start answers as a failure. */
+  public enableAudio(): Promise<IpcSuccessResult | IpcErrorResult> {
+    return this.lifecycle.runQueuedEnable(async () => {
       await this.listenerLifecycle.yargRb3.disableYarg()
       await this.listenerLifecycle.yargRb3.disableRb3()
       await this.preemptSimulation()
-      await this.listenerLifecycle.audio.enableAudio(this.isInitialized, () => this.init())
+      return this.listenerLifecycle.audio.enableAudio(this.isInitialized, () => this.init())
     })
   }
 
