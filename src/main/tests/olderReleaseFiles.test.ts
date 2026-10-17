@@ -23,6 +23,8 @@ import { EffectLoader } from '../../photonics-dmx/cues/node/loader/EffectLoader'
 import { CueRegistry } from '../../photonics-dmx/cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../photonics-dmx/cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster'
+import type { CueDomain } from '../../services/configuration/cueDomainTypes'
+import { reconcileEnabledGroups, type ReconciledCueGroups } from '../controllers/cueGroupReconcile'
 
 // The cases boot a release's files, some with the whole bundled library, from disk.
 jest.setTimeout(20_000)
@@ -227,6 +229,22 @@ const parWithNoMaster = {
 
 const NO_FIXTURES: LoadedFixtures = { templates: [], layout: [], rigs: {}, rigLayouts: {} }
 
+/** What the v0.7.0-alpha.7 build's own files load as. */
+const fromV070: Expected = {
+  // The v7 prefs upgrade moves every install onto RB3 cue mode, and the v9 upgrade moves a
+  // window at the old 10000 ms default onto the new one.
+  settings: { 'rb3Prefs.processingMode': 'cue', 'cueConsistencyWindow': 2500, ...artNetDefaults },
+  fixtures: {
+    templates: templatesFromV062,
+    layout: lightsFromV062,
+    rigs: { Stage: lightsFromV062 },
+    rigLayouts: { Stage: 'front-back' },
+  },
+  cues: [harmonyEasing],
+  unsaved: [alt1Reads, stageKitReads, rb3StageKitReads],
+  retired: ['yarg-alt1.json'],
+}
+
 const EXPECTED: Record<string, Expected> = {
   'v0.0.22-alpha.1-fix': {
     fixtures: {
@@ -328,20 +346,7 @@ const EXPECTED: Record<string, Expected> = {
     unsaved: [alt1Reads, stageKitReads],
     retired: ['audio-motion-fast.json', 'yarg-alt1.json'],
   },
-  'v0.7.0-alpha.7': {
-    // The v7 prefs upgrade moves every install onto RB3 cue mode, and the v9 upgrade moves a
-    // window at the old 10000 ms default onto the new one.
-    settings: { 'rb3Prefs.processingMode': 'cue', 'cueConsistencyWindow': 2500, ...artNetDefaults },
-    fixtures: {
-      templates: templatesFromV062,
-      layout: lightsFromV062,
-      rigs: { Stage: lightsFromV062 },
-      rigLayouts: { Stage: 'front-back' },
-    },
-    cues: [harmonyEasing],
-    unsaved: [alt1Reads, stageKitReads, rb3StageKitReads],
-    retired: ['yarg-alt1.json'],
-  },
+  'v0.7.0-alpha.7': fromV070,
   'v0.7.0-alpha.7-user': {
     settings: {
       'rb3Prefs.processingMode': 'cue',
@@ -374,6 +379,7 @@ const EXPECTED: Record<string, Expected> = {
     ],
     retired: ['yarg-alt1.json'],
   },
+  'v0.7.0-alpha.7-launched': fromV070,
   'f3f851db': {
     fixtures: {
       ...NO_FIXTURES,
@@ -487,18 +493,21 @@ interface LoadOutcome {
   fileErrors: Record<string, string[]>
   /** Each cue file that loaded, as `<file>: <group id>, <n> cues`. */
   cueFiles: string[]
+  /** The group ids registered in each cue domain, in the order they registered. */
+  groupIds: Record<CueDomain, string[]>
 }
 
 async function loadNodeFiles(baseDir: string): Promise<LoadOutcome> {
   AudioCueRegistry.getInstance().reset()
   const effectLoader = new EffectLoader({ baseDir })
+  const registries = {
+    yarg: CueRegistry.create(),
+    rb3: CueRegistry.create(),
+    audio: AudioCueRegistry.getInstance(),
+  }
   const loader = new NodeCueLoader({
     baseDir,
-    registries: {
-      yarg: CueRegistry.create(),
-      rb3: CueRegistry.create(),
-      audio: AudioCueRegistry.getInstance(),
-    },
+    registries,
     effectLoader,
     runtimeBroadcaster: noopRuntimeBroadcaster(),
   })
@@ -525,6 +534,14 @@ async function loadNodeFiles(baseDir: string): Promise<LoadOutcome> {
       unsaved: [...effects.unsaved, ...cues.unsaved],
       fileErrors,
       cueFiles: cueFiles.sort(),
+      groupIds: {
+        yarg: registries.yarg.getAllGroups(),
+        yargMotion: registries.yarg.getRegisteredMotionGroupIds(),
+        rb3: registries.rb3.getAllGroups(),
+        rb3Motion: registries.rb3.getRegisteredMotionGroupIds(),
+        audio: registries.audio.getAllGroups(),
+        audioMotion: registries.audio.getRegisteredMotionGroupIds(),
+      },
     }
   } finally {
     await loader.dispose()
@@ -708,6 +725,75 @@ describe('the files a user saved through the v0.7.0-alpha.7 build', () => {
 
     expect(par.channels).toEqual({ masterDimmer: 1, red: 0, green: 0, blue: 0 })
     expect(par.unplaced).toBe(true)
+  })
+})
+
+describe('the cue groups a v0.7.0-alpha.7 install held after a launch', () => {
+  const set = corpusSet('v0.7.0-alpha.7-launched')
+  let baseDir: string
+
+  beforeEach(() => {
+    baseDir = freshAppData()
+  })
+
+  afterEach(async () => {
+    await removeAppData()
+  })
+
+  /** Each domain's groups as this build's startup reconciles them over the upgraded file. */
+  async function reconciledOnUpgrade(): Promise<Record<CueDomain, ReconciledCueGroups>> {
+    seed(baseDir, set, () => true)
+    const domains = launch().getPreference('cueDomains')
+    await copyDefaultData('', baseDir)
+    const { groupIds } = await loadNodeFiles(baseDir)
+    const reconcile = (domain: CueDomain) =>
+      reconcileEnabledGroups(
+        domains[domain].enabledGroups,
+        domains[domain].knownGroups,
+        groupIds[domain],
+      )
+    return {
+      yarg: reconcile('yarg'),
+      yargMotion: reconcile('yargMotion'),
+      rb3: reconcile('rb3'),
+      rb3Motion: reconcile('rb3Motion'),
+      audio: reconcile('audio'),
+      audioMotion: reconcile('audioMotion'),
+    }
+  }
+
+  it('keeps each group the user turned off out of the groups it plays', async () => {
+    const groups = await reconciledOnUpgrade()
+
+    expect(groups.yarg.active).toEqual(['stage-kit-alt-1', 'yarg-motion-default', 'yarg-stagekit'])
+    expect(groups.yarg.enabled).not.toContain('yarg-fade')
+    expect(groups.rb3.active).not.toContain('rb3-trail')
+    expect(groups.rb3.enabled).not.toContain('rb3-trail')
+  })
+
+  it('plays every other group the install knew that this build ships', async () => {
+    const groups = await reconciledOnUpgrade()
+
+    expect(groups.rb3.active).toEqual([
+      'rb3-bloom',
+      'rb3-glow',
+      'rb3-mirror-blended',
+      'rb3-mirror',
+      'rb3-motion-default',
+      'rb3-stagekit-reversed',
+      'rb3-stagekit-wash',
+      'rb3-stagekit',
+    ])
+    expect(groups.audio.active).toEqual([
+      'audio-70s-light-organs',
+      'audio-disco',
+      'audio-motion-default',
+      'audio-rock',
+      'audio-stagekit',
+    ])
+    expect(groups.yargMotion.active).toEqual(['yarg-motion-default'])
+    expect(groups.rb3Motion.active).toEqual(['rb3-motion-default'])
+    expect(groups.audioMotion.active).toEqual(['audio-motion-default'])
   })
 })
 
