@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron'
+import { onRendererGone } from '../utils/rendererGone'
 
 /**
  * The pages showing the IPC preview stream. Each window counts its own viewers and asks for the
@@ -9,19 +10,14 @@ export class PreviewStreamViewers {
 
   constructor(private readonly onLastLeft: () => void) {}
 
-  /** Records a page wanting the stream. A page that reloads or closes stops wanting it. */
+  /** Records a page wanting the stream. A page that reloads, closes or stops running leaves it. */
   add(page: WebContents): void {
     const id = page.id
     if (this.detachers.has(id)) return
-    const left = (): void => {
+    const detach = onRendererGone(page, () => {
       if (this.forget(id) && this.detachers.size === 0) this.onLastLeft()
-    }
-    page.on('did-navigate', left)
-    page.once('destroyed', left)
-    this.detachers.set(id, () => {
-      page.off('did-navigate', left)
-      page.off('destroyed', left)
     })
+    this.detachers.set(id, detach)
   }
 
   /** Drops a page that asked for the stream off. True when no page wants it now. */

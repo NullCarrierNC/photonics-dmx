@@ -435,6 +435,16 @@ describe('setupSenderHandlers', () => {
       expect(disableSender).toHaveBeenCalledWith('ipc')
     })
 
+    it('stops once the last page showing it stops running', async () => {
+      const main = page()
+      await enable(main)
+
+      main.emit('render-process-gone', {}, { reason: 'crashed' })
+      await Promise.resolve()
+
+      expect(disableSender).toHaveBeenCalledWith('ipc')
+    })
+
     it('forgets a page that reloads', async () => {
       const main = page()
       const popOut = page()
