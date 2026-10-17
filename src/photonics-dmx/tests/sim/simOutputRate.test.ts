@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
 import { CueSimulator, type CueSimulatorOptions } from '../../sim/CueSimulator'
 import {
-  getDmxOutputRateHz,
-  setDmxOutputRateHz,
+  getDmxPublisherRateHz,
+  setDmxPublisherRateHz,
   shortestShownMs,
 } from '../../controllers/outputPacing'
 import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../../shared/dmxOutputRefresh'
@@ -51,7 +51,7 @@ async function strobeFastestFirstLitMs(
 }
 
 describe('CueSimulator output rate', () => {
-  afterEach(() => setDmxOutputRateHz(0))
+  afterEach(() => setDmxPublisherRateHz(0))
 
   it('holds a strobe flash for the shortest the app shows at its default output rate', async () => {
     expect(await strobeFastestFirstLitMs()).toBeGreaterThanOrEqual(
@@ -65,11 +65,11 @@ describe('CueSimulator output rate', () => {
     )
   })
 
-  it('leaves the process output rate as it found it once disposed', async () => {
-    setDmxOutputRateHz(30)
+  it('leaves the publisher rate as it found it once disposed', async () => {
+    setDmxPublisherRateHz(30)
 
     await strobeFastestFirstLitMs()
 
-    expect(getDmxOutputRateHz()).toBe(30)
+    expect(getDmxPublisherRateHz()).toBe(30)
   })
 })

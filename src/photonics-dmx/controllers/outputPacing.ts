@@ -1,19 +1,37 @@
 /**
- * How quickly a change can reach the rig: the sequencer renders one frame per clock tick and the
- * DMX publisher sends at most its output rate. The publisher records its rate here, so cue graphs
- * can size flashes to what the wire shows.
+ * How quickly a change can reach the rig: the sequencer renders one frame per clock tick, the DMX
+ * publisher sends at most its output rate and each wire output at most its own. Both rates are
+ * recorded here, so cue graphs can size flashes to what the slowest output shows.
  */
 
-let dmxOutputRateHz = 0
+let publisherRateHz = 0
+let wireOutputRateHz = 0
+
+function rateOrZero(hz: number): number {
+  return Number.isFinite(hz) && hz > 0 ? hz : 0
+}
 
 /** Records the rate the DMX publisher sends at. 0 or less when it sends every frame. */
-export function setDmxOutputRateHz(hz: number): void {
-  dmxOutputRateHz = Number.isFinite(hz) && hz > 0 ? hz : 0
+export function setDmxPublisherRateHz(hz: number): void {
+  publisherRateHz = rateOrZero(hz)
 }
 
 /** The rate the DMX publisher sends at, 0 when it sends every frame. */
+export function getDmxPublisherRateHz(): number {
+  return publisherRateHz
+}
+
+/** Records the slowest rate among the enabled wire outputs. 0 or less when none paces itself. */
+export function setWireOutputRateHz(hz: number): void {
+  wireOutputRateHz = rateOrZero(hz)
+}
+
+/** The slowest rate a frame reaches the wire at, 0 when every frame is sent. */
 export function getDmxOutputRateHz(): number {
-  return dmxOutputRateHz
+  if (publisherRateHz > 0 && wireOutputRateHz > 0) {
+    return Math.min(publisherRateHz, wireOutputRateHz)
+  }
+  return publisherRateHz || wireOutputRateHz
 }
 
 /**

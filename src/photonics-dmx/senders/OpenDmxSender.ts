@@ -270,6 +270,11 @@ export class OpenDmxSender extends BaseSender {
     }
   }
 
+  /** The device waits one send interval after each frame it writes. */
+  public override getOutputRateHz(): number {
+    return 1000 / dmxSpeedToIntervalMs(this.options.dmxSpeed ?? OPEN_DMX_DEFAULT_REFRESH_RATE_HZ)
+  }
+
   protected verifySenderStarted(): void {
     if (!this.device) {
       throw new Error("OpenDmxSender isn't started.")

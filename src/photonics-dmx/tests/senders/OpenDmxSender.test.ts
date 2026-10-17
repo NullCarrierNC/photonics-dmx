@@ -55,6 +55,12 @@ describe('OpenDmxSender', () => {
     expect(customSender.getUniverse()).toBe(1)
   })
 
+  it('reports its configured rate as its output rate', () => {
+    expect(new OpenDmxSender('/dev/ttyUSB1', { dmxSpeed: 20 }, 'uni1', 0).getOutputRateHz()).toBe(
+      20,
+    )
+  })
+
   it('start initializes device adapter', async () => {
     await sender.start()
     expect(mockStart).toHaveBeenCalled()

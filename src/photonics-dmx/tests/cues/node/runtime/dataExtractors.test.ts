@@ -11,7 +11,7 @@ import { DEFAULT_AUDIO_CONFIG } from '../../../../listeners/Audio/AudioConfig'
 import { DmxLightManager } from '../../../../controllers/DmxLightManager'
 import type { TrackedLight } from '../../../../types'
 import { monotonicNowMs } from '../../../../../shared/time'
-import { setDmxOutputRateHz } from '../../../../controllers/outputPacing'
+import { setDmxPublisherRateHz } from '../../../../controllers/outputPacing'
 import { createMockLightingConfig } from '../../../helpers/testFixtures'
 
 function minimalCueData(overrides?: Partial<CueData>): CueData {
@@ -246,22 +246,22 @@ describe('dataExtractors', () => {
     })
 
     it('gives the shortest flash the frame and output rates can show', () => {
-      setDmxOutputRateHz(20)
+      setDmxPublisherRateHz(20)
       try {
         const lightManager = new DmxLightManager(createMockLightingConfig())
         expect(extractConfigDataValue('shortest-flash-ms', lightManager, () => 10)).toBe(100)
       } finally {
-        setDmxOutputRateHz(0)
+        setDmxPublisherRateHz(0)
       }
     })
 
     it('gives the first strobe flash a frame and a send on top of the shortest flash', () => {
-      setDmxOutputRateHz(20)
+      setDmxPublisherRateHz(20)
       try {
         const lightManager = new DmxLightManager(createMockLightingConfig())
         expect(extractConfigDataValue('first-flash-ms', lightManager, () => 10)).toBe(160)
       } finally {
-        setDmxOutputRateHz(0)
+        setDmxPublisherRateHz(0)
       }
     })
   })
