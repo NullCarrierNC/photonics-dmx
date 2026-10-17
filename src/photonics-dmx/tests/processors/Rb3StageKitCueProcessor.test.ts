@@ -240,6 +240,7 @@ describe('Rb3StageKitCueProcessor', () => {
 
   it('keepalive tick re-dispatches the current look (and strobe when active)', () => {
     const { emitter, proc, calls } = setup(null)
+    emitter.emit('rb3e:packet')
     emitter.emit('stagekit:data', {
       positions: [],
       color: 'off',
@@ -282,6 +283,38 @@ describe('Rb3StageKitCueProcessor', () => {
     expect(calls.some((c) => c.cueType === CueType.Strobe_Fast)).toBe(false)
     expect(calls.some((c) => c.cueType === CueType.Strobe_Off)).toBe(true)
     expect(runtime.stopActiveStrobe).toHaveBeenCalledTimes(1)
+
+    proc.stopListening()
+    nowSpy.mockRestore()
+  })
+
+  it('holds a strobe while the game sends packets with no StageKit change', () => {
+    const { runtime, calls } = mockRuntime()
+    const emitter = new EventEmitter()
+    const proc = new Rb3StageKitCueProcessor(runtime, { keepaliveMs: null })
+    proc.startListening(emitter)
+    const nowSpy = jest.spyOn(perfHooks, 'now').mockReturnValue(0)
+
+    emitter.emit('rb3e:packet')
+    emitter.emit('stagekit:data', {
+      positions: [],
+      color: 'off',
+      fog: false,
+      strobeEffect: 'fast',
+      rightChannel: 0x05,
+      timestamp: 0,
+    })
+    for (let at = 1000; at < 20_000; at += 1000) {
+      nowSpy.mockReturnValue(at)
+      emitter.emit('rb3e:packet')
+    }
+
+    nowSpy.mockReturnValue(19_500)
+    calls.length = 0
+    proc.tick()
+
+    expect(calls.some((c) => c.cueType === CueType.Strobe_Fast)).toBe(true)
+    expect(runtime.stopActiveStrobe).not.toHaveBeenCalled()
 
     proc.stopListening()
     nowSpy.mockRestore()
@@ -346,6 +379,7 @@ describe('Rb3StageKitCueProcessor', () => {
   it('keeps a strobe running when RB3E repeats the screen it started on', () => {
     const { emitter, proc, calls, runtime } = setup(null)
     emitter.emit('rb3e:screenName', { screenName: 'pause_screen' })
+    emitter.emit('rb3e:packet')
     emitter.emit('stagekit:data', {
       positions: [],
       color: 'off',

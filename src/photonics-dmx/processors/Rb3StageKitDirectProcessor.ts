@@ -45,6 +45,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   private boundHandleScreenNameEvent:
     | ((event: { screenName: string; timestamp: number }) => void)
     | null = null
+  private readonly boundPacketSeen = (): void => this.strobeWatchdog.packetSeen()
 
   // Game state tracking
   private _currentGameState: 'Menus' | 'InGame' | 'None' = 'None'
@@ -147,6 +148,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       this.boundHandleScreenNameEvent as (event: { screenName: string; timestamp: number }) => void,
     )
 
+    networkListener.on('rb3e:packet', this.boundPacketSeen)
     this.strobeWatchdog.start()
 
     log.info(
@@ -171,6 +173,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       networkListener.off('rb3e:screenName', this.boundHandleScreenNameEvent)
       this.boundHandleScreenNameEvent = null
     }
+    networkListener.off('rb3e:packet', this.boundPacketSeen)
     this.strobeWatchdog.stop()
 
     log.info(
@@ -253,8 +256,6 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   private handleStageKitEvent(event: StageKitData): void {
     if (this.chainFanout.inputsHeld()) return
     const { positions, color, strobeEffect } = event
-
-    this.strobeWatchdog.packetSeen()
 
     if (event.rightChannel === Rb3RightChannel.DisableAll) {
       this.handleDisableAll(event)

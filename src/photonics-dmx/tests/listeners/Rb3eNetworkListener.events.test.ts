@@ -47,6 +47,17 @@ describe('Rb3eNetworkListener events', () => {
     expect(count).toBe(2)
   })
 
+  it('reports every datagram it reads as a packet from the game', () => {
+    const packets = jest.fn()
+    listener.on('rb3e:packet', packets)
+
+    sock.emit('message', buildRb3ePacket(Rb3ePacketType.EVENT_SCORE, Buffer.alloc(21)))
+    sock.emit('message', buildStageKitPacket(0x0f, Rb3RightChannel.RedLeds))
+    sock.emit('message', Buffer.from('XXXX0000'))
+
+    expect(packets).toHaveBeenCalledTimes(2)
+  })
+
   it('starts the song after a menu with the fog off', () => {
     const stageKit: StageKitData[] = []
     listener.on('stagekit:data', (data: StageKitData) => stageKit.push(data))
