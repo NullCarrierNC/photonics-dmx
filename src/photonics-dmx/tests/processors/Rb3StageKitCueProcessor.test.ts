@@ -10,6 +10,8 @@ import { ChainFanout } from '../../controllers/ChainFanout'
 import type { RigChain } from '../../controllers/RigChain'
 import { CueType } from '../../cues/types/cueTypes'
 import { RB3_STROBE_WATCHDOG_MS } from '../../listeners/RB3/StageKitTypes'
+import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
+import { parseStageKitData } from '../../listeners/RB3/rb3ePacketParser'
 import type { CueData } from '../../cues/types/cueTypes'
 import { performance as perfHooks } from 'perf_hooks'
 
@@ -429,6 +431,29 @@ describe('Rb3StageKitCueProcessor song span (notifySongStart / notifySongEnd)', 
     emitter.emit('stagekit:data', colourPacket('red', [1], RC.red))
     expect(runtime.notifySongStart).toHaveBeenCalledTimes(1)
     expect(runtime.notifySongEnd).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['DisableAll', Rb3RightChannel.DisableAll],
+    ['strobe off', Rb3RightChannel.StrobeOff],
+    ['fog off', Rb3RightChannel.FogOff],
+    ['a red bank clear', Rb3RightChannel.RedLeds],
+  ])('starts the song on InGame when %s arrives before any menu', (_name, rightChannel) => {
+    const { emitter, proc, calls, runtime } = setup(null)
+    const { data } = parseStageKitData(
+      0,
+      rightChannel,
+      { strobeState: 'Strobe_Off', fogState: false },
+      0,
+    )
+
+    emitter.emit('stagekit:data', data)
+    proc.tick()
+    expect(runtime.notifySongStart).not.toHaveBeenCalled()
+    expect(calls).toHaveLength(0)
+
+    emitter.emit('rb3e:gameState', { gameState: 'InGame' })
+    expect(runtime.notifySongStart).toHaveBeenCalledTimes(1)
   })
 
   it('notifies song start on an InGame game-state with no prior menu', () => {

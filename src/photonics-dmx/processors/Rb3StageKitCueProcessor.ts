@@ -89,8 +89,9 @@ export class Rb3StageKitCueProcessor {
   // The bank the latest lighting packet lit, which ledColor names while it stays lit.
   private lastColour: ColourBank | 'off' = 'off'
   private inMenu = false
-  // Gameplay evidence gate: the keepalive stays silent until the first StageKit packet (or an InGame
-  // game-state) arrives, so cue mode doesn't dispatch a blank RB3 look at ~30 Hz before a song starts.
+  // Gameplay evidence gate: the keepalive stays silent until the first gameplay StageKit packet (or
+  // an InGame game-state) arrives, so cue mode doesn't dispatch a blank RB3 look at ~30 Hz before a
+  // song starts.
   private started = false
   // Last song-span value (started && !inMenu); syncSongSpan fires song notifications on its edges.
   private wasInSong = false
@@ -291,11 +292,11 @@ export class Rb3StageKitCueProcessor {
   }
 
   private handleStageKit(data: StageKitData): void {
-    if (this.inMenu) {
-      // Menu-time packets: only active gameplay evidence (a lit colour bank, a strobe turning on,
-      // or fog turning on) pulls the processor out of the menu. End-of-song teardown traffic —
-      // DisableAll, strobe/fog off, bank clears — leaves the menu look running, and a lost or
-      // late InGame game-state event no longer keeps the song's opening packets from rendering.
+    if (this.inMenu || !this.started) {
+      // In a menu or before any song, only active gameplay evidence (a lit colour bank, a strobe
+      // turning on, or fog turning on) starts the song. End-of-song teardown traffic (DisableAll,
+      // strobe or fog off, bank clears) leaves the menu look running and starts nothing, and a
+      // lost or late InGame game-state event still lets the song's opening packets render.
       if (!isActiveGameplayPacket(data)) return
       this.exitMenu()
     }
