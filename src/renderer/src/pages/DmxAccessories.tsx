@@ -68,17 +68,20 @@ const DmxAccessories = () => {
     return false
   }
 
+  /** Asks before an enabled accessory is saved onto a channel an active rig or accessory writes. */
+  const confirmConflicts = async (saved: DmxAccessory, cancelLabel: string): Promise<boolean> => {
+    if (!saved.enabled || worstConflictLevel(conflictsFor(saved)) !== 'critical') return true
+    return confirm({
+      title: 'Channel conflict',
+      message: `${saved.name} shares a channel that is already in use. It will write over it every frame.`,
+      confirmLabel: 'Save anyway',
+      cancelLabel,
+    })
+  }
+
   const handleSave = async (saved: DmxAccessory): Promise<void> => {
     if (saving) return
-    if (worstConflictLevel(conflictsFor(saved)) === 'critical') {
-      const go = await confirm({
-        title: 'Channel conflict',
-        message: `${saved.name} shares a channel that is already in use. It will write over it every frame.`,
-        confirmLabel: 'Save anyway',
-        cancelLabel: 'Keep editing',
-      })
-      if (!go) return
-    }
+    if (!(await confirmConflicts(saved, 'Keep editing'))) return
     const exists = accessories.some((a) => a.id === saved.id)
     const next = exists
       ? accessories.map((a) => (a.id === saved.id ? saved : a))
@@ -109,6 +112,12 @@ const DmxAccessories = () => {
       if (!discard) return
     }
     close()
+  }
+
+  const saveFromCard = async (saved: DmxAccessory): Promise<void> => {
+    if (saving) return
+    if (!(await confirmConflicts(saved, 'Cancel'))) return
+    await persist(accessories.map((a) => (a.id === saved.id ? saved : a)))
   }
 
   const handleTest = async (accessory: DmxAccessory): Promise<void> => {
@@ -156,16 +165,8 @@ const DmxAccessories = () => {
               state={states[accessory.id]}
               conflicts={conflictsFor(accessory)}
               busy={saving}
-              onToggleEnabled={(enabled) =>
-                void persist(
-                  accessories.map((a) => (a.id === accessory.id ? { ...a, enabled } : a)),
-                )
-              }
-              onToggleOutput={(id) =>
-                void persist(
-                  accessories.map((a) => (a.id === accessory.id ? withOutputToggled(a, id) : a)),
-                )
-              }
+              onToggleEnabled={(enabled) => void saveFromCard({ ...accessory, enabled })}
+              onToggleOutput={(id) => void saveFromCard(withOutputToggled(accessory, id))}
               onTest={() => void handleTest(accessory)}
               onEdit={() => open(accessory)}
             />
