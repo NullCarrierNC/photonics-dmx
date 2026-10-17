@@ -53,4 +53,9 @@ export class AudioNodeCue extends BaseAudioNodeCue implements IAudioCue {
   protected skipEffectRemovalOnStop(): boolean {
     return this.style === 'primary'
   }
+
+  /** Secondary and strobe cues draw over the primary look. */
+  protected drawsOverLook(): boolean {
+    return this.style !== 'primary'
+  }
 }

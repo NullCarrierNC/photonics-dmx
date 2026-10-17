@@ -62,4 +62,8 @@ export class AudioMotionNodeCue extends BaseAudioNodeCue implements IAudioCue {
   protected skipEffectRemovalOnStop(): boolean {
     return false
   }
+
+  protected drawsOverLook(): boolean {
+    return false
+  }
 }

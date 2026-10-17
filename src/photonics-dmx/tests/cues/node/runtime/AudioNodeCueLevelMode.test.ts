@@ -66,7 +66,12 @@ function levelEnergyEvent(threshold: number): AudioEventNode {
   } as AudioEventNode
 }
 
-function setColor(id: string, groups: ActionNode['target']['groups'], layer = 0): ActionNode {
+function setColor(
+  id: string,
+  groups: ActionNode['target']['groups'],
+  layer = 0,
+  colour = 'red',
+): ActionNode {
   return {
     id,
     type: 'action',
@@ -76,7 +81,7 @@ function setColor(id: string, groups: ActionNode['target']['groups'], layer = 0)
       filter: { source: 'literal', value: 'all' },
     },
     color: {
-      name: { source: 'literal', value: 'red' },
+      name: { source: 'literal', value: colour },
       brightness: { source: 'literal', value: 'high' },
       blendMode: { source: 'literal', value: 'replace' },
       opacity: { source: 'literal', value: 1 },
@@ -339,6 +344,43 @@ describe('AudioNodeCue level mode', () => {
       expect(h.getLightState(h.frontLightIds[0])?.red ?? 0).toBeGreaterThan(0)
     } finally {
       cue.stopAndClearEffects()
+      h.cleanup()
+    }
+  })
+
+  it('keeps a secondary level effect lit through a new primary look', async () => {
+    const levelCue = (style: 'primary' | 'secondary', colour: string, layer: number) => {
+      const def: AudioLightingNodeCueDefinition = {
+        kind: 'lighting',
+        id: `level-${style}`,
+        cueTypeId: `level-${style}`,
+        name: `Level ${style}`,
+        style,
+        variables: [],
+        nodes: {
+          events: [levelEnergyEvent(0.3)],
+          actions: [setColor('sc1', { source: 'literal', value: 'front' }, layer, colour)],
+          logic: [],
+        },
+        connections: [{ from: 'ev-energy', to: 'sc1' }],
+        layout: { nodePositions: {} },
+      }
+      return new AudioNodeCue('g1', NodeCueCompiler.compileCue<AudioEventNodeUnion>(def, 'audio'))
+    }
+    const h = createSequencerHarness({ frontCount: 1, backCount: 0 })
+    const secondary = levelCue('secondary', 'red', 20)
+    const primary = levelCue('primary', 'blue', 0)
+
+    try {
+      await secondary.execute(audioCueData(0.5), h.sequencer, h.lightManager)
+      h.advanceBy(200)
+      await primary.execute(audioCueData(0.5), h.sequencer, h.lightManager)
+      h.advanceBy(200)
+
+      expect(h.getLightState(h.frontLightIds[0])).toMatchObject({ red: 255, blue: 0 })
+    } finally {
+      secondary.stopAndClearEffects()
+      primary.stopAndClearEffects()
       h.cleanup()
     }
   })

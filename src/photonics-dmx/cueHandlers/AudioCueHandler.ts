@@ -11,10 +11,13 @@ import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
 import { ILightingController } from '../controllers/sequencer/interfaces'
 import { DmxLightManager } from '../controllers/DmxLightManager'
 import { StrobeStateManager } from '../controllers/StrobeStateManager'
+import { firstFlashMs, getDmxOutputRateHz } from '../controllers/outputPacing'
+import { StrobeStopHold } from '../controllers/strobeStopHold'
 import type { MotionCueChangePayload } from '../../shared/ipc/common'
 import type { MotionSelectionCoordinator } from './MotionSelectionCoordinator'
 import { createAudioMotionCoordinator } from './audioMotionCoordinator'
 import { createLogger } from '../../shared/logger'
+import { monotonicNowMs } from '../../shared/time'
 const log = createLogger('AudioCueHandler')
 
 /**
@@ -50,6 +53,10 @@ export class AudioCueHandler extends EventEmitter {
   private currentPrimaryCue: IAudioCue | null = null
   private currentSecondaryCue: IAudioCue | null = null
   private currentStrobeCue: IAudioCue | null = null
+  /** When the running strobe cue's first beat started its first flash, or null before one. */
+  private strobeFlashedAt: number | null = null
+  /** Holds a strobe's end until its first flash has been shown. */
+  private readonly strobeStopHold = new StrobeStopHold()
   /**
    * The strobe Strobes Disabled kept off. The frames go on carrying it, and it stays off until they
    * carry another strobe or the strobe is stopped.
@@ -133,6 +140,10 @@ export class AudioCueHandler extends EventEmitter {
     this.assignPrimarySlot(primaryCueType)
     this.assignSecondarySlot(secondaryCueType)
     this.assignStrobeSlot(strobeCueType)
+    // Audio strobe cues flash from the beat edge, so the first beat a strobe sees starts its flash.
+    if (this.currentStrobeCue && this.strobeFlashedAt === null && audioData.beatDetected) {
+      this.strobeFlashedAt = monotonicNowMs()
+    }
 
     this.syncMotionWithPrimary(primaryCueType, gameModeActive, dispatchToken)
 
@@ -280,7 +291,7 @@ export class AudioCueHandler extends EventEmitter {
 
   private assignStrobeSlot(cueType: AudioCueType | null): void {
     if (cueType == null || cueType === '') {
-      this.stopStrobe()
+      this.stopStrobeAfterFirstFlash()
       return
     }
 
@@ -299,15 +310,33 @@ export class AudioCueHandler extends EventEmitter {
     }
     this.refusedStrobe = null
 
+    // A strobe back on before its end landed carries on as it was.
+    this.strobeStopHold.cancel()
     if (this.currentStrobeCue !== cue) {
       this.currentStrobeCue?.onStop?.()
       this.currentStrobeCue = cue
+      this.strobeFlashedAt = null
     }
     this.strobeState.setActive(audioCueTypeToStrobeSlot(cueType), 'audio')
   }
 
+  /**
+   * Stops the strobe as a frame with no strobe asks, once its first flash has been shown. A strobe
+   * that has seen no beat has shown no flash and stops at once.
+   */
+  private stopStrobeAfterFirstFlash(): void {
+    const flashedAt = this.currentStrobeCue ? this.strobeFlashedAt : null
+    if (flashedAt === null) {
+      this.stopStrobe()
+      return
+    }
+    const holdMs = firstFlashMs(this.sequencer.getFrameIntervalMs(), getDmxOutputRateHz())
+    this.strobeStopHold.stopAfter(flashedAt, holdMs, () => this.stopStrobe())
+  }
+
   /** Stops the running strobe and gives up the strobe slot. The frames' next strobe runs. */
   private stopStrobe(): void {
+    this.strobeStopHold.cancel()
     this.refusedStrobe = null
     if (!this.currentStrobeCue) return
     this.currentStrobeCue.onStop?.()
@@ -328,6 +357,7 @@ export class AudioCueHandler extends EventEmitter {
    * leave-the-effects-up behaviour would strand it lit on whatever layers it authored.
    */
   public clearCurrentCue(): void {
+    this.strobeStopHold.cancel()
     stopAndClear(this.currentPrimaryCue)
     this.currentPrimaryCue = null
     stopAndClear(this.currentSecondaryCue)

@@ -3,6 +3,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { describe, it, expect, jest } from '@jest/globals'
 import { CueSimulator } from '../../sim/CueSimulator'
+import { shortestShownMs } from '../../controllers/outputPacing'
 import type { AudioCueHandler } from '../../cueHandlers/AudioCueHandler'
 import { beatStartChase } from '../helpers/beatStartChase'
 
@@ -14,6 +15,46 @@ const LIBRARY = 'audio-stagekit'
 const lit = (sim: CueSimulator, id: string): boolean => {
   const state = sim.getLightState(id)
   return state !== null && state.red + state.green + state.blue > 0 && state.intensity > 0
+}
+
+/**
+ * How long the strobe light stays white in each flash at 44 Hz output, with `strobe` running from
+ * the 120 BPM beat at 500 ms for `strobeMs`.
+ */
+async function strobeFlashes(strobe: string, strobeMs: number): Promise<number[]> {
+  const sim = await CueSimulator.create({
+    library: LIBRARY,
+    domain: 'audio',
+    frontCount: 2,
+    backCount: 2,
+    strobeCount: 1,
+    bpm: 120,
+    sampling: 'publish',
+    frameStepMs: 10,
+    outputRateHz: 44,
+  })
+  try {
+    sim.setCue('audio-sk-silhouettes')
+    sim.schedule({ at: 500, secondary: strobe })
+    sim.schedule({ at: 500 + strobeMs, secondary: '' })
+    const timeline = await sim.run(1500 + strobeMs)
+
+    const id = timeline.lightOrder.strobe[0]
+    const flashes: number[] = []
+    let whiteSince: number | null = null
+    for (const { timeMs, lights } of timeline.samples) {
+      const light = lights[id]
+      const white = !!light && Math.min(light.red, light.green, light.blue) > 200
+      if (white && whiteSince === null) whiteSince = timeMs
+      if (!white && whiteSince !== null) {
+        flashes.push(timeMs - whiteSince)
+        whiteSince = null
+      }
+    }
+    return flashes
+  } finally {
+    sim.dispose()
+  }
 }
 
 describe('CueSimulator (audio)', () => {
@@ -63,6 +104,19 @@ describe('CueSimulator (audio)', () => {
       sim.dispose()
     }
   })
+
+  it.each(['audio-sk-strobe-fast', 'audio-sk-strobe-fastest'])(
+    'holds every flash of %s white for the shortest flash at 44 Hz',
+    async (strobe) => {
+      const flashes = await strobeFlashes(strobe, 1000)
+
+      expect(flashes.length).toBeGreaterThan(4)
+      // The strobe's end can cut its last flash short.
+      for (const litMs of flashes.slice(0, -1)) {
+        expect(litMs).toBeGreaterThanOrEqual(shortestShownMs(10, 44))
+      }
+    },
+  )
 
   it('starts a chase waiting for a beat on the beat frame it opens on', async () => {
     const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'audio-beat-chase-'))
