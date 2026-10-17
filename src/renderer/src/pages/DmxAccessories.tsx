@@ -9,6 +9,7 @@ import { saveAccessories, testAccessory } from '../ipcApi'
 import { useToast } from '../hooks/useToast'
 import { useConfirm } from '../hooks/useConfirm'
 import { useUnloadGuard } from '../hooks/useUnloadGuard'
+import { useConsoleActive } from '../hooks/useConsoleActive'
 import AccessoryCard from '../components/accessories/AccessoryCard'
 import AccessoryEditorModal from '../components/accessories/AccessoryEditorModal'
 import {
@@ -30,6 +31,7 @@ const DmxAccessories = () => {
   const states = useAtomValue(accessoryStatesAtom)
   const rigs = useAtomValue(dmxRigsAtom)
   const { accessoriesOutputEnabled, blackout } = useAtomValue(masterOutputAtom)
+  const consoleActive = useConsoleActive()
 
   const [editing, setEditing] = useState<DmxAccessory | null>(null)
   const [baseline, setBaseline] = useState<DmxAccessory | null>(null)
@@ -130,7 +132,7 @@ const DmxAccessories = () => {
     }
   }
 
-  const held = !accessoriesOutputEnabled || blackout
+  const held = !accessoriesOutputEnabled || blackout || consoleActive
 
   return (
     <div>
@@ -152,7 +154,9 @@ const DmxAccessories = () => {
           className="mb-4 p-3 rounded-sm border border-amber-400 bg-amber-50 dark:bg-amber-900/20 text-sm text-amber-800 dark:text-amber-200">
           {blackout
             ? 'Blackout is on, so every accessory is held off.'
-            : 'Accessories are disabled in Global Output, so every accessory is held off.'}
+            : consoleActive
+              ? 'The DMX Console holds the output, so every accessory is held off.'
+              : 'Accessories are disabled in Global Output, so every accessory is held off.'}
         </div>
       )}
 

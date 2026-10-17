@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { randomUUID as nodeRandomUUID } from 'node:crypto'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
+import { resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
 import * as ipcApi from '../ipcApi'
 import { dmxRigsAtom, confirmRequestAtom, lightingPrefsAtom } from '../atoms'
 import { accessoriesAtom, accessoriesLoadedAtom, accessoryStatesAtom } from '../state/accessories'
@@ -29,6 +30,14 @@ jest.mock(
     jest.requireActual<typeof import('@renderer/tests/helpers/ipcApiMock')>(
       '@renderer/tests/helpers/ipcApiMock',
     ).ipcApiMock,
+)
+
+jest.mock(
+  '../utils/ipcHelpers',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcListenerStub')>(
+      '@renderer/tests/helpers/ipcListenerStub',
+    ).ipcListenerStub,
 )
 
 const saveAccessories = jest.mocked(ipcApi.saveAccessories)
@@ -70,6 +79,7 @@ function renderPage(
 
 beforeEach(() => {
   resetIpcApiMock()
+  resetIpcListenerStub()
 })
 
 afterEach(() => {
@@ -234,6 +244,15 @@ describe('DmxAccessories', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Accessories are disabled in Global Output',
     )
+  })
+
+  it('says the DMX Console holds every accessory off while it is open', async () => {
+    jest.mocked(ipcApi.getConsoleActive).mockImplementation(async () => true)
+    renderPage()
+
+    expect(
+      await screen.findByText('The DMX Console holds the output, so every accessory is held off.'),
+    ).toBeVisible()
   })
 
   it('shows a fixed value accessory as always on, with no Test', () => {
