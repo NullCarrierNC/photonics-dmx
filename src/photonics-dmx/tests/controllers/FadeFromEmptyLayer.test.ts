@@ -195,3 +195,79 @@ describe('a replace fade from opaque to transparent over a lit base', () => {
     }
   })
 })
+
+describe('a fade to transparent over a lit base, by start and end blend mode', () => {
+  const BASE: RGBIO = { ...GREEN, intensity: 100 }
+  const BLACK: RGBIO = { ...RED, red: 0, intensity: 0 }
+  // The most a channel moves in one 10 ms frame of a linear 1000 ms fade, with rounding. The first
+  // faded frame lands two frames into the fade.
+  const linearStep = 3
+  const frameTolerance = 2 * linearStep
+
+  type Pair = [BlendMode, number, BlendMode]
+  const pairs: Pair[] = [
+    ['add', 1, 'replace'],
+    ['add', 1, 'mix'],
+    ['mix', 0.5, 'replace'],
+    ['replace', 1, 'add'],
+    ['replace', 0.5, 'add'],
+    ['replace', 1, 'replace'],
+    ['add', 1, 'add'],
+    ['mix', 0.5, 'mix'],
+  ]
+
+  const channels = (state: RGBIO): number[] => [state.red, state.green, state.blue, state.intensity]
+
+  const fadeOutFrames = (layer: RGBIO, end: RGBIO): RGBIO[] => {
+    const lights = setUp()
+    harness.sequencer.addEffect('base', getEffectSingleColor({ color: BASE, duration: 0, lights }))
+    run(50)
+    harness.sequencer.addEffect('flash', {
+      id: 'flash',
+      description: 'flash',
+      transitions: [
+        ...getEffectSingleColor({ color: layer, duration: 0, lights, layer: 3 }).transitions,
+        ...fadeTo(lights, end, 3),
+      ],
+    })
+    const frames: RGBIO[] = []
+    for (let frame = 0; frame < 111; frame++) {
+      run(10)
+      frames.push(harness.getLightState(lights[0].id)!)
+    }
+    return frames
+  }
+
+  const largestFrameJump = (frames: RGBIO[]): number => {
+    let largest = 0
+    frames.slice(1).forEach((frame, index) => {
+      const before = channels(frames[index])
+      channels(frame).forEach((value, i) => {
+        largest = Math.max(largest, Math.abs(value - before[i]))
+      })
+    })
+    return largest
+  }
+
+  it.each(pairs)(
+    'moves by at most two linear steps per frame and holds the base level from %s at %s to %s',
+    (startMode, opacity, endMode) => {
+      const layer: RGBIO = { ...RED, opacity, blendMode: startMode }
+      const frames = fadeOutFrames(layer, { ...layer, opacity: 0, blendMode: endMode })
+      expect(largestFrameJump(frames)).toBeLessThanOrEqual(frameTolerance)
+      for (const frame of frames) expect(frame.intensity).toBeGreaterThanOrEqual(BASE.intensity)
+      expect(frames.at(-1)).toMatchObject({ red: 0, green: 255, intensity: 100 })
+    },
+  )
+
+  it.each(pairs)(
+    'moves by at most four linear steps per frame to a black transparent from %s at %s to %s',
+    (startMode, opacity, endMode) => {
+      const layer: RGBIO = { ...RED, opacity, blendMode: startMode }
+      const frames = fadeOutFrames(layer, { ...BLACK, opacity: 0, blendMode: endMode })
+      // A black end fades the colour and the opacity together, which doubles the early slope.
+      expect(largestFrameJump(frames)).toBeLessThanOrEqual(2 * frameTolerance)
+      expect(frames.at(-1)).toMatchObject({ red: 0, green: 255, intensity: 100 })
+    },
+  )
+})
