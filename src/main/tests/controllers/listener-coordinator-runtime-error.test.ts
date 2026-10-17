@@ -24,32 +24,27 @@ jest.mock('../../utils/windowUtils', () => ({
   mainRuntimeBroadcaster: { emit: jest.fn() },
 }))
 
-/** Binds at once, reporting listening in the same call. */
-class BindingUdpSocket extends FakeUdpSocket {
-  override bind = jest.fn((_port?: number | (() => void), cb?: () => void) => {
-    cb?.()
-    this.emit('listening')
-  })
-}
-
 /** The socket the next listener binds, when a test sets one. */
 let mockNextSocket: FakeUdpSocket | null = null
 
 jest.mock('dgram', () => ({
   createSocket: jest.fn(() => {
-    const socket = mockNextSocket ?? new BindingUdpSocket()
+    const socket = mockNextSocket ?? new FakeUdpSocket()
     mockNextSocket = null
     return socket
   }),
 }))
 
 /** Fails at runtime in the same tick it starts listening, before the awaiting enable resumes. */
-class FailsOnceListeningSocket extends BindingUdpSocket {
-  override bind = jest.fn((_port?: number | (() => void), cb?: () => void) => {
-    cb?.()
-    this.emit('listening')
-    this.emit('error', new Error('socket failed while starting'))
-  })
+class FailsOnceListeningSocket extends FakeUdpSocket {
+  constructor() {
+    super()
+    const bind = this.bind.getMockImplementation()!
+    this.bind.mockImplementation((port, cb) => {
+      bind(port, cb)
+      this.once('listening', () => this.emit('error', new Error('socket failed while starting')))
+    })
+  }
 }
 
 /** Fails its bind the way a port another app holds does. */

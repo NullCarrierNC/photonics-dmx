@@ -128,22 +128,23 @@ export async function runPackagedSmoke(
   }
 }
 
-/** Runs the check, writes its result to `reportPath`, and exits 0 when it passed and 1 otherwise. */
+/**
+ * Runs the check, writes its result to `reportPath`, then quits. The result file carries the
+ * verdict, and the exit code is the app's own shutdown outcome.
+ */
 export async function reportPackagedSmoke(
   page: SmokePage | null,
   version: string,
   reportPath: string,
-  exit: (code: number) => void,
+  quit: () => void,
 ): Promise<void> {
   const result = page
     ? await runPackagedSmoke(page, version)
     : { passed: false, detail: 'there is no main window' }
-  let code = result.passed ? 0 : 1
   try {
     writeFileSync(reportPath, JSON.stringify(result))
   } catch (error) {
     log.error(`Could not write the packaged smoke result to ${reportPath}:`, error)
-    code = 1
   }
-  exit(code)
+  quit()
 }

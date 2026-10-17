@@ -19,7 +19,7 @@ const {
 } = require('./packagedSmokeCore.cjs')
 
 const DIST = 'dist'
-/** Longer than the app's own 60 second check, so the app reports before this stops it. */
+/** Longer than the app's 60 second check and its shutdown, so the app reports and quits first. */
 const RUN_LIMIT_MS = 120_000
 
 /**

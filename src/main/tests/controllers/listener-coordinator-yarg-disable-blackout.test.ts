@@ -6,7 +6,6 @@
  * until its handler is shut down, and the rig is cleared only after that.
  */
 import * as path from 'path'
-import { EventEmitter } from 'events'
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
 import {
   ListenerCoordinator,
@@ -35,18 +34,12 @@ import type { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLigh
 // Loads the bundled libraries and runs thousands of virtual frames per cue.
 jest.setTimeout(120000)
 
-class FakeUdpSocket extends EventEmitter {
-  bind = jest.fn((_port: number, cb?: () => void) => {
-    cb?.()
-    this.emit('listening')
-  })
-  close = jest.fn((cb?: () => void) => cb?.())
-  address = jest.fn(() => ({ address: '0.0.0.0', port: 36107 }))
-}
-
-jest.mock('dgram', () => ({
-  createSocket: jest.fn(() => new FakeUdpSocket()),
-}))
+jest.mock('dgram', () => {
+  const { FakeUdpSocket } = jest.requireActual<
+    typeof import('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  >('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  return { createSocket: jest.fn(() => new FakeUdpSocket()) }
+})
 
 const LIBRARY = 'yarg-stagekit'
 const DEFAULTS_DIR = path.resolve(__dirname, '../../../../resources/defaults')

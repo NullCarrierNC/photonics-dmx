@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from '@jest/globals'
 import { spawn } from 'node:child_process'
 import { createSocket, type Socket } from 'node:dgram'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -248,5 +248,75 @@ describe('playback command', () => {
     expect(code).toBe(2)
     expect(stderr).toContain('Line 3')
     expect(received).toBe(0)
+  }, 15_000)
+})
+
+describe('recording command', () => {
+  const dirs: string[] = []
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+  })
+
+  /** Loaded before the tool, so its sockets live in memory and bind no port. */
+  const FAKE_DGRAM = `
+    import { syncBuiltinESMExports } from 'node:module'
+    import { EventEmitter } from 'node:events'
+    import dgram from 'node:dgram'
+    dgram.createSocket = () => {
+      const socket = new EventEmitter()
+      socket.bind = (_port, done) => { setImmediate(() => done && done()); return socket }
+      socket.close = (done) => process.nextTick(() => { socket.emit('close'); done && done() })
+      return socket
+    }
+    syncBuiltinESMExports()
+  `
+
+  const runRecording = async (out: string): Promise<{ code: number | null; stderr: string }> => {
+    const script = join(__dirname, '../../../../tools/game-capture.mjs')
+    const child = spawn(
+      process.execPath,
+      [
+        '--import',
+        `data:text/javascript,${encodeURIComponent(FAKE_DGRAM)}`,
+        script,
+        '--source',
+        'rb3',
+        '--out',
+        out,
+        '--duration',
+        '50',
+      ],
+      { stdio: ['ignore', 'ignore', 'pipe'] },
+    )
+    let stderr = ''
+    child.stderr.on('data', (chunk) => (stderr += chunk))
+    const watchdog = setTimeout(() => child.kill('SIGKILL'), 10_000)
+    const code = await new Promise<number | null>((done) => child.on('exit', (exit) => done(exit)))
+    clearTimeout(watchdog)
+    return { code, stderr }
+  }
+
+  it('writes the recording and exits 0', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
+    dirs.push(dir)
+    const out = join(dir, 'song.ndjson')
+
+    const { code, stderr } = await runRecording(out)
+
+    expect(code).toBe(0)
+    expect(stderr).toContain('Recorded 0 datagrams')
+    expect(parseCapture(readFileSync(out, 'utf8')).header.source).toBe('rb3')
+  }, 15_000)
+
+  it('exits 2 naming the file when the recording cannot be written', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
+    dirs.push(dir)
+    const out = join(dir, 'missing', 'song.ndjson')
+
+    const { code, stderr } = await runRecording(out)
+
+    expect(code).toBe(2)
+    expect(stderr).toContain(`Could not write ${out}`)
   }, 15_000)
 })

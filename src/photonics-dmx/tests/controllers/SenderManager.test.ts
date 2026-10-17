@@ -1,4 +1,4 @@
-import { SenderManager } from '../../controllers/SenderManager'
+import { SENDER_START_TIMEOUT_MS, SenderManager } from '../../controllers/SenderManager'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import type { BaseSender } from '../../senders/BaseSender'
@@ -353,5 +353,66 @@ describe('SenderManager toggled while a sender starts', () => {
     expect(enttec.built).toHaveLength(2)
     expect(enttec.built[0].stop).toHaveBeenCalledTimes(1)
     expect(enttec.built[1].stop).not.toHaveBeenCalled()
+  })
+})
+
+describe('SenderManager start that never settles', () => {
+  const config = { sender: 'enttecpro' as const, devicePath: 'COM3', dmxSpeed: 40 }
+
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] })
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('fails the enable and stops the sender once its start runs out of time', async () => {
+    const enttec = controllableEnttec()
+    const mgr = makeManager()
+
+    const enabling = mgr.enableSender('enttecpro', 'enttecpro', config)
+    const failed = expect(enabling).rejects.toThrow('did not start within')
+    await flush()
+    jest.advanceTimersByTime(SENDER_START_TIMEOUT_MS)
+    await failed
+
+    expect(mgr.isSenderEnabled('enttecpro')).toBe(false)
+    expect(enttec.built[0].stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops the sender again when its start settles after running out of time', async () => {
+    const enttec = controllableEnttec()
+    const mgr = makeManager()
+
+    const enabling = mgr.enableSender('enttecpro', 'enttecpro', config)
+    const failed = expect(enabling).rejects.toThrow('did not start within')
+    await flush()
+    jest.advanceTimersByTime(SENDER_START_TIMEOUT_MS)
+    await failed
+    enttec.settleStart(0)
+    await flush()
+
+    expect(mgr.isSenderEnabled('enttecpro')).toBe(false)
+    expect(enttec.built[0].stop).toHaveBeenCalledTimes(2)
+  })
+
+  it('runs the change queued behind it', async () => {
+    const enttec = controllableEnttec()
+    const mgr = makeManager()
+
+    const first = mgr.enableSender('enttecpro', 'enttecpro', config)
+    const failed = expect(first).rejects.toThrow('did not start within')
+    const second = mgr.enableSender('enttecpro', 'enttecpro', config)
+    await flush()
+    jest.advanceTimersByTime(SENDER_START_TIMEOUT_MS)
+    await failed
+    for (let i = 0; i < 10 && enttec.startsBegun() < 2; i += 1) {
+      await flush()
+    }
+    enttec.settleStart(1)
+    await second
+
+    expect(mgr.getEnabledSenders()).toEqual(['enttecpro'])
   })
 })

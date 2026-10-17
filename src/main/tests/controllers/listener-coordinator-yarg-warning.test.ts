@@ -11,22 +11,11 @@ import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { withCapturedLogEntries } from '../captureLogSink'
 import { fakeLightingController } from '../../../photonics-dmx/tests/helpers/fakeLightingController'
 
-/** Binds at once, reporting listening in the same call. */
 jest.mock('dgram', () => {
-  const { EventEmitter } = jest.requireActual<typeof import('events')>('events')
-  return {
-    createSocket: jest.fn(() => {
-      const sock = new EventEmitter()
-      return Object.assign(sock, {
-        bind: (_port: number, callback?: () => void) => {
-          callback?.()
-          sock.emit('listening')
-        },
-        close: (callback?: () => void) => callback?.(),
-        address: () => ({ address: '0.0.0.0', port: 0 }),
-      })
-    }),
-  }
+  const { FakeUdpSocket } = jest.requireActual<
+    typeof import('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  >('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  return { createSocket: jest.fn(() => new FakeUdpSocket()) }
 })
 
 function makeDeps(): ListenerCoordinatorDeps & { sendToAllWindows: jest.Mock } {

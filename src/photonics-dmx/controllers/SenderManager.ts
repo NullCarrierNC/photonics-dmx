@@ -19,6 +19,9 @@ import type { RuntimeBroadcaster } from '../runtime/broadcaster'
 
 const log = createLogger('SenderManager')
 
+/** How long a sender's start may take before the enable fails and the sender is stopped. */
+export const SENDER_START_TIMEOUT_MS = 10_000
+
 export type SenderManagerIpcOptions = {
   broadcaster: RuntimeBroadcaster
   hasReceivers: () => boolean
@@ -227,7 +230,7 @@ export class SenderManager {
 
         // Start the sender and wait for it to complete
         log.info(`Starting sender "${id}"...`)
-        await sender.start()
+        await this.startWithin(id, sender)
 
         if (this.failedDuringInit.has(id)) {
           this.failedDuringInit.delete(id)
@@ -259,6 +262,35 @@ export class SenderManager {
       // Re-throw the error so the IPC handler can catch it and send the failure notification
       throw err
     }
+  }
+
+  /**
+   * Starts `sender` within {@link SENDER_START_TIMEOUT_MS}. A start still open at the bound fails
+   * the enable, and the sender is stopped then and again if its start settles later.
+   */
+  private async startWithin(id: string, sender: BaseSender): Promise<void> {
+    const started = sender.start()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const outOfTime = new Promise<'out of time'>((resolve) => {
+      timer = setTimeout(() => resolve('out of time'), SENDER_START_TIMEOUT_MS)
+    })
+    try {
+      const outcome = await Promise.race([started.then(() => 'started' as const), outOfTime])
+      if (outcome === 'started') return
+    } finally {
+      clearTimeout(timer)
+    }
+    sender.removeSendError(this.handleSenderError)
+    const discard = (): void => {
+      sender
+        .stop()
+        .catch((err) => log.error(`Error stopping ${id} after its start timed out:`, err))
+    }
+    discard()
+    void started.then(discard, (err) =>
+      log.warn(`Sender "${id}" failed after its start timed out:`, err),
+    )
+    throw new Error(`Sender "${id}" did not start within ${SENDER_START_TIMEOUT_MS / 1000} seconds`)
   }
 
   /**

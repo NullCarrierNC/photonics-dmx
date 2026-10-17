@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { gitFreeEnv } from '../helpers/gitFreeEnv'
 
 const REPO = join(__dirname, '../../../..')
 const TOOLS = [
@@ -15,10 +16,7 @@ const TOOLS = [
 const LIBRARY = 'resources/defaults/node-data/cues/yarg/yarg-test.json'
 const ZERO = '0'.repeat(40)
 
-/** The environment with git's own variables left out, so a hook's GIT_DIR never leaks in. */
-const env = Object.fromEntries(
-  Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
-)
+const env = gitFreeEnv()
 
 let repo: string
 

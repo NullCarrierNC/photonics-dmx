@@ -1,4 +1,8 @@
-import { describe, expect, it } from '@jest/globals'
+import { afterEach, describe, expect, it } from '@jest/globals'
+import { spawn } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const {
@@ -217,4 +221,59 @@ describe('wire check core', () => {
       lines: ['PASS state 1: reached at 0 ms', 'PASS rate: s sent 42.0 per second'],
     })
   })
+})
+
+describe('wire check command', () => {
+  const dirs: string[] = []
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+  })
+
+  const runWireCheck = async (
+    args: string[],
+  ): Promise<{ code: number | null; stdout: string; stderr: string }> => {
+    const script = join(__dirname, '../../../../tools/wire-check.mjs')
+    const child = spawn(process.execPath, [script, ...args], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', (chunk) => (stdout += chunk))
+    child.stderr.on('data', (chunk) => (stderr += chunk))
+    const watchdog = setTimeout(() => child.kill('SIGKILL'), 10_000)
+    const code = await new Promise<number | null>((done) => child.on('exit', (exit) => done(exit)))
+    clearTimeout(watchdog)
+    return { code, stdout, stderr }
+  }
+
+  it('exits 1 naming a scenario file that is not JSON', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wire-check-'))
+    dirs.push(dir)
+    const file = join(dir, 'broken.json')
+    writeFileSync(file, '{ "name": ')
+
+    const { code, stdout } = await runWireCheck([file])
+
+    expect(code).toBe(1)
+    expect(stdout).toContain('## broken.json')
+    expect(stdout).toContain('0 of 1 scenarios passed')
+  }, 15_000)
+
+  it('exits 1 for a scenario path that does not exist', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wire-check-'))
+    dirs.push(dir)
+
+    const { code, stdout } = await runWireCheck([join(dir, 'missing.json')])
+
+    expect(code).toBe(1)
+    expect(stdout).toContain('0 of 1 scenarios passed')
+  }, 15_000)
+
+  it('exits 2 on an unknown flag', async () => {
+    const { code, stderr } = await runWireCheck(['--tabel', 'scenario.json'])
+
+    expect(code).toBe(2)
+    expect(stderr).toContain("Unknown flag '--tabel'")
+  }, 15_000)
 })

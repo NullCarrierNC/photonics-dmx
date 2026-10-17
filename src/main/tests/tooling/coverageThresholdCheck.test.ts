@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from '@jest/globals'
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -11,6 +12,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { gitFreeEnv } from '../helpers/gitFreeEnv'
 
 const repository = join(__dirname, '../../../..')
 const TOOLS = ['coverage-threshold-check.mjs', 'coverageThresholdCore.cjs']
@@ -34,7 +36,7 @@ function fixture(branch = 'development') {
   const gitConfig = join(dir, '.gitconfig-empty')
   writeFileSync(gitConfig, '')
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...gitFreeEnv(),
     GIT_CONFIG_GLOBAL: gitConfig,
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_AUTHOR_NAME: 'Fixture',
@@ -271,5 +273,23 @@ describe('coverage-threshold-check on the tests Jest runs', () => {
     expect(out).toContain(
       'refs/heads/development: .husky/pre-push passes --shard=1/2 to Jest, against refs/heads/development on the remote',
     )
+  })
+})
+
+describe('coverage-threshold-check fixture repository', () => {
+  it('keeps its git work in its own repository when the shell exports GIT_DIR', () => {
+    const decoy = realpathSync(mkdtempSync(join(tmpdir(), 'coverage-guard-decoy-')))
+    fixtures.push(decoy)
+    const exported = process.env.GIT_DIR
+    process.env.GIT_DIR = decoy
+    try {
+      const repo = fixture()
+
+      expect(existsSync(join(decoy, 'HEAD'))).toBe(false)
+      expect(repo.git('log', '--format=%s')).toBe('change')
+    } finally {
+      if (exported === undefined) delete process.env.GIT_DIR
+      else process.env.GIT_DIR = exported
+    }
   })
 })
