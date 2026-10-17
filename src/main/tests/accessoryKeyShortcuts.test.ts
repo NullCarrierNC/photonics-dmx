@@ -160,17 +160,18 @@ describe('AccessoryKeyShortcuts', () => {
     expect(unregister).toHaveBeenCalledWith('F9')
   })
 
-  it('takes no key while a dialog the app opened is up', async () => {
+  it('holds a system-wide key while a dialog the app opened is up', async () => {
     output.setAccessories([systemWide('F9')])
     const closeDialog = openNativeDialog()
 
     shortcuts.init(fire, output)
     jest.advanceTimersByTime(50)
-    expect(register).not.toHaveBeenCalled()
-
+    const heldWhileUp = register.mock.calls.map(([accelerator]) => accelerator)
+    register.mock.calls.at(-1)?.[1]()
     await closeDialog()
-    jest.advanceTimersByTime(50)
-    expect(register).toHaveBeenCalledWith('F9', expect.any(Function))
+
+    expect(heldWhileUp).toEqual(['F9'])
+    expect(fire).toHaveBeenCalledTimes(1)
   })
 
   it('binds nothing for a key bound only in focus', () => {

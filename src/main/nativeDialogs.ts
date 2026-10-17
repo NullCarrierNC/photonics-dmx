@@ -1,6 +1,6 @@
 /**
  * Tracks the native dialogs the app has open. A dialog takes focus from every Photonics window
- * while it is up, yet the app is still the one in use, so focus-gated shortcuts read this too.
+ * while it is up, so focus-gated shortcuts read this to give the dialog the keys it answers to.
  */
 
 let openCount = 0
