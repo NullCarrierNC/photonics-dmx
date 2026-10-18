@@ -55,15 +55,6 @@ describe('ConfigurationManager', () => {
         return JSON.stringify({ yargFallbackCueTimeMs: 0, motionEnabled: true })
       } else if (path.includes('lights.json')) {
         return JSON.stringify({ lights: [] })
-      } else if (path.includes('lightsLayout.json')) {
-        return JSON.stringify({
-          numLights: 0,
-          lightLayout: { id: 'default-layout', label: 'Default Layout' },
-          strobeType: ConfigStrobeType.None,
-          frontLights: [],
-          backLights: [],
-          strobeLights: [],
-        })
       }
       return '{}'
     })
@@ -251,29 +242,6 @@ describe('ConfigurationManager', () => {
             ],
           })
         }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 1,
-            lightLayout: { id: 'front', label: 'Front only' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [
-              {
-                id: 'l1',
-                fixtureId: 'tpl-rgbw',
-                position: 1,
-                fixture: 'rgbw',
-                label: 'RGBW',
-                name: 'RGBW',
-                isStrobeEnabled: false,
-                group: 'front',
-                mount: 'floor',
-                channels: { masterDimmer: 11, red: 12, green: 13, blue: 14, white: 15 },
-              },
-            ],
-            backLights: [],
-            strobeLights: [],
-          })
-        }
         return '{}'
       })
       return new ConfigurationManager()
@@ -284,42 +252,6 @@ describe('ConfigurationManager', () => {
       expect(lights[0].fixture).toBe(FixtureTypes.RGB)
       expect(lights[0].extraChannels).toEqual([{ type: 'white', channel: 5 }])
       expect(lights[0].channels).not.toHaveProperty('white')
-    })
-
-    test('collapses rgbw lights in the stored lighting layout too', () => {
-      const layout = bootWithLegacyRgbw().getLightingLayout()
-      expect(layout.frontLights[0].fixture).toBe(FixtureTypes.RGB)
-      expect(layout.frontLights[0].extraChannels).toEqual([{ type: 'white', channel: 15 }])
-    })
-  })
-
-  describe('Lighting Layout', () => {
-    test('should get lighting layout', () => {
-      const layout = configManager.getLightingLayout()
-      expect(layout).toEqual({
-        numLights: 0,
-        lightLayout: { id: 'default-layout', label: 'Default Layout' },
-        strobeType: ConfigStrobeType.None,
-        frontLights: [],
-        backLights: [],
-        strobeLights: [],
-      })
-    })
-
-    test('writes an updated lighting layout to lightsLayout.json', async () => {
-      const newLayout = {
-        numLights: 4,
-        lightLayout: { id: 'front', label: 'Front only' },
-        strobeType: ConfigStrobeType.None,
-        frontLights: [],
-        backLights: [],
-        strobeLights: [],
-      }
-      await clearLoadWrites()
-
-      await configManager.updateLightingLayout(newLayout)
-
-      expect(writtenData('lightsLayout.json')).toEqual([expect.objectContaining(newLayout)])
     })
   })
 
@@ -368,15 +300,6 @@ describe('ConfigurationManager', () => {
           return JSON.stringify({ yargFallbackCueTimeMs: 0, motionEnabled: true })
         } else if (path.includes('lights.json')) {
           return JSON.stringify({ lights: [] })
-        } else if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
-          })
         }
         return '{}'
       })
@@ -407,16 +330,6 @@ describe('ConfigurationManager', () => {
         if (path.includes('lights.json')) {
           return JSON.stringify({ lights: [] })
         }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
-          })
-        }
         if (path.includes('dmxRigs.json')) {
           return JSON.stringify({ version: 1, data: { rigs: [] } })
         }
@@ -442,16 +355,6 @@ describe('ConfigurationManager', () => {
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({ lights: [] })
-        }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
-          })
         }
         if (path.includes('dmxRigs.json')) {
           return JSON.stringify({ version: 1, data: { rigs: [] } })
@@ -479,16 +382,6 @@ describe('ConfigurationManager', () => {
         if (path.includes('lights.json')) {
           return JSON.stringify({ lights: [] })
         }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
-          })
-        }
         if (path.includes('dmxRigs.json')) {
           return JSON.stringify({ version: 1, data: { rigs: [] } })
         }
@@ -506,8 +399,9 @@ describe('ConfigurationManager', () => {
         (fsPromises.writeFile as jest.Mock).mock.calls.filter((c) =>
           String(c[0]).includes(`.${name}.tmp.`),
         )
-      // The legacy layout's upgrade save queues at load too, so its write shows the queue has run.
-      expect(writesTo('lightsLayout.json')).toHaveLength(1)
+      // The unversioned lights file's upgrade save queues at load too, so its write shows the queue
+      // has run.
+      expect(writesTo('lights.json')).toHaveLength(1)
       expect(writesTo('prefs.json')).toHaveLength(0)
     })
 
@@ -521,16 +415,6 @@ describe('ConfigurationManager', () => {
         }
         if (path.includes('lights.json')) {
           return JSON.stringify({ lights: [] })
-        }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
-          })
         }
         return '{}'
       })
@@ -574,16 +458,6 @@ describe('ConfigurationManager', () => {
                 },
               ],
             },
-          })
-        }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
           })
         }
         if (path.includes('dmxRigs.json')) {
@@ -760,16 +634,6 @@ describe('ConfigurationManager', () => {
           return JSON.stringify({
             version: 1,
             data: { schemaVersion: 3, rigs: [] },
-          })
-        }
-        if (path.includes('lightsLayout.json')) {
-          return JSON.stringify({
-            numLights: 0,
-            lightLayout: { id: 'default-layout', label: 'Default Layout' },
-            strobeType: ConfigStrobeType.None,
-            frontLights: [],
-            backLights: [],
-            strobeLights: [],
           })
         }
         if (path.includes('prefs.json')) {

@@ -45,7 +45,7 @@ import {
 import { DEFAULT_AUDIO_CONFIG } from '../../photonics-dmx/listeners/Audio'
 import { type AppPreferences } from './configurationDefaults'
 import { type CueDomain, type CueDomainPrefs, mergePartialCueDomains } from './cueDomainTypes'
-import { runStartupMigrations, type UserLightsConfig } from './startupMigrations'
+import { migrateToDmxRigs, type UserLightsConfig } from './startupMigrations'
 import { isPlainObject } from '../../shared/plainObject'
 import { clampClockRateMs } from '../../shared/clockRate'
 import { createLogger } from '../../shared/logger'
@@ -60,7 +60,8 @@ const DEFAULT_USER_LIGHTS: UserLightsConfig = {
   lights: [],
 }
 
-const DEFAULT_LIGHTING_LAYOUT: LightingConfiguration = {
+/** The layout read when `lightsLayout.json` is missing or will not load, which builds no rig. */
+const NO_LEGACY_LAYOUT: LightingConfiguration = {
   numLights: 0,
   lightLayout: {
     id: 'default-layout',
@@ -91,7 +92,6 @@ function storedVersion(key: 'schemaVersion' | 'fixtureSchemaVersion') {
 export class ConfigurationManager {
   private preferences: PreferencesConfigFile
   private userLights: ConfigFile<UserLightsConfig>
-  private lightingLayout: ConfigFile<LightingConfiguration>
   private dmxRigs: ConfigFile<DmxRigsConfig>
   private accessories: ConfigFile<DmxAccessoriesConfig>
   private configCorruptRecovery: ConfigCorruptInfo[] = []
@@ -106,13 +106,7 @@ export class ConfigurationManager {
 
   /** Resolves once every settings file has finished the saves queued so far, landed or not. */
   public async settled(): Promise<void> {
-    const files = [
-      this.preferences,
-      this.userLights,
-      this.lightingLayout,
-      this.dmxRigs,
-      this.accessories,
-    ]
+    const files = [this.preferences, this.userLights, this.dmxRigs, this.accessories]
     await Promise.all(files.map((file) => file.settled()))
   }
 
@@ -143,12 +137,6 @@ export class ConfigurationManager {
       normalizeLoaded: loadUserLightsFixtures,
       dataVersions: [fixtureFilesVersion],
     })
-    this.lightingLayout = new ConfigFile('lightsLayout.json', DEFAULT_LIGHTING_LAYOUT, 1, {
-      onCorruptRecovery: onCorrupt,
-      validate: validateLightingLayoutData,
-      normalizeLoaded: loadLightingLayoutFixtures,
-      dataVersions: [fixtureFilesVersion],
-    })
     // The ConfigFile envelope version stays at 1, and rig migrations run at load through a separate
     // internal schemaVersion (migrateDmxRigsConfig) because they need the userLights library to
     // realign each rig against its template, which ConfigFile.applyMigration has no access to. A
@@ -171,10 +159,17 @@ export class ConfigurationManager {
       writeDefaultsWhenMissing: false,
     })
 
-    runStartupMigrations({
-      lightingLayout: this.lightingLayout,
-      dmxRigs: this.dmxRigs,
-    })
+    // The layout of a build before rigs is read, never written, and its repairs go unreported.
+    migrateToDmxRigs(
+      this.dmxRigs,
+      () =>
+        new ConfigFile('lightsLayout.json', NO_LEGACY_LAYOUT, 1, {
+          validate: validateLightingLayoutData,
+          normalizeLoaded: loadLightingLayoutFixtures,
+          dataVersions: [fixtureFilesVersion],
+          readOnly: true,
+        }),
+    )
     this.reconcileDmxRigsAtLoad()
     // Created by the first save, so an install with no accessories has no file for them.
     this.accessories = new ConfigFile('accessories.json', DEFAULT_ACCESSORIES, 1, {
@@ -477,46 +472,6 @@ export class ConfigurationManager {
 
   getLightLibrary(): DmxFixture[] {
     return LightTypes
-  }
-
-  // Layout Methods
-
-  /**
-   * Gets the lighting layout configuration
-   */
-  getLightingLayout(): LightingConfiguration {
-    return this.lightingLayout.get()
-  }
-
-  /**
-   * Updates the lighting layout configuration
-   */
-  async updateLightingLayout(layout: LightingConfiguration): Promise<void> {
-    await this.lightingLayout.update(layout)
-  }
-
-  /**
-   * Gets a specific property from the lighting layout
-   */
-  getLayoutProperty<K extends keyof LightingConfiguration>(key: K): LightingConfiguration[K] {
-    return this.lightingLayout.get()[key]
-  }
-
-  /**
-   * Updates a specific property in the lighting layout
-   */
-  async updateLayoutProperty<K extends keyof LightingConfiguration>(
-    key: K,
-    value: LightingConfiguration[K],
-  ): Promise<void> {
-    await this.lightingLayout.mutate((current) => ({ ...current, [key]: value }))
-  }
-
-  /**
-   * Resets the lighting layout to default values
-   */
-  async resetLayoutToDefaults(): Promise<void> {
-    await this.lightingLayout.update(DEFAULT_LIGHTING_LAYOUT)
   }
 
   // Audio Configuration Methods

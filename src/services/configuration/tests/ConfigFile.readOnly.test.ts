@@ -67,3 +67,73 @@ describe('ConfigFile read-only file', () => {
     expect(modeOf(filePath)).toBe(0o444)
   })
 })
+
+describe('ConfigFile opened read-only', () => {
+  /** Writes `text` as a writable settings file, or none when it is undefined. */
+  function stored(text: string | undefined): { filename: string; filePath: string } {
+    const filename = `opened-read-only-${fileCounter++}.json`
+    const filePath = path.join(configDir, filename)
+    if (text !== undefined) fs.writeFileSync(filePath, text)
+    return { filename, filePath }
+  }
+
+  /** The copies kept beside `filename`, such as a corrupt or older copy. */
+  const keptBeside = (filename: string): string[] =>
+    fs
+      .readdirSync(configDir)
+      .filter(
+        (name) => name !== filename && name.startsWith(`${path.basename(filename, '.json')}.`),
+      )
+
+  it('keeps a migration and a repair in memory and leaves the file as it is', async () => {
+    const original = JSON.stringify({ version: 1, data: { a: 7 } })
+    const { filename, filePath } = stored(original)
+
+    const file = new ConfigFile<Stored>(filename, { a: 0 }, 2, {
+      normalizeLoaded: (data) => ({ a: data.a + 1 }),
+      readOnly: true,
+    })
+    await file.settled()
+
+    expect(file.get()).toEqual({ a: 8 })
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe(original)
+    expect(keptBeside(filename)).toEqual([])
+  })
+
+  it('leaves a file that does not parse where it is, with defaults in use', async () => {
+    const { filename, filePath } = stored('{ "version": 1, "data": { not json')
+    const onCorruptRecovery = jest.fn()
+
+    const file = new ConfigFile<Stored>(filename, { a: 0 }, 1, {
+      onCorruptRecovery,
+      readOnly: true,
+    })
+    await file.settled()
+
+    expect(file.get()).toEqual({ a: 0 })
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe('{ "version": 1, "data": { not json')
+    expect(keptBeside(filename)).toEqual([])
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+  })
+
+  it('writes no file when there is none', async () => {
+    const { filename, filePath } = stored(undefined)
+
+    const file = new ConfigFile<Stored>(filename, { a: 0 }, 1, { readOnly: true })
+    await file.settled()
+
+    expect(file.get()).toEqual({ a: 0 })
+    expect(fs.existsSync(filePath)).toBe(false)
+  })
+
+  it('refuses a save, keeping the file and the data it holds', async () => {
+    const original = JSON.stringify({ version: 1, data: { a: 7 } })
+    const { filename, filePath } = stored(original)
+    const file = new ConfigFile<Stored>(filename, { a: 0 }, 1, { readOnly: true })
+
+    await expect(file.update({ a: 9 })).rejects.toThrow(`${filename} is only read`)
+
+    expect(file.get()).toEqual({ a: 7 })
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe(original)
+  })
+})

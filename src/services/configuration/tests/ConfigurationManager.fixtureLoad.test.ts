@@ -57,7 +57,8 @@ const layoutWith = (frontLights: unknown[]) => ({
 /**
  * Boots a manager against the given stored files, with empty defaults for the rest. `lightsFile` is
  * the whole of lights.json, and `lights` the list inside an unversioned one. `rigsText` is the text
- * of dmxRigs.json.
+ * of dmxRigs.json. `layoutLights` and `layout` make the lightsLayout.json of a build before rigs,
+ * and leave no dmxRigs.json, so the first rig is built from it.
  */
 function boot(files: {
   lights?: unknown[]
@@ -66,7 +67,10 @@ function boot(files: {
   layout?: Record<string, unknown>
   rigsText?: string
 }): ConfigurationManager {
-  ;(fs.existsSync as jest.Mock).mockReturnValue(true)
+  const beforeRigs = files.layoutLights !== undefined || files.layout !== undefined
+  ;(fs.existsSync as jest.Mock).mockImplementation(
+    (path: string) => !(beforeRigs && path.includes('dmxRigs.json')),
+  )
   ;(fs.readFileSync as jest.Mock).mockImplementation((path: string) => {
     if (path.includes('prefs.json')) return JSON.stringify({ clockRate: 10 })
     if (path.includes('lights.json')) {
@@ -205,36 +209,30 @@ describe('ConfigurationManager fixture loading', () => {
     ])
   })
 
-  it('repairs a layout light stored without a channel map', () => {
+  it('builds the first rig with a layout light stored without a channel map repaired', () => {
     const { channels: _channels, ...light } = template({})
     const cm = boot({
       layoutLights: [{ ...light, fixtureId: 'tpl-1', group: 'front', mount: 'floor' }],
     })
 
-    expect(cm.getLightingLayout().frontLights[0].channels).toEqual({
+    expect(cm.getDmxRigs()[0].config.frontLights[0].channels).toEqual({
       masterDimmer: 0,
       red: 0,
       green: 0,
       blue: 0,
     })
-    expect(reportsFor(cm, 'lightsLayout.json')[0]?.message).toContain('frontLights[0].channels')
+    expect(reportsFor(cm, 'lightsLayout.json')).toEqual([])
   })
 
-  it('gives each rig light stored without an id its own new id, and reports it', () => {
+  it('gives each layout light stored without an id its own new id in the first rig', () => {
     const light = (fields: Record<string, unknown>) =>
       template({ fixtureId: 'tpl-1', group: 'front', mount: 'floor', ...fields })
     const cm = boot({ layoutLights: [light({ id: null }), light({ id: '' })] })
 
-    const [first, second] = cm.getLightingLayout().frontLights
+    const [first, second] = cm.getDmxRigs()[0].config.frontLights
     expect(first.id).toEqual(expect.any(String))
     expect(second.id).toEqual(expect.any(String))
     expect(new Set([first.id, second.id, ''])).toHaveProperty('size', 3)
-    expect(reportsFor(cm, 'lightsLayout.json')).toEqual([
-      expect.objectContaining({
-        reason: 'repaired',
-        message: 'frontLights[0].id is missing, frontLights[1].id is missing',
-      }),
-    ])
   })
 
   it('gives a layout light stored without an id one new id in each list that holds it', () => {
@@ -244,7 +242,7 @@ describe('ConfigurationManager fixture loading', () => {
       layout: { strobeType: ConfigStrobeType.AllCapable, strobeLights: [light] },
     })
 
-    const { frontLights, strobeLights } = cm.getLightingLayout()
+    const { frontLights, strobeLights } = cm.getDmxRigs()[0].config
     expect(frontLights[0].id).toEqual(expect.any(String))
     expect(strobeLights[0].id).toBe(frontLights[0].id)
   })
@@ -343,42 +341,34 @@ describe('ConfigurationManager fixture loading', () => {
 
   it('reports a dropped key apart from a value put back to its default', () => {
     const cm = boot({
-      layoutLights: [
-        ...Array.from({ length: 6 }, (_, i) =>
-          template({ id: `l${i}`, fixtureId: 'tpl-1', group: 'front', mount: 'floor', spin: 1 }),
-        ),
-        template({
-          id: 'l6',
-          fixtureId: 'tpl-1',
-          group: 'front',
-          mount: 'floor',
-          channels: { masterDimmer: 1, red: 2, green: 700, blue: 4 },
-        }),
+      lights: [
+        ...Array.from({ length: 6 }, (_, i) => template({ id: `tpl-${i}`, spin: 1 })),
+        template({ id: 'tpl-6', channels: { masterDimmer: 1, red: 2, green: 700, blue: 4 } }),
       ],
     })
 
-    expect(reportsFor(cm, 'lightsLayout.json')).toEqual([
+    expect(reportsFor(cm, 'lights.json')).toEqual([
       expect.objectContaining({
         reason: 'repaired',
-        message: 'frontLights[6].channels.green must be an integer DMX channel between 0 and 512',
+        message: 'lights[6].channels.green must be an integer DMX channel between 0 and 512',
       }),
       expect.objectContaining({
         reason: 'keysDropped',
-        message: expect.stringContaining('frontLights[0].spin'),
+        message: expect.stringContaining('lights[0].spin'),
       }),
     ])
   })
 
   it('reports only the set-aside when a repaired file then fails its check', () => {
-    const cm = boot({
-      layout: { strobeType: 'Strobe' },
-      layoutLights: [
-        template({ fixtureId: 'tpl-1', group: 'front', mount: 'floor', channels: { red: 2 } }),
-      ],
-    })
+    const light = template({ fixtureId: 'tpl-1', group: 'front', channels: { red: 2 } })
+    const rig = {
+      id: 'rig-1',
+      name: 'Rig 1',
+      active: true,
+      config: { ...layoutWith([light]), strobeType: 'Strobe' },
+    }
+    const cm = boot({ lights: [template({})], rigsText: JSON.stringify({ rigs: [rig] }) })
 
-    expect(reportsFor(cm, 'lightsLayout.json')).toEqual([
-      expect.objectContaining({ reason: 'schema' }),
-    ])
+    expect(reportsFor(cm, 'dmxRigs.json')).toEqual([expect.objectContaining({ reason: 'schema' })])
   })
 })

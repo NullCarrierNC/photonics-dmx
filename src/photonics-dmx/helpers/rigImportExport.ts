@@ -9,6 +9,7 @@ import {
   type FixtureFault,
 } from './fixtureParsing'
 import { isPlainObject } from '../../shared/plainObject'
+import { CURRENT_RIGS_SCHEMA_VERSION } from './lightingConfigMigration'
 
 /**
  * Pure, process-agnostic core for exporting, importing, and duplicating rigs. No Electron / IO so
@@ -28,6 +29,8 @@ export const RIG_EXPORT_TYPE = 'photonics-rig'
 export interface RigExportFile {
   formatVersion: number
   type: typeof RIG_EXPORT_TYPE
+  /** The rigs schema the exporting build's rig is stored at. */
+  rigsSchemaVersion: number
   /** `outputs` (machine-specific wire senders) stripped; `active` normalized to true. */
   rig: DmxRig
   /** Only the templates referenced by the rig's lights, deduped by id. */
@@ -147,6 +150,7 @@ export function buildRigExportFile(rig: DmxRig, allTemplates: DmxFixture[]): Rig
   return {
     formatVersion: RIG_EXPORT_FORMAT_VERSION,
     type: RIG_EXPORT_TYPE,
+    rigsSchemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
     rig: rigClone,
     templates: clone(templates),
   }
@@ -155,9 +159,14 @@ export function buildRigExportFile(rig: DmxRig, allTemplates: DmxFixture[]): Rig
 /** A rig export file as read, before its rig and templates are checked. */
 export interface RigExportEnvelope {
   formatVersion: number
+  /** Absent from files exported by builds that did not stamp it. */
+  rigsSchemaVersion?: number
   rig: Record<string, unknown>
   templates: unknown[]
 }
+
+const isSchemaVersion = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0
 
 /**
  * Structural / envelope validation of a parsed rig-export file. The templates and rig lights are
@@ -172,12 +181,15 @@ export function validateRigExportFile(
   if (parsed.type !== RIG_EXPORT_TYPE) {
     return { ok: false, error: 'This file is not a Photonics rig export.' }
   }
-  const { formatVersion, rig, templates } = parsed
+  const { formatVersion, rigsSchemaVersion, rig, templates } = parsed
   if (typeof formatVersion !== 'number' || !Number.isFinite(formatVersion)) {
     return { ok: false, error: 'Rig export is missing a valid formatVersion.' }
   }
   if (formatVersion > RIG_EXPORT_FORMAT_VERSION) {
     return { ok: false, error: 'This rig file was created by a newer version of the app.' }
+  }
+  if (rigsSchemaVersion !== undefined && !isSchemaVersion(rigsSchemaVersion)) {
+    return { ok: false, error: 'Rig export has an invalid rigsSchemaVersion.' }
   }
   if (!isPlainObject(rig)) {
     return { ok: false, error: 'Rig export is missing its rig data.' }
@@ -191,7 +203,8 @@ export function validateRigExportFile(
       return { ok: false, error: `templates[${i}] must have a non-empty string id.` }
     }
   }
-  return { ok: true, value: { formatVersion, rig, templates } }
+  const schema = rigsSchemaVersion === undefined ? {} : { rigsSchemaVersion }
+  return { ok: true, value: { formatVersion, ...schema, rig, templates } }
 }
 
 /**

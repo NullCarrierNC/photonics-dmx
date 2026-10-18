@@ -61,10 +61,10 @@ export type ConfigFileHooks<T> = {
    * the check that follows.
    *
    * `reportRepair` tells the corrupt-recovery hook that stored values were put back to their
-   * defaults, moved to the nearest value this build uses or held at a safe value, or that keys
-   * were dropped, with a message naming them. It is passed on only once the
-   * repaired data passes `validate`, since a file that fails is set aside whole. A hook that throws
-   * {@link NewerDataError} holds the file in place as one from a newer build.
+   * defaults or held at a safe value, or that keys were dropped, with a message naming them. It is
+   * passed on only once the repaired data passes `validate`, since a file that fails is set aside
+   * whole. A hook that throws {@link NewerDataError} holds the file in place as one from a newer
+   * build.
    */
   normalizeLoaded?: (data: T, reportRepair: ConfigRepairReport) => T
   /**
@@ -75,6 +75,12 @@ export type ConfigFileHooks<T> = {
   dataVersions?: readonly DataVersion<NoInfer<T>>[]
   /** False leaves a missing file unwritten at load, for a migration or a user's save to create. */
   writeDefaultsWhenMissing?: boolean
+  /**
+   * True only reads the file. The load keeps a repair or migration in memory, writes no missing
+   * file, and leaves a file that would not load where it is, with defaults in use. Every save is
+   * refused.
+   */
+  readOnly?: boolean
 }
 
 type RecoveryDetail = { parseOrMigrateError?: unknown; schemaText?: string }
@@ -82,7 +88,6 @@ type RecoveryDetail = { parseOrMigrateError?: unknown; schemaText?: string }
 /** The report each kind of load repair is sent as. */
 const REPAIR_REASONS = {
   reset: 'repaired',
-  adjusted: 'adjusted',
   failedClosed: 'failedClosed',
   dropped: 'keysDropped',
 } as const satisfies Record<string, ConfigCorruptReason>
@@ -132,6 +137,7 @@ export class ConfigFile<T> {
   private readonly normalizeLoaded: ((data: T, reportRepair: ConfigRepairReport) => T) | undefined
   private readonly dataVersions: readonly DataVersion<T>[]
   private readonly writeDefaultsWhenMissing: boolean
+  private readonly readOnly: boolean
   private readonly foundAtLoad: boolean
   // Serializes saves so only one writeFile+rename is in flight per file at a time,
   // avoiding concurrent renames racing the same destination.
@@ -178,7 +184,8 @@ export class ConfigFile<T> {
     this.onCorruptRecovery = hooks.onCorruptRecovery
     this.normalizeLoaded = hooks.normalizeLoaded
     this.dataVersions = hooks.dataVersions ?? []
-    this.writeDefaultsWhenMissing = hooks.writeDefaultsWhenMissing ?? true
+    this.readOnly = hooks.readOnly ?? false
+    this.writeDefaultsWhenMissing = !this.readOnly && (hooks.writeDefaultsWhenMissing ?? true)
     this.ensureConfigDirectory(configDir)
     this.foundAtLoad = fs.existsSync(this.filePath) || isDanglingLink(this.filePath)
     this.data = this.load()
@@ -200,6 +207,10 @@ export class ConfigFile<T> {
   }
 
   private recoverToDefault(reason: ConfigCorruptReason, detail: RecoveryDetail): T {
+    if (this.readOnly) {
+      log.warn(`[Photonics Config] ${this.filePath} would not load (${reason}), defaults in use`)
+      return this.freshDefaults()
+    }
     let canWriteDefaults = !fs.existsSync(this.filePath)
 
     if (fs.existsSync(this.filePath)) {
@@ -304,7 +315,7 @@ export class ConfigFile<T> {
       this.holdNewerFile(decoded.newer, true)
     } else {
       this.olderCopyVersion = decoded.version
-      if (decoded.needsPersist) {
+      if (decoded.needsPersist && !this.readOnly) {
         this.save(decoded.data, true).catch((err) =>
           log.error(`[Photonics Config] Failed to save migrated data to ${this.filePath}:`, err),
         )
@@ -515,6 +526,9 @@ export class ConfigFile<T> {
    * Performs the actual atomic write: write to a unique temp file, then rename over the target.
    */
   private async writeAtomic(data: T, atLoad: boolean): Promise<void> {
+    if (this.readOnly) {
+      throw new Error(`Failed to save configuration: ${path.basename(this.filePath)} is only read`)
+    }
     if (this.newerVersionOnDisk !== null) {
       throw new Error(
         `Failed to save configuration: ${path.basename(this.filePath)} is from a newer version of Photonics (${this.newerVersionOnDisk}) and is kept as it is`,

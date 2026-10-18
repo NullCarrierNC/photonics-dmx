@@ -310,6 +310,21 @@ function dropTemplateStrobeValueCopies(
 }
 
 /**
+ * Brings an imported rig onto the current rig schema. `schemaVersion` is the rigs schema the
+ * exporting build stamped on the file, absent from older builds, and `templates` are the file's
+ * own, whose strobe values those builds copied onto the rig lights.
+ */
+export function migrateImportedRigConfig(
+  config: LightingConfiguration,
+  templates: readonly DmxFixture[],
+  schemaVersion: number | undefined,
+): LightingConfiguration {
+  const migrated = migrateLightingConfiguration(config, { skipLegacyRename: true }).config
+  if ((schemaVersion ?? 0) >= STROBE_VALUE_OVERRIDES_VERSION) return migrated
+  return dropTemplateStrobeValueCopies(migrated, templates).config
+}
+
+/**
  * Brings a rigs file up to {@link CURRENT_RIGS_SCHEMA_VERSION}. `templates` is the fixture library
  * the rig lights name, which the v9 step compares against.
  */

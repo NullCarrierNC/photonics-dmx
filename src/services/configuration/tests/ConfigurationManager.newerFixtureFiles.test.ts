@@ -108,42 +108,50 @@ describe('a lights.json from a newer schema', () => {
 })
 
 describe('a lightsLayout.json from a newer schema', () => {
-  it('keeps the file in place when a light carries a field this build gives no meaning to', async () => {
+  /** Launches on a layout `text` and no rigs file, and what the launch reported about the layout. */
+  async function launchOnLayout(dir: string, text: string) {
+    fs.writeFileSync(path.join(dir, 'lightsLayout.json'), text)
+    const cm = new ConfigurationManager()
+    await settle()
+    const reports = cm
+      .drainConfigCorruptRecovery()
+      .filter((r) => r.fileName === 'lightsLayout.json')
+    return { cm, reports }
+  }
+
+  it('builds the first rig from it when a light carries a field this build gives no meaning to', async () => {
     const dir = freshConfigDir()
     const text = newerText('lightsLayout.json', 'frontLights', (light) => {
       light.futureField = { beamAngle: 12 }
     })
-    fs.writeFileSync(path.join(dir, 'lightsLayout.json'), text)
 
-    const cm = new ConfigurationManager()
-    await settle()
+    const { cm, reports } = await launchOnLayout(dir, text)
 
+    expect(cm.getDmxRigs()).toHaveLength(1)
     expect(fs.readFileSync(path.join(dir, 'lightsLayout.json'), 'utf8')).toBe(text)
     expect(setAside(dir)).toEqual([])
-    expect(cm.drainConfigCorruptRecovery()).toContainEqual(
-      expect.objectContaining({ fileName: 'lightsLayout.json', reason: 'newerVersion' }),
-    )
+    expect(reports).toEqual([])
   })
 
-  it('keeps the file in place when a light is a fixture type this build lacks', async () => {
+  it.each([
+    [
+      'stamped',
+      () =>
+        newerText('lightsLayout.json', 'frontLights', (light) => {
+          light.fixture = 'rgbwa'
+        }),
+    ],
+    ['unstamped', () => unstampedText('lightsLayout.json', 'frontLights')],
+  ])('builds no rig from a %s one holding a fixture type this build lacks', async (_, textOf) => {
     const dir = freshConfigDir()
-    const text = newerText('lightsLayout.json', 'frontLights', (light) => {
-      light.fixture = 'rgbwa'
-    })
-    fs.writeFileSync(path.join(dir, 'lightsLayout.json'), text)
+    const text = textOf()
 
-    const cm = new ConfigurationManager()
-    await settle()
+    const { cm, reports } = await launchOnLayout(dir, text)
 
+    expect(cm.getDmxRigs()).toEqual([])
     expect(fs.readFileSync(path.join(dir, 'lightsLayout.json'), 'utf8')).toBe(text)
     expect(setAside(dir)).toEqual([])
-    expect(cm.drainConfigCorruptRecovery()).toContainEqual(
-      expect.objectContaining({
-        fileName: 'lightsLayout.json',
-        reason: 'newerVersion',
-        leftInPlace: true,
-      }),
-    )
+    expect(reports).toEqual([])
   })
 })
 
@@ -216,25 +224,6 @@ describe('an unstamped file holding a fixture type this build lacks', () => {
     expect(fs.readFileSync(path.join(dir, 'lights.json'), 'utf8')).toBe(text)
   })
 
-  it('keeps lightsLayout.json under its own name and reports it as a newer version file', async () => {
-    const dir = freshConfigDir()
-    const text = unstampedText('lightsLayout.json', 'frontLights')
-    fs.writeFileSync(path.join(dir, 'lightsLayout.json'), text)
-
-    const cm = new ConfigurationManager()
-    await settle()
-
-    expect(fs.readFileSync(path.join(dir, 'lightsLayout.json'), 'utf8')).toBe(text)
-    expect(setAside(dir)).toEqual([])
-    expect(cm.drainConfigCorruptRecovery()).toContainEqual(
-      expect.objectContaining({
-        fileName: 'lightsLayout.json',
-        reason: 'newerVersion',
-        leftInPlace: true,
-      }),
-    )
-  })
-
   it('keeps the rigs file in place when one of its lights is that fixture type', async () => {
     const dir = freshConfigDir()
     fs.writeFileSync(path.join(dir, 'lights.json'), unstampedText('lights.json', 'lights'))
@@ -254,24 +243,18 @@ describe('an unstamped file holding a fixture type this build lacks', () => {
   })
 })
 
-describe('the lights and layout files this build writes', () => {
-  it('carry the fixture files schema, from the first launch and after a save', async () => {
+describe('the fixture files this build writes', () => {
+  it('stamp lights.json with the fixture files schema, from the first launch and after a save', async () => {
     const dir = freshConfigDir()
 
     const cm = new ConfigurationManager()
     await settle()
 
     expect(storedData(dir, 'lights.json').schemaVersion).toBe(FIXTURE_FILES_SCHEMA_VERSION)
-    expect(storedData(dir, 'lightsLayout.json').schemaVersion).toBe(FIXTURE_FILES_SCHEMA_VERSION)
 
     await cm.saveUserLights([])
-    await cm.updateLightingLayout({ ...cm.getLightingLayout(), numLights: 4 })
 
     expect(storedData(dir, 'lights.json').schemaVersion).toBe(FIXTURE_FILES_SCHEMA_VERSION)
-    expect(storedData(dir, 'lightsLayout.json')).toMatchObject({
-      numLights: 4,
-      schemaVersion: FIXTURE_FILES_SCHEMA_VERSION,
-    })
   })
 
   it('stamp the rigs file with the fixture files schema beside its own', async () => {

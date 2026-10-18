@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
 import { ConfigStrobeType, FixtureTypes } from '../types'
 import type { DmxFixture, DmxLight, DmxRig } from '../types'
+import { CURRENT_RIGS_SCHEMA_VERSION } from './lightingConfigMigration'
 import {
   RIG_EXPORT_FORMAT_VERSION,
   RIG_EXPORT_TYPE,
@@ -124,6 +125,7 @@ describe('buildRigExportFile', () => {
 
     expect(file.type).toBe(RIG_EXPORT_TYPE)
     expect(file.formatVersion).toBe(RIG_EXPORT_FORMAT_VERSION)
+    expect(file.rigsSchemaVersion).toBe(CURRENT_RIGS_SCHEMA_VERSION)
     expect(file.rig.active).toBe(true)
     expect(file.rig.outputs).toBeUndefined()
     expect(file.templates.map((t) => t.id)).toEqual(['tpl-rgb', 'tpl-rgbw'])
@@ -268,6 +270,17 @@ describe('validateRigExportFile', () => {
       formatVersion: RIG_EXPORT_FORMAT_VERSION + 1,
     })
     expect(result.ok).toBe(false)
+  })
+
+  it('reads the rig schema the exporting build stamped', () => {
+    const result = validateRigExportFile({ ...valid(), rigsSchemaVersion: 9 })
+    expect(result).toMatchObject({ ok: true, value: { rigsSchemaVersion: 9 } })
+  })
+
+  it.each([['9'], [-1], [2.5], [null]])('rejects a rig schema stamp of %p', (stamp) => {
+    expect(validateRigExportFile({ ...valid(), rigsSchemaVersion: stamp })).toMatchObject({
+      ok: false,
+    })
   })
 
   it('rejects a missing templates array', () => {

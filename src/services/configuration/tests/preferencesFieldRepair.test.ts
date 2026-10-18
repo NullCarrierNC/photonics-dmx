@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import { repairInvalidPreferenceFields } from '../preferencesFieldRepair'
 import { DEFAULT_PREFERENCES, type AppPreferences } from '../configurationDefaults'
 import { createDefaultCueDomainPrefs, createDefaultCueDomains } from '../cueDomainTypes'
@@ -17,19 +17,15 @@ const withDomainField = (domain: string, field: string, value: unknown): AppPref
 }
 
 describe('repairInvalidPreferenceFields', () => {
-  it('returns valid preferences untouched and reports nothing', () => {
+  it('returns valid preferences untouched', () => {
     const prefs = stored({})
-    const report = jest.fn()
-    expect(repairInvalidPreferenceFields(prefs, report)).toBe(prefs)
-    expect(report).not.toHaveBeenCalled()
+    expect(repairInvalidPreferenceFields(prefs)).toBe(prefs)
   })
 
   it('resets a wrong-typed top-level value and keeps the rest', () => {
-    const report = jest.fn()
-    const repaired = repairInvalidPreferenceFields(stored({ clockRate: 'fast' }), report)
+    const repaired = repairInvalidPreferenceFields(stored({ clockRate: 'fast' }))
     expect(repaired.clockRate).toBe(DEFAULT_PREFERENCES.clockRate)
     expect(repaired.yargFallbackCueTimeMs).toBe(77)
-    expect(report).toHaveBeenCalledWith(expect.stringContaining('clockRate'))
   })
 
   it('resets one cue domain field and keeps the domain', () => {

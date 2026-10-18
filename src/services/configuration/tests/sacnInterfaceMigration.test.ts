@@ -50,12 +50,10 @@ describe('stored sACN network interface', () => {
     expect(healStoredSenderConfigs(prefs)).toBe(prefs)
   })
 
-  it('puts an interface this machine does not have back to the system choice and says so', () => {
-    const report = jest.fn()
-    const out = healStoredSenderConfigs(withInterface('en9'), report)
+  it('puts an interface this machine does not have back to the system choice', () => {
+    const out = healStoredSenderConfigs(withInterface('en9'))
 
     expect(out.sacnConfig?.networkInterface).toBe('')
-    expect(report).toHaveBeenCalledWith('Reset to default: sacnConfig.networkInterface')
   })
 
   describe('on load', () => {
@@ -78,33 +76,21 @@ describe('stored sACN network interface', () => {
       return new PreferencesConfigFile({ onCorruptRecovery }).get()
     }
 
-    it('loads a stored interface name as its address, keeps the rest of the file and says so', () => {
+    it('loads a stored interface name as its address, silently, and keeps the rest of the file', () => {
       const onCorruptRecovery = jest.fn()
       const prefs = load({ ...withInterface('en0'), yargFallbackCueTimeMs: 77 }, onCorruptRecovery)
 
       expect(prefs.sacnConfig?.networkInterface).toBe('10.0.0.5')
       expect(prefs.yargFallbackCueTimeMs).toBe(77)
-      expect(onCorruptRecovery.mock.calls).toEqual([
-        [
-          expect.objectContaining({
-            reason: 'adjusted',
-            message: 'Adjusted: sacnConfig.networkInterface',
-          }),
-        ],
-      ])
+      expect(onCorruptRecovery).not.toHaveBeenCalled()
     })
 
-    it('reports an interface it puts back to the system choice', () => {
+    it('loads an interface it puts back to the system choice silently', () => {
       const onCorruptRecovery = jest.fn()
       const prefs = load(withInterface('en9'), onCorruptRecovery)
 
       expect(prefs.sacnConfig?.networkInterface).toBe('')
-      expect(onCorruptRecovery).toHaveBeenCalledWith(
-        expect.objectContaining({
-          reason: 'repaired',
-          message: 'Reset to default: sacnConfig.networkInterface',
-        }),
-      )
+      expect(onCorruptRecovery).not.toHaveBeenCalled()
     })
   })
 })

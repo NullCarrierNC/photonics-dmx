@@ -60,7 +60,7 @@ interface Expected {
    * Every other setting is the stored one, or its default where the file has none.
    */
   settings?: Record<string, unknown>
-  /** The templates, layout and rigs as loaded, one line per fixture, and each rig's layout. */
+  /** The templates and rigs as loaded, one line per fixture, and each rig's layout. */
   fixtures?: LoadedFixtures
   /** Settings file repairs, as `<file>: <reason>: <message>`. */
   config?: string[]
@@ -163,20 +163,11 @@ const alt1Reads = readByEffects('yarg-alt1.json', dischordGroups, strobeLayers)
 const rb3StageKitReads = readByEffects('rb3-stagekit.json', strobeLayers)
 
 /**
- * A dedicated strobe row the layout editor gave the channels of an RGB template. The layout reads
- * it as a strobe light, and the rig as its template's RGB light.
+ * A dedicated strobe row the layout editor gave the channels of an RGB template, which the rig
+ * reads as its template's RGB light.
  */
-const strobeRowRepairs = {
-  layout: (withoutStrobeChannel: boolean): string[] => [
-    ...(withoutStrobeChannel
-      ? ['lightsLayout.json: repaired: strobeLights[0].channels.strobeChannel is missing']
-      : []),
-    `lightsLayout.json: keysDropped: ${['red', 'green', 'blue']
-      .map((channel) => `strobeLights[0].channels.${channel} is not a channel of a strobe fixture`)
-      .join(', ')}`,
-  ],
-  rig: "dmxRigs.json: repaired: rigs[0].config.strobeLights[0].fixture 'strobe' is now its template's 'rgb'",
-}
+const strobeRowRepair =
+  "dmxRigs.json: repaired: rigs[0].config.strobeLights[0].fixture 'strobe' is now its template's 'rgb'"
 
 const PAR = 'PAR: rgb masterDimmer=1 red=2 green=3 blue=4'
 const STROBE = 'Strobe: strobe masterDimmer=1 strobeChannel=2'
@@ -194,13 +185,8 @@ const templatesFromV062 = [
 
 /**
  * The layout editor of builds up to v0.4.2 gave each light its template's channels, whatever its
- * master. The layout keeps them, and the rig places them from the master.
+ * master. The rig places them from the master.
  */
-const layoutToV042 = [
-  'front[0] rgb masterDimmer=1 red=2 green=3 blue=4',
-  'front[1] rgb/mh masterDimmer=11 red=2 green=3 blue=4 pan=6 tilt=7 +white=5',
-  'back[0] rgb masterDimmer=21 red=2 green=3 blue=4',
-]
 const rigToV042 = [
   'front[0] rgb masterDimmer=1 red=2 green=3 blue=4',
   'front[1] rgb/mh masterDimmer=11 red=12 green=13 blue=14 pan=16 tilt=17 +white=15',
@@ -212,11 +198,8 @@ const lightsFromV062 = [
   'back[0] strobe masterDimmer=21 strobeChannel=22',
 ]
 
-/** The strobe row of {@link strobeRowRepairs}, with its RGB on the channels its master places. */
-const strobeRow = {
-  layout: 'strobe[0] strobe masterDimmer=31 strobeChannel=0',
-  rig: 'strobe[0] rgb masterDimmer=31 red=32 green=33 blue=34',
-}
+/** The strobe row of {@link strobeRowRepair}, with its RGB on the channels its master places. */
+const strobeRowRig = 'strobe[0] rgb masterDimmer=31 red=32 green=33 blue=34'
 
 /**
  * The PAR template with its master set to 0, and its rig light, which the template leaves unplaced
@@ -227,7 +210,7 @@ const parWithNoMaster = {
   rig: 'front[0] rgb masterDimmer=1 red=0 green=0 blue=0',
 }
 
-const NO_FIXTURES: LoadedFixtures = { templates: [], layout: [], rigs: {}, rigLayouts: {} }
+const NO_FIXTURES: LoadedFixtures = { templates: [], rigs: {}, rigLayouts: {} }
 
 /** What the v0.7.0-alpha.7 build's own files load as. */
 const fromV070: Expected = {
@@ -236,7 +219,6 @@ const fromV070: Expected = {
   settings: { 'rb3Prefs.processingMode': 'cue', 'cueConsistencyWindow': 2500, ...artNetDefaults },
   fixtures: {
     templates: templatesFromV062,
-    layout: lightsFromV062,
     rigs: { Stage: lightsFromV062 },
     rigLayouts: { Stage: 'front-back' },
   },
@@ -249,7 +231,6 @@ const EXPECTED: Record<string, Expected> = {
   'v0.0.22-alpha.1-fix': {
     fixtures: {
       templates: templatesToV055,
-      layout: layoutToV042,
       rigs: { 'Default Rig': rigToV042 },
       rigLayouts: { 'Default Rig': 'two-rows' },
     },
@@ -258,17 +239,14 @@ const EXPECTED: Record<string, Expected> = {
     settings: v5Defaults,
     fixtures: {
       templates: templatesToV055,
-      layout: [...layoutToV042, strobeRow.layout],
-      rigs: { 'Default Rig': [...rigToV042, strobeRow.rig] },
+      rigs: { 'Default Rig': [...rigToV042, strobeRowRig] },
       rigLayouts: { 'Default Rig': 'two-rows' },
     },
-    config: strobeRowRepairs.layout(true),
   },
   'v0.0.35-Alpha3': {
     settings: v5Defaults,
     fixtures: {
       templates: templatesToV055,
-      layout: layoutToV042,
       rigs: { 'Default Rig': rigToV042 },
       rigLayouts: { 'Default Rig': 'two-rows' },
     },
@@ -277,11 +255,10 @@ const EXPECTED: Record<string, Expected> = {
     settings: v5Defaults,
     fixtures: {
       templates: templatesToV055,
-      layout: [...layoutToV042, strobeRow.layout],
-      rigs: { Stage: [...rigToV042, strobeRow.rig] },
+      rigs: { Stage: [...rigToV042, strobeRowRig] },
       rigLayouts: { Stage: 'two-rows' },
     },
-    config: [...strobeRowRepairs.layout(true), strobeRowRepairs.rig],
+    config: [strobeRowRepair],
     cues: [
       noKind('yarg-alt1.json'),
       harmonyEasing,
@@ -299,11 +276,6 @@ const EXPECTED: Record<string, Expected> = {
     settings: { ...v5Defaults, ...artNetDefaults },
     fixtures: {
       templates: templatesToV055,
-      layout: [
-        'front[0] rgb masterDimmer=1 red=2 green=3 blue=4',
-        'front[1] rgb/mh masterDimmer=11 red=12 green=13 blue=14 pan=16 tilt=17 +white=15',
-        'back[0] strobe masterDimmer=21 strobeChannel=22',
-      ],
       rigs: {
         Stage: [
           'front[0] rgb masterDimmer=1 red=2 green=3 blue=4',
@@ -332,12 +304,11 @@ const EXPECTED: Record<string, Expected> = {
     settings: { cueConsistencyWindow: 2500, ...artNetDefaults },
     fixtures: {
       templates: templatesFromV062,
-      layout: [...lightsFromV062, 'strobe[0] strobe masterDimmer=31 strobeChannel=35'],
-      rigs: { Stage: [...lightsFromV062, `${strobeRow.rig} strobeChannel=35`] },
+      rigs: { Stage: [...lightsFromV062, `${strobeRowRig} strobeChannel=35`] },
       rigLayouts: { Stage: 'front-back' },
     },
     retired: ['audio-motion-fast.json', 'yarg-alt1.json'],
-    config: [...strobeRowRepairs.layout(false), strobeRowRepairs.rig],
+    config: [strobeRowRepair],
     cues: [harmonyEasing],
     unsaved: [alt1Reads, stageKitReads],
   },
@@ -360,10 +331,8 @@ const EXPECTED: Record<string, Expected> = {
         refreshRateHz: 25,
       },
     },
-    config: ['prefs.json: adjusted: Adjusted: artNetConfig.subuni'],
     fixtures: {
       templates: [parWithNoMaster.template, ...templatesFromV062.slice(1)],
-      layout: lightsFromV062,
       rigs: { Stage: [parWithNoMaster.rig, ...lightsFromV062.slice(1)] },
       rigLayouts: { Stage: 'front-back' },
     },
@@ -399,7 +368,6 @@ const EXPECTED: Record<string, Expected> = {
 
 interface LoadedFixtures {
   templates: string[]
-  layout: string[]
   /** Keyed by rig name. */
   rigs: Record<string, string[]>
   /** Each rig's layout id, keyed by rig name. */
@@ -425,7 +393,6 @@ const describeRows = (config: LightingConfiguration): string[] =>
 function loadedFixtures(manager: ConfigurationManager): LoadedFixtures {
   return {
     templates: manager.getUserLights().map((t) => `${t.name}: ${describeFixture(t)}`),
-    layout: describeRows(manager.getLightingLayout()),
     rigs: Object.fromEntries(
       manager.getDmxRigs().map((rig) => [rig.name, describeRows(rig.config)]),
     ),
@@ -605,6 +572,23 @@ describe.each(sets.map((set) => [set.id, set] as const))('files the %s build wro
     expect(first.map(describeReport)).toEqual(expected.config ?? [])
     expect(second.map(describeReport)).toEqual([])
     expect(setAside(baseDir)).toEqual([])
+  })
+
+  it('leaves the lightsLayout.json it left as it was, and writes none where it left none', async () => {
+    seed(baseDir, set, (file) => !isNodeData(file))
+    const layout = set.files.find((file) => file.to === 'lightsLayout.json')
+
+    launch()
+    await settledWrites()
+    launch()
+    await settledWrites()
+
+    const layoutPath = path.join(baseDir, 'lightsLayout.json')
+    if (layout) {
+      expect(fs.readFileSync(layoutPath, 'utf-8')).toBe(corpusText(set, 'lightsLayout.json'))
+    } else {
+      expect(fs.existsSync(layoutPath)).toBe(false)
+    }
   })
 
   it('loads the settings and fixtures its files hold, and the same again once saved', async () => {
