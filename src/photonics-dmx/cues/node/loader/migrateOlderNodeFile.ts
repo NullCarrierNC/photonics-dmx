@@ -1,15 +1,16 @@
 /**
  * Brings a parsed cue or effect file an older build wrote onto what this build accepts, before
  * validation: a cue with no kind reads as lighting, a retired blend mode as replace, an unknown
- * easing as the default, an unused wait count is dropped, a variable name the editor once accepted
- * is renamed with every use of it, an initial value other than a colour takes its type, and an
- * action layer above the top cue layer reads as that layer. Values this build does not know are
- * noted apart from what an older build wrote.
+ * easing as the default, an unused wait count is dropped, `half-beat` reads as `beat`, a variable
+ * name the editor once accepted is renamed with every use of it, an initial value other than a
+ * colour takes its type, and an action layer above the top cue layer reads as that layer. Values
+ * this build does not know are noted apart from what an older build wrote.
  */
 import { VARIABLE_NAME_PATTERN, VARIABLE_TYPES, isVariableName } from '../../types/nodeCueTypes'
 import type { VariableType } from '../../types/nodeCueTypes'
 import { MAX_NODE_LAYER } from '../../../constants/nodeConstants'
 import { renameExpressionVariables } from '../runtime/expressionEvaluator'
+import { readHalfBeatAsBeat } from '../schema/migrations'
 import {
   DEFAULT_EASING,
   initialValueAsRead,
@@ -177,6 +178,14 @@ function dropUncountedWaitCounts(graphs: readonly JsonObject[]): string | null {
   }
   return changed.size > 0
     ? `A wait count below one on a wait with no condition in ${[...changed].join(', ')} is dropped.`
+    : null
+}
+
+/** The `half-beat` an older editor offered, which plays here as `beat`. */
+function readHalfBeatsAsBeats(graphs: readonly JsonObject[]): string | null {
+  const changed = graphs.filter((graph) => readHalfBeatAsBeat(graph.nodes)).map(labelOf)
+  return changed.length > 0
+    ? `'half-beat' in ${changed.join(', ')} now reads beat, which also fires on the first beat of each bar and ends a wait on the next beat.`
     : null
 }
 
@@ -456,6 +465,7 @@ export function migrateOlderNodeFile(
     retireBlendModes(graphs),
     replaceUnknownEasings(graphs, true),
     dropUncountedWaitCounts(graphs),
+    readHalfBeatsAsBeats(graphs),
     ...renameVariables(file, graphs, effectFileRenames),
     conformInitialValues(declarationsOf(file, graphs)),
     drawActionsOnTopCueLayer(graphs),

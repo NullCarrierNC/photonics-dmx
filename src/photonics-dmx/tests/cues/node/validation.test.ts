@@ -663,7 +663,7 @@ describe('Node cue validation', () => {
       timing: { waitForCondition: { value: unknown } }
     }
     expect(action.timing.waitForCondition.value).toBe('beat')
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("deprecated 'half-beat'"))
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("'half-beat' reads as 'beat'"))
     warnSpy.mockRestore()
   })
 
@@ -2006,7 +2006,7 @@ describe('Node cue validation', () => {
       expect(result.valid).toBe(true)
       const events = result.data?.effects[0].nodes.events as { eventType: string }[] | undefined
       expect(events?.[0].eventType).toBe('beat')
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("deprecated 'half-beat'"))
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("'half-beat' reads as 'beat'"))
       warnSpy.mockRestore()
     })
 

@@ -33,10 +33,15 @@ interface GraphJson {
   cueType?: string
   nodes: {
     effectRaisers?: Array<{ id: string; parameterValues: Record<string, ValueSourceJson> }>
+    events: Array<{ eventType: string }>
     actions: Array<{
       id: string
       color: { name: ValueSourceJson; blendMode: ValueSourceJson }
-      timing: { duration: ValueSourceJson; easing?: ValueSourceJson }
+      timing: {
+        duration: ValueSourceJson
+        easing?: ValueSourceJson
+        waitUntilCondition?: ValueSourceJson
+      }
     }>
     logic?: Array<{ expression?: string; [field: string]: unknown }>
   }
@@ -179,6 +184,54 @@ describe('loading cue and effect files older builds wrote', () => {
       const secondCues = await loader.loadAll()
       expect(secondCues.migrations).toEqual([])
       expect(secondCues.unsaved).toEqual(firstCues.unsaved)
+    })
+  })
+
+  describe('with the half-beat event and wait the Alpha 7 editor offered', () => {
+    const userAlt1 = (): LibraryJson => readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json')
+    const keptCopies = (): string[] =>
+      fs.readdirSync(cuesDir).filter((name) => name.startsWith('my-alt1.json.v-older-'))
+
+    it('reads half-beat as beat, keeps the original and tells the user what beat does', async () => {
+      const file = userAlt1()
+      const intro = cueOf(file, 'Intro')
+      intro.nodes.events[0].eventType = 'half-beat'
+      intro.nodes.actions[0].timing.waitUntilCondition = { source: 'literal', value: 'half-beat' }
+      writeJson(path.join(cuesDir, 'my-alt1.json'), file)
+
+      const result = await loader.loadAll()
+
+      expect(result).toEqual(expect.objectContaining({ loaded: 1, failed: 0 }))
+      expect(result.migrations).toEqual(
+        expect.arrayContaining([
+          "my-alt1.json: 'half-beat' in 'Intro' now reads beat, which also fires on the first beat of each bar and ends a wait on the next beat.",
+        ]),
+      )
+      const stored = cueOf(readJson(path.join(cuesDir, 'my-alt1.json')), 'Intro')
+      expect(stored.nodes.events[0].eventType).toBe('beat')
+      expect(stored.nodes.actions[0].timing.waitUntilCondition?.value).toBe('beat')
+      const [kept] = keptCopies()
+      const original = cueOf(readJson(path.join(cuesDir, kept)), 'Intro')
+      expect(original.nodes.events[0].eventType).toBe('half-beat')
+    })
+
+    it('leaves a file this version wrote with beat as it is on disk', async () => {
+      const file = userAlt1()
+      for (const action of cueOf(file, 'Harmony').nodes.actions) {
+        action.timing.easing = { source: 'literal', value: 'sinInOut' }
+      }
+      const intro = cueOf(file, 'Intro')
+      intro.nodes.events[0].eventType = 'beat'
+      intro.nodes.actions[0].timing.waitUntilCondition = { source: 'literal', value: 'beat' }
+      const filePath = path.join(cuesDir, 'my-alt1.json')
+      writeJson(filePath, file)
+      const written = fs.readFileSync(filePath, 'utf-8')
+
+      const result = await loader.loadAll()
+
+      expect(result).toEqual(expect.objectContaining({ loaded: 1, failed: 0, migrations: [] }))
+      expect(fs.readFileSync(filePath, 'utf-8')).toBe(written)
+      expect(keptCopies()).toEqual([])
     })
   })
 
