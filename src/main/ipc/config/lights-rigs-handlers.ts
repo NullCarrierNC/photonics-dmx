@@ -12,7 +12,7 @@ import {
   loadRigExportFixtures,
   validateRigExportFile,
 } from '../../../photonics-dmx/helpers/rigImportExport'
-import { migrateLightingConfiguration } from '../../../photonics-dmx/helpers/lightingConfigMigration'
+import { migrateImportedRigConfig } from '../../../photonics-dmx/helpers/lightingConfigMigration'
 import { createLogger } from '../../../shared/logger'
 import { writeFileAtomic } from '../../../photonics-dmx/helpers/atomicFileWrite'
 import { sendToAllWindows } from '../../utils/windowUtils'
@@ -194,7 +194,7 @@ export function registerLightsRigsConfigHandlers(
       return { success: false, error: envelope.error }
     }
     // A file from an older build can name retired fixture types (`rgbw`, `rgb/s`), which loading
-    // migrates.
+    // migrates, and its rig is brought onto the current rig schema after validation.
     const repairs: string[] = []
     const loaded = loadRigExportFixtures(envelope.value, repairs)
     if (!loaded.ok) {
@@ -205,7 +205,8 @@ export function registerLightsRigsConfigHandlers(
       return { success: false, error: `Rig: ${rigValidation.error}` }
     }
     const rig = rigValidation.value
-    const { config } = migrateLightingConfiguration(rig.config, { skipLegacyRename: true })
+    const schemaVersion = envelope.value.rigsSchemaVersion
+    const config = migrateImportedRigConfig(rig.config, loaded.templates, schemaVersion)
 
     return {
       success: true,
