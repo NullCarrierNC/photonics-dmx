@@ -397,7 +397,7 @@ describe('SenderManager start that never settles', () => {
     expect(enttec.built[0].stop).toHaveBeenCalledTimes(2)
   })
 
-  it('runs the change queued behind it', async () => {
+  it('runs the change queued behind it once the late start has been stopped', async () => {
     const enttec = controllableEnttec()
     const mgr = makeManager()
 
@@ -407,6 +407,7 @@ describe('SenderManager start that never settles', () => {
     await flush()
     jest.advanceTimersByTime(SENDER_START_TIMEOUT_MS)
     await failed
+    enttec.settleStart(0)
     for (let i = 0; i < 10 && enttec.startsBegun() < 2; i += 1) {
       await flush()
     }
@@ -414,5 +415,56 @@ describe('SenderManager start that never settles', () => {
     await second
 
     expect(mgr.getEnabledSenders()).toEqual(['enttecpro'])
+  })
+
+  it('starts a retry only once the late start has settled and its stop has finished', async () => {
+    const enttec = controllableEnttec()
+    const mgr = makeManager()
+    const first = mgr.enableSender('enttecpro', 'enttecpro', config)
+    const failed = expect(first).rejects.toThrow('did not start within')
+    await flush()
+    jest.advanceTimersByTime(SENDER_START_TIMEOUT_MS)
+    await failed
+    let finishStop: () => void = () => {}
+    enttec.built[0].stop.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishStop = resolve
+        }),
+    )
+
+    const retry = mgr.enableSender('enttecpro', 'enttecpro', config)
+    await flush()
+    enttec.settleStart(0)
+    await flush()
+    expect(enttec.startsBegun()).toBe(1)
+
+    finishStop()
+    for (let i = 0; i < 10 && enttec.startsBegun() < 2; i += 1) {
+      await flush()
+    }
+    expect(enttec.startsBegun()).toBe(2)
+    enttec.settleStart(1)
+    await retry
+    expect(mgr.getEnabledSenders()).toEqual(['enttecpro'])
+  })
+
+  it('refuses a retry while the late start stays open past the start bound', async () => {
+    const enttec = controllableEnttec()
+    const mgr = makeManager()
+    const first = mgr.enableSender('enttecpro', 'enttecpro', config)
+    const failed = expect(first).rejects.toThrow('did not start within')
+    await flush()
+    jest.advanceTimersByTime(SENDER_START_TIMEOUT_MS)
+    await failed
+
+    const retry = mgr.enableSender('enttecpro', 'enttecpro', config)
+    const refused = expect(retry).rejects.toThrow('still letting go')
+    await flush()
+    jest.advanceTimersByTime(SENDER_START_TIMEOUT_MS)
+    await refused
+
+    expect(enttec.startsBegun()).toBe(1)
+    expect(mgr.isSenderEnabled('enttecpro')).toBe(false)
   })
 })
