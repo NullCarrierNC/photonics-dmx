@@ -324,15 +324,17 @@ export abstract class BaseNodeFileLoader<
   }
 
   /**
-   * Load one file of a mode. A file whose links lead outside the mode's folder is not loaded, and
-   * whatever it registered before is dropped, so it reads as no file at all. Returns null for it.
+   * Load one file of a mode. A file whose links lead outside the mode's folder is refused, and
+   * whatever it registered before is dropped.
    */
-  protected async loadFile(mode: TMode, filePath: string): Promise<TSummary | null> {
+  protected async loadFile(mode: TMode, filePath: string): Promise<TSummary> {
     this.refusedGroupIds.delete(filePath)
     if (!this.isPathWithinDir(filePath, this.dirs[mode])) {
       log.warn(`Skipping ${filePath}: it links outside ${this.dirs[mode]}.`)
       this.forgetFile(filePath)
-      return null
+      throw new Error(
+        `This file links outside the ${mode} ${this.fileKind} folder, so it is not loaded. Move the file it links to into the folder.`,
+      )
     }
     return this.readAndRegister(mode, filePath)
   }

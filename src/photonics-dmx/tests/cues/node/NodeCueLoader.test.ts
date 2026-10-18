@@ -573,22 +573,31 @@ describe('NodeCueLoader', () => {
       ...(yargRegistry.getGroup('loader-test-yarg-motion')?.motionCues?.keys() ?? []),
     ]
 
-    it('drops the file when the watcher reports it', async () => {
+    const refused = (filePath: string) => [
+      expect.objectContaining({
+        path: filePath,
+        errors: [
+          'This file links outside the yarg cue folder, so it is not loaded. Move the file it links to into the folder.',
+        ],
+      }),
+    ]
+
+    it('drops the file and says why when the watcher reports it', async () => {
       const filePath = await loadThenLinkOutside()
 
       await loader.reportChange(filePath)
 
       expect(served()).toEqual([])
-      expect(loader.getSummary().yarg).toEqual([])
+      expect(loader.getSummary().yarg).toEqual(refused(filePath))
     })
 
-    it('drops the file when an effect it raises changes', async () => {
-      await loadThenLinkOutside()
+    it('drops the file and says why when an effect it raises changes', async () => {
+      const filePath = await loadThenLinkOutside()
 
       await loader.reloadFilesUsingEffects(new Set(['fx']))
 
       expect(served()).toEqual([])
-      expect(loader.getSummary().yarg).toEqual([])
+      expect(loader.getSummary().yarg).toEqual(refused(filePath))
     })
   })
 
