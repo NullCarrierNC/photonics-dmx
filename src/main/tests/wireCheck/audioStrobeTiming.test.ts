@@ -4,6 +4,7 @@ import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import type { WireScenario } from '../../wireCheck/wireScenario'
 import { runWireScenario } from '../../wireCheck/runWireScenario'
+import { expectSteadyStrobe } from '../helpers/steadyStrobe'
 
 let mockAppData = ''
 
@@ -121,12 +122,7 @@ describe('Stage Kit Audio strobe flashes', () => {
       ).filter(({ on }) => on < 1400)
 
       // Fading in for 20 ms, lit for 80, then fading out over 200.
-      const periodMs = 300
-      expect(spans.length).toBeGreaterThan(3)
-      for (const [i, span] of spans.slice(1).entries()) {
-        expect(span.on - spans[i].on).toBeGreaterThanOrEqual(periodMs - SEND_MS)
-        expect(span.on - spans[i].off).toBeGreaterThanOrEqual(2 * SEND_MS)
-      }
+      expectSteadyStrobe(spans, { periodMs: 300, sendMs: SEND_MS, windowMs: 1400 })
     },
   )
 })

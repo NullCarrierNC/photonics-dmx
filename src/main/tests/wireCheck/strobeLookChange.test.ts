@@ -1,10 +1,12 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { afterEach, beforeEach, describe, it, jest } from '@jest/globals'
 import type { WireScenario } from '../../wireCheck/wireScenario'
 import type { WireSend } from '../../../photonics-dmx/sim/wire/WireRun'
 import { runWireScenario } from '../../wireCheck/runWireScenario'
+import { expectSteadyStrobe } from '../helpers/steadyStrobe'
+import { firstFlashMs } from '../../../photonics-dmx/controllers/outputPacing'
 
 let mockAppData = ''
 
@@ -49,6 +51,8 @@ const rig: WireScenario['rig'] = {
 
 /** One send at the scenarios' 44 Hz output, as close as two flashes can be told apart. */
 const SEND_MS = 1000 / 44
+/** The wire runs' sequencer frame. */
+const FRAME_MS = 10
 
 /** Light A's white spans after the strobe mark, each from its first white send to the next dark. */
 function whiteSpans(
@@ -69,15 +73,6 @@ function whiteSpans(
     spans.push({ on: send.ms, off: off?.ms ?? Infinity })
   }
   return spans
-}
-
-/** Holds each start-to-start interval to the period less one send, each dark gap to two sends. */
-function expectSteadyStrobe(spans: { on: number; off: number }[], periodMs: number): void {
-  expect(spans.length).toBeGreaterThan(2)
-  for (const [i, span] of spans.slice(1).entries()) {
-    expect(span.on - spans[i].on).toBeGreaterThanOrEqual(periodMs - SEND_MS)
-    expect(span.on - spans[i].off).toBeGreaterThanOrEqual(2 * SEND_MS)
-  }
 }
 
 describe('a held strobe across a look change', () => {
@@ -120,8 +115,14 @@ describe('a held strobe across a look change', () => {
         mockAppData,
       )
 
-      // Two 24th notes at 160 BPM.
-      expectSteadyStrobe(whiteSpans(recording.sends, recording.marks.strobe, 900), 125)
+      // Two 24th notes at 160 BPM, the first lit half held for the first flash.
+      const halfMs = 62.5
+      expectSteadyStrobe(whiteSpans(recording.sends, recording.marks.strobe, 900), {
+        periodMs: 2 * halfMs,
+        firstIntervalMs: Math.max(halfMs, firstFlashMs(FRAME_MS, 44)) + halfMs,
+        sendMs: SEND_MS,
+        windowMs: 900,
+      })
     },
   )
 
@@ -163,7 +164,11 @@ describe('a held strobe across a look change', () => {
 
       // RB3's fixed strobe periods.
       const periodMs = strobe === 'slow' ? 400 : 200
-      expectSteadyStrobe(whiteSpans(recording.sends, recording.marks.strobe, 2400), periodMs)
+      expectSteadyStrobe(whiteSpans(recording.sends, recording.marks.strobe, 2400), {
+        periodMs,
+        sendMs: SEND_MS,
+        windowMs: 2400,
+      })
     },
   )
 })
