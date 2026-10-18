@@ -226,15 +226,29 @@ function selectWindow(rows, window) {
   return { startMs, endMs, periodMs, rows: picked }
 }
 
+/** The shortest pass, after speed, that playback repeats. */
+const MIN_PASS_MS = 5
+
 /**
- * Throws for more than one pass of a window that spans no time, whose passes would all be due at
- * once and flood the port.
+ * Throws for a speed of 0 or below, and for more than one pass of a window whose pass lasts under
+ * {@link MIN_PASS_MS} at that speed.
  * @param {{ periodMs: number }} window @param {number} passes Infinity for --loop
+ * @param {number} speed 1 for the recorded rate
  */
-function checkPasses(window, passes) {
-  if (passes > 1 && window.periodMs === 0) {
+function checkPasses(window, passes, speed) {
+  if (!(speed > 0)) {
+    throw new Error(`--speed must be above 0, not '${speed}'`)
+  }
+  if (passes <= 1) return
+  if (window.periodMs === 0) {
     throw new Error(
       'The window spans no time, so it cannot repeat. Give --to, or start it before its first datagram',
+    )
+  }
+  const passMs = window.periodMs / speed
+  if (passMs < MIN_PASS_MS) {
+    throw new Error(
+      `A pass lasts ${passMs} ms at ${speed}x, under ${MIN_PASS_MS} ms, so it cannot repeat. Widen the window or lower --speed`,
     )
   }
 }

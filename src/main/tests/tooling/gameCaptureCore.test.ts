@@ -150,10 +150,24 @@ describe('playback window', () => {
     const instant = selectWindow([datagram(0), datagram(1000)], { fromMs: 1000 })
 
     expect(instant.periodMs).toBe(0)
-    expect(() => checkPasses(instant, 1)).not.toThrow()
-    expect(() => checkPasses(instant, 2)).toThrow('spans no time')
-    expect(() => checkPasses(instant, Infinity)).toThrow('spans no time')
-    expect(() => checkPasses(selectWindow(rows, {}), Infinity)).not.toThrow()
+    expect(() => checkPasses(instant, 1, 1)).not.toThrow()
+    expect(() => checkPasses(instant, 2, 1)).toThrow('spans no time')
+    expect(() => checkPasses(instant, Infinity, 1)).toThrow('spans no time')
+    expect(() => checkPasses(selectWindow(rows, {}), Infinity, 1)).not.toThrow()
+  })
+
+  it('repeats a window only when a pass lasts at least 5 ms at the asked speed', () => {
+    const window = selectWindow(rows, {})
+
+    expect(() => checkPasses({ periodMs: 1 }, Infinity, 1)).toThrow('under 5 ms')
+    expect(() => checkPasses(window, Infinity, 1000)).toThrow('under 5 ms')
+    expect(() => checkPasses(window, Infinity, 30)).not.toThrow()
+    expect(() => checkPasses({ periodMs: 1 }, 1, 1)).not.toThrow()
+  })
+
+  it('refuses a speed of 0 or below', () => {
+    expect(() => checkPasses({ periodMs: 150 }, 1, 0)).toThrow('above 0')
+    expect(() => checkPasses({ periodMs: 150 }, 1, -2)).toThrow('above 0')
   })
 
   it('sends each row at its offset into the window, scaled by speed', () => {
@@ -256,6 +270,104 @@ describe('playback command', () => {
     clearTimeout(watchdog)
     return { code, stderr, received }
   }
+
+  /**
+   * Plays `file` in a process group of its own and presses Ctrl-C on the group after `pressAfterMs`,
+   * unless the run has ended by then. Returns how it ended and the datagrams heard.
+   */
+  const playUntilCtrlC = async (
+    file: string,
+    args: string[],
+    pressAfterMs: number,
+  ): Promise<{
+    exit: { code: number | null; signal: string | null }
+    stderr: string
+    received: number
+  }> => {
+    const receiver = createSocket('udp4')
+    sockets.push(receiver)
+    let received = 0
+    receiver.on('message', () => received++)
+    await new Promise<void>((done) => receiver.bind(0, '127.0.0.1', () => done()))
+    const port = receiver.address().port
+
+    const script = join(__dirname, '../../../../tools/game-capture.mjs')
+    const child = spawn(
+      process.execPath,
+      [script, '--play', file, '--host', '127.0.0.1', '--port', String(port), ...args],
+      { stdio: ['ignore', 'ignore', 'pipe'], detached: true },
+    )
+    const group = child.pid ?? 0
+    let stderr = ''
+    child.stderr.on('data', (chunk) => (stderr += chunk))
+    let ended = false
+    const exited = new Promise<{ code: number | null; signal: string | null }>((done) =>
+      child.on('exit', (code, signal) => {
+        ended = true
+        done({ code, signal })
+      }),
+    )
+    await new Promise((done) => setTimeout(done, pressAfterMs))
+    if (!ended) process.kill(-group, 'SIGINT')
+    const watchdog = setTimeout(() => {
+      if (!ended) process.kill(-group, 'SIGKILL')
+    }, 3000)
+    const exit = await exited
+    clearTimeout(watchdog)
+    return { exit, stderr, received }
+  }
+
+  const playsAndEndsOnCtrlC = (run: {
+    exit: { code: number | null; signal: string | null }
+    stderr: string
+    received: number
+  }): void => {
+    expect(run.exit.signal).toBeNull()
+    if (run.exit.code === 2) {
+      expect(run.stderr).toContain('under 5 ms')
+      expect(run.received).toBe(0)
+    } else {
+      expect(run.received).toBeGreaterThan(0)
+    }
+  }
+
+  it('refuses or plays a loop of a 1 ms window, and Ctrl-C ends it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
+    dirs.push(dir)
+    const file = join(dir, 'two.ndjson')
+    writeFileSync(file, capture([datagram(0), datagram(1000)]))
+
+    const run = await playUntilCtrlC(
+      file,
+      ['--from', '1000', '--to', '1001', '--loop', '--lead-in', '0'],
+      1000,
+    )
+
+    playsAndEndsOnCtrlC(run)
+  }, 15_000)
+
+  it('refuses or plays a loop at --speed 1000, and Ctrl-C ends it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
+    dirs.push(dir)
+    const file = join(dir, 'two.ndjson')
+    writeFileSync(file, capture([datagram(0), datagram(1000)]))
+
+    const run = await playUntilCtrlC(file, ['--loop', '--speed', '1000', '--lead-in', '0'], 1000)
+
+    playsAndEndsOnCtrlC(run)
+  }, 15_000)
+
+  it('sends and ends on Ctrl-C when a looped pass has no gap a timer can wait out', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
+    dirs.push(dir)
+    const file = join(dir, 'dense.ndjson')
+    writeFileSync(file, capture([0, 1, 2, 3, 4, 5, 6].map((t) => datagram(t))))
+
+    const run = await playUntilCtrlC(file, ['--loop', '--lead-in', '0'], 1000)
+
+    expect(run.exit).toEqual({ code: expect.any(Number), signal: null })
+    expect(run.received).toBeGreaterThan(0)
+  }, 15_000)
 
   it('refuses a capture with a fractional sender index with exit 2, sending nothing', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
