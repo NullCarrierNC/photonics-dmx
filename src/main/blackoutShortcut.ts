@@ -1,4 +1,5 @@
 import { FocusGatedShortcuts } from './focusGatedShortcuts'
+import { HeldKeyFilter } from './heldKeyFilter'
 import {
   DEFAULT_BLACKOUT_SHORTCUT_KEY,
   DEFAULT_BLACKOUT_SHORTCUT_SCOPE,
@@ -41,6 +42,7 @@ export class BlackoutShortcut {
   private key: BlackoutShortcutKey = DEFAULT_BLACKOUT_SHORTCUT_KEY
   private scope: BlackoutShortcutScope = DEFAULT_BLACKOUT_SHORTCUT_SCOPE
   private onToggle: (() => void) | null = null
+  private readonly heldKeys = new HeldKeyFilter()
   private readonly shortcuts = new FocusGatedShortcuts((accelerator) => {
     // The binding still works while Photonics has focus, so the preference stays on.
     log.warn(
@@ -50,11 +52,11 @@ export class BlackoutShortcut {
   })
 
   private apply(): void {
-    this.shortcuts.set(
-      this.scope === 'system-wide'
-        ? new Map([[ACCELERATORS[this.key], () => this.onToggle?.()]])
-        : new Map(),
-    )
+    const accelerator = ACCELERATORS[this.key]
+    const toggle = (): void => {
+      if (this.heldKeys.isFreshPress(accelerator)) this.onToggle?.()
+    }
+    this.shortcuts.set(this.scope === 'system-wide' ? new Map([[accelerator, toggle]]) : new Map())
   }
 
   /**

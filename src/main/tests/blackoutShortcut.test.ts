@@ -194,6 +194,32 @@ describe('blackoutShortcut', () => {
     expect(toggle).toHaveBeenCalledTimes(1)
   })
 
+  it('toggles once for a key held down while the OS repeats it', () => {
+    shortcut.init(toggle, { key: 'backquote', scope: 'system-wide' })
+    const press = register.mock.calls[0]![1]
+
+    for (let i = 0; i < 31; i++) {
+      press()
+      jest.advanceTimersByTime(30)
+    }
+
+    expect(toggle).toHaveBeenCalledTimes(1)
+  })
+
+  it('toggles again for a fresh press once the key has been let go', () => {
+    shortcut.init(toggle, { key: 'backquote', scope: 'system-wide' })
+    const press = register.mock.calls[0]![1]
+
+    for (let i = 0; i < 31; i++) {
+      press()
+      jest.advanceTimersByTime(30)
+    }
+    jest.advanceTimersByTime(1500)
+    press()
+
+    expect(toggle).toHaveBeenCalledTimes(2)
+  })
+
   it('registers the accelerator for the chosen key', () => {
     shortcut.init(toggle, { key: 'backquote', scope: 'system-wide' })
 
