@@ -5,6 +5,7 @@ import {
   dmxLightsLibraryAtom,
   dmxRigsAtom,
   dmxRigsLoadedAtom,
+  dmxRigsLoadFailedAtom,
   isSenderErrorAtom,
   lightingPrefsAtom,
   myDmxLightsAtom,
@@ -77,6 +78,7 @@ export const App = (): JSX.Element => {
   const setLightLibrary = useSetAtom(dmxLightsLibraryAtom)
   const setDmxRigs = useSetAtom(dmxRigsAtom)
   const setDmxRigsLoaded = useSetAtom(dmxRigsLoadedAtom)
+  const setDmxRigsLoadFailed = useSetAtom(dmxRigsLoadFailedAtom)
   const [currentPage] = useAtom(currentPageAtom)
   const { isDarkMode, toggleDarkMode } = useDarkMode()
   const [, setPrefs] = useAtom(lightingPrefsAtom)
@@ -344,13 +346,17 @@ export const App = (): JSX.Element => {
       readSenders()
 
       getDmxRigs()
-        .then((rigs) => setDmxRigs(rigs || []))
+        .then((rigs) => {
+          setDmxRigs(rigs || [])
+          setDmxRigsLoaded(true)
+          setDmxRigsLoadFailed(false)
+        })
         .catch((err) => log.error('App: failed to refresh DMX rigs after restart', err))
     }
 
     readSenders()
     return registerIpcListener(RENDERER_RECEIVE.CONTROLLERS_RESTARTED, handleControllersRestarted)
-  }, [setDmxRigs])
+  }, [setDmxRigs, setDmxRigsLoaded, setDmxRigsLoadFailed])
 
   const handleToggleLeftMenu = async (): Promise<void> => {
     const newCollapsed = !isLeftMenuCollapsed
@@ -399,11 +405,12 @@ export const App = (): JSX.Element => {
         setDmxRigsLoaded(true)
       } catch (error) {
         log.error('Failed to load DMX rigs:', error)
+        setDmxRigsLoadFailed(true)
       }
     }
 
     void loadDmxRigs()
-  }, [setDmxRigs, setDmxRigsLoaded])
+  }, [setDmxRigs, setDmxRigsLoaded, setDmxRigsLoadFailed])
 
   useAppIpcListeners({
     setAppVer,

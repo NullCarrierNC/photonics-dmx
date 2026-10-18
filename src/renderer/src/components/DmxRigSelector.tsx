@@ -1,5 +1,7 @@
 import React from 'react'
+import { useAtomValue } from 'jotai'
 import { DmxRigSelectField } from './DmxRigSelectField'
+import { dmxRigsLoadFailedAtom, dmxRigsLoadedAtom } from '../atoms'
 import type { PreviewRigPicker } from '../hooks/usePreviewRigPicker'
 
 /**
@@ -13,14 +15,17 @@ const DmxRigSelector: React.FC<PreviewRigPicker> = ({
   busy,
   error,
 }) => {
+  const rigsLoaded = useAtomValue(dmxRigsLoadedAtom)
+  const rigsLoadFailed = useAtomValue(dmxRigsLoadFailedAtom)
   // With no active rig to preview the page says where to make one active.
   if (rigs.length === 0 && !switchesActiveRig) return null
   if (rigs.length === 0) {
+    let message = 'Loading the rigs…'
+    if (rigsLoaded) message = 'No rigs configured. Create a rig in DMX Setup to see DMX preview.'
+    else if (rigsLoadFailed) message = 'Could not load the rigs.'
     return (
       <div className="mb-6">
-        <p className="text-sm text-gray-600 dark:text-gray-400">
-          No rigs configured. Create a rig in DMX Setup to see DMX preview.
-        </p>
+        <p className="text-sm text-gray-600 dark:text-gray-400">{message}</p>
       </div>
     )
   }

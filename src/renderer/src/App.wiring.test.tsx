@@ -2,9 +2,17 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { ipcApiMock, resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
-import { resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
+import { emitIpc, resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
-import { currentPageAtom, dmxLightsLibraryAtom, dmxRigsAtom, myDmxLightsAtom } from './atoms'
+import {
+  currentPageAtom,
+  dmxLightsLibraryAtom,
+  dmxRigsAtom,
+  dmxRigsLoadFailedAtom,
+  dmxRigsLoadedAtom,
+  myDmxLightsAtom,
+} from './atoms'
+import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { Pages } from './types'
 
 jest.mock('./services/AudioCaptureManager', () => ({
@@ -87,6 +95,20 @@ describe('App', () => {
     await waitFor(() => expect(store.get(dmxRigsAtom)).toEqual(rigs))
     expect(store.get(dmxLightsLibraryAtom)).toEqual(library)
     expect(store.get(myDmxLightsAtom)).toEqual(myLights)
+  })
+
+  it('marks a failed rig read until a restart reads the rigs', async () => {
+    ipcApiMock.getDmxRigs.mockImplementationOnce(() => Promise.reject(new Error('read failed')))
+    const { store } = renderApp()
+
+    await waitFor(() => expect(store.get(dmxRigsLoadFailedAtom)).toBe(true))
+    expect(store.get(dmxRigsLoadedAtom)).toBe(false)
+
+    act(() => emitIpc(RENDERER_RECEIVE.CONTROLLERS_RESTARTED, undefined))
+
+    await waitFor(() => expect(store.get(dmxRigsLoadedAtom)).toBe(true))
+    expect(store.get(dmxRigsLoadFailedAtom)).toBe(false)
+    expect(store.get(dmxRigsAtom)).toEqual(rigs)
   })
 
   it('routes the current page and follows a page change', async () => {
