@@ -271,8 +271,10 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
 
   /**
    * Build a file's group, then write the file into a mode's folder and register the group. A file
-   * whose group does not build is refused with nothing written or unregistered. A create-only save
-   * refuses a filename that is already taken, and any other save replaces the file at that path.
+   * whose group does not build is refused with nothing written or unregistered, unless it replaces
+   * a file whose group did not build either and serves none, which it then stands in for. A
+   * create-only save refuses a filename that is already taken, and any other save replaces the file
+   * at that path.
    */
   public async saveFile(
     mode: NodeCueMode,
@@ -303,8 +305,17 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
       const contents = JSON.stringify(content, null, 2)
       const effectFiles: EffectFilesByMode = new Map()
       const checked = await this.checkFile(mode, JSON.parse(contents), effectFiles)
-      const built = await this.buildGroup(mode, checked, effectFiles)
-      await this.writeSavedFile(filePath, contents, options.createOnly ?? false, async () => {
+      const createOnly = options.createOnly ?? false
+      const built = await this.buildGroup(mode, checked, effectFiles).catch((error: unknown) => {
+        if (createOnly || !this.isUnbuilt(filePath)) throw error
+        return error instanceof Error ? error : new Error(String(error))
+      })
+      await this.writeSavedFile(filePath, contents, createOnly, async () => {
+        if (built instanceof Error) {
+          this.unbuiltFiles.set(filePath, { mode, effectFileIds: effectFileIdsOf(checked.file) })
+          this.updateSummary(this.makeErrorSummary(mode, filePath, built.message))
+          return
+        }
         const displaced = this.claimGroupId(filePath, mode, checked.file.group.id)
         await this.installFile(filePath, mode, checked, built, displaced)
       })
@@ -551,6 +562,11 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
       this.unregisterFile(displaced)
     }
     this.refuseGroupId(displaced, mode, groupId, filePath)
+  }
+
+  /** Whether the latest version of a file did not build and the file serves no group. */
+  private isUnbuilt(filePath: string): boolean {
+    return this.unbuiltFiles.has(filePath) && !this.fileRegistrations.has(filePath)
   }
 
   /** Whether the file's current registration is a built-in group with this id and mode. */

@@ -202,6 +202,23 @@ describe('saving a cue file', () => {
       expect(yarg.getEnabledGroups()).not.toContain('user-one')
     })
 
+    it('saves an edit to a file whose cues on disk all fail to compile too', async () => {
+      const filePath = path.join(baseDir, 'node-data', 'cues', 'yarg', 'user-one.json')
+      fs.writeFileSync(filePath, JSON.stringify(broken, null, 2))
+      await loader.reload()
+      const edited = { ...broken, group: { ...broken.group, name: 'Edited' } }
+
+      await expect(loader.saveFile('yarg', 'user-one.json', edited)).resolves.toMatchObject({
+        success: true,
+      })
+
+      expect(JSON.parse(onDisk('user-one.json')).group.name).toBe('Edited')
+      expect(yarg.getAllGroups()).not.toContain('user-one')
+      expect(listed('user-one.json')?.errors).toEqual([
+        expect.stringMatching(/^No cue in the group compiled\. .*'blinding' is not a known/),
+      ])
+    })
+
     it('writes no new file', async () => {
       await expect(
         loader.saveFile('yarg', 'user-one.json', broken, { createOnly: true }),
