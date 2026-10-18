@@ -626,13 +626,15 @@ export class CueSelectionPolicy {
     role.lastIsFallback = selection.isFallback
     if (record === this.live && role === record.roles.primary) {
       // Only a cue this policy rolled names the song's group, as at song start, so a Stage Kit,
-      // caller-chosen or fallback pick leaves a mid-song lock to the next fresh pick.
+      // caller-chosen or fallback pick leaves a mid-song lock to the next rolled pick, one kept
+      // by the consistency window included.
       const rolled =
         selection.source !== 'stagekit' &&
         selection.source !== 'direct' &&
         !selection.isFallback &&
         cueType !== CueType.Fallback
       this.songLock.notePlaying(rolled ? selection.groupId : null)
+      if (rolled && this.songLock.held === null) this.songLock.seed(selection.groupId)
     }
 
     if (this.cueStateUpdateCallback) {

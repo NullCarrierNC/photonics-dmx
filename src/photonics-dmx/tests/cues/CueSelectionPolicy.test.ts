@@ -297,6 +297,22 @@ describe('CueSelectionPolicy', () => {
       expect(policy.selectCue(CueType.Chorus)!.cueId).toBe('alt-Chorus')
     })
 
+    it('holds the song to the group of a cue back on the consistency window after the Fallback', () => {
+      policy.setCueConsistencyWindow(2500)
+      const play = (cueType: CueType, groupId: string, atMs: number): string => {
+        mockNowMs = 100000 + atMs
+        jest.spyOn(Math, 'random').mockReturnValue(rollFor(cueType, groupId))
+        return policy.selectCue(cueType)!.cueId
+      }
+      play(CueType.Verse, 'alt', 0)
+      play(CueType.Fallback, 'kit', 500)
+      policy.setCueGroupSelectionMode('oncePerSong')
+
+      expect(play(CueType.Verse, 'kit', 1000)).toBe('alt-Verse')
+      expect(play(CueType.Chorus, 'kit', 9000)).toBe('alt-Chorus')
+      expect(play(CueType.Verse, 'kit', 18000)).toBe('alt-Verse')
+    })
+
     it('engages no lock for a switch between songs', () => {
       jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Verse, 'alt'))
       policy.selectCue(CueType.Verse)
