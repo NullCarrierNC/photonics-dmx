@@ -16,12 +16,15 @@ export class Rb3GameModeManager {
   private started = false
   private primaryGroupId = ''
   private readonly dwell = new DwellTimer()
+  /** Whether rotation was off when its gate was last read. */
+  private lightingPinned = false
   private onPrimaryCueChange: ((groupId: string | null) => void) | null = null
 
   /**
    * @param getRotationEnabled Read live on every tick and Light-1 edge: false is the RB3 lighting
    *   domain's `oncePerSong` mode, where `start()` still picks a group but no switch is armed or
-   *   fired. Reading it live means a change mid-song takes effect without a restart.
+   *   fired and no countdown is shown. Reading it live means a change mid-song takes effect without
+   *   a restart.
    */
   constructor(
     private readonly getPrimaryGroupPool: () => string[],
@@ -48,8 +51,9 @@ export class Rb3GameModeManager {
     this.dwell.clearPending()
     this.primaryGroupId = pickRandom(this.getPrimaryGroupPool()) ?? ''
     this.scheduleNext()
+    this.lightingPinned = !this.getRotationEnabled()
     this.onPrimaryCueChange?.(this.primaryGroupId || null)
-    this.dwell.emit()
+    this.emitSchedule()
   }
 
   /** Stop scheduling (call on song end). Clears the renderer countdown. */
@@ -59,21 +63,30 @@ export class Rb3GameModeManager {
     this.dwell.emitCleared()
   }
 
-  /**
-   * Run on the ~30 Hz keepalive tick: arm a pending switch once the countdown has elapsed. With
-   * rotation off, a switch already pending is dropped.
-   */
+  /** Run on the ~30 Hz keepalive tick: arm a pending switch once the countdown has elapsed. */
   public tick(): void {
     if (!this.started) return
-    if (!this.getRotationEnabled()) {
-      if (this.dwell.isPending) {
-        this.dwell.clearPending()
-        this.dwell.emit()
-      }
-      return
+    if (this.lightingRotatesNow()) {
+      this.dwell.armIfElapsed()
     }
-    if (this.dwell.isPending) return
-    this.dwell.armIfElapsed()
+  }
+
+  /**
+   * Read the rotation gate. Pinning the group drops a pending switch and clears the countdown, and
+   * un-pinning it starts a whole fresh dwell, so a switch never fires on a deadline that ran out
+   * while the group was pinned.
+   */
+  private lightingRotatesNow(): boolean {
+    const rotates = this.getRotationEnabled()
+    if (!rotates && !this.lightingPinned) {
+      this.dwell.clearPending()
+      this.dwell.emitCleared()
+    } else if (rotates && this.lightingPinned) {
+      this.scheduleNext()
+      this.dwell.emit()
+    }
+    this.lightingPinned = !rotates
+    return rotates
   }
 
   /**
@@ -84,7 +97,7 @@ export class Rb3GameModeManager {
    * audio flow.
    */
   public notifyLight1Edge(): void {
-    if (!this.started || !this.dwell.isPending || !this.getRotationEnabled()) return
+    if (!this.started || !this.lightingRotatesNow() || !this.dwell.isPending) return
     this.dwell.clearPending()
     const changed = this.switchToNextGroup()
     this.scheduleNext()
@@ -104,14 +117,14 @@ export class Rb3GameModeManager {
     if (!this.started) return
     const pool = this.getPrimaryGroupPool()
     if (this.primaryGroupId !== '' && pool.includes(this.primaryGroupId)) {
-      this.dwell.emit()
+      this.emitSchedule()
       return
     }
     this.primaryGroupId = pickRandom(pool) ?? ''
     this.dwell.clearPending()
     this.scheduleNext()
     this.onPrimaryCueChange?.(this.primaryGroupId || null)
-    this.dwell.emit()
+    this.emitSchedule()
   }
 
   /** Advance to a different primary group (avoid-repeat). Returns whether the group actually changed. */
@@ -126,6 +139,15 @@ export class Rb3GameModeManager {
       this.primaryGroupId = pool[0]!
     }
     return this.primaryGroupId !== prev
+  }
+
+  /** Tell the renderer the countdown, or that there is none while the group is pinned. */
+  private emitSchedule(): void {
+    if (this.lightingPinned) {
+      this.dwell.emitCleared()
+    } else {
+      this.dwell.emit()
+    }
   }
 
   private scheduleNext(): void {
