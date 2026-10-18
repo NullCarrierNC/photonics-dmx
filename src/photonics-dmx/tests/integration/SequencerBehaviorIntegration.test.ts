@@ -1,6 +1,7 @@
 import { getColor } from '../../helpers/dmxHelpers'
 import { createSequencerHarness } from '../helpers/sequencerHarness'
-import type { Effect } from '../../types'
+import { largestFrameJump } from '../helpers/frameJumps'
+import type { Effect, RGBIO } from '../../types'
 import type { LightEffectState } from '../../controllers/sequencer/interfaces'
 
 const buildSingleLayerEffect = (
@@ -735,6 +736,49 @@ describe('Sequencer blending and queueing (real harness)', () => {
       expect(state?.red).toBe(0)
       expect(state?.blue).toBe(255)
       harness.cleanup()
+    })
+
+    describe('across opacity 0', () => {
+      const green = { ...getColor('green', 'high', 'replace'), opacity: 1 }
+      const transparent = { ...getColor('transparent', 'high', 'replace'), opacity: 0 }
+      // The most a channel moves in one 10 ms frame of a linear 1000 ms fade, with rounding.
+      const linearStep = 3
+
+      /** The light on each 10 ms frame of a fade to `from` that an update turns to `to`. */
+      const turnedFrames = (
+        from: Effect['transitions'][number]['transform']['color'],
+        to: Effect['transitions'][number]['transform']['color'],
+      ): RGBIO[] => {
+        const harness = createSequencerHarness({ frontCount: 1, backCount: 0 })
+        const lights = harness.lightManager.getLights(['front'], ['all'])
+        harness.sequencer.addEffect('base', buildSingleLayerEffect(lights, 0, red, 0, 'linear'))
+        harness.sequencer.addEffect('layer', buildSingleLayerEffect(lights, 3, green, 0, 'linear'))
+        harness.advanceBy(50)
+        const frames: RGBIO[] = []
+        const sample = (): void => {
+          for (let tick = 0; tick < 50; tick += 1) {
+            harness.advanceBy(10)
+            frames.push(harness.getLightState(lights[0].id)!)
+          }
+        }
+        harness.sequencer.updateEffect(
+          'lvl',
+          buildSingleLayerEffect(lights, 3, from, 1000, 'linear'),
+        )
+        sample()
+        harness.sequencer.updateEffect('lvl', buildSingleLayerEffect(lights, 3, to, 1000, 'linear'))
+        sample()
+        harness.cleanup()
+        return frames
+      }
+
+      it('moves by at most one linear step per frame when a fade to a colour turns transparent', () => {
+        expect(largestFrameJump(turnedFrames(blue, transparent))).toBeLessThanOrEqual(linearStep)
+      })
+
+      it('moves by at most one linear step per frame when a fade to transparent turns to a colour', () => {
+        expect(largestFrameJump(turnedFrames(transparent, blue))).toBeLessThanOrEqual(linearStep)
+      })
     })
   })
 })

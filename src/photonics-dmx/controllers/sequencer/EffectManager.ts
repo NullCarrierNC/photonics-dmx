@@ -250,8 +250,8 @@ export class EffectManager implements IEffectManager {
   /**
    * Resubmits an effect that may still be running. A light running this name carries on where it
    * can: with unchanged steps it runs on as it is, and partway through a first fade of the same
-   * length and easing it heads for the new colour on its own clock. Every other light is replaced
-   * as {@link replaceEffect} does, easing from its current state.
+   * length and easing it heads for a new colour on the same side of opacity 0 on its own clock.
+   * Every other light is replaced as {@link replaceEffect} does, easing from its current state.
    */
   public updateEffect(name: string, effect: Effect): void {
     this.submitEffect(name, effect, false, UPDATE_EFFECT)

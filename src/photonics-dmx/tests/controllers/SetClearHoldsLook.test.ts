@@ -4,7 +4,9 @@ import {
   ManualTestClock,
   type SequencerHarness,
 } from '../helpers/sequencerHarness'
+import { largestFrameJump } from '../helpers/frameJumps'
 import { getEffectSingleColor } from '../../effects/effectSingleColor'
+import { EasingType } from '../../easing'
 import { Sequencer } from '../../controllers/sequencer/Sequencer'
 import { LightTransitionController } from '../../controllers/sequencer/LightTransitionController'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
@@ -31,6 +33,9 @@ const GREEN: RGBIO = {
 }
 
 type Published = Array<{ id: string; red: number; green: number; intensity: number }>
+
+// The most a channel moves in one 10 ms frame of a linear 1000 ms fade, with rounding.
+const linearStep = 3
 
 describe('a set that replaces the look', () => {
   let h: SequencerHarness
@@ -98,6 +103,42 @@ describe('a set that replaces the look', () => {
     const light = h.getLightState(h.frontLightIds[0])
     expect(light?.red ?? 0).toBeGreaterThan(200)
     expect(light?.intensity ?? 0).toBeGreaterThan(200)
+  })
+
+  it('fades the new look from the look showing when its first layer is transparent', () => {
+    const lights = h.lightManager.getLights(['front', 'back'], 'all')
+    show('red', RED)
+    h.advanceBy(50)
+    const frames = [h.getLightState(h.frontLightIds[0])!]
+
+    h.sequencer.setEffect(
+      'clear layer',
+      getEffectSingleColor({
+        color: { ...RED, red: 0, intensity: 0, opacity: 0 },
+        duration: 0,
+        waitUntil: 'delay',
+        untilTime: 5000,
+        lights,
+        layer: 5,
+      }),
+    )
+    h.sequencer.addEffect(
+      'green',
+      getEffectSingleColor({
+        color: GREEN,
+        duration: 1000,
+        lights,
+        layer: 0,
+        easing: EasingType.LINEAR,
+      }),
+    )
+    for (let frame = 0; frame < 110; frame++) {
+      h.advanceBy(10)
+      frames.push(h.getLightState(h.frontLightIds[0])!)
+    }
+
+    expect(largestFrameJump(frames)).toBeLessThanOrEqual(linearStep)
+    expect(frames.at(-1)).toMatchObject({ red: 0, green: 255 })
   })
 
   it('darkens a light the new look does not draw after one frame', () => {

@@ -33,10 +33,10 @@ export function copyAims(
   }
 }
 
-/** Whether any of a light's layers draws a colour, rather than only aiming it. */
+/** Whether any of a light's layers draws a colour. A layer at opacity 0 draws none. */
 export function drawsColour(layers: Map<number, RGBIO> | undefined): boolean {
   for (const state of layers?.values() ?? []) {
-    if (!isPositionOnly(state)) return true
+    if ((state.opacity ?? 1) > 0) return true
   }
   return false
 }

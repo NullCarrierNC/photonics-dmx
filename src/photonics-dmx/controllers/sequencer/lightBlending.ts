@@ -106,6 +106,20 @@ export function blendWithOpacity(current: RGBIO, newState: RGBIO): RGBIO {
   return out
 }
 
+/**
+ * The colour an add layer at full opacity draws to show `shown` over `below`. A channel where
+ * `shown` is darker than `below` gets 0, the closest an add layer comes to it.
+ */
+export function addedOver(below: RGBIO, shown: RGBIO): RGBIO {
+  return {
+    ...shown,
+    red: Math.max(0, shown.red - below.red),
+    green: Math.max(0, shown.green - below.green),
+    blue: Math.max(0, shown.blue - below.blue),
+    intensity: Math.max(0, shown.intensity - below.intensity),
+  }
+}
+
 /** A layer that aims a moving head and draws no colour, as a set-position move leaves behind. */
 export function isPositionOnly(state: RGBIO): boolean {
   return (state.opacity ?? 1) === 0 && (state.pan !== undefined || state.tilt !== undefined)
