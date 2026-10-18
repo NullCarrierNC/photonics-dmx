@@ -80,6 +80,7 @@ interface DraftFieldBaseProps {
   'disabled'?: boolean
   'placeholder'?: string
   'aria-label'?: string
+  'aria-describedby'?: string
 }
 
 interface DraftTextFieldProps extends DraftFieldBaseProps {

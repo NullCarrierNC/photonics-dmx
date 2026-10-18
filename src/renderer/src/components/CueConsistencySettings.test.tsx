@@ -57,6 +57,8 @@ function armDefaults(): void {
 import CueConsistencySettings from './CueConsistencySettings'
 import { ToastStack } from './Toast'
 
+const NOT_LOADED = 'Could not load this setting.'
+
 /** The debounce the three probability sliders share. */
 const DEBOUNCE_MS = 300
 
@@ -212,12 +214,44 @@ describe('CueConsistencySettings load', () => {
     expect(control<HTMLInputElement>('yarg-motion-probability').value).toBe('75')
   })
 
-  it('keeps its default when a preference fails to load', async () => {
+  it('disables and marks a setting whose read was refused', async () => {
     mocks.getCueConsistencyWindow.mockReturnValueOnce(fail({ windowMs: 0 }))
 
     await renderPanel()
 
-    expect(control<HTMLInputElement>('consistency-window').value).toBe('2500')
+    expect(control('consistency-window')).toBeDisabled()
+    expect(control('consistency-window')).toHaveAccessibleDescription(NOT_LOADED)
+    expect(control('motion-min-hold-ms')).toBeEnabled()
+    expect(control('motion-min-hold-ms')).not.toHaveAccessibleDescription(NOT_LOADED)
+  })
+
+  it('loads every other setting when one read rejects', async () => {
+    mocks.getCueConsistencyWindow.mockReturnValueOnce(ok({ windowMs: 42000 }))
+    mocks.getRb3MotionCueDuration.mockReturnValueOnce(Promise.reject(new Error('read failed')))
+
+    await renderPanel()
+
+    expect(control<HTMLInputElement>('consistency-window').value).toBe('42000')
+    expect(control('consistency-window')).toBeEnabled()
+    expect(control('rb3-motion-duration')).toBeDisabled()
+    expect(control('rb3-motion-duration')).toHaveAccessibleDescription(NOT_LOADED)
+  })
+
+  it('disables and marks a mode, a slider and a hold time whose reads were refused', async () => {
+    mocks.getRb3CueGroupSelectionMode.mockReturnValueOnce(fail({ mode: 'withinSong' }))
+    mocks.getAudioMotionCueProbabilityPercent.mockReturnValueOnce(fail({ percent: 0 }))
+    mocks.getRb3MotionCueMinHoldMs.mockReturnValueOnce(fail({ minHoldMs: 0 }))
+
+    await renderPanel()
+
+    for (const id of [
+      'rb3-cue-group-selection-mode',
+      'audio-motion-probability',
+      'rb3-motion-min-hold-ms',
+    ]) {
+      expect(control(id)).toBeDisabled()
+      expect(control(id)).toHaveAccessibleDescription(NOT_LOADED)
+    }
   })
 })
 
