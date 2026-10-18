@@ -319,6 +319,65 @@ describe('loading cue and effect files older builds wrote', () => {
     })
   })
 
+  describe('with a Wait For delay counted more than once', () => {
+    /** The Alpha 7 user library with Intro's first action waiting a delay counted `count` times. */
+    function withDelayCount(count: number): LibraryJson {
+      const file = readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json')
+      for (const action of cueOf(file, 'Harmony').nodes.actions) {
+        action.timing.easing = { source: 'literal', value: 'sinInOut' }
+      }
+      const { timing } = cueOf(file, 'Intro').nodes.actions[0]
+      timing.waitForCondition = { source: 'literal', value: 'delay' }
+      timing.waitForTime = { source: 'literal', value: 100 }
+      timing.waitForConditionCount = { source: 'literal', value: count }
+      return file
+    }
+    const filePath = (): string => path.join(cuesDir, 'my-alt1.json')
+    const keptCopies = (): string[] =>
+      fs.readdirSync(cuesDir).filter((name) => name.startsWith('my-alt1.json.v-older-'))
+    const introCount = (file: LibraryJson) =>
+      cueOf(file, 'Intro').nodes.actions[0].timing.waitForConditionCount?.value
+
+    it('counts it once in an older user file, saving version 2 beside the original', async () => {
+      writeJson(filePath(), withDelayCount(3))
+
+      const result = await loader.loadAll()
+
+      expect(result.migrations).toEqual([
+        "my-alt1.json: A Wait For delay counted more than once in 'Intro' now waits once, as it did in older versions.",
+      ])
+      const stored = readJson(filePath())
+      expect([stored.version, introCount(stored)]).toEqual([2, 1])
+      const original = readJson(path.join(cuesDir, keptCopies()[0]))
+      expect([original.version, introCount(original)]).toEqual([1, 3])
+    })
+
+    it.each([
+      ['a version 1 file counting it once', withDelayCount(1)],
+      ['a bundled file', { ...withDelayCount(3), bundled: true }],
+    ])('leaves %s as it is on disk', async (_name, file) => {
+      writeJson(filePath(), file)
+      const written = fs.readFileSync(filePath(), 'utf-8')
+
+      expect((await loader.loadAll()).migrations).toEqual([])
+      expect(fs.readFileSync(filePath(), 'utf-8')).toBe(written)
+      expect(keptCopies()).toEqual([])
+    })
+
+    it('leaves a version 2 file with it and a transparent at opacity 1 as it is on disk', async () => {
+      const file = { ...withDelayCount(3), version: 2 }
+      const { color } = cueOf(file, 'Intro').nodes.actions[0]
+      color.name = { source: 'literal', value: 'transparent' }
+      color.opacity = { source: 'literal', value: 1 }
+      writeJson(filePath(), file)
+      const written = fs.readFileSync(filePath(), 'utf-8')
+
+      expect((await loader.loadAll()).migrations).toEqual([])
+      expect(fs.readFileSync(filePath(), 'utf-8')).toBe(written)
+      expect(keptCopies()).toEqual([])
+    })
+  })
+
   describe('with an easing name no build offered', () => {
     it('loads Harmony from v0.5.5 with its sin-out easing read as sinInOut', async () => {
       writeJson(path.join(cuesDir, 'user-alt1.json'), userCopyOfAlt1('user-alt1'))

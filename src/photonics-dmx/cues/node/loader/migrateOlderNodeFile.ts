@@ -4,9 +4,9 @@
  * easing as the default, an unused wait count is dropped, `half-beat` reads as `beat`, a variable
  * name the editor once accepted is renamed with every use of it, an initial value other than a
  * colour takes its type, and an action layer above the top cue layer reads as that layer. In a
- * user's file of format version 1, a transparent drawn above opacity 0 reads as black. A user's file
- * brought forward takes this build's format version. Values this build does not know are noted
- * apart from what an older build wrote.
+ * user's file of format version 1, a transparent drawn above opacity 0 reads as black, and a Wait
+ * For delay counted more than once counts once. A user's file brought forward takes this build's
+ * format version. Values this build does not know are noted apart from what an older build wrote.
  */
 import {
   NODE_FILE_VERSION,
@@ -122,6 +122,27 @@ function drawTransparentAsBlack(graphs: readonly JsonObject[]): string | null {
   }
   return changed.size > 0
     ? `Transparent above opacity 0 in ${[...changed].join(', ')} now reads black at that opacity, as it did in older versions.`
+    : null
+}
+
+/**
+ * Format version 1 waited a Wait For delay once whatever its count, so a literal count above 1 on
+ * one reads as 1.
+ */
+function countDelayWaitsOnce(graphs: readonly JsonObject[]): string | null {
+  const changed = new Set<string>()
+  for (const { action, graph } of actionsOf(graphs)) {
+    const timing = isObject(action.timing) ? action.timing : null
+    const condition = timing?.waitForCondition
+    if (!isObject(condition) || condition.source !== 'literal' || condition.value !== 'delay')
+      continue
+    const count = timing?.waitForConditionCount
+    if (!isObject(count) || !isLiteralAbove(count, 1)) continue
+    count.value = 1
+    changed.add(graph)
+  }
+  return changed.size > 0
+    ? `A Wait For delay counted more than once in ${[...changed].join(', ')} now waits once, as it did in older versions.`
     : null
 }
 
@@ -510,6 +531,7 @@ export function migrateOlderNodeFile(
     conformInitialValues(declarationsOf(file, graphs)),
     drawActionsOnTopCueLayer(graphs),
     olderUserFile ? drawTransparentAsBlack(graphs) : null,
+    olderUserFile ? countDelayWaitsOnce(graphs) : null,
   ])
   if (older.length > 0 && olderUserFile) file.version = NODE_FILE_VERSION
   return { older, unknown }
