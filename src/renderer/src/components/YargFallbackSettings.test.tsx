@@ -66,4 +66,17 @@ describe('YargFallbackSettings', () => {
     await waitFor(() => expect(field).toHaveValue(20))
     expect(screen.getByRole('alert')).toHaveTextContent('Could not save the fallback time.')
   })
+
+  it.each([
+    ['refused', () => load.mockResolvedValue({ success: false, error: 'read only' })],
+    ['rejected', () => load.mockRejectedValue(new Error('offline'))],
+  ])('disables the field and says so when the read is %s', async (_, failRead) => {
+    failRead()
+    renderWithProviders(<YargFallbackSettings />)
+    await screen.findByText('Could not load this setting.')
+
+    const field = screen.getByLabelText('Fallback Time')
+    expect(field).toBeDisabled()
+    expect(field).toHaveAccessibleDescription('Could not load this setting.')
+  })
 })

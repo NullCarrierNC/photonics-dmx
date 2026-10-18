@@ -32,7 +32,7 @@ const LightsLayoutIntro: React.FC = () => {
           to 7 lights it drives the 4 lowest positions, and with more than 8 the 8 lowest.
         </p>
       )}
-      <p className="text-sm mb-4 italic font-bold text-yellow-400">
+      <p className="text-sm mb-4 italic font-bold text-amber-700 dark:text-yellow-400">
         For the most Stage Kit like experience: assign 4 lights to the front/top. If you have 8,
         assign the remaining 4 to the back/bottom.
       </p>
