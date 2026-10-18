@@ -24,10 +24,10 @@ export {
   isCueType,
   isHandlerOwnedCueType,
   isKeyframeCueType,
-  isMenuSideCueType,
   isNonDrivingCueType,
   isStrobeCueType,
   lightingCueMap,
+  startsLook,
 } from './cueTypeCatalog'
 export type { MotionCueRef, StrobeSpeedSlot } from './cueTypeCatalog'
 

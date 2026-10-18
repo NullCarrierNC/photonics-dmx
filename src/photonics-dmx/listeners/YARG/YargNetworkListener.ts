@@ -6,9 +6,9 @@ import {
   StrobeState,
   CueType,
   isCueType,
-  isMenuSideCueType,
+  isKeyframeCueType,
   isNonDrivingCueType,
-  isStrobeCueType,
+  startsLook,
   InstrumentNoteType,
   DrumNoteType,
   type PostProcessing,
@@ -69,8 +69,11 @@ export class YargNetworkListener extends EventEmitter {
   private lastScene: 'Unknown' | 'Menu' | 'Gameplay' | 'Score' | 'Calibration' | 'Practice' | null =
     null
 
-  /** One datagram has left Gameplay mid-song, and the song ends if the next one has left it too. */
-  private sceneLeavePending = false
+  /**
+   * One datagram has crossed into or out of Gameplay, and the song starts or ends if the next one
+   * is on the same side.
+   */
+  private sceneChangePending = false
 
   /** Bound while UDP bind() is pending; used to distinguish bind failures from runtime socket errors. */
   private startBindReject: ((reason: unknown) => void) | null = null
@@ -302,7 +305,7 @@ export class YargNetworkListener extends EventEmitter {
     this.lastReceivedData = null
     this.lastForwardedAt = 0
     this.lastScene = null
-    this.sceneLeavePending = false
+    this.sceneChangePending = false
     this.publishPostProcessing('Default')
   }
 
@@ -403,7 +406,7 @@ export class YargNetworkListener extends EventEmitter {
     this.lastReceivedData = YargCueData
 
     // A pending scene change is settled by the very next datagram, so that one is forwarded.
-    if (!forward && !this.sceneLeavePending) {
+    if (!forward && !this.sceneChangePending) {
       return
     }
 
@@ -420,12 +423,10 @@ export class YargNetworkListener extends EventEmitter {
     if (cueType && isCueType(cueType)) {
       // During gameplay a menu-side cue describes a screen the player has left, so it is
       // dropped and the song-start blackout holds. Practice keeps it, having had no blackout
-      // of its own. Dropping a cue touches no fallback state, so the window keeps running
-      // for a chart that never sends one.
-      const staleMenuCue = scene === 'Gameplay' && isMenuSideCueType(cueType)
-      // Strobes ride the strobe byte, whose edges and silence watchdog stop them, so a strobe
-      // value in the lighting-cue byte is dropped the same way.
-      if (!staleMenuCue && !isStrobeCueType(cueType)) {
+      // of its own. Strobes ride the strobe byte, whose edges and silence watchdog stop them,
+      // so a strobe value is dropped the same way. A dropped cue touches no fallback state, so
+      // the window keeps running for a chart that never sends one.
+      if (startsLook(cueType, scene === 'Gameplay')) {
         // Fallback window: real cues and the first blackout/no-cue of a run reset the window.
         // A continuing run of non-driving cues does not, so songs that only stream blackouts
         // fall through to the Fallback poller.
@@ -449,6 +450,10 @@ export class YargNetworkListener extends EventEmitter {
           void this.cueHandler.handleCue(cueType, YargCueData)
         }
         this.inNonDrivingRun = nonDriving
+      } else if (isKeyframeCueType(cueType)) {
+        // A keyframe steps the running cue on and leaves the window and the lifetime to the
+        // cue it steps.
+        void this.cueHandler.handleCue(cueType, YargCueData)
       }
     } else if (!this.unknownCuesWarned.has(YargCueData.lightingCue)) {
       this.unknownCuesWarned.add(YargCueData.lightingCue)
@@ -549,22 +554,26 @@ export class YargNetworkListener extends EventEmitter {
   }
 
   /**
-   * Handle scene transitions. Gameplay reached from any other scene, or seen on the first frame of
-   * a session (a controller restart or a listener enabled mid-song), starts a song: the rig blacks
-   * out to clear whatever the previous screen lit, and the song's group selection begins. Leaving
-   * Gameplay ends the song once two datagrams in a row are off it, since one alone can be a late
-   * or stray datagram, and the listener stays in the song until then.
+   * Handle scene transitions. Gameplay seen on the first frame of a session (a controller restart
+   * or a listener enabled mid-song), or reached from any other scene once two datagrams in a row
+   * are in it, starts a song: the rig blacks out to clear whatever the previous screen lit, and the
+   * song's group selection begins. Leaving Gameplay ends the song once two datagrams in a row are
+   * off it. One datagram alone can be a late or stray one, so the listener stays in the scene it
+   * was in until the next datagram settles the change.
    * @param currentScene The current scene from the YARG packet
    * @returns The scene the listener is in after this frame
    */
   private handleSceneTransition(
     currentScene: 'Unknown' | 'Menu' | 'Gameplay' | 'Score' | 'Calibration' | 'Practice',
   ): CueData['currentScene'] {
-    if (this.lastScene === 'Gameplay' && currentScene !== 'Gameplay' && !this.sceneLeavePending) {
-      this.sceneLeavePending = true
-      return 'Gameplay'
+    const lastScene = this.lastScene
+    const crossesGameplay =
+      lastScene !== null && (lastScene === 'Gameplay') !== (currentScene === 'Gameplay')
+    if (crossesGameplay && !this.sceneChangePending) {
+      this.sceneChangePending = true
+      return lastScene
     }
-    this.sceneLeavePending = false
+    this.sceneChangePending = false
 
     if (this.lastScene !== null && this.lastScene !== currentScene) {
       log.info(`YARG: Scene transition detected: ${this.lastScene} -> ${currentScene}`)

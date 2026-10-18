@@ -59,6 +59,7 @@ describe('YargNetworkListener song start', () => {
     (scene) => {
       listener.processCueData(frame(scene, CueType.Menu))
       listener.processCueData(frame('Gameplay', CueType.Verse))
+      listener.processCueData(frame('Gameplay', CueType.Verse))
 
       expect(runtime.notifySongStart).toHaveBeenCalledTimes(1)
       expect(runtime.handleCue).toHaveBeenCalledWith(CueType.Blackout_Fast, expect.anything())
@@ -68,8 +69,10 @@ describe('YargNetworkListener song start', () => {
   it('starts the song again on a retry from the score screen', () => {
     listener.processCueData(frame('Menu', CueType.Menu))
     listener.processCueData(frame('Gameplay', CueType.Verse))
+    listener.processCueData(frame('Gameplay', CueType.Verse))
     listener.processCueData(frame('Score', CueType.Score))
     listener.processCueData(frame('Score', CueType.Score))
+    listener.processCueData(frame('Gameplay', CueType.Verse))
     listener.processCueData(frame('Gameplay', CueType.Verse))
 
     expect(runtime.notifySongStart).toHaveBeenCalledTimes(2)

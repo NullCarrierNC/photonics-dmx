@@ -1,13 +1,6 @@
 import equal from 'fast-deep-equal'
 import type { AccessoryTrigger, DmxAccessory, TriggeredAccessory } from '../types/accessories'
-import {
-  isCueType,
-  isKeyframeCueType,
-  isMenuSideCueType,
-  isStrobeCueType,
-  type CueData,
-  type CueType,
-} from '../cues/types/cueTypes'
+import { isCueType, startsLook, type CueData, type CueType } from '../cues/types/cueTypes'
 import type { AccessoryOutputState } from './AccessoryOutputState'
 import type { MasterOutputState } from './MasterOutputState'
 import { monotonicNowMs } from '../../shared/time'
@@ -27,16 +20,6 @@ const REAL_TIMERS: AccessoryTimers = {
 }
 
 type AccessoryPhase = 'idle' | 'firing' | 'cooldown'
-
-/**
- * Whether a cue in YARG's lighting-cue byte starts a look, as the YARG listener reads the byte: a
- * strobe rides the strobe byte, a keyframe steps the running cue on, and a menu-side cue during
- * gameplay describes a screen the player has left.
- */
-function startsLook(cue: CueType, frame: CueData): boolean {
-  if (isStrobeCueType(cue) || isKeyframeCueType(cue)) return false
-  return !(frame.currentScene === 'Gameplay' && isMenuSideCueType(cue))
-}
 
 /** Whether a trigger lists the lighting cue. */
 function listsCue(trigger: AccessoryTrigger, cue: CueType): boolean {
@@ -148,7 +131,7 @@ export class AccessoryRuntime {
     if (
       typeof cue === 'string' &&
       isCueType(cue) &&
-      startsLook(cue, frame) &&
+      startsLook(cue, frame.currentScene === 'Gameplay') &&
       cue !== this.yargCue
     ) {
       this.yargCue = cue
@@ -160,7 +143,7 @@ export class AccessoryRuntime {
     }
   }
 
-  /** The fog state each RB3E StageKit packet leaves. */
+  /** The fog state each RB3E StageKit packet or menu leaves. */
   public observeRb3Fog(fog: boolean): void {
     if (fog === this.rb3Fog) return
     this.rb3Fog = fog

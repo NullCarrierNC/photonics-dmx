@@ -11,6 +11,16 @@ import type { ProcessingMode } from '../../../photonics-dmx/processors/Processor
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { fakeLightingController } from '../../../photonics-dmx/tests/helpers/fakeLightingController'
 import { buildYargShutdownPacket } from '../../../photonics-dmx/tests/helpers/yargPacket'
+import {
+  buildGameStatePacket,
+  buildRb3ePacket,
+  buildStageKitPacket,
+} from '../../../photonics-dmx/tests/helpers/rb3ePacket'
+import {
+  RB3_MAIN_HUB_SCREEN,
+  Rb3ePacketType,
+  Rb3RightChannel,
+} from '../../../photonics-dmx/listeners/RB3/rb3eTypes'
 import type { FakeUdpSocket } from '../../../photonics-dmx/tests/helpers/fakeUdpSocket'
 
 const mockSockets: FakeUdpSocket[] = []
@@ -138,6 +148,28 @@ describe('ListenerCoordinator listener announcements', () => {
 
     expect(onGameSessionEnded).toHaveBeenCalledTimes(1)
     expect(lc.getIsYargEnabled()).toBe(true)
+  })
+
+  it.each([
+    ['the Menus game state', () => buildGameStatePacket(false)],
+    [
+      'the main hub screen',
+      () =>
+        buildRb3ePacket(Rb3ePacketType.EVENT_SCREEN_NAME, Buffer.from(`${RB3_MAIN_HUB_SCREEN}\0`)),
+    ],
+  ])('tells the accessory triggers fog is off when an RB3 song ends on %s', async (_, menu) => {
+    const fogFeed: boolean[] = []
+    const lc = new ListenerCoordinator({ ...makeDeps(), onRb3Fog: (fog) => fogFeed.push(fog) })
+    coordinators.push(lc)
+    await lc.enableRb3(true, async () => {})
+    const socket = mockSockets.at(-1)
+
+    socket?.emit('message', buildGameStatePacket(true))
+    socket?.emit('message', buildStageKitPacket(0x00, Rb3RightChannel.FogOn))
+    socket?.emit('message', menu())
+
+    expect(fogFeed).toContain(true)
+    expect(fogFeed.at(-1)).toBe(false)
   })
 
   it('tells every window YARG is off when RB3 takes over from it', async () => {
