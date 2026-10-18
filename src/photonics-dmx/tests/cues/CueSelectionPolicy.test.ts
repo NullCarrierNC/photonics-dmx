@@ -242,6 +242,99 @@ describe('CueSelectionPolicy', () => {
     })
   })
 
+  describe('mid-song switch to once per song', () => {
+    const rollFor = (cueType: CueType, groupId: string): number => {
+      const pool = catalog.getActiveGroupsImplementing(cueType)
+      return (pool.indexOf(groupId) + 0.5) / pool.length
+    }
+
+    beforeEach(() => {
+      catalog.register(
+        cueGroup('kit', CueStyle.Primary, [CueType.Verse, CueType.Chorus, CueType.Fallback]),
+      )
+      catalog.register(cueGroup('alt', CueStyle.Primary, [CueType.Verse, CueType.Chorus]))
+      catalog.setActiveGroups(['kit', 'alt'])
+      policy.setStageKitPriority('never')
+      policy.setCueConsistencyWindow(0)
+      policy.onSongStart()
+    })
+
+    it('locks the song on the group of the cue playing at the switch', () => {
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Verse, 'alt'))
+      expect(policy.selectCue(CueType.Verse)!.cueId).toBe('alt-Verse')
+      policy.expireSelection(CueType.Verse)
+
+      policy.setCueGroupSelectionMode('oncePerSong')
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Chorus, 'kit'))
+
+      expect(policy.selectCue(CueType.Chorus)!.cueId).toBe('alt-Chorus')
+      expect(policy.selectCue(CueType.Verse)!.cueId).toBe('alt-Verse')
+      policy.expireSelection(CueType.Verse)
+      expect(policy.selectCue(CueType.Verse)!.cueId).toBe('alt-Verse')
+    })
+
+    it('rolls the next song fresh after a mid-song lock', () => {
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Verse, 'alt'))
+      policy.selectCue(CueType.Verse)
+      policy.setCueGroupSelectionMode('oncePerSong')
+      policy.onSongEnd()
+
+      policy.onSongStart()
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Chorus, 'kit'))
+      expect(policy.selectCue(CueType.Chorus)!.cueId).toBe('kit-Chorus')
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Verse, 'alt'))
+      expect(policy.selectCue(CueType.Verse)!.cueId).toBe('kit-Verse')
+    })
+
+    it('seeds the lock from the next lighting cue when the Fallback cue is playing', () => {
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Fallback, 'kit'))
+      policy.selectCue(CueType.Fallback)
+      policy.setCueGroupSelectionMode('oncePerSong')
+
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Verse, 'alt'))
+      expect(policy.selectCue(CueType.Verse)!.cueId).toBe('alt-Verse')
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Chorus, 'kit'))
+      expect(policy.selectCue(CueType.Chorus)!.cueId).toBe('alt-Chorus')
+    })
+
+    it('engages no lock for a switch between songs', () => {
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Verse, 'alt'))
+      policy.selectCue(CueType.Verse)
+      policy.onSongEnd()
+      policy.setCueGroupSelectionMode('oncePerSong')
+
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Chorus, 'kit'))
+      expect(policy.selectCue(CueType.Chorus)!.cueId).toBe('kit-Chorus')
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Verse, 'kit'))
+      expect(policy.selectCue(CueType.Verse)!.cueId).toBe('kit-Verse')
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Chorus, 'alt'))
+      expect(policy.selectCue(CueType.Chorus)!.cueId).toBe('alt-Chorus')
+    })
+
+    it('seeds the lock from the next fresh pick when a forced group is playing', () => {
+      policy.selectFromGroup(CueType.Verse, 'alt')
+      policy.setCueGroupSelectionMode('oncePerSong')
+
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Chorus, 'kit'))
+      expect(policy.selectCue(CueType.Chorus)!.cueId).toBe('kit-Chorus')
+      expect(policy.selectFromGroup(CueType.Verse, 'alt')!.cueId).toBe('alt-Verse')
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Verse, 'alt'))
+      expect(policy.selectCue(CueType.Verse)!.cueId).toBe('kit-Verse')
+    })
+
+    it('seeds the lock from the next fresh pick when the Stage Kit group is playing', () => {
+      catalog.setStageKitGroup('alt')
+      policy.setStageKitPriority('prefer-for-tracked')
+      expect(policy.selectCue(CueType.Verse)!.cueId).toBe('alt-Verse')
+      policy.setCueGroupSelectionMode('oncePerSong')
+
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Chorus, 'kit'))
+      expect(policy.selectCue(CueType.Chorus, 'autogen')!.cueId).toBe('kit-Chorus')
+      jest.spyOn(Math, 'random').mockReturnValue(rollFor(CueType.Verse, 'alt'))
+      expect(policy.selectCue(CueType.Verse, 'autogen')!.cueId).toBe('kit-Verse')
+    })
+  })
+
   describe('simulated dispatch', () => {
     beforeEach(() => {
       registerPair(CueStyle.Primary)
