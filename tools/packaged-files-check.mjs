@@ -1,7 +1,7 @@
 /**
  * Checks a packaged build: what its archive carries, its Electron fuses, its unpacked files and
- * packaged defaults, the packages its bundle requires, and that no file in it is signed with a
- * certificate.
+ * packaged defaults, the packages its bundle requires, that no file in it is signed with a
+ * certificate, and that a mac app carries a whole ad-hoc signature.
  *
  * Run it after `npm run build:unpack` or any of the per-platform builds.
  */
@@ -32,6 +32,7 @@ const {
   signingConfigProblems,
   packagingScriptProblems,
   signatureAuthorities,
+  isAdHocSignature,
   isMachO,
   authenticodeProblem,
   authenticodeProblems,
@@ -227,6 +228,28 @@ function certificateSignedFiles(app) {
   return problems
 }
 
+/**
+ * What is wrong with a macOS app bundle's ad-hoc signature. Apple Silicon refuses to launch an app
+ * whose signature is missing or no longer seals the bundle.
+ */
+function adHocSignatureProblems(app) {
+  const name = relative(dirname(app), app)
+  const shown = spawnSync('codesign', ['-dv', app], { encoding: 'utf8' })
+  if (shown.error) return [`codesign could not read ${name}: ${shown.error.message}`]
+  if (!isAdHocSignature(`${shown.stdout}\n${shown.stderr}`)) {
+    return [`${name} does not carry an ad-hoc signature`]
+  }
+  const verified = spawnSync('codesign', ['--verify', '--deep', '--strict', app], {
+    encoding: 'utf8',
+  })
+  if (verified.error) return [`codesign could not verify ${name}: ${verified.error.message}`]
+  if (verified.status !== 0) {
+    const reason = verified.stderr.trim().split('\n')[0].replace(`${app}: `, '')
+    return [`${name}'s ad-hoc signature does not verify${reason ? `: ${reason}` : ''}`]
+  }
+  return []
+}
+
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'))
 const signingIssues = [
   ...signingConfigProblems(readFileSync('electron-builder.yml', 'utf8'), packageJson),
@@ -299,6 +322,16 @@ for (const archive of archives) {
       }
     } else {
       console.log(`${archive}: no file in the app is signed with a certificate`)
+    }
+    const adHoc = adHocSignatureProblems(binary)
+    if (adHoc.length > 0) {
+      failed = true
+      console.error(`${archive}: the app is not sealed by an ad-hoc signature`)
+      for (const issue of adHoc) {
+        console.error(`  ${issue}`)
+      }
+    } else {
+      console.log(`${archive}: the app is ad-hoc signed and its signature verifies`)
     }
   }
 

@@ -156,6 +156,10 @@ function signingConfigProblems(yamlText, packageJson) {
     problems.push(
       'mac.identity must be set to null, or electron-builder signs with any keychain identity',
     )
+  } else if (mac.identity === '-') {
+    problems.push(
+      'mac.identity must be null, not "-", which signs with any keychain identity whose name holds a hyphen before it falls back to ad-hoc',
+    )
   } else if (mac.identity !== null) {
     problems.push(`mac.identity must be null, not ${JSON.stringify(mac.identity)}`)
   }
@@ -408,6 +412,14 @@ function signatureAuthorities(codesignOutput) {
     .map((line) => line.slice('Authority='.length).trim())
 }
 
+/**
+ * @param {string} codesignOutput what `codesign -dv` prints for one file
+ * @returns {boolean} whether the file carries an ad-hoc signature, which names no certificate
+ */
+function isAdHocSignature(codesignOutput) {
+  return codesignOutput.split('\n').some((line) => line.trim() === 'Signature=adhoc')
+}
+
 /** Mach-O and universal-binary magic numbers, as the first four bytes of a file read them. */
 const MACH_O_MAGIC = new Set(['feedface', 'feedfacf', 'cefaedfe', 'cffaedfe', 'cafebabe'])
 
@@ -519,6 +531,7 @@ module.exports = {
   signingConfigProblems,
   packagingScriptProblems,
   signatureAuthorities,
+  isAdHocSignature,
   isMachO,
   authenticodeState,
   authenticodeProblem,

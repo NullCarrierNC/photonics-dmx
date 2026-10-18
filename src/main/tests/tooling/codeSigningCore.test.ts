@@ -9,6 +9,7 @@ const {
   signingConfigProblems,
   packagingScriptProblems,
   signatureAuthorities,
+  isAdHocSignature,
   isMachO,
   authenticodeState,
   authenticodeProblems,
@@ -56,6 +57,12 @@ describe('signingConfigProblems', () => {
     ['Windows signing set on', 'win:\n  signExecutable: true\nmac:\n  identity: null\n'],
   ])('refuses %s', (_label, yamlText) => {
     expect(problemsIn(yamlText)).toHaveLength(1)
+  })
+
+  it('names the keychain search behind identity "-"', () => {
+    expect(problemsIn('win:\n  signExecutable: false\nmac:\n  identity: "-"\n')).toEqual([
+      'mac.identity must be null, not "-", which signs with any keychain identity whose name holds a hyphen before it falls back to ad-hoc',
+    ])
   })
 
   it('names the Windows setting that signs', () => {
@@ -603,6 +610,23 @@ describe('signatureAuthorities', () => {
   it('finds none in an ad-hoc signature', () => {
     const output = 'Identifier=com.example\nSignature=adhoc\nTeamIdentifier=not set\n'
     expect(signatureAuthorities(output)).toEqual([])
+  })
+})
+
+describe('isAdHocSignature', () => {
+  it('reads an ad-hoc signature', () => {
+    const output = 'Identifier=com.example\nSignature=adhoc\nTeamIdentifier=not set\n'
+    expect(isAdHocSignature(output)).toBe(true)
+  })
+
+  it.each([
+    [
+      'a certificate signature',
+      'Identifier=com.example\nSignature size=9000\nAuthority=Apple Root CA\n',
+    ],
+    ['an unsigned file', 'Example.app: code object is not signed at all\n'],
+  ])('refuses %s', (_label, output) => {
+    expect(isAdHocSignature(output)).toBe(false)
   })
 })
 

@@ -7,6 +7,8 @@ asar: true
 # integrity check and loading the app from app.asar alone. tools/packaged-files-check.mjs reads
 # them back. enableCookieEncryption stays at Electron's default, since it keys cookies from the
 # macOS keychain, which can prompt on an unsigned build. Once set here, the check holds it on.
+# resetAdHocDarwinSignature re-signs the whole mac app ad-hoc once the fuses are set, the only
+# signature a build carries, and the check holds the app to it.
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
@@ -56,6 +58,8 @@ nsis:
 mac:
   # Builds are never signed with a certificate. null stops electron-builder searching the keychain
   # for an identity, and the fuse step leaves the app ad-hoc signed, which Apple Silicon requires.
+  # "-" is no substitute: electron-builder first signs with any keychain identity whose name holds
+  # a hyphen, and only signs ad-hoc when none does.
   identity: null
   extendInfo:
     NSMicrophoneUsageDescription: Application requests access to the device's microphone.
