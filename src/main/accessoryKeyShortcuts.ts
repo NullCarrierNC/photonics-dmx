@@ -1,19 +1,12 @@
 import { FocusGatedShortcuts } from './focusGatedShortcuts'
+import { HeldKeyFilter } from './heldKeyFilter'
 import { accessoryKeyAccelerator, type DmxAccessory } from '../photonics-dmx/types/accessories'
 import type { AccessoryOutputState } from '../photonics-dmx/controllers/AccessoryOutputState'
 import { createLogger } from '../shared/logger'
-import { monotonicNowMs } from '../shared/time'
 
 const log = createLogger('accessoryKeyShortcuts')
 
 type KeyTarget = { id: string; trigger: number }
-
-/**
- * The OS may report a held key again at its repeat rate and never reports the release, so a report
- * this soon after the last one for the same accelerator is the key still held. The gap is longer
- * than the slowest delay a keyboard setting gives before a held key starts to repeat.
- */
-const HELD_KEY_GAP_MS = 1200
 
 /** Each system-wide key trigger of an enabled triggered accessory, grouped by accelerator. */
 function systemWideTargets(accessories: readonly DmxAccessory[]): Map<string, KeyTarget[]> {
@@ -48,8 +41,7 @@ export class AccessoryKeyShortcuts {
   private source: Pick<AccessoryOutputState, 'getAccessories' | 'subscribe'> | null = null
   private sourceList: readonly DmxAccessory[] | null = null
   private unsubscribe: (() => void) | null = null
-  /** When the OS last reported each accelerator. */
-  private readonly lastReport = new Map<string, number>()
+  private readonly heldKeys = new HeldKeyFilter()
   private readonly shortcuts = new FocusGatedShortcuts((accelerator) => {
     log.warn(
       `Could not register ${accelerator} as a system-wide accessory key, most likely because ` +
@@ -85,10 +77,7 @@ export class AccessoryKeyShortcuts {
     const shortcuts = new Map<string, () => void>()
     for (const [accelerator, targets] of systemWideTargets(accessories)) {
       shortcuts.set(accelerator, () => {
-        const now = monotonicNowMs()
-        const last = this.lastReport.get(accelerator)
-        this.lastReport.set(accelerator, now)
-        if (last !== undefined && now - last < HELD_KEY_GAP_MS) return
+        if (!this.heldKeys.isFreshPress(accelerator)) return
         for (const target of targets) this.onFire?.(target)
       })
     }
