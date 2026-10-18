@@ -10,7 +10,7 @@ interface SecondsSettingOptions<R> {
   maxSeconds: number
   /** Names the setting in log lines and in the message a refused save shows. */
   what: string
-  /** The stored milliseconds, or undefined when main has none to give. */
+  /** The stored milliseconds, or undefined when main refuses the read. */
   load: () => Promise<number | undefined>
   save: (ms: number) => Promise<R>
   /** The milliseconds a landed save stored. */
@@ -20,6 +20,8 @@ interface SecondsSettingOptions<R> {
 export interface SecondsSetting {
   seconds: number
   isLoading: boolean
+  /** The read was refused or failed, and `seconds` shows the initial value. */
+  loadFailed: boolean
   isSaving: boolean
   saveError: string | null
   /** Saves `value` clamped to whole seconds in range, putting the last value back if refused. */
@@ -31,6 +33,7 @@ export function useSecondsSetting<R>(options: SecondsSettingOptions<R>): Seconds
   const { initialSeconds, maxSeconds, what, load, save, saved } = options
   const [seconds, setSeconds] = useState(initialSeconds)
   const [isLoading, setIsLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const loadStored = useRef(load)
@@ -39,9 +42,15 @@ export function useSecondsSetting<R>(options: SecondsSettingOptions<R>): Seconds
     const read = async () => {
       try {
         const ms = await loadStored.current()
-        if (typeof ms === 'number') setSeconds(Math.round(ms / 1000))
+        if (typeof ms === 'number') {
+          setSeconds(Math.round(ms / 1000))
+        } else {
+          log.error(`Failed to load ${what}: the read was refused`)
+          setLoadFailed(true)
+        }
       } catch (error) {
         log.error(`Failed to load ${what}:`, error)
+        setLoadFailed(true)
       } finally {
         setIsLoading(false)
       }
@@ -69,5 +78,5 @@ export function useSecondsSetting<R>(options: SecondsSettingOptions<R>): Seconds
     [isSaving, maxSeconds, save, saved, seconds, what],
   )
 
-  return { seconds, isLoading, isSaving, saveError, commit }
+  return { seconds, isLoading, loadFailed, isSaving, saveError, commit }
 }

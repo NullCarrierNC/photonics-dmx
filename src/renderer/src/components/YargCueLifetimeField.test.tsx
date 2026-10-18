@@ -61,4 +61,17 @@ describe('YargCueLifetimeField', () => {
     await waitFor(() => expect(field).toHaveValue(45))
     expect(screen.getByRole('alert')).toHaveTextContent('Could not save the cue max lifetime.')
   })
+
+  it.each([
+    ['refused', () => load.mockResolvedValue({ success: false, error: 'read only' })],
+    ['rejected', () => load.mockRejectedValue(new Error('offline'))],
+  ])('disables the field and says so when the read is %s', async (_, failRead) => {
+    failRead()
+    renderWithProviders(<YargCueLifetimeField className="" />)
+    await screen.findByText('Could not load this setting.')
+
+    const field = screen.getByLabelText('YARG Cue Max Lifetime')
+    expect(field).toBeDisabled()
+    expect(field).toHaveAccessibleDescription('Could not load this setting.')
+  })
 })

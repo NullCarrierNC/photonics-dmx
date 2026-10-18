@@ -3,9 +3,11 @@ import { getYargFallbackCueTimeMs, setYargFallbackCueTimeMs } from '../ipcApi'
 import { useSecondsSetting } from '../hooks/useSecondsSetting'
 import { DraftNumberField } from './controls/DraftField'
 import { SaveErrorAlert } from './controls/SaveErrorAlert'
+import { NotLoadedNote, notLoadedNoteId } from './CueConsistencySettings/fields'
 
 const MIN_SECONDS = 0
 const MAX_SECONDS = 600
+const FIELD_ID = 'yarg-fallback-time'
 
 /**
  * Fallback Time (seconds) preference: when a YARG song is playing and no new lighting cue has
@@ -13,7 +15,7 @@ const MAX_SECONDS = 600
  * disables the feature. Stored as milliseconds; displayed in seconds.
  */
 const YargFallbackSettings: React.FC = () => {
-  const { seconds, isLoading, isSaving, saveError, commit } = useSecondsSetting({
+  const { seconds, isLoading, loadFailed, isSaving, saveError, commit } = useSecondsSetting({
     initialSeconds: 20,
     maxSeconds: MAX_SECONDS,
     what: 'the fallback time',
@@ -45,24 +47,26 @@ const YargFallbackSettings: React.FC = () => {
 
       <div>
         <label
-          htmlFor="yarg-fallback-time"
+          htmlFor={FIELD_ID}
           className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
           Fallback Time
         </label>
         <div className="flex items-center space-x-4">
           <DraftNumberField
-            id="yarg-fallback-time"
+            id={FIELD_ID}
             min={MIN_SECONDS}
             max={MAX_SECONDS}
             step={1}
             value={seconds}
             onCommit={(value) => void commit(value)}
-            disabled={isLoading || isSaving}
+            disabled={isLoading || isSaving || loadFailed}
+            aria-describedby={loadFailed ? notLoadedNoteId(FIELD_ID) : undefined}
             className="w-28 border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50"
             placeholder="20"
           />
           <span className="text-sm text-gray-600 dark:text-gray-400">seconds (0 = disabled)</span>
         </div>
+        {loadFailed && <NotLoadedNote id={FIELD_ID} />}
       </div>
       <SaveErrorAlert message={saveError} />
     </div>
