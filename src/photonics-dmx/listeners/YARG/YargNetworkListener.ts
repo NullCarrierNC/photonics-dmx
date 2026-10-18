@@ -412,6 +412,9 @@ export class YargNetworkListener extends EventEmitter {
 
     this.onFrame(YargCueData)
     const scene = this.handleSceneTransition(YargCueData.currentScene)
+    if (scene === null) {
+      return
+    }
 
     // Read off the raw frame rather than the cue dispatch below, which is skipped for unknown cue
     // strings and while the fallback cue holds the look. Outside a venue the effect does not
@@ -558,20 +561,20 @@ export class YargNetworkListener extends EventEmitter {
    * or a listener enabled mid-song), or reached from any other scene once two datagrams in a row
    * are in it, starts a song: the rig blacks out to clear whatever the previous screen lit, and the
    * song's group selection begins. Leaving Gameplay ends the song once two datagrams in a row are
-   * off it. One datagram alone can be a late or stray one, so the listener stays in the scene it
-   * was in until the next datagram settles the change.
+   * off it. One datagram alone can be a late or stray one, so it belongs to neither scene and
+   * dispatches nothing, and the next datagram settles the change and dispatches as the new scene.
    * @param currentScene The current scene from the YARG packet
-   * @returns The scene the listener is in after this frame
+   * @returns The scene the listener is in after this frame, or null while a change is pending
    */
   private handleSceneTransition(
     currentScene: 'Unknown' | 'Menu' | 'Gameplay' | 'Score' | 'Calibration' | 'Practice',
-  ): CueData['currentScene'] {
+  ): CueData['currentScene'] | null {
     const lastScene = this.lastScene
     const crossesGameplay =
       lastScene !== null && (lastScene === 'Gameplay') !== (currentScene === 'Gameplay')
     if (crossesGameplay && !this.sceneChangePending) {
       this.sceneChangePending = true
-      return lastScene
+      return null
     }
     this.sceneChangePending = false
 
