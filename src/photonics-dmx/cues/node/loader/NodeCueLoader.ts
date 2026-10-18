@@ -56,6 +56,8 @@ export interface NodeCueFileSummary {
   migrations?: string[]
   /** What the load read differently in a file it left as it is on disk, and why it left it. */
   unsaved?: string[]
+  /** Why the file wants a new name, for a name Windows cannot hold. */
+  rename?: string
   bundled?: boolean
 }
 

@@ -5,7 +5,7 @@ import chokidar, { FSWatcher } from 'chokidar'
 import { realPathOf } from '../../../helpers/realPath'
 import { writeFileAtomic, writeNewFile } from '../../../helpers/atomicFileWrite'
 import type { NodeFileChanges } from './migrateOlderNodeFile'
-import { nodeFileName } from './nodeFileName'
+import { assertSavableName, nodeFileName, renameAdvice } from './nodeFileName'
 import { createLogger } from '../../../../shared/logger'
 
 const log = createLogger('BaseNodeFileLoader')
@@ -42,6 +42,8 @@ export interface BaseFileSummary<TMode extends string> {
   migrations?: string[]
   /** What the load read differently in a file it left as it is on disk, and why it left it. */
   unsaved?: string[]
+  /** Why the file wants a new name, for a name Windows cannot hold. */
+  rename?: string
 }
 
 const GROUP_ID_REFUSED_ADVICE = 'Import this file to give it a group ID of its own.'
@@ -57,6 +59,8 @@ export interface BaseLoadResult {
   migrations: string[]
   /** One line per file the load read differently and left as it is on disk, led by its name. */
   unsaved: string[]
+  /** One line per file that wants a new name, led by its name. */
+  renames: string[]
 }
 
 export const isJsonFile = (filename: string): boolean => filename.toLowerCase().endsWith('.json')
@@ -211,8 +215,9 @@ export abstract class BaseNodeFileLoader<
         errors: acc.errors.concat(curr.errors),
         migrations: acc.migrations.concat(curr.migrations),
         unsaved: acc.unsaved.concat(curr.unsaved),
+        renames: acc.renames.concat(curr.renames),
       }),
-      { loaded: 0, failed: 0, errors: [], migrations: [], unsaved: [] },
+      { loaded: 0, failed: 0, errors: [], migrations: [], unsaved: [], renames: [] },
     )
 
     await this.publishChanges()
@@ -259,6 +264,7 @@ export abstract class BaseNodeFileLoader<
     const errors: string[] = []
     const migrations: string[] = []
     const unsaved: string[] = []
+    const renames: string[] = []
 
     // Each file's summary goes into the list as it loads, so a save that lands during the pass
     // keeps its own.
@@ -274,11 +280,12 @@ export abstract class BaseNodeFileLoader<
       if (!summary) continue
       for (const note of summary.migrations ?? []) migrations.push(`${file}: ${note}`)
       for (const note of summary.unsaved ?? []) unsaved.push(`${file}: ${note}`)
+      if (summary.rename) renames.push(`${file}: ${summary.rename}`)
       loaded++
     }
 
     this.summaries[mode].sort((a, b) => byName(a.path, b.path))
-    return { loaded, failed, errors, migrations, unsaved }
+    return { loaded, failed, errors, migrations, unsaved, renames }
   }
 
   // ---- watching -------------------------------------------------------------
@@ -392,7 +399,7 @@ export abstract class BaseNodeFileLoader<
    * Write a file a save produced, then register it with `register`. Once that succeeds the write is
    * noted for {@link isOwnSave}. A create-only write refuses a path that already holds a file. Any
    * other write replaces the file whole through a temp file, and refuses a file the user made
-   * read-only.
+   * read-only. A name Windows cannot hold is refused, apart from that of a file the write replaces.
    */
   protected async writeSavedFile(
     filePath: string,
@@ -400,6 +407,7 @@ export abstract class BaseNodeFileLoader<
     createOnly: boolean,
     register: () => Promise<unknown>,
   ): Promise<void> {
+    await assertSavableName(filePath, createOnly)
     const key = path.resolve(filePath)
     this.savedContents.delete(key)
     await this.writeFileContents(filePath, contents, createOnly)
@@ -574,6 +582,7 @@ export abstract class BaseNodeFileLoader<
   // ---- summary bookkeeping --------------------------------------------------
 
   protected updateSummary(summary: TSummary): void {
+    summary.rename = renameAdvice(path.basename(summary.path))
     const summaries = this.summaries[summary.mode]
     const existingIndex = summaries.findIndex((item) => item.path === summary.path)
     if (existingIndex >= 0) {

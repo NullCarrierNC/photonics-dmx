@@ -4,7 +4,9 @@ import { cueFileLoadMessages } from './cueFileLoadMessages'
 describe('cueFileLoadMessages', () => {
   it('says nothing when the load has nothing to report', () => {
     expect(
-      cueFileLoadMessages([{ source: 'node-cue', errors: [], migrations: [], unsaved: [] }]),
+      cueFileLoadMessages([
+        { source: 'node-cue', errors: [], migrations: [], unsaved: [], renames: [] },
+      ]),
     ).toEqual([])
   })
 
@@ -15,6 +17,7 @@ describe('cueFileLoadMessages', () => {
         errors: [],
         migrations: ["mine.json: 'beat-count' is now 'beat_count'."],
         unsaved: [],
+        renames: [],
       },
     ])
 
@@ -30,7 +33,7 @@ describe('cueFileLoadMessages', () => {
     const unsavedLine =
       'mine.json: Could not save the update from an older version (EACCES), so each load updates it again: Cues stored with no kind now read as lighting cues.'
     const messages = cueFileLoadMessages([
-      { source: 'node-cue', errors: [], migrations: [], unsaved: [unsavedLine] },
+      { source: 'node-cue', errors: [], migrations: [], unsaved: [unsavedLine], renames: [] },
     ])
 
     expect(messages).toEqual([
@@ -44,11 +47,26 @@ describe('cueFileLoadMessages', () => {
 
   it('reports refused files as errors', () => {
     const messages = cueFileLoadMessages([
-      { source: 'node-cue', errors: ['a.json: bad', 'b.json: bad'], migrations: [], unsaved: [] },
+      {
+        source: 'node-cue',
+        errors: ['a.json: bad', 'b.json: bad'],
+        migrations: [],
+        unsaved: [],
+        renames: [],
+      },
     ])
 
     expect(messages).toEqual([
       { level: 'error', text: 'Cue file validation failed (2 files): a.json: bad; b.json: bad' },
     ])
+  })
+
+  it('asks for a new name for each file whose name Windows cannot hold', () => {
+    const line = 'a:b.json: Windows cannot hold this name. Rename the file in its folder.'
+    const messages = cueFileLoadMessages([
+      { source: 'node-cue', errors: [], migrations: [], unsaved: [], renames: [line] },
+    ])
+
+    expect(messages).toEqual([{ level: 'warning', text: `Cue files to rename: ${line}` }])
   })
 })

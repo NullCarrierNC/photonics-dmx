@@ -126,7 +126,11 @@ const CueFileSidebar: React.FC<Props> = ({
                 {message}
               </div>
             ))}
-            {[...(file.migrations ?? []), ...(file.unsaved ?? [])].map((message) => (
+            {[
+              ...(file.migrations ?? []),
+              ...(file.unsaved ?? []),
+              ...(file.rename ? [file.rename] : []),
+            ].map((message) => (
               <div
                 key={message}
                 className="text-[10px] text-amber-600 dark:text-amber-400 wrap-break-word">

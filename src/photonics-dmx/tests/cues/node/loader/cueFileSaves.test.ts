@@ -215,6 +215,48 @@ describe('saving a cue file', () => {
     })
   })
 
+  describe('that an older build saved under a name Windows cannot hold', () => {
+    const name = 'rock: live.json'
+    const yargDir = (): string => path.join(baseDir, 'node-data', 'cues', 'yarg')
+    const note = `Windows cannot hold this name. '${name}' holds a character a file name cannot (< > : " / \\ | ? *). Rename the file in its folder.`
+
+    beforeEach(() => {
+      fs.writeFileSync(path.join(yargDir(), name), JSON.stringify(good, null, 2))
+    })
+
+    it('loads it and asks for a rename', async () => {
+      const result = await loader.reload()
+
+      expect(result).toEqual(expect.objectContaining({ loaded: 1, failed: 0 }))
+      expect(result.renames).toEqual([`${name}: ${note}`])
+      expect(listed(name)?.rename).toBe(note)
+      expect(yarg.getAllGroups()).toContain('user-one')
+    })
+
+    it('saves it under that name', async () => {
+      await loader.reload()
+      const edited = { ...good, group: { ...good.group, name: 'Edited' } }
+
+      await expect(loader.saveFile('yarg', name, edited)).resolves.toMatchObject({ success: true })
+
+      expect(JSON.parse(onDisk(name)).group.name).toBe('Edited')
+      expect(listed(name)?.rename).toBe(note)
+    })
+
+    it('refuses that name and another like it for a new file', async () => {
+      await loader.reload()
+      const other = { ...good, group: { ...good.group, id: 'user-two' } }
+
+      await expect(loader.saveFile('yarg', name, good, { createOnly: true })).rejects.toThrow(
+        /Invalid filename/,
+      )
+      await expect(loader.saveFile('yarg', 'rock: new.json', other)).rejects.toThrow(
+        /Invalid filename/,
+      )
+      expect(fs.readdirSync(yargDir())).toEqual([name])
+    })
+  })
+
   describe('sent while another save of the file runs', () => {
     const second = (): NodeCueFile => ({ ...good, group: { ...good.group, name: 'Second save' } })
 
