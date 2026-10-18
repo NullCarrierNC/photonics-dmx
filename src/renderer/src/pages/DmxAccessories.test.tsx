@@ -4,7 +4,8 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { randomUUID as nodeRandomUUID } from 'node:crypto'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
-import { resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
+import { emitIpc, resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
+import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import * as ipcApi from '../ipcApi'
 import { dmxRigsAtom, confirmRequestAtom, lightingPrefsAtom } from '../atoms'
 import { accessoriesAtom, accessoriesLoadedAtom, accessoryStatesAtom } from '../state/accessories'
@@ -253,6 +254,16 @@ describe('DmxAccessories', () => {
     expect(
       await screen.findByText('The DMX Console holds the output, so every accessory is held off.'),
     ).toBeVisible()
+  })
+
+  it('says every accessory is held off while the controllers are stopped after an error', async () => {
+    renderPage()
+
+    act(() => emitIpc(RENDERER_RECEIVE.LIFECYCLE_PHASE_CHANGED, 'failed'))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'The lighting controllers stopped after an error, so every accessory is held off.',
+    )
   })
 
   it('shows a fixed value accessory as always on, with no Test', () => {

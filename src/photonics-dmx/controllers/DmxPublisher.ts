@@ -903,6 +903,36 @@ export class DmxPublisher {
     this._ipc.lastSendTimeMs = 0
   }
 
+  /**
+   * Blackens every enabled wire sender straight at the sender, past the frame path, for a fault
+   * that may have come from that path. Cue frames still go out after it.
+   */
+  public blackoutEveryWire(): void {
+    if (this._isShutDown) {
+      return
+    }
+    this._blackoutEveryWire()
+  }
+
+  /**
+   * Drops the frames the governor and the output delay hold, then sends a full-universe blackout
+   * to every enabled wire sender whatever its routing, mirrored on the IPC preview. The wires keep
+   * no record of an earlier frame to send again under a master output change.
+   */
+  private _blackoutEveryWire(): void {
+    this._resetGovernorAllSlots()
+    this._wireDelay.clear()
+    this._wireDelay.retain(new Set())
+    for (const wireId of this._sender.getEnabledWireSenders()) {
+      void this._sender.send(wireId, this._immediateBlackoutData)
+    }
+    const preview: DmxValuesPayload = { kind: 'manual', buffer: this._immediateBlackoutData }
+    this._lastIpcPayload = preview
+    if (this._sender.isIpcEnabled()) {
+      this._sender.sendIpc(preview)
+    }
+  }
+
   public shutdown(): void {
     try {
       this.releaseManualBuffer()
@@ -924,20 +954,7 @@ export class DmxPublisher {
       // and drops its write.
       this._isShutDown = true
       this._rigManagers.clear()
-
-      // Drop anything still held by the output delay, then blacken straight at the sender: a
-      // final blackout is never something to hold back.
-      this._wireDelay.clear()
-      // Send a final blackout to every enabled wire sender. Blackout must hit every sender
-      // regardless of per-rig routing.
-      for (const wireId of this._sender.getEnabledWireSenders()) {
-        void this._sender.send(wireId, this._immediateBlackoutData)
-      }
-      // Mirror the blackout on the IPC preview so the renderer sees the final state.
-      if (this._sender.isIpcEnabled()) {
-        this._cancelTrailingIpc()
-        this._sender.sendIpc({ kind: 'manual', buffer: this._immediateBlackoutData })
-      }
+      this._blackoutEveryWire()
       log.info('DmxPublisher sent final blackout signal')
 
       // Cancel any in-flight trailing timers so we don't keep the event loop alive.

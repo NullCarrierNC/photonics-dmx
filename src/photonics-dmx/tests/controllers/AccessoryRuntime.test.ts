@@ -346,6 +346,85 @@ describe('AccessoryRuntime strobe', () => {
   })
 })
 
+describe('AccessoryRuntime with more than one holding trigger', () => {
+  it('stays on while a strobe holds a burst the fog started, until the strobe stops', () => {
+    const { runtime, firing } = setup([
+      smokeMachine({ maxDurationMs: 10_000, triggers: [{ type: 'fog' }, { type: 'strobe' }] }),
+    ])
+
+    runtime.observeCueFrame(frame({ fogState: true }))
+    runtime.strobeChanged(true)
+    runtime.observeCueFrame(frame({ fogState: false }))
+    expect(firing()).toBe(true)
+
+    runtime.strobeChanged(false)
+    expect(firing()).toBe(false)
+  })
+
+  it('stays on while fog holds a burst its cue started, after the cue changes', () => {
+    const { runtime, firing } = setup([
+      smokeMachine({
+        maxDurationMs: 10_000,
+        triggers: [{ type: 'fog' }, { type: 'cue-types', cueTypes: [CueType.Verse] }],
+      }),
+    ])
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse, fogState: true }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Chorus, fogState: true }))
+    expect(firing()).toBe(true)
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Chorus, fogState: false }))
+    expect(firing()).toBe(false)
+  })
+
+  it('stays on until the last of two held keys is released', () => {
+    const { runtime, firing } = setup([
+      smokeMachine({
+        maxDurationMs: 10_000,
+        triggers: [
+          { type: 'key', binding: F9, mode: 'while-held', scope: 'focused' },
+          { type: 'key', binding: { ...F9, code: 'F10' }, mode: 'while-held', scope: 'focused' },
+        ],
+      }),
+    ])
+
+    runtime.keyEdge('smoke-1', 0, 'down')
+    runtime.keyEdge('smoke-1', 1, 'down')
+    runtime.keyEdge('smoke-1', 0, 'up')
+    expect(firing()).toBe(true)
+
+    runtime.keyEdge('smoke-1', 1, 'up')
+    expect(firing()).toBe(false)
+  })
+
+  it('ends at the max duration while every holder holds on', () => {
+    const { runtime, firing } = setup([
+      smokeMachine({ maxDurationMs: 1000, triggers: [{ type: 'fog' }, { type: 'strobe' }] }),
+    ])
+
+    runtime.observeCueFrame(frame({ fogState: true }))
+    runtime.strobeChanged(true)
+    jest.advanceTimersByTime(1000)
+
+    expect(firing()).toBe(false)
+  })
+
+  it('runs a held burst to the max duration once a one-shot trigger joins it', () => {
+    const { runtime, firing } = setup([
+      smokeMachine({ maxDurationMs: 1000, triggers: [{ type: 'fog' }, { type: 'bonus-effect' }] }),
+    ])
+
+    runtime.observeCueFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true, bonusEffect: true }))
+    runtime.observeCueFrame(frame({ fogState: false, bonusEffect: false }))
+    expect(firing()).toBe(true)
+
+    jest.advanceTimersByTime(1000)
+    expect(firing()).toBe(false)
+  })
+})
+
 describe('AccessoryRuntime keys', () => {
   it('fires a one-shot key for the max duration', () => {
     const { runtime, firing } = setup([
