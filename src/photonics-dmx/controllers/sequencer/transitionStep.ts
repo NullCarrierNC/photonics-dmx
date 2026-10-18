@@ -40,7 +40,7 @@ function fadeOutBlendMode(startState: RGBIO, endState: RGBIO): BlendMode {
  * endpoint defines one, and an endpoint that names just one of them holds that value throughout.
  */
 export function stepTransition(data: TransitionData, now: number): TransitionStep {
-  const { startState, endState, startTime, transition } = data
+  const { startState, endState, startTime, transition, shownEnd } = data
 
   const elapsed = now - startTime
   const duration = transition.transform.duration
@@ -49,16 +49,19 @@ export function stepTransition(data: TransitionData, now: number): TransitionSte
   const progress = duration > 0 ? Math.max(0, Math.min(elapsed / duration, 1)) : 1
   const easedProgress = getEasingValue(progress, transition.transform.easing)
 
+  // A fade in its start's mode heads for what its add end shows, and lands on the end itself.
+  const heading = progress < 1 && shownEnd ? shownEnd : endState
   // A fade to a layer that shows nothing holds the layer's colour and ramps only its opacity, so
   // the light moves in a straight line to what is below. It lands on the end colour.
-  const colourTo = progress < 1 && (endState.opacity ?? 1) === 0 ? startState : endState
+  const colourTo = progress < 1 && (endState.opacity ?? 1) === 0 ? startState : heading
+  const inFlightMode = shownEnd ? startState.blendMode : fadeOutBlendMode(startState, endState)
   const state: RGBIO = {
     red: interpolate(startState.red, colourTo.red, easedProgress),
     green: interpolate(startState.green, colourTo.green, easedProgress),
     blue: interpolate(startState.blue, colourTo.blue, easedProgress),
     intensity: interpolate(startState.intensity, colourTo.intensity, easedProgress),
-    opacity: interpolateFloat(startState.opacity ?? 1.0, endState.opacity ?? 1.0, easedProgress),
-    blendMode: progress < 1 ? fadeOutBlendMode(startState, endState) : endState.blendMode,
+    opacity: interpolateFloat(startState.opacity ?? 1.0, heading.opacity ?? 1.0, easedProgress),
+    blendMode: progress < 1 ? inFlightMode : endState.blendMode,
   }
 
   if (startState.pan !== undefined || endState.pan !== undefined) {

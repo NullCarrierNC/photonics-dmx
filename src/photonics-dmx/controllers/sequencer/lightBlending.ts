@@ -120,6 +120,16 @@ export function addedOver(below: RGBIO, shown: RGBIO): RGBIO {
   }
 }
 
+/** Whether an add layer over `below` can show `shown`, with no channel of it under `below`'s. */
+export function addCanShow(below: RGBIO, shown: RGBIO): boolean {
+  return (
+    shown.red >= below.red &&
+    shown.green >= below.green &&
+    shown.blue >= below.blue &&
+    shown.intensity >= below.intensity
+  )
+}
+
 /** A layer that aims a moving head and draws no colour, as a set-position move leaves behind. */
 export function isPositionOnly(state: RGBIO): boolean {
   return (state.opacity ?? 1) === 0 && (state.pan !== undefined || state.tilt !== undefined)
