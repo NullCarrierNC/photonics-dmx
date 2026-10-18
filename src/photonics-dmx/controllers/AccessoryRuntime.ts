@@ -53,19 +53,15 @@ export interface AccessoryStateView {
 
 /**
  * What holds a burst on: fog, a strobe or a listed lighting cue for as long as the game holds it,
- * or a held key.
+ * or a held key, by its index in the accessory's triggers.
  */
-type HeldBy =
-  | { kind: 'fog' }
-  | { kind: 'strobe' }
-  | { kind: 'cue' }
-  | { kind: 'key'; trigger: number }
-  | null
+type Holder = 'fog' | 'strobe' | 'cue' | `key:${number}`
 
 interface Entry {
   accessory: TriggeredAccessory
   phase: AccessoryPhase
-  heldBy: HeldBy
+  /** The sources holding a firing burst on. Null while it runs to its max duration. */
+  holders: Set<Holder> | null
   until: number
   timer: TimerHandle | null
 }
@@ -88,9 +84,9 @@ export type AccessoryTestResult = { success: true } | { success: false; error: s
 /**
  * Turns game, strobe and key triggers into accessory bursts, each capped at the accessory's max
  * duration and followed by its cooldown. A burst held by fog, a strobe, a lighting cue or a held
- * key ends early when that source lets go, and a source still on when the cap runs out fires
- * nothing more until it goes off and on again. A lighting cue lets go when the look changes to a
- * cue the accessory does not list.
+ * key ends early once every source holding it has let go, and a source still on when the cap runs
+ * out fires nothing more until it goes off and on again. A lighting cue lets go when the look
+ * changes to a cue the accessory does not list.
  *
  * Game triggers fire only while a live input runs, which is never while a simulation does. The
  * Accessories gate, blackout and the DMX Console holding the wire refuse every fire and end every
@@ -153,10 +149,10 @@ export class AccessoryRuntime {
     ) {
       this.yargCue = cue
       this.release(
-        (held, accessory) =>
-          held?.kind === 'cue' && !accessory.triggers.some((t) => listsCue(t, cue)),
+        (holder, accessory) =>
+          holder === 'cue' && !accessory.triggers.some((t) => listsCue(t, cue)),
       )
-      this.fireGame((t) => listsCue(t, cue), { kind: 'cue' })
+      this.fireGame((t) => listsCue(t, cue), 'cue')
     }
   }
 
@@ -171,8 +167,8 @@ export class AccessoryRuntime {
   public strobeChanged(active: boolean): void {
     if (active === this.strobe) return
     this.strobe = active
-    if (active) this.fireGame((t) => t.type === 'strobe', { kind: 'strobe' })
-    else this.release((held) => held?.kind === 'strobe')
+    if (active) this.fireGame((t) => t.type === 'strobe', 'strobe')
+    else this.release((holder) => holder === 'strobe')
   }
 
   /** A key trigger's press or release. `trigger` is its index in the accessory's triggers. */
@@ -181,11 +177,11 @@ export class AccessoryRuntime {
     const key = entry?.accessory.triggers[trigger]
     if (!entry || key?.type !== 'key') return
     if (edge === 'up') {
-      if (entry.heldBy?.kind === 'key' && entry.heldBy.trigger === trigger) this.end(entry)
+      this.letGo(entry, (holder) => holder === `key:${trigger}`)
       return
     }
     if (!this.outputOpen() || this.deps.inputsHeld()) return
-    this.fire(entry, key.mode === 'while-held' ? { kind: 'key', trigger } : null)
+    this.fire(entry, key.mode === 'while-held' ? `key:${trigger}` : null)
   }
 
   /** Fires one accessory for its max duration, as a one-shot key would. */
@@ -227,7 +223,7 @@ export class AccessoryRuntime {
     this.yargBonus = false
     this.yargCue = null
     this.rb3Fog = false
-    this.release((held) => held?.kind === 'fog' || held?.kind === 'cue')
+    this.release((holder) => holder === 'fog' || holder === 'cue')
   }
 
   /** Takes the DMX Console opening or closing, ending every burst once it holds the wire. */
@@ -251,7 +247,7 @@ export class AccessoryRuntime {
       this.clearTimer(entry)
       if (entry.phase === 'firing') this.deps.output.setFiring(entry.accessory.id, false)
       entry.phase = 'idle'
-      entry.heldBy = null
+      entry.holders = null
       changed = true
     }
     if (changed) this.announce()
@@ -266,32 +262,55 @@ export class AccessoryRuntime {
   }
 
   private fogEdge(on: boolean): void {
-    if (on) this.fireGame((t) => t.type === 'fog', { kind: 'fog' })
-    else this.release((held) => held?.kind === 'fog')
+    if (on) this.fireGame((t) => t.type === 'fog', 'fog')
+    else this.release((holder) => holder === 'fog')
   }
 
   /** Fires every accessory with a matching trigger, if a game trigger may fire now. */
-  private fireGame(matches: (trigger: AccessoryTrigger) => boolean, heldBy: HeldBy = null): void {
+  private fireGame(
+    matches: (trigger: AccessoryTrigger) => boolean,
+    holder: Holder | null = null,
+  ): void {
     if (!this.outputOpen() || !this.deps.liveInputEnabled() || this.deps.inputsHeld()) return
     for (const entry of this.entries.values()) {
-      if (entry.accessory.triggers.some(matches)) this.fire(entry, heldBy)
+      if (entry.accessory.triggers.some(matches)) this.fire(entry, holder)
     }
   }
 
-  private fire(entry: Entry, heldBy: HeldBy): void {
+  /**
+   * Starts a burst, held by `holder` or run to the max duration when there is none. A trigger
+   * arriving during a burst joins it: a holder holds it too, and a one-shot runs it to the max
+   * duration.
+   */
+  private fire(entry: Entry, holder: Holder | null): void {
+    if (entry.phase === 'firing') {
+      if (holder === null) entry.holders = null
+      else entry.holders?.add(holder)
+      return
+    }
     if (entry.phase !== 'idle') return
     entry.phase = 'firing'
-    entry.heldBy = heldBy
+    entry.holders = holder === null ? null : new Set([holder])
     entry.until = this.timers.now() + entry.accessory.maxDurationMs
     entry.timer = this.timers.setTimer(() => this.end(entry), entry.accessory.maxDurationMs)
     this.deps.output.setFiring(entry.accessory.id, true)
     this.announce()
   }
 
-  private release(letsGo: (held: HeldBy, accessory: TriggeredAccessory) => boolean): void {
+  private release(letsGo: (holder: Holder, accessory: TriggeredAccessory) => boolean): void {
     for (const entry of this.entries.values()) {
-      if (entry.phase === 'firing' && letsGo(entry.heldBy, entry.accessory)) this.end(entry)
+      this.letGo(entry, (holder) => letsGo(holder, entry.accessory))
     }
+  }
+
+  /** Drops the holders `letsGo` picks from a held burst, ending it once none hold it. */
+  private letGo(entry: Entry, letsGo: (holder: Holder) => boolean): void {
+    const holders = entry.holders
+    if (entry.phase !== 'firing' || holders === null) return
+    for (const holder of holders) {
+      if (letsGo(holder)) holders.delete(holder)
+    }
+    if (holders.size === 0) this.end(entry)
   }
 
   /** Ends a burst, into the cooldown when the accessory has one. */
@@ -299,7 +318,7 @@ export class AccessoryRuntime {
     if (entry.phase !== 'firing') return
     this.clearTimer(entry)
     this.deps.output.setFiring(entry.accessory.id, false)
-    entry.heldBy = null
+    entry.holders = null
     const cooldown = entry.accessory.cooldownMs
     if (cooldown > 0) {
       entry.phase = 'cooldown'
@@ -343,7 +362,7 @@ export class AccessoryRuntime {
         continue
       }
       if (kept) this.drop(kept)
-      next.set(accessory.id, { accessory, phase: 'idle', heldBy: null, until: 0, timer: null })
+      next.set(accessory.id, { accessory, phase: 'idle', holders: null, until: 0, timer: null })
     }
     for (const [id, entry] of this.entries) {
       if (!next.has(id)) this.drop(entry)
