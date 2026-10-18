@@ -436,18 +436,34 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
 
   /**
    * Stops the strobe as a strobe off asks, once its first flash has been shown on every rig, and
-   * once the flash each rig is in has been shown as long.
+   * once the flash each rig is in has been shown as long or has turned dark. A flash that began
+   * while the stop waited is held for in turn.
    */
   private stopStrobeAfterFirstFlash(): void {
-    let holdMs = 0
-    let flashFrom = this._strobeStartedAt
+    let holdUntil = this._strobeStartedAt
     if (this._currentStrobeType !== null && this.chainFanout.strobeState.isOutputEnabled()) {
       for (const rig of this.rigs.values()) {
-        holdMs = Math.max(holdMs, rig.firstFlashMs())
-        flashFrom = Math.max(flashFrom, rig.litSince() ?? flashFrom)
+        const litSince = rig.litSince()
+        const shownUntil = (litSince ?? this._strobeStartedAt) + rig.firstFlashMs()
+        holdUntil = Math.max(holdUntil, Math.min(shownUntil, rig.litUntil() ?? shownUntil))
       }
     }
-    this.strobeStopHold.stopAfter(flashFrom, holdMs, () => this.clearStrobeEffects())
+    const flashSeen = this.latestFlash()
+    this.strobeStopHold.stopAfter(holdUntil, 0, () => {
+      const flash = this.latestFlash()
+      if (flash !== null && flash !== flashSeen) this.stopStrobeAfterFirstFlash()
+      else this.clearStrobeEffects()
+    })
+  }
+
+  /** When the latest flash any rig shows now turned white, or null while none is white. */
+  private latestFlash(): number | null {
+    let latest: number | null = null
+    for (const rig of this.rigs.values()) {
+      const litSince = rig.litSince()
+      if (litSince !== null && (latest === null || litSince > latest)) latest = litSince
+    }
+    return latest
   }
 
   private clearStrobeEffects(): void {
