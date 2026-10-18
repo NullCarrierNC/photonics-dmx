@@ -42,7 +42,7 @@ const STROBES = [
  * `leadMs`, the frames carry `strobe` for `strobeMs`, from a beat unless `between` beats, then run
  * on without one for 600 ms, each step starting on a beat. With `change`, the look turns warm once
  * that many ms of the strobe have passed. With `then`, the frames carry that strobe between beats
- * for 400 ms after it.
+ * for 400 ms after it. With `held`, the last 600 ms carry the strobe too.
  */
 async function whiteSends(
   strobe: string,
@@ -53,11 +53,13 @@ async function whiteSends(
     change = strobeMs,
     cueFiles,
     then,
+    held = false,
   }: {
     between?: boolean
     change?: number
     cueFiles?: WireScenario['cueFiles']
     then?: string
+    held?: boolean
   } = {},
 ): Promise<{ ms: number; white: boolean }[]> {
   const step = (durationMs: number, cue = 'audio-sk-cool-auto', bpm = 120) =>
@@ -65,7 +67,7 @@ async function whiteSends(
   const after = change < strobeMs ? 'audio-sk-warm-auto' : 'audio-sk-cool-auto'
   const recording = await runWireScenario(
     {
-      name: `audio-${strobe}-${strobeMs}-${leadMs}-${between}-${change}-${then}`,
+      name: `audio-${strobe}-${strobeMs}-${leadMs}-${between}-${change}-${then}-${held}`,
       rig,
       audioLibrary: 'audio-stagekit',
       outputRateHz: 44,
@@ -75,7 +77,7 @@ async function whiteSends(
         { ...step(change, 'audio-sk-cool-auto', between ? 0 : 120), strobe, mark: 'strobe' },
         ...(change < strobeMs ? [{ ...step(strobeMs - change, after), strobe }] : []),
         ...(then ? [{ ...step(400, after, 0), strobe: then }] : []),
-        step(600, after),
+        { ...step(600, after), ...(held ? { strobe } : {}) },
       ],
     },
     mockAppData,
@@ -104,6 +106,106 @@ function strobeMediumOnItsCall(): Record<string, unknown> {
   )
   for (const event of strobe.nodes.events) event.eventType = 'cue-called'
   return library
+}
+
+/** The look Strobe Medium submits for its strobe lights when it starts, before any beat. */
+const START_LOOKS = {
+  none: null,
+  clearBlack: { name: 'black', brightness: 'max', opacity: 0, waitFor: 'none', holdMs: 0 },
+  dimBlue: { name: 'blue', brightness: 'low', opacity: 1, waitFor: 'none', holdMs: 0 },
+  whiteOnBeat: { name: 'white', brightness: 'max', opacity: 1, waitFor: 'beat', holdMs: 200 },
+} as const
+
+/**
+ * Stage Kit Audio with Strobe Medium also submitting `look` for its strobe lights as it starts.
+ * Without `beatFlash`, that look is the only thing it draws.
+ */
+function strobeMediumWithStartLook(
+  look: keyof typeof START_LOOKS,
+  beatFlash = true,
+): Record<string, unknown> {
+  const library = JSON.parse(
+    fs.readFileSync(
+      path.join(__dirname, '../../../../resources/defaults/node-data', STAGE_KIT_AUDIO),
+      'utf-8',
+    ),
+  )
+  const color = START_LOOKS[look]
+  if (!color) return library
+  const strobe = library.cues.find(
+    (cue: { cueTypeId: string }) => cue.cueTypeId === 'audio-sk-strobe-medium',
+  )
+  const literal = (value: unknown) => ({ source: 'literal', value })
+  strobe.nodes.events.push({
+    id: 'started',
+    type: 'event',
+    eventType: 'cue-started',
+    triggerMode: 'edge',
+    label: 'Cue started',
+    threshold: 0.5,
+  })
+  strobe.nodes.actions.push({
+    id: 'start-look',
+    type: 'action',
+    effectType: 'set-color',
+    target: { groups: literal('strobe'), filter: literal('all') },
+    color: {
+      name: literal(color.name),
+      brightness: literal(color.brightness),
+      blendMode: literal('replace'),
+      opacity: literal(color.opacity),
+    },
+    timing: {
+      waitForCondition: literal(color.waitFor),
+      waitForTime: literal(0),
+      duration: literal(0),
+      waitUntilCondition: literal(color.holdMs > 0 ? 'delay' : 'none'),
+      waitUntilTime: literal(color.holdMs),
+      easing: literal('linear'),
+      level: literal(1),
+    },
+    layer: literal(150),
+  })
+  if (!beatFlash) strobe.connections = []
+  strobe.connections.push({ from: 'started', to: 'start-look' })
+  return library
+}
+
+/**
+ * Light A's white sends from the strobe frame, as ms after it. The cool look runs alone for
+ * 300 ms, then the frames carry `strobe` between beats for `framesBefore` frames, on a beat for
+ * one frame, and then run on without it for 600 ms.
+ */
+async function whiteSendsBeatAfter(
+  strobe: string,
+  framesBefore: number,
+  cueFiles: WireScenario['cueFiles'],
+): Promise<{ ms: number; white: boolean }[]> {
+  const step = (durationMs: number, bpm = 120) =>
+    ({ type: 'audio', cue: 'audio-sk-cool-auto', level: 0.6, bpm, durationMs }) as const
+  const recording = await runWireScenario(
+    {
+      name: `audio-${strobe}-beat-after-${framesBefore}`,
+      rig,
+      audioLibrary: 'audio-stagekit',
+      outputRateHz: 44,
+      cueFiles,
+      steps: [
+        step(300),
+        { ...step(framesBefore * AUDIO_FRAME_MS, 0), strobe, mark: 'strobe' },
+        { ...step(AUDIO_FRAME_MS), strobe },
+        step(600, 0),
+      ],
+    },
+    mockAppData,
+  )
+  const start = recording.marks.strobe
+  return recording.sends
+    .filter((send) => send.ms >= start)
+    .map((send) => ({
+      ms: send.ms - start,
+      white: [2, 3, 4].every((channel) => (send.buffer[channel] ?? 0) > 200),
+    }))
 }
 
 /** Light A's white spans on the wire, each from its first white send to the next send that is not. */
@@ -196,6 +298,60 @@ describe('Stage Kit Audio strobe flashes', () => {
     expect(spans).toHaveLength(1)
     expect(spans[0].off - spans[0].on).toBeGreaterThanOrEqual(2 * SEND_MS)
   })
+
+  const startLookCases = (['none', 'clearBlack', 'dimBlue'] as const).flatMap((look) =>
+    [1, 2, 3, 4].map((frames): [keyof typeof START_LOOKS, number] => [look, frames]),
+  )
+
+  it.each(startLookCases)(
+    'show the first flash of Strobe Medium with start look %s for two sends when its beat comes %i frames in',
+    async (look, frames) => {
+      const spans = whiteSpans(
+        await whiteSendsBeatAfter('audio-sk-strobe-medium', frames, {
+          [STAGE_KIT_AUDIO]: strobeMediumWithStartLook(look),
+        }),
+      )
+
+      expect(spans.length).toBeGreaterThan(0)
+      expect(spans[0].off - spans[0].on).toBeGreaterThanOrEqual(2 * SEND_MS)
+    },
+  )
+
+  it.each([1, 2, 3, 4])(
+    'show a flash that waits from the strobe start for its beat for two sends when the beat comes %i frames in',
+    async (frames) => {
+      const spans = whiteSpans(
+        await whiteSendsBeatAfter('audio-sk-strobe-medium', frames, {
+          [STAGE_KIT_AUDIO]: strobeMediumWithStartLook('whiteOnBeat', false),
+        }),
+      )
+
+      expect(spans).toHaveLength(1)
+      expect(spans[0].off - spans[0].on).toBeGreaterThanOrEqual(2 * SEND_MS)
+    },
+  )
+
+  const stopSweepCases = ['audio-sk-strobe-fast', 'audio-sk-strobe-fastest'].flatMap((strobe) =>
+    Array.from({ length: 49 }, (_, i): [string, number] => [strobe, 12 + i]),
+  )
+
+  it.each(stopSweepCases)(
+    'show each flash of %s its stop lands in for two sends when it stops after %i frames',
+    async (strobe, frames) => {
+      const strobeMs = frames * AUDIO_FRAME_MS
+      const held = whiteSpans(await whiteSends(strobe, strobeMs, 300, { held: true }))
+      const spans = whiteSpans(await whiteSends(strobe, strobeMs, 300))
+
+      expect(spans.length).toBeGreaterThan(0)
+      for (const span of spans) {
+        const whole = held.find(({ on }) => on === span.on)
+        expect(whole).toBeDefined()
+        if (whole && span.off < whole.off) {
+          expect(span.off - span.on).toBeGreaterThanOrEqual(2 * SEND_MS)
+        }
+      }
+    },
+  )
 
   it.each([50, 120, 200, 260])(
     'keep audio-sk-strobe-medium on its period when the look changes %i ms in',
