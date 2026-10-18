@@ -477,7 +477,7 @@ const DmxConsole: React.FC = () => {
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         When the console is enabled, game support is disabled.
       </p>
-      <p className="text-sm mb-4 italic font-bold text-yellow-400">
+      <p className="text-sm mb-4 italic font-bold text-amber-700 dark:text-yellow-400">
         <strong>Note:</strong> Changing DMX colour channel numbers here is temporary for this
         session only and is <strong>not saved</strong> to your rig or light templates.
       </p>
