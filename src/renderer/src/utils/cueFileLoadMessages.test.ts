@@ -8,7 +8,7 @@ describe('cueFileLoadMessages', () => {
     ).toEqual([])
   })
 
-  it('reports saved updates as files an older version wrote', () => {
+  it('reports saved updates as files an older version wrote, with where each original is kept', () => {
     const messages = cueFileLoadMessages([
       {
         source: 'effect',
@@ -21,7 +21,7 @@ describe('cueFileLoadMessages', () => {
     expect(messages).toEqual([
       {
         level: 'warning',
-        text: "Effect files saved by an older version were updated to load in this one: mine.json: 'beat-count' is now 'beat_count'.",
+        text: "Effect files saved by an older version were updated to load in this one, and a copy of each original is kept beside it, named with .v-older- and the date and time added: mine.json: 'beat-count' is now 'beat_count'.",
       },
     ])
   })
