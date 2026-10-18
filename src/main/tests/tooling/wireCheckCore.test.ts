@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from '@jest/globals'
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createSocket } from 'node:dgram'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -225,26 +226,49 @@ describe('wire check core', () => {
 
 describe('wire check command', () => {
   const dirs: string[] = []
+  const groups: number[] = []
 
   afterEach(() => {
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+    for (const pid of groups.splice(0)) stopGroup(pid)
   })
+
+  /** Ends a run and anything it started. The group has usually exited already. */
+  const stopGroup = (pid: number): void => {
+    try {
+      process.kill(process.platform === 'win32' ? pid : -pid, 'SIGKILL')
+    } catch (error) {
+      const hasCode = typeof error === 'object' && error !== null && 'code' in error
+      if (!hasCode || error.code !== 'ESRCH') throw error
+    }
+  }
 
   const runWireCheck = async (
     args: string[],
+    timeoutMs = 10_000,
   ): Promise<{ code: number | null; stdout: string; stderr: string }> => {
     const script = join(__dirname, '../../../../tools/wire-check.mjs')
     const child = spawn(process.execPath, [script, ...args], {
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
     })
+    groups.push(child.pid!)
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', (chunk) => (stdout += chunk))
     child.stderr.on('data', (chunk) => (stderr += chunk))
-    const watchdog = setTimeout(() => child.kill('SIGKILL'), 10_000)
+    const watchdog = setTimeout(() => stopGroup(child.pid!), timeoutMs)
     const code = await new Promise<number | null>((done) => child.on('exit', (exit) => done(exit)))
     clearTimeout(watchdog)
     return { code, stdout, stderr }
+  }
+
+  const sparePort = async (): Promise<number> => {
+    const socket = createSocket('udp4')
+    await new Promise<void>((done) => socket.bind(0, '127.0.0.1', () => done()))
+    const { port } = socket.address()
+    await new Promise<void>((done) => socket.close(() => done()))
+    return port
   }
 
   it('exits 1 naming a scenario file that is not JSON', async () => {
@@ -268,6 +292,37 @@ describe('wire check command', () => {
 
     expect(code).toBe(1)
     expect(stdout).toContain('0 of 1 scenarios passed')
+  }, 15_000)
+
+  it('exits 1 for a transport scenario that fails after the logger starts', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wire-check-'))
+    dirs.push(dir)
+    const file = join(dir, 'bad-senders.json')
+    writeFileSync(file, JSON.stringify({ name: 'bad senders', senders: 5 }))
+    const port = await sparePort()
+
+    const { code, stdout } = await runWireCheck(
+      [file, '--transport', 'sacn', '--port', String(port)],
+      15_000,
+    )
+
+    expect(stdout).toContain('0 of 1 scenarios passed')
+    expect(code).toBe(1)
+  }, 30_000)
+
+  it('exits 2 for a folder that holds no .json scenario', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wire-check-'))
+    dirs.push(dir)
+    const empty = join(dir, 'empty')
+    mkdirSync(empty)
+    writeFileSync(join(dir, 'A.JSON'), '{}')
+
+    const emptyRun = await runWireCheck([empty])
+    const upperCaseRun = await runWireCheck([dir])
+
+    expect(emptyRun.code).toBe(2)
+    expect(emptyRun.stderr).toContain(`No .json scenario files in ${empty}`)
+    expect(upperCaseRun.code).toBe(2)
   }, 15_000)
 
   it('exits 2 on an unknown flag', async () => {

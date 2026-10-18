@@ -13,7 +13,8 @@
  *   --transport <name>    sacn or artnet: also send through that sender and listen with dmx-log
  *   --port <n>            the spare UDP port for --transport (default 5599)
  *
- * Exits 1 when a scenario fails or cannot run, and 2 on a usage error.
+ * Exits 1 when a scenario fails or cannot run, and 2 on a usage error, such as a folder with no
+ * .json scenario.
  */
 import { spawn } from 'node:child_process'
 import {
@@ -81,7 +82,10 @@ function parseArgs(argv) {
   return { paths, table, out, transport, port }
 }
 
-/** @param {string[]} paths @returns {string[]} the scenario files, folders expanded to their .json files */
+/**
+ * @param {string[]} paths @returns {string[]} the scenario files, folders expanded to their .json
+ *   files. Throws for a folder with none.
+ */
 function scenarioFiles(paths) {
   return paths.flatMap((path) => {
     let isDirectory
@@ -91,12 +95,12 @@ function scenarioFiles(paths) {
       // Its scenario fails to load and is reported with the reason.
       return [path]
     }
-    return isDirectory
-      ? readdirSync(path)
-          .filter((name) => name.endsWith('.json'))
-          .sort()
-          .map((name) => join(path, name))
-      : [path]
+    if (!isDirectory) return [path]
+    const names = readdirSync(path)
+      .filter((name) => name.endsWith('.json'))
+      .sort()
+    if (names.length === 0) throw new Error(`No .json scenario files in ${path}`)
+    return names.map((name) => join(path, name))
   })
 }
 
@@ -115,8 +119,12 @@ function loadScenario(file) {
 
 /**
  * Starts dmx-log on the port and resolves once it has bound it, so it hears the sender that
- * binds the same port after it.
- * @returns {Promise<{ stop: () => Promise<{ rows: object[], stats: object }> }>}
+ * binds the same port after it. `stop` ends it and reads what it heard, and `kill` ends it at once
+ * and waits for its exit, doing nothing once it has exited.
+ * @returns {Promise<{
+ *   stop: () => Promise<{ rows: object[], stats: object }>,
+ *   kill: () => Promise<void>,
+ * }>}
  */
 function startLogger({ transport, port, dir }) {
   const rowsFile = join(dir, 'wire.ndjson')
@@ -146,6 +154,10 @@ function startLogger({ transport, port, dir }) {
             .filter((line) => line.trim() !== '')
             .map((line) => JSON.parse(line))
           return { rows, stats: JSON.parse(readFileSync(statsFile, 'utf8')) }
+        },
+        kill: async () => {
+          if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+          await exited
         },
       })
     })
@@ -182,8 +194,9 @@ async function runLoopback(scenarios, transport, port) {
   const results = []
   for (const { file, scenario } of scenarios) {
     const dir = mkdtempSync(join(tmpdir(), 'wire-check-log-'))
+    let logger = null
     try {
-      const logger = await startLogger({ transport, port, dir })
+      logger = await startLogger({ transport, port, dir })
       const { slot, recorded, sent } = forwardedSender(scenario, transport)
       const loopback = { protocol: transport, port, universe: sent, slot }
       const [result] = await runCues({
@@ -196,6 +209,7 @@ async function runLoopback(scenarios, transport, port) {
     } catch (error) {
       results.push({ outcome: 'failed', message: error instanceof Error ? error.message : error })
     } finally {
+      await logger?.kill()
       rmSync(dir, { recursive: true, force: true })
     }
   }
@@ -216,15 +230,17 @@ function report(heading, rows, check, table) {
 
 async function main() {
   let args
+  let files
   try {
     args = parseArgs(process.argv.slice(2))
+    files = scenarioFiles(args.paths)
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)
     process.exitCode = 2
     return
   }
-  const { paths, table, out, transport, port } = args
-  const loaded = scenarioFiles(paths).map(loadScenario)
+  const { table, out, transport, port } = args
+  const loaded = files.map(loadScenario)
   const scenarios = loaded.filter(({ scenario }) => scenario !== undefined)
   const ran =
     transport === undefined
