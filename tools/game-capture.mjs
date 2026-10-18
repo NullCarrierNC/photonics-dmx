@@ -54,6 +54,7 @@ const {
   markRow,
   parseCapture,
   selectWindow,
+  checkPasses,
   schedule,
   latenessStats,
   scrubDatagram,
@@ -299,6 +300,7 @@ async function openSenders(senders) {
 /** Sends the window's datagrams on their recorded timing, pass after pass. */
 async function play({ header, rows, host, port, window, speed, passes, leadInMs }) {
   const picked = selectWindow(rows, window)
+  checkPasses(picked, passes)
   const plan = schedule(picked.rows, picked.startMs, speed)
   const sockets = await openSenders(captureStats(rows).senders.length)
   const waiter = createWaiter()
