@@ -55,6 +55,13 @@ export const safeDuration = (value: number | undefined, fallback: number, min = 
   return Math.max(min, value)
 }
 
+/** The effect marked as drawn over the look for an overlay cue, and with the cue it comes from. */
+export const markedEffect = (effect: Effect, overlay: boolean, source?: string): Effect => ({
+  ...effect,
+  ...(overlay ? { overlay: true } : {}),
+  ...(source !== undefined ? { source } : {}),
+})
+
 /**
  * A single-step look held until `frameMs` after it starts, for a look the next audio frame
  * replaces, so the light keeps it until then. A look that waits keeps its own timing.

@@ -4,6 +4,7 @@ import { DmxLightManager } from '../../../controllers/DmxLightManager'
 import { CompiledAudioCue } from '../compiler/NodeCueCompiler'
 import {
   ActionEffectFactory,
+  markedEffect,
   type ResolvedActionTiming,
   type ResolvedColorSetting,
 } from '../compiler/ActionEffectFactory'
@@ -355,7 +356,7 @@ export abstract class BaseAudioNodeCue {
             resolvedTiming,
             resolvedLayer: layer,
           })
-          const effect = built && this.drawsOverLook() ? { ...built, overlay: true } : built
+          const effect = built && markedEffect(built, this.drawsOverLook(), this.id)
 
           if (effect) {
             const running = state.activeLevelEffects.get(effectKey)

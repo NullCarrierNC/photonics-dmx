@@ -32,6 +32,8 @@ export interface EffectExecutionEngineOptions {
   consumeInitialClearPolicy?: () => boolean
   /** Whether the raising cue draws over the look. */
   overlay?: boolean
+  /** The id of the raising cue, which the effect's submissions name as their source. */
+  source?: string
   /** Re-entry policy; defaults to 'relaxed'. */
   revisitPolicy?: RevisitPolicy
   /**
@@ -103,6 +105,7 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
       runtimeCallbacks: options.runtimeCallbacks,
       consumeInitialClearPolicy: options.consumeInitialClearPolicy,
       overlay: options.overlay,
+      source: options.source,
     })
     this.instanceId = ++EffectExecutionEngine.nextInstanceId
     if (options.takeOver) {

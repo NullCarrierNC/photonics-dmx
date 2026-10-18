@@ -43,6 +43,7 @@ const accepting: ILightingController = {
   getMotionPattern: () => undefined,
   updateMotionPatternConfig: () => {},
   onMotionPatternsCleared: () => () => {},
+  onEffectApplied: () => () => {},
   removeEffectCallback: () => {},
   onBeat: () => {},
   onMeasure: () => {},
@@ -117,6 +118,7 @@ export function completingLightingController(
   let blackouts: Array<() => void> = []
   let lastLayer0Name = ''
   const wipeListeners = new Set<() => void>()
+  const appliedListeners = new Set<(effect: Effect) => void>()
 
   const isRunning = (name: string): boolean =>
     Array.from(slots.values()).some((slot) => slot.name === name)
@@ -155,6 +157,7 @@ export function completingLightingController(
       }
     }
     fireUnscheduled(displaced)
+    for (const listener of Array.from(appliedListeners)) listener(effect)
   }
   const blackoutPending = (): boolean => blackouts.length > 0
   const settleBlackouts = (): void => {
@@ -253,6 +256,12 @@ export function completingLightingController(
       wipeListeners.add(listener)
       return () => {
         wipeListeners.delete(listener)
+      }
+    },
+    onEffectApplied: (listener) => {
+      appliedListeners.add(listener)
+      return () => {
+        appliedListeners.delete(listener)
       }
     },
     blackout: (duration) => {

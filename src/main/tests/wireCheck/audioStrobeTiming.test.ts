@@ -47,7 +47,11 @@ async function whiteSends(
   strobe: string,
   strobeMs: number,
   leadMs: number,
-  { between = false, change = strobeMs }: { between?: boolean; change?: number } = {},
+  {
+    between = false,
+    change = strobeMs,
+    cueFiles,
+  }: { between?: boolean; change?: number; cueFiles?: WireScenario['cueFiles'] } = {},
 ): Promise<{ ms: number; white: boolean }[]> {
   const step = (durationMs: number, cue = 'audio-sk-cool-auto', bpm = 120) =>
     ({ type: 'audio', cue, level: 0.6, bpm, durationMs }) as const
@@ -58,6 +62,7 @@ async function whiteSends(
       rig,
       audioLibrary: 'audio-stagekit',
       outputRateHz: 44,
+      cueFiles,
       steps: [
         step(leadMs),
         { ...step(change, 'audio-sk-cool-auto', between ? 0 : 120), strobe, mark: 'strobe' },
@@ -74,6 +79,23 @@ async function whiteSends(
       ms: send.ms - start,
       white: [2, 3, 4].every((channel) => (send.buffer[channel] ?? 0) > 200),
     }))
+}
+
+const STAGE_KIT_AUDIO = 'cues/audio/audio-stagekit.json'
+
+/** Stage Kit Audio with Strobe Medium flashing on each call, from its first frame. */
+function strobeMediumOnItsCall(): Record<string, unknown> {
+  const library = JSON.parse(
+    fs.readFileSync(
+      path.join(__dirname, '../../../../resources/defaults/node-data', STAGE_KIT_AUDIO),
+      'utf-8',
+    ),
+  )
+  const strobe = library.cues.find(
+    (cue: { cueTypeId: string }) => cue.cueTypeId === 'audio-sk-strobe-medium',
+  )
+  for (const event of strobe.nodes.events) event.eventType = 'cue-called'
+  return library
 }
 
 /** Light A's white spans on the wire, each from its first white send to the next send that is not. */
@@ -112,6 +134,18 @@ describe('Stage Kit Audio strobe flashes', () => {
 
   it.each(STROBES)('show no flash for %s strobed for one frame between beats', async (strobe) => {
     expect(whiteSpans(await whiteSends(strobe, AUDIO_FRAME_MS, 300, { between: true }))).toEqual([])
+  })
+
+  it('show a strobe that flashes on its call, strobed for one frame between beats, for two sends', async () => {
+    const spans = whiteSpans(
+      await whiteSends('audio-sk-strobe-medium', AUDIO_FRAME_MS, 300, {
+        between: true,
+        cueFiles: { [STAGE_KIT_AUDIO]: strobeMediumOnItsCall() },
+      }),
+    )
+
+    expect(spans).toHaveLength(1)
+    expect(spans[0].off - spans[0].on).toBeGreaterThanOrEqual(2 * SEND_MS)
   })
 
   it.each([50, 120, 200, 260])(

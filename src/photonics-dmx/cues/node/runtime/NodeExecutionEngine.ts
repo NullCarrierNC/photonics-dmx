@@ -111,6 +111,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
       runtimeCallbacks: options.runtimeCallbacks,
       consumeInitialClearPolicy: options.consumeInitialClearPolicy,
       overlay: options.overlay,
+      source: cueId,
     })
     this.compiledCue = compiledCue
     this.cueId = cueId
@@ -524,6 +525,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
           runtimeCallbacks: this.runtimeCallbacks,
           consumeInitialClearPolicy: this.consumeInitialClearPolicy,
           overlay: this.overlay,
+          source: this.source,
           // The raising cue's mode, so cue-data inside the effect reads the frame that raised it.
           callerMode: this.mode,
           unknownValues: this.unknownValues,
