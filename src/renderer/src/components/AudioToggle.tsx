@@ -50,7 +50,7 @@ const AudioToggle = ({
       if (!result.success) {
         log.error('Failed to save audio enabled state:', result.error)
         setIsAudioEnabled(!newState) // Revert on failure
-        // Audio has no error channel of its own, so the window whose switch was pressed says why.
+        // Main answers a press to the window that made it, so this window says why.
         showToast(`Audio: ${result.error}`, 'error', 5000)
       }
     } catch (error) {

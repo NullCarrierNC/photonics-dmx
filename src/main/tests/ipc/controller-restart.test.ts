@@ -217,6 +217,23 @@ describe('ControllerManager restart', () => {
     expect(listeners.audio.enableAudio).toHaveBeenCalledWith(true, expect.any(Function))
   })
 
+  it('tells every window why audio stays off when its restore is refused', async () => {
+    const listeners = listenerStub()
+    listeners.audio.getIsAudioEnabled.mockReturnValue(true)
+    listeners.audio.enableAudio.mockImplementation(() =>
+      Promise.resolve({ success: false, error: 'No rig is active, so it cannot start.' }),
+    )
+    const { manager } = stubbedManager({ listeners })
+
+    await manager.restartControllers()
+
+    expect(sendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.AUDIO_ERROR, {
+      type: 'restore-refused',
+      message: 'No rig is active, so it cannot start.',
+      autoDisabled: true,
+    })
+  })
+
   it('brings back the listener alone when a snapshot holds both it and audio', async () => {
     const listeners = listenerStub()
     listeners.audio.getIsAudioEnabled.mockReturnValue(true)

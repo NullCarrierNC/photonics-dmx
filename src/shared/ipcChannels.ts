@@ -280,6 +280,8 @@ export const RENDERER_RECEIVE = {
   SENDER_NETWORK_ERROR: 'sender-network-error',
   YARG_ERROR: 'yarg-error',
   RB3_ERROR: 'rb3-error',
+  /** Audio stayed off for a reason no switch press answered, such as a refused restore. */
+  AUDIO_ERROR: 'audio-error',
   CONTROLLERS_RESTARTED: 'controllers-restarted',
   /**
    * A DMX rig was saved or deleted, so every window reads the rigs again. Sent before the restart

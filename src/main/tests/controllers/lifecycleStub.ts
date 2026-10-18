@@ -60,7 +60,7 @@ export function listenerStub() {
     audio: {
       getIsAudioEnabled: jest.fn().mockReturnValue(false),
       disableAudio: jest.fn().mockImplementation(() => Promise.resolve()),
-      enableAudio: jest.fn().mockImplementation(() => Promise.resolve()),
+      enableAudio: jest.fn().mockImplementation(() => Promise.resolve({ success: true })),
       refreshAudioCueSelection: jest.fn(),
     },
   }
