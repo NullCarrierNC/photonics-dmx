@@ -1,6 +1,6 @@
 /**
  * The Once Per Song lock one selection policy keeps for the live song: whether it holds, the
- * choice it holds the song to, and the pick the policy itself rolled for what plays now.
+ * choice it holds the song to, and the pick playing now that a mid-song switch locks.
  */
 export class SongLock<T> {
   private songLive = false
@@ -57,9 +57,9 @@ export class SongLock<T> {
     if (this.engaged) this.choice = choice
   }
 
-  /** What plays now: a pick the policy rolled, or null for any other. */
-  public notePlaying(rolled: T | null): void {
-    this.playing = rolled
+  /** What plays now, or null for nothing a mid-song switch should hold the song to. */
+  public notePlaying(playing: T | null): void {
+    this.playing = playing
   }
 
   /** Drop the held choice and the playing pick when they match, so neither can seed or hold. */

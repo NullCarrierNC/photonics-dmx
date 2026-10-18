@@ -16,6 +16,8 @@ export interface MotionCueSource<TCue> {
   getRandomMotionCue(): TCue | null
   getMotionCueImplementation(ref: MotionCueRef): TCue | null
   findMotionCueRef(cue: TCue): MotionCueRef | null
+  /** The motion program running now, or null for none, which a switch to once per song locks. */
+  noteMotionPlaying(ref: MotionCueRef | null): void
 }
 
 /** A motion cue as the coordinator handles it: one it can stop on every chain at once. */
@@ -276,6 +278,7 @@ export class MotionSelectionCoordinator<TCue extends StoppableMotionCue = INetCu
     this.currentPick = { source, manualFallback }
     const ref = this.registry.findMotionCueRef(motionCue)
     this.currentRef = ref
+    this.registry.noteMotionPlaying(ref)
     if (ref) {
       this.emit(ref, source, manualFallback)
     }
@@ -321,6 +324,7 @@ export class MotionSelectionCoordinator<TCue extends StoppableMotionCue = INetCu
     this.currentMotionCueStartTime = null
     this.currentPick = null
     this.currentRef = null
+    this.registry.noteMotionPlaying(null)
   }
 
   private emit(

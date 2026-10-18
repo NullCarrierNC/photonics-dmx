@@ -86,6 +86,7 @@ describe('MotionSelectionState', () => {
 
     it('locks the song on the motion cue playing at the switch', () => {
       expect(pick(0)).toBe('c1')
+      state.notePlaying({ groupId: 'g1', cueId: 'c1' })
       state.setMotionSelectionMode('oncePerSong')
 
       expect(pick(0.99)).toBe('c1')

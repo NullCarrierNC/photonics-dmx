@@ -31,7 +31,7 @@ describe('a YARG song that opens on a strobe', () => {
     }
   })
 
-  it('plays the strobe on the first gameplay frames, which still carry the menu cue', async () => {
+  it('plays the strobe after the song-start blackout on frames carrying the menu cue', async () => {
     const registry = CueRegistry.create()
     const menu = fakeCue(CueStyle.Primary, 'menu')
     const strobe = fakeCue(CueStyle.Secondary, 'strobe')
@@ -41,7 +41,8 @@ describe('a YARG song that opens on a strobe', () => {
         String(cueType).startsWith('Strobe') ? strobe : menu,
       )
     jest.spyOn(registry, 'getRandomMotionCue').mockReturnValue(null)
-    const handler = new CueHandler({} as DmxLightManager, fakeLightingController(), { registry })
+    const sequencer = fakeLightingController()
+    const handler = new CueHandler({} as DmxLightManager, sequencer, { registry })
     handler.setMotionEnabled(false)
     const listener = new YargNetworkListener(handler as unknown as CueRuntime, {
       getFallbackCueTimeMs: () => 0,
@@ -50,11 +51,23 @@ describe('a YARG song that opens on a strobe', () => {
 
     listener.processCueData(frame({ currentScene: 'Menu', lightingCue: CueType.Menu }))
     await settle()
-    listener.processCueData(
-      frame({ currentScene: 'Gameplay', lightingCue: CueType.Menu, strobeState: 'Strobe_Fast' }),
-    )
-    await settle()
+    for (const beat of ['Off', 'Strong', 'Off'] as const) {
+      listener.processCueData(
+        frame({
+          currentScene: 'Gameplay',
+          lightingCue: CueType.Menu,
+          strobeState: 'Strobe_Fast',
+          beat,
+        }),
+      )
+      await settle()
+    }
 
+    expect(sequencer.blackout).toHaveBeenCalledTimes(1)
     expect(strobe.execute).toHaveBeenCalled()
+    expect(strobe.execute.mock.invocationCallOrder[0]).toBeGreaterThan(
+      sequencer.blackout.mock.invocationCallOrder[0],
+    )
+    expect(strobe.onStop).not.toHaveBeenCalled()
   })
 })

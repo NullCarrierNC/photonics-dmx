@@ -356,4 +356,65 @@ describe('MotionSelectionCoordinator', () => {
       expect(old.onStop).toHaveBeenCalledTimes(1)
     })
   })
+
+  describe('a mid-song switch to once per song', () => {
+    const programs = { m1: makeFakeCue('m1'), m2: makeFakeCue('m2') }
+    let motionRegistry: CueRegistry
+    let probability: number
+
+    beforeEach(() => {
+      motionRegistry = CueRegistry.create()
+      motionRegistry.registerGroup({
+        id: 'g1',
+        name: 'g1',
+        cues: new Map(),
+        motionCues: new Map(Object.entries(programs)),
+      })
+      motionRegistry.setEnabledMotionGroups(['g1'])
+      motionRegistry.onMotionSongStart()
+      probability = 100
+    })
+
+    const motion = (): MotionSelectionCoordinator =>
+      build({ registry: motionRegistry, getMotionCueProbabilityPercent: () => probability })
+    const pick = (coordinator: MotionSelectionCoordinator, cueKey: string, roll: number) => {
+      jest.spyOn(Math, 'random').mockReturnValue(roll)
+      return coordinator.select({}, { cueKey })?.cueId
+    }
+
+    it('locks the song on the motion program picked by hand', () => {
+      const coordinator = motion()
+      coordinator.setManualMotionRef({ groupId: 'g1', cueId: 'm2' })
+      expect(pick(coordinator, 'Verse', 0)).toBe('m2')
+
+      motionRegistry.setMotionSelectionMode('oncePerSong')
+      coordinator.setManualMotionRef(null)
+
+      expect(pick(coordinator, 'Chorus', 0)).toBe('m2')
+    })
+
+    it('seeds the lock from the next pick when the probability left no motion running', () => {
+      const coordinator = motion()
+      expect(pick(coordinator, 'Verse', 0)).toBe('m1')
+      probability = 0
+      expect(pick(coordinator, 'Chorus', 0)).toBeUndefined()
+
+      motionRegistry.setMotionSelectionMode('oncePerSong')
+      probability = 100
+
+      expect(pick(coordinator, 'Verse', 0.99)).toBe('m2')
+      expect(pick(coordinator, 'Chorus', 0)).toBe('m2')
+    })
+
+    it('seeds the lock from the next pick when motion stopped', () => {
+      const coordinator = motion()
+      expect(pick(coordinator, 'Verse', 0)).toBe('m1')
+      coordinator.stop()
+
+      motionRegistry.setMotionSelectionMode('oncePerSong')
+
+      expect(pick(coordinator, 'Chorus', 0.99)).toBe('m2')
+      expect(pick(coordinator, 'Verse', 0)).toBe('m2')
+    })
+  })
 })

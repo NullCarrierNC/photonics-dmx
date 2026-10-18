@@ -150,6 +150,7 @@ export function buildControllerCollaborators(
         onYargFrame: (frame) => host.getAccessoryRuntime?.().observeCueFrame(frame),
         onRb3Fog: (fog) => host.getAccessoryRuntime?.().observeRb3Fog(fog),
         onGameSessionEnded: () => host.getAccessoryRuntime?.().resetGameState(),
+        onGameQuiet: () => host.getAccessoryRuntime?.().gameWentQuiet(),
         sendSenderError: (message: string) => {
           sendToAllWindows(RENDERER_RECEIVE.SENDER_ERROR, message)
         },

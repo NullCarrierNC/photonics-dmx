@@ -85,6 +85,23 @@ describe('AccessoryRuntime fog', () => {
     expect(firing()).toBe(false)
   })
 
+  it.each([
+    [
+      'YARG',
+      (runtime: AccessoryRuntime, on: boolean) => runtime.observeCueFrame(frame({ fogState: on })),
+    ],
+    ['RB3', (runtime: AccessoryRuntime, on: boolean) => runtime.observeRb3Fog(on)],
+  ])('stops %s fog when the game goes quiet and fires on its fog again', (_, fog) => {
+    const { runtime, firing } = setup([smokeMachine({ maxDurationMs: 60_000 })])
+
+    fog(runtime, true)
+    runtime.gameWentQuiet()
+    expect(firing()).toBe(false)
+    fog(runtime, true)
+
+    expect(firing()).toBe(true)
+  })
+
   it('ignores fog in a simulated frame', () => {
     const { runtime, firing } = setup()
 

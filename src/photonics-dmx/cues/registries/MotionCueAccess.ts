@@ -85,6 +85,10 @@ export class MotionCueAccess<K extends string, V, G extends MotionCapableGroup<K
     )
   }
 
+  public noteMotionPlaying(ref: MotionCueRef | null): void {
+    this.motionState.notePlaying(ref)
+  }
+
   /**
    * Resolve a specific motion program when manual selection is active.
    * Returns null if the group is not motion-enabled, the cue is disabled, or the id is unknown.

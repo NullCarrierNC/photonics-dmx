@@ -10,7 +10,10 @@ import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
 import type { ProcessingMode } from '../../../photonics-dmx/processors/ProcessorManager'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { fakeLightingController } from '../../../photonics-dmx/tests/helpers/fakeLightingController'
-import { buildYargShutdownPacket } from '../../../photonics-dmx/tests/helpers/yargPacket'
+import {
+  buildYargPacket,
+  buildYargShutdownPacket,
+} from '../../../photonics-dmx/tests/helpers/yargPacket'
 import {
   buildGameStatePacket,
   buildRb3ePacket,
@@ -22,6 +25,13 @@ import {
   Rb3RightChannel,
 } from '../../../photonics-dmx/listeners/RB3/rb3eTypes'
 import type { FakeUdpSocket } from '../../../photonics-dmx/tests/helpers/fakeUdpSocket'
+import { AccessoryRuntime } from '../../../photonics-dmx/controllers/AccessoryRuntime'
+import { AccessoryOutputState } from '../../../photonics-dmx/controllers/AccessoryOutputState'
+import { MasterOutputState } from '../../../photonics-dmx/controllers/MasterOutputState'
+import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
+import { RB3_STROBE_WATCHDOG_MS } from '../../../photonics-dmx/listeners/RB3/StageKitTypes'
+import { DEFAULT_STROBE_WATCHDOG_MS } from '../../../photonics-dmx/processors/strobeWatchdog'
+import { SceneIndexByte } from '../../../photonics-dmx/listeners/YARG/yargTypes'
 
 const mockSockets: FakeUdpSocket[] = []
 
@@ -269,5 +279,86 @@ describe('ListenerCoordinator RB3 processing mode across a cycle', () => {
     expect(shutdown).toHaveBeenCalled()
     expect(chain.cueHandlers.rb3).toBeNull()
     expect(lc.getRb3Mode()).toBe('direct')
+  })
+})
+
+describe('ListenerCoordinator fog accessory', () => {
+  const runtimes: AccessoryRuntime[] = []
+
+  afterEach(() => {
+    jest.useRealTimers()
+    for (const runtime of runtimes.splice(0)) runtime.dispose()
+  })
+
+  /** A coordinator feeding a smoke machine whose burst runs up to a minute. */
+  function withFogger(mode: ProcessingMode = 'direct') {
+    const output = new AccessoryOutputState()
+    output.setAccessories([smokeMachine({ maxDurationMs: 60_000 })])
+    const runtime = new AccessoryRuntime({
+      output,
+      master: new MasterOutputState(),
+      liveInputEnabled: () => true,
+      inputsHeld: () => false,
+      consoleHoldsWire: () => false,
+      onStatesChanged: () => {},
+    })
+    runtimes.push(runtime)
+    const lc = new ListenerCoordinator({
+      ...makeDeps(() => mode),
+      onYargFrame: (frame) => runtime.observeCueFrame(frame),
+      onRb3Fog: (fog) => runtime.observeRb3Fog(fog),
+      onGameSessionEnded: () => runtime.resetGameState(),
+      onGameQuiet: () => runtime.gameWentQuiet(),
+    })
+    coordinators.push(lc)
+    return { lc, fogging: () => output.isFiring('smoke-1') }
+  }
+
+  const yargFog = (): Buffer =>
+    buildYargPacket({
+      datagramVersion: 5,
+      scene: SceneIndexByte.Gameplay,
+      fogState: true,
+      playerStarPower: [],
+    })
+
+  it.each(['direct', 'cue'] as const)(
+    'turns the fog off once RB3 goes quiet in %s mode',
+    async (mode) => {
+      jest.useFakeTimers({ doNotFake: ['setImmediate'] })
+      const { lc, fogging } = withFogger(mode)
+      await lc.enableRb3(true, async () => {})
+      const socket = mockSockets.at(-1)
+      socket?.emit('message', buildGameStatePacket(true))
+      socket?.emit('message', buildStageKitPacket(0x00, Rb3RightChannel.FogOn))
+      expect(fogging()).toBe(true)
+
+      jest.advanceTimersByTime(RB3_STROBE_WATCHDOG_MS + 1000)
+
+      expect(fogging()).toBe(false)
+    },
+  )
+
+  it('turns the fog off once YARG goes quiet', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate'] })
+    const { lc, fogging } = withFogger()
+    await lc.enableYarg(true, async () => {})
+    mockSockets.at(-1)?.emit('message', yargFog())
+    expect(fogging()).toBe(true)
+
+    jest.advanceTimersByTime(DEFAULT_STROBE_WATCHDOG_MS + 1000)
+
+    expect(fogging()).toBe(false)
+  })
+
+  it('turns the fog off when the YARG listener stops', async () => {
+    const { lc, fogging } = withFogger()
+    await lc.enableYarg(true, async () => {})
+    mockSockets.at(-1)?.emit('message', yargFog())
+    expect(fogging()).toBe(true)
+
+    await lc.disableYarg()
+
+    expect(fogging()).toBe(false)
   })
 })

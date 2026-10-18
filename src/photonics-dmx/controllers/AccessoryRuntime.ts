@@ -209,6 +209,13 @@ export class AccessoryRuntime {
     this.release((holder) => holder === 'fog' || holder === 'cue')
   }
 
+  /** The game went quiet, so the fog it held is off until it reports fog again. */
+  public gameWentQuiet(): void {
+    this.yargFog = false
+    this.rb3Fog = false
+    this.release((holder) => holder === 'fog')
+  }
+
   /** Takes the DMX Console opening or closing, ending every burst once it holds the wire. */
   public consoleChanged(): void {
     if (!this.outputOpen()) this.endBursts()

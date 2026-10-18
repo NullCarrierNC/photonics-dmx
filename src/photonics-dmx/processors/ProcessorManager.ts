@@ -44,6 +44,8 @@ export interface ProcessorManagerConfig {
   onRb3GameModeScheduleChange?: (info: Rb3GameModeSchedulePayload) => void
   /** The DMX output rate, which direct-mode strobes slow to so every flash reaches the wire. */
   getDmxOutputRateHz?: () => number
+  /** RB3E has sent nothing for the strobe watchdog's window. */
+  onQuiet?: () => void
 }
 
 /**
@@ -147,6 +149,7 @@ export class ProcessorManager extends EventEmitter {
         this.config.stageKitConfig,
         this.cueHandler, // Pass cue handler for menu state handling
         this.config.getDmxOutputRateHz,
+        this.config.onQuiet,
       )
       // One subscription for the processor's life, however often a listener is attached.
       this.stageKitDirectProcessor.on('cueHandled', (cueData: CueData) => {
@@ -184,6 +187,7 @@ export class ProcessorManager extends EventEmitter {
           getRotationEnabled: this.config.getRb3RotationEnabled,
           onPrimaryCueChange: this.config.onRb3PrimaryCueChange,
           onGameModeScheduleChange: this.config.onRb3GameModeScheduleChange,
+          onQuiet: this.config.onQuiet,
         },
       )
     }

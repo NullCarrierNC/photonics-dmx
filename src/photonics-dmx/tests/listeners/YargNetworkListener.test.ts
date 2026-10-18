@@ -320,14 +320,14 @@ describe('YargNetworkListener', () => {
       keyframe: 'Off',
     })
 
-    it('blacks out and leaves the menu cue alone once gameplay is running', () => {
+    it('blacks out and leaves the menu cue alone while gameplay is running', () => {
       startAtTheMenu()
 
       listener.processCueData(frame('Gameplay', CueType.Menu, 'Off'))
       listener.processCueData(frame('Gameplay', CueType.Menu, 'Strong'))
       listener.processCueData(frame('Gameplay', CueType.Menu, 'Off'))
 
-      expect(dispatchedCues()).toEqual([CueType.Menu, CueType.Blackout_Fast])
+      expect(dispatchedCues()).toEqual([CueType.Blackout_Fast])
     })
 
     it('dispatches the chart cue that follows it', () => {
@@ -337,7 +337,7 @@ describe('YargNetworkListener', () => {
       listener.processCueData(frame('Gameplay', CueType.Menu, 'Strong'))
       listener.processCueData(frame('Gameplay', CueType.Verse, 'Off'))
 
-      expect(dispatchedCues()).toEqual([CueType.Menu, CueType.Blackout_Fast, CueType.Verse])
+      expect(dispatchedCues()).toEqual([CueType.Blackout_Fast, CueType.Verse])
     })
 
     it('dispatches the menu cue while the menu is showing', () => {
@@ -361,10 +361,13 @@ describe('YargNetworkListener', () => {
       'still dispatches %s while gameplay is running',
       (cue) => {
         startAtTheMenu()
+        listener.processCueData(frame('Gameplay', CueType.Menu, 'Off'))
+        listener.processCueData(frame('Gameplay', CueType.Menu, 'Strong'))
+        cueHandler.handleCue.mockClear()
 
         listener.processCueData(frame('Gameplay', cue, 'Off'))
 
-        expect(dispatchedCues()).toContain(cue)
+        expect(dispatchedCues()).toEqual([cue])
       },
     )
   })
@@ -480,6 +483,61 @@ describe('YargNetworkListener', () => {
       listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
 
       expect(cueHandler.notifySongStart).toHaveBeenCalledTimes(1)
+    })
+
+    /** A frame that asks for a look, a strobe, a beat and a keyframe at once. */
+    const busyFrame = (
+      currentScene: CueData['currentScene'],
+      lightingCue: CueType,
+      strobeState: CueData['strobeState'],
+    ): CueData => ({
+      ...defaultCueData,
+      currentScene,
+      lightingCue,
+      strobeState,
+      beat: 'Strong',
+      keyframe: 'Next',
+    })
+
+    const expectNothingDispatched = (): void => {
+      expect(cueHandler.handleCue).not.toHaveBeenCalled()
+      expect(cueHandler.handleBeat).not.toHaveBeenCalled()
+      expect(cueHandler.handleKeyframeNext).not.toHaveBeenCalled()
+    }
+
+    it('dispatches nothing from the datagram that opens a song', () => {
+      listener.processCueData({ ...defaultCueData, currentScene: 'Menu' })
+      cueHandler.handleCue.mockClear()
+
+      listener.processCueData(busyFrame('Gameplay', CueType.Verse, 'Strobe_Fast'))
+      expectNothingDispatched()
+      listener.processCueData(busyFrame('Gameplay', CueType.Verse, 'Strobe_Fast'))
+
+      expect(cueHandler.handleCue.mock.calls.map((c) => c[0])).toEqual([
+        CueType.Blackout_Fast,
+        CueType.Verse,
+        CueType.Strobe_Fast,
+      ])
+      expect(cueHandler.notifySongStart.mock.invocationCallOrder[0]).toBeLessThan(
+        cueHandler.handleCue.mock.invocationCallOrder[1],
+      )
+      expect(cueHandler.handleBeat).toHaveBeenCalledTimes(1)
+      expect(cueHandler.handleKeyframeNext).toHaveBeenCalledTimes(1)
+    })
+
+    it('dispatches nothing from the first datagram off Gameplay', () => {
+      listener.processCueData(busyFrame('Gameplay', CueType.Verse, 'Strobe_Fast'))
+      jest.clearAllMocks()
+
+      listener.processCueData(busyFrame('Score', CueType.Menu, 'Strobe_Off'))
+      expectNothingDispatched()
+      listener.processCueData(busyFrame('Score', CueType.Menu, 'Strobe_Off'))
+
+      expect(cueHandler.notifySongEnd).toHaveBeenCalledTimes(1)
+      expect(cueHandler.handleCue.mock.calls.map((c) => c[0])).toEqual([
+        CueType.Menu,
+        CueType.Strobe_Off,
+      ])
     })
 
     it('starts no second song for one late Gameplay datagram after a song ends', () => {
