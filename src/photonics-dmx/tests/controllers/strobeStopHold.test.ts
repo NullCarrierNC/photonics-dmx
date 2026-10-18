@@ -1,6 +1,38 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { StrobeStopHold } from '../../controllers/strobeStopHold'
+import { StrobeFlashStart, StrobeStopHold } from '../../controllers/strobeStopHold'
 import { monotonicNowMs } from '../../../shared/time'
+import type { Effect, EffectTransition } from '../../types'
+
+/** A one-step effect drawing `level` white, its first step waiting as `wait` gives. */
+function flash(level: number, wait: Partial<EffectTransition> = {}): Effect {
+  return {
+    id: 'flash',
+    description: '',
+    transitions: [
+      {
+        lights: [],
+        layer: 200,
+        waitForCondition: 'none',
+        waitForTime: 0,
+        transform: {
+          color: {
+            red: level,
+            green: level,
+            blue: level,
+            intensity: level,
+            opacity: 1,
+            blendMode: 'replace',
+          },
+          easing: 'linear',
+          duration: 0,
+        },
+        waitUntilCondition: 'none',
+        waitUntilTime: 0,
+        ...wait,
+      },
+    ],
+  }
+}
 
 describe('StrobeStopHold', () => {
   beforeEach(() => {
@@ -58,5 +90,72 @@ describe('StrobeStopHold', () => {
     jest.advanceTimersByTime(100)
 
     expect(stop).not.toHaveBeenCalled()
+  })
+})
+
+describe('StrobeFlashStart', () => {
+  beforeEach(() => {
+    jest.useFakeTimers()
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('starts each flash from its latest lit submission', () => {
+    const start = new StrobeFlashStart()
+    start.submitted(flash(255))
+    jest.advanceTimersByTime(30)
+    const later = monotonicNowMs()
+    start.submitted(flash(255))
+
+    expect(start.startedAt).toBe(later)
+  })
+
+  it('keeps the flash start through a dark submission', () => {
+    const start = new StrobeFlashStart()
+    start.submitted(flash(255))
+    const lit = monotonicNowMs()
+    jest.advanceTimersByTime(30)
+    start.submitted(flash(0))
+
+    expect(start.startedAt).toBe(lit)
+  })
+
+  it('has no flash start while only dark submissions came', () => {
+    const start = new StrobeFlashStart()
+    start.submitted(flash(0))
+
+    expect(start.startedAt).toBeNull()
+  })
+
+  it('starts a flash waiting on a delay once the delay has passed', () => {
+    const start = new StrobeFlashStart()
+    start.submitted(flash(255, { waitForCondition: 'delay', waitForTime: 40 }))
+
+    expect(start.startedAt).toBe(monotonicNowMs() + 40)
+  })
+
+  it('starts a flash waiting on beats on the last beat it waits for', () => {
+    const start = new StrobeFlashStart()
+    start.submitted(flash(255))
+    const earlier = monotonicNowMs()
+    start.submitted(flash(255, { waitForCondition: 'beat', waitForConditionCount: 2 }))
+    jest.advanceTimersByTime(20)
+    start.beat()
+    expect(start.startedAt).toBe(earlier)
+
+    jest.advanceTimersByTime(20)
+    start.beat()
+    expect(start.startedAt).toBe(monotonicNowMs())
+  })
+
+  it('starts over from the given flash start with no step waiting', () => {
+    const start = new StrobeFlashStart()
+    start.submitted(flash(255, { waitForCondition: 'beat' }))
+    start.reset(5)
+    start.beat()
+
+    expect(start.startedAt).toBe(5)
   })
 })

@@ -12,12 +12,11 @@ import { ILightingController } from '../controllers/sequencer/interfaces'
 import { DmxLightManager } from '../controllers/DmxLightManager'
 import { StrobeStateManager } from '../controllers/StrobeStateManager'
 import { firstFlashMs, getDmxOutputRateHz } from '../controllers/outputPacing'
-import { StrobeStopHold } from '../controllers/strobeStopHold'
+import { StrobeFlashStart, StrobeStopHold } from '../controllers/strobeStopHold'
 import type { MotionCueChangePayload } from '../../shared/ipc/common'
 import type { MotionSelectionCoordinator } from './MotionSelectionCoordinator'
 import { createAudioMotionCoordinator } from './audioMotionCoordinator'
 import { createLogger } from '../../shared/logger'
-import { monotonicNowMs } from '../../shared/time'
 const log = createLogger('AudioCueHandler')
 
 /**
@@ -53,16 +52,13 @@ export class AudioCueHandler extends EventEmitter {
   private currentPrimaryCue: IAudioCue | null = null
   private currentSecondaryCue: IAudioCue | null = null
   private currentStrobeCue: IAudioCue | null = null
-  /**
-   * When the sequencer accepted the running strobe cue's first submission, which starts its first
-   * flash, or null before one.
-   */
-  private strobeFlashedAt: number | null = null
-  /** Holds a strobe's end until its first flash has been shown. */
+  /** When the running strobe cue's latest lit flash started. */
+  private readonly strobeFlash = new StrobeFlashStart()
+  /** Holds a strobe's end until the flash it lands in has been shown. */
   private readonly strobeStopHold = new StrobeStopHold()
   /**
-   * Strobes another strobe replaced, each with the hold that ends it once its first flash has been
-   * shown and when that flash started.
+   * Strobes another strobe replaced, each with the hold that ends it once the flash it was showing
+   * has been shown and when that flash started.
    */
   private readonly retiringStrobes = new Map<
     IAudioCue,
@@ -96,9 +92,7 @@ export class AudioCueHandler extends EventEmitter {
     })
     this.unsubscribeStrobeGate = this.strobeState.onOutputDisabled(() => this.refuseRunningStrobe())
     this.unsubscribeEffectApplied = this.sequencer.onEffectApplied((effect) => {
-      if (this.strobeFlashedAt === null && effect.source === this.currentStrobeCue?.id) {
-        this.strobeFlashedAt = monotonicNowMs()
-      }
+      if (effect.source === this.currentStrobeCue?.id) this.strobeFlash.submitted(effect)
     })
   }
 
@@ -185,6 +179,8 @@ export class AudioCueHandler extends EventEmitter {
     const runs = [...cues].map(async (cue) =>
       cue.execute(cueData, this.sequencer, this.lightManager),
     )
+    // The frame's beat draws a strobe step submitted to wait for it.
+    if (audioData.beatDetected) this.strobeFlash.beat()
     for (const run of await Promise.allSettled(runs)) {
       if (run.status === 'rejected') throw run.reason
     }
@@ -305,7 +301,7 @@ export class AudioCueHandler extends EventEmitter {
 
   private assignStrobeSlot(cueType: AudioCueType | null): void {
     if (cueType == null || cueType === '') {
-      this.stopStrobeAfterFirstFlash()
+      this.stopStrobeAfterFlash()
       return
     }
 
@@ -327,19 +323,19 @@ export class AudioCueHandler extends EventEmitter {
     // A strobe back on before its end landed carries on as it was.
     this.strobeStopHold.cancel()
     if (this.currentStrobeCue !== cue) {
-      this.retireStrobe(this.currentStrobeCue, this.strobeFlashedAt)
+      this.retireStrobe(this.currentStrobeCue, this.strobeFlash.startedAt)
       const retiring = this.retiringStrobes.get(cue)
       retiring?.hold.cancel()
       this.retiringStrobes.delete(cue)
       this.currentStrobeCue = cue
-      this.strobeFlashedAt = retiring?.flashedAt ?? null
+      this.strobeFlash.reset(retiring?.flashedAt ?? null)
     }
     this.strobeState.setActive(audioCueTypeToStrobeSlot(cueType), 'audio')
   }
 
   /**
-   * Ends a strobe another one replaced once its first flash has been shown, as a frame with no
-   * strobe ends it. A strobe that has drawn nothing stops at once.
+   * Ends a strobe another one replaced once the flash it is showing has been shown, as a frame with
+   * no strobe ends it. A strobe that has lit nothing stops at once.
    */
   private retireStrobe(cue: IAudioCue | null, flashedAt: number | null): void {
     if (!cue) return
@@ -349,7 +345,7 @@ export class AudioCueHandler extends EventEmitter {
     }
     const hold = new StrobeStopHold()
     this.retiringStrobes.set(cue, { hold, flashedAt })
-    hold.stopAfter(flashedAt, this.firstFlashHoldMs(), () => {
+    hold.stopAfter(flashedAt, this.flashHoldMs(), () => {
       this.retiringStrobes.delete(cue)
       cue.onStop?.()
     })
@@ -364,22 +360,22 @@ export class AudioCueHandler extends EventEmitter {
     this.retiringStrobes.clear()
   }
 
-  /** How long a strobe's first flash is held, counted from when it started. */
-  private firstFlashHoldMs(): number {
+  /** How long a strobe's flash is held, counted from when it started. */
+  private flashHoldMs(): number {
     return firstFlashMs(this.sequencer.getFrameIntervalMs(), getDmxOutputRateHz())
   }
 
   /**
-   * Stops the strobe as a frame with no strobe asks, once its first flash has been shown. A strobe
-   * that has drawn nothing has shown no flash and stops at once.
+   * Stops the strobe as a frame with no strobe asks, once the flash it lands in has been shown. A
+   * strobe that has lit nothing has shown no flash and stops at once.
    */
-  private stopStrobeAfterFirstFlash(): void {
-    const flashedAt = this.currentStrobeCue ? this.strobeFlashedAt : null
+  private stopStrobeAfterFlash(): void {
+    const flashedAt = this.currentStrobeCue ? this.strobeFlash.startedAt : null
     if (flashedAt === null) {
       this.stopStrobe()
       return
     }
-    this.strobeStopHold.stopAfter(flashedAt, this.firstFlashHoldMs(), () => this.stopStrobe())
+    this.strobeStopHold.stopAfter(flashedAt, this.flashHoldMs(), () => this.stopStrobe())
   }
 
   /** Stops the running strobe and gives up the strobe slot. The frames' next strobe runs. */

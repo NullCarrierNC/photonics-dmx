@@ -28,6 +28,11 @@ export function waitForDelayMs(transition: EffectTransition): number {
   return delayMs(transition.waitForTime, transition.waitForConditionCount)
 }
 
+/** How many events a transition waiting on an event waits for before it starts. */
+export function eventsBeforeStart(transition: EffectTransition): number {
+  return eventsToWait(transition.waitForConditionCount)
+}
+
 /** Whether a transition waits for anything before it starts. */
 export function waitsBeforeStart(transition: EffectTransition): boolean {
   switch (transition.waitForCondition) {
