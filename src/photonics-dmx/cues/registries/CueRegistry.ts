@@ -554,6 +554,10 @@ export class CueRegistry {
     return this.motion.getRandomMotionCue()
   }
 
+  public noteMotionPlaying(ref: MotionCueRef | null): void {
+    this.motion.noteMotionPlaying(ref)
+  }
+
   /**
    * Resolve a specific motion program when manual selection is active.
    * Returns null if the group is not motion-enabled, the cue is disabled, or the id is unknown.

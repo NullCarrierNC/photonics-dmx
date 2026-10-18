@@ -111,19 +111,22 @@ export class MotionSelectionState<TCue> {
     if (locked !== null) {
       const cue = getGroup(locked.groupId)?.motionCues?.get(locked.cueId)
       if (cue && !this.isMotionCueDisabled(locked.groupId, locked.cueId)) {
-        this.songLock.notePlaying(locked)
         return cue
       }
     }
 
     const picked = this.pickRandomMotionCue(getGroup, defaultGroupId)
-    this.songLock.notePlaying(picked && { groupId: picked.groupId, cueId: picked.cueId })
     if (!picked) {
       return null
     }
     this.songLock.seed({ groupId: picked.groupId, cueId: picked.cueId })
 
     return picked.cue
+  }
+
+  /** The program running now, whoever picked it, or null while no motion runs. */
+  notePlaying(pick: MotionPick | null): void {
+    this.songLock.notePlaying(pick)
   }
 
   private pickRandomMotionCue(
