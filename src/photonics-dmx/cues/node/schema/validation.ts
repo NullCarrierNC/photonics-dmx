@@ -389,7 +389,8 @@ export const validateCueFileForMode = (
   }
 }
 
-export const validateNodeCueFile = (value: unknown): NodeCueValidationResult => {
+/** Validates a cue file by the mode it declares. */
+const validateDeclaredMode = (value: unknown): NodeCueValidationResult => {
   if (!value || typeof value !== 'object') {
     return {
       valid: false,
@@ -414,6 +415,21 @@ export const validateNodeCueFile = (value: unknown): NodeCueValidationResult => 
     valid: false,
     errors: ['mode must be "yarg", "audio", or "rb3"'],
   }
+}
+
+/**
+ * Validates a cue file the editor checks or saves, or an import brings in. A cue holding a logic
+ * loop refuses the file here, as an effect's does, while the loader drops only that cue.
+ */
+export const validateNodeCueFile = (value: unknown): NodeCueValidationResult => {
+  const result = validateDeclaredMode(value)
+  if (!result.valid) return result
+  const loops = result.data.cues.flatMap((cue) =>
+    detectCycles(cue.connections, cue.nodes.logic ?? []).map(
+      (loop) => `cue '${cue.name}': ${loop}`,
+    ),
+  )
+  return loops.length > 0 ? { valid: false, errors: loops } : result
 }
 
 // ============================================================================

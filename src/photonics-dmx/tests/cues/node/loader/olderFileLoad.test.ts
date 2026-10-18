@@ -9,6 +9,10 @@ import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { CueType } from '../../../../cues/types/cueTypes'
 import { compileExpression } from '../../../../cues/node/runtime/expressionEvaluator'
+import {
+  validateCueFileForMode,
+  validateNodeCueFile,
+} from '../../../../cues/node/schema/validation'
 import { waitForDelayMs } from '../../../../controllers/sequencer/waitUntil'
 import { createMockRGBIP } from '../../../helpers/testFixtures'
 
@@ -627,7 +631,8 @@ describe('loading cue and effect files older builds wrote', () => {
       value: { source: 'literal', value },
     })
 
-    it('loads every other cue and names the one it refuses', async () => {
+    /** The Alpha 7 user library with two logic nodes in Intro setting each other in turn. */
+    function withLoopInIntro(): LibraryJson {
       const file = readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json')
       const intro = cueOf(file, 'Intro')
       const [event] = intro.connections.map((connection) => connection.from)
@@ -642,7 +647,11 @@ describe('loading cue and effect files older builds wrote', () => {
         { from: 'L1', to: 'L2' },
         { from: 'L2', to: 'L1' },
       ]
-      writeJson(path.join(cuesDir, 'my-alt1.json'), file)
+      return file
+    }
+
+    it('loads every other cue and names the one it refuses', async () => {
+      writeJson(path.join(cuesDir, 'my-alt1.json'), withLoopInIntro())
 
       const result = await loader.loadAll()
 
@@ -652,6 +661,21 @@ describe('loading cue and effect files older builds wrote', () => {
       expect(group?.cues.size).toBe(23)
       const [summary] = loader.getSummary().yarg
       expect(summary.errors).toEqual(["cue 'Intro': Circular dependency detected: L1 → L2 → L1"])
+    })
+
+    it('refuses the file in the editor, naming the loop on Validate and on Save', async () => {
+      const file = { ...withLoopInIntro(), version: 2 }
+      const loop = "cue 'Intro': Circular dependency detected: L1 → L2 → L1"
+
+      expect(validateNodeCueFile(file)).toEqual(
+        expect.objectContaining({ valid: false, errors: [loop] }),
+      )
+      const content = validateCueFileForMode('yarg', file)
+      if (!content.valid) throw new Error(content.errors.join(', '))
+      await expect(
+        loader.saveFile('yarg', 'loop.json', content.data, { createOnly: true }),
+      ).rejects.toThrow(loop)
+      expect(fs.existsSync(path.join(cuesDir, 'loop.json'))).toBe(false)
     })
   })
 
