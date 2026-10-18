@@ -69,8 +69,11 @@ export class YargNetworkListener extends EventEmitter {
   private lastScene: 'Unknown' | 'Menu' | 'Gameplay' | 'Score' | 'Calibration' | 'Practice' | null =
     null
 
-  /** One datagram has left Gameplay mid-song, and the song ends if the next one has left it too. */
-  private sceneLeavePending = false
+  /**
+   * One datagram has crossed into or out of Gameplay, and the song starts or ends if the next one
+   * is on the same side.
+   */
+  private sceneChangePending = false
 
   /** Bound while UDP bind() is pending; used to distinguish bind failures from runtime socket errors. */
   private startBindReject: ((reason: unknown) => void) | null = null
@@ -302,7 +305,7 @@ export class YargNetworkListener extends EventEmitter {
     this.lastReceivedData = null
     this.lastForwardedAt = 0
     this.lastScene = null
-    this.sceneLeavePending = false
+    this.sceneChangePending = false
     this.publishPostProcessing('Default')
   }
 
@@ -403,7 +406,7 @@ export class YargNetworkListener extends EventEmitter {
     this.lastReceivedData = YargCueData
 
     // A pending scene change is settled by the very next datagram, so that one is forwarded.
-    if (!forward && !this.sceneLeavePending) {
+    if (!forward && !this.sceneChangePending) {
       return
     }
 
@@ -551,22 +554,26 @@ export class YargNetworkListener extends EventEmitter {
   }
 
   /**
-   * Handle scene transitions. Gameplay reached from any other scene, or seen on the first frame of
-   * a session (a controller restart or a listener enabled mid-song), starts a song: the rig blacks
-   * out to clear whatever the previous screen lit, and the song's group selection begins. Leaving
-   * Gameplay ends the song once two datagrams in a row are off it, since one alone can be a late
-   * or stray datagram, and the listener stays in the song until then.
+   * Handle scene transitions. Gameplay seen on the first frame of a session (a controller restart
+   * or a listener enabled mid-song), or reached from any other scene once two datagrams in a row
+   * are in it, starts a song: the rig blacks out to clear whatever the previous screen lit, and the
+   * song's group selection begins. Leaving Gameplay ends the song once two datagrams in a row are
+   * off it. One datagram alone can be a late or stray one, so the listener stays in the scene it
+   * was in until the next datagram settles the change.
    * @param currentScene The current scene from the YARG packet
    * @returns The scene the listener is in after this frame
    */
   private handleSceneTransition(
     currentScene: 'Unknown' | 'Menu' | 'Gameplay' | 'Score' | 'Calibration' | 'Practice',
   ): CueData['currentScene'] {
-    if (this.lastScene === 'Gameplay' && currentScene !== 'Gameplay' && !this.sceneLeavePending) {
-      this.sceneLeavePending = true
-      return 'Gameplay'
+    const lastScene = this.lastScene
+    const crossesGameplay =
+      lastScene !== null && (lastScene === 'Gameplay') !== (currentScene === 'Gameplay')
+    if (crossesGameplay && !this.sceneChangePending) {
+      this.sceneChangePending = true
+      return lastScene
     }
-    this.sceneLeavePending = false
+    this.sceneChangePending = false
 
     if (this.lastScene !== null && this.lastScene !== currentScene) {
       log.info(`YARG: Scene transition detected: ${this.lastScene} -> ${currentScene}`)

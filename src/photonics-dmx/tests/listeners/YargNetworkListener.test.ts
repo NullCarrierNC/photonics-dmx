@@ -320,15 +320,14 @@ describe('YargNetworkListener', () => {
       keyframe: 'Off',
     })
 
-    it('blacks out and leaves the menu cue alone while gameplay is running', () => {
+    it('blacks out and leaves the menu cue alone once gameplay is running', () => {
       startAtTheMenu()
 
       listener.processCueData(frame('Gameplay', CueType.Menu, 'Off'))
       listener.processCueData(frame('Gameplay', CueType.Menu, 'Strong'))
       listener.processCueData(frame('Gameplay', CueType.Menu, 'Off'))
 
-      expect(dispatchedCues()).toContain(CueType.Blackout_Fast)
-      expect(dispatchedCues()).not.toContain(CueType.Menu)
+      expect(dispatchedCues()).toEqual([CueType.Menu, CueType.Blackout_Fast])
     })
 
     it('dispatches the chart cue that follows it', () => {
@@ -338,7 +337,7 @@ describe('YargNetworkListener', () => {
       listener.processCueData(frame('Gameplay', CueType.Menu, 'Strong'))
       listener.processCueData(frame('Gameplay', CueType.Verse, 'Off'))
 
-      expect(dispatchedCues()).toEqual([CueType.Blackout_Fast, CueType.Verse])
+      expect(dispatchedCues()).toEqual([CueType.Menu, CueType.Blackout_Fast, CueType.Verse])
     })
 
     it('dispatches the menu cue while the menu is showing', () => {
@@ -378,6 +377,7 @@ describe('YargNetworkListener', () => {
       listener.processCueData({ ...defaultCueData, currentScene: 'Menu' })
       expect(notifySongStartSpy).not.toHaveBeenCalled()
 
+      listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
       listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
       expect(notifySongStartSpy).toHaveBeenCalledTimes(1)
       expect(notifySongEndSpy).not.toHaveBeenCalled()
@@ -425,6 +425,7 @@ describe('YargNetworkListener', () => {
       })
       listener.processCueData({ ...defaultCueData, currentScene: 'Menu' })
       listener.processCueData(songFrame('Gameplay'))
+      listener.processCueData(songFrame('Gameplay'))
       cueHandler.handleCue.mockClear()
       venueChanges.length = 0
 
@@ -450,6 +451,7 @@ describe('YargNetworkListener', () => {
     it('ends the song before the fade when YARG quits during gameplay', () => {
       listener.processCueData({ ...defaultCueData, currentScene: 'Menu' })
       listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
+      listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
       cueHandler.handleCue.mockClear()
 
       deserializePacket(listener, buildYargShutdownPacket())
@@ -468,6 +470,37 @@ describe('YargNetworkListener', () => {
       deserializePacket(listener, buildYargShutdownPacket())
 
       expect(cueHandler.notifySongEnd).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the menu through a single datagram in Gameplay', () => {
+      listener.processCueData({ ...defaultCueData, currentScene: 'Menu' })
+
+      listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
+      expect(cueHandler.notifySongStart).not.toHaveBeenCalled()
+      listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
+
+      expect(cueHandler.notifySongStart).toHaveBeenCalledTimes(1)
+    })
+
+    it('starts no second song for one late Gameplay datagram after a song ends', () => {
+      const scene = (currentScene: CueData['currentScene']): void =>
+        listener.processCueData({ ...defaultCueData, currentScene })
+      scene('Menu')
+      scene('Gameplay')
+      scene('Gameplay')
+      scene('Score')
+      scene('Score')
+
+      scene('Gameplay')
+      scene('Score')
+      scene('Score')
+
+      expect(cueHandler.notifySongStart).toHaveBeenCalledTimes(1)
+      expect(cueHandler.notifySongEnd).toHaveBeenCalledTimes(1)
+      const blackouts = cueHandler.handleCue.mock.calls.filter(
+        (c) => c[0] === CueType.Blackout_Fast,
+      )
+      expect(blackouts).toHaveLength(1)
     })
 
     it.each(['Menu', 'Practice'] as const)('ends no song when YARG quits from %s', (scene) => {
@@ -1091,6 +1124,7 @@ describe('YargNetworkListener', () => {
     it('starts a new lifetime when a song opens on the cue Practice held', () => {
       lifetimeListener.processCueData(frame(CueType.Verse, 'Strong', 'Practice'))
       jest.advanceTimersByTime(LIFETIME_MS + 100)
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Off'))
       lifetimeListener.processCueData(frame(CueType.Verse, 'Strong'))
       jest.advanceTimersByTime(LIFETIME_MS - 100)
       lifetimeListener.processCueData(frame(CueType.Verse, 'Measure'))
