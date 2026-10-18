@@ -24,6 +24,7 @@
     "size:budget": "node tools/size-budget.mjs",
     "paths:check": "node tools/referenced-paths-check.mjs",
     "cue-sim:check": "node tools/cue-sim-check.mjs",
+    "cue-version:manifest": "node tools/cue-version-manifest.mjs",
     "dmx:log": "node tools/dmx-log.mjs",
     "wire:check": "node tools/wire-check.mjs",
     "game:capture": "node tools/game-capture.mjs",

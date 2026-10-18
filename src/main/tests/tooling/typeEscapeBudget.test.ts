@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals'
-import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gitFreeEnv } from '../helpers/gitFreeEnv'
 
 const REPO = join(__dirname, '../../../..')
 const TOOLS = [
@@ -28,11 +29,11 @@ function source(text: string): void {
   writeFileSync(join(dir, 'src', 'example.ts'), `${text}\n`)
 }
 
-function run(): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, ['tools/type-escape-budget.mjs'], {
+function run(...args: string[]): { status: number | null; stdout: string; stderr: string } {
+  const result = spawnSync(process.execPath, ['tools/type-escape-budget.mjs', ...args], {
     cwd: dir,
     encoding: 'utf8',
-    env: { ...process.env, NODE_PATH: join(REPO, 'node_modules') },
+    env: { ...gitFreeEnv(), NODE_PATH: join(REPO, 'node_modules') },
   })
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }
 }
@@ -112,5 +113,42 @@ describe('type-escape budget', () => {
 
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('`escapes <count>`, `never-casts <count>`')
+  })
+
+  it('creates a missing budget with --init when the shell exports a GIT_DIR that commits one', () => {
+    const decoy = mkdtempSync(join(tmpdir(), 'type-escape-decoy-'))
+    const gitConfig = join(decoy, '.gitconfig-empty')
+    writeFileSync(gitConfig, '')
+    const env = {
+      ...gitFreeEnv(),
+      GIT_CONFIG_GLOBAL: gitConfig,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'Fixture',
+      GIT_AUTHOR_EMAIL: 'fixture@example.test',
+      GIT_COMMITTER_NAME: 'Fixture',
+      GIT_COMMITTER_EMAIL: 'fixture@example.test',
+    }
+    const git = (...args: string[]): void => {
+      execFileSync('git', args, { cwd: decoy, env, stdio: 'ignore' })
+    }
+    git('init', '-q')
+    mkdirSync(join(decoy, 'metrics'))
+    writeFileSync(join(decoy, BUDGET), 'escapes 0\nnever-casts 0\nunchecked-casts 0\n')
+    git('add', BUDGET)
+    git('commit', '-q', '-m', 'budget')
+    source('const a = 1')
+    const exported = process.env.GIT_DIR
+    process.env.GIT_DIR = join(decoy, '.git')
+    try {
+      const result = run('--init')
+
+      expect(result.stderr).toBe('')
+      expect(result.status).toBe(0)
+      expect(existsSync(join(dir, BUDGET))).toBe(true)
+    } finally {
+      if (exported === undefined) delete process.env.GIT_DIR
+      else process.env.GIT_DIR = exported
+      rmSync(decoy, { recursive: true, force: true })
+    }
   })
 })

@@ -15,6 +15,7 @@ const {
   markRow,
   parseCapture,
   selectWindow,
+  checkPasses,
   schedule,
   latenessStats,
   scrubDatagram,
@@ -145,6 +146,16 @@ describe('playback window', () => {
     expect(() => selectWindow(rows, { fromMs: 0, fromMark: 1 })).toThrow('not both')
   })
 
+  it('repeats a window only when it spans some time', () => {
+    const instant = selectWindow([datagram(0), datagram(1000)], { fromMs: 1000 })
+
+    expect(instant.periodMs).toBe(0)
+    expect(() => checkPasses(instant, 1)).not.toThrow()
+    expect(() => checkPasses(instant, 2)).toThrow('spans no time')
+    expect(() => checkPasses(instant, Infinity)).toThrow('spans no time')
+    expect(() => checkPasses(selectWindow(rows, {}), Infinity)).not.toThrow()
+  })
+
   it('sends each row at its offset into the window, scaled by speed', () => {
     const plan = schedule([datagram(45), datagram(60), datagram(100)], 45, 0.5)
     expect(plan.map((step: { atMs: number }) => step.atMs)).toEqual([0, 30, 110])
@@ -220,12 +231,11 @@ describe('playback command', () => {
     )
   })
 
-  it('refuses a capture with a fractional sender index with exit 2, sending nothing', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
-    dirs.push(dir)
-    const file = join(dir, 'bad.ndjson')
-    writeFileSync(file, capture([datagram(0)]) + '{"t":10,"s":0.5,"d":"AA=="}\n')
-
+  /** Plays `file` to a socket of its own, returning the exit code, stderr and datagrams heard. */
+  const playTo = async (
+    file: string,
+    args: string[],
+  ): Promise<{ code: number | null; stderr: string; received: number }> => {
     const receiver = createSocket('udp4')
     sockets.push(receiver)
     let received = 0
@@ -236,7 +246,7 @@ describe('playback command', () => {
     const script = join(__dirname, '../../../../tools/game-capture.mjs')
     const child = spawn(
       process.execPath,
-      [script, '--play', file, '--host', '127.0.0.1', '--port', String(port), '--lead-in', '0'],
+      [script, '--play', file, '--host', '127.0.0.1', '--port', String(port), ...args],
       { stdio: ['ignore', 'ignore', 'pipe'] },
     )
     let stderr = ''
@@ -244,9 +254,38 @@ describe('playback command', () => {
     const watchdog = setTimeout(() => child.kill('SIGKILL'), 10_000)
     const code = await new Promise<number | null>((done) => child.on('exit', (exit) => done(exit)))
     clearTimeout(watchdog)
+    return { code, stderr, received }
+  }
+
+  it('refuses a capture with a fractional sender index with exit 2, sending nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
+    dirs.push(dir)
+    const file = join(dir, 'bad.ndjson')
+    writeFileSync(file, capture([datagram(0)]) + '{"t":10,"s":0.5,"d":"AA=="}\n')
+
+    const { code, stderr, received } = await playTo(file, ['--lead-in', '0'])
 
     expect(code).toBe(2)
     expect(stderr).toContain('Line 3')
+    expect(received).toBe(0)
+  }, 15_000)
+
+  it('refuses to loop a window that spans no time with exit 2, sending nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
+    dirs.push(dir)
+    const file = join(dir, 'one.ndjson')
+    writeFileSync(file, capture([datagram(0), datagram(1000)]))
+
+    const { code, stderr, received } = await playTo(file, [
+      '--from',
+      '1000',
+      '--loop',
+      '--lead-in',
+      '0',
+    ])
+
+    expect(code).toBe(2)
+    expect(stderr).toContain('spans no time')
     expect(received).toBe(0)
   }, 15_000)
 })

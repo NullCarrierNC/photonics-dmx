@@ -226,6 +226,19 @@ function selectWindow(rows, window) {
   return { startMs, endMs, periodMs, rows: picked }
 }
 
+/**
+ * Throws for more than one pass of a window that spans no time, whose passes would all be due at
+ * once and flood the port.
+ * @param {{ periodMs: number }} window @param {number} passes Infinity for --loop
+ */
+function checkPasses(window, passes) {
+  if (passes > 1 && window.periodMs === 0) {
+    throw new Error(
+      'The window spans no time, so it cannot repeat. Give --to, or start it before its first datagram',
+    )
+  }
+}
+
 /** @param {number[]} times ascending @returns {number} 0 for fewer than two */
 function medianInterval(times) {
   const gaps = []
@@ -317,6 +330,7 @@ module.exports = {
   markRow,
   parseCapture,
   selectWindow,
+  checkPasses,
   schedule,
   latenessStats,
   scrubDatagram,

@@ -1,19 +1,12 @@
-import { EventEmitter } from 'events'
 import * as dgram from 'dgram'
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
 
-class FakeUdpSocket extends EventEmitter {
-  bind = jest.fn((_port: number, cb?: () => void) => {
-    cb?.()
-    this.emit('listening')
-  })
-  close = jest.fn((cb?: () => void) => cb?.())
-  address = jest.fn(() => ({ address: '0.0.0.0', port: 21070 }))
-}
-
-jest.mock('dgram', () => ({
-  createSocket: jest.fn(() => new FakeUdpSocket()),
-}))
+jest.mock('dgram', () => {
+  const { FakeUdpSocket } = jest.requireActual<
+    typeof import('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  >('../../../photonics-dmx/tests/helpers/fakeUdpSocket')
+  return { createSocket: jest.fn((options: unknown) => new FakeUdpSocket(options)) }
+})
 
 jest.mock('electron', () => ({
   ipcMain: { on: jest.fn(), removeListener: jest.fn(), handle: jest.fn() },
@@ -126,7 +119,7 @@ describe.each(NO_RIG_CHAINS)('starting an input with %s', (_, chains) => {
   })
 
   it.each<ProcessingMode>(['cue', 'direct'])(
-    'refuses RB3E in %s mode and turns its switch off',
+    'refuses RB3E in %s mode, binds no socket and turns its switch off',
     async (mode) => {
       const deps = listenerDeps(chains(), mode)
       const coordinator = coordinatorFor(deps)
@@ -135,6 +128,7 @@ describe.each(NO_RIG_CHAINS)('starting an input with %s', (_, chains) => {
 
       expect(result).toEqual({ success: false, error: NO_RIG })
       expect(coordinator.getIsRb3Enabled()).toBe(false)
+      expect(dgram.createSocket).not.toHaveBeenCalled()
       expect(sentOn(deps, RENDERER_RECEIVE.RB3_ERROR)).toEqual([
         expect.objectContaining({ message: NO_RIG, autoDisabled: true }),
       ])

@@ -1,37 +1,32 @@
-import { EventEmitter } from 'events'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 
-let mockSocket: FakeSocket | null = null
-
-jest.mock('dgram', () => ({
-  createSocket: () => mockSocket,
-}))
+jest.mock('dgram', () => {
+  const { FakeUdpSocket } = jest.requireActual<typeof import('../helpers/fakeUdpSocket')>(
+    '../helpers/fakeUdpSocket',
+  )
+  return { createSocket: (options: unknown) => new FakeUdpSocket(options) }
+})
 
 import { Rb3eNetworkListener } from '../../listeners/RB3/Rb3eNetworkListener'
 import { resetLogConfiguration, setLogSink } from '../../../shared/logger'
 import { Rb3ePacketType, Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
 import type { StageKitData } from '../../listeners/RB3/rb3eTypes'
 import { buildGameStatePacket, buildRb3ePacket, buildStageKitPacket } from '../helpers/rb3ePacket'
-
-class FakeSocket extends EventEmitter {
-  bind = jest.fn(() => this.emit('listening'))
-  close = jest.fn((cb?: () => void) => cb?.())
-  address = jest.fn(() => ({ address: '0.0.0.0', port: 21070 }))
-}
+import { fakeSockets, type FakeUdpSocket } from '../helpers/fakeUdpSocket'
 
 describe('Rb3eNetworkListener events', () => {
-  let sock: FakeSocket
+  let sock: FakeUdpSocket
   let listener: Rb3eNetworkListener
 
   beforeEach(async () => {
-    sock = new FakeSocket()
-    mockSocket = sock
     listener = new Rb3eNetworkListener()
     await listener.start()
+    sock = fakeSockets.at(-1)!
   })
 
   afterEach(async () => {
     await listener.stop()
+    fakeSockets.splice(0)
   })
 
   it('emits a StageKit datagram each time it arrives', () => {

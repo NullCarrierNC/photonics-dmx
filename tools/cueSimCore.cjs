@@ -7,6 +7,8 @@
 const { createHash } = require('node:crypto')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { isMissingCommit, namedBases } = require('./coverageThresholdCore.cjs')
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
+const { versioned } = require('./cueVersionManifestCore.cjs')
 
 /**
  * The rig, tempo and length every cue runs with, the width of a fingerprint window, and when a row
@@ -327,12 +329,6 @@ function describeMove(key, expected, actual, reduced) {
     lines.push(`  ${light} now: ${shown.join(', ')}`)
   }
   return lines
-}
-
-/** @param {string} text @returns {{ version: number, body: string }} */
-function versioned(text) {
-  const { cueVersion, ...rest } = JSON.parse(text)
-  return { version: typeof cueVersion === 'number' ? cueVersion : 0, body: JSON.stringify(rest) }
 }
 
 /**
