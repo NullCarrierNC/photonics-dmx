@@ -80,9 +80,16 @@ jest.mock('./LightsLayout/LightChannelAssignmentSection', () => ({
   default: () => null,
 }))
 jest.mock('./LightsLayout/LightsLayoutIntro', () => ({ __esModule: true, default: () => null }))
+// The rig section is its name field, shown with Advanced Mode.
 jest.mock('./LightsLayout/LightsLayoutRigSection', () => ({
   __esModule: true,
-  default: () => null,
+  default: (props: { rigName: string; setRigName: (name: string) => void }) => (
+    <input
+      aria-label="Rig name"
+      value={props.rigName}
+      onChange={(event) => props.setRigName(event.target.value)}
+    />
+  ),
 }))
 
 // Imported after the mocks are set up.
@@ -232,6 +239,68 @@ describe('LightsLayout unsaved-changes flag', () => {
     })
 
     await waitFor(() => expect(pageHasUnsavedChanges()).toBe(false))
+  })
+})
+
+describe('LightsLayout rig name main trims on save', () => {
+  it('shows the stored name and leaves the page saved', async () => {
+    saveDmxRigMock.mockImplementation(async (rig: DmxRig) => {
+      lastSavedRig = { ...rig, name: rig.name.trim() }
+      return { success: true }
+    })
+    const store = renderWithProviders(<LightsLayout />, {
+      seed: (set) => {
+        set(activeRigIdAtom, 'r1')
+        set(dmxRigsAtom, [initialRig])
+        set(myDmxLightsAtom, [fixture])
+        set(lightingPrefsAtom, { advancedModeEnabled: true })
+      },
+    }).store
+    await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
+    fireEvent.change(screen.getByLabelText('Rig name'), { target: { value: 'Rig A2 ' } })
+    expect(pageHasUnsavedChanges()).toBe(true)
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Save Changes'))
+    })
+    await screen.findByText('Changes saved successfully!')
+    await act(async () => {
+      store.set(dmxRigsAtom, await getDmxRigsMock())
+    })
+
+    expect(screen.getByLabelText('Rig name')).toHaveValue('Rig A2')
+    expect(pageHasUnsavedChanges()).toBe(false)
+  })
+
+  it('keeps a name typed while the save runs', async () => {
+    let answerSave!: () => void
+    saveDmxRigMock.mockImplementation(
+      (rig: DmxRig) =>
+        new Promise<{ success: true }>((resolve) => {
+          answerSave = () => {
+            lastSavedRig = { ...rig, name: rig.name.trim() }
+            resolve({ success: true })
+          }
+        }),
+    )
+    renderWithProviders(<LightsLayout />, {
+      seed: (set) => {
+        set(activeRigIdAtom, 'r1')
+        set(dmxRigsAtom, [initialRig])
+        set(myDmxLightsAtom, [fixture])
+        set(lightingPrefsAtom, { advancedModeEnabled: true })
+      },
+    })
+    await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
+    fireEvent.change(screen.getByLabelText('Rig name'), { target: { value: 'Rig A2 ' } })
+    await act(async () => {
+      fireEvent.click(screen.getByText('Save Changes'))
+    })
+    fireEvent.change(screen.getByLabelText('Rig name'), { target: { value: 'Rig A3' } })
+    await act(async () => answerSave())
+    await screen.findByText('Changes saved successfully!')
+
+    expect(screen.getByLabelText('Rig name')).toHaveValue('Rig A3')
   })
 })
 

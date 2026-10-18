@@ -264,11 +264,11 @@ const LightsLayout = () => {
     }
   }, [allPrimaryLights, selectedCount, selectedLayout, selectedStrobe])
 
-  // The working config as last rendered, which a save compares against when main answers.
-  const workingConfigRef = useRef(currentLightingConfig)
+  // The working rig as last rendered, which a save compares against when main answers.
+  const workingRigRef = useRef({ config: currentLightingConfig, name: rigName })
   useLayoutEffect(() => {
-    workingConfigRef.current = currentLightingConfig
-  }, [currentLightingConfig])
+    workingRigRef.current = { config: currentLightingConfig, name: rigName }
+  }, [currentLightingConfig, rigName])
 
   const savedRig = useMemo(
     () => (activeRigId ? rigs.find((r) => r.id === activeRigId) : undefined),
@@ -338,6 +338,7 @@ const LightsLayout = () => {
     }
 
     const sentWorkingConfig = currentLightingConfig
+    const sentName = rigName
     const updatedConfig = buildRigConfigForSave(
       allPrimaryLights,
       selectedStrobe,
@@ -366,30 +367,34 @@ const LightsLayout = () => {
 
       // getDmxRigs() returns the backend-canonical rigs: migration + template-sync run on every
       // rig write and materialize defaults (e.g. config) and recomputed channels that the
-      // editor's raw config omits. Adopt that shape for both atoms so the editor baseline and the
-      // saved rig the dirty check compares stay identical; the unsaved indicator then reflects
-      // real edits only. Fall back to the local objects if the re-read fails or the rig is gone.
+      // editor's raw config omits, and main trims the name. Adopt that shape for both atoms so
+      // the editor baseline and the saved rig the dirty check compares stay identical. The
+      // unsaved indicator then reflects real edits only. Fall back to the local objects if the
+      // re-read fails or the rig is gone.
       // The editor takes the answer only while it still shows the saved rig unedited, since the
       // user can pick another rig or keep editing while main restarts. An edit made meanwhile
       // stays in the editor and the page stays unsaved against the rig that landed.
-      const applyToEditor = (config: LightingConfiguration): void => {
+      const applyToEditor = ({ name, config }: DmxRig): void => {
         if (store.get(activeRigIdAtom) !== updatedRig.id) return
-        if (!lightingConfigsEqual(workingConfigRef.current, sentWorkingConfig)) return
+        const working = workingRigRef.current
+        if (working.name !== sentName) return
+        if (!lightingConfigsEqual(working.config, sentWorkingConfig)) return
         seedForm(config)
+        setRigName(name)
       }
       try {
         const freshRigs = await getDmxRigs()
         const freshRig = freshRigs.find((r) => r.id === updatedRig.id)
         if (freshRig) {
           setRigs(freshRigs)
-          applyToEditor(freshRig.config)
+          applyToEditor(freshRig)
         } else {
-          applyToEditor(updatedConfig)
+          applyToEditor(updatedRig)
           setRigs((prev) => prev.map((r) => (r.id === updatedRig.id ? updatedRig : r)))
         }
       } catch (err) {
         log.error('Failed to refresh rigs after save, using local config', err)
-        applyToEditor(updatedConfig)
+        applyToEditor(updatedRig)
         setRigs((prev) => prev.map((r) => (r.id === updatedRig.id ? updatedRig : r)))
       }
 
