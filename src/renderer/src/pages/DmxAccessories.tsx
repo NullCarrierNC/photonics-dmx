@@ -10,6 +10,7 @@ import { useToast } from '../hooks/useToast'
 import { useConfirm } from '../hooks/useConfirm'
 import { useUnloadGuard } from '../hooks/useUnloadGuard'
 import { useConsoleActive } from '../hooks/useConsoleActive'
+import { useLifecyclePhase } from '../hooks/useLifecyclePhase'
 import AccessoryCard from '../components/accessories/AccessoryCard'
 import AccessoryEditorModal from '../components/accessories/AccessoryEditorModal'
 import {
@@ -22,6 +23,22 @@ import { createLogger } from '../../../shared/logger'
 
 const log = createLogger('DmxAccessories')
 
+interface HoldSources {
+  faulted: boolean
+  blackout: boolean
+  consoleActive: boolean
+  accessoriesOutputEnabled: boolean
+}
+
+/** Why every accessory is held off, or null while they may fire. */
+function heldOffReason(sources: HoldSources): string | null {
+  if (sources.faulted) return 'The lighting controllers stopped after an error'
+  if (sources.blackout) return 'Blackout is on'
+  if (sources.consoleActive) return 'The DMX Console holds the output'
+  if (!sources.accessoriesOutputEnabled) return 'Accessories are disabled in Global Output'
+  return null
+}
+
 /** The DMX Setup tab for smoke machines, sparks, flames and anything else a trigger fires. */
 const DmxAccessories = () => {
   const { showToast } = useToast()
@@ -32,6 +49,7 @@ const DmxAccessories = () => {
   const rigs = useAtomValue(dmxRigsAtom)
   const { accessoriesOutputEnabled, blackout } = useAtomValue(masterOutputAtom)
   const consoleActive = useConsoleActive()
+  const faulted = useLifecyclePhase() === 'failed'
 
   const [editing, setEditing] = useState<DmxAccessory | null>(null)
   const [baseline, setBaseline] = useState<DmxAccessory | null>(null)
@@ -132,7 +150,7 @@ const DmxAccessories = () => {
     }
   }
 
-  const held = !accessoriesOutputEnabled || blackout || consoleActive
+  const heldReason = heldOffReason({ faulted, blackout, consoleActive, accessoriesOutputEnabled })
 
   return (
     <div>
@@ -148,15 +166,11 @@ const DmxAccessories = () => {
         channel to 0.
       </p>
 
-      {held && (
+      {heldReason !== null && (
         <div
           role="status"
           className="mb-4 p-3 rounded-sm border border-amber-400 bg-amber-50 dark:bg-amber-900/20 text-sm text-amber-800 dark:text-amber-200">
-          {blackout
-            ? 'Blackout is on, so every accessory is held off.'
-            : consoleActive
-              ? 'The DMX Console holds the output, so every accessory is held off.'
-              : 'Accessories are disabled in Global Output, so every accessory is held off.'}
+          {`${heldReason}, so every accessory is held off.`}
         </div>
       )}
 
