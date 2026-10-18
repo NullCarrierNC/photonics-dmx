@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { atom, useSetAtom } from 'jotai'
+import { atom, useSetAtom, useStore } from 'jotai'
 import { checkForNotices, getNotices } from '../ipcApi'
 import { Pages } from '../types'
 import { useGuardedNavigate } from './useGuardedNavigate'
@@ -37,14 +37,22 @@ const CHECK_TOAST_MS = 5000
 /** Asks main to check for notices now and reports the result in a toast. */
 function useNoticeCheck(): () => Promise<void> {
   const { showToast } = useToast()
+  const store = useStore()
   return useCallback(() => {
-    const toast = (result: NoticeCheckResult): void =>
-      showToast(noticeCheckMessage(result), CHECK_TOAST_TYPE[result.outcome], CHECK_TOAST_MS)
+    const toast = (result: NoticeCheckResult): void => {
+      // The first-run question shows while this window holds an unanswered snapshot.
+      const questionShown = !store.get(noticesAtom).permissionAnswered
+      showToast(
+        noticeCheckMessage(result, { questionShown }),
+        CHECK_TOAST_TYPE[result.outcome],
+        CHECK_TOAST_MS,
+      )
+    }
     return checkForNotices().then(toast, (error: unknown) => {
       log.error('Notice check failed:', error)
       toast({ outcome: 'failed' })
     })
-  }, [showToast])
+  }, [showToast, store])
 }
 
 /** Runs a check for notices now and reports it in a toast. */
