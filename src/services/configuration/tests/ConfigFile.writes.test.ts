@@ -40,21 +40,21 @@ afterAll(() => {
   fs.rmSync(testAppData, { recursive: true, force: true })
 })
 
-describe('ConfigFile.update', () => {
+describe('ConfigFile save failure', () => {
   // `fs.chmod` on a directory is not a reliable no-write signal on Windows; the rollback behaviour is still asserted on macOS / Linux in CI and locally.
   const itUnlessWin32 = process.platform === 'win32' ? it.skip : it
 
-  itUnlessWin32('reverts in-memory data when the save after update fails', async () => {
-    const filename = `config-update-rollback-${Date.now()}.json`
+  itUnlessWin32('keeps the in-memory data when a save fails', async () => {
+    const filename = `config-save-rollback-${Date.now()}.json`
     const cf = new ConfigFile<TestData>(filename, { versionToken: 'a' }, 1, {})
-    await cf.update({ versionToken: 'b' })
+    await cf.mutate(() => ({ versionToken: 'b' }))
     expect(cf.get().versionToken).toBe('b')
 
     const configDir = path.join(testAppData, 'Photonics.rocks')
     const prev = fs.statSync(configDir).mode
     try {
       fs.chmodSync(configDir, 0o500)
-      await expect(cf.update({ versionToken: 'c' })).rejects.toThrow()
+      await expect(cf.mutate(() => ({ versionToken: 'c' }))).rejects.toThrow()
     } finally {
       fs.chmodSync(configDir, prev)
     }
@@ -63,11 +63,11 @@ describe('ConfigFile.update', () => {
   })
 })
 
-describe('ConfigFile.update write-time validation', () => {
+describe('ConfigFile write-time validation', () => {
   const configDir = (): string => path.join(testAppData, 'Photonics.rocks')
 
   // Seed a valid file on disk so load() reads it rather than firing a default save, letting each
-  // test compare the exact bytes before and after a rejected update.
+  // test compare the exact bytes before and after a rejected change.
   const seeded = (
     filename: string,
     data: TestData,
@@ -103,23 +103,25 @@ describe('ConfigFile.update write-time validation', () => {
     throw new Error(`Timed out waiting for ${filePath} to hold versionToken "${token}"`)
   }
 
-  it('rejects an invalid update and leaves the file untouched', async () => {
+  it('rejects an invalid change and leaves the file untouched', async () => {
     const filename = `config-validate-reject-${Date.now()}.json`
     const cf = seeded(filename, { versionToken: 'a' }, rejectsB)
     const filePath = path.join(configDir(), filename)
     const before = fs.readFileSync(filePath, 'utf8')
 
-    await expect(cf.update({ versionToken: 'b' })).rejects.toThrow('versionToken must not be b')
+    await expect(cf.mutate(() => ({ versionToken: 'b' }))).rejects.toThrow(
+      'versionToken must not be b',
+    )
 
     expect(fs.readFileSync(filePath, 'utf8')).toBe(before)
     expect(cf.get().versionToken).toBe('a')
   })
 
-  it('still saves an update the validator accepts', async () => {
+  it('saves a change the validator accepts', async () => {
     const filename = `config-validate-accept-${Date.now()}.json`
     const cf = seeded(filename, { versionToken: 'a' }, rejectsB)
 
-    await expect(cf.update({ versionToken: 'c' })).resolves.toBeUndefined()
+    await expect(cf.mutate(() => ({ versionToken: 'c' }))).resolves.toBeUndefined()
 
     expect(cf.get().versionToken).toBe('c')
     const onDisk = JSON.parse(fs.readFileSync(path.join(configDir(), filename), 'utf8'))
@@ -169,8 +171,8 @@ describe('ConfigFile rename retry', () => {
     return err
   }
 
-  // Seed the file on disk so load() reads it instead of firing a default save —
-  // keeps the rename call counts in these tests scoped to the update() under test.
+  // Seed the file on disk so load() reads it and fires no default save, which keeps the rename
+  // call counts in these tests scoped to the save under test.
   const seededConfig = (data: TestData): ConfigFile<TestData> => {
     const filename = `config-retry-${data.versionToken}-${Date.now()}-${Math.random()
       .toString(36)
@@ -186,7 +188,7 @@ describe('ConfigFile rename retry', () => {
     renameMock.mockImplementation((...args: unknown[]) => realRename(...args))
   })
 
-  it('retries transient EPERM rename failures then commits the update', async () => {
+  it('retries transient EPERM rename failures then commits the change', async () => {
     let calls = 0
     renameMock.mockImplementation((from: string, to: string) => {
       calls++
@@ -195,7 +197,7 @@ describe('ConfigFile rename retry', () => {
     })
 
     const cf = seededConfig({ versionToken: 'a' })
-    await expect(cf.update({ versionToken: 'b' })).resolves.toBeUndefined()
+    await expect(cf.mutate(() => ({ versionToken: 'b' }))).resolves.toBeUndefined()
 
     expect(renameMock).toHaveBeenCalledTimes(3)
     expect(cf.get().versionToken).toBe('b')
@@ -205,7 +207,9 @@ describe('ConfigFile rename retry', () => {
     const cf = seededConfig({ versionToken: 'a' })
     renameMock.mockRejectedValue(errnoError('EPERM'))
 
-    await expect(cf.update({ versionToken: 'b' })).rejects.toThrow('Failed to save configuration')
+    await expect(cf.mutate(() => ({ versionToken: 'b' }))).rejects.toThrow(
+      'Failed to save configuration',
+    )
     expect(cf.get().versionToken).toBe('a')
   })
 
@@ -213,7 +217,9 @@ describe('ConfigFile rename retry', () => {
     const cf = seededConfig({ versionToken: 'a' })
     renameMock.mockRejectedValue(errnoError('ENOSPC'))
 
-    await expect(cf.update({ versionToken: 'b' })).rejects.toThrow('Failed to save configuration')
+    await expect(cf.mutate(() => ({ versionToken: 'b' }))).rejects.toThrow(
+      'Failed to save configuration',
+    )
     expect(renameMock).toHaveBeenCalledTimes(1)
   })
 })
@@ -291,7 +297,7 @@ describe('ConfigFile corrupt file recovery', () => {
     )
     const cf = new ConfigFile<TestData>(filename, { versionToken: 'default' }, 1, {})
 
-    await expect(cf.update({ versionToken: 'edited' })).rejects.toThrow()
+    await expect(cf.mutate(() => ({ versionToken: 'edited' }))).rejects.toThrow()
 
     expect(fs.readFileSync(filePath, 'utf8')).toBe('{ not json')
   })
@@ -303,7 +309,7 @@ describe('ConfigFile corrupt file recovery', () => {
     })
     const cf = new ConfigFile<TestData>(filename, { versionToken: 'default' }, 1, {})
 
-    await cf.update({ versionToken: 'edited' })
+    await cf.mutate(() => ({ versionToken: 'edited' }))
 
     expect(backupsOf(configDir, filename)).toHaveLength(1)
     expect(JSON.parse(fs.readFileSync(filePath, 'utf8')).data.versionToken).toBe('edited')
@@ -313,7 +319,7 @@ describe('ConfigFile corrupt file recovery', () => {
 describe('ConfigFile.mutate', () => {
   type Settings = { a: string; b: string }
 
-  /** Two writers that each read before awaiting, which is what update() alone cannot order. */
+  /** Two writers that each read before awaiting. */
   it('keeps both changes when two writers overlap', async () => {
     const filename = `config-mutate-overlap-${Date.now()}.json`
     const cf = new ConfigFile<Settings>(filename, { a: 'default', b: 'default' }, 1, {})
@@ -352,34 +358,6 @@ describe('ConfigFile.mutate', () => {
 
     expect(fs.statSync(filePath).mtimeMs).toBe(before)
     expect(cf.get().a).toBe('written')
-  })
-
-  it('reads the value an update in flight is saving', async () => {
-    const filename = `config-mutate-after-update-${Date.now()}.json`
-    const cf = new ConfigFile<Settings>(filename, { a: 'start', b: '' }, 1, {})
-
-    await Promise.all([
-      cf.update({ a: 'updated', b: '' }),
-      cf.mutate((current) => ({ ...current, b: current.a })),
-    ])
-
-    expect(cf.get()).toEqual({ a: 'updated', b: 'updated' })
-  })
-
-  it('lands an update after a turn queued before it', async () => {
-    const filename = `config-update-after-mutate-${Date.now()}.json`
-    const cf = new ConfigFile<Settings>(filename, { a: 'start', b: '' }, 1, {})
-
-    await Promise.all([
-      cf.mutate((current) => ({ ...current, a: 'mutated' })),
-      cf.update({ a: 'replaced', b: 'replaced' }),
-    ])
-
-    expect(cf.get()).toEqual({ a: 'replaced', b: 'replaced' })
-    const onDisk = JSON.parse(
-      fs.readFileSync(path.join(testAppData, 'Photonics.rocks', filename), 'utf-8'),
-    )
-    expect(onDisk.data).toEqual({ a: 'replaced', b: 'replaced' })
   })
 
   it('lets the turns behind a failed one continue', async () => {

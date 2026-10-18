@@ -116,7 +116,7 @@ describe('useAppIpcListeners', () => {
     renderHook(() => useAppIpcListeners(minimalParams({ handleConfigCorruptRecovered })))
     await waitFor(() => expect(onRecoveryQueued).toBeDefined())
     await waitFor(() => expect(getCorruptRecoveryEvents).toHaveBeenCalledTimes(1))
-    const files = [{ fileName: 'lights.json', reason: 'repairCopied' }]
+    const files = [{ fileName: 'lights.json', reason: 'schema' }]
     getCorruptRecoveryEvents.mockResolvedValue({ files } as never)
 
     onRecoveryQueued!()

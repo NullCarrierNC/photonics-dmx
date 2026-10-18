@@ -31,8 +31,7 @@ Stored in `{appData}/Photonics.rocks/`:
 
 A file that fails to read, parse or validate is preserved alongside the original as
 `<name>.corrupt-<timestamp>.json` and the event is surfaced to the renderer. A corrupt file that
-could not be moved aside and was then repaired by hand is adopted by the next save, and the first
-whole-file save after that keeps the repair as `<name>.repaired-<timestamp>.json`. Before a load
+could not be moved aside and was then repaired by hand is adopted by the next save. Before a load
 rewrites a file, the file it read is kept as `<name>.v<version>-<timestamp>.json`. A read-only file
 is used as it is: a load does not write it back, and a save to it is refused with the reason. The
 same folder also holds the `logs/` directory and the `node-data/` cue and effect trees seeded from

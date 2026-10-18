@@ -135,16 +135,23 @@ export function validateRigOutputs(value: unknown): ValidationResult<WireSenderI
   return { ok: true, value: Array.from(seen) }
 }
 
-/** An sACN network interface, held as one of its IPv4 addresses. Empty lets the system choose. */
+/** The longest interface name a stored sACN choice may hold, which covers Windows adapter names. */
+const SACN_INTERFACE_NAME_MAX = 256
+
+/**
+ * An sACN network interface, held as one of its IPv4 addresses, or as the name or address an
+ * Alpha 7 file stored, which the sender start resolves. Empty lets the system choose.
+ */
 function validateSacnNetworkInterface(value: unknown, fieldName: string): ValidationResult<string> {
   if (typeof value !== 'string') {
     return { ok: false, error: `${fieldName} must be a string` }
   }
-  const address = value.trim()
-  if (address !== '' && !net.isIPv4(address)) {
-    return { ok: false, error: `${fieldName} must be an IPv4 address` }
+  const iface = value.trim()
+  if (net.isIPv4(iface) || iface === '') return { ok: true, value: iface }
+  if (iface.length > SACN_INTERFACE_NAME_MAX || /\p{Cc}/u.test(iface)) {
+    return { ok: false, error: `${fieldName} must be an IPv4 address or an interface name` }
   }
-  return { ok: true, value: address }
+  return { ok: true, value: iface }
 }
 
 /** A host dmxnet can send to, which is four dotted octets. */

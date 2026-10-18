@@ -317,13 +317,12 @@ function healStoredArtNetAddress<T extends Record<string, unknown>>(artNet: T): 
  *
  * A universe outside what sACN defines makes the sender throw as it is built, which leaves the
  * output off on this launch and every later one. An sACN interface held as a name or a non-IPv4
- * address moves onto that interface's IPv4 address, or back to the system choice when this machine
- * has no such interface. An Art-Net Sub Universe from 1 to 255 is the port address's low byte, so
- * it moves into Subnet and Universe, and any other one is dropped. An Art-Net address field the
- * settings save refuses is brought back after it. A missing USB sender rate takes its default,
- * which moves an Enttec Pro file from a build with no rate setting from 20 Hz to 40 Hz. Returns
- * the preferences it was given when there is nothing to bring back, so a load that changes nothing
- * is not written out again.
+ * address moves onto that interface's IPv4 address when this machine has it. An Art-Net Sub
+ * Universe from 1 to 255 is the port address's low byte, so it moves into Subnet and Universe, and
+ * any other one is dropped. An Art-Net address field the settings save refuses is brought back
+ * after it. A missing USB sender rate takes its default, which moves an Enttec Pro file from a
+ * build with no rate setting from 20 Hz to 40 Hz. Returns the preferences it was given when there
+ * is nothing to bring back, so a load that changes nothing is not written out again.
  */
 export function healStoredSenderConfigs(prefs: AppPreferences): AppPreferences {
   let next = prefs
@@ -339,9 +338,12 @@ export function healStoredSenderConfigs(prefs: AppPreferences): AppPreferences {
   const iface = next?.sacnConfig?.networkInterface
   if (isPlainObject(next?.sacnConfig) && typeof iface === 'string') {
     const trimmed = iface.trim()
-    if (trimmed !== '' && !isIPv4(trimmed)) {
-      const address = ipv4AddressForInterface(trimmed)
-      next = { ...next, sacnConfig: { ...next.sacnConfig, networkInterface: address ?? '' } }
+    // A name for an adapter that is unplugged now is still the user's choice, so it stays until
+    // it resolves, and the sACN start refuses it meanwhile.
+    const address =
+      trimmed !== '' && !isIPv4(trimmed) ? ipv4AddressForInterface(trimmed) : undefined
+    if (address !== undefined) {
+      next = { ...next, sacnConfig: { ...next.sacnConfig, networkInterface: address } }
     }
   }
 

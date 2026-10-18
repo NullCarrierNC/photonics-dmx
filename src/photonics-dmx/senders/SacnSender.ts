@@ -5,7 +5,8 @@ import { blackoutUniverse } from '../helpers/dmxHelpers'
 import { BaseSender, SenderError } from './BaseSender'
 import { Sender } from 'sacn'
 import { Socket } from 'dgram'
-import { isLocalIPv4Address } from './sacnInterfaces'
+import { isIPv4 } from 'net'
+import { ipv4AddressForInterface, isLocalIPv4Address } from './sacnInterfaces'
 import { monotonicNowMs } from '../../shared/time'
 
 const log = createLogger('SacnSender')
@@ -41,9 +42,28 @@ function bindSettled(socket: Socket): Promise<boolean> {
   })
 }
 
+/**
+ * The IPv4 address multicast goes out from for a chosen interface, held as an address or a name.
+ * Throws when no interface on this machine has it.
+ */
+function sendingAddress(networkInterface: string): string {
+  if (isIPv4(networkInterface)) {
+    if (!isLocalIPv4Address(networkInterface)) {
+      throw new Error(`Network interface address '${networkInterface}' not found`)
+    }
+    return networkInterface
+  }
+  const address = ipv4AddressForInterface(networkInterface)
+  if (address === undefined) throw new Error(`Network interface '${networkInterface}' not found`)
+  return address
+}
+
 export interface SacnConfig {
   universe?: number
-  /** The IPv4 address of the interface to send from. Absent lets the system choose. */
+  /**
+   * The interface to send from, as one of its IPv4 addresses or, as Alpha 7 stored it, its name.
+   * Absent lets the system choose.
+   */
   networkInterface?: string
   useUnicast?: boolean
   unicastDestination?: string
@@ -110,10 +130,7 @@ export class SacnSender extends BaseSender {
       },
     }
 
-    // The chosen interface is held as its IPv4 address, which multicast goes out from.
-    if (networkInterface && !isLocalIPv4Address(networkInterface)) {
-      throw new Error(`Network interface address '${networkInterface}' not found`)
-    }
+    const multicastAddress = networkInterface ? sendingAddress(networkInterface) : undefined
 
     // Add unicast destination if specified
     if (useUnicast && unicastDestination) {
@@ -123,8 +140,8 @@ export class SacnSender extends BaseSender {
     const sender = new Sender(senderOptions)
     this.sender = sender
     const socket = this.reportSocketErrors(sender)
-    if (networkInterface) {
-      await this.sendMulticastFrom(sender, socket, networkInterface)
+    if (multicastAddress) {
+      await this.sendMulticastFrom(sender, socket, multicastAddress)
     }
   }
 

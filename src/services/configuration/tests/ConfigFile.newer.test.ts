@@ -76,7 +76,7 @@ describe('ConfigFile holding a file from a newer build', () => {
     expect(cf.get()).toEqual({ strobeType: 'None' })
     expect(recoveries.map((r) => r.reason)).toEqual(['newerVersion'])
     expect(recoveries[0].leftInPlace).toBe(true)
-    await expect(cf.update({ strobeType: 'Dedicated' })).rejects.toThrow('newer version')
+    await expect(cf.mutate(() => ({ strobeType: 'Dedicated' }))).rejects.toThrow('newer version')
     expect(fs.readFileSync(filePath, 'utf8')).toBe(text)
     expect(siblingsOf(filename)).toEqual([])
   })
@@ -96,7 +96,7 @@ describe('ConfigFile holding a file from a newer build', () => {
     expect(cf.get()).toEqual({ strobeType: 'Dedicated' })
     expect(recoveries.map((r) => r.reason)).toEqual(['newerVersion'])
     expect(recoveries[0].leftInPlace).toBeUndefined()
-    await expect(cf.update({ strobeType: 'None' })).rejects.toThrow('newer version')
+    await expect(cf.mutate(() => ({ strobeType: 'None' }))).rejects.toThrow('newer version')
     expect(fs.readFileSync(filePath, 'utf8')).toBe(text)
   })
 
@@ -116,7 +116,7 @@ describe('ConfigFile holding a file from a newer build', () => {
 
     expect(recoveries.map((r) => r.reason)).toEqual(['newerVersion'])
     expect(recoveries[0].message).toContain('format 3, this version reads up to 2')
-    await expect(cf.update({ strobeType: 'None' })).rejects.toThrow('newer version')
+    await expect(cf.mutate(() => ({ strobeType: 'None' }))).rejects.toThrow('newer version')
     expect(fs.readFileSync(filePath, 'utf8')).toBe(text)
   })
 

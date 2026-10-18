@@ -9,6 +9,12 @@ import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { CueType } from '../../../../cues/types/cueTypes'
 import { compileExpression } from '../../../../cues/node/runtime/expressionEvaluator'
+import {
+  validateCueFileForMode,
+  validateNodeCueFile,
+} from '../../../../cues/node/schema/validation'
+import { waitForDelayMs } from '../../../../controllers/sequencer/waitUntil'
+import { createMockRGBIP } from '../../../helpers/testFixtures'
 
 const HISTORICAL = path.join(__dirname, '../../../historical')
 const BUNDLED_EFFECTS = path.resolve(
@@ -320,7 +326,7 @@ describe('loading cue and effect files older builds wrote', () => {
     })
   })
 
-  describe('with a Wait For delay counted more than once', () => {
+  describe('with a Wait For delay counted other than once', () => {
     /** The Alpha 7 user library with Intro's first action waiting a delay counted `count` times. */
     function withDelayCount(count: number): LibraryJson {
       const file = readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json')
@@ -345,13 +351,37 @@ describe('loading cue and effect files older builds wrote', () => {
       const result = await loader.loadAll()
 
       expect(result.migrations).toEqual([
-        "my-alt1.json: A Wait For delay counted more than once in 'Intro' now waits once, as it did in older versions.",
+        "my-alt1.json: A Wait For delay counted other than once in 'Intro' now waits once, as it did in older versions.",
       ])
       const stored = readJson(filePath())
       expect([stored.version, introCount(stored)]).toEqual([2, 1])
       const original = readJson(path.join(cuesDir, keptCopies()[0]))
       expect([original.version, introCount(original)]).toEqual([1, 3])
     })
+
+    it.each([0, 0.5])(
+      'keeps Intro waiting the full delay in an older user file counting it %s',
+      async (count) => {
+        writeJson(filePath(), withDelayCount(count))
+
+        const result = await loader.loadAll()
+
+        expect(result.errors).toEqual([])
+        expect(yarg.getGroup('my-alt1')?.cues.has(CueType.Intro)).toBe(true)
+        const { timing } = cueOf(readJson(filePath()), 'Intro').nodes.actions[0]
+        const waited = waitForDelayMs({
+          lights: [],
+          layer: 0,
+          waitForCondition: 'delay',
+          waitForTime: Number(timing.waitForTime?.value),
+          waitForConditionCount: Number(timing.waitForConditionCount?.value),
+          transform: { color: createMockRGBIP(), easing: 'linear', duration: 0 },
+          waitUntilCondition: 'none',
+          waitUntilTime: 0,
+        })
+        expect(waited).toBe(100)
+      },
+    )
 
     it.each([
       ['a version 1 file counting it once', withDelayCount(1)],
@@ -601,7 +631,8 @@ describe('loading cue and effect files older builds wrote', () => {
       value: { source: 'literal', value },
     })
 
-    it('loads every other cue and names the one it refuses', async () => {
+    /** The Alpha 7 user library with two logic nodes in Intro setting each other in turn. */
+    function withLoopInIntro(): LibraryJson {
       const file = readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json')
       const intro = cueOf(file, 'Intro')
       const [event] = intro.connections.map((connection) => connection.from)
@@ -616,7 +647,11 @@ describe('loading cue and effect files older builds wrote', () => {
         { from: 'L1', to: 'L2' },
         { from: 'L2', to: 'L1' },
       ]
-      writeJson(path.join(cuesDir, 'my-alt1.json'), file)
+      return file
+    }
+
+    it('loads every other cue and names the one it refuses', async () => {
+      writeJson(path.join(cuesDir, 'my-alt1.json'), withLoopInIntro())
 
       const result = await loader.loadAll()
 
@@ -626,6 +661,21 @@ describe('loading cue and effect files older builds wrote', () => {
       expect(group?.cues.size).toBe(23)
       const [summary] = loader.getSummary().yarg
       expect(summary.errors).toEqual(["cue 'Intro': Circular dependency detected: L1 → L2 → L1"])
+    })
+
+    it('refuses the file in the editor, naming the loop on Validate and on Save', async () => {
+      const file = { ...withLoopInIntro(), version: 2 }
+      const loop = "cue 'Intro': Circular dependency detected: L1 → L2 → L1"
+
+      expect(validateNodeCueFile(file)).toEqual(
+        expect.objectContaining({ valid: false, errors: [loop] }),
+      )
+      const content = validateCueFileForMode('yarg', file)
+      if (!content.valid) throw new Error(content.errors.join(', '))
+      await expect(
+        loader.saveFile('yarg', 'loop.json', content.data, { createOnly: true }),
+      ).rejects.toThrow(loop)
+      expect(fs.existsSync(path.join(cuesDir, 'loop.json'))).toBe(false)
     })
   })
 

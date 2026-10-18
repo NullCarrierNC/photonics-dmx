@@ -21,8 +21,8 @@ describe('validateAppPreferencesData selectionMode enum', () => {
     expect(validateAppPreferencesData(validPrefs()).valid).toBe(true)
   })
 
-  // ConfigFile.update validates before writing, so the shipped defaults must satisfy their own
-  // schema or the first save of an untouched install would be refused. Cheap to check, and it
+  // ConfigFile validates a change before writing it, so the shipped defaults must satisfy their
+  // own schema or the first save of an untouched install would be refused. Cheap to check, and it
   // pins the precondition the write-time gate depends on.
   it('accepts DEFAULT_PREFERENCES as shipped', () => {
     const outcome = validateAppPreferencesData(DEFAULT_PREFERENCES as unknown as Prefs)
