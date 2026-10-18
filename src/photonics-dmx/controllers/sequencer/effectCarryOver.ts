@@ -60,9 +60,9 @@ function showsNothing(color: RGBIO): boolean {
 /**
  * Carries `running` over to `steps`, its effect resubmitted for the same light. With the same
  * steps it runs on untouched. Partway through the same first fade to a different colour on the
- * same side of opacity 0, it takes the new steps and the fade heads for the new colour from where
- * it is, on its own clock. Returns false when the light has to start the resubmission afresh,
- * which an effect past its last step always does.
+ * same side of opacity 0 and in the same blend mode, it takes the new steps and the fade heads for
+ * the new colour from where it is, on its own clock. Returns false when the light has to start the
+ * resubmission afresh, which an effect past its last step always does.
  */
 function carryOver(
   running: LightEffectState | undefined,
@@ -82,7 +82,9 @@ function carryOver(
   if (running.currentTransitionIndex !== 0 || running.state !== 'transitioning') return false
   if (!sameFade(running.transitions[0], steps[0])) return false
   const color = steps[0].transform.color
-  if (showsNothing(running.transitions[0].transform.color) !== showsNothing(color)) return false
+  const runningColor = running.transitions[0].transform.color
+  if (showsNothing(runningColor) !== showsNothing(color)) return false
+  if ((runningColor.blendMode ?? 'replace') !== (color.blendMode ?? 'replace')) return false
   if (!lightTransitionController.retargetTransition(running.lightId, running.layer, color)) {
     return false
   }

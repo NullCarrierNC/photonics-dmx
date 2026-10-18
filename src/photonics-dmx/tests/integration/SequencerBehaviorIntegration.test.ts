@@ -738,46 +738,60 @@ describe('Sequencer blending and queueing (real harness)', () => {
       harness.cleanup()
     })
 
-    describe('across opacity 0', () => {
-      const green = { ...getColor('green', 'high', 'replace'), opacity: 1 }
-      const transparent = { ...getColor('transparent', 'high', 'replace'), opacity: 0 }
-      // The most a channel moves in one 10 ms frame of a linear 1000 ms fade, with rounding.
-      const linearStep = 3
+    const green = { ...getColor('green', 'high', 'replace'), opacity: 1 }
+    const transparent = { ...getColor('transparent', 'high', 'replace'), opacity: 0 }
+    // The most a channel moves in one 10 ms frame of a linear 1000 ms fade, with rounding.
+    const linearStep = 3
 
-      /** The light on each 10 ms frame of a fade to `from` that an update turns to `to`. */
-      const turnedFrames = (
-        from: Effect['transitions'][number]['transform']['color'],
-        to: Effect['transitions'][number]['transform']['color'],
-      ): RGBIO[] => {
-        const harness = createSequencerHarness({ frontCount: 1, backCount: 0 })
-        const lights = harness.lightManager.getLights(['front'], ['all'])
-        harness.sequencer.addEffect('base', buildSingleLayerEffect(lights, 0, red, 0, 'linear'))
-        harness.sequencer.addEffect('layer', buildSingleLayerEffect(lights, 3, green, 0, 'linear'))
-        harness.advanceBy(50)
-        const frames: RGBIO[] = []
-        const sample = (): void => {
-          for (let tick = 0; tick < 50; tick += 1) {
-            harness.advanceBy(10)
-            frames.push(harness.getLightState(lights[0].id)!)
-          }
+    /** The light on each 10 ms frame of a fade to `from` that an update turns to `to`. */
+    const turnedFrames = (
+      from: Effect['transitions'][number]['transform']['color'],
+      to: Effect['transitions'][number]['transform']['color'],
+    ): RGBIO[] => {
+      const harness = createSequencerHarness({ frontCount: 1, backCount: 0 })
+      const lights = harness.lightManager.getLights(['front'], ['all'])
+      harness.sequencer.addEffect('base', buildSingleLayerEffect(lights, 0, red, 0, 'linear'))
+      harness.sequencer.addEffect('layer', buildSingleLayerEffect(lights, 3, green, 0, 'linear'))
+      harness.advanceBy(50)
+      const frames: RGBIO[] = []
+      const sample = (): void => {
+        for (let tick = 0; tick < 50; tick += 1) {
+          harness.advanceBy(10)
+          frames.push(harness.getLightState(lights[0].id)!)
         }
-        harness.sequencer.updateEffect(
-          'lvl',
-          buildSingleLayerEffect(lights, 3, from, 1000, 'linear'),
-        )
-        sample()
-        harness.sequencer.updateEffect('lvl', buildSingleLayerEffect(lights, 3, to, 1000, 'linear'))
-        sample()
-        harness.cleanup()
-        return frames
       }
+      harness.sequencer.updateEffect('lvl', buildSingleLayerEffect(lights, 3, from, 1000, 'linear'))
+      sample()
+      harness.sequencer.updateEffect('lvl', buildSingleLayerEffect(lights, 3, to, 1000, 'linear'))
+      sample()
+      harness.cleanup()
+      return frames
+    }
 
+    describe('across opacity 0', () => {
       it('moves by at most one linear step per frame when a fade to a colour turns transparent', () => {
         expect(largestFrameJump(turnedFrames(blue, transparent))).toBeLessThanOrEqual(linearStep)
       })
 
       it('moves by at most one linear step per frame when a fade to transparent turns to a colour', () => {
         expect(largestFrameJump(turnedFrames(transparent, blue))).toBeLessThanOrEqual(linearStep)
+      })
+    })
+
+    describe('across blend modes', () => {
+      it.each<[string, Effect['transitions'][number]['transform']['color']]>([
+        ['add', { ...getColor('blue', 'high', 'add'), opacity: 1 }],
+        ['mix', { ...getColor('blue', 'high', 'mix'), opacity: 0.5 }],
+      ])(
+        'moves by at most one linear step per frame when a replace fade turns to %s',
+        (_mode, to) => {
+          expect(largestFrameJump(turnedFrames(blue, to))).toBeLessThanOrEqual(linearStep)
+        },
+      )
+
+      it('moves by at most one linear step per frame when an add fade turns to replace', () => {
+        const add = { ...getColor('blue', 'high', 'add'), opacity: 1 }
+        expect(largestFrameJump(turnedFrames(add, blue))).toBeLessThanOrEqual(linearStep)
       })
     })
   })
