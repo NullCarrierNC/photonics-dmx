@@ -23,7 +23,6 @@ jest.mock('fs/promises', () => {
 
 import * as fsPromises from 'fs/promises'
 import { ConfigFile } from '../ConfigFile'
-import type { ConfigCorruptInfo } from '../configCorruptTypes'
 
 type Lights = { lights: Array<{ id: string }> }
 
@@ -54,25 +53,17 @@ afterEach(() => {
 const REPAIRED: Lights = { lights: [{ id: 'hand-repaired' }] }
 
 /** A corrupt file the load could not move aside, then repaired by hand while the app runs. */
-function repairedInPlace(): {
-  cf: ConfigFile<Lights>
-  filename: string
-  filePath: string
-  recoveries: ConfigCorruptInfo[]
-} {
+function repairedInPlace(): { cf: ConfigFile<Lights>; filename: string; filePath: string } {
   const filename = `lights-${Date.now()}-${fileCounter++}.json`
   const filePath = path.join(configDir, filename)
   fs.writeFileSync(filePath, '{ "version": 1, "data": { not json')
   renameSyncMock.mockImplementation(() => {
     throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' })
   })
-  const recoveries: ConfigCorruptInfo[] = []
-  const cf = new ConfigFile<Lights>(filename, { lights: [] }, 1, {
-    onCorruptRecovery: (info) => recoveries.push(info),
-  })
+  const cf = new ConfigFile<Lights>(filename, { lights: [] }, 1, {})
   renameSyncMock.mockImplementation((from, to) => realRenameSync(from, to))
   fs.writeFileSync(filePath, JSON.stringify({ version: 1, data: REPAIRED }))
-  return { cf, filename, filePath, recoveries }
+  return { cf, filename, filePath }
 }
 
 const setAsideOf = (filename: string): string[] =>
@@ -80,46 +71,15 @@ const setAsideOf = (filename: string): string[] =>
     .readdirSync(configDir)
     .filter((f) => f.startsWith(`${path.basename(filename, '.json')}.corrupt-`))
 
-const copiesOf = (filename: string): string[] =>
-  fs
-    .readdirSync(configDir)
-    .filter((f) => f.startsWith(`${path.basename(filename, '.json')}.repaired-`))
-
 const readData = (filePath: string): Lights => JSON.parse(fs.readFileSync(filePath, 'utf8')).data
 
 describe('ConfigFile hand repair of a corrupt file left in place', () => {
-  it('keeps a copy of the repair before an update replaces it', async () => {
-    const { cf, filename, filePath, recoveries } = repairedInPlace()
-    expect(recoveries.map((r) => r.leftInPlace)).toEqual([true])
-    const heldBeforeRepair = cf.get()
-
-    await cf.update({ lights: [...heldBeforeRepair.lights, { id: 'added-on-page' }] })
-
-    expect(readData(filePath)).toEqual({ lights: [{ id: 'added-on-page' }] })
-    const copies = copiesOf(filename)
-    expect(copies).toHaveLength(1)
-    expect(readData(path.join(configDir, copies[0]))).toEqual(REPAIRED)
-    const reported = recoveries.find((r) => r.reason === 'repairCopied')
-    expect(reported?.fileName).toBe(filename)
-    expect(reported?.message).toContain(copies[0])
-  })
-
-  it('copies the repair once, on the first replacement', async () => {
-    const { cf, filename } = repairedInPlace()
-
-    await cf.update({ lights: [{ id: 'first' }] })
-    await cf.update({ lights: [{ id: 'second' }] })
-
-    expect(copiesOf(filename)).toHaveLength(1)
-  })
-
-  it('applies a mutate turn over the repair without a copy', async () => {
-    const { cf, filename, filePath } = repairedInPlace()
+  it('applies a mutate turn over the repair', async () => {
+    const { cf, filePath } = repairedInPlace()
 
     await cf.mutate((current) => ({ lights: [...current.lights, { id: 'added' }] }))
 
     expect(readData(filePath)).toEqual({ lights: [{ id: 'hand-repaired' }, { id: 'added' }] })
-    expect(copiesOf(filename)).toEqual([])
   })
 
   it('adopts the repair through a transient lock on its read', async () => {
@@ -132,19 +92,6 @@ describe('ConfigFile hand repair of a corrupt file left in place', () => {
 
     expect(readData(filePath)).toEqual({ lights: [{ id: 'hand-repaired' }, { id: 'added' }] })
     expect(setAsideOf(filename)).toEqual([])
-  })
-
-  it('keeps a copy for an update that follows a mutate turn over the repair', async () => {
-    const { cf, filename } = repairedInPlace()
-
-    await cf.mutate((current) => ({ lights: [...current.lights, { id: 'added' }] }))
-    await cf.update({ lights: [] })
-
-    const copies = copiesOf(filename)
-    expect(copies).toHaveLength(1)
-    expect(readData(path.join(configDir, copies[0]))).toEqual({
-      lights: [{ id: 'hand-repaired' }, { id: 'added' }],
-    })
   })
 })
 

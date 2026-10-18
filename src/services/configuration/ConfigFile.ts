@@ -6,7 +6,6 @@ import {
   corruptBackupFilePath,
   NewerDataError,
   olderCopyFilePath,
-  repairedCopyFilePath,
   type ConfigCorruptInfo,
   type ConfigCorruptReason,
   type ConfigRepairReport,
@@ -147,8 +146,6 @@ export class ConfigFile<T> {
    * aside, or a link whose target is missing. No write replaces it until one can.
    */
   private corruptFileInPlace = false
-  /** Set when a hand repair was adopted and no whole-file replacement has copied it yet. */
-  private repairNotCopied = false
   /** What marks the file on disk as a newer build's, which no write replaces. */
   private newerVersionOnDisk: string | null = null
   /** The version the loaded file was stored at, until a write replaces that file. */
@@ -158,9 +155,9 @@ export class ConfigFile<T> {
    * failed, or a file adopted after the load needs the repair or migration the load gives it.
    */
   private olderCopyOwed = false
-  // Serializes every update and read-modify-write turn. `saveChain` only orders the writes, which
-  // is not enough on its own: a write publishes `this.data` after it resolves, so a caller that
-  // reads while one is in flight starts from the pre-write value and its later write wins.
+  // Serializes every read-modify-write turn. `saveChain` only orders the writes, which is not
+  // enough on its own: a write publishes `this.data` after it resolves, so a caller that reads
+  // while one is in flight starts from the pre-write value and its later write wins.
   private mutateChain: Promise<unknown> = Promise.resolve()
 
   constructor(
@@ -596,59 +593,13 @@ export class ConfigFile<T> {
   }
 
   /**
-   * Updates the data and saves to file.
-   *
-   * Data is validated before it reaches disk: an invalid value on disk fails {@link load}'s check on
-   * the next launch, and {@link recoverToDefault} then renames the whole file aside, so the user
-   * silently loses every setting in it.
-   *
-   * The check lives here rather than in {@link save} because `save` is also the write path for
-   * {@link recoverToDefault}, {@link load} and {@link applyLoadMigration}. Gating those would let a
-   * validator fault block corruption recovery itself, leaving the file moved aside with nothing
-   * written back. `update` is the only caller carrying user edits, so it is the only one that needs
-   * the gate. `this.data` takes the new value only once the save succeeds, so a refused or failed
-   * save leaves the in-memory state as it was. The write waits its turn behind every update and
-   * {@link mutate} called before it.
-   *
-   * `newData` may have been built before a hand repair was adopted, so the first update after an
-   * adopt copies the file on disk aside before replacing it.
+   * Validates a change before it reaches disk: an invalid value on disk fails {@link load}'s check
+   * on the next launch, and {@link recoverToDefault} then renames the whole file aside, so the user
+   * silently loses every setting in it. Only this path checks, since {@link save} also writes for
+   * {@link recoverToDefault}, {@link load} and {@link applyLoadMigration}, and a validator fault
+   * must never block corruption recovery. `this.data` takes the new value only once the save
+   * succeeds, so a refused or failed save leaves the in-memory state as it was.
    */
-  async update(newData: T): Promise<void> {
-    return this.enqueue(async () => {
-      await this.copyAdoptedRepair()
-      await this.write(newData)
-    })
-  }
-
-  /**
-   * Keeps the adopted hand repair, and whatever turns since added to it, as a copy beside the file,
-   * or beside its target for a file kept as a link.
-   */
-  private async copyAdoptedRepair(): Promise<void> {
-    if (!this.repairNotCopied) {
-      return
-    }
-    const stored = linkTargetPath(this.filePath)
-    const dest = repairedCopyFilePath(stored)
-    try {
-      await fsPromises.copyFile(stored, dest)
-    } catch (error) {
-      // A file deleted or moved by hand since the adopt leaves nothing to keep.
-      if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error
-      this.repairNotCopied = false
-      return
-    }
-    this.repairNotCopied = false
-    const fileName = path.basename(this.filePath)
-    log.info(`[Photonics Config] Kept the repaired ${fileName} as ${path.basename(dest)}`)
-    this.onCorruptRecovery?.({
-      fileName,
-      filePath: this.filePath,
-      reason: 'repairCopied',
-      message: `The repaired file was saved as ${path.basename(dest)} before a save replaced it.`,
-    })
-  }
-
   private async write(newData: T): Promise<void> {
     if (this.validate) {
       const v = this.validate(newData)
@@ -665,8 +616,7 @@ export class ConfigFile<T> {
 
   /**
    * Applies `change` to the current data and saves the result as one serialized turn, so a
-   * concurrent mutation cannot read the same starting value and overwrite this one. Use this
-   * instead of `get()` followed by `update()` for anything carrying user edits.
+   * concurrent mutation cannot read the same starting value and overwrite this one.
    *
    * `change` runs against the freshest data and must return the new value rather than mutating
    * its argument. Returning the input unchanged skips the write.
@@ -716,7 +666,6 @@ export class ConfigFile<T> {
     if (decoded.ok) {
       this.data = decoded.data
       this.corruptFileInPlace = false
-      this.repairNotCopied = true
       log.info(`[Photonics Config] Adopted the repaired ${path.basename(this.filePath)}`)
       if (decoded.newer !== undefined) {
         this.holdNewerFile(decoded.newer, true)
@@ -732,11 +681,11 @@ export class ConfigFile<T> {
 
   /**
    * Commits a load-time migration: the new shape becomes readable immediately, and the write to
-   * disk follows. {@link update} deliberately publishes only after a successful save, which is
-   * right for user edits (a failed write must not leave the app showing state it didn't persist)
-   * but wrong for a migration: every reader between startup and the write landing would get the
-   * legacy shape the rest of the app no longer understands. A failed write is logged and left for
-   * the next launch to retry, since the in-memory shape is the correct one either way.
+   * disk follows. {@link mutate} publishes only after a successful save, which is right for user
+   * edits (a failed write must not leave the app showing state it didn't persist) but wrong for a
+   * migration: every reader between startup and the write landing would get the legacy shape the
+   * rest of the app no longer understands. A failed write is logged and left for the next launch to
+   * retry, since the in-memory shape is the correct one either way.
    *
    * A file held in place, corrupt or from a newer build, stays as it is on disk.
    */
@@ -748,7 +697,7 @@ export class ConfigFile<T> {
     )
   }
 
-  /** Resolves once every update, change and save queued so far has finished, landed or not. */
+  /** Resolves once every change and save queued so far has finished, landed or not. */
   async settled(): Promise<void> {
     await this.mutateChain
     await this.saveChain

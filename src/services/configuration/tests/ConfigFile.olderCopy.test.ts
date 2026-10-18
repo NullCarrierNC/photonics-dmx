@@ -113,7 +113,7 @@ describe('ConfigFile older copy', () => {
     const { filename, base } = stored(JSON.stringify({ version: CURRENT_VERSION, data: { a: 7 } }))
 
     const file = open(filename)
-    await file.update({ a: 9 })
+    await file.mutate(() => ({ a: 9 }))
     await file.settled()
     open(filename)
 
@@ -130,7 +130,7 @@ describe('ConfigFile older copy', () => {
     const file = open(filename)
     await file.settled()
     expect(fs.readFileSync(filePath, 'utf-8')).toBe(original)
-    await file.update({ a: 9 })
+    await file.mutate(() => ({ a: 9 }))
 
     expect(olderCopies(base)).toEqual([{ name: `${base}.v1.json`, text: original }])
     expect(JSON.parse(fs.readFileSync(filePath, 'utf-8')).data).toEqual({ a: 9 })

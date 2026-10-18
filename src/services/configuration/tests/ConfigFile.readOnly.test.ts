@@ -60,7 +60,7 @@ describe('ConfigFile read-only file', () => {
     const { filename, filePath } = readOnly(original)
     const file = new ConfigFile<Stored>(filename, { a: 0 }, 1)
 
-    await expect(file.update({ a: 9 })).rejects.toThrow(`${filename} is read-only`)
+    await expect(file.mutate(() => ({ a: 9 }))).rejects.toThrow(`${filename} is read-only`)
 
     expect(file.get()).toEqual({ a: 7 })
     expect(fs.readFileSync(filePath, 'utf-8')).toBe(original)
@@ -131,7 +131,7 @@ describe('ConfigFile opened read-only', () => {
     const { filename, filePath } = stored(original)
     const file = new ConfigFile<Stored>(filename, { a: 0 }, 1, { readOnly: true })
 
-    await expect(file.update({ a: 9 })).rejects.toThrow(`${filename} is only read`)
+    await expect(file.mutate(() => ({ a: 9 }))).rejects.toThrow(`${filename} is only read`)
 
     expect(file.get()).toEqual({ a: 7 })
     expect(fs.readFileSync(filePath, 'utf-8')).toBe(original)

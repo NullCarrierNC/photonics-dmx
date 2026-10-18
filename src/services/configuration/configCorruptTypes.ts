@@ -8,10 +8,8 @@ import * as path from 'path'
  * they are set again. For 'keysDropped' the named keys meant nothing to this build and were
  * removed, with every value kept. For 'newerVersion' the file came from a newer build and nothing
  * is saved over it: it is used as it is, or with `leftInPlace` set, this build cannot read it and
- * defaults are used. For 'repairCopied' a hand repair of a corrupt file was replaced by a
- * whole-file save, and the repair is kept under a `.repaired-*` name. For 'linkTargetMissing' the
- * file is a link to a file that is missing, and defaults are used with nothing written until a
- * save.
+ * defaults are used. For 'linkTargetMissing' the file is a link to a file that is missing, and
+ * defaults are used with nothing written until a save.
  */
 export type ConfigCorruptReason =
   | 'read'
@@ -21,7 +19,6 @@ export type ConfigCorruptReason =
   | 'failedClosed'
   | 'keysDropped'
   | 'newerVersion'
-  | 'repairCopied'
   | 'linkTargetMissing'
 
 /**
@@ -68,13 +65,6 @@ export function corruptBackupFilePath(
   timestamp: Date = new Date(),
 ): string {
   return timestampedSiblingPath(absoluteFilePath, 'corrupt', timestamp)
-}
-
-export function repairedCopyFilePath(
-  absoluteFilePath: string,
-  timestamp: Date = new Date(),
-): string {
-  return timestampedSiblingPath(absoluteFilePath, 'repaired', timestamp)
 }
 
 /** Where a file stored at `version` is kept before a load writes it back changed. */

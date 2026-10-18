@@ -87,9 +87,6 @@ const filesOf = (filename: string): string[] =>
     .readdirSync(configDir)
     .filter((f) => f === filename || f.startsWith(`${path.basename(filename, '.json')}.`))
 
-const repairCopiesIn = (dir: string, filename: string): string[] =>
-  fs.readdirSync(dir).filter((f) => f.startsWith(`${path.basename(filename, '.json')}.repaired-`))
-
 const tokenIn = (filePath: string): string =>
   JSON.parse(fs.readFileSync(filePath, 'utf8')).data.token
 
@@ -172,7 +169,7 @@ describe('ConfigFile reading a stored file held locked past the retries', () => 
     readFileSyncMock.mockImplementation(actualFs.readFileSync)
     fs.writeFileSync(path.join(configDir, filename), '{ not json')
 
-    await cf.update({ token: 'saved' })
+    await cf.mutate(() => ({ token: 'saved' }))
 
     expect(tokenIn(path.join(configDir, filename))).toBe('saved')
     expect(filesOf(filename)).toEqual([expect.stringContaining('.corrupt-'), filename])
@@ -184,7 +181,7 @@ describe('ConfigFile kept as a link', () => {
     const { filename, target } = linkedFile(envelope('stored'))
     const { cf } = open(filename)
 
-    await cf.update({ token: 'saved' })
+    await cf.mutate(() => ({ token: 'saved' }))
 
     expect(isLink(filename)).toBe(true)
     expect(tokenIn(target)).toBe('saved')
@@ -194,7 +191,7 @@ describe('ConfigFile kept as a link', () => {
     const { filename, target } = linkedFile('{ not json')
     const { cf, recoveries } = open(filename)
 
-    await cf.update({ token: 'saved' })
+    await cf.mutate(() => ({ token: 'saved' }))
 
     expect(recoveries).toEqual([expect.objectContaining({ fileName: filename, reason: 'parse' })])
     expect(isLink(filename)).toBe(true)
@@ -212,7 +209,7 @@ describe('ConfigFile kept as a link', () => {
     const { cf, recoveries } = open(filename)
     renameSyncMock.mockImplementation(actualFs.renameSync)
 
-    await cf.update({ token: 'saved' })
+    await cf.mutate(() => ({ token: 'saved' }))
 
     expect(recoveries).toEqual([expect.objectContaining({ leftInPlace: true })])
     expect(isLink(filename)).toBe(true)
@@ -249,41 +246,11 @@ describe('ConfigFile kept as a link', () => {
     expect(isLink(filename)).toBe(true)
   })
 
-  itWithLinks('keeps the copy of a restored link target beside the target', async () => {
-    const { filename, target } = linkedFile(null)
-    const { cf } = open(filename)
-    fs.writeFileSync(target, envelope('synced'))
-
-    await cf.update({ token: 'saved' })
-
-    expect(repairCopiesIn(configDir, filename)).toEqual([])
-    const copies = repairCopiesIn(elsewhere, filename)
-    expect(copies).toHaveLength(1)
-    expect(tokenIn(path.join(elsewhere, copies[0]))).toBe('synced')
-    expect(tokenIn(target)).toBe('saved')
-  })
-
-  itWithLinks('keeps the copy of a linked file repaired by hand beside its target', async () => {
-    const { filename, target } = linkedFile('{ not json')
-    renameSyncMock.mockImplementation(() => {
-      throw errno('EPERM')
-    })
-    const { cf } = open(filename)
-    renameSyncMock.mockImplementation(actualFs.renameSync)
-    fs.writeFileSync(target, envelope('repaired'))
-
-    await cf.update({ token: 'saved' })
-
-    expect(repairCopiesIn(configDir, filename)).toEqual([])
-    expect(repairCopiesIn(elsewhere, filename)).toHaveLength(1)
-    expect(tokenIn(target)).toBe('saved')
-  })
-
   itWithLinks('creates the missing target of a link at the first save', async () => {
     const { filename, target } = linkedFile(null)
     const { cf } = open(filename)
 
-    await cf.update({ token: 'saved' })
+    await cf.mutate(() => ({ token: 'saved' }))
 
     expect(isLink(filename)).toBe(true)
     expect(tokenIn(target)).toBe('saved')
@@ -297,7 +264,7 @@ describe('ConfigFile kept as a link', () => {
     fs.symlinkSync(path.join(elsewhere, `hop-${filename}`), path.join(configDir, filename))
     const { cf } = open(filename)
 
-    await cf.update({ token: 'saved' })
+    await cf.mutate(() => ({ token: 'saved' }))
 
     expect(cf.get().token).toBe('saved')
     expect(isLink(filename)).toBe(true)
@@ -310,7 +277,7 @@ describe('ConfigFile kept as a link', () => {
     fs.symlinkSync(path.join(configDir, filename), path.join(elsewhere, filename))
     const { cf } = open(filename)
 
-    await expect(cf.update({ token: 'saved' })).rejects.toThrow(/loop of links/)
+    await expect(cf.mutate(() => ({ token: 'saved' }))).rejects.toThrow(/loop of links/)
 
     expect(isLink(filename)).toBe(true)
   })

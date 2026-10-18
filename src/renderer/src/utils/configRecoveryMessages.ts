@@ -33,7 +33,6 @@ export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): st
   const failedClosed = files.filter((f) => f.reason === 'failedClosed' && f.keptOnDisk !== true)
   const keysDropped = files.filter((f) => f.reason === 'keysDropped' && f.keptOnDisk !== true)
   const readDifferently = files.filter((f) => isRepair(f) && f.keptOnDisk === true)
-  const repairCopies = files.filter((f) => f.reason === 'repairCopied')
   const newer = files.filter((f) => f.reason === 'newerVersion' && f.leftInPlace !== true)
   const newerUnreadable = files.filter((f) => f.reason === 'newerVersion' && f.leftInPlace === true)
   const missingTargets = files.filter((f) => f.reason === 'linkTargetMissing')
@@ -42,11 +41,7 @@ export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): st
       f.reason !== 'newerVersion' && f.reason !== 'linkTargetMissing' && f.leftInPlace === true,
   )
   const replaced = files.filter(
-    (f) =>
-      !isRepair(f) &&
-      f.reason !== 'newerVersion' &&
-      f.reason !== 'repairCopied' &&
-      f.leftInPlace !== true,
+    (f) => !isRepair(f) && f.reason !== 'newerVersion' && f.leftInPlace !== true,
   )
   if (replaced.length > 0) {
     const list = replaced.map((f) => f.fileName).join(', ')
@@ -102,14 +97,6 @@ export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): st
     const list = newer.map((f) => f.fileName).join(', ')
     messages.push(
       `A settings file was saved by a newer version of Photonics. Its settings are in use, but changes are not saved while this version runs. (${list})`,
-    )
-  }
-  if (repairCopies.length > 0) {
-    const details = repairCopies
-      .map((f) => (f.message ? `${f.fileName}: ${f.message}` : f.fileName))
-      .join(', ')
-    messages.push(
-      `A settings file you repaired was replaced by a save from a page opened before the repair. Your repaired file was kept as a copy beside it. (${details})`,
     )
   }
   if (newerUnreadable.length > 0) {
