@@ -32,7 +32,9 @@
  *   --all                 with --summary, also list LED, score, beat and duplicate rows
  *   --scrub-file <file>   with --out, write a copy of a recording with its text blanked
  *
- * Exits 1 when playback could not hold the recorded timing, and 2 on a usage or socket error.
+ * Exits 1 when playback could not hold the recorded timing. Exits 2 on any other failure: a usage
+ * error, a window that cannot repeat, a recording that cannot be read, parsed or written, or a
+ * socket error.
  */
 import { createSocket } from 'node:dgram'
 import { createWriteStream, readFileSync, writeFileSync } from 'node:fs'
