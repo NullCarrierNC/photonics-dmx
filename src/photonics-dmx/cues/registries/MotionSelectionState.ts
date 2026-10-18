@@ -1,5 +1,12 @@
 import type { MotionGroupSelectionMode } from '../types/nodeCueTypes'
 import { HeldSelection } from './HeldSelection'
+import { SongLock } from './SongLock'
+
+/** One motion program, as the song lock holds it. */
+interface MotionPick {
+  groupId: string
+  cueId: string
+}
 
 /** Minimal group shape for motion random selection (YARG and Audio cue groups). */
 export interface MotionCueGroupView<TCue> {
@@ -12,9 +19,8 @@ export interface MotionCueGroupView<TCue> {
  */
 export class MotionSelectionState<TCue> {
   private motionSelectionMode: MotionGroupSelectionMode = 'perCueChange'
-  private motionLockSelectionsForSong = false
-  private motionLockedGroupId: string | null = null
-  private motionLockedCueId: string | null = null
+  /** The once-per-song lock, holding the live song to one motion program once a pick seeds it */
+  private readonly songLock = new SongLock<MotionPick>()
   private readonly enabledMotionGroups = new Set<string>()
   private readonly disabledMotionCues = new Map<string, Set<string>>()
 
@@ -28,9 +34,7 @@ export class MotionSelectionState<TCue> {
   reset(): void {
     this.disabledMotionCues.clear()
     this.motionSelectionMode = 'perCueChange'
-    this.motionLockSelectionsForSong = false
-    this.motionLockedGroupId = null
-    this.motionLockedCueId = null
+    this.songLock.songEnded()
     this.enabledMotionGroups.clear()
     this.heldEnabled.clear()
   }
@@ -65,10 +69,7 @@ export class MotionSelectionState<TCue> {
       this.heldEnabled.hold(groupId, this.enabledMotionGroups.has(groupId))
     }
     this.enabledMotionGroups.delete(groupId)
-    if (this.motionLockedGroupId === groupId) {
-      this.motionLockedGroupId = null
-      this.motionLockedCueId = null
-    }
+    this.songLock.forget((pick) => pick.groupId === groupId)
   }
 
   /** Move the enabled state held for a group that left to the id it registers under next. */
@@ -76,12 +77,13 @@ export class MotionSelectionState<TCue> {
     this.heldEnabled.move(fromId, toId)
   }
 
+  /** A switch to once per song while a song is live locks that song at once. */
   setMotionSelectionMode(mode: MotionGroupSelectionMode): void {
     this.motionSelectionMode = mode
     if (mode === 'perCueChange' || mode === 'none') {
-      this.motionLockSelectionsForSong = false
-      this.motionLockedGroupId = null
-      this.motionLockedCueId = null
+      this.songLock.release()
+    } else if (mode === 'oncePerSong') {
+      this.songLock.engageMidSong()
     }
   }
 
@@ -90,17 +92,11 @@ export class MotionSelectionState<TCue> {
   }
 
   onMotionSongStart(): void {
-    if (this.motionSelectionMode === 'oncePerSong') {
-      this.motionLockSelectionsForSong = true
-      this.motionLockedGroupId = null
-      this.motionLockedCueId = null
-    }
+    this.songLock.songStarted(this.motionSelectionMode === 'oncePerSong')
   }
 
   onMotionSongEnd(): void {
-    this.motionLockSelectionsForSong = false
-    this.motionLockedGroupId = null
-    this.motionLockedCueId = null
+    this.songLock.songEnded()
   }
 
   getRandomMotionCue(
@@ -111,28 +107,21 @@ export class MotionSelectionState<TCue> {
       return null
     }
 
-    if (
-      this.motionSelectionMode === 'oncePerSong' &&
-      this.motionLockSelectionsForSong &&
-      this.motionLockedGroupId !== null &&
-      this.motionLockedCueId !== null
-    ) {
-      const group = getGroup(this.motionLockedGroupId)
-      const cue = group?.motionCues?.get(this.motionLockedCueId)
-      if (cue && !this.isMotionCueDisabled(this.motionLockedGroupId, this.motionLockedCueId)) {
+    const locked = this.songLock.held
+    if (locked !== null) {
+      const cue = getGroup(locked.groupId)?.motionCues?.get(locked.cueId)
+      if (cue && !this.isMotionCueDisabled(locked.groupId, locked.cueId)) {
+        this.songLock.notePlaying(locked)
         return cue
       }
     }
 
     const picked = this.pickRandomMotionCue(getGroup, defaultGroupId)
+    this.songLock.notePlaying(picked && { groupId: picked.groupId, cueId: picked.cueId })
     if (!picked) {
       return null
     }
-
-    if (this.motionSelectionMode === 'oncePerSong' && this.motionLockSelectionsForSong) {
-      this.motionLockedGroupId = picked.groupId
-      this.motionLockedCueId = picked.cueId
-    }
+    this.songLock.seed({ groupId: picked.groupId, cueId: picked.cueId })
 
     return picked.cue
   }
@@ -192,14 +181,7 @@ export class MotionSelectionState<TCue> {
     for (const [groupId, cueIds] of Object.entries(map)) {
       this.disabledMotionCues.set(groupId, new Set(cueIds))
     }
-    if (
-      this.motionLockedGroupId &&
-      this.motionLockedCueId &&
-      this.isMotionCueDisabled(this.motionLockedGroupId, this.motionLockedCueId)
-    ) {
-      this.motionLockedGroupId = null
-      this.motionLockedCueId = null
-    }
+    this.songLock.forget((pick) => this.isMotionCueDisabled(pick.groupId, pick.cueId))
   }
 
   isMotionCueDisabled(groupId: string, cueId: string): boolean {
@@ -213,10 +195,7 @@ export class MotionSelectionState<TCue> {
         this.enabledMotionGroups.add(id)
       }
     }
-    if (this.motionLockedGroupId && !this.enabledMotionGroups.has(this.motionLockedGroupId)) {
-      this.motionLockedGroupId = null
-      this.motionLockedCueId = null
-    }
+    this.songLock.forget((pick) => !this.enabledMotionGroups.has(pick.groupId))
   }
 
   /**

@@ -3,6 +3,7 @@ import { INetCue, CueStyle } from '../interfaces/INetCue'
 import type { LightingCueGroupCatalog } from './CueGroupCatalog'
 import { keepsSelection } from './cueHoldRule'
 import { PreferredCueList, type PreferredCueEntry } from './preferredCueRoll'
+import { SongLock } from './SongLock'
 import { createLogger } from '../../../shared/logger'
 import { monotonicNowMs } from '../../../shared/time'
 import { CUE_CONSISTENCY_WINDOW_MS_DEFAULT } from '../../../shared/cueConsistencyWindow'
@@ -36,7 +37,6 @@ interface CueRoleState {
   lastCueName: string | null
   lastCueGroup: string | null
   lastIsFallback: boolean
-  lastSource: SelectionSource | null
   counter: number
 }
 
@@ -46,7 +46,6 @@ function newCueRoleState(limit: number): CueRoleState {
     lastCueName: null,
     lastCueGroup: null,
     lastIsFallback: false,
-    lastSource: null,
     counter: 0,
   }
 }
@@ -59,7 +58,6 @@ function resetCueRoleState(role: CueRoleState): void {
   role.lastCueName = null
   role.lastCueGroup = null
   role.lastIsFallback = false
-  role.lastSource = null
   role.counter = 0
 }
 
@@ -145,12 +143,8 @@ export class CueSelectionPolicy {
 
   /** Cue group selection mode: withinSong = can change during song; oncePerSong = one group for all cues in the song */
   private cueGroupSelectionMode: 'oncePerSong' | 'withinSong' = 'withinSong'
-  /** When true, use a single locked group for all cues until onSongEnd (once-per-song behaviour) */
-  private lockSelectionsForSong: boolean = false
-  /** When once-per-song lock is active, this is the single group used for every cue in the song (null until first cue request) */
-  private lockedGroupIdForSong: string | null = null
-  /** Whether a song is live, between onSongStart and onSongEnd. */
-  private songLive = false
+  /** The once-per-song lock, holding the live song to one group once its first live cue seeds it */
+  private readonly songLock = new SongLock<string>()
 
   /** Rolled before the random pick on a fresh pick */
   private readonly preferredCues = new PreferredCueList()
@@ -179,9 +173,7 @@ export class CueSelectionPolicy {
   public reset(): void {
     this.resetRoleState()
     this.stageKitPriority = 'prefer-for-tracked'
-    this.lockSelectionsForSong = false
-    this.lockedGroupIdForSong = null
-    this.songLive = false
+    this.songLock.songEnded()
     this.lastMissingCue = null
     this.clearConsistencyTracking()
   }
@@ -230,8 +222,7 @@ export class CueSelectionPolicy {
     }
 
     // The once-per-song lock (when seeded) labels the selection source for the whole song.
-    const lockHolds =
-      record === this.live && this.lockSelectionsForSong && this.lockedGroupIdForSong !== null
+    const lockHolds = record === this.live && this.songLock.held !== null
 
     // Check consistency first before getting a new random selection. An expired cue picks afresh.
     const consistentSelection =
@@ -276,13 +267,12 @@ export class CueSelectionPolicy {
     // active group implements the cue type, so none of them says which group the song should play.
     if (
       record === this.live &&
-      this.lockSelectionsForSong &&
-      this.lockedGroupIdForSong === null &&
+      this.songLock.held === null &&
       !selection.isFallback &&
       !isStrobeCueType(cueType) &&
       cueType !== CueType.Fallback
     ) {
-      this.lockedGroupIdForSong = selection.groupId
+      this.songLock.seed(selection.groupId)
     }
 
     return this.recordRoleSelection(record, cueType, {
@@ -354,16 +344,14 @@ export class CueSelectionPolicy {
 
   /**
    * Set the cue group selection mode (once per song vs within a song). A switch to once per song
-   * while a song is live locks that song at once.
+   * while a song is live locks that song at once, dropping any expiry still waiting for its pick.
    */
   public setCueGroupSelectionMode(mode: 'oncePerSong' | 'withinSong'): void {
-    const engages = mode === 'oncePerSong' && this.cueGroupSelectionMode !== 'oncePerSong'
     this.cueGroupSelectionMode = mode
     if (mode === 'withinSong') {
-      this.lockSelectionsForSong = false
-      this.lockedGroupIdForSong = null
-    } else if (engages && this.songLive) {
-      this.lockSongOnPlayingCue()
+      this.songLock.release()
+    } else if (this.songLock.engageMidSong()) {
+      this.expiredGroups.clear()
     }
   }
 
@@ -376,38 +364,14 @@ export class CueSelectionPolicy {
    * selection for the song.
    */
   public onSongStart(): void {
-    this.songLive = true
-    if (this.cueGroupSelectionMode === 'oncePerSong') {
-      this.clearConsistencyTracking()
-      this.lockSelectionsForSong = true
-      this.lockedGroupIdForSong = null
-    }
+    const oncePerSong = this.cueGroupSelectionMode === 'oncePerSong'
+    if (oncePerSong) this.clearConsistencyTracking()
+    this.songLock.songStarted(oncePerSong)
   }
 
   /** Notify that the current song has ended (left Gameplay). Clears the once-per-song lock. */
   public onSongEnd(): void {
-    this.songLive = false
-    this.lockSelectionsForSong = false
-    this.lockedGroupIdForSong = null
-  }
-
-  /**
-   * Lock the live song on the group of the primary cue playing now, dropping any expiry still
-   * waiting for its next pick. Only a cue this policy rolled names the song's group, as at song
-   * start, so after a Stage Kit, caller-chosen or fallback pick the next fresh pick seeds it.
-   */
-  private lockSongOnPlayingCue(): void {
-    const playing = this.live.roles.primary
-    const rolled =
-      playing.lastSource === 'random' ||
-      playing.lastSource === 'preferred' ||
-      playing.lastSource === 'consistent'
-    this.expiredGroups.clear()
-    this.lockSelectionsForSong = true
-    this.lockedGroupIdForSong =
-      rolled && playing.lastCueName !== CueType.Fallback && !playing.lastIsFallback
-        ? playing.lastCueGroup
-        : null
+    this.songLock.songEnded()
   }
 
   /** Set the stage kit priority preference, clearing consistency so it takes immediate effect. */
@@ -566,17 +530,15 @@ export class CueSelectionPolicy {
     const lastSelection = record.lastGroupSelection.get(cueType)
 
     // Once-per-song lock: use the single locked group for all live cues in the song
-    if (record === this.live && this.lockSelectionsForSong && this.lockedGroupIdForSong !== null) {
-      if (
-        !this.catalog.hasGroup(this.lockedGroupIdForSong) ||
-        !this.catalog.isActive(this.lockedGroupIdForSong)
-      ) {
-        this.lockedGroupIdForSong = null
+    const lockedGroupId = record === this.live ? this.songLock.held : null
+    if (lockedGroupId !== null) {
+      if (!this.catalog.hasGroup(lockedGroupId) || !this.catalog.isActive(lockedGroupId)) {
+        this.songLock.forget((groupId) => groupId === lockedGroupId)
         return null
       }
-      if (this.catalog.cueFrom(this.lockedGroupIdForSong, cueType)) {
+      if (this.catalog.cueFrom(lockedGroupId, cueType)) {
         record.lastExecutionTime.set(cueType, now)
-        return { groupId: this.lockedGroupIdForSong, isFallback: false }
+        return { groupId: lockedGroupId, isFallback: false }
       }
       const defaultGroupId = this.catalog.getDefaultGroupId()
       if (defaultGroupId && this.catalog.cueFrom(defaultGroupId, cueType)) {
@@ -662,7 +624,16 @@ export class CueSelectionPolicy {
     role.lastCueName = cueType
     role.lastCueGroup = selection.groupId
     role.lastIsFallback = selection.isFallback
-    role.lastSource = selection.source
+    if (record === this.live && role === record.roles.primary) {
+      // Only a cue this policy rolled names the song's group, as at song start, so a Stage Kit,
+      // caller-chosen or fallback pick leaves a mid-song lock to the next fresh pick.
+      const rolled =
+        selection.source !== 'stagekit' &&
+        selection.source !== 'direct' &&
+        !selection.isFallback &&
+        cueType !== CueType.Fallback
+      this.songLock.notePlaying(rolled ? selection.groupId : null)
+    }
 
     if (this.cueStateUpdateCallback) {
       this.cueStateUpdateCallback({

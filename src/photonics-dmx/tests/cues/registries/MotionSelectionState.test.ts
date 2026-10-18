@@ -73,6 +73,51 @@ describe('MotionSelectionState', () => {
     expect(afterEnd?.id).toBe('c2')
   })
 
+  describe('mid-song switch to once per song', () => {
+    const pick = (roll: number): string | undefined => {
+      jest.spyOn(Math, 'random').mockReturnValue(roll)
+      return state.getRandomMotionCue(getGroup, null)?.id
+    }
+
+    beforeEach(() => {
+      state.setEnabledMotionGroups(['g1', 'g2'], () => true)
+      state.onMotionSongStart()
+    })
+
+    it('locks the song on the motion cue playing at the switch', () => {
+      expect(pick(0)).toBe('c1')
+      state.setMotionSelectionMode('oncePerSong')
+
+      expect(pick(0.99)).toBe('c1')
+    })
+
+    it('seeds the lock from the next pick when the song has rolled none', () => {
+      state.setMotionSelectionMode('oncePerSong')
+
+      expect(pick(0.99)).toBe('d1')
+      expect(pick(0)).toBe('d1')
+    })
+
+    it('rolls the next song fresh after a mid-song lock', () => {
+      pick(0)
+      state.setMotionSelectionMode('oncePerSong')
+      state.onMotionSongEnd()
+      state.onMotionSongStart()
+
+      expect(pick(0.99)).toBe('d1')
+      expect(pick(0)).toBe('d1')
+    })
+
+    it('engages no lock for a switch between songs', () => {
+      pick(0)
+      state.onMotionSongEnd()
+      state.setMotionSelectionMode('oncePerSong')
+
+      expect(pick(0.99)).toBe('d1')
+      expect(pick(0)).toBe('c1')
+    })
+  })
+
   it('clears lock when the locked cue becomes disabled', () => {
     state.setMotionSelectionMode('oncePerSong')
     state.setEnabledMotionGroups(['g1'], () => true)
