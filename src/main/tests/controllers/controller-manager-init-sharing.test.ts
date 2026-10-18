@@ -70,6 +70,7 @@ function makeManager(): Steps {
     }),
     shutdownPublisherSafe: jest.fn(),
     destroyClock: jest.fn(),
+    getDmxPublisher: jest.fn(() => null),
   } as unknown as ControllerGraph
 
   const registryInit = {

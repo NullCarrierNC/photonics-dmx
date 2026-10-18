@@ -166,6 +166,11 @@ export class DmxPublisher {
   private _immediateBlackoutData: Record<number, number> = blackoutUniverse()
   /** When true, `publish` ignores light states; output comes only from `setManualBuffer`. */
   private _manualMode = false
+  /**
+   * Set by {@link blackoutEveryWire} and lifted by {@link liftFaultHold}. While it holds, no cue or
+   * console frame reaches the wire, and a sender that starts gets the blackout frame.
+   */
+  private _faultHeld = false
   /** Set once `shutdown` has sent the final blackout. Nothing may reach the wire afterwards. */
   private _isShutDown = false
   /** Turns each light's resolved colour into bytes at its fixture's addresses. */
@@ -395,7 +400,7 @@ export class DmxPublisher {
    * that kept emitting through it would not be a blackout.
    */
   public setManualBuffer(buffer: Record<number, number>, rig: ManualOutputRig): void {
-    if (this._isShutDown) {
+    if (this._isShutDown || this._faultHeld) {
       return
     }
     this._manualMode = true
@@ -516,6 +521,10 @@ export class DmxPublisher {
       return
     }
     this._governor.forget(wireId)
+    if (this._faultHeld) {
+      void this._sender.send(wireId, this._immediateBlackoutData)
+      return
+    }
     if (this._manualMode) {
       this._resendManualBuffer()
       return
@@ -582,6 +591,9 @@ export class DmxPublisher {
    */
   private publishNow(lights: ReadonlyMap<string, Readonly<RGBIO>>): void {
     this._lastPublishedLights = lights
+    if (this._faultHeld) {
+      return
+    }
 
     // 1. Snapshot the set of currently-enabled wire-sender slots and reconcile state.
     const enabledWireSenders = this._sender.getEnabledWireSenders()
@@ -905,13 +917,24 @@ export class DmxPublisher {
 
   /**
    * Blackens every enabled wire sender straight at the sender, past the frame path, for a fault
-   * that may have come from that path. Cue frames still go out after it.
+   * that may have come from that path, and holds every wire dark until {@link liftFaultHold}.
    */
   public blackoutEveryWire(): void {
     if (this._isShutDown) {
       return
     }
+    this._faultHeld = true
     this._blackoutEveryWire()
+  }
+
+  /** Ends the fault hold and sends the current look. Does nothing while no fault holds. */
+  public liftFaultHold(): void {
+    if (!this._faultHeld || this._isShutDown) {
+      return
+    }
+    this._faultHeld = false
+    this._resetGovernorAllSlots()
+    this.publishNow(this._lastPublishedLights)
   }
 
   /**

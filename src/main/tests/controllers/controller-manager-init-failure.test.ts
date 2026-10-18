@@ -60,6 +60,7 @@ function stubGraph(buildChains: () => void): ControllerGraph {
   return {
     buildChains,
     buildPrimaryYargHandler: jest.fn(),
+    getDmxPublisher: jest.fn(() => null),
   } as unknown as ControllerGraph
 }
 

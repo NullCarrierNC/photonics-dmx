@@ -66,7 +66,8 @@ async function boundedStep(name: string, step: () => Promise<void>): Promise<boo
  * is refused once its turn comes. The chain fanout holds every input's dispatch from the moment the
  * fault is marked. The running cues stop and the strobe slot clears before the blackout. The
  * blackout runs through the cues and then straight to every enabled output, since the throw may
- * have come from the frame path, and the inputs stop after it. Each step is bounded so a wedged one
+ * have come from the frame path, and the publisher holds every output dark from then until the
+ * graph build that lifts the fault. The inputs stop after it. Each step is bounded so a wedged one
  * cannot hold up the rest. A restart asked for meanwhile starts once the response has settled. The
  * process carries on, since DMX receivers hold the last frame they got and an exit would leave the
  * rig lit.

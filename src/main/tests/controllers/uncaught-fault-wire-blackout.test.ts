@@ -4,6 +4,8 @@ jest.mock('electron', () => ({
   app: { getPath: jest.fn(() => '/tmp/photonics-test') },
 }))
 
+jest.mock('../../utils/copyDefaultData', () => ({ copyDefaultData: jest.fn(async () => {}) }))
+
 jest.mock('../../utils/windowUtils', () => ({
   sendToAllWindows: jest.fn(),
   hasBrowserWindows: () => false,
@@ -20,9 +22,17 @@ import {
 import type { DmxRig, RGBIO, WireSenderId } from '../../../photonics-dmx/types'
 import type { ControllerManager } from '../../controllers/ControllerManager'
 import type { ControllerLifecycle } from '../../controllers/ControllerLifecycle'
-import { restartGraph, stubbedManager } from './lifecycleStub'
+import { restartGraph, stubConfig, stubbedManager } from './lifecycleStub'
 
 const LIT: RGBIO = { red: 255, green: 0, blue: 0, intensity: 255, opacity: 1, blendMode: 'replace' }
+
+const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+const registryInit = {
+  initializeCueRegistry: jest.fn(async () => {}),
+  initializeEffectLoader: jest.fn(async () => {}),
+  initializeNodeCueLoader: jest.fn(async () => {}),
+}
 
 describe('an uncaught exception while the cue path delivers nothing', () => {
   let manager: ControllerManager
@@ -40,22 +50,28 @@ describe('an uncaught exception while the cue path delivers nothing', () => {
       },
     })
     const graph = restartGraph()
-    const stubbed = stubbedManager({ graph })
+    const config = Object.assign(stubConfig({ cueDomains: {} }), {
+      updateCueDomain: jest.fn(async () => {}),
+    })
+    const stubbed = stubbedManager({ graph, ownInit: { registryInit, config } })
     manager = stubbed.manager
     lifecycle = stubbed.lifecycle
-    publisher = new DmxPublisher(sender, new LightStateManager(), undefined, {
-      masterOutput: manager.getMasterOutput(),
-    })
+    publisher = new DmxPublisher(
+      sender,
+      new LightStateManager(),
+      manager.getChainFanout().strobeState,
+      { masterOutput: manager.getMasterOutput() },
+    )
     jest.mocked(graph.getDmxPublisher).mockReturnValue(publisher)
     const light = rgbLight({ id: 'front-1', group: 'front', position: 1 })
-    const config = createMockLightingConfig({
+    const rigConfig = createMockLightingConfig({
       numLights: 1,
       frontLights: [light],
       backLights: [],
       strobeLights: [],
     })
     publisher.updateActiveRigs([
-      { id: 'A', name: 'A', active: true, config, outputs: ['artnet'] } as DmxRig,
+      { id: 'A', name: 'A', active: true, config: rigConfig, outputs: ['artnet'] } as DmxRig,
     ])
     publisher.publish(new Map([['front-1', LIT]]))
     expect(Object.values(lastFrame.get('artnet') ?? {})).toContain(255)
@@ -76,13 +92,48 @@ describe('an uncaught exception while the cue path delivers nothing', () => {
     }
   })
 
+  const litChannels = (wireId: WireSenderId): number[] =>
+    Object.values(lastFrame.get(wireId) ?? {}).filter((value) => value !== 0)
+
   it('keeps the wire dark when the master output changes during the fault', async () => {
     manager.handleUncaughtException(new Error('frame path threw'))
     await lifecycle.awaitFaultResponse()
 
-    manager.getMasterOutput().setBlackout(true)
-    manager.getMasterOutput().setBlackout(false)
+    const master = manager.getMasterOutput()
+    master.setBlackout(true)
+    master.setBlackout(false)
+    master.setStrobeOutputEnabled(false)
+    master.setStrobeOutputEnabled(true)
+    master.setAccessoriesOutputEnabled(false)
+    master.setAccessoriesOutputEnabled(true)
+    await settle()
 
-    expect(Object.values(lastFrame.get('artnet') ?? {}).filter((value) => value !== 0)).toEqual([])
+    expect(litChannels('artnet')).toEqual([])
+  })
+
+  it('keeps the wire dark through a new frame, a strobe change and a sender start', async () => {
+    manager.handleUncaughtException(new Error('frame path threw'))
+    await lifecycle.awaitFaultResponse()
+
+    publisher.publish(new Map([['front-1', LIT]]))
+    manager.getChainFanout().strobeState.setActive('fast', 'net')
+    await settle()
+    expect(litChannels('artnet')).toEqual([])
+
+    lastFrame.delete('artnet')
+    publisher.onWireSenderStarted('artnet')
+    expect(Object.keys(lastFrame.get('artnet') ?? {})).toHaveLength(512)
+    expect(litChannels('artnet')).toEqual([])
+  })
+
+  it('lights the rig again once a restart rebuilds the graph', async () => {
+    manager.handleUncaughtException(new Error('frame path threw'))
+    await lifecycle.awaitFaultResponse()
+    publisher.publish(new Map([['front-1', LIT]]))
+
+    await manager.restartControllers()
+
+    expect(manager.getLifecyclePhase()).toBe('running')
+    expect(litChannels('artnet')).toContain(255)
   })
 })
