@@ -100,6 +100,19 @@ describe('AudioIdleDetectionSettings', () => {
     expect(slider.style.background).toMatch(/#9ca3af|rgb\(156, 163, 175\)/)
   })
 
+  it('greys the threshold number box while idle detection is off', async () => {
+    loadAudioConfig.mockResolvedValue({
+      ...DEFAULT_AUDIO_CONFIG,
+      idleDetection: { ...DEFAULT_AUDIO_IDLE_DETECTION, enabled: false },
+    })
+    await renderPanel()
+
+    const box = screen.getByLabelText('Minimum overall energy threshold percent')
+    expect(box).toBeDisabled()
+    expect(box.className).toContain('disabled:opacity-50')
+    expect(box.className).toContain('disabled:cursor-not-allowed')
+  })
+
   it('leaves the saved time alone when the field is cleared', async () => {
     const field = await renderPanel()
 
