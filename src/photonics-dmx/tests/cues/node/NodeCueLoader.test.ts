@@ -601,6 +601,34 @@ describe('NodeCueLoader', () => {
     })
   })
 
+  describe('a cue file that is a link which cannot be followed', () => {
+    it('names a link to a missing file and a link that loops in the load errors', async () => {
+      const yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')
+      fs.mkdirSync(yargDir, { recursive: true })
+      fs.writeFileSync(path.join(yargDir, 'a.json'), JSON.stringify(yargMotionOnlyFile()), 'utf-8')
+      fs.symlinkSync(path.join(yargDir, 'gone.json'), path.join(yargDir, 'dangling.json'))
+      fs.symlinkSync(path.join(yargDir, 'loop.json'), path.join(yargDir, 'loop.json'))
+
+      const result = await loader.loadAll()
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          loaded: 1,
+          failed: 2,
+          errors: [
+            'dangling.json: This file links to a missing file, so it is not loaded.',
+            'loop.json: This file is a link that loops, so it is not loaded.',
+          ],
+        }),
+      )
+      expect(loader.getSummary().yarg.map((summary) => path.basename(summary.path))).toEqual([
+        'a.json',
+        'dangling.json',
+        'loop.json',
+      ])
+    })
+  })
+
   describe('cue file path resolution', () => {
     it('rejects readFile for paths outside YARG/audio cue directories', async () => {
       await expect(loader.readFile('/etc/passwd')).rejects.toThrow(

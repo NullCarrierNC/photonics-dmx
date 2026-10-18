@@ -93,6 +93,31 @@ const isPresent = (filePath: string): Promise<boolean> =>
     () => false,
   )
 
+/** Why a link that cannot be followed is not loaded, by the error following it gives. */
+const BROKEN_LINK_REASONS = new Map<unknown, string>([
+  ['ENOENT', 'This file links to a missing file, so it is not loaded.'],
+  ['ELOOP', 'This file is a link that loops, so it is not loaded.'],
+])
+
+/**
+ * What a folder entry is: gone, a file to load, or a link that cannot be followed, with why. Any
+ * other failure to read it is left for the load to report.
+ */
+async function entryAt(filePath: string): Promise<'gone' | 'file' | { brokenLink: string }> {
+  try {
+    if (!(await fs.lstat(filePath)).isSymbolicLink()) return 'file'
+  } catch (error) {
+    return errorCode(error) === 'ENOENT' ? 'gone' : 'file'
+  }
+  try {
+    await fs.stat(filePath)
+    return 'file'
+  } catch (error) {
+    const reason = BROKEN_LINK_REASONS.get(errorCode(error))
+    return reason === undefined ? 'file' : { brokenLink: reason }
+  }
+}
+
 /** What a load in a file's turn came to: its summary, null for a file it dropped, or the error. */
 type LoadOutcome<TSummary> = { summary: TSummary | null } | { error: unknown; message: string }
 
@@ -356,15 +381,20 @@ export abstract class BaseNodeFileLoader<
   }
 
   /**
-   * Load one file inside its turn. A file gone from disk by then is dropped. A load that fails
-   * records an error summary for the file.
+   * Load one file inside its turn. A file gone from disk by then is dropped. A load that fails, or
+   * a link that cannot be followed, records an error summary for the file.
    */
   private async loadPresentFile(mode: TMode, filePath: string): Promise<LoadOutcome<TSummary>> {
-    if (!(await isPresent(filePath))) {
+    const entry = await entryAt(filePath)
+    if (entry === 'gone') {
       this.forgetFile(filePath)
       return { summary: null }
     }
     try {
+      if (entry !== 'file') {
+        this.forgetFile(filePath)
+        throw new Error(entry.brokenLink)
+      }
       return { summary: await this.loadFile(mode, filePath) }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
