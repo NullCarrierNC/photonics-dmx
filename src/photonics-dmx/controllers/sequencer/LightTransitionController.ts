@@ -1,5 +1,5 @@
 import { RGBIO, Transition } from '../../types'
-import { blendWithOpacity, opaqueBlack, transparentColor } from './lightBlending'
+import { addedOver, blendWithOpacity, opaqueBlack, transparentColor } from './lightBlending'
 import { copyAims, drawsColour, dropAims, mergeLayers, restoreLayers } from './positionLayers'
 import { emergencyStateReset, validateAllStates } from './transitionHealth'
 import { stepTransition } from './transitionStep'
@@ -143,24 +143,40 @@ export class LightTransitionController {
       effectiveStartState.opacity = 0
     }
     // A layer that shows nothing fades in its own end colour, so only the opacity ramps. A replace
-    // over lit layers fades from what the light shows, as it hides them from its first frame. That
-    // holds for a layer crossfading into them too, as a replace fading out does.
-    const crossfading =
-      effectiveStartState.blendMode === 'mix' && (effectiveStartState.opacity ?? 1) < 1
-    if (effectiveStartState.opacity === 0 || crossfading) {
+    // over lit layers fades from what the light shows, as it hides them from its first frame.
+    if (effectiveStartState.opacity === 0) {
       const below =
         (endState.blendMode ?? 'replace') === 'replace' && (endState.opacity ?? 1) > 0
           ? this.blendBelow(lightId, layer, startTime)
           : null
-      const shown = below ? blendWithOpacity(below, effectiveStartState) : effectiveStartState
-      const { red, green, blue, intensity } = shown.opacity === 0 ? endState : shown
+      const shown = below ? blendWithOpacity(below, effectiveStartState) : endState
+      const { red, green, blue, intensity } = shown
       Object.assign(effectiveStartState, { red, green, blue, intensity })
       if (below) Object.assign(effectiveStartState, { opacity: 1, blendMode: 'replace' })
+    }
+    // A layer at part opacity that fades in another blend mode starts from what it shows over the
+    // lit layers below, at full opacity in the end's mode, so the light moves on from where it is.
+    // An add end starts from the part of that above the layers below.
+    const startOpacity = effectiveStartState.opacity ?? 1
+    const endMode = endState.blendMode ?? 'replace'
+    if (
+      startOpacity > 0 &&
+      startOpacity < 1 &&
+      (endState.opacity ?? 1) > 0 &&
+      (effectiveStartState.blendMode ?? 'replace') !== endMode
+    ) {
+      const below = this.blendBelow(lightId, layer, startTime)
+      if (below) {
+        const shown = blendWithOpacity(below, effectiveStartState)
+        const drawn = endMode === 'add' ? addedOver(below, shown) : shown
+        const { red, green, blue, intensity } = drawn
+        Object.assign(effectiveStartState, { red, green, blue, intensity, opacity: 1 })
+        effectiveStartState.blendMode = endMode
+      }
     }
     // A replace layer at part opacity hides the layers below and shows its colour scaled by that
     // opacity. A fade of it to transparent in any blend mode starts from that shown colour at full
     // opacity, so it crossfades into the layers below from where the light is.
-    const startOpacity = effectiveStartState.opacity ?? 1
     if (
       (effectiveStartState.blendMode ?? 'replace') === 'replace' &&
       startOpacity > 0 &&

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from '@jest/globals'
 import { createSequencerHarness, type SequencerHarness } from '../helpers/sequencerHarness'
+import { largestFrameJump } from '../helpers/frameJumps'
 import { getEffectSingleColor } from '../../effects/effectSingleColor'
 import { EasingType } from '../../easing'
 import type { BlendMode, EffectTransition, RGBIO, TrackedLight } from '../../types'
@@ -216,8 +217,6 @@ describe('a fade to transparent over a lit base, by start and end blend mode', (
     ['mix', 0.5, 'mix'],
   ]
 
-  const channels = (state: RGBIO): number[] => [state.red, state.green, state.blue, state.intensity]
-
   const fadeOutFrames = (layer: RGBIO, end: RGBIO): RGBIO[] => {
     const lights = setUp()
     harness.sequencer.addEffect('base', getEffectSingleColor({ color: BASE, duration: 0, lights }))
@@ -236,17 +235,6 @@ describe('a fade to transparent over a lit base, by start and end blend mode', (
       frames.push(harness.getLightState(lights[0].id)!)
     }
     return frames
-  }
-
-  const largestFrameJump = (frames: RGBIO[]): number => {
-    let largest = 0
-    frames.slice(1).forEach((frame, index) => {
-      const before = channels(frames[index])
-      channels(frame).forEach((value, i) => {
-        largest = Math.max(largest, Math.abs(value - before[i]))
-      })
-    })
-    return largest
   }
 
   it.each(pairs)(
@@ -320,5 +308,57 @@ describe('a layer fading to transparent over a lit base', () => {
 
     expect(stepSpread(frames)).toBeLessThanOrEqual(1)
     expect(frames.at(-1)).toMatchObject({ red: 0, green: 100, intensity: 100 })
+  })
+})
+
+describe('a fade to transparent cut off by a fade in another blend mode', () => {
+  const BASE: RGBIO = { ...GREEN, green: 100, intensity: 100 }
+  const WHITE: RGBIO = { ...RED, green: 255, blue: 255 }
+  const BLUE: RGBIO = { ...RED, red: 0, blue: 255 }
+  // The most a channel moves in one 10 ms frame of a linear 1000 ms fade, with rounding.
+  const linearStep = 3
+
+  /** The light on each 10 ms frame of the fade out from 30 ms, and 500 ms into the fade in. */
+  const cutOffFrames = (fadingOut: BlendMode, fadingIn: BlendMode): RGBIO[] => {
+    const lights = setUp()
+    harness.sequencer.addEffect('base', getEffectSingleColor({ color: BASE, duration: 0, lights }))
+    run(50)
+    const layer: RGBIO = { ...WHITE, blendMode: fadingOut }
+    harness.sequencer.addEffect('flash', {
+      id: 'flash',
+      description: 'flash',
+      transitions: [
+        ...getEffectSingleColor({ color: layer, duration: 0, lights, layer: 3 }).transitions,
+        ...fadeTo(lights, { ...layer, red: 0, green: 0, blue: 0, intensity: 0, opacity: 0 }, 3),
+      ],
+    })
+    const frames: RGBIO[] = []
+    const sample = (ms: number): void => {
+      for (let elapsed = 0; elapsed < ms; elapsed += 10) {
+        run(10)
+        frames.push(harness.getLightState(lights[0].id)!)
+      }
+    }
+    // The first faded frame lands two frames into the fade, so the frames start once it is going.
+    run(30)
+    sample(470)
+    harness.sequencer.addEffect('next', {
+      id: 'next',
+      description: 'next',
+      transitions: fadeTo(lights, { ...BLUE, blendMode: fadingIn }, 3),
+    })
+    sample(500)
+    return frames
+  }
+
+  it.each<[BlendMode, BlendMode]>([
+    ['add', 'replace'],
+    ['add', 'mix'],
+    ['mix', 'replace'],
+    ['mix', 'add'],
+    ['add', 'add'],
+    ['mix', 'mix'],
+  ])('moves by at most one linear step per frame from %s to %s', (fadingOut, fadingIn) => {
+    expect(largestFrameJump(cutOffFrames(fadingOut, fadingIn))).toBeLessThanOrEqual(linearStep)
   })
 })
