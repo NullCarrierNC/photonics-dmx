@@ -348,9 +348,10 @@ const LightsLayout = () => {
       return
     }
 
+    // Trimmed here as main trims it, so a fallback to this rig stores the name main stored.
     const updatedRig: DmxRig = {
       ...currentRig,
-      name: rigName,
+      name: rigName.trim(),
       config: updatedConfig,
     }
 

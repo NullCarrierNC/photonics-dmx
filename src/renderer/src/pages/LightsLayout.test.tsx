@@ -274,6 +274,32 @@ describe('LightsLayout rig name main trims on save', () => {
     expect(pageHasUnsavedChanges()).toBe(false)
   })
 
+  it('stores the trimmed name when the read after the save fails', async () => {
+    getDmxRigsMock.mockImplementation(async () => {
+      if (lastSavedRig) throw new Error('read failed')
+      return [initialRig]
+    })
+    const store = renderWithProviders(<LightsLayout />, {
+      seed: (set) => {
+        set(activeRigIdAtom, 'r1')
+        set(dmxRigsAtom, [initialRig])
+        set(myDmxLightsAtom, [fixture])
+        set(lightingPrefsAtom, { advancedModeEnabled: true })
+      },
+    }).store
+    await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
+    fireEvent.change(screen.getByLabelText('Rig name'), { target: { value: 'Rig A2 ' } })
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Save Changes'))
+    })
+    await screen.findByText('Changes saved successfully!')
+
+    expect(store.get(dmxRigsAtom).map((rig) => rig.name)).toEqual(['Rig A2'])
+    expect(screen.getByLabelText('Rig name')).toHaveValue('Rig A2')
+    expect(pageHasUnsavedChanges()).toBe(false)
+  })
+
   it('keeps a name typed while the save runs', async () => {
     let answerSave!: () => void
     saveDmxRigMock.mockImplementation(
