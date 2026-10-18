@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from '@jest/globals'
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { gitFreeEnv } from '../helpers/gitFreeEnv'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const {
@@ -12,6 +13,7 @@ const {
   renderManifest,
   parseManifest,
   compareManifest,
+  compareRelease,
 } = require('../../../../tools/cueVersionManifestCore.cjs')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -99,6 +101,24 @@ describe('cueVersion manifest', () => {
   })
 })
 
+describe('cueVersion against the last release', () => {
+  const released = [entryOf(file(3, 'red'))]
+
+  it('refuses content that differs from the release at its released cueVersion or below', () => {
+    expect(compareRelease(released, [entryOf(file(3, 'blue'))], 'v1.0.0')).toEqual([
+      `${PATH}: content differs from v1.0.0 but cueVersion is 3, not above the released 3`,
+    ])
+    expect(compareRelease(released, [entryOf(file(2, 'blue'))], 'v1.0.0')).toHaveLength(1)
+  })
+
+  it('takes a change with a cueVersion above the release, and a file the release did not ship', () => {
+    const added = entryOf(file(1, 'red', 'resources/defaults/node-data/effects/yarg/yarg-new.json'))
+
+    expect(compareRelease(released, [entryOf(file(4, 'blue')), added], 'v1.0.0')).toEqual([])
+    expect(compareRelease(released, [entryOf(file(3, 'red'))], 'v1.0.0')).toEqual([])
+  })
+})
+
 describe('cue-version-manifest command', () => {
   const dirs: string[] = []
 
@@ -106,8 +126,13 @@ describe('cue-version-manifest command', () => {
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
   })
 
-  /** A repository holding the tool and one bundled file. */
-  const repository = (): { dir: string; bundle: (text: string) => void; run: Run } => {
+  /** A folder holding the tool and one bundled file. */
+  const repository = (): {
+    dir: string
+    bundle: (text: string) => void
+    unbundle: () => void
+    run: Run
+  } => {
     const dir = mkdtempSync(join(tmpdir(), 'cue-version-manifest-'))
     dirs.push(dir)
     mkdirSync(join(dir, 'tools'))
@@ -119,15 +144,40 @@ describe('cue-version-manifest command', () => {
       mkdirSync(dirname(join(dir, PATH)), { recursive: true })
       writeFileSync(join(dir, PATH), text)
     }
+    const unbundle = (): void => rmSync(join(dir, PATH))
     const run: Run = (...args) => {
       const result = spawnSync(process.execPath, ['tools/cue-version-manifest.mjs', ...args], {
         cwd: dir,
         encoding: 'utf8',
+        env: gitFreeEnv(),
       })
       return { status: result.status, stderr: result.stderr }
     }
-    return { dir, bundle, run }
+    return { dir, bundle, unbundle, run }
   }
+
+  /** Commits everything in `dir` and tags it as the release `tag`. */
+  const release = (dir: string, tag: string): void => {
+    const gitConfig = join(dir, '.gitconfig-empty')
+    writeFileSync(gitConfig, '')
+    const env = {
+      ...gitFreeEnv(),
+      GIT_CONFIG_GLOBAL: gitConfig,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'Fixture',
+      GIT_AUTHOR_EMAIL: 'fixture@example.test',
+      GIT_COMMITTER_NAME: 'Fixture',
+      GIT_COMMITTER_EMAIL: 'fixture@example.test',
+    }
+    const git = (...args: string[]): void => {
+      execFileSync('git', args, { cwd: dir, env, stdio: 'ignore' })
+    }
+    git('init', '-q')
+    git('add', '-A')
+    git('commit', '-q', '-m', 'release')
+    git('tag', tag)
+  }
+
   it('writes the manifest, then fails a content change until its cueVersion rises', () => {
     const { bundle, run } = repository()
     bundle(file(3, 'red').text)
@@ -149,5 +199,37 @@ describe('cue-version-manifest command', () => {
     expect(bumped.stderr).toContain('cueVersion rose from 3 to 4')
     expect(recorded.status).toBe(0)
     expect(run().status).toBe(0)
+  })
+
+  it('refuses to record a file that left and came back changed at its released cueVersion', () => {
+    const { dir, bundle, unbundle, run } = repository()
+    bundle(file(3, 'red').text)
+    expect(run('--write').status).toBe(0)
+    release(dir, 'v1.0.0')
+
+    unbundle()
+    const dropped = run('--write')
+    bundle(file(3, 'blue').text)
+    const readded = run('--write')
+    const checked = run()
+    bundle(file(4, 'blue').text)
+    const bumped = run('--write')
+
+    expect(dropped.status).toBe(0)
+    expect(readded.status).toBe(1)
+    expect(readded.stderr).toContain('content differs from v1.0.0 but cueVersion is 3')
+    expect(checked.status).toBe(1)
+    expect(checked.stderr).toContain('content differs from v1.0.0')
+    expect(bumped.status).toBe(0)
+  })
+
+  it('holds the files to the manifest alone when no release tag is reachable, and says so', () => {
+    const { bundle, run } = repository()
+    bundle(file(3, 'red').text)
+
+    const written = run('--write')
+
+    expect(written.status).toBe(0)
+    expect(written.stderr).toContain('No release tag')
   })
 })
