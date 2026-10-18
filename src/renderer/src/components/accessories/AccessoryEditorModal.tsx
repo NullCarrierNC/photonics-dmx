@@ -164,10 +164,6 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
       ? null
       : durationProblem(accessory) ?? cueTriggerProblem(accessory) ?? parsed.error
   }, [accessory, prefs])
-  const save = (): void => {
-    const { outputs: _hidden, ...unrouted } = accessory
-    onSave(routingShown ? accessory : unrouted)
-  }
 
   return (
     <Modal
@@ -241,8 +237,7 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
 
       {missed.length > 0 && (
         <p role="note" className="text-xs text-amber-700 dark:text-amber-400">
-          {`Not routed to ${missed.map((id) => WIRE_SENDER_LABELS[id]).join(', ')}. `}
-          Saving routes it to every enabled DMX adapter.
+          {`Not routed to ${missed.map((id) => WIRE_SENDER_LABELS[id]).join(', ')}.`}
         </p>
       )}
       {routingShown && (
@@ -276,7 +271,7 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={save}
+            onClick={() => onSave(accessory)}
             disabled={saving || problem !== null || routedNowhere}
             className="px-4 py-2 bg-green-500 text-white rounded-sm hover:bg-green-600 disabled:opacity-50 text-sm">
             Save
