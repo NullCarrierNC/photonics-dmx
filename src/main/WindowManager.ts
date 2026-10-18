@@ -1,4 +1,11 @@
-import { BrowserWindow, dialog, shell, screen, type WebContents } from 'electron'
+import {
+  BrowserWindow,
+  dialog,
+  shell,
+  screen,
+  type RenderProcessGoneDetails,
+  type WebContents,
+} from 'electron'
 import { withNativeDialog } from './nativeDialogs'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
@@ -11,6 +18,7 @@ import { rendererPageUrl } from './rendererScheme'
 import { devServerUrl } from './rendererOrigin'
 import { createLogger } from '../shared/logger'
 import { centredIn, fitWindowBounds, type WindowBounds } from './windowBounds'
+import { monotonicNowMs } from '../shared/time'
 const log = createLogger('WindowManager')
 
 /** The window factories return synchronously and `ready-to-show` drives display, so nothing awaits a load. */
@@ -19,6 +27,9 @@ const onLoadFailure =
   (err: unknown): void => {
     log.error(`Failed to load the ${window} renderer:`, err)
   }
+
+/** How soon after a reload a main window page that stops again is left stopped. */
+const MAIN_RELOAD_GAP_MS = 10_000
 
 /** The windows the app opens, at most one of each. */
 type WindowRole = 'main' | 'cueEditor' | 'audioPreview' | 'dmxPreview'
@@ -99,6 +110,8 @@ export class WindowManager {
   private quitting = false
   /** The pages that report unsaved changes, by web contents id. */
   private readonly unsavedPages = new Set<number>()
+  /** When the main window last reloaded after its page stopped. */
+  private mainReloadedAtMs: number | null = null
 
   /**
    * Sets the controller manager for accessing preferences
@@ -248,8 +261,11 @@ export class WindowManager {
       this.unsavedPages.delete(webContentsId)
     })
     if (role === 'main') {
-      this.stopAudioWith(window)
+      window.on('closed', () => this.stopAudio())
     }
+    window.webContents.on('render-process-gone', (_event, details) =>
+      this.onPageGone(role, window, details),
+    )
 
     window.webContents.setWindowOpenHandler((details) => {
       this.openExternalSafely(details.url)
@@ -279,14 +295,34 @@ export class WindowManager {
    * Audio capture runs in the main window's page, so audio stops when that page goes. The disable
    * blacks the rig out and tells every window, as the audio switch does.
    */
-  private stopAudioWith(window: BrowserWindow): void {
-    const stop = (): void => {
-      this.controllerManager?.disableAudio().catch((err: unknown) => {
-        log.error('Failed to stop audio with the main window:', err)
-      })
+  private stopAudio(): void {
+    this.controllerManager?.disableAudio().catch((err: unknown) => {
+      log.error('Failed to stop audio with the main window:', err)
+    })
+  }
+
+  /**
+   * A window's page stopped running. The main window stops audio and reloads, unless its page
+   * stopped again within the gap after its last reload, so a page that cannot run is left stopped.
+   */
+  private onPageGone(
+    role: WindowRole,
+    window: BrowserWindow,
+    details: RenderProcessGoneDetails,
+  ): void {
+    log.error(
+      `The ${WINDOW_SPECS[role].label} window's page stopped: ${details.reason}, exit code ${details.exitCode}`,
+    )
+    if (role !== 'main') return
+    this.stopAudio()
+    if (this.quitting || window.isDestroyed()) return
+    const now = monotonicNowMs()
+    if (this.mainReloadedAtMs !== null && now - this.mainReloadedAtMs < MAIN_RELOAD_GAP_MS) {
+      log.error('The main window stopped again soon after its reload, so it is left stopped')
+      return
     }
-    window.on('closed', stop)
-    window.webContents.on('render-process-gone', stop)
+    this.mainReloadedAtMs = now
+    window.webContents.reload()
   }
 
   /**

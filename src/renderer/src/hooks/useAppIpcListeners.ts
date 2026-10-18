@@ -16,7 +16,7 @@ import type {
   CueStateUpdatePayload,
   NodeCueRuntimeErrorPayload,
 } from '../../../shared/ipcTypes'
-import type { Rb3ErrorPayload } from '../../../shared/ipc/eventTypes'
+import type { AudioErrorPayload, Rb3ErrorPayload } from '../../../shared/ipc/eventTypes'
 import type { AudioConfig } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
 import {
   ENTTEC_PRO_DEFAULT_REFRESH_RATE_HZ,
@@ -41,6 +41,7 @@ export interface UseAppIpcListenersParams {
     datagramVersion?: number
   }) => void
   handleRb3Error: (payload: Rb3ErrorPayload) => void
+  handleAudioError: (payload: AudioErrorPayload) => void
   handleNodeCueRuntimeError: (payload: NodeCueRuntimeErrorPayload) => void
   handleSenderNetworkError: (data: { sender: string; error: string; autoDisabled: boolean }) => void
   handleCueStateUpdate: (cueState: CueStateUpdatePayload) => void
@@ -220,6 +221,7 @@ export function useAppIpcListeners(params: UseAppIpcListenersParams): void {
     const onYargError = (payload: { type: string; message: string; autoDisabled?: boolean }) =>
       p().handleYargError(payload)
     const onRb3Error = (payload: Rb3ErrorPayload) => p().handleRb3Error(payload)
+    const onAudioError = (payload: AudioErrorPayload) => p().handleAudioError(payload)
     const onNodeCueRuntimeError = (payload: NodeCueRuntimeErrorPayload) =>
       p().handleNodeCueRuntimeError(payload)
     const onSenderNetworkError = (data: { sender: string; error: string; autoDisabled: boolean }) =>
@@ -238,6 +240,7 @@ export function useAppIpcListeners(params: UseAppIpcListenersParams): void {
     addIpcListener(RENDERER_RECEIVE.SENDER_ERROR, onSenderError)
     addIpcListener(RENDERER_RECEIVE.YARG_ERROR, onYargError)
     addIpcListener(RENDERER_RECEIVE.RB3_ERROR, onRb3Error)
+    addIpcListener(RENDERER_RECEIVE.AUDIO_ERROR, onAudioError)
     addIpcListener(RENDERER_RECEIVE.NODE_CUE_RUNTIME_ERROR, onNodeCueRuntimeError)
     addIpcListener(RENDERER_RECEIVE.SENDER_NETWORK_ERROR, onSenderNetworkError)
     addIpcListener(RENDERER_RECEIVE.CUE_STATE_UPDATE, onCueStateUpdate)
@@ -251,6 +254,7 @@ export function useAppIpcListeners(params: UseAppIpcListenersParams): void {
       removeIpcListener(RENDERER_RECEIVE.SENDER_ERROR, onSenderError)
       removeIpcListener(RENDERER_RECEIVE.YARG_ERROR, onYargError)
       removeIpcListener(RENDERER_RECEIVE.RB3_ERROR, onRb3Error)
+      removeIpcListener(RENDERER_RECEIVE.AUDIO_ERROR, onAudioError)
       removeIpcListener(RENDERER_RECEIVE.NODE_CUE_RUNTIME_ERROR, onNodeCueRuntimeError)
       removeIpcListener(RENDERER_RECEIVE.SENDER_NETWORK_ERROR, onSenderNetworkError)
       removeIpcListener(RENDERER_RECEIVE.CUE_STATE_UPDATE, onCueStateUpdate)

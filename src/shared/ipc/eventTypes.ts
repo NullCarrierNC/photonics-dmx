@@ -81,6 +81,13 @@ export interface Rb3ErrorPayload {
   severity?: 'error' | 'warning'
 }
 
+export interface AudioErrorPayload {
+  type: string
+  message: string
+  /** Audio is off, so its switch goes off. */
+  autoDisabled?: boolean
+}
+
 export interface IpcEventMap {
   [RENDERER_RECEIVE.SENDER_START_FAILED]: { sender: string; error: string }
   [RENDERER_RECEIVE.SENDER_ERROR]: string
@@ -93,6 +100,7 @@ export interface IpcEventMap {
     datagramVersion?: number
   }
   [RENDERER_RECEIVE.RB3_ERROR]: Rb3ErrorPayload
+  [RENDERER_RECEIVE.AUDIO_ERROR]: AudioErrorPayload
   [RENDERER_RECEIVE.CONTROLLERS_RESTARTED]: undefined
   [RENDERER_RECEIVE.DMX_RIGS_CHANGED]: undefined
   [RENDERER_RECEIVE.CONFIG_RECOVERY_QUEUED]: undefined

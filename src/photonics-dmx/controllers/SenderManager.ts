@@ -41,6 +41,8 @@ export class SenderManager {
   private initializingSenders: Set<string> = new Set()
   /** Each sender's enable, disable and restart run one at a time, in the order they were asked. */
   private readonly senderOps = new Map<string, Promise<void>>()
+  /** Settles once a start that ran out of time has settled and been stopped, per sender. */
+  private readonly lettingGo = new Map<string, Promise<void>>()
   private failedDuringInit: Set<string> = new Set()
   private initializingSenderPorts: Map<string, number | null> = new Map()
   private onSenderEnabledCallback: ((senderId: string) => void) | null = null
@@ -115,7 +117,28 @@ export class SenderManager {
       log.warn(`Sender with ID "${id}" is already enabled or initializing.`)
       return
     }
+    await this.awaitLetGo(id)
     await this.startSender(id, senderType, config)
+  }
+
+  /**
+   * Waits for a start of `id` that ran out of time to settle and be stopped, so a retry never opens
+   * the device beside it. A start still open after one more start bound refuses the retry.
+   */
+  private async awaitLetGo(id: string): Promise<void> {
+    const letGo = this.lettingGo.get(id)
+    if (!letGo) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const outOfTime = new Promise<'out of time'>((resolve) => {
+      timer = setTimeout(() => resolve('out of time'), SENDER_START_TIMEOUT_MS)
+    })
+    try {
+      const outcome = await Promise.race([letGo.then(() => 'let go' as const), outOfTime])
+      if (outcome === 'let go') return
+    } finally {
+      clearTimeout(timer)
+    }
+    throw new Error(`Sender "${id}" is still letting go of its device after a start that timed out`)
   }
 
   private async startSender(
@@ -281,15 +304,20 @@ export class SenderManager {
       clearTimeout(timer)
     }
     sender.removeSendError(this.handleSenderError)
-    const discard = (): void => {
+    const discard = (): Promise<void> =>
       sender
         .stop()
         .catch((err) => log.error(`Error stopping ${id} after its start timed out:`, err))
-    }
-    discard()
-    void started.then(discard, (err) =>
-      log.warn(`Sender "${id}" failed after its start timed out:`, err),
-    )
+    const letGo = Promise.all([
+      discard(),
+      started.then(discard, (err) =>
+        log.warn(`Sender "${id}" failed after its start timed out:`, err),
+      ),
+    ]).then(() => undefined)
+    this.lettingGo.set(id, letGo)
+    void letGo.then(() => {
+      if (this.lettingGo.get(id) === letGo) this.lettingGo.delete(id)
+    })
     throw new Error(`Sender "${id}" did not start within ${SENDER_START_TIMEOUT_MS / 1000} seconds`)
   }
 

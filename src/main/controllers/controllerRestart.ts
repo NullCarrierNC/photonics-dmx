@@ -155,7 +155,17 @@ export async function runControllerRestart(ctx: ControllerRestartContext): Promi
       // comes back as the listener alone.
       abortIfShuttingDown(ctx.lifecycle, 'while listeners were restored')
       if (wasAudioEnabled && !wasYargEnabled && !wasRb3Enabled) {
-        await ctx.listenerLifecycle.audio.enableAudio(ctx.isInitialized(), () => ctx.init())
+        const audio = await ctx.listenerLifecycle.audio.enableAudio(ctx.isInitialized(), () =>
+          ctx.init(),
+        )
+        // No switch press waits on this answer, so every window is told why audio stays off.
+        if (!audio.success) {
+          sendToAllWindows(RENDERER_RECEIVE.AUDIO_ERROR, {
+            type: 'restore-refused',
+            message: audio.error,
+            autoDisabled: true,
+          })
+        }
       }
     }
 

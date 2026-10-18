@@ -49,6 +49,7 @@ function minimalParams(over: Partial<UseAppIpcListenersParams> = {}): UseAppIpcL
     handleSenderError: jest.fn(),
     handleYargError: jest.fn(),
     handleRb3Error: jest.fn(),
+    handleAudioError: jest.fn(),
     handleNodeCueRuntimeError: jest.fn(),
     handleSenderNetworkError: jest.fn(),
     handleCueStateUpdate: jest.fn(),
@@ -121,6 +122,22 @@ describe('useAppIpcListeners', () => {
     onRecoveryQueued!()
 
     await waitFor(() => expect(handleConfigCorruptRecovered).toHaveBeenCalledWith({ files }))
+    addSpy.mockRestore()
+  })
+
+  it('hands an audio error to the audio error handler', async () => {
+    let onAudioError: ((payload: unknown) => void) | undefined
+    const addSpy = jest.spyOn(ipcHelpers, 'addIpcListener').mockImplementation((channel, cb) => {
+      if (channel === RENDERER_RECEIVE.AUDIO_ERROR) onAudioError = cb as typeof onAudioError
+    })
+    const handleAudioError = jest.fn()
+    renderHook(() => useAppIpcListeners(minimalParams({ handleAudioError })))
+    await waitFor(() => expect(onAudioError).toBeDefined())
+    const payload = { type: 'restore-refused', message: 'No rig is active.', autoDisabled: true }
+
+    onAudioError!(payload)
+
+    expect(handleAudioError).toHaveBeenCalledWith(payload)
     addSpy.mockRestore()
   })
 

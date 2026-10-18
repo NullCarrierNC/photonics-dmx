@@ -20,6 +20,7 @@ import {
   syncOutputSenderAtoms,
   yargListenerEnabledAtom,
   rb3eListenerEnabledAtom,
+  audioListenerEnabledAtom,
 } from './atoms'
 import squareLogo from './assets/images/photonics-icon.png'
 import LeftMenu from './components/LeftMenu'
@@ -60,7 +61,7 @@ import { registerIpcListener } from './utils/ipcHelpers'
 import { configRecoveryMessages, type ConfigRecoveryFile } from './utils/configRecoveryMessages'
 import { cueFileLoadMessages } from './utils/cueFileLoadMessages'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
-import type { Rb3ErrorPayload } from '../../shared/ipc/eventTypes'
+import type { AudioErrorPayload, Rb3ErrorPayload } from '../../shared/ipc/eventTypes'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('App')
 
@@ -92,6 +93,7 @@ export const App = (): JSX.Element => {
   const setOpenDmxEnabled = useSetAtom(senderOpenDmxEnabledAtom)
   const setYargEnabled = useSetAtom(yargListenerEnabledAtom)
   const setRb3Enabled = useSetAtom(rb3eListenerEnabledAtom)
+  const setAudioListenerEnabled = useSetAtom(audioListenerEnabledAtom)
   const [appVer, setAppVer] = useState('')
   const { showToast } = useToast()
 
@@ -135,6 +137,17 @@ export const App = (): JSX.Element => {
       )
     },
     [showToast, setRb3Enabled],
+  )
+
+  const handleAudioError = useCallback(
+    (payload: AudioErrorPayload): void => {
+      log.error('Audio error:', payload)
+      if (payload.autoDisabled) {
+        setAudioListenerEnabled(false)
+      }
+      showToast(`Audio: ${payload.message}`, 'error', 5000)
+    },
+    [showToast, setAudioListenerEnabled],
   )
 
   const handleNodeCueRuntimeError = useCallback(
@@ -414,6 +427,7 @@ export const App = (): JSX.Element => {
     handleSenderError,
     handleYargError,
     handleRb3Error,
+    handleAudioError,
     handleNodeCueRuntimeError,
     handleSenderNetworkError,
     handleCueStateUpdate,
