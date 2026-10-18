@@ -6,7 +6,7 @@ import {
   WireSenderId,
   type WhiteChannelMixMode,
 } from '../types'
-import type { DmxValuesPayload } from '../../shared/ipcTypes'
+import type { AccessoryPreviewValues, DmxValuesPayload } from '../../shared/ipcTypes'
 import { DmxLightManager } from './DmxLightManager'
 import { blackoutUniverse, normaliseUniverseBuffer } from '../helpers/dmxHelpers'
 import { resolveMovingHeadAxes, StrobePeakLatch } from './publisherLightOutput'
@@ -782,7 +782,7 @@ export class DmxPublisher {
     // 5. The accessories, written over the lights before the master output stage.
     const accessoryRows = this._accessoryOutput?.getRows() ?? []
     this._framesAccessoryGate = this._masterOutput.isAccessoriesOutputEnabled()
-    const accessoryPreview: Record<number, number> | null =
+    const accessoryPreview: AccessoryPreviewValues | null =
       ipcEnabled && accessoryRows.length > 0 ? {} : null
     writeAccessoryRows(
       accessoryRows,

@@ -1,11 +1,12 @@
 import {
   isValidDmxChannel,
+  WIRE_SENDER_IDS,
   type ChannelView,
   type DmxFixture,
   type DmxRig,
   type WireSenderId,
 } from '../types'
-import type { DmxValuesPayload } from '../../shared/ipcTypes'
+import type { AccessoryPreviewValues, DmxValuesPayload } from '../../shared/ipcTypes'
 import { blackoutUniverse } from '../helpers/dmxHelpers'
 import { scaleDmxValueByPercent } from '../helpers/brightnessScaling'
 import { MASTER_DIMMER_MAX_PERCENT, type MasterOutputState } from './MasterOutputState'
@@ -114,11 +115,6 @@ export function applyMasterToFrame(
   return out
 }
 
-/** Whether two routings reach a common output, where `undefined` reaches every output. */
-function sharesOutput(a: WireSenderId[] | undefined, b: WireSenderId[] | undefined): boolean {
-  return a === undefined || b === undefined || a.some((wireId) => b.includes(wireId))
-}
-
 /** A published rig, as far as its plans need it. */
 interface PlannedRig {
   rig: Pick<DmxRig, 'outputs'>
@@ -131,7 +127,6 @@ export class MasterOutputPlans {
   private readonly rigPlans = new Map<string, MasterChannelPlan>()
   private readonly slotPlans = new Map<WireSenderId, MasterChannelPlan>()
   private accessoryRows: readonly AccessoryRow[] = []
-  private accessoryPreviewPlan: MasterChannelPlan | null = null
 
   constructor(
     private readonly master: Pick<MasterOutputState, 'getOutputPercent' | 'isBlackoutActive'>,
@@ -144,14 +139,12 @@ export class MasterOutputPlans {
       this.rigPlans.set(rigId, buildMasterChannelPlan(manager.getAllDmxLights().values()))
     }
     this.slotPlans.clear()
-    this.accessoryPreviewPlan = null
   }
 
   /** Takes the accessory rows whose channels or routing changed. */
   public setAccessoryRows(rows: readonly AccessoryRow[]): void {
     this.accessoryRows = rows
     this.slotPlans.clear()
-    this.accessoryPreviewPlan = null
   }
 
   /** The plan for a wire slot's frame, over the rigs and accessories routed to it. */
@@ -170,28 +163,6 @@ export class MasterOutputPlans {
     return plan
   }
 
-  /**
-   * The accessory preview's plan, as the wire slots treat each row: blackout zeroes every row, and
-   * the level scales a row whose channel a rig sharing one of its outputs scales.
-   */
-  private accessoryPreview(): MasterChannelPlan {
-    if (this.accessoryPreviewPlan !== null) return this.accessoryPreviewPlan
-    const level = new Set<number>()
-    const blackoutOnly = new Set<number>()
-    for (const row of this.accessoryRows) {
-      const dimmed = this.rigs.some(
-        ([rigId, { rig }]) =>
-          sharesOutput(rig.outputs, row.outputs) &&
-          this.rigPlans.get(rigId)?.level.has(row.channel),
-      )
-      if (dimmed) level.add(row.channel)
-      else blackoutOnly.add(row.channel)
-    }
-    for (const channel of level) blackoutOnly.delete(channel)
-    this.accessoryPreviewPlan = { level, blackoutOnly, wholeUniverse: false }
-    return this.accessoryPreviewPlan
-  }
-
   /** A preview payload as the master output leaves it, which the preview shows at once. */
   public preview(payload: DmxValuesPayload): DmxValuesPayload {
     if (payload.kind === 'manual') {
@@ -206,10 +177,12 @@ export class MasterOutputPlans {
       rigBuffers[rigId] = plan ? applyMasterToFrame(buffer, plan, this.master) : buffer
     }
     if (payload.accessories === undefined) return { kind: 'rigs', rigBuffers }
-    return {
-      kind: 'rigs',
-      rigBuffers,
-      accessories: applyMasterToFrame(payload.accessories, this.accessoryPreview(), this.master),
+    // Each adapter's accessory values leave as that adapter's wire slot does.
+    const accessories: AccessoryPreviewValues = {}
+    for (const wireId of WIRE_SENDER_IDS) {
+      const buffer = payload.accessories[wireId]
+      if (buffer) accessories[wireId] = applyMasterToFrame(buffer, this.slot(wireId), this.master)
     }
+    return { kind: 'rigs', rigBuffers, accessories }
   }
 }

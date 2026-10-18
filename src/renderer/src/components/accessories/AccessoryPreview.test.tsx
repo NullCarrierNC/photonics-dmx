@@ -20,10 +20,14 @@ const RIGGED = [smokeMachine(), fixedAccessory()]
 
 let frames: FrameRequestCallback[] = []
 
-/** One DMX frame from main, then the animation frame that draws it. */
-function send(accessories: Record<number, number>): void {
+/** One DMX frame from main with these values on sACN, then the animation frame that draws it. */
+function send(sacn: Record<number, number>, artnet?: Record<number, number>): void {
   act(() => {
-    emitIpc(RENDERER_RECEIVE.DMX_VALUES, { kind: 'rigs', rigBuffers: {}, accessories })
+    emitIpc(RENDERER_RECEIVE.DMX_VALUES, {
+      kind: 'rigs',
+      rigBuffers: {},
+      accessories: artnet ? { sacn, artnet } : { sacn },
+    })
     const due = frames
     frames = []
     for (const frame of due) frame(0)
@@ -80,6 +84,23 @@ describe('AccessoryPreviewStrip', () => {
     })
 
     expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('AccessoryPreviewStrip on two adapters', () => {
+  it('shows each accessory the value its own adapter carries on a shared channel', () => {
+    renderWithProviders(<AccessoryPreviewStrip />, {
+      seed: (set) =>
+        set(accessoriesAtom, [
+          fixedAccessory({ id: 'a', name: 'Fan A', outputs: ['sacn'] }),
+          fixedAccessory({ id: 'b', name: 'Fan B', outputs: ['artnet'] }),
+        ]),
+    })
+
+    send({ 101: 10 }, { 101: 20 })
+
+    expect(screen.getByText('Fan A').closest('li')).toHaveTextContent('#101=10')
+    expect(screen.getByText('Fan B').closest('li')).toHaveTextContent('#101=20')
   })
 })
 

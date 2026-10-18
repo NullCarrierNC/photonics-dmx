@@ -1,14 +1,31 @@
 import React from 'react'
 import { useAtomValue } from 'jotai'
 import type { DmxAccessory } from '../../../../photonics-dmx/types/accessories'
+import { WIRE_SENDER_IDS } from '../../../../photonics-dmx/types'
+import type { AccessoryPreviewValues } from '../../../../shared/ipcTypes'
 import { accessoriesAtom } from '../../state/accessories'
 import { useAccessoryDmxValues } from '../../hooks/useAccessoryDmxValues'
+import { routesTo } from './accessoryRouting'
+
+/** The value an adapter the accessory routes to carries on its channel, the first one found. */
+function valueOn(
+  values: AccessoryPreviewValues,
+  accessory: DmxAccessory,
+  channel: number,
+): number | undefined {
+  for (const id of WIRE_SENDER_IDS) {
+    const value = routesTo(accessory, id) ? values[id]?.[channel] : undefined
+    if (value !== undefined) return value
+  }
+  return undefined
+}
 
 /** Whether the wire carries a triggered accessory's on value on a channel that has one. */
-function isFiring(accessory: DmxAccessory, values: Record<number, number>): boolean {
+function isFiring(accessory: DmxAccessory, values: AccessoryPreviewValues): boolean {
   if (accessory.type === 'fixed') return false
   return accessory.channels.some(
-    ({ channel, onValue, offValue }) => onValue !== offValue && values[channel] === onValue,
+    ({ channel, onValue, offValue }) =>
+      onValue !== offValue && valueOn(values, accessory, channel) === onValue,
   )
 }
 
@@ -44,7 +61,7 @@ const PreviewStrip: React.FC<{ accessories: DmxAccessory[] }> = ({ accessories }
             {accessory.type === 'fixed' &&
               accessory.channels.map(({ channel }) => (
                 <span key={channel} className="opacity-70">
-                  #{channel}={values[channel] ?? 0}
+                  #{channel}={valueOn(values, accessory, channel) ?? 0}
                 </span>
               ))}
           </li>
@@ -74,7 +91,7 @@ const ChannelsPreview: React.FC<{ accessories: DmxAccessory[] }> = ({ accessorie
                 <span className="text-gray-700 dark:text-gray-300">
                   Channel <span className="text-xs text-gray-500">(#{channel})</span>:
                 </span>
-                <span>{values[channel] ?? 0}</span>
+                <span>{valueOn(values, accessory, channel) ?? 0}</span>
               </li>
             ))}
           </ul>

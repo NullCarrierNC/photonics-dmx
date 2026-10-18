@@ -62,6 +62,7 @@ export type { CueFileLoadReport } from './ipc/configTypes'
 // ---------------------------------------------------------------------------
 
 export type {
+  AccessoryPreviewValues,
   IpcAppliedResult,
   IpcErrorResult,
   IpcSavedResult,
