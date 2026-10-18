@@ -22,9 +22,9 @@ const PORT = 21070
 
 /**
  * Listens for RB3Enhanced's UDP datagrams and decodes them. Every datagram it reads is announced as
- * `rb3e:packet`, StageKit packets are emitted as `stagekit:data`, game state and screen changes as
- * `rb3e:gameState` and `rb3e:screenName`, and a run of datagrams this build cannot read as
- * `packet-format-unrecognised`.
+ * `rb3e:packet`, StageKit packets are emitted as `stagekit:data`, the fog each StageKit packet or
+ * menu leaves as `rb3e:fog`, game state and screen changes as `rb3e:gameState` and
+ * `rb3e:screenName`, and a run of datagrams this build cannot read as `packet-format-unrecognised`.
  */
 export class Rb3eNetworkListener extends EventEmitter {
   private server: dgram.Socket | null = null
@@ -244,7 +244,7 @@ export class Rb3eNetworkListener extends EventEmitter {
   // carry into the next one.
   private endSongStageKitState(cueData: CueData): void {
     this._currentStrobeState = 'Strobe_Off'
-    this._currentFogState = false
+    this.holdFog(false)
     cueData.strobeState = 'Strobe_Off'
     cueData.fogState = false
   }
@@ -320,13 +320,19 @@ export class Rb3eNetworkListener extends EventEmitter {
       Date.now(),
     )
     this._currentStrobeState = state.strobeState
-    this._currentFogState = state.fogState
+    this.holdFog(state.fogState)
 
     // The packet may have carried a strobe or fog command, so the frame reports the state it left.
     cueData.strobeState = state.strobeState
     cueData.fogState = state.fogState
 
     this.emit('stagekit:data', data)
+  }
+
+  /** Holds the fog state and announces it as `rb3e:fog`. */
+  private holdFog(fog: boolean): void {
+    this._currentFogState = fog
+    this.emit('rb3e:fog', fog)
   }
 
   /** Strobe and fog as the last StageKit packet left them. */

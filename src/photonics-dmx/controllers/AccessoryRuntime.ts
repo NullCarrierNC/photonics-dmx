@@ -160,7 +160,7 @@ export class AccessoryRuntime {
     }
   }
 
-  /** The fog state each RB3E StageKit packet leaves. */
+  /** The fog state each RB3E StageKit packet or menu leaves. */
   public observeRb3Fog(fog: boolean): void {
     if (fog === this.rb3Fog) return
     this.rb3Fog = fog

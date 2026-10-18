@@ -3,7 +3,6 @@ import { DmxLightManager } from '../../photonics-dmx/controllers/DmxLightManager
 import { ILightingController } from '../../photonics-dmx/controllers/sequencer/interfaces'
 import { YargNetworkListener } from '../../photonics-dmx/listeners/YARG/YargNetworkListener'
 import { Rb3eNetworkListener } from '../../photonics-dmx/listeners/RB3/Rb3eNetworkListener'
-import type { StageKitData } from '../../photonics-dmx/listeners/RB3/rb3eTypes'
 import { Rb3MenuCueHandler } from '../../photonics-dmx/cueHandlers/Rb3MenuCueHandler'
 import { CueHandler } from '../../photonics-dmx/cueHandlers/CueHandler'
 import { getCueRegistry } from '../../photonics-dmx/cues/registries/cueRegistries'
@@ -65,7 +64,7 @@ export interface ListenerCoordinatorDeps {
   decorateCueRuntime?: (domain: NetCueMode, base: CueRuntime) => CueRuntime
   /** Each forwarded YARG frame, for the accessory triggers. */
   onYargFrame?: (frame: CueData) => void
-  /** The fog state each RB3E StageKit packet leaves. */
+  /** The fog state each RB3E StageKit packet or menu leaves. */
   onRb3Fog?: (fog: boolean) => void
   /** A game session ended: a game listener stopped, whatever stopped it, or YARG quit. */
   onGameSessionEnded?: () => void
@@ -452,7 +451,7 @@ export class ListenerCoordinator {
     this.processorManager.on('cueHandled', this.forwardCueHandled)
     const listener = new Rb3eNetworkListener()
     this.rb3eListener = listener
-    listener.on('stagekit:data', (data: StageKitData) => this.deps.onRb3Fog?.(data.fog))
+    listener.on('rb3e:fog', (fog: boolean) => this.deps.onRb3Fog?.(fog))
     listener.on('rb3-error', (errorData: { type: string; message: string }) => {
       log.error('RB3 Listener Error:', errorData)
       // A listener this session no longer owns has nothing left to tear down.
