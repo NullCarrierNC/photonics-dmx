@@ -109,19 +109,19 @@ rather than branching on the mode itself.
 
 ### schema/
 
-| File                   | Role                                                                                                                          |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `cueSchemaBuilder.ts`  | Builds a cue definition schema from what varies by kind and family (the key field, style values, event item shape)            |
-| `cueSchemaRegistry.ts` | Holds each kind's schema per family and compiles one file validator per mode on first use. Registering after that throws      |
-| `cueFiles.ts`          | Registers the `lighting` and `motion` kinds and exposes the per-mode validators                                               |
-| `validation.ts`        | Semantic checks over one shared body: `validateNodeCueFile`, `validateCueFileForMode`, the mode-pinned validators, effects    |
-| `helpers.ts`           | The shared AJV instance, error formatting, the event and operator vocabularies, `detectCycles`, `checkConditionalValidValues` |
-| `primitives.ts`        | Leaf schemas: ValueSource, action timing and config, effect references, position and motion-pattern settings                  |
-| `nodes.ts`             | Per-node-kind schemas for action, event, audio trigger, event listener, effect raiser and effect event listener               |
-| `logic.ts`             | The logic node union, composed from `logicNodes/`                                                                             |
-| `logicNodes/`          | Logic schemas by theme: `valueSchemas`, `collectionSchemas`, `dataSchemas`, `timingSchemas`                                   |
-| `effectFiles.ts`       | The effect file schemas and their group metadata                                                                              |
-| `migrations.ts`        | Backward-compatible rewrites applied as a file loads                                                                          |
+| File                   | Role                                                                                                                       |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `cueSchemaBuilder.ts`  | Builds a cue definition schema from what varies by kind and family (the key field, style values, event item shape)         |
+| `cueSchemaRegistry.ts` | Holds each kind's schema per family and compiles one file validator per mode on first use. Registering after that throws   |
+| `cueFiles.ts`          | Registers the `lighting` and `motion` kinds and exposes the per-mode validators                                            |
+| `validation.ts`        | Semantic checks over one shared body: `validateNodeCueFile`, `validateCueFileForMode`, the mode-pinned validators, effects |
+| `helpers.ts`           | The shared AJV instance, error formatting, the event and operator vocabularies, `checkConditionalValidValues`              |
+| `primitives.ts`        | Leaf schemas: ValueSource, action timing and config, effect references, position and motion-pattern settings               |
+| `nodes.ts`             | Per-node-kind schemas for action, event, audio trigger, event listener, effect raiser and effect event listener            |
+| `logic.ts`             | The logic node union, composed from `logicNodes/`                                                                          |
+| `logicNodes/`          | Logic schemas by theme: `valueSchemas`, `collectionSchemas`, `dataSchemas`, `timingSchemas`                                |
+| `effectFiles.ts`       | The effect file schemas and their group metadata                                                                           |
+| `migrations.ts`        | Backward-compatible rewrites applied as a file loads                                                                       |
 
 ### utils/
 
@@ -164,9 +164,10 @@ effects require effect-listener entry points. Shared physical action rules (targ
 motion-pattern) live in `sharedActionNodeValidation.ts` so cues and effects stay aligned. Cues still differ from
 effects in revisit/reachability rules and entry wiring (see `GraphExecutionPolicy` and compiler reachability starts).
 
-Effect files run the same graph-level semantic checks as cue files, logic-only cycle detection (`detectCycles`)
-and conditional literal-vs-variable `validValues` checks (`checkConditionalValidValues`), through `checkEffectSemantics`
-in `validation.ts`. Those two checks live in `schema/helpers.ts` with the rest of the shared validation pieces.
+Effect files run logic-only cycle detection (`detectCycles`, in `utils/graphCycles.ts`) and the conditional
+literal-vs-variable `validValues` checks cue files run (`checkConditionalValidValues`, in `schema/helpers.ts`), through
+`checkEffectSemantics` in `validation.ts`. `NodeCueCompiler` refuses a cue holding such a loop, like any cue that fails
+to compile, and the rest of its file loads.
 Each effect is checked against its schema and these checks on its own. A load refuses only an effect that fails and
 lists it on its file's summary, while the editor's open and save refuse the whole file. `EffectCompiler` also refuses
 an effect with a loop through an action or event raiser in which no node can wait, as an effect re-enters those nodes

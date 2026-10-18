@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
 import { validateYargNodeCueFile } from '../../../cues/node/schema/validation'
-import { detectCycles } from '../../../cues/node/schema/helpers'
+import { detectCycles } from '../../../cues/node/utils/graphCycles'
+import { NodeCueCompiler } from '../../../cues/node/compiler/NodeCueCompiler'
 
 const conditional = {
   id: 'X',
@@ -139,7 +140,7 @@ describe('graph cycle detection', () => {
     expect(result.valid).toBe(true)
   })
 
-  it('reports a logic-only loop that a delay leads into', () => {
+  it('refuses to compile a cue with a logic-only loop that a delay leads into', () => {
     const result = validateYargNodeCueFile(
       loopFile(
         [delay, conditional, increment],
@@ -151,7 +152,10 @@ describe('graph cycle detection', () => {
         ],
       ),
     )
-    expect(result.errors).toEqual(["cue 'Loop cue': Circular dependency detected: X → M → X"])
+    if (!result.valid) throw new Error(result.errors.join(', '))
+    expect(() => NodeCueCompiler.compileCue(result.data.cues[0], 'yarg')).toThrow(
+      'Circular dependency detected: X → M → X',
+    )
   })
 
   it('reports each separate logic-only loop', () => {

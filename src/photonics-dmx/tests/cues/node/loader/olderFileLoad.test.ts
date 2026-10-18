@@ -40,6 +40,7 @@ interface GraphJson {
     }>
     logic?: Array<{ expression?: string; [field: string]: unknown }>
   }
+  connections: Array<{ from: string; to: string }>
   variables?: VariableJson[]
 }
 
@@ -390,6 +391,45 @@ describe('loading cue and effect files older builds wrote', () => {
       expect(served?.effects).toHaveLength(10)
       const stored = readJson(path.join(effectsDir, 'my-effects.json'))
       expect(effectOf(stored, 'effect-flash-color').nodes.logic).toEqual([unfinishedConcat])
+    })
+  })
+
+  describe('with a logic loop the Alpha 7 load let through', () => {
+    const setN = (id: string, value: number) => ({
+      id,
+      type: 'logic',
+      logicType: 'variable',
+      mode: 'set',
+      varName: 'n',
+      valueType: 'number',
+      value: { source: 'literal', value },
+    })
+
+    it('loads every other cue and names the one it refuses', async () => {
+      const file = readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json')
+      const intro = cueOf(file, 'Intro')
+      const [event] = intro.connections.map((connection) => connection.from)
+      intro.variables = [
+        ...(intro.variables ?? []),
+        { name: 'n', type: 'number', scope: 'cue', initialValue: 0 },
+      ]
+      intro.nodes.logic = [setN('L1', 1), setN('L2', 2)]
+      intro.connections = [
+        ...intro.connections,
+        { from: event, to: 'L1' },
+        { from: 'L1', to: 'L2' },
+        { from: 'L2', to: 'L1' },
+      ]
+      writeJson(path.join(cuesDir, 'my-alt1.json'), file)
+
+      const result = await loader.loadAll()
+
+      expect(result).toEqual(expect.objectContaining({ loaded: 1, failed: 0 }))
+      const group = yarg.getGroup('my-alt1')
+      expect(group?.cues.has(CueType.Intro)).toBe(false)
+      expect(group?.cues.size).toBe(23)
+      const [summary] = loader.getSummary().yarg
+      expect(summary.errors).toEqual(["cue 'Intro': Circular dependency detected: L1 → L2 → L1"])
     })
   })
 

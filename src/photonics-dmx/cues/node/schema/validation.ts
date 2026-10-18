@@ -8,7 +8,6 @@ import {
 } from './effectFiles'
 import {
   checkConditionalValidValues,
-  detectCycles,
   duplicateCueIds,
   duplicateEffectReferences,
   duplicateNodeIds,
@@ -37,6 +36,7 @@ import type {
 import type { EffectMode } from '../../types/nodeCueTypes'
 import type { StructuredValidationError } from './helpers'
 import { getCueDomain } from '../../domains'
+import { detectCycles } from '../utils/graphCycles'
 import { checkContinuousCueCalledWaits } from './audioEventPolicyCheck'
 import { checkHandlerOwnedCueTypes } from './handlerOwnedCueCheck'
 import { checkLightArrayAndGroupTexts } from './lightArrayTextCheck'
@@ -298,10 +298,6 @@ function runCueFileValidation<T extends NodeCueFile>(
     for (const id of duplicateEffectReferences(cue.effects ?? [])) {
       semanticErrors.push(`cue '${cue.name}': Duplicate effect reference: '${id}'`)
     }
-
-    // Check for circular dependencies (only logic-only cycles are invalid)
-    const cycleErrors = detectCycles(cue.connections, cue.nodes.logic ?? [])
-    semanticErrors.push(...cycleErrors.map((e) => `cue '${cue.name}': ${e}`))
 
     // Check conditional nodes: literal vs variable validValues
     const cueVarDefs: VariableDefinition[] = [...groupVariables, ...cueVariables]
