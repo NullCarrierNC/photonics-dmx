@@ -667,8 +667,8 @@ describe('DmxConsole unassigned channels', () => {
 describe('DmxConsole preview window', () => {
   beforeEach(() => {
     resetIpcApiMock()
-    jest.mocked(ipcApi.getDmxRigs).mockImplementation((() => Promise.resolve([rig])) as never)
-    jest.mocked(ipcApi.getDmxRig).mockImplementation((() => Promise.resolve(rig)) as never)
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([rig])
+    jest.mocked(ipcApi.getDmxRig).mockResolvedValue(rig)
   })
 
   afterEach(() => {
