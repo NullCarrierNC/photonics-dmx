@@ -4,7 +4,7 @@ import { LightStateManager } from '../controllers/sequencer/LightStateManager'
 import { LightTransitionController } from '../controllers/sequencer/LightTransitionController'
 import { Sequencer } from '../controllers/sequencer/Sequencer'
 import { RGBIO } from '../types'
-import { getDmxPublisherRateHz, setDmxPublisherRateHz } from '../controllers/outputPacing'
+import { setOutputPacing, type OutputPacing } from '../controllers/outputPacing'
 import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../shared/dmxOutputRefresh'
 import { NodeCueLoader } from '../cues/node/loader/NodeCueLoader'
 import { EffectLoader } from '../cues/node/loader/EffectLoader'
@@ -144,8 +144,8 @@ export class CueSimulator {
   private constructor(
     private readonly virtualTime: VirtualTime,
     opts: ResolvedOptions,
-    /** The output rate the process held before this run, put back on dispose. */
-    private readonly outputRateBefore: number,
+    /** The output rates the process held before this run, put back on dispose. */
+    private readonly pacingBefore: OutputPacing,
   ) {
     this.opts = opts
     this.venue = opts.venue
@@ -191,14 +191,14 @@ export class CueSimulator {
 
     const virtualTime = new VirtualTime({ frameStepMs: resolved.frameStepMs })
     virtualTime.install()
-    const outputRateBefore = getDmxPublisherRateHz()
-    setDmxPublisherRateHz(resolved.outputRateHz)
+    // The simulated rig has no wire output of its own, so only its publisher rate paces it.
+    const pacingBefore = setOutputPacing({ publisherHz: resolved.outputRateHz, wireHz: 0 })
     try {
-      const sim = new CueSimulator(virtualTime, resolved, outputRateBefore)
+      const sim = new CueSimulator(virtualTime, resolved, pacingBefore)
       await sim.init()
       return sim
     } catch (error) {
-      setDmxPublisherRateHz(outputRateBefore)
+      setOutputPacing(pacingBefore)
       virtualTime.dispose()
       throw error
     }
@@ -468,7 +468,7 @@ export class CueSimulator {
       registryFor(this.opts.domain).reset()
       this.lightStateManager.shutdown()
     } finally {
-      setDmxPublisherRateHz(this.outputRateBefore)
+      setOutputPacing(this.pacingBefore)
       this.virtualTime.dispose()
     }
   }

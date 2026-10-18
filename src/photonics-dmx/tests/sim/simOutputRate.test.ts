@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
 import { CueSimulator, type CueSimulatorOptions } from '../../sim/CueSimulator'
 import {
+  getDmxOutputRateHz,
   getDmxPublisherRateHz,
   setDmxPublisherRateHz,
+  setWireOutputRateHz,
   shortestShownMs,
 } from '../../controllers/outputPacing'
 import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../../shared/dmxOutputRefresh'
@@ -51,7 +53,10 @@ async function strobeFastestFirstLitMs(
 }
 
 describe('CueSimulator output rate', () => {
-  afterEach(() => setDmxPublisherRateHz(0))
+  afterEach(() => {
+    setDmxPublisherRateHz(0)
+    setWireOutputRateHz(0)
+  })
 
   it('holds a strobe flash for the shortest the app shows at its default output rate', async () => {
     expect(await strobeFastestFirstLitMs()).toBeGreaterThanOrEqual(
@@ -63,6 +68,20 @@ describe('CueSimulator output rate', () => {
     expect(await strobeFastestFirstLitMs({ outputRateHz: 20 })).toBeGreaterThanOrEqual(
       shortestShownMs(FRAME_STEP_MS, 20),
     )
+  })
+
+  it('sizes flashes to its own output rate over a wire rate recorded before it', async () => {
+    setWireOutputRateHz(10)
+
+    expect(await strobeFastestFirstLitMs()).toBeLessThan(shortestShownMs(FRAME_STEP_MS, 10))
+  })
+
+  it('leaves the wire output rate as it found it once disposed', async () => {
+    setWireOutputRateHz(10)
+
+    await strobeFastestFirstLitMs()
+
+    expect(getDmxOutputRateHz()).toBe(10)
   })
 
   it('leaves the publisher rate as it found it once disposed', async () => {

@@ -26,6 +26,20 @@ export function setWireOutputRateHz(hz: number): void {
   wireOutputRateHz = rateOrZero(hz)
 }
 
+/** The publisher rate and the slowest wire output rate, each 0 when it sends every frame. */
+export interface OutputPacing {
+  publisherHz: number
+  wireHz: number
+}
+
+/** Records both rates at once and returns the ones held before, for a run to put back. */
+export function setOutputPacing(pacing: OutputPacing): OutputPacing {
+  const before = { publisherHz: publisherRateHz, wireHz: wireOutputRateHz }
+  publisherRateHz = rateOrZero(pacing.publisherHz)
+  wireOutputRateHz = rateOrZero(pacing.wireHz)
+  return before
+}
+
 /** The slowest rate a frame reaches the wire at, 0 when every frame is sent. */
 export function getDmxOutputRateHz(): number {
   if (publisherRateHz > 0 && wireOutputRateHz > 0) {
