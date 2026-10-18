@@ -22,5 +22,10 @@ export function drivesNoRig(chains: readonly Pick<RigChain, 'rigId'>[]): boolean
   return chains.every((chain) => chain.rigId === NO_RIG_CHAIN_ID)
 }
 
+/** True when the graph is built and runs only the no-rig chain. */
+export function runsNoRigChain(chains: readonly Pick<RigChain, 'rigId'>[]): boolean {
+  return chains.length > 0 && drivesNoRig(chains)
+}
+
 /** Why an input refuses to start while no rig is active. The window names the input. */
 export const NO_ACTIVE_RIG_REFUSAL = 'No rig is active, so it cannot start.'

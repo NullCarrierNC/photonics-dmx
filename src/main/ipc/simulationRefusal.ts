@@ -1,10 +1,11 @@
 /**
  * Simulations dispatch through the rig a live input drives, so a simulation request is refused
  * while YARG, RB3E or audio is enabled, while the DMX Console holds the wire, while the
- * controllers are held failed, and while they restart or shut down.
+ * controllers are held failed, while they restart or shut down, and while no rig is active.
  */
 import type { ControllerManager } from '../controllers/ControllerManager'
 import { phaseRefusal } from '../controllers/ControllerLifecycle'
+import { runsNoRigChain } from '../controllers/noRigChain'
 
 /** The answer a simulation request gets when it cannot run. */
 export type SimulationRefusal = { success: false; error: string }
@@ -12,7 +13,11 @@ export type SimulationRefusal = { success: false; error: string }
 /** What the refusals read on the controller manager. */
 type SimulationRefusalHost = Pick<
   ControllerManager,
-  'getIsRb3Enabled' | 'getIsYargEnabled' | 'getIsAudioEnabled' | 'getLifecyclePhase'
+  | 'getIsRb3Enabled'
+  | 'getIsYargEnabled'
+  | 'getIsAudioEnabled'
+  | 'getLifecyclePhase'
+  | 'getChainFanout'
 >
 
 export const SIMULATION_UNAVAILABLE: SimulationRefusal = {
@@ -42,5 +47,10 @@ export function simulationRefusal(host: SimulationRefusalHost): SimulationRefusa
   if (!liveInput(host) && host.getLifecyclePhase() === 'consoleMode') {
     return { success: false, error: 'Close the DMX Console before simulating cues' }
   }
-  return chainsHeldRefusal(host)
+  const held = chainsHeldRefusal(host)
+  if (held) return held
+  if (runsNoRigChain(host.getChainFanout().getChains())) {
+    return { success: false, error: 'Activate a rig before simulating cues' }
+  }
+  return null
 }
