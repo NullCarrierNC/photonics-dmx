@@ -86,6 +86,8 @@ export interface WireScenario {
    * is sACN alone on `universe`. Input steps need a single active rig, console steps take any.
    */
   senders?: { sacn?: number; artnet?: number }
+  /** A wire sender's own output rate in Hz, which holds back what the publisher sends it. */
+  senderRatesHz?: { sacn?: number; artnet?: number }
   /** Seeds Math.random for the run. The default is the scenario name. */
   seed?: string
   steps: ScenarioStep[]
@@ -121,6 +123,9 @@ export function scenarioProblems(raw: unknown): string[] {
   }
   if (raw.senders !== undefined && !validSenders(raw.senders)) {
     problems.push('senders must give sacn or artnet a universe from 0 to 63999')
+  }
+  if (raw.senderRatesHz !== undefined && !validSenderRates(raw.senderRatesHz)) {
+    problems.push('senderRatesHz must give sacn or artnet a rate above 0')
   }
   if (!Array.isArray(raw.steps) || raw.steps.length === 0) {
     problems.push('steps must be a non-empty list')
@@ -158,6 +163,15 @@ function validSenders(senders: unknown): boolean {
       Number.isInteger(universe) &&
       Number(universe) >= 0 &&
       Number(universe) <= 63999,
+  )
+}
+
+function validSenderRates(rates: unknown): boolean {
+  return (
+    isPlainObject(rates) &&
+    Object.entries(rates).every(
+      ([id, hz]) => (id === 'sacn' || id === 'artnet') && Number.isFinite(hz) && Number(hz) > 0,
+    )
   )
 }
 

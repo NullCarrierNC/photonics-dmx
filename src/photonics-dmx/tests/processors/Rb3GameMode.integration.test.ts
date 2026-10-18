@@ -155,6 +155,7 @@ describe('RB3 game-mode integration (processor + manager + runtime)', () => {
       cancelPanTiltClear: jest.fn(),
       handleSongEvent: jest.fn(),
       onMotionPatternsCleared: () => () => {},
+      onEffectApplied: () => () => {},
     } as never
     const handler = new CueHandler({} as never, sequencer, {
       registry,

@@ -467,6 +467,12 @@ export interface ILightingController {
   onMotionPatternsCleared(listener: () => void): () => void
 
   /**
+   * Calls `listener` with each effect a submission puts on the sequencer, when it is accepted.
+   * Returns the unsubscribe.
+   */
+  onEffectApplied(listener: (effect: Effect) => void): () => void
+
+  /**
    * Remove a completion callback for an effect.
    */
   removeEffectCallback(name: string): void

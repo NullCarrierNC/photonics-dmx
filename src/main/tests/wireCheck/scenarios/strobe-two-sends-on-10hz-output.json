@@ -1,0 +1,86 @@
+{
+  "name": "An RB3 strobe pulse on a 10 Hz output flashes for two of its sends",
+  "outputRateHz": 44,
+  "senderRatesHz": {
+    "sacn": 10
+  },
+  "rig": {
+    "strobeType": "AllCapable",
+    "templates": [
+      {
+        "id": "par",
+        "fixture": "rgb",
+        "label": "PAR",
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4
+        }
+      }
+    ],
+    "lights": [
+      {
+        "id": "A",
+        "template": "par",
+        "group": "front",
+        "address": 1,
+        "strobe": true
+      },
+      {
+        "id": "B",
+        "template": "par",
+        "group": "front",
+        "address": 5
+      }
+    ]
+  },
+  "steps": [
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "bank": "blue",
+          "leds": 255
+        }
+      ],
+      "durationMs": 400
+    },
+    {
+      "type": "rb3",
+      "stageKit": [
+        {
+          "atMs": 0,
+          "strobe": "fastest"
+        },
+        {
+          "atMs": 20,
+          "strobe": "off"
+        }
+      ],
+      "durationMs": 800,
+      "mark": "strobe"
+    }
+  ],
+  "channels": "1-8",
+  "t0": "mark:strobe",
+  "expect": {
+    "states": [
+      {
+        "label": "the first flash lasts two sends of the 10 Hz output",
+        "ch": {
+          "2-4": 255
+        },
+        "holdMs": 200
+      },
+      {
+        "label": "the strobe light goes back to blue",
+        "ch": {
+          "2-3": 0,
+          "4": 255
+        }
+      }
+    ]
+  }
+}

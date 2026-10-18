@@ -42,6 +42,7 @@ import { NodeRuntimeCallbacks, VariableValue } from './executionTypes'
 import {
   ActionEffectFactory,
   holdThroughFrame,
+  markedEffect,
   ResolvedActionTarget,
   ResolvedColorSetting,
   ResolvedActionTiming,
@@ -95,6 +96,8 @@ export interface BaseEngineDeps {
   consumeInitialClearPolicy?: () => boolean
   /** Marks every effect the engine submits as drawn over the look (see `Effect.overlay`). */
   overlay?: boolean
+  /** The cue every effect the engine submits names as its source (see `Effect.source`). */
+  source?: string
 }
 
 export abstract class BaseNodeExecutionEngine {
@@ -124,6 +127,8 @@ export abstract class BaseNodeExecutionEngine {
   protected readonly runtimeCallbacks?: NodeRuntimeCallbacks
   /** Whether this engine's effects draw over the look. */
   protected readonly overlay: boolean
+  /** The cue this engine's effects name as their source. */
+  protected readonly source?: string
 
   constructor(deps: BaseEngineDeps) {
     this.sequencer = deps.sequencer
@@ -134,6 +139,7 @@ export abstract class BaseNodeExecutionEngine {
     this.runtimeCallbacks = deps.runtimeCallbacks
     this.consumeInitialClearPolicy = deps.consumeInitialClearPolicy
     this.overlay = deps.overlay ?? false
+    this.source = deps.source
   }
 
   // --- Abstract / overridable hooks for the genuine differences ---------------
@@ -187,9 +193,12 @@ export abstract class BaseNodeExecutionEngine {
 
   // --- Shared logic -----------------------------------------------------------
 
-  /** The effect as this engine submits it, marked as drawn over the look for an overlay engine. */
+  /**
+   * The effect as this engine submits it, marked as drawn over the look for an overlay engine and
+   * with the cue it comes from.
+   */
   private marked(effect: Effect | null): Effect | null {
-    return effect && this.overlay ? { ...effect, overlay: true } : effect
+    return effect && markedEffect(effect, this.overlay, this.source)
   }
 
   /** Returns whether the next effect submission should use setEffect, and consumes the policy. */

@@ -62,6 +62,8 @@ export class Rb3StageKitRigProcessor {
   private activeStrobeEffects = new Map<string, ActiveStrobeEffect>()
   // DMX light indices in the white half of a flash. Colour writes to them wait for the dark half.
   private strobedLights = new Set<number>()
+  // When the white half of the running strobe's flash began, or null while none is white.
+  private strobeLitAt: number | null = null
 
   /**
    * @param getOutputRateHz The DMX output rate, read at each strobe start. 0 or less when nothing
@@ -217,6 +219,11 @@ export class Rb3StageKitRigProcessor {
     return shortestShownMs(this.sequencer.getFrameIntervalMs(), this.getOutputRateHz())
   }
 
+  /** When the flash this rig shows now turned white, for a stop to hold until it has shown. */
+  public litSince(): number | null {
+    return this.strobeLitAt
+  }
+
   /** How long a strobe's first flash stays lit on this rig, counted from the strobe command. */
   public firstFlashMs(): number {
     return firstFlashMs(this.sequencer.getFrameIntervalMs(), this.getOutputRateHz())
@@ -235,6 +242,7 @@ export class Rb3StageKitRigProcessor {
       return
     }
     effectData.stop?.()
+    this.strobeLitAt = null
     if (effectData.dedicatedLights.length > 0) {
       this.sequencer.setState(effectData.dedicatedLights, getColor('black', 'medium'), 0)
     }
@@ -382,6 +390,7 @@ export class Rb3StageKitRigProcessor {
       for (const lightIndex of dmxLightIndices) {
         this.strobedLights.add(lightIndex)
       }
+      this.strobeLitAt = monotonicNowMs()
       this.sequencer.setState(flashing, color, 0)
     }
     if (isOn) {
@@ -399,6 +408,7 @@ export class Rb3StageKitRigProcessor {
           log.error(`Rig ${this.rigId}: failed to reblend after a strobe:`, err)
         }
         isOn = false
+        this.strobeLitAt = null
       } else {
         flashOn()
         isOn = true

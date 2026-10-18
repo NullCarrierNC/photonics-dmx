@@ -17,6 +17,8 @@ export interface Effect {
    * running.
    */
   overlay?: boolean
+  /** The id of the cue that submitted it, the cue's own steps and the effects it raised alike. */
+  source?: string
 }
 
 /**

@@ -18,6 +18,8 @@ import {
 import { Rb3StageKitCueProcessor } from '../../processors/Rb3StageKitCueProcessor'
 import { Rb3StageKitDirectProcessor } from '../../processors/Rb3StageKitDirectProcessor'
 import type { DmxRig, WireSenderId } from '../../types'
+import { setWireOutputRateHz } from '../../controllers/outputPacing'
+import { hzToThrottleIntervalMs } from '../../../shared/dmxOutputRefresh'
 import type { WireClock } from './RealTimeClock'
 import { MANUAL_MOTION_TIMING, holdToLibrary, setManualMotion } from '../manualMotion'
 
@@ -40,6 +42,11 @@ export interface WireRunOptions {
   forward?: (wireId: WireSenderId, buffer: Record<number, number>) => Promise<boolean>
   /** The publisher's output rate. The app's default is 44 Hz. */
   outputRateHz?: number
+  /**
+   * A wire sender's own output rate, which holds back what the publisher sends it as the network
+   * senders do. A sender with none takes every buffer.
+   */
+  senderRatesHz?: Partial<Record<WireSenderId, number>>
   /** How long the publisher holds wire output. The default is 0. */
   lagCompensationMs?: number
   /** The YARG lighting library the registry is limited to. */
@@ -62,6 +69,61 @@ export interface WireRunOptions {
 }
 
 /**
+ * A wire sender's send rate, held as the network senders hold theirs: a buffer inside the interval
+ * since the last send waits, a newer one replaces it, and the one waiting goes out when the
+ * interval ends.
+ */
+class SenderThrottle {
+  private lastSentMs: number | null = null
+  private held: Record<number, number> | null = null
+  private heldCallers: Array<(delivered: boolean) => void> = []
+  private timer: ReturnType<typeof setTimeout> | null = null
+
+  constructor(
+    private readonly intervalMs: number,
+    private readonly now: () => number,
+    private readonly sendNow: (buffer: Record<number, number>) => Promise<boolean>,
+  ) {}
+
+  public send(buffer: Record<number, number>): Promise<boolean> {
+    const now = this.now()
+    const sinceLast = this.lastSentMs === null ? Infinity : now - this.lastSentMs
+    if (sinceLast < this.intervalMs) {
+      this.held = { ...buffer }
+      this.timer ??= setTimeout(() => this.flush(), this.intervalMs - sinceLast)
+      return new Promise((resolve) => this.heldCallers.push(resolve))
+    }
+    this.lastSentMs = now
+    this.held = null
+    this.answerHeld(true)
+    return this.sendNow(buffer)
+  }
+
+  /** Drops the buffer waiting, so a stopped run sends nothing more. */
+  public stop(): void {
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    this.held = null
+    this.answerHeld(false)
+  }
+
+  private flush(): void {
+    this.timer = null
+    const buffer = this.held
+    if (!buffer) return
+    const callers = this.heldCallers
+    this.heldCallers = []
+    void this.send(buffer).then((delivered) => callers.forEach((answer) => answer(delivered)))
+  }
+
+  private answerHeld(delivered: boolean): void {
+    const callers = this.heldCallers
+    this.heldCallers = []
+    callers.forEach((answer) => answer(delivered))
+  }
+}
+
+/**
  * One rig as ControllerGraph builds it: a RigChain on the virtual clock in a ChainFanout, cue
  * handlers bound to it, and a DmxPublisher subscribed to the chain whose wire senders hand every
  * buffer to `onSend`. The publisher and every handler share the fanout's strobe state, as in the
@@ -81,6 +143,7 @@ export class WireRun {
   private rb3DirectProcessor: Rb3StageKitDirectProcessor | null = null
   private readonly rb3Input = new EventEmitter()
   private stageKitState: StageKitPersistentState = { strobeState: 'Strobe_Off', fogState: false }
+  private readonly throttles = new Map<WireSenderId, SenderThrottle>()
 
   constructor(private readonly options: WireRunOptions) {
     const { rigs, clock, onSend, forward } = options
@@ -93,14 +156,31 @@ export class WireRun {
     this.chain = new RigChain({ rigId: rig.id, rigLabel: rig.name, config: rig.config, clock })
     this.fanout.setChains([this.chain])
     const wireIds = options.senders ?? ['sacn']
+    const sendNow = (wireId: WireSenderId, buffer: Record<number, number>): Promise<boolean> => {
+      onSend({ ms: clock.getCurrentTimeMs(), wireId, buffer: { ...buffer } })
+      return forward ? forward(wireId, buffer) : Promise.resolve(true)
+    }
+    const senderRates: number[] = []
+    for (const wireId of wireIds) {
+      const intervalMs = hzToThrottleIntervalMs(options.senderRatesHz?.[wireId] ?? 0)
+      if (intervalMs <= 0) continue
+      senderRates.push(1000 / intervalMs)
+      this.throttles.set(
+        wireId,
+        new SenderThrottle(
+          intervalMs,
+          () => clock.getCurrentTimeMs(),
+          (buffer) => sendNow(wireId, buffer),
+        ),
+      )
+    }
+    // The slowest sender's rate, as SenderManager records it for the flash sizes cues read.
+    setWireOutputRateHz(senderRates.length > 0 ? Math.min(...senderRates) : 0)
     const senders: PublisherSenders = {
       getEnabledWireSenders: () => wireIds,
       isIpcEnabled: () => false,
       sendIpc: () => {},
-      send: (wireId, buffer) => {
-        onSend({ ms: clock.getCurrentTimeMs(), wireId, buffer: { ...buffer } })
-        return forward ? forward(wireId, buffer) : Promise.resolve(true)
-      },
+      send: (wireId, buffer) => this.throttles.get(wireId)?.send(buffer) ?? sendNow(wireId, buffer),
     }
     this.publisher = new DmxPublisher(senders, null, this.fanout.strobeState, {
       outputRateHz: options.outputRateHz ?? 44,
@@ -238,6 +318,8 @@ export class WireRun {
       this.audioHandler?.destroy()
       this.publisher.shutdown()
     } finally {
+      this.throttles.forEach((throttle) => throttle.stop())
+      setWireOutputRateHz(0)
       this.rb3Processor = null
       this.rb3DirectProcessor = null
       this.rb3Handler = null
