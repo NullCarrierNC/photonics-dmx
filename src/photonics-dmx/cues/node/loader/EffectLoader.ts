@@ -1,6 +1,11 @@
 import * as fs from 'fs/promises'
 import * as path from 'path'
-import { validateEffectFile, validateEffectFileInFolder } from '../schema/validation'
+import {
+  validateEffectFile,
+  validateEffectFileByEffect,
+  validateEffectFileInFolder,
+  type RefusedEffect,
+} from '../schema/validation'
 import { EffectCompiler } from '../compiler/EffectCompiler'
 import { migrateOlderNodeFile, variableRenamesOf } from './migrateOlderNodeFile'
 import { EffectFile, EffectMode } from '../../types/nodeCueTypes'
@@ -64,6 +69,19 @@ function compileErrorsOf(file: EffectFile): Map<string, string> {
   return errors
 }
 
+/**
+ * The error of each effect of a file that does not load, by effect id: those a check by effect
+ * refused, and those of `compileErrors`. A refused effect with no id is listed under its reason.
+ */
+const effectErrorsOf = (
+  refused: readonly RefusedEffect[],
+  compileErrors: ReadonlyMap<string, string>,
+): Map<string, string> =>
+  new Map([
+    ...refused.map((effect) => [effect.id ?? effect.reason, effect.reason] as const),
+    ...compileErrors,
+  ])
+
 export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSummary> {
   /** The group id each loaded effect file holds, by path. A file that never loaded holds none. */
   private readonly groupHolders = new Map<string, GroupIdClaim<EffectMode>>()
@@ -94,6 +112,33 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
     }
 
     return validation.data
+  }
+
+  /**
+   * Reads an effect file as the loader serves it: the effects a check by effect keeps, with those
+   * it refused beside them.
+   */
+  private async readServedFile(
+    filePath: string,
+  ): Promise<{ file: EffectFile; refused: RefusedEffect[] }> {
+    const { filePath: resolvedPath, mode } = this.resolveExistingEffectFilePath(filePath)
+    const parsed: unknown = JSON.parse(await fs.readFile(resolvedPath, 'utf-8'))
+    migrateOlderNodeFile(parsed)
+    return this.checkByEffect(mode, parsed)
+  }
+
+  /** Checks a parsed file effect by effect, refusing it whole when no effect passes. */
+  private checkByEffect(
+    mode: EffectMode,
+    parsed: unknown,
+  ): { file: EffectFile; refused: RefusedEffect[]; warnings: string[] } {
+    const validation = validateEffectFileByEffect(mode, parsed)
+    if (!validation.valid || !validation.data) throw new Error(validation.errors.join(', '))
+    const refused = validation.refused ?? []
+    if (validation.data.effects.length === 0) {
+      throw new Error(refused.map((effect) => effect.reason).join(', '))
+    }
+    return { file: validation.data, refused, warnings: validation.warnings ?? [] }
   }
 
   /**
@@ -172,10 +217,11 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
       const filePath = path.join(dir, file)
       const loaded = this.loadedFiles.get(path.resolve(filePath))
       try {
-        const effectFile = await this.readFile(filePath).then(
-          (onDisk) =>
+        const effectFile = await this.readServedFile(filePath).then(
+          ({ file: onDisk, refused }) =>
             loaded &&
-            (this.lostEffects(filePath, compileErrorsOf(onDisk)).length > 0 ||
+            (this.lostEffects(filePath, effectErrorsOf(refused, compileErrorsOf(onDisk))).length >
+              0 ||
               this.groupIdHolder(filePath, mode, onDisk.group.id) !== undefined)
               ? loaded.file
               : onDisk,
@@ -208,22 +254,13 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
     const parsed: unknown = JSON.parse(contents)
     const renames = variableRenamesOf(parsed)
     const changes = migrateOlderNodeFile(parsed)
-    const validation = validateEffectFileInFolder(mode, parsed)
-
-    if (!validation.valid) {
-      throw new Error(validation.errors.join(', '))
-    }
-
-    const file = validation.data
-
-    if (!file) {
-      throw new Error('Validation returned no data')
-    }
+    const { file, refused, warnings } = this.checkByEffect(mode, parsed)
 
     // Each effect compiles at load (and so at save, which calls loadFile), so an action payload
-    // that cannot run is listed on the file summary the editor shows.
+    // that cannot run is listed on the file summary the editor shows, beside the effects refused.
     const compileErrors = compileErrorsOf(file)
-    this.assertKeepsCompiledEffects(filePath, compileErrors)
+    const effectErrors = effectErrorsOf(refused, compileErrors)
+    this.assertKeepsCompiledEffects(filePath, effectErrors)
 
     const displaced = this.claimGroupId(filePath, mode, file.group.id)
     if (displaced !== undefined) {
@@ -238,7 +275,6 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
     if (renames.size > 0) this.variableRenames.set(filePath, renames)
 
     const saved = await this.writeMigratedFile(filePath, parsed, changes)
-    const warnings = validation.warnings ?? []
     for (const warning of warnings) {
       log.warn(`${filePath}: ${warning}`)
     }
@@ -251,7 +287,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
       mode,
       updatedAt: Date.now(),
       bundled: file.bundled ?? false,
-      errors: compileErrors.size > 0 ? [...compileErrors.values()] : undefined,
+      errors: effectErrors.size > 0 ? [...effectErrors.values()] : undefined,
       warnings: warnings.length > 0 ? warnings : undefined,
       migrations: saved.migrations,
       unsaved: saved.unsaved,

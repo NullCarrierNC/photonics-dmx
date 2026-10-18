@@ -122,12 +122,11 @@ describe('NodeCueLoader reload', () => {
     },
   )
 
-  it('reads each effect file once for the whole reload', async () => {
-    const reads = jest.spyOn(effectLoader, 'readFile')
+  it('reads the effect files once for the whole reload', async () => {
+    const reads = jest.spyOn(effectLoader, 'readEffectFilesByGroupId')
 
     await loader.reload()
 
-    const effectFiles = fs.readdirSync(path.join(baseDir, 'node-data', 'effects', 'yarg'))
-    expect(reads).toHaveBeenCalledTimes(effectFiles.length)
+    expect(reads.mock.calls).toEqual([['yarg']])
   })
 })

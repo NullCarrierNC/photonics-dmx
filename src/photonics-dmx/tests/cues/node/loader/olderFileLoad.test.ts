@@ -359,6 +359,40 @@ describe('loading cue and effect files older builds wrote', () => {
     })
   })
 
+  describe('with an effect holding a node the Alpha 7 editor left unfinished', () => {
+    /** The concat node the Alpha 7 editor adds, before any source or target is picked. */
+    const unfinishedConcat = {
+      id: 'logic-concat-lights',
+      type: 'logic',
+      logicType: 'concat-lights',
+      label: 'concat-lights',
+      outputs: [],
+      sourceVariables: [],
+      assignTo: '',
+    }
+
+    it('loads every other effect and names the one it refuses', async () => {
+      const file = readHistorical('f3f851db', 'my-effects.json')
+      const flash = effectOf(file, 'effect-flash-color')
+      flash.nodes.logic = [...(flash.nodes.logic ?? []), unfinishedConcat]
+      writeJson(path.join(effectsDir, 'my-effects.json'), file)
+
+      const result = await effectLoader.loadAll()
+
+      expect(result).toEqual(expect.objectContaining({ loaded: 1, failed: 0 }))
+      const [summary] = effectLoader.getSummary().yarg
+      expect(summary.effectCount).toBe(10)
+      expect(summary.errors).toEqual([
+        expect.stringMatching(/^effect 'Flash Colour': \/nodes\/logic\/0: /),
+      ])
+      const served = (await effectLoader.readEffectFilesByGroupId('yarg')).get('my-effects')
+      expect(served?.effects.map((effect) => effect.id)).not.toContain('effect-flash-color')
+      expect(served?.effects).toHaveLength(10)
+      const stored = readJson(path.join(effectsDir, 'my-effects.json'))
+      expect(effectOf(stored, 'effect-flash-color').nodes.logic).toEqual([unfinishedConcat])
+    })
+  })
+
   describe('with variables named like expression built-ins', () => {
     const numberVar = (name: string, isParameter = false) => ({
       name,
