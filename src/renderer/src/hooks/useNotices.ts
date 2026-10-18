@@ -24,6 +24,12 @@ export const noticesAtom = atom<NoticesSnapshot>({
   notices: [],
 })
 
+/**
+ * Whether this window holds a snapshot main sent: pending until the first read or announcement
+ * lands, and failed after a read that failed with nothing newer.
+ */
+export const noticesLoadAtom = atom<'pending' | 'loaded' | 'failed'>('pending')
+
 const CHECK_TOAST_TYPE: Record<NoticeCheckResult['outcome'], ToastType> = {
   'new': 'info',
   'up-to-date': 'success',
@@ -72,6 +78,7 @@ export function useCheckForNotices(): { check: () => Promise<void>; checking: bo
  */
 export function useNoticesSync(): void {
   const setNotices = useSetAtom(noticesAtom)
+  const setLoad = useSetAtom(noticesLoadAtom)
   const navigate = useGuardedNavigate()
   const runCheck = useNoticeCheck()
   const { nextGeneration, isCurrentGeneration } = useLatestGenerationGate()
@@ -81,6 +88,7 @@ export function useNoticesSync(): void {
       // An announcement is newer than any read still under way.
       nextGeneration()
       setNotices(snapshot)
+      setLoad('loaded')
     })
     const showPageThenCheck = async (): Promise<void> => {
       if (await navigate(Pages.Notifications)) await runCheck()
@@ -94,14 +102,19 @@ export function useNoticesSync(): void {
     const token = nextGeneration()
     getNotices().then(
       (snapshot) => {
-        if (isCurrentGeneration(token)) setNotices(snapshot)
+        if (!isCurrentGeneration(token)) return
+        setNotices(snapshot)
+        setLoad('loaded')
       },
-      (error: unknown) => log.error('Failed to read the notices:', error),
+      (error: unknown) => {
+        log.error('Failed to read the notices:', error)
+        if (isCurrentGeneration(token)) setLoad('failed')
+      },
     )
 
     return () => {
       stopChanged()
       stopOpen()
     }
-  }, [setNotices, navigate, runCheck, nextGeneration, isCurrentGeneration])
+  }, [setNotices, setLoad, navigate, runCheck, nextGeneration, isCurrentGeneration])
 }
