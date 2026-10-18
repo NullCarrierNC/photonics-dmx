@@ -45,8 +45,9 @@ describe('Rb3GameModeManager', () => {
     expect(onPrimaryChange).toHaveBeenCalledTimes(1)
   })
 
-  it('resumes arming when rotation is re-enabled mid-song', () => {
+  it('waits a whole dwell once rotation is re-enabled mid-song', () => {
     const onSwitchDue = jest.fn()
+    const schedules: Rb3GameModeSchedulePayload[] = []
     let rotate = false
     const mgr = new Rb3GameModeManager(
       () => ['g1'],
@@ -54,6 +55,7 @@ describe('Rb3GameModeManager', () => {
       onSwitchDue,
       () => rotate,
     )
+    mgr.setOnScheduleChange((p) => schedules.push(p))
 
     mockNowMs = 1000
     mgr.start()
@@ -63,6 +65,17 @@ describe('Rb3GameModeManager', () => {
     expect(onSwitchDue).not.toHaveBeenCalled()
 
     rotate = true
+    mgr.tick()
+    mgr.notifyLight1Edge()
+    expect(onSwitchDue).not.toHaveBeenCalled()
+    expect(schedules.at(-1)).toEqual({ deadlineMs: expect.any(Number), pending: false })
+
+    mockNowMs = 13999
+    mgr.tick()
+    mgr.notifyLight1Edge()
+    expect(onSwitchDue).not.toHaveBeenCalled()
+
+    mockNowMs = 14000
     mgr.tick()
     mgr.notifyLight1Edge()
     expect(onSwitchDue).toHaveBeenCalledTimes(1)
@@ -93,7 +106,7 @@ describe('Rb3GameModeManager', () => {
     expect(onPrimaryChange).toHaveBeenCalledTimes(1)
   })
 
-  it('shows no pending switch once rotation turns off', () => {
+  it('shows no countdown once rotation turns off', () => {
     const schedules: Rb3GameModeSchedulePayload[] = []
     let rotate = true
     const mgr = new Rb3GameModeManager(
@@ -111,7 +124,28 @@ describe('Rb3GameModeManager', () => {
     rotate = false
     mgr.tick()
 
-    expect(schedules.at(-1)).toEqual({ deadlineMs: expect.any(Number), pending: false })
+    expect(schedules.at(-1)).toEqual({ deadlineMs: null, pending: false })
+  })
+
+  it('shows no countdown when a song starts with rotation off', () => {
+    const schedules: Rb3GameModeSchedulePayload[] = []
+    const mgr = new Rb3GameModeManager(
+      () => ['g1', 'g2'],
+      () => ({ min: 5, max: 5 }),
+      jest.fn(),
+      () => false,
+    )
+    mgr.setOnScheduleChange((p) => schedules.push(p))
+
+    mockNowMs = 1000
+    mgr.start()
+    mockNowMs = 9000
+    mgr.tick()
+    mgr.notifyLight1Edge()
+    mgr.ensureValidPrimary()
+
+    expect(schedules.length).toBeGreaterThan(0)
+    expect(schedules.every((p) => p.deadlineMs === null && !p.pending)).toBe(true)
   })
 
   it('arms on the countdown then fires on the next Light-1 edge, and re-arms', () => {
