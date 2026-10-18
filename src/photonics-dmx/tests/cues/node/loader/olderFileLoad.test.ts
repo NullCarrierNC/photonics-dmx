@@ -36,11 +36,14 @@ interface GraphJson {
     events: Array<{ eventType: string }>
     actions: Array<{
       id: string
-      color: { name: ValueSourceJson; blendMode: ValueSourceJson }
+      color: { name: ValueSourceJson; blendMode: ValueSourceJson; opacity?: ValueSourceJson }
       timing: {
         duration: ValueSourceJson
         easing?: ValueSourceJson
         waitUntilCondition?: ValueSourceJson
+        waitForCondition?: ValueSourceJson
+        waitForTime?: ValueSourceJson
+        waitForConditionCount?: ValueSourceJson
       }
     }>
     logic?: Array<{ expression?: string; [field: string]: unknown }>
@@ -50,6 +53,7 @@ interface GraphJson {
 
 /** The parts of a stored cue or effect library these cases read and edit. */
 interface LibraryJson {
+  version: number
   bundled?: boolean
   group: { id: string; name: string; isDefault?: boolean; variables?: VariableJson[] }
   cues: GraphJson[]
@@ -231,6 +235,86 @@ describe('loading cue and effect files older builds wrote', () => {
 
       expect(result).toEqual(expect.objectContaining({ loaded: 1, failed: 0, migrations: [] }))
       expect(fs.readFileSync(filePath, 'utf-8')).toBe(written)
+      expect(keptCopies()).toEqual([])
+    })
+  })
+
+  describe('with the transparent the Alpha 7 editor saved at opacity 1', () => {
+    /** The Alpha 7 user library with Intro's first action faded to transparent at `opacity`. */
+    function withTransparent(opacity?: number): LibraryJson {
+      const file = readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json')
+      for (const action of cueOf(file, 'Harmony').nodes.actions) {
+        action.timing.easing = { source: 'literal', value: 'sinInOut' }
+      }
+      const { color } = cueOf(file, 'Intro').nodes.actions[0]
+      color.name = { source: 'literal', value: 'transparent' }
+      if (opacity === undefined) delete color.opacity
+      else color.opacity = { source: 'literal', value: opacity }
+      return file
+    }
+    const filePath = (): string => path.join(cuesDir, 'my-alt1.json')
+    const keptCopies = (): string[] =>
+      fs.readdirSync(cuesDir).filter((name) => name.startsWith('my-alt1.json.v-older-'))
+    const introColor = (file: LibraryJson) => cueOf(file, 'Intro').nodes.actions[0].color
+
+    it.each([1, 0.4, undefined])(
+      'reads it as black at an opacity of %s, saving version 2 beside the original',
+      async (opacity) => {
+        writeJson(filePath(), withTransparent(opacity))
+
+        const result = await loader.loadAll()
+
+        expect(result.migrations).toEqual([
+          "my-alt1.json: Transparent above opacity 0 in 'Intro' now reads black at that opacity, as it did in older versions.",
+        ])
+        const stored = readJson(filePath())
+        expect(stored.version).toBe(2)
+        expect(introColor(stored).name.value).toBe('black')
+        expect(introColor(stored).opacity).toEqual(introColor(withTransparent(opacity)).opacity)
+        const original = readJson(path.join(cuesDir, keptCopies()[0]))
+        expect([original.version, introColor(original).name.value]).toEqual([1, 'transparent'])
+      },
+    )
+
+    it('reads it as black in an effect file, leaving a transparent through a variable', async () => {
+      const file = readHistorical('f3f851db', 'my-effects.json')
+      const [flashIn] = effectOf(file, 'effect-flash-color').nodes.actions
+      flashIn.color.name = { source: 'literal', value: 'transparent' }
+      writeJson(path.join(effectsDir, 'my-effects.json'), file)
+
+      const result = await effectLoader.loadAll()
+
+      expect(result.migrations).toEqual(
+        expect.arrayContaining([
+          "my-effects.json: Transparent above opacity 0 in 'Flash Colour' now reads black at that opacity, as it did in older versions.",
+        ]),
+      )
+      const stored = readJson(path.join(effectsDir, 'my-effects.json'))
+      expect(stored.version).toBe(2)
+      const [storedIn] = effectOf(stored, 'effect-flash-color').nodes.actions
+      expect(storedIn.color.name.value).toBe('black')
+      const sweep = effectOf(stored, 'effect-sweep-color')
+      expect(sweep.variables?.find((v) => v.name === 'lowColor')?.initialValue).toBe('transparent')
+    })
+
+    it('leaves a transparent at opacity 0 as it is on disk', async () => {
+      writeJson(filePath(), withTransparent(0))
+      const written = fs.readFileSync(filePath(), 'utf-8')
+
+      expect((await loader.loadAll()).migrations).toEqual([])
+      expect(fs.readFileSync(filePath(), 'utf-8')).toBe(written)
+      expect(keptCopies()).toEqual([])
+    })
+
+    it.each([
+      ['a version 2 file', (file: LibraryJson) => ({ ...file, version: 2 })],
+      ['a bundled file', (file: LibraryJson) => ({ ...file, bundled: true })],
+    ])('leaves %s as it is on disk', async (_name, mark) => {
+      writeJson(filePath(), mark(withTransparent(1)))
+      const written = fs.readFileSync(filePath(), 'utf-8')
+
+      expect((await loader.loadAll()).migrations).toEqual([])
+      expect(fs.readFileSync(filePath(), 'utf-8')).toBe(written)
       expect(keptCopies()).toEqual([])
     })
   })
