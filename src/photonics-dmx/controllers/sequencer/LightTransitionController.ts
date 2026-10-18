@@ -1,5 +1,11 @@
 import { RGBIO, Transition } from '../../types'
-import { addedOver, blendWithOpacity, opaqueBlack, transparentColor } from './lightBlending'
+import {
+  addCanShow,
+  addedOver,
+  blendWithOpacity,
+  opaqueBlack,
+  transparentColor,
+} from './lightBlending'
 import { copyAims, drawsColour, dropAims, mergeLayers, restoreLayers } from './positionLayers'
 import { emergencyStateReset, validateAllStates } from './transitionHealth'
 import { stepTransition } from './transitionStep'
@@ -18,6 +24,11 @@ export type TransitionData = {
   endState: RGBIO
   startTime: number
   transition: Transition // transform info, etc.
+  /**
+   * What an add end shows over the layers below, for a fade that draws in its start's mode. It
+   * heads for this and lands on the end state.
+   */
+  shownEnd?: RGBIO
 }
 
 /**
@@ -154,24 +165,28 @@ export class LightTransitionController {
       Object.assign(effectiveStartState, { red, green, blue, intensity })
       if (below) Object.assign(effectiveStartState, { opacity: 1, blendMode: 'replace' })
     }
-    // A layer at part opacity that fades in another blend mode starts from what it shows over the
-    // lit layers below, at full opacity in the end's mode, so the light moves on from where it is.
-    // An add end starts from the part of that above the layers below.
+    // A layer that fades in another blend mode starts from what it shows over the lit layers
+    // below, at full opacity, so the light moves on from where it is. It starts in the end's mode
+    // when that mode can draw it, an add end as the part above the layers below. A start darker
+    // than the layers below on any channel keeps its own mode, and the fade heads for what the add
+    // end shows and lands in add.
     const startOpacity = effectiveStartState.opacity ?? 1
     const endMode = endState.blendMode ?? 'replace'
+    let shownEnd: RGBIO | undefined
     if (
       startOpacity > 0 &&
-      startOpacity < 1 &&
       (endState.opacity ?? 1) > 0 &&
       (effectiveStartState.blendMode ?? 'replace') !== endMode
     ) {
       const below = this.blendBelow(lightId, layer, startTime)
       if (below) {
         const shown = blendWithOpacity(below, effectiveStartState)
-        const drawn = endMode === 'add' ? addedOver(below, shown) : shown
+        const endDraws = endMode !== 'add' || addCanShow(below, shown)
+        const drawn = endDraws && endMode === 'add' ? addedOver(below, shown) : shown
         const { red, green, blue, intensity } = drawn
         Object.assign(effectiveStartState, { red, green, blue, intensity, opacity: 1 })
-        effectiveStartState.blendMode = endMode
+        if (endDraws) effectiveStartState.blendMode = endMode
+        else shownEnd = blendWithOpacity(below, endState)
       }
     }
     // A replace layer at part opacity hides the layers below and shows its colour scaled by that
@@ -193,6 +208,7 @@ export class LightTransitionController {
       startState: effectiveStartState,
       endState: { ...endState },
       startTime,
+      shownEnd,
       transition: {
         transform: {
           color: endState,
@@ -238,11 +254,12 @@ export class LightTransitionController {
 
   /**
    * Points the transition in flight on a light's layer at a new end colour, keeping its start
-   * colour and clock. Returns false when nothing is in flight there.
+   * colour and clock. Returns false when nothing is in flight there, or when the fade heads for
+   * what its add end shows over the layers below.
    */
   public retargetTransition(lightId: string, layer: number, endState: RGBIO): boolean {
     const data = this._transitionsByLight.get(lightId)?.get(layer)
-    if (!data) return false
+    if (!data || data.shownEnd) return false
     data.endState = { ...endState }
     data.transition.transform.color = endState
     return true

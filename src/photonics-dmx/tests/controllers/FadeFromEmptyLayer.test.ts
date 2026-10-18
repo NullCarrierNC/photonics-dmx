@@ -362,3 +362,76 @@ describe('a fade to transparent cut off by a fade in another blend mode', () => 
     expect(largestFrameJump(cutOffFrames(fadingOut, fadingIn))).toBeLessThanOrEqual(linearStep)
   })
 })
+
+describe('a fade showing darker than the base, cut off by an add fade', () => {
+  const GREY: RGBIO = { ...RED, green: 100, blue: 100, red: 100, intensity: 100 }
+  const WHITE: RGBIO = { ...RED, green: 255, blue: 255 }
+  const DARK_RED: RGBIO = { ...RED, red: 120, intensity: 120 }
+  const CLEAR: RGBIO = { ...RED, red: 0, intensity: 0, opacity: 0 }
+  // The most a channel moves in one 10 ms frame of a linear 1000 ms fade, with rounding.
+  const linearStep = 3
+
+  /**
+   * The light on each 10 ms frame of a layer-3 fade from `from` to `to` over `base`, from 30 ms
+   * on, with an add fade to `next` cut in at 500 ms and run until it lands.
+   */
+  const cutOffFrames = (base: RGBIO, from: RGBIO, to: RGBIO, next: RGBIO): RGBIO[] => {
+    const lights = setUp()
+    harness.sequencer.addEffect('base', getEffectSingleColor({ color: base, duration: 0, lights }))
+    run(50)
+    harness.sequencer.addEffect('first', {
+      id: 'first',
+      description: 'first',
+      transitions: [
+        ...getEffectSingleColor({ color: from, duration: 0, lights, layer: 3 }).transitions,
+        ...fadeTo(lights, to, 3),
+      ],
+    })
+    const frames: RGBIO[] = []
+    const sample = (ms: number): void => {
+      for (let elapsed = 0; elapsed < ms; elapsed += 10) {
+        run(10)
+        frames.push(harness.getLightState(lights[0].id)!)
+      }
+    }
+    run(30)
+    sample(470)
+    harness.sequencer.addEffect('next', {
+      id: 'next',
+      description: 'next',
+      transitions: fadeTo(lights, { ...next, blendMode: 'add' }, 3),
+    })
+    sample(1000)
+    return frames
+  }
+
+  const BLUE: RGBIO = { ...RED, red: 0, blue: 255 }
+  const GREY_AND_BLUE = { red: 100, green: 100, blue: 255, intensity: 255 }
+
+  it.each<[string, RGBIO, RGBIO, RGBIO, RGBIO, Partial<RGBIO>]>([
+    [
+      'a mix fade out',
+      WHITE,
+      { ...DARK_RED, blendMode: 'mix' },
+      { ...DARK_RED, ...CLEAR, blendMode: 'mix' },
+      GREEN,
+      { red: 255, green: 255, blue: 255, intensity: 255 },
+    ],
+    ['a replace fade in', GREY, { ...CLEAR }, GREEN, BLUE, GREY_AND_BLUE],
+    [
+      'a mix fade in',
+      GREY,
+      { ...CLEAR, blendMode: 'mix' },
+      { ...GREEN, blendMode: 'mix' },
+      BLUE,
+      GREY_AND_BLUE,
+    ],
+  ])(
+    'moves by at most one linear step per frame from %s and lands on the add',
+    (_name, base, from, to, next, landed) => {
+      const frames = cutOffFrames(base, from, to, next)
+      expect(largestFrameJump(frames)).toBeLessThanOrEqual(linearStep)
+      expect(frames.at(-1)).toMatchObject(landed)
+    },
+  )
+})
