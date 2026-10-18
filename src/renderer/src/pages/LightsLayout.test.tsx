@@ -552,6 +552,37 @@ describe('LightsLayout unlocking once the rig read answers', () => {
 
     expect([...new Set(countsShownWithSaveEnabled())]).toEqual([3])
   })
+
+  it('holds Save on a return to a rig until that return read answers', async () => {
+    let answerReturnRead!: () => void
+    let readsOfFirst = 0
+    getDmxRigsMock.mockImplementation(async () => [initialRig, otherRig])
+    getDmxRigMock.mockImplementation((id: string) => {
+      if (id === 'r2') return new Promise<DmxRig>(() => {})
+      readsOfFirst += 1
+      if (readsOfFirst === 1) return Promise.resolve(initialRig)
+      return new Promise<DmxRig>((resolve) => {
+        answerReturnRead = () => resolve(initialRig)
+      })
+    })
+    const store = renderPage()
+    await waitFor(() => expect(screen.getByText('Save Changes')).toBeEnabled())
+    fireEvent.click(screen.getByText('count-is-1'))
+
+    act(() => {
+      store.set(activeRigIdAtom, 'r2')
+    })
+    act(() => {
+      store.set(activeRigIdAtom, 'r1')
+    })
+    await waitFor(() => expect(readsOfFirst).toBe(2))
+
+    expect(screen.getByText('Save Changes')).toBeDisabled()
+    expect(screen.getByText('count-is-2')).toBeDisabled()
+    await act(async () => answerReturnRead())
+    await waitFor(() => expect(screen.getByText('count-is-1')).toBeEnabled())
+    expect(screen.getByText('Save Changes')).toBeEnabled()
+  })
 })
 
 describe('LightsLayout save whose restart fails', () => {
