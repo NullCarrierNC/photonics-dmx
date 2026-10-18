@@ -7,26 +7,30 @@ const POLL_MS = 500
 export const DEFAULT_STROBE_WATCHDOG_MS = 2000
 
 /**
- * Cuts a strobe that outlives the packets driving it.
+ * Cuts a strobe that outlives the packets driving it, and reports the console going quiet once
+ * per silence.
  *
  * A game that crashes, quits without a clean state packet or drops off the network mid-strobe
  * leaves the strobe running, and silence is the only sign.
  *
- * `windowMs` of 0 or less disables the cut.
+ * `windowMs` of 0 or less disables the cut and the report.
  */
 export class StrobeWatchdog {
   private lastPacketAt = 0
   private strobeRunning = false
+  private quietReported = false
   private timer: ReturnType<typeof setInterval> | null = null
 
   constructor(
     private readonly windowMs: number,
     private readonly onCut: () => void,
+    private readonly onQuiet: () => void = () => {},
   ) {}
 
   /** Record a packet from the console. Resets the silence the watchdog measures. */
   packetSeen(): void {
     this.lastPacketAt = monotonicNowMs()
+    this.quietReported = false
   }
 
   /** Whether a strobe is currently believed to be running. */
@@ -58,9 +62,14 @@ export class StrobeWatchdog {
     this.strobeRunning = false
   }
 
-  /** Cut the strobe if one is running and the console has gone quiet. */
+  /** Once the console has gone quiet, report it and cut the strobe if one is running. */
   check(): void {
-    if (!this.strobeRunning || !this.hasLapsed()) return
+    if (!this.hasLapsed()) return
+    if (!this.quietReported) {
+      this.quietReported = true
+      this.onQuiet()
+    }
+    if (!this.strobeRunning) return
     this.strobeRunning = false
     this.onCut()
   }

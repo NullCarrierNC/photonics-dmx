@@ -73,6 +73,8 @@ export interface Rb3StageKitCueProcessorOptions {
   onPrimaryCueChange?: (groupId: string | null) => void
   /** Renderer push: the primary-cue countdown schedule changed (game mode). */
   onGameModeScheduleChange?: (info: Rb3GameModeSchedulePayload) => void
+  /** RB3E has sent nothing for the strobe watchdog's window during a song. */
+  onQuiet?: () => void
 }
 
 /**
@@ -131,6 +133,7 @@ export class Rb3StageKitCueProcessor {
     this.strobeWatchdog = new StrobeWatchdog(
       options.strobeWatchdogMs ?? RB3_STROBE_WATCHDOG_MS,
       () => this.cutStrobe(),
+      options.onQuiet,
     )
     this.menuDispatch = options.menuDispatch ?? null
     this.gameModeManager = options.getMotionSwitchDurationRangeSec
@@ -192,6 +195,7 @@ export class Rb3StageKitCueProcessor {
   /** Keepalive dispatch: re-runs the active look so cue-called graphs advance without a new packet. */
   tick(): void {
     if (this.inMenu || !this.started) return
+    this.strobeWatchdog.check()
     // Arm a primary-cue switch once the countdown elapses; it fires on the next Light-1 edge (emitEdges).
     this.gameModeManager?.tick()
     void this.runtime.handleCue(CueType.RB3, this.buildFrame())

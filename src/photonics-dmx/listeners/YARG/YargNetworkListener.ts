@@ -93,16 +93,24 @@ export class YargNetworkListener extends EventEmitter {
   private fallbackTimer: NodeJS.Timeout | null = null
   /** Moves a lighting cue held past its lifetime to another group on the next beat. */
   private readonly cueLifetime: CueLifetime
-  /** Stops a strobe once YARG has been silent for the window, in every scene and setting. */
-  private readonly strobeWatchdog = new StrobeWatchdog(DEFAULT_STROBE_WATCHDOG_MS, () => {
-    log.info('YARG: strobe stopped after YARG went silent')
-    this.cueHandler.stopActiveStrobe()
-  })
+  /**
+   * Stops a strobe once YARG has been silent for the window, in every scene and setting, and
+   * reports the silence.
+   */
+  private readonly strobeWatchdog = new StrobeWatchdog(
+    DEFAULT_STROBE_WATCHDOG_MS,
+    () => {
+      log.info('YARG: strobe stopped after YARG went silent')
+      this.cueHandler.stopActiveStrobe()
+    },
+    () => this.onQuiet(),
+  )
 
   // --- Venue post-processing ---
   /** Receives the venue effect YARG is applying on screen, on change only. */
   private readonly onVenuePostProcessing: (state: PostProcessing) => void
   private readonly onFrame: (frame: CueData) => void
+  private readonly onQuiet: () => void
   /** Last state handed to {@link onVenuePostProcessing}; null before the first packet of a session. */
   private lastPostProcessing: PostProcessing | null = null
 
@@ -114,6 +122,8 @@ export class YargNetworkListener extends EventEmitter {
       onVenuePostProcessing?: (state: PostProcessing) => void
       /** Each forwarded frame, for consumers outside cue dispatch. */
       onFrame?: (frame: CueData) => void
+      /** YARG has sent nothing for the strobe watchdog's window. */
+      onQuiet?: () => void
     },
   ) {
     super() // Initialize EventEmitter
@@ -122,6 +132,7 @@ export class YargNetworkListener extends EventEmitter {
     this.cueLifetime = new CueLifetime(options?.getCueMaxLifetimeMs ?? (() => 0))
     this.onVenuePostProcessing = options?.onVenuePostProcessing ?? ((): void => {})
     this.onFrame = options?.onFrame ?? ((): void => {})
+    this.onQuiet = options?.onQuiet ?? ((): void => {})
 
     log.info('YargNetworkListener initialized.')
   }

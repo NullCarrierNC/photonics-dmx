@@ -68,6 +68,8 @@ export interface ListenerCoordinatorDeps {
   onRb3Fog?: (fog: boolean) => void
   /** A game session ended: a game listener stopped, whatever stopped it, or YARG quit. */
   onGameSessionEnded?: () => void
+  /** The running game listener has heard nothing for its silence window. */
+  onGameQuiet?: () => void
 }
 
 export class ListenerCoordinator {
@@ -190,6 +192,7 @@ export class ListenerCoordinator {
       getCueMaxLifetimeMs: this.deps.getCueMaxLifetimeMs,
       onVenuePostProcessing: this.deps.setVenuePostProcessing,
       onFrame: this.deps.onYargFrame,
+      onQuiet: this.deps.onGameQuiet,
     })
     this.yargListener = listener
     listener.on(
@@ -446,6 +449,7 @@ export class ListenerCoordinator {
       onRb3GameModeScheduleChange: (p) =>
         this.deps.sendToAllWindows(RENDERER_RECEIVE.RB3_GAME_MODE_DEADLINE, p),
       getDmxOutputRateHz: this.deps.getDmxOutputRateHz,
+      onQuiet: this.deps.onGameQuiet,
     })
     this.processorManager.setCueHandler(this.deps.getChainFanout())
     this.processorManager.on('cueHandled', this.forwardCueHandled)

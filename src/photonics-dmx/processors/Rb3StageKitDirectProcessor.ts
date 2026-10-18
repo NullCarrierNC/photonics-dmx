@@ -92,13 +92,18 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     stageKitConfig: Partial<StageKitConfig> = {},
     private cueHandler?: Rb3MenuCueDispatch | null,
     private readonly getOutputRateHz: () => number = () => 0,
+    onQuiet: () => void = () => {},
   ) {
     super()
     this.config = { ...DEFAULT_STAGEKIT_CONFIG, ...stageKitConfig }
-    this.strobeWatchdog = new StrobeWatchdog(this.config.strobeWatchdogMs ?? 0, () => {
-      log.warn('StageKitDirectProcessor: strobe outlived its packets, cutting it.')
-      this.clearStrobeEffects()
-    })
+    this.strobeWatchdog = new StrobeWatchdog(
+      this.config.strobeWatchdogMs ?? 0,
+      () => {
+        log.warn('StageKitDirectProcessor: strobe outlived its packets, cutting it.')
+        this.clearStrobeEffects()
+      },
+      onQuiet,
+    )
     this.unsubscribeStrobeGate = chainFanout.strobeState.onOutputDisabled(() =>
       this.refuseRunningStrobe(),
     )
