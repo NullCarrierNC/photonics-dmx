@@ -14,9 +14,9 @@ const log = createLogger('useDmxPreview')
 export type PreviewRigStatus = 'loading' | 'ready' | 'none' | 'failed'
 
 /**
- * Shared hook for DMX preview: rig loading, IPC sender lifecycle, and DMX value listening.
- * Enables the IPC sender when a rig is loaded; does not disable on unmount to avoid data-flow
- * gaps during page transitions and Strict Mode remounts. Backend treats SENDER_ENABLE as idempotent.
+ * Shared hook for DMX preview: rig loading, the preview stream, and DMX value listening.
+ * Each mounted preview counts as a viewer of the one shared stream (`useIpcPreviewSender`), which
+ * stops a short grace period after the last viewer leaves.
  *
  * After CONTROLLERS_RESTARTED it holds the preview rig to the active set the restart left, then
  * refreshes that rig's config so fixture params (invertPan, invertTilt, tiltStageDeg, etc.) always
