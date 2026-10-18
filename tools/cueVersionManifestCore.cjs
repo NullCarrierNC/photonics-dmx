@@ -118,7 +118,29 @@ function compareManifest(recorded, entries) {
   return { refused, stale }
 }
 
+/**
+ * Holds the bundled files to the ones the last release shipped, whose installed copies a newer
+ * cueVersion replaces. Lists each file whose content differs from the release at the released
+ * cueVersion or below, whatever the manifest records.
+ * @param {{ path: string, digest: string, cueVersion: number }[]} released
+ * @param {{ path: string, digest: string, cueVersion: number }[]} entries
+ * @param {string} tag the release @returns {string[]}
+ */
+function compareRelease(released, entries, tag) {
+  const shipped = new Map(released.map((entry) => [entry.path, entry]))
+  return entries.flatMap(({ path, digest, cueVersion }) => {
+    const before = shipped.get(path)
+    if (before === undefined || digest === before.digest || cueVersion > before.cueVersion) {
+      return []
+    }
+    return [
+      `${path}: content differs from ${tag} but cueVersion is ${cueVersion}, not above the released ${before.cueVersion}`,
+    ]
+  })
+}
+
 module.exports = {
+  BUNDLED_DIRS,
   MANIFEST,
   WRITE,
   readBundled,
@@ -127,4 +149,5 @@ module.exports = {
   renderManifest,
   parseManifest,
   compareManifest,
+  compareRelease,
 }

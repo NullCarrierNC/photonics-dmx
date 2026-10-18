@@ -302,7 +302,7 @@ async function openSenders(senders) {
 /** Sends the window's datagrams on their recorded timing, pass after pass. */
 async function play({ header, rows, host, port, window, speed, passes, leadInMs }) {
   const picked = selectWindow(rows, window)
-  checkPasses(picked, passes)
+  checkPasses(picked, passes, speed)
   const plan = schedule(picked.rows, picked.startMs, speed)
   const sockets = await openSenders(captureStats(rows).senders.length)
   const waiter = createWaiter()
@@ -330,6 +330,8 @@ async function play({ header, rows, host, port, window, speed, passes, leadInMs 
         sent++
       }
       anchor += picked.periodMs / speed
+      // Yields once a pass, so a pass whose waits all spin still lets the sends and Ctrl-C through.
+      await new Promise((resolve) => setImmediate(resolve))
     }
     await new Promise((resolve) => setTimeout(resolve, 50))
   } finally {
