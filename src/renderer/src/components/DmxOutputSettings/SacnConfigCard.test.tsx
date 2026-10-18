@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, jest } from '@jest/globals'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { SacnConfigCard, type SacnConfig } from './SacnConfigCard'
+import { SacnConfigCard, type SacnConfig, type SacnInterfaceOption } from './SacnConfigCard'
 
 const config: SacnConfig = { universe: 5, refreshRateHz: 40 }
 
@@ -41,5 +41,59 @@ describe('SacnConfigCard universe field', () => {
     fireEvent.blur(universe)
 
     expect(onConfigChange).toHaveBeenCalledWith('universe', 12)
+  })
+})
+
+describe('SacnConfigCard network interface picker', () => {
+  const en0: SacnInterfaceOption = { name: 'en0: 10.0.0.5', value: '10.0.0.5', family: 'IPv4' }
+
+  function renderPicker(
+    networkInterface: string,
+    networkInterfaces: SacnInterfaceOption[] | null,
+  ): { onConfigChange: jest.Mock; picker: HTMLSelectElement } {
+    const onConfigChange = jest.fn()
+    render(
+      <SacnConfigCard
+        config={{ ...config, networkInterface }}
+        networkInterfaces={networkInterfaces}
+        expanded={true}
+        onToggle={jest.fn()}
+        onConfigChange={onConfigChange as SacnConfigCardChange}
+      />,
+    )
+    const picker = screen.getByLabelText('Network Interface')
+    if (!(picker instanceof HTMLSelectElement)) throw new Error('the picker is not a select')
+    return { onConfigChange, picker }
+  }
+
+  const selectedLabel = (picker: HTMLSelectElement): string | undefined =>
+    picker.selectedOptions[0]?.textContent ?? undefined
+
+  it('shows a stored interface name this machine does not have as selected and not connected', () => {
+    const { picker } = renderPicker('en9', [en0])
+
+    expect(picker.value).toBe('en9')
+    expect(selectedLabel(picker)).toBe('en9 (not connected)')
+  })
+
+  it('shows a listed interface once, as selected', () => {
+    const { picker } = renderPicker('10.0.0.5', [en0])
+
+    expect(selectedLabel(picker)).toBe('en0: 10.0.0.5 (IPv4)')
+    expect(screen.queryByText(/not connected/)).toBeNull()
+  })
+
+  it('shows the stored interface unmarked until the interfaces are listed', () => {
+    const { picker } = renderPicker('10.0.0.5', null)
+
+    expect(selectedLabel(picker)).toBe('10.0.0.5')
+  })
+
+  it('replaces the kept name with the interface the user picks', () => {
+    const { onConfigChange, picker } = renderPicker('en9', [en0])
+
+    fireEvent.change(picker, { target: { value: '10.0.0.5' } })
+
+    expect(onConfigChange).toHaveBeenCalledWith('networkInterface', '10.0.0.5')
   })
 })

@@ -12,7 +12,7 @@ import {
   lightingPrefsAtom,
 } from '../atoms'
 import DmxOutputEnabledModes, { type SenderName } from './DmxOutputSettings/DmxOutputEnabledModes'
-import SacnConfigCard from './DmxOutputSettings/SacnConfigCard'
+import SacnConfigCard, { type SacnInterfaceOption } from './DmxOutputSettings/SacnConfigCard'
 import ArtNetConfigCard from './DmxOutputSettings/ArtNetConfigCard'
 import EnttecProConfigCard from './DmxOutputSettings/EnttecProConfigCard'
 import OpenDmxConfigCard from './DmxOutputSettings/OpenDmxConfigCard'
@@ -76,9 +76,7 @@ const DmxOutputSettings: React.FC = () => {
   const [enttecProExpanded, setEnttecProExpanded] = useState(false)
   const [openDmxExpanded, setOpenDmxExpanded] = useState(false)
   const [savingSenders, setSavingSenders] = useState<ReadonlySet<SenderName>>(() => new Set())
-  const [networkInterfaces, setNetworkInterfaces] = useState<
-    Array<{ name: string; value: string; family: string }>
-  >([])
+  const [networkInterfaces, setNetworkInterfaces] = useState<SacnInterfaceOption[] | null>(null)
   const { showToast } = useToast()
 
   /** Writes preferences, reporting a refusal on screen. */

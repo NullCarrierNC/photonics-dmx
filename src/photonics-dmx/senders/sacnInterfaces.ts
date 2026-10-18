@@ -1,6 +1,7 @@
 /**
  * The network interfaces sACN can send from. A chosen interface is held as one of its IPv4
- * addresses, which is what the sACN library binds its multicast output to.
+ * addresses, which is what the sACN library binds its multicast output to, or as the name an
+ * Alpha 7 file stored until that name resolves.
  */
 import * as os from 'os'
 
@@ -47,7 +48,7 @@ export function ipv4AddressForInterface(
   interfaces: InterfaceTable = os.networkInterfaces(),
 ): string | undefined {
   const entries =
-    interfaces[value] ??
+    (Object.hasOwn(interfaces, value) ? interfaces[value] : undefined) ??
     Object.values(interfaces).find((list) => (list ?? []).some((e) => e.address === value))
   const ipv4 = (entries ?? []).filter((entry) => entry.family === 'IPv4')
   return (ipv4.find((entry) => !entry.internal) ?? ipv4[0])?.address

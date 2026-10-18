@@ -15,12 +15,48 @@ export interface SacnConfig {
 const FIELD_CLASS =
   'border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white'
 
+/** One interface address the picker offers. */
+export interface SacnInterfaceOption {
+  name: string
+  value: string
+  family: string
+}
+
 interface SacnConfigCardProps {
   config: SacnConfig
-  networkInterfaces: Array<{ name: string; value: string; family: string }>
+  /** The interfaces this machine has, or null until they are listed. */
+  networkInterfaces: SacnInterfaceOption[] | null
   expanded: boolean
   onToggle: () => void
   onConfigChange: (field: keyof SacnConfig, value: string | number | boolean) => CommitOutcome
+}
+
+/**
+ * The interface picker. A stored interface this machine does not list, such as a name an Alpha 7
+ * file stored for an adapter that is unplugged, stays selected and is marked not connected.
+ */
+const NetworkInterfacePicker: React.FC<{
+  stored: string
+  networkInterfaces: SacnInterfaceOption[] | null
+  onPick: (value: string) => void
+}> = ({ stored, networkInterfaces, onPick }) => {
+  const listed = networkInterfaces?.some((iface) => iface.value === stored) ?? false
+  const keptLabel = networkInterfaces ? `${stored} (not connected)` : stored
+  return (
+    <select
+      value={stored}
+      onChange={(e) => onPick(e.target.value)}
+      aria-label="Network Interface"
+      className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 w-64 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+      <option value="">Auto-detect (recommended)</option>
+      {stored !== '' && !listed && <option value={stored}>{keptLabel}</option>}
+      {(networkInterfaces ?? []).map((iface) => (
+        <option key={iface.value} value={iface.value}>
+          {iface.name} ({iface.family})
+        </option>
+      ))}
+    </select>
+  )
 }
 
 export const SacnConfigCard: React.FC<SacnConfigCardProps> = ({
@@ -76,17 +112,11 @@ export const SacnConfigCard: React.FC<SacnConfigCardProps> = ({
           <label className="text-sm font-medium text-gray-700 dark:text-gray-300 w-20 shrink-0">
             Network Interface:
           </label>
-          <select
-            value={config.networkInterface ?? ''}
-            onChange={(e) => void onConfigChange('networkInterface', e.target.value)}
-            className="border border-gray-300 dark:border-gray-600 rounded-sm px-3 py-2 w-64 bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
-            <option value="">Auto-detect (recommended)</option>
-            {networkInterfaces.map((iface) => (
-              <option key={iface.value} value={iface.value}>
-                {iface.name} ({iface.family})
-              </option>
-            ))}
-          </select>
+          <NetworkInterfacePicker
+            stored={config.networkInterface ?? ''}
+            networkInterfaces={networkInterfaces}
+            onPick={(value) => void onConfigChange('networkInterface', value)}
+          />
         </div>
         <div className="space-y-3">
           <div className="flex items-center gap-2">

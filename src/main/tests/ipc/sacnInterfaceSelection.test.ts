@@ -87,11 +87,22 @@ describe('sACN network interface selection', () => {
     expect(fakeSockets).toHaveLength(0)
   })
 
-  it('refuses to start on an interface name', async () => {
+  it('starts on the IPv4 address of a named interface', async () => {
     sender = new SacnSender({ universe: 1, networkInterface: 'en0' })
+    await sender.start()
 
-    await expect(sender.start()).rejects.toThrow("Network interface address 'en0'")
+    expect(multicastInterface()).toBe('10.0.0.5')
   })
+
+  it.each(['en9', 'constructor'])(
+    'refuses to start on an interface name %p this machine does not have',
+    async (name) => {
+      sender = new SacnSender({ universe: 1, networkInterface: name })
+
+      await expect(sender.start()).rejects.toThrow(`Network interface '${name}' not found`)
+      expect(fakeSockets).toHaveLength(0)
+    },
+  )
 
   it('starts on a loopback address', async () => {
     sender = new SacnSender({ universe: 1, networkInterface: '127.0.0.1' })

@@ -430,8 +430,19 @@ describe('inputValidation', () => {
 
       it.each([
         ['an interface name', 'en0'],
+        ['a Windows adapter name', 'Ethernet 2'],
         ['an IPv6 address', 'fe80::1'],
+      ])('accepts %s an Alpha 7 file stored', (_label, value) => {
+        const result = sacn(value)
+        expect(result.ok && result.value.sender === 'sacn' && result.value.networkInterface).toBe(
+          value,
+        )
+      })
+
+      it.each([
         ['a number', 7],
+        ['a name holding a control character', 'en\u00000'],
+        ['a name longer than any adapter name', 'e'.repeat(257)],
       ])('refuses %s', (_label, value) => {
         expect(sacn(value).ok).toBe(false)
       })
@@ -1279,15 +1290,17 @@ describe('inputValidation', () => {
       expect(r.ok).toBe(false)
     })
 
-    it.each(['10.0.0.5', ''])('keeps a stored sACN interface of %p', (networkInterface) => {
-      const r = validatePreferencesPayload({ sacnConfig: { networkInterface } }, shippedGameMode)
-      expect(r.ok && r.value.sacnConfig?.networkInterface).toBe(networkInterface)
-    })
+    it.each(['10.0.0.5', '', 'en9', 'fe80::1'])(
+      'keeps a stored sACN interface of %p',
+      (networkInterface) => {
+        const r = validatePreferencesPayload({ sacnConfig: { networkInterface } }, shippedGameMode)
+        expect(r.ok && r.value.sacnConfig?.networkInterface).toBe(networkInterface)
+      },
+    )
 
-    it.each(['en0', 'fe80::1'])('refuses a stored sACN interface of %p', (networkInterface) => {
-      expect(
-        validatePreferencesPayload({ sacnConfig: { networkInterface } }, shippedGameMode).ok,
-      ).toBe(false)
+    it('refuses a stored sACN interface name holding a control character', () => {
+      const sacnConfig = { networkInterface: 'en\u00009' }
+      expect(validatePreferencesPayload({ sacnConfig }, shippedGameMode).ok).toBe(false)
     })
 
     it.each([1, 63999])('accepts a sACN universe of %p', (universe) => {
