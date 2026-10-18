@@ -62,8 +62,10 @@ export class Rb3StageKitRigProcessor {
   private activeStrobeEffects = new Map<string, ActiveStrobeEffect>()
   // DMX light indices in the white half of a flash. Colour writes to them wait for the dark half.
   private strobedLights = new Set<number>()
-  // When the white half of the running strobe's flash began, or null while none is white.
+  // When the white half of the running strobe's flash began and when it is due to end, or null
+  // while none is white.
   private strobeLitAt: number | null = null
+  private strobeLitUntil: number | null = null
 
   /**
    * @param getOutputRateHz The DMX output rate, read at each strobe start. 0 or less when nothing
@@ -224,6 +226,11 @@ export class Rb3StageKitRigProcessor {
     return this.strobeLitAt
   }
 
+  /** When the flash this rig shows now is due to turn dark. */
+  public litUntil(): number | null {
+    return this.strobeLitUntil
+  }
+
   /** How long a strobe's first flash stays lit on this rig, counted from the strobe command. */
   public firstFlashMs(): number {
     return firstFlashMs(this.sequencer.getFrameIntervalMs(), this.getOutputRateHz())
@@ -243,6 +250,7 @@ export class Rb3StageKitRigProcessor {
     }
     effectData.stop?.()
     this.strobeLitAt = null
+    this.strobeLitUntil = null
     if (effectData.dedicatedLights.length > 0) {
       this.sequencer.setState(effectData.dedicatedLights, getColor('black', 'medium'), 0)
     }
@@ -386,15 +394,16 @@ export class Rb3StageKitRigProcessor {
     if (flashing.length === 0) {
       return
     }
-    const flashOn = (): void => {
+    const flashOn = (litMs: number): void => {
       for (const lightIndex of dmxLightIndices) {
         this.strobedLights.add(lightIndex)
       }
       this.strobeLitAt = monotonicNowMs()
+      this.strobeLitUntil = this.strobeLitAt + litMs
       this.sequencer.setState(flashing, color, 0)
     }
     if (isOn) {
-      flashOn()
+      flashOn(untilToggle)
     }
     const toggle = (): void => {
       if (this.inputsHeld()) return
@@ -409,8 +418,9 @@ export class Rb3StageKitRigProcessor {
         }
         isOn = false
         this.strobeLitAt = null
+        this.strobeLitUntil = null
       } else {
-        flashOn()
+        flashOn(interval)
         isOn = true
       }
     }
