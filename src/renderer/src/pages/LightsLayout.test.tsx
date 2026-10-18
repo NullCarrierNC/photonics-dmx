@@ -80,9 +80,11 @@ jest.mock('./LightsLayout/LightChannelAssignmentSection', () => ({
   default: () => null,
 }))
 jest.mock('./LightsLayout/LightsLayoutIntro', () => ({ __esModule: true, default: () => null }))
-// The rig section is its name field, shown with Advanced Mode.
+// The rig section is its name field, shown with Advanced Mode. The module's other exports stay
+// real, so the page's no-templates state draws the real Import Rig button.
 jest.mock('./LightsLayout/LightsLayoutRigSection', () => ({
   __esModule: true,
+  ...jest.requireActual<object>('./LightsLayout/LightsLayoutRigSection'),
   default: (props: { rigName: string; setRigName: (name: string) => void }) => (
     <input
       aria-label="Rig name"
@@ -385,6 +387,23 @@ describe('LightsLayout import dialog', () => {
     await act(async () => {})
 
     expect(importRigModalRenders).toHaveLength(0)
+  })
+
+  it('offers Import Rig before any light templates exist', async () => {
+    renderWithProviders(<LightsLayout />, {
+      seed: (set) => {
+        set(activeRigIdAtom, 'r1')
+        set(dmxRigsAtom, [initialRig])
+        set(myDmxLightsAtom, [])
+        set(lightingPrefsAtom, { advancedModeEnabled: true })
+      },
+    })
+
+    expect(screen.getByText('You need to configure some lights first.')).toBeInTheDocument()
+    const importRig = screen.getByRole('button', { name: 'Import Rig' })
+    await waitFor(() => expect(importRig).toBeEnabled())
+    fireEvent.click(importRig)
+    await waitFor(() => expect(ipcApi.pickRigImportFile).toHaveBeenCalledTimes(1))
   })
 })
 

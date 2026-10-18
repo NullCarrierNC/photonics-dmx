@@ -134,14 +134,15 @@ const AccessoryCard: React.FC<AccessoryCardProps> = ({
         ? 'border-amber-500'
         : 'border-transparent'
 
+  // A disabled card fades its details only. The controls that still work stay at full strength.
+  const faded = accessory.enabled ? '' : 'opacity-60'
+
   return (
     <div
       data-testid={`accessory-${accessory.id}`}
-      className={`flex flex-col gap-2 p-4 rounded-lg shadow-sm border-2 ${border} bg-gray-300 dark:bg-[#303548] text-gray-800 dark:text-gray-200 ${
-        accessory.enabled ? '' : 'opacity-60'
-      }`}>
+      className={`flex flex-col gap-2 p-4 rounded-lg shadow-sm border-2 ${border} bg-gray-300 dark:bg-[#303548] text-gray-800 dark:text-gray-200`}>
       <div className="flex items-center gap-2">
-        <span className="text-lg font-semibold grow truncate">{accessory.name}</span>
+        <span className={`text-lg font-semibold grow truncate ${faded}`}>{accessory.name}</span>
         <label className="flex items-center gap-1 text-xs">
           <input
             type="checkbox"
@@ -153,7 +154,7 @@ const AccessoryCard: React.FC<AccessoryCardProps> = ({
         </label>
       </div>
 
-      <ul className="text-sm space-y-0.5">
+      <ul className={`text-sm space-y-0.5 ${faded}`}>
         {accessory.type === 'triggered'
           ? accessory.channels.map(({ channel, onValue, offValue }) => (
               <li key={channel} className="flex justify-between">
@@ -171,7 +172,7 @@ const AccessoryCard: React.FC<AccessoryCardProps> = ({
             ))}
       </ul>
 
-      <div className="text-xs text-gray-600 dark:text-gray-400">
+      <div className={`text-xs text-gray-600 dark:text-gray-400 ${faded}`}>
         {accessory.type === 'triggered'
           ? `${triggerSummary(accessory.triggers)}, up to ${accessory.maxDurationMs / 1000}s`
           : 'Fixed value, held whenever output runs'}

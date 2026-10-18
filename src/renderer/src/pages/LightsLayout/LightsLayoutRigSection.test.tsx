@@ -31,6 +31,8 @@ function renderSection(writesHeld: boolean, rigLoaded = true) {
     onNewRig: jest.fn(),
     onDuplicate: jest.fn(),
     onDelete: jest.fn(),
+    onImport: jest.fn(),
+    onExport: jest.fn(),
     writesHeld,
     rigLoaded,
   }
@@ -41,15 +43,27 @@ function renderSection(writesHeld: boolean, rigLoaded = true) {
 afterEach(() => cleanup())
 
 describe('LightsLayoutRigSection rig writes', () => {
-  it.each(['New Rig', 'Duplicate', 'Delete'])('greys %s while rig writes are held', (name) => {
+  it.each(['New Rig', 'Duplicate', 'Delete', 'Import Rig'])(
+    'greys %s while rig writes are held',
+    (name) => {
+      renderSection(true)
+      expect(screen.getByRole('button', { name })).toBeDisabled()
+    },
+  )
+
+  it('keeps Export Rig available while rig writes are held', () => {
     renderSection(true)
-    expect(screen.getByRole('button', { name })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Export Rig' })).toBeEnabled()
   })
 
-  it('hands New Rig to the page', () => {
+  it.each([
+    ['New Rig', 'onNewRig'],
+    ['Import Rig', 'onImport'],
+    ['Export Rig', 'onExport'],
+  ] as const)('hands %s to the page', (name, handler) => {
     const props = renderSection(false)
-    fireEvent.click(screen.getByRole('button', { name: 'New Rig' }))
-    expect(props.onNewRig).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(props[handler]).toHaveBeenCalledTimes(1)
   })
 })
 

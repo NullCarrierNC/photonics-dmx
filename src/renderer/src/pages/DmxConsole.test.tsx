@@ -5,12 +5,19 @@
  */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { emitIpc } from '@renderer/tests/helpers/ipcListenerStub'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
-import { consoleRigIdAtom, lightingPrefsAtom, myDmxLightsAtom, previewRigIdAtom } from '../atoms'
+import {
+  consolePreviewRigIdAtom,
+  consoleRigIdAtom,
+  lightingPrefsAtom,
+  myDmxLightsAtom,
+  previewRigIdAtom,
+} from '../atoms'
 import DmxConsole from './DmxConsole'
 import { noActiveRigMessage } from '../utils/rigMessages'
 import {
@@ -34,9 +41,10 @@ jest.mock(
 )
 
 // The 3D preview pulls in three.js and a font asset, neither of which this page's behaviour needs.
+// The stand-in keeps the card's header button, which is this page's to supply.
 jest.mock('../components/LightsDmxPreview', () => ({
   __esModule: true,
-  default: () => null,
+  default: ({ headerAction }: { headerAction?: ReactNode }) => <>{headerAction}</>,
 }))
 
 jest.mock(
@@ -653,5 +661,45 @@ describe('DmxConsole unassigned channels', () => {
     const rows = rowsOf('Unset PAR')
     expect(rows).toHaveLength(4)
     rows.forEach(expectNotSet)
+  })
+})
+
+describe('DmxConsole preview window', () => {
+  beforeEach(() => {
+    resetIpcApiMock()
+    jest.mocked(ipcApi.getDmxRigs).mockImplementation((() => Promise.resolve([rig])) as never)
+    jest.mocked(ipcApi.getDmxRig).mockImplementation((() => Promise.resolve(rig)) as never)
+  })
+
+  afterEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it('hands the preview window its rig while the page is open', async () => {
+    const view = renderConsole()
+    await waitFor(() => expect(view.store.get(consolePreviewRigIdAtom)).toBe(rig.id))
+
+    view.unmount()
+
+    expect(view.store.get(consolePreviewRigIdAtom)).toBeNull()
+  })
+
+  it('opens the preview in its own window', async () => {
+    renderConsole()
+    fireEvent.click(await screen.findByRole('button', { name: 'Open in its own window' }))
+
+    await waitFor(() => expect(ipcApi.openDmxPreviewWindow).toHaveBeenCalledTimes(1))
+  })
+
+  it('stands a placeholder in for the preview while its window is open', async () => {
+    jest
+      .mocked(ipcApi.getPopOutWindows)
+      .mockResolvedValue({ dmxPreview: true, audioPreview: false })
+    renderConsole()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bring back' }))
+
+    expect(screen.queryByRole('button', { name: 'Open in its own window' })).toBeNull()
+    await waitFor(() => expect(ipcApi.closeDmxPreviewWindow).toHaveBeenCalledTimes(1))
   })
 })

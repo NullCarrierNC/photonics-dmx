@@ -4,6 +4,7 @@ import { screen } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
+import { consolePreviewRigIdAtom } from '../atoms'
 import { DEFAULT_PREFERENCES } from '../../../services/configuration/configurationDefaults'
 import { ConfigStrobeType, type DmxRig } from '../../../photonics-dmx/types'
 import type { useDmxPreview } from '../hooks/useDmxPreview'
@@ -34,6 +35,14 @@ jest.mock(
       '@renderer/tests/helpers/ipcApiMock',
     ).ipcApiMock,
 )
+// The console view listens for live DMX values, which needs the preload bridge jsdom has no copy of.
+jest.mock(
+  '../utils/ipcHelpers',
+  () =>
+    jest.requireActual<typeof import('@renderer/tests/helpers/ipcListenerStub')>(
+      '@renderer/tests/helpers/ipcListenerStub',
+    ).ipcListenerStub,
+)
 jest.mock('../hooks/useDmxPreview', () => ({ useDmxPreview: () => mockPreview }))
 jest.mock('../hooks/useActivePreviewRigs', () => ({ useActivePreviewRigs: () => [] }))
 // The disc/stage preview pulls in a three.js font asset jsdom can't load.
@@ -47,6 +56,22 @@ import DmxPreviewWindow from './DmxPreviewWindow'
 describe('DmxPreviewWindow', () => {
   beforeEach(() => {
     resetIpcApiMock()
+    localStorage.clear()
+  })
+
+  it("draws the DMX Console's rig while the console page is open", async () => {
+    mockPreview = { selectedRig: rig, rigConfig: rig.config, status: 'ready' }
+    const consoleRig: DmxRig = { ...rig, id: 'console', name: 'Console rig' }
+    jest.mocked(ipcApi.getDmxRig).mockResolvedValue(consoleRig)
+
+    renderWithProviders(<DmxPreviewWindow />, {
+      seed: (set) => set(consolePreviewRigIdAtom, consoleRig.id),
+    })
+
+    expect(await screen.findByText('Console rig (DMX Console)')).toBeTruthy()
+    expect(screen.getByTestId('preview-card')).toBeTruthy()
+    expect(screen.queryByText('Live rig')).toBeNull()
+    expect(ipcApi.getDmxRig).toHaveBeenCalledWith(consoleRig.id)
   })
 
   it('shows the selected rig without a pop-out button of its own', () => {

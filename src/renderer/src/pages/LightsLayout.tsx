@@ -16,7 +16,7 @@ import {
   activeRigIdAtom,
   lightingPrefsAtom,
 } from '@renderer/atoms'
-import LightsLayoutRigSection from './LightsLayout/LightsLayoutRigSection'
+import LightsLayoutRigSection, { ImportRigButton } from './LightsLayout/LightsLayoutRigSection'
 import LightsLayoutForm from './LightsLayout/LightsLayoutForm'
 import LightsLayoutIntro from './LightsLayout/LightsLayoutIntro'
 import ImportRigModal from './LightsLayout/components/ImportRigModal'
@@ -48,10 +48,6 @@ import { useUnloadGuard } from '../hooks/useUnloadGuard'
 import { DISCARD_UNSAVED_CHANGES } from '../hooks/useGuardedNavigate'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('LightsLayout')
-
-/** Compact toolbar button, sized to match the Node/Cue editor's Import/Export buttons. */
-const rigToolbarButton =
-  'px-3 py-1 text-xs rounded-sm border border-gray-400 dark:border-white bg-gray-200 dark:bg-gray-800 dark:text-gray-100 hover:bg-gray-300 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed'
 
 /**
  * Handles the light layout and channel configuration.
@@ -438,42 +434,28 @@ const LightsLayout = () => {
           onSave={(name) => void commitPendingImport(name)}
         />
       )}
-      <LightsLayoutIntro
-        headerRight={
-          advancedModeEnabled ? (
-            <>
-              <button
-                type="button"
-                onClick={() => void handleImport()}
-                disabled={writesHeld}
-                title="Import a rig from a file"
-                className={rigToolbarButton}>
-                Import Layout
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleExport()}
-                disabled={!activeRigId}
-                title="Export the selected rig to a file"
-                className={rigToolbarButton}>
-                Export Layout
-              </button>
-            </>
-          ) : undefined
-        }
-      />
+      <LightsLayoutIntro />
 
       {/* Check if any lights are configured at all */}
-      {myFixtureLibrary.length === 0 ? (
-        <div className="mt-8 text-center text-lg font-semibold text-red-600">
-          You need to configure some lights first.
-        </div>
-      ) : myFixtures.length === 0 ? (
-        <div className="mt-8 text-center text-lg font-semibold text-orange-600">
-          You have configured lights, but they need valid channel assignments. <br />
-          Please go to Light Templates and assign channel values greater than 0 to all channels for
-          your lights.
-        </div>
+      {myFixtureLibrary.length === 0 || myFixtures.length === 0 ? (
+        <>
+          {advancedModeEnabled && (
+            <div className="mb-6 p-4 bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
+              <ImportRigButton onImport={() => void handleImport()} writesHeld={writesHeld} />
+            </div>
+          )}
+          {myFixtureLibrary.length === 0 ? (
+            <div className="mt-8 text-center text-lg font-semibold text-red-600">
+              You need to configure some lights first.
+            </div>
+          ) : (
+            <div className="mt-8 text-center text-lg font-semibold text-orange-600">
+              You have configured lights, but they need valid channel assignments. <br />
+              Please go to Light Templates and assign channel values greater than 0 to all channels
+              for your lights.
+            </div>
+          )}
+        </>
       ) : (
         <>
           {advancedModeEnabled && (
@@ -487,6 +469,8 @@ const LightsLayout = () => {
               onNewRig={() => void handleNewRig()}
               onDuplicate={() => void handleDuplicate()}
               onDelete={() => void handleDelete()}
+              onImport={() => void handleImport()}
+              onExport={() => void handleExport()}
               writesHeld={writesHeld}
               rigLoaded={rigLoaded}
             />

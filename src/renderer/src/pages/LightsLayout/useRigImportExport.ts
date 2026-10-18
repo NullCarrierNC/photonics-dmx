@@ -154,8 +154,8 @@ export function useRigImportExport({
         3500,
       )
     } catch (error) {
-      log.error('Failed to export layout:', error)
-      showToast('Failed to export layout.', 'error', 5000)
+      log.error('Failed to export rig:', error)
+      showToast('Failed to export rig.', 'error', 5000)
     }
   }, [activeRigId, isDirty, showToast])
 
@@ -234,16 +234,16 @@ export function useRigImportExport({
         )
         const rigRes = await saveDmxRig(newRig)
         if (!rigRes.success) {
-          showToast(rigRes.error || 'Failed to import layout.', 'error', 5000)
+          showToast(rigRes.error || 'Failed to import rig.', 'error', 5000)
           return
         }
 
         await selectSavedRig(newRig)
         setPendingImport(null)
-        reportLanded(showToast, [templatesRes, rigRes], `Layout imported: ${newRig.name}`)
+        reportLanded(showToast, [templatesRes, rigRes], `Rig imported: ${newRig.name}`)
       } catch (error) {
-        log.error('Failed to import layout:', error)
-        showToast('Failed to import layout.', 'error', 5000)
+        log.error('Failed to import rig:', error)
+        showToast('Failed to import rig.', 'error', 5000)
       }
     },
     [pendingImport, myFixtureLibrary, rigs, setMyFixtureLibrary, selectSavedRig, showToast],

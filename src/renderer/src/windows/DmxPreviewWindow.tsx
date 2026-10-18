@@ -1,11 +1,17 @@
 import * as React from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useAtomValue } from 'jotai'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { LiveLightsDmxPreview } from '../components/LiveDmxPreview'
+import LightsDmxPreview from '../components/LightsDmxPreview'
 import { useActivePreviewRigs } from '../hooks/useActivePreviewRigs'
 import { useDmxPreview } from '../hooks/useDmxPreview'
-import { getPrefs } from '../ipcApi'
+import { useIpcPreviewSender } from '../hooks/useIpcPreviewSender'
+import { useRigDmxValues } from '../hooks/useRigDmxValues'
+import { getDmxRig, getPrefs } from '../ipcApi'
+import { consolePreviewRigIdAtom } from '../atoms'
 import PreviewRigStatusMessage from '../components/PreviewRigStatusMessage'
+import type { DmxRig } from '../../../photonics-dmx/types'
 import type { RigModePrefs } from '../utils/rigMessages'
 import { createLogger } from '../../../shared/logger'
 
@@ -63,7 +69,51 @@ const DmxPreviewContent: React.FC = () => {
   )
 }
 
+/**
+ * The DMX Console's rig while the console page is open, drawn as that page draws it: the values the
+ * console sends, with no brightness scaling, since console output bypasses it.
+ */
+const ConsolePreviewContent: React.FC<{ rigId: string }> = ({ rigId }) => {
+  // Undefined until the read answers, null when main holds no such rig.
+  const [rig, setRig] = useState<DmxRig | null | undefined>(undefined)
+  const [failed, setFailed] = useState(false)
+  const [dmxValues, setDmxValues] = useState<Record<number, number>>({})
+  // The parent keys this component by rig, so the id never changes under it.
+  const rigIdRef = useRef(rigId)
+
+  useIpcPreviewSender()
+  useRigDmxValues(rigIdRef, setDmxValues)
+
+  useEffect(() => {
+    let closed = false
+    getDmxRig(rigId).then(
+      (read) => {
+        if (!closed) setRig(read ?? null)
+      },
+      (error: unknown) => {
+        log.error('Failed to load the console rig:', error)
+        if (!closed) setFailed(true)
+      },
+    )
+    return () => {
+      closed = true
+    }
+  }, [rigId])
+
+  if (failed || rig === null) return <PreviewRigStatusMessage status="failed" rigModePrefs={{}} />
+  if (rig === undefined) return <PreviewRigStatusMessage status="loading" rigModePrefs={{}} />
+
+  return (
+    <>
+      <p className="text-sm text-gray-600 dark:text-gray-400">{rig.name} (DMX Console)</p>
+      <LightsDmxPreview lightingConfig={rig.config} dmxValues={dmxValues} />
+    </>
+  )
+}
+
 const DmxPreviewWindow: React.FC = () => {
+  const consoleRigId = useAtomValue(consolePreviewRigIdAtom)
+
   useEffect(() => {
     document.title = 'DMX Preview - Photonics'
   }, [])
@@ -71,7 +121,11 @@ const DmxPreviewWindow: React.FC = () => {
   return (
     <div className="h-screen bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-200 overflow-y-auto p-4">
       <ErrorBoundary name="DmxPreview">
-        <DmxPreviewContent />
+        {consoleRigId !== null ? (
+          <ConsolePreviewContent key={consoleRigId} rigId={consoleRigId} />
+        ) : (
+          <DmxPreviewContent />
+        )}
       </ErrorBoundary>
     </div>
   )

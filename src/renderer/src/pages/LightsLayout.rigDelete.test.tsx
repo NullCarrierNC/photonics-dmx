@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { randomUUID as nodeRandomUUID } from 'node:crypto'
-import type { ReactNode } from 'react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
@@ -33,10 +32,7 @@ jest.mock(
 jest.mock('../components/LightLayoutPreview', () => ({ __esModule: true, default: () => null }))
 jest.mock('./LightsLayout/LightsLayoutForm', () => ({ __esModule: true, default: () => null }))
 jest.mock('./LightsLayout/LightsLayoutCanvas', () => ({ __esModule: true, default: () => null }))
-jest.mock('./LightsLayout/LightsLayoutIntro', () => ({
-  __esModule: true,
-  default: ({ headerRight }: { headerRight?: ReactNode }) => <>{headerRight}</>,
-}))
+jest.mock('./LightsLayout/LightsLayoutIntro', () => ({ __esModule: true, default: () => null }))
 
 // Imported after the mocks are set up.
 import LightsLayout from './LightsLayout'
@@ -190,7 +186,7 @@ describe('LightsLayout rig delete and save', () => {
   })
 })
 
-const RIG_WRITES = ['New Rig', 'Duplicate', 'Delete', 'Import Layout', 'Save Changes']
+const RIG_WRITES = ['New Rig', 'Duplicate', 'Delete', 'Import Rig', 'Save Changes']
 
 function rigWriteButtons(): HTMLElement[] {
   return RIG_WRITES.map((name) => screen.getByRole('button', { name }))
