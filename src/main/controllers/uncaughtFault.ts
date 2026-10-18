@@ -2,6 +2,7 @@ import type { ControllerLifecycle } from './ControllerLifecycle'
 import type { ListenerCoordinator } from './ListenerCoordinator'
 import type { AudioController } from './AudioController'
 import type { ChainFanout } from '../../photonics-dmx/controllers/ChainFanout'
+import type { DmxPublisher } from '../../photonics-dmx/controllers/DmxPublisher'
 import type { ConsoleModeController } from './ConsoleModeController'
 import type { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
 import type { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
@@ -16,6 +17,7 @@ const FAULT_STEP_TIMEOUT_MS = 1000
 /** The manager surfaces the fault response drives. */
 export interface FaultHost {
   getChainFanout(): ChainFanout
+  getDmxPublisher(): Pick<DmxPublisher, 'blackoutEveryWire'> | null
   getConsoleModeController(): Pick<ConsoleModeController, 'leaveAfterFault'>
   preemptSimulation(): Promise<void>
   getAccessoryRuntime(): Pick<AccessoryRuntime, 'stopAll'>
@@ -62,10 +64,12 @@ async function boundedStep(name: string, step: () => Promise<void>): Promise<boo
  * console is left next, since the publisher ignores cue frames while it holds a manual buffer. The
  * simulations stop off the queue, before the blackout, and a simulation start waiting on the queue
  * is refused once its turn comes. The chain fanout holds every input's dispatch from the moment the
- * fault is marked. The running cues stop and the strobe slot clears before the blackout, and the
- * inputs stop after it. Each step is bounded so a wedged one cannot hold up the rest. A restart
- * asked for meanwhile starts once the response has settled. The process carries on, since DMX
- * receivers hold the last frame they got and an exit would leave the rig lit.
+ * fault is marked. The running cues stop and the strobe slot clears before the blackout. The
+ * blackout runs through the cues and then straight to every enabled output, since the throw may
+ * have come from the frame path, and the inputs stop after it. Each step is bounded so a wedged one
+ * cannot hold up the rest. A restart asked for meanwhile starts once the response has settled. The
+ * process carries on, since DMX receivers hold the last frame they got and an exit would leave the
+ * rig lit.
  */
 export async function holdFailedAfterFault(
   error: unknown,
@@ -100,6 +104,9 @@ export async function holdFailedAfterFault(
       host.getChainFanout().strobeState.reset(),
     )
     await boundedStep('Blackout', () => host.getChainFanout().blackout(0))
+    await boundedStep('Blacking out every output', async () =>
+      host.getDmxPublisher()?.blackoutEveryWire(),
+    )
     await stopInputs()
 
     // An enable or restart running now binds its input as it lands, so the inputs are stopped

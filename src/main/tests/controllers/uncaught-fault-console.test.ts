@@ -148,7 +148,8 @@ describe('an uncaught exception while the DMX console is open', () => {
     await lifecycle.awaitFaultResponse()
     await new Promise<void>((resolve) => setImmediate(resolve))
 
-    expect(reds).toEqual([0])
+    expect(reds.length).toBeGreaterThan(0)
+    expect(reds.filter((red) => red !== 0)).toEqual([])
   })
 
   it('carries 0 on every accessory channel in every frame after the console', async () => {
