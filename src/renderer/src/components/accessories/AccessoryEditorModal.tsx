@@ -15,6 +15,8 @@ import { WIRE_SENDER_IDS, type WireSenderId } from '../../../../photonics-dmx/ty
 import { parseDmxAccessory } from '../../../../photonics-dmx/helpers/accessoryParsing'
 import { switchAccessoryType } from './accessoryDisplay'
 import {
+  routedNowhere as reachesNoOutput,
+  routedNowhereNote,
   routesTo,
   routingShown as showsRouting,
   useEnabledWireOutputs,
@@ -30,7 +32,7 @@ interface AccessoryEditorModalProps {
   accessory: DmxAccessory
   onChange: (accessory: DmxAccessory) => void
   conflicts: readonly AccessoryConflict[]
-  /** Called with the accessory as it saves, which drops a routing the editor does not show. */
+  /** Called with the accessory as it saves. */
   onSave: (accessory: DmxAccessory) => void
   onCancel: () => void
   /** Omitted for an accessory that has not been saved yet. */
@@ -156,8 +158,7 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
   const [otherType, setOtherType] = useState<DmxAccessory | null>(null)
   const routed = (id: WireSenderId): boolean => routesTo(accessory, id)
   const routingShown = showsRouting(outputs)
-  const routedNowhere = routingShown && !outputs.some(routed)
-  const missed = routingShown ? [] : outputs.filter((id) => !routed(id))
+  const routedNowhere = reachesNoOutput(accessory, outputs)
   const problem = useMemo(() => {
     const parsed = parseDmxAccessory(accessory, 'Accessory', blackoutShortcutOf(prefs))
     return parsed.ok
@@ -235,11 +236,6 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
         />
       )}
 
-      {missed.length > 0 && (
-        <p role="note" className="text-xs text-amber-700 dark:text-amber-400">
-          {`Not routed to ${missed.map((id) => WIRE_SENDER_LABELS[id]).join(', ')}.`}
-        </p>
-      )}
       {routingShown && (
         <fieldset className="space-y-1">
           <legend className={SECTION_TITLE}>DMX Adapters</legend>
@@ -261,9 +257,7 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
       <AccessoryConflictList conflicts={conflicts} />
       {(routedNowhere || problem) && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {routedNowhere
-            ? 'Tick at least one DMX adapter, or the accessory reaches no wire.'
-            : problem}
+          {routedNowhere ? routedNowhereNote(outputs) : problem}
         </p>
       )}
 

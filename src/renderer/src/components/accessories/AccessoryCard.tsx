@@ -10,7 +10,13 @@ import type { ReceivedAccessoryState } from '../../state/accessories'
 import { keyBindingLabel, triggerSummary } from './accessoryDisplay'
 import { worstConflictLevel, type AccessoryConflict } from './accessoryChannelConflicts'
 import { AccessoryConflictList } from './AccessoryConflictList'
-import { routesTo, routingShown, useEnabledWireOutputs } from './accessoryRouting'
+import {
+  routedNowhere,
+  routedNowhereNote,
+  routesTo,
+  routingShown,
+  useEnabledWireOutputs,
+} from './accessoryRouting'
 
 /** Seconds left in a burst or cooldown, ticking down from when the state arrived. */
 function useSecondsLeft(state: ReceivedAccessoryState | undefined): number | null {
@@ -47,8 +53,8 @@ function StateBadge({ state }: { state: ReceivedAccessoryState | undefined }): R
 
 /**
  * The enabled adapters the accessory publishes to, switched straight from the card. The last
- * routed adapter stays ticked, so an accessory always reaches a wire. With one adapter enabled
- * there is nothing to choose, and the row only says which enabled adapter it misses.
+ * routed adapter stays ticked. With one adapter enabled there is nothing to choose. The card says
+ * how to route an accessory that reaches none of the enabled adapters.
  */
 function AdapterRouting({
   accessory,
@@ -61,42 +67,44 @@ function AdapterRouting({
 }): React.JSX.Element | null {
   const outputs = useEnabledWireOutputs()
   const routed = outputs.filter((id) => routesTo(accessory, id))
-  if (!routingShown(outputs)) {
-    const missed = outputs.filter((id) => !routed.includes(id))
-    if (missed.length === 0) return null
-    return (
-      <p role="note" className="text-xs text-amber-700 dark:text-amber-400">
-        {`Not routed to ${missed.map((id) => WIRE_SENDER_LABELS[id]).join(', ')}.`}
-      </p>
-    )
-  }
+  const note = routedNowhere(accessory, outputs) ? (
+    <p role="note" className="text-xs text-amber-700 dark:text-amber-400">
+      {routedNowhereNote(outputs)}
+    </p>
+  ) : null
+  if (!routingShown(outputs)) return note
   return (
-    <div
-      role="group"
-      aria-labelledby={`accessory-${accessory.id}-adapters`}
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-      <span id={`accessory-${accessory.id}-adapters`} className="text-gray-600 dark:text-gray-400">
-        DMX Adapters
-      </span>
-      {outputs.map((id) => {
-        const checked = routed.includes(id)
-        const last = checked && routed.length === 1
-        return (
-          <label
-            key={id}
-            className="flex items-center gap-1"
-            title={last ? 'An accessory needs at least one DMX adapter.' : undefined}>
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={busy || last}
-              onChange={() => onToggleOutput(id)}
-            />
-            {WIRE_SENDER_LABELS[id]}
-          </label>
-        )
-      })}
-    </div>
+    <>
+      <div
+        role="group"
+        aria-labelledby={`accessory-${accessory.id}-adapters`}
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        <span
+          id={`accessory-${accessory.id}-adapters`}
+          className="text-gray-600 dark:text-gray-400">
+          DMX Adapters
+        </span>
+        {outputs.map((id) => {
+          const checked = routed.includes(id)
+          const last = checked && routed.length === 1
+          return (
+            <label
+              key={id}
+              className="flex items-center gap-1"
+              title={last ? 'An accessory needs at least one DMX adapter.' : undefined}>
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={busy || last}
+                onChange={() => onToggleOutput(id)}
+              />
+              {WIRE_SENDER_LABELS[id]}
+            </label>
+          )
+        })}
+      </div>
+      {note}
+    </>
   )
 }
 

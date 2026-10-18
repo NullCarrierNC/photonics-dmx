@@ -330,26 +330,36 @@ describe('DmxAccessories', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Tick at least one DMX adapter')
   })
 
-  it.each([
-    [['artnet'], 'Not routed to sACN.'],
-    [['sacn'], null],
-  ] as const)(
+  it.each([[['sacn']], [['sacn', 'artnet']]] as const)(
     'keeps the stored routing %j while the routing field is hidden',
-    async (stored, note) => {
+    async (stored) => {
       renderPage([smokeMachine({ outputs: [...stored] })], {
         dmxOutputConfig: { sacnEnabled: true, artNetEnabled: false },
       })
 
       fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
       const dialog = within(screen.getByRole('dialog'))
-      if (note) expect(dialog.getByRole('note')).toHaveTextContent(new RegExp(`^${note}$`))
-      else expect(dialog.queryByRole('note')).toBeNull()
+      expect(dialog.queryByRole('note')).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
       await waitFor(() => expect(saveAccessories).toHaveBeenCalledTimes(1))
       expect(saveAccessories.mock.calls[0]![0][0]).toHaveProperty('outputs', stored)
     },
   )
+
+  it('holds Save and says how to route an accessory that reaches no enabled output', () => {
+    renderPage([smokeMachine({ outputs: ['artnet'] })], {
+      dmxOutputConfig: { sacnEnabled: true, artNetEnabled: false },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    const dialog = within(screen.getByRole('dialog'))
+
+    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(dialog.getByRole('alert')).toHaveTextContent(
+      'Not routed to sACN. Turn on a second DMX output in Settings to choose where this accessory goes.',
+    )
+  })
 
   it('switches a DMX adapter straight from the card', async () => {
     renderPage([smokeMachine()], {
