@@ -1,15 +1,23 @@
 /**
  * Brings a parsed cue or effect file an older build wrote onto what this build accepts, before
  * validation: a cue with no kind reads as lighting, a retired blend mode as replace, an unknown
- * easing as the default, an unused wait count is dropped, a variable name the editor once accepted
- * is renamed with every use of it, an initial value other than a colour takes its type, and an
- * action layer above the top cue layer reads as that layer. Values this build does not know are
- * noted apart from what an older build wrote.
+ * easing as the default, an unused wait count is dropped, `half-beat` reads as `beat`, a variable
+ * name the editor once accepted is renamed with every use of it, an initial value other than a
+ * colour takes its type, and an action layer above the top cue layer reads as that layer. In a
+ * user's file of format version 1, a transparent drawn above opacity 0 reads as black, and a Wait
+ * For delay counted more than once counts once. A user's file brought forward takes this build's
+ * format version. Values this build does not know are noted apart from what an older build wrote.
  */
-import { VARIABLE_NAME_PATTERN, VARIABLE_TYPES, isVariableName } from '../../types/nodeCueTypes'
+import {
+  NODE_FILE_VERSION,
+  VARIABLE_NAME_PATTERN,
+  VARIABLE_TYPES,
+  isVariableName,
+} from '../../types/nodeCueTypes'
 import type { VariableType } from '../../types/nodeCueTypes'
 import { MAX_NODE_LAYER } from '../../../constants/nodeConstants'
 import { renameExpressionVariables } from '../runtime/expressionEvaluator'
+import { readHalfBeatAsBeat } from '../schema/migrations'
 import {
   DEFAULT_EASING,
   initialValueAsRead,
@@ -83,6 +91,59 @@ function actionsOf(graphs: readonly JsonObject[]): { action: JsonObject; graph: 
       ? actions.filter(isObject).map((action) => ({ action, graph: labelOf(graph) }))
       : []
   })
+}
+
+/**
+ * Whether a file is a user's file of format version 1, which older releases wrote. A file a build
+ * ships keeps that version and belongs to the build.
+ */
+const isOlderUserFile = (file: JsonObject): boolean => file.version === 1 && file.bundled !== true
+
+/** Whether a value source is a literal number above `floor`. */
+const isLiteralAbove = (source: unknown, floor: number): boolean =>
+  isObject(source) &&
+  source.source === 'literal' &&
+  typeof source.value === 'number' &&
+  source.value > floor
+
+/**
+ * Format version 1 drew a literal transparent at its opacity, which is black, so one with a literal
+ * opacity above 0, or none, reads as black at that opacity.
+ */
+function drawTransparentAsBlack(graphs: readonly JsonObject[]): string | null {
+  const changed = new Set<string>()
+  for (const { action, graph } of actionsOf(graphs)) {
+    const color = isObject(action.color) ? action.color : null
+    const name = color?.name
+    if (!isObject(name) || name.source !== 'literal' || name.value !== 'transparent') continue
+    if (color?.opacity != null && !isLiteralAbove(color.opacity, 0)) continue
+    name.value = 'black'
+    changed.add(graph)
+  }
+  return changed.size > 0
+    ? `Transparent above opacity 0 in ${[...changed].join(', ')} now reads black at that opacity, as it did in older versions.`
+    : null
+}
+
+/**
+ * Format version 1 waited a Wait For delay once whatever its count, so a literal count above 1 on
+ * one reads as 1.
+ */
+function countDelayWaitsOnce(graphs: readonly JsonObject[]): string | null {
+  const changed = new Set<string>()
+  for (const { action, graph } of actionsOf(graphs)) {
+    const timing = isObject(action.timing) ? action.timing : null
+    const condition = timing?.waitForCondition
+    if (!isObject(condition) || condition.source !== 'literal' || condition.value !== 'delay')
+      continue
+    const count = timing?.waitForConditionCount
+    if (!isObject(count) || !isLiteralAbove(count, 1)) continue
+    count.value = 1
+    changed.add(graph)
+  }
+  return changed.size > 0
+    ? `A Wait For delay counted more than once in ${[...changed].join(', ')} now waits once, as it did in older versions.`
+    : null
 }
 
 /** Builds before v0.5.3 stored a cue with no kind, and every cue they had was a lighting cue. */
@@ -177,6 +238,14 @@ function dropUncountedWaitCounts(graphs: readonly JsonObject[]): string | null {
   }
   return changed.size > 0
     ? `A wait count below one on a wait with no condition in ${[...changed].join(', ')} is dropped.`
+    : null
+}
+
+/** The `half-beat` an older editor offered, which plays here as `beat`. */
+function readHalfBeatsAsBeats(graphs: readonly JsonObject[]): string | null {
+  const changed = graphs.filter((graph) => readHalfBeatAsBeat(graph.nodes)).map(labelOf)
+  return changed.length > 0
+    ? `'half-beat' in ${changed.join(', ')} now reads beat, which also fires on the first beat of each bar and ends a wait on the next beat.`
     : null
 }
 
@@ -451,14 +520,19 @@ export function migrateOlderNodeFile(
   if (!isObject(file)) return { older: [], unknown: [] }
   const graphs = graphsOf(file)
   const unknown = notesOf([replaceUnknownEasings(graphs, false)])
+  const olderUserFile = isOlderUserFile(file)
   const older = notesOf([
     defaultCueKinds(file),
     retireBlendModes(graphs),
     replaceUnknownEasings(graphs, true),
     dropUncountedWaitCounts(graphs),
+    readHalfBeatsAsBeats(graphs),
     ...renameVariables(file, graphs, effectFileRenames),
     conformInitialValues(declarationsOf(file, graphs)),
     drawActionsOnTopCueLayer(graphs),
+    olderUserFile ? drawTransparentAsBlack(graphs) : null,
+    olderUserFile ? countDelayWaitsOnce(graphs) : null,
   ])
+  if (older.length > 0 && olderUserFile) file.version = NODE_FILE_VERSION
   return { older, unknown }
 }

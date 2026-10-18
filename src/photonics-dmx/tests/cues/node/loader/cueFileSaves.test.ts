@@ -177,6 +177,14 @@ describe('saving a cue file', () => {
     jest.restoreAllMocks()
   })
 
+  it('writes the file format version 2', async () => {
+    expect(good.version).toBe(1)
+
+    await loader.saveFile('yarg', 'user-one.json', good)
+
+    expect(JSON.parse(onDisk('user-one.json')).version).toBe(2)
+  })
+
   describe('whose cues do not compile', () => {
     it('leaves the file, its group and its summary as they were', async () => {
       await loader.saveFile('yarg', 'user-one.json', good, { createOnly: true })

@@ -33,10 +33,18 @@ interface GraphJson {
   cueType?: string
   nodes: {
     effectRaisers?: Array<{ id: string; parameterValues: Record<string, ValueSourceJson> }>
+    events: Array<{ eventType: string }>
     actions: Array<{
       id: string
-      color: { name: ValueSourceJson; blendMode: ValueSourceJson }
-      timing: { duration: ValueSourceJson; easing?: ValueSourceJson }
+      color: { name: ValueSourceJson; blendMode: ValueSourceJson; opacity?: ValueSourceJson }
+      timing: {
+        duration: ValueSourceJson
+        easing?: ValueSourceJson
+        waitUntilCondition?: ValueSourceJson
+        waitForCondition?: ValueSourceJson
+        waitForTime?: ValueSourceJson
+        waitForConditionCount?: ValueSourceJson
+      }
     }>
     logic?: Array<{ expression?: string; [field: string]: unknown }>
   }
@@ -46,6 +54,7 @@ interface GraphJson {
 
 /** The parts of a stored cue or effect library these cases read and edit. */
 interface LibraryJson {
+  version: number
   bundled?: boolean
   group: { id: string; name: string; isDefault?: boolean; variables?: VariableJson[] }
   cues: GraphJson[]
@@ -180,6 +189,193 @@ describe('loading cue and effect files older builds wrote', () => {
       const secondCues = await loader.loadAll()
       expect(secondCues.migrations).toEqual([])
       expect(secondCues.unsaved).toEqual(firstCues.unsaved)
+    })
+  })
+
+  describe('with the half-beat event and wait the Alpha 7 editor offered', () => {
+    const userAlt1 = (): LibraryJson => readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json')
+    const keptCopies = (): string[] =>
+      fs.readdirSync(cuesDir).filter((name) => name.startsWith('my-alt1.json.v-older-'))
+
+    it('reads half-beat as beat, keeps the original and tells the user what beat does', async () => {
+      const file = userAlt1()
+      const intro = cueOf(file, 'Intro')
+      intro.nodes.events[0].eventType = 'half-beat'
+      intro.nodes.actions[0].timing.waitUntilCondition = { source: 'literal', value: 'half-beat' }
+      writeJson(path.join(cuesDir, 'my-alt1.json'), file)
+
+      const result = await loader.loadAll()
+
+      expect(result).toEqual(expect.objectContaining({ loaded: 1, failed: 0 }))
+      expect(result.migrations).toEqual(
+        expect.arrayContaining([
+          "my-alt1.json: 'half-beat' in 'Intro' now reads beat, which also fires on the first beat of each bar and ends a wait on the next beat.",
+        ]),
+      )
+      const stored = cueOf(readJson(path.join(cuesDir, 'my-alt1.json')), 'Intro')
+      expect(stored.nodes.events[0].eventType).toBe('beat')
+      expect(stored.nodes.actions[0].timing.waitUntilCondition?.value).toBe('beat')
+      const [kept] = keptCopies()
+      const original = cueOf(readJson(path.join(cuesDir, kept)), 'Intro')
+      expect(original.nodes.events[0].eventType).toBe('half-beat')
+    })
+
+    it('leaves a file this version wrote with beat as it is on disk', async () => {
+      const file = userAlt1()
+      for (const action of cueOf(file, 'Harmony').nodes.actions) {
+        action.timing.easing = { source: 'literal', value: 'sinInOut' }
+      }
+      const intro = cueOf(file, 'Intro')
+      intro.nodes.events[0].eventType = 'beat'
+      intro.nodes.actions[0].timing.waitUntilCondition = { source: 'literal', value: 'beat' }
+      const filePath = path.join(cuesDir, 'my-alt1.json')
+      writeJson(filePath, file)
+      const written = fs.readFileSync(filePath, 'utf-8')
+
+      const result = await loader.loadAll()
+
+      expect(result).toEqual(expect.objectContaining({ loaded: 1, failed: 0, migrations: [] }))
+      expect(fs.readFileSync(filePath, 'utf-8')).toBe(written)
+      expect(keptCopies()).toEqual([])
+    })
+  })
+
+  describe('with the transparent the Alpha 7 editor saved at opacity 1', () => {
+    /** The Alpha 7 user library with Intro's first action faded to transparent at `opacity`. */
+    function withTransparent(opacity?: number): LibraryJson {
+      const file = readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json')
+      for (const action of cueOf(file, 'Harmony').nodes.actions) {
+        action.timing.easing = { source: 'literal', value: 'sinInOut' }
+      }
+      const { color } = cueOf(file, 'Intro').nodes.actions[0]
+      color.name = { source: 'literal', value: 'transparent' }
+      if (opacity === undefined) delete color.opacity
+      else color.opacity = { source: 'literal', value: opacity }
+      return file
+    }
+    const filePath = (): string => path.join(cuesDir, 'my-alt1.json')
+    const keptCopies = (): string[] =>
+      fs.readdirSync(cuesDir).filter((name) => name.startsWith('my-alt1.json.v-older-'))
+    const introColor = (file: LibraryJson) => cueOf(file, 'Intro').nodes.actions[0].color
+
+    it.each([1, 0.4, undefined])(
+      'reads it as black at an opacity of %s, saving version 2 beside the original',
+      async (opacity) => {
+        writeJson(filePath(), withTransparent(opacity))
+
+        const result = await loader.loadAll()
+
+        expect(result.migrations).toEqual([
+          "my-alt1.json: Transparent above opacity 0 in 'Intro' now reads black at that opacity, as it did in older versions.",
+        ])
+        const stored = readJson(filePath())
+        expect(stored.version).toBe(2)
+        expect(introColor(stored).name.value).toBe('black')
+        expect(introColor(stored).opacity).toEqual(introColor(withTransparent(opacity)).opacity)
+        const original = readJson(path.join(cuesDir, keptCopies()[0]))
+        expect([original.version, introColor(original).name.value]).toEqual([1, 'transparent'])
+      },
+    )
+
+    it('reads it as black in an effect file, leaving a transparent through a variable', async () => {
+      const file = readHistorical('f3f851db', 'my-effects.json')
+      const [flashIn] = effectOf(file, 'effect-flash-color').nodes.actions
+      flashIn.color.name = { source: 'literal', value: 'transparent' }
+      writeJson(path.join(effectsDir, 'my-effects.json'), file)
+
+      const result = await effectLoader.loadAll()
+
+      expect(result.migrations).toEqual(
+        expect.arrayContaining([
+          "my-effects.json: Transparent above opacity 0 in 'Flash Colour' now reads black at that opacity, as it did in older versions.",
+        ]),
+      )
+      const stored = readJson(path.join(effectsDir, 'my-effects.json'))
+      expect(stored.version).toBe(2)
+      const [storedIn] = effectOf(stored, 'effect-flash-color').nodes.actions
+      expect(storedIn.color.name.value).toBe('black')
+      const sweep = effectOf(stored, 'effect-sweep-color')
+      expect(sweep.variables?.find((v) => v.name === 'lowColor')?.initialValue).toBe('transparent')
+    })
+
+    it('leaves a transparent at opacity 0 as it is on disk', async () => {
+      writeJson(filePath(), withTransparent(0))
+      const written = fs.readFileSync(filePath(), 'utf-8')
+
+      expect((await loader.loadAll()).migrations).toEqual([])
+      expect(fs.readFileSync(filePath(), 'utf-8')).toBe(written)
+      expect(keptCopies()).toEqual([])
+    })
+
+    it.each([
+      ['a version 2 file', (file: LibraryJson) => ({ ...file, version: 2 })],
+      ['a bundled file', (file: LibraryJson) => ({ ...file, bundled: true })],
+    ])('leaves %s as it is on disk', async (_name, mark) => {
+      writeJson(filePath(), mark(withTransparent(1)))
+      const written = fs.readFileSync(filePath(), 'utf-8')
+
+      expect((await loader.loadAll()).migrations).toEqual([])
+      expect(fs.readFileSync(filePath(), 'utf-8')).toBe(written)
+      expect(keptCopies()).toEqual([])
+    })
+  })
+
+  describe('with a Wait For delay counted more than once', () => {
+    /** The Alpha 7 user library with Intro's first action waiting a delay counted `count` times. */
+    function withDelayCount(count: number): LibraryJson {
+      const file = readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json')
+      for (const action of cueOf(file, 'Harmony').nodes.actions) {
+        action.timing.easing = { source: 'literal', value: 'sinInOut' }
+      }
+      const { timing } = cueOf(file, 'Intro').nodes.actions[0]
+      timing.waitForCondition = { source: 'literal', value: 'delay' }
+      timing.waitForTime = { source: 'literal', value: 100 }
+      timing.waitForConditionCount = { source: 'literal', value: count }
+      return file
+    }
+    const filePath = (): string => path.join(cuesDir, 'my-alt1.json')
+    const keptCopies = (): string[] =>
+      fs.readdirSync(cuesDir).filter((name) => name.startsWith('my-alt1.json.v-older-'))
+    const introCount = (file: LibraryJson) =>
+      cueOf(file, 'Intro').nodes.actions[0].timing.waitForConditionCount?.value
+
+    it('counts it once in an older user file, saving version 2 beside the original', async () => {
+      writeJson(filePath(), withDelayCount(3))
+
+      const result = await loader.loadAll()
+
+      expect(result.migrations).toEqual([
+        "my-alt1.json: A Wait For delay counted more than once in 'Intro' now waits once, as it did in older versions.",
+      ])
+      const stored = readJson(filePath())
+      expect([stored.version, introCount(stored)]).toEqual([2, 1])
+      const original = readJson(path.join(cuesDir, keptCopies()[0]))
+      expect([original.version, introCount(original)]).toEqual([1, 3])
+    })
+
+    it.each([
+      ['a version 1 file counting it once', withDelayCount(1)],
+      ['a bundled file', { ...withDelayCount(3), bundled: true }],
+    ])('leaves %s as it is on disk', async (_name, file) => {
+      writeJson(filePath(), file)
+      const written = fs.readFileSync(filePath(), 'utf-8')
+
+      expect((await loader.loadAll()).migrations).toEqual([])
+      expect(fs.readFileSync(filePath(), 'utf-8')).toBe(written)
+      expect(keptCopies()).toEqual([])
+    })
+
+    it('leaves a version 2 file with it and a transparent at opacity 1 as it is on disk', async () => {
+      const file = { ...withDelayCount(3), version: 2 }
+      const { color } = cueOf(file, 'Intro').nodes.actions[0]
+      color.name = { source: 'literal', value: 'transparent' }
+      color.opacity = { source: 'literal', value: 1 }
+      writeJson(filePath(), file)
+      const written = fs.readFileSync(filePath(), 'utf-8')
+
+      expect((await loader.loadAll()).migrations).toEqual([])
+      expect(fs.readFileSync(filePath(), 'utf-8')).toBe(written)
+      expect(keptCopies()).toEqual([])
     })
   })
 

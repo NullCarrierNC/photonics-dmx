@@ -17,6 +17,7 @@ import {
   type EffectGroupMeta,
   type YargEffectDefinition,
   type AudioEffectDefinition,
+  NODE_FILE_VERSION,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import { CueType } from '../../../../../photonics-dmx/cues/types/cueTypes'
 
@@ -172,9 +173,21 @@ const createDefaultFile = (mode: NodeCueMode, kind: NodeCueKind): NodeCueFile =>
     description: '',
   }
   if (mode === 'audio') {
-    return { version: 1, mode, group, cues: [createBlankAudioCue(kind)], bundled: false }
+    return {
+      version: NODE_FILE_VERSION,
+      mode,
+      group,
+      cues: [createBlankAudioCue(kind)],
+      bundled: false,
+    }
   }
-  return { version: 1, mode, group, cues: [createBlankNetCue(mode, kind)], bundled: false }
+  return {
+    version: NODE_FILE_VERSION,
+    mode,
+    group,
+    cues: [createBlankNetCue(mode, kind)],
+    bundled: false,
+  }
 }
 
 const blankEffect = () => ({
@@ -202,9 +215,21 @@ const createDefaultEffectFile = (mode: EffectMode): EffectFile => {
     description: '',
   }
   if (mode === 'yarg') {
-    return { version: 1, mode, group, effects: [createDefaultYargEffect()], bundled: false }
+    return {
+      version: NODE_FILE_VERSION,
+      mode,
+      group,
+      effects: [createDefaultYargEffect()],
+      bundled: false,
+    }
   }
-  return { version: 1, mode, group, effects: [createDefaultAudioEffect()], bundled: false }
+  return {
+    version: NODE_FILE_VERSION,
+    mode,
+    group,
+    effects: [createDefaultAudioEffect()],
+    bundled: false,
+  }
 }
 
 export {

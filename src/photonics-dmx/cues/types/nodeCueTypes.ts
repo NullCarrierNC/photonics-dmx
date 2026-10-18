@@ -42,6 +42,8 @@ export type {
   NodeCueFile,
 } from './node/cueDefinitions'
 
+export { NODE_FILE_VERSION } from './node/cueDefinitions'
+
 export type {
   AudioEffectDefinition,
   AudioEffectFile,

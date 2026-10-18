@@ -7,8 +7,9 @@ export interface CueFileLoadMessage {
 
 /**
  * What to tell the user about a startup load of the cue and effect files: the files it refused,
- * the files an older version wrote that it updated and saved, the files it read differently and
- * left as they are on disk, and the files whose names Windows cannot hold.
+ * the files an older version wrote that it updated and saved beside a copy of the original, the
+ * files it read differently and left as they are on disk, and the files whose names Windows cannot
+ * hold.
  */
 export function cueFileLoadMessages(reports: readonly CueFileLoadReport[]): CueFileLoadMessage[] {
   const messages: CueFileLoadMessage[] = []
@@ -26,7 +27,7 @@ export function cueFileLoadMessages(reports: readonly CueFileLoadReport[]): CueF
     if (migrations.length > 0) {
       messages.push({
         level: 'warning',
-        text: `${label}s saved by an older version were updated to load in this one: ${migrations.join('; ')}`,
+        text: `${label}s saved by an older version were updated to load in this one, and a copy of each original is kept beside it, named with .v-older- and the date and time added: ${migrations.join('; ')}`,
       })
     }
     if (unsaved.length > 0) {

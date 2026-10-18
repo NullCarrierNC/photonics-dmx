@@ -26,13 +26,12 @@ function migrateEasingInActions(actions: unknown[]): unknown[] {
 }
 
 /**
- * `half-beat` was removed: nothing ever released a sequencer wait on it (only `beat` does), and as
- * an event it only ever meant "any Strong or Weak beat", the same thing `beat` already means.
- * Rewrites event nodes and action wait-condition literals from `half-beat` to `beat` so an existing
- * file keeps loading and behaving the same way instead of failing schema validation. Mutates the
- * given `nodes` object in place; returns whether anything was changed.
+ * Rewrites `half-beat` event nodes and action wait-condition literals to `beat`, in place, and
+ * returns whether anything changed. A file that held `half-beat` plays differently as `beat`: an
+ * event also fires on the first beat of each bar, which `half-beat` skipped, and a wait ends on
+ * the next beat, where nothing ended a `half-beat` wait.
  */
-function migrateHalfBeatEventsAndActions(nodes: unknown): boolean {
+export function readHalfBeatAsBeat(nodes: unknown): boolean {
   if (!nodes || typeof nodes !== 'object') {
     return false
   }
@@ -94,13 +93,13 @@ export function migrateEasingInNodeCueFile(value: unknown): unknown {
 
   let halfBeatChanged = false
   for (const cue of out.cues) {
-    if (migrateHalfBeatEventsAndActions((cue as { nodes?: unknown }).nodes)) {
+    if (readHalfBeatAsBeat((cue as { nodes?: unknown }).nodes)) {
       halfBeatChanged = true
     }
   }
   if (halfBeatChanged) {
     log.warn(
-      `[cue file] '${file.group?.id ?? '(unknown)'}': deprecated 'half-beat' was renamed to 'beat' (it always meant any Strong or Weak beat). Re-save in the editor to clear this warning.`,
+      `[cue file] '${file.group?.id ?? '(unknown)'}': 'half-beat' reads as 'beat', which also fires on the first beat of each bar and ends a wait on the next beat.`,
     )
   }
 
@@ -134,13 +133,13 @@ export function migrateEasingInEffectFile(value: unknown): unknown {
 
   let halfBeatChanged = false
   for (const effect of out.effects) {
-    if (migrateHalfBeatEventsAndActions((effect as { nodes?: unknown }).nodes)) {
+    if (readHalfBeatAsBeat((effect as { nodes?: unknown }).nodes)) {
       halfBeatChanged = true
     }
   }
   if (halfBeatChanged) {
     log.warn(
-      `[effect file] '${file.group?.id ?? '(unknown)'}': deprecated 'half-beat' was renamed to 'beat' (it always meant any Strong or Weak beat). Re-save in the editor to clear this warning.`,
+      `[effect file] '${file.group?.id ?? '(unknown)'}': 'half-beat' reads as 'beat', which also fires on the first beat of each bar and ends a wait on the next beat.`,
     )
   }
 
