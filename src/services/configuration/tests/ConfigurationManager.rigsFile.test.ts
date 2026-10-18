@@ -64,6 +64,8 @@ async function settle(): Promise<void> {
 
 const rigsPath = (dir: string): string => path.join(dir, 'dmxRigs.json')
 
+const layoutPath = (dir: string): string => path.join(dir, 'lightsLayout.json')
+
 const backupsOf = (dir: string): string[] =>
   fs.readdirSync(dir).filter((f) => f.startsWith('dmxRigs.corrupt-'))
 
@@ -154,6 +156,52 @@ describe('the legacy lightsLayout.json at launch', () => {
     expect(stored.schemaVersion).toBe(CURRENT_RIGS_SCHEMA_VERSION)
     expect(stored.rigs[0].config.lightLayout.id).toBe('two-rows')
   })
+
+  it('leaves it as it is and reports nothing once dmxRigs.json exists', async () => {
+    const dir = freshConfigDir()
+    copyV042(dir, ['dmxRigs.json', 'lights.json', 'lightsLayout.json', 'prefs.json'])
+    const layoutText = fs.readFileSync(layoutPath(dir), 'utf8')
+
+    const cm = new ConfigurationManager()
+    await cm.settled()
+
+    expect(cm.drainConfigCorruptRecovery().map((event) => event.fileName)).not.toContain(
+      'lightsLayout.json',
+    )
+    expect(fs.readFileSync(layoutPath(dir), 'utf8')).toBe(layoutText)
+  })
+
+  it('builds the first rig from a layout it repairs, leaving the file as it is unreported', async () => {
+    const dir = freshConfigDir()
+    copyV042(dir, ['lights.json', 'lightsLayout.json', 'prefs.json'])
+    const layoutText = fs.readFileSync(layoutPath(dir), 'utf8')
+
+    const cm = new ConfigurationManager()
+    await cm.settled()
+
+    expect(cm.getDmxRigs().map((rig) => rig.config.strobeLights.length)).toEqual([1])
+    expect(cm.drainConfigCorruptRecovery()).toEqual([])
+    expect(fs.readFileSync(layoutPath(dir), 'utf8')).toBe(layoutText)
+    expect(fs.readdirSync(dir).filter((f) => f.startsWith('lightsLayout.'))).toEqual([
+      'lightsLayout.json',
+    ])
+  })
+
+  it('builds no rig from a layout that does not parse, leaving it as it is unreported', async () => {
+    const dir = freshConfigDir()
+    const corrupt = '{ "version": 1, "data": { not json'
+    fs.writeFileSync(layoutPath(dir), corrupt)
+
+    const cm = new ConfigurationManager()
+    await cm.settled()
+
+    expect(cm.getDmxRigs()).toEqual([])
+    expect(cm.drainConfigCorruptRecovery()).toEqual([])
+    expect(fs.readdirSync(dir).filter((f) => f.startsWith('lightsLayout.'))).toEqual([
+      'lightsLayout.json',
+    ])
+    expect(fs.readFileSync(layoutPath(dir), 'utf8')).toBe(corrupt)
+  })
 })
 
 describe('the first launch after a build before rigs', () => {
@@ -181,6 +229,14 @@ describe('the first launch after a build before rigs', () => {
     await new ConfigurationManager().settled()
 
     expect(fs.existsSync(rigsPath(dir))).toBe(false)
+  })
+
+  it('writes no lightsLayout.json on a fresh install', async () => {
+    const dir = freshConfigDir()
+
+    await new ConfigurationManager().settled()
+
+    expect(fs.existsSync(layoutPath(dir))).toBe(false)
   })
 })
 

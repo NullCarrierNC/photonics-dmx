@@ -6,13 +6,11 @@
  * the files it touches rather than the whole manager.
  */
 import type { ConfigFile } from './ConfigFile'
-import { migrateLightingConfiguration } from '../../photonics-dmx/helpers/lightingConfigMigration'
-import {
-  ConfigStrobeType,
-  type DmxFixture,
-  type DmxRig,
-  type DmxRigsConfig,
-  type LightingConfiguration,
+import type {
+  DmxFixture,
+  DmxRig,
+  DmxRigsConfig,
+  LightingConfiguration,
 } from '../../photonics-dmx/types'
 import { createLogger } from '../../shared/logger'
 
@@ -24,80 +22,34 @@ export interface UserLightsConfig {
 }
 
 /**
- * The rig-config migrations (mount backfill, light count) for the standalone lighting layout, which
- * is still served to the renderer and seeds the default rig on first run. The legacy `front-back`
- * rename is left to the rigs' v1 migration, which applies it to the rig this layout seeds.
- */
-export function migrateLightingLayoutFixtureSchema(
-  lightingLayout: ConfigFile<LightingConfiguration>,
-): void {
-  const current = lightingLayout.get()
-  if (!current) {
-    return
-  }
-  const { config, changed } = migrateLightingConfiguration(current, { skipLegacyRename: true })
-  if (!changed) {
-    return
-  }
-  lightingLayout.applyLoadMigration(config)
-  log.info('[Photonics Config] Migrated the lighting layout')
-}
-
-/**
  * Builds the first rig from the lighting layout of a build that predates rigs. It runs only at the
  * launch that finds no rigs file at all, so a rigs file emptied by the user, or set aside as
- * corrupt, never brings the old layout back.
+ * corrupt, never brings the old layout back. `openLegacyLayout` opens that build's
+ * `lightsLayout.json` read-only, and only this launch opens it.
  */
 export function migrateToDmxRigs(
-  lightingLayout: ConfigFile<LightingConfiguration>,
   dmxRigs: ConfigFile<DmxRigsConfig>,
+  openLegacyLayout: () => ConfigFile<LightingConfiguration>,
 ): void {
   if (dmxRigs.wasFoundAtLoad()) {
     return
   }
 
-  // Check if we have an existing layout to migrate
-  const existingLayout = lightingLayout.get() ?? ({} as LightingConfiguration)
-  const safeLayout: LightingConfiguration = {
-    numLights: existingLayout.numLights ?? 0,
-    lightLayout: existingLayout.lightLayout ?? { id: 'default-layout', label: 'Default Layout' },
-    strobeType: existingLayout.strobeType ?? ConfigStrobeType.None,
-    frontLights: Array.isArray(existingLayout.frontLights) ? existingLayout.frontLights : [],
-    backLights: Array.isArray(existingLayout.backLights) ? existingLayout.backLights : [],
-    strobeLights: Array.isArray(existingLayout.strobeLights) ? existingLayout.strobeLights : [],
+  const layout = openLegacyLayout().get()
+  const lightCount =
+    layout.frontLights.length + layout.backLights.length + layout.strobeLights.length
+  if (layout.numLights === 0 && lightCount === 0) {
+    return
   }
 
-  // Only migrate if layout has actual lights configured
-  if (
-    safeLayout.numLights > 0 ||
-    safeLayout.frontLights.length > 0 ||
-    safeLayout.backLights.length > 0 ||
-    safeLayout.strobeLights.length > 0
-  ) {
-    const defaultRig: DmxRig = {
-      id: crypto.randomUUID(),
-      name: 'Default Rig',
-      active: true,
-      config: safeLayout,
-    }
-
-    // Unstamped, so the rigs migration applies the legacy `front-back` rename to it.
-    dmxRigs.applyLoadMigration({ rigs: [defaultRig] })
-    log.info('[Photonics Config] Migrated existing layout to default DMX rig')
+  const defaultRig: DmxRig = {
+    id: crypto.randomUUID(),
+    name: 'Default Rig',
+    active: true,
+    config: layout,
   }
-}
-
-/** Every config file the startup migrations touch. */
-export interface MigratableConfigFiles {
-  lightingLayout: ConfigFile<LightingConfiguration>
-  dmxRigs: ConfigFile<DmxRigsConfig>
-}
-
-/**
- * Runs every startup migration in order. The rig migration reads the layout after the layout's own
- * migration has run.
- */
-export function runStartupMigrations(files: MigratableConfigFiles): void {
-  migrateLightingLayoutFixtureSchema(files.lightingLayout)
-  migrateToDmxRigs(files.lightingLayout, files.dmxRigs)
+  // Unstamped, so the rigs migrations bring it onto the current schema, the legacy `front-back`
+  // rename included.
+  dmxRigs.applyLoadMigration({ rigs: [defaultRig] })
+  log.info('[Photonics Config] Migrated existing layout to default DMX rig')
 }

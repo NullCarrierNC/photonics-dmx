@@ -6,7 +6,7 @@ Shared services used across main and (where applicable) renderer. Currently focu
 
 | File                    | Role                                                                                                                                                                                                                             |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ConfigurationManager`  | Manages `AppPreferences` (including per-domain cue preferences), user lights, lighting layout, DMX rigs, audio config. Runs the startup migrations on construction                                                               |
+| `ConfigurationManager`  | Manages `AppPreferences` (including per-domain cue preferences), user lights, DMX rigs, audio config. Runs the startup migrations on construction                                                                                |
 | `ConfigFile`            | Async atomic JSON file I/O (write-temp-then-rename). Versioned persistence with migration, plus `validate`, `normalizeLoaded` and `onCorruptRecovery` hooks                                                                      |
 | `configFileEnvelope`    | The `{ version, data }` wrapper a file is saved in, how a stored one is read, and the stepwise migration walk                                                                                                                    |
 | `PreferencesConfigFile` | Typed preferences persistence layered on `ConfigFile`. Carries the prefs version and its migration chain, and seeds cue domains missing from an older file                                                                       |
@@ -26,7 +26,7 @@ Stored in `{appData}/Photonics.rocks/`:
 | ------------------- | ------------------------------------------------------------------------------- |
 | `prefs.json`        | AppPreferences, including audio configuration under `audioConfig`               |
 | `lights.json`       | User light definitions (fixtures, groups)                                       |
-| `lightsLayout.json` | Physical layout order of lights                                                 |
+| `lightsLayout.json` | The light layout of a build before rigs, read only to build the first rig       |
 | `dmxRigs.json`      | DMX rig definitions (per-rig light layout, sender-output routing, mirror flags) |
 
 A file that fails to read, parse or validate is preserved alongside the original as
