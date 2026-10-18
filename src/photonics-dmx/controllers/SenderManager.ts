@@ -27,6 +27,9 @@ export type SenderManagerIpcOptions = {
   hasReceivers: () => boolean
 }
 
+/** Per sender id, settles once a start that ran out of time has settled and been stopped. */
+export type SenderLetGoRecords = Map<string, Promise<void>>
+
 /**
  * Senders are responsible for actually broadcasting the
  * DMX data the light fixtures. The specific method
@@ -41,14 +44,19 @@ export class SenderManager {
   private initializingSenders: Set<string> = new Set()
   /** Each sender's enable, disable and restart run one at a time, in the order they were asked. */
   private readonly senderOps = new Map<string, Promise<void>>()
-  /** Settles once a start that ran out of time has settled and been stopped, per sender. */
-  private readonly lettingGo = new Map<string, Promise<void>>()
   private failedDuringInit: Set<string> = new Set()
   private initializingSenderPorts: Map<string, number | null> = new Map()
   private onSenderEnabledCallback: ((senderId: string) => void) | null = null
   private onWireSenderStartedCallback: ((wireId: WireSenderId) => void) | null = null
 
-  constructor(private readonly ipcOptions: SenderManagerIpcOptions) {
+  /**
+   * @param lettingGo The let-go records, held by the owner when a manager that replaces this one
+   *   must wait on the starts this one let go of.
+   */
+  constructor(
+    private readonly ipcOptions: SenderManagerIpcOptions,
+    private readonly lettingGo: SenderLetGoRecords = new Map(),
+  ) {
     this.enabledSenders = new Map<string, BaseSender>()
     this.eventEmitter = new EventEmitter()
   }

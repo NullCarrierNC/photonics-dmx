@@ -2,6 +2,7 @@ import { ConfigurationManager } from '../../services/configuration/Configuration
 import { createLogger } from '../../shared/logger'
 import {
   SenderManager,
+  type SenderLetGoRecords,
   type SenderManagerIpcOptions,
 } from '../../photonics-dmx/controllers/SenderManager'
 import { SenderError, SenderId } from '../../photonics-dmx/senders/BaseSender'
@@ -76,12 +77,14 @@ export class SenderLifecycleController {
   private readonly senderErrorHandler: (error: SenderError) => void
   private senderErrorTrackingCallback: ((senderId: string) => void) | null = null
   private wireSenderStartedCallback: ((wireId: WireSenderId) => void) | null = null
+  /** Starts that ran out of time, kept across a restart so the next manager waits on them. */
+  private readonly lettingGo: SenderLetGoRecords = new Map()
 
   constructor(
     private readonly getConfig: () => ConfigurationManager,
     private readonly ipcSenderOptions: SenderManagerIpcOptions,
   ) {
-    this.senderManager = new SenderManager(ipcSenderOptions)
+    this.senderManager = new SenderManager(ipcSenderOptions, this.lettingGo)
     this.senderErrorHandler = createSenderErrorHandler(
       () => this.getSenderManager(),
       sendToAllWindows,
@@ -91,7 +94,7 @@ export class SenderLifecycleController {
 
   public ensureSenderManager(): void {
     if (this.senderManager === null) {
-      this.senderManager = new SenderManager(this.ipcSenderOptions)
+      this.senderManager = new SenderManager(this.ipcSenderOptions, this.lettingGo)
       this.senderManager.onSendError(this.senderErrorHandler)
       if (this.senderErrorTrackingCallback) {
         this.senderManager.setOnSenderEnabled(this.senderErrorTrackingCallback)
