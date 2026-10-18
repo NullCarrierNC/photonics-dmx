@@ -12,10 +12,10 @@ jest.mock('../../utils/windowUtils', () => ({
 }))
 
 import { DmxPublisher } from '../../../photonics-dmx/controllers/DmxPublisher'
-import { StrobeStateManager } from '../../../photonics-dmx/controllers/StrobeStateManager'
 import { RigChain } from '../../../photonics-dmx/controllers/RigChain'
 import type { DmxRig } from '../../../photonics-dmx/types'
 import { ManualTestClock } from '../../../photonics-dmx/tests/helpers/sequencerHarness'
+import { fixedAccessory, smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
 import {
   createMockLightingConfig,
   rgbLight,
@@ -27,6 +27,8 @@ import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { restartGraph, stubbedManager } from './lifecycleStub'
 
 const UNMAPPED = 100
+const FAN = 101
+const SMOKE = 102
 
 describe('an uncaught exception while the DMX console is open', () => {
   let clock: ManualTestClock
@@ -77,12 +79,8 @@ describe('an uncaught exception while the DMX console is open', () => {
       },
     }
     publisherSender = sender
-    publisher = new DmxPublisher(sender as never, null, new StrobeStateManager())
-    publisher.setRigChains([chain])
-    publisher.updateActiveRigs([{ id: 'A', name: 'A', active: true, config } as DmxRig])
 
     const graph = restartGraph()
-    jest.mocked(graph.getDmxPublisher).mockReturnValue(publisher)
     const stubbed = stubbedManager({
       ownConsoleMode: true,
       graph,
@@ -90,7 +88,18 @@ describe('an uncaught exception while the DMX console is open', () => {
     })
     manager = stubbed.manager
     lifecycle = stubbed.lifecycle
+    publisher = new DmxPublisher(sender as never, null, manager.getChainFanout().strobeState, {
+      masterOutput: manager.getMasterOutput(),
+      accessoryOutput: manager.getAccessoryOutput(),
+    })
+    jest.mocked(graph.getDmxPublisher).mockReturnValue(publisher)
+    publisher.setRigChains([chain])
+    publisher.updateActiveRigs([{ id: 'A', name: 'A', active: true, config } as DmxRig])
     manager.getChainFanout().setChains([chain])
+    manager.setAccessories([
+      fixedAccessory({ channels: [{ channel: FAN, value: 40 }] }),
+      smokeMachine({ channels: [{ channel: SMOKE, onValue: 255, offValue: 30 }] }),
+    ])
 
     chain.sequencer.setState(
       chain.dmxLightManager.getLights(['front'], ['all']),
@@ -98,6 +107,7 @@ describe('an uncaught exception while the DMX console is open', () => {
       0,
     )
     await run(5)
+    expect([universe[FAN], universe[SMOKE]]).toEqual([40, 30])
     expect(await manager.enableConsoleMode('A')).toEqual({ success: true })
     manager.getConsoleModeController().sendConsoleDmx('A', { 1: 200, 4: 255, [UNMAPPED]: 255 })
     expect(universe[1]).toBe(200)
@@ -139,6 +149,22 @@ describe('an uncaught exception while the DMX console is open', () => {
     await new Promise<void>((resolve) => setImmediate(resolve))
 
     expect(reds).toEqual([0])
+  })
+
+  it('carries 0 on every accessory channel in every frame after the console', async () => {
+    const frames: Array<[number | undefined, number | undefined]> = []
+    const send = publisherSender.send
+    publisherSender.send = (wireId, buffer) => {
+      frames.push([buffer[FAN], buffer[SMOKE]])
+      return send(wireId, buffer)
+    }
+
+    manager.handleUncaughtException(new Error('frame path threw'))
+    await lifecycle.awaitFaultResponse()
+    await run(10)
+
+    expect(frames.length).toBeGreaterThan(0)
+    expect(frames.filter(([fan, smoke]) => fan !== 0 || smoke !== 0)).toEqual([])
   })
 
   it('tells the open console page that the console has closed and points to Retry', async () => {
