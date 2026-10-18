@@ -1064,6 +1064,30 @@ describe('YargNetworkListener', () => {
       expect(cueHandler.expireCueSelection).not.toHaveBeenCalled()
     })
 
+    it('keeps timing the held cue across a keyframe value in the lighting-cue byte', () => {
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Strong'))
+      jest.advanceTimersByTime(LIFETIME_MS / 2)
+      lifetimeListener.processCueData(frame(CueType.Keyframe_Next, 'Off'))
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Off'))
+      jest.advanceTimersByTime(LIFETIME_MS / 2 + 100)
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Strong'))
+
+      expect(cueHandler.expireCueSelection.mock.calls).toEqual([[CueType.Verse]])
+    })
+
+    it('never expires a keyframe value held in the lighting-cue byte', () => {
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Strong'))
+      for (let elapsed = 0; elapsed < LIFETIME_MS * 3; elapsed += 250) {
+        jest.advanceTimersByTime(250)
+        lifetimeListener.processCueData(
+          frame(CueType.Keyframe_Next, elapsed % 500 === 0 ? 'Strong' : 'Off'),
+        )
+      }
+
+      const expired = cueHandler.expireCueSelection.mock.calls.map((c) => c[0])
+      expect(expired).not.toContain(CueType.Keyframe_Next)
+    })
+
     it('starts a new lifetime when a song opens on the cue Practice held', () => {
       lifetimeListener.processCueData(frame(CueType.Verse, 'Strong', 'Practice'))
       jest.advanceTimersByTime(LIFETIME_MS + 100)
@@ -1285,6 +1309,17 @@ describe('YargNetworkListener', () => {
         expect(dispatchedCues()).toContain(CueType.Fallback)
       },
     )
+
+    it('keeps the Fallback across a keyframe value in the lighting-cue byte', () => {
+      fbListener.processCueData(gameplayFrame(CueType.Blackout_Fast))
+      jest.advanceTimersByTime(FALLBACK_MS + 500)
+      cueHandler.handleCue.mockClear()
+
+      fbListener.processCueData(gameplayFrame(CueType.Keyframe_Next, { beat: 'Strong' }))
+      fbListener.processCueData(gameplayFrame(CueType.Blackout_Fast, { beat: 'Off' }))
+
+      expect(dispatchedCues()).not.toContain(CueType.Blackout_Fast)
+    })
 
     it('suppresses blackout re-sends while the fallback is active', () => {
       fbListener.processCueData(gameplayFrame(CueType.Blackout_Fast))

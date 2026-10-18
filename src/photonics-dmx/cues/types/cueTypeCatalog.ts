@@ -99,7 +99,7 @@ export function isNonDrivingCueType(cueType: CueType): boolean {
 export const MENU_SIDE_CUE_TYPES: readonly CueType[] = [CueType.Menu, CueType.Score] as const
 
 /** True for cues that belong to a YARG screen rather than a chart (see MENU_SIDE_CUE_TYPES). */
-export function isMenuSideCueType(cueType: CueType): boolean {
+function isMenuSideCueType(cueType: CueType): boolean {
   return MENU_SIDE_CUE_TYPES.includes(cueType)
 }
 
@@ -112,6 +112,16 @@ const KEYFRAME_CUE_TYPES: ReadonlySet<CueType> = new Set([
 /** True for a keyframe cue, which steps the running cue on and starts no look of its own. */
 export function isKeyframeCueType(cueType: CueType): boolean {
   return KEYFRAME_CUE_TYPES.has(cueType)
+}
+
+/**
+ * Whether a cue in YARG's lighting-cue byte starts a look: a strobe rides the strobe byte, a
+ * keyframe steps the running cue on, and a menu-side cue during gameplay describes a screen the
+ * player has left.
+ */
+export function startsLook(cueType: CueType, inGameplay: boolean): boolean {
+  if (isStrobeCueType(cueType) || isKeyframeCueType(cueType)) return false
+  return !(inGameplay && isMenuSideCueType(cueType))
 }
 
 /**

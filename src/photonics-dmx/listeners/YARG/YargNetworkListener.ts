@@ -6,9 +6,9 @@ import {
   StrobeState,
   CueType,
   isCueType,
-  isMenuSideCueType,
+  isKeyframeCueType,
   isNonDrivingCueType,
-  isStrobeCueType,
+  startsLook,
   InstrumentNoteType,
   DrumNoteType,
   type PostProcessing,
@@ -420,12 +420,10 @@ export class YargNetworkListener extends EventEmitter {
     if (cueType && isCueType(cueType)) {
       // During gameplay a menu-side cue describes a screen the player has left, so it is
       // dropped and the song-start blackout holds. Practice keeps it, having had no blackout
-      // of its own. Dropping a cue touches no fallback state, so the window keeps running
-      // for a chart that never sends one.
-      const staleMenuCue = scene === 'Gameplay' && isMenuSideCueType(cueType)
-      // Strobes ride the strobe byte, whose edges and silence watchdog stop them, so a strobe
-      // value in the lighting-cue byte is dropped the same way.
-      if (!staleMenuCue && !isStrobeCueType(cueType)) {
+      // of its own. Strobes ride the strobe byte, whose edges and silence watchdog stop them,
+      // so a strobe value is dropped the same way. A dropped cue touches no fallback state, so
+      // the window keeps running for a chart that never sends one.
+      if (startsLook(cueType, scene === 'Gameplay')) {
         // Fallback window: real cues and the first blackout/no-cue of a run reset the window.
         // A continuing run of non-driving cues does not, so songs that only stream blackouts
         // fall through to the Fallback poller.
@@ -449,6 +447,10 @@ export class YargNetworkListener extends EventEmitter {
           void this.cueHandler.handleCue(cueType, YargCueData)
         }
         this.inNonDrivingRun = nonDriving
+      } else if (isKeyframeCueType(cueType)) {
+        // A keyframe steps the running cue on and leaves the window and the lifetime to the
+        // cue it steps.
+        void this.cueHandler.handleCue(cueType, YargCueData)
       }
     } else if (!this.unknownCuesWarned.has(YargCueData.lightingCue)) {
       this.unknownCuesWarned.add(YargCueData.lightingCue)
