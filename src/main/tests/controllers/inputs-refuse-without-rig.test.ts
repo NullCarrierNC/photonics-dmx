@@ -27,7 +27,11 @@ import {
 import { AudioController, type AudioControllerDeps } from '../../controllers/AudioController'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
-import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
+import { RigChain } from '../../../photonics-dmx/controllers/RigChain'
+import {
+  createMockLightingConfig,
+  rgbLight,
+} from '../../../photonics-dmx/tests/helpers/testFixtures'
 import { buildNoRigChain } from '../../controllers/noRigChain'
 import { ManualTestClock } from '../../../photonics-dmx/tests/helpers/sequencerHarness'
 import type { ProcessingMode } from '../../../photonics-dmx/processors/ProcessorManager'
@@ -158,5 +162,24 @@ describe.each(NO_RIG_CHAINS)('starting an input with %s', (_, chains) => {
       RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED,
       expect.anything(),
     )
+  })
+})
+
+describe('starting an input with a rig whose id is empty', () => {
+  it('starts YARG', async () => {
+    const config = createMockLightingConfig({
+      numLights: 1,
+      frontLights: [rgbLight({ id: 'front-1', group: 'front', position: 1 })],
+      backLights: [],
+      strobeLights: [],
+    })
+    const chain = new RigChain({ rigId: 'empty', config, clock: new ManualTestClock() })
+    chainsBuilt.push(chain)
+    const coordinator = coordinatorFor(listenerDeps([chain]))
+
+    const result = await coordinator.enableYarg(true, async () => {})
+
+    expect(result).toEqual({ success: true })
+    expect(coordinator.getIsYargEnabled()).toBe(true)
   })
 })
