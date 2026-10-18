@@ -3,7 +3,7 @@ import * as path from 'path'
 import { validateEffectFile, validateEffectFileInFolder } from '../schema/validation'
 import { EffectCompiler } from '../compiler/EffectCompiler'
 import { migrateOlderNodeFile, variableRenamesOf } from './migrateOlderNodeFile'
-import { EffectFile, EffectMode } from '../../types/nodeCueTypes'
+import { EffectFile, EffectMode, NODE_FILE_VERSION } from '../../types/nodeCueTypes'
 import { createLogger } from '../../../../shared/logger'
 import {
   BaseNodeFileLoader,
@@ -132,7 +132,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
 
       await this.writeSavedFile(
         filePath,
-        JSON.stringify(content, null, 2),
+        JSON.stringify({ ...content, version: NODE_FILE_VERSION }, null, 2),
         options.createOnly ?? false,
         () => this.loadFile(mode, filePath),
       )

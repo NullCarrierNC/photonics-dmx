@@ -10,6 +10,15 @@ import type {
   NodeGraph,
   NodeLayoutMetadata,
 } from './graph'
+
+/**
+ * The file format version this build writes. Version 1 is the format older releases wrote, which
+ * the files a build ships keep.
+ */
+export const NODE_FILE_VERSION = 2
+
+/** The file format versions this build reads. */
+export type NodeFileVersion = 1 | typeof NODE_FILE_VERSION
 import type { EventDefinition, VariableDefinition } from './variables'
 import { CueType } from '../cueTypes'
 
@@ -72,8 +81,8 @@ export type AudioNodeCueDefinition = AudioLightingNodeCueDefinition | AudioMotio
  * may author lives in its domain descriptor rather than in the file shape.
  */
 export interface NetNodeCueFile {
-  /** Schema version. */
-  version: 1
+  /** File format version. */
+  version: NodeFileVersion
   /** Bundled content revision, used at startup to refresh defaults from the app bundle. */
   cueVersion?: number
   mode: NetCueMode
@@ -83,8 +92,8 @@ export interface NetNodeCueFile {
 }
 
 export interface AudioNodeCueFile {
-  /** Schema version. */
-  version: 1
+  /** File format version. */
+  version: NodeFileVersion
   /** Bundled content revision, used at startup to refresh defaults from the app bundle. */
   cueVersion?: number
   mode: 'audio'

@@ -8,6 +8,7 @@ import {
   NodeCueMode,
   NetNodeCueFile,
   NodeCueKind,
+  NODE_FILE_VERSION,
 } from '../../types/nodeCueTypes'
 import { CueRegistry } from '../../registries/CueRegistry'
 import { AudioCueRegistry, type AudioCueGroup } from '../../registries/AudioCueRegistry'
@@ -298,7 +299,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     await this.queueForFile(filePath, async () => {
       this.assertGroupIdFree(filePath, mode, content.group.id, 'Choose a different group ID.')
 
-      const contents = JSON.stringify(content, null, 2)
+      const contents = JSON.stringify({ ...content, version: NODE_FILE_VERSION }, null, 2)
       const effectFiles: EffectFilesByMode = new Map()
       const checked = await this.checkFile(mode, JSON.parse(contents), effectFiles)
       const built = await this.buildGroup(mode, checked, effectFiles)

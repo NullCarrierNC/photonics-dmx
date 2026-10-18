@@ -34,7 +34,7 @@ const buildEffectFileSchema = (mode: EffectMode): Record<string, unknown> => ({
   required: ['version', 'mode', 'group', 'effects'],
   additionalProperties: false,
   properties: {
-    version: { type: 'integer', const: 1 },
+    version: { type: 'integer', enum: [1, 2] },
     mode: { type: 'string', const: mode },
     group: effectGroupMetaSchema,
     effects: {

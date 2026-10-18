@@ -190,6 +190,12 @@ describe('EffectLoader.saveFile group id uniqueness', () => {
     )
   })
 
+  it('writes the file format version 2', async () => {
+    const { path: saved } = await loader.saveFile('yarg', 'v.json', minimalYargEffectFixture('v'))
+
+    expect(JSON.parse(fs.readFileSync(saved, 'utf-8')).version).toBe(2)
+  })
+
   it('allows overwriting the same path with the same group.id', async () => {
     const minimal = minimalYargEffectFixture('same-effect-group')
     await loader.saveFile('yarg', 'only.json', minimal)

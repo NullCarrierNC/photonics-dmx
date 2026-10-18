@@ -5,6 +5,7 @@ import type { ActionNode } from './actionNodes'
 import type { AudioEventNode, BaseEventNode, NetEventNode } from './eventNodes'
 import type { Connection, NodeGraph, NodeLayoutMetadata } from './graph'
 import type { EventDefinition, VariableDefinition } from './variables'
+import type { NodeFileVersion } from './cueDefinitions'
 
 // Effect definition (like CueDefinition but for effects)
 export interface BaseEffectDefinition {
@@ -38,7 +39,7 @@ export interface EffectGroupMeta {
 }
 
 export interface YargEffectFile {
-  version: 1
+  version: NodeFileVersion
   /** Bundled content revision, used at startup to refresh defaults from the app bundle. */
   cueVersion?: number
   mode: 'yarg'
@@ -48,7 +49,7 @@ export interface YargEffectFile {
 }
 
 export interface AudioEffectFile {
-  version: 1
+  version: NodeFileVersion
   /** Bundled content revision, used at startup to refresh defaults from the app bundle. */
   cueVersion?: number
   mode: 'audio'

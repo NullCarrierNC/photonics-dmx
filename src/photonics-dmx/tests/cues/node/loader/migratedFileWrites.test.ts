@@ -387,7 +387,7 @@ describe('writing back cue and effect files a load brings forward', () => {
 
     it('refuses a file of a newer file version and leaves it as it is', async () => {
       const filePath = path.join(cuesDir, 'newer.json')
-      const original = JSON.stringify({ ...olderCueFile('newer'), version: 2 }, null, 2)
+      const original = JSON.stringify({ ...olderCueFile('newer'), version: 3 }, null, 2)
       fs.writeFileSync(filePath, original)
 
       const result = await loader.loadAll()
