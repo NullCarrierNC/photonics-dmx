@@ -61,10 +61,10 @@ export type ConfigFileHooks<T> = {
    * the check that follows.
    *
    * `reportRepair` tells the corrupt-recovery hook that stored values were put back to their
-   * defaults, moved to the nearest value this build uses or held at a safe value, or that keys
-   * were dropped, with a message naming them. It is passed on only once the
-   * repaired data passes `validate`, since a file that fails is set aside whole. A hook that throws
-   * {@link NewerDataError} holds the file in place as one from a newer build.
+   * defaults or held at a safe value, or that keys were dropped, with a message naming them. It is
+   * passed on only once the repaired data passes `validate`, since a file that fails is set aside
+   * whole. A hook that throws {@link NewerDataError} holds the file in place as one from a newer
+   * build.
    */
   normalizeLoaded?: (data: T, reportRepair: ConfigRepairReport) => T
   /**
@@ -82,7 +82,6 @@ type RecoveryDetail = { parseOrMigrateError?: unknown; schemaText?: string }
 /** The report each kind of load repair is sent as. */
 const REPAIR_REASONS = {
   reset: 'repaired',
-  adjusted: 'adjusted',
   failedClosed: 'failedClosed',
   dropped: 'keysDropped',
 } as const satisfies Record<string, ConfigCorruptReason>

@@ -15,7 +15,6 @@ import {
   normalizeOpenDmxSpeedHz,
 } from '../../shared/dmxOutputRefresh'
 import { isIPv4 } from 'net'
-import type { ConfigRepairReport } from './configCorruptTypes'
 import { clampSacnUniverse } from '../../shared/sacnUniverse'
 import {
   ART_NET_BOUNDS,
@@ -75,13 +74,8 @@ export function seedMissingRequiredPrefs(prefs: AppPreferences): AppPreferences 
 /**
  * Brings a stored clock rate back into the window the engine renders effects in, so a file written
  * when the window was wider does not leave the tick slower than any effect can be shown at.
- *
- * @param report Told the rate changed, when it did.
  */
-export function healStoredClockRate(
-  prefs: AppPreferences,
-  report?: ConfigRepairReport,
-): AppPreferences {
+export function healStoredClockRate(prefs: AppPreferences): AppPreferences {
   const stored = prefs?.clockRate
   if (typeof stored !== 'number') {
     return prefs
@@ -90,7 +84,6 @@ export function healStoredClockRate(
   if (rate === stored) {
     return prefs
   }
-  report?.('Adjusted: clockRate', 'adjusted')
   return { ...prefs, clockRate: rate }
 }
 
@@ -188,30 +181,25 @@ const isIdleField = (key: string): key is keyof AudioIdleDetectionConfig =>
  * since the renderer hands them straight to the analyser. An idle detection field is checked with
  * the defaults standing in for the rest, as the getter fills absent ones in. Fields this build
  * does not know are left alone.
- *
- * @param report Told which fields were reset, when any were.
  */
-export function healStoredAudioConfig(
-  prefs: AppPreferences,
-  report?: (message: string) => void,
-): AppPreferences {
+export function healStoredAudioConfig(prefs: AppPreferences): AppPreferences {
   const audioConfig = prefs?.audioConfig
   if (!isPlainObject(audioConfig)) {
     return prefs
   }
   const healed: StoredAudioConfig = { ...audioConfig }
-  const reset: string[] = []
+  let changed = false
   for (const [key, value] of Object.entries(audioConfig)) {
     if (!isAudioField(key) || key === 'idleDetection' || value === undefined) continue
     if (!validateAudioConfigPayload({ [key]: value }).ok) {
       resetAudioField(healed, key)
-      reset.push(`audioConfig.${key}`)
+      changed = true
     }
   }
   const idle = audioConfig.idleDetection
   if (idle !== undefined && !isPlainObject(idle)) {
     resetAudioField(healed, 'idleDetection')
-    reset.push('audioConfig.idleDetection')
+    changed = true
   } else if (idle !== undefined) {
     const healedIdle: AudioIdleDetectionConfig = { ...idle }
     for (const [key, value] of Object.entries(idle)) {
@@ -219,81 +207,56 @@ export function healStoredAudioConfig(
       const candidate = { ...DEFAULT_AUDIO_IDLE_DETECTION, [key]: value }
       if (!validateAudioConfigPayload({ idleDetection: candidate }).ok) {
         resetIdleField(healedIdle, key)
-        reset.push(`audioConfig.idleDetection.${key}`)
+        changed = true
       }
     }
     healed.idleDetection = healedIdle
   }
-  if (reset.length === 0) {
-    return prefs
-  }
-  report?.(`Reset to default: ${reset.join(', ')}`)
-  return { ...prefs, audioConfig: healed }
+  return changed ? { ...prefs, audioConfig: healed } : prefs
 }
 
 /**
  * Brings each stored notice setting the schema would reject back to its default on its own, and
  * drops each dismissed notice id that is not a notice id, keeping the others, so one bad field or
  * id does not cost the user's notice choice or the ids dismissed.
- *
- * @param report Told which fields were reset and which ids were dropped, when any were.
  */
-export function healStoredNotices(
-  prefs: AppPreferences,
-  report?: ConfigRepairReport,
-): AppPreferences {
+export function healStoredNotices(prefs: AppPreferences): AppPreferences {
   const notices = prefs?.notices
   if (!isPlainObject(notices)) {
     return prefs
   }
   const next = { ...notices }
-  const reset: string[] = []
+  let changed = false
   if ('enabled' in notices && typeof notices.enabled !== 'boolean') {
     next.enabled = DEFAULT_NOTICE_PREFS.enabled
-    reset.push('notices.enabled')
+    changed = true
   }
   if ('permissionAnswered' in notices && typeof notices.permissionAnswered !== 'boolean') {
     next.permissionAnswered = DEFAULT_NOTICE_PREFS.permissionAnswered
-    reset.push('notices.permissionAnswered')
+    changed = true
   }
   const checked = notices.lastCheckedAt
   if ('lastCheckedAt' in notices && checked !== null && typeof checked !== 'string') {
     next.lastCheckedAt = DEFAULT_NOTICE_PREFS.lastCheckedAt
-    reset.push('notices.lastCheckedAt')
+    changed = true
   }
   const ids: unknown = notices.dismissedIds
   if (ids !== undefined && !Array.isArray(ids)) {
     next.dismissedIds = []
-    reset.push('notices.dismissedIds')
+    changed = true
+  } else if (Array.isArray(ids) && !ids.every(isNoticeId)) {
+    next.dismissedIds = ids.filter(isNoticeId)
+    changed = true
   }
-  const bad = Array.isArray(ids)
-    ? ids.flatMap((id, i) => (isNoticeId(id) ? [] : [`notices.dismissedIds[${i}]`]))
-    : []
-  if (Array.isArray(ids) && bad.length > 0) next.dismissedIds = ids.filter(isNoticeId)
-  if (reset.length === 0 && bad.length === 0) {
-    return prefs
-  }
-  if (reset.length > 0) report?.(`Reset to default: ${reset.join(', ')}`)
-  if (bad.length > 0) {
-    report?.(
-      `${bad.join(', ')} ${bad.length === 1 ? 'is not a notice id' : 'are not notice ids'}`,
-      'dropped',
-    )
-  }
-  return { ...prefs, notices: next }
+  return changed ? { ...prefs, notices: next } : prefs
 }
 
 /**
  * Brings a stored audio game mode cue duration window back to the default window when a bound is
  * outside 1-600 s or the window is inverted, with an absent bound read as its default. The window
  * is replaced whole, so it stays ordered.
- *
- * @param report Told the window was reset, when it was.
  */
-export function healStoredAudioGameMode(
-  prefs: AppPreferences,
-  report?: ConfigRepairReport,
-): AppPreferences {
+export function healStoredAudioGameMode(prefs: AppPreferences): AppPreferences {
   const gameMode = prefs?.audioGameMode
   if (!isPlainObject(gameMode)) {
     return prefs
@@ -308,7 +271,6 @@ export function healStoredAudioGameMode(
     cueDurationMin: DEFAULT_AUDIO_GAME_MODE.cueDurationMin,
     cueDurationMax: DEFAULT_AUDIO_GAME_MODE.cueDurationMax,
   }
-  report?.('Reset to default: audioGameMode.cueDurationMin, audioGameMode.cueDurationMax')
   return { ...prefs, audioGameMode: healed }
 }
 
@@ -358,29 +320,19 @@ function healStoredArtNetAddress<T extends Record<string, unknown>>(artNet: T): 
  * address moves onto that interface's IPv4 address, or back to the system choice when this machine
  * has no such interface. An Art-Net Sub Universe from 1 to 255 is the port address's low byte, so
  * it moves into Subnet and Universe, and any other one is dropped. An Art-Net address field the
- * settings save refuses is brought back after it. Returns the preferences it was given when there
- * is nothing to bring back, so a load that changes nothing is not written out again.
- *
- * @param report Told which stored fields changed, one message for each kind of change. A missing
- * Open DMX rate seeded with its default and a Sub Universe the sender ignored change nothing it
- * sends. A missing Enttec Pro rate is seeded with its default unreported, which moves a file from
- * a build with no Enttec rate setting from 20 Hz to 40 Hz. An Art-Net address field brought back
- * is unreported.
+ * settings save refuses is brought back after it. A missing USB sender rate takes its default,
+ * which moves an Enttec Pro file from a build with no rate setting from 20 Hz to 40 Hz. Returns
+ * the preferences it was given when there is nothing to bring back, so a load that changes nothing
+ * is not written out again.
  */
-export function healStoredSenderConfigs(
-  prefs: AppPreferences,
-  report?: ConfigRepairReport,
-): AppPreferences {
+export function healStoredSenderConfigs(prefs: AppPreferences): AppPreferences {
   let next = prefs
-  const adjusted: string[] = []
-  const dropped: string[] = []
 
   const sacn = next?.sacnConfig
   if (isPlainObject(sacn) && typeof sacn.universe === 'number') {
     const universe = clampSacnUniverse(sacn.universe)
     if (universe !== sacn.universe) {
       next = { ...next, sacnConfig: { ...sacn, universe } }
-      adjusted.push('sacnConfig.universe')
     }
   }
 
@@ -389,11 +341,6 @@ export function healStoredSenderConfigs(
     const trimmed = iface.trim()
     if (trimmed !== '' && !isIPv4(trimmed)) {
       const address = ipv4AddressForInterface(trimmed)
-      if (address === undefined) {
-        report?.('Reset to default: sacnConfig.networkInterface')
-      } else {
-        adjusted.push('sacnConfig.networkInterface')
-      }
       next = { ...next, sacnConfig: { ...next.sacnConfig, networkInterface: address ?? '' } }
     }
   }
@@ -405,9 +352,6 @@ export function healStoredSenderConfigs(
     const fits = folded >= 1 && folded <= 255
     const address = fits ? { subnet: folded >> 4, universe: folded & 15 } : {}
     next = { ...next, artNetConfig: { ...rest, ...address } }
-    // A falsy Sub Universe is one dmxnet ignores, so dropping it moves no address.
-    if (fits) adjusted.push('artNetConfig.subuni')
-    else if (subuni) dropped.push('artNetConfig.subuni')
   }
 
   const artNetAddress = next?.artNetConfig
@@ -421,7 +365,6 @@ export function healStoredSenderConfigs(
     const dmxSpeed = normalizeEnttecProDmxSpeedHz(enttec.dmxSpeed)
     if (enttec.dmxSpeed !== dmxSpeed) {
       next = { ...next, enttecProConfig: { ...enttec, dmxSpeed } }
-      if (enttec.dmxSpeed !== undefined) adjusted.push('enttecProConfig.dmxSpeed')
     }
   }
 
@@ -430,12 +373,9 @@ export function healStoredSenderConfigs(
     const dmxSpeed = normalizeOpenDmxSpeedHz(openDmx.dmxSpeed)
     if (openDmx.dmxSpeed !== dmxSpeed) {
       next = { ...next, openDmxConfig: { ...openDmx, dmxSpeed } }
-      if (openDmx.dmxSpeed !== undefined) adjusted.push('openDmxConfig.dmxSpeed')
     }
   }
 
-  if (adjusted.length > 0) report?.(`Adjusted: ${adjusted.join(', ')}`, 'adjusted')
-  if (dropped.length > 0) report?.(dropped.join(', '), 'dropped')
   return next
 }
 

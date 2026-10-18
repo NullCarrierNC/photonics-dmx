@@ -58,7 +58,7 @@ afterAll(() => {
 })
 
 describe('PreferencesConfigFile upgrade path', () => {
-  it('resets one wrong-typed value, keeps the rest of the file and reports the repair', () => {
+  it('resets one wrong-typed value silently and keeps the rest of the file', () => {
     const appData = freshAppData()
     seedPrefs(appData, 8, { ...DEFAULT_PREFERENCES, yargFallbackCueTimeMs: 77, clockRate: 'fast' })
 
@@ -67,8 +67,7 @@ describe('PreferencesConfigFile upgrade path', () => {
 
     expect(prefs.clockRate).toBe(DEFAULT_PREFERENCES.clockRate)
     expect(prefs.yargFallbackCueTimeMs).toBe(77)
-    expect(onCorruptRecovery).toHaveBeenCalledTimes(1)
-    expect(onCorruptRecovery).toHaveBeenCalledWith(expect.objectContaining({ reason: 'repaired' }))
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
     const files = fs.readdirSync(path.join(appData, 'Photonics.rocks'))
     expect(files.filter((f) => f.includes('.corrupt-'))).toEqual([])
   })
@@ -94,12 +93,7 @@ describe('PreferencesConfigFile upgrade path', () => {
       thresholdPct: 35,
     })
     expect(prefs.audioConfig?.sensitivity).toBe(4)
-    expect(onCorruptRecovery).toHaveBeenCalledWith(
-      expect.objectContaining({
-        reason: 'repaired',
-        message: expect.stringContaining('audioConfig.idleDetection.idleColor'),
-      }),
-    )
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
   })
 
   it('loads each stored audio setting the IPC checks refuse as its default', () => {
@@ -125,12 +119,7 @@ describe('PreferencesConfigFile upgrade path', () => {
       thresholdPct: 35,
       minIdleSeconds: DEFAULT_AUDIO_CONFIG.idleDetection.minIdleSeconds,
     })
-    expect(onCorruptRecovery).toHaveBeenCalledWith(
-      expect.objectContaining({
-        reason: 'repaired',
-        message: expect.stringContaining('audioConfig.fftSize'),
-      }),
-    )
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
   })
 
   it('migrates a stored v5 file (four domains) without corrupt-recovery and seeds rb3', () => {
@@ -157,21 +146,19 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(prefs.cueDomains.rb3Motion).toBeDefined()
   })
 
-  it('loads a stored clock rate slower than the window as the slowest in it, and says so', () => {
+  it('loads a stored clock rate slower than the window as the slowest in it, silently', () => {
     const appData = freshAppData()
     seedPrefs(appData, 8, { ...DEFAULT_PREFERENCES, clockRate: 100, yargFallbackCueTimeMs: 12 })
 
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
-    expect(onCorruptRecovery.mock.calls).toEqual([
-      [expect.objectContaining({ reason: 'adjusted', message: 'Adjusted: clockRate' })],
-    ])
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
     expect(prefs.clockRate).toBe(50)
     expect(prefs.yargFallbackCueTimeMs).toBe(12)
   })
 
-  it('loads a stored audio game mode duration outside 1-600 s as the default range, and says so', () => {
+  it('loads a stored audio game mode duration outside 1-600 s as the default range, silently', () => {
     const appData = freshAppData()
     seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
@@ -182,19 +169,12 @@ describe('PreferencesConfigFile upgrade path', () => {
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
-    expect(onCorruptRecovery.mock.calls).toEqual([
-      [
-        expect.objectContaining({
-          reason: 'repaired',
-          message: expect.stringContaining('audioGameMode'),
-        }),
-      ],
-    ])
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
     expect(prefs.audioGameMode).toEqual({ enabled: true, cueDurationMin: 5, cueDurationMax: 20 })
     expect(prefs.yargFallbackCueTimeMs).toBe(21)
   })
 
-  it('loads a stored sACN universe the protocol does not define as the lowest one it does, and says so', () => {
+  it('loads a stored sACN universe the protocol does not define as the lowest one it does, silently', () => {
     const appData = freshAppData()
     seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
@@ -205,9 +185,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
-    expect(onCorruptRecovery.mock.calls).toEqual([
-      [expect.objectContaining({ reason: 'adjusted', message: 'Adjusted: sacnConfig.universe' })],
-    ])
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
     expect(prefs.sacnConfig?.universe).toBe(1)
     expect(prefs.yargFallbackCueTimeMs).toBe(33)
   })
@@ -224,6 +202,19 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(validateSenderEnablePayload({ sender: 'artnet', ...artNetConfig }).ok).toBe(true)
     const host = { artNetConfig: { ...artNetConfig, host: '10.0.0.5' } }
     expect(validatePreferencesSave(host, () => DEFAULT_AUDIO_GAME_MODE).ok).toBe(true)
+  })
+
+  it("loads an alpha.7 user's Art-Net Sub Universe as Subnet and Universe, silently", () => {
+    const appData = freshAppData()
+    const stored = JSON.parse(fs.readFileSync(path.join(ALPHA7_USER, 'prefs.json'), 'utf-8'))
+    seedPrefs(appData, stored.version, stored.data)
+
+    const onCorruptRecovery = jest.fn()
+    const { artNetConfig } = new PreferencesConfigFile({ onCorruptRecovery }).get()
+
+    expect(artNetConfig).toEqual(expect.objectContaining({ net: 0, subnet: 0, universe: 3 }))
+    expect(artNetConfig).not.toHaveProperty('subuni')
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
   })
 
   it('seeds cue domains missing from a same-version file instead of wiping it', () => {
@@ -405,7 +396,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     })
   })
 
-  it('resets only the stored notice fields the schema rejects, keeps the rest and reports it', () => {
+  it('resets only the stored notice fields the schema rejects, silently, and keeps the rest', () => {
     const appData = freshAppData()
     seedPrefs(appData, 8, {
       ...DEFAULT_PREFERENCES,
@@ -416,15 +407,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const onCorruptRecovery = jest.fn()
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
-    expect(onCorruptRecovery.mock.calls).toEqual([
-      [
-        expect.objectContaining({
-          reason: 'repaired',
-          message:
-            'Reset to default: notices.enabled, notices.permissionAnswered, notices.lastCheckedAt',
-        }),
-      ],
-    ])
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
     expect(prefs.cueConsistencyWindow).toBe(1234)
     expect(prefs.notices).toEqual({
       enabled: true,
@@ -446,7 +429,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(prefs.notices).toEqual({ enabled: false, dismissedIds: [], lastCheckedAt: null })
   })
 
-  it('drops only the stored dismissed notice ids that are not notice ids, and says so', () => {
+  it('drops only the stored dismissed notice ids that are not notice ids, silently', () => {
     const appData = freshAppData()
     const lastCheckedAt = '2026-10-01T00:00:00.000Z'
     seedPrefs(appData, 8, {
@@ -458,15 +441,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
     expect(prefs.notices).toEqual({ enabled: false, dismissedIds: [3, 8], lastCheckedAt })
-    expect(onCorruptRecovery.mock.calls).toEqual([
-      [
-        expect.objectContaining({
-          reason: 'keysDropped',
-          message:
-            'notices.dismissedIds[1], notices.dismissedIds[2], notices.dismissedIds[3] are not notice ids',
-        }),
-      ],
-    ])
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
   })
 
   it('keeps the rest of a file whose stored lag compensation is unusable', () => {

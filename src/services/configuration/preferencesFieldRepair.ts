@@ -57,13 +57,8 @@ function setField(target: Record<string, unknown>, field: FieldPath, value: unkn
  * else. Fields are reset shallowest first, so a bad `cueDomains` is rebuilt before any field inside
  * it. When the result still fails the schema, the input comes back unchanged and the file is set
  * aside.
- *
- * @param report Told which fields were reset, when any were.
  */
-export function repairInvalidPreferenceFields(
-  prefs: AppPreferences,
-  report?: (message: string) => void,
-): AppPreferences {
+export function repairInvalidPreferenceFields(prefs: AppPreferences): AppPreferences {
   const errors = appPreferenceErrors(prefs)
   if (errors.length === 0) return prefs
 
@@ -84,6 +79,5 @@ export function repairInvalidPreferenceFields(
   }
 
   if (appPreferenceErrors(repaired).length > 0) return prefs
-  report?.(`Reset to default: ${reset.join(', ')}`)
   return repaired as unknown as AppPreferences
 }
