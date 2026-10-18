@@ -80,8 +80,14 @@ export interface PacketFormatWarning {
   datagramVersion?: number
 }
 
-/** The toast a manual check ends with. */
-export function noticeCheckMessage(result: NoticeCheckResult): string {
+/**
+ * The toast a manual check ends with. Unasked, it points at the first-run question while that is
+ * on screen, and at Settings otherwise.
+ */
+export function noticeCheckMessage(
+  result: NoticeCheckResult,
+  { questionShown }: { questionShown: boolean },
+): string {
   switch (result.outcome) {
     case 'new':
       return result.count === 1 ? '1 new notification' : `${result.count} new notifications`
@@ -92,6 +98,8 @@ export function noticeCheckMessage(result: NoticeCheckResult): string {
     case 'disabled':
       return 'Notifications are turned off in Settings.'
     case 'not-asked':
-      return 'Checking starts once you answer the Notifications question.'
+      return questionShown
+        ? 'Checking starts once you answer the Notifications question.'
+        : 'Checking starts once you allow it under Notifications on the Advanced tab of Settings.'
   }
 }

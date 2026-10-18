@@ -27,14 +27,17 @@ import {
 } from '../ipcApi'
 import {
   BoundedNumberField,
+  NotLoadedNote,
   ProbabilitySlider,
   SelectionModeField,
+  notLoadedNoteId,
 } from './CueConsistencySettings/fields'
 import { useProbabilitySaver } from './CueConsistencySettings/useProbabilitySaver'
 import { DraftNumberField } from './controls/DraftField'
 import YargCueLifetimeField from './YargCueLifetimeField'
 import { useWriteQueue } from '../hooks/useWriteQueue'
 import { createLogger } from '../../../shared/logger'
+import type { IpcErrorResult } from '../../../shared/ipcTypes'
 import {
   CUE_CONSISTENCY_WINDOW_MS_DEFAULT,
   CUE_CONSISTENCY_WINDOW_MS_MAX,
@@ -51,6 +54,20 @@ const NUMBER_FIELD_CLASS =
 type CueGroupSelectionMode = 'oncePerSong' | 'withinSong'
 type MotionGroupSelectionMode = 'oncePerSong' | 'perCueChange' | 'none'
 type MinHoldAnswer = Awaited<ReturnType<typeof setMotionCueMinHoldMs>>
+/** The settings the panel reads, so a failed read marks its own field. */
+type Setting =
+  | 'window'
+  | 'mode'
+  | 'rb3Mode'
+  | 'yargMotionMode'
+  | 'audioMotionMode'
+  | 'rb3MotionMode'
+  | 'minHold'
+  | 'rb3MinHold'
+  | 'yargProbability'
+  | 'audioProbability'
+  | 'rb3Probability'
+  | 'rb3Duration'
 
 export interface CueConsistencySettingsProps {
   /** When false, YARG/audio motion selection mode controls are disabled (global Motion master off). */
@@ -79,6 +96,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
   const [rb3MotionDurationMin, setRb3MotionDurationMin] = useState(5)
   const [rb3MotionDurationMax, setRb3MotionDurationMax] = useState(20)
   const [isLoading, setIsLoading] = useState(true)
+  const [notLoaded, setNotLoaded] = useState<ReadonlySet<Setting>>(new Set())
   // A change made while another field is saving still reaches main once that save lands.
   const { enqueue: queueWrite, pending: pendingWrites } = useWriteQueue()
   const isSaving = pendingWrites > 0
@@ -107,89 +125,81 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
 
   useEffect(() => {
     const load = async () => {
-      try {
-        const [
-          windowResult,
-          modeResult,
-          yargMotionResult,
-          audioMotionResult,
-          minHoldResult,
-          yargProbabilityResult,
-          audioProbabilityResult,
-          rb3MotionResult,
-          rb3ProbabilityResult,
-          rb3MinHoldResult,
-          rb3DurationResult,
-          rb3ModeResult,
-        ] = await Promise.all([
-          getCueConsistencyWindow(),
-          getCueGroupSelectionMode(),
-          getYargMotionGroupSelectionMode(),
-          getAudioMotionGroupSelectionMode(),
-          getMotionCueMinHoldMs(),
-          getMotionCueProbabilityPercent(),
-          getAudioMotionCueProbabilityPercent(),
-          getRb3MotionGroupSelectionMode(),
-          getRb3MotionCueProbabilityPercent(),
-          getRb3MotionCueMinHoldMs(),
-          getRb3MotionCueDuration(),
-          getRb3CueGroupSelectionMode(),
-        ])
-        if (windowResult.success) {
-          setConsistencyWindow(windowResult.windowMs)
-          savedConsistencyWindow.current = windowResult.windowMs
+      const [
+        windowRead,
+        modeRead,
+        yargMotionRead,
+        audioMotionRead,
+        minHoldRead,
+        yargProbabilityRead,
+        audioProbabilityRead,
+        rb3MotionRead,
+        rb3ProbabilityRead,
+        rb3MinHoldRead,
+        rb3DurationRead,
+        rb3ModeRead,
+      ] = await Promise.allSettled([
+        getCueConsistencyWindow(),
+        getCueGroupSelectionMode(),
+        getYargMotionGroupSelectionMode(),
+        getAudioMotionGroupSelectionMode(),
+        getMotionCueMinHoldMs(),
+        getMotionCueProbabilityPercent(),
+        getAudioMotionCueProbabilityPercent(),
+        getRb3MotionGroupSelectionMode(),
+        getRb3MotionCueProbabilityPercent(),
+        getRb3MotionCueMinHoldMs(),
+        getRb3MotionCueDuration(),
+        getRb3CueGroupSelectionMode(),
+      ])
+      const failed = new Set<Setting>()
+      /** Applies one read's answer, or records its setting as not loaded. */
+      function take<V>(
+        setting: Setting,
+        read: PromiseSettledResult<({ success: true } & V) | IpcErrorResult>,
+        apply: (answer: V) => void,
+      ): void {
+        if (read.status === 'fulfilled') {
+          const answer = read.value
+          if (answer.success) {
+            apply(answer)
+            return
+          }
+          log.error(`Failed to load ${setting}:`, answer.error)
+        } else {
+          log.error(`Failed to load ${setting}:`, read.reason)
         }
-        if (modeResult.success) setSelectionMode(modeResult.mode)
-        if (rb3ModeResult.success) setRb3SelectionMode(rb3ModeResult.mode)
-        if (yargMotionResult?.success === true && yargMotionResult.mode) {
-          setYargMotionSelectionModeState(yargMotionResult.mode)
-        }
-        if (audioMotionResult?.success === true && audioMotionResult.mode) {
-          setAudioMotionSelectionModeState(audioMotionResult.mode)
-        }
-        if (minHoldResult?.success === true && typeof minHoldResult.minHoldMs === 'number') {
-          setMotionMinHoldMsState(minHoldResult.minHoldMs)
-        }
-        if (
-          yargProbabilityResult?.success === true &&
-          typeof yargProbabilityResult.percent === 'number'
-        ) {
-          setYargMotionProbability(yargProbabilityResult.percent)
-          seedYargProbability(yargProbabilityResult.percent)
-        }
-        if (
-          audioProbabilityResult?.success === true &&
-          typeof audioProbabilityResult.percent === 'number'
-        ) {
-          setAudioMotionProbability(audioProbabilityResult.percent)
-          seedAudioProbability(audioProbabilityResult.percent)
-        }
-        if (rb3MotionResult?.success === true && rb3MotionResult.mode) {
-          setRb3MotionSelectionModeState(rb3MotionResult.mode)
-        }
-        if (
-          rb3ProbabilityResult?.success === true &&
-          typeof rb3ProbabilityResult.percent === 'number'
-        ) {
-          setRb3MotionProbability(rb3ProbabilityResult.percent)
-          seedRb3Probability(rb3ProbabilityResult.percent)
-        }
-        if (rb3MinHoldResult?.success === true && typeof rb3MinHoldResult.minHoldMs === 'number') {
-          setRb3MotionMinHoldMsState(rb3MinHoldResult.minHoldMs)
-        }
-        if (
-          rb3DurationResult?.success === true &&
-          typeof rb3DurationResult.min === 'number' &&
-          typeof rb3DurationResult.max === 'number'
-        ) {
-          setRb3MotionDurationMin(rb3DurationResult.min)
-          setRb3MotionDurationMax(rb3DurationResult.max)
-        }
-      } catch (error) {
-        log.error('Failed to load cue consistency settings:', error)
-      } finally {
-        setIsLoading(false)
+        failed.add(setting)
       }
+      take('window', windowRead, ({ windowMs }) => {
+        setConsistencyWindow(windowMs)
+        savedConsistencyWindow.current = windowMs
+      })
+      take('mode', modeRead, ({ mode }) => setSelectionMode(mode))
+      take('rb3Mode', rb3ModeRead, ({ mode }) => setRb3SelectionMode(mode))
+      take('yargMotionMode', yargMotionRead, ({ mode }) => setYargMotionSelectionModeState(mode))
+      take('audioMotionMode', audioMotionRead, ({ mode }) => setAudioMotionSelectionModeState(mode))
+      take('rb3MotionMode', rb3MotionRead, ({ mode }) => setRb3MotionSelectionModeState(mode))
+      take('minHold', minHoldRead, ({ minHoldMs }) => setMotionMinHoldMsState(minHoldMs))
+      take('rb3MinHold', rb3MinHoldRead, ({ minHoldMs }) => setRb3MotionMinHoldMsState(minHoldMs))
+      take('yargProbability', yargProbabilityRead, ({ percent }) => {
+        setYargMotionProbability(percent)
+        seedYargProbability(percent)
+      })
+      take('audioProbability', audioProbabilityRead, ({ percent }) => {
+        setAudioMotionProbability(percent)
+        seedAudioProbability(percent)
+      })
+      take('rb3Probability', rb3ProbabilityRead, ({ percent }) => {
+        setRb3MotionProbability(percent)
+        seedRb3Probability(percent)
+      })
+      take('rb3Duration', rb3DurationRead, ({ min, max }) => {
+        setRb3MotionDurationMin(min)
+        setRb3MotionDurationMax(max)
+      })
+      setNotLoaded(failed)
+      setIsLoading(false)
     }
 
     void load()
@@ -339,6 +349,12 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
     [queueWrite],
   )
 
+  const durationDisabled =
+    isLoading || isSaving || !motionGloballyEnabled || notLoaded.has('rb3Duration')
+  const durationNote = notLoaded.has('rb3Duration')
+    ? notLoadedNoteId('rb3-motion-duration')
+    : undefined
+
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 dark:border-gray-700">
       <h2 className="text-xl font-semibold mb-4 border-b pb-2 text-gray-800 dark:text-gray-200 border-gray-200 dark:border-gray-600">
@@ -363,6 +379,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
           ]}
           help="Within a Song: the cue group can change among enabled groups during the song (subject to the consistency window). Once Per Song: the group is chosen when the song starts and remains fixed for that song."
           disabled={isLoading || isSaving}
+          notLoaded={notLoaded.has('mode')}
           onChange={(mode) =>
             void saveMode(
               mode as CueGroupSelectionMode,
@@ -373,33 +390,20 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
             )
           }
         />
-        <div>
-          <label
-            htmlFor="consistency-window"
-            className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-            Consistency Window
-          </label>
-          <div className="flex items-center space-x-4">
-            <DraftNumberField
-              id="consistency-window"
-              min={CUE_CONSISTENCY_WINDOW_MS_MIN}
-              max={CUE_CONSISTENCY_WINDOW_MS_MAX}
-              step={100}
-              value={consistencyWindow}
-              onCommit={handleConsistencyWindowChange}
-              className={NUMBER_FIELD_CLASS}
-              disabled={isLoading || isSaving}
-              placeholder={String(CUE_CONSISTENCY_WINDOW_MS_DEFAULT)}
-            />
-            <span className="text-sm text-gray-600 dark:text-gray-400">milliseconds</span>
-          </div>
-
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-            Set to 0 to pick a new group every time a cue comes back. Default is{' '}
-            {CUE_CONSISTENCY_WINDOW_MS_DEFAULT}ms ({CUE_CONSISTENCY_WINDOW_MS_DEFAULT / 1000}{' '}
-            seconds). Maximum is 300000ms (5 minutes).
-          </p>
-        </div>
+        <BoundedNumberField
+          id="consistency-window"
+          label="Consistency Window"
+          value={consistencyWindow}
+          min={CUE_CONSISTENCY_WINDOW_MS_MIN}
+          max={CUE_CONSISTENCY_WINDOW_MS_MAX}
+          step={100}
+          unit="milliseconds"
+          placeholder={String(CUE_CONSISTENCY_WINDOW_MS_DEFAULT)}
+          help={`Set to 0 to pick a new group every time a cue comes back. Default is ${CUE_CONSISTENCY_WINDOW_MS_DEFAULT}ms (${CUE_CONSISTENCY_WINDOW_MS_DEFAULT / 1000} seconds). Maximum is 300000ms (5 minutes).`}
+          disabled={isLoading || isSaving}
+          notLoaded={notLoaded.has('window')}
+          onCommit={(value) => void handleConsistencyWindowChange(value)}
+        />
         <YargCueLifetimeField className={NUMBER_FIELD_CLASS} />
         <SelectionModeField
           id="yarg-motion-group-selection-mode"
@@ -412,6 +416,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
           ]}
           help="Controls when a new motion cue is triggered in YARG mode."
           disabled={isLoading || isSaving || !motionGloballyEnabled}
+          notLoaded={notLoaded.has('yargMotionMode')}
           onChange={(mode) =>
             void saveMode(
               mode as MotionGroupSelectionMode,
@@ -433,6 +438,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
           ]}
           help="Controls when a new motion cue is triggered in audio mode."
           disabled={isLoading || isSaving || !motionGloballyEnabled}
+          notLoaded={notLoaded.has('audioMotionMode')}
           onChange={(mode) =>
             void saveMode(
               mode as MotionGroupSelectionMode,
@@ -449,6 +455,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
           value={yargMotionProbability}
           help="Chance that a motion cue will play when a new YARG lighting cue starts. At 100% a motion cue is always picked; at 0% motion is suppressed and fixtures return to their home position. Manual motion selection always plays regardless of this value."
           disabled={isLoading || !motionGloballyEnabled}
+          notLoaded={notLoaded.has('yargProbability')}
           onChange={yargProbability.onChange}
           onCommit={yargProbability.onCommit}
         />
@@ -458,6 +465,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
           value={audioMotionProbability}
           help="Chance that a motion cue will play when the primary audio cue changes. At 100% a motion cue is always picked; at 0% motion is suppressed and fixtures return to their home position. Manual motion selection always plays regardless of this value."
           disabled={isLoading || !motionGloballyEnabled}
+          notLoaded={notLoaded.has('audioProbability')}
           onChange={audioProbability.onChange}
           onCommit={audioProbability.onCommit}
         />
@@ -472,6 +480,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
           placeholder="5000"
           help="Minimum time to hold a motion cue after it starts. Prevents thrashing if the lighting cue flip-flops very rapidly. Changes faster than this value will be ignored, and the next change will be used."
           disabled={isLoading || isSaving || !motionGloballyEnabled}
+          notLoaded={notLoaded.has('minHold')}
           onCommit={(value) => void handleMotionMinHoldChange(value)}
         />
         <SelectionModeField
@@ -484,6 +493,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
           ]}
           help="RB3 has no cue-change signal, so the lighting group rotates on a switch timer instead. Within a Song: the group rotates among the enabled RB3 groups as the timer fires. Once Per Song: one group is picked when the song starts and held for the whole song. Applies to RB3 cue mode only."
           disabled={isLoading || isSaving}
+          notLoaded={notLoaded.has('rb3Mode')}
           onChange={(mode) =>
             void saveMode(
               mode as CueGroupSelectionMode,
@@ -505,6 +515,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
           ]}
           help="RB3 has no beat, so a new motion cue is chosen on a Light-1 state change once the switch timer below has elapsed."
           disabled={isLoading || isSaving || !motionGloballyEnabled}
+          notLoaded={notLoaded.has('rb3MotionMode')}
           onChange={(mode) =>
             void saveMode(
               mode as MotionGroupSelectionMode,
@@ -521,6 +532,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
           value={rb3MotionProbability}
           help="Chance that a motion cue is picked when the RB3 switch timer fires. At 0% motion is suppressed. Manual motion selection always plays regardless of this value."
           disabled={isLoading || !motionGloballyEnabled}
+          notLoaded={notLoaded.has('rb3Probability')}
           onChange={rb3Probability.onChange}
           onCommit={rb3Probability.onCommit}
         />
@@ -542,7 +554,8 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
                 void handleRb3DurationChange(value, rb3MotionDurationMax)
               }}
               className="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={isLoading || isSaving || !motionGloballyEnabled}
+              disabled={durationDisabled}
+              aria-describedby={durationNote}
             />
             <span className="text-sm text-gray-600 dark:text-gray-400">to</span>
             <DraftNumberField
@@ -556,10 +569,12 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
                 void handleRb3DurationChange(rb3MotionDurationMin, value)
               }}
               className="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={isLoading || isSaving || !motionGloballyEnabled}
+              disabled={durationDisabled}
+              aria-describedby={durationNote}
             />
             <span className="text-sm text-gray-600 dark:text-gray-400">seconds</span>
           </div>
+          {notLoaded.has('rb3Duration') && <NotLoadedNote id="rb3-motion-duration" />}
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
             The next RB3 motion switch is scheduled a random time within this range. Default 5–20s.
           </p>
@@ -575,6 +590,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
           placeholder="5000"
           help="Floor on how soon a switch can re-pick, independent of the switch timer above."
           disabled={isLoading || isSaving || !motionGloballyEnabled}
+          notLoaded={notLoaded.has('rb3MinHold')}
           onCommit={(value) => void handleRb3MinHoldChange(value)}
         />
       </div>

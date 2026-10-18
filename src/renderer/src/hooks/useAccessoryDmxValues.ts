@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { registerIpcListener } from '../utils/ipcHelpers'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
-import type { DmxValuesPayload } from '../../../shared/ipcTypes'
+import type { AccessoryPreviewValues, DmxValuesPayload } from '../../../shared/ipcTypes'
 
 /**
- * The accessory channels the publisher last sent, coalesced to one update per animation frame.
- * Empty while the console holds the wire, since console frames carry no accessories.
+ * The accessory channels the publisher last sent by adapter, coalesced to one update per animation
+ * frame. Empty while the console holds the wire, since console frames carry no accessories.
  */
-export function useAccessoryDmxValues(): Record<number, number> {
-  const [values, setValues] = useState<Record<number, number>>({})
+export function useAccessoryDmxValues(): AccessoryPreviewValues {
+  const [values, setValues] = useState<AccessoryPreviewValues>({})
 
   useEffect(() => {
     let rafId: number | null = null

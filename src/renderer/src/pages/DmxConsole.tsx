@@ -27,6 +27,7 @@ import DmxOutputToggles from '../components/DmxOutputToggles'
 import { useRigDmxValues } from '../hooks/useRigDmxValues'
 import { useIpcPreviewSender } from '@renderer/hooks/useIpcPreviewSender'
 import { DraftNumberField, type CommitOutcome } from '../components/controls/DraftField'
+import { noActiveRigMessage } from '../utils/rigMessages'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('DmxConsole')
 
@@ -46,6 +47,7 @@ import {
 
 const DmxConsole: React.FC = () => {
   const [rigs, setRigs] = useState<DmxRig[]>([])
+  const [rigsLoaded, setRigsLoaded] = useState(false)
   const [prefs] = useAtom(lightingPrefsAtom)
   const advancedModeEnabled = prefs.advancedModeEnabled ?? false
   const [consoleChoice, setConsoleChoice] = useAtom(consoleRigIdAtom)
@@ -53,7 +55,8 @@ const DmxConsole: React.FC = () => {
   // The rig the console is open on, or opening for. The page shows that rig until the console
   // closes, whatever the preview rig does meanwhile.
   const [openRigId, setOpenRigId] = useState<string | null>(null)
-  // Without Advanced Mode there is no rig picker here, so the console opens the active rig.
+  // Without Advanced Mode there is no rig picker here, so the console opens the active rig, and
+  // none while no rig is active.
   const selectedRigId =
     openRigId ??
     (advancedModeEnabled
@@ -62,7 +65,7 @@ const DmxConsole: React.FC = () => {
           previewRigId,
           rigs.map((r) => r.id),
         )
-      : (rigs.find((r) => r.active) ?? rigs[0])?.id ?? null)
+      : rigs.find((r) => r.active)?.id ?? null)
   // Templates drive which channels are displayed (so e.g. a newly-added Strobe Channel surfaces
   // without needing to re-save the rig); per-light DMX channel numbers still come from the rig.
   const [myLights] = useAtom(myDmxLightsAtom)
@@ -102,6 +105,7 @@ const DmxConsole: React.FC = () => {
         const list = await getDmxRigs()
         if (cancelled) return
         setRigs(list)
+        setRigsLoaded(true)
         setLoadError(null)
       } catch (e) {
         log.error('Failed to load DMX rigs', e)
@@ -570,6 +574,9 @@ const DmxConsole: React.FC = () => {
 
       {!rigConfig && selectedRigId && !loadError && (
         <p className="text-gray-600 dark:text-gray-400">Loading rig…</p>
+      )}
+      {rigsLoaded && selectedRigId === null && !advancedModeEnabled && (
+        <p className="text-gray-600 dark:text-gray-400">{noActiveRigMessage(prefs)}</p>
       )}
     </div>
   )

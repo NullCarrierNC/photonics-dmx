@@ -127,7 +127,7 @@ describe('useCheckForNotices', () => {
     [{ outcome: 'disabled' }, 'Notifications are turned off in Settings.', 'info'],
     [
       { outcome: 'not-asked' },
-      'Checking starts once you answer the Notifications question.',
+      'Checking starts once you allow it under Notifications on the Advanced tab of Settings.',
       'info',
     ],
   ])('ends a check that answers %j with one toast', async (result, message, type) => {
@@ -138,6 +138,19 @@ describe('useCheckForNotices', () => {
 
     expect(store.get(toastsAtom)).toEqual([expect.objectContaining({ message, type })])
     expect(hook.current.checking).toBe(false)
+  })
+
+  it('points at the Notifications question while it is on screen', async () => {
+    jest.mocked(ipcApi.checkForNotices).mockResolvedValue({ outcome: 'not-asked' })
+    const { result: hook, store } = renderHookWithProviders(() => useCheckForNotices(), {
+      seed: (set) => set(noticesAtom, { enabled: true, permissionAnswered: false, notices: [] }),
+    })
+
+    await act(() => hook.current.check())
+
+    expect(store.get(toastsAtom).map((toast) => toast.message)).toEqual([
+      'Checking starts once you answer the Notifications question.',
+    ])
   })
 
   it('reports a check that could not reach main as a failure', async () => {

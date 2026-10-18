@@ -9,15 +9,31 @@ import { useCommitOnRelease } from '../../hooks/useCommitOnRelease'
 
 const LABEL_CLASS = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2'
 const HELP_CLASS = 'text-xs text-gray-500 dark:text-gray-400 mt-2'
+const NOT_LOADED_CLASS = 'text-xs text-red-600 dark:text-red-400 mt-2'
 const INPUT_CLASS =
   'px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed'
+
+/** The id of the line that says a field's stored value could not be read. */
+export const notLoadedNoteId = (id: string): string => `${id}-not-loaded`
+
+/** Says the field's stored value could not be read, for the control named by `id`. */
+export const NotLoadedNote: React.FC<{ id: string }> = ({ id }) => (
+  <p id={notLoadedNoteId(id)} className={NOT_LOADED_CLASS}>
+    Could not load this setting.
+  </p>
+)
+
+/** A field whose read failed is disabled and says so. */
+interface LoadState {
+  notLoaded?: boolean
+}
 
 export interface SelectionModeOption {
   value: string
   label: string
 }
 
-interface SelectionModeFieldProps {
+interface SelectionModeFieldProps extends LoadState {
   id: string
   label: string
   value: string
@@ -35,6 +51,7 @@ export const SelectionModeField: React.FC<SelectionModeFieldProps> = ({
   options,
   help,
   disabled,
+  notLoaded = false,
   onChange,
 }) => (
   <div>
@@ -51,18 +68,20 @@ export const SelectionModeField: React.FC<SelectionModeFieldProps> = ({
         }
       }}
       className={`block w-full max-w-xs ${INPUT_CLASS}`}
-      disabled={disabled}>
+      disabled={disabled || notLoaded}
+      aria-describedby={notLoaded ? notLoadedNoteId(id) : undefined}>
       {options.map((option) => (
         <option key={option.value} value={option.value}>
           {option.label}
         </option>
       ))}
     </select>
+    {notLoaded && <NotLoadedNote id={id} />}
     <p className={HELP_CLASS}>{help}</p>
   </div>
 )
 
-interface ProbabilitySliderProps {
+interface ProbabilitySliderProps extends LoadState {
   id: string
   label: string
   value: number
@@ -79,6 +98,7 @@ export const ProbabilitySlider: React.FC<ProbabilitySliderProps> = ({
   value,
   help,
   disabled,
+  notLoaded = false,
   onChange,
   onCommit,
 }) => {
@@ -102,18 +122,20 @@ export const ProbabilitySlider: React.FC<ProbabilitySliderProps> = ({
           }}
           {...release.props}
           className="flex-1 max-w-xs accent-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-          disabled={disabled}
+          disabled={disabled || notLoaded}
+          aria-describedby={notLoaded ? notLoadedNoteId(id) : undefined}
         />
         <span className="text-sm text-gray-700 dark:text-gray-300 w-12 text-right tabular-nums">
           {value}%
         </span>
       </div>
+      {notLoaded && <NotLoadedNote id={id} />}
       <p className={HELP_CLASS}>{help}</p>
     </div>
   )
 }
 
-interface BoundedNumberFieldProps {
+interface BoundedNumberFieldProps extends LoadState {
   id: string
   label: string
   value: number
@@ -140,6 +162,7 @@ export const BoundedNumberField: React.FC<BoundedNumberFieldProps> = ({
   placeholder,
   help,
   disabled,
+  notLoaded = false,
   onCommit,
 }) => (
   <div>
@@ -155,11 +178,13 @@ export const BoundedNumberField: React.FC<BoundedNumberFieldProps> = ({
         value={value}
         onCommit={onCommit}
         className={`w-32 ${INPUT_CLASS}`}
-        disabled={disabled}
+        disabled={disabled || notLoaded}
+        aria-describedby={notLoaded ? notLoadedNoteId(id) : undefined}
         placeholder={placeholder}
       />
       <span className="text-sm text-gray-600 dark:text-gray-400">{unit}</span>
     </div>
+    {notLoaded && <NotLoadedNote id={id} />}
     <p className={HELP_CLASS}>{help}</p>
   </div>
 )

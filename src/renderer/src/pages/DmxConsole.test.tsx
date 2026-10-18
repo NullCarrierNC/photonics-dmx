@@ -12,6 +12,7 @@ import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
 import { consoleRigIdAtom, lightingPrefsAtom, myDmxLightsAtom, previewRigIdAtom } from '../atoms'
 import DmxConsole from './DmxConsole'
+import { noActiveRigMessage } from '../utils/rigMessages'
 import {
   ConfigStrobeType,
   FixtureTypes,
@@ -304,6 +305,19 @@ describe('DmxConsole rig without Advanced Mode', () => {
     await waitFor(() => expect(ipcApi.getDmxRig).toHaveBeenCalledWith(rig.id))
     expect(ipcApi.getDmxRig).not.toHaveBeenCalledWith(spare.id)
     expect(screen.queryByRole('combobox')).toBeNull()
+  })
+
+  it('says no rig is active and opens none while every rig is inactive', async () => {
+    jest.mocked(ipcApi.getDmxRigs).mockResolvedValue([spare, { ...rig, active: false }])
+    renderWithProviders(<DmxConsole />, {
+      seed: (set) => set(lightingPrefsAtom, { advancedModeEnabled: false }),
+    })
+
+    expect(await screen.findByText(noActiveRigMessage({ advancedModeEnabled: false }))).toBeTruthy()
+    expect(screen.queryByText('Rig two')).toBeNull()
+    expect(screen.queryByText('Rig one')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Enable console' })).toBeDisabled()
+    expect(ipcApi.getDmxRig).not.toHaveBeenCalled()
   })
 })
 

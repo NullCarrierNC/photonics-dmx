@@ -4,7 +4,13 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
-import { dmxRigsAtom, lightingPrefsAtom, previewRigIdAtom } from '../atoms'
+import {
+  dmxRigsAtom,
+  dmxRigsLoadFailedAtom,
+  dmxRigsLoadedAtom,
+  lightingPrefsAtom,
+  previewRigIdAtom,
+} from '../atoms'
 import { usePreviewRigPicker } from '../hooks/usePreviewRigPicker'
 import { ConfigStrobeType, type DmxRig } from '../../../photonics-dmx/types'
 import DmxRigSelector from './DmxRigSelector'
@@ -44,17 +50,25 @@ function Picker() {
   return <DmxRigSelector {...usePreviewRigPicker()} />
 }
 
-function renderPicker(rigs: DmxRig[], allowMultipleActiveRigs: boolean) {
+function renderPicker(
+  rigs: DmxRig[],
+  allowMultipleActiveRigs: boolean,
+  { loaded = true, failed = false }: { loaded?: boolean; failed?: boolean } = {},
+) {
   jest.mocked(ipcApi.getActiveRigs).mockResolvedValue(rigs.filter((r) => r.active))
   jest.mocked(ipcApi.getDmxRig).mockImplementation(async (id) => rigs.find((r) => r.id === id))
   return renderWithProviders(<Picker />, {
     seed: (set) => {
       set(lightingPrefsAtom, { allowMultipleActiveRigs })
       set(dmxRigsAtom, rigs)
+      set(dmxRigsLoadedAtom, loaded)
+      set(dmxRigsLoadFailedAtom, failed)
       set(previewRigIdAtom, rigs.find((r) => r.active)?.id ?? null)
     },
   })
 }
+
+const NO_RIGS = 'No rigs configured. Create a rig in DMX Setup to see DMX preview.'
 
 const picker = () => screen.getByRole('combobox') as HTMLSelectElement
 const optionNames = () => Array.from(picker().options).map((o) => o.textContent)
@@ -103,6 +117,26 @@ describe('DmxRigSelector with one active rig allowed', () => {
     fireEvent.change(picker(), { target: { value: 'stage' } })
 
     await waitFor(() => expect(ipcApi.saveDmxRig).toHaveBeenCalled())
+  })
+
+  it('says there are no rigs once the rig list has loaded empty', () => {
+    renderPicker([], false)
+
+    expect(screen.getByText(NO_RIGS)).toBeTruthy()
+  })
+
+  it('shows a loading line until the rig list has loaded', () => {
+    renderPicker([], false, { loaded: false })
+
+    expect(screen.getByText('Loading the rigs…')).toBeTruthy()
+    expect(screen.queryByText(NO_RIGS)).toBeNull()
+  })
+
+  it('says the rig list could not be read', () => {
+    renderPicker([], false, { loaded: false, failed: true })
+
+    expect(screen.getByText('Could not load the rigs.')).toBeTruthy()
+    expect(screen.queryByText(NO_RIGS)).toBeNull()
   })
 })
 

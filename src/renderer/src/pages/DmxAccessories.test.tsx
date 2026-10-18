@@ -330,20 +330,26 @@ describe('DmxAccessories', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Tick at least one DMX adapter')
   })
 
-  it('saves a hidden routing as every enabled adapter', async () => {
-    renderPage([smokeMachine({ outputs: ['artnet'] })], {
-      dmxOutputConfig: { sacnEnabled: true, artNetEnabled: false },
-    })
+  it.each([
+    [['artnet'], 'Not routed to sACN.'],
+    [['sacn'], null],
+  ] as const)(
+    'keeps the stored routing %j while the routing field is hidden',
+    async (stored, note) => {
+      renderPage([smokeMachine({ outputs: [...stored] })], {
+        dmxOutputConfig: { sacnEnabled: true, artNetEnabled: false },
+      })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-    expect(within(screen.getByRole('dialog')).getByRole('note')).toHaveTextContent(
-      'Not routed to sACN.',
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+      const dialog = within(screen.getByRole('dialog'))
+      if (note) expect(dialog.getByRole('note')).toHaveTextContent(new RegExp(`^${note}$`))
+      else expect(dialog.queryByRole('note')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-    await waitFor(() => expect(saveAccessories).toHaveBeenCalledTimes(1))
-    expect(saveAccessories.mock.calls[0]![0][0]).not.toHaveProperty('outputs')
-  })
+      await waitFor(() => expect(saveAccessories).toHaveBeenCalledTimes(1))
+      expect(saveAccessories.mock.calls[0]![0][0]).toHaveProperty('outputs', stored)
+    },
+  )
 
   it('switches a DMX adapter straight from the card', async () => {
     renderPage([smokeMachine()], {

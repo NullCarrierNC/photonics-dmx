@@ -71,10 +71,10 @@ function setup(accessories: DmxAccessory[] = RIGGED, wires: WireSenderId[] = ['s
     const calls = sender.send.mock.calls.filter(([id]) => id === slot)
     return calls[calls.length - 1]![1]
   }
-  const preview = (): Record<number, number> | undefined => {
+  const preview = (adapter: WireSenderId = 'sacn'): Record<number, number> | undefined => {
     const calls = sender.sendIpc.mock.calls
     const payload = calls[calls.length - 1]![0]
-    return payload.kind === 'rigs' ? payload.accessories : undefined
+    return payload.kind === 'rigs' ? payload.accessories?.[adapter] : undefined
   }
   return { publisher, master, output, sender, wire, preview }
 }
@@ -182,7 +182,23 @@ describe('DmxPublisher accessories', () => {
 
     expect(wire('sacn')[1]).toBe(128)
     expect(wire('artnet')[1]).toBe(255)
-    expect(preview()).toEqual({ 1: 255 })
+    expect(preview('artnet')).toEqual({ 1: 255 })
+    expect(preview('sacn')).toBeUndefined()
+  })
+
+  it('previews two accessories on one channel of different adapters apart', () => {
+    const { publisher, preview } = setup(
+      [
+        fixedAccessory({ id: 'a', channels: [{ channel: 101, value: 10 }], outputs: ['sacn'] }),
+        fixedAccessory({ id: 'b', channels: [{ channel: 101, value: 20 }], outputs: ['artnet'] }),
+      ],
+      ['sacn', 'artnet'],
+    )
+
+    publisher.publish(new Map([['l1', LIGHT_ON]]))
+
+    expect(preview('sacn')).toEqual({ 101: 10 })
+    expect(preview('artnet')).toEqual({ 101: 20 })
   })
 
   it('sends an accessory only to the outputs it is routed to', () => {

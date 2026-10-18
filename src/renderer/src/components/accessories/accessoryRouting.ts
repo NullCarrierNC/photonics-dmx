@@ -17,7 +17,7 @@ export function useEnabledWireOutputs(): WireSenderId[] {
 
 /**
  * The DMX Adapters choice shows only with two or more adapters enabled. While it is hidden the
- * accessory saves with no routing, so it publishes to every enabled adapter.
+ * accessory keeps the routing it has.
  */
 export const routingShown = (enabledOutputs: readonly WireSenderId[]): boolean =>
   enabledOutputs.length > 1

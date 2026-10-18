@@ -49,6 +49,14 @@ export function useLightsLayoutRig(
   const [rigName, setRigName] = useState('')
   const [loadedRigId, setLoadedRigId] = useState<string | null>(null)
   const [failedRigId, setFailedRigId] = useState<string | null>(null)
+  // A new selection starts its own read, so an answer for an earlier visit to the same rig never
+  // unlocks the form.
+  const [readRigId, setReadRigId] = useState(activeRigId)
+  if (readRigId !== activeRigId) {
+    setReadRigId(activeRigId)
+    setLoadedRigId(null)
+    setFailedRigId(null)
+  }
 
   useEffect(() => {
     // A cleared effect stops before it writes, so a remount (StrictMode runs this twice) cannot

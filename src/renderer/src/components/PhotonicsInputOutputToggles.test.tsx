@@ -221,6 +221,41 @@ describe('DmxSettingsAccordion', () => {
     expect(button.getAttribute('aria-checked')).toBe('false')
   })
 
+  it('holds the input switches while the DMX Console holds the wire', async () => {
+    jest.mocked(ipcApi.getLifecyclePhase).mockResolvedValue('consoleMode')
+    await renderToggles({ rigs: [rig(true)], advanced: true })
+
+    for (const name of ['Enable YARG', 'Enable RB3E', 'Enable Audio']) {
+      const button = screen.getByRole('switch', { name }) as HTMLButtonElement
+      await waitFor(() => expect(button.disabled).toBe(true))
+      expect(button.closest('[title]')?.getAttribute('title')).toBe(
+        'Close the DMX Console before enabling an input.',
+      )
+    }
+    const sacn = screen.getByRole('switch', { name: 'sACN Out' }) as HTMLButtonElement
+    expect(sacn.disabled).toBe(false)
+  })
+
+  it('names the running input on a held input switch', async () => {
+    await renderToggles({ rigs: [rig(true)], yargRunning: true })
+
+    const button = screen.getByRole('switch', { name: 'Enable RB3E' }) as HTMLButtonElement
+    await waitFor(() =>
+      expect(button.closest('[title]')?.getAttribute('title')).toBe(
+        'Only one input runs at a time. Turn off YARG first.',
+      ),
+    )
+  })
+
+  it('points a held output switch at DMX Setup while no lights are set up', async () => {
+    await renderToggles({ lights: [] })
+
+    const button = screen.getByRole('switch', { name: 'sACN Out' }) as HTMLButtonElement
+    await waitFor(() =>
+      expect(button.closest('[title]')?.getAttribute('title')).toMatch(/DMX Setup/),
+    )
+  })
+
   it('says nothing about rigs before they have been read', async () => {
     await renderToggles({ rigs: [], rigsLoaded: false })
 

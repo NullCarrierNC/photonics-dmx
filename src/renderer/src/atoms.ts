@@ -99,6 +99,9 @@ export const dmxRigsAtom = atom<DmxRig[]>([])
  */
 export const dmxRigsLoadedAtom = atom(false)
 
+/** Whether reading the rigs from main failed and no later read has loaded them. */
+export const dmxRigsLoadFailedAtom = atom(false)
+
 /**
  * Atom for tracking the currently selected rig ID for editing
  */

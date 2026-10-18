@@ -1,3 +1,5 @@
+import type { WireSenderId } from '../../photonics-dmx/types'
+
 /**
  * Response shapes and payload types shared by more than one IPC domain module.
  *
@@ -9,6 +11,9 @@
  * - Use ipcError() / ipcSuccess() from main/ipc/ipcResult in handlers. Throw only for unexpected
  *   failures, and document channels that still reject.
  */
+
+/** The accessory channel values each DMX adapter carries, for adapters an accessory routes to. */
+export type AccessoryPreviewValues = Partial<Record<WireSenderId, Record<number, number>>>
 
 export interface IpcErrorResult {
   success: false
@@ -81,7 +86,7 @@ export type DmxValuesPayload =
   | {
       kind: 'rigs'
       rigBuffers: Record<string, Record<number, number>>
-      /** The DMX accessory channels, present while any accessory is enabled. */
-      accessories?: Record<number, number>
+      /** The DMX accessory channels by adapter, present while any accessory is enabled. */
+      accessories?: AccessoryPreviewValues
     }
   | { kind: 'manual'; buffer: Record<number, number> }
