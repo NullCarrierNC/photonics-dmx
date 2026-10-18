@@ -227,6 +227,7 @@ const ANSWERS: Api = {
     errors: [],
     migrations: [],
     unsaved: [],
+    renames: [],
   }),
   readNodeCueFile: async (filePath) => {
     throw new Error(`No node cue file at ${filePath}`)
@@ -247,6 +248,7 @@ const ANSWERS: Api = {
     errors: [],
     migrations: [],
     unsaved: [],
+    renames: [],
   }),
   readEffectFile: async (filePath) => {
     throw new Error(`No effect file at ${filePath}`)

@@ -9,8 +9,9 @@ import { EffectLoader } from '../../../photonics-dmx/cues/node/loader/EffectLoad
 import { NodeCueLoader } from '../../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import { RegistryInitializer } from '../../controllers/RegistryInitializer'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
+import type { CueFileLoadReport } from '../../../shared/ipcTypes'
 
-const EMPTY_LOAD = { loaded: 0, failed: 0, errors: [], migrations: [], unsaved: [] }
+const EMPTY_LOAD = { loaded: 0, failed: 0, errors: [], migrations: [], unsaved: [], renames: [] }
 
 /** An initializer that keeps the loaders it is handed, as the controller graph does. */
 function loaderHoldingInitializer() {
@@ -18,13 +19,14 @@ function loaderHoldingInitializer() {
     effect: null,
     nodeCue: null,
   }
+  const reports: CueFileLoadReport[] = []
   const init = new RegistryInitializer({
     getConfig: () => {
       throw new Error('the loaders read no preferences')
     },
     runtimeBroadcaster: noopRuntimeBroadcaster(),
     sendToAllWindows: () => {},
-    pushValidationError: () => {},
+    pushValidationError: (report) => reports.push(report),
     refreshAudioCueSelection: () => {},
     getNodeCueLoader: () => held.nodeCue,
     setNodeCueLoader: (loader) => {
@@ -35,7 +37,7 @@ function loaderHoldingInitializer() {
       held.effect = loader
     },
   })
-  return { init, held }
+  return { init, held, reports }
 }
 
 describe('RegistryInitializer', () => {
@@ -160,9 +162,14 @@ describe('RegistryInitializer', () => {
 })
 
 describe.each([
-  { name: 'effect', Loader: EffectLoader, start: 'initializeEffectLoader' },
-  { name: 'node cue', Loader: NodeCueLoader, start: 'initializeNodeCueLoader' },
-] as const)('RegistryInitializer $name loader', ({ Loader, start }) => {
+  { name: 'effect', Loader: EffectLoader, start: 'initializeEffectLoader', source: 'effect' },
+  {
+    name: 'node cue',
+    Loader: NodeCueLoader,
+    start: 'initializeNodeCueLoader',
+    source: 'node-cue',
+  },
+] as const)('RegistryInitializer $name loader', ({ Loader, start, source }) => {
   beforeEach(() => {
     for (const LoaderClass of [EffectLoader, NodeCueLoader]) {
       jest.spyOn(LoaderClass.prototype, 'loadAll').mockResolvedValue(EMPTY_LOAD)
@@ -173,6 +180,16 @@ describe.each([
 
   afterEach(() => {
     jest.restoreAllMocks()
+  })
+
+  it('reports a file that wants a new name', async () => {
+    const renames = ['a:b.json: Windows cannot hold this name.']
+    jest.mocked(Loader.prototype.loadAll).mockResolvedValueOnce({ ...EMPTY_LOAD, renames })
+    const { init, reports } = loaderHoldingInitializer()
+
+    await init[start]()
+
+    expect(reports).toEqual([{ source, errors: [], migrations: [], unsaved: [], renames }])
   })
 
   it.each(['loadAll', 'startWatching'] as const)(

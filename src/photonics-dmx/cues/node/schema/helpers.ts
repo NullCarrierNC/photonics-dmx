@@ -4,7 +4,6 @@ import {
   ActionNode,
   AudioEventType,
   BaseEventNode,
-  Connection,
   LogicNode,
   NodeGraph,
   ValueSource,
@@ -12,7 +11,6 @@ import {
 } from '../../types/nodeCueTypes'
 import { NetEventType, NET_EVENT_TYPES as NET_EVENT_TYPES_SOURCE } from '../../../types'
 import { AUDIO_EVENT_OPTIONS_WITH_NONE_DELAY } from '../../../constants/options'
-import { findLoops, logicMayWait } from '../utils/graphCycles'
 
 // All event types for YARG event nodes (includes system events + song events)
 export const NET_EVENT_TYPES: NetEventType[] = [...NET_EVENT_TYPES_SOURCE]
@@ -62,20 +60,6 @@ export const extractStructuredErrors = (
     instancePath: err.instancePath || '',
     message: err.message || 'Invalid value',
   }))
-}
-
-/**
- * Reports each loop made of logic nodes alone in which none can wait. A loop through a delay runs
- * one pass per delay, as a loop through a waiting action does.
- */
-export const detectCycles = (
-  connections: Connection[],
-  logicNodes: readonly Pick<LogicNode, 'id' | 'logicType'>[],
-): string[] => {
-  const logicIds = new Set(logicNodes.filter((node) => !logicMayWait(node)).map((node) => node.id))
-  return findLoops(connections, logicIds).map(
-    (loop) => `Circular dependency detected: ${loop.join(' → ')}`,
-  )
 }
 
 /** Each value `keys` holds more than once, in the order it first repeats. */

@@ -14,9 +14,10 @@ const COPYFILE_EXCL = fs.constants.COPYFILE_EXCL
  * JSON: writes when the destination is missing. If it exists and `bundled` is true, overwrites when
  * the bundled `cueVersion` is greater than the on-disk value (missing `cueVersion` is treated as 0)
  * and keeps a copy of the file it replaces. JSON with `bundled` not true is never overwritten.
- * Non-JSON files copy only when missing. A seeded JSON file this build does not ship is set aside in
- * the folder it was seeded into, see retireUnshippedFiles. A read-only seeded file is never
- * replaced, and a file that cannot be written is logged and skipped while the rest are seeded.
+ * Non-JSON files copy only when missing. A seeded JSON file an earlier build shipped and this one
+ * does not is set aside in the folder it was seeded into, see retireUnshippedFiles. A read-only
+ * seeded file is never replaced, and a file that cannot be written is logged and skipped while the
+ * rest are seeded.
  * In development, source is resources/defaults in the project;
  * in production, source is process.resourcesPath/defaults.
  */
@@ -31,7 +32,22 @@ export async function copyDefaultData(resourcesPath: string, appDataBase: string
     return
   }
 
-  await copyDirectory(sourceDir, appDataBase)
+  await copyDirectory(sourceDir, appDataBase, '')
+}
+
+/**
+ * The JSON files earlier builds seeded and this one does not ship, by the folder under the defaults
+ * they were seeded into.
+ */
+const RETIRED_SEEDED_FILES: Readonly<Record<string, readonly string[]>> = {
+  'node-data/cues/audio': ['audio-motion-fast.json', 'tests.json'],
+  'node-data/cues/rb3': ['rb3-comet.json', 'rb3-pulse.json', 'rb3-ripple.json'],
+  'node-data/cues/yarg': [
+    'yarg-alt1.json',
+    'yarg-motion-fast.json',
+    'yarg-stagekit-negative-space.json',
+    'yarg-strobes.json',
+  ],
 }
 
 /**
@@ -104,50 +120,22 @@ async function keepReplacedFile(filePath: string, version: number): Promise<bool
 }
 
 /**
- * Whether `name` in `destDir` is the same file as a shipped name that differs from it only in case,
- * which it is on a volume that folds case.
+ * Set aside each file in `destDir` named in `retired` that carries the shipped marker, named
+ * `<name>.retired-<time>`. A file the user has made theirs stays, and so does a copy of a shipped
+ * file under a name no build shipped. The copy keeps any hand edits to a retired one.
  */
-async function isShippedUnderAnotherCase(
-  destDir: string,
-  name: string,
-  shipped: ReadonlySet<string>,
-): Promise<boolean> {
-  const stat = (file: string) => fs.stat(path.join(destDir, file)).catch(() => null)
-  const own = await stat(name)
-  for (const shippedName of shipped) {
-    if (shippedName.toLowerCase() !== name.toLowerCase()) continue
-    const other = await stat(shippedName)
-    if (own && other && own.dev === other.dev && own.ino === other.ino) return true
-  }
-  return false
-}
-
-/**
- * Set aside each seeded JSON file in `destDir` that the build does not ship, named
- * `<name>.retired-<time>`. Only files still carrying the shipped marker go, so a file the user has
- * made theirs stays, and the copy keeps any hand edits to one that has not.
- */
-async function retireUnshippedFiles(destDir: string, shipped: ReadonlySet<string>): Promise<void> {
-  const entries = await fs.readdir(destDir, { withFileTypes: true }).catch(() => [])
-  for (const entry of entries) {
-    const name = entry.name
-    if (!entry.isFile() || !name.toLowerCase().endsWith('.json') || shipped.has(name)) continue
-    if (await isShippedUnderAnotherCase(destDir, name, shipped)) continue
+async function retireUnshippedFiles(destDir: string, retired: readonly string[]): Promise<void> {
+  for (const name of retired) {
     const filePath = path.join(destDir, name)
+    const stat = await fs.lstat(filePath).catch(() => null)
+    if (!stat?.isFile()) continue
     let data: unknown
     try {
       data = JSON.parse(await fs.readFile(filePath, 'utf-8'))
     } catch {
       continue
     }
-    if (
-      typeof data !== 'object' ||
-      data === null ||
-      !('bundled' in data) ||
-      data.bundled !== true
-    ) {
-      continue
-    }
+    if (!isPlainObject(data) || data.bundled !== true) continue
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
     const retiredName = `${filePath}.retired-${stamp}`
     try {
@@ -159,13 +147,9 @@ async function retireUnshippedFiles(destDir: string, shipped: ReadonlySet<string
   }
 }
 
-async function copyDirectory(sourceDir: string, destBase: string): Promise<void> {
+/** Seed `sourceDir` into `destBase`. `folder` is where both sit under the defaults. */
+async function copyDirectory(sourceDir: string, destBase: string, folder: string): Promise<void> {
   const entries = await fs.readdir(sourceDir, { withFileTypes: true })
-  const shippedJson = new Set(
-    entries
-      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.json'))
-      .map((entry) => entry.name),
-  )
 
   for (const entry of entries) {
     const sourcePath = path.join(sourceDir, entry.name)
@@ -178,7 +162,7 @@ async function copyDirectory(sourceDir: string, destBase: string): Promise<void>
         log.error(`Could not create seeded folder ${destPath}, skipping it:`, err)
         continue
       }
-      await copyDirectory(sourcePath, destPath)
+      await copyDirectory(sourcePath, destPath, path.posix.join(folder, entry.name))
     } else if (entry.isFile()) {
       if (entry.name.toLowerCase().endsWith('.json')) {
         let sourceBody: unknown
@@ -261,9 +245,7 @@ async function copyDirectory(sourceDir: string, destBase: string): Promise<void>
     }
   }
 
-  // Retire only in a folder this build seeds files into. The app data root holds none, so the
-  // settings files there are never read here.
-  if (shippedJson.size > 0) {
-    await retireUnshippedFiles(destBase, shippedJson)
-  }
+  const shipped = new Set(entries.map((entry) => entry.name.toLowerCase()))
+  const retired = (RETIRED_SEEDED_FILES[folder] ?? []).filter((name) => !shipped.has(name))
+  await retireUnshippedFiles(destBase, retired)
 }

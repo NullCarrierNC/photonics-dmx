@@ -1,9 +1,13 @@
 import type { DefinedError, ValidateFunction } from 'ajv'
 import { validateAudioSchema, validateRb3Schema, validateYargSchema } from './cueFiles'
-import { validateAudioEffectSchema, validateYargEffectSchema } from './effectFiles'
+import {
+  validateAudioEffectDefinition,
+  validateAudioEffectSchema,
+  validateYargEffectDefinition,
+  validateYargEffectSchema,
+} from './effectFiles'
 import {
   checkConditionalValidValues,
-  detectCycles,
   duplicateCueIds,
   duplicateEffectReferences,
   duplicateNodeIds,
@@ -32,6 +36,7 @@ import type {
 import type { EffectMode } from '../../types/nodeCueTypes'
 import type { StructuredValidationError } from './helpers'
 import { getCueDomain } from '../../domains'
+import { detectCycles } from '../utils/graphCycles'
 import { checkContinuousCueCalledWaits } from './audioEventPolicyCheck'
 import { checkHandlerOwnedCueTypes } from './handlerOwnedCueCheck'
 import { checkLightArrayAndGroupTexts } from './lightArrayTextCheck'
@@ -294,10 +299,6 @@ function runCueFileValidation<T extends NodeCueFile>(
       semanticErrors.push(`cue '${cue.name}': Duplicate effect reference: '${id}'`)
     }
 
-    // Check for circular dependencies (only logic-only cycles are invalid)
-    const cycleErrors = detectCycles(cue.connections, cue.nodes.logic ?? [])
-    semanticErrors.push(...cycleErrors.map((e) => `cue '${cue.name}': ${e}`))
-
     // Check conditional nodes: literal vs variable validValues
     const cueVarDefs: VariableDefinition[] = [...groupVariables, ...cueVariables]
     checkConditionalValidValues(cue.name, 'cue', cue.nodes.logic ?? [], cueVarDefs, semanticErrors)
@@ -426,6 +427,14 @@ export interface EffectValidationResult<T = EffectFile> {
   /** Non-fatal findings, as a cue file's validation reports them. */
   warnings?: string[]
   mode?: EffectMode
+  /** The effects a check by effect refused, which `data` leaves out. */
+  refused?: RefusedEffect[]
+}
+
+/** An effect a check by effect refused: its id when it has one, and why. */
+export interface RefusedEffect {
+  id?: string
+  reason: string
 }
 
 /**
@@ -459,16 +468,19 @@ const checkEffectSemantics = (effect: EffectDefinition, semanticErrors: string[]
   checkConditionalValidValues(effect.name, 'effect', logicNodes, effectVarDefs, semanticErrors)
 }
 
+/** How an effect is named in what its check reports. */
+const effectLabel = (effect: Record<string, unknown>): string =>
+  `effect '${typeof effect.name === 'string' ? effect.name : String(effect.id)}'`
+
 /**
- * Validate YARG Effect File (schema + semantic, parity with cue validation).
+ * Checks an effect file of one tree effect by effect. A file whose envelope passes is valid, and
+ * its `data` holds the effects that pass, while `refused` names each other one with why. A second
+ * effect with an id already taken is refused.
  */
-/**
- * Effect-file validation, shared by the two effect trees. They differ only by which schema checks the
- * envelope and which mode the result reports.
- */
-function validateEffectFileForMode<T extends EffectFile>(
+function validateEffectsOneByOne<T extends EffectFile>(
   mode: EffectMode,
-  validate: ValidateFunction,
+  validateFile: ValidateFunction,
+  validateEffect: ValidateFunction<T['effects'][number]>,
   value: unknown,
 ): EffectValidationResult<T> {
   if (!value || typeof value !== 'object') {
@@ -479,36 +491,38 @@ function validateEffectFileForMode<T extends EffectFile>(
   }
 
   const migrated = migrateEasingInEffectFile(value)
-  if (!validate(migrated)) {
+  if (!validateFile(migrated)) {
     return {
       valid: false,
-      errors: formatErrors(validate.errors as DefinedError[]),
+      errors: formatErrors(validateFile.errors as DefinedError[]),
       mode,
     }
   }
 
-  const file = migrated as T
-  const semanticErrors: string[] = []
-
-  const effectIds = new Set<string>()
-  for (const effect of file.effects) {
-    if (effectIds.has(effect.id)) {
+  // The envelope schema holds `effects` to an array of objects.
+  const envelope = migrated as Omit<T, 'effects'> & { effects: Record<string, unknown>[] }
+  const effects: T['effects'][number][] = []
+  const refused: RefusedEffect[] = []
+  for (const effect of envelope.effects) {
+    if (!validateEffect(effect)) {
+      const errors = formatErrors(validateEffect.errors as DefinedError[])
+      const id = typeof effect.id === 'string' ? effect.id : undefined
+      refused.push({ id, reason: `${effectLabel(effect)}: ${errors.join(', ')}` })
+      continue
+    }
+    const semanticErrors: string[] = []
+    if (effects.some((kept) => kept.id === effect.id)) {
       semanticErrors.push(`Duplicate effect id: '${effect.id}'`)
     }
-    effectIds.add(effect.id)
-  }
-
-  for (const effect of file.effects) {
     checkEffectSemantics(effect, semanticErrors)
-  }
-
-  if (semanticErrors.length > 0) {
-    return {
-      valid: false,
-      errors: semanticErrors,
-      mode,
+    if (semanticErrors.length > 0) {
+      refused.push({ id: effect.id, reason: semanticErrors.join(', ') })
+      continue
     }
+    effects.push(effect)
   }
+  // Each effect kept passed the effect schema of this tree, and the rest passed the envelope.
+  const file = { ...envelope, effects } as T
 
   const graphs: WarnedGraph[] = file.effects.map((effect) => ({
     label: `effect '${effect.name}'`,
@@ -530,14 +544,60 @@ function validateEffectFileForMode<T extends EffectFile>(
     errors: [],
     warnings,
     mode,
+    refused,
   }
 }
 
+/** Refuses the whole file for any effect a check by effect refused. */
+function wholeFile<T extends EffectFile>(
+  result: EffectValidationResult<T>,
+): EffectValidationResult<T> {
+  const refused = result.refused ?? []
+  if (refused.length === 0) return result
+  return { valid: false, errors: refused.map((effect) => effect.reason), mode: result.mode }
+}
+
+/**
+ * Checks an effect file of one tree effect by effect, for the loader, which takes the tree from
+ * the file's folder. A file declaring the other mode fails that tree's envelope.
+ */
+export const validateEffectFileByEffect = (
+  mode: EffectMode,
+  value: unknown,
+): EffectValidationResult =>
+  mode === 'yarg'
+    ? validateEffectsOneByOne<YargEffectFile>(
+        mode,
+        validateYargEffectSchema,
+        validateYargEffectDefinition,
+        value,
+      )
+    : validateEffectsOneByOne<AudioEffectFile>(
+        mode,
+        validateAudioEffectSchema,
+        validateAudioEffectDefinition,
+        value,
+      )
+
 export const validateYargEffectFile = (value: unknown): EffectValidationResult<YargEffectFile> =>
-  validateEffectFileForMode<YargEffectFile>('yarg', validateYargEffectSchema, value)
+  wholeFile(
+    validateEffectsOneByOne<YargEffectFile>(
+      'yarg',
+      validateYargEffectSchema,
+      validateYargEffectDefinition,
+      value,
+    ),
+  )
 
 export const validateAudioEffectFile = (value: unknown): EffectValidationResult<AudioEffectFile> =>
-  validateEffectFileForMode<AudioEffectFile>('audio', validateAudioEffectSchema, value)
+  wholeFile(
+    validateEffectsOneByOne<AudioEffectFile>(
+      'audio',
+      validateAudioEffectSchema,
+      validateAudioEffectDefinition,
+      value,
+    ),
+  )
 
 /**
  * Validate against one effect tree's rules, for the loader, which takes the mode from the file's

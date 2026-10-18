@@ -11,6 +11,7 @@ import {
 } from '../../types/nodeCueTypes'
 import { AbstractGraphBuilder, CompiledGraphBase } from './AbstractGraphBuilder'
 import { CompilationError } from './CompilationError'
+import { detectCycles } from '../utils/graphCycles'
 
 /**
  * Error thrown by {@link NodeCueCompiler} when a cue graph is invalid. A
@@ -90,6 +91,11 @@ export class NodeCueCompiler extends AbstractGraphBuilder {
         `At least one action, event raiser, event listener, or effect raiser node is required. Cue '${definition.name}' (${cueKeyOf(definition)}) has none.`,
       )
     }
+
+    // Cue-specific policy: a loop of logic nodes none of which can wait runs without end, so the
+    // cue holding it is refused and the rest of its file loads.
+    const [loop] = detectCycles(definition.connections, logic)
+    if (loop) throw new NodeCueCompilationError(loop)
 
     // Cue-specific extra map: effect-raiser nodes (also valid connection endpoints).
     const effectRaiserMap = new Map(effectRaisers.map((raiser) => [raiser.id, raiser]))

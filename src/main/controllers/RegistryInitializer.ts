@@ -133,9 +133,10 @@ export class RegistryInitializer {
       summary.errors.forEach((err) => log.error(`[${label}]`, err))
       summary.migrations.forEach((note) => log.info(`[${label}]`, note))
       summary.unsaved.forEach((note) => log.warn(`[${label}]`, note))
-      const { errors, migrations, unsaved } = summary
-      if (errors.length > 0 || migrations.length > 0 || unsaved.length > 0) {
-        this.ctx.pushValidationError({ source, errors, migrations, unsaved })
+      summary.renames.forEach((note) => log.warn(`[${label}]`, note))
+      const { errors, migrations, unsaved, renames } = summary
+      if ([errors, migrations, unsaved, renames].some((notes) => notes.length > 0)) {
+        this.ctx.pushValidationError({ source, errors, migrations, unsaved, renames })
       }
       await loader.startWatching()
     } catch (error) {

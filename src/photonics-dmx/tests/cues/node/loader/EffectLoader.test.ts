@@ -124,7 +124,7 @@ describe('EffectLoader.loadAll', () => {
     fs.rmSync(outside, { recursive: true, force: true })
   })
 
-  it('skips a file whose link leads outside the effect root', async () => {
+  it('refuses a file whose link leads outside the effect folder, saying why', async () => {
     const yargDir = path.join(tmpDir, 'node-data', 'effects', 'yarg')
     fs.mkdirSync(yargDir, { recursive: true })
     const write = (filePath: string, groupId: string): void =>
@@ -137,8 +137,14 @@ describe('EffectLoader.loadAll', () => {
     try {
       const result = await loader.loadAll()
 
-      expect(loader.getSummary().yarg.map((s) => path.basename(s.path))).toEqual(['inside.json'])
-      expect(result.loaded).toBe(1)
+      const reason =
+        'This file links outside the yarg effect folder, so it is not loaded. Move the file it links to into the folder.'
+      expect(result).toEqual(
+        expect.objectContaining({ loaded: 1, failed: 1, errors: [`linked.json: ${reason}`] }),
+      )
+      const [inside, linked] = loader.getSummary().yarg
+      expect(path.basename(inside.path)).toBe('inside.json')
+      expect(linked).toEqual(expect.objectContaining({ errors: [reason], effectCount: 0 }))
     } finally {
       warn.mockRestore()
     }
@@ -205,6 +211,22 @@ describe('EffectLoader.saveFile group id uniqueness', () => {
     await expect(loader.saveFile('yarg', 'aux', minimalYargEffectFixture('aux'))).rejects.toThrow(
       /Invalid filename/,
     )
+  })
+
+  it('loads and saves a file an older build left under a name Windows cannot hold', async () => {
+    const yargDir = path.join(tmpDir, 'node-data', 'effects', 'yarg')
+    fs.mkdirSync(yargDir, { recursive: true })
+    const file = minimalYargEffectFixture('live')
+    fs.writeFileSync(path.join(yargDir, 'rock: live.json'), JSON.stringify(file), 'utf-8')
+
+    const result = await loader.loadAll()
+    const edited = { ...file, group: { ...file.group, name: 'Edited' } }
+    await loader.saveFile('yarg', 'rock: live.json', edited)
+
+    expect(result.renames).toEqual([expect.stringMatching(/^rock: live\.json: Windows cannot/)])
+    const stored = JSON.parse(fs.readFileSync(path.join(yargDir, 'rock: live.json'), 'utf-8'))
+    expect(stored.group.name).toBe('Edited')
+    expect(loader.getSummary().yarg[0].rename).toMatch(/Rename the file in its folder/)
   })
 
   it('refuses a create-only save over an existing file and leaves it as it was', async () => {
@@ -546,7 +568,7 @@ describe('EffectLoader watcher reports', () => {
     expect(loader.getSummary().yarg).toEqual([])
   })
 
-  it('drops a file the watcher reports once it links outside the effect folder', async () => {
+  it('refuses a file the watcher reports once it links outside the effect folder', async () => {
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'effect-outside-'))
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
     try {
@@ -558,7 +580,10 @@ describe('EffectLoader watcher reports', () => {
 
       await loader.reportChange(saved)
 
-      expect(loader.getSummary().yarg).toEqual([])
+      expect(loader.getSummary().yarg).toEqual([
+        expect.objectContaining({ path: saved, errors: [expect.stringMatching(/links outside/)] }),
+      ])
+      expect([...(await loader.readEffectFilesByGroupId('yarg')).keys()]).toEqual([])
     } finally {
       warn.mockRestore()
       fs.rmSync(outside, { recursive: true, force: true })

@@ -125,6 +125,20 @@ export function findLoops(
   return loops.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
 }
 
+/**
+ * Reports each loop made of logic nodes alone in which none can wait. A loop through a delay runs
+ * one pass per delay, as a loop through a waiting action does.
+ */
+export const detectCycles = (
+  connections: readonly Edge[],
+  logicNodes: readonly Pick<LogicNode, 'id' | 'logicType'>[],
+): string[] => {
+  const logicIds = new Set(logicNodes.filter((node) => !logicMayWait(node)).map((node) => node.id))
+  return findLoops(connections, logicIds).map(
+    (loop) => `Circular dependency detected: ${loop.join(' → ')}`,
+  )
+}
+
 /** Whether `to` can be reached from `from` along edges between nodes in `nodeIds`. */
 export function reaches(
   edges: readonly Edge[],

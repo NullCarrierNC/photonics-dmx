@@ -72,6 +72,16 @@ function seedSource(files: Record<string, string>): void {
   }
 }
 
+/** Ships one file in the YARG cue folder, and returns that folder in `appData`. */
+function seedYargFolder(appData: string): string {
+  seedSource({
+    'node-data/cues/yarg/yarg-fade.json': JSON.stringify({ cueVersion: 4, group: { id: 'f' } }),
+  })
+  const folder = path.join(appData, 'node-data', 'cues', 'yarg')
+  fs.mkdirSync(folder, { recursive: true })
+  return folder
+}
+
 const retiredCopies = (dir: string, name: string): string[] =>
   fs.readdirSync(dir).filter((f) => f.startsWith(`${name}.retired-`))
 
@@ -331,29 +341,40 @@ describe('copyDefaultData', () => {
     expect(fs.existsSync(path.join(appData, 'b-cue.json'))).toBe(true)
   })
 
-  it('sets aside a seeded file the build does not ship, keeping its bytes', async () => {
-    seedSource({ 'kept.json': JSON.stringify({ cueVersion: 1 }) })
+  it('sets aside a seeded file an earlier build shipped and this one does not, keeping its bytes', async () => {
+    const yarg = seedYargFolder(appData)
     const gone = JSON.stringify({ cueVersion: 3, bundled: true, marker: 'edited' })
-    fs.writeFileSync(path.join(appData, 'gone.json'), gone)
+    fs.writeFileSync(path.join(yarg, 'yarg-alt1.json'), gone)
 
     await copyDefaultData(appRoot, appData)
 
-    expect(fs.existsSync(path.join(appData, 'gone.json'))).toBe(false)
-    const [copy] = retiredCopies(appData, 'gone.json')
-    expect(fs.readFileSync(path.join(appData, copy), 'utf-8')).toBe(gone)
+    expect(fs.existsSync(path.join(yarg, 'yarg-alt1.json'))).toBe(false)
+    const [copy] = retiredCopies(yarg, 'yarg-alt1.json')
+    expect(fs.readFileSync(path.join(yarg, copy), 'utf-8')).toBe(gone)
   })
 
-  it('sets aside a seeded file the build does not ship through a transient lock', async () => {
-    seedSource({ 'kept.json': JSON.stringify({ cueVersion: 1 }) })
+  it('sets aside a seeded file this build does not ship through a transient lock', async () => {
+    const yarg = seedYargFolder(appData)
     const gone = JSON.stringify({ cueVersion: 3, bundled: true, marker: 'edited' })
-    fs.writeFileSync(path.join(appData, 'gone.json'), gone)
+    fs.writeFileSync(path.join(yarg, 'yarg-alt1.json'), gone)
     refuseMoveAside(1, '.retired-')
 
     await copyDefaultData(appRoot, appData)
 
-    expect(fs.existsSync(path.join(appData, 'gone.json'))).toBe(false)
-    const [copy] = retiredCopies(appData, 'gone.json')
-    expect(fs.readFileSync(path.join(appData, copy), 'utf-8')).toBe(gone)
+    expect(fs.existsSync(path.join(yarg, 'yarg-alt1.json'))).toBe(false)
+    const [copy] = retiredCopies(yarg, 'yarg-alt1.json')
+    expect(fs.readFileSync(path.join(yarg, copy), 'utf-8')).toBe(gone)
+  })
+
+  it('keeps a copy of a shipped library under a name no build shipped', async () => {
+    const yarg = seedYargFolder(appData)
+    const copy = JSON.stringify({ cueVersion: 4, bundled: true, group: { id: 'my-fade' } })
+    fs.writeFileSync(path.join(yarg, 'yarg-fade copy.json'), copy)
+
+    await copyDefaultData(appRoot, appData)
+
+    expect(fs.readFileSync(path.join(yarg, 'yarg-fade copy.json'), 'utf-8')).toBe(copy)
+    expect(fs.readdirSync(yarg).filter((f) => f.includes('.retired-'))).toEqual([])
   })
 
   it("leaves a file that is the user's, unreadable or still shipped", async () => {
@@ -377,33 +398,41 @@ describe('copyDefaultData', () => {
   })
 
   it('keeps a seeded file whose name differs from the shipped one only in case', async () => {
-    seedSource({ 'lib.json': JSON.stringify({ cueVersion: 3, group: { id: 'lib' } }) })
-    const upper = JSON.stringify({ cueVersion: 3, bundled: true, group: { id: 'lib' } })
-    fs.writeFileSync(path.join(appData, 'Lib.json'), upper)
-    const foldsCase = fs.existsSync(path.join(appData, 'lib.json'))
+    const yarg = seedYargFolder(appData)
+    const upper = JSON.stringify({ cueVersion: 4, bundled: true, group: { id: 'f' } })
+    fs.writeFileSync(path.join(yarg, 'Yarg-Fade.json'), upper)
+    const foldsCase = fs.existsSync(path.join(yarg, 'yarg-fade.json'))
 
     await copyDefaultData(appRoot, appData)
     await copyDefaultData(appRoot, appData)
 
-    const listed = fs.readdirSync(appData)
-    if (foldsCase) {
-      expect(listed).toEqual(['Lib.json'])
-      expect(fs.readFileSync(path.join(appData, 'Lib.json'), 'utf-8')).toBe(upper)
-    } else {
-      expect(listed.filter((name) => !name.includes('.retired-')).sort()).toEqual(['lib.json'])
-      expect(retiredCopies(appData, 'Lib.json')).toHaveLength(1)
-    }
+    const listed = fs.readdirSync(yarg).sort()
+    expect(listed).toEqual(foldsCase ? ['Yarg-Fade.json'] : ['Yarg-Fade.json', 'yarg-fade.json'])
+    expect(fs.readFileSync(path.join(yarg, 'Yarg-Fade.json'), 'utf-8')).toBe(upper)
   })
 
-  it('retires nothing in a folder the build seeds no files into', async () => {
-    seedSource({ 'cues/kept.json': JSON.stringify({}) })
-    fs.mkdirSync(path.join(appData, 'cues'), { recursive: true })
-    fs.writeFileSync(path.join(appData, 'root.json'), JSON.stringify({ bundled: true }))
-    fs.writeFileSync(path.join(appData, 'cues', 'gone.json'), JSON.stringify({ bundled: true }))
+  it('keeps a file an earlier build shipped when this build ships it again', async () => {
+    seedSource({ 'node-data/cues/yarg/yarg-alt1.json': JSON.stringify({ cueVersion: 2 }) })
+    const yarg = path.join(appData, 'node-data', 'cues', 'yarg')
+    fs.mkdirSync(yarg, { recursive: true })
+    const seeded = JSON.stringify({ cueVersion: 2, bundled: true })
+    fs.writeFileSync(path.join(yarg, 'yarg-alt1.json'), seeded)
 
     await copyDefaultData(appRoot, appData)
 
-    expect(fs.existsSync(path.join(appData, 'root.json'))).toBe(true)
-    expect(retiredCopies(path.join(appData, 'cues'), 'gone.json')).toHaveLength(1)
+    expect(fs.readdirSync(yarg)).toEqual(['yarg-alt1.json'])
+    expect(fs.readFileSync(path.join(yarg, 'yarg-alt1.json'), 'utf-8')).toBe(seeded)
+  })
+
+  it('retires a file only in the folder the build that shipped it seeded it into', async () => {
+    const yarg = seedYargFolder(appData)
+    const gone = JSON.stringify({ bundled: true })
+    fs.writeFileSync(path.join(yarg, 'tests.json'), gone)
+    fs.writeFileSync(path.join(appData, 'yarg-alt1.json'), gone)
+
+    await copyDefaultData(appRoot, appData)
+
+    expect(fs.readFileSync(path.join(yarg, 'tests.json'), 'utf-8')).toBe(gone)
+    expect(fs.readFileSync(path.join(appData, 'yarg-alt1.json'), 'utf-8')).toBe(gone)
   })
 })

@@ -19,14 +19,15 @@ import type { IpcAppliedResult, IpcErrorResult, IpcSavedResult, IpcSuccessResult
 
 /**
  * What a startup load of the cue or effect files has to tell the user: files it refused, changes
- * it made and saved to files an older build wrote, and files it read differently and left as they
- * are on disk.
+ * it made and saved to files an older build wrote, files it read differently and left as they are
+ * on disk, and files whose names Windows cannot hold.
  */
 export interface CueFileLoadReport {
   source: 'node-cue' | 'effect'
   errors: string[]
   migrations: string[]
   unsaved: string[]
+  renames: string[]
 }
 
 export interface ConfigInvokeMap {

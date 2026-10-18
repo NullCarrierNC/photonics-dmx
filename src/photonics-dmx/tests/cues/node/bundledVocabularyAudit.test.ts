@@ -123,7 +123,7 @@ const ALLOWED = [
   /Rb3GameModeManager|AudioGameModeManager/,
 ]
 const ALLOWED_NAMES =
-  /^(YargCueData|YargNetworkListener|YargParseResult|YargParseRejectReason|parseYargPacket|YargEffectFile|YargEffectDefinition|CompiledYargEffect|compileYargEffect|validateYargEffectFile|validateYargEffectSchema|validateYargNodeCueFile|validateYargSchema|getYargEventCategories)$/
+  /^(YargCueData|YargNetworkListener|YargParseResult|YargParseRejectReason|parseYargPacket|YargEffectFile|YargEffectDefinition|CompiledYargEffect|compileYargEffect|validateYargEffectFile|validateYargEffectSchema|validateYargEffectDefinition|validateYargNodeCueFile|validateYargSchema|getYargEventCategories)$/
 
 describe('the engine carries no stale game names', () => {
   const files = engineSources()

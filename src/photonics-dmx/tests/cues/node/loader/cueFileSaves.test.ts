@@ -202,6 +202,23 @@ describe('saving a cue file', () => {
       expect(yarg.getEnabledGroups()).not.toContain('user-one')
     })
 
+    it('saves an edit to a file whose cues on disk all fail to compile too', async () => {
+      const filePath = path.join(baseDir, 'node-data', 'cues', 'yarg', 'user-one.json')
+      fs.writeFileSync(filePath, JSON.stringify(broken, null, 2))
+      await loader.reload()
+      const edited = { ...broken, group: { ...broken.group, name: 'Edited' } }
+
+      await expect(loader.saveFile('yarg', 'user-one.json', edited)).resolves.toMatchObject({
+        success: true,
+      })
+
+      expect(JSON.parse(onDisk('user-one.json')).group.name).toBe('Edited')
+      expect(yarg.getAllGroups()).not.toContain('user-one')
+      expect(listed('user-one.json')?.errors).toEqual([
+        expect.stringMatching(/^No cue in the group compiled\. .*'blinding' is not a known/),
+      ])
+    })
+
     it('writes no new file', async () => {
       await expect(
         loader.saveFile('yarg', 'user-one.json', broken, { createOnly: true }),
@@ -212,6 +229,48 @@ describe('saving a cue file', () => {
       )
       expect(listed('user-one.json')).toBeUndefined()
       expect(yarg.getAllGroups()).not.toContain('user-one')
+    })
+  })
+
+  describe('that an older build saved under a name Windows cannot hold', () => {
+    const name = 'rock: live.json'
+    const yargDir = (): string => path.join(baseDir, 'node-data', 'cues', 'yarg')
+    const note = `Windows cannot hold this name. '${name}' holds a character a file name cannot (< > : " / \\ | ? *). Rename the file in its folder.`
+
+    beforeEach(() => {
+      fs.writeFileSync(path.join(yargDir(), name), JSON.stringify(good, null, 2))
+    })
+
+    it('loads it and asks for a rename', async () => {
+      const result = await loader.reload()
+
+      expect(result).toEqual(expect.objectContaining({ loaded: 1, failed: 0 }))
+      expect(result.renames).toEqual([`${name}: ${note}`])
+      expect(listed(name)?.rename).toBe(note)
+      expect(yarg.getAllGroups()).toContain('user-one')
+    })
+
+    it('saves it under that name', async () => {
+      await loader.reload()
+      const edited = { ...good, group: { ...good.group, name: 'Edited' } }
+
+      await expect(loader.saveFile('yarg', name, edited)).resolves.toMatchObject({ success: true })
+
+      expect(JSON.parse(onDisk(name)).group.name).toBe('Edited')
+      expect(listed(name)?.rename).toBe(note)
+    })
+
+    it('refuses that name and another like it for a new file', async () => {
+      await loader.reload()
+      const other = { ...good, group: { ...good.group, id: 'user-two' } }
+
+      await expect(loader.saveFile('yarg', name, good, { createOnly: true })).rejects.toThrow(
+        /Invalid filename/,
+      )
+      await expect(loader.saveFile('yarg', 'rock: new.json', other)).rejects.toThrow(
+        /Invalid filename/,
+      )
+      expect(fs.readdirSync(yargDir())).toEqual([name])
     })
   })
 

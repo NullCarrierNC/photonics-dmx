@@ -54,7 +54,7 @@ describe('effect file node schema', () => {
     (logicType) => {
       const result = validateYargEffectFile(fileWithLogic({ logicType }))
       expect(result.valid).toBe(false)
-      expect(result.errors.some((e) => e.startsWith('/effects/0/nodes/logic/0'))).toBe(true)
+      expect(result.errors).toEqual([expect.stringMatching(/^effect '.+': \/nodes\/logic\/0: /)])
     },
   )
 
