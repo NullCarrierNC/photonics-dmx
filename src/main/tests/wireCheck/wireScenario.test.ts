@@ -67,6 +67,16 @@ describe('wire scenarios', () => {
     ).toEqual([])
   })
 
+  it('needs a rate above 0 for each wire sender that names one', () => {
+    const base = { name: 'x', files: {}, steps: [{ type: 'idle', durationMs: 10 }] }
+    for (const senderRatesHz of [{ sacn: 0 }, { artnet: 'fast' }, { enttecpro: 10 }, [10]]) {
+      expect(scenarioProblems({ ...base, senderRatesHz })).toEqual([
+        'senderRatesHz must give sacn or artnet a rate above 0',
+      ])
+    }
+    expect(scenarioProblems({ ...base, senderRatesHz: { sacn: 10, artnet: 30 } })).toEqual([])
+  })
+
   it('needs each cue file path to name a file by a non-empty path', () => {
     const base = { name: 'x', files: {}, steps: [{ type: 'idle', durationMs: 10 }] }
     expect(scenarioProblems({ ...base, cueFilePaths: { 'cues/yarg/a.json': '' } })).toEqual([
