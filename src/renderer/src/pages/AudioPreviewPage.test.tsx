@@ -9,6 +9,7 @@ import type { DmxFixture } from '../../../photonics-dmx/types'
 import { FixtureTypes } from '../../../photonics-dmx/types'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import AudioPreviewPage from './AudioPreviewPage'
+import { yargListenerEnabledAtom } from '../atoms'
 
 jest.mock(
   '../ipcApi',
@@ -73,6 +74,18 @@ describe('AudioPreviewPage audio switch', () => {
       expect(audioSwitch().closest('[title]')?.getAttribute('title')).toBe(reason),
     )
     expect(audioSwitch().disabled).toBe(true)
+  })
+
+  it('names the running input while it is held', async () => {
+    renderWithProviders(<AudioPreviewPage />, {
+      seed: (set) => set(yargListenerEnabledAtom, true),
+    })
+
+    await waitFor(() =>
+      expect(audioSwitch().closest('[title]')?.getAttribute('title')).toBe(
+        'Only one input runs at a time. Turn off YARG first.',
+      ),
+    )
   })
 
   it('is held while no light is configured', async () => {

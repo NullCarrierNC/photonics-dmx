@@ -25,6 +25,8 @@ const DmxSettingsAccordion = ({ startOpen }: DmxSettingsProps) => {
     lifecycleLocked,
     lightsNotConfigured: hasInvalidConfig,
     noActiveRig,
+    inputsNotReady,
+    inputTitle,
   } = useIoSwitchHolds()
 
   useEffect(() => {
@@ -46,18 +48,24 @@ const DmxSettingsAccordion = ({ startOpen }: DmxSettingsProps) => {
           <div className="mb-6">
             <h3 className="text-md font-medium mb-3 text-gray-700 dark:text-gray-300">Input</h3>
             <div className="flex flex-row gap-8 items-start flex-wrap">
-              <ListenerToggle
-                listener="yarg"
-                notReady={hasInvalidConfig}
-                disabled={lifecycleLocked}
-              />
-              <ListenerToggle
-                listener="rb3"
-                notReady={hasInvalidConfig}
-                disabled={lifecycleLocked}
-              />
+              <span title={inputTitle('yarg')}>
+                <ListenerToggle
+                  listener="yarg"
+                  notReady={inputsNotReady}
+                  disabled={lifecycleLocked}
+                />
+              </span>
+              <span title={inputTitle('rb3')}>
+                <ListenerToggle
+                  listener="rb3"
+                  notReady={inputsNotReady}
+                  disabled={lifecycleLocked}
+                />
+              </span>
               {showAudioToggle && (
-                <AudioToggle notReady={hasInvalidConfig} disabled={lifecycleLocked} />
+                <span title={inputTitle('audio')}>
+                  <AudioToggle notReady={inputsNotReady} disabled={lifecycleLocked} />
+                </span>
               )}
             </div>
           </div>

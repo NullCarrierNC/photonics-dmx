@@ -1,7 +1,16 @@
 import { useAtomValue } from 'jotai'
-import { dmxRigsAtom, dmxRigsLoadedAtom, myValidDmxLightsAtom } from '../atoms'
+import {
+  audioListenerEnabledAtom,
+  dmxRigsAtom,
+  dmxRigsLoadedAtom,
+  myValidDmxLightsAtom,
+  rb3eListenerEnabledAtom,
+  yargListenerEnabledAtom,
+} from '../atoms'
 import type { LifecyclePhase } from '../../../shared/ipcTypes'
 import { isLifecycleBusy, useLifecyclePhase } from './useLifecyclePhase'
+
+type IoInput = 'yarg' | 'rb3' | 'audio'
 
 export interface IoSwitchHolds {
   lifecyclePhase: LifecyclePhase
@@ -20,6 +29,30 @@ export interface IoSwitchHolds {
   inputsNotReady: boolean
   /** Why a held input switch is held, for its tooltip, or null when only its own state holds it. */
   inputHoldReason: string | null
+  /** The tooltip for an input switch while it is held. */
+  inputTitle: (input: IoInput) => string | undefined
+  /** The tooltip for an output switch while it is held, given whether its output runs. */
+  outputTitle: (running: boolean) => string | undefined
+}
+
+const INPUTS: readonly IoInput[] = ['yarg', 'rb3', 'audio']
+const INPUT_NAMES: Record<IoInput, string> = { yarg: 'YARG', rb3: 'RB3E', audio: 'Audio' }
+
+/**
+ * Why a stopped input switch is held: the shared reason first, then the input already running,
+ * since only one runs at a time.
+ */
+function heldInputReason(
+  running: boolean,
+  holdReason: string | null,
+  lifecycleLocked: boolean,
+  runningOther: string | null,
+): string | undefined {
+  if (lifecycleLocked) return holdReason ?? undefined
+  if (running) return undefined
+  if (holdReason) return holdReason
+  if (runningOther) return `Only one input runs at a time. Turn off ${runningOther} first.`
+  return undefined
 }
 
 /** The holds the input and output switches share, wherever they are drawn. */
@@ -28,6 +61,11 @@ export function useIoSwitchHolds(): IoSwitchHolds {
   const rigs = useAtomValue(dmxRigsAtom)
   const rigsLoaded = useAtomValue(dmxRigsLoadedAtom)
   const lifecyclePhase = useLifecyclePhase()
+  const inputsRunning: Record<IoInput, boolean> = {
+    yarg: useAtomValue(yargListenerEnabledAtom),
+    rb3: useAtomValue(rb3eListenerEnabledAtom),
+    audio: useAtomValue(audioListenerEnabledAtom),
+  }
   const lifecycleLocked = isLifecycleBusy(lifecyclePhase)
   const lightsNotConfigured = validDmxLights.length === 0
   const noActiveRig = rigsLoaded && !lightsNotConfigured && !rigs.some((rig) => rig.active)
@@ -47,6 +85,18 @@ export function useIoSwitchHolds(): IoSwitchHolds {
     ? 'Close the DMX Console before enabling an input.'
     : sharedHoldReason
 
+  const inputTitle = (input: IoInput): string | undefined => {
+    const other = INPUTS.find((name) => name !== input && inputsRunning[name])
+    return heldInputReason(
+      inputsRunning[input],
+      inputHoldReason,
+      lifecycleLocked,
+      other ? INPUT_NAMES[other] : null,
+    )
+  }
+  const outputTitle = (running: boolean): string | undefined =>
+    lifecycleLocked || (lightsNotConfigured && !running) ? sharedHoldReason ?? undefined : undefined
+
   return {
     lifecyclePhase,
     lifecycleLocked,
@@ -55,5 +105,7 @@ export function useIoSwitchHolds(): IoSwitchHolds {
     sharedHoldReason,
     inputsNotReady,
     inputHoldReason,
+    inputTitle,
+    outputTitle,
   }
 }
