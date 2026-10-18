@@ -9,6 +9,7 @@ const REPO = join(__dirname, '../../../..')
 const TOOLS = [
   'cue-sim-check.mjs',
   'cueSimCore.cjs',
+  'cueVersionManifestCore.cjs',
   'cueSimWatchdog.cjs',
   'cue-sim-worker.cjs',
   'coverageThresholdCore.cjs',
