@@ -28,7 +28,10 @@ function makeChainStub(rigId: string, isPrimary: boolean): RigChain {
     rigId,
     isPrimary,
     dmxLightManager: {} as DmxLightManager,
-    sequencer: { onMotionPatternsCleared: () => () => {} } as unknown as Sequencer,
+    sequencer: {
+      onMotionPatternsCleared: () => () => {},
+      onEffectApplied: () => () => {},
+    } as unknown as Sequencer,
     cueHandlers: {
       yarg: null,
       rb3: null,

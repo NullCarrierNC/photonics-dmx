@@ -12,6 +12,7 @@ function makeChainStub(rigId: string, isPrimary: boolean): RigChain {
     dmxLightManager: {} as DmxLightManager,
     sequencer: {
       onMotionPatternsCleared: () => () => {},
+      onEffectApplied: () => () => {},
       schedulePanTiltClear: jest.fn(),
       cancelPanTiltClear: jest.fn(),
     } as unknown as Sequencer,

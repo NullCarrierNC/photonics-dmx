@@ -434,13 +434,20 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     this.chainFanout.strobeState.setActive(strobeType, 'net')
   }
 
-  /** Stops the strobe as a strobe off asks, once its first flash has been shown on every rig. */
+  /**
+   * Stops the strobe as a strobe off asks, once its first flash has been shown on every rig, and
+   * once the flash each rig is in has been shown as long.
+   */
   private stopStrobeAfterFirstFlash(): void {
     let holdMs = 0
+    let flashFrom = this._strobeStartedAt
     if (this._currentStrobeType !== null && this.chainFanout.strobeState.isOutputEnabled()) {
-      for (const rig of this.rigs.values()) holdMs = Math.max(holdMs, rig.firstFlashMs())
+      for (const rig of this.rigs.values()) {
+        holdMs = Math.max(holdMs, rig.firstFlashMs())
+        flashFrom = Math.max(flashFrom, rig.litSince() ?? flashFrom)
+      }
     }
-    this.strobeStopHold.stopAfter(this._strobeStartedAt, holdMs, () => this.clearStrobeEffects())
+    this.strobeStopHold.stopAfter(flashFrom, holdMs, () => this.clearStrobeEffects())
   }
 
   private clearStrobeEffects(): void {

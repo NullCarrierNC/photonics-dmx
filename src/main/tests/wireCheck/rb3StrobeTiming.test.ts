@@ -34,6 +34,8 @@ type StageKitCommand = StrobeCommand | { atMs: number; bank: 'blue'; leds: numbe
 
 /** One send at the scenarios' 44 Hz output, as close as two flashes can be told apart. */
 const SEND_MS = 1000 / 44
+/** One 10 ms frame of the scenario clock. */
+const FRAME_MS = 10
 const STROBE_WINDOW_MS = 1000
 
 /** Light A's white sends from the first strobe command, as ms after it. */
@@ -183,6 +185,26 @@ describe('RB3 cue mode strobes', () => {
       expect(on).toBeDefined()
       expect(off).toBeDefined()
       expect(off!.ms - on!.ms).toBeGreaterThanOrEqual(2 * SEND_MS)
+    },
+  )
+
+  const stopCases = (['cue', 'direct'] as const).flatMap((mode) =>
+    (['slow', 'medium', 'fast', 'fastest'] as const).flatMap((strobe) =>
+      [160, 210, 260, 330, 450].map((strobeMs): [Speed, number, Mode] => [strobe, strobeMs, mode]),
+    ),
+  )
+
+  it.each(stopCases)(
+    'show every flash of a %s strobe held for %i ms for two sends in %s mode',
+    async (strobe, strobeMs, mode) => {
+      const commands: StrobeCommand[] = [
+        { atMs: 0, strobe },
+        { atMs: strobeMs, strobe: 'off' },
+      ]
+      // Sends on the 10 ms clock fall up to a frame apart from the 44 Hz grid.
+      for (const { on, off } of whiteSpans(await whiteSends(mode, commands, strobeMs + 500))) {
+        expect(off - on).toBeGreaterThanOrEqual(2 * SEND_MS - FRAME_MS)
+      }
     },
   )
 

@@ -127,6 +127,20 @@ describe('YARG Stage Kit strobe first flash', () => {
     },
   )
 
+  const stopCases = STROBES.flatMap((strobe) =>
+    [120, 160, 200, 240, 280, 320, 360, 400].map((strobeMs): [StrobeState, number] => [
+      strobe,
+      strobeMs,
+    ]),
+  )
+
+  it.each(stopCases)('show every flash of %s held for %i ms for two sends', async (strobe, ms) => {
+    // Sends on the 10 ms clock fall up to a frame apart from the 44 Hz grid.
+    for (const { on, off } of whiteSpans(await whiteSends(strobe, ms, 0))) {
+      expect(off - on).toBeGreaterThanOrEqual(2 * SEND_MS - FRAME_MS)
+    }
+  })
+
   it.each<StrobeState>(['Strobe_Fast', 'Strobe_Fastest'])(
     'flash %s for the shortest flash after the first',
     async (strobe) => {
