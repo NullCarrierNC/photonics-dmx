@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import {
+  closesLikeAPage,
   createFakeBrowserWindow as mockCreateFakeBrowserWindow,
   type FakeBrowserWindow,
 } from './fakeBrowserWindow'
@@ -28,6 +29,7 @@ jest.mock('../../shared/logger', () => {
   }
 })
 
+import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { WindowManager } from '../WindowManager'
 
 const logError = jest.requireMock<{ __error: jest.Mock }>('../../shared/logger').__error
@@ -71,13 +73,47 @@ describe("a window's page that stops running", () => {
     expect(main.webContents.reload).toHaveBeenCalledTimes(1)
   })
 
-  it('leaves a pop-out window for the user to close or reopen', () => {
+  it('reloads a pop-out window', () => {
+    manager().openDmxPreviewWindow()
+    const preview = lastBuiltWindow()
+
+    preview.webContents.emit('render-process-gone', {}, CRASH)
+
+    expect(preview.webContents.reload).toHaveBeenCalledTimes(1)
+    expect(preview.close).not.toHaveBeenCalled()
+  })
+
+  it('closes a pop-out after a second stop soon after its reload', async () => {
+    const windows = manager()
+    windows.createMainWindow()
+    const main = lastBuiltWindow()
+    windows.openDmxPreviewWindow()
+    const preview = lastBuiltWindow()
+    closesLikeAPage(preview, false)
+
+    preview.webContents.emit('render-process-gone', {}, CRASH)
+    jest.advanceTimersByTime(1000)
+    preview.webContents.emit('render-process-gone', {}, CRASH)
+    await Promise.resolve()
+
+    expect(preview.webContents.reload).toHaveBeenCalledTimes(1)
+    expect(windows.popOutWindows().dmxPreview).toBe(false)
+    expect(main.webContents.send).toHaveBeenLastCalledWith(RENDERER_RECEIVE.POP_OUTS_CHANGED, {
+      dmxPreview: false,
+      audioPreview: false,
+    })
+  })
+
+  it('reloads a cue editor window that stops again after the gap', () => {
     manager().openCueEditorWindow()
     const editor = lastBuiltWindow()
 
     editor.webContents.emit('render-process-gone', {}, CRASH)
+    jest.advanceTimersByTime(11_000)
+    editor.webContents.emit('render-process-gone', {}, CRASH)
 
-    expect(editor.webContents.reload).not.toHaveBeenCalled()
+    expect(editor.webContents.reload).toHaveBeenCalledTimes(2)
+    expect(editor.close).not.toHaveBeenCalled()
   })
 
   it('leaves the main window after a second stop soon after its reload', () => {

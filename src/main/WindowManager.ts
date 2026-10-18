@@ -28,8 +28,8 @@ const onLoadFailure =
     log.error(`Failed to load the ${window} renderer:`, err)
   }
 
-/** How soon after a reload a main window page that stops again is left stopped. */
-const MAIN_RELOAD_GAP_MS = 10_000
+/** How soon after a reload a page that stops again is taken to be unable to run. */
+const PAGE_RELOAD_GAP_MS = 10_000
 
 /** The windows the app opens, at most one of each. */
 type WindowRole = 'main' | 'cueEditor' | 'audioPreview' | 'dmxPreview'
@@ -110,8 +110,8 @@ export class WindowManager {
   private quitting = false
   /** The pages that report unsaved changes, by web contents id. */
   private readonly unsavedPages = new Set<number>()
-  /** When the main window last reloaded after its page stopped. */
-  private mainReloadedAtMs: number | null = null
+  /** When each window last reloaded after its page stopped. */
+  private readonly pageReloadedAtMs = new WeakMap<BrowserWindow, number>()
 
   /**
    * Sets the controller manager for accessing preferences
@@ -302,8 +302,9 @@ export class WindowManager {
   }
 
   /**
-   * A window's page stopped running. The main window stops audio and reloads, unless its page
-   * stopped again within the gap after its last reload, so a page that cannot run is left stopped.
+   * A window's page stopped running, and the window reloads it. A page that stops again within the
+   * gap after its reload cannot run: the main window is left stopped, and any other window closes
+   * so its role can open afresh. The main window stops audio either way.
    */
   private onPageGone(
     role: WindowRole,
@@ -313,15 +314,22 @@ export class WindowManager {
     log.error(
       `The ${WINDOW_SPECS[role].label} window's page stopped: ${details.reason}, exit code ${details.exitCode}`,
     )
-    if (role !== 'main') return
-    this.stopAudio()
+    if (role === 'main') this.stopAudio()
     if (this.quitting || window.isDestroyed()) return
     const now = monotonicNowMs()
-    if (this.mainReloadedAtMs !== null && now - this.mainReloadedAtMs < MAIN_RELOAD_GAP_MS) {
-      log.error('The main window stopped again soon after its reload, so it is left stopped')
+    const reloadedAt = this.pageReloadedAtMs.get(window)
+    if (reloadedAt !== undefined && now - reloadedAt < PAGE_RELOAD_GAP_MS) {
+      if (role === 'main') {
+        log.error('The main window stopped again soon after its reload, so it is left stopped')
+        return
+      }
+      log.error(
+        `The ${WINDOW_SPECS[role].label} window stopped again soon after its reload, closing it`,
+      )
+      window.close()
       return
     }
-    this.mainReloadedAtMs = now
+    this.pageReloadedAtMs.set(window, now)
     window.webContents.reload()
   }
 

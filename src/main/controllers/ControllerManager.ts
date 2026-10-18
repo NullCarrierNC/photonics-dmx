@@ -297,7 +297,10 @@ export class ControllerManager {
     this.isInitialized = true
     // Every path that brings the graph up ends here: cold start, restart reinit and Retry.
     settleGraphUp(this.lifecycle, this.consoleMode, faultMark)
-    if (!this.lifecycle.isFaulted()) this.accessoryOutput.setHeld(false)
+    if (!this.lifecycle.isFaulted()) {
+      this.accessoryOutput.setHeld(false)
+      this.getDmxPublisher()?.liftFaultHold()
+    }
   }
 
   /**
