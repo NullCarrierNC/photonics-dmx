@@ -35,12 +35,12 @@ export function loadAccessories(
   data.accessories.forEach((raw: unknown, i) => {
     const parsed = parseDmxAccessory(raw, `accessories[${i}]`)
     if (!parsed.ok) {
-      reportRepair(`Dropped an accessory that could not be read: ${parsed.error}`, 'dropped')
+      reportRepair(`Dropped an accessory that could not be read: ${parsed.error}`, 'removed')
       changed = true
       return
     }
     if (ids.has(parsed.value.id)) {
-      reportRepair(`Dropped a second accessory with the id ${parsed.value.id}`, 'dropped')
+      reportRepair(`Dropped a second accessory with the id ${parsed.value.id}`, 'removed')
       changed = true
       return
     }

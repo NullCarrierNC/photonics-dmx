@@ -48,6 +48,22 @@ describe('configRecoveryMessages', () => {
     expect(messages[1]).not.toContain('defaults')
   })
 
+  it('reports a removed entry as removed, apart from dropped keys', () => {
+    const messages = configRecoveryMessages([
+      {
+        fileName: 'accessories.json',
+        reason: 'entriesRemoved',
+        message: 'Dropped an accessory that could not be read: accessories[0].channels',
+      },
+      { fileName: 'lightsLayout.json', reason: 'keysDropped', message: 'frontLights[0].spin' },
+    ])
+    expect(messages).toHaveLength(2)
+    const removed = messages.find((m) => m.includes('accessories.json'))
+    expect(removed).toMatch(/could not be read and were removed/)
+    expect(removed).not.toMatch(/Every setting was kept|does not use/)
+    expect(removed).not.toContain('spin')
+  })
+
   it('reports the repairs to a newer version file as read here and left on disk', () => {
     const messages = configRecoveryMessages([
       {
