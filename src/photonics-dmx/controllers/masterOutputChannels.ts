@@ -37,6 +37,8 @@ export function hasDimmerChannel(fixture: DmxFixture): boolean {
 export interface MasterChannelPlan {
   readonly level: ReadonlySet<number>
   readonly blackoutOnly: ReadonlySet<number>
+  /** The accessory channels, which the accessories switch zeroes. */
+  readonly accessories: ReadonlySet<number>
   /** Blackout zeroes all 512 channels and the level applies to none, for the console. */
   readonly wholeUniverse: boolean
 }
@@ -45,6 +47,7 @@ export interface MasterChannelPlan {
 export const CONSOLE_CHANNEL_PLAN: MasterChannelPlan = {
   level: new Set(),
   blackoutOnly: new Set(),
+  accessories: new Set(),
   wholeUniverse: true,
 }
 
@@ -70,23 +73,28 @@ export function buildMasterChannelPlan(fixtures: Iterable<DmxFixture>): MasterCh
     }
   }
   for (const channel of level) blackoutOnly.delete(channel)
-  return { level, blackoutOnly, wholeUniverse: false }
+  return { level, blackoutOnly, accessories: new Set(), wholeUniverse: false }
 }
 
 const CONSOLE_BLACKOUT = blackoutUniverse()
 
 /**
- * `plan` with blackout also zeroing `channels`, for the accessory channels on a wire. A channel a
- * light on the same wire scales stays in `level`, so an accessory there follows the master dimmer.
+ * `plan` with the accessory channels on a wire, which blackout zeroes too. A channel a light on
+ * the same wire scales stays in `level`, so an accessory there follows the master dimmer.
  */
-function withBlackoutChannels(plan: MasterChannelPlan, channels: number[]): MasterChannelPlan {
+function withAccessoryChannels(plan: MasterChannelPlan, channels: number[]): MasterChannelPlan {
   if (channels.length === 0) return plan
   const blackoutOnly = new Set(plan.blackoutOnly)
   for (const channel of channels) {
     if (!plan.level.has(channel)) blackoutOnly.add(channel)
   }
-  return { ...plan, blackoutOnly }
+  return { ...plan, blackoutOnly, accessories: new Set(channels) }
 }
+
+type MasterControls = Pick<
+  MasterOutputState,
+  'getOutputPercent' | 'isBlackoutActive' | 'isAccessoriesOutputEnabled'
+>
 
 /**
  * A frame as the master output leaves it. Returns `buffer` itself when the controls change
@@ -95,17 +103,26 @@ function withBlackoutChannels(plan: MasterChannelPlan, channels: number[]): Mast
 export function applyMasterToFrame(
   buffer: Record<number, number>,
   plan: MasterChannelPlan,
-  master: Pick<MasterOutputState, 'getOutputPercent' | 'isBlackoutActive'>,
+  master: MasterControls,
 ): Record<number, number> {
   const blackout = master.isBlackoutActive()
   const percent = master.getOutputPercent()
   if (blackout && plan.wholeUniverse) return CONSOLE_BLACKOUT
-  if (!blackout && (percent === MASTER_DIMMER_MAX_PERCENT || plan.level.size === 0)) return buffer
+  const accessoriesOff = !master.isAccessoriesOutputEnabled() && plan.accessories.size > 0
+  const levelled = percent !== MASTER_DIMMER_MAX_PERCENT && plan.level.size > 0
+  if (!blackout && !accessoriesOff && !levelled) return buffer
 
   const out = { ...buffer }
-  for (const channel of plan.level) {
-    const value = out[channel]
-    if (value !== undefined) out[channel] = scaleDmxValueByPercent(value, percent)
+  if (levelled) {
+    for (const channel of plan.level) {
+      const value = out[channel]
+      if (value !== undefined) out[channel] = scaleDmxValueByPercent(value, percent)
+    }
+  }
+  if (accessoriesOff) {
+    for (const channel of plan.accessories) {
+      if (out[channel] !== undefined) out[channel] = 0
+    }
   }
   if (blackout) {
     for (const channel of plan.blackoutOnly) {
@@ -128,9 +145,7 @@ export class MasterOutputPlans {
   private readonly slotPlans = new Map<WireSenderId, MasterChannelPlan>()
   private accessoryRows: readonly AccessoryRow[] = []
 
-  constructor(
-    private readonly master: Pick<MasterOutputState, 'getOutputPercent' | 'isBlackoutActive'>,
-  ) {}
+  constructor(private readonly master: MasterControls) {}
 
   public setRigs(rigs: ReadonlyMap<string, PlannedRig>): void {
     this.rigs = [...rigs]
@@ -154,7 +169,7 @@ export class MasterOutputPlans {
       const fixtures = this.rigs
         .filter(([, { rig }]) => rig.outputs === undefined || rig.outputs.includes(wireId))
         .flatMap(([, { manager }]) => [...manager.getAllDmxLights().values()])
-      plan = withBlackoutChannels(
+      plan = withAccessoryChannels(
         buildMasterChannelPlan(fixtures),
         accessoryChannels(this.accessoryRows, wireId),
       )

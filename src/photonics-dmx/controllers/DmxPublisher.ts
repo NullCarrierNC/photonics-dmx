@@ -203,8 +203,6 @@ export class DmxPublisher {
   private _lastIpcPayload: DmxValuesPayload | null = null
   /** The strobe gate the last published frame was computed under. */
   private _framesStrobeGate = true
-  /** The accessories gate the last published frame was computed under. */
-  private _framesAccessoryGate = true
   private readonly _accessoryOutput: AccessoryOutputState | null
   private readonly _unsubscribeAccessoryOutput: () => void
   /** The accessory channels and routing the master plans were last given. */
@@ -482,9 +480,10 @@ export class DmxPublisher {
    * new level up on its next frame anyway, but a rig idle between songs publishes nothing, and a
    * blackout that waited for the next cue would not be a blackout.
    *
-   * The level and blackout apply as frames leave the output delay, so the frame each wire shows
-   * goes out again under them and held frames keep their timing. The strobe gate applies as a
-   * frame is computed, so a change to it drops held frames and publishes the current look now.
+   * The level, blackout and accessories switch apply as frames leave the output delay, so the frame
+   * each wire shows goes out again under them and held frames keep their timing. The strobe gate
+   * applies as a frame is computed, so a change to it drops held frames and publishes the current
+   * look now.
    * Console frames are raw and the strobe gate leaves them alone, so in console mode a gate change
    * keeps the held frames, the release of other senders' channels among them.
    */
@@ -493,12 +492,8 @@ export class DmxPublisher {
       return
     }
     const strobeGate = this._masterOutput.isStrobeOutputEnabled()
-    const accessoryGate = this._masterOutput.isAccessoriesOutputEnabled()
-    const gateMoved =
-      strobeGate !== this._framesStrobeGate || accessoryGate !== this._framesAccessoryGate
-    if (gateMoved && !this._manualMode) {
+    if (strobeGate !== this._framesStrobeGate && !this._manualMode) {
       this._framesStrobeGate = strobeGate
-      this._framesAccessoryGate = accessoryGate
       // The governor reset puts the re-emit on the leading edge.
       this._resetGovernorAllSlots()
       this._wireDelay.emitNow(() => this.publishNow(this._lastPublishedLights))
@@ -793,12 +788,10 @@ export class DmxPublisher {
 
     // 5. The accessories, written over the lights before the master output stage.
     const accessoryRows = this._accessoryOutput?.getRows() ?? []
-    this._framesAccessoryGate = this._masterOutput.isAccessoriesOutputEnabled()
     const accessoryPreview: AccessoryPreviewValues | null =
       ipcEnabled && accessoryRows.length > 0 ? {} : null
     writeAccessoryRows(
       accessoryRows,
-      this._framesAccessoryGate,
       (outputs) => this._resolveRigOutputs({ outputs }, enabledWireSenders),
       (wireId) => this._governor.slotFor(wireId).buffer,
       accessoryPreview,
