@@ -32,8 +32,7 @@ export class AudioGameModeManager {
   }
 
   public start(): void {
-    const pool = this.rotationPool()
-    this.primaryCue = pickRandom(pool.length > 0 ? pool : this.anyCues()) ?? ''
+    this.primaryCue = pickRandom(this.rotationPool()) ?? ''
     this.dwell.clearPending()
     this.scheduleNextSwitch()
     this.dwell.emit()
@@ -48,9 +47,7 @@ export class AudioGameModeManager {
    * edits, cue hot-reloads) don't yank the lights to a new cue and reset the schedule.
    */
   public ensureValidPrimary(): void {
-    const pool = this.rotationPool()
-    const eligible = pool.length > 0 ? pool : this.anyCues()
-    if (this.primaryCue !== '' && eligible.includes(this.primaryCue)) {
+    if (this.primaryCue !== '' && this.rotationPool().includes(this.primaryCue)) {
       // Active cue still valid: leave it and its dwell timer running, just re-broadcast state.
       this.dwell.emit()
       return
@@ -112,20 +109,9 @@ export class AudioGameModeManager {
       : filterPrimaryRotationPool(this.registry, this.registry.getDefaultGroupCueTypes())
   }
 
-  /** Every cue from the enabled groups, or from the default group when they hold none. */
-  private anyCues(): AudioCueType[] {
-    return this.registry.getAvailableCueTypes()
-  }
-
   private switchToNextCue(): void {
     const prev = this.primaryCue
-    const pool = this.rotationPool()
-    if (pool.length > 0) {
-      this.primaryCue = pickOther(pool, this.primaryCue) ?? this.primaryCue
-    } else {
-      const fallback = this.anyCues()
-      this.primaryCue = pickOther(fallback, this.primaryCue) ?? fallback[0] ?? this.primaryCue
-    }
+    this.primaryCue = pickOther(this.rotationPool(), this.primaryCue) ?? this.primaryCue
     if (this.primaryCue !== prev) {
       this.onCueSwitch?.(this.primaryCue)
     }

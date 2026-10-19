@@ -117,6 +117,16 @@ describe('AudioGameModeManager pool when the enabled groups hold only strobes', 
 
     expect(mgr.getActivePrimaryCue()).toBe('default-wash')
   })
+
+  it('leaves the primary empty when the default group holds only strobes too', () => {
+    registry.registerGroup(group('g-default', [cue('default-strobe', 'strobe')]))
+    const mgr = new AudioGameModeManager(config)
+
+    mgr.start()
+    mgr.ensureValidPrimary()
+
+    expect(mgr.getActivePrimaryCue()).toBe('')
+  })
 })
 
 describe('AudioGameModeManager dwell', () => {

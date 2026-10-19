@@ -3,13 +3,24 @@ import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
 import type { AudioCueType } from '../cues/types/audioCueTypes'
 import { pickRandom } from '../helpers/utils'
 
-export function getCueStyle(registry: AudioCueRegistry, cueType: AudioCueType): IAudioCue['style'] {
-  const cue = registry.getCueImplementation(cueType)
-  return cue?.style
+/** A strobe-style cue plays only in the strobe slot, so it is never the audio look. */
+export function isStrobeStyle(cue: IAudioCue | null): boolean {
+  return cue?.style === 'strobe'
 }
 
 export function isStrobeStyleCue(registry: AudioCueRegistry, cueType: AudioCueType): boolean {
-  return getCueStyle(registry, cueType) === 'strobe'
+  return isStrobeStyle(registry.getCueImplementation(cueType))
+}
+
+/** The first audio look the enabled groups offer, or any group when they offer none. */
+export function firstAudioLook(registry: AudioCueRegistry): AudioCueType {
+  const firstLook = (cueTypes: AudioCueType[]): AudioCueType | undefined =>
+    cueTypes.find((cueType) => !isStrobeStyleCue(registry, cueType))
+  return (
+    firstLook(registry.getAvailableCueTypes()) ??
+    firstLook(registry.getAvailableCueTypes(true)) ??
+    ''
+  )
 }
 
 /**

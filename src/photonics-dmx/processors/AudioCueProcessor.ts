@@ -10,7 +10,7 @@ import { AudioCueHandler } from '../cueHandlers/AudioCueHandler'
 import { createAudioMotionCoordinator } from '../cueHandlers/audioMotionCoordinator'
 import type { AudioSecondaryRuntime } from './AudioSecondaryRuntime'
 import type { ChainFanout } from '../controllers/ChainFanout'
-import { rollStrobeCueType } from './audioStrobeHelpers'
+import { firstAudioLook, isStrobeStyle, rollStrobeCueType } from './audioStrobeHelpers'
 import { AudioGameModeManager } from './AudioGameModeManager'
 import { AudioIdleController } from './AudioIdleController'
 import { DEFAULT_STROBE_WATCHDOG_MS, StrobeWatchdog } from './strobeWatchdog'
@@ -406,12 +406,16 @@ export class AudioCueProcessor {
   }
 
   /**
-   * Force the primary cue type when it is available
+   * Force the primary cue type when it is available and is a look
    */
   public setActiveCueType(cueType: AudioCueType): boolean {
     const cue = this.registry.getCueImplementation(cueType)
     if (!cue) {
       log.warn(`AudioCueProcessor: Requested cue ${cueType} is not available in enabled groups`)
+      return false
+    }
+    if (isStrobeStyle(cue)) {
+      log.warn(`AudioCueProcessor: Requested cue ${cueType} is a strobe cue`)
       return false
     }
 
@@ -432,8 +436,13 @@ export class AudioCueProcessor {
 
   /**
    * Optional overlay; null clears the secondary slot (strobe slot is unchanged).
+   * The overlay is a look, so it refuses a strobe cue.
    */
   public setActiveSecondaryCueType(cueType: AudioCueType | null): boolean {
+    if (cueType && isStrobeStyle(this.registry.getCueImplementation(cueType))) {
+      log.warn(`AudioCueProcessor: Requested secondary cue ${cueType} is a strobe cue`)
+      return false
+    }
     if (this.gameModeManager) {
       this.currentSecondaryCueType = cueType
       return true
@@ -557,28 +566,16 @@ export class AudioCueProcessor {
   }
 
   /**
-   * Determine which cue type should be used
+   * The preferred cue when it is available and is a look, otherwise the first look on offer
    */
   private selectActiveCueType(preferredCueType?: AudioCueType): AudioCueType {
     if (preferredCueType) {
       const preferred = this.registry.getCueImplementation(preferredCueType)
-      if (preferred) {
+      if (preferred && !isStrobeStyle(preferred)) {
         return preferredCueType
       }
     }
-
-    const availableCueTypes = this.registry.getAvailableCueTypes()
-    if (availableCueTypes.length > 0) {
-      return availableCueTypes[0]
-    }
-
-    // Fallback to first cue from any registered group
-    const allCueTypes = this.registry.getAvailableCueTypes(true)
-    if (allCueTypes.length > 0) {
-      return allCueTypes[0]
-    }
-
-    return ''
+    return firstAudioLook(this.registry)
   }
 
   private applyDiscreteResponse(audioData: AudioLightingData): AudioLightingData {
