@@ -3,7 +3,10 @@ import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { ControllerLifecycle, LifecycleAbortedError } from './ControllerLifecycle'
 import type { ControllerGraph } from './ControllerGraph'
 import type { ListenerLifecycleController } from './ListenerLifecycleController'
-import type { SenderLifecycleController } from './SenderLifecycleController'
+import type {
+  OutputSenderStateSnapshot,
+  SenderLifecycleController,
+} from './SenderLifecycleController'
 import type { MotionCueSimulator } from './MotionCueSimulator'
 import { createLogger } from '../../shared/logger'
 import { TeardownSteps } from '../../photonics-dmx/helpers/teardownSteps'
@@ -24,6 +27,25 @@ export interface ControllerRestartContext {
   stopSimulations(): Promise<void>
   /** Snapshot of the restart-teardown callbacks registered with the manager. */
   restartTeardownListeners(): ReadonlyArray<() => void>
+  /** Keeps the outputs a failed restart left off, for the next restart or Retry to turn on. */
+  keepSendersForRetry(senders: OutputSenderStateSnapshot | null): void
+  /** Takes the outputs {@link keepSendersForRetry} kept, leaving none kept. */
+  takeSendersKeptForRetry(): OutputSenderStateSnapshot | null
+}
+
+/** Every output running in either snapshot, or null when neither is given. */
+function runningInEither(
+  a: OutputSenderStateSnapshot | null,
+  b: OutputSenderStateSnapshot | null,
+): OutputSenderStateSnapshot | null {
+  if (!a || !b) return a ?? b
+  return {
+    sacn: a.sacn || b.sacn,
+    artnet: a.artnet || b.artnet,
+    enttecpro: a.enttecpro || b.enttecpro,
+    opendmx: a.opendmx || b.opendmx,
+    ipc: a.ipc || b.ipc,
+  }
 }
 
 /**
@@ -57,7 +79,11 @@ export async function runControllerRestart(ctx: ControllerRestartContext): Promi
   const wasYargEnabled = ctx.listenerLifecycle.yargRb3.getIsYargEnabled()
   const wasRb3Enabled = ctx.listenerLifecycle.yargRb3.getIsRb3Enabled()
   const wasAudioEnabled = ctx.listenerLifecycle.audio.getIsAudioEnabled()
-  const activeSendersBeforeRestart = ctx.senderLifecycle.getActiveOutputSenderSnapshotIfAny()
+  // A restart that failed earlier left its outputs off, so they come back with this one.
+  const activeSendersBeforeRestart = runningInEither(
+    ctx.senderLifecycle.getActiveOutputSenderSnapshotIfAny(),
+    ctx.takeSendersKeptForRetry(),
+  )
 
   let teardownSucceeded = false
   try {
@@ -130,6 +156,7 @@ export async function runControllerRestart(ctx: ControllerRestartContext): Promi
     log.error('Restart aborted: controller teardown did not complete; not reinitializing')
     ctx.lifecycle.setPhase('failed')
     ctx.setInitialized(false)
+    ctx.keepSendersForRetry(activeSendersBeforeRestart)
     throw new Error('Controller teardown failed during restart; reinitialization aborted')
   }
 
@@ -189,6 +216,7 @@ export async function runControllerRestart(ctx: ControllerRestartContext): Promi
     log.error('Error reinitializing controllers:', error)
     ctx.lifecycle.setPhase('failed')
     ctx.setInitialized(false)
+    ctx.keepSendersForRetry(activeSendersBeforeRestart)
     throw error
   }
 }

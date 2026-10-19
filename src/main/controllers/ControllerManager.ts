@@ -23,7 +23,10 @@ import { ChainFanout } from './ChainFanout'
 import { TestEffectRunner } from './TestEffectRunner'
 import { MotionCueSimulator } from './MotionCueSimulator'
 import { ListenerLifecycleController } from './ListenerLifecycleController'
-import { SenderLifecycleController } from './SenderLifecycleController'
+import {
+  SenderLifecycleController,
+  type OutputSenderStateSnapshot,
+} from './SenderLifecycleController'
 import {
   ConsoleModeController,
   enterConsoleMode,
@@ -69,7 +72,7 @@ import { NodeCueLoader } from '../../photonics-dmx/cues/node/loader/NodeCueLoade
  *   → `shuttingDown` while teardown is in flight, then → `stopped` when teardown succeeds.
  *   If teardown rejects, phase stays at `shuttingDown` and `shutdown()` may be retried.
  * - `failed`: reinitialization after teardown did not complete, or an uncaught fault is held. Call
- *   `restartControllers()` or `init()` to recover.
+ *   `retryInit()` to recover.
  *
  * Concurrency:
  * - Listener toggles, audio included, console entry and restarts share one lifecycle queue
@@ -138,6 +141,8 @@ export class ControllerManager {
   private readonly consoleMode: ConsoleModeController
 
   private isInitialized = false
+  /** The outputs a failed restart left off, which the next restart or Retry turns back on. */
+  private sendersKeptForRetry: OutputSenderStateSnapshot | null = null
   /** Phase state, the op queue, and the in-flight restart and shutdown memos. */
   private readonly lifecycle: ControllerLifecycle
   /**
@@ -560,6 +565,38 @@ export class ControllerManager {
       },
       stopSimulations: () => this.preemptSimulation(),
       restartTeardownListeners: () => [...(this.onControllerRestartListeners ?? [])],
+      keepSendersForRetry: (senders) => {
+        this.sendersKeptForRetry = senders
+      },
+      takeSendersKeptForRetry: () => this.takeSendersKeptForRetry(),
+    })
+  }
+
+  private takeSendersKeptForRetry(): OutputSenderStateSnapshot | null {
+    const senders = this.sendersKeptForRetry
+    this.sendersKeptForRetry = null
+    return senders
+  }
+
+  /**
+   * Brings the controllers back after a failure. A graph that is up gets the full restart, which
+   * picks up a configuration the user repaired in the meantime. One that is down is built once a
+   * fault response stopping the inputs is done, and turns back on the outputs a failed restart
+   * left off, announced as a restart.
+   */
+  public async retryInit(): Promise<void> {
+    if (this.isInitialized) {
+      await this.restartControllers()
+      return
+    }
+    await this.init({ afterFaultResponse: true })
+    await this.lifecycle.runQueuedChange('Output restore', async () => {
+      const senders = this.isInitialized ? this.sendersKeptForRetry : null
+      if (!senders) return
+      // Kept until the restore lands, so a restore that throws leaves them for the next attempt.
+      await this.senderLifecycle.restoreRunningSenders(senders)
+      this.sendersKeptForRetry = null
+      sendToAllWindows(RENDERER_RECEIVE.CONTROLLERS_RESTARTED, undefined)
     })
   }
 

@@ -1,6 +1,6 @@
 files 1
 exports 100
-types 135
+types 134
 duplicates 15
 dependencies 1
 devDependencies 0

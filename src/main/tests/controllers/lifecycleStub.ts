@@ -145,6 +145,8 @@ export interface StubbedManagerOptions {
   init?: (lifecycle: ControllerLifecycle) => Promise<void>
   /** The preferences the manager reads, when a suite needs particular ones. */
   config?: ConfigurationManager
+  /** False for a manager whose graph never came up. */
+  initialized?: boolean
   /** The registry loaders and `config` for the manager's own graph build over the stubs. */
   ownInit?: { registryInit: Record<string, unknown>; config: ConfigurationManager }
 }
@@ -191,7 +193,7 @@ export function stubbedManager(options: StubbedManagerOptions = {}): StubbedMana
       }),
   )
   const internals = manager as unknown as { isInitialized: boolean; init: () => Promise<void> }
-  internals.isInitialized = true
+  internals.isInitialized = options.initialized ?? true
   if (!options.ownInit) {
     internals.init = async () => {
       await init(lifecycle)

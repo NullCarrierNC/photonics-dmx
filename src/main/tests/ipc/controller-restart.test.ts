@@ -357,6 +357,100 @@ describe('ControllerManager restart', () => {
   })
 })
 
+describe('ControllerManager retry', () => {
+  const restartBroadcasts = (): number =>
+    jest
+      .mocked(sendToAllWindows)
+      .mock.calls.filter(([channel]) => channel === RENDERER_RECEIVE.CONTROLLERS_RESTARTED).length
+
+  /** A manager whose first rebuild throws, with `snapshot` running when the restart starts. */
+  function failingFirstRebuild(snapshot: typeof SNAPSHOT_NONE) {
+    const senders = senderLifecycleStub()
+    senders.getActiveOutputSenderSnapshotIfAny.mockReturnValue(snapshot)
+    let builds = 0
+    const stubbed = stubbedManager({
+      senders,
+      init: async (lifecycle) => {
+        builds++
+        if (builds === 1) throw new Error('rebuild failed')
+        lifecycle.setPhase('running')
+      },
+    })
+    return { ...stubbed, senders }
+  }
+
+  it('turns back on the outputs the restart turned off and says it restarted', async () => {
+    const snapshot = { ...SNAPSHOT_NONE, artnet: true }
+    const { manager, lifecycle, senders } = failingFirstRebuild(snapshot)
+    await expect(manager.restartControllers()).rejects.toThrow('rebuild failed')
+    jest.mocked(sendToAllWindows).mockClear()
+
+    await manager.retryInit()
+
+    expect(lifecycle.phase).toBe('running')
+    expect(senders.restoreRunningSenders).toHaveBeenCalledTimes(1)
+    expect(senders.restoreRunningSenders).toHaveBeenCalledWith(snapshot)
+    expect(restartBroadcasts()).toBe(1)
+  })
+
+  it('keeps those outputs for a later Retry when turning them back on throws', async () => {
+    const snapshot = { ...SNAPSHOT_NONE, artnet: true }
+    const { manager, senders } = failingFirstRebuild(snapshot)
+    await expect(manager.restartControllers()).rejects.toThrow('rebuild failed')
+    senders.getActiveOutputSenderSnapshotIfAny.mockReturnValue(SNAPSHOT_NONE)
+    senders.restoreRunningSenders.mockImplementationOnce(async () => {
+      throw new Error('preferences unreadable')
+    })
+
+    await expect(manager.retryInit()).rejects.toThrow('preferences unreadable')
+    await manager.retryInit()
+
+    expect(senders.restoreRunningSenders).toHaveBeenCalledTimes(2)
+    expect(senders.restoreRunningSenders).toHaveBeenLastCalledWith(snapshot)
+  })
+
+  it('carries those outputs into the next restart', async () => {
+    const snapshot = { ...SNAPSHOT_NONE, sacn: true }
+    const { manager, senders } = failingFirstRebuild(snapshot)
+    await expect(manager.restartControllers()).rejects.toThrow('rebuild failed')
+    // The failed rebuild left a fresh sender manager, where only the preview has started since.
+    senders.getActiveOutputSenderSnapshotIfAny.mockReturnValue({ ...SNAPSHOT_NONE, ipc: true })
+
+    await manager.restartControllers()
+
+    expect(senders.restoreRunningSenders).toHaveBeenCalledTimes(1)
+    expect(senders.restoreRunningSenders).toHaveBeenCalledWith({
+      ...SNAPSHOT_NONE,
+      sacn: true,
+      ipc: true,
+    })
+  })
+
+  it('restarts a graph that is up, which rereads the configuration', async () => {
+    const { manager, senders, init } = stubbedManager()
+
+    await manager.retryInit()
+
+    expect(senders.resetSenderForControllerRestart).toHaveBeenCalledTimes(1)
+    expect(init).toHaveBeenCalledTimes(1)
+  })
+
+  it('builds a graph that never came up without restoring or announcing anything', async () => {
+    const { manager, senders, init } = stubbedManager({
+      lifecycle: lifecycleAt('failed'),
+      initialized: false,
+    })
+    jest.mocked(sendToAllWindows).mockClear()
+
+    await manager.retryInit()
+
+    expect(init).toHaveBeenCalledTimes(1)
+    expect(senders.resetSenderForControllerRestart).not.toHaveBeenCalled()
+    expect(senders.restoreRunningSenders).not.toHaveBeenCalled()
+    expect(restartBroadcasts()).toBe(0)
+  })
+})
+
 describe('ControllerManager lifecycle queue', () => {
   it('runs a listener toggle queued behind a restart once the restart finishes', async () => {
     const rebuild = barrier()
