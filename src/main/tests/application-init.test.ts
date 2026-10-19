@@ -220,15 +220,20 @@ describe('Application shutdown watchdog', () => {
     controllerShutdown.mockResolvedValue(undefined)
   })
 
+  /** Records the forced exit in `order` and leaves the test process running. */
+  function recordExit(order: string[]) {
+    return jest.spyOn(process, 'exit').mockImplementation(((): never => {
+      order.push('exit')
+      return undefined as never
+    }) as never)
+  }
+
   it('gets the log onto disk before it forces a failing exit', async () => {
     // The line saying why the app went is still buffered in the stream when the watchdog fires.
     const order: string[] = []
     controllerShutdown.mockImplementation(() => new Promise<void>(() => {}))
 
-    const exit = jest.spyOn(process, 'exit').mockImplementation(((): never => {
-      order.push('exit')
-      return undefined as never
-    }) as never)
+    const exit = recordExit(order)
     setLogSink(() => {})
     jest.useFakeTimers()
     try {
@@ -242,6 +247,32 @@ describe('Application shutdown watchdog', () => {
 
       expect(order).toEqual(['flush', 'exit'])
       expect(exit).toHaveBeenCalledWith(1)
+    } finally {
+      jest.clearAllTimers()
+      jest.useRealTimers()
+      exit.mockRestore()
+      resetLogConfiguration()
+    }
+  })
+  it('blacks the rig out when the notice work never stops before the forced exit', async () => {
+    const order: string[] = []
+    disposeNotices.mockImplementationOnce(() => new Promise<void>(() => {}))
+    controllerShutdown.mockImplementation(async () => {
+      order.push('controllers shut down')
+    })
+    const exit = recordExit(order)
+    setLogSink(() => {})
+    controllerInit.mockResolvedValue(undefined)
+    const application = new Application()
+    await application.init()
+    jest.useFakeTimers()
+    try {
+      application.flushLogs = async () => {}
+
+      void application.shutdown()
+      await jest.advanceTimersByTimeAsync(5000)
+
+      expect(order).toEqual(['controllers shut down', 'exit'])
     } finally {
       jest.clearAllTimers()
       jest.useRealTimers()

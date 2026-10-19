@@ -250,12 +250,10 @@ export class Application {
           log.error('Failed to release the accessory keys:', error)
         }
 
-        // Notice work still in flight stops here, so it writes nothing after the settings settle.
-        await this.notices?.dispose()
-
-        // Shutdown controller manager
+        // The controllers black the rig out whatever the notice work does. That work stops beside
+        // them, and before the settings settle, so it writes nothing after them.
+        await Promise.all([this.controllerManager?.shutdown(), this.notices?.dispose()])
         if (this.controllerManager) {
-          await this.controllerManager.shutdown()
           // A settings save still on its way lands before the process exits.
           await this.controllerManager.getConfig().settled()
         }
