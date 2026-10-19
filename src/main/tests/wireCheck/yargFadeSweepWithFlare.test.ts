@@ -16,30 +16,57 @@ jest.setTimeout(60000)
 
 const CAP = 2000
 
+const lights = Array.from(
+  { length: 8 },
+  (_, i): { id: string; template: string; group: 'front' | 'back'; address: number } => ({
+    id: `L${i}`,
+    template: 'par',
+    group: i < 4 ? 'front' : 'back',
+    address: 1 + i * 4,
+  }),
+)
+
 const rig: WireScenario['rig'] = {
   strobeType: 'AllCapable',
   templates: [
     { id: 'par', fixture: 'rgb', channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 } },
   ],
-  lights: Array.from({ length: 8 }, (_, i) => ({
-    id: `L${i}`,
-    template: 'par',
-    group: i < 4 ? 'front' : 'back',
-    address: 1 + i * 4,
-  })),
+  lights,
 }
 
-/** Plays each yarg-fade cue in turn for its ms, and counts the effect triggers on the way. */
-async function play(cues: Array<[string, number]>) {
+/** One send at the scenarios' 44 Hz output. */
+const SEND_MS = 1000 / 44
+
+type Step = { cue: string; durationMs: number; keyframeEveryMs?: number }
+type Rgb = [number, number, number]
+
+/**
+ * Plays each yarg-fade cue in turn, the last one marked, and counts the effect triggers on the
+ * way. A step with `keyframeEveryMs` carries a keyframe that often.
+ */
+async function play(steps: Step[]) {
   const cap = capEffectTriggers(CAP)
   try {
     const recording = await runWireScenario(
       {
-        name: `yarg-fade-${cues.map(([cue]) => cue).join('-')}`,
+        name: `yarg-fade-${steps.map(({ cue }) => cue).join('-')}`,
         rig,
         yargLibrary: 'yarg-fade',
         outputRateHz: 44,
-        steps: cues.map(([cue, durationMs]) => ({ type: 'yarg', cue, durationMs })),
+        steps: steps.map(({ cue, durationMs, keyframeEveryMs }, index) => ({
+          type: 'yarg',
+          cue,
+          durationMs,
+          ...(index === steps.length - 1 ? { mark: 'last' } : {}),
+          ...(keyframeEveryMs
+            ? {
+                events: Array.from({ length: Math.ceil(durationMs / keyframeEveryMs) }, (_, i) => ({
+                  atMs: i * keyframeEveryMs,
+                  event: 'keyframe-next',
+                })),
+              }
+            : {}),
+        })),
       },
       mockAppData,
     )
@@ -47,6 +74,51 @@ async function play(cues: Array<[string, number]>) {
   } finally {
     cap.restore()
   }
+}
+
+type Recording = Awaited<ReturnType<typeof play>>['recording']
+
+/** Each send from `fromMs` on, as every light's colour in rig order. */
+function colours(recording: Recording, fromMs: number): Rgb[][] {
+  return recording.sends
+    .filter((send) => send.ms >= fromMs)
+    .map((send) =>
+      lights.map((light): Rgb => {
+        const at = (offset: number): number => send.buffer[light.address + offset] ?? 0
+        return [at(1), at(2), at(3)]
+      }),
+    )
+}
+
+const isWhite = ([r, g, b]: Rgb): boolean => r > 150 && g > 150 && b > 150
+const isRed = ([r, g]: Rgb): boolean => r > 150 && g < 60
+const isDark = ([r, g, b]: Rgb): boolean => r < 60 && g < 60 && b < 60
+
+/** Each light's count of sends in `frames` whose colour passes `test`, in rig order. */
+function litCounts(frames: Rgb[][], test: (rgb: Rgb) => boolean): number[] {
+  return lights.map((_, light) => frames.filter((frame) => test(frame[light])).length)
+}
+
+/** Sends with one to three lights white, the head of a beam crossing the rig. */
+function beamHeads(frames: Rgb[][]): number {
+  return frames.filter((frame) => {
+    const white = frame.filter(isWhite).length
+    return white >= 1 && white <= 3
+  }).length
+}
+
+/** Sends one frame apart that put the rig back as it was two sends before. */
+function flips(recording: Recording): number {
+  const { sends } = recording
+  const same = (a: Record<number, number>, b: Record<number, number>): boolean =>
+    JSON.stringify(a) === JSON.stringify(b)
+  return sends.filter(
+    (send, i) =>
+      i >= 2 &&
+      send.ms - sends[i - 2].ms <= 2 * SEND_MS + 1 &&
+      same(send.buffer, sends[i - 2].buffer) &&
+      !same(send.buffer, sends[i - 1].buffer),
+  ).length
 }
 
 describe('yarg-fade Sweep with a Flare on the wire', () => {
@@ -63,10 +135,65 @@ describe('yarg-fade Sweep with a Flare on the wire', () => {
     ['Sweep', 'Flare_Fast'],
   ])('finish %s for 1230 ms then %s on eight lights', async (first, second) => {
     const { triggers } = await play([
-      [first, 1230],
-      [second, 1200],
+      { cue: first, durationMs: 1230 },
+      { cue: second, durationMs: 1200 },
     ])
 
     expect(triggers).toBeLessThan(100)
+  })
+
+  it.each([
+    ['Flare_Fast', 'Sweep'],
+    ['Sweep', 'Flare_Fast'],
+  ])(
+    'show the white beam and the red beam on every light when %s plays before %s',
+    async (first, second) => {
+      const { recording } = await play([
+        { cue: first, durationMs: 1230 },
+        { cue: second, durationMs: 3000 },
+      ])
+      const frames = colours(recording, recording.marks.last + 1000)
+
+      expect(litCounts(frames, isWhite).every((count) => count > 0)).toBe(true)
+      expect(litCounts(frames, isRed).every((count) => count > 0)).toBe(true)
+      expect(beamHeads(frames)).toBeGreaterThan(0)
+      expect(flips(recording)).toBe(0)
+    },
+  )
+
+  it.each([
+    ['Flare_Slow', 'Sweep'],
+    ['Sweep', 'Flare_Slow'],
+  ])('move the dark gap over every light when %s plays before %s', async (first, second) => {
+    const { recording } = await play([
+      { cue: first, durationMs: 1230 },
+      { cue: second, durationMs: 4000 },
+    ])
+    const frames = colours(recording, recording.marks.last + 1000)
+
+    expect(litCounts(frames, isDark).every((count) => count > 0)).toBe(true)
+    expect(flips(recording)).toBe(0)
+  })
+
+  it('keep the white beam crossing the rig under Stomp blooms on each keyframe', async () => {
+    const { recording } = await play([
+      { cue: 'Flare_Fast', durationMs: 1230 },
+      { cue: 'Stomp', durationMs: 3000, keyframeEveryMs: 500 },
+    ])
+
+    expect(beamHeads(colours(recording, recording.marks.last + 1000))).toBeGreaterThan(0)
+    expect(flips(recording)).toBe(0)
+  })
+
+  it('never flip the rig between frames from Sweep to the Flares and back', async () => {
+    const { recording, triggers } = await play([
+      { cue: 'Sweep', durationMs: 1230 },
+      { cue: 'Flare_Fast', durationMs: 2000 },
+      { cue: 'Flare_Slow', durationMs: 3000 },
+      { cue: 'Flare_Fast', durationMs: 2000 },
+    ])
+
+    expect(triggers).toBeLessThan(100)
+    expect(flips(recording)).toBe(0)
   })
 })
