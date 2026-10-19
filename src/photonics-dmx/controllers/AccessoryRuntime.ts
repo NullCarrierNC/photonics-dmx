@@ -69,7 +69,8 @@ export type AccessoryTestResult = { success: true } | { success: false; error: s
  * duration and followed by its cooldown. A burst held by fog, a strobe, a lighting cue or a held
  * key ends early once every source holding it has let go, and a source still on when the cap runs
  * out fires nothing more until it goes off and on again. A lighting cue lets go when the look
- * changes to a cue the accessory does not list.
+ * changes to a cue the accessory does not list, the Fallback look included, and fog and a lighting
+ * cue both let go when the game goes quiet.
  *
  * Game triggers fire only while a live input runs, which is never while a simulation does. The
  * Accessories gate, blackout and the DMX Console holding the wire refuse every fire and end every
@@ -209,11 +210,14 @@ export class AccessoryRuntime {
     this.release((holder) => holder === 'fog' || holder === 'cue')
   }
 
-  /** The game went quiet, so the fog it held is off until it reports fog again. */
+  /**
+   * The game went quiet, so the fog and lighting cue it held are off until it reports them again.
+   */
   public gameWentQuiet(): void {
     this.yargFog = false
+    this.yargCue = null
     this.rb3Fog = false
-    this.release((holder) => holder === 'fog')
+    this.release((holder) => holder === 'fog' || holder === 'cue')
   }
 
   /** Takes the DMX Console opening or closing, ending every burst once it holds the wire. */

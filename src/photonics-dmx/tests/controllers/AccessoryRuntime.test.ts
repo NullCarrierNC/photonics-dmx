@@ -334,6 +334,57 @@ describe('AccessoryRuntime lighting cue triggers', () => {
     expect(firing()).toBe(false)
   })
 
+  it('ends a burst its cue held when the game goes quiet', () => {
+    const { runtime, firing } = cueSetup([CueType.Verse], { maxDurationMs: 60_000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.gameWentQuiet()
+
+    expect(firing()).toBe(false)
+  })
+
+  it('fires again on the same cue once the game comes back from quiet', () => {
+    const { runtime, firing } = cueSetup([CueType.Verse], { maxDurationMs: 60_000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.gameWentQuiet()
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+
+    expect(firing()).toBe(true)
+  })
+
+  it('ends a burst its cue held when the Fallback look takes over', () => {
+    const { runtime, firing } = cueSetup([CueType.Verse], { maxDurationMs: 60_000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Fallback }))
+
+    expect(firing()).toBe(false)
+  })
+
+  it('fires the same cue again once it takes the look back from the Fallback', () => {
+    const { runtime, firing } = cueSetup([CueType.Verse], { maxDurationMs: 60_000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Fallback }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+
+    expect(firing()).toBe(true)
+  })
+
+  it('stays off through the blackout run the Fallback look replaced', () => {
+    const { runtime, firing } = cueSetup([CueType.Blackout_Fast], { maxDurationMs: 60_000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Blackout_Fast }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Fallback }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Fallback }))
+    expect(firing()).toBe(false)
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Blackout_Fast }))
+
+    expect(firing()).toBe(true)
+  })
+
   it('keeps a burst a key fired through a change to an unlisted cue', () => {
     const { runtime, firing } = setup([
       smokeMachine({

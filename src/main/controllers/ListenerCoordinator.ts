@@ -62,7 +62,7 @@ export interface ListenerCoordinatorDeps {
    * consumer can be teed onto the same cue stream. Returns the base runtime when absent.
    */
   decorateCueRuntime?: (domain: NetCueMode, base: CueRuntime) => CueRuntime
-  /** Each forwarded YARG frame, for the accessory triggers. */
+  /** Each YARG frame cue dispatch reads, for the accessory triggers. */
   onYargFrame?: (frame: CueData) => void
   /** The fog state each RB3E StageKit packet or menu leaves. */
   onRb3Fog?: (fog: boolean) => void
