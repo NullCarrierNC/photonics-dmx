@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 3,
+  "cueVersion": 4,
   "mode": "audio",
   "group": {
     "id": "audio-70s-light-organs",
@@ -489,6 +489,22 @@
       "name": "Beat Strobe",
       "description": "White flash on every detected beat with a fast decay to black; onset gating reduces false triggers.",
       "cueTypeId": "audio-70s-beat-strobe",
+      "variables": [
+        {
+          "name": "floorMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 60,
+          "isParameter": false
+        }
+      ],
       "effects": [
         {
           "effectId": "effect-audio-flash",
@@ -508,7 +524,33 @@
           }
         ],
         "actions": [],
-        "logic": [],
+        "logic": [
+          {
+            "id": "logic-70s-strobe-floor",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "shortest-flash-ms",
+            "assignTo": "floorMs"
+          },
+          {
+            "id": "logic-70s-strobe-hold",
+            "type": "logic",
+            "logicType": "clamp",
+            "value": {
+              "source": "literal",
+              "value": 60
+            },
+            "min": {
+              "source": "variable",
+              "name": "floorMs"
+            },
+            "max": {
+              "source": "literal",
+              "value": 1000
+            },
+            "assignTo": "holdMs"
+          }
+        ],
         "eventRaisers": [],
         "eventListeners": [],
         "effectRaisers": [
@@ -527,7 +569,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 0
+                "value": 200
               },
               "color": {
                 "source": "literal",
@@ -546,12 +588,12 @@
                 "value": 30
               },
               "holdMs": {
-                "source": "literal",
-                "value": 60
+                "source": "variable",
+                "name": "holdMs"
               },
               "fadeOutMs": {
                 "source": "literal",
-                "value": 180
+                "value": 140
               }
             }
           }
@@ -561,6 +603,14 @@
       "connections": [
         {
           "from": "ev-70s-strobe-beat",
+          "to": "logic-70s-strobe-floor"
+        },
+        {
+          "from": "logic-70s-strobe-floor",
+          "to": "logic-70s-strobe-hold"
+        },
+        {
+          "from": "logic-70s-strobe-hold",
           "to": "er-70s-strobe-flash"
         }
       ],
@@ -570,9 +620,17 @@
             "x": -6.737757777795196,
             "y": 4.541355203837156
           },
+          "logic-70s-strobe-floor": {
+            "x": -6.737757777795196,
+            "y": 99.54135520383716
+          },
+          "logic-70s-strobe-hold": {
+            "x": -6.737757777795196,
+            "y": 194.54135520383716
+          },
           "er-70s-strobe-flash": {
             "x": -2.793959291651845,
-            "y": 99.11616273224354
+            "y": 289.11616273224354
           }
         },
         "viewport": {

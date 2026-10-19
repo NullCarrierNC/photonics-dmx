@@ -141,6 +141,40 @@ async function strobeWhites(
   return recording.sends.filter((send) => whiteAt(send, frontAddress)).length
 }
 
+/**
+ * How long each flash of `strobe` held over `look` for three seconds at `bpm` shows white on light
+ * A, in ms from its first white send to the next send that is not.
+ */
+async function flashLengths(
+  library: string,
+  look: string,
+  strobe: string,
+  outputRateHz: number,
+  bpm = 120,
+): Promise<number[]> {
+  const recording = await runWireScenario(
+    {
+      name: `audio-flash-${strobe}-${outputRateHz}-${bpm}`,
+      rig,
+      audioLibrary: library,
+      outputRateHz,
+      steps: [
+        { type: 'audio', cue: look, level: 0.6, bpm: 120, durationMs: 500 },
+        { type: 'audio', cue: look, level: 0.6, bpm, durationMs: 3000, strobe },
+        { type: 'audio', cue: look, level: 0.6, bpm: 0, durationMs: 500 },
+      ],
+    },
+    mockAppData,
+  )
+  const lengths: number[] = []
+  recording.sends.forEach((send, i) => {
+    if (!whiteAt(send, 1) || (i > 0 && whiteAt(recording.sends[i - 1], 1))) return
+    const off = recording.sends.slice(i).find((later) => !whiteAt(later, 1))
+    lengths.push((off?.ms ?? recording.endMs) - send.ms)
+  })
+  return lengths
+}
+
 /** An audio processor with audio strobes on, playing `look` on one rig. */
 function strobingProcessor(look: string): { processor: AudioCueProcessor; chain: RigChain } {
   const chain = new RigChain({
@@ -265,6 +299,20 @@ describe.each([
       processor.shutdown()
       chain.dispose()
     }
+  })
+
+  it.each([44, 20, 15, 10])(
+    'shows each flash for at least two sends at %i Hz',
+    async (outputRateHz) => {
+      const lengths = await flashLengths(library, firstLook, strobe, outputRateHz)
+
+      expect(lengths.length).toBeGreaterThan(0)
+      expect(Math.min(...lengths)).toBeGreaterThanOrEqual(2 * (1000 / outputRateHz))
+    },
+  )
+
+  it.each([44, 20])('flashes on every beat held at 200 bpm and %i Hz', async (outputRateHz) => {
+    expect(await flashLengths(library, firstLook, strobe, outputRateHz, 200)).toHaveLength(10)
   })
 
   it.each([
