@@ -82,7 +82,12 @@ const DmxConsole: React.FC = () => {
   const [channelOverrides, setChannelOverrides] = useState<Record<string, Record<string, number>>>(
     {},
   )
+  // Set with the state, so a CONSOLE_LEFT that lands before the next render sees the console open.
   const consoleEnabledRef = useRef(false)
+  const setConsoleOpen = useCallback((open: boolean) => {
+    consoleEnabledRef.current = open
+    setConsoleEnabled(open)
+  }, [])
   // An enable that is still in flight owns console mode just as much as an open one does, so the
   // unmount cleanup waits for it rather than leaving the publisher in manual output.
   const enableInFlightRef = useRef<Promise<unknown> | null>(null)
@@ -93,10 +98,6 @@ const DmxConsole: React.FC = () => {
   // pick the right per-rig buffer from `kind: 'rigs'` payloads without re-registering on every
   // rig switch.
   const selectedRigIdRef = useRef(selectedRigId)
-
-  useEffect(() => {
-    consoleEnabledRef.current = consoleEnabled
-  }, [consoleEnabled])
 
   useEffect(() => {
     selectedRigIdRef.current = selectedRigId
@@ -182,13 +183,13 @@ const DmxConsole: React.FC = () => {
   useEffect(() => {
     return registerIpcListener(RENDERER_RECEIVE.CONSOLE_LEFT, ({ reason }) => {
       if (!consoleEnabledRef.current) return
-      setConsoleEnabled(false)
+      setConsoleOpen(false)
       setOpenRigId(null)
       setConsoleBuffer({})
       setChannelOverrides({})
       setActionError(reason)
     })
-  }, [])
+  }, [setConsoleOpen])
 
   const pushConsoleBuffer = useCallback((next: Record<number, number>) => {
     setConsoleBuffer(next)
@@ -206,7 +207,7 @@ const DmxConsole: React.FC = () => {
       try {
         const result = await disableConsole()
         if (result.success) {
-          setConsoleEnabled(false)
+          setConsoleOpen(false)
           setOpenRigId(null)
           setConsoleBuffer({})
           setChannelOverrides({})
@@ -250,7 +251,7 @@ const DmxConsole: React.FC = () => {
     if (result.success) {
       // Seed pinned fixed/mode channels so fixtures that need them light up during the session.
       const seed = buildConsoleFixedSeed(selectedRig.config, myLights)
-      setConsoleEnabled(true)
+      setConsoleOpen(true)
       setConsoleBuffer(seed)
       sendConsoleDmx(rigId, seed)
     } else {
@@ -277,7 +278,7 @@ const DmxConsole: React.FC = () => {
         setActionError(messageFor(error))
         return
       }
-      setConsoleEnabled(false)
+      setConsoleOpen(false)
       setConsoleBuffer({})
     }
     setOpenRigId(null)
