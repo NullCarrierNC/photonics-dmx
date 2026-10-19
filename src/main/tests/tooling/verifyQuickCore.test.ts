@@ -245,6 +245,7 @@ describe('pushGateSteps', () => {
         'npm run bundle-deps:check',
         'npm run knip:budget',
         'npm run cue-sim:check',
+        'npm run cue-version:manifest',
         'npm run coverage:check',
         'npm run audit:check',
         'npm run test:coverage -- --randomize',
@@ -260,6 +261,7 @@ describe('pushGateSteps', () => {
     const names = pushGateSteps(hook).steps.map((step: Step) => step.name)
 
     expect(ci).toContain('npm run bundle-deps:check')
+    expect(ci).toContain('npm run cue-version:manifest')
     expect(names).toEqual(expect.arrayContaining(ci))
   })
 })

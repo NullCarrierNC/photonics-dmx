@@ -91,6 +91,9 @@ jobs:
         env:
           CUE_VERSION_BASE_REF: ${{ steps.base.outputs.sha }}
 
+      - name: Bundled cueVersions against the manifest and the last release
+        run: npm run cue-version:manifest
+
       - name: Coverage settings do not loosen
         run: npm run coverage:check
         env:

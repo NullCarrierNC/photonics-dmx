@@ -466,21 +466,23 @@ function cueVersionBases({
  *   base: string,
  *   commit: string | null,
  *   current: string,
- *   lastChange: (base: string, tip: string, path: string) => string | null,
+ *   lastChange: (base: string | null, tip: string, path: string) => string | null,
  *   parentOf: (commit: string) => string | null,
  *   contentAt: (ref: string, path: string) => string | null,
  * }} PriorCopyInput
  *   `commit` is the commit whose copy is `current`, or null for the working tree. `lastChange`
- *   names the last commit after `base` up to `tip` that changed the file, `parentOf` a commit's
- *   first parent, and `contentAt` reads the file as a commit holds it, or null when it holds none.
+ *   names the last commit after `base`, or in all history when `base` is null, up to `tip` that
+ *   changed the file, `parentOf` a commit's first parent, and `contentAt` reads the file as a
+ *   commit holds it, or null when it holds none.
  */
 
 /**
  * The copy a bundled file the base does not have is held to: HEAD's when the working tree changes
- * it, or else the one before the last commit since the base that changed it.
+ * it, or else the one before the last commit since the base that changed it. A file that copy
+ * lacks was re-added, and is held to its copy before the commit that removed it.
  * @param {PriorCopyInput} input
  * @returns {{ at: string, content: string } | null} the commit that holds that copy, or HEAD, and
- *   its text, or null when the file has no copy since the base before the one checked
+ *   its text, or null when the file has no earlier copy
  */
 function priorCopy({ path, base, commit, current, lastChange, parentOf, contentAt }) {
   if (commit === null) {
@@ -488,9 +490,14 @@ function priorCopy({ path, base, commit, current, lastChange, parentOf, contentA
     if (head !== null && head !== current) return { at: 'HEAD', content: head }
   }
   const last = lastChange(base, commit ?? 'HEAD', path)
-  const parent = last === null ? null : parentOf(last)
-  const content = parent === null ? null : contentAt(parent, path)
-  return parent === null || content === null ? null : { at: parent, content }
+  const from = last === null ? commit ?? 'HEAD' : parentOf(last)
+  if (from === null) return null
+  const content = contentAt(from, path)
+  if (content !== null) return last === null ? null : { at: from, content }
+  const removed = lastChange(null, from, path)
+  const before = removed === null ? null : parentOf(removed)
+  const old = before === null ? null : contentAt(before, path)
+  return before === null || old === null ? null : { at: before, content: old }
 }
 
 /**

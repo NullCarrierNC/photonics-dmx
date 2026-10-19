@@ -311,6 +311,36 @@ describe('cueVersion guard on a file the base does not have', () => {
     expect(result.status).toBe(0)
   })
 
+  it('refuses a re-added file changed without a bump, held to its copy before it was removed', () => {
+    commitLibrary(3, 'Red')
+    const shipped = commitLibrary(1, 'Red', ADDED)
+    git('rm', '--quiet', ADDED)
+    git('commit', '--quiet', '--no-verify', '-m', 'remove')
+    const remote = git('rev-parse', 'HEAD')
+    const local = commitLibrary(1, 'Blue', ADDED)
+
+    const result = check({ args: ['--pushed'], stdin: pushLine('development', local, remote) })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(
+      `${ADDED}: content changed but cueVersion is 1, not above the base's 1, against its copy at ${shipped.slice(0, 8)}`,
+    )
+  })
+
+  it('accepts a re-added file whose cueVersion rose past its copy before it was removed', () => {
+    commitLibrary(3, 'Red')
+    commitLibrary(1, 'Red', ADDED)
+    git('rm', '--quiet', ADDED)
+    git('commit', '--quiet', '--no-verify', '-m', 'remove')
+    const remote = git('rev-parse', 'HEAD')
+    const local = commitLibrary(2, 'Blue', ADDED)
+
+    const result = check({ args: ['--pushed'], stdin: pushLine('development', local, remote) })
+
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
+  })
+
   it('accepts a new file added in one commit', () => {
     commitLibrary(3, 'Red')
     git('checkout', '--quiet', '-b', 'feature')
