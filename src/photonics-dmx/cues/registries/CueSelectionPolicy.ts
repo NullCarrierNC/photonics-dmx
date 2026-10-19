@@ -226,9 +226,7 @@ export class CueSelectionPolicy {
 
     // Check consistency first before getting a new random selection. An expired cue picks afresh.
     const consistentSelection =
-      expiredGroup === undefined
-        ? this.shouldUseConsistentSelection(record, cueType, trackMode === 'autogen')
-        : null
+      expiredGroup === undefined ? this.shouldUseConsistentSelection(record, cueType) : null
     if (consistentSelection) {
       const cue = this.catalog.cueFrom(consistentSelection.groupId, cueType)
       if (cue) {
@@ -510,27 +508,12 @@ export class CueSelectionPolicy {
    * Check if a cue should use consistent group selection based on the consistency window.
    * @param record The record the pick holds against, the live one alone following the song lock
    * @param cueType The type of cue to check
-   * @param autoGen Whether the song is auto-generated (affects stage kit priority)
    * @returns Object with group ID and fallback flag if consistency should be maintained, null otherwise
    */
   private shouldUseConsistentSelection(
     record: SelectionRecord,
     cueType: CueType,
-    autoGen: boolean = false,
   ): { groupId: string; isFallback: boolean } | null {
-    // If stage kit priority should be used, don't use consistency tracking
-    // When autoGen=false (tracked lighting data), prefer stage kit group if priority is set
-    const stageKitGroupId = this.catalog.getStageKitGroupId()
-    if (
-      !autoGen &&
-      this.stageKitPriority === 'prefer-for-tracked' &&
-      stageKitGroupId &&
-      this.catalog.isActive(stageKitGroupId) &&
-      this.catalog.cueFrom(stageKitGroupId, cueType) !== null
-    ) {
-      return null
-    }
-
     const now = monotonicNowMs()
     const lastExecutionTime = record.lastExecutionTime.get(cueType)
     const lastSelection = record.lastGroupSelection.get(cueType)

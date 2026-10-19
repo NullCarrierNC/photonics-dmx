@@ -379,6 +379,18 @@ describe('CueSelectionPolicy', () => {
       expect(seen.map((u) => u.groupId)).toEqual(['groupA', 'groupB'])
     })
 
+    it('keeps a simulated cue on its group while the Stage Kit group serves it', () => {
+      catalog.setStageKitGroup('groupA')
+      policy.setStageKitPriority('prefer-for-tracked')
+      let flip = 0
+      jest.spyOn(Math, 'random').mockImplementation(() => (flip++ % 2 === 0 ? 0.99 : 0))
+
+      const first = policy.selectCue(CueType.Verse, 'simulated')!
+      for (let i = 0; i < 30; i++) {
+        expect(policy.selectCue(CueType.Verse, 'simulated')).toBe(first)
+      }
+    })
+
     it('keeps a simulated cue on its group across simulated dispatches', () => {
       let flip = 0
       jest.spyOn(Math, 'random').mockImplementation(() => (flip++ % 2 === 0 ? 0 : 0.99))
