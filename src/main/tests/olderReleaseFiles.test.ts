@@ -418,11 +418,32 @@ function seed(dir: string, set: CorpusSet, include: (file: CorpusFile) => boolea
   }
 }
 
-/** Every file under `dir` that a load set aside or copied out of the way. */
+/** Every file under `dir` that a load set aside as one it could not use. */
 function setAside(dir: string): string[] {
   return fs
     .readdirSync(dir, { recursive: true, encoding: 'utf-8' })
-    .filter((name) => /\.(corrupt|repaired)-/.test(name))
+    .filter((name) => name.includes('.corrupt-'))
+}
+
+/** The copies a launch kept in `dir` of the settings files it wrote back, by each file's name. */
+function olderCopies(dir: string): { file: string; text: string }[] {
+  return fs
+    .readdirSync(dir)
+    .filter((name) => /\.v\d+-.+\.json$/.test(name))
+    .map((name) => ({
+      file: name.replace(/\.v\d+-.+\.json$/, '.json'),
+      text: fs.readFileSync(path.join(dir, name), 'utf-8'),
+    }))
+    .sort((a, b) => a.file.localeCompare(b.file))
+}
+
+/** The settings files `set` left whose bytes a launch changed, each with what it left. */
+function rewritten(dir: string, set: CorpusSet): { file: string; text: string }[] {
+  return set.files
+    .filter((file) => !isNodeData(file))
+    .map((file) => ({ file: file.to, text: corpusText(set, file.to) }))
+    .filter(({ file, text }) => fs.readFileSync(path.join(dir, file), 'utf-8') !== text)
+    .sort((a, b) => a.file.localeCompare(b.file))
 }
 
 /** The files under `dir` that startup retired, by the name they had. */
@@ -562,16 +583,22 @@ describe.each(sets.map((set) => [set.id, set] as const))('files the %s build wro
     await removeAppData()
   })
 
-  it('boots on its settings files, reporting only the listed migrations once', async () => {
+  it('boots on its settings files, reporting the listed migrations and copying rewrites once', async () => {
     seed(baseDir, set, (file) => !isNodeData(file))
 
     const first = launch().drainConfigCorruptRecovery()
     await settledWrites()
+    const afterFirst = fs.readdirSync(baseDir).sort()
+    const copies = olderCopies(baseDir)
+    const changed = rewritten(baseDir, set)
     const second = launch().drainConfigCorruptRecovery()
+    await settledWrites()
 
     expect(first.map(describeReport)).toEqual(expected.config ?? [])
     expect(second.map(describeReport)).toEqual([])
     expect(setAside(baseDir)).toEqual([])
+    expect(copies).toEqual(changed)
+    expect(fs.readdirSync(baseDir).sort()).toEqual(afterFirst)
   })
 
   it('leaves the lightsLayout.json it left as it was, and writes none where it left none', async () => {
