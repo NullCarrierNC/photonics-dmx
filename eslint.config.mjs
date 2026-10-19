@@ -111,6 +111,21 @@ export default defineConfig([
     rules: {
       '@typescript-eslint/no-empty-function': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
+      // A focused or skipped test leaves tests unrun while the suite passes. A skip picked at run
+      // time, such as by platform, is a value and passes.
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          "MemberExpression[object.name=/^(describe|it|test)$/][property.name='only']",
+          "CallExpression > MemberExpression.callee[object.name=/^(describe|it|test)$/][property.name='skip']",
+          "MemberExpression > MemberExpression.object[object.name=/^(describe|it|test)$/][property.name='skip']",
+          'CallExpression > Identifier.callee[name=/^(xit|xdescribe|xtest|fit|fdescribe)$/]',
+          'MemberExpression > Identifier.object[name=/^(xit|xdescribe|xtest|fit|fdescribe)$/]',
+        ].map((selector) => ({
+          selector,
+          message: 'A focused or skipped test leaves tests unrun. Remove the focus or skip.',
+        })),
+      ],
     },
   },
   prettier,
