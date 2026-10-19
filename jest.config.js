@@ -63,10 +63,10 @@ module.exports = {
   // test happens to import. Ratchet upward as coverage improves.
   coverageThreshold: {
     global: {
-      statements: 88,
-      branches: 85,
-      functions: 83,
-      lines: 88,
+      statements: 90,
+      branches: 86,
+      functions: 85,
+      lines: 90,
     },
   },
 }
