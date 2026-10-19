@@ -1,9 +1,11 @@
 /**
  * Checks an accessory that arrives from outside the app, an IPC save or the accessories file,
- * field by field. A save is refused on the first fault, and a load drops the accessory it is in.
+ * field by field. A save is refused on the first fault, and a load drops the accessory it is in,
+ * apart from the cue types no accessory fires on, which a load drops alone.
  */
 import {
   ACCESSORY_COOLDOWN_MS_MAX,
+  ACCESSORY_CUE_TYPES,
   ACCESSORY_KEY_MODES,
   ACCESSORY_KEY_SCOPES,
   ACCESSORY_TYPES,
@@ -21,7 +23,7 @@ import {
 } from '../types/accessories'
 import { DMX_CHANNEL_MAX } from '../types/dmxChannels'
 import { WIRE_SENDER_IDS, type WireSenderId } from '../types/rigs'
-import { isCueType, isStrobeCueType, type CueType } from '../cues/types/cueTypes'
+import { isCueType, type CueType } from '../cues/types/cueTypes'
 import { isPlainObject } from '../../shared/plainObject'
 import type { ValidationResult } from '../../shared/payloadValidation'
 import type { BlackoutShortcutBinding } from '../../shared/blackoutShortcut'
@@ -81,7 +83,12 @@ function parseKeyBinding(raw: unknown, path: string): Result<AccessoryKeyBinding
   }
 }
 
-function parseTrigger(raw: unknown, path: string): Result<AccessoryTrigger> {
+/** A trigger, or null for a cue-types trigger whose every cue type was dropped. */
+function parseTrigger(
+  raw: unknown,
+  path: string,
+  dropped?: (note: string) => void,
+): Result<AccessoryTrigger | null> {
   if (!isPlainObject(raw)) return fail(`${path} must be an object`)
   switch (raw.type) {
     case 'fog':
@@ -93,12 +100,17 @@ function parseTrigger(raw: unknown, path: string): Result<AccessoryTrigger> {
         return fail(`${path}.cueTypes must list at least one cue type`)
       }
       const cueTypes: CueType[] = []
+      const unfired: CueType[] = []
       for (const cueType of raw.cueTypes) {
-        if (typeof cueType !== 'string' || !isCueType(cueType) || isStrobeCueType(cueType)) {
-          return fail(`${path}.cueTypes holds ${String(cueType)}, which is not a lighting cue`)
-        }
-        if (!cueTypes.includes(cueType)) cueTypes.push(cueType)
+        const notLighting = `${path}.cueTypes holds ${String(cueType)}, which is not a lighting cue`
+        if (typeof cueType !== 'string' || !isCueType(cueType)) return fail(notLighting)
+        const fires = ACCESSORY_CUE_TYPES.has(cueType)
+        if (!fires && !dropped) return fail(notLighting)
+        const list = fires ? cueTypes : unfired
+        if (!list.includes(cueType)) list.push(cueType)
       }
+      if (unfired.length > 0) dropped?.(`${path} listed ${unfired.join(', ')}`)
+      if (cueTypes.length === 0) return { ok: true, value: null }
       return { ok: true, value: { type: 'cue-types', cueTypes } }
     }
     case 'key': {
@@ -181,12 +193,14 @@ function parseChannelRows<T extends { channel: number }>(
 
 /**
  * One accessory, built from the fields this build knows. Given the blackout key, an enabled
- * accessory may not hold a key trigger that key takes.
+ * accessory may not hold a key trigger that key takes. Given `dropped`, a load drops and notes the
+ * cue types no accessory fires on.
  */
 export function parseDmxAccessory(
   raw: unknown,
   path: string,
   blackout?: BlackoutShortcutBinding,
+  dropped?: (note: string) => void,
 ): Result<DmxAccessory> {
   if (!isPlainObject(raw)) return fail(`${path} must be an object`)
   if (typeof raw.id !== 'string' || raw.id.trim() === '') return fail(`${path}.id must be set`)
@@ -223,7 +237,9 @@ export function parseDmxAccessory(
   if (!isInteger(raw.cooldownMs, 0, ACCESSORY_COOLDOWN_MS_MAX)) {
     return fail(`${path}.cooldownMs must be 0 to ${ACCESSORY_COOLDOWN_MS_MAX}`)
   }
-  const triggers = parseList(raw.triggers, `${path}.triggers`, parseTrigger)
+  const triggers = parseList(raw.triggers, `${path}.triggers`, (entry, at) =>
+    parseTrigger(entry, at, dropped),
+  )
   if (!triggers.ok) return triggers
 
   const accessory: DmxAccessory = {
@@ -232,7 +248,7 @@ export function parseDmxAccessory(
     channels: channels.value,
     maxDurationMs: raw.maxDurationMs,
     cooldownMs: raw.cooldownMs,
-    triggers: triggers.value,
+    triggers: triggers.value.filter((trigger) => trigger !== null),
   }
   const taken = blackout && accessory.enabled ? blackoutKeyTrigger(accessory, blackout) : null
   if (taken) {

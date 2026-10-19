@@ -78,6 +78,40 @@ describe('parseDmxAccessory', () => {
     ).toContain('not a lighting cue')
   })
 
+  it.each([CueType.Keyframe_Next, CueType.NoCue, CueType.Fallback])(
+    'refuses %s, which fires no accessory',
+    (cueType) => {
+      expect(errorOf({ triggers: [{ type: 'cue-types', cueTypes: [cueType] }] })).toContain(
+        'not a lighting cue',
+      )
+    },
+  )
+
+  it('drops and reports the cue types no accessory fires on, given somewhere to report', () => {
+    const dropped: string[] = []
+    const accessory = smokeMachine({
+      triggers: [
+        { type: 'fog' },
+        { type: 'cue-types', cueTypes: [CueType.Stomp, CueType.Keyframe_Next] },
+        { type: 'cue-types', cueTypes: [CueType.NoCue, CueType.Strobe_Fast] },
+      ],
+    })
+
+    const result = parseDmxAccessory(accessory, 'a', undefined, (note) => dropped.push(note))
+
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        ...accessory,
+        triggers: [{ type: 'fog' }, { type: 'cue-types', cueTypes: [CueType.Stomp] }],
+      },
+    })
+    expect(dropped).toEqual([
+      'a.triggers[1] listed Keyframe_Next',
+      'a.triggers[2] listed NoCue, Strobe_Fast',
+    ])
+  })
+
   const key = (code: string, extra: Record<string, unknown> = {}) => ({
     type: 'key',
     binding: { code, ctrl: false, alt: false, shift: false, meta: false },

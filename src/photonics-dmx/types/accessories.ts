@@ -2,7 +2,7 @@
  * DMX accessories: devices on the wire that are not lights, such as smoke machines, cold spark
  * units and flame units. They live in one list beside the light templates, outside any rig.
  */
-import type { CueType } from '../cues/types/cueTypes'
+import { CueType, isKeyframeCueType, isStrobeCueType, lightingCueMap } from '../cues/types/cueTypes'
 import type { WireSenderId } from './rigs'
 import { isBlackoutKeyPress, type BlackoutShortcutBinding } from '../../shared/blackoutShortcut'
 
@@ -50,6 +50,17 @@ export type AccessoryTrigger =
       mode: AccessoryKeyMode
       scope: AccessoryKeyScope
     }
+
+/**
+ * The cue types a cue-types trigger fires on: the YARG lighting cues that start a look. A strobe
+ * rides the strobe trigger, a keyframe steps the running cue on, and NoCue lights nothing.
+ */
+export const ACCESSORY_CUE_TYPES: ReadonlySet<CueType> = new Set(
+  Object.values(lightingCueMap).filter(
+    (cueType) =>
+      !isStrobeCueType(cueType) && !isKeyframeCueType(cueType) && cueType !== CueType.NoCue,
+  ),
+)
 
 export const ACCESSORY_TYPES = ['triggered', 'fixed'] as const
 
