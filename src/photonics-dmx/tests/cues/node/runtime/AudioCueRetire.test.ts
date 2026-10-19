@@ -96,4 +96,18 @@ describe('a retired audio cue', () => {
 
     expect(sequencer.removeEffect).toHaveBeenCalled()
   })
+
+  it("retires and stops one rig's run alone when given that rig's sequencer", async () => {
+    const rigA = fakeLightingController()
+    const rigB = fakeLightingController()
+    const cue = strobeCue(motionPattern)
+    await cue.execute(frame(), rigA, lightManager)
+    await cue.execute(frame(), rigB, lightManager)
+
+    cue.retire(rigA)
+    cue.onStop(rigA)
+
+    expect(rigA.removeMotionPattern).toHaveBeenCalled()
+    expect(rigB.removeMotionPattern).not.toHaveBeenCalled()
+  })
 })
