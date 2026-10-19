@@ -473,6 +473,12 @@ export interface ILightingController {
   onEffectApplied(listener: (effect: Effect) => void): () => void
 
   /**
+   * Calls `listener` with each song event the sequencer acts on, once the effects waiting on it
+   * have started or moved on. Returns the unsubscribe.
+   */
+  onSongEvent(listener: (condition: SongEventCondition) => void): () => void
+
+  /**
    * Remove a completion callback for an effect.
    */
   removeEffectCallback(name: string): void

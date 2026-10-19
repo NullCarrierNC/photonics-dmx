@@ -15,7 +15,7 @@ import { HAND_OVER_FADE_MS } from '../controllers/sequencer/lookHandOver'
 import { DmxLightManager } from '../controllers/DmxLightManager'
 import { StrobeStateManager } from '../controllers/StrobeStateManager'
 import { firstFlashMs, getDmxOutputRateHz } from '../controllers/outputPacing'
-import { StrobeStopHold, showsLight } from '../controllers/strobeStopHold'
+import { StrobeFlashStart, StrobeStopHold } from '../controllers/strobeStopHold'
 import { INetCue, CueStyle } from '../cues/interfaces/INetCue'
 import { CueRegistry } from '../cues/registries/CueRegistry'
 import type { RuntimeBroadcaster } from '../runtime/broadcaster'
@@ -83,8 +83,8 @@ class CueHandler extends EventEmitter {
   private currentStrobeType: CueType | null = null
   /** When the running strobe cue started. */
   private strobeStartedAt = 0
-  /** When the running strobe cue's lit half began, or null while it shows dark. */
-  private strobeLitAt: number | null = null
+  /** When the running strobe cue's latest lit flash started. */
+  private readonly strobeFlash = new StrobeFlashStart()
   /** Holds a Strobe_Off until the strobe's first flash has been shown. */
   private readonly strobeStopHold = new StrobeStopHold()
   /**
@@ -94,6 +94,7 @@ class CueHandler extends EventEmitter {
   private refusedStrobe: CueType | null = null
   private readonly unsubscribeStrobeGate: () => void
   private readonly unsubscribeEffectApplied: () => void
+  private readonly unsubscribeSongEvent: () => void
   /** The motion cue this chain last pointed its sequencer at, or null while its heads are home. */
   private appliedMotionCue: INetCue | null = null
   private cueHistory: CueType[] = []
@@ -151,9 +152,12 @@ class CueHandler extends EventEmitter {
     this.unsubscribeStrobeGate = this.strobeState.onOutputDisabled(() => this.refuseRunningStrobe())
     this.unsubscribeEffectApplied = this._sequencer.onEffectApplied((effect) => {
       if (this.currentStrobeCue && effect.source === this.currentStrobeCue.id) {
-        this.strobeLitAt = showsLight(effect) ? monotonicNowMs() : null
+        this.strobeFlash.submitted(effect)
       }
     })
+    this.unsubscribeSongEvent = this._sequencer.onSongEvent((condition) =>
+      this.strobeFlash.event(condition),
+    )
   }
 
   /** The domain's shared motion selection this handler applies. */
@@ -212,7 +216,7 @@ class CueHandler extends EventEmitter {
       this.currentStrobeCue = null
       this.currentStrobeType = null
     }
-    this.strobeLitAt = null
+    this.strobeFlash.reset()
     this.strobeState.setActive(null, 'net')
   }
 
@@ -224,7 +228,7 @@ class CueHandler extends EventEmitter {
     const holdMs = this.currentStrobeCue
       ? firstFlashMs(this._sequencer.getFrameIntervalMs(), getDmxOutputRateHz())
       : 0
-    const flashFrom = this.strobeLitAt ?? this.strobeStartedAt
+    const flashFrom = this.strobeFlash.startedAt ?? this.strobeStartedAt
     this.strobeStopHold.stopAfter(flashFrom, holdMs, () => this.stopActiveStrobe())
   }
 
@@ -488,7 +492,7 @@ class CueHandler extends EventEmitter {
         }
         if (this.currentStrobeCue !== cue) {
           this.strobeStartedAt = monotonicNowMs()
-          this.strobeLitAt = null
+          this.strobeFlash.reset()
         }
         this.currentStrobeCue = cue
         this.currentStrobeType = cueType
@@ -663,6 +667,7 @@ class CueHandler extends EventEmitter {
     this.unsubscribeMotionWipe()
     this.unsubscribeStrobeGate()
     this.unsubscribeEffectApplied()
+    this.unsubscribeSongEvent()
     // End any open song on the registry so once-per-song and motion locks never survive a teardown.
     // This is the single owner of song-end on teardown, covering every path that disposes a handler
     // (coordinator clear, RigChain.dispose). Both calls are idempotent.

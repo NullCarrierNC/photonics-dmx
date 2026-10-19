@@ -180,7 +180,7 @@ export class AudioCueHandler extends EventEmitter {
       cue.execute(cueData, this.sequencer, this.lightManager),
     )
     // The frame's beat draws a strobe step submitted to wait for it.
-    if (audioData.beatDetected) this.strobeFlash.beat()
+    if (audioData.beatDetected) this.strobeFlash.event('beat')
     for (const run of await Promise.allSettled(runs)) {
       if (run.status === 'rejected') throw run.reason
     }

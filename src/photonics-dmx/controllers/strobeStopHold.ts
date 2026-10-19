@@ -1,5 +1,6 @@
 import { monotonicNowMs } from '../../shared/time'
 import type { Effect } from '../types'
+import type { WaitCondition } from '../types/songEvents'
 import { eventsBeforeStart, waitForDelayMs } from './sequencer/waitUntil'
 
 /**
@@ -36,7 +37,7 @@ export class StrobeStopHold {
 }
 
 /** Whether an effect's first step lights the lights it draws on, as a strobe's lit half does. */
-export function showsLight(effect: Effect): boolean {
+function showsLight(effect: Effect): boolean {
   const color = effect.transitions[0]?.transform.color
   if (!color || (color.opacity ?? 1) <= 0) return false
   return color.red + color.green + color.blue + color.intensity > 0
@@ -44,11 +45,13 @@ export function showsLight(effect: Effect): boolean {
 
 /**
  * When the flash a strobe shows started: its latest submission that lights the lights, from when
- * that submission's first step draws. A step waiting on beats draws on the last of them.
+ * that submission's first step draws. A step waiting on song events draws on the last of them.
  */
 export class StrobeFlashStart {
   private litAt: number | null = null
-  private beatsLeft = 0
+  /** The song event the latest lit step waits on, or null while none waits. */
+  private waitingOn: WaitCondition | null = null
+  private eventsLeft = 0
 
   /** When the flash started (monotonic ms), or null while the strobe has lit nothing. */
   public get startedAt(): number | null {
@@ -59,35 +62,35 @@ export class StrobeFlashStart {
   public submitted(effect: Effect): void {
     if (!showsLight(effect)) return
     const first = effect.transitions[0]
+    this.waitingOn = null
+    this.eventsLeft = 0
     switch (first.waitForCondition) {
       case 'none':
-        this.beatsLeft = 0
         this.litAt = monotonicNowMs()
         return
       case 'delay':
-        this.beatsLeft = 0
         this.litAt = monotonicNowMs() + waitForDelayMs(first)
         return
-      case 'beat':
-        this.beatsLeft = eventsBeforeStart(first)
-        if (this.beatsLeft === 0) this.litAt = monotonicNowMs()
-        return
       default:
-        // The audio input raises no other event, so a step waiting on one never draws.
-        return
+        this.eventsLeft = eventsBeforeStart(first)
+        if (this.eventsLeft === 0) this.litAt = monotonicNowMs()
+        else this.waitingOn = first.waitForCondition
     }
   }
 
-  /** Notes a beat, which draws a step waiting on it. */
-  public beat(): void {
-    if (this.beatsLeft === 0) return
-    this.beatsLeft -= 1
-    if (this.beatsLeft === 0) this.litAt = monotonicNowMs()
+  /** Notes a song event, which draws a step waiting on it. */
+  public event(condition: WaitCondition): void {
+    if (condition !== this.waitingOn) return
+    this.eventsLeft -= 1
+    if (this.eventsLeft > 0) return
+    this.waitingOn = null
+    this.litAt = monotonicNowMs()
   }
 
   /** Starts over from `startedAt`, with no step waiting. */
   public reset(startedAt: number | null = null): void {
     this.litAt = startedAt
-    this.beatsLeft = 0
+    this.waitingOn = null
+    this.eventsLeft = 0
   }
 }

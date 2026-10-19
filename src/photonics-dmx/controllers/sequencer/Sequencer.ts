@@ -297,6 +297,10 @@ export class Sequencer implements ILightingController {
     return this.effectManager.onEffectApplied(listener)
   }
 
+  public onSongEvent(listener: (condition: SongEventCondition) => void): () => void {
+    return this.eventHandler.onEventHandled(listener)
+  }
+
   public onMotionPatternsCleared(listener: () => void): () => void {
     this.motionPatternsClearedListeners.add(listener)
     return () => {

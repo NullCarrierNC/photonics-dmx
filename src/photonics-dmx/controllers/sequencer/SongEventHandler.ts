@@ -16,6 +16,7 @@ import { countHoldEvent, countWaitEvent, type PrepareTransition } from './waitUn
 export class SongEventHandler implements ISongEventHandler {
   private layerManager: ILayerManager
   private transitionEngine: ITransitionEngine
+  private readonly handledListeners = new Set<(eventType: SongEventCondition) => void>()
 
   /**
    * @constructor
@@ -191,6 +192,18 @@ export class SongEventHandler implements ISongEventHandler {
   }
 
   /**
+   * Calls `listener` with each event this handler acts on, once the effects waiting on it have
+   * started or moved on. An event that arrives while every transition is being cleared moves no
+   * effect and reaches no listener. Returns the unsubscribe.
+   */
+  public onEventHandled(listener: (eventType: SongEventCondition) => void): () => void {
+    this.handledListeners.add(listener)
+    return () => {
+      this.handledListeners.delete(listener)
+    }
+  }
+
+  /**
    * Handles external events to progress effects.
    *
    * @param eventType The type of event
@@ -245,5 +258,6 @@ export class SongEventHandler implements ISongEventHandler {
     if (released) {
       this.transitionEngine.reapCompletedEffects()
     }
+    for (const listener of Array.from(this.handledListeners)) listener(eventType)
   }
 }
