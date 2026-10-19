@@ -390,6 +390,40 @@ describe('CueSelectionPolicy', () => {
     })
   })
 
+  describe('cue state report', () => {
+    const sweepState: CueStateUpdate = {
+      cueType: CueType.Sweep,
+      groupId: 'sec',
+      isFallback: false,
+      cueStyle: 'secondary',
+      counter: 1,
+      limit: 50,
+    }
+
+    beforeEach(() => {
+      catalog.register(cueGroup('prim', CueStyle.Primary, [CueType.Sweep]))
+      catalog.register(cueGroup('sec', CueStyle.Secondary, [CueType.Sweep]))
+      policy.setStageKitPriority('never')
+      policy.selectFromGroup(CueType.Sweep, 'sec', 'tracked')
+    })
+
+    it('reports the slot of the group that last served a cue type the groups style apart', () => {
+      const reports = [0, 0.99].map((roll) => {
+        jest.spyOn(Math, 'random').mockReturnValue(roll)
+        return policy.getCueState(CueType.Sweep)
+      })
+
+      expect(reports).toEqual([sweepState, sweepState])
+    })
+
+    it('reports the slot holding a cue type once its consistency tracking is cleared', () => {
+      policy.clearCueConsistencyTracking(CueType.Sweep)
+      jest.spyOn(Math, 'random').mockReturnValue(0)
+
+      expect(policy.getCueState(CueType.Sweep)).toEqual(sweepState)
+    })
+  })
+
   describe('role accounting', () => {
     it('counts consecutive resolutions and restarts on cue type change', () => {
       catalog.register(cueGroup('only', CueStyle.Primary, [CueType.Chorus, CueType.Verse]))

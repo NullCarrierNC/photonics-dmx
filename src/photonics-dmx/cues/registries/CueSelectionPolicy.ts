@@ -451,26 +451,32 @@ export class CueSelectionPolicy {
    * @returns The cue state or null if the cue cannot be resolved or was not its slot's last cue
    */
   public getCueState(cueType: CueType): CueStateUpdate | null {
-    // Find the cue's style and slot from a temporary implementation
-    const tempSelection = this.getRandomCueFromActiveGroups(cueType)
-    if (!tempSelection) {
-      return null
-    }
-
-    const tempCue = this.catalog.cueFrom(tempSelection.groupId, cueType)!
-    const role = this.roleFor(this.live, cueType, tempCue)
-    if (role.lastCueName === cueType && role.lastCueGroup !== null) {
+    for (const role of this.liveSlotsFor(cueType)) {
+      if (role.lastCueName !== cueType || role.lastCueGroup === null) continue
+      const cue = this.catalog.cueFrom(role.lastCueGroup, cueType)
+      if (!cue) continue
       return {
         cueType,
         groupId: role.lastCueGroup,
         isFallback: role.lastIsFallback,
-        cueStyle: styleOf(tempCue),
+        cueStyle: styleOf(cue),
         counter: role.counter,
         limit: role.limit,
       }
     }
-
     return null
+  }
+
+  /**
+   * The live slots a cue type can be playing in. That is the slot of the group its last live pick
+   * came from, else the strobe slot for a strobe and the primary then secondary slot otherwise.
+   */
+  private liveSlotsFor(cueType: CueType): CueRoleState[] {
+    const last = this.live.lastGroupSelection.get(cueType)
+    const lastCue = last ? this.catalog.cueFrom(last.groupId, cueType) : null
+    if (lastCue) return [this.roleFor(this.live, cueType, lastCue)]
+    const { roles } = this.live
+    return isStrobeCueType(cueType) ? [roles.strobe] : [roles.primary, roles.secondary]
   }
 
   /** The current consistency status for debugging and monitoring. */
