@@ -3,7 +3,7 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import chokidar, { FSWatcher } from 'chokidar'
 import { realPathOf } from '../../../helpers/realPath'
-import { writeFileAtomic, writeNewFile } from '../../../helpers/atomicFileWrite'
+import { linkTargetPath, writeFileAtomic, writeNewFile } from '../../../helpers/atomicFileWrite'
 import type { NodeFileChanges } from './migrateOlderNodeFile'
 import { assertSavableName, nodeFileName, renameAdvice } from './nodeFileName'
 import { createLogger } from '../../../../shared/logger'
@@ -428,8 +428,9 @@ export abstract class BaseNodeFileLoader<
   /**
    * Write a file a save produced, then register it with `register`. Once that succeeds the write is
    * noted for {@link isOwnSave}. A create-only write refuses a path that already holds a file. Any
-   * other write replaces the file whole through a temp file, and refuses a file the user made
-   * read-only. A name Windows cannot hold is refused, apart from that of a file the write replaces.
+   * other write replaces the file whole through a temp file, at the target of a file kept as a link
+   * so the link stays, and refuses a file the user made read-only. A name Windows cannot hold is
+   * refused, apart from that of a file the write replaces.
    */
   protected async writeSavedFile(
     filePath: string,
@@ -457,7 +458,7 @@ export abstract class BaseNodeFileLoader<
       await createFile(filePath, contents)
     } else {
       await assertWritableIfPresent(filePath)
-      await writeFileAtomic(filePath, contents)
+      await writeFileAtomic(linkTargetPath(filePath), contents)
     }
   }
 

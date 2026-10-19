@@ -3,7 +3,11 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import { createLogger } from '../../shared/logger'
 import { isPlainObject } from '../ipc/validation/primitives'
-import { renameWithRetry, writeFileAtomic } from '../../photonics-dmx/helpers/atomicFileWrite'
+import {
+  linkTargetPath,
+  renameWithRetry,
+  writeFileAtomic,
+} from '../../photonics-dmx/helpers/atomicFileWrite'
 
 const log = createLogger('copyDefaultData')
 
@@ -53,9 +57,10 @@ const RETIRED_SEEDED_FILES: Readonly<Record<string, readonly string[]>> = {
 /**
  * Writes a seeded JSON file whole or not at all. A truncated file would parse-fail on the next
  * launch and be skipped by the guard below every time after that, leaving the cue permanently dead.
+ * A file kept as a link is written at its target, so the link stays.
  */
 async function writeJsonAtomic(destPath: string, data: Record<string, unknown>): Promise<void> {
-  await writeFileAtomic(destPath, JSON.stringify(data, null, 2))
+  await writeFileAtomic(linkTargetPath(destPath), JSON.stringify(data, null, 2))
 }
 
 /** Run one write into the app data folder. A failure is logged and that file is skipped. */
@@ -82,7 +87,8 @@ async function isReplaceable(filePath: string, version: number): Promise<boolean
 }
 
 /**
- * Rename a file that holds no JSON object out of the way, keeping a timestamped copy.
+ * Rename a file that holds no JSON object out of the way, keeping a timestamped copy, beside the
+ * target of a file kept as a link.
  *
  * The same shape ConfigFile uses when it recovers a corrupt config: the bytes are kept, so a file
  * the user had edited is recoverable. False when the file could not be moved, and it then stays as
@@ -90,9 +96,10 @@ async function isReplaceable(filePath: string, version: number): Promise<boolean
  */
 async function quarantineCorruptFile(filePath: string): Promise<boolean> {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const asideName = `${filePath}.corrupt-${stamp}`
   try {
-    await renameWithRetry(filePath, asideName)
+    const stored = linkTargetPath(filePath)
+    const asideName = `${stored}.corrupt-${stamp}`
+    await renameWithRetry(stored, asideName)
     log.error(`Seeded file ${filePath} held no JSON object, kept as ${asideName} and seeded again`)
     return true
   } catch (err) {
