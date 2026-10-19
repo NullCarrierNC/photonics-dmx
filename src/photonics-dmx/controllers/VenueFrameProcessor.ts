@@ -1,6 +1,7 @@
 import type { PostProcessing } from '../cues/types/cueTypes'
-import type { RGBIO, LightingConfiguration } from '../types'
+import type { DmxLight, RGBIO, LightingConfiguration } from '../types'
 import { DmxLightManager } from './DmxLightManager'
+import { hasDimmerChannel } from './masterOutputChannels'
 import { VenuePostProcessor, type VenueColor } from '../helpers/venuePostProcessing'
 import {
   applyVenueBleed,
@@ -97,6 +98,8 @@ export class VenueFrameProcessor implements PublisherFrameProcessor {
   private _scratch: VenueColor = { r: 0, g: 0, b: 0, intensity: 0 }
   /** Per-rig neighbour runs, keyed on config object identity like mix plans in DmxPublisher. */
   private _bleedRigs = new WeakMap<LightingConfiguration, VenueBleedRig>()
+  /** Whether each fixture dims through a channel of its own, keyed on fixture object identity. */
+  private _ownDimmers = new WeakMap<DmxLight, boolean>()
 
   constructor(options: VenueFrameProcessorOptions = {}) {
     this._enabled = options.enabled ?? true
@@ -146,7 +149,7 @@ export class VenueFrameProcessor implements PublisherFrameProcessor {
     return {
       isActive: () => true,
       colorFor: (lightId, input, out, strobeFlash) =>
-        this._colorFor(lightId, input, bleedRig, ctx.nowMs, out, strobeFlash),
+        this._colorFor(lightId, input, bleedRig, ctx.nowMs, out, strobeFlash, manager),
     }
   }
 
@@ -156,7 +159,8 @@ export class VenueFrameProcessor implements PublisherFrameProcessor {
     bleedRig: VenueBleedRig | null,
     nowMs: number,
     out: ProcessedLightColor,
-    strobeFlash = false,
+    strobeFlash: boolean | undefined,
+    manager: DmxLightManager,
   ): void {
     // Bloom is the one spec carrying a bleed. It declares no trail, choppy or grain and it leaves a
     // flash at full, so the bled colour needs neither exemption.
@@ -180,11 +184,22 @@ export class VenueFrameProcessor implements PublisherFrameProcessor {
       nowMs,
       this._scratch,
       strobeFlash,
+      this._hasOwnDimmer(manager.getDmxLight(lightId)),
     )
     out.r = this._scratch.r
     out.g = this._scratch.g
     out.b = this._scratch.b
     out.intensity = this._scratch.intensity
+  }
+
+  private _hasOwnDimmer(fixture: DmxLight | undefined): boolean {
+    if (!fixture) return true
+    let ownDimmer = this._ownDimmers.get(fixture)
+    if (ownDimmer === undefined) {
+      ownDimmer = hasDimmerChannel(fixture)
+      this._ownDimmers.set(fixture, ownDimmer)
+    }
+    return ownDimmer
   }
 
   private _getBleedRig(config: LightingConfiguration, manager: DmxLightManager): VenueBleedRig {
