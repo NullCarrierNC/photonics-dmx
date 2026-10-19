@@ -35,8 +35,9 @@ export const ACCESSORY_KEY_SCOPES = ['focused', 'system-wide'] as const
 export type AccessoryKeyScope = (typeof ACCESSORY_KEY_SCOPES)[number]
 
 /**
- * What fires an accessory. Fog and strobe hold it on while the game holds them, up to the max
- * duration. The bonus effect, a listed cue type and a one-shot key fire it for the max duration.
+ * What fires an accessory, each up to the max duration. Fog and strobe hold it on while the game
+ * holds them, a listed cue type while one of its cues plays, and a while-held key while the key is
+ * down. The bonus effect and a one-shot key fire it for the max duration.
  */
 export type AccessoryTrigger =
   | { type: 'fog' }
