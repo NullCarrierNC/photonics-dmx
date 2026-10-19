@@ -100,6 +100,7 @@ export function newAccessory(
 /**
  * The same accessory as the other type, keeping its name, routing and channel numbers. `before` is
  * the accessory as it last was that type, whose triggers, durations and values come back with it.
+ * A new fixed row starts at the off value, since a fixed accessory holds it with no cap.
  */
 export function switchAccessoryType(
   accessory: DmxAccessory,
@@ -112,9 +113,9 @@ export function switchAccessoryType(
     const fixed: FixedAccessory = {
       ...base,
       type: 'fixed',
-      channels: accessory.channels.map(({ channel, onValue }) => ({
+      channels: accessory.channels.map(({ channel, offValue }) => ({
         channel,
-        value: kept.find((row) => row.channel === channel)?.value ?? onValue,
+        value: kept.find((row) => row.channel === channel)?.value ?? offValue,
       })),
     }
     return fixed
