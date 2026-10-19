@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import type { WireScenario } from '../../wireCheck/wireScenario'
 import { runWireScenario } from '../../wireCheck/runWireScenario'
 import { expectSteadyStrobe } from '../helpers/steadyStrobe'
+import { capEffectTriggers } from '../../../photonics-dmx/tests/helpers/effectTriggerCap'
 
 let mockAppData = ''
 
@@ -41,8 +42,9 @@ const STROBES = [
  * Light A's white sends from the strobe frame, as ms after it. The cool look runs alone for
  * `leadMs`, the frames carry `strobe` for `strobeMs`, from a beat unless `between` beats, then run
  * on without one for 600 ms, each step starting on a beat. With `change`, the look turns warm once
- * that many ms of the strobe have passed. With `then`, the frames carry that strobe between beats
- * for 400 ms after it. With `held`, the last 600 ms carry the strobe too.
+ * that many ms of the strobe have passed. With `then`, the frames carry that strobe for 400 ms
+ * after it, between beats unless `thenBpm` gives them a tempo. With `held`, the last 600 ms carry
+ * the strobe too.
  */
 async function whiteSends(
   strobe: string,
@@ -53,12 +55,14 @@ async function whiteSends(
     change = strobeMs,
     cueFiles,
     then,
+    thenBpm = 0,
     held = false,
   }: {
     between?: boolean
     change?: number
     cueFiles?: WireScenario['cueFiles']
     then?: string
+    thenBpm?: number
     held?: boolean
   } = {},
 ): Promise<{ ms: number; white: boolean }[]> {
@@ -67,7 +71,7 @@ async function whiteSends(
   const after = change < strobeMs ? 'audio-sk-warm-auto' : 'audio-sk-cool-auto'
   const recording = await runWireScenario(
     {
-      name: `audio-${strobe}-${strobeMs}-${leadMs}-${between}-${change}-${then}-${held}`,
+      name: `audio-${strobe}-${strobeMs}-${leadMs}-${between}-${change}-${then}-${thenBpm}-${held}`,
       rig,
       audioLibrary: 'audio-stagekit',
       outputRateHz: 44,
@@ -76,7 +80,7 @@ async function whiteSends(
         step(leadMs),
         { ...step(change, 'audio-sk-cool-auto', between ? 0 : 120), strobe, mark: 'strobe' },
         ...(change < strobeMs ? [{ ...step(strobeMs - change, after), strobe }] : []),
-        ...(then ? [{ ...step(400, after, 0), strobe: then }] : []),
+        ...(then ? [{ ...step(400, after, thenBpm), strobe: then }] : []),
         { ...step(600, after), ...(held ? { strobe } : {}) },
       ],
     },
@@ -251,6 +255,23 @@ describe('Stage Kit Audio strobe flashes', () => {
 
       expect(spans).toHaveLength(1)
       expect(spans[0].off - spans[0].on).toBeGreaterThanOrEqual(2 * SEND_MS)
+    },
+  )
+
+  it.each(STROBES.filter((strobe) => strobe !== 'audio-sk-strobe-medium'))(
+    'show audio-sk-strobe-medium strobed for one frame on a beat when %s follows it on a beat',
+    async (then) => {
+      const cap = capEffectTriggers(2000)
+      try {
+        const spans = whiteSpans(
+          await whiteSends('audio-sk-strobe-medium', AUDIO_FRAME_MS, 300, { then, thenBpm: 120 }),
+        )
+
+        expect(cap.count()).toBeLessThan(100)
+        expect(spans[0]?.on).toBeLessThan(2 * SEND_MS)
+      } finally {
+        cap.restore()
+      }
     },
   )
 
