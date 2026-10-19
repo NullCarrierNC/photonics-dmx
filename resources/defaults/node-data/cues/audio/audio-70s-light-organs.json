@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 2,
+  "cueVersion": 3,
   "mode": "audio",
   "group": {
     "id": "audio-70s-light-organs",
@@ -581,6 +581,7 @@
           "zoom": 0.75
         }
       },
+      "style": "strobe",
       "kind": "lighting"
     },
     {
