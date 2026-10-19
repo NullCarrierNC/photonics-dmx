@@ -9,7 +9,8 @@ import * as path from 'path'
  * removed, with every value kept. For 'newerVersion' the file came from a newer build and nothing
  * is saved over it: it is used as it is, or with `leftInPlace` set, this build cannot read it and
  * defaults are used. For 'linkTargetMissing' the file is a link to a file that is missing, and
- * defaults are used with nothing written until a save.
+ * defaults are used with nothing written until a save. For 'linkLoop' the file is a link that
+ * loops, and defaults are used with every save refused while it does.
  */
 export type ConfigCorruptReason =
   | 'read'
@@ -20,6 +21,7 @@ export type ConfigCorruptReason =
   | 'keysDropped'
   | 'newerVersion'
   | 'linkTargetMissing'
+  | 'linkLoop'
 
 /**
  * Thrown by a ConfigFile `normalizeLoaded` hook for data only a newer build writes, such as a

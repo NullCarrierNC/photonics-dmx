@@ -124,6 +124,17 @@ describe('configRecoveryMessages', () => {
     expect(messages[0]).not.toContain('moved aside')
   })
 
+  it('reports a loop of links as using defaults with changes unsaved', () => {
+    const messages = configRecoveryMessages([
+      { fileName: 'prefs.json', reason: 'linkLoop', leftInPlace: true },
+    ])
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toContain('prefs.json')
+    expect(messages[0]).toMatch(/link that loops/)
+    expect(messages[0]).toMatch(/not saved/)
+    expect(messages[0]).not.toMatch(/invalid|moved aside/)
+  })
+
   it('gives each kind its own message when both happened', () => {
     expect(
       configRecoveryMessages([

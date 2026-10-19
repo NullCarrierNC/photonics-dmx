@@ -102,14 +102,16 @@ export function linkTargetPath(filePath: string): string {
   return target
 }
 
-/** Whether a path is a link whose chain ends at a file that is missing. */
-export function isDanglingLink(filePath: string): boolean {
-  if (!isSymbolicLink(filePath)) return false
+/** Why a path that is a link cannot be followed: its chain ends at a missing file, or loops. */
+export function brokenLinkAt(filePath: string): 'targetMissing' | 'loop' | undefined {
+  if (!isSymbolicLink(filePath)) return undefined
   try {
     fs.statSync(filePath)
-    return false
+    return undefined
   } catch (error) {
-    return errorCode(error) === 'ENOENT'
+    const code = errorCode(error)
+    if (code === 'ENOENT') return 'targetMissing'
+    return code === 'ELOOP' ? 'loop' : undefined
   }
 }
 
