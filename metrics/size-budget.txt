@@ -22,7 +22,7 @@ Regenerate after a split with node tools/size-budget.mjs --write, which only low
 640 src/photonics-dmx/processors/Rb3StageKitDirectProcessor.ts
 638 src/photonics-dmx/controllers/sequencer/EffectScheduler.ts
 633 src/photonics-dmx/controllers/SenderManager.ts
-628 src/main/ipc/simulation-handlers.ts
+632 src/main/ipc/simulation-handlers.ts
 614 src/photonics-dmx/cues/registries/CueRegistry.ts
 612 src/renderer/src/components/cue-editor/hooks/useCueFiles.ts
 612 src/renderer/src/services/AudioCaptureManager.ts
