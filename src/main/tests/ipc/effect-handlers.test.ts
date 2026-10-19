@@ -18,6 +18,7 @@ jest.mock('electron', () => ({
 }))
 
 jest.mock('fs/promises', () => ({
+  stat: async () => ({ size: 2048 }),
   readFile: (path: string, encoding: string) => mockReadFile(path, encoding),
   copyFile: (from: string, to: string) => mockCopyFile(from, to),
 }))

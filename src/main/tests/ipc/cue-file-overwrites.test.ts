@@ -345,3 +345,21 @@ describe('import pick validates the tab mode it is given', () => {
     })
   })
 })
+
+describe('import pick refuses a file too large to be an export', () => {
+  /** One byte over the cap every import picker shares. */
+  const OVER_THE_CAP = 5 * 1024 * 1024 + 1
+
+  it.each([
+    [NODE_CUES.IMPORT_PICK, 'That file is too large to be a cue file.'],
+    [EFFECTS.IMPORT_PICK, 'That file is too large to be an effect file.'],
+  ])('%s refuses it unread', async (channel, error) => {
+    const m = await bootMain()
+    const source = path.join(base, 'huge.json')
+    fs.writeFileSync(source, '')
+    fs.truncateSync(source, OVER_THE_CAP)
+    dialogPick.path = source
+
+    expect(await m.invoke(channel, undefined)).toEqual({ success: false, error })
+  })
+})
