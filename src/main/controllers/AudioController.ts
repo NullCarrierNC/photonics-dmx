@@ -119,9 +119,12 @@ export class AudioController {
       )
       this.audioProcessor.setOnStrobeStateChange((active) => {
         const strobeCueType = this.audioProcessor?.getEffectiveStrobeCueType() ?? null
+        const strobeCue = strobeCueType
+          ? AudioCueRegistry.getInstance().getCueImplementation(strobeCueType)
+          : null
         this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_STROBE_STATE, {
           active,
-          strobeCueType,
+          strobeCueLabel: strobeCueType ? strobeCue?.name ?? strobeCueType : null,
         })
       })
       this.audioProcessor.setOnGameModeCueChange((activeCueType) => {

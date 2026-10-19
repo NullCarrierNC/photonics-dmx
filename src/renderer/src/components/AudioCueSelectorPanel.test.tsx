@@ -367,8 +367,8 @@ describe('AudioCueSelectorPanel strobe indicator', () => {
     api.getAudioGameMode.mockResolvedValue(gameModeConfig(true))
     api.getAudioReactiveCues.mockResolvedValue(
       cueState({
-        cues: [cue({ id: 'strobe', label: 'Strobe Fast' })],
-        activeCueType: 'strobe',
+        cues: [cue({ id: 'wash', label: 'Wash' })],
+        activeCueType: 'wash',
       }),
     )
     await renderPanel()
@@ -380,7 +380,7 @@ describe('AudioCueSelectorPanel strobe indicator', () => {
   it('names the firing cue as soon as it goes active', async () => {
     await gameMode()
 
-    await emit(RENDERER_RECEIVE.AUDIO_STROBE_STATE, { active: true, strobeCueType: 'strobe' })
+    await emit(RENDERER_RECEIVE.AUDIO_STROBE_STATE, { active: true, strobeCueLabel: 'Strobe Fast' })
 
     expect(strobeReadout()).toBe('Strobe Fast')
   })
@@ -388,9 +388,12 @@ describe('AudioCueSelectorPanel strobe indicator', () => {
   it('holds the readout after the strobe goes inactive', async () => {
     jest.useFakeTimers()
     await gameMode()
-    await emit(RENDERER_RECEIVE.AUDIO_STROBE_STATE, { active: true, strobeCueType: 'strobe' })
+    await emit(RENDERER_RECEIVE.AUDIO_STROBE_STATE, { active: true, strobeCueLabel: 'Strobe Fast' })
 
-    await emit(RENDERER_RECEIVE.AUDIO_STROBE_STATE, { active: false, strobeCueType: 'strobe' })
+    await emit(RENDERER_RECEIVE.AUDIO_STROBE_STATE, {
+      active: false,
+      strobeCueLabel: 'Strobe Fast',
+    })
     expect(strobeReadout()).toBe('Strobe Fast')
 
     act(() => {
@@ -402,13 +405,16 @@ describe('AudioCueSelectorPanel strobe indicator', () => {
   it('stays lit when the strobe fires again inside the hold', async () => {
     jest.useFakeTimers()
     await gameMode()
-    await emit(RENDERER_RECEIVE.AUDIO_STROBE_STATE, { active: true, strobeCueType: 'strobe' })
-    await emit(RENDERER_RECEIVE.AUDIO_STROBE_STATE, { active: false, strobeCueType: 'strobe' })
+    await emit(RENDERER_RECEIVE.AUDIO_STROBE_STATE, { active: true, strobeCueLabel: 'Strobe Fast' })
+    await emit(RENDERER_RECEIVE.AUDIO_STROBE_STATE, {
+      active: false,
+      strobeCueLabel: 'Strobe Fast',
+    })
 
     act(() => {
       jest.advanceTimersByTime(150)
     })
-    await emit(RENDERER_RECEIVE.AUDIO_STROBE_STATE, { active: true, strobeCueType: 'strobe' })
+    await emit(RENDERER_RECEIVE.AUDIO_STROBE_STATE, { active: true, strobeCueLabel: 'Strobe Fast' })
     act(() => {
       jest.advanceTimersByTime(500)
     })

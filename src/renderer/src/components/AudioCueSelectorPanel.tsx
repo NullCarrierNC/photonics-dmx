@@ -49,7 +49,7 @@ const AudioCueSelectorPanel: React.FC<AudioCueSelectorPanelProps> = ({ className
   const [error, setError] = useState<string | null>(null)
   const [gameModeEnabled, setGameModeEnabled] = useState(false)
   const [strobeFiringDisplay, setStrobeFiringDisplay] = useState(false)
-  const [strobeCueType, setStrobeCueType] = useState<string | null>(null)
+  const [strobeCueLabel, setStrobeCueLabel] = useState<string | null>(null)
   const strobeHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const {
     motionEnabled: motionGlobalEnabled,
@@ -98,7 +98,7 @@ const AudioCueSelectorPanel: React.FC<AudioCueSelectorPanelProps> = ({ className
           setAvailableCues([])
           setActiveCue(null)
           setSecondaryCueType(null)
-          setStrobeCueType(null)
+          setStrobeCueLabel(null)
           setSelectedCueId('')
           setSelectedGroupId('')
           setError(null)
@@ -250,8 +250,8 @@ const AudioCueSelectorPanel: React.FC<AudioCueSelectorPanelProps> = ({ className
       }
     }
 
-    const handleStrobeState = (payload: { active: boolean; strobeCueType: string | null }) => {
-      setStrobeCueType(payload.strobeCueType)
+    const handleStrobeState = (payload: { active: boolean; strobeCueLabel: string | null }) => {
+      setStrobeCueLabel(payload.strobeCueLabel)
       if (payload.active) {
         clearHideTimer()
         setStrobeFiringDisplay(true)
@@ -477,13 +477,12 @@ const AudioCueSelectorPanel: React.FC<AudioCueSelectorPanelProps> = ({ className
             gameModeEnabled={gameModeEnabled}
             gameModeSchedule={gameModeSchedule}
             gameModeRemainingSec={gameModeRemainingSec}
-            availableCues={availableCues}
             activeCue={activeCue}
             activeCueForGameMode={activeCueForGameMode}
             secondaryCueType={secondaryCueType}
             secondaryCueForGameMode={secondaryCueForGameMode}
             strobeFiringDisplay={strobeFiringDisplay}
-            strobeCueType={strobeCueType}
+            strobeCueLabel={strobeCueLabel}
             selectedCue={selectedCue}
             selectedCueId={selectedCueId}
             selectedGroupInfo={selectedGroupInfo}
