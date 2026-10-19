@@ -26,22 +26,25 @@ interface SacnConfigCardProps {
   config: SacnConfig
   /** The interfaces this machine has, or null until they are listed. */
   networkInterfaces: SacnInterfaceOption[] | null
+  /** Main's label for the stored interface, once it has been listed for that value. */
+  storedLabel?: string
   expanded: boolean
   onToggle: () => void
   onConfigChange: (field: keyof SacnConfig, value: string | number | boolean) => CommitOutcome
 }
 
 /**
- * The interface picker. A stored interface this machine does not list, such as a name an Alpha 7
- * file stored for an adapter that is unplugged, stays selected and is marked not connected.
+ * The interface picker. A stored interface it does not list, such as a name an Alpha 7 file
+ * stored, stays selected under main's label for it.
  */
 const NetworkInterfacePicker: React.FC<{
   stored: string
   networkInterfaces: SacnInterfaceOption[] | null
+  storedLabel: string | undefined
   onPick: (value: string) => void
-}> = ({ stored, networkInterfaces, onPick }) => {
+}> = ({ stored, networkInterfaces, storedLabel, onPick }) => {
   const listed = networkInterfaces?.some((iface) => iface.value === stored) ?? false
-  const keptLabel = networkInterfaces ? `${stored} (not connected)` : stored
+  const keptLabel = storedLabel ?? stored
   return (
     <select
       value={stored}
@@ -62,6 +65,7 @@ const NetworkInterfacePicker: React.FC<{
 export const SacnConfigCard: React.FC<SacnConfigCardProps> = ({
   config,
   networkInterfaces,
+  storedLabel,
   expanded,
   onToggle,
   onConfigChange,
@@ -115,6 +119,7 @@ export const SacnConfigCard: React.FC<SacnConfigCardProps> = ({
           <NetworkInterfacePicker
             stored={config.networkInterface ?? ''}
             networkInterfaces={networkInterfaces}
+            storedLabel={storedLabel}
             onPick={(value) => void onConfigChange('networkInterface', value)}
           />
         </div>

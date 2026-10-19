@@ -8,7 +8,8 @@ import { LIGHT } from '../../../shared/ipcChannels'
 // Network
 // ---------------------------------------------------------------------------
 
-export const getNetworkInterfaces = () => window.api.invoke(LIGHT.GET_NETWORK_INTERFACES, undefined)
+export const getNetworkInterfaces = (storedInterface: string) =>
+  window.api.invoke(LIGHT.GET_NETWORK_INTERFACES, storedInterface)
 
 export const updateSacnConfig = (config: {
   universe?: number

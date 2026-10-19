@@ -6,7 +6,7 @@ import { BaseSender, SenderError } from './BaseSender'
 import { Sender } from 'sacn'
 import { Socket } from 'dgram'
 import { isIPv4 } from 'net'
-import { ipv4AddressForInterface, isLocalIPv4Address } from './sacnInterfaces'
+import { sacnSendingAddress } from './sacnInterfaces'
 import { monotonicNowMs } from '../../shared/time'
 
 const log = createLogger('SacnSender')
@@ -47,15 +47,13 @@ function bindSettled(socket: Socket): Promise<boolean> {
  * Throws when no interface on this machine has it.
  */
 function sendingAddress(networkInterface: string): string {
-  if (isIPv4(networkInterface)) {
-    if (!isLocalIPv4Address(networkInterface)) {
-      throw new Error(`Network interface address '${networkInterface}' not found`)
-    }
-    return networkInterface
-  }
-  const address = ipv4AddressForInterface(networkInterface)
-  if (address === undefined) throw new Error(`Network interface '${networkInterface}' not found`)
-  return address
+  const address = sacnSendingAddress(networkInterface)
+  if (address !== undefined) return address
+  throw new Error(
+    isIPv4(networkInterface)
+      ? `Network interface address '${networkInterface}' not found`
+      : `Network interface '${networkInterface}' not found`,
+  )
 }
 
 export interface SacnConfig {

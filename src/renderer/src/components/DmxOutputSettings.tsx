@@ -77,6 +77,9 @@ const DmxOutputSettings: React.FC = () => {
   const [openDmxExpanded, setOpenDmxExpanded] = useState(false)
   const [savingSenders, setSavingSenders] = useState<ReadonlySet<SenderName>>(() => new Set())
   const [networkInterfaces, setNetworkInterfaces] = useState<SacnInterfaceOption[] | null>(null)
+  const storedInterface = sacnConfig.networkInterface ?? ''
+  /** Main's label for a stored interface, kept with the value it labels. */
+  const [storedLabel, setStoredLabel] = useState<{ stored: string; label: string } | null>(null)
   const { showToast } = useToast()
 
   /** Writes preferences, reporting a refusal on screen. */
@@ -197,13 +200,16 @@ const DmxOutputSettings: React.FC = () => {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [dmxSettingsPrefs])
 
-  // Load network interfaces for sACN configuration
+  // Load network interfaces for sACN configuration, with the label for the stored one
   useEffect(() => {
+    let current = true
     const loadNetworkInterfaces = async () => {
       try {
-        const result = await getNetworkInterfaces()
+        const result = await getNetworkInterfaces(storedInterface)
+        if (!current) return
         if (result.success) {
           setNetworkInterfaces(result.interfaces)
+          setStoredLabel({ stored: storedInterface, label: result.storedLabel })
         } else {
           log.error('Failed to load network interfaces:', result.error)
         }
@@ -213,7 +219,10 @@ const DmxOutputSettings: React.FC = () => {
     }
 
     void loadNetworkInterfaces()
-  }, [])
+    return () => {
+      current = false
+    }
+  }, [storedInterface])
 
   /** What one sender needs to be turned on or off: its saved flag and its backend state. */
   type SenderToggle = {
@@ -441,6 +450,7 @@ const DmxOutputSettings: React.FC = () => {
           <SacnConfigCard
             config={sacnConfig}
             networkInterfaces={networkInterfaces}
+            storedLabel={storedLabel?.stored === storedInterface ? storedLabel.label : undefined}
             expanded={sacnExpanded}
             onToggle={() => void toggleExpanded('sacnExpanded')}
             onConfigChange={handleSacnConfigChange}

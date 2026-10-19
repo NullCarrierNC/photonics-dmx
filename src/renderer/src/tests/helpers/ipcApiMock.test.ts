@@ -70,7 +70,7 @@ describe('ipcApiMock default answers', () => {
   it.each([
     ['getClockRate', { clockRate: DEFAULT_PREFERENCES.clockRate }],
     ['getCueConsistencyWindow', { windowMs: DEFAULT_PREFERENCES.cueConsistencyWindow }],
-    ['getNetworkInterfaces', { interfaces: [] }],
+    ['getNetworkInterfaces', { interfaces: [], storedLabel: '' }],
   ])('%s resolves a success carrying its value', async (name, value) => {
     await expect(ipcApiMock[name]()).resolves.toEqual({ success: true, ...value })
   })

@@ -50,12 +50,14 @@ describe('SacnConfigCard network interface picker', () => {
   function renderPicker(
     networkInterface: string,
     networkInterfaces: SacnInterfaceOption[] | null,
+    storedLabel?: string,
   ): { onConfigChange: jest.Mock; picker: HTMLSelectElement } {
     const onConfigChange = jest.fn()
     render(
       <SacnConfigCard
         config={{ ...config, networkInterface }}
         networkInterfaces={networkInterfaces}
+        storedLabel={storedLabel}
         expanded={true}
         onToggle={jest.fn()}
         onConfigChange={onConfigChange as SacnConfigCardChange}
@@ -69,8 +71,8 @@ describe('SacnConfigCard network interface picker', () => {
   const selectedLabel = (picker: HTMLSelectElement): string | undefined =>
     picker.selectedOptions[0]?.textContent ?? undefined
 
-  it('shows a stored interface name this machine does not have as selected and not connected', () => {
-    const { picker } = renderPicker('en9', [en0])
+  it('shows a stored interface it does not list as selected under the label main gives it', () => {
+    const { picker } = renderPicker('en9', [en0], 'en9 (not connected)')
 
     expect(picker.value).toBe('en9')
     expect(selectedLabel(picker)).toBe('en9 (not connected)')
@@ -90,7 +92,7 @@ describe('SacnConfigCard network interface picker', () => {
   })
 
   it('replaces the kept name with the interface the user picks', () => {
-    const { onConfigChange, picker } = renderPicker('en9', [en0])
+    const { onConfigChange, picker } = renderPicker('en9', [en0], 'en9 (not connected)')
 
     fireEvent.change(picker, { target: { value: '10.0.0.5' } })
 

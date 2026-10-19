@@ -32,13 +32,16 @@ function multicastInterface(): unknown {
   return fakeSockets[0].setMulticastInterface.mock.calls.at(-1)?.[0]
 }
 
-async function offeredInterfaces(): Promise<Array<{ name: string; value: string }>> {
+type Listing = { interfaces: Array<{ name: string; value: string }>; storedLabel: string }
+
+async function listing(stored = ''): Promise<Listing> {
   // The picker reads no controller state.
   setupSenderHandlers(ipcMain, {} as never)
-  const listed = (await mockHandlers.get(LIGHT.GET_NETWORK_INTERFACES)!({})) as {
-    interfaces: Array<{ name: string; value: string }>
-  }
-  return listed.interfaces
+  return (await mockHandlers.get(LIGHT.GET_NETWORK_INTERFACES)!({}, stored)) as Listing
+}
+
+async function offeredInterfaces(): Promise<Listing['interfaces']> {
+  return (await listing()).interfaces
 }
 
 describe('sACN network interface selection', () => {
@@ -78,6 +81,24 @@ describe('sACN network interface selection', () => {
     await sender.start()
 
     expect(multicastInterface()).toBe('10.0.0.5')
+  })
+
+  it.each(['en0', 'fe80::1'])(
+    'labels a stored %p with the address sACN starts on',
+    async (stored) => {
+      const { storedLabel } = await listing(stored)
+      sender = new SacnSender({ universe: 1, networkInterface: stored })
+      await sender.start()
+
+      expect(storedLabel).toBe(`${stored} (${String(multicastInterface())})`)
+    },
+  )
+
+  it.each([
+    ['127.0.0.1', '127.0.0.1'],
+    ['en9', 'en9 (not connected)'],
+  ])('labels a stored %p as %p', async (stored, label) => {
+    expect((await listing(stored)).storedLabel).toBe(label)
   })
 
   it('refuses to start on an address no interface carries', async () => {

@@ -290,7 +290,7 @@ const ANSWERS: Api = {
   setListenCueData: () => {},
 
   // Senders
-  getNetworkInterfaces: async () => ({ success: true, interfaces: [] }),
+  getNetworkInterfaces: async () => ({ success: true, interfaces: [], storedLabel: '' }),
   updateSacnConfig: async () => accepted,
   updateArtNetConfig: async () => accepted,
   updateEnttecConfig: async () => accepted,
