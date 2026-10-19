@@ -768,6 +768,38 @@ describe('Sequencer blending and queueing (real harness)', () => {
       return frames
     }
 
+    it('heads for another colour over the time left when a fade turns to it', () => {
+      // The most a channel moves in one 10 ms frame of a linear fade across the full range in the
+      // 500 ms left, with rounding.
+      const stepInTimeLeft = 6
+      expect(largestFrameJump(turnedFrames(blue, red))).toBeLessThanOrEqual(stepInTimeLeft)
+    })
+
+    it('keeps an eased fade on its curve when an update turns it on every frame', () => {
+      const harness = createSequencerHarness({ frontCount: 1, backCount: 0 })
+      const lights = harness.lightManager.getLights(['front'], ['all'])
+      const dimBlue = { ...blue, blue: 250 }
+      for (let tick = 0; tick < 50; tick += 1) {
+        const to = tick % 2 === 0 ? blue : dimBlue
+        harness.sequencer.updateEffect('lvl', buildSingleLayerEffect(lights, 3, to, 1000, 'easeIn'))
+        harness.advanceBy(10)
+      }
+      const turned = harness.getLightState(lights[0].id)!.blue
+      harness.cleanup()
+
+      const steady = createSequencerHarness({ frontCount: 1, backCount: 0 })
+      const steadyLights = steady.lightManager.getLights(['front'], ['all'])
+      steady.sequencer.addEffect(
+        'lvl',
+        buildSingleLayerEffect(steadyLights, 3, blue, 1000, 'easeIn'),
+      )
+      for (let tick = 0; tick < 50; tick += 1) steady.advanceBy(10)
+      const unturned = steady.getLightState(steadyLights[0].id)!.blue
+      steady.cleanup()
+
+      expect(Math.abs(turned - unturned)).toBeLessThanOrEqual(linearStep)
+    })
+
     describe('across opacity 0', () => {
       it('moves by at most one linear step per frame when a fade to a colour turns transparent', () => {
         expect(largestFrameJump(turnedFrames(blue, transparent))).toBeLessThanOrEqual(linearStep)

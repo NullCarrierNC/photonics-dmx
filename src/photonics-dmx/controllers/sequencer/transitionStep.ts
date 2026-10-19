@@ -33,6 +33,14 @@ function fadeOutBlendMode(startState: RGBIO, endState: RGBIO): BlendMode {
   return (startState.opacity ?? 1) >= 1 ? 'mix' : endState.blendMode
 }
 
+/** How far a transition is through its duration at `now`, from 0 to 1. */
+function progressAt(data: TransitionData, now: number): number {
+  const duration = data.transition.transform.duration
+  // Clamped at both ends. A transition started during this same tick is stamped after the frame
+  // sampled its clock, so elapsed can be negative, and the easing curves are defined over 0 to 1.
+  return duration > 0 ? Math.max(0, Math.min((now - data.startTime) / duration, 1)) : 1
+}
+
 /**
  * Samples a transition at `now`, which every layer in a frame shares so they move together.
  *
@@ -40,14 +48,12 @@ function fadeOutBlendMode(startState: RGBIO, endState: RGBIO): BlendMode {
  * endpoint defines one, and an endpoint that names just one of them holds that value throughout.
  */
 export function stepTransition(data: TransitionData, now: number): TransitionStep {
-  const { startState, endState, startTime, transition, shownEnd } = data
+  const { startState, endState, transition, shownEnd, turnedAt } = data
 
-  const elapsed = now - startTime
-  const duration = transition.transform.duration
-  // Clamped at both ends. A transition started during this same tick is stamped after the frame
-  // sampled its clock, so elapsed can be negative, and the easing curves are defined over 0 to 1.
-  const progress = duration > 0 ? Math.max(0, Math.min(elapsed / duration, 1)) : 1
-  const easedProgress = getEasingValue(progress, transition.transform.easing)
+  const progress = progressAt(data, now)
+  const curve = getEasingValue(progress, transition.transform.easing)
+  // A turned fade runs the part of its curve left after the turn, scaled to go from 0 to 1.
+  const easedProgress = turnedAt === undefined ? curve : (curve - turnedAt) / (1 - turnedAt)
 
   // A fade in its start's mode heads for what its add end shows, and lands on the end itself.
   const heading = progress < 1 && shownEnd ? shownEnd : endState
@@ -79,4 +85,19 @@ export function stepTransition(data: TransitionData, now: number): TransitionSte
   // Completion lands on the frame where elapsed reaches the duration, so the fade runs its full
   // length to the exact end colour.
   return { state: correctLightState(state), complete: progress >= 1 }
+}
+
+/**
+ * Turns a transition toward a new end at `now`. It heads there from the colour it shows then, along
+ * the rest of its easing curve, and lands when it was due to. Returns false, leaving it as it is,
+ * once the fade has reached the end of its curve.
+ */
+export function turnTransition(data: TransitionData, endState: RGBIO, now: number): boolean {
+  const curve = getEasingValue(progressAt(data, now), data.transition.transform.easing)
+  if (curve >= 1) return false
+  data.startState = stepTransition(data, now).state
+  data.turnedAt = curve
+  data.endState = { ...endState }
+  data.transition.transform.color = endState
+  return true
 }

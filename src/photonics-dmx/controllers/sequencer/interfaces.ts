@@ -208,8 +208,8 @@ export interface IEffectManager {
   /**
    * Resubmits an effect that may still be running. A light running this name carries on where it
    * can: with unchanged steps it runs on as it is, and partway through a first fade of the same
-   * length and easing it heads for the new colour on its own clock. Every other light is replaced
-   * as `replaceEffect` does, easing from its current state.
+   * length and easing it heads for the new colour from the colour it shows, landing on its own
+   * clock. Every other light is replaced as `replaceEffect` does, easing from its current state.
    */
   updateEffect(name: string, effect: Effect): void
   /**

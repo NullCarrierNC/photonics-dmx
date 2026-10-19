@@ -8,7 +8,7 @@ import {
 } from './lightBlending'
 import { copyAims, drawsColour, dropAims, mergeLayers, restoreLayers } from './positionLayers'
 import { emergencyStateReset, validateAllStates } from './transitionHealth'
-import { stepTransition } from './transitionStep'
+import { stepTransition, turnTransition } from './transitionStep'
 import { LightStateManager } from './LightStateManager'
 import type { FrameContext } from './interfaces'
 import { createLogger } from '../../../shared/logger'
@@ -29,6 +29,11 @@ export type TransitionData = {
    * heads for this and lands on the end state.
    */
   shownEnd?: RGBIO
+  /**
+   * Where along its easing curve the fade was when a retarget turned it, with the start state the
+   * colour it showed then. The rest of the curve carries it from there to the end state.
+   */
+  turnedAt?: number
 }
 
 /**
@@ -253,16 +258,14 @@ export class LightTransitionController {
   }
 
   /**
-   * Points the transition in flight on a light's layer at a new end colour, keeping its start
-   * colour and clock. Returns false when nothing is in flight there, or when the fade heads for
-   * what its add end shows over the layers below.
+   * Points the transition in flight on a light's layer at a new end colour, turning it as
+   * {@link turnTransition} does. Returns false when nothing is in flight there, when the fade has
+   * reached its end, or when it heads for what its add end shows over the layers below.
    */
   public retargetTransition(lightId: string, layer: number, endState: RGBIO): boolean {
     const data = this._transitionsByLight.get(lightId)?.get(layer)
     if (!data || data.shownEnd) return false
-    data.endState = { ...endState }
-    data.transition.transform.color = endState
-    return true
+    return turnTransition(data, endState, monotonicNowMs())
   }
 
   /**
