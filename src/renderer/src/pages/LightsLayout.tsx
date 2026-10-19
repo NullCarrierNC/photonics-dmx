@@ -1,7 +1,9 @@
 import { useState, useMemo, useEffect, useCallback, useLayoutEffect, useRef } from 'react'
 import LightLayoutPreview from '../components/LightLayoutPreview'
 import { findSharedChannelNumbers } from '../components/lightChannelDisplay'
-import { useAtom, useStore } from 'jotai'
+import { useAtom, useAtomValue, useStore } from 'jotai'
+import { accessoriesAtom } from '../state/accessories'
+import { rigAccessoryConflicts } from '../components/accessories/accessoryChannelConflicts'
 
 import {
   ConfigStrobeType,
@@ -61,6 +63,7 @@ const LightsLayout = () => {
   const [rigs, setRigs] = useAtom(dmxRigsAtom)
   const [activeRigId, setActiveRigId] = useAtom(activeRigIdAtom)
   const [prefs] = useAtom(lightingPrefsAtom)
+  const accessories = useAtomValue(accessoriesAtom)
   const advancedModeEnabled = prefs.advancedModeEnabled ?? false
 
   const [selectedCount, setSelectedCount] = useState<number | null>(null)
@@ -269,6 +272,14 @@ const LightsLayout = () => {
   const savedRig = useMemo(
     () => (activeRigId ? rigs.find((r) => r.id === activeRigId) : undefined),
     [rigs, activeRigId],
+  )
+
+  const accessoryConflicts = useMemo(
+    () =>
+      savedRig
+        ? rigAccessoryConflicts({ ...savedRig, config: currentLightingConfig }, accessories)
+        : [],
+    [savedRig, currentLightingConfig, accessories],
   )
 
   const isDirty = useMemo(() => {
@@ -513,6 +524,7 @@ const LightsLayout = () => {
               <LightsLayoutCanvas
                 drag={drag}
                 sharedRigChannels={sharedRigChannels}
+                accessoryConflicts={accessoryConflicts}
                 rigName={rigName}
                 selectedLayout={selectedLayout}
                 selectedStrobe={selectedStrobe}

@@ -16,6 +16,8 @@ import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
 import { randomUUID as nodeRandomUUID } from 'node:crypto'
 import { activeRigIdAtom, dmxRigsAtom, lightingPrefsAtom, myDmxLightsAtom } from './../atoms'
+import { accessoriesAtom } from '../state/accessories'
+import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
 import { toastsAtom } from '../hooks/useToast'
 import { pageHasUnsavedChanges } from '../hooks/useUnloadGuard'
 import {
@@ -241,6 +243,24 @@ describe('LightsLayout unsaved-changes flag', () => {
     })
 
     await waitFor(() => expect(pageHasUnsavedChanges()).toBe(false))
+  })
+})
+
+describe('LightsLayout against the DMX accessories', () => {
+  it('notes an accessory on a rig channel', async () => {
+    renderWithProviders(<LightsLayout />, {
+      seed: (set) => {
+        set(activeRigIdAtom, 'r1')
+        set(dmxRigsAtom, [initialRig])
+        set(myDmxLightsAtom, [fixture])
+        set(lightingPrefsAtom, {})
+        set(accessoriesAtom, [
+          smokeMachine({ channels: [{ channel: 3, onValue: 255, offValue: 0 }] }),
+        ])
+      },
+    })
+
+    expect(await screen.findByText('Channel 3 is also used by the accessory Fogger.')).toBeVisible()
   })
 })
 
