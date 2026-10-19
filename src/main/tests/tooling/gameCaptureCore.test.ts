@@ -325,47 +325,47 @@ describe('playback command', () => {
     return { exit, stderr, received }
   }
 
-  const playsAndEndsOnCtrlC = (run: {
-    exit: { code: number | null; signal: string | null }
-    stderr: string
-    received: number
-  }): void => {
-    expect(run.exit.signal).toBeNull()
-    if (run.exit.code === 2) {
-      expect(run.stderr).toContain('under 5 ms')
-      expect(run.received).toBe(0)
-    } else {
-      expect(run.received).toBeGreaterThan(0)
-    }
-  }
-
-  it('refuses or plays a loop of a 1 ms window, and Ctrl-C ends it', async () => {
+  it('refuses to loop a 1 ms window with exit 2, sending nothing', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
     dirs.push(dir)
     const file = join(dir, 'two.ndjson')
     writeFileSync(file, capture([datagram(0), datagram(1000)]))
 
-    const run = await playUntilCtrlC(
-      file,
-      ['--from', '1000', '--to', '1001', '--loop', '--lead-in', '0'],
-      1000,
-    )
+    const { code, stderr, received } = await playTo(file, [
+      '--from',
+      '1000',
+      '--to',
+      '1001',
+      '--loop',
+      '--lead-in',
+      '0',
+    ])
 
-    playsAndEndsOnCtrlC(run)
+    expect(code).toBe(2)
+    expect(stderr).toContain('under 5 ms')
+    expect(received).toBe(0)
   }, 15_000)
 
-  it('refuses or plays a loop at --speed 1000, and Ctrl-C ends it', async () => {
+  it('refuses to loop at --speed 1000 with exit 2, sending nothing', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
     dirs.push(dir)
     const file = join(dir, 'two.ndjson')
     writeFileSync(file, capture([datagram(0), datagram(1000)]))
 
-    const run = await playUntilCtrlC(file, ['--loop', '--speed', '1000', '--lead-in', '0'], 1000)
+    const { code, stderr, received } = await playTo(file, [
+      '--loop',
+      '--speed',
+      '1000',
+      '--lead-in',
+      '0',
+    ])
 
-    playsAndEndsOnCtrlC(run)
+    expect(code).toBe(2)
+    expect(stderr).toContain('under 5 ms')
+    expect(received).toBe(0)
   }, 15_000)
 
-  it('sends and ends on Ctrl-C when a looped pass has no gap a timer can wait out', async () => {
+  it('sends and ends on Ctrl-C with exit 0 when a looped pass has no gap a timer can wait out', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
     dirs.push(dir)
     const file = join(dir, 'dense.ndjson')
@@ -373,7 +373,7 @@ describe('playback command', () => {
 
     const run = await playUntilCtrlC(file, ['--loop', '--lead-in', '0'], 1000)
 
-    expect(run.exit).toEqual({ code: expect.any(Number), signal: null })
+    expect(run.exit).toEqual({ code: 0, signal: null })
     expect(run.received).toBeGreaterThan(0)
   }, 15_000)
 
