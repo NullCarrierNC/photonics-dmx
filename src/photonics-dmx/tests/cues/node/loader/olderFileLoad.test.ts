@@ -77,9 +77,21 @@ const writeJson = (filePath: string, data: unknown): void => {
 
 const readJson = (filePath: string): LibraryJson => JSON.parse(fs.readFileSync(filePath, 'utf-8'))
 
+/** `file` with the transparent its cues' effect raisers pass read as black, as a load stores it. */
+function withRaisersPassingBlack(file: LibraryJson): LibraryJson {
+  for (const cue of file.cues) {
+    for (const raiser of cue.nodes.effectRaisers ?? []) {
+      for (const value of Object.values(raiser.parameterValues)) {
+        if (value.value === 'transparent') value.value = 'black'
+      }
+    }
+  }
+  return file
+}
+
 /** The v0.5.5-alpha.5 alt1 library, as a user's copy of it. */
 function userCopyOfAlt1(groupId: string): LibraryJson {
-  const file = readHistorical('v0.5.5-alpha.5', 'yarg-alt1.json')
+  const file = withRaisersPassingBlack(readHistorical('v0.5.5-alpha.5', 'yarg-alt1.json'))
   file.bundled = false
   file.group = { ...file.group, id: groupId, name: groupId, isDefault: false }
   return file
@@ -181,6 +193,7 @@ describe('loading cue and effect files older builds wrote', () => {
 
       expect(firstEffects.migrations).toEqual([
         expect.stringMatching(/^user-core-effects\.json: .*Rotation Clockwise.*replace/),
+        expect.stringMatching(/^user-core-effects\.json: Transparent .* in 'Sweep Colour'/),
       ])
       expect(firstCues.migrations).toEqual([
         expect.stringMatching(/^user-legacy-one\.json: .*Dischord.*replace/),
@@ -199,7 +212,8 @@ describe('loading cue and effect files older builds wrote', () => {
   })
 
   describe('with the half-beat event and wait the Alpha 7 editor offered', () => {
-    const userAlt1 = (): LibraryJson => readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json')
+    const userAlt1 = (): LibraryJson =>
+      withRaisersPassingBlack(readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json'))
     const keptCopies = (): string[] =>
       fs.readdirSync(cuesDir).filter((name) => name.startsWith('my-alt1.json.v-older-'))
 
@@ -249,7 +263,7 @@ describe('loading cue and effect files older builds wrote', () => {
   describe('with the transparent the Alpha 7 editor saved at opacity 1', () => {
     /** The Alpha 7 user library with Intro's first action faded to transparent at `opacity`. */
     function withTransparent(opacity?: number): LibraryJson {
-      const file = readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json')
+      const file = withRaisersPassingBlack(readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json'))
       for (const action of cueOf(file, 'Harmony').nodes.actions) {
         action.timing.easing = { source: 'literal', value: 'sinInOut' }
       }
@@ -283,7 +297,7 @@ describe('loading cue and effect files older builds wrote', () => {
       },
     )
 
-    it('reads it as black in an effect file, leaving a transparent through a variable', async () => {
+    it('reads it as black in an effect file, in an action and through a variable', async () => {
       const file = readHistorical('f3f851db', 'my-effects.json')
       const [flashIn] = effectOf(file, 'effect-flash-color').nodes.actions
       flashIn.color.name = { source: 'literal', value: 'transparent' }
@@ -294,6 +308,7 @@ describe('loading cue and effect files older builds wrote', () => {
       expect(result.migrations).toEqual(
         expect.arrayContaining([
           "my-effects.json: Transparent above opacity 0 in 'Flash Colour' now reads black at that opacity, as it did in older versions.",
+          "my-effects.json: Transparent through a variable, a colour list or an effect parameter in 'Sweep Colour' now reads black, as it did in older versions.",
         ]),
       )
       const stored = readJson(path.join(effectsDir, 'my-effects.json'))
@@ -301,7 +316,25 @@ describe('loading cue and effect files older builds wrote', () => {
       const [storedIn] = effectOf(stored, 'effect-flash-color').nodes.actions
       expect(storedIn.color.name.value).toBe('black')
       const sweep = effectOf(stored, 'effect-sweep-color')
-      expect(sweep.variables?.find((v) => v.name === 'lowColor')?.initialValue).toBe('transparent')
+      expect(sweep.variables?.find((v) => v.name === 'lowColor')?.initialValue).toBe('black')
+    })
+
+    it('reads the transparent the Alpha 7 user library passes its effects as black', async () => {
+      writeJson(filePath(), readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json'))
+
+      const result = await loader.loadAll()
+
+      expect(result.migrations).toEqual(
+        expect.arrayContaining([
+          "my-alt1.json: Transparent through a variable, a colour list or an effect parameter in 'Sweep', 'Searchlights' now reads black, as it did in older versions.",
+        ]),
+      )
+      const stored = readJson(filePath())
+      expect(stored.version).toBe(2)
+      for (const cueType of ['Sweep', 'Searchlights']) {
+        const [raiser] = cueOf(stored, cueType).nodes.effectRaisers ?? []
+        expect(raiser?.parameterValues.lowColor?.value).toBe('black')
+      }
     })
 
     it('leaves a transparent at opacity 0 as it is on disk', async () => {
@@ -329,7 +362,7 @@ describe('loading cue and effect files older builds wrote', () => {
   describe('with a Wait For delay counted other than once', () => {
     /** The Alpha 7 user library with Intro's first action waiting a delay counted `count` times. */
     function withDelayCount(count: number): LibraryJson {
-      const file = readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json')
+      const file = withRaisersPassingBlack(readHistorical('v0.7.0-alpha.7-user', 'my-alt1.json'))
       for (const action of cueOf(file, 'Harmony').nodes.actions) {
         action.timing.easing = { source: 'literal', value: 'sinInOut' }
       }
@@ -552,6 +585,7 @@ describe('loading cue and effect files older builds wrote', () => {
       expect(result).toEqual(expect.objectContaining({ loaded: 1, failed: 0 }))
       expect(result.migrations).toEqual([
         expect.stringMatching(/^my-effects\.json: .*'beat-count'.*'beat_count'/),
+        expect.stringMatching(/^my-effects\.json: Transparent .* in 'Sweep Colour'/),
       ])
       const [summary] = effectLoader.getSummary().yarg
       expect(summary).toEqual(expect.objectContaining({ effectCount: 11, errors: undefined }))

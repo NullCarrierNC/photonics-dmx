@@ -9,13 +9,13 @@ jest.setTimeout(60000)
 const literal = (value: unknown) => ({ source: 'literal', value })
 
 /** A set-color on the front and back lights, as the Alpha 7 action editor saves one. */
-const setColor = (id: string, color: string, layer: number, waitForTime: number) => ({
+const setColor = (id: string, name: unknown, layer: number, waitForTime: number) => ({
   id,
   type: 'action',
   effectType: 'set-color',
   target: { groups: literal('front,back'), filter: literal('all') },
   color: {
-    name: literal(color),
+    name,
     brightness: literal('high'),
     blendMode: literal('replace'),
     opacity: literal(1),
@@ -32,8 +32,37 @@ const setColor = (id: string, color: string, layer: number, waitForTime: number)
   layer: literal(layer),
 })
 
-/** A red wash, and above it a fade to transparent at the editor's default opacity of 1. */
-const userLooks = (version: number) => ({
+type Source = 'literal' | 'variable' | 'indexed'
+
+/** Stores transparent in slot 0 of an indexed variable, then reads it into `offColor`. */
+const indexedSlot = [
+  {
+    id: 'store',
+    type: 'logic',
+    logicType: 'indexed-variable',
+    mode: 'set',
+    varName: 'offSlot',
+    index: literal(0),
+    valueType: 'color',
+    value: literal('transparent'),
+  },
+  {
+    id: 'load',
+    type: 'logic',
+    logicType: 'indexed-variable',
+    mode: 'get',
+    varName: 'offSlot',
+    index: literal(0),
+    valueType: 'color',
+    assignTo: 'offColor',
+  },
+]
+
+/**
+ * A red wash, and above it a fade to transparent at the editor's default opacity of 1, named as a
+ * literal, read from a colour variable or read from an indexed variable slot.
+ */
+const userLooks = (version: number, source: Source) => ({
   version,
   mode: 'yarg',
   group: { id: 'my-looks', name: 'My Looks', description: '' },
@@ -45,20 +74,50 @@ const userLooks = (version: number) => ({
       cueType: 'Verse',
       style: 'primary',
       kind: 'lighting',
+      variables: [
+        {
+          name: 'offColor',
+          type: 'color',
+          scope: 'cue',
+          initialValue: source === 'variable' ? 'transparent' : 'blue',
+        },
+        { name: 'offSlot', type: 'color', scope: 'cue', initialValue: 'blue' },
+      ],
       nodes: {
         events: [{ id: 'ev', type: 'event', eventType: 'cue-started' }],
-        actions: [setColor('wash', 'red', 0, 0), setColor('off', 'transparent', 5, 200)],
+        actions: [
+          setColor('wash', literal('red'), 0, 0),
+          setColor(
+            'off',
+            source === 'literal'
+              ? literal('transparent')
+              : { source: 'variable', name: 'offColor' },
+            5,
+            200,
+          ),
+        ],
+        logic: source === 'indexed' ? indexedSlot : [],
       },
       connections: [
         { from: 'ev', to: 'wash' },
-        { from: 'ev', to: 'off' },
+        ...(source === 'indexed'
+          ? [
+              { from: 'ev', to: 'store' },
+              { from: 'store', to: 'load' },
+              { from: 'load', to: 'off' },
+            ]
+          : [{ from: 'ev', to: 'off' }]),
       ],
       layout: { nodePositions: {} },
     },
   ],
 })
 
-describe('a user cue fading to transparent at opacity 1', () => {
+describe.each<[string, Source]>([
+  ['named as a literal', 'literal'],
+  ['read from a colour variable', 'variable'],
+  ['read from an indexed variable slot', 'indexed'],
+])('a user cue fading to transparent at opacity 1, %s', (_how, source) => {
   let baseDir = ''
 
   afterEach(() => {
@@ -70,7 +129,7 @@ describe('a user cue fading to transparent at opacity 1', () => {
     baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'older-user-transparent-'))
     const filePath = path.join(baseDir, 'node-data', 'cues', 'yarg', 'my-looks.json')
     fs.mkdirSync(path.dirname(filePath), { recursive: true })
-    fs.writeFileSync(filePath, JSON.stringify(userLooks(version), null, 2))
+    fs.writeFileSync(filePath, JSON.stringify(userLooks(version, source), null, 2))
     const sim = await CueSimulator.create({
       library: 'my-looks',
       domain: 'yarg',

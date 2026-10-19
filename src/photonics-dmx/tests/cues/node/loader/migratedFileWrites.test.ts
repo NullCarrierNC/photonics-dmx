@@ -299,7 +299,10 @@ describe('writing back cue and effect files a load brings forward', () => {
     expect(result).toEqual(
       expect.objectContaining({
         loaded: 1,
-        migrations: [expect.stringMatching(/^user-alt1\.json: .*'sin-out'/)],
+        migrations: [
+          expect.stringMatching(/^user-alt1\.json: .*'sin-out'/),
+          expect.stringMatching(/^user-alt1\.json: Transparent .* in 'Sweep', 'Searchlights'/),
+        ],
         unsaved: [],
       }),
     )
@@ -320,7 +323,7 @@ describe('writing back cue and effect files a load brings forward', () => {
           failed: 0,
           migrations: [],
           unsaved: [
-            "newer.json: Holds values this version does not know and is left as it is on disk: Easing 'springOut' in 'Harmony' is not one this version knows and plays as sinInOut. Unknown easing 'sin-out' in 'Harmony' now reads sinInOut.",
+            "newer.json: Holds values this version does not know and is left as it is on disk: Easing 'springOut' in 'Harmony' is not one this version knows and plays as sinInOut. Unknown easing 'sin-out' in 'Harmony' now reads sinInOut. Transparent through a variable, a colour list or an effect parameter in 'Sweep', 'Searchlights' now reads black, as it did in older versions.",
           ],
         }),
       )

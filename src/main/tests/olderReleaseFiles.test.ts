@@ -338,6 +338,7 @@ const EXPECTED: Record<string, Expected> = {
     },
     cues: [
       "my-alt1.json: Unknown easing 'sin-out' in 'Harmony' now reads sinInOut.",
+      "my-alt1.json: Transparent through a variable, a colour list or an effect parameter in 'Sweep', 'Searchlights' now reads black, as it did in older versions.",
       harmonyEasing,
     ],
     unsaved: [
@@ -362,6 +363,7 @@ const EXPECTED: Record<string, Expected> = {
     },
     effects: [
       "my-effects.json: Variable names must use letters, digits and underscores: 'beat-count' is now 'beat_count'.",
+      "my-effects.json: Transparent through a variable, a colour list or an effect parameter in 'Sweep Colour' now reads black, as it did in older versions.",
     ],
   },
 }
