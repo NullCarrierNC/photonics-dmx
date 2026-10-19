@@ -21,7 +21,7 @@ import {
 } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import type { DmxRig, RGBIO, WireSenderId } from '../../../photonics-dmx/types'
 import type { ControllerManager } from '../../controllers/ControllerManager'
-import type { ControllerLifecycle } from '../../controllers/ControllerLifecycle'
+import { FAULT_HELD_MESSAGE, type ControllerLifecycle } from '../../controllers/ControllerLifecycle'
 import { restartGraph, stubConfig, stubbedManager } from './lifecycleStub'
 
 const LIT: RGBIO = { red: 255, green: 0, blue: 0, intensity: 255, opacity: 1, blendMode: 'replace' }
@@ -135,5 +135,72 @@ describe('an uncaught exception while the cue path delivers nothing', () => {
 
     expect(manager.getLifecyclePhase()).toBe('running')
     expect(litChannels('artnet')).toContain(255)
+  })
+})
+
+describe('an uncaught exception while a restart tears down', () => {
+  it('holds the rebuilt publisher dark and answers the restart with the held fault', async () => {
+    const lastFrame = new Map<WireSenderId, Record<number, number>>()
+    const sender = fakeSenderManager({
+      getEnabledWireSenders: () => ['artnet'],
+      send: (wireId, buffer) => {
+        lastFrame.set(wireId, { ...buffer })
+        return Promise.resolve(true)
+      },
+    })
+    const graph = restartGraph()
+    const config = Object.assign(stubConfig({ cueDomains: {} }), {
+      updateCueDomain: jest.fn(async () => {}),
+    })
+    const { manager, lifecycle, senders } = stubbedManager({
+      graph,
+      ownInit: { registryInit, config },
+    })
+    const light = rgbLight({ id: 'front-1', group: 'front', position: 1 })
+    const rigConfig = createMockLightingConfig({
+      numLights: 1,
+      frontLights: [light],
+      backLights: [],
+      strobeLights: [],
+    })
+    const newPublisher = (): DmxPublisher => {
+      const built = new DmxPublisher(
+        sender,
+        new LightStateManager(),
+        manager.getChainFanout().strobeState,
+        { masterOutput: manager.getMasterOutput() },
+      )
+      built.updateActiveRigs([
+        { id: 'A', name: 'A', active: true, config: rigConfig, outputs: ['artnet'] } as DmxRig,
+      ])
+      return built
+    }
+    let current: DmxPublisher | null = newPublisher()
+    jest.mocked(graph.getDmxPublisher).mockImplementation(() => current)
+    jest.mocked(graph.shutdownPublisher).mockImplementation(() => current?.shutdown())
+    jest.mocked(graph.clearBuildRefs).mockImplementation(() => {
+      current = null
+    })
+    jest.mocked(graph.buildChains).mockImplementation(() => {
+      current = newPublisher()
+    })
+    // The old publisher is shut down by now, and closing the senders takes a while.
+    senders.resetSenderForControllerRestart.mockImplementation(async () => {
+      manager.handleUncaughtException(new Error('a timer threw while the senders closed'))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    const answer = await manager.restartControllers().then(
+      () => 'restarted',
+      (error: Error) => error.message,
+    )
+    await lifecycle.awaitFaultResponse()
+    current!.publish(new Map([['front-1', LIT]]))
+    await settle()
+
+    expect(Object.values(lastFrame.get('artnet') ?? {}).filter((v) => v !== 0)).toEqual([])
+    expect(lifecycle.phase).toBe('failed')
+    expect(answer).toBe(FAULT_HELD_MESSAGE)
+    current!.shutdown()
   })
 })

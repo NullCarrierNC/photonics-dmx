@@ -1,6 +1,10 @@
 import { sendToAllWindows } from '../utils/windowUtils'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
-import { ControllerLifecycle, LifecycleAbortedError } from './ControllerLifecycle'
+import {
+  ControllerLifecycle,
+  FAULT_HELD_MESSAGE,
+  LifecycleAbortedError,
+} from './ControllerLifecycle'
 import type { ControllerGraph } from './ControllerGraph'
 import type { ListenerLifecycleController } from './ListenerLifecycleController'
 import type {
@@ -162,13 +166,15 @@ export async function runControllerRestart(ctx: ControllerRestartContext): Promi
 
   // From here the rebuild reads the configuration, so a later request needs a restart of its own.
   ctx.lifecycle.markRestartRebuildStarted()
+  let faultedDuringRestart = false
   try {
     await ctx.init()
     abortIfShuttingDown(ctx.lifecycle, 'during reinitialization')
 
     // A fault that arose during this restart holds the graph failed, so the inputs it snapshotted
-    // stay off.
-    if (!ctx.lifecycle.faultedSince(faultMark)) {
+    // stay off, and the restart answers with the held fault once the rebuilt graph is announced.
+    faultedDuringRestart = ctx.lifecycle.faultedSince(faultMark)
+    if (!faultedDuringRestart) {
       if (wasYargEnabled || wasRb3Enabled || wasAudioEnabled) await ctx.stopSimulations()
       if (wasYargEnabled) {
         // Drive the listener directly: the public toggles are queued lifecycle ops and would
@@ -205,8 +211,6 @@ export async function runControllerRestart(ctx: ControllerRestartContext): Promi
     // this itself (and SET_CLOCK_RATE forgot to), so broadcast once here after a successful restart
     // and let the callers drop their copies.
     sendToAllWindows(RENDERER_RECEIVE.CONTROLLERS_RESTARTED, undefined)
-
-    log.info('Controllers restarted successfully')
   } catch (error) {
     if (error instanceof LifecycleAbortedError) {
       // Shutdown raced reinit; let the shutdown promise own the final state.
@@ -219,4 +223,10 @@ export async function runControllerRestart(ctx: ControllerRestartContext): Promi
     ctx.keepSendersForRetry(activeSendersBeforeRestart)
     throw error
   }
+
+  if (faultedDuringRestart) {
+    log.error('Controllers rebuilt and held failed by a fault raised during the restart')
+    throw new Error(FAULT_HELD_MESSAGE)
+  }
+  log.info('Controllers restarted successfully')
 }

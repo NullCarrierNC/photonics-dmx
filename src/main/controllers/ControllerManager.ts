@@ -264,6 +264,9 @@ export class ControllerManager {
     try {
       this.senderLifecycle.ensureSenderManager()
       this.graph.buildChains()
+      // The fault response blacked out an older publisher at most, so while a fault holds the one
+      // just built starts held too, until the end of a build that clears the fault lifts it.
+      if (this.lifecycle.isFaulted()) this.getDmxPublisher()?.blackoutEveryWire()
       for (const binding of CUE_DOMAIN_BINDINGS) {
         await this.registryInit.initializeCueRegistry(binding.domain)
       }

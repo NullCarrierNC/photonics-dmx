@@ -214,7 +214,7 @@ describe('the uncaught-fault hold against work already under way', () => {
     manager.handleUncaughtException(new Error('cue file load threw'))
     await settle()
     hold.release()
-    await restarting
+    await expect(restarting).rejects.toThrow(FAULT_HELD_MESSAGE)
 
     expect(manager.getLifecyclePhase()).toBe('failed')
     expect(on.yarg).toBe(false)
@@ -270,7 +270,7 @@ describe('the uncaught-fault hold against work already under way', () => {
     manager.handleUncaughtException(new Error('cue file load threw'))
     await settle()
     hold.release()
-    await rebuilding
+    await expect(rebuilding).rejects.toThrow(FAULT_HELD_MESSAGE)
     const refusal = await followUp.then(
       () => null,
       (error: Error) => error.message,
@@ -315,7 +315,8 @@ describe('the uncaught-fault hold against work already under way', () => {
     await settle()
     const retry = manager.restartControllers()
     hold.release()
-    await Promise.all([rebuilding, retry])
+    await expect(rebuilding).rejects.toThrow(FAULT_HELD_MESSAGE)
+    await retry
 
     expect(manager.getLifecyclePhase()).toBe('running')
   })
