@@ -94,6 +94,11 @@ export class Application {
       .setRecoveryQueuedListener(() =>
         sendToAllWindows(RENDERER_RECEIVE.CONFIG_RECOVERY_QUEUED, undefined),
       )
+    this.controllerManager
+      .getConfig()
+      .setUserLightsChangedListener((lights) =>
+        sendToAllWindows(RENDERER_RECEIVE.MY_LIGHTS_CHANGED, lights),
+      )
 
     // Set up application menu
     setupMenu(this.helpMenuActions(notices))

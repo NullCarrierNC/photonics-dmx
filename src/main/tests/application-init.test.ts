@@ -65,6 +65,7 @@ jest.mock('../controllers/ControllerManager', () => ({
     getConfig: () => ({
       getPreference: jest.fn(),
       setRecoveryQueuedListener: jest.fn(),
+      setUserLightsChangedListener: jest.fn(),
       settled: configSettled,
     }),
   })),

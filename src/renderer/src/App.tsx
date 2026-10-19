@@ -8,7 +8,6 @@ import {
   dmxRigsLoadFailedAtom,
   isSenderErrorAtom,
   lightingPrefsAtom,
-  myDmxLightsAtom,
   senderErrorAtom,
   currentCueStateAtom,
   enttecProComPortAtom,
@@ -37,6 +36,7 @@ import PacketFormatBanners from './components/notices/PacketFormatBanners'
 import NoticesPermissionDialog from './components/notices/NoticesPermissionDialog'
 import { useNoticesSync } from './hooks/useNotices'
 import { usePacketFormatWarningsSync } from './hooks/usePacketFormatWarnings'
+import { useMyLightsSync } from './hooks/useMyLightsSync'
 import { useTimeout } from './utils/useTimeout'
 import { useAppIpcListeners } from './hooks/useAppIpcListeners'
 import { AudioCaptureManager } from './services/AudioCaptureManager'
@@ -51,13 +51,7 @@ import type {
   NodeCueRuntimeErrorPayload,
 } from '../../shared/ipcTypes'
 import { persistPrefs } from './ipc/persistPrefs'
-import {
-  setAudioEnabled,
-  getLightLibrary,
-  getMyLights,
-  getDmxRigs,
-  getSystemStatus,
-} from './ipcApi'
+import { setAudioEnabled, getLightLibrary, getDmxRigs, getSystemStatus } from './ipcApi'
 import { registerIpcListener } from './utils/ipcHelpers'
 import { configRecoveryMessages, type ConfigRecoveryFile } from './utils/configRecoveryMessages'
 import { cueFileLoadMessages } from './utils/cueFileLoadMessages'
@@ -75,7 +69,6 @@ const log = createLogger('App')
  */
 export const App = (): JSX.Element => {
   // State atoms
-  const setMyLights = useSetAtom(myDmxLightsAtom)
   const setLightLibrary = useSetAtom(dmxLightsLibraryAtom)
   const setDmxRigs = useSetAtom(dmxRigsAtom)
   const setDmxRigsLoaded = useSetAtom(dmxRigsLoadedAtom)
@@ -393,19 +386,7 @@ export const App = (): JSX.Element => {
     void loadLightLibrary()
   }, [setLightLibrary])
 
-  // Load my lights effect
-  useEffect(() => {
-    const loadMyLights = async (): Promise<void> => {
-      try {
-        const data = await getMyLights()
-        setMyLights(data || [])
-      } catch (error) {
-        log.error('Failed to load my lights:', error)
-      }
-    }
-
-    void loadMyLights()
-  }, [setMyLights])
+  useMyLightsSync()
 
   // Load DMX rigs at app start so any page that surfaces rig-aware UI (e.g. RoutedRigsHint
   // under the wire-sender toggles on the Status page) has data on first paint instead of
