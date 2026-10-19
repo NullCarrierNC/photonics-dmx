@@ -22,6 +22,17 @@ describe('configRecoveryMessages', () => {
     expect(messages[0]).not.toContain('backup')
   })
 
+  it('reports a file locked at launch as unread with defaults in use', () => {
+    const messages = configRecoveryMessages([
+      { fileName: 'prefs.json', reason: 'locked', leftInPlace: true },
+    ])
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toContain('prefs.json')
+    expect(messages[0]).toMatch(/locked by another program/)
+    expect(messages[0]).toContain('defaults are in use')
+    expect(messages[0]).not.toMatch(/invalid|Repair it/)
+  })
+
   it('reports a repaired file as keeping everything but the reset values', () => {
     const messages = configRecoveryMessages([
       { fileName: 'prefs.json', reason: 'repaired', message: 'Reset to default: clockRate' },

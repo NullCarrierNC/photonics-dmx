@@ -10,8 +10,9 @@ export interface ConfigRecoveryFile {
   reason?: string
   message?: string
   /**
-   * Set when a file that would not load is still there: one that could not be moved aside, a link
-   * to a missing file or one that loops, or a newer version's file this version cannot read.
+   * Set when a file that would not load is still there: one that could not be moved aside, one
+   * still locked, a link to a missing file or one that loops, or a newer version's file this
+   * version cannot read.
    */
   leftInPlace?: boolean
   /** Set on a repair to a newer version's file, which this version reads but never saves. */
@@ -21,11 +22,11 @@ export interface ConfigRecoveryFile {
 /**
  * What to tell the user about settings files recovered at startup: one message for files that
  * were replaced by defaults, one for files that would not load and are still in place, one for
- * files where only some values were reset, one for values held at a safe value, one for files that
- * held keys this version does not use, one for entries removed, one for links to missing files,
- * one for links that loop, one each for files from a newer version that are in use or unreadable,
- * neither of which is saved to, and one for the values this version reads differently in a newer
- * version's file.
+ * files still locked, one for files where only some values were reset, one for values held at a
+ * safe value, one for files that held keys this version does not use, one for entries removed,
+ * one for links to missing files, one for links that loop, one each for files from a newer
+ * version that are in use or unreadable, neither of which is saved to, and one for the values this
+ * version reads differently in a newer version's file.
  */
 export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): string[] {
   const messages: string[] = []
@@ -40,7 +41,8 @@ export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): st
   const newerUnreadable = files.filter((f) => f.reason === 'newerVersion' && f.leftInPlace === true)
   const missingTargets = files.filter((f) => f.reason === 'linkTargetMissing')
   const loops = files.filter((f) => f.reason === 'linkLoop')
-  const heldElsewhere = new Set(['newerVersion', 'linkTargetMissing', 'linkLoop'])
+  const locked = files.filter((f) => f.reason === 'locked')
+  const heldElsewhere = new Set(['newerVersion', 'linkTargetMissing', 'linkLoop', 'locked'])
   const leftInPlace = files.filter(
     (f) => !heldElsewhere.has(f.reason ?? '') && f.leftInPlace === true,
   )
@@ -57,6 +59,12 @@ export function configRecoveryMessages(files: readonly ConfigRecoveryFile[]): st
     const list = leftInPlace.map((f) => f.fileName).join(', ')
     messages.push(
       `A local settings file was invalid and could not be moved aside, so defaults are in use. Repair it and relaunch to load it, or leave it and the next save moves it aside. (${list})`,
+    )
+  }
+  if (locked.length > 0) {
+    const list = locked.map((f) => f.fileName).join(', ')
+    messages.push(
+      `A local settings file is locked by another program or cannot be read, so defaults are in use. The next change loads it once it can be read, or moves it aside if it still cannot. (${list})`,
     )
   }
   if (missingTargets.length > 0) {

@@ -11,10 +11,13 @@ import * as path from 'path'
  * and nothing is saved over it: it is used as it is, or with `leftInPlace` set, this build cannot
  * read it and defaults are used. For 'linkTargetMissing' the file is a link to a file that is
  * missing, and defaults are used with nothing written until a save. For 'linkLoop' the file is a
- * link that loops, and defaults are used with every save refused while it does.
+ * link that loops, and defaults are used with every save refused while it does. For 'locked'
+ * another process still held the file after the read's retries, and it stays in place with
+ * defaults used until a later turn can read it.
  */
 export type ConfigCorruptReason =
   | 'read'
+  | 'locked'
   | 'parse'
   | 'schema'
   | 'repaired'

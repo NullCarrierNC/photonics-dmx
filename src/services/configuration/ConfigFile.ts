@@ -344,7 +344,7 @@ export class ConfigFile<T> {
     this.onCorruptRecovery?.({
       fileName,
       filePath: this.filePath,
-      reason: 'read',
+      reason: 'locked',
       message,
       leftInPlace: true,
     })

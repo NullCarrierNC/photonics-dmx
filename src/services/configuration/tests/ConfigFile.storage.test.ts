@@ -124,7 +124,7 @@ describe('ConfigFile reading a stored file held locked past the retries', () => 
 
       expect(cf.get().token).toBe('default')
       expect(recoveries).toEqual([
-        expect.objectContaining({ fileName: filename, reason: 'read', leftInPlace: true }),
+        expect.objectContaining({ fileName: filename, reason: 'locked', leftInPlace: true }),
       ])
       expect(filesOf(filename).filter((f) => f.includes('.corrupt-'))).toEqual([])
 
