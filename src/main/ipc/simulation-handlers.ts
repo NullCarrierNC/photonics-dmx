@@ -89,7 +89,7 @@ export type SimulationHost = Pick<
 }
 
 /** The simulations the Cue Simulation page starts and stops on their own. */
-type SimulationKind = 'testEffect' | 'motion'
+type SimulationKind = 'testEffect' | 'motion' | 'venueLook'
 
 /**
  * Set up simulation and test-effect IPC handlers (beat/keyframe/measure/instrument, test effects, system status, audio cues).
@@ -124,6 +124,19 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     await fanout.blackout(0)
   }
   controllerManager.addSimulationParticipant({ name: 'simulated cue', stop: stopSimulatedCue })
+
+  // A post-processing look the page applies belongs to the simulation. An input taking the rig,
+  // or the page that applied it going, returns the venue stage to Default for the input to set.
+  let venueLookSimulated = false
+  const releaseVenueLook = (): void => {
+    if (!venueLookSimulated) return
+    venueLookSimulated = false
+    controllerManager.getVenueFrameProcessor().setVenuePostProcessing('Default')
+  }
+  controllerManager.addSimulationParticipant({
+    name: 'simulated venue look',
+    stop: releaseVenueLook,
+  })
   // A restart disposes the chains and their handlers, so no simulated cue is left to stop.
   controllerManager.addOnControllerRestart(() => {
     simulatedCueOnChains = false
@@ -148,7 +161,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
 
   // A stop runs at once while a start waits its turn on the lifecycle queue, so the stops of each
   // simulation are counted, and a start abandons once a stop of its kind arrives after it asked.
-  const stops: Record<SimulationKind, number> = { testEffect: 0, motion: 0 }
+  const stops: Record<SimulationKind, number> = { testEffect: 0, motion: 0, venueLook: 0 }
   const stoppedBeforeStart: SimulationRefusal = {
     success: false,
     error: 'The simulation was stopped before it started.',
@@ -173,9 +186,14 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     if (chainsHeldRefusal(controllerManager)) sendMotionSimCleared(sim.clearActive())
     else stopMotionSimAndNotify()
   }
+  const stopVenueLook = async (): Promise<void> => {
+    stops.venueLook++
+    releaseVenueLook()
+  }
   const stopsOf: Record<SimulationKind, () => Promise<unknown>> = {
     testEffect: stopTestCue,
     motion: stopMotion,
+    venueLook: stopVenueLook,
   }
 
   // Each simulation stops with the page that last asked to start it, as no other page knows it
@@ -183,6 +201,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
   const startedBy: Record<SimulationKind, { page: WebContents; release: () => void } | null> = {
     testEffect: null,
     motion: null,
+    venueLook: null,
   }
   const releasePage = (kind: SimulationKind): void => {
     startedBy[kind]?.release()
@@ -343,25 +362,32 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     return stopTestCue()
   })
 
-  // Drives the same publisher state the YARG listener feeds, so a real packet arriving later
-  // simply takes over. Answers false for a throw too, since the renderer reads a boolean.
-  handleInvoke(ipcMain, LIGHT.SIMULATE_POST_PROCESSING, log, (_, data: unknown) =>
-    runSimulation(refusedFalse, async () => {
-      if (!controllerManager.getIsInitialized()) return false
-      const state = isPlainObject(data) ? data.state : undefined
-      if (!isPostProcessingState(state)) {
-        log.warn(`Ignoring unknown post-processing state: ${String(state)}`)
-        return false
-      }
-      try {
-        controllerManager.getVenueFrameProcessor().setVenuePostProcessing(state)
-        return true
-      } catch (error) {
-        log.error('Error simulating post-processing:', error)
-        return false
-      }
-    }),
-  )
+  // Drives the same publisher state the YARG listener feeds, and holds it until the page resets
+  // it or the simulation's stop does. Answers false for a throw too, as the renderer reads a
+  // boolean.
+  handleInvoke(ipcMain, LIGHT.SIMULATE_POST_PROCESSING, log, (event, data: unknown) => {
+    bindToPage('venueLook', event.sender)
+    return runSimulation(
+      refusedFalse,
+      async () => {
+        if (!controllerManager.getIsInitialized()) return false
+        const state = isPlainObject(data) ? data.state : undefined
+        if (!isPostProcessingState(state)) {
+          log.warn(`Ignoring unknown post-processing state: ${String(state)}`)
+          return false
+        }
+        try {
+          controllerManager.getVenueFrameProcessor().setVenuePostProcessing(state)
+          venueLookSimulated = state !== 'Default'
+          return true
+        } catch (error) {
+          log.error('Error simulating post-processing:', error)
+          return false
+        }
+      },
+      'venueLook',
+    )
+  })
 
   /** The timing events the simulate buttons fire, and what each tells the chains. */
   const SIMULATED_TIMING = [

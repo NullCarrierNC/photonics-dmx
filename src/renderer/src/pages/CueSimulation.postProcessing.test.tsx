@@ -4,7 +4,7 @@
  * preference on. With the preference off the value would be ignored, so showing it would mislead.
  */
 import { describe, expect, it, jest, beforeEach, afterEach } from '@jest/globals'
-import { screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
+import { act, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
 import { installWindowApi } from '@renderer/tests/helpers/windowApiStub'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import {
@@ -103,5 +103,25 @@ describe('Cue Simulation venue post-processing picker', () => {
 
     view.unmount()
     await waitFor(() => expect(postProcessingCalls()).toContain('Default'))
+  })
+
+  it.each([
+    ['RB3E', rb3eListenerEnabledAtom],
+    ['YARG', yargListenerEnabledAtom],
+    ['audio', audioListenerEnabledAtom],
+  ])('shows Default after %s was live over a picked look', async (_input, inputAtom) => {
+    const view = renderWith({ venuePostProcessingEnabled: true })
+    await waitFor(() => expect(screen.getByLabelText(PICKER_LABEL)).toBeInTheDocument())
+    fireEvent.change(screen.getByLabelText(PICKER_LABEL), { target: { value: 'BlackAndWhite' } })
+    await waitFor(() => expect(postProcessingCalls()).toContain('BlackAndWhite'))
+
+    act(() => view.store.set(inputAtom, true))
+    act(() => view.store.set(inputAtom, false))
+
+    await waitFor(() =>
+      expect((screen.getByLabelText(PICKER_LABEL) as HTMLSelectElement).value).toBe('Default'),
+    )
+    view.unmount()
+    expect(postProcessingCalls()).toEqual(['BlackAndWhite'])
   })
 })

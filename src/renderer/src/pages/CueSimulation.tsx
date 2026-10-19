@@ -142,6 +142,15 @@ const CueSimulation: React.FC = () => {
     setSelectedPostProcessing('Default')
   }, [venuePostProcessingEnabled])
 
+  // Main returns a simulated look to Default when an input takes the rig, and the picker follows.
+  const anyInputLive = isRb3Enabled || isYargEnabled || isAudioReactiveEnabled
+  useEffect(() => {
+    if (!anyInputLive) return
+    postProcessingSimulationActiveRef.current = false
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- main reset the simulated look
+    setSelectedPostProcessing('Default')
+  }, [anyInputLive])
+
   // Cleanup effect: stop any running test effects when component unmounts
   useEffect(() => {
     return () => {
