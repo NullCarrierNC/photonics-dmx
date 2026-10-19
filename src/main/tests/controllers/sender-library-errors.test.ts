@@ -229,3 +229,45 @@ describe('an sACN interface the system refuses for multicast', () => {
     await expectOnlyDisabled(manager, running, 'sacn')
   })
 })
+
+describe('Art-Net switched back on straight after a transmit failure', () => {
+  it('opens its sockets again only once the failed sender has closed its own', async () => {
+    const senderLifecycle = new SenderLifecycleController(() => stubConfig(), {
+      broadcaster: noopRuntimeBroadcaster(),
+      hasReceivers: () => true,
+    })
+    senderLifecycle.setSenderErrorTrackingCallback(clearSenderErrorTracking)
+    const { manager } = stubbedManager({ senderLifecycle })
+    const running = senderLifecycle.getSenderManager()
+    senders = running
+    const enableArtNet = (): Promise<void> =>
+      running.enableSender('artnet', 'artnet', {
+        sender: 'artnet',
+        host: ARTNET_HOST,
+        universe: 0,
+        port: 6454,
+      })
+    await enableArtNet()
+    const failed = [...fakeSockets]
+    const transmit = artnetUniverseSocket().sends.find((send) => send.address === ARTNET_HOST)!
+
+    raise(manager, () => transmit.callback?.(netError('ENETDOWN', 'send', ARTNET_HOST, 6454)))
+    await enableArtNet()
+
+    const reopened = fakeSockets.slice(failed.length)
+    const firstCall = (calls: number[]): number => calls[0] ?? Infinity
+    const lastClose = Math.max(...failed.map((s) => firstCall(s.close.mock.invocationCallOrder)))
+    const firstOpen = Math.min(
+      ...reopened.map((s) =>
+        Math.min(
+          firstCall(s.bind.mock.invocationCallOrder),
+          firstCall(s.send.mock.invocationCallOrder),
+        ),
+      ),
+    )
+    expect(running.isSenderEnabled('artnet')).toBe(true)
+    expect(reopened.length).toBeGreaterThan(0)
+    expect(failed.every((s) => s.closed)).toBe(true)
+    expect(lastClose).toBeLessThan(firstOpen)
+  })
+})
