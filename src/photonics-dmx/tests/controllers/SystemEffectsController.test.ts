@@ -15,6 +15,7 @@ import { LayerManager } from '../../controllers/sequencer/LayerManager'
 import { Sequencer } from '../../controllers/sequencer/Sequencer'
 import { Clock } from '../../controllers/sequencer/Clock'
 import { createMockRGBIP } from '../helpers/testFixtures'
+import type { RGBIO } from '../../types'
 import { afterEach, beforeEach, describe, jest, it, expect } from '@jest/globals'
 
 jest.mock('../../controllers/sequencer/LightTransitionController')
@@ -89,16 +90,29 @@ describe('SystemEffectsController', () => {
   })
 
   describe('blackout', () => {
-    it('fades every tracked light to black on the blackout layer', async () => {
+    it('fades every tracked light to black from the colour it shows', async () => {
+      const shown: Record<string, RGBIO> = {
+        'moving-head-1': createMockRGBIP({
+          red: 150,
+          intensity: 200,
+          opacity: 0.6,
+          blendMode: 'add',
+          pan: 40,
+          tilt: 90,
+        }),
+        'rgb-fixture-1': createMockRGBIP({ green: 80, blue: 20, blendMode: 'mix' }),
+      }
+      lightTransitionController.getFinalLightState.mockImplementation((lightId) => shown[lightId])
+
       const done = systemEffectsController.blackout(1000)
 
       expect(systemEffectsController.isBlackoutActive()).toBe(true)
-      for (const lightId of ['moving-head-1', 'rgb-fixture-1']) {
+      for (const [lightId, { red, green, blue, intensity }] of Object.entries(shown)) {
         expect(lightTransitionController.setTransition).toHaveBeenCalledWith(
           lightId,
           255,
-          expect.any(Object),
-          expect.objectContaining({ red: 0, green: 0, blue: 0, intensity: 0, opacity: 1 }),
+          { red, green, blue, intensity, opacity: 1, blendMode: 'replace' },
+          { red: 0, green: 0, blue: 0, intensity: 0, opacity: 1, blendMode: 'replace' },
           1000,
           'linear',
         )

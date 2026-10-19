@@ -150,6 +150,15 @@ export function transparentColor(): RGBIO {
 }
 
 /**
+ * A colour the light shows, as a layer that draws exactly it over whatever is below. Pan and tilt
+ * stay with the layers below.
+ */
+export function opaqueShown(shown: RGBIO): RGBIO {
+  const { red, green, blue, intensity } = shown
+  return { red, green, blue, intensity, opacity: 1, blendMode: 'replace' }
+}
+
+/**
  * Returns a black that hides the layers below it, the colour a light with no layers publishes.
  */
 export function opaqueBlack(): RGBIO {
