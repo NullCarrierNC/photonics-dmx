@@ -6,7 +6,7 @@ import { performance } from 'perf_hooks'
 import { AudioCueHandler } from '../../cueHandlers/AudioCueHandler'
 import { RigChain } from '../../controllers/RigChain'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
-import { setDmxPublisherRateHz } from '../../controllers/outputPacing'
+import { firstFlashMs, setDmxPublisherRateHz } from '../../controllers/outputPacing'
 import { NodeCueLoader } from '../../cues/node/loader/NodeCueLoader'
 import { EffectLoader } from '../../cues/node/loader/EffectLoader'
 import { CueRegistry } from '../../cues/registries/CueRegistry'
@@ -157,5 +157,11 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
 
     expect(alone).toBeGreaterThan(0)
     expect(shared).toBe(alone)
+  })
+
+  it('shows a flash that fades in for the first flash hold once it reaches its level', async () => {
+    const whiteMs = await whiteMsOfOneFrameStrobe('audio-sk-strobe-slow', false)
+
+    expect(whiteMs).toBeGreaterThanOrEqual(firstFlashMs(10, 20) - 1)
   })
 })
