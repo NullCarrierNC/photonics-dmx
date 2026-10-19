@@ -704,6 +704,20 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
     return releaseHeldBy(this.activeEffectEngines, contextIds)
   }
 
+  /**
+   * Cancel every run as {@link cancelAll} with `skipEffectRemoval` does, and return what it leaves
+   * showing: effects by name and layer, the raised effects' among them, and motion patterns.
+   */
+  public cancelLeavingLook(): { effects: Map<string, number>; motionPatterns: string[] } {
+    const effects = new Map([...this.awaitedEffects.held(), ...this.submittedEffects])
+    for (const raised of this.activeEffectEngines.values()) {
+      for (const [name, layer] of raised.engine.cancelLeavingEffects()) effects.set(name, layer)
+    }
+    const motionPatterns = [...this.submittedMotionPatterns]
+    this.cancelAll(true)
+    return { effects, motionPatterns }
+  }
+
   /** Cancel nested effect engines spawned by effect-raiser nodes. */
   protected override onCancelFinish(skipEffectRemoval: boolean): void {
     for (const raised of this.activeEffectEngines.values()) {
