@@ -49,6 +49,10 @@ export interface LightEffectState {
    * the transition's own count applies.
    */
   eventsLeft?: number
+  /**
+   * The colour the effect's next step fades on from. Unset while a first step waits to start, as
+   * that step reads its layer when it starts.
+   */
   lastEndState?: RGBIO
   /**
    * When the effect's last step ended, as scheduled, once a timed step has finished it. What runs
@@ -91,7 +95,6 @@ export interface ILayerManager {
 
   /**
    * Adds an active effect for a specific light on a layer
-   * Populates the effect's lastEndState with appropriate state information
    *
    * @param layer The layer number
    * @param lightId The light ID
@@ -115,7 +118,6 @@ export interface ILayerManager {
   resetLayerTracking(layer: number): void
 
   // State management methods
-  captureInitialStates(layer: number, lights: TrackedLight[]): Map<string, RGBIO>
   getLightTransitionController(): LightTransitionController
 
   // Per-light effect management

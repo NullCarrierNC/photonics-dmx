@@ -88,18 +88,14 @@ export class EffectScheduler {
     // One start time for all lights, so they run in step
     const currentTime = this.resumeAt ?? monotonicNowMs()
 
-    // Pre-compute initial states for all lights in a single pass
+    // Pre-compute initial states for all lights in a single pass. A first transition that waits
+    // reads its layer when it starts, since another effect's fade can run on through the wait.
     const initialStates = new Map<string, RGBIO>()
 
     lights.forEach((light) => {
-      // A first transition that waits starts once the held look has gone dark, so it starts from
-      // transparent.
-      const initialState = this.lightTransitionController.getLightState(
-        light.id,
-        layer,
-        !firstTransitionWaits(transitions, light.id),
-      )
-      initialStates.set(light.id, initialState)
+      if (!firstTransitionWaits(transitions, light.id)) {
+        initialStates.set(light.id, this.lightTransitionController.getLightState(light.id, layer))
+      }
     })
 
     // Process all lights and prepare their effects
@@ -123,7 +119,7 @@ export class EffectScheduler {
         waitEndTime: currentTime,
         startFrame: this.lightTransitionController.getPublishedFrameCount(),
         isPersistent,
-        lastEndState: initialStates.get(light.id), // Pre-computed state
+        lastEndState: initialStates.get(light.id),
         effectRunId,
       }
 

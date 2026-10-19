@@ -70,7 +70,6 @@ describe('EffectManager', () => {
       getLightTransitionController: jest.fn().mockReturnValue(lightTransitionController),
       setLayerLastUsed: jest.fn(),
       resetLayerTracking: jest.fn(),
-      captureInitialStates: jest.fn().mockReturnValue(new Map()),
       // New bulk clear methods
       clearAllActiveEffects: jest.fn(),
       clearAllQueuedEffects: jest.fn(),

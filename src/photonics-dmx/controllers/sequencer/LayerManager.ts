@@ -1,6 +1,5 @@
 import { ILayerManager, QueuedEffect, LightEffectState } from './interfaces'
 import { LightTransitionController } from './LightTransitionController'
-import { RGBIO, TrackedLight } from '../../types'
 import { BLACKOUT_LAYER } from '../../constants/nodeConstants'
 import { monotonicNowMs } from '../../../shared/time'
 
@@ -69,7 +68,6 @@ export class LayerManager implements ILayerManager {
 
   /**
    * Adds an active effect for a specific light on a layer
-   * Populates the effect's lastEndState with appropriate state information
    *
    * @param layer The layer number
    * @param lightId The light ID
@@ -82,13 +80,6 @@ export class LayerManager implements ILayerManager {
     }
 
     const layerMap = this._activeEffects.get(layer)!
-
-    // Initialize lastEndState if it doesn't exist
-    if (!effect.lastEndState) {
-      // Capture state for this specific light
-      const capturedState = this.captureInitialStates(layer, [effect.transitions[0].lights[0]])
-      effect.lastEndState = capturedState.get(lightId)
-    }
 
     // Store the effect for this light on this layer
     layerMap.set(lightId, effect)
@@ -274,41 +265,6 @@ export class LayerManager implements ILayerManager {
     const hasQueuedEffects = queuedEffects && queuedEffects.size > 0
 
     return !hasActiveEffects && !hasQueuedEffects
-  }
-
-  /**
-   * Captures the initial states for lights on a layer when a new effect is starting.
-   * This ensures smooth transitions from current state to new effect state.
-   *
-   * @param layer The layer to capture states for
-   * @param lights The lights to capture state for
-   * @returns A map of light IDs to their current states
-   */
-  public captureInitialStates(layer: number, lights: TrackedLight[]): Map<string, RGBIO> {
-    const stateMap = new Map<string, RGBIO>()
-
-    lights.forEach((light) => {
-      const currentState = this._lightTransitionController.getLightState(light.id, layer)
-      if (currentState) {
-        stateMap.set(light.id, { ...currentState })
-      } else {
-        // Default to transparent if no current state exists
-        stateMap.set(light.id, this.transparentState())
-      }
-    })
-
-    return stateMap
-  }
-
-  private transparentState(): RGBIO {
-    return {
-      red: 0,
-      green: 0,
-      blue: 0,
-      intensity: 0,
-      opacity: 0,
-      blendMode: 'replace',
-    }
   }
 
   /**

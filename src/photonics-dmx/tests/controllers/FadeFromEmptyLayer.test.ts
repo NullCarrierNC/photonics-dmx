@@ -435,3 +435,44 @@ describe('a fade showing darker than the base, cut off by an add fade', () => {
     },
   )
 })
+
+describe('a step that waits, then takes the layer of a fade running there', () => {
+  const BLUE: RGBIO = { ...RED, red: 0, blue: 255 }
+  // The most a channel moves in one 10 ms frame of a linear 1000 ms fade, with rounding.
+  const linearStep = 3
+
+  /** The light on each 10 ms frame of a red fade that a waiting blue fade takes over at 200 ms. */
+  const takeoverFrames = (wait: 'delay' | 'beat'): RGBIO[] => {
+    const lights = setUp()
+    const frames: RGBIO[] = []
+    const sample = (ms: number): void => {
+      for (let elapsed = 0; elapsed < ms; elapsed += 10) {
+        run(10)
+        frames.push(harness.getLightState(lights[0].id)!)
+      }
+    }
+    harness.sequencer.addEffect('first', {
+      id: 'first',
+      description: 'first',
+      transitions: fadeTo(lights, RED, 3),
+    })
+    sample(200)
+    const [step] = fadeTo(lights, BLUE, 3)
+    harness.sequencer.addEffect('next', {
+      id: 'next',
+      description: 'next',
+      transitions: [{ ...step, waitForCondition: wait, waitForTime: wait === 'delay' ? 500 : 0 }],
+    })
+    sample(500)
+    if (wait === 'beat') harness.sequencer.onBeat()
+    sample(300)
+    return frames
+  }
+
+  it.each(['delay', 'beat'] as const)(
+    'moves by at most one linear step per frame when it waits on a %s',
+    (wait) => {
+      expect(largestFrameJump(takeoverFrames(wait))).toBeLessThanOrEqual(linearStep)
+    },
+  )
+})
