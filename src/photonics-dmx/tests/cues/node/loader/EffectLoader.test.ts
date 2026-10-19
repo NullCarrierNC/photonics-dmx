@@ -455,6 +455,52 @@ describe('EffectLoader with one effect that cannot run', () => {
     return buildEffectRegistry(loader, references, 'yarg', new Map())
   }
 
+  describe('that the schema refuses', () => {
+    const unnamed = effect('bad', '', ['A'])
+    const refusal = "effect '': /name: must NOT have fewer than 1 characters"
+    const mixedPath = (): string => path.join(tmpDir, 'node-data', 'effects', 'yarg', 'mixed.json')
+
+    it('reads the effects it serves from the file', async () => {
+      await holdWith('load', unnamed)
+
+      const file = await loader.readFile(mixedPath())
+      expect(file.effects.map((served) => served.id)).toEqual(['good'])
+    })
+
+    it('writes the refused effect back as it was on disk when the file is saved', async () => {
+      const yargDir = path.join(tmpDir, 'node-data', 'effects', 'yarg')
+      fs.mkdirSync(yargDir, { recursive: true })
+      const onDisk: YargEffectFile = {
+        version: 2,
+        mode: 'yarg',
+        group: { id: 'grp-mixed', name: 'Mixed' },
+        effects: [unnamed, effect('good', 'Good', ['A'])],
+      }
+      fs.writeFileSync(mixedPath(), JSON.stringify(onDisk, null, 2), 'utf-8')
+      await loader.loadAll()
+      const entry = JSON.stringify(unnamed, null, 2).replace(/\n/g, '\n    ')
+      expect(fs.readFileSync(mixedPath(), 'utf-8')).toContain(entry)
+
+      const opened = await loader.readFile(mixedPath())
+      if (opened.mode !== 'yarg') throw new Error('expected the yarg file')
+      const edited = opened.effects.map((kept) => ({ ...kept, name: 'Edited' }))
+      await loader.saveFile('yarg', 'mixed.json', { ...opened, effects: edited })
+
+      const saved = fs.readFileSync(mixedPath(), 'utf-8')
+      expect(saved).toContain(entry)
+      expect(JSON.parse(saved).effects.map((kept: { name: string }) => kept.name)).toEqual([
+        '',
+        'Edited',
+      ])
+    })
+
+    it('lists the refused effect on the summary', async () => {
+      const summary = await holdWith('load', unnamed)
+
+      expect(summary?.errors).toEqual([refusal])
+    })
+  })
+
   it.each(['load', 'save'] as const)(
     'takes the file on %s and lists an effect whose actions loop with nothing that waits',
     async (how) => {

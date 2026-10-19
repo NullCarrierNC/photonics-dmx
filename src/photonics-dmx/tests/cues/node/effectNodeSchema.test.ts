@@ -1,9 +1,5 @@
 import { describe, expect, it } from '@jest/globals'
-import {
-  validateEffectFile,
-  validateEffectFileInFolder,
-  validateYargEffectFile,
-} from '../../../cues/node/schema/validation'
+import { validateEffectFile, validateYargEffectFile } from '../../../cues/node/schema/validation'
 
 const lit = (value: unknown): Record<string, unknown> => ({ source: 'literal', value })
 
@@ -69,7 +65,7 @@ describe('effect file node schema', () => {
     for (const mode of ['yarg', 'audio'] as const) {
       const file = fileWithLogic({ logicType: 'delay', delayTime: lit(10) }, mode)
       delete (file.effects[0].nodes.actions[0] as Record<string, unknown>).target
-      expect(validateEffectFileInFolder(mode, file).valid).toBe(false)
+      expect(validateEffectFile(file).valid).toBe(false)
     }
   })
 
@@ -99,7 +95,7 @@ describe('effect file node schema', () => {
       Object.assign(file.effects[0], {
         variables: [{ name: 'base', type: 'number', scope: 'cue-group', initialValue: 5 }],
       })
-      expect(validateEffectFileInFolder(mode, file).errors).toEqual([])
+      expect(validateEffectFile(file).errors).toEqual([])
     },
   )
 })

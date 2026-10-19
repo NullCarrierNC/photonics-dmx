@@ -447,9 +447,10 @@ export interface EffectValidationResult<T = EffectFile> {
   refused?: RefusedEffect[]
 }
 
-/** An effect a check by effect refused: its id when it has one, and why. */
+/** An effect a check by effect refused: its id when it has one, its index in the file, and why. */
 export interface RefusedEffect {
   id?: string
+  index: number
   reason: string
 }
 
@@ -519,11 +520,11 @@ function validateEffectsOneByOne<T extends EffectFile>(
   const envelope = migrated as Omit<T, 'effects'> & { effects: Record<string, unknown>[] }
   const effects: T['effects'][number][] = []
   const refused: RefusedEffect[] = []
-  for (const effect of envelope.effects) {
+  for (const [index, effect] of envelope.effects.entries()) {
     if (!validateEffect(effect)) {
       const errors = formatErrors(validateEffect.errors as DefinedError[])
       const id = typeof effect.id === 'string' ? effect.id : undefined
-      refused.push({ id, reason: `${effectLabel(effect)}: ${errors.join(', ')}` })
+      refused.push({ id, index, reason: `${effectLabel(effect)}: ${errors.join(', ')}` })
       continue
     }
     const semanticErrors: string[] = []
@@ -532,7 +533,7 @@ function validateEffectsOneByOne<T extends EffectFile>(
     }
     checkEffectSemantics(effect, semanticErrors)
     if (semanticErrors.length > 0) {
-      refused.push({ id: effect.id, reason: semanticErrors.join(', ') })
+      refused.push({ id: effect.id, index, reason: semanticErrors.join(', ') })
       continue
     }
     effects.push(effect)
@@ -614,22 +615,6 @@ export const validateAudioEffectFile = (value: unknown): EffectValidationResult<
       value,
     ),
   )
-
-/**
- * Validate against one effect tree's rules, for the loader, which takes the mode from the file's
- * folder. A file declaring the other mode fails that tree's envelope.
- */
-export const validateEffectFileInFolder = (
-  mode: EffectMode,
-  value: unknown,
-): EffectValidationResult => {
-  switch (mode) {
-    case 'yarg':
-      return validateYargEffectFile(value)
-    case 'audio':
-      return validateAudioEffectFile(value)
-  }
-}
 
 export const validateEffectFile = (value: unknown): EffectValidationResult => {
   if (!value || typeof value !== 'object') {
