@@ -566,7 +566,8 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   }
 
   private handleDisableAll(event: StageKitData): void {
-    this.clearStrobeEffects()
+    this.strobeWatchdog.setStrobeRunning(false)
+    this.stopStrobeAfterFirstFlash()
     this.ledBanks.reset()
     this.emit('stagekit:processed', {
       positions: event.positions,
@@ -578,6 +579,12 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     // RB3E repeats DisableAll as end-of-song teardown traffic even after the player has already
     // backed out to Menus, where the menu pump owns the rig until its next frame repaints it.
     if (this.isDefaultMenuCueRunning()) return
+    // A strobe still showing its first flash keeps its lights until its stop lands, and the colour
+    // banks go dark at once around it.
+    if (this._currentStrobeType !== null) {
+      for (const rig of this.rigs.values()) rig.clearColorBanks()
+      return
+    }
     this.turnOffAllRigs().catch((error) => {
       log.error('StageKitDirectProcessor: Error handling DisableAll:', error)
     })

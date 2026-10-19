@@ -522,7 +522,7 @@ describe('Rb3StageKitDirectProcessor strobe started from the menu look', () => {
     h = null
   })
 
-  it('stops on DisableAll and writes nothing further to the rig', async () => {
+  it('stops on DisableAll once its flash has shown and writes nothing further to the rig', async () => {
     h = createRb3StreamHarness()
     h.gameState('Menus')
     await h.step(1100)
@@ -530,11 +530,68 @@ describe('Rb3StageKitDirectProcessor strobe started from the menu look', () => {
     await h.step(300)
 
     h.stageKit(0, Rb3RightChannel.DisableAll)
+    await h.step(100)
     const setState = jest.spyOn(h.chain.sequencer, 'setState')
     await h.step(2000)
 
     expect(h.processor?.getStatus().hasActiveStrobeEffects).toBe(false)
     expect(setState).not.toHaveBeenCalled()
+  })
+})
+
+describe('Rb3StageKitDirectProcessor DisableAll during a strobe', () => {
+  const OUTPUT_HZ = 40
+  const SEND_MS = 1000 / OUTPUT_HZ
+  let h: Rb3StreamHarness | null = null
+  afterEach(() => {
+    h?.cleanup()
+    h = null
+  })
+
+  const white = (index: number): boolean => {
+    const level = h?.wireLevel(index)
+    return !!level && level.red > 200 && level.green > 200 && level.blue > 200
+  }
+  const dark = (index: number): boolean => {
+    const level = h?.wireLevel(index)
+    return !!level && level.red + level.green + level.blue === 0
+  }
+
+  it('shows a strobe stopped by DisableAll 10 ms after it starts for two sends', async () => {
+    h = createRb3StreamHarness({ outputRateHz: OUTPUT_HZ })
+    h.gameState('InGame')
+    await h.step(200)
+    let whiteMs = 0
+    const countWhite = (): void => {
+      if (white(0)) whiteMs += 10
+    }
+
+    h.stageKit(0, Rb3RightChannel.StrobeFast)
+    await h.step(10, countWhite)
+    h.stageKit(0, Rb3RightChannel.DisableAll)
+    await h.step(400, countWhite)
+
+    expect(whiteMs).toBeGreaterThanOrEqual(2 * SEND_MS)
+    expect(dark(0)).toBe(true)
+    expect(h.processor?.getStatus().hasActiveStrobeEffects).toBe(false)
+  })
+
+  it('darkens the colour banks at once while the strobe shows its first flash', async () => {
+    h = createRb3StreamHarness({ outputRateHz: OUTPUT_HZ })
+    h.gameState('InGame')
+    h.stageKit(0xff, Rb3RightChannel.BlueLeds)
+    await h.step(200)
+
+    h.stageKit(0, Rb3RightChannel.StrobeFast)
+    await h.step(10)
+    h.stageKit(0, Rb3RightChannel.DisableAll)
+    await h.step(30)
+
+    expect(white(0)).toBe(true)
+    expect(dark(1)).toBe(true)
+    await h.step(400)
+    expect(dark(0)).toBe(true)
+    expect(dark(1)).toBe(true)
   })
 })
 
@@ -742,7 +799,7 @@ describe('StageKit strobe watchdog', () => {
     expect(chainFanout.strobeState.getActive()).toBeNull()
   })
 
-  it('frees the hardware strobe slot on DisableAll', () => {
+  it('frees the hardware strobe slot on DisableAll once the first flash has shown', () => {
     emitStrobe('medium')
 
     networkListener.emit('stagekit:data', {
@@ -753,6 +810,8 @@ describe('StageKit strobe watchdog', () => {
       rightChannel: 0xff,
       timestamp: Date.now(),
     })
+    expect(chainFanout.strobeState.getActive()).toBe('medium')
+    jest.advanceTimersByTime(200)
 
     expect(chainFanout.strobeState.getActive()).toBeNull()
   })

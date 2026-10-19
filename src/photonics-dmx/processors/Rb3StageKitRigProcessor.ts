@@ -272,6 +272,13 @@ export class Rb3StageKitRigProcessor {
     }
   }
 
+  /** Clear every colour bank. A light the strobe holds white goes dark when the strobe stops. */
+  public clearColorBanks(): void {
+    for (const color of this.colorToLights.keys()) {
+      this.clearColorFromAllLights(color)
+    }
+  }
+
   public clearColorFromAllLights(color: string): void {
     const lightsWithColor = this.colorToLights.get(color) || new Set()
     for (const lightIndex of lightsWithColor) {
