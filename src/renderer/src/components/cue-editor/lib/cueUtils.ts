@@ -93,16 +93,24 @@ export function asImportedFile<F extends NodeCueFile | EffectFile>(file: F, grou
 /**
  * A picked cue file as it saves from the tab it was imported on, or null when that tab has no place
  * for it. The rb3 tab re-stamps a YARG-shaped file as rb3, since rb3 reuses the YARG cue shape, and
- * an audio file has no rb3 shape.
+ * an audio file has no rb3 shape. The Stage Kit and default designations stay with the shipped
+ * library.
  */
 export function importedCueFile(
   file: NodeCueFile,
   saveMode: NodeCueMode,
   groupId: string,
 ): NodeCueFile | null {
-  if (saveMode !== 'rb3') return asImportedFile(file, groupId)
+  if (saveMode !== 'rb3') return withoutDesignations(asImportedFile(file, groupId))
   if (file.mode === 'audio') return null
-  return asImportedFile({ ...file, mode: 'rb3' }, groupId)
+  return withoutDesignations(asImportedFile({ ...file, mode: 'rb3' }, groupId))
+}
+
+function withoutDesignations(file: NodeCueFile): NodeCueFile {
+  const group = { ...file.group }
+  delete group.isDefault
+  delete group.isStageKit
+  return { ...file, group }
 }
 
 /** The effect library a platform's cues use. RB3 cues reference the YARG effects. */

@@ -244,6 +244,40 @@ describe('useCueFiles import', () => {
     expect(view.result.current.pendingImport).toBeNull()
   })
 
+  it.each(['yarg', 'rb3'] as const)(
+    'saves an import on the %s tab without the Stage Kit or default designation',
+    async (mode) => {
+      const shipped: NodeCueFile = {
+        ...IMPORTED,
+        group: { ...IMPORTED.group, isDefault: true, isStageKit: true },
+      }
+      jest.mocked(ipcApi.pickNodeCueImportFile).mockResolvedValue({
+        success: true,
+        sourceBasename: 'stage.json',
+        mode,
+        content: shipped,
+      })
+      jest
+        .mocked(ipcApi.validateNodeCue)
+        .mockResolvedValue({ valid: true, data: shipped, errors: [], mode })
+      jest
+        .mocked(ipcApi.saveNodeCueFile)
+        .mockResolvedValue({ success: true, path: `/cues/${mode}/mine.json` })
+      const view = await renderLoaded()
+      await run(view, (h) => h.handleImport())
+      await run(view, (h) => h.commitPendingImport('mine.json', 'mine'))
+
+      const saved = jest.mocked(ipcApi.saveNodeCueFile).mock.calls[0]![0]
+      expect(saved.content.group).toEqual({ id: 'mine', name: 'Imported' })
+      expect(shipped.group).toEqual({
+        id: 'Stage',
+        name: 'Imported',
+        isDefault: true,
+        isStageKit: true,
+      })
+    },
+  )
+
   it('refuses an audio cue file imported on the RB3 tab and saves nothing', async () => {
     const audio = createDefaultFile('audio', 'lighting')
     jest.mocked(ipcApi.pickNodeCueImportFile).mockResolvedValue({
