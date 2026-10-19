@@ -299,6 +299,21 @@ async function openSenders(senders) {
   return sockets
 }
 
+/**
+ * Sends one datagram and resolves with how late after `target` the socket sent it, once the event
+ * loop has had a turn, so each datagram goes out at its own time and Ctrl-C reaches every wait.
+ * @param {import('node:dgram').Socket} socket @param {Buffer} datagram @param {number} port
+ * @param {string} host @param {number} target @returns {Promise<number>}
+ */
+function sendAt(socket, datagram, port, host, target) {
+  return new Promise((resolve) => {
+    socket.send(datagram, port, host, (error) => {
+      if (error) console.error(`Send failed: ${error.message}`)
+      setImmediate(resolve, performance.now() - target)
+    })
+  })
+}
+
 /** Sends the window's datagrams on their recorded timing, pass after pass. */
 async function play({ header, rows, host, port, window, speed, passes, leadInMs }) {
   const picked = selectWindow(rows, window)
@@ -325,13 +340,10 @@ async function play({ header, rows, host, port, window, speed, passes, leadInMs 
           console.error(`  mark ${row.mark}${row.text === undefined ? '' : `: ${row.text}`}`)
           continue
         }
-        lateness.push(performance.now() - target)
-        sockets[row.s].send(row.d, port, host)
+        lateness.push(await sendAt(sockets[row.s], row.d, port, host, target))
         sent++
       }
       anchor += picked.periodMs / speed
-      // Yields once a pass, so a pass whose waits all spin still lets the sends and Ctrl-C through.
-      await new Promise((resolve) => setImmediate(resolve))
     }
     await new Promise((resolve) => setTimeout(resolve, 50))
   } finally {
