@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut } from 'electron'
+import { app, BrowserWindow, globalShortcut, type WebContents } from 'electron'
 import { isNativeDialogOpen, onNativeDialogChange } from './nativeDialogs'
 
 /** Long enough to swallow the blur that precedes a focus when moving between our own windows. */
@@ -13,7 +13,8 @@ const DIALOG_ACCELERATORS: ReadonlySet<string> = new Set(['Escape'])
 /**
  * OS-level shortcuts held only while no Photonics window has focus. Electron cannot observe a global
  * shortcut without consuming it, so a held key is taken from every other application, and handing
- * it back whenever one of our windows takes focus leaves the renderer's own listener in charge.
+ * it back whenever one of our windows takes focus leaves the renderer's own listener in charge. A
+ * focused window whose page has stopped has no listener, so it counts as not holding focus.
  * With no window open, as macOS allows, the keys go back to the other applications too. Electron
  * cannot tell a native dialog the app opened from another application having focus, so while one
  * is up only the keys a dialog answers to are given back, and the rest stay held.
@@ -30,8 +31,9 @@ export class FocusGatedShortcuts {
 
   private reconcile(): void {
     this.reconcileTimer = null
-    const inBackground =
-      BrowserWindow.getFocusedWindow() === null && BrowserWindow.getAllWindows().length > 0
+    const focused = BrowserWindow.getFocusedWindow()
+    const pageHasFocus = focused !== null && !focused.webContents.isCrashed()
+    const inBackground = !pageHasFocus && BrowserWindow.getAllWindows().length > 0
     const dialogOpen = isNativeDialogOpen()
     const held = new Set(
       inBackground
@@ -63,6 +65,12 @@ export class FocusGatedShortcuts {
     this.reconcileTimer = setTimeout(() => this.reconcile(), RECONCILE_DEBOUNCE_MS)
   }
 
+  /** A page that stops takes its listener with it until it loads again. */
+  private readonly followPageGone = (_event: unknown, contents: WebContents): void => {
+    this.scheduleReconcile()
+    contents.once('did-finish-load', this.scheduleReconcile)
+  }
+
   /** Gives a dialog its keys when it opens, and waits out the focus change when it closes. */
   private readonly followDialogs = (): void => {
     if (!isNativeDialogOpen()) {
@@ -73,9 +81,10 @@ export class FocusGatedShortcuts {
     this.reconcile()
   }
 
-  /** Starts watching focus and the app's own dialogs. */
+  /** Starts watching focus, pages and the app's own dialogs. */
   public watch(): void {
     this.stopFollowingDialogs = onNativeDialogChange(this.followDialogs)
+    app.on('render-process-gone', this.followPageGone)
     app.on('browser-window-focus', this.scheduleReconcile)
     app.on('browser-window-blur', this.scheduleReconcile)
     app.on('browser-window-created', this.scheduleReconcile)
@@ -94,12 +103,13 @@ export class FocusGatedShortcuts {
     this.reconcile()
   }
 
-  /** Releases every key and stops watching focus and dialogs. */
+  /** Releases every key and stops watching focus, pages and dialogs. */
   public dispose(): void {
     this.stopFollowingDialogs?.()
     this.stopFollowingDialogs = null
     if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
     this.reconcileTimer = null
+    app.removeListener('render-process-gone', this.followPageGone)
     app.removeListener('browser-window-focus', this.scheduleReconcile)
     app.removeListener('browser-window-blur', this.scheduleReconcile)
     app.removeListener('browser-window-created', this.scheduleReconcile)
