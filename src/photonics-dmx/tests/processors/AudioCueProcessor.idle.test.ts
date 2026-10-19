@@ -141,6 +141,90 @@ describe('AudioCueProcessor entering idle with a strobe running', () => {
   })
 })
 
+describe('AudioCueProcessor idle detection with Linear Response off', () => {
+  let registry: AudioCueRegistry
+  let clock: ManualTestClock
+  let chain: RigChain
+  let processor: AudioCueProcessor
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+    jest.setSystemTime(0)
+    jest.spyOn(console, 'log').mockImplementation(() => {})
+    jest.spyOn(console, 'info').mockImplementation(() => {})
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+
+    registry = AudioCueRegistry.getInstance()
+    registry.reset()
+    registry.registerGroup({
+      id: 'audio-idle-stepped',
+      name: 'Idle stepped',
+      description: '',
+      cues: new Map([[primaryCue.cueType, primaryCue]]),
+    })
+
+    clock = new ManualTestClock()
+    chain = new RigChain({
+      rigId: 'rig-a',
+      config: createMockLightingConfig(),
+      clock,
+      isPrimary: true,
+    })
+    const fanout = new ChainFanout()
+    fanout.setChains([chain])
+    processor = new AudioCueProcessor(
+      fanout,
+      noopRuntimeBroadcaster(),
+      {
+        ...DEFAULT_AUDIO_CONFIG,
+        linearResponse: false,
+        idleDetection: { ...DEFAULT_AUDIO_IDLE_DETECTION, minIdleSeconds: 1, resumeSeconds: 1 },
+      },
+      primaryCue.cueType,
+      null,
+    )
+    processor.start()
+    processor.enableGameMode({ enabled: true, cueDurationMin: 60, cueDurationMax: 90 })
+  })
+
+  afterEach(() => {
+    processor.shutdown()
+    chain.dispose()
+    registry.reset()
+    jest.useRealTimers()
+    jest.restoreAllMocks()
+  })
+
+  async function feed(level: number, frames: number): Promise<void> {
+    for (let i = 0; i < frames; i++) {
+      processor.processAudioData(levelFrame(level))
+      clock.tick(16)
+      await jest.advanceTimersByTimeAsync(16)
+    }
+  }
+
+  const idleLookRunning = (): boolean => {
+    const lightId = chain.dmxLightManager.getLights(['front'], ['all'])[0].id
+    const effects = chain.sequencer.getActiveEffectsForLight(lightId)
+    return [...effects.values()].some((e) => e.name === AUDIO_IDLE_EFFECT_NAME)
+  }
+
+  it.each([0.25, 0.3, 0.38])(
+    'stays active at a level of %f above the idle threshold',
+    async (level) => {
+      await feed(level, 100)
+
+      expect(idleLookRunning()).toBe(false)
+    },
+  )
+
+  it('goes idle at a level under the idle threshold', async () => {
+    await feed(0.15, 100)
+
+    expect(idleLookRunning()).toBe(true)
+  })
+})
+
 describe('AudioCueProcessor entering idle while a timed blackout fades', () => {
   let perfNowSpy: ReturnType<typeof jest.spyOn>
   let registry: AudioCueRegistry
