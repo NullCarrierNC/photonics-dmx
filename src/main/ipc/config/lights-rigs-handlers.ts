@@ -1,7 +1,6 @@
 import { handleInvoke } from '../handleInvoke'
 import { IpcMain, dialog } from 'electron'
 import { withNativeDialog } from '../../nativeDialogs'
-import * as fs from 'fs/promises'
 import * as path from 'path'
 import { ControllerManager } from '../../controllers/ControllerManager'
 import { ipcSuccess, restartAfterSave } from '../ipcResult'
@@ -16,11 +15,9 @@ import { migrateImportedRigConfig } from '../../../photonics-dmx/helpers/lightin
 import { createLogger } from '../../../shared/logger'
 import { writeFileAtomic } from '../../../photonics-dmx/helpers/atomicFileWrite'
 import { sendToAllWindows } from '../../utils/windowUtils'
+import { readImportFile } from '../importFile'
 
 const log = createLogger('Ipc.LightsRigs')
-
-/** Far above any real rig export, which runs to kilobytes. */
-const MAX_RIG_IMPORT_BYTES = 5 * 1024 * 1024
 
 /** Strip path separators and characters illegal in filenames so a rig name is a safe default path. */
 function sanitizeRigFilename(name: string): string {
@@ -178,18 +175,12 @@ export function registerLightsRigsConfigHandlers(
     }
 
     const sourcePath = result.filePaths[0]
-    if ((await fs.stat(sourcePath)).size > MAX_RIG_IMPORT_BYTES) {
-      return { success: false, error: 'That file is too large to be a rig export.' }
-    }
-    const raw = await fs.readFile(sourcePath, 'utf-8')
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      return { success: false, error: 'That file is not valid JSON.' }
+    const read = await readImportFile(sourcePath, 'a rig export')
+    if (!read.ok) {
+      return { success: false, error: read.error }
     }
 
-    const envelope = validateRigExportFile(parsed)
+    const envelope = validateRigExportFile(read.value)
     if (!envelope.ok) {
       return { success: false, error: envelope.error }
     }

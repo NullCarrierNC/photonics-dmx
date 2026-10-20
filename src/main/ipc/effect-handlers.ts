@@ -8,6 +8,7 @@ import { ipcError, validationRefusal } from './ipcResult'
 import { EFFECTS } from '../../shared/ipcChannels'
 import { createLogger } from '../../shared/logger'
 import { handleInvoke } from './handleInvoke'
+import { readImportFile } from './importFile'
 import {
   validateCueFileCheckPayload,
   validateCueFilePath,
@@ -100,16 +101,13 @@ export function setupEffectHandlers(ipcMain: IpcMain, controllerManager: Control
     }
 
     const sourcePath = result.filePaths[0]
-    const raw = await fs.readFile(sourcePath, 'utf-8')
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      return { success: false, error: 'That file is not valid JSON.' }
+    const read = await readImportFile(sourcePath, 'an effect file')
+    if (!read.ok) {
+      return { success: false, error: read.error }
     }
     // A file an older build wrote comes in on the current rules, as it would when loaded.
-    migrateOlderNodeFile(parsed)
-    const validation = validateEffectFile(parsed)
+    migrateOlderNodeFile(read.value)
+    const validation = validateEffectFile(read.value)
     if (!validation.valid || !validation.data) {
       return { success: false, error: validation.errors.join(', ') || 'Invalid effect file' }
     }

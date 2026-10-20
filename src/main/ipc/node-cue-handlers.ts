@@ -17,6 +17,7 @@ import { ipcError, validationRefusal } from './ipcResult'
 import { NODE_CUES } from '../../shared/ipcChannels'
 import { createLogger } from '../../shared/logger'
 import { handleInvoke } from './handleInvoke'
+import { readImportFile } from './importFile'
 import {
   validateCueFileCheckPayload,
   validateCueFilePath,
@@ -183,16 +184,13 @@ export function setupNodeCueHandlers(ipcMain: IpcMain, controllerManager: Contro
     }
 
     const sourcePath = result.filePaths[0]
-    const raw = await fs.readFile(sourcePath, 'utf-8')
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      return { success: false, error: 'That file is not valid JSON.' }
+    const read = await readImportFile(sourcePath, 'a cue file')
+    if (!read.ok) {
+      return { success: false, error: read.error }
     }
     // A file an older build wrote comes in on the current rules, as it would when loaded.
-    ensureLoader(controllerManager).migrateOlderFile(parsed)
-    const validation = validateNodeCueFile(parsed)
+    ensureLoader(controllerManager).migrateOlderFile(read.value)
+    const validation = validateNodeCueFile(read.value)
     if (!validation.valid) {
       return { success: false, error: validation.errors.join(', ') }
     }
