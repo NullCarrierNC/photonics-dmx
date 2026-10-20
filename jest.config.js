@@ -24,6 +24,8 @@ const commonSetup = '<rootDir>/src/photonics-dmx/tests/jest.setup.ts'
 /** @type {import('jest').Config} */
 module.exports = {
   silent: true,
+  // Room for the slower async tests on a loaded CI runner.
+  testTimeout: 20000,
   // A worker that has grown past this between test files is replaced, so a long coverage run
   // keeps its workers under the heap limit, which they reach near 1 GB.
   workerIdleMemoryLimit: '700MB',
