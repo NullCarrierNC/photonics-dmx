@@ -603,6 +603,44 @@ describe('NodeCueLoader', () => {
     })
   })
 
+  describe('a cue file kept as a link to a file in its folder', () => {
+    /** Keeps `show.json` as a link to `kept/show.json` in the YARG cue folder, holding `text`. */
+    function linkedShow(text: string): { link: string; target: string } {
+      const yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')
+      const target = path.join(yargDir, 'kept', 'show.json')
+      fs.mkdirSync(path.dirname(target), { recursive: true })
+      fs.writeFileSync(target, text, 'utf-8')
+      const link = path.join(yargDir, 'show.json')
+      fs.symlinkSync(target, link)
+      return { link, target }
+    }
+
+    it('saves through the link to the file it leads to', async () => {
+      const { link, target } = linkedShow(JSON.stringify(yargMotionOnlyFile()))
+      await loader.loadAll()
+      const renamed = yargMotionOnlyFile()
+      renamed.group = { ...renamed.group, name: 'Renamed' }
+
+      await loader.saveFile('yarg', 'show.json', renamed)
+
+      expect(fs.lstatSync(link).isSymbolicLink()).toBe(true)
+      expect(JSON.parse(fs.readFileSync(target, 'utf-8')).group.name).toBe('Renamed')
+    })
+
+    it('writes a file an older build left back through the link', async () => {
+      const file = yargMotionOnlyFile()
+      const timing = (file.cues[0] as NetMotionNodeCueDefinition).nodes.actions[0].timing
+      Object.assign(timing, { easing: { source: 'literal', value: 'sin-out' } })
+      const { link, target } = linkedShow(JSON.stringify(file))
+
+      const result = await loader.loadAll()
+
+      expect(result.migrations).not.toEqual([])
+      expect(fs.lstatSync(link).isSymbolicLink()).toBe(true)
+      expect(fs.readFileSync(target, 'utf-8')).not.toContain('sin-out')
+    })
+  })
+
   describe('a cue file that is a link which cannot be followed', () => {
     it('names a link to a missing file and a link that loops in the load errors', async () => {
       const yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')

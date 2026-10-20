@@ -13,7 +13,7 @@ import {
 import { migrateStepwise, readEnvelope, type ConfigWithVersion } from './configFileEnvelope'
 import {
   errorCode,
-  isDanglingLink,
+  brokenLinkAt,
   isLockFailure,
   linkTargetPath,
   readFileSyncWithRetry,
@@ -60,10 +60,10 @@ export type ConfigFileHooks<T> = {
    * the check that follows.
    *
    * `reportRepair` tells the corrupt-recovery hook that stored values were put back to their
-   * defaults or held at a safe value, or that keys were dropped, with a message naming them. It is
-   * passed on only once the repaired data passes `validate`, since a file that fails is set aside
-   * whole. A hook that throws {@link NewerDataError} holds the file in place as one from a newer
-   * build.
+   * defaults or held at a safe value, or that keys or entries were removed, with a message naming
+   * them. It is passed on only once the repaired data passes `validate`, since a file that fails is
+   * set aside whole. A hook that throws {@link NewerDataError} holds the file in place as one from
+   * a newer build.
    */
   normalizeLoaded?: (data: T, reportRepair: ConfigRepairReport) => T
   /**
@@ -89,6 +89,7 @@ const REPAIR_REASONS = {
   reset: 'repaired',
   failedClosed: 'failedClosed',
   dropped: 'keysDropped',
+  removed: 'entriesRemoved',
 } as const satisfies Record<string, ConfigCorruptReason>
 
 /** What marks a file as a newer build's: the format it is stamped with, or data only it writes. */
@@ -184,7 +185,7 @@ export class ConfigFile<T> {
     this.readOnly = hooks.readOnly ?? false
     this.writeDefaultsWhenMissing = !this.readOnly && (hooks.writeDefaultsWhenMissing ?? true)
     this.ensureConfigDirectory(configDir)
-    this.foundAtLoad = fs.existsSync(this.filePath) || isDanglingLink(this.filePath)
+    this.foundAtLoad = fs.existsSync(this.filePath) || brokenLinkAt(this.filePath) !== undefined
     this.data = this.load()
   }
 
@@ -276,7 +277,8 @@ export class ConfigFile<T> {
    */
   private load(): T {
     if (!fs.existsSync(this.filePath)) {
-      if (isDanglingLink(this.filePath)) return this.holdDanglingLink()
+      const brokenLink = brokenLinkAt(this.filePath)
+      if (brokenLink !== undefined) return this.holdBrokenLink(brokenLink)
       if (!this.writeDefaultsWhenMissing) {
         log.info(`Configuration file not found: ${this.filePath}, defaults in use`)
         return this.freshDefaults()
@@ -330,10 +332,6 @@ export class ConfigFile<T> {
   }
 
   /**
-   * A link whose target is missing, such as a synced file not restored yet, stays as it is with
-   * defaults in use. The next turn loads the target if it is back, and a save otherwise writes it.
-   */
-  /**
    * A file another process still holds after the read's retries stays where it is with defaults in
    * use, so the next change loads it once it reads, and moves it aside when it still does not.
    */
@@ -346,22 +344,30 @@ export class ConfigFile<T> {
     this.onCorruptRecovery?.({
       fileName,
       filePath: this.filePath,
-      reason: 'read',
+      reason: 'locked',
       message,
       leftInPlace: true,
     })
     return this.freshDefaults()
   }
 
-  private holdDanglingLink(): T {
+  /**
+   * A link that cannot be followed stays as it is with defaults in use, and the next turn loads the
+   * file it leads to once it reads. A save writes the missing target of a link, such as a synced
+   * file not restored yet, and is refused while the link loops.
+   */
+  private holdBrokenLink(kind: 'targetMissing' | 'loop'): T {
     this.corruptFileInPlace = true
     const fileName = path.basename(this.filePath)
-    const message = `It links to ${linkTargetPath(this.filePath)}, which is missing, so defaults are in use.`
+    const message =
+      kind === 'loop'
+        ? 'It is a link that loops, so defaults are in use and changes are not saved to it.'
+        : `It links to ${linkTargetPath(this.filePath)}, which is missing, so defaults are in use.`
     log.warn(`[Photonics Config] ${fileName}: ${message}`)
     this.onCorruptRecovery?.({
       fileName,
       filePath: this.filePath,
-      reason: 'linkTargetMissing',
+      reason: kind === 'loop' ? 'linkLoop' : 'linkTargetMissing',
       message,
       leftInPlace: true,
     })

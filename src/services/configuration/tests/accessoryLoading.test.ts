@@ -21,7 +21,7 @@ describe('loadAccessories', () => {
     expect(report).not.toHaveBeenCalled()
   })
 
-  it('drops an accessory that fails the parser and keeps the rest', () => {
+  it('removes an accessory that fails the parser and keeps the rest', () => {
     const report = jest.fn()
     const good = smokeMachine({ id: 'good' })
 
@@ -32,7 +32,7 @@ describe('loadAccessories', () => {
     )
 
     expect(loaded.accessories).toEqual([good])
-    expect(report).toHaveBeenCalledWith(expect.stringContaining('at least one channel'), 'dropped')
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('at least one channel'), 'removed')
   })
 
   it('drops a cue type no accessory fires on, keeps the accessory and says so', () => {
@@ -49,7 +49,7 @@ describe('loadAccessories', () => {
     expect(report).toHaveBeenCalledWith(expect.stringContaining('Keyframe_First'), 'dropped')
   })
 
-  it('drops a second accessory with an id already loaded', () => {
+  it('removes a second accessory with an id already loaded', () => {
     const report = jest.fn()
 
     const loaded = loadAccessories(
@@ -59,7 +59,7 @@ describe('loadAccessories', () => {
     )
 
     expect(loaded.accessories).toEqual([smokeMachine()])
-    expect(report).toHaveBeenCalledWith(expect.stringContaining('smoke-1'), 'dropped')
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('smoke-1'), 'removed')
   })
 
   it('turns off an accessory whose key the blackout key takes and says so', () => {

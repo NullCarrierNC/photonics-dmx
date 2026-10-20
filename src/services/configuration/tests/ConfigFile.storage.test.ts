@@ -124,7 +124,7 @@ describe('ConfigFile reading a stored file held locked past the retries', () => 
 
       expect(cf.get().token).toBe('default')
       expect(recoveries).toEqual([
-        expect.objectContaining({ fileName: filename, reason: 'read', leftInPlace: true }),
+        expect.objectContaining({ fileName: filename, reason: 'locked', leftInPlace: true }),
       ])
       expect(filesOf(filename).filter((f) => f.includes('.corrupt-'))).toEqual([])
 
@@ -271,14 +271,33 @@ describe('ConfigFile kept as a link', () => {
     expect(tokenIn(target)).toBe('saved')
   })
 
-  itWithLinks('refuses to save through a loop of links', async () => {
+  itWithLinks('reports a loop of links and writes nothing through it', async () => {
+    const filename = nextName()
+    fs.symlinkSync(path.join(elsewhere, filename), path.join(configDir, filename))
+    fs.symlinkSync(path.join(configDir, filename), path.join(elsewhere, filename))
+    const { cf, recoveries } = open(filename)
+    await cf.settled()
+
+    expect(cf.get().token).toBe('default')
+    expect(cf.wasFoundAtLoad()).toBe(true)
+    expect(recoveries).toEqual([
+      expect.objectContaining({ fileName: filename, reason: 'linkLoop', leftInPlace: true }),
+    ])
+    await expect(cf.mutate(() => ({ token: 'saved' }))).rejects.toThrow(/loop of links/)
+    expect(isLink(filename)).toBe(true)
+  })
+
+  itWithLinks('loads the file put in place of a loop of links at the next change', async () => {
     const filename = nextName()
     fs.symlinkSync(path.join(elsewhere, filename), path.join(configDir, filename))
     fs.symlinkSync(path.join(configDir, filename), path.join(elsewhere, filename))
     const { cf } = open(filename)
+    fs.unlinkSync(path.join(elsewhere, filename))
+    fs.writeFileSync(path.join(elsewhere, filename), envelope('restored'))
 
-    await expect(cf.mutate(() => ({ token: 'saved' }))).rejects.toThrow(/loop of links/)
+    await cf.mutate((current) => ({ token: `${current.token} and edited` }))
 
+    expect(tokenIn(path.join(elsewhere, filename))).toBe('restored and edited')
     expect(isLink(filename)).toBe(true)
   })
 })

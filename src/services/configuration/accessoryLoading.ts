@@ -38,12 +38,12 @@ export function loadAccessories(
       reportRepair(`Dropped cue types no accessory fires on: ${note}`, 'dropped'),
     )
     if (!parsed.ok) {
-      reportRepair(`Dropped an accessory that could not be read: ${parsed.error}`, 'dropped')
+      reportRepair(`Dropped an accessory that could not be read: ${parsed.error}`, 'removed')
       changed = true
       return
     }
     if (ids.has(parsed.value.id)) {
-      reportRepair(`Dropped a second accessory with the id ${parsed.value.id}`, 'dropped')
+      reportRepair(`Dropped a second accessory with the id ${parsed.value.id}`, 'removed')
       changed = true
       return
     }

@@ -85,6 +85,9 @@ function seedYargFolder(appData: string): string {
 const retiredCopies = (dir: string, name: string): string[] =>
   fs.readdirSync(dir).filter((f) => f.startsWith(`${name}.retired-`))
 
+// Links need a privilege Windows does not give by default.
+const itWithLinks = process.platform === 'win32' ? it.skip : it
+
 describe('copyDefaultData', () => {
   let tmp: string
   let appData: string
@@ -241,6 +244,53 @@ describe('copyDefaultData', () => {
     expect(others).toEqual([])
     expect(kept).toMatch(/^disco\.json\.v3-/)
     expect(fs.readFileSync(path.join(appData, kept), 'utf-8')).toBe(edited)
+  })
+
+  describe('a seeded file kept as a link', () => {
+    /** Keeps `cue.json` in appData as a link to a file holding `text` in a folder beside it. */
+    function linkedCue(text: string | null): string {
+      const target = path.join(tmp, 'synced', 'cue.json')
+      fs.mkdirSync(path.dirname(target), { recursive: true })
+      if (text !== null) fs.writeFileSync(target, text)
+      fs.symlinkSync(target, path.join(appData, 'cue.json'))
+      return target
+    }
+    const isLink = (): boolean => fs.lstatSync(path.join(appData, 'cue.json')).isSymbolicLink()
+
+    itWithLinks('writes a newer shipped version through the link', async () => {
+      seedSource({ 'cue.json': JSON.stringify({ cueVersion: 2, marker: 'new' }) })
+      const target = linkedCue(JSON.stringify({ cueVersion: 1, bundled: true, marker: 'old' }))
+
+      await copyDefaultData(appRoot, appData)
+
+      expect(isLink()).toBe(true)
+      expect(JSON.parse(fs.readFileSync(target, 'utf-8')).marker).toBe('new')
+    })
+
+    itWithLinks('seeds the missing target of a link', async () => {
+      seedSource({ 'cue.json': JSON.stringify({ cueVersion: 1, marker: 'shipped' }) })
+      const target = linkedCue(null)
+
+      await copyDefaultData(appRoot, appData)
+
+      expect(isLink()).toBe(true)
+      expect(JSON.parse(fs.readFileSync(target, 'utf-8')).marker).toBe('shipped')
+    })
+
+    itWithLinks(
+      'moves a target that will not parse aside beside it and seeds it again',
+      async () => {
+        seedSource({ 'cue.json': JSON.stringify({ cueVersion: 1, marker: 'shipped' }) })
+        const target = linkedCue('{ "trunc')
+
+        await copyDefaultData(appRoot, appData)
+
+        expect(isLink()).toBe(true)
+        expect(JSON.parse(fs.readFileSync(target, 'utf-8')).marker).toBe('shipped')
+        const kept = fs.readdirSync(path.dirname(target)).filter((f) => f.includes('.corrupt-'))
+        expect(kept).toHaveLength(1)
+      },
+    )
   })
 
   it('keeps no copy when the shipped version is not newer', async () => {
