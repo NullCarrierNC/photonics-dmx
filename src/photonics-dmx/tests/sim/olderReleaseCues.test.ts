@@ -92,7 +92,7 @@ const TIMELINES: Record<string, string> = {
   'v0.7.0-alpha.7/yarg-alt1.json': '8d38410500b3',
   'v0.7.0-alpha.7/yarg-fade.json': 'dd7e40e5b05f',
   'v0.7.0-alpha.7/yarg-stagekit.json': '7828728031c2',
-  'v0.7.0-alpha.7-user/my-alt1.json': '29a81054e110',
+  'v0.7.0-alpha.7-user/my-alt1.json': 'd2766a6942ec',
   'v0.7.0-alpha.7-user/yarg-alt1.json': 'be802e94c9b3',
 }
 

@@ -1,25 +1,25 @@
 Auto-generated: each bundled cue and effect file, a digest of its content without cueVersion, and its cueVersion.
 A content change needs a higher cueVersion. Rewrite with `npm run cue-version:manifest -- --write` in the commit that makes it.
 resources/defaults/node-data/cues/audio/audio-70s-light-organs.json e6aff6f72be343fb 4
-resources/defaults/node-data/cues/audio/audio-disco.json 5adc693dfc7ec905 2
+resources/defaults/node-data/cues/audio/audio-disco.json 5adc693dfc7ec905 3
 resources/defaults/node-data/cues/audio/audio-motion-default.json a70421c07fbd10cc 5
 resources/defaults/node-data/cues/audio/audio-rock.json 091ac333f97ce9bf 4
 resources/defaults/node-data/cues/audio/audio-stagekit.json feb6c193830ed8f3 7
-resources/defaults/node-data/cues/rb3/rb3-bloom.json d2ee80d853a6cb68 1
-resources/defaults/node-data/cues/rb3/rb3-glow.json 5b00c2dac7c133e9 1
-resources/defaults/node-data/cues/rb3/rb3-mirror-blended.json 3b9646d9fae128ae 1
-resources/defaults/node-data/cues/rb3/rb3-mirror.json d298609b82c87d44 2
-resources/defaults/node-data/cues/rb3/rb3-motion-default.json 442443181b0dabc6 1
-resources/defaults/node-data/cues/rb3/rb3-stagekit-reversed.json 27a3bd1ecc574ba8 1
-resources/defaults/node-data/cues/rb3/rb3-stagekit-wash.json c36f61351beb0cb1 1
+resources/defaults/node-data/cues/rb3/rb3-bloom.json d2ee80d853a6cb68 2
+resources/defaults/node-data/cues/rb3/rb3-glow.json 5b00c2dac7c133e9 2
+resources/defaults/node-data/cues/rb3/rb3-mirror-blended.json 3b9646d9fae128ae 2
+resources/defaults/node-data/cues/rb3/rb3-mirror.json d298609b82c87d44 3
+resources/defaults/node-data/cues/rb3/rb3-motion-default.json 442443181b0dabc6 2
+resources/defaults/node-data/cues/rb3/rb3-stagekit-reversed.json 27a3bd1ecc574ba8 2
+resources/defaults/node-data/cues/rb3/rb3-stagekit-wash.json c36f61351beb0cb1 2
 resources/defaults/node-data/cues/rb3/rb3-stagekit.json 93e29a9e1e7493f1 10
-resources/defaults/node-data/cues/rb3/rb3-trail.json 578e99bb2890d0de 1
-resources/defaults/node-data/cues/yarg/stage-kit-alt-1.json 589ae42431b7cf9a 0
+resources/defaults/node-data/cues/rb3/rb3-trail.json 578e99bb2890d0de 2
+resources/defaults/node-data/cues/yarg/stage-kit-alt-1.json 589ae42431b7cf9a 1
 resources/defaults/node-data/cues/yarg/yarg-fade.json 4d1dfe42dc87c146 6
 resources/defaults/node-data/cues/yarg/yarg-motion-default.json 1e09ce78319f9188 5
 resources/defaults/node-data/cues/yarg/yarg-stagekit.json 86e57632c14b7382 19
-resources/defaults/node-data/effects/audio/audio-core-effects.json 9b591f080542bd81 1
+resources/defaults/node-data/effects/audio/audio-core-effects.json 9b591f080542bd81 2
 resources/defaults/node-data/effects/audio/audio-stagekit-effects.json 8c2c732779c99522 2
 resources/defaults/node-data/effects/yarg/yarg-core-effects.json 096bebd85d2d8782 8
 resources/defaults/node-data/effects/yarg/yarg-fade-effects.json cf6a0bc2008719fc 2
-resources/defaults/node-data/effects/yarg/yarg-stagekit-effects.json d23efecc89da625c 1
+resources/defaults/node-data/effects/yarg/yarg-stagekit-effects.json d23efecc89da625c 2

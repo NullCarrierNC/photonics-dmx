@@ -4,9 +4,11 @@
  * easing as the default, an unused wait count is dropped, `half-beat` reads as `beat`, a variable
  * name the editor once accepted is renamed with every use of it, an initial value other than a
  * colour takes its type, and an action layer above the top cue layer reads as that layer. In a
- * user's file of format version 1, a transparent drawn above opacity 0 reads as black, and a Wait
- * For delay with any literal count counts once. A user's file brought forward takes this build's
- * format version. Values this build does not know are noted apart from what an older build wrote.
+ * user's file of format version 1, transparent reads as black where an action draws it above
+ * opacity 0 and where a variable, an indexed variable slot, a colour list, a random choice or an
+ * effect parameter holds it, and a Wait For delay with any literal count counts once. A user's
+ * file brought forward takes this build's format version. Values this build does not know are
+ * noted apart from what an older build wrote.
  */
 import {
   NODE_FILE_VERSION,
@@ -99,16 +101,112 @@ function actionsOf(graphs: readonly JsonObject[]): { action: JsonObject; graph: 
  */
 const isOlderUserFile = (file: JsonObject): boolean => file.version === 1 && file.bundled !== true
 
-/** Whether a value source is a literal number above `floor`. */
-const isLiteralAbove = (source: unknown, floor: number): boolean =>
+/** Whether a value source is a literal number at or below `ceiling`. */
+const isLiteralAtOrBelow = (source: unknown, ceiling: number): boolean =>
   isObject(source) &&
   source.source === 'literal' &&
   typeof source.value === 'number' &&
-  source.value > floor
+  source.value <= ceiling
+
+/** `value` with transparent read as black, as a colour name or in a list of them. */
+function transparentAsBlack(value: unknown): unknown {
+  if (value === 'transparent') return 'black'
+  return Array.isArray(value) && value.includes('transparent')
+    ? value.map((name) => (name === 'transparent' ? 'black' : name))
+    : value
+}
+
+const logicNodesOf = (nodes: JsonObject): JsonObject[] =>
+  Array.isArray(nodes.logic) ? nodes.logic.filter(isObject) : []
+
+/** Reads transparent as black in a literal value source. Returns whether it held one. */
+function blackenLiteral(source: unknown): boolean {
+  if (!isObject(source) || source.source !== 'literal') return false
+  const value = transparentAsBlack(source.value)
+  if (value === source.value) return false
+  source.value = value
+  return true
+}
+
+/** Reads transparent as black in each declaration's initial value. Returns whether one held it. */
+function blackenInitialValues(declarations: unknown): boolean {
+  let changed = false
+  for (const declaration of Array.isArray(declarations) ? declarations.filter(isObject) : []) {
+    const value = transparentAsBlack(declaration.initialValue)
+    if (value === declaration.initialValue) continue
+    declaration.initialValue = value
+    changed = true
+  }
+  return changed
+}
+
+/** Reads transparent as black in a random node's choice lists. Returns whether one held it. */
+function blackenChoices(node: JsonObject): boolean {
+  let changed = false
+  const rolls = Array.isArray(node.rolls) ? node.rolls.filter(isObject) : []
+  for (const roll of [node, ...rolls]) {
+    const choices = transparentAsBlack(roll.choices)
+    if (choices === roll.choices) continue
+    roll.choices = choices
+    changed = true
+  }
+  return changed
+}
 
 /**
- * Format version 1 drew a literal transparent at its opacity, which is black, so one with a literal
- * opacity above 0, or none, reads as black at that opacity.
+ * The value sources a graph's variable and indexed variable nodes set, its colour lists and its
+ * raiser parameters.
+ */
+function colourValueSources(nodes: JsonObject): unknown[] {
+  const sources: unknown[] = []
+  for (const node of logicNodesOf(nodes)) {
+    if (node.logicType === 'variable') {
+      sources.push(node.value)
+      const assignments = Array.isArray(node.assignments) ? node.assignments : []
+      for (const assignment of assignments.filter(isObject)) sources.push(assignment.value)
+    } else if (node.logicType === 'indexed-variable') {
+      sources.push(node.value)
+    } else if (node.logicType === 'color-from-index') {
+      sources.push(node.colors)
+    }
+  }
+  for (const raiser of Array.isArray(nodes.effectRaisers) ? nodes.effectRaisers : []) {
+    if (isObject(raiser) && isObject(raiser.parameterValues)) {
+      sources.push(...Object.values(raiser.parameterValues))
+    }
+  }
+  return sources
+}
+
+/**
+ * Format version 1 drew transparent as black wherever its name came from, so it reads as black in
+ * a variable's initial value, a value a variable or indexed variable node sets, a colour list, a
+ * random choice and an effect raiser parameter.
+ */
+function holdTransparentAsBlack(file: JsonObject, graphs: readonly JsonObject[]): string | null {
+  const changed = new Set<string>()
+  if (isObject(file.group) && blackenInitialValues(file.group.variables)) {
+    changed.add(labelOf(file.group))
+  }
+  for (const graph of graphs) {
+    const nodes = isObject(graph.nodes) ? graph.nodes : {}
+    let held = blackenInitialValues(graph.variables)
+    for (const source of colourValueSources(nodes)) {
+      held = blackenLiteral(source) || held
+    }
+    for (const node of logicNodesOf(nodes)) {
+      if (node.logicType === 'random') held = blackenChoices(node) || held
+    }
+    if (held) changed.add(labelOf(graph))
+  }
+  return changed.size > 0
+    ? `Transparent through a variable, a colour list or an effect parameter in ${[...changed].join(', ')} now reads black, as it did in older versions.`
+    : null
+}
+
+/**
+ * Format version 1 drew a literal transparent at its opacity, which is black, so one at any
+ * opacity but a literal 0 or below, or with none, reads as black at that opacity.
  */
 function drawTransparentAsBlack(graphs: readonly JsonObject[]): string | null {
   const changed = new Set<string>()
@@ -116,7 +214,7 @@ function drawTransparentAsBlack(graphs: readonly JsonObject[]): string | null {
     const color = isObject(action.color) ? action.color : null
     const name = color?.name
     if (!isObject(name) || name.source !== 'literal' || name.value !== 'transparent') continue
-    if (color?.opacity != null && !isLiteralAbove(color.opacity, 0)) continue
+    if (isLiteralAtOrBelow(color?.opacity, 0)) continue
     name.value = 'black'
     changed.add(graph)
   }
@@ -532,6 +630,7 @@ export function migrateOlderNodeFile(
     conformInitialValues(declarationsOf(file, graphs)),
     drawActionsOnTopCueLayer(graphs),
     olderUserFile ? drawTransparentAsBlack(graphs) : null,
+    olderUserFile ? holdTransparentAsBlack(file, graphs) : null,
     olderUserFile ? countDelayWaitsOnce(graphs) : null,
   ])
   if (older.length > 0 && olderUserFile) file.version = NODE_FILE_VERSION

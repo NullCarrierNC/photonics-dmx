@@ -456,3 +456,125 @@ describe('migrateOlderNodeFile', () => {
     expect(file).toEqual(before)
   })
 })
+
+describe('migrateOlderNodeFile on transparent in a version 1 user file', () => {
+  const lit = (value: unknown) => ({ source: 'literal', value })
+
+  /** A file holding transparent as a value everywhere a colour value can sit outside an action. */
+  const withTransparentValues = (fields: object = {}) => ({
+    version: 1,
+    ...fields,
+    group: {
+      id: 'g',
+      name: 'G',
+      variables: [{ name: 'off', type: 'color', scope: 'cue-group', initialValue: 'transparent' }],
+    },
+    cues: [
+      {
+        id: 'c1',
+        name: 'Sweep',
+        kind: 'lighting',
+        variables: [
+          {
+            name: 'palette',
+            type: 'color-array',
+            scope: 'cue',
+            initialValue: ['red', 'transparent'],
+          },
+        ],
+        nodes: {
+          actions: [],
+          logic: [
+            { id: 'l1', logicType: 'variable', varName: 'off', value: lit('transparent') },
+            {
+              id: 'l2',
+              logicType: 'variable',
+              varName: 'off',
+              assignments: [{ varName: 'off', valueType: 'color', value: lit('transparent') }],
+            },
+            { id: 'l3', logicType: 'color-from-index', colors: lit(['blue', 'transparent']) },
+            {
+              id: 'l4',
+              logicType: 'indexed-variable',
+              mode: 'set',
+              varName: 'slot',
+              index: lit(0),
+              valueType: 'color',
+              value: lit('transparent'),
+            },
+            {
+              id: 'l5',
+              logicType: 'random',
+              mode: 'random-choice',
+              choices: ['red', 'transparent'],
+              assignTo: 'off',
+              rolls: [{ mode: 'random-choice', choices: ['transparent'], assignTo: 'off' }],
+            },
+          ],
+          effectRaisers: [
+            { id: 'r1', effectId: 'e', parameterValues: { lowColor: lit('transparent') } },
+          ],
+        },
+      },
+    ],
+  })
+
+  it('reads it as black through a variable, an indexed slot, a colour or choice list and an effect parameter', () => {
+    const file = withTransparentValues()
+
+    expect(migrateOlderNodeFile(file).older).toEqual([
+      "Transparent through a variable, a colour list or an effect parameter in 'G', 'Sweep' now reads black, as it did in older versions.",
+    ])
+    expect(file.version).toBe(2)
+    expect(file.group.variables[0]!.initialValue).toBe('black')
+    const [cue] = file.cues
+    expect(cue!.variables[0]!.initialValue).toEqual(['red', 'black'])
+    const [set, multiSet, fromIndex, slot, random] = cue!.nodes.logic
+    expect(set!.value).toEqual(lit('black'))
+    expect(multiSet!.assignments![0]!.value).toEqual(lit('black'))
+    expect(fromIndex!.colors).toEqual(lit(['blue', 'black']))
+    expect(slot!.value).toEqual(lit('black'))
+    expect(random!.choices).toEqual(['red', 'black'])
+    expect(random!.rolls![0]!.choices).toEqual(['black'])
+    expect(cue!.nodes.effectRaisers[0]!.parameterValues.lowColor).toEqual(lit('black'))
+  })
+
+  it.each([
+    ['a version 2 file', { version: 2 }],
+    ['a bundled file', { bundled: true }],
+  ])('leaves the values in %s as they are', (_name, fields) => {
+    const file = withTransparentValues(fields)
+    const before = structuredClone(file)
+
+    expect(migrateOlderNodeFile(file).older).toEqual([])
+    expect(file).toEqual(before)
+  })
+
+  it('reads an action transparent at an opacity a variable holds as black', () => {
+    const file = {
+      version: 1,
+      cues: [
+        {
+          id: 'c1',
+          name: 'Intro',
+          kind: 'lighting',
+          nodes: {
+            actions: [
+              { id: 'a1', color: { name: lit('transparent'), opacity: read('fade') } },
+              { id: 'a2', color: { name: lit('transparent'), opacity: lit(0) } },
+            ],
+          },
+        },
+      ],
+    }
+
+    expect(migrateOlderNodeFile(file).older).toEqual([
+      "Transparent above opacity 0 in 'Intro' now reads black at that opacity, as it did in older versions.",
+    ])
+    const [atVariable, atZero] = file.cues[0]!.nodes.actions
+    expect([atVariable!.color.name.value, atZero!.color.name.value]).toEqual([
+      'black',
+      'transparent',
+    ])
+  })
+})
