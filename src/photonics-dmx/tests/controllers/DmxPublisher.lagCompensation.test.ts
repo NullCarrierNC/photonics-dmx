@@ -10,6 +10,9 @@ import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSender
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { MasterOutputState } from '../../controllers/MasterOutputState'
+import { AccessoryOutputState } from '../../controllers/AccessoryOutputState'
+import { fixedAccessory } from '../helpers/accessories'
+import type { DmxAccessory } from '../../types/accessories'
 import { ConfigStrobeType, FixtureTypes, type DmxRig, type RGBIO } from '../../types'
 import type { DmxValuesPayload } from '../../../shared/ipcTypes'
 
@@ -64,7 +67,9 @@ interface Ctx {
   wire: Array<{ atMs: number; buffer: Record<number, number> }>
 }
 
-function setup(options: { sendResult?: boolean; outputRateHz?: number } = {}): Ctx {
+function setup(
+  options: { sendResult?: boolean; outputRateHz?: number; accessories?: DmxAccessory[] } = {},
+): Ctx {
   const wire: Ctx['wire'] = []
   const timing = new FakeTiming()
   const mockSenderManager = fakeSenderManager({
@@ -76,12 +81,20 @@ function setup(options: { sendResult?: boolean; outputRateHz?: number } = {}): C
   })
   const { send, sendIpc } = mockSenderManager
   const masterOutput = new MasterOutputState()
+  const accessoryOutput = new AccessoryOutputState()
+  accessoryOutput.setAccessories(options.accessories ?? [])
   let lagMs = 0
   const publisher = new DmxPublisher(
     mockSenderManager,
     new LightStateManager(),
     new StrobeStateManager(),
-    { timing, masterOutput, getLagCompensationMs: () => lagMs, outputRateHz: options.outputRateHz },
+    {
+      timing,
+      masterOutput,
+      accessoryOutput,
+      getLagCompensationMs: () => lagMs,
+      outputRateHz: options.outputRateHz,
+    },
   )
   const rig: DmxRig = {
     id: 'rig-1',
@@ -320,6 +333,26 @@ describe('DmxPublisher lag compensation', () => {
         const dark = frame.atMs > 300 && frame.atMs <= 400
         expect(frame.buffer[1]).toBe(dark ? 0 : 255)
         expect(frame.buffer[2]).toBe(dark ? 0 : published[i])
+      })
+    })
+
+    it('switches accessories off and on at the next frame out and delivers every held frame on time', () => {
+      ctx = setup({ accessories: [fixedAccessory()] })
+      ctx.setLag(LAG_MS)
+      const { published, atMoves, delivered } = runWithMoves({
+        300: () => ctx.masterOutput.setAccessoriesOutputEnabled(false),
+        400: () => ctx.masterOutput.setAccessoriesOutputEnabled(true),
+      })
+
+      expect(atMoves.map((frame) => [frame.atMs, frame.buffer[101]])).toEqual([
+        [300, 0],
+        [400, 40],
+      ])
+      expect(delivered).toHaveLength(published.length)
+      delivered.forEach((frame, i) => {
+        expect(frame.atMs).toBe(i * 10 + LAG_MS)
+        expect(frame.buffer[2]).toBe(published[i])
+        expect(frame.buffer[101]).toBe(frame.atMs > 300 && frame.atMs <= 400 ? 0 : 40)
       })
     })
 

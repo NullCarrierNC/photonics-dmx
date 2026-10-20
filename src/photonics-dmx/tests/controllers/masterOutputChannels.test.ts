@@ -122,6 +122,18 @@ describe('MasterOutputPlans', () => {
     expect([...plans.slot('artnet').level].sort((a, b) => a - b)).toEqual([1, 11, 12, 13, 14])
   })
 
+  it('zeroes the accessory channels on a wire while the accessories switch is off', () => {
+    const state = master(100)
+    const plans = new MasterOutputPlans(state)
+    plans.setRigs(new Map([['a', planned(undefined, DIMMER_HEAD)]]))
+    plans.setAccessoryRows([{ channel: 100, value: 255 }])
+    const frame = { 1: 255, 2: 200, 100: 255 }
+
+    expect(applyMasterToFrame(frame, plans.slot('sacn'), state)).toBe(frame)
+    state.setAccessoriesOutputEnabled(false)
+    expect(applyMasterToFrame(frame, plans.slot('sacn'), state)).toEqual({ 1: 255, 2: 200, 100: 0 })
+  })
+
   it('applies each rig plan to its preview buffer', () => {
     const plans = new MasterOutputPlans(master(50))
     plans.setRigs(new Map([['a', planned(undefined, DIMMER_HEAD)]]))
