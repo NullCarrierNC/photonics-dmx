@@ -4,6 +4,7 @@ import { createSocket, type Socket } from 'node:dgram'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { performance } from 'node:perf_hooks'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const {
@@ -235,6 +236,9 @@ describe('capture stats', () => {
 })
 
 describe('playback command', () => {
+  /** Windows cannot signal a process group, so the Ctrl-C case runs elsewhere only. */
+  const itWithProcessGroups = process.platform === 'win32' ? it.skip : it
+
   const dirs: string[] = []
   const sockets: Socket[] = []
 
@@ -245,15 +249,22 @@ describe('playback command', () => {
     )
   })
 
-  /** Plays `file` to a socket of its own, returning the exit code, stderr and datagrams heard. */
+  /**
+   * Plays `file` to a socket of its own, returning the exit code, stderr, the datagrams heard and
+   * when each arrived.
+   */
   const playTo = async (
     file: string,
     args: string[],
-  ): Promise<{ code: number | null; stderr: string; received: number }> => {
+  ): Promise<{ code: number | null; stderr: string; received: number; arrivedMs: number[] }> => {
     const receiver = createSocket('udp4')
     sockets.push(receiver)
     let received = 0
-    receiver.on('message', () => received++)
+    const arrivedMs: number[] = []
+    receiver.on('message', () => {
+      received++
+      arrivedMs.push(performance.now())
+    })
     await new Promise<void>((done) => receiver.bind(0, '127.0.0.1', () => done()))
     const port = receiver.address().port
 
@@ -268,7 +279,7 @@ describe('playback command', () => {
     const watchdog = setTimeout(() => child.kill('SIGKILL'), 10_000)
     const code = await new Promise<number | null>((done) => child.on('exit', (exit) => done(exit)))
     clearTimeout(watchdog)
-    return { code, stderr, received }
+    return { code, stderr, received, arrivedMs }
   }
 
   /**
@@ -317,56 +328,95 @@ describe('playback command', () => {
     return { exit, stderr, received }
   }
 
-  const playsAndEndsOnCtrlC = (run: {
-    exit: { code: number | null; signal: string | null }
-    stderr: string
-    received: number
-  }): void => {
-    expect(run.exit.signal).toBeNull()
-    if (run.exit.code === 2) {
-      expect(run.stderr).toContain('under 5 ms')
-      expect(run.received).toBe(0)
-    } else {
+  it('refuses to loop a 1 ms window with exit 2, sending nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
+    dirs.push(dir)
+    const file = join(dir, 'two.ndjson')
+    writeFileSync(file, capture([datagram(0), datagram(1000)]))
+
+    const { code, stderr, received } = await playTo(file, [
+      '--from',
+      '1000',
+      '--to',
+      '1001',
+      '--loop',
+      '--lead-in',
+      '0',
+    ])
+
+    expect(code).toBe(2)
+    expect(stderr).toContain('under 5 ms')
+    expect(received).toBe(0)
+  }, 15_000)
+
+  it('refuses to loop at --speed 1000 with exit 2, sending nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
+    dirs.push(dir)
+    const file = join(dir, 'two.ndjson')
+    writeFileSync(file, capture([datagram(0), datagram(1000)]))
+
+    const { code, stderr, received } = await playTo(file, [
+      '--loop',
+      '--speed',
+      '1000',
+      '--lead-in',
+      '0',
+    ])
+
+    expect(code).toBe(2)
+    expect(stderr).toContain('under 5 ms')
+    expect(received).toBe(0)
+  }, 15_000)
+
+  itWithProcessGroups(
+    'sends and ends on Ctrl-C with exit 0 when a looped pass has no gap a timer can wait out',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
+      dirs.push(dir)
+      const file = join(dir, 'dense.ndjson')
+      writeFileSync(file, capture([0, 1, 2, 3, 4, 5, 6].map((t) => datagram(t))))
+
+      const run = await playUntilCtrlC(
+        file,
+        ['--loop', '--lead-in', '0', '--late-p95-ms', '1000'],
+        1000,
+      )
+
+      expect(run.exit).toEqual({ code: 0, signal: null })
       expect(run.received).toBeGreaterThan(0)
-    }
-  }
+    },
+    15_000,
+  )
 
-  it('refuses or plays a loop of a 1 ms window, and Ctrl-C ends it', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
-    dirs.push(dir)
-    const file = join(dir, 'two.ndjson')
-    writeFileSync(file, capture([datagram(0), datagram(1000)]))
-
-    const run = await playUntilCtrlC(
-      file,
-      ['--from', '1000', '--to', '1001', '--loop', '--lead-in', '0'],
-      1000,
-    )
-
-    playsAndEndsOnCtrlC(run)
-  }, 15_000)
-
-  it('refuses or plays a loop at --speed 1000, and Ctrl-C ends it', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
-    dirs.push(dir)
-    const file = join(dir, 'two.ndjson')
-    writeFileSync(file, capture([datagram(0), datagram(1000)]))
-
-    const run = await playUntilCtrlC(file, ['--loop', '--speed', '1000', '--lead-in', '0'], 1000)
-
-    playsAndEndsOnCtrlC(run)
-  }, 15_000)
-
-  it('sends and ends on Ctrl-C when a looped pass has no gap a timer can wait out', async () => {
+  it('sends rows 1 ms apart each at its own time', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
     dirs.push(dir)
     const file = join(dir, 'dense.ndjson')
-    writeFileSync(file, capture([0, 1, 2, 3, 4, 5, 6].map((t) => datagram(t))))
+    writeFileSync(file, capture(Array.from({ length: 60 }, (_, t) => datagram(t))))
 
-    const run = await playUntilCtrlC(file, ['--loop', '--lead-in', '0'], 1000)
+    const { code, stderr, arrivedMs } = await playTo(file, [
+      '--lead-in',
+      '100',
+      '--late-p95-ms',
+      '1000',
+    ])
 
-    expect(run.exit).toEqual({ code: expect.any(Number), signal: null })
-    expect(run.received).toBeGreaterThan(0)
+    expect(stderr).not.toContain('did not hold')
+    expect(code).toBe(0)
+    expect(arrivedMs).toHaveLength(60)
+    expect(arrivedMs[59] - arrivedMs[0]).toBeGreaterThan(50)
+  }, 15_000)
+
+  it('exits 1 when the sends cannot keep up with the recorded timing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
+    dirs.push(dir)
+    const file = join(dir, 'packed.ndjson')
+    writeFileSync(file, capture(Array.from({ length: 2000 }, (_, t) => datagram(t))))
+
+    const { code, stderr } = await playTo(file, ['--speed', '10000', '--lead-in', '100'])
+
+    expect(stderr).toContain('did not hold the recorded timing')
+    expect(code).toBe(1)
   }, 15_000)
 
   it('refuses a capture with a fractional sender index with exit 2, sending nothing', async () => {

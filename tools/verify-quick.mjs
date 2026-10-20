@@ -81,6 +81,8 @@ if (plan.dependencyChecks) {
   step('overrides', npm, ['run', 'overrides:check'])
 }
 if (plan.cueSim) step('cue sim', npm, ['run', 'cue-sim:check'])
+if (plan.cueVersions) step('cue versions', npm, ['run', 'cue-version:manifest'])
+if (plan.knip) step('knip budget', npm, ['run', 'knip:budget'])
 
 if (plan.mode === 'full') {
   step('jest', npx, ['jest', '--ci', '--randomize', `--maxWorkers=${workers}`])

@@ -73,9 +73,10 @@ function branchBase(commit, ref) {
   return null
 }
 
-/** @param {string} base @param {string} tip @param {string} path */
+/** @param {string | null} base @param {string} tip @param {string} path */
 function lastChange(base, tip, path) {
-  return git(['log', '-1', '--format=%H', `${base}..${tip}`, '--', path])?.trim() || null
+  const range = base === null ? tip : `${base}..${tip}`
+  return git(['log', '-1', '--format=%H', range, '--', path])?.trim() || null
 }
 
 /** @param {string} commit */

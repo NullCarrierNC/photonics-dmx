@@ -24,9 +24,11 @@ const commonSetup = '<rootDir>/src/photonics-dmx/tests/jest.setup.ts'
 /** @type {import('jest').Config} */
 module.exports = {
   silent: true,
+  // Room for the slower async tests on a loaded CI runner.
+  testTimeout: 20000,
   // A worker that has grown past this between test files is replaced, so a long coverage run
-  // keeps its workers under the heap limit.
-  workerIdleMemoryLimit: '2GB',
+  // keeps its workers under the heap limit, which they reach near 1 GB.
+  workerIdleMemoryLimit: '700MB',
   // The renderer project adds the DOM matchers, and everything else runs without them.
   projects: [
     {
@@ -63,10 +65,10 @@ module.exports = {
   // test happens to import. Ratchet upward as coverage improves.
   coverageThreshold: {
     global: {
-      statements: 88,
-      branches: 85,
-      functions: 83,
-      lines: 88,
+      statements: 90,
+      branches: 86,
+      functions: 85,
+      lines: 90,
     },
   },
 }

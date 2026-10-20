@@ -22,6 +22,8 @@ type Plan = {
   signingTests: string[]
   dependencyChecks: boolean
   cueSim: boolean
+  cueVersions: boolean
+  knip: boolean
 }
 
 type Step = { name: string; command: string; args: string[]; note?: string }
@@ -115,6 +117,20 @@ describe('planChecks', () => {
     )
     expect(plan(modified('metrics/cue-sim-fingerprints.txt')).cueSim).toBe(true)
     expect(plan(modified('src/main/menu.ts', 'metrics/size-budget.txt')).cueSim).toBe(false)
+  })
+
+  it('runs the cueVersion manifest check for a bundled data or manifest change', () => {
+    expect(plan(modified('metrics/cue-versions.txt')).cueVersions).toBe(true)
+    expect(plan(modified('resources/defaults/node-data/effects/yarg-flash.json')).cueVersions).toBe(
+      true,
+    )
+    expect(plan(modified('src/main/menu.ts', 'metrics/size-budget.txt')).cueVersions).toBe(false)
+  })
+
+  it('runs the knip budget for a knip budget or knip configuration change', () => {
+    expect(plan(modified('metrics/knip-budget.txt')).knip).toBe(true)
+    expect(plan(modified('knip.jsonc')).knip).toBe(true)
+    expect(plan(modified('src/main/menu.ts', 'metrics/size-budget.txt')).knip).toBe(false)
   })
 
   it('formats data and docs files but lints and tests only code', () => {
@@ -229,6 +245,7 @@ describe('pushGateSteps', () => {
         'npm run bundle-deps:check',
         'npm run knip:budget',
         'npm run cue-sim:check',
+        'npm run cue-version:manifest',
         'npm run coverage:check',
         'npm run audit:check',
         'npm run test:coverage -- --randomize',
@@ -244,6 +261,7 @@ describe('pushGateSteps', () => {
     const names = pushGateSteps(hook).steps.map((step: Step) => step.name)
 
     expect(ci).toContain('npm run bundle-deps:check')
+    expect(ci).toContain('npm run cue-version:manifest')
     expect(names).toEqual(expect.arrayContaining(ci))
   })
 })

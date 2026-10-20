@@ -18,7 +18,7 @@ import {
 import { Rb3StageKitCueProcessor } from '../../processors/Rb3StageKitCueProcessor'
 import { Rb3StageKitDirectProcessor } from '../../processors/Rb3StageKitDirectProcessor'
 import type { DmxRig, WireSenderId } from '../../types'
-import { setWireOutputRateHz } from '../../controllers/outputPacing'
+import { setOutputPacing, type OutputPacing } from '../../controllers/outputPacing'
 import { hzToThrottleIntervalMs } from '../../../shared/dmxOutputRefresh'
 import type { WireClock } from './RealTimeClock'
 import { MANUAL_MOTION_TIMING, holdToLibrary, setManualMotion } from '../manualMotion'
@@ -99,12 +99,19 @@ class SenderThrottle {
     return this.sendNow(buffer)
   }
 
-  /** Drops the buffer waiting, so a stopped run sends nothing more. */
+  /**
+   * Sends the buffer waiting at once and holds nothing more, as a network sender's stop puts its
+   * blackout on the wire.
+   */
   public stop(): void {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
+    const buffer = this.held
     this.held = null
-    this.answerHeld(false)
+    if (!buffer) return
+    const callers = this.heldCallers
+    this.heldCallers = []
+    void this.sendNow(buffer).then((delivered) => callers.forEach((answer) => answer(delivered)))
   }
 
   private flush(): void {
@@ -144,6 +151,7 @@ export class WireRun {
   private readonly rb3Input = new EventEmitter()
   private stageKitState: StageKitPersistentState = { strobeState: 'Strobe_Off', fogState: false }
   private readonly throttles = new Map<WireSenderId, SenderThrottle>()
+  private readonly pacingBefore: OutputPacing
 
   constructor(private readonly options: WireRunOptions) {
     const { rigs, clock, onSend, forward } = options
@@ -174,8 +182,12 @@ export class WireRun {
         ),
       )
     }
-    // The slowest sender's rate, as SenderManager records it for the flash sizes cues read.
-    setWireOutputRateHz(senderRates.length > 0 ? Math.min(...senderRates) : 0)
+    // The publisher's rate and the slowest sender's, as the app records them for the flash sizes
+    // cues read.
+    this.pacingBefore = setOutputPacing({
+      publisherHz: options.outputRateHz ?? 44,
+      wireHz: senderRates.length > 0 ? Math.min(...senderRates) : 0,
+    })
     const senders: PublisherSenders = {
       getEnabledWireSenders: () => wireIds,
       isIpcEnabled: () => false,
@@ -319,7 +331,7 @@ export class WireRun {
       this.publisher.shutdown()
     } finally {
       this.throttles.forEach((throttle) => throttle.stop())
-      setWireOutputRateHz(0)
+      setOutputPacing(this.pacingBefore)
       this.rb3Processor = null
       this.rb3DirectProcessor = null
       this.rb3Handler = null

@@ -16,6 +16,8 @@
  *   signingTests: string[],
  *   dependencyChecks: boolean,
  *   cueSim: boolean,
+ *   cueVersions: boolean,
+ *   knip: boolean,
  * }} Plan
  */
 
@@ -27,6 +29,12 @@ const DEPENDENCY_INPUTS = /^(?:package(?:-lock)?\.json|tools\/override-reasons\.
 
 /** Bundled data the cue sim check simulates, and the fingerprints it holds the timelines to. */
 const CUE_SIM_INPUTS = /^(?:resources\/|metrics\/cue-sim-fingerprints\.txt$)/
+
+/** The bundled cue and effect files and the cueVersion manifest that records them. */
+const CUE_VERSION_INPUTS = /^(?:resources\/defaults\/node-data\/|metrics\/cue-versions\.txt$)/
+
+/** The knip budget and the configuration knip reads. */
+const KNIP_INPUTS = /^(?:metrics\/knip-budget\.txt|knip\.jsonc?)$/
 
 /** The tests that hold every build unsigned, which every run of the quick set runs. */
 const SIGNING_TESTS = [
@@ -99,6 +107,8 @@ function planChecks(changes) {
     signingTests: SIGNING_TESTS,
     dependencyChecks: changes.some(({ path }) => DEPENDENCY_INPUTS.test(path)),
     cueSim: changes.some(({ path }) => CUE_SIM_INPUTS.test(path)),
+    cueVersions: changes.some(({ path }) => CUE_VERSION_INPUTS.test(path)),
+    knip: changes.some(({ path }) => KNIP_INPUTS.test(path)),
   }
 }
 

@@ -91,6 +91,9 @@ const api = {
   },
 }
 
+/** The bridge the renderer reaches as `window.api`. */
+export type PhotonicsAPI = typeof api
+
 // The app always runs context-isolated (WindowManager sets contextIsolation + sandbox). Expose via the
 // bridge only; a non-isolated fallback that assigns window.api directly is a security downgrade and is
 // intentionally absent.

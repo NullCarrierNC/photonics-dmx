@@ -335,6 +335,20 @@ describe('prior copy of a file the base does not have', () => {
     expect(priorCopy(input({ commit: null }))).toEqual({ at: 'HEAD', content: 'edited' })
   })
 
+  it('is the copy before the commit that removed it for a file the range re-adds', () => {
+    const history: Record<string, string> = { third: 'second', removed: 'shipped' }
+    const prior = priorCopy(
+      input({
+        lastChange: (base: string | null, tip: string) =>
+          base === null ? { second: 'removed' }[tip] ?? null : 'third',
+        parentOf: (commit: string) => history[commit] ?? null,
+        contentAt: (ref: string) => ({ shipped: 'old' })[ref] ?? null,
+      }),
+    )
+
+    expect(prior).toEqual({ at: 'shipped', content: 'old' })
+  })
+
   it('is none for a file added in its only commit since the base', () => {
     expect(priorCopy(input({ lastChange: () => 'second' }))).toBeNull()
     expect(priorCopy(input({ lastChange: () => null }))).toBeNull()
