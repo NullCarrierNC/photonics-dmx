@@ -20,8 +20,9 @@ export function stampAccessoriesFile(data: DmxAccessoriesConfig): DmxAccessories
 
 /**
  * Runs on every load of accessories.json. An accessory that fails the parser, or repeats an id, is
- * dropped and reported, and the rest load as the parser builds them. One holding a key trigger the
- * blackout key takes loads turned off, and is reported.
+ * dropped and reported, and the rest load as the parser builds them. The cue types no accessory
+ * fires on are dropped, and reported. One holding a key trigger the blackout key takes loads turned
+ * off, and is reported.
  */
 export function loadAccessories(
   data: DmxAccessoriesConfig,
@@ -33,7 +34,9 @@ export function loadAccessories(
   const ids = new Set<string>()
   let changed = false
   data.accessories.forEach((raw: unknown, i) => {
-    const parsed = parseDmxAccessory(raw, `accessories[${i}]`)
+    const parsed = parseDmxAccessory(raw, `accessories[${i}]`, undefined, (note) =>
+      reportRepair(`Dropped cue types no accessory fires on: ${note}`, 'dropped'),
+    )
     if (!parsed.ok) {
       reportRepair(`Dropped an accessory that could not be read: ${parsed.error}`, 'dropped')
       changed = true

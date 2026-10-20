@@ -1,12 +1,14 @@
 /**
- * The layout canvas: the rows of lights, the shared-channel, missing-address and template-master
- * warnings above them, and the overlay that follows a light while it is dragged.
+ * The layout canvas: the rows of lights, the shared-channel, accessory-channel, missing-address and
+ * template-master warnings above them, and the overlay that follows a light while it is dragged.
  */
 import React, { useMemo } from 'react'
 import { DndContext, DragOverlay, closestCenter } from '@dnd-kit/core'
 import LightChannelAssignmentSection from './LightChannelAssignmentSection'
 import { isTwoRowPrimaryLayout, lightsOfTemplatesWithoutMaster } from './lightsLayoutHelpers'
 import type { LightsLayoutDrag } from './useLightsLayoutDrag'
+import { RigAccessoryConflictList } from '../../components/accessories/AccessoryConflictList'
+import type { AccessoryConflict } from '../../components/accessories/accessoryChannelConflicts'
 import { ConfigStrobeType } from '../../../../photonics-dmx/types'
 import type {
   DmxFixture,
@@ -19,6 +21,8 @@ interface LightsLayoutCanvasProps {
   drag: LightsLayoutDrag
   /** Channel numbers claimed by more than one light, which the rig warns about. */
   sharedRigChannels: number[]
+  /** The DMX accessories on this rig's channels. */
+  accessoryConflicts: readonly AccessoryConflict[]
   rigName: string
   selectedLayout: string
   selectedStrobe: ConfigStrobeType
@@ -49,6 +53,7 @@ const LightsLayoutCanvas: React.FC<LightsLayoutCanvasProps> = ({
     onDragCancel,
   },
   sharedRigChannels,
+  accessoryConflicts,
   rigName,
   selectedLayout,
   selectedStrobe,
@@ -107,6 +112,7 @@ const LightsLayoutCanvas: React.FC<LightsLayoutCanvasProps> = ({
             This will cause a conflict between the lights and incorrect lighting output.
           </div>
         )}
+        <RigAccessoryConflictList conflicts={accessoryConflicts} />
         {unaddressedPositions.length > 0 && (
           <div
             role="status"

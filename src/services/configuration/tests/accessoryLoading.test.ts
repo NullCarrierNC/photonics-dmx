@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals'
 import { loadAccessories } from '../accessoryLoading'
 import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
 import type { DmxAccessoriesConfig } from '../../../photonics-dmx/types/accessories'
+import { CueType } from '../../../photonics-dmx/cues/types/cueTypes'
 
 const ESCAPE = { key: 'escape', scope: 'focused' } as const
 const BACKQUOTE = { key: 'backquote', scope: 'focused' } as const
@@ -32,6 +33,20 @@ describe('loadAccessories', () => {
 
     expect(loaded.accessories).toEqual([good])
     expect(report).toHaveBeenCalledWith(expect.stringContaining('at least one channel'), 'dropped')
+  })
+
+  it('drops a cue type no accessory fires on, keeps the accessory and says so', () => {
+    const report = jest.fn()
+    const keyframed = smokeMachine({
+      triggers: [{ type: 'cue-types', cueTypes: [CueType.Frenzy, CueType.Keyframe_First] }],
+    })
+
+    const loaded = loadAccessories(stored([keyframed]), report, ESCAPE)
+
+    expect(loaded.accessories).toEqual([
+      { ...keyframed, triggers: [{ type: 'cue-types', cueTypes: [CueType.Frenzy] }] },
+    ])
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('Keyframe_First'), 'dropped')
   })
 
   it('drops a second accessory with an id already loaded', () => {

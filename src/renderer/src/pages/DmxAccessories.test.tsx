@@ -274,7 +274,7 @@ describe('DmxAccessories', () => {
     expect(within(card).queryByRole('button', { name: 'Test' })).toBeNull()
   })
 
-  it('switches an accessory to a fixed value and drops its triggers and durations', async () => {
+  it('switches an accessory to a fixed value at its off value and drops its triggers', async () => {
     renderPage([])
 
     fireEvent.click(screen.getByRole('button', { name: '+ Accessory' }))
@@ -283,13 +283,13 @@ describe('DmxAccessories', () => {
 
     expect(screen.queryByText('Triggers')).toBeNull()
     expect(screen.queryByLabelText('Max duration (seconds)')).toBeNull()
-    expect(screen.getByLabelText('DMX Output Channels 1 Value')).toHaveValue(255)
+    expect(screen.getByLabelText('DMX Output Channels 1 Value')).toHaveValue(0)
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(saveAccessories).toHaveBeenCalledTimes(1))
     expect(saveAccessories.mock.calls[0]![0][0]).toMatchObject({
       type: 'fixed',
-      channels: [{ channel: 5, value: 255 }],
+      channels: [{ channel: 5, value: 0 }],
     })
   })
 

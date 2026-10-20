@@ -1,5 +1,9 @@
 import { describe, expect, it } from '@jest/globals'
-import { accessoryChannelConflicts, worstConflictLevel } from './accessoryChannelConflicts'
+import {
+  accessoryChannelConflicts,
+  rigAccessoryConflicts,
+  worstConflictLevel,
+} from './accessoryChannelConflicts'
 import { fixedAccessory, smokeMachine } from '../../../../photonics-dmx/tests/helpers/accessories'
 import {
   createMockLightingConfig,
@@ -72,5 +76,29 @@ describe('accessoryChannelConflicts', () => {
     expect(accessoryChannelConflicts(onChannel(100), [], [{ ...other, enabled: false }])).toEqual(
       [],
     )
+  })
+})
+
+describe('rigAccessoryConflicts', () => {
+  it('names each enabled accessory on a rig channel, critical while the rig is active', () => {
+    const fogger = onChannel(2)
+    const sparks = { ...onChannel(4), id: 'sparks', name: 'Sparks' }
+
+    expect(rigAccessoryConflicts(rig('Stage', true, 1), [sparks, fogger])).toEqual([
+      { channel: 2, level: 'critical', with: 'Fogger' },
+      { channel: 4, level: 'critical', with: 'Sparks' },
+    ])
+    expect(rigAccessoryConflicts(rig('Spare', false, 1), [fogger])).toEqual([
+      { channel: 2, level: 'warning', with: 'Fogger' },
+    ])
+  })
+
+  it('ignores a disabled accessory and one on outputs the rig never reaches', () => {
+    const off = { ...onChannel(2), enabled: false }
+    const elsewhere = { ...onChannel(3), outputs: ['artnet' as const] }
+
+    expect(
+      rigAccessoryConflicts(rig('Stage', true, 1, { outputs: ['sacn'] }), [off, elsewhere]),
+    ).toEqual([])
   })
 })

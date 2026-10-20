@@ -1,4 +1,5 @@
 import {
+  ACCESSORY_CUE_TYPES,
   ACCESSORY_MAX_DURATION_MS_DEFAULT,
   type AccessoryKeyBinding,
   type AccessoryTrigger,
@@ -7,28 +8,17 @@ import {
   type TriggeredAccessory,
 } from '../../../../photonics-dmx/types/accessories'
 import { DMX_CHANNEL_MAX, type DmxRig } from '../../../../photonics-dmx/types'
-import {
-  CueType,
-  isStrobeCueType,
-  lightingCueMap,
-} from '../../../../photonics-dmx/cues/types/cueTypes'
+import type { CueType } from '../../../../photonics-dmx/cues/types/cueTypes'
 
 /** "BigRockEnding" reads "Big Rock Ending", "Flare_Fast" reads "Flare Fast". */
 export function cueTypeLabel(cueType: CueType): string {
   return cueType.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')
 }
 
-const KEYFRAME_CUE_TYPES: ReadonlySet<CueType> = new Set([
-  CueType.Keyframe_First,
-  CueType.Keyframe_Next,
-  CueType.Keyframe_Previous,
-  CueType.NoCue,
-])
-
 /** The YARG lighting cues an accessory can fire on, in alphabetical order of their labels. */
-export const ACCESSORY_CUE_TYPE_OPTIONS: readonly CueType[] = Object.values(lightingCueMap)
-  .filter((cueType) => !isStrobeCueType(cueType) && !KEYFRAME_CUE_TYPES.has(cueType))
-  .sort((a, b) => cueTypeLabel(a).localeCompare(cueTypeLabel(b)))
+export const ACCESSORY_CUE_TYPE_OPTIONS: readonly CueType[] = [...ACCESSORY_CUE_TYPES].sort(
+  (a, b) => cueTypeLabel(a).localeCompare(cueTypeLabel(b)),
+)
 
 /** "F9", "Ctrl+Shift+S", "Alt+1". */
 export function keyBindingLabel(binding: AccessoryKeyBinding): string {
@@ -100,6 +90,7 @@ export function newAccessory(
 /**
  * The same accessory as the other type, keeping its name, routing and channel numbers. `before` is
  * the accessory as it last was that type, whose triggers, durations and values come back with it.
+ * A new fixed row starts at the off value, since a fixed accessory holds it with no cap.
  */
 export function switchAccessoryType(
   accessory: DmxAccessory,
@@ -112,9 +103,9 @@ export function switchAccessoryType(
     const fixed: FixedAccessory = {
       ...base,
       type: 'fixed',
-      channels: accessory.channels.map(({ channel, onValue }) => ({
+      channels: accessory.channels.map(({ channel, offValue }) => ({
         channel,
-        value: kept.find((row) => row.channel === channel)?.value ?? onValue,
+        value: kept.find((row) => row.channel === channel)?.value ?? offValue,
       })),
     }
     return fixed

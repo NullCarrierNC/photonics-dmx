@@ -5,7 +5,7 @@ import { renderHookWithProviders } from '@renderer/tests/helpers/renderWithProvi
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
 import { accessoriesAtom } from '../state/accessories'
-import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
+import { fixedAccessory, smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
 import type { AccessoryKeyBinding } from '../../../photonics-dmx/types/accessories'
 import { useAccessoryKeyTriggers } from './useAccessoryKeyTriggers'
 
@@ -114,6 +114,52 @@ describe('useAccessoryKeyTriggers', () => {
     act(() => {
       window.dispatchEvent(new Event('blur'))
     })
+
+    expect(sendEdge).toHaveBeenLastCalledWith('smoke-1', 1, key('F9'), 'up')
+  })
+
+  it('keeps a held key held while another accessory changes', () => {
+    const smoke = smokeMachine({
+      triggers: [{ type: 'key', binding: key('KeyS'), mode: 'while-held', scope: 'focused' }],
+    })
+    const fan = fixedAccessory()
+    const { store } = renderHookWithProviders(() => useAccessoryKeyTriggers(), {
+      seed: (set) => set(accessoriesAtom, [smoke, fan]),
+    })
+    fireEvent.keyDown(document.body, { code: 'KeyS' })
+
+    act(() =>
+      store.set(accessoriesAtom, [smoke, { ...fan, channels: [{ channel: 101, value: 80 }] }]),
+    )
+    expect(sendEdge.mock.calls).toEqual([['smoke-1', 0, key('KeyS'), 'down']])
+
+    fireEvent.keyUp(document.body, { code: 'KeyS' })
+    expect(sendEdge.mock.calls).toEqual([
+      ['smoke-1', 0, key('KeyS'), 'down'],
+      ['smoke-1', 0, key('KeyS'), 'up'],
+    ])
+  })
+
+  it('fires a trigger on its new key after a rebind', () => {
+    const heldOn = (code: string) =>
+      ({ type: 'key', binding: key(code), mode: 'while-held', scope: 'focused' }) as const
+    const smoke = smokeMachine({ triggers: [heldOn('KeyS')] })
+    const { store } = renderHookWithProviders(() => useAccessoryKeyTriggers(), {
+      seed: (set) => set(accessoriesAtom, [smoke]),
+    })
+
+    act(() => store.set(accessoriesAtom, [{ ...smoke, triggers: [heldOn('KeyD')] }]))
+    fireEvent.keyDown(document.body, { code: 'KeyS' })
+    fireEvent.keyDown(document.body, { code: 'KeyD' })
+
+    expect(sendEdge.mock.calls).toEqual([['smoke-1', 0, key('KeyD'), 'down']])
+  })
+
+  it('lets go of a held key on unmount', () => {
+    const { unmount } = mount(key('F9'))
+    fireEvent.keyDown(document.body, { code: 'F9' })
+
+    unmount()
 
     expect(sendEdge).toHaveBeenLastCalledWith('smoke-1', 1, key('F9'), 'up')
   })

@@ -27,6 +27,7 @@ function renderCanvas(lights: DmxLight[], fixtureLibrary: DmxFixture[] = []): vo
   const props = {
     drag,
     sharedRigChannels: [],
+    accessoryConflicts: [],
     rigName: 'Stage',
     selectedLayout: 'front',
     selectedStrobe: ConfigStrobeType.None,

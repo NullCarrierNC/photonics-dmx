@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useAtomValue } from 'jotai'
 import { accessoriesAtom } from '../state/accessories'
 import { sendAccessoryKeyEdge } from '../ipcApi'
@@ -28,6 +28,7 @@ function isRecordingTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-key-recorder]') !== null
 }
 
+type KeyTrigger = { id: string; trigger: number; binding: AccessoryKeyBinding }
 type Pressed = { id: string; trigger: number; binding: AccessoryKeyBinding; code: string }
 
 function send(pressed: Pressed, edge: 'down' | 'up'): void {
@@ -37,7 +38,7 @@ function send(pressed: Pressed, edge: 'down' | 'up'): void {
 }
 
 /** Each enabled triggered accessory's key triggers, with their index in its triggers. */
-function keyTriggers(accessories: readonly DmxAccessory[]) {
+function keyTriggers(accessories: readonly DmxAccessory[]): KeyTrigger[] {
   return accessories
     .filter((accessory) => accessory.enabled)
     .flatMap((accessory) =>
@@ -58,18 +59,22 @@ function keyTriggers(accessories: readonly DmxAccessory[]) {
  *
  * A key people type stands aside while the focus is in a field, as the blackout backtick does. A
  * chord or a function key does not. Releasing the key, or the window losing focus, ends a held one.
+ * A held key stays held across a list change, and main ends the burst of an accessory that changed.
  */
 export function useAccessoryKeyTriggers(): void {
   const accessories = useAtomValue(accessoriesAtom)
+  const triggers = useRef<KeyTrigger[]>([])
 
   useEffect(() => {
-    const triggers = keyTriggers(accessories)
-    if (triggers.length === 0) return
+    triggers.current = keyTriggers(accessories)
+  }, [accessories])
+
+  useEffect(() => {
     const held: Pressed[] = []
 
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.repeat || event.isComposing || isRecordingTarget(event.target)) return
-      for (const { id, trigger, binding } of triggers) {
+      for (const { id, trigger, binding } of triggers.current) {
         if (!matchesBinding(event, binding)) continue
         if (!isFunctionKeyOrChord(binding) && isTypingTarget(event.target)) continue
         event.preventDefault()
@@ -98,5 +103,5 @@ export function useAccessoryKeyTriggers(): void {
       window.removeEventListener('blur', onBlur)
       release(null)
     }
-  }, [accessories])
+  }, [])
 }

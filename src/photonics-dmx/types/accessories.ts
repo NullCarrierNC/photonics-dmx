@@ -2,7 +2,7 @@
  * DMX accessories: devices on the wire that are not lights, such as smoke machines, cold spark
  * units and flame units. They live in one list beside the light templates, outside any rig.
  */
-import type { CueType } from '../cues/types/cueTypes'
+import { CueType, isKeyframeCueType, isStrobeCueType, lightingCueMap } from '../cues/types/cueTypes'
 import type { WireSenderId } from './rigs'
 import { isBlackoutKeyPress, type BlackoutShortcutBinding } from '../../shared/blackoutShortcut'
 
@@ -35,8 +35,9 @@ export const ACCESSORY_KEY_SCOPES = ['focused', 'system-wide'] as const
 export type AccessoryKeyScope = (typeof ACCESSORY_KEY_SCOPES)[number]
 
 /**
- * What fires an accessory. Fog and strobe hold it on while the game holds them, up to the max
- * duration. The bonus effect, a listed cue type and a one-shot key fire it for the max duration.
+ * What fires an accessory, each up to the max duration. Fog and strobe hold it on while the game
+ * holds them, a listed cue type while one of its cues plays, and a while-held key while the key is
+ * down. The bonus effect and a one-shot key fire it for the max duration.
  */
 export type AccessoryTrigger =
   | { type: 'fog' }
@@ -49,6 +50,17 @@ export type AccessoryTrigger =
       mode: AccessoryKeyMode
       scope: AccessoryKeyScope
     }
+
+/**
+ * The cue types a cue-types trigger fires on: the YARG lighting cues that start a look. A strobe
+ * rides the strobe trigger, a keyframe steps the running cue on, and NoCue lights nothing.
+ */
+export const ACCESSORY_CUE_TYPES: ReadonlySet<CueType> = new Set(
+  Object.values(lightingCueMap).filter(
+    (cueType) =>
+      !isStrobeCueType(cueType) && !isKeyframeCueType(cueType) && cueType !== CueType.NoCue,
+  ),
+)
 
 export const ACCESSORY_TYPES = ['triggered', 'fixed'] as const
 
@@ -155,7 +167,7 @@ export function accessoryKeyAccelerator(binding: AccessoryKeyBinding): string | 
   return [...mods, key].join('+')
 }
 
-/** A function key or a chord with Ctrl, Alt or Meta, the keys no typing takes. */
+/** A function key or a chord with Ctrl, Alt or Meta, AltGr and Option chords included. */
 export function isFunctionKeyOrChord(binding: AccessoryKeyBinding): boolean {
   return FUNCTION_KEY.test(binding.code) || binding.ctrl || binding.alt || binding.meta
 }
