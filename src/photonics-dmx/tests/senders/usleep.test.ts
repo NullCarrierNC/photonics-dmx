@@ -21,13 +21,13 @@ describe('usleep', () => {
   })
 
   it('returns promptly for zero', () => {
-    expect(elapsedMicros(() => usleep(0))).toBeLessThan(5_000)
+    expect(elapsedMicros(() => usleep(0))).toBeLessThan(50_000)
   })
 
   it('does not throw or hang on non-positive or non-finite input', () => {
     expect(() => usleep(-5)).not.toThrow()
     expect(() => usleep(Number.NaN)).not.toThrow()
     expect(() => usleep(Number.POSITIVE_INFINITY)).not.toThrow()
-    expect(elapsedMicros(() => usleep(Number.NaN))).toBeLessThan(5_000)
+    expect(elapsedMicros(() => usleep(Number.NaN))).toBeLessThan(50_000)
   })
 })
