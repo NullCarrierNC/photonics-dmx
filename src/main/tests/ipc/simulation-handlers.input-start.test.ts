@@ -105,10 +105,19 @@ describe('a test effect asked for while an input comes up', () => {
   )
 
   it('is refused during a restart and dispatches nothing once YARG is back', async () => {
-    // The reinit reads the bundled node data from disk, which a timer stands in for.
+    // The reinit reads the bundled node data from disk, which a held promise stands in for.
+    let reinitStarted!: () => void
+    const reinitStarting = new Promise<void>((resolve) => {
+      reinitStarted = resolve
+    })
+    let finishReinit!: () => void
+    const reinitHeld = new Promise<void>((resolve) => {
+      finishReinit = resolve
+    })
     const { manager, live, listeners, dispatched, startTestEffect } = managerWithRunner(
       async (lifecycle) => {
-        await sleep(150)
+        reinitStarted()
+        await reinitHeld
         lifecycle.setPhase('running')
       },
     )
@@ -118,9 +127,10 @@ describe('a test effect asked for while an input comes up', () => {
     })
 
     const restart = manager.restartControllers()
-    await sleep(50)
+    await reinitStarting
     expect(manager.getLifecyclePhase()).toBe('restarting')
     const answer = await startTestEffect()
+    finishReinit()
     await restart
 
     expect(answer).toEqual({ success: false, error: UNAVAILABLE })
