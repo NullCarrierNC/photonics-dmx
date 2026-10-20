@@ -109,6 +109,10 @@ interface FileRegistration {
   effectFileIds: string[]
 }
 
+/** The Stage Kit and default designations a file holds. Only a shipped library holds them. */
+const designationsOf = (file: NodeCueFile): { isDefault?: boolean; isStageKit?: boolean } =>
+  file.bundled === true ? file.group : {}
+
 const effectFileIdsOf = (file: NodeCueFile): string[] => [
   ...new Set(
     file.cues.flatMap((cue: { effects?: EffectReference[] }) =>
@@ -518,7 +522,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
         this.unregisterFile(filePath, { mode, groupId: group.id })
         registry.registerGroup(built.group)
       }
-      registry.applyGroupDesignations(file.group, built.group)
+      registry.applyGroupDesignations(designationsOf(file), built.group)
     }
 
     this.fileRegistrations.set(filePath, { mode, groupId: file.group.id, effectFileIds })
@@ -593,7 +597,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
       this.unregisterFile(filePath, { mode: 'audio', groupId: group.id })
       registry.registerGroup(group)
     }
-    registry.applyGroupDesignations(audioFile.group, group)
+    registry.applyGroupDesignations(designationsOf(audioFile), group)
 
     audioFile.cues.forEach((cue) => {
       if (cue.kind === 'lighting') {

@@ -286,6 +286,7 @@ describe('NodeCueLoader', () => {
     plain.group = { ...plain.group, id: 'group-a', name: 'Group A' }
     const flagged = audioMotionOnlyFile()
     flagged.group = { ...flagged.group, id: 'group-b', name: 'Group B', isDefault: true }
+    flagged.bundled = true
     fs.writeFileSync(path.join(audioDir, 'a-plain.json'), JSON.stringify(plain), 'utf-8')
     fs.writeFileSync(path.join(audioDir, 'b-flagged.json'), JSON.stringify(flagged), 'utf-8')
 
@@ -297,6 +298,7 @@ describe('NodeCueLoader', () => {
   it('routes a motion-only default claim to the motion default group', async () => {
     const file = yargMotionOnlyFile()
     file.group = { ...file.group, isDefault: true }
+    file.bundled = true
 
     const yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')
     fs.mkdirSync(yargDir, { recursive: true })
