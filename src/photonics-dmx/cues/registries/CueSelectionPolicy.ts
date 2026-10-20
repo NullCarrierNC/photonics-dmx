@@ -226,9 +226,7 @@ export class CueSelectionPolicy {
 
     // Check consistency first before getting a new random selection. An expired cue picks afresh.
     const consistentSelection =
-      expiredGroup === undefined
-        ? this.shouldUseConsistentSelection(record, cueType, trackMode === 'autogen')
-        : null
+      expiredGroup === undefined ? this.shouldUseConsistentSelection(record, cueType) : null
     if (consistentSelection) {
       const cue = this.catalog.cueFrom(consistentSelection.groupId, cueType)
       if (cue) {
@@ -451,26 +449,32 @@ export class CueSelectionPolicy {
    * @returns The cue state or null if the cue cannot be resolved or was not its slot's last cue
    */
   public getCueState(cueType: CueType): CueStateUpdate | null {
-    // Find the cue's style and slot from a temporary implementation
-    const tempSelection = this.getRandomCueFromActiveGroups(cueType)
-    if (!tempSelection) {
-      return null
-    }
-
-    const tempCue = this.catalog.cueFrom(tempSelection.groupId, cueType)!
-    const role = this.roleFor(this.live, cueType, tempCue)
-    if (role.lastCueName === cueType && role.lastCueGroup !== null) {
+    for (const role of this.liveSlotsFor(cueType)) {
+      if (role.lastCueName !== cueType || role.lastCueGroup === null) continue
+      const cue = this.catalog.cueFrom(role.lastCueGroup, cueType)
+      if (!cue) continue
       return {
         cueType,
         groupId: role.lastCueGroup,
         isFallback: role.lastIsFallback,
-        cueStyle: styleOf(tempCue),
+        cueStyle: styleOf(cue),
         counter: role.counter,
         limit: role.limit,
       }
     }
-
     return null
+  }
+
+  /**
+   * The live slots a cue type can be playing in. That is the slot of the group its last live pick
+   * came from, else the strobe slot for a strobe and the primary then secondary slot otherwise.
+   */
+  private liveSlotsFor(cueType: CueType): CueRoleState[] {
+    const last = this.live.lastGroupSelection.get(cueType)
+    const lastCue = last ? this.catalog.cueFrom(last.groupId, cueType) : null
+    if (lastCue) return [this.roleFor(this.live, cueType, lastCue)]
+    const { roles } = this.live
+    return isStrobeCueType(cueType) ? [roles.strobe] : [roles.primary, roles.secondary]
   }
 
   /** The current consistency status for debugging and monitoring. */
@@ -504,27 +508,12 @@ export class CueSelectionPolicy {
    * Check if a cue should use consistent group selection based on the consistency window.
    * @param record The record the pick holds against, the live one alone following the song lock
    * @param cueType The type of cue to check
-   * @param autoGen Whether the song is auto-generated (affects stage kit priority)
    * @returns Object with group ID and fallback flag if consistency should be maintained, null otherwise
    */
   private shouldUseConsistentSelection(
     record: SelectionRecord,
     cueType: CueType,
-    autoGen: boolean = false,
   ): { groupId: string; isFallback: boolean } | null {
-    // If stage kit priority should be used, don't use consistency tracking
-    // When autoGen=false (tracked lighting data), prefer stage kit group if priority is set
-    const stageKitGroupId = this.catalog.getStageKitGroupId()
-    if (
-      !autoGen &&
-      this.stageKitPriority === 'prefer-for-tracked' &&
-      stageKitGroupId &&
-      this.catalog.isActive(stageKitGroupId) &&
-      this.catalog.cueFrom(stageKitGroupId, cueType) !== null
-    ) {
-      return null
-    }
-
     const now = monotonicNowMs()
     const lastExecutionTime = record.lastExecutionTime.get(cueType)
     const lastSelection = record.lastGroupSelection.get(cueType)

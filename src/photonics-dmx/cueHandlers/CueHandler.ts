@@ -457,7 +457,8 @@ class CueHandler extends EventEmitter {
       ? this.registry.getCueImplementationFromGroup(cueType, forcedGroup, trackMode)
       : null
     // RB3 forces its rotated group on every dispatch, strobes included, but only the Stage Kit group
-    // ships strobes, so a forced group missing the cueType falls through to normal selection.
+    // ships strobes. A forced group missing the cueType plays it from the default group, active or
+    // not, ahead of any other active group. Normal selection runs only when the default lacks it.
     const cue = forcedCue ?? this.registry.getCueImplementation(cueType, trackMode)
 
     const runs: Promise<void>[] = []

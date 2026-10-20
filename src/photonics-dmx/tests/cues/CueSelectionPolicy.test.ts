@@ -379,6 +379,18 @@ describe('CueSelectionPolicy', () => {
       expect(seen.map((u) => u.groupId)).toEqual(['groupA', 'groupB'])
     })
 
+    it('keeps a simulated cue on its group while the Stage Kit group serves it', () => {
+      catalog.setStageKitGroup('groupA')
+      policy.setStageKitPriority('prefer-for-tracked')
+      let flip = 0
+      jest.spyOn(Math, 'random').mockImplementation(() => (flip++ % 2 === 0 ? 0.99 : 0))
+
+      const first = policy.selectCue(CueType.Verse, 'simulated')!
+      for (let i = 0; i < 30; i++) {
+        expect(policy.selectCue(CueType.Verse, 'simulated')).toBe(first)
+      }
+    })
+
     it('keeps a simulated cue on its group across simulated dispatches', () => {
       let flip = 0
       jest.spyOn(Math, 'random').mockImplementation(() => (flip++ % 2 === 0 ? 0 : 0.99))
@@ -387,6 +399,40 @@ describe('CueSelectionPolicy', () => {
       for (let i = 0; i < 30; i++) {
         expect(policy.selectCue(CueType.Verse, 'simulated')).toBe(first)
       }
+    })
+  })
+
+  describe('cue state report', () => {
+    const sweepState: CueStateUpdate = {
+      cueType: CueType.Sweep,
+      groupId: 'sec',
+      isFallback: false,
+      cueStyle: 'secondary',
+      counter: 1,
+      limit: 50,
+    }
+
+    beforeEach(() => {
+      catalog.register(cueGroup('prim', CueStyle.Primary, [CueType.Sweep]))
+      catalog.register(cueGroup('sec', CueStyle.Secondary, [CueType.Sweep]))
+      policy.setStageKitPriority('never')
+      policy.selectFromGroup(CueType.Sweep, 'sec', 'tracked')
+    })
+
+    it('reports the slot of the group that last served a cue type the groups style apart', () => {
+      const reports = [0, 0.99].map((roll) => {
+        jest.spyOn(Math, 'random').mockReturnValue(roll)
+        return policy.getCueState(CueType.Sweep)
+      })
+
+      expect(reports).toEqual([sweepState, sweepState])
+    })
+
+    it('reports the slot holding a cue type once its consistency tracking is cleared', () => {
+      policy.clearCueConsistencyTracking(CueType.Sweep)
+      jest.spyOn(Math, 'random').mockReturnValue(0)
+
+      expect(policy.getCueState(CueType.Sweep)).toEqual(sweepState)
     })
   })
 
