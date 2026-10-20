@@ -91,7 +91,9 @@ export class TransitionEngine implements ITransitionEngine {
   }
 
   /**
-   * Gives an effect with no lastEndState the one its layer shows now, and returns it.
+   * Gives an effect with no lastEndState the one its layer shows now, and returns it. That is a
+   * first step that waited, which starts once the held look has gone dark, so it reads the layer
+   * without the held look.
    * @param effect The effect to ensure has lastEndState
    */
   private ensureLastEndState(effect: LightEffectState): RGBIO {
@@ -99,6 +101,7 @@ export class TransitionEngine implements ITransitionEngine {
       const currentState = this.lightTransitionController.getLightState(
         effect.lightId,
         effect.layer,
+        false,
       )
       effect.lastEndState = { ...currentState }
     }
