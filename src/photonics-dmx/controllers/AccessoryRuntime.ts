@@ -1,5 +1,10 @@
 import equal from 'fast-deep-equal'
-import type { AccessoryTrigger, DmxAccessory, TriggeredAccessory } from '../types/accessories'
+import type {
+  AccessoryKeyBinding,
+  AccessoryTrigger,
+  DmxAccessory,
+  TriggeredAccessory,
+} from '../types/accessories'
 import { isCueType, startsLook, type CueData, type CueType } from '../cues/types/cueTypes'
 import type { AccessoryOutputState } from './AccessoryOutputState'
 import type { MasterOutputState } from './MasterOutputState'
@@ -40,11 +45,16 @@ export interface AccessoryStateView {
  */
 type Holder = 'fog' | 'strobe' | 'cue' | `key:${number}`
 
+/** Whether a game trigger or a key or the Test button started a burst. */
+type BurstOrigin = 'game' | 'manual'
+
 interface Entry {
   accessory: TriggeredAccessory
   phase: AccessoryPhase
   /** The sources holding a firing burst on. Null while it runs to its max duration. */
   holders: Set<Holder> | null
+  /** What started the firing burst. A key or the Test button joining a game burst makes it manual. */
+  origin: BurstOrigin
   until: number
   timer: TimerHandle | null
 }
@@ -69,16 +79,20 @@ export type AccessoryTestResult = { success: true } | { success: false; error: s
  * duration and followed by its cooldown. A burst held by fog, a strobe, a lighting cue or a held
  * key ends early once every source holding it has let go, and a source still on when the cap runs
  * out fires nothing more until it goes off and on again. A lighting cue lets go when the look
- * changes to a cue the accessory does not list.
+ * changes to a cue the accessory does not list, the Fallback look included. A burst the game started
+ * ends when the game goes quiet or its session ends, and one a key or the Test button started or
+ * joined runs on.
  *
  * Game triggers fire only while a live input runs, which is never while a simulation does. The
  * Accessories gate, blackout and the DMX Console holding the wire refuse every fire and end every
- * burst, and a cooldown keeps counting through them. A held fault refuses every fire, keys and the
- * Test button included.
+ * burst, and a cooldown keeps counting through them, and through an edit or an enable toggle of the
+ * accessory. A held fault refuses every fire, keys and the Test button included.
  */
 export class AccessoryRuntime {
   private readonly timers: AccessoryTimers
   private entries = new Map<string, Entry>()
+  /** When each accessory a list edit replaced or removed during a burst or cooldown may fire again. */
+  private readonly cooldownsLeft = new Map<string, number>()
   private list: readonly DmxAccessory[] = []
   private yargFog = false
   private yargBonus = false
@@ -154,17 +168,26 @@ export class AccessoryRuntime {
     else this.release((holder) => holder === 'strobe')
   }
 
-  /** A key trigger's press or release. `trigger` is its index in the accessory's triggers. */
-  public keyEdge(id: string, trigger: number, edge: 'down' | 'up'): void {
+  /**
+   * A key trigger's press or release. `trigger` is its index in the accessory's triggers, and an
+   * edge whose binding is not that trigger's, from a list the sender had not caught up with, is
+   * ignored.
+   */
+  public keyEdge(
+    id: string,
+    trigger: number,
+    binding: AccessoryKeyBinding,
+    edge: 'down' | 'up',
+  ): void {
     const entry = this.entries.get(id)
     const key = entry?.accessory.triggers[trigger]
-    if (!entry || key?.type !== 'key') return
+    if (!entry || key?.type !== 'key' || !equal(key.binding, binding)) return
     if (edge === 'up') {
       this.letGo(entry, (holder) => holder === `key:${trigger}`)
       return
     }
     if (!this.outputOpen() || this.deps.inputsHeld()) return
-    this.fire(entry, key.mode === 'while-held' ? `key:${trigger}` : null)
+    this.fire(entry, key.mode === 'while-held' ? `key:${trigger}` : null, 'manual')
   }
 
   /** Fires one accessory for its max duration, as a one-shot key would. */
@@ -193,27 +216,31 @@ export class AccessoryRuntime {
     if (entry.phase === 'cooldown') {
       return { success: false, error: `${entry.accessory.name} is cooling down.` }
     }
-    this.fire(entry, null)
+    this.fire(entry, null, 'manual')
     return { success: true }
   }
 
   /**
    * Forgets the game state a stopped input or a quit game left, so its next session starts from fog
-   * off, and ends any burst that fog or a lighting cue held.
+   * off, and ends every burst the game started.
    */
   public resetGameState(): void {
     this.yargFog = false
     this.yargBonus = false
     this.yargCue = null
     this.rb3Fog = false
-    this.release((holder) => holder === 'fog' || holder === 'cue')
+    this.endGameBursts()
   }
 
-  /** The game went quiet, so the fog it held is off until it reports fog again. */
+  /**
+   * The game went quiet, so the fog and lighting cue it held are off until it reports them again,
+   * and every burst it started ends.
+   */
   public gameWentQuiet(): void {
     this.yargFog = false
+    this.yargCue = null
     this.rb3Fog = false
-    this.release((holder) => holder === 'fog')
+    this.endGameBursts()
   }
 
   /** Takes the DMX Console opening or closing, ending every burst once it holds the wire. */
@@ -231,6 +258,7 @@ export class AccessoryRuntime {
    * running cooldown keeps counting unless `cooldowns` ends it too.
    */
   private endBursts(cooldowns = false): void {
+    if (cooldowns) this.cooldownsLeft.clear()
     let changed = false
     for (const entry of this.entries.values()) {
       if (entry.phase === 'idle' || (entry.phase === 'cooldown' && !cooldowns)) continue
@@ -241,6 +269,17 @@ export class AccessoryRuntime {
       changed = true
     }
     if (changed) this.announce()
+  }
+
+  /**
+   * Ends every burst the game started, whatever holds it, and lets go of the fog and lighting cue
+   * holding a manual one.
+   */
+  private endGameBursts(): void {
+    this.release((holder) => holder === 'fog' || holder === 'cue')
+    for (const entry of this.entries.values()) {
+      if (entry.origin === 'game') this.end(entry)
+    }
   }
 
   private outputOpen(): boolean {
@@ -263,7 +302,7 @@ export class AccessoryRuntime {
   ): void {
     if (!this.outputOpen() || !this.deps.liveInputEnabled() || this.deps.inputsHeld()) return
     for (const entry of this.entries.values()) {
-      if (entry.accessory.triggers.some(matches)) this.fire(entry, holder)
+      if (entry.accessory.triggers.some(matches)) this.fire(entry, holder, 'game')
     }
   }
 
@@ -272,15 +311,17 @@ export class AccessoryRuntime {
    * arriving during a burst joins it: a holder holds it too, and a one-shot runs it to the max
    * duration.
    */
-  private fire(entry: Entry, holder: Holder | null): void {
+  private fire(entry: Entry, holder: Holder | null, origin: BurstOrigin): void {
     if (entry.phase === 'firing') {
       if (holder === null) entry.holders = null
       else entry.holders?.add(holder)
+      if (origin === 'manual') entry.origin = 'manual'
       return
     }
     if (entry.phase !== 'idle') return
     entry.phase = 'firing'
     entry.holders = holder === null ? null : new Set([holder])
+    entry.origin = origin
     entry.until = this.timers.now() + entry.accessory.maxDurationMs
     entry.timer = this.timers.setTimer(() => this.end(entry), entry.accessory.maxDurationMs)
     this.deps.output.setFiring(entry.accessory.id, true)
@@ -309,25 +350,53 @@ export class AccessoryRuntime {
     this.clearTimer(entry)
     this.deps.output.setFiring(entry.accessory.id, false)
     entry.holders = null
-    const cooldown = entry.accessory.cooldownMs
-    if (cooldown > 0) {
-      entry.phase = 'cooldown'
-      entry.until = this.timers.now() + cooldown
-      entry.timer = this.timers.setTimer(() => {
-        entry.timer = null
-        entry.phase = 'idle'
-        this.announce()
-      }, cooldown)
-    } else {
-      entry.phase = 'idle'
-    }
+    entry.phase = 'idle'
+    this.cool(entry, entry.accessory.cooldownMs)
     this.announce()
   }
 
-  /** Lets go of an entry the list replaced or removed, turning it off if it still fires. */
+  /** Puts an idle entry into a cooldown of `ms`, if there is one to run. */
+  private cool(entry: Entry, ms: number): void {
+    if (ms <= 0) return
+    entry.phase = 'cooldown'
+    entry.until = this.timers.now() + ms
+    entry.timer = this.timers.setTimer(() => {
+      entry.timer = null
+      entry.phase = 'idle'
+      this.announce()
+    }, ms)
+  }
+
+  /**
+   * Lets go of an entry the list replaced or removed, turning it off if it still fires. The
+   * cooldown it was in, or the one its burst would have started, waits for the accessory's id.
+   */
   private drop(entry: Entry): void {
     this.clearTimer(entry)
-    if (entry.phase === 'firing') this.deps.output.setFiring(entry.accessory.id, false)
+    const now = this.timers.now()
+    let until = 0
+    if (entry.phase === 'cooldown') until = entry.until
+    if (entry.phase === 'firing') {
+      this.deps.output.setFiring(entry.accessory.id, false)
+      until = now + entry.accessory.cooldownMs
+    }
+    if (until > now) this.cooldownsLeft.set(entry.accessory.id, until)
+  }
+
+  /** A new entry, in whatever is left of the cooldown a dropped one with its id was owed. */
+  private newEntry(accessory: TriggeredAccessory): Entry {
+    const entry: Entry = {
+      accessory,
+      phase: 'idle',
+      holders: null,
+      origin: 'game',
+      until: 0,
+      timer: null,
+    }
+    const until = this.cooldownsLeft.get(accessory.id)
+    this.cooldownsLeft.delete(accessory.id)
+    if (until !== undefined) this.cool(entry, until - this.timers.now())
+    return entry
   }
 
   private clearTimer(entry: Entry): void {
@@ -337,7 +406,8 @@ export class AccessoryRuntime {
 
   /**
    * Follows the output state's triggered accessories. One saved unchanged keeps its burst, and one
-   * that changed or went starts over idle. A fixed value accessory has nothing to fire.
+   * that changed or went stops, and starts over idle once the cooldown it was owed has run. A fixed
+   * value accessory has nothing to fire.
    */
   private syncList(announce = true): void {
     const list = this.deps.output.getAccessories()
@@ -352,7 +422,7 @@ export class AccessoryRuntime {
         continue
       }
       if (kept) this.drop(kept)
-      next.set(accessory.id, { accessory, phase: 'idle', holders: null, until: 0, timer: null })
+      next.set(accessory.id, this.newEntry(accessory))
     }
     for (const [id, entry] of this.entries) {
       if (!next.has(id)) this.drop(entry)

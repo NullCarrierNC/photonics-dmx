@@ -28,10 +28,10 @@ function isRecordingTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-key-recorder]') !== null
 }
 
-type Pressed = { id: string; trigger: number; code: string }
+type Pressed = { id: string; trigger: number; binding: AccessoryKeyBinding; code: string }
 
 function send(pressed: Pressed, edge: 'down' | 'up'): void {
-  sendAccessoryKeyEdge(pressed.id, pressed.trigger, edge).catch((error: unknown) =>
+  sendAccessoryKeyEdge(pressed.id, pressed.trigger, pressed.binding, edge).catch((error: unknown) =>
     log.error('Failed to send an accessory key:', error),
   )
 }
@@ -73,7 +73,7 @@ export function useAccessoryKeyTriggers(): void {
         if (!matchesBinding(event, binding)) continue
         if (!isFunctionKeyOrChord(binding) && isTypingTarget(event.target)) continue
         event.preventDefault()
-        const pressed = { id, trigger, code: event.code }
+        const pressed = { id, trigger, binding, code: event.code }
         held.push(pressed)
         send(pressed, 'down')
       }

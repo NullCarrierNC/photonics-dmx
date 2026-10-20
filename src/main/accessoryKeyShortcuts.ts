@@ -1,12 +1,16 @@
 import { FocusGatedShortcuts } from './focusGatedShortcuts'
 import { HeldKeyFilter } from './heldKeyFilter'
-import { accessoryKeyAccelerator, type DmxAccessory } from '../photonics-dmx/types/accessories'
+import {
+  accessoryKeyAccelerator,
+  type AccessoryKeyBinding,
+  type DmxAccessory,
+} from '../photonics-dmx/types/accessories'
 import type { AccessoryOutputState } from '../photonics-dmx/controllers/AccessoryOutputState'
 import { createLogger } from '../shared/logger'
 
 const log = createLogger('accessoryKeyShortcuts')
 
-type KeyTarget = { id: string; trigger: number }
+type KeyTarget = { id: string; trigger: number; binding: AccessoryKeyBinding }
 
 /** Each system-wide key trigger of an enabled triggered accessory, grouped by accelerator. */
 function systemWideTargets(accessories: readonly DmxAccessory[]): Map<string, KeyTarget[]> {
@@ -22,7 +26,7 @@ function systemWideTargets(accessories: readonly DmxAccessory[]): Map<string, Ke
       }
       byAccelerator.set(accelerator, [
         ...(byAccelerator.get(accelerator) ?? []),
-        { id: accessory.id, trigger: index },
+        { id: accessory.id, trigger: index, binding: trigger.binding },
       ])
     })
   }

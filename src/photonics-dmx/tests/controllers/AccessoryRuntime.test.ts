@@ -8,6 +8,7 @@ import { fixedAccessory, smokeMachine } from '../helpers/accessories'
 import type { DmxAccessory, TriggeredAccessory } from '../../types/accessories'
 
 const F9 = { code: 'F9', ctrl: false, alt: false, shift: false, meta: false }
+const F10 = { ...F9, code: 'F10' }
 
 function setup(accessories: DmxAccessory[] = [smokeMachine()]) {
   const output = new AccessoryOutputState()
@@ -160,6 +161,82 @@ describe('AccessoryRuntime one-shot triggers', () => {
 
     jest.advanceTimersByTime(800)
     expect(firing()).toBe(false)
+  })
+
+  const gameEnds = [
+    ['the game session ends', (runtime: AccessoryRuntime) => runtime.resetGameState()],
+    ['the game goes quiet', (runtime: AccessoryRuntime) => runtime.gameWentQuiet()],
+  ] as const
+
+  it.each(gameEnds)('ends a bonus burst when %s', (_, gameEnd) => {
+    const { runtime, firing } = setup([
+      smokeMachine({ maxDurationMs: 60_000, triggers: [{ type: 'bonus-effect' }] }),
+    ])
+
+    runtime.observeCueFrame(frame({ bonusEffect: true }))
+    gameEnd(runtime)
+
+    expect(firing()).toBe(false)
+  })
+
+  it.each(gameEnds)('ends a held burst a bonus joined when %s', (_, gameEnd) => {
+    const { runtime, firing } = setup([
+      smokeMachine({
+        maxDurationMs: 60_000,
+        triggers: [{ type: 'strobe' }, { type: 'bonus-effect' }],
+      }),
+    ])
+
+    runtime.strobeChanged(true)
+    runtime.observeCueFrame(frame({ bonusEffect: true }))
+    gameEnd(runtime)
+
+    expect(firing()).toBe(false)
+  })
+
+  it.each(gameEnds)('keeps a one-shot key burst running when %s', (_, gameEnd) => {
+    const { runtime, firing } = setup([
+      smokeMachine({
+        maxDurationMs: 60_000,
+        triggers: [
+          { type: 'key', binding: F9, mode: 'one-shot', scope: 'focused' },
+          { type: 'bonus-effect' },
+        ],
+      }),
+    ])
+
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
+    runtime.observeCueFrame(frame({ bonusEffect: true }))
+    gameEnd(runtime)
+
+    expect(firing()).toBe(true)
+  })
+
+  it.each(gameEnds)('keeps a burst a key joined running when %s', (_, gameEnd) => {
+    const { runtime, firing } = setup([
+      smokeMachine({
+        maxDurationMs: 60_000,
+        triggers: [
+          { type: 'bonus-effect' },
+          { type: 'key', binding: F9, mode: 'one-shot', scope: 'focused' },
+        ],
+      }),
+    ])
+
+    runtime.observeCueFrame(frame({ bonusEffect: true }))
+    runtime.keyEdge('smoke-1', 1, F9, 'down')
+    gameEnd(runtime)
+
+    expect(firing()).toBe(true)
+  })
+
+  it.each(gameEnds)('keeps a test fire running when %s', (_, gameEnd) => {
+    const { runtime, firing } = setup([smokeMachine({ maxDurationMs: 60_000 })])
+
+    runtime.test('smoke-1')
+    gameEnd(runtime)
+
+    expect(firing()).toBe(true)
   })
 })
 
@@ -334,6 +411,57 @@ describe('AccessoryRuntime lighting cue triggers', () => {
     expect(firing()).toBe(false)
   })
 
+  it('ends a burst its cue held when the game goes quiet', () => {
+    const { runtime, firing } = cueSetup([CueType.Verse], { maxDurationMs: 60_000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.gameWentQuiet()
+
+    expect(firing()).toBe(false)
+  })
+
+  it('fires again on the same cue once the game comes back from quiet', () => {
+    const { runtime, firing } = cueSetup([CueType.Verse], { maxDurationMs: 60_000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.gameWentQuiet()
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+
+    expect(firing()).toBe(true)
+  })
+
+  it('ends a burst its cue held when the Fallback look takes over', () => {
+    const { runtime, firing } = cueSetup([CueType.Verse], { maxDurationMs: 60_000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Fallback }))
+
+    expect(firing()).toBe(false)
+  })
+
+  it('fires the same cue again once it takes the look back from the Fallback', () => {
+    const { runtime, firing } = cueSetup([CueType.Verse], { maxDurationMs: 60_000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Fallback }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+
+    expect(firing()).toBe(true)
+  })
+
+  it('stays off through the blackout run the Fallback look replaced', () => {
+    const { runtime, firing } = cueSetup([CueType.Blackout_Fast], { maxDurationMs: 60_000 })
+
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Blackout_Fast }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Fallback }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Fallback }))
+    expect(firing()).toBe(false)
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Verse }))
+    runtime.observeCueFrame(frame({ lightingCue: CueType.Blackout_Fast }))
+
+    expect(firing()).toBe(true)
+  })
+
   it('keeps a burst a key fired through a change to an unlisted cue', () => {
     const { runtime, firing } = setup([
       smokeMachine({
@@ -344,7 +472,7 @@ describe('AccessoryRuntime lighting cue triggers', () => {
       }),
     ])
 
-    runtime.keyEdge('smoke-1', 1, 'down')
+    runtime.keyEdge('smoke-1', 1, F9, 'down')
     runtime.observeCueFrame(frame({ lightingCue: CueType.Chorus }))
 
     expect(firing()).toBe(true)
@@ -401,17 +529,17 @@ describe('AccessoryRuntime with more than one holding trigger', () => {
         maxDurationMs: 10_000,
         triggers: [
           { type: 'key', binding: F9, mode: 'while-held', scope: 'focused' },
-          { type: 'key', binding: { ...F9, code: 'F10' }, mode: 'while-held', scope: 'focused' },
+          { type: 'key', binding: F10, mode: 'while-held', scope: 'focused' },
         ],
       }),
     ])
 
-    runtime.keyEdge('smoke-1', 0, 'down')
-    runtime.keyEdge('smoke-1', 1, 'down')
-    runtime.keyEdge('smoke-1', 0, 'up')
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
+    runtime.keyEdge('smoke-1', 1, F10, 'down')
+    runtime.keyEdge('smoke-1', 0, F9, 'up')
     expect(firing()).toBe(true)
 
-    runtime.keyEdge('smoke-1', 1, 'up')
+    runtime.keyEdge('smoke-1', 1, F10, 'up')
     expect(firing()).toBe(false)
   })
 
@@ -451,8 +579,8 @@ describe('AccessoryRuntime keys', () => {
       }),
     ])
 
-    runtime.keyEdge('smoke-1', 0, 'down')
-    runtime.keyEdge('smoke-1', 0, 'up')
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
+    runtime.keyEdge('smoke-1', 0, F9, 'up')
     expect(firing()).toBe(true)
     jest.advanceTimersByTime(600)
 
@@ -466,11 +594,36 @@ describe('AccessoryRuntime keys', () => {
       }),
     ])
 
-    runtime.keyEdge('smoke-1', 0, 'down')
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
     expect(firing()).toBe(true)
-    runtime.keyEdge('smoke-1', 0, 'up')
+    runtime.keyEdge('smoke-1', 0, F9, 'up')
 
     expect(firing()).toBe(false)
+  })
+
+  it('ignores a press whose key is not the one its trigger is bound to', () => {
+    const { runtime, firing } = setup([
+      smokeMachine({
+        triggers: [{ type: 'key', binding: F9, mode: 'one-shot', scope: 'focused' }],
+      }),
+    ])
+
+    runtime.keyEdge('smoke-1', 0, F10, 'down')
+
+    expect(firing()).toBe(false)
+  })
+
+  it('ignores a release whose key is not the one its trigger is bound to', () => {
+    const { runtime, firing } = setup([
+      smokeMachine({
+        triggers: [{ type: 'key', binding: F9, mode: 'while-held', scope: 'focused' }],
+      }),
+    ])
+
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
+    runtime.keyEdge('smoke-1', 0, F10, 'up')
+
+    expect(firing()).toBe(true)
   })
 
   it('fires a key without a live input', () => {
@@ -481,7 +634,7 @@ describe('AccessoryRuntime keys', () => {
     ])
     live.input = false
 
-    runtime.keyEdge('smoke-1', 0, 'down')
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
 
     expect(firing()).toBe(true)
   })
@@ -574,7 +727,7 @@ describe('AccessoryRuntime held fault', () => {
     ])
     live.held = true
 
-    runtime.keyEdge('smoke-1', 0, 'down')
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
 
     expect(firing()).toBe(false)
   })
@@ -625,7 +778,7 @@ describe('AccessoryRuntime with the DMX Console holding the wire', () => {
     ])
     live.console = true
 
-    runtime.keyEdge('smoke-1', 1, 'down')
+    runtime.keyEdge('smoke-1', 1, F9, 'down')
     runtime.observeRb3Fog(true)
 
     expect(firing()).toBe(false)
@@ -684,6 +837,67 @@ describe('AccessoryRuntime list changes', () => {
     output.setAccessories([smokeMachine({ maxDurationMs: 5000 })])
 
     expect(firing()).toBe(false)
+  })
+
+  it('keeps a running cooldown through an edit', () => {
+    const { runtime, output, firing } = setup([
+      smokeMachine({ maxDurationMs: 500, cooldownMs: 10_000 }),
+    ])
+    runtime.observeRb3Fog(true)
+    runtime.observeRb3Fog(false)
+    jest.advanceTimersByTime(4000)
+
+    output.setAccessories([smokeMachine({ maxDurationMs: 800, cooldownMs: 10_000 })])
+    runtime.observeRb3Fog(true)
+    expect(firing()).toBe(false)
+    expect(runtime.getStates()).toEqual([{ id: 'smoke-1', phase: 'cooldown', remainingMs: 6000 }])
+
+    runtime.observeRb3Fog(false)
+    jest.advanceTimersByTime(6000)
+    runtime.observeRb3Fog(true)
+    expect(firing()).toBe(true)
+  })
+
+  it('keeps a running cooldown through a disable and enable', () => {
+    const accessory = smokeMachine({ maxDurationMs: 500, cooldownMs: 10_000 })
+    const { runtime, output, firing } = setup([accessory])
+    runtime.observeRb3Fog(true)
+    runtime.observeRb3Fog(false)
+
+    output.setAccessories([{ ...accessory, enabled: false }])
+    output.setAccessories([accessory])
+    runtime.observeRb3Fog(true)
+
+    expect(firing()).toBe(false)
+    expect(runtime.getStates()[0]?.phase).toBe('cooldown')
+  })
+
+  it('starts the cooldown of a burst an edit stops', () => {
+    const { runtime, output, firing } = setup([
+      smokeMachine({ maxDurationMs: 5000, cooldownMs: 10_000 }),
+    ])
+    runtime.observeRb3Fog(true)
+
+    output.setAccessories([smokeMachine({ maxDurationMs: 6000, cooldownMs: 10_000 })])
+    runtime.observeRb3Fog(false)
+    runtime.observeRb3Fog(true)
+
+    expect(firing()).toBe(false)
+    expect(runtime.getStates()[0]?.phase).toBe('cooldown')
+  })
+
+  it('ends a cooldown an edit carried on a controller restart', () => {
+    const accessory = smokeMachine({ maxDurationMs: 500, cooldownMs: 10_000 })
+    const { runtime, output, firing } = setup([accessory])
+    runtime.observeRb3Fog(true)
+    runtime.observeRb3Fog(false)
+
+    output.setAccessories([{ ...accessory, enabled: false }])
+    runtime.stopAll()
+    output.setAccessories([accessory])
+    runtime.observeRb3Fog(true)
+
+    expect(firing()).toBe(true)
   })
 
   it('announces each state with the time left', () => {

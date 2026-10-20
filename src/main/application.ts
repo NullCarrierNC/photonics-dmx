@@ -122,8 +122,8 @@ export class Application {
     }
     try {
       this.accessoryKeys.init(
-        ({ id, trigger }) =>
-          this.controllerManager.getAccessoryRuntime().keyEdge(id, trigger, 'down'),
+        ({ id, trigger, binding }) =>
+          this.controllerManager.getAccessoryRuntime().keyEdge(id, trigger, binding, 'down'),
         this.controllerManager.getAccessoryOutput(),
       )
     } catch (error) {

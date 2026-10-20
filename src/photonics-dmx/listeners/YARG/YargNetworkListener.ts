@@ -120,7 +120,11 @@ export class YargNetworkListener extends EventEmitter {
       getFallbackCueTimeMs?: () => number
       getCueMaxLifetimeMs?: () => number
       onVenuePostProcessing?: (state: PostProcessing) => void
-      /** Each forwarded frame, for consumers outside cue dispatch. */
+      /**
+       * Each frame cue dispatch reads, once its scene is settled, for consumers outside it. The
+       * Fallback cue stands in for the frame's own while the Fallback holds the look. A Fallback
+       * that fires after YARG has gone quiet is not handed on.
+       */
       onFrame?: (frame: CueData) => void
       /** YARG has sent nothing for the strobe watchdog's window. */
       onQuiet?: () => void
@@ -254,11 +258,10 @@ export class YargNetworkListener extends EventEmitter {
     this.cueLifetime.reset()
     log.info('YARG: Fallback cue triggered (no new lighting cue within fallback window)')
     this.cueHandler.stopActiveStrobe()
-    void this.cueHandler.handleCue(CueType.Fallback, {
-      ...data,
-      lightingCue: CueType.Fallback,
-      trackMode: 'tracked',
-    })
+    const fallback: CueData = { ...data, lightingCue: CueType.Fallback, trackMode: 'tracked' }
+    void this.cueHandler.handleCue(CueType.Fallback, fallback)
+    // A silent YARG leaves lastData holding fog and bonus states no game reports any more.
+    if (!this.strobeWatchdog.hasLapsed()) this.onFrame(fallback)
   }
 
   /**
@@ -421,7 +424,6 @@ export class YargNetworkListener extends EventEmitter {
       return
     }
 
-    this.onFrame(YargCueData)
     const scene = this.handleSceneTransition(YargCueData.currentScene)
     if (scene === null) {
       return
@@ -473,6 +475,10 @@ export class YargNetworkListener extends EventEmitter {
       this.unknownCuesWarned.add(YargCueData.lightingCue)
       log.warn(`Unknown lighting cue value received: ${YargCueData.lightingCue}`)
     }
+    // After the lighting cue, which settles whether the Fallback holds the look.
+    this.onFrame(
+      this.fallbackActive ? { ...YargCueData, lightingCue: CueType.Fallback } : YargCueData,
+    )
 
     const activeStrobeStates: StrobeState[] = [
       'Strobe_Slow',

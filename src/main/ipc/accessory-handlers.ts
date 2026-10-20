@@ -4,8 +4,10 @@ import { CONFIG, LIGHT, RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import type { IpcErrorResult, IpcSuccessResult } from '../../shared/ipcTypes'
 import {
   withBlackoutKeyAccessoriesOff,
+  type AccessoryKeyBinding,
   type DmxAccessory,
 } from '../../photonics-dmx/types/accessories'
+import { parseKeyBinding } from '../../photonics-dmx/helpers/accessoryParsing'
 import type { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
 import { handleInvoke } from './handleInvoke'
 import { isNonEmptyString, isPlainObject, validateDmxAccessoriesPayload } from './inputValidation'
@@ -83,21 +85,24 @@ function accessoryKeyEdge(
   page: WebContents,
   data: unknown,
 ): IpcSuccessResult | IpcErrorResult {
+  const binding = isPlainObject(data) ? parseKeyBinding(data.binding, 'binding') : null
   if (
     !isPlainObject(data) ||
     !isNonEmptyString(data.id) ||
     typeof data.trigger !== 'number' ||
     !Number.isInteger(data.trigger) ||
+    !binding?.ok ||
     (data.edge !== 'down' && data.edge !== 'up')
   ) {
     return { success: false, error: 'Accessory key edge payload is malformed' }
   }
-  host.getAccessoryRuntime().keyEdge(data.id, data.trigger, data.edge)
-  heldKeys.follow(page, { id: data.id, trigger: data.trigger }, data.edge)
+  const key = { id: data.id, trigger: data.trigger, binding: binding.value }
+  host.getAccessoryRuntime().keyEdge(key.id, key.trigger, key.binding, data.edge)
+  heldKeys.follow(page, key, data.edge)
   return { success: true }
 }
 
-type HeldKey = { id: string; trigger: number }
+type HeldKey = { id: string; trigger: number; binding: AccessoryKeyBinding }
 
 /** The keys each page holds down, each released when its page reloads, closes or stops running. */
 class KeysHeldByPage {
@@ -143,8 +148,8 @@ export function setupAccessoryHandlers(
     host.getAccessoryRuntime().getStates(),
   )
   handleInvoke(ipcMain, LIGHT.TEST_ACCESSORY, log, (_, data: unknown) => testAccessory(host, data))
-  const heldKeys = new KeysHeldByPage(({ id, trigger }) =>
-    host.getAccessoryRuntime().keyEdge(id, trigger, 'up'),
+  const heldKeys = new KeysHeldByPage(({ id, trigger, binding }) =>
+    host.getAccessoryRuntime().keyEdge(id, trigger, binding, 'up'),
   )
   handleInvoke(ipcMain, LIGHT.ACCESSORY_KEY_EDGE, log, (event, data: unknown) =>
     accessoryKeyEdge(host, heldKeys, event.sender, data),

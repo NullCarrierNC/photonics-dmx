@@ -60,8 +60,8 @@ describe('useAccessoryKeyTriggers', () => {
     fireEvent.keyUp(document.body, { code: 'KeyS' })
 
     expect(sendEdge.mock.calls).toEqual([
-      ['smoke-1', 1, 'down'],
-      ['smoke-1', 1, 'up'],
+      ['smoke-1', 1, key('KeyS'), 'down'],
+      ['smoke-1', 1, key('KeyS'), 'up'],
     ])
   })
 
@@ -73,7 +73,7 @@ describe('useAccessoryKeyTriggers', () => {
     expect(sendEdge).not.toHaveBeenCalled()
     fireEvent.keyDown(document.body, { code: 'KeyS', ctrlKey: true })
 
-    expect(sendEdge).toHaveBeenCalledWith('smoke-1', 1, 'down')
+    expect(sendEdge).toHaveBeenCalledWith('smoke-1', 1, key('KeyS', { ctrl: true }), 'down')
   })
 
   it('ignores the repeats of a held key', () => {
@@ -115,7 +115,7 @@ describe('useAccessoryKeyTriggers', () => {
       window.dispatchEvent(new Event('blur'))
     })
 
-    expect(sendEdge).toHaveBeenLastCalledWith('smoke-1', 1, 'up')
+    expect(sendEdge).toHaveBeenLastCalledWith('smoke-1', 1, key('F9'), 'up')
   })
 
   it('binds nothing for a disabled accessory', () => {
