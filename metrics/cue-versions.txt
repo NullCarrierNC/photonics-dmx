@@ -1,9 +1,9 @@
 Auto-generated: each bundled cue and effect file, a digest of its content without cueVersion, and its cueVersion.
 A content change needs a higher cueVersion. Rewrite with `npm run cue-version:manifest -- --write` in the commit that makes it.
-resources/defaults/node-data/cues/audio/audio-70s-light-organs.json d85b468c98b58aa8 2
+resources/defaults/node-data/cues/audio/audio-70s-light-organs.json e6aff6f72be343fb 4
 resources/defaults/node-data/cues/audio/audio-disco.json 5adc693dfc7ec905 2
 resources/defaults/node-data/cues/audio/audio-motion-default.json a70421c07fbd10cc 5
-resources/defaults/node-data/cues/audio/audio-rock.json a1ac856398f3e3fd 2
+resources/defaults/node-data/cues/audio/audio-rock.json 091ac333f97ce9bf 4
 resources/defaults/node-data/cues/audio/audio-stagekit.json feb6c193830ed8f3 7
 resources/defaults/node-data/cues/rb3/rb3-bloom.json d2ee80d853a6cb68 1
 resources/defaults/node-data/cues/rb3/rb3-glow.json 5b00c2dac7c133e9 1

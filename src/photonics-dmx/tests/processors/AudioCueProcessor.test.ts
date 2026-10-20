@@ -76,6 +76,8 @@ describe('AudioCueProcessor', () => {
   let lightManager: DmxLightManager
   let sequencer: ILightingController
   let processor: AudioCueProcessor
+  let fanout: ChainFanout
+  let audioConfig: typeof DEFAULT_AUDIO_CONFIG
 
   beforeEach(() => {
     jest.useRealTimers()
@@ -104,7 +106,7 @@ describe('AudioCueProcessor', () => {
     lightManager = new DmxLightManager(config)
     sequencer = fakeLightingController()
 
-    const audioConfig = {
+    audioConfig = {
       ...DEFAULT_AUDIO_CONFIG,
       strobeEnabled: true,
       strobeTriggerThreshold: 0.5,
@@ -131,11 +133,11 @@ describe('AudioCueProcessor', () => {
       audioCueHandler: null,
       rb3MenuCueHandler: null,
     } as unknown as RigChain
-    const chainFanout = new ChainFanout()
-    chainFanout.setChains([fakeChain])
+    fanout = new ChainFanout()
+    fanout.setChains([fakeChain])
 
     processor = new AudioCueProcessor(
-      chainFanout,
+      fanout,
       noopRuntimeBroadcaster(),
       audioConfig,
       'proc-primary',
@@ -250,6 +252,37 @@ describe('AudioCueProcessor', () => {
       handleDataSpy.mockRestore()
       processor.disableGameMode()
     }
+  })
+
+  describe('the audio look', () => {
+    it('starts on the first look when the stored pick is a strobe cue', () => {
+      const started = new AudioCueProcessor(
+        fanout,
+        noopRuntimeBroadcaster(),
+        audioConfig,
+        'proc-strobe',
+      )
+
+      expect(started.getCurrentCueType()).toBe('proc-primary')
+      started.shutdown()
+    })
+
+    it('refuses a strobe cue and keeps the look it has', () => {
+      expect(processor.setActiveCueType('proc-strobe')).toBe(false)
+      expect(processor.getCurrentCueType()).toBe('proc-primary')
+    })
+
+    it('refuses a strobe cue in the secondary slot and keeps the overlay it has', () => {
+      expect(processor.setActiveSecondaryCueType('proc-strobe')).toBe(false)
+      expect(processor.getSecondaryCueType()).toBe('proc-secondary')
+    })
+
+    it('refuses a strobe cue in the secondary slot during Game Mode', () => {
+      processor.enableGameMode({ enabled: true, cueDurationMin: 5, cueDurationMax: 20 })
+      expect(processor.setActiveSecondaryCueType('proc-strobe')).toBe(false)
+      processor.disableGameMode()
+      expect(processor.getSecondaryCueType()).toBe('proc-secondary')
+    })
   })
 
   it('getEffectiveSecondaryCueType returns manual secondary only, not strobe', async () => {

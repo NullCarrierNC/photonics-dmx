@@ -10,6 +10,11 @@ import {
   AudioLightingData,
 } from '../../photonics-dmx/listeners/Audio/AudioTypes'
 import { AudioCueRegistry } from '../../photonics-dmx/cues/registries/AudioCueRegistry'
+import {
+  firstAudioLook,
+  isStrobeStyle,
+  isStrobeStyleCue,
+} from '../../photonics-dmx/processors/audioStrobeHelpers'
 import { AudioCueType, AudioMotionCueRef } from '../../photonics-dmx/cues/types/audioCueTypes'
 import { RENDERER_RECEIVE, RENDERER_SEND } from '../../shared/ipcChannels'
 import type { IpcErrorResult, IpcSuccessResult } from '../../shared/ipcTypes'
@@ -119,9 +124,12 @@ export class AudioController {
       )
       this.audioProcessor.setOnStrobeStateChange((active) => {
         const strobeCueType = this.audioProcessor?.getEffectiveStrobeCueType() ?? null
+        const strobeCue = strobeCueType
+          ? AudioCueRegistry.getInstance().getCueImplementation(strobeCueType)
+          : null
         this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_STROBE_STATE, {
           active,
-          strobeCueType,
+          strobeCueLabel: strobeCueType ? strobeCue?.name ?? strobeCueType : null,
         })
       })
       this.audioProcessor.setOnGameModeCueChange((activeCueType) => {
@@ -299,20 +307,12 @@ export class AudioController {
     if (this.audioProcessor) {
       return this.audioProcessor.getCurrentCueType()
     }
+    const registry = AudioCueRegistry.getInstance()
     const saved = this.deps.config.getPreference('activeAudioCueType')
-    if (saved) {
+    if (saved && !isStrobeStyleCue(registry, saved)) {
       return saved
     }
-    const registry = AudioCueRegistry.getInstance()
-    const enabled = registry.getAvailableCueTypes()
-    if (enabled.length > 0) {
-      return enabled[0]
-    }
-    const fallback = registry.getAvailableCueTypes(true)
-    if (fallback.length > 0) {
-      return fallback[0]
-    }
-    return ''
+    return firstAudioLook(registry)
   }
 
   public setActiveAudioCueType(cueType: AudioCueType): { success: boolean; error?: string } {
@@ -322,6 +322,12 @@ export class AudioController {
       return {
         success: false,
         error: `Cue ${cueType} is not available in enabled groups`,
+      }
+    }
+    if (isStrobeStyleCue(registry, cueType)) {
+      return {
+        success: false,
+        error: `Cue ${cueType} is a strobe cue, which plays only as the audio strobe`,
       }
     }
     this.deps.config.setPreference('activeAudioCueType', cueType).catch((err) => {
@@ -339,6 +345,7 @@ export class AudioController {
     return { success: true }
   }
 
+  /** The looks the audio cue picker offers, from the enabled groups or every group when none is. */
   public getAudioCueOptions(): Array<{
     id: AudioCueType
     label: string
@@ -365,7 +372,7 @@ export class AudioController {
       const group = registry.getGroup(groupId)
       if (!group) continue
       group.cues.forEach((cue) => {
-        if (registry.isCueDisabled(groupId, cue.cueType)) {
+        if (registry.isCueDisabled(groupId, cue.cueType) || isStrobeStyle(cue)) {
           return
         }
         cueMap.set(cue.cueType, {

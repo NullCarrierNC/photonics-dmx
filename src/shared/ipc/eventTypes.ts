@@ -135,7 +135,8 @@ export interface IpcEventMap {
   [RENDERER_RECEIVE.RB3_GAME_MODE_DEADLINE]: Rb3GameModeSchedulePayload
   [RENDERER_RECEIVE.AUDIO_STROBE_STATE]: {
     active: boolean
-    strobeCueType: string | null
+    /** The name of the strobe cue playing, null when none is. */
+    strobeCueLabel: string | null
   }
   [RENDERER_RECEIVE.AUDIO_DATA_MIRROR]: AudioLightingData
   [RENDERER_RECEIVE.POP_OUTS_CHANGED]: PopOutWindows

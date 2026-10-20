@@ -10,13 +10,12 @@ interface CurrentCueSummaryProps {
   gameModeEnabled: boolean
   gameModeSchedule: AudioGameModeSchedulePayload | null
   gameModeRemainingSec: number
-  availableCues: AudioCueOption[]
   activeCue: string | null
   activeCueForGameMode?: AudioCueOption
   secondaryCueType: string | null
   secondaryCueForGameMode?: AudioCueOption
   strobeFiringDisplay: boolean
-  strobeCueType: string | null
+  strobeCueLabel: string | null
   selectedCue?: AudioCueOption
   selectedCueId: string
   selectedGroupInfo?: AudioCueGroupOption
@@ -29,13 +28,12 @@ const CurrentCueSummary: React.FC<CurrentCueSummaryProps> = ({
   gameModeEnabled,
   gameModeSchedule,
   gameModeRemainingSec,
-  availableCues,
   activeCue,
   activeCueForGameMode,
   secondaryCueType,
   secondaryCueForGameMode,
   strobeFiringDisplay,
-  strobeCueType,
+  strobeCueLabel,
   selectedCue,
   selectedCueId,
   selectedGroupInfo,
@@ -87,11 +85,7 @@ const CurrentCueSummary: React.FC<CurrentCueSummaryProps> = ({
                   ? 'text-gray-900 dark:text-white'
                   : 'text-gray-500 dark:text-gray-400'
               }`}>
-              {strobeFiringDisplay
-                ? strobeCueType
-                  ? availableCues.find((c) => c.id === strobeCueType)?.label ?? strobeCueType
-                  : 'Active'
-                : 'Inactive'}
+              {strobeFiringDisplay ? strobeCueLabel ?? 'Active' : 'Inactive'}
             </p>
           </div>
         </div>
