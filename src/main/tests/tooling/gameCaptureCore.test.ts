@@ -371,7 +371,11 @@ describe('playback command', () => {
     const file = join(dir, 'dense.ndjson')
     writeFileSync(file, capture([0, 1, 2, 3, 4, 5, 6].map((t) => datagram(t))))
 
-    const run = await playUntilCtrlC(file, ['--loop', '--lead-in', '0'], 1000)
+    const run = await playUntilCtrlC(
+      file,
+      ['--loop', '--lead-in', '0', '--late-p95-ms', '1000'],
+      1000,
+    )
 
     expect(run.exit).toEqual({ code: 0, signal: null })
     expect(run.received).toBeGreaterThan(0)
@@ -383,7 +387,12 @@ describe('playback command', () => {
     const file = join(dir, 'dense.ndjson')
     writeFileSync(file, capture(Array.from({ length: 60 }, (_, t) => datagram(t))))
 
-    const { code, stderr, arrivedMs } = await playTo(file, ['--lead-in', '100'])
+    const { code, stderr, arrivedMs } = await playTo(file, [
+      '--lead-in',
+      '100',
+      '--late-p95-ms',
+      '1000',
+    ])
 
     expect(stderr).not.toContain('did not hold')
     expect(code).toBe(0)

@@ -28,6 +28,7 @@
  *   --repeat <n>          play the part this many times (default 1)
  *   --loop                play the part until Ctrl-C
  *   --lead-in <ms>        wait this long after binding before the first send (default 500)
+ *   --late-p95-ms <ms>    the p95 send lateness a playback may show and still hold the timing (default 2)
  *   --summary <file>      list what a recording holds, decoded with the app's own parsers
  *   --all                 with --summary, also list LED, score, beat and duplicate rows
  *   --scrub-file <file>   with --out, write a copy of a recording with its text blanked
@@ -66,7 +67,7 @@ const {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /** A p95 send lateness over this means the playback did not hold the recorded timing. */
-const LATE_P95_MS = 2
+const LATE_P95_DEFAULT_MS = 2
 /** How far ahead of a send the timer hands over to a spin. */
 const SPIN_MS = 2
 const STATUS_EVERY_MS = 5000
@@ -315,7 +316,7 @@ function sendAt(socket, datagram, port, host, target) {
 }
 
 /** Sends the window's datagrams on their recorded timing, pass after pass. */
-async function play({ header, rows, host, port, window, speed, passes, leadInMs }) {
+async function play({ header, rows, host, port, window, speed, passes, leadInMs, lateP95Ms }) {
   const picked = selectWindow(rows, window)
   checkPasses(picked, passes, speed)
   const plan = schedule(picked.rows, picked.startMs, speed)
@@ -354,9 +355,9 @@ async function play({ header, rows, host, port, window, speed, passes, leadInMs 
   console.error(
     `Sent ${sent} datagrams. Late by p50 ${stats.p50} ms, p95 ${stats.p95} ms, max ${stats.max} ms`,
   )
-  if (stats.p95 > LATE_P95_MS) {
+  if (stats.p95 > lateP95Ms) {
     console.error(
-      `p95 lateness is over ${LATE_P95_MS} ms, so this run did not hold the recorded timing`,
+      `p95 lateness is over ${lateP95Ms} ms, so this run did not hold the recorded timing`,
     )
     process.exitCode = 1
   }
@@ -423,6 +424,7 @@ async function main() {
       speed: num(flags.speed, 1),
       passes,
       leadInMs: num(flags['lead-in'], 500),
+      lateP95Ms: num(flags['late-p95-ms'], LATE_P95_DEFAULT_MS),
     })
     return
   }
