@@ -11,6 +11,7 @@ import { TestEffectRunner } from '../../controllers/TestEffectRunner'
 import { setupSimulationHandlers } from '../../ipc/simulation-handlers'
 import { LIGHT } from '../../../shared/ipcChannels'
 import { CueStyle } from '../../../photonics-dmx/cues/interfaces/INetCue'
+import { waitFor } from '../../../photonics-dmx/tests/helpers/waitFor'
 import { listenerStub, stubbedManager } from '../controllers/lifecycleStub'
 import { fakeIpcMain, oneChain } from '../helpers/simulationHost'
 
@@ -53,7 +54,7 @@ describe('console entry', () => {
     expect(await invoke(LIGHT.START_TEST_EFFECT, { effectId: 'Chorus' })).toEqual({
       success: true,
     })
-    await sleep(50)
+    await waitFor(() => dispatched.count > 0)
     expect(dispatched.count).toBeGreaterThan(0)
 
     expect(await manager.enableConsoleMode('A')).toEqual({ success: true })
