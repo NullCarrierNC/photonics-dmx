@@ -116,8 +116,8 @@ export function buildStageKitCueData(event: StageKitData, leds: LedBankAccumulat
     harmony2Note: 0,
     lightingCue: 'StageKitDirect',
     postProcessing: 'Default',
-    // Carry the StageKit fog state through for downstream/debug consumers. There is no DMX fog
-    // output yet (a future fixture/channel concept), so nothing renders it today.
+    // The StageKit fog state, for the cue data mirror the windows show. Fog accessories take RB3
+    // fog from the listener's fog event.
     fogState: fog ?? false,
     strobeState: strobeStateFor(strobeEffect),
     performer: 0,
