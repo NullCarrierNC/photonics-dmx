@@ -46,6 +46,12 @@ export interface IAudioCue {
   stopAndClearEffects?(): void
 
   /**
+   * Stop the cue's graph and leave what it shows until `onStop` or `stopAndClearEffects` takes it
+   * off. The next execute starts the cue afresh.
+   */
+  retire?(): void
+
+  /**
    * Called when the cue is paused
    */
   onPause?(): void

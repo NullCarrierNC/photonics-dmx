@@ -22,6 +22,7 @@ import { BaseNodeExecutionEngine, CompiledGraph } from './BaseNodeExecutionEngin
 import { RevisitPolicy } from './GraphExecutionPolicy'
 import { resolveNumber, type UnknownValueWarnings } from './valueResolver'
 import type { RuntimeBroadcaster } from '../../../runtime/broadcaster'
+import type { Effect } from '../../../types'
 import { createLogger } from '../../../../shared/logger'
 const log = createLogger('EffectExecutionEngine')
 
@@ -62,6 +63,12 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
   private onIdleCallback?: () => void // Called when all contexts complete
   /** Prevents re-entrant onIdleCallback when triggerEffect completes synchronously (e.g. persistent raiser re-trigger). */
   private firingIdle = false
+  /** Whether a blocking action of the latest run was cancelled before it finished. */
+  private runCancelled = false
+  /** The layer and light slots that blocking actions of the latest run lost, by `layer:light`. */
+  private readonly lostSlots = new Map<string, { layer: number; lightId: string }>()
+  /** The timer checking once a frame whether the lost slots are free, while a re-run waits. */
+  private slotTimer: ReturnType<typeof setTimeout> | undefined
   /** Callback-backed effects still running in sequencer for this engine instance. */
   private pendingCallbackEffects: Set<string> = new Set()
   private readonly revisitPolicyValue: RevisitPolicy
@@ -178,6 +185,14 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
     this.pendingCallbackEffects.delete(effectName)
   }
 
+  protected override onBlockingEffectCancelled(effect: Effect): void {
+    for (const { layer, lights } of effect.transitions) {
+      for (const light of lights) {
+        this.lostSlots.set(`${layer}:${light.id}`, { layer, lightId: light.id })
+      }
+    }
+  }
+
   protected override batchOptions(_context: ExecutionContext): {
     onBlocked?: () => void
     onNodeError?: (nodeId: string, error: unknown) => void
@@ -208,6 +223,7 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
     if (cancelled) {
       // Effect force-cleared or displaced: release the action so the context can settle, without
       // advancing. A context with nothing left in flight is finished here rather than held.
+      this.runCancelled = true
       context.completeActionSilent(nodeId)
       if (context.tryComplete()) {
         context.dispose()
@@ -231,9 +247,38 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
   }
 
   /**
+   * Whether a blocking action of the latest run was cancelled before it finished, by another
+   * effect taking its slot or by a clear.
+   */
+  public wasRunCancelled(): boolean {
+    return this.runCancelled
+  }
+
+  /**
+   * Run the effect again once every slot the latest run lost is free, checking once a frame. The
+   * engine stays busy meanwhile, so its raiser holds off a re-call.
+   */
+  public rerunWhenSlotsFree(cueData: CueData | AudioCueData): void {
+    const check = (): void => {
+      const free = [...this.lostSlots.values()].every(({ layer, lightId }) =>
+        this.sequencer.isLayerFreeForLight(layer, lightId),
+      )
+      if (!free) {
+        this.slotTimer = setTimeout(check, this.sequencer.getFrameIntervalMs())
+        return
+      }
+      this.slotTimer = undefined
+      this.triggerEffect(cueData)
+    }
+    this.slotTimer = setTimeout(check, this.sequencer.getFrameIntervalMs())
+  }
+
+  /**
    * Trigger the effect by starting execution from the effect listener.
    */
   public triggerEffect(cueData: CueData | AudioCueData): void {
+    this.runCancelled = false
+    this.lostSlots.clear()
     // An effect may declare more than one effect-listener (the compiler allows it); trigger every
     // one, each from its own execution context, so all authored entry points run.
     const effectListeners = Array.from(this.compiledEffect.effectListenerMap.values())
@@ -370,7 +415,11 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
    * Use this to block retriggers until the effect is truly idle (matches when onIdle fires).
    */
   public isBusy(): boolean {
-    return this.activeContexts.size > 0 || this.pendingCallbackEffects.size > 0
+    return (
+      this.activeContexts.size > 0 ||
+      this.pendingCallbackEffects.size > 0 ||
+      this.slotTimer !== undefined
+    )
   }
 
   /**
@@ -396,6 +445,8 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
   protected override onCancelFinish(): void {
     this.pendingCallbackEffects.clear()
     this.onIdleCallback = undefined
+    clearTimeout(this.slotTimer)
+    this.slotTimer = undefined
   }
 
   /**

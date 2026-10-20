@@ -84,6 +84,10 @@ interface AudioCueRunState {
   lastTriggerTime: Map<string, number>
   /** Each running level-mode effect by key, with the layer and lights it was submitted on. */
   activeLevelEffects: Map<string, LevelEffect>
+  /** The effects a retired run left showing, by name and layer, for the next stop to take off. */
+  leftEffects: Map<string, number>
+  /** The motion patterns a retired run left running, for the next stop to take off. */
+  leftMotionPatterns: Set<string>
   smoothedBandEnergy: Map<string, number>
   /** Wall-clock ms of the last band-energy smoothing update per trigger, for frame-rate-independent attack/release. */
   bandSmoothTime: Map<string, number>
@@ -178,6 +182,8 @@ export abstract class BaseAudioNodeCue {
       triggerEnterTime: new Map(),
       lastTriggerTime: new Map(),
       activeLevelEffects: new Map(),
+      leftEffects: new Map(),
+      leftMotionPatterns: new Set(),
       smoothedBandEnergy: new Map(),
       bandSmoothTime: new Map(),
       cueLevelVarStore: new Map(),
@@ -415,19 +421,21 @@ export abstract class BaseAudioNodeCue {
     this.stopEveryState(false)
   }
 
+  /** Retires every rig's run, keeping what each shows for the next stop to take off. */
+  retire(): void {
+    for (const state of this.states.values()) {
+      const left = state.executionEngine?.cancelLeavingLook()
+      for (const [name, layer] of left?.effects ?? []) state.leftEffects.set(name, layer)
+      for (const name of left?.motionPatterns ?? []) state.leftMotionPatterns.add(name)
+      this.resetRun(state)
+    }
+  }
+
   private stopEveryState(skipEffectRemoval: boolean): void {
     for (const [sequencer, state] of this.states) {
       if (state.executionEngine) {
         state.executionEngine.cancelAll(skipEffectRemoval)
       }
-      state.esmLifecycle.cancelAll()
-      state.eventRuns.clear()
-      state.executionEngine = null
-      state.cueStartedFired = false
-      state.eventStates.clear()
-      state.triggerPhase.clear()
-      state.triggerEnterTime.clear()
-      state.lastTriggerTime.clear()
       // Level-mode effects are submitted straight to the sequencer rather than through the engine,
       // so cancelAll never sees them. Take them off by the layer each was recorded against before
       // dropping the tracking, or they stay lit with nothing left holding a reference to them.
@@ -435,13 +443,34 @@ export abstract class BaseAudioNodeCue {
         for (const [effectKey, running] of state.activeLevelEffects) {
           endLevelEffect(sequencer, effectKey, running)
         }
+        for (const [name, layer] of state.leftEffects) {
+          sequencer.removeEffect(name, layer)
+        }
+        for (const name of state.leftMotionPatterns) {
+          sequencer.removeMotionPattern(name)
+        }
       }
       state.activeLevelEffects.clear()
-      state.smoothedBandEnergy.clear()
-      state.bandSmoothTime.clear()
-      state.cueLevelVarStore.clear()
-      state.firstSubmissionUsesSetEffectRef.use = false
+      state.leftEffects.clear()
+      state.leftMotionPatterns.clear()
+      this.resetRun(state)
     }
+  }
+
+  /** Clears a rig's run, so its next execute starts the cue from its start. */
+  private resetRun(state: AudioCueRunState): void {
+    state.esmLifecycle.cancelAll()
+    state.eventRuns.clear()
+    state.executionEngine = null
+    state.cueStartedFired = false
+    state.eventStates.clear()
+    state.triggerPhase.clear()
+    state.triggerEnterTime.clear()
+    state.lastTriggerTime.clear()
+    state.smoothedBandEnergy.clear()
+    state.bandSmoothTime.clear()
+    state.cueLevelVarStore.clear()
+    state.firstSubmissionUsesSetEffectRef.use = false
   }
 
   /**

@@ -454,6 +454,11 @@ export abstract class BaseNodeExecutionEngine {
     // default: no-op
   }
 
+  /** A blocking effect was displaced or cleared before it finished. Effect-only. */
+  protected onBlockingEffectCancelled(_effect: Effect): void {
+    // default: no-op
+  }
+
   /**
    * Look up a variable in the context's stores, cue-level then group-level. An effect keeps its
    * variables in the cue-level store and has an empty group store.
@@ -1209,6 +1214,7 @@ export abstract class BaseNodeExecutionEngine {
     settle: (cancelled: boolean) => void,
   ): boolean {
     const onComplete = (cancelled = false): void => {
+      if (cancelled) this.onBlockingEffectCancelled(effect)
       this.clearPendingCallbackEffect(name)
       this.submittedEffects.delete(name)
       this.awaitedEffects.settle(context.id, name)

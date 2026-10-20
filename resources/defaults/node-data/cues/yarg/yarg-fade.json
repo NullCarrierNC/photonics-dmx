@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 5,
+  "cueVersion": 6,
   "mode": "yarg",
   "group": {
     "id": "yarg-fade",
@@ -2728,7 +2728,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 5
+                "value": 15
               },
               "color": {
                 "source": "literal",
@@ -3829,7 +3829,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 5
+                "value": 15
               },
               "color": {
                 "source": "literal",

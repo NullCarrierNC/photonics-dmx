@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import type { WireScenario } from '../../wireCheck/wireScenario'
 import { runWireScenario } from '../../wireCheck/runWireScenario'
 import { expectSteadyStrobe } from '../helpers/steadyStrobe'
+import { capEffectTriggers } from '../../../photonics-dmx/tests/helpers/effectTriggerCap'
 
 let mockAppData = ''
 
@@ -41,8 +42,9 @@ const STROBES = [
  * Light A's white sends from the strobe frame, as ms after it. The cool look runs alone for
  * `leadMs`, the frames carry `strobe` for `strobeMs`, from a beat unless `between` beats, then run
  * on without one for 600 ms, each step starting on a beat. With `change`, the look turns warm once
- * that many ms of the strobe have passed. With `then`, the frames carry that strobe between beats
- * for 400 ms after it. With `held`, the last 600 ms carry the strobe too.
+ * that many ms of the strobe have passed. With `then`, the frames carry that strobe for 400 ms
+ * after it, between beats unless `thenBpm` gives them a tempo. With `held`, the last 600 ms carry
+ * the strobe too.
  */
 async function whiteSends(
   strobe: string,
@@ -53,12 +55,14 @@ async function whiteSends(
     change = strobeMs,
     cueFiles,
     then,
+    thenBpm = 0,
     held = false,
   }: {
     between?: boolean
     change?: number
     cueFiles?: WireScenario['cueFiles']
     then?: string
+    thenBpm?: number
     held?: boolean
   } = {},
 ): Promise<{ ms: number; white: boolean }[]> {
@@ -67,7 +71,7 @@ async function whiteSends(
   const after = change < strobeMs ? 'audio-sk-warm-auto' : 'audio-sk-cool-auto'
   const recording = await runWireScenario(
     {
-      name: `audio-${strobe}-${strobeMs}-${leadMs}-${between}-${change}-${then}-${held}`,
+      name: `audio-${strobe}-${strobeMs}-${leadMs}-${between}-${change}-${then}-${thenBpm}-${held}`,
       rig,
       audioLibrary: 'audio-stagekit',
       outputRateHz: 44,
@@ -76,7 +80,7 @@ async function whiteSends(
         step(leadMs),
         { ...step(change, 'audio-sk-cool-auto', between ? 0 : 120), strobe, mark: 'strobe' },
         ...(change < strobeMs ? [{ ...step(strobeMs - change, after), strobe }] : []),
-        ...(then ? [{ ...step(400, after, 0), strobe: then }] : []),
+        ...(then ? [{ ...step(400, after, thenBpm), strobe: then }] : []),
         { ...step(600, after), ...(held ? { strobe } : {}) },
       ],
     },
@@ -208,6 +212,82 @@ async function whiteSendsBeatAfter(
     }))
 }
 
+/**
+ * Light A's white sends from the frame `strobe` starts, as ms after it, with every step on beats.
+ * The cool look runs alone for 300 ms and then for `beforeMs`, carrying `before` when one is
+ * given, before the frames carry `strobe` for 1500 ms.
+ */
+async function whiteSendsAfter(
+  strobe: string,
+  before: string | null,
+  beforeMs: number,
+): Promise<{ ms: number; white: boolean }[]> {
+  const step = (durationMs: number) =>
+    ({ type: 'audio', cue: 'audio-sk-cool-auto', level: 0.6, bpm: 120, durationMs }) as const
+  const recording = await runWireScenario(
+    {
+      name: `audio-${before}-${beforeMs}-${strobe}`,
+      rig,
+      audioLibrary: 'audio-stagekit',
+      outputRateHz: 44,
+      steps: [
+        step(300),
+        { ...step(beforeMs), ...(before ? { strobe: before } : {}) },
+        { ...step(1500), strobe, mark: 'strobe' },
+        step(300),
+      ],
+    },
+    mockAppData,
+  )
+  const start = recording.marks.strobe
+  return recording.sends
+    .filter((send) => send.ms >= start)
+    .map((send) => ({
+      ms: send.ms - start,
+      white: [2, 3, 4].every((channel) => (send.buffer[channel] ?? 0) > 200),
+    }))
+}
+
+/**
+ * Light A's white sends from the frame `strobe` is picked again, as ms after it. The cool look runs
+ * alone for 300 ms, with `strobe` for `heldMs`, then a frame with no strobe, a frame of `other` and
+ * another frame with no strobe, before the frames carry `strobe` for 600 ms. Without `other`
+ * those frames carry no strobe either.
+ */
+async function whiteSendsPickedAgain(
+  strobe: string,
+  heldMs: number,
+  other: string | null,
+): Promise<{ ms: number; white: boolean }[]> {
+  const step = (durationMs: number, bpm = 120) =>
+    ({ type: 'audio', cue: 'audio-sk-cool-auto', level: 0.6, bpm, durationMs }) as const
+  const recording = await runWireScenario(
+    {
+      name: `audio-${strobe}-${heldMs}-${other}-${strobe}`,
+      rig,
+      audioLibrary: 'audio-stagekit',
+      outputRateHz: 44,
+      steps: [
+        step(300),
+        { ...step(heldMs), ...(other ? { strobe } : {}) },
+        step(AUDIO_FRAME_MS, 0),
+        { ...step(AUDIO_FRAME_MS), ...(other ? { strobe: other } : {}) },
+        step(AUDIO_FRAME_MS, 0),
+        { ...step(600), strobe, mark: 'strobe' },
+        step(200),
+      ],
+    },
+    mockAppData,
+  )
+  const start = recording.marks.strobe
+  return recording.sends
+    .filter((send) => send.ms >= start && send.ms < start + 600)
+    .map((send) => ({
+      ms: send.ms - start,
+      white: [2, 3, 4].every((channel) => (send.buffer[channel] ?? 0) > 200),
+    }))
+}
+
 /** Light A's white spans on the wire, each from its first white send to the next send that is not. */
 function whiteSpans(sends: { ms: number; white: boolean }[]): { on: number; off: number }[] {
   const spans: { on: number; off: number }[] = []
@@ -251,6 +331,68 @@ describe('Stage Kit Audio strobe flashes', () => {
 
       expect(spans).toHaveLength(1)
       expect(spans[0].off - spans[0].on).toBeGreaterThanOrEqual(2 * SEND_MS)
+    },
+  )
+
+  it.each(STROBES.filter((strobe) => strobe !== 'audio-sk-strobe-medium'))(
+    'show audio-sk-strobe-medium strobed for one frame on a beat when %s follows it on a beat',
+    async (then) => {
+      const cap = capEffectTriggers(2000)
+      try {
+        const spans = whiteSpans(
+          await whiteSends('audio-sk-strobe-medium', AUDIO_FRAME_MS, 300, { then, thenBpm: 120 }),
+        )
+
+        expect(cap.count()).toBeLessThan(100)
+        expect(spans[0]?.on).toBeLessThan(2 * SEND_MS)
+      } finally {
+        cap.restore()
+      }
+    },
+  )
+
+  const replacingCases = STROBES.filter((strobe) => strobe !== 'audio-sk-strobe-medium').flatMap(
+    (strobe) => [AUDIO_FRAME_MS, 600].map((beforeMs): [string, number] => [strobe, beforeMs]),
+  )
+
+  it.each(replacingCases)(
+    'flash %s as it flashes alone after it replaces audio-sk-strobe-medium held for %d ms',
+    async (strobe, beforeMs) => {
+      const cap = capEffectTriggers(2000)
+      try {
+        const alone = whiteSpans(await whiteSendsAfter(strobe, null, beforeMs))
+        const replacing = whiteSpans(
+          await whiteSendsAfter(strobe, 'audio-sk-strobe-medium', beforeMs),
+        )
+
+        expect(cap.count()).toBeLessThan(200)
+        expect(replacing.slice(1)).toEqual(alone.slice(1))
+      } finally {
+        cap.restore()
+      }
+    },
+  )
+
+  it.each<[string, number, string]>([
+    ['audio-sk-strobe-fastest', 400, 'audio-sk-strobe-slow'],
+    ['audio-sk-strobe-fastest', 620, 'audio-sk-strobe-medium'],
+    ['audio-sk-strobe-fast', 580, 'audio-sk-strobe-slow'],
+    ['audio-sk-strobe-medium', 620, 'audio-sk-strobe-fast'],
+    ['audio-sk-strobe-slow', 520, 'audio-sk-strobe-fastest'],
+  ])(
+    'flash %s picked again after %i ms and a frame of %s as it flashes picked afresh',
+    async (strobe, heldMs, other) => {
+      const cap = capEffectTriggers(2000)
+      try {
+        const afresh = whiteSpans(await whiteSendsPickedAgain(strobe, heldMs, null))
+        const again = whiteSpans(await whiteSendsPickedAgain(strobe, heldMs, other))
+
+        expect(cap.count()).toBeLessThan(200)
+        expect(again.length).toBeGreaterThan(1)
+        expect(again.slice(1)).toEqual(afresh.slice(1))
+      } finally {
+        cap.restore()
+      }
     },
   )
 

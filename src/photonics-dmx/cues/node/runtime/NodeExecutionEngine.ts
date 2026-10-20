@@ -556,10 +556,17 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
       // that finished the run can have retired this engine and tracked a replacement. Only the
       // tracked engine owns the slot and may darken the node, but a retired one still carries its
       // own context forward: that run did finish, and the replacement drives a different context.
+      // A persistent raiser re-runs its effect at once after a run that ended on its own. After a
+      // run that lost an action to another effect or a clear, it re-runs once the slots it lost
+      // are free, so of two loops on one slot the one holding it runs on, and a look comes back
+      // once a one-shot over it ends.
       effectEngine.setOnIdle(() => {
         const tracked = this.activeEffectEngines.get(engineKey)?.engine === effectEngine
         if (tracked) {
-          if (raiserNode.isPersistent) {
+          if (raiserNode.isPersistent && effectEngine.wasRunCancelled()) {
+            this.debugLog(`Effect raiser ${raiserNode.id} persistent: waiting for its slots`)
+            effectEngine.rerunWhenSlotsFree(context.cueData)
+          } else if (raiserNode.isPersistent) {
             this.debugLog(`Effect raiser ${raiserNode.id} persistent: re-triggering`)
             effectEngine.triggerEffect(context.cueData)
           } else {
@@ -695,6 +702,20 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
 
   protected override releaseRaisedEffects(contextIds: ReadonlySet<string>): Map<string, number> {
     return releaseHeldBy(this.activeEffectEngines, contextIds)
+  }
+
+  /**
+   * Cancel every run as {@link cancelAll} with `skipEffectRemoval` does, and return what it leaves
+   * showing: effects by name and layer, the raised effects' among them, and motion patterns.
+   */
+  public cancelLeavingLook(): { effects: Map<string, number>; motionPatterns: string[] } {
+    const effects = new Map([...this.awaitedEffects.held(), ...this.submittedEffects])
+    for (const raised of this.activeEffectEngines.values()) {
+      for (const [name, layer] of raised.engine.cancelLeavingEffects()) effects.set(name, layer)
+    }
+    const motionPatterns = [...this.submittedMotionPatterns]
+    this.cancelAll(true)
+    return { effects, motionPatterns }
   }
 
   /** Cancel nested effect engines spawned by effect-raiser nodes. */
