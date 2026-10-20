@@ -210,8 +210,9 @@ export class AudioCueProcessor {
       this.config.linearResponse === false ? this.applyDiscreteResponse(data) : data
 
     const gameModeActive = this.gameModeManager != null
+    // Idle compares the level as measured, whatever response curve the cues draw with.
     const idleTransition = this.idleController.update({
-      overallLevel: processedData.overallLevel,
+      overallLevel: data.overallLevel,
       gameModeActive,
       nowMs: now,
       config: this.config.idleDetection,
