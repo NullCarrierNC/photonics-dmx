@@ -332,7 +332,7 @@ export class AudioCueHandler extends EventEmitter {
       this.currentStrobeCue = cue
       this.strobeFlash.resetWithFade(retiring?.flashedAt ?? null, retiring?.fadeInMs ?? 0)
     }
-    this.strobeState.setActive(audioCueTypeToStrobeSlot(cueType), 'audio')
+    this.strobeState.setActive(audioCueTypeToStrobeSlot(cueType), 'audio', this)
   }
 
   /**
@@ -396,7 +396,7 @@ export class AudioCueHandler extends EventEmitter {
     if (!this.currentStrobeCue) return
     this.currentStrobeCue.onStop?.(this.sequencer)
     this.currentStrobeCue = null
-    this.strobeState.setActive(null, 'audio')
+    this.strobeState.setActive(null, 'audio', this)
   }
 
   /**
@@ -423,8 +423,8 @@ export class AudioCueHandler extends EventEmitter {
       this.currentStrobeCue = null
     }
     this.refusedStrobe = null
-    // Unconditional: an interrupted audio strobe (processing stops with no explicit clear) must
-    // not leave the shared StrobeStateManager stuck on a slot.
+    // Unconditional and for every rig's claim: an interrupted audio strobe (processing stops with
+    // no explicit clear) must not leave the shared StrobeStateManager stuck on a slot.
     this.strobeState.setActive(null, 'audio')
     // The motion cue is shared by every chain, and clearing it takes its effects off each one.
     this.motionCoordinator.stop(stopAndClear)

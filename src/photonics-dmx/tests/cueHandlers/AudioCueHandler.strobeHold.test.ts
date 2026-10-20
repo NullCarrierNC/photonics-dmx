@@ -61,10 +61,13 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
   })
 
   /**
-   * How long the strobe rig's light shows white for `strobe` raised one frame on a beat, with a rig
-   * of no strobe lights beside it when `plain` is set.
+   * How long the strobe rig's light shows white for `strobe` raised one frame on a beat, and how
+   * long the strobe slot holds it, with a rig of no strobe lights beside it when `plain` is set.
    */
-  async function whiteMsOfOneFrameStrobe(strobe: string, plain: boolean): Promise<number> {
+  async function oneFrameStrobe(
+    strobe: string,
+    plain: boolean,
+  ): Promise<{ whiteMs: number; slotMs: number }> {
     jest.useFakeTimers({ doNotFake: ['performance'] })
     setDmxPublisherRateHz(20)
     let now = 1
@@ -112,6 +115,7 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
     }
 
     let whiteMs = 0
+    let slotMs = 0
     for (let frame = 0; frame < 30; frame++) {
       const beat = frame === 0
       const data: AudioLightingData = {
@@ -142,25 +146,34 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
         await jest.advanceTimersByTimeAsync(1)
         if (now % 10 === 0) clock.tick(10)
         if (white()) whiteMs += 1
+        if (strobeState.getActive() !== null) slotMs += 1
       }
     }
     handlers.forEach((handler) => handler.destroy())
     chains.forEach((chain) => chain.dispose())
     jest.useRealTimers()
     jest.restoreAllMocks()
-    return whiteMs
+    return { whiteMs, slotMs }
   }
 
   it("keeps the strobe rig's first flash whole beside a rig that stops at once", async () => {
-    const alone = await whiteMsOfOneFrameStrobe('audio-sk-strobe-medium', false)
-    const shared = await whiteMsOfOneFrameStrobe('audio-sk-strobe-medium', true)
+    const alone = await oneFrameStrobe('audio-sk-strobe-medium', false)
+    const shared = await oneFrameStrobe('audio-sk-strobe-medium', true)
 
-    expect(alone).toBeGreaterThan(0)
-    expect(shared).toBe(alone)
+    expect(alone.whiteMs).toBeGreaterThan(0)
+    expect(shared.whiteMs).toBe(alone.whiteMs)
+  })
+
+  it('keeps the strobe slot as long as alone beside a rig that stops at once', async () => {
+    const alone = await oneFrameStrobe('audio-sk-strobe-medium', false)
+    const shared = await oneFrameStrobe('audio-sk-strobe-medium', true)
+
+    expect(alone.slotMs).toBeGreaterThan(0)
+    expect(shared.slotMs).toBe(alone.slotMs)
   })
 
   it('shows a flash that fades in for the first flash hold once it reaches its level', async () => {
-    const whiteMs = await whiteMsOfOneFrameStrobe('audio-sk-strobe-slow', false)
+    const { whiteMs } = await oneFrameStrobe('audio-sk-strobe-slow', false)
 
     expect(whiteMs).toBeGreaterThanOrEqual(firstFlashMs(10, 20) - 1)
   })

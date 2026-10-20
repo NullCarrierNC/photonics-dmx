@@ -137,3 +137,64 @@ describe('StrobeStateManager under Strobes Disabled', () => {
     expect(listener).not.toHaveBeenCalled()
   })
 })
+
+describe('StrobeStateManager claims', () => {
+  it('keeps the slot until every claimant of its owner gives it up', () => {
+    const mgr = new StrobeStateManager()
+    const [rigA, rigB] = [{}, {}]
+    mgr.setActive('medium', 'audio', rigA)
+    mgr.setActive('medium', 'audio', rigB)
+
+    mgr.setActive(null, 'audio', rigB)
+    expect(mgr.getActive()).toBe('medium')
+    mgr.setActive(null, 'audio', rigA)
+    expect(mgr.getActive()).toBeNull()
+  })
+
+  it('shows the latest claim left when a claimant gives the slot up', () => {
+    const mgr = new StrobeStateManager()
+    const [rigA, rigB] = [{}, {}]
+    mgr.setActive('fast', 'audio', rigA)
+    mgr.setActive('slow', 'audio', rigB)
+
+    mgr.setActive(null, 'audio', rigB)
+
+    expect(mgr.getActive()).toBe('fast')
+  })
+
+  it('gives up every claim on a release that names no claimant', () => {
+    const mgr = new StrobeStateManager()
+    const [rigA, rigB] = [{}, {}]
+    mgr.setActive('fast', 'audio', rigA)
+    mgr.setActive('fast', 'audio', rigB)
+
+    mgr.setActive(null, 'audio')
+    expect(mgr.getActive()).toBeNull()
+    mgr.setActive('slow', 'audio', rigB)
+    mgr.setActive(null, 'audio', rigB)
+    expect(mgr.getActive()).toBeNull()
+  })
+
+  it('drops the claims when the other domain takes the slot', () => {
+    const mgr = new StrobeStateManager()
+    const rigA = {}
+    mgr.setActive('fast', 'audio', rigA)
+
+    mgr.setActive('slow', 'net')
+    mgr.setActive(null, 'net')
+
+    expect(mgr.getActive()).toBeNull()
+  })
+
+  it('reset gives up every claim', () => {
+    const mgr = new StrobeStateManager()
+    const [rigA, rigB] = [{}, {}]
+    mgr.setActive('fast', 'audio', rigA)
+
+    mgr.reset()
+    mgr.setActive('slow', 'audio', rigB)
+    mgr.setActive(null, 'audio', rigB)
+
+    expect(mgr.getActive()).toBeNull()
+  })
+})

@@ -18,7 +18,9 @@ const OUTPUT_DISABLED = 'outputDisabled'
  *
  * The slot remembers who took it, and a release from any other owner leaves it alone. Audio never
  * runs beside YARG or RB3, since enabling any one input disables the others first. Taking the slot
- * is not restricted, since a starting strobe is a deliberate act and the later one wins.
+ * is not restricted, since a starting strobe is a deliberate act and the later one wins. An owner
+ * that runs on several rigs claims it once per rig, and it stays taken until every claim is given
+ * up or a release names no claimant.
  *
  * While Strobes Disabled no input starts a strobe, and disabling strobes stops each input's running
  * one. A slot built without the master output's gate is never disabled.
@@ -29,6 +31,8 @@ const OUTPUT_DISABLED = 'outputDisabled'
 export class StrobeStateManager extends EventEmitter {
   private active: StrobeSpeedSlot | null = null
   private owner: StrobeOwner | null = null
+  /** The slot each claimant of the owner holds, latest last. */
+  private readonly claims = new Map<object, StrobeSpeedSlot>()
 
   private readonly unsubscribeGate: () => void
 
@@ -64,11 +68,38 @@ export class StrobeStateManager extends EventEmitter {
     }
   }
 
-  public setActive(slot: StrobeSpeedSlot | null, owner: StrobeOwner): void {
-    if (slot === null && this.owner !== null && this.owner !== owner) {
+  /**
+   * Takes the slot for `owner`, or gives it up with a null `slot`. With `claimant`, such as one
+   * rig's cue handler, the slot stays taken while another claimant of the owner holds it.
+   */
+  public setActive(slot: StrobeSpeedSlot | null, owner: StrobeOwner, claimant?: object): void {
+    if (slot === null) {
+      if (this.owner !== null && this.owner !== owner) {
+        return
+      }
+      if (claimant !== undefined) {
+        this.claims.delete(claimant)
+        const held = [...this.claims.values()].at(-1)
+        if (held !== undefined) {
+          this.show(held)
+          return
+        }
+      }
+      this.claims.clear()
+      this.owner = null
+      this.show(null)
       return
     }
-    this.owner = slot === null ? null : owner
+    if (this.owner !== owner) this.claims.clear()
+    this.owner = owner
+    if (claimant !== undefined) {
+      this.claims.delete(claimant)
+      this.claims.set(claimant, slot)
+    }
+    this.show(slot)
+  }
+
+  private show(slot: StrobeSpeedSlot | null): void {
     if (this.active === slot) {
       return
     }
@@ -79,6 +110,7 @@ export class StrobeStateManager extends EventEmitter {
   /** Give up the slot whoever holds it. For a teardown that is taking everything down with it. */
   public reset(): void {
     this.owner = null
+    this.claims.clear()
     if (this.active === null) {
       return
     }
