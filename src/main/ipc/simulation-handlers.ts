@@ -111,6 +111,10 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     name: 'motion simulation',
     stop: stopMotionSimAndNotify,
   })
+  // A restart rebuilds the chains the simulation drove, so it ends and the renderer is told.
+  controllerManager.addOnControllerRestart(() => {
+    sendMotionSimCleared(sim.clearActive())
+  })
 
   // A simulated beat, keyframe, measure or note gives every chain a YARG handler and can leave a
   // cue running on it. Its stop ends that cue, drops the handlers and blacks the chains out.

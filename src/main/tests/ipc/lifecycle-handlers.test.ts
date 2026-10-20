@@ -9,19 +9,11 @@ import type { LifecyclePhase } from '../../../shared/ipcTypes'
 import { LIFECYCLE } from '../../../shared/ipcChannels'
 import { calledFromRenderer } from '../helpers/rendererEvent'
 
-function registered(manager: {
-  phase?: LifecyclePhase
-  initialized?: boolean
-  init?: () => Promise<void>
-  restart?: () => Promise<void>
-}) {
-  const init = jest.fn(manager.init ?? (async () => {}))
-  const restartControllers = jest.fn(manager.restart ?? (async () => {}))
+function registered(manager: { phase?: LifecyclePhase; retry?: () => Promise<void> }) {
+  const retryInit = jest.fn(manager.retry ?? (async () => {}))
   const controllerManager = {
     getLifecyclePhase: () => manager.phase ?? 'running',
-    getIsInitialized: () => manager.initialized ?? true,
-    init,
-    restartControllers,
+    retryInit,
   }
   const handlers = new Map<string, (event: unknown, payload?: unknown) => Promise<unknown>>()
   const ipcMain = {
@@ -33,7 +25,7 @@ function registered(manager: {
     controllerManager as unknown as ControllerManager,
   )
   const invoke = (channel: string) => handlers.get(channel)!({}, undefined)
-  return { invoke, init, restartControllers }
+  return { invoke, retryInit }
 }
 
 describe('lifecycle IPC', () => {
@@ -43,30 +35,17 @@ describe('lifecycle IPC', () => {
     await expect(invoke(LIFECYCLE.GET_PHASE)).resolves.toBe('failed')
   })
 
-  it('builds the graph on a retry when it never came up', async () => {
-    const { invoke, init, restartControllers } = registered({ initialized: false })
+  it('answers a retry that brings the controllers back', async () => {
+    const { invoke, retryInit } = registered({})
 
     await expect(invoke(LIFECYCLE.RETRY_INIT)).resolves.toEqual({ success: true })
-    expect(init).toHaveBeenCalledTimes(1)
-    expect(restartControllers).not.toHaveBeenCalled()
+    expect(retryInit).toHaveBeenCalledTimes(1)
   })
 
-  it('restarts a graph that is up, which rereads the configuration', async () => {
-    const { invoke, init, restartControllers } = registered({ initialized: true })
-
-    await expect(invoke(LIFECYCLE.RETRY_INIT)).resolves.toEqual({ success: true })
-    expect(restartControllers).toHaveBeenCalledTimes(1)
-    expect(init).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['build', { initialized: false, init: () => Promise.reject(new Error('rig file unreadable')) }],
-    [
-      'restart',
-      { initialized: true, restart: () => Promise.reject(new Error('rig file unreadable')) },
-    ],
-  ])('answers a failed %s with the reason', async (_label, manager) => {
-    const { invoke } = registered(manager)
+  it('answers a failed retry with the reason', async () => {
+    const { invoke } = registered({
+      retry: () => Promise.reject(new Error('rig file unreadable')),
+    })
 
     await expect(invoke(LIFECYCLE.RETRY_INIT)).resolves.toEqual({
       success: false,
