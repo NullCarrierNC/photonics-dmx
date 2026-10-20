@@ -45,6 +45,7 @@ async function whiteSends(
   strobe: StrobeState,
   strobeMs: number,
   leadMs: number,
+  cueFiles?: WireScenario['cueFiles'],
 ): Promise<{ ms: number; white: boolean }[]> {
   const recording = await runWireScenario(
     {
@@ -52,6 +53,7 @@ async function whiteSends(
       rig,
       yargLibrary: 'yarg-stagekit',
       outputRateHz: 44,
+      cueFiles,
       steps: [
         { type: 'yarg', cue: 'Intro', bpm: BPM, durationMs: 600 },
         ...(leadMs > 0
@@ -77,6 +79,23 @@ async function whiteSends(
       ms: send.ms - start,
       white: [2, 3, 4].every((channel) => (send.buffer[channel] ?? 0) > 200),
     }))
+}
+
+const STAGE_KIT = 'cues/yarg/yarg-stagekit.json'
+
+/** Stage Kit with Strobe Slow's lit step waiting on `condition`, for `delayMs` on a delay. */
+function strobeSlowLitAfter(condition: string, delayMs = 0): Record<string, unknown> {
+  const library = JSON.parse(
+    fs.readFileSync(
+      path.join(__dirname, '../../../../resources/defaults/node-data', STAGE_KIT),
+      'utf-8',
+    ),
+  )
+  const strobe = library.cues.find((cue: { cueType: string }) => cue.cueType === 'Strobe_Slow')
+  const lit = strobe.nodes.actions.find((action: { id: string }) => action.id.endsWith('-lit'))
+  lit.timing.waitForCondition = { source: 'literal', value: condition }
+  lit.timing.waitForTime = { source: 'literal', value: delayMs }
+  return library
 }
 
 /** How long light A's first flash stays white on the wire, from its first white send. */
@@ -111,6 +130,17 @@ describe('YARG Stage Kit strobe first flash', () => {
   it.each(STROBES)('show %s pulsed for 4 ms for two sends', async (strobe) => {
     expect(firstFlashOnWire(await whiteSends(strobe, 4, 0))).toBeGreaterThanOrEqual(2 * SEND_MS)
   })
+
+  it.each([40, 60])(
+    'show a strobe whose flash waits %i ms, pulsed for 4 ms, for two sends',
+    async (delayMs) => {
+      const sends = await whiteSends('Strobe_Slow', 4, 0, {
+        [STAGE_KIT]: strobeSlowLitAfter('delay', delayMs),
+      })
+
+      expect(firstFlashOnWire(sends)).toBeGreaterThanOrEqual(2 * SEND_MS)
+    },
+  )
 
   const busyCases = STROBES.flatMap((strobe) =>
     [4, 500].flatMap((strobeMs) =>

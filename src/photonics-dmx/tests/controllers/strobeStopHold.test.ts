@@ -142,11 +142,24 @@ describe('StrobeFlashStart', () => {
     const earlier = monotonicNowMs()
     start.submitted(flash(255, { waitForCondition: 'beat', waitForConditionCount: 2 }))
     jest.advanceTimersByTime(20)
-    start.beat()
+    start.event('beat')
     expect(start.startedAt).toBe(earlier)
 
     jest.advanceTimersByTime(20)
-    start.beat()
+    start.event('beat')
+    expect(start.startedAt).toBe(monotonicNowMs())
+  })
+
+  it('starts a flash waiting on a keyframe on that keyframe alone', () => {
+    const start = new StrobeFlashStart()
+    start.submitted(flash(255, { waitForCondition: 'keyframe-next' }))
+    jest.advanceTimersByTime(20)
+    start.event('beat')
+    start.event('keyframe')
+    expect(start.startedAt).toBeNull()
+
+    jest.advanceTimersByTime(20)
+    start.event('keyframe-next')
     expect(start.startedAt).toBe(monotonicNowMs())
   })
 
@@ -154,7 +167,7 @@ describe('StrobeFlashStart', () => {
     const start = new StrobeFlashStart()
     start.submitted(flash(255, { waitForCondition: 'beat' }))
     start.reset(5)
-    start.beat()
+    start.event('beat')
 
     expect(start.startedAt).toBe(5)
   })

@@ -31,6 +31,7 @@ function makeChainStub(rigId: string, isPrimary: boolean): RigChain {
     sequencer: {
       onMotionPatternsCleared: () => () => {},
       onEffectApplied: () => () => {},
+      onSongEvent: () => () => {},
     } as unknown as Sequencer,
     cueHandlers: {
       yarg: null,

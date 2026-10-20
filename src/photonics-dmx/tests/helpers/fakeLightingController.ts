@@ -44,6 +44,7 @@ const accepting: ILightingController = {
   updateMotionPatternConfig: () => {},
   onMotionPatternsCleared: () => () => {},
   onEffectApplied: () => () => {},
+  onSongEvent: () => () => {},
   removeEffectCallback: () => {},
   onBeat: () => {},
   onMeasure: () => {},

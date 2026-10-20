@@ -13,6 +13,7 @@ function makeChainStub(rigId: string, isPrimary: boolean): RigChain {
     sequencer: {
       onMotionPatternsCleared: () => () => {},
       onEffectApplied: () => () => {},
+      onSongEvent: () => () => {},
       schedulePanTiltClear: jest.fn(),
       cancelPanTiltClear: jest.fn(),
     } as unknown as Sequencer,
