@@ -25,8 +25,8 @@ const commonSetup = '<rootDir>/src/photonics-dmx/tests/jest.setup.ts'
 module.exports = {
   silent: true,
   // A worker that has grown past this between test files is replaced, so a long coverage run
-  // keeps its workers under the heap limit.
-  workerIdleMemoryLimit: '2GB',
+  // keeps its workers under the heap limit, which they reach near 1 GB.
+  workerIdleMemoryLimit: '700MB',
   // The renderer project adds the DOM matchers, and everything else runs without them.
   projects: [
     {
