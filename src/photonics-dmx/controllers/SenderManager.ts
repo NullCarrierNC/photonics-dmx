@@ -27,7 +27,10 @@ export type SenderManagerIpcOptions = {
   hasReceivers: () => boolean
 }
 
-/** Per sender id, settles once a start that ran out of time has settled and been stopped. */
+/**
+ * Per sender id, settles once a sender let go of after a failed start or a network error has
+ * stopped.
+ */
 export type SenderLetGoRecords = Map<string, Promise<void>>
 
 /**
@@ -130,8 +133,8 @@ export class SenderManager {
   }
 
   /**
-   * Waits for a start of `id` that ran out of time to settle and be stopped, so a retry never opens
-   * the device beside it. A start still open after one more start bound refuses the retry.
+   * Waits for a sender of `id` this manager let go of to stop, so a retry never opens the device
+   * beside it. A sender still open after one more start bound refuses the retry.
    */
   private async awaitLetGo(id: string): Promise<void> {
     const letGo = this.lettingGo.get(id)
@@ -146,7 +149,7 @@ export class SenderManager {
     } finally {
       clearTimeout(timer)
     }
-    throw new Error(`Sender "${id}" is still letting go of its device after a start that timed out`)
+    throw new Error(`Sender "${id}" is still letting go of its device`)
   }
 
   private async startSender(
@@ -268,7 +271,12 @@ export class SenderManager {
           this.initializingSenders.delete(id)
           this.initializingSenderPorts.delete(id)
           sender.removeSendError(this.handleSenderError)
-          sender.stop().catch((err) => log.error(`Error stopping ${id} after init failure:`, err))
+          this.recordLetGo(
+            id,
+            sender
+              .stop()
+              .catch((err) => log.error(`Error stopping ${id} after init failure:`, err)),
+          )
           throw new Error(`Sender "${id}" encountered a network error during initialization`)
         }
 
@@ -316,17 +324,26 @@ export class SenderManager {
       sender
         .stop()
         .catch((err) => log.error(`Error stopping ${id} after its start timed out:`, err))
-    const letGo = Promise.all([
-      discard(),
-      started.then(discard, (err) =>
-        log.warn(`Sender "${id}" failed after its start timed out:`, err),
-      ),
-    ]).then(() => undefined)
+    this.recordLetGo(
+      id,
+      Promise.all([
+        discard(),
+        started.then(discard, (err) =>
+          log.warn(`Sender "${id}" failed after its start timed out:`, err),
+        ),
+      ]),
+    )
+    throw new Error(`Sender "${id}" did not start within ${SENDER_START_TIMEOUT_MS / 1000} seconds`)
+  }
+
+  /** Records `stopping` as a let-go of `id`, alongside any let-go of it still open. */
+  private recordLetGo(id: string, stopping: Promise<unknown>): void {
+    const open = this.lettingGo.get(id)
+    const letGo = Promise.all([open, stopping]).then(() => undefined)
     this.lettingGo.set(id, letGo)
     void letGo.then(() => {
       if (this.lettingGo.get(id) === letGo) this.lettingGo.delete(id)
     })
-    throw new Error(`Sender "${id}" did not start within ${SENDER_START_TIMEOUT_MS / 1000} seconds`)
   }
 
   /**
@@ -578,18 +595,26 @@ export class SenderManager {
   }
 
   /**
-   * Remove a sender from the enabled maps immediately (e.g. on uncaught network error)
-   * and return it so the caller can emit SenderError and stop it.
-   * @param senderId The sender ID to remove
-   * @returns The sender if it was enabled, null otherwise
+   * Takes an enabled sender off the wire at once after an uncaught network error and stops it, on
+   * its op queue and as a let-go, so a re-enable opens the device only once it has closed. Returns
+   * whether the sender was enabled.
    */
-  public getAndRemoveSenderForEmergency(senderId: string): BaseSender | null {
-    const sender = this.enabledSenders.get(senderId) ?? null
-    if (sender) {
-      this.enabledSenders.delete(senderId)
-      this.recordWireOutputRate()
+  public stopAfterNetworkError(senderId: string): boolean {
+    const sender = this.enabledSenders.get(senderId)
+    if (!sender) {
+      return false
     }
-    return sender
+    sender.removeSendError(this.handleSenderError)
+    this.enabledSenders.delete(senderId)
+    this.recordWireOutputRate()
+    const stopping = sender
+      .stop()
+      .catch((err: unknown) =>
+        log.error(`Error stopping ${senderId} sender after network error:`, err),
+      )
+    this.recordLetGo(senderId, stopping)
+    void this.queueSenderOp(senderId, () => stopping)
+    return true
   }
 
   /** Records the slowest rate among the enabled wire senders for the flash sizes cues read. */

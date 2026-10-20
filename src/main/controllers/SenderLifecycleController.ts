@@ -77,7 +77,7 @@ export class SenderLifecycleController {
   private readonly senderErrorHandler: (error: SenderError) => void
   private senderErrorTrackingCallback: ((senderId: string) => void) | null = null
   private wireSenderStartedCallback: ((wireId: WireSenderId) => void) | null = null
-  /** Starts that ran out of time, kept across a restart so the next manager waits on them. */
+  /** Senders still letting go, kept across a restart so the next manager waits on them. */
   private readonly lettingGo: SenderLetGoRecords = new Map()
 
   constructor(
@@ -329,12 +329,8 @@ export class SenderLifecycleController {
         shouldDisable: true,
       })
 
-      const sender = this.senderManager.getAndRemoveSenderForEmergency(senderId)
-      if (sender) {
+      if (this.senderManager.stopAfterNetworkError(senderId)) {
         log.error(`Network sender error (${senderId}):`, error)
-        sender.stop().catch((stopErr: unknown) => {
-          log.error(`Error stopping ${senderId} sender after network error:`, stopErr)
-        })
         this.senderErrorHandler(senderError)
       } else {
         log.error(`Network sender error (${senderId}):`, error)

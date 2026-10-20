@@ -356,6 +356,41 @@ describe('SenderManager toggled while a sender starts', () => {
   })
 })
 
+describe('SenderManager start that hits a network error', () => {
+  const config = { sender: 'enttecpro' as const, devicePath: 'COM3', dmxSpeed: 40 }
+
+  it('starts a retry only once the failed start has been stopped', async () => {
+    const enttec = controllableEnttec()
+    const mgr = makeManager()
+    const first = mgr.enableSender('enttecpro', 'enttecpro', config)
+    const failed = expect(first).rejects.toThrow('network error during initialization')
+    await flush()
+    let finishStop: () => void = () => {}
+    enttec.built[0].stop.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishStop = resolve
+        }),
+    )
+    mgr.markInitFailed('enttecpro')
+    enttec.settleStart(0)
+    await failed
+
+    const retry = mgr.enableSender('enttecpro', 'enttecpro', config)
+    for (let i = 0; i < 10; i += 1) await flush()
+    expect(enttec.startsBegun()).toBe(1)
+
+    finishStop()
+    for (let i = 0; i < 10 && enttec.startsBegun() < 2; i += 1) {
+      await flush()
+    }
+    expect(enttec.startsBegun()).toBe(2)
+    enttec.settleStart(1)
+    await retry
+    expect(mgr.getEnabledSenders()).toEqual(['enttecpro'])
+  })
+})
+
 describe('SenderManager start that never settles', () => {
   const config = { sender: 'enttecpro' as const, devicePath: 'COM3', dmxSpeed: 40 }
 
