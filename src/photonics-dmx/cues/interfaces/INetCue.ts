@@ -49,8 +49,9 @@ export interface INetCue {
   /**
    * Called when the cue is stopped or being replaced by another cue
    * Use this to clean up any persistent state (static variables, timers, etc.)
+   * With `sequencer`, only the run on that rig's sequencer stops.
    */
-  onStop?(): void
+  onStop?(sequencer?: ILightingController): void
 
   /**
    * Called when the cue is paused
