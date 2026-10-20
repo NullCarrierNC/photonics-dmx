@@ -236,6 +236,9 @@ describe('capture stats', () => {
 })
 
 describe('playback command', () => {
+  /** Windows cannot signal a process group, so the Ctrl-C case runs elsewhere only. */
+  const itWithProcessGroups = process.platform === 'win32' ? it.skip : it
+
   const dirs: string[] = []
   const sockets: Socket[] = []
 
@@ -365,21 +368,25 @@ describe('playback command', () => {
     expect(received).toBe(0)
   }, 15_000)
 
-  it('sends and ends on Ctrl-C with exit 0 when a looped pass has no gap a timer can wait out', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
-    dirs.push(dir)
-    const file = join(dir, 'dense.ndjson')
-    writeFileSync(file, capture([0, 1, 2, 3, 4, 5, 6].map((t) => datagram(t))))
+  itWithProcessGroups(
+    'sends and ends on Ctrl-C with exit 0 when a looped pass has no gap a timer can wait out',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
+      dirs.push(dir)
+      const file = join(dir, 'dense.ndjson')
+      writeFileSync(file, capture([0, 1, 2, 3, 4, 5, 6].map((t) => datagram(t))))
 
-    const run = await playUntilCtrlC(
-      file,
-      ['--loop', '--lead-in', '0', '--late-p95-ms', '1000'],
-      1000,
-    )
+      const run = await playUntilCtrlC(
+        file,
+        ['--loop', '--lead-in', '0', '--late-p95-ms', '1000'],
+        1000,
+      )
 
-    expect(run.exit).toEqual({ code: 0, signal: null })
-    expect(run.received).toBeGreaterThan(0)
-  }, 15_000)
+      expect(run.exit).toEqual({ code: 0, signal: null })
+      expect(run.received).toBeGreaterThan(0)
+    },
+    15_000,
+  )
 
   it('sends rows 1 ms apart each at its own time', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'game-capture-'))
