@@ -180,7 +180,7 @@ describe('AccessoryKeyShortcuts', () => {
     output.setAccessories([systemWide('F9')])
     shortcuts.init(fire, output)
 
-    getFocusedWindow.mockReturnValue({})
+    getFocusedWindow.mockReturnValue({ webContents: { isCrashed: () => false } })
     emit('browser-window-focus')
     jest.advanceTimersByTime(50)
 

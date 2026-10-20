@@ -1,14 +1,16 @@
 import { describe, expect, it, jest, beforeEach, afterEach } from '@jest/globals'
 
-const appListeners = new Map<string, (() => void)[]>()
+type AppListener = (...args: unknown[]) => void
+
+const appListeners = new Map<string, AppListener[]>()
 
 jest.mock('electron', () => ({
   app: {
-    on: jest.fn((event: string, handler: () => void) => {
+    on: jest.fn((event: string, handler: AppListener) => {
       const existing = appListeners.get(event) ?? []
       appListeners.set(event, [...existing, handler])
     }),
-    removeListener: jest.fn((event: string, handler: () => void) => {
+    removeListener: jest.fn((event: string, handler: AppListener) => {
       appListeners.set(
         event,
         (appListeners.get(event) ?? []).filter((h) => h !== handler),
@@ -34,16 +36,39 @@ const register = globalShortcut.register as jest.MockedFunction<
 >
 const unregister = globalShortcut.unregister as jest.MockedFunction<(accelerator: string) => void>
 
-/** A window object only needs to be non-null: the module asks whether one has focus, not which. */
-const A_FOCUSED_WINDOW = {}
+/** A focused window whose page runs. The module asks whether one has focus, not which. */
+const A_FOCUSED_WINDOW = { webContents: { isCrashed: () => false } }
 
 /** What each key maps to, so the assertions read as the accelerators Electron actually sees. */
 const ESCAPE = 'Escape'
 const BACKQUOTE = '`'
 
-function emit(event: string): void {
+function emit(event: string, ...args: unknown[]): void {
   for (const handler of appListeners.get(event) ?? []) {
-    handler()
+    handler(...args)
+  }
+}
+
+/** A window whose page stops and loads again when the test says. */
+function windowWithPage() {
+  let stopped = false
+  const loaded: Array<() => void> = []
+  const webContents = {
+    isCrashed: () => stopped,
+    once: (event: string, listener: () => void) => {
+      if (event === 'did-finish-load') loaded.push(listener)
+    },
+  }
+  return {
+    window: { webContents },
+    stop: () => {
+      stopped = true
+      emit('render-process-gone', {}, webContents, { reason: 'crashed', exitCode: 1 })
+    },
+    load: () => {
+      stopped = false
+      for (const listener of loaded.splice(0)) listener()
+    },
   }
 }
 
@@ -116,6 +141,31 @@ describe('blackoutShortcut', () => {
     jest.runAllTimers()
 
     expect(register).toHaveBeenCalledWith(ESCAPE, expect.any(Function))
+  })
+
+  it('holds the key while the focused window has no running page', () => {
+    const main = windowWithPage()
+    getFocusedWindow.mockReturnValue(main.window)
+    shortcut.init(toggle, { key: 'escape', scope: 'system-wide' })
+    expect(register).not.toHaveBeenCalled()
+
+    main.stop()
+    jest.runAllTimers()
+
+    expect(register).toHaveBeenCalledWith(ESCAPE, expect.any(Function))
+  })
+
+  it('hands the key back to the page once it loads again in the focused window', () => {
+    const main = windowWithPage()
+    getFocusedWindow.mockReturnValue(main.window)
+    shortcut.init(toggle, { key: 'escape', scope: 'system-wide' })
+    main.stop()
+    jest.runAllTimers()
+
+    main.load()
+    jest.runAllTimers()
+
+    expect(unregister).toHaveBeenCalledWith(ESCAPE)
   })
 
   it('does not grab the key while focus moves between two of our own windows', () => {
