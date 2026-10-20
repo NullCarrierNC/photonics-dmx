@@ -146,7 +146,7 @@ describe('AccessoryKeyShortcuts', () => {
 
     expect(register).toHaveBeenCalledWith('F9', expect.any(Function))
     register.mock.calls[0]![1]()
-    expect(fire).toHaveBeenCalledWith({ id: 'smoke-1', trigger: 1 })
+    expect(fire).toHaveBeenCalledWith({ id: 'smoke-1', trigger: 1, binding: key('F9') })
   })
 
   it('fires once for a key held down while the OS repeats it', () => {

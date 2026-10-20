@@ -1,5 +1,10 @@
 import equal from 'fast-deep-equal'
-import type { AccessoryTrigger, DmxAccessory, TriggeredAccessory } from '../types/accessories'
+import type {
+  AccessoryKeyBinding,
+  AccessoryTrigger,
+  DmxAccessory,
+  TriggeredAccessory,
+} from '../types/accessories'
 import { isCueType, startsLook, type CueData, type CueType } from '../cues/types/cueTypes'
 import type { AccessoryOutputState } from './AccessoryOutputState'
 import type { MasterOutputState } from './MasterOutputState'
@@ -163,11 +168,20 @@ export class AccessoryRuntime {
     else this.release((holder) => holder === 'strobe')
   }
 
-  /** A key trigger's press or release. `trigger` is its index in the accessory's triggers. */
-  public keyEdge(id: string, trigger: number, edge: 'down' | 'up'): void {
+  /**
+   * A key trigger's press or release. `trigger` is its index in the accessory's triggers, and an
+   * edge whose binding is not that trigger's, from a list the sender had not caught up with, is
+   * ignored.
+   */
+  public keyEdge(
+    id: string,
+    trigger: number,
+    binding: AccessoryKeyBinding,
+    edge: 'down' | 'up',
+  ): void {
     const entry = this.entries.get(id)
     const key = entry?.accessory.triggers[trigger]
-    if (!entry || key?.type !== 'key') return
+    if (!entry || key?.type !== 'key' || !equal(key.binding, binding)) return
     if (edge === 'up') {
       this.letGo(entry, (holder) => holder === `key:${trigger}`)
       return

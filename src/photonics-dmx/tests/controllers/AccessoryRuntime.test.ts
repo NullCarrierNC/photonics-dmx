@@ -8,6 +8,7 @@ import { fixedAccessory, smokeMachine } from '../helpers/accessories'
 import type { DmxAccessory, TriggeredAccessory } from '../../types/accessories'
 
 const F9 = { code: 'F9', ctrl: false, alt: false, shift: false, meta: false }
+const F10 = { ...F9, code: 'F10' }
 
 function setup(accessories: DmxAccessory[] = [smokeMachine()]) {
   const output = new AccessoryOutputState()
@@ -204,7 +205,7 @@ describe('AccessoryRuntime one-shot triggers', () => {
       }),
     ])
 
-    runtime.keyEdge('smoke-1', 0, 'down')
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
     runtime.observeCueFrame(frame({ bonusEffect: true }))
     gameEnd(runtime)
 
@@ -223,7 +224,7 @@ describe('AccessoryRuntime one-shot triggers', () => {
     ])
 
     runtime.observeCueFrame(frame({ bonusEffect: true }))
-    runtime.keyEdge('smoke-1', 1, 'down')
+    runtime.keyEdge('smoke-1', 1, F9, 'down')
     gameEnd(runtime)
 
     expect(firing()).toBe(true)
@@ -471,7 +472,7 @@ describe('AccessoryRuntime lighting cue triggers', () => {
       }),
     ])
 
-    runtime.keyEdge('smoke-1', 1, 'down')
+    runtime.keyEdge('smoke-1', 1, F9, 'down')
     runtime.observeCueFrame(frame({ lightingCue: CueType.Chorus }))
 
     expect(firing()).toBe(true)
@@ -528,17 +529,17 @@ describe('AccessoryRuntime with more than one holding trigger', () => {
         maxDurationMs: 10_000,
         triggers: [
           { type: 'key', binding: F9, mode: 'while-held', scope: 'focused' },
-          { type: 'key', binding: { ...F9, code: 'F10' }, mode: 'while-held', scope: 'focused' },
+          { type: 'key', binding: F10, mode: 'while-held', scope: 'focused' },
         ],
       }),
     ])
 
-    runtime.keyEdge('smoke-1', 0, 'down')
-    runtime.keyEdge('smoke-1', 1, 'down')
-    runtime.keyEdge('smoke-1', 0, 'up')
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
+    runtime.keyEdge('smoke-1', 1, F10, 'down')
+    runtime.keyEdge('smoke-1', 0, F9, 'up')
     expect(firing()).toBe(true)
 
-    runtime.keyEdge('smoke-1', 1, 'up')
+    runtime.keyEdge('smoke-1', 1, F10, 'up')
     expect(firing()).toBe(false)
   })
 
@@ -578,8 +579,8 @@ describe('AccessoryRuntime keys', () => {
       }),
     ])
 
-    runtime.keyEdge('smoke-1', 0, 'down')
-    runtime.keyEdge('smoke-1', 0, 'up')
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
+    runtime.keyEdge('smoke-1', 0, F9, 'up')
     expect(firing()).toBe(true)
     jest.advanceTimersByTime(600)
 
@@ -593,11 +594,36 @@ describe('AccessoryRuntime keys', () => {
       }),
     ])
 
-    runtime.keyEdge('smoke-1', 0, 'down')
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
     expect(firing()).toBe(true)
-    runtime.keyEdge('smoke-1', 0, 'up')
+    runtime.keyEdge('smoke-1', 0, F9, 'up')
 
     expect(firing()).toBe(false)
+  })
+
+  it('ignores a press whose key is not the one its trigger is bound to', () => {
+    const { runtime, firing } = setup([
+      smokeMachine({
+        triggers: [{ type: 'key', binding: F9, mode: 'one-shot', scope: 'focused' }],
+      }),
+    ])
+
+    runtime.keyEdge('smoke-1', 0, F10, 'down')
+
+    expect(firing()).toBe(false)
+  })
+
+  it('ignores a release whose key is not the one its trigger is bound to', () => {
+    const { runtime, firing } = setup([
+      smokeMachine({
+        triggers: [{ type: 'key', binding: F9, mode: 'while-held', scope: 'focused' }],
+      }),
+    ])
+
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
+    runtime.keyEdge('smoke-1', 0, F10, 'up')
+
+    expect(firing()).toBe(true)
   })
 
   it('fires a key without a live input', () => {
@@ -608,7 +634,7 @@ describe('AccessoryRuntime keys', () => {
     ])
     live.input = false
 
-    runtime.keyEdge('smoke-1', 0, 'down')
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
 
     expect(firing()).toBe(true)
   })
@@ -701,7 +727,7 @@ describe('AccessoryRuntime held fault', () => {
     ])
     live.held = true
 
-    runtime.keyEdge('smoke-1', 0, 'down')
+    runtime.keyEdge('smoke-1', 0, F9, 'down')
 
     expect(firing()).toBe(false)
   })
@@ -752,7 +778,7 @@ describe('AccessoryRuntime with the DMX Console holding the wire', () => {
     ])
     live.console = true
 
-    runtime.keyEdge('smoke-1', 1, 'down')
+    runtime.keyEdge('smoke-1', 1, F9, 'down')
     runtime.observeRb3Fog(true)
 
     expect(firing()).toBe(false)

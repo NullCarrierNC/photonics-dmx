@@ -2,6 +2,7 @@
  * Direct lighting control: stage kit, clock rate, master output, and the manual DMX console buffer.
  */
 import type { FixtureConfig } from '../../../photonics-dmx/types'
+import type { AccessoryKeyBinding } from '../../../photonics-dmx/types/accessories'
 import { CONFIG, LIGHT } from '../../../shared/ipcChannels'
 import { orThrow } from './ipcResult'
 import type { MotionRuntimeDomain } from '../../../shared/ipc/common'
@@ -45,8 +46,12 @@ export const getAccessoryStates = () =>
 
 export const testAccessory = (id: string) => window.api.invoke(LIGHT.TEST_ACCESSORY, { id })
 
-export const sendAccessoryKeyEdge = (id: string, trigger: number, edge: 'down' | 'up') =>
-  window.api.invoke(LIGHT.ACCESSORY_KEY_EDGE, { id, trigger, edge })
+export const sendAccessoryKeyEdge = (
+  id: string,
+  trigger: number,
+  binding: AccessoryKeyBinding,
+  edge: 'down' | 'up',
+) => window.api.invoke(LIGHT.ACCESSORY_KEY_EDGE, { id, trigger, binding, edge })
 
 /** Partial update: omitted fields are left as they are. Returns the resulting state. */
 export const setMasterOutput = (update: {

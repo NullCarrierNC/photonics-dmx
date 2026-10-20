@@ -11,6 +11,7 @@ import type {
   MasterOutputUpdate,
 } from '../../photonics-dmx/controllers/MasterOutputState'
 import type { AccessoryStateView } from '../../photonics-dmx/controllers/AccessoryRuntime'
+import type { AccessoryKeyBinding } from '../../photonics-dmx/types/accessories'
 import type { IpcErrorResult, IpcSavedResult, IpcSuccessResult } from './common'
 
 export interface SenderInvokeMap {
@@ -85,9 +86,12 @@ export interface SenderInvokeMap {
     request: { id: string }
     response: IpcSuccessResult | IpcErrorResult
   }
-  /** A key trigger pressed or released in a Photonics window. `trigger` indexes its triggers. */
+  /**
+   * A key trigger pressed or released in a Photonics window. `trigger` indexes its triggers, and
+   * `binding` is the key that trigger had in the window's list.
+   */
   [LIGHT.ACCESSORY_KEY_EDGE]: {
-    request: { id: string; trigger: number; edge: 'down' | 'up' }
+    request: { id: string; trigger: number; binding: AccessoryKeyBinding; edge: 'down' | 'up' }
     response: IpcSuccessResult | IpcErrorResult
   }
   [LIGHT.CONSOLE_SET_FIXTURE_CONFIG]: {

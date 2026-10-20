@@ -57,7 +57,7 @@ function parseFixedChannel(raw: unknown, path: string): Result<AccessoryFixedCha
   return { ok: true, value: { channel: raw.channel, value: raw.value } }
 }
 
-function parseKeyBinding(raw: unknown, path: string): Result<AccessoryKeyBinding> {
+export function parseKeyBinding(raw: unknown, path: string): Result<AccessoryKeyBinding> {
   if (!isPlainObject(raw)) return fail(`${path} must be an object`)
   if (typeof raw.code !== 'string' || !/^[A-Za-z0-9]+$/.test(raw.code)) {
     return fail(`${path}.code must name a key`)
