@@ -167,7 +167,7 @@ export function accessoryKeyAccelerator(binding: AccessoryKeyBinding): string | 
   return [...mods, key].join('+')
 }
 
-/** A function key or a chord with Ctrl, Alt or Meta, the keys no typing takes. */
+/** A function key or a chord with Ctrl, Alt or Meta, AltGr and Option chords included. */
 export function isFunctionKeyOrChord(binding: AccessoryKeyBinding): boolean {
   return FUNCTION_KEY.test(binding.code) || binding.ctrl || binding.alt || binding.meta
 }
