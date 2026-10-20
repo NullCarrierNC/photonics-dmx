@@ -1111,14 +1111,11 @@ describe('EffectExecutionEngine', () => {
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
       )
 
-      const startTime = Date.now()
-      const promise = engine.triggerEffect(createCueData())
-      const callTime = Date.now() - startTime
+      engine.triggerEffect(createCueData())
 
-      // Should return immediately, not wait for action to complete
-      expect(callTime).toBeLessThan(100)
-
-      await promise // Wait for actual completion
+      // The call hands the 1000 ms action to the sequencer and holds nothing for its duration.
+      expect(mockSequencer.addEffect).toHaveBeenCalledTimes(1)
+      expect(engine.isBusy()).toBe(false)
     })
   })
 
