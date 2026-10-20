@@ -15,6 +15,9 @@ import { LIGHT, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
 import { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
 import { calledFromRenderer } from '../helpers/rendererEvent'
+import { fakeIpcMain, simulationHost } from '../helpers/simulationHost'
+import { SimulationParticipants } from '../../controllers/SimulationParticipants'
+import { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
 
 type Handler = (...args: unknown[]) => Promise<unknown> | unknown
 
@@ -145,3 +148,69 @@ function lastCueData(sent: jest.Mock): { postProcessing: string } {
   const calls = sent.mock.calls.filter((call) => call[0] === RENDERER_RECEIVE.CUE_HANDLED)
   return calls[calls.length - 1]![1] as { postProcessing: string }
 }
+
+describe('a simulated venue look', () => {
+  /** The handlers over a real venue stage, with the participants an input stops kept. */
+  function simulatedLook() {
+    const venue = new VenueFrameProcessor()
+    const participants = new SimulationParticipants()
+    const ipc = fakeIpcMain()
+    setupSimulationHandlers(
+      ipc.ipcMain,
+      simulationHost({
+        addSimulationParticipant: (participant) => participants.add(participant),
+        preemptSimulation: () => participants.stopAll(),
+        getVenueFrameProcessor: () => venue,
+      }),
+    )
+    const apply = (state: string) => ipc.invoke(LIGHT.SIMULATE_POST_PROCESSING, { state })
+    return { ...ipc, venue, apply, inputTakesRig: () => participants.stopAll() }
+  }
+
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+  it('returns the venue stage to Default when an input takes the rig', async () => {
+    const run = simulatedLook()
+    await expect(run.apply('PhotoNegative')).resolves.toBe(true)
+
+    await run.inputTakesRig()
+
+    expect(run.venue.getVenuePostProcessing()).toBe('Default')
+  })
+
+  it.each(['did-navigate', 'destroyed', 'render-process-gone'])(
+    'returns the venue stage to Default when the page that applied it emits %s',
+    async (gone) => {
+      const run = simulatedLook()
+      await run.apply('BlackAndWhite')
+
+      run.page.emit(gone)
+      await settle()
+
+      expect(run.venue.getVenuePostProcessing()).toBe('Default')
+    },
+  )
+
+  it('leaves the venue state a live input set when the page goes', async () => {
+    const run = simulatedLook()
+    await run.apply('PhotoNegative')
+    await run.inputTakesRig()
+    run.venue.setVenuePostProcessing('SepiaTone')
+
+    run.page.emit('destroyed')
+    await settle()
+
+    expect(run.venue.getVenuePostProcessing()).toBe('SepiaTone')
+  })
+
+  it('leaves the venue state a live input set when another input takes the rig', async () => {
+    const run = simulatedLook()
+    await run.apply('PhotoNegative')
+    await run.inputTakesRig()
+    run.venue.setVenuePostProcessing('SepiaTone')
+
+    await run.inputTakesRig()
+
+    expect(run.venue.getVenuePostProcessing()).toBe('SepiaTone')
+  })
+})
