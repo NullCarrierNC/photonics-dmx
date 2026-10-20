@@ -207,17 +207,17 @@ class CueHandler extends EventEmitter {
     this.refusedStrobe = null
   }
 
-  /** Stops the strobe slot as a Strobe_Off does, leaving per-frame edge baselines alone. */
+  /** Stops this rig's strobe as a Strobe_Off does, leaving per-frame edge baselines alone. */
   public stopActiveStrobe(): void {
     this.strobeStopHold.cancel()
     this.refusedStrobe = null
     if (this.currentStrobeCue) {
-      this.currentStrobeCue.onStop?.()
+      this.currentStrobeCue.onStop?.(this._sequencer)
       this.currentStrobeCue = null
       this.currentStrobeType = null
     }
     this.strobeFlash.reset()
-    this.strobeState.setActive(null, 'net')
+    this.strobeState.setActive(null, 'net', this)
   }
 
   /**
@@ -488,7 +488,7 @@ class CueHandler extends EventEmitter {
         this.strobeStopHold.cancel()
         // Strobes run on top of primary and secondary overlays; track separately so Strobe_Off only clears strobes.
         if (this.currentStrobeCue && this.currentStrobeCue !== cue) {
-          this.currentStrobeCue.onStop?.()
+          this.currentStrobeCue.onStop?.(this._sequencer)
           this.currentStrobeCue = null
         }
         if (this.currentStrobeCue !== cue) {
@@ -497,7 +497,7 @@ class CueHandler extends EventEmitter {
         }
         this.currentStrobeCue = cue
         this.currentStrobeType = cueType
-        this.strobeState.setActive(cueTypeToStrobeSlot(cueType), 'net')
+        this.strobeState.setActive(cueTypeToStrobeSlot(cueType), 'net', this)
       } else if (incomingIsSecondary) {
         // Non-strobe overlays run concurrently with primary and strobes, but replace the existing secondary overlay.
         if (this.currentSecondaryCue !== cue) {

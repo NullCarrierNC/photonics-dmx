@@ -93,4 +93,24 @@ export class StrobeFlashStart {
     this.waitingOn = null
     this.eventsLeft = 0
   }
+
+  /** How long the latest lit submission's first step fades in. */
+  private fadeMs = 0
+
+  /** Notes an effect as {@link submitted} does, and keeps how long a lit first step fades in. */
+  public submittedWithFade(effect: Effect): void {
+    this.submitted(effect)
+    if (showsLight(effect)) this.fadeMs = effect.transitions[0].transform.duration
+  }
+
+  /** How long the flash that began at {@link startedAt} fades in before it reaches its level. */
+  public fadeInMs(): number {
+    return this.fadeMs
+  }
+
+  /** Starts over as {@link reset} does, from a flash at `startedAt` fading in for `fadeInMs`. */
+  public resetWithFade(startedAt: number | null, fadeInMs: number): void {
+    this.reset(startedAt)
+    this.fadeMs = fadeInMs
+  }
 }

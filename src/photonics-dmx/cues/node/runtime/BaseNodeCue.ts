@@ -144,8 +144,10 @@ export abstract class BaseNodeCue implements INetCue {
     })
   }
 
-  onStop(): void {
-    for (const state of this.states.values()) {
+  /** Stops every rig's run, or with `sequencer` that rig's alone. */
+  onStop(sequencer?: ILightingController): void {
+    for (const [rig, state] of this.states) {
+      if (sequencer && rig !== sequencer) continue
       state.engine?.cancelAll(this.skipEffectRemovalOnStop)
       state.engine = null
       state.session.resetForStop()

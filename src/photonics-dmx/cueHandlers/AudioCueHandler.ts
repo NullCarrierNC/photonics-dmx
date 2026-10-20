@@ -58,11 +58,11 @@ export class AudioCueHandler extends EventEmitter {
   private readonly strobeStopHold = new StrobeStopHold()
   /**
    * Strobes another strobe replaced, each with the hold that ends it once the flash it was showing
-   * has been shown and when that flash started.
+   * has been shown, when that flash started and how long it faded in.
    */
   private readonly retiringStrobes = new Map<
     IAudioCue,
-    { hold: StrobeStopHold; flashedAt: number }
+    { hold: StrobeStopHold; flashedAt: number; fadeInMs: number }
   >()
   /**
    * The strobe Strobes Disabled kept off. The frames go on carrying it, and it stays off until they
@@ -92,13 +92,15 @@ export class AudioCueHandler extends EventEmitter {
     })
     this.unsubscribeStrobeGate = this.strobeState.onOutputDisabled(() => this.refuseRunningStrobe())
     this.unsubscribeEffectApplied = this.sequencer.onEffectApplied((effect) => {
-      if (effect.source === this.currentStrobeCue?.id) this.strobeFlash.submitted(effect)
+      const strobe = this.currentStrobeCue
+      if (!strobe || effect.source !== strobe.id) return
+      this.strobeFlash.submittedWithFade(effect)
     })
   }
 
   /** Stops the running strobe as a frame with no strobe does, and keeps it off. */
   private refuseRunningStrobe(): void {
-    this.endRetiringStrobes((cue) => cue.onStop?.())
+    this.endRetiringStrobes((cue) => cue.onStop?.(this.sequencer))
     const running = this.currentStrobeCue
     if (!running) return
     this.stopStrobe()
@@ -328,28 +330,30 @@ export class AudioCueHandler extends EventEmitter {
       retiring?.hold.cancel()
       this.retiringStrobes.delete(cue)
       this.currentStrobeCue = cue
-      this.strobeFlash.reset(retiring?.flashedAt ?? null)
+      this.strobeFlash.resetWithFade(retiring?.flashedAt ?? null, retiring?.fadeInMs ?? 0)
     }
-    this.strobeState.setActive(audioCueTypeToStrobeSlot(cueType), 'audio')
+    this.strobeState.setActive(audioCueTypeToStrobeSlot(cueType), 'audio', this)
   }
 
   /**
    * Ends a strobe another one replaced once the flash it is showing has been shown, as a frame with
    * no strobe ends it. Its graph stops at once, so it raises nothing over its replacement, and a
-   * pick of it before then starts it afresh. A strobe that has lit nothing stops at once.
+   * pick of it before then starts it afresh. A strobe that has lit nothing stops at once. The
+   * retire and the stop act on this rig's run of the cue alone.
    */
   private retireStrobe(cue: IAudioCue | null, flashedAt: number | null): void {
     if (!cue) return
     if (flashedAt === null) {
-      cue.onStop?.()
+      cue.onStop?.(this.sequencer)
       return
     }
-    cue.retire?.()
+    cue.retire?.(this.sequencer)
     const hold = new StrobeStopHold()
-    this.retiringStrobes.set(cue, { hold, flashedAt })
-    hold.stopAfter(flashedAt, this.flashHoldMs(), () => {
+    const fadeInMs = this.strobeFlash.fadeInMs()
+    this.retiringStrobes.set(cue, { hold, flashedAt, fadeInMs })
+    hold.stopAfter(flashedAt + fadeInMs, this.flashHoldMs(), () => {
       this.retiringStrobes.delete(cue)
-      cue.onStop?.()
+      cue.onStop?.(this.sequencer)
     })
   }
 
@@ -362,7 +366,10 @@ export class AudioCueHandler extends EventEmitter {
     this.retiringStrobes.clear()
   }
 
-  /** How long a strobe's flash is held, counted from when it started. */
+  /**
+   * The first flash hold, {@link firstFlashMs}. A stop and a retire count it from when the flash
+   * reaches its level, after its fade-in.
+   */
   private flashHoldMs(): number {
     return firstFlashMs(this.sequencer.getFrameIntervalMs(), getDmxOutputRateHz())
   }
@@ -377,7 +384,9 @@ export class AudioCueHandler extends EventEmitter {
       this.stopStrobe()
       return
     }
-    this.strobeStopHold.stopAfter(flashedAt, this.flashHoldMs(), () => this.stopStrobe())
+    this.strobeStopHold.stopAfter(flashedAt + this.strobeFlash.fadeInMs(), this.flashHoldMs(), () =>
+      this.stopStrobe(),
+    )
   }
 
   /** Stops the running strobe and gives up the strobe slot. The frames' next strobe runs. */
@@ -385,9 +394,9 @@ export class AudioCueHandler extends EventEmitter {
     this.strobeStopHold.cancel()
     this.refusedStrobe = null
     if (!this.currentStrobeCue) return
-    this.currentStrobeCue.onStop?.()
+    this.currentStrobeCue.onStop?.(this.sequencer)
     this.currentStrobeCue = null
-    this.strobeState.setActive(null, 'audio')
+    this.strobeState.setActive(null, 'audio', this)
   }
 
   /**
@@ -414,8 +423,8 @@ export class AudioCueHandler extends EventEmitter {
       this.currentStrobeCue = null
     }
     this.refusedStrobe = null
-    // Unconditional: an interrupted audio strobe (processing stops with no explicit clear) must
-    // not leave the shared StrobeStateManager stuck on a slot.
+    // Unconditional and for every rig's claim: an interrupted audio strobe (processing stops with
+    // no explicit clear) must not leave the shared StrobeStateManager stuck on a slot.
     this.strobeState.setActive(null, 'audio')
     // The motion cue is shared by every chain, and clearing it takes its effects off each one.
     this.motionCoordinator.stop(stopAndClear)
