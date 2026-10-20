@@ -96,6 +96,7 @@ export class ConfigurationManager {
   private accessories: ConfigFile<DmxAccessoriesConfig>
   private configCorruptRecovery: ConfigCorruptInfo[] = []
   private onRecoveryQueued: (() => void) | undefined
+  private onUserLightsChanged: ((lights: DmxFixture[]) => void) | undefined
 
   /** Clears and returns batched config recovery events (for one main → renderer send). */
   public drainConfigCorruptRecovery(): ConfigCorruptInfo[] {
@@ -116,6 +117,11 @@ export class ConfigurationManager {
    */
   public setRecoveryQueuedListener(listener: () => void): void {
     this.onRecoveryQueued = listener
+  }
+
+  /** Called with the stored fixture templates each time a write changes them. */
+  public setUserLightsChangedListener(listener: (lights: DmxFixture[]) => void): void {
+    this.onUserLightsChanged = listener
   }
 
   constructor() {
@@ -408,9 +414,21 @@ export class ConfigurationManager {
   /**
    * Writes the templates `change` makes from the stored ones, then realigns every rig to them. A
    * rig write that fails puts the previous templates back, unless another write has replaced the
-   * templates since. Returns true when at least one rig changed.
+   * templates since. Returns true when at least one rig changed. Announces the stored templates
+   * whenever the call leaves them changed.
    */
   private async writeTemplatesAndSyncRigs(
+    change: (current: UserLightsConfig) => UserLightsConfig,
+  ): Promise<boolean> {
+    const before = this.userLights.get()
+    try {
+      return await this.writeTemplatesThenSyncRigs(change)
+    } finally {
+      if (this.userLights.get() !== before) this.onUserLightsChanged?.(this.getUserLights())
+    }
+  }
+
+  private async writeTemplatesThenSyncRigs(
     change: (current: UserLightsConfig) => UserLightsConfig,
   ): Promise<boolean> {
     let previous: UserLightsConfig | undefined

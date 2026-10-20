@@ -33,6 +33,7 @@ import {
   ConfigStrobeType,
   DEFAULT_MOVING_HEAD_FIXTURE_CONFIG,
   FixtureTypes,
+  type DmxFixture,
   type DmxRig,
   type RgbMovingHeadFixture,
 } from '../../../photonics-dmx/types'
@@ -113,11 +114,15 @@ const templatePanHomeOnDisk = () =>
  * Runs one pan home edit through the console against the files on disk, each named file taking
  * the given number of writes from the edit onwards and refusing every write after them.
  */
-async function editPanHome(writesLeft: Record<string, number>) {
+async function editPanHome(
+  writesLeft: Record<string, number>,
+  onTemplatesChanged?: (lights: DmxFixture[]) => void,
+) {
   const config = new ConfigurationManager()
   // Each save queues behind the one the load starts for a file it migrates.
   await config.saveUserLights(config.getUserLights())
   await config.saveDmxRig(RIG)
+  if (onTemplatesChanged) config.setUserLightsChangedListener(onTemplatesChanged)
   for (const [file, left] of Object.entries(writesLeft)) mockUnwritable.set(file, left)
   let restarts = 0
   const controller = new ConsoleModeController({
@@ -168,5 +173,24 @@ describe('Console fixture edit on a template file that cannot be written', () =>
     })
     expect(rigPanHomeOnDisk()).toBe(80)
     expect(restarts()).toBe(1)
+  })
+})
+
+describe('Console fixture edit announcing the templates', () => {
+  it('announces the calibrated template it saved', async () => {
+    const announced: DmxFixture[][] = []
+    const { result } = await editPanHome({}, (lights) => announced.push(lights))
+
+    expect(result).toEqual({ success: true })
+    expect(announced).toEqual([
+      [expect.objectContaining({ id: 'tpl-mh', config: expect.objectContaining({ panHome: 80 }) })],
+    ])
+  })
+
+  it('announces nothing when the template file refuses the edit', async () => {
+    const announced: DmxFixture[][] = []
+    await editPanHome({ 'lights.json': 0 }, (lights) => announced.push(lights))
+
+    expect(announced).toEqual([])
   })
 })

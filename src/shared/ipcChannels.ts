@@ -288,6 +288,8 @@ export const RENDERER_RECEIVE = {
    * the write may start, and whether or not that restart succeeds.
    */
   DMX_RIGS_CHANGED: 'dmx-rigs:changed',
+  /** Main wrote the light templates, so every window holding them takes the list it carries. */
+  MY_LIGHTS_CHANGED: 'my-lights:changed',
   /**
    * A settings file recovery happened while the app runs. Collect it with
    * GET_CORRUPT_RECOVERY_EVENTS.

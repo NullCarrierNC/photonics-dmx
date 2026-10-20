@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import { emitIpc, resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
@@ -104,7 +104,7 @@ describe('AudioPreviewPage audio switch', () => {
     await waitFor(() => expect(audioSwitch().closest('[title]')).not.toBeNull())
 
     act(() => {
-      fireEvent.focus(window)
+      emitIpc(RENDERER_RECEIVE.MY_LIGHTS_CHANGED, [validLight])
     })
 
     await waitFor(() => expect(audioSwitch().disabled).toBe(false))

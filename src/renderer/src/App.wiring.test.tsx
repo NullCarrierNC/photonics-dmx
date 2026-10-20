@@ -14,6 +14,13 @@ import {
 } from './atoms'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { Pages } from './types'
+import * as ipcApi from './ipcApi'
+import {
+  DEFAULT_MOVING_HEAD_FIXTURE_CONFIG,
+  FixtureTypes,
+  type DmxFixture,
+  type RgbMovingHeadFixture,
+} from '../../photonics-dmx/types'
 
 jest.mock('./services/AudioCaptureManager', () => ({
   AudioCaptureManager: class {
@@ -63,6 +70,16 @@ import { DarkModeProvider } from './DarkModeProvider'
 const library = [{ id: 'library-light' }]
 const myLights = [{ id: 'my-light' }]
 const rigs = [{ id: 'rig-1' }]
+const calibratedSpot: RgbMovingHeadFixture = {
+  id: 'my-light',
+  position: 0,
+  fixture: FixtureTypes.RGBMH,
+  label: 'Spot',
+  name: 'Spot',
+  isStrobeEnabled: false,
+  channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, pan: 5, tilt: 6 },
+  config: { ...DEFAULT_MOVING_HEAD_FIXTURE_CONFIG, invertPan: true },
+}
 
 function renderApp(page: Pages = Pages.Status) {
   return renderWithProviders(
@@ -109,6 +126,39 @@ describe('App', () => {
     await waitFor(() => expect(store.get(dmxRigsLoadedAtom)).toBe(true))
     expect(store.get(dmxRigsLoadFailedAtom)).toBe(false)
     expect(store.get(dmxRigsAtom)).toEqual(rigs)
+  })
+
+  it('reads the light templates again after a controller restart', async () => {
+    const { store } = renderApp()
+    await waitFor(() => expect(store.get(myDmxLightsAtom)).toEqual(myLights))
+
+    jest.mocked(ipcApi.getMyLights).mockResolvedValue([calibratedSpot])
+    act(() => emitIpc(RENDERER_RECEIVE.CONTROLLERS_RESTARTED, undefined))
+
+    await waitFor(() => expect(store.get(myDmxLightsAtom)).toEqual([calibratedSpot]))
+  })
+
+  it('takes the light templates main announces', async () => {
+    const { store } = renderApp()
+    await waitFor(() => expect(store.get(myDmxLightsAtom)).toEqual(myLights))
+
+    act(() => emitIpc(RENDERER_RECEIVE.MY_LIGHTS_CHANGED, [calibratedSpot]))
+
+    expect(store.get(myDmxLightsAtom)).toEqual([calibratedSpot])
+  })
+
+  it('keeps an announced template list over a read that answers after it', async () => {
+    let answerRead!: (lights: DmxFixture[]) => void
+    jest
+      .mocked(ipcApi.getMyLights)
+      .mockImplementationOnce(() => new Promise<DmxFixture[]>((resolve) => (answerRead = resolve)))
+    const { store } = renderApp()
+    await waitFor(() => expect(ipcApiMock.getMyLights).toHaveBeenCalled())
+
+    act(() => emitIpc(RENDERER_RECEIVE.MY_LIGHTS_CHANGED, [calibratedSpot]))
+    await act(async () => answerRead([]))
+
+    expect(store.get(myDmxLightsAtom)).toEqual([calibratedSpot])
   })
 
   it('routes the current page and follows a page change', async () => {

@@ -11,6 +11,7 @@
 import { CUE, LIGHT, RENDERER_RECEIVE, RENDERER_SEND } from '../ipcChannels'
 import type { MasterOutputSnapshot } from '../../photonics-dmx/controllers/MasterOutputState'
 import type { BlackoutShortcutBinding } from '../blackoutShortcut'
+import type { DmxFixture } from '../../photonics-dmx/types'
 import type { DmxAccessory } from '../../photonics-dmx/types/accessories'
 import type { AccessoryStateView } from '../../photonics-dmx/controllers/AccessoryRuntime'
 import type { NoticesSnapshot, PacketFormatWarning } from '../notices'
@@ -103,6 +104,7 @@ export interface IpcEventMap {
   [RENDERER_RECEIVE.AUDIO_ERROR]: AudioErrorPayload
   [RENDERER_RECEIVE.CONTROLLERS_RESTARTED]: undefined
   [RENDERER_RECEIVE.DMX_RIGS_CHANGED]: undefined
+  [RENDERER_RECEIVE.MY_LIGHTS_CHANGED]: DmxFixture[]
   [RENDERER_RECEIVE.CONFIG_RECOVERY_QUEUED]: undefined
   [RENDERER_RECEIVE.NOTICES_CHANGED]: NoticesSnapshot
   [RENDERER_RECEIVE.NOTICES_OPEN_PAGE]: undefined
