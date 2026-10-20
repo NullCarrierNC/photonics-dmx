@@ -3,6 +3,7 @@ import { LightTransitionController } from './LightTransitionController'
 import { ILayerManager, ISystemEffectsController } from './interfaces'
 import { createLogger } from '../../../shared/logger'
 import { BLACKOUT_LAYER } from '../../constants/nodeConstants'
+import { opaqueShown } from './lightBlending'
 const log = createLogger('SystemEffectsController')
 
 /**
@@ -138,17 +139,15 @@ export class SystemEffectsController implements ISystemEffectsController {
             layer: BLACKOUT_LAYER,
           }
 
-          // Fade from the light's current blended output, not its layer-0 state: a colour effect
-          // on a higher layer (or no layer-0 state at all) would otherwise pop or snap to black at
-          // the start of the fade instead of dimming smoothly from what is actually on screen.
+          // The fade starts from the colour the light shows, every layer blended, drawn opaque over
+          // the layers below, so it dims from what is on screen.
           const showing =
             this.lightTransitionController.getFinalLightState(lightId) ??
             this.lightTransitionController.getLightState(lightId, 0)
-          const { pan: _pan, tilt: _tilt, ...fadeFrom } = showing
           this.lightTransitionController.setTransition(
             lightId,
             BLACKOUT_LAYER,
-            fadeFrom,
+            opaqueShown(showing),
             blackoutTransition.transform.color,
             blackoutTransition.transform.duration,
             blackoutTransition.transform.easing,
