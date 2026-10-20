@@ -813,6 +813,67 @@ describe('AccessoryRuntime list changes', () => {
     expect(firing()).toBe(false)
   })
 
+  it('keeps a running cooldown through an edit', () => {
+    const { runtime, output, firing } = setup([
+      smokeMachine({ maxDurationMs: 500, cooldownMs: 10_000 }),
+    ])
+    runtime.observeRb3Fog(true)
+    runtime.observeRb3Fog(false)
+    jest.advanceTimersByTime(4000)
+
+    output.setAccessories([smokeMachine({ maxDurationMs: 800, cooldownMs: 10_000 })])
+    runtime.observeRb3Fog(true)
+    expect(firing()).toBe(false)
+    expect(runtime.getStates()).toEqual([{ id: 'smoke-1', phase: 'cooldown', remainingMs: 6000 }])
+
+    runtime.observeRb3Fog(false)
+    jest.advanceTimersByTime(6000)
+    runtime.observeRb3Fog(true)
+    expect(firing()).toBe(true)
+  })
+
+  it('keeps a running cooldown through a disable and enable', () => {
+    const accessory = smokeMachine({ maxDurationMs: 500, cooldownMs: 10_000 })
+    const { runtime, output, firing } = setup([accessory])
+    runtime.observeRb3Fog(true)
+    runtime.observeRb3Fog(false)
+
+    output.setAccessories([{ ...accessory, enabled: false }])
+    output.setAccessories([accessory])
+    runtime.observeRb3Fog(true)
+
+    expect(firing()).toBe(false)
+    expect(runtime.getStates()[0]?.phase).toBe('cooldown')
+  })
+
+  it('starts the cooldown of a burst an edit stops', () => {
+    const { runtime, output, firing } = setup([
+      smokeMachine({ maxDurationMs: 5000, cooldownMs: 10_000 }),
+    ])
+    runtime.observeRb3Fog(true)
+
+    output.setAccessories([smokeMachine({ maxDurationMs: 6000, cooldownMs: 10_000 })])
+    runtime.observeRb3Fog(false)
+    runtime.observeRb3Fog(true)
+
+    expect(firing()).toBe(false)
+    expect(runtime.getStates()[0]?.phase).toBe('cooldown')
+  })
+
+  it('ends a cooldown an edit carried on a controller restart', () => {
+    const accessory = smokeMachine({ maxDurationMs: 500, cooldownMs: 10_000 })
+    const { runtime, output, firing } = setup([accessory])
+    runtime.observeRb3Fog(true)
+    runtime.observeRb3Fog(false)
+
+    output.setAccessories([{ ...accessory, enabled: false }])
+    runtime.stopAll()
+    output.setAccessories([accessory])
+    runtime.observeRb3Fog(true)
+
+    expect(firing()).toBe(true)
+  })
+
   it('announces each state with the time left', () => {
     const { runtime, states } = setup([smokeMachine({ maxDurationMs: 1000 })])
 

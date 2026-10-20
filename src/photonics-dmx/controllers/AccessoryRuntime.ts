@@ -80,12 +80,14 @@ export type AccessoryTestResult = { success: true } | { success: false; error: s
  *
  * Game triggers fire only while a live input runs, which is never while a simulation does. The
  * Accessories gate, blackout and the DMX Console holding the wire refuse every fire and end every
- * burst, and a cooldown keeps counting through them. A held fault refuses every fire, keys and the
- * Test button included.
+ * burst, and a cooldown keeps counting through them, and through an edit or an enable toggle of the
+ * accessory. A held fault refuses every fire, keys and the Test button included.
  */
 export class AccessoryRuntime {
   private readonly timers: AccessoryTimers
   private entries = new Map<string, Entry>()
+  /** When each accessory a list edit replaced or removed during a burst or cooldown may fire again. */
+  private readonly cooldownsLeft = new Map<string, number>()
   private list: readonly DmxAccessory[] = []
   private yargFog = false
   private yargBonus = false
@@ -242,6 +244,7 @@ export class AccessoryRuntime {
    * running cooldown keeps counting unless `cooldowns` ends it too.
    */
   private endBursts(cooldowns = false): void {
+    if (cooldowns) this.cooldownsLeft.clear()
     let changed = false
     for (const entry of this.entries.values()) {
       if (entry.phase === 'idle' || (entry.phase === 'cooldown' && !cooldowns)) continue
@@ -333,25 +336,53 @@ export class AccessoryRuntime {
     this.clearTimer(entry)
     this.deps.output.setFiring(entry.accessory.id, false)
     entry.holders = null
-    const cooldown = entry.accessory.cooldownMs
-    if (cooldown > 0) {
-      entry.phase = 'cooldown'
-      entry.until = this.timers.now() + cooldown
-      entry.timer = this.timers.setTimer(() => {
-        entry.timer = null
-        entry.phase = 'idle'
-        this.announce()
-      }, cooldown)
-    } else {
-      entry.phase = 'idle'
-    }
+    entry.phase = 'idle'
+    this.cool(entry, entry.accessory.cooldownMs)
     this.announce()
   }
 
-  /** Lets go of an entry the list replaced or removed, turning it off if it still fires. */
+  /** Puts an idle entry into a cooldown of `ms`, if there is one to run. */
+  private cool(entry: Entry, ms: number): void {
+    if (ms <= 0) return
+    entry.phase = 'cooldown'
+    entry.until = this.timers.now() + ms
+    entry.timer = this.timers.setTimer(() => {
+      entry.timer = null
+      entry.phase = 'idle'
+      this.announce()
+    }, ms)
+  }
+
+  /**
+   * Lets go of an entry the list replaced or removed, turning it off if it still fires. The
+   * cooldown it was in, or the one its burst would have started, waits for the accessory's id.
+   */
   private drop(entry: Entry): void {
     this.clearTimer(entry)
-    if (entry.phase === 'firing') this.deps.output.setFiring(entry.accessory.id, false)
+    const now = this.timers.now()
+    let until = 0
+    if (entry.phase === 'cooldown') until = entry.until
+    if (entry.phase === 'firing') {
+      this.deps.output.setFiring(entry.accessory.id, false)
+      until = now + entry.accessory.cooldownMs
+    }
+    if (until > now) this.cooldownsLeft.set(entry.accessory.id, until)
+  }
+
+  /** A new entry, in whatever is left of the cooldown a dropped one with its id was owed. */
+  private newEntry(accessory: TriggeredAccessory): Entry {
+    const entry: Entry = {
+      accessory,
+      phase: 'idle',
+      holders: null,
+      origin: 'game',
+      until: 0,
+      timer: null,
+    }
+    const until = this.cooldownsLeft.get(accessory.id)
+    this.cooldownsLeft.delete(accessory.id)
+    if (until !== undefined) this.cool(entry, until - this.timers.now())
+    return entry
   }
 
   private clearTimer(entry: Entry): void {
@@ -361,7 +392,8 @@ export class AccessoryRuntime {
 
   /**
    * Follows the output state's triggered accessories. One saved unchanged keeps its burst, and one
-   * that changed or went starts over idle. A fixed value accessory has nothing to fire.
+   * that changed or went stops, and starts over idle once the cooldown it was owed has run. A fixed
+   * value accessory has nothing to fire.
    */
   private syncList(announce = true): void {
     const list = this.deps.output.getAccessories()
@@ -376,14 +408,7 @@ export class AccessoryRuntime {
         continue
       }
       if (kept) this.drop(kept)
-      next.set(accessory.id, {
-        accessory,
-        phase: 'idle',
-        holders: null,
-        origin: 'game',
-        until: 0,
-        timer: null,
-      })
+      next.set(accessory.id, this.newEntry(accessory))
     }
     for (const [id, entry] of this.entries) {
       if (!next.has(id)) this.drop(entry)
