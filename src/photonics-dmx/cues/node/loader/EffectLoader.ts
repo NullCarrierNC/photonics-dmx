@@ -3,13 +3,14 @@ import * as path from 'path'
 import {
   validateEffectFile,
   validateEffectFileByEffect,
-  validateEffectFileInFolder,
+  type EffectValidationResult,
   type RefusedEffect,
 } from '../schema/validation'
 import { EffectCompiler } from '../compiler/EffectCompiler'
 import { migrateOlderNodeFile, variableRenamesOf } from './migrateOlderNodeFile'
 import { EffectFile, EffectMode, NODE_FILE_VERSION } from '../../types/nodeCueTypes'
 import { createLogger } from '../../../../shared/logger'
+import { errorCode } from '../../../helpers/atomicFileWrite'
 import {
   BaseNodeFileLoader,
   BaseListSummary,
@@ -82,6 +83,31 @@ const effectErrorsOf = (
     ...compileErrors,
   ])
 
+/** Checks a parsed effect file effect by effect, refusing it whole when no effect passes. */
+function checkServed(mode: EffectMode, parsed: unknown): EffectValidationResult {
+  const validation = validateEffectFileByEffect(mode, parsed)
+  if (!validation.valid || !validation.data || validation.data.effects.length > 0) {
+    return validation
+  }
+  const refused = validation.refused ?? []
+  return { valid: false, errors: refused.map((effect) => effect.reason), mode, refused }
+}
+
+/** The `effects` list of a parsed effect file, empty when it has none. */
+function effectsOf(parsed: unknown): unknown[] {
+  const effects = typeof parsed === 'object' && parsed !== null && 'effects' in parsed
+  return effects && Array.isArray(parsed.effects) ? parsed.effects : []
+}
+
+/** The JSON value `text` holds, or undefined when it is not JSON. */
+function parsedOrUndefined(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    return undefined
+  }
+}
+
 export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSummary> {
   /** The group id each loaded effect file holds, by path. A file that never loaded holds none. */
   private readonly groupHolders = new Map<string, GroupIdClaim<EffectMode>>()
@@ -96,21 +122,13 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
     super(options.baseDir, 'effects', ['yarg', 'audio'], 'effect')
   }
 
+  /** Reads an effect file as the loader serves it, with the effects a check by effect keeps. */
   public async readFile(filePath: string): Promise<EffectFile> {
-    const { filePath: resolvedPath, mode } = this.resolveExistingEffectFilePath(filePath)
-    const data = await fs.readFile(resolvedPath, 'utf-8')
-    const parsed: unknown = JSON.parse(data)
-    migrateOlderNodeFile(parsed)
-    const validation = validateEffectFileInFolder(mode, parsed)
-
-    if (!validation.valid) {
+    const { mode, parsed } = await this.readParsedFile(filePath)
+    const validation = checkServed(mode, parsed)
+    if (!validation.valid || !validation.data) {
       throw new Error(`Invalid effect file: ${validation.errors.join(', ')}`)
     }
-
-    if (!validation.data) {
-      throw new Error('Effect file validation returned no data')
-    }
-
     return validation.data
   }
 
@@ -121,24 +139,30 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
   private async readServedFile(
     filePath: string,
   ): Promise<{ file: EffectFile; refused: RefusedEffect[] }> {
-    const { filePath: resolvedPath, mode } = this.resolveExistingEffectFilePath(filePath)
-    const parsed: unknown = JSON.parse(await fs.readFile(resolvedPath, 'utf-8'))
-    migrateOlderNodeFile(parsed)
+    const { mode, parsed } = await this.readParsedFile(filePath)
     return this.checkByEffect(mode, parsed)
   }
 
-  /** Checks a parsed file effect by effect, refusing it whole when no effect passes. */
+  /** Reads and parses an effect file in an effect folder, migrated onto what this build reads. */
+  private async readParsedFile(filePath: string): Promise<{ mode: EffectMode; parsed: unknown }> {
+    const { filePath: resolvedPath, mode } = this.resolveExistingEffectFilePath(filePath)
+    const parsed: unknown = JSON.parse(await fs.readFile(resolvedPath, 'utf-8'))
+    migrateOlderNodeFile(parsed)
+    return { mode, parsed }
+  }
+
+  /** Checks a parsed file as {@link checkServed} does, throwing its errors when it refuses it. */
   private checkByEffect(
     mode: EffectMode,
     parsed: unknown,
   ): { file: EffectFile; refused: RefusedEffect[]; warnings: string[] } {
-    const validation = validateEffectFileByEffect(mode, parsed)
+    const validation = checkServed(mode, parsed)
     if (!validation.valid || !validation.data) throw new Error(validation.errors.join(', '))
-    const refused = validation.refused ?? []
-    if (validation.data.effects.length === 0) {
-      throw new Error(refused.map((effect) => effect.reason).join(', '))
+    return {
+      file: validation.data,
+      refused: validation.refused ?? [],
+      warnings: validation.warnings ?? [],
     }
-    return { file: validation.data, refused, warnings: validation.warnings ?? [] }
   }
 
   /**
@@ -176,16 +200,46 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
     await this.queueForFile(filePath, async () => {
       this.assertGroupIdFree(filePath, mode, content.group.id, 'Choose a different group ID.')
       this.assertKeepsCompiledEffects(filePath, compileErrorsOf(content))
+      const effects = options.createOnly
+        ? content.effects
+        : await this.withRefusedEffects(mode, filePath, content.effects)
 
       await this.writeSavedFile(
         filePath,
-        JSON.stringify({ ...content, version: NODE_FILE_VERSION }, null, 2),
+        JSON.stringify({ ...content, effects, version: NODE_FILE_VERSION }, null, 2),
         options.createOnly ?? false,
         () => this.loadFile(mode, filePath),
       )
     })
     await this.publishChanges()
     return { success: true, path: filePath }
+  }
+
+  /**
+   * `effects` with the effects a check by effect refuses in the file at `filePath` put back as they
+   * are on disk, each at its index in the file where the list reaches it. The editor never holds
+   * those effects, so a save leaves them as they were. A missing or unparsable file has none.
+   */
+  private async withRefusedEffects(
+    mode: EffectMode,
+    filePath: string,
+    effects: readonly unknown[],
+  ): Promise<unknown[]> {
+    const raw = await fs.readFile(filePath, 'utf-8').catch((error: unknown) => {
+      if (errorCode(error) === 'ENOENT') return null
+      throw error
+    })
+    const onDisk = raw === null ? undefined : parsedOrUndefined(raw)
+    if (onDisk === undefined) return [...effects]
+    const checked = structuredClone(onDisk)
+    migrateOlderNodeFile(checked)
+    const refused = validateEffectFileByEffect(mode, checked).refused ?? []
+    const rawEffects = effectsOf(onDisk)
+    const kept = [...effects]
+    for (const { index } of refused) {
+      kept.splice(Math.min(index, kept.length), 0, rawEffects[index])
+    }
+    return kept
   }
 
   public async deleteFile(filePath: string): Promise<{ success: boolean }> {
