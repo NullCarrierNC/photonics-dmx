@@ -66,6 +66,18 @@ function cueTriggerProblem(accessory: DmxAccessory): string | null {
   return empty ? 'Tick at least one lighting cue.' : null
 }
 
+/**
+ * A channel whose on value is not above its off value. Blackout, the Accessories switch and a held
+ * fault write 0, which would turn that device on.
+ */
+function channelValueProblem(accessory: DmxAccessory): string | null {
+  if (accessory.type !== 'triggered') return null
+  const inverted = accessory.channels.find(({ onValue, offValue }) => onValue <= offValue)
+  return inverted
+    ? `Channel ${inverted.channel} needs an on value above its off value, as blackout sets it to 0.`
+    : null
+}
+
 const SECTION_TITLE = 'text-sm font-semibold text-gray-800 dark:text-gray-200'
 
 /** The triggers, durations and output channels of a triggered accessory. */
@@ -162,7 +174,7 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
   const problem = useMemo(() => {
     const parsed = parseDmxAccessory(accessory, 'Accessory', blackoutShortcutOf(prefs))
     return parsed.ok
-      ? null
+      ? channelValueProblem(accessory)
       : durationProblem(accessory) ?? cueTriggerProblem(accessory) ?? parsed.error
   }, [accessory, prefs])
 
