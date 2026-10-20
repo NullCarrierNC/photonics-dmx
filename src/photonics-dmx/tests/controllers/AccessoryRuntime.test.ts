@@ -161,6 +161,82 @@ describe('AccessoryRuntime one-shot triggers', () => {
     jest.advanceTimersByTime(800)
     expect(firing()).toBe(false)
   })
+
+  const gameEnds = [
+    ['the game session ends', (runtime: AccessoryRuntime) => runtime.resetGameState()],
+    ['the game goes quiet', (runtime: AccessoryRuntime) => runtime.gameWentQuiet()],
+  ] as const
+
+  it.each(gameEnds)('ends a bonus burst when %s', (_, gameEnd) => {
+    const { runtime, firing } = setup([
+      smokeMachine({ maxDurationMs: 60_000, triggers: [{ type: 'bonus-effect' }] }),
+    ])
+
+    runtime.observeCueFrame(frame({ bonusEffect: true }))
+    gameEnd(runtime)
+
+    expect(firing()).toBe(false)
+  })
+
+  it.each(gameEnds)('ends a held burst a bonus joined when %s', (_, gameEnd) => {
+    const { runtime, firing } = setup([
+      smokeMachine({
+        maxDurationMs: 60_000,
+        triggers: [{ type: 'strobe' }, { type: 'bonus-effect' }],
+      }),
+    ])
+
+    runtime.strobeChanged(true)
+    runtime.observeCueFrame(frame({ bonusEffect: true }))
+    gameEnd(runtime)
+
+    expect(firing()).toBe(false)
+  })
+
+  it.each(gameEnds)('keeps a one-shot key burst running when %s', (_, gameEnd) => {
+    const { runtime, firing } = setup([
+      smokeMachine({
+        maxDurationMs: 60_000,
+        triggers: [
+          { type: 'key', binding: F9, mode: 'one-shot', scope: 'focused' },
+          { type: 'bonus-effect' },
+        ],
+      }),
+    ])
+
+    runtime.keyEdge('smoke-1', 0, 'down')
+    runtime.observeCueFrame(frame({ bonusEffect: true }))
+    gameEnd(runtime)
+
+    expect(firing()).toBe(true)
+  })
+
+  it.each(gameEnds)('keeps a burst a key joined running when %s', (_, gameEnd) => {
+    const { runtime, firing } = setup([
+      smokeMachine({
+        maxDurationMs: 60_000,
+        triggers: [
+          { type: 'bonus-effect' },
+          { type: 'key', binding: F9, mode: 'one-shot', scope: 'focused' },
+        ],
+      }),
+    ])
+
+    runtime.observeCueFrame(frame({ bonusEffect: true }))
+    runtime.keyEdge('smoke-1', 1, 'down')
+    gameEnd(runtime)
+
+    expect(firing()).toBe(true)
+  })
+
+  it.each(gameEnds)('keeps a test fire running when %s', (_, gameEnd) => {
+    const { runtime, firing } = setup([smokeMachine({ maxDurationMs: 60_000 })])
+
+    runtime.test('smoke-1')
+    gameEnd(runtime)
+
+    expect(firing()).toBe(true)
+  })
 })
 
 describe('AccessoryRuntime lighting cue triggers', () => {
