@@ -354,6 +354,23 @@ export function isPostProcessingState(value: unknown): value is PostProcessing {
   return typeof value === 'string' && (POST_PROCESSING_VALUES as readonly string[]).includes(value)
 }
 
+/**
+ * A light the cue holds at intensity 0 that comes out at intensity 0 keeps the cue's colour,
+ * because a fixture with no dimmer of its own emits its colour channels.
+ */
+function keepUnlitColour(
+  out: VenueColor,
+  r: number,
+  g: number,
+  b: number,
+  intensity: number,
+): void {
+  if (out.intensity !== 0 || clampByte(intensity) !== 0) return
+  out.r = clampByte(r)
+  out.g = clampByte(g)
+  out.b = clampByte(b)
+}
+
 function hashLightId(lightId: string): number {
   let hash = 0x811c9dc5
   for (let i = 0; i < lightId.length; i++) {
@@ -459,6 +476,7 @@ export class VenuePostProcessor {
     nowMs: number,
     out: VenueColor,
     strobeFlash = false,
+    ownDimmer = true,
   ): void {
     const { matrix, lut } = this._compiled
 
@@ -478,9 +496,12 @@ export class VenuePostProcessor {
     let ti = clampByte(intensity)
 
     if (matrix) {
-      const mr = matrix[0] * r + matrix[1] * g + matrix[2] * b + matrix[3]
-      const mg = matrix[4] * r + matrix[5] * g + matrix[6] * b + matrix[7]
-      const mb = matrix[8] * r + matrix[9] * g + matrix[10] * b + matrix[11]
+      // A fixture with no dimmer of its own shows its colour channels, so the light a state lays
+      // over black scales with the light's intensity, as a dimmer would scale it.
+      const lift = ownDimmer ? 1 : clampByte(intensity) / 255
+      const mr = matrix[0] * r + matrix[1] * g + matrix[2] * b + matrix[3] * lift
+      const mg = matrix[4] * r + matrix[5] * g + matrix[6] * b + matrix[7] * lift
+      const mb = matrix[8] * r + matrix[9] * g + matrix[10] * b + matrix[11] * lift
       tr = clampByte(mr)
       tg = clampByte(mg)
       tb = clampByte(mb)
@@ -508,6 +529,7 @@ export class VenuePostProcessor {
       out.g = tg
       out.b = tb
       out.intensity = ti
+      keepUnlitColour(out, r, g, b, intensity)
       return
     }
 
@@ -562,5 +584,6 @@ export class VenuePostProcessor {
     out.g = tg
     out.b = tb
     out.intensity = ti
+    keepUnlitColour(out, r, g, b, intensity)
   }
 }

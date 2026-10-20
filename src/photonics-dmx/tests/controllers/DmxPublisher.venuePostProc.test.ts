@@ -25,6 +25,7 @@ import {
   type RgbMovingHeadDmxChannels,
 } from '../../types'
 import type { DmxValuesPayload } from '../../../shared/ipcTypes'
+import { POST_PROCESSING_VALUES } from '../../cues/types/cueTypes'
 
 function rgbio(overrides: Partial<RGBIO> = {}): RGBIO {
   return { red: 0, green: 0, blue: 0, intensity: 0, opacity: 1, blendMode: 'replace', ...overrides }
@@ -665,4 +666,54 @@ describe('DmxPublisher venue post-processing with strobes disabled', () => {
 
     expect([after[1], after[2]]).toEqual([0, 0])
   })
+})
+
+describe('DmxPublisher venue post-processing on unlit lights', () => {
+  // A 3-channel par whose master address is its red address has no dimmer of its own.
+  const DIMMERLESS: LightSpec = {
+    id: 'a',
+    channels: { masterDimmer: 1, red: 1, green: 2, blue: 3 },
+  }
+  const DIMMED: LightSpec = {
+    id: 'b',
+    channels: { masterDimmer: 10, red: 11, green: 12, blue: 13 },
+  }
+
+  it.each(POST_PROCESSING_VALUES)('keeps unlit pars of either shape dark under %s', (state) => {
+    const ctx = setup([DIMMERLESS, DIMMED])
+    ctx.venue.setVenuePostProcessing(state)
+    const buf = ctx.publish({ a: rgbio(), b: rgbio() })
+    expect([buf[1], buf[2], buf[3], buf[10], buf[11], buf[12], buf[13]]).toEqual([
+      0, 0, 0, 0, 0, 0, 0,
+    ])
+  })
+
+  it('inverts a lit par with no dimmer of its own under PhotoNegative', () => {
+    const ctx = setup([DIMMERLESS])
+    ctx.venue.setVenuePostProcessing('PhotoNegative')
+    const buf = ctx.publish({ a: rgbio({ red: 255, intensity: 255 }) })
+    expect([buf[1], buf[2], buf[3]]).toEqual([0, 255, 255])
+  })
+
+  it('emits a part-lit par of either shape at the same level under PhotoNegative', () => {
+    const ctx = setup([DIMMERLESS, DIMMED])
+    ctx.venue.setVenuePostProcessing('PhotoNegative')
+    const lit = rgbio({ red: 255, intensity: 100 })
+    const buf = ctx.publish({ a: lit, b: lit })
+    expect([buf[1], buf[2], buf[3]]).toEqual([0, 100, 100])
+    expect([buf[10], buf[11], buf[12], buf[13]]).toEqual([100, 0, 255, 255])
+  })
+
+  it.each(['PhotoNegative', 'Polarized_RedAndBlue', 'PhotoNegative_RedAndBlack'] as const)(
+    'fades a par with no dimmer of its own down with its intensity under %s',
+    (state) => {
+      const ctx = setup([DIMMERLESS])
+      ctx.venue.setVenuePostProcessing(state)
+      const emitted = [255, 128, 32, 8, 1, 0].map((level) => {
+        const buf = ctx.publish({ a: rgbio({ red: level, intensity: level }) })
+        return { level, brightest: Math.max(buf[1]!, buf[2]!, buf[3]!) }
+      })
+      expect(emitted.filter(({ level, brightest }) => brightest > level)).toEqual([])
+    },
+  )
 })

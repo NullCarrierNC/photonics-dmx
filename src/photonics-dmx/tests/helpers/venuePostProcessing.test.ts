@@ -499,3 +499,33 @@ describe('venue post-processing colours that put a flash out', () => {
     expect(out.r).toBe(0)
   })
 })
+
+describe('venue post-processing on a light at intensity 0', () => {
+  it.each(POST_PROCESSING_VALUES)('leaves an unlit black light black under %s', (state) => {
+    expect(applyFull(state, 0, 0, 0, 0)).toEqual({ r: 0, g: 0, b: 0, intensity: 0 })
+  })
+
+  it.each(['PhotoNegative', 'Polarized_RedAndBlue', 'PhotoNegative_RedAndBlack'] as const)(
+    'shows the cue colour of a light at intensity 0 under %s',
+    (state) => {
+      expect(applyFull(state, 255, 0, 0, 0)).toEqual({ r: 255, g: 0, b: 0, intensity: 0 })
+    },
+  )
+
+  it.each([
+    ['PhotoNegative', { r: 0, g: 255, b: 255 }],
+    ['Polarized_RedAndBlue', { r: 179, g: 0, b: 76 }],
+  ] as const)('grades a lit light at any level under %s', (state, colour) => {
+    expect(applyFull(state, 255, 0, 0, 1)).toEqual({ ...colour, intensity: 1 })
+  })
+
+  it('keeps the afterglow of a light that went to intensity 0 under a trail', () => {
+    const proc = new VenuePostProcessor()
+    proc.setState('Trails')
+    const out = newColor()
+    proc.transform('light-1', 255, 0, 0, 255, 0, out)
+    proc.transform('light-1', 0, 0, 0, 0, 100, out)
+    expect(out.r).toBeGreaterThan(0)
+    expect(out.intensity).toBeGreaterThan(0)
+  })
+})
