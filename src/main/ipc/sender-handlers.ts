@@ -6,7 +6,11 @@ import { LIGHT, RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { isPlainObject, validateSenderEnablePayload, validateSenderId } from './inputValidation'
 import { createLogger } from '../../shared/logger'
 import { handleInvoke } from './handleInvoke'
-import { listSacnInterfaceChoices } from '../../photonics-dmx/senders/sacnInterfaces'
+import { networkInterfaces } from 'os'
+import {
+  listSacnInterfaceChoices,
+  sacnSendingAddress,
+} from '../../photonics-dmx/senders/sacnInterfaces'
 import { PreviewStreamViewers } from './previewStreamViewers'
 
 const log = createLogger('Ipc.Sender')
@@ -21,6 +25,19 @@ function senderIdFrom(data: unknown): string | null {
   }
   const validated = validateSenderId((data as { sender: unknown }).sender)
   return validated.ok ? validated.value : null
+}
+
+/**
+ * The sACN picker's label for a stored interface, with the address sACN sends from when that
+ * differs from it, or marked not connected when no interface on this machine has it.
+ */
+function storedInterfaceLabel(
+  stored: string,
+  adapters: ReturnType<typeof networkInterfaces>,
+): string {
+  const address = sacnSendingAddress(stored, adapters)
+  if (address === undefined) return `${stored} (not connected)`
+  return address === stored ? stored : `${stored} (${address})`
 }
 
 /**
@@ -203,9 +220,13 @@ export function setupSenderHandlers(
     }
   })
 
-  handleInvoke(ipcMain, LIGHT.GET_NETWORK_INTERFACES, log, async () => {
+  handleInvoke(ipcMain, LIGHT.GET_NETWORK_INTERFACES, log, async (_event, stored) => {
+    if (typeof stored !== 'string') {
+      return { ...ipcError('The stored sACN interface must be a string'), interfaces: [] }
+    }
     try {
-      const interfaces = listSacnInterfaceChoices().map(({ name, address }) => ({
+      const adapters = networkInterfaces()
+      const interfaces = listSacnInterfaceChoices(adapters).map(({ name, address }) => ({
         name: `${name}: ${address}`,
         value: address,
         family: 'IPv4',
@@ -214,6 +235,7 @@ export function setupSenderHandlers(
       return {
         success: true,
         interfaces,
+        storedLabel: storedInterfaceLabel(stored, adapters),
       }
     } catch (error) {
       log.error('Error getting network interfaces:', error)

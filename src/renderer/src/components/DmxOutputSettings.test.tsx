@@ -21,7 +21,7 @@ import {
 
 type NetworkResult = Awaited<ReturnType<typeof ipcApi.getNetworkInterfaces>>
 
-let networkResult: NetworkResult = { success: true, interfaces: [] }
+let networkResult: NetworkResult = { success: true, interfaces: [], storedLabel: '' }
 
 jest.mock(
   '../ipcApi',
@@ -101,7 +101,7 @@ const savedOutputConfig = (): OutputConfig => {
 beforeEach(() => {
   resetIpcApiMock()
   getNetworkInterfacesMock.mockImplementation(async () => networkResult)
-  networkResult = { success: true, interfaces: [] }
+  networkResult = { success: true, interfaces: [], storedLabel: '' }
 })
 
 afterEach(() => cleanup())
@@ -811,6 +811,7 @@ describe('DmxOutputSettings sACN configuration', () => {
     networkResult = {
       success: true,
       interfaces: [{ name: 'en0', value: '192.168.1.2', family: 'IPv4' }],
+      storedLabel: '',
     }
     await renderPanel(sacnOpen())
 
@@ -819,6 +820,17 @@ describe('DmxOutputSettings sACN configuration', () => {
       '',
       '192.168.1.2',
     ])
+  })
+
+  it('shows a stored interface it does not list under the label main gives it', async () => {
+    networkResult = { success: true, interfaces: [], storedLabel: 'en9 (not connected)' }
+    await renderPanel(
+      sacnOpen({ sacnConfig: { universe: 1, useUnicast: false, networkInterface: 'en9' } }),
+    )
+
+    expect(getNetworkInterfacesMock).toHaveBeenCalledWith('en9')
+    const select = (await screen.findByRole('combobox')) as HTMLSelectElement
+    await waitFor(() => expect(select.selectedOptions[0]?.textContent).toBe('en9 (not connected)'))
   })
 
   it('offers auto-detect alone when the interface load fails', async () => {

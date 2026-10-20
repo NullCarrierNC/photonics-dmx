@@ -121,6 +121,23 @@ describe('DmxConsole', () => {
     expect(screen.getByText('The controllers stopped.')).toBeTruthy()
   })
 
+  it('turns the console off when main leaves it as the page seeds it', async () => {
+    renderConsole()
+    const toggle = await screen.findByRole('button', { name: 'Enable console' })
+    await waitFor(() => expect(toggle).toBeEnabled())
+    // The page seeds the console straight after the enable answers, before it re-renders.
+    jest
+      .mocked(ipcApi.sendConsoleDmx)
+      .mockImplementationOnce(() =>
+        emitIpc(RENDERER_RECEIVE.CONSOLE_LEFT, { reason: 'The controllers stopped.' }),
+      )
+
+    fireEvent.click(toggle)
+
+    expect(await screen.findByText('The controllers stopped.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Enable console' })).toBeTruthy()
+  })
+
   it('shows the channel again when an entry cannot move it', async () => {
     renderConsole()
     const toggle = await screen.findByRole('button', { name: 'Enable console' })

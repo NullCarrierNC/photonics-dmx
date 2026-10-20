@@ -11,31 +11,31 @@ const log = createLogger('useLifecyclePhase')
  * Tracks the main-process `ControllerManager` lifecycle phase.
  *
  * Seeds with `getLifecyclePhase()` once on mount, then updates from `LIFECYCLE_PHASE_CHANGED`
- * pushes. Renderer code can use the phase to disable Restart, listener-enable, or Console-Mode
- * controls outside `'running'` / `'consoleMode'`, and to surface a recovery banner on `'failed'`.
+ * pushes, and a push wins over a seed that answers after it. Renderer code can use the phase to
+ * disable Restart, listener-enable, or Console-Mode controls outside `'running'` /
+ * `'consoleMode'`, and to surface a recovery banner on `'failed'`.
  */
 export function useLifecyclePhase(): LifecyclePhase {
   // 'initializing' is the seed used until the first GET_PHASE resolves; it matches the main-process default.
   const [phase, setPhase] = useState<LifecyclePhase>('initializing')
 
   useEffect(() => {
-    let cancelled = false
+    let seedStale = false
+    const stop = registerIpcListener(RENDERER_RECEIVE.LIFECYCLE_PHASE_CHANGED, (next) => {
+      seedStale = true
+      setPhase(next)
+    })
     getLifecyclePhase()
       .then((current) => {
-        if (!cancelled) setPhase(current)
+        if (!seedStale) setPhase(current)
       })
       .catch((err) => {
         log.error('Failed to fetch initial lifecycle phase', err)
       })
     return () => {
-      cancelled = true
+      seedStale = true
+      stop()
     }
-  }, [])
-
-  useEffect(() => {
-    return registerIpcListener(RENDERER_RECEIVE.LIFECYCLE_PHASE_CHANGED, (next) => {
-      setPhase(next)
-    })
   }, [])
 
   return phase

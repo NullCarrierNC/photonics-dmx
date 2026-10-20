@@ -46,9 +46,15 @@ export interface LightingInvokeMap {
       | IpcErrorResult
   }
   [LIGHT.GET_NETWORK_INTERFACES]: {
-    request: void
+    /** The stored sACN interface, to label in the picker. */
+    request: string
     response:
-      | { success: true; interfaces: Array<{ name: string; value: string; family: string }> }
+      | {
+          success: true
+          interfaces: Array<{ name: string; value: string; family: string }>
+          /** The stored interface as the picker shows it when it is not listed. */
+          storedLabel: string
+        }
       | (IpcErrorResult & { interfaces: [] })
       | IpcErrorResult
   }

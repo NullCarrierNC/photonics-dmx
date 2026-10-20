@@ -28,16 +28,6 @@ export function listSacnInterfaceChoices(
   return choices
 }
 
-/** Whether an interface on this machine carries `address` as an IPv4 address. */
-export function isLocalIPv4Address(
-  address: string,
-  interfaces: InterfaceTable = os.networkInterfaces(),
-): boolean {
-  return Object.values(interfaces).some((entries) =>
-    (entries ?? []).some((entry) => entry.family === 'IPv4' && entry.address === address),
-  )
-}
-
 /**
  * The IPv4 address for an interface named by `value`, or carrying `value` as an address of any
  * family. An external address comes first. Undefined when no interface matches, or the one that
@@ -52,4 +42,18 @@ export function ipv4AddressForInterface(
     Object.values(interfaces).find((list) => (list ?? []).some((e) => e.address === value))
   const ipv4 = (entries ?? []).filter((entry) => entry.family === 'IPv4')
   return (ipv4.find((entry) => !entry.internal) ?? ipv4[0])?.address
+}
+
+/**
+ * The IPv4 address sACN sends from for a chosen interface, held as an address or a name. An IPv4
+ * address an interface carries is used as it is. Undefined when no interface has the choice.
+ */
+export function sacnSendingAddress(
+  value: string,
+  interfaces: InterfaceTable = os.networkInterfaces(),
+): string | undefined {
+  const carried = Object.values(interfaces).some((entries) =>
+    (entries ?? []).some((entry) => entry.family === 'IPv4' && entry.address === value),
+  )
+  return carried ? value : ipv4AddressForInterface(value, interfaces)
 }

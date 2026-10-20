@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { disableSender, enableSender } from '../ipcApi'
 import { wasRefused } from '../ipc/ipcResult'
+import { registerIpcListener } from '../utils/ipcHelpers'
+import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import type { IpcSenderConfig } from '../../../photonics-dmx/types'
 import { createLogger } from '../../../shared/logger'
 
@@ -26,23 +28,41 @@ let releaseTimer: ReturnType<typeof setTimeout> | null = null
  *  grace period finds it still running and must not ask for it a second time. */
 let streamOn = false
 
+/** Counts the starts asked for, so only the latest one's failure marks the stream off. */
+let startCount = 0
+
+/** Stops following controller restarts, set while any viewer is counted. */
+let stopRestartWatch: (() => void) | null = null
+
+/**
+ * Asks main for the stream. A refused or failed start leaves it off, so the next viewer or the
+ * next controller restart asks again.
+ */
+function startStream(): void {
+  streamOn = true
+  startCount += 1
+  const start = startCount
+  const failed = (reason: unknown): void => {
+    log.error('Failed to enable the IPC preview sender', reason)
+    if (start === startCount) streamOn = false
+  }
+  enableSender({ sender: 'ipc' } as IpcSenderConfig).then((result) => {
+    if (wasRefused(result)) failed(result.error)
+  }, failed)
+}
+
 function acquire(): void {
   viewers += 1
   if (releaseTimer !== null) {
     clearTimeout(releaseTimer)
     releaseTimer = null
   }
-  if (!streamOn) {
-    streamOn = true
-    // A refused or failed start leaves the stream off, so the next viewer asks for it again.
-    const failed = (reason: unknown): void => {
-      log.error('Failed to enable the IPC preview sender', reason)
-      streamOn = false
-    }
-    enableSender({ sender: 'ipc' } as IpcSenderConfig).then((result) => {
-      if (wasRefused(result)) failed(result.error)
-    }, failed)
-  }
+  // A restart can leave the stream off however it ran before, and main ignores a start of a
+  // stream that is already on.
+  stopRestartWatch ??= registerIpcListener(RENDERER_RECEIVE.CONTROLLERS_RESTARTED, () => {
+    if (viewers > 0) startStream()
+  })
+  if (!streamOn) startStream()
 }
 
 function release(): void {
@@ -56,6 +76,8 @@ function release(): void {
       return
     }
     streamOn = false
+    stopRestartWatch?.()
+    stopRestartWatch = null
     disableSender({ sender: 'ipc' }).catch((err) =>
       log.error('Failed to disable the IPC preview sender', err),
     )
@@ -80,6 +102,9 @@ export function useIpcPreviewSender(): void {
 export function __resetIpcPreviewSenderForTests(): void {
   viewers = 0
   streamOn = false
+  startCount = 0
+  stopRestartWatch?.()
+  stopRestartWatch = null
   if (releaseTimer !== null) {
     clearTimeout(releaseTimer)
     releaseTimer = null

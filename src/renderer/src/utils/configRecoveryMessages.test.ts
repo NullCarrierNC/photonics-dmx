@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals'
-import { configRecoveryMessages } from './configRecoveryMessages'
+import { configRecoveryMessages, type ConfigRecoveryFile } from './configRecoveryMessages'
 
 describe('configRecoveryMessages', () => {
   it('says nothing when no file was recovered', () => {
@@ -160,6 +160,18 @@ describe('configRecoveryMessages', () => {
     expect(messages[0]).toMatch(/link that loops/)
     expect(messages[0]).toMatch(/not saved/)
     expect(messages[0]).not.toMatch(/invalid|moved aside/)
+  })
+
+  it('names a file recovered for a reason it does not know without claiming defaults', () => {
+    const fromMain: ConfigRecoveryFile[] = JSON.parse(
+      '[{ "fileName": "prefs.json", "reason": "rewritten" }]',
+    )
+
+    const messages = configRecoveryMessages(fromMain)
+
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toContain('prefs.json')
+    expect(messages[0]).not.toMatch(/default/i)
   })
 
   it('gives each kind its own message when both happened', () => {
