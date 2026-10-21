@@ -16,6 +16,7 @@ const {
   cueVersionProblems,
   cueVersionBases,
   priorCopy,
+  fingerprintMergeProblems,
 } = require('../../../../tools/cueSimCore.cjs')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -352,5 +353,36 @@ describe('prior copy of a file the base does not have', () => {
   it('is none for a file added in its only commit since the base', () => {
     expect(priorCopy(input({ lastChange: () => 'second' }))).toBeNull()
     expect(priorCopy(input({ lastChange: () => null }))).toBeNull()
+  })
+})
+
+describe('fingerprints recorded in merges', () => {
+  const ACCEPTED = '1'.repeat(40)
+  const OTHER = '2'.repeat(40)
+  const lists: Record<string, string> = {
+    first: 'settings\na 1\n',
+    second: 'settings\na 2\n',
+    [ACCEPTED]: 'settings\na 3\n',
+    [OTHER]: 'settings\na 4\n',
+  }
+  const input = (accepted: Set<string>) => ({
+    bases: [{ what: 'the working tree', commit: null, base: 'b'.repeat(40), against: 'v1.0.0' }],
+    mergesIn: () => [
+      { sha: ACCEPTED, parents: ['first', 'second'] },
+      { sha: OTHER, parents: ['first', 'second'] },
+    ],
+    remergeTouchesList: () => true,
+    listAt: (commit: string) => lists[commit] ?? null,
+    accepted,
+  })
+  const refused = (sha: string) =>
+    `the working tree: merge ${sha.slice(0, 8)} records cue fingerprints neither parent holds`
+
+  it('refuses each merge whose list neither parent holds', () => {
+    expect(fingerprintMergeProblems(input(new Set()))).toEqual([refused(ACCEPTED), refused(OTHER)])
+  })
+
+  it('accepts a merge the accepted set names and refuses every other', () => {
+    expect(fingerprintMergeProblems(input(new Set([ACCEPTED])))).toEqual([refused(OTHER)])
   })
 })

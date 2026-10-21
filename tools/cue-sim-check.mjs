@@ -40,6 +40,11 @@ const MAINLINE = ['development', 'origin/development']
 const CUE_TIMEOUT_MS = 30_000
 /** Loading the simulator compiles the engine through ts-node. */
 const START_TIMEOUT_MS = 180_000
+/** Merges on the published history that record their own fingerprints, made before the rule. */
+const ACCEPTED_MERGES = new Set([
+  'd0e686a4ff121089c38f09b6347e96286400a05c',
+  '19c9392dbcaf2c62ae9c82624a879e4aa2740924',
+])
 
 /** @param {string[]} args @returns {string | null} git's output, or null when git fails */
 function git(args) {
@@ -200,6 +205,7 @@ const mergeProblems = STAGED
         return diff === null ? null : diff.trim() !== ''
       },
       listAt: (commit) => git(['show', `${commit}:${LIST}`]),
+      accepted: ACCEPTED_MERGES,
     })
 for (const problem of [...baseProblems, ...versionProblems, ...mergeProblems]) {
   console.error(problem)

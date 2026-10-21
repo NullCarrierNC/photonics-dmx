@@ -507,11 +507,13 @@ function priorCopy({ path, base, commit, current, lastChange, parentOf, contentA
  *   mergesIn: (base: string, commit: string | null) => MergeCommit[] | null,
  *   remergeTouchesList: (merge: string) => boolean | null,
  *   listAt: (commit: string) => string | null,
+ *   accepted: Set<string>,
  * }} MergeFingerprintInput
  *   `mergesIn` lists the merges after `base` up to `commit`, or up to HEAD for the working tree.
  *   `remergeTouchesList` says whether the merge's list differs from git's own merge of its
  *   parents, and `listAt` reads the list a commit holds, or null when it holds none. Lists are
- *   compared by what they record, not by their text.
+ *   compared by what they record, not by their text. `accepted` holds the full ids of merges the
+ *   rule passes.
  */
 
 /**
@@ -522,7 +524,7 @@ function priorCopy({ path, base, commit, current, lastChange, parentOf, contentA
  * @param {MergeFingerprintInput} input
  * @returns {string[]}
  */
-function fingerprintMergeProblems({ bases, mergesIn, remergeTouchesList, listAt }) {
+function fingerprintMergeProblems({ bases, mergesIn, remergeTouchesList, listAt, accepted }) {
   /** @type {string[]} */
   const problems = []
   const seen = new Set()
@@ -533,7 +535,7 @@ function fingerprintMergeProblems({ bases, mergesIn, remergeTouchesList, listAt 
       continue
     }
     for (const { sha, parents } of merges) {
-      if (seen.has(sha)) continue
+      if (seen.has(sha) || accepted.has(sha)) continue
       seen.add(sha)
       const touched = remergeTouchesList(sha)
       if (touched === false) continue
