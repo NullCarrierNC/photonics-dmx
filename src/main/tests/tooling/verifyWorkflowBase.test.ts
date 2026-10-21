@@ -2,8 +2,19 @@ import { describe, expect, it } from '@jest/globals'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-type Step = { id?: string; run?: string; env?: Record<string, string> }
-type Job = { uses?: string; permissions?: Record<string, string>; steps?: Step[] }
+type Step = {
+  id?: string
+  name?: string
+  run?: string
+  env?: Record<string, string>
+  with?: Record<string, unknown>
+}
+type Job = {
+  uses?: string
+  needs?: string[]
+  permissions?: Record<string, string>
+  steps?: Step[]
+}
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- js-yaml ships no types
 const yaml = require('js-yaml') as {
@@ -38,5 +49,27 @@ describe('the base CI holds its push checks to', () => {
       )
       expect(verify?.permissions).toEqual({ contents: 'read', actions: 'read' })
     }
+  })
+})
+
+describe('the release run', () => {
+  const jobs = jobsOf('release.yml')
+  const steps = Object.values(jobs).flatMap((job) => job.steps ?? [])
+  const TAG_CHECK = 'node tools/release-tag-check.mjs'
+  const tagJob = Object.keys(jobs).find((name) =>
+    (jobs[name].steps ?? []).some((step) => step.run === TAG_CHECK),
+  )
+
+  it('checks the pushed tag against the package version', () => {
+    const step = steps.find((each) => each.run === TAG_CHECK)
+
+    expect(step?.env).toEqual({ RELEASE_TAG: '${{ github.ref_name }}' })
+  })
+
+  it('verifies, builds and publishes only after the tag check', () => {
+    const verify = Object.values(jobs).find((job) => job.uses === './.github/workflows/verify.yml')
+
+    expect(tagJob).toBeDefined()
+    expect(verify?.needs).toContain(tagJob)
   })
 })
