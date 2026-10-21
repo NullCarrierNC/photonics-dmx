@@ -1,8 +1,10 @@
 name: Build packages
 
 # Packaging smoke, weekly and by hand: electron-builder completes per platform and the packaged app starts.
+# GitHub runs the weekly schedule on the default branch only. To package development, run it by hand
+# with `gh workflow run build.yml --ref development`.
 # Pushing version tags also runs `.github/workflows/release.yml` (macOS + Windows installers only; Linux is not part of that release).
-# The weekly run is what builds the Linux package, since no release does.
+# The weekly run is what builds the Linux package of the default branch, since no release does.
 on:
   workflow_dispatch:
   schedule:
