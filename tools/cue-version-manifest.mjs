@@ -1,7 +1,8 @@
 /**
  * Holds every bundled cue and effect file to metrics/cue-versions.txt and to the files the last
- * release tag shipped, so a content change without a higher cueVersion fails. `--write` rewrites
- * the manifest, and refuses to record such a change. The rules are in cueVersionManifestCore.cjs.
+ * release tag shipped, and the release before it when HEAD carries that tag, so a content change
+ * without a higher cueVersion fails. `--write` rewrites the manifest, and refuses to record such a
+ * change. The rules are in cueVersionManifestCore.cjs.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -34,20 +35,22 @@ function git(...args) {
   })
 }
 
+/** GitHub Actions sets this on its runners, where the files must be held to a release. */
+const IN_CI = process.env.GITHUB_ACTIONS === 'true'
+
 /**
- * The bundled files at the newest release tag HEAD descends from, or null, saying why, when there
- * is no such tag to read, as in a shallow clone or a copy outside git.
- * @returns {{ tag: string, entries: { path: string, digest: string, cueVersion: number }[] } | null}
+ * The bundled files at the newest release tag `from` descends from, or why there is no such tag to
+ * read, as in a shallow clone or a copy outside git.
+ * @param {string} from
+ * @returns {{ tag: string, entries: { path: string, digest: string, cueVersion: number }[] } |
+ *   { missing: string }}
  */
-function readRelease() {
+function readRelease(from) {
   let tag
   try {
-    tag = git('describe', '--tags', '--abbrev=0', '--match', 'v*', 'HEAD').trim()
+    tag = git('describe', '--tags', '--abbrev=0', '--match', 'v*', from).trim()
   } catch {
-    console.error(
-      `No release tag is reachable from HEAD, so the files are held to ${MANIFEST} alone`,
-    )
-    return null
+    return { missing: `No release tag is reachable from ${from}` }
   }
   try {
     const paths = git('ls-tree', '-r', '--name-only', tag, '--', ...BUNDLED_DIRS)
@@ -59,10 +62,16 @@ function readRelease() {
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message.split('\n')[0] : String(error)
-    console.error(
-      `Could not read the files ${tag} shipped (${reason}), so the files are held to ${MANIFEST} alone`,
-    )
-    return null
+    return { missing: `Could not read the files ${tag} shipped (${reason})` }
+  }
+}
+
+/** @returns {boolean} true when HEAD carries a release tag, which the release before it holds */
+function headIsTagged() {
+  try {
+    return git('tag', '--points-at', 'HEAD', '--list', 'v*').trim() !== ''
+  } catch {
+    return false
   }
 }
 
@@ -70,8 +79,17 @@ function main() {
   const entries = readBundled(root).map(entryOf)
   const recorded = existsSync(file) ? parseManifest(readFileSync(file, 'utf8')) : new Map()
   const { refused, stale } = compareManifest(recorded, entries)
-  const release = readRelease()
-  if (release !== null) refused.push(...compareRelease(release.entries, entries, release.tag))
+  for (const release of [readRelease('HEAD'), ...(headIsTagged() ? [readRelease('HEAD^')] : [])]) {
+    if (!('missing' in release)) {
+      refused.push(...compareRelease(release.entries, entries, release.tag))
+    } else if (IN_CI) {
+      console.error(`${release.missing}, and CI holds the bundled files to the last release`)
+      process.exitCode = 1
+      return
+    } else {
+      console.error(`${release.missing}, so that release check is skipped`)
+    }
+  }
   refused.forEach((line) => console.error(line))
   if (process.argv.includes('--write')) {
     if (refused.length > 0) {
