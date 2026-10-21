@@ -12,6 +12,7 @@ import { DmxPublisher } from '../../photonics-dmx/controllers/DmxPublisher'
 import { VenueFrameProcessor } from '../../photonics-dmx/controllers/VenueFrameProcessor'
 import { MasterOutputState } from '../../photonics-dmx/controllers/MasterOutputState'
 import type { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
+import type { OutputFaultHold } from '../../photonics-dmx/controllers/OutputFaultHold'
 import { SenderManager } from '../../photonics-dmx/controllers/SenderManager'
 import { CueHandler } from '../../photonics-dmx/cueHandlers/CueHandler'
 import { Clock } from '../../photonics-dmx/controllers/sequencer/Clock'
@@ -43,6 +44,8 @@ export interface ControllerGraphDeps {
   venueFrameProcessor: VenueFrameProcessor
   masterOutput: MasterOutputState
   accessoryOutput?: AccessoryOutputState
+  /** Holds every output dark after a fault, read by each publisher the graph builds. */
+  faultHold: OutputFaultHold
 }
 
 /**
@@ -196,6 +199,7 @@ export class ControllerGraph {
       frameProcessor: this.deps.venueFrameProcessor,
       masterOutput: this.deps.masterOutput,
       accessoryOutput: this.deps.accessoryOutput,
+      faultHold: this.deps.faultHold,
       // Read per frame, so both values and a change of input apply without a restart.
       getLagCompensationMs: () =>
         resolveLagCompensationMs(

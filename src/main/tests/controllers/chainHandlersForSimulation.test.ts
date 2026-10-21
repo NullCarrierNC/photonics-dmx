@@ -16,6 +16,7 @@ import type { ControllerGraphDeps } from '../../controllers/ControllerGraph'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
 import { MasterOutputState } from '../../../photonics-dmx/controllers/MasterOutputState'
+import { OutputFaultHold } from '../../../photonics-dmx/controllers/OutputFaultHold'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import { CueHandler } from '../../../photonics-dmx/cueHandlers/CueHandler'
 import { RigChain } from '../../../photonics-dmx/controllers/RigChain'
@@ -82,6 +83,7 @@ function makeGraph(
     chainFanout: new ChainFanout(),
     venueFrameProcessor: new VenueFrameProcessor(),
     masterOutput: new MasterOutputState(),
+    faultHold: new OutputFaultHold(),
   }
   const graph = new ControllerGraph(deps)
   Object.assign(graph as unknown as Record<string, unknown>, { rigChains: chains })

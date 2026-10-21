@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
@@ -155,7 +156,9 @@ function makeTwoLightRig(id: string, channelBase: number): DmxRig {
 describe('DmxPublisher.setRigChains (per-rig chain subscriptions)', () => {
   it('aggregates per-chain emissions into one publish per tick', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'], ipcEnabled: true })
-    const publisher = new DmxPublisher(sender, null, new StrobeStateManager())
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
     const rigA = makeRig('A', 'la', 1)
     const rigB = makeRig('B', 'lb', 10)
     const lsmA = new LightStateManager()
@@ -188,7 +191,9 @@ describe('DmxPublisher.setRigChains (per-rig chain subscriptions)', () => {
 
   it('per-rig outputs routing still applies under chain subscriptions', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn', 'opendmx'], ipcEnabled: true })
-    const publisher = new DmxPublisher(sender, null, new StrobeStateManager())
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
     const rigA = makeRig('A', 'la', 1, ['sacn'])
     const rigB = makeRig('B', 'lb', 10, ['opendmx'])
     const lsmA = new LightStateManager()
@@ -212,7 +217,9 @@ describe('DmxPublisher.setRigChains (per-rig chain subscriptions)', () => {
 
   it('tearing down chain subscriptions on second setRigChains stops the prior chains', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
-    const publisher = new DmxPublisher(sender, null, new StrobeStateManager())
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
     const rigA = makeRig('A', 'la', 1)
     const lsmA1 = new LightStateManager()
     publisher.updateActiveRigs([rigA])
@@ -239,7 +246,9 @@ describe('DmxPublisher.setRigChains (per-rig chain subscriptions)', () => {
   it('legacy single-source LightStateManager works as before when setRigChains is never called', () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
     const lsm = new LightStateManager()
-    const publisher = new DmxPublisher(sender, lsm, new StrobeStateManager())
+    const publisher = new DmxPublisher(sender, lsm, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
     publisher.updateActiveRigs([makeRig('A', 'la', 1)])
     lsm.setLightState('la', rgbio({ red: 200, intensity: 255 }))
     lsm.publishLightStates()
@@ -250,7 +259,9 @@ describe('DmxPublisher.setRigChains (per-rig chain subscriptions)', () => {
   it('calling setRigChains tears down a prior single-source subscription', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
     const legacyLsm = new LightStateManager()
-    const publisher = new DmxPublisher(sender, legacyLsm, new StrobeStateManager())
+    const publisher = new DmxPublisher(sender, legacyLsm, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
     publisher.updateActiveRigs([makeRig('A', 'la', 1)])
 
     const chainLsm = new LightStateManager()
@@ -268,6 +279,7 @@ describe('DmxPublisher.setRigChains (per-rig chain subscriptions)', () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
     const venue = new VenueFrameProcessor()
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
       frameProcessor: venue,
     })
     venue.setVenuePostProcessing('Bloom')

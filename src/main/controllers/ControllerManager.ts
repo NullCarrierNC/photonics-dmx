@@ -4,6 +4,7 @@ import { DmxPublisher } from '../../photonics-dmx/controllers/DmxPublisher'
 import { VenueFrameProcessor } from '../../photonics-dmx/controllers/VenueFrameProcessor'
 import { MasterOutputState } from '../../photonics-dmx/controllers/MasterOutputState'
 import { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
+import { OutputFaultHold } from '../../photonics-dmx/controllers/OutputFaultHold'
 import { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
 import type { StrobeSpeedSlot } from '../../photonics-dmx/cues/types/cueTypes'
 import type { DmxAccessory } from '../../photonics-dmx/types/accessories'
@@ -123,6 +124,8 @@ export class ControllerManager {
   private readonly venueFrameProcessor = new VenueFrameProcessor()
   /** The DMX accessory channels, owned here so a publisher rebuild keeps what fires. */
   private readonly accessoryOutput = new AccessoryOutputState()
+  /** Holds every output dark after a fault, owned here so a publisher rebuild keeps the hold. */
+  private readonly faultHold = new OutputFaultHold()
   /** Turns fog, strobe, game and key triggers into accessory bursts. */
   private readonly accessoryRuntime: AccessoryRuntime
   /** The built controller-object graph: chains, clock, publisher, cue handlers, loaders. */
@@ -198,6 +201,7 @@ export class ControllerManager {
         venueFrameProcessor: this.venueFrameProcessor,
         masterOutput: this.masterOutput,
         accessoryOutput: this.accessoryOutput,
+        faultHold: this.faultHold,
       })
   }
 
@@ -264,9 +268,6 @@ export class ControllerManager {
     try {
       this.senderLifecycle.ensureSenderManager()
       this.graph.buildChains()
-      // The fault response blacked out an older publisher at most, so while a fault holds the one
-      // just built starts held too, until the end of a build that clears the fault lifts it.
-      if (this.lifecycle.isFaulted()) this.getDmxPublisher()?.blackoutEveryWire()
       for (const binding of CUE_DOMAIN_BINDINGS) {
         await this.registryInit.initializeCueRegistry(binding.domain)
       }
@@ -307,7 +308,7 @@ export class ControllerManager {
     settleGraphUp(this.lifecycle, this.consoleMode, faultMark)
     if (!this.lifecycle.isFaulted()) {
       this.accessoryOutput.setHeld(false)
-      this.getDmxPublisher()?.liftFaultHold()
+      this.faultHold.setHeld(false)
     }
   }
 
@@ -541,6 +542,10 @@ export class ControllerManager {
 
   public getAccessoryOutput(): AccessoryOutputState {
     return this.accessoryOutput
+  }
+
+  public getFaultHold(): OutputFaultHold {
+    return this.faultHold
   }
 
   /**

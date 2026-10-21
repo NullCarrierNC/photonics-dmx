@@ -60,7 +60,7 @@ describe('an uncaught exception while the cue path delivers nothing', () => {
       sender,
       new LightStateManager(),
       manager.getChainFanout().strobeState,
-      { masterOutput: manager.getMasterOutput() },
+      { masterOutput: manager.getMasterOutput(), faultHold: manager.getFaultHold() },
     )
     jest.mocked(graph.getDmxPublisher).mockReturnValue(publisher)
     const light = rgbLight({ id: 'front-1', group: 'front', position: 1 })
@@ -168,7 +168,7 @@ describe('an uncaught exception while a restart tears down', () => {
         sender,
         new LightStateManager(),
         manager.getChainFanout().strobeState,
-        { masterOutput: manager.getMasterOutput() },
+        { masterOutput: manager.getMasterOutput(), faultHold: manager.getFaultHold() },
       )
       built.updateActiveRigs([
         { id: 'A', name: 'A', active: true, config: rigConfig, outputs: ['artnet'] } as DmxRig,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
 import { DmxLightManager } from '../../controllers/DmxLightManager'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { createMockLightingConfig, rgbLight } from '../helpers/testFixtures'
@@ -27,7 +28,9 @@ describe('DmxLightManager.setConfiguration', () => {
 
   it('stops the publisher writing the fixed channels of a light removed from the rig', () => {
     const sender = fakeSenderManager()
-    const publisher = new DmxPublisher(sender, null, new StrobeStateManager())
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
     const rig: DmxRig = {
       id: 'R',
       name: 'R',

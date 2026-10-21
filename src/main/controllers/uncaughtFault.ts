@@ -2,7 +2,7 @@ import type { ControllerLifecycle } from './ControllerLifecycle'
 import type { ListenerCoordinator } from './ListenerCoordinator'
 import type { AudioController } from './AudioController'
 import type { ChainFanout } from '../../photonics-dmx/controllers/ChainFanout'
-import type { DmxPublisher } from '../../photonics-dmx/controllers/DmxPublisher'
+import type { OutputFaultHold } from '../../photonics-dmx/controllers/OutputFaultHold'
 import type { ConsoleModeController } from './ConsoleModeController'
 import type { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
 import type { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
@@ -17,7 +17,7 @@ const FAULT_STEP_TIMEOUT_MS = 1000
 /** The manager surfaces the fault response drives. */
 export interface FaultHost {
   getChainFanout(): ChainFanout
-  getDmxPublisher(): Pick<DmxPublisher, 'blackoutEveryWire'> | null
+  getFaultHold(): Pick<OutputFaultHold, 'setHeld'>
   getConsoleModeController(): Pick<ConsoleModeController, 'leaveAfterFault'>
   preemptSimulation(): Promise<void>
   getAccessoryRuntime(): Pick<AccessoryRuntime, 'stopAll'>
@@ -105,9 +105,7 @@ export async function holdFailedAfterFault(
       host.getChainFanout().strobeState.reset(),
     )
     await boundedStep('Blackout', () => host.getChainFanout().blackout(0))
-    await boundedStep('Blacking out every output', async () =>
-      host.getDmxPublisher()?.blackoutEveryWire(),
-    )
+    await boundedStep('Blacking out every output', async () => host.getFaultHold().setHeld(true))
     await stopInputs()
 
     // An enable or restart running now binds its input as it lands, so the inputs are stopped

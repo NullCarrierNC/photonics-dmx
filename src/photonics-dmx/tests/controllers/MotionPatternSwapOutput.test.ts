@@ -5,6 +5,7 @@ import { LightTransitionController } from '../../controllers/sequencer/LightTran
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { DmxLightManager } from '../../controllers/DmxLightManager'
 import { DmxPublisher, type PublisherTiming } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import type { PublisherSenders } from '../../controllers/SenderManager'
 import { getEffectSingleColor } from '../../effects/effectSingleColor'
@@ -155,6 +156,7 @@ function buildRig(tickMs: number, rateHz: number): SwapRig {
     isIpcEnabled: () => false,
   }
   const publisher = new DmxPublisher(senders, null, new StrobeStateManager(), {
+    faultHold: new OutputFaultHold(),
     outputRateHz: rateHz,
     timing: timers,
   })

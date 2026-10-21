@@ -15,6 +15,8 @@
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
+import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import type { DmxRig, FixtureConfig, LightingConfiguration, RGBIO } from '../../types'
@@ -94,7 +96,9 @@ function rgbio(values: Partial<RGBIO>): RGBIO {
 function publishOne(rig: DmxRig, lightId: string, value: RGBIO): Record<number, number> {
   const sender = fakeSenderManager()
   const lsm = new LightStateManager()
-  const pub = new DmxPublisher(sender, lsm)
+  const pub = new DmxPublisher(sender, lsm, new StrobeStateManager(), {
+    faultHold: new OutputFaultHold(),
+  })
   pub.updateActiveRigs([rig])
   const lights = new Map<string, RGBIO>()
   lights.set(lightId, value)
@@ -190,7 +194,9 @@ describe('DmxPublisher — mirror is per-rig isolated', () => {
     // can assert each rig's pan independently in the merged sACN buffer.
     const sender = fakeSenderManager()
     const lsm = new LightStateManager()
-    const pub = new DmxPublisher(sender, lsm)
+    const pub = new DmxPublisher(sender, lsm, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
 
     const mirroredRig = makeMhRig('rig-mirrored', { panHome: 50 }, { mirrorHoriz: true }, 0)
     const plainRig = makeMhRig('rig-plain', { panHome: 50 }, {}, 100)
@@ -217,7 +223,9 @@ describe('DmxPublisher — mirror does not affect non-moving-head fixtures', () 
   it('plain RGB fixture in a Horiz-mirrored rig produces unmirrored channel output', () => {
     const sender = fakeSenderManager()
     const lsm = new LightStateManager()
-    const pub = new DmxPublisher(sender, lsm)
+    const pub = new DmxPublisher(sender, lsm, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
 
     const lightingConfig: LightingConfiguration = {
       numLights: 1,

@@ -30,6 +30,7 @@ import { ControllerGraph } from '../../controllers/ControllerGraph'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
 import { MasterOutputState } from '../../../photonics-dmx/controllers/MasterOutputState'
+import { OutputFaultHold } from '../../../photonics-dmx/controllers/OutputFaultHold'
 import { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
 import { createDmxLightInstance } from '../../../renderer/src/pages/LightsLayout/lightsLayoutHelpers'
 import { calledFromRenderer } from '../helpers/rendererEvent'
@@ -90,6 +91,7 @@ function app() {
     chainFanout,
     venueFrameProcessor: new VenueFrameProcessor(),
     masterOutput: new MasterOutputState(),
+    faultHold: new OutputFaultHold(),
   })
   const handlers = new Map<string, (event: unknown, data: unknown) => Promise<unknown>>()
   const ipcMain = {

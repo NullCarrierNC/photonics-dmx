@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
@@ -63,6 +64,7 @@ function setup(accessories: DmxAccessory[] = RIGGED, wires: WireSenderId[] = ['s
   const output = new AccessoryOutputState()
   output.setAccessories(accessories)
   const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+    faultHold: new OutputFaultHold(),
     masterOutput: master,
     accessoryOutput: output,
   })

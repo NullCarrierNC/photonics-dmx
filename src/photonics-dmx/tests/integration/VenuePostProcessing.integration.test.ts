@@ -5,6 +5,8 @@
  */
 import { describe, expect, it, jest } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
+import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { SenderManager } from '../../controllers/SenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { YargNetworkListener } from '../../listeners/YARG/YargNetworkListener'
@@ -114,8 +116,8 @@ function setup(): {
   const publisher = new DmxPublisher(
     sender as unknown as SenderManager,
     new LightStateManager(),
-    undefined,
-    { frameProcessor: venue },
+    new StrobeStateManager(),
+    { faultHold: new OutputFaultHold(), frameProcessor: venue },
   )
   publisher.updateActiveRigs([makeRig()])
 

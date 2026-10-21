@@ -15,6 +15,7 @@
  */
 import { beforeEach, describe, expect, it } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
@@ -65,7 +66,9 @@ function setupScenario(options: {
   const sender = fakeSenderManager()
   const lightStateManager = new LightStateManager()
   const strobe = new StrobeStateManager()
-  const publisher = new DmxPublisher(sender, lightStateManager, strobe)
+  const publisher = new DmxPublisher(sender, lightStateManager, strobe, {
+    faultHold: new OutputFaultHold(),
+  })
 
   const channels: RgbDmxChannels = {
     masterDimmer: 1,
@@ -249,7 +252,9 @@ describe('DmxPublisher strobe-channel runtime', () => {
   it('falls back to default strobe values when the light has none configured', () => {
     const sender = fakeSenderManager()
     const strobe = new StrobeStateManager()
-    const publisher = new DmxPublisher(sender, new LightStateManager(), strobe)
+    const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+      faultHold: new OutputFaultHold(),
+    })
     const withoutValues = ({ strobeValues: _, ...light }: DmxLight): DmxLight => light
     publisher.updateActiveRigs([
       {
@@ -294,7 +299,9 @@ describe('DmxPublisher dedicated STROBE fixtures', () => {
     // publisher should leave it alone: no per-cue speed-value write, no RGB latch.
     const sender = fakeSenderManager()
     const strobe = new StrobeStateManager()
-    const publisher = new DmxPublisher(sender, new LightStateManager(), strobe)
+    const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+      faultHold: new OutputFaultHold(),
+    })
 
     const strobeRig: DmxRig = {
       id: 'rig-pure-strobe',

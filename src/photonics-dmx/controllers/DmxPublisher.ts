@@ -30,6 +30,7 @@ import { WireOutputDelay } from './WireOutputDelay'
 import { StrobeStateManager } from './StrobeStateManager'
 import { StrobeFlashGate } from './strobeFlashGate'
 import { MasterOutputState } from './MasterOutputState'
+import { OutputFaultHold } from './OutputFaultHold'
 import {
   applyMasterToFrame,
   CONSOLE_CHANNEL_PLAN,
@@ -66,7 +67,7 @@ const REAL_TIMING: PublisherTiming = {
 /** The routing console output follows: the `outputs` of the rig the console is open on. */
 export type ManualOutputRig = Pick<DmxRig, 'outputs'>
 
-/** Optional construction options. Omitting `outputRateHz` leaves the governor disabled. */
+/** Construction options. Omitting `outputRateHz` leaves the governor disabled. */
 export interface DmxPublisherOptions {
   /**
    * Max DMX output frames/sec. When set (> 0) the publisher coalesces redundant / over-rate
@@ -97,6 +98,11 @@ export interface DmxPublisherOptions {
   getFixtureTemplate?: FixtureTemplateLookup
   /** The DMX accessory channels written into every frame. Same ownership rule as `masterOutput`. */
   accessoryOutput?: AccessoryOutputState
+  /**
+   * Holds every wire dark after a fault. The caller keeps the reference and the publisher reads it,
+   * so a publisher built during the hold starts held.
+   */
+  faultHold: OutputFaultHold
 }
 
 /**
@@ -167,10 +173,11 @@ export class DmxPublisher {
   /** When true, `publish` ignores light states; output comes only from `setManualBuffer`. */
   private _manualMode = false
   /**
-   * Set by {@link blackoutEveryWire} and lifted by {@link liftFaultHold}. While it holds, no cue or
-   * console frame reaches the wire, and a sender that starts gets the blackout frame.
+   * While it holds, no cue or console frame reaches the wire, and a sender that starts gets the
+   * blackout frame.
    */
-  private _faultHeld = false
+  private readonly _faultHold: OutputFaultHold
+  private readonly _unsubscribeFaultHold: () => void
   /** Set once `shutdown` has sent the final blackout. Nothing may reach the wire afterwards. */
   private _isShutDown = false
   /** Turns each light's resolved colour into bytes at its fixture's addresses. */
@@ -231,8 +238,8 @@ export class DmxPublisher {
   constructor(
     senderManager: PublisherSenders,
     lightStateManager: LightStateManager | null,
-    strobeStateManager: StrobeStateManager = new StrobeStateManager(),
-    options: DmxPublisherOptions = {},
+    strobeStateManager: StrobeStateManager,
+    options: DmxPublisherOptions,
   ) {
     this._sender = senderManager
     this._lightStateManager = lightStateManager
@@ -258,6 +265,8 @@ export class DmxPublisher {
     this._syncAccessoryLayout()
     this._unsubscribeAccessoryOutput =
       this._accessoryOutput?.subscribe(this._onAccessoryChange) ?? ((): void => {})
+    this._faultHold = options.faultHold
+    this._unsubscribeFaultHold = this._faultHold.subscribe(this._onFaultHoldChange)
     // The governor sends through the delay, so the hold sits below its rate gate and leaves its
     // dirty-skip and trailing-timer bookkeeping on real time.
     this._wireDelay = new WireOutputDelay<MasterChannelPlan>(
@@ -398,7 +407,7 @@ export class DmxPublisher {
    * that kept emitting through it would not be a blackout.
    */
   public setManualBuffer(buffer: Record<number, number>, rig: ManualOutputRig): void {
-    if (this._isShutDown || this._faultHeld) {
+    if (this._isShutDown || this._faultHold.isHeld()) {
       return
     }
     this._manualMode = true
@@ -516,7 +525,7 @@ export class DmxPublisher {
       return
     }
     this._governor.forget(wireId)
-    if (this._faultHeld) {
+    if (this._faultHold.isHeld()) {
       void this._sender.send(wireId, this._immediateBlackoutData)
       return
     }
@@ -586,7 +595,7 @@ export class DmxPublisher {
    */
   private publishNow(lights: ReadonlyMap<string, Readonly<RGBIO>>): void {
     this._lastPublishedLights = lights
-    if (this._faultHeld) {
+    if (this._faultHold.isHeld()) {
       return
     }
 
@@ -909,23 +918,17 @@ export class DmxPublisher {
   }
 
   /**
-   * Blackens every enabled wire sender straight at the sender, past the frame path, for a fault
-   * that may have come from that path, and holds every wire dark until {@link liftFaultHold}.
+   * Taking the hold blackens every enabled wire sender straight at the sender, past the frame path,
+   * for a fault that may have come from that path. Releasing it sends the current look.
    */
-  public blackoutEveryWire(): void {
+  private readonly _onFaultHoldChange = (held: boolean): void => {
     if (this._isShutDown) {
       return
     }
-    this._faultHeld = true
-    this._blackoutEveryWire()
-  }
-
-  /** Ends the fault hold and sends the current look. Does nothing while no fault holds. */
-  public liftFaultHold(): void {
-    if (!this._faultHeld || this._isShutDown) {
+    if (held) {
+      this._blackoutEveryWire()
       return
     }
-    this._faultHeld = false
     this._resetGovernorAllSlots()
     this.publishNow(this._lastPublishedLights)
   }
@@ -961,6 +964,7 @@ export class DmxPublisher {
       this._strobeStateManager.off('change', this._onStrobeSlotChange)
       this._unsubscribeMasterOutput()
       this._unsubscribeAccessoryOutput()
+      this._unsubscribeFaultHold()
       for (const sub of this._chainSubscriptions) {
         sub.lightStateManager.offLightStatesUpdated(sub.handler)
       }

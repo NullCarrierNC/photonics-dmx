@@ -128,6 +128,8 @@ export function consoleModeStub() {
 export interface StubbedManagerOptions {
   lifecycle?: ControllerLifecycle
   graph?: ControllerGraph
+  /** Let the manager build its own graph, over the senders' `getSenderManager`. */
+  ownGraph?: boolean
   listeners?: ReturnType<typeof listenerStub>
   senders?: ReturnType<typeof senderLifecycleStub>
   /** A real sender lifecycle in place of the `senders` stub, for suites that drive real senders. */
@@ -167,7 +169,7 @@ export interface StubbedManager {
  */
 export function stubbedManager(options: StubbedManagerOptions = {}): StubbedManager {
   const lifecycle = options.lifecycle ?? lifecycleAt('running')
-  const graph = options.graph ?? restartGraph()
+  const stubGraph = options.ownGraph ? undefined : options.graph ?? restartGraph()
   const listeners = options.listeners ?? listenerStub()
   const senders = options.senders ?? senderLifecycleStub()
   const consoleMode = options.consoleMode ?? consoleModeStub()
@@ -175,7 +177,7 @@ export function stubbedManager(options: StubbedManagerOptions = {}): StubbedMana
   const manager = new ControllerManager({
     config: options.config ?? options.ownInit?.config ?? stubConfig(),
     lifecycle,
-    graph,
+    graph: stubGraph,
     collaborators: {
       listenerLifecycle: listeners,
       senderLifecycle: options.senderLifecycle ?? senders,
@@ -192,7 +194,11 @@ export function stubbedManager(options: StubbedManagerOptions = {}): StubbedMana
         current.setPhase('running')
       }),
   )
-  const internals = manager as unknown as { isInitialized: boolean; init: () => Promise<void> }
+  const internals = manager as unknown as {
+    isInitialized: boolean
+    init: () => Promise<void>
+    graph: ControllerGraph
+  }
   internals.isInitialized = options.initialized ?? true
   if (!options.ownInit) {
     internals.init = async () => {
@@ -200,5 +206,5 @@ export function stubbedManager(options: StubbedManagerOptions = {}): StubbedMana
       internals.isInitialized = true
     }
   }
-  return { manager, lifecycle, graph, listeners, senders, consoleMode, init }
+  return { manager, lifecycle, graph: internals.graph, listeners, senders, consoleMode, init }
 }

@@ -72,10 +72,6 @@ describe('an uncaught exception while a test effect runs', () => {
         return Promise.resolve(true)
       },
     }
-    publisher = new DmxPublisher(sender as never, null, new StrobeStateManager())
-    publisher.setRigChains([chain])
-    publisher.updateActiveRigs([{ id: 'A', name: 'A', active: true, config } as DmxRig])
-
     runner = new TestEffectRunner(
       { getChainFanout: () => manager.getChainFanout(), ensureInitialized: async () => {} },
       {
@@ -90,13 +86,18 @@ describe('an uncaught exception while a test effect runs', () => {
       },
     )
     const graph = restartGraph()
-    jest.mocked(graph.getDmxPublisher).mockReturnValue(publisher)
     manager = stubbedManager({
       ownConsoleMode: true,
       graph,
       testEffectRunner: runner,
       init: async () => {},
     }).manager
+    publisher = new DmxPublisher(sender as never, null, new StrobeStateManager(), {
+      faultHold: manager.getFaultHold(),
+    })
+    publisher.setRigChains([chain])
+    publisher.updateActiveRigs([{ id: 'A', name: 'A', active: true, config } as DmxRig])
+    jest.mocked(graph.getDmxPublisher).mockReturnValue(publisher)
     manager.getChainFanout().setChains([chain])
   })
 

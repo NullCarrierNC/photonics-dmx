@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
@@ -90,6 +91,7 @@ function setup(
   // Pinned rather than left to the shipped default, since these cases are about what
   // `strobe-rgbw` does either side of the strobe gate.
   const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+    faultHold: new OutputFaultHold(),
     whiteChannelMixMode: 'strobe-rgbw',
   })
   publisher.updateActiveRigs([makeRig(lights, strobeType)])
@@ -289,7 +291,9 @@ describe('DmxPublisher — White Channel Mix Mode', () => {
 
   it('ships always-rgbw, so an unconfigured rig mixes additively', () => {
     const sender = fakeSenderManager()
-    const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager())
+    const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
     publisher.updateActiveRigs([makeRig([{ id: 'f1', channels: RGB, extraChannels: WHITE_EXTRA }])])
     publisher.publish(new Map([['f1', WHITE_FLASH]]))
     const buf = sender.send.mock.calls.at(-1)![1] as Record<number, number>
@@ -299,6 +303,7 @@ describe('DmxPublisher — White Channel Mix Mode', () => {
   it('honours the constructor option', () => {
     const sender = fakeSenderManager()
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
       whiteChannelMixMode: 'always-rgbw',
     })
     publisher.updateActiveRigs([makeRig([{ id: 'f1', channels: RGB, extraChannels: WHITE_EXTRA }])])

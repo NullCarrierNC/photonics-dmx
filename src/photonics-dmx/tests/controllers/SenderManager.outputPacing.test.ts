@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { SenderManager } from '../../controllers/SenderManager'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { firstFlashMs, getDmxOutputRateHz, shortestShownMs } from '../../controllers/outputPacing'
 import type { DmxRig, RGBIO, SenderConfig } from '../../types'
@@ -83,7 +84,10 @@ describe('Output pacing with a slow sACN output', () => {
     jest.useFakeTimers()
     mockSacnPackets.length = 0
     mgr = new SenderManager({ broadcaster: { emit: () => {} }, hasReceivers: () => false })
-    publisher = new DmxPublisher(mgr, null, new StrobeStateManager(), { outputRateHz: 44 })
+    publisher = new DmxPublisher(mgr, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+      outputRateHz: 44,
+    })
     publisher.updateActiveRigs([rig])
   })
 

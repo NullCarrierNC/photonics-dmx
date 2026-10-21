@@ -9,6 +9,7 @@
  */
 import { describe, expect, it } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
@@ -88,6 +89,7 @@ function setup(
 } {
   const sender = fakeSenderManager({ isIpcEnabled: () => true })
   const publisher = new DmxPublisher(sender, new LightStateManager(), strobeManager, {
+    faultHold: new OutputFaultHold(),
     masterOutput: master,
   })
   publisher.updateActiveRigs([makeRig(lights)])
@@ -557,7 +559,10 @@ describe('DmxPublisher strobe output gate as a strobe ends', () => {
     master.setStrobeOutputEnabled(false)
     const strobeManager = new StrobeStateManager()
     const sender = fakeSenderManager()
-    const publisher = new DmxPublisher(sender, null, strobeManager, { masterOutput: master })
+    const publisher = new DmxPublisher(sender, null, strobeManager, {
+      faultHold: new OutputFaultHold(),
+      masterOutput: master,
+    })
     const lsms = rigs.map(() => new LightStateManager())
     publisher.setRigChains(rigs.map((rig, i) => ({ rigId: rig.id, lightStateManager: lsms[i]! })))
     publisher.updateActiveRigs(rigs)

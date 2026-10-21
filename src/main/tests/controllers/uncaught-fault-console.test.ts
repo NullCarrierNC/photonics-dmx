@@ -89,6 +89,7 @@ describe('an uncaught exception while the DMX console is open', () => {
     manager = stubbed.manager
     lifecycle = stubbed.lifecycle
     publisher = new DmxPublisher(sender as never, null, manager.getChainFanout().strobeState, {
+      faultHold: manager.getFaultHold(),
       masterOutput: manager.getMasterOutput(),
       accessoryOutput: manager.getAccessoryOutput(),
     })
