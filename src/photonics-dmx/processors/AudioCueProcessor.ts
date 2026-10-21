@@ -58,6 +58,8 @@ export class AudioCueProcessor {
    *  not re-evaluate every frame and strobe on most loud passages regardless of odds. */
   private strobeRolledForThisPeak = false
   private onStrobeStateChange: ((active: boolean) => void) | null = null
+  /** The strobe state last reported to {@link onStrobeStateChange}. */
+  private strobeShown = false
   /**
    * Releases a strobe the last loud frame left running once frames stop. Capture runs in the main
    * window, so frames stop whenever that window closes or its page stops.
@@ -282,6 +284,18 @@ export class AudioCueProcessor {
       this.config.bands.length,
       gameModeActive,
     )
+    this.reportStrobeState()
+  }
+
+  /**
+   * Reports the strobe as firing while the strobe this processor raised holds a rig's strobe slot,
+   * which it does not while Strobes Disabled refuses it.
+   */
+  private reportStrobeState(): void {
+    const firing = this.strobeActive && this.chainFanout.audioHoldsStrobe()
+    if (firing === this.strobeShown) return
+    this.strobeShown = firing
+    this.onStrobeStateChange?.(firing)
   }
 
   /** Hold or release the occluding overlay on every rig, skipping the call when nothing changes. */
@@ -535,9 +549,8 @@ export class AudioCueProcessor {
     this.strobeCueType = null
     this.strobeRolledForThisPeak = false
     this.strobeWatchdog.setStrobeRunning(false)
-    if (!wasActive) return
-    this.onStrobeStateChange?.(false)
-    if (!this.isActive) return
+    this.reportStrobeState()
+    if (!wasActive || !this.isActive) return
     this.chainFanout.audioSyncSlots(
       this.getCurrentCueType(),
       this.getEffectiveSecondaryCueType(),
@@ -640,17 +653,12 @@ export class AudioCueProcessor {
   }
 
   private evaluateStrobe(audioData: AudioLightingData): void {
-    const strobeBefore = this.strobeActive
-
     if (!this.config.strobeEnabled) {
       if (this.strobeActive) {
         this.strobeCueType = null
         this.strobeActive = false
       }
       this.strobeRolledForThisPeak = false
-      if (strobeBefore !== this.strobeActive) {
-        this.onStrobeStateChange?.(this.strobeActive)
-      }
       return
     }
 
@@ -676,10 +684,6 @@ export class AudioCueProcessor {
         this.strobeActive = false
       }
       this.strobeRolledForThisPeak = false
-    }
-
-    if (strobeBefore !== this.strobeActive) {
-      this.onStrobeStateChange?.(this.strobeActive)
     }
   }
 }

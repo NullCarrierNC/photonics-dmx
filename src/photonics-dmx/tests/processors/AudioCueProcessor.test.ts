@@ -9,6 +9,7 @@ import { AudioCueHandler } from '../../cueHandlers/AudioCueHandler'
 import { DmxLightManager } from '../../controllers/DmxLightManager'
 import { ILightingController } from '../../controllers/sequencer/interfaces'
 import { ChainFanout } from '../../controllers/ChainFanout'
+import { MasterOutputState } from '../../controllers/MasterOutputState'
 import type { RigChain } from '../../controllers/RigChain'
 import { AudioCueRegistry } from '../../cues/registries/AudioCueRegistry'
 import { IAudioCue } from '../../cues/interfaces/IAudioCue'
@@ -443,6 +444,51 @@ describe('AudioCueProcessor', () => {
 
       processor.shutdown()
       randomSpy.mockRestore()
+    })
+  })
+
+  describe('strobe state the panel shows', () => {
+    let master: MasterOutputState
+    let shown: AudioCueProcessor
+    let strobeStates: boolean[]
+
+    beforeEach(() => {
+      master = new MasterOutputState()
+      const chainFanout = new ChainFanout(master)
+      chainFanout.setChains(fanout.getChains())
+      shown = new AudioCueProcessor(
+        chainFanout,
+        noopRuntimeBroadcaster(),
+        audioConfig,
+        'proc-primary',
+        null,
+        () => 5000,
+      )
+      strobeStates = []
+      shown.setOnStrobeStateChange((active) => strobeStates.push(active))
+      shown.start()
+    })
+
+    afterEach(() => {
+      shown.shutdown()
+    })
+
+    it('shows no strobe firing while Strobes Disabled', () => {
+      master.setStrobeOutputEnabled(false)
+
+      shown.processAudioData(minimalLightingData(0.9))
+
+      expect(strobeStates).toEqual([])
+    })
+
+    it('shows the strobe stopped once Strobes Disabled refuses it, after strobes come back', () => {
+      shown.processAudioData(minimalLightingData(0.9))
+      master.setStrobeOutputEnabled(false)
+      shown.processAudioData(minimalLightingData(0.9))
+      master.setStrobeOutputEnabled(true)
+      shown.processAudioData(minimalLightingData(0.9))
+
+      expect(strobeStates).toEqual([true, false])
     })
   })
 
