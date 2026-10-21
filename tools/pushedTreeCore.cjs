@@ -15,10 +15,13 @@
  * @param {PushedCommit[]} state.pushed
  * @param {string} state.head the checked-out commit
  * @param {string[]} state.changes `git status --porcelain` lines, untracked files included
+ * @param {boolean} [state.moduleLink] true when the top-level node_modules is a symbolic link, as
+ *   in a worktree that shares another checkout's install
  * @returns {string[]} one line per pushed commit the checks would not read, and one for
  *   uncommitted changes when the push sends anything
  */
-function pushedTreeProblems({ pushed, head, changes }) {
+function pushedTreeProblems({ pushed, head, changes: listed, moduleLink = false }) {
+  const changes = moduleLink ? listed.filter((line) => line.trim() !== '?? node_modules') : listed
   const sent = pushed.filter((ref) => ref.localSha !== ref.remoteSha)
   /** @type {string[]} */
   const lines = []
