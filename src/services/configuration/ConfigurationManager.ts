@@ -154,6 +154,7 @@ export class ConfigurationManager {
       validate: validateDmxRigsData,
       normalizeLoaded: (data, reportRepair) =>
         loadDmxRigsFixtures(data, this.getUserLights(), reportRepair),
+      loadWritesWait: () => this.userLights.isHeld(),
       dataVersions: [
         { of: storedVersion('schemaVersion'), readsUpTo: CURRENT_RIGS_SCHEMA_VERSION },
         {
@@ -213,6 +214,11 @@ export class ConfigurationManager {
   }
 
   // Preferences Methods
+
+  /** Whether prefs.json is held in place with defaults in use, see {@link ConfigFile.isHeld}. */
+  isPreferencesHeld(): boolean {
+    return this.preferences.isHeld()
+  }
 
   /**
    * Gets a specific preference value

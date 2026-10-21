@@ -305,9 +305,9 @@ export function applyCueConsistencyWindow(windowMs: number): void {
 
 /**
  * Reconcile a domain's stored group selection against its registry, apply enabled plus disabled
- * state, and persist the result as one write (skipped when it already matches). The registry holds
- * the reconciled state whether or not the write succeeds. `seedEnabled` opts extra ids in before
- * reconciling, which is how saving a cue file enables its group.
+ * state, and persist the result as one write (skipped when it already matches, and while prefs.json
+ * is held). The registry holds the reconciled state whether or not the write lands. `seedEnabled`
+ * opts extra ids in before reconciling, which is how saving a cue file enables its group.
  */
 export async function reconcileAndApplyGroups(
   binding: CueDomainRegistryBinding,
@@ -326,7 +326,7 @@ export async function reconcileAndApplyGroups(
   const unchanged =
     sameIds(reconciled.enabled, stored.enabledGroups ?? []) &&
     sameIds(reconciled.known, stored.knownGroups ?? [])
-  if (!unchanged) {
+  if (!unchanged && !config.isPreferencesHeld()) {
     await binding.persist(config, {
       enabledGroups: reconciled.enabled,
       knownGroups: reconciled.known,

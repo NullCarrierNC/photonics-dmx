@@ -81,6 +81,11 @@ export type ConfigFileHooks<T> = {
    * refused.
    */
   readOnly?: boolean
+  /**
+   * True while the load's repair or migration of this file waits for a later save, such as while a
+   * file it is read against is held. The repaired data is in use meanwhile.
+   */
+  loadWritesWait?: () => boolean
 }
 
 type RecoveryDetail = { parseOrMigrateError?: unknown; schemaText?: string }
@@ -139,6 +144,7 @@ export class ConfigFile<T> {
   private readonly dataVersions: readonly DataVersion<T>[]
   private readonly writeDefaultsWhenMissing: boolean
   private readonly readOnly: boolean
+  private readonly loadWritesWait: () => boolean
   private readonly foundAtLoad: boolean
   // Serializes saves so only one writeFile+rename is in flight per file at a time,
   // avoiding concurrent renames racing the same destination.
@@ -184,6 +190,7 @@ export class ConfigFile<T> {
     this.normalizeLoaded = hooks.normalizeLoaded
     this.dataVersions = hooks.dataVersions ?? []
     this.readOnly = hooks.readOnly ?? false
+    this.loadWritesWait = hooks.loadWritesWait ?? (() => false)
     this.writeDefaultsWhenMissing = !this.readOnly && (hooks.writeDefaultsWhenMissing ?? true)
     this.ensureConfigDirectory(configDir)
     this.foundAtLoad = fs.existsSync(this.filePath) || brokenLinkAt(this.filePath) !== undefined
@@ -315,11 +322,7 @@ export class ConfigFile<T> {
       this.holdNewerFile(decoded.newer, true)
     } else {
       this.olderCopyVersion = decoded.version
-      if (decoded.needsPersist && !this.readOnly) {
-        this.save(decoded.data, true).catch((err) =>
-          log.error(`[Photonics Config] Failed to save migrated data to ${this.filePath}:`, err),
-        )
-      }
+      if (decoded.needsPersist && !this.readOnly) this.persistAtLoad(decoded.data)
     }
 
     if (!this.hasLoggedLoad) {
@@ -694,13 +697,23 @@ export class ConfigFile<T> {
    * rest of the app no longer understands. A failed write is logged and left for the next launch to
    * retry, since the in-memory shape is the correct one either way.
    *
-   * A file held in place, corrupt or from a newer build, stays as it is on disk.
+   * A file held in place, corrupt or from a newer build, stays as it is on disk, and so does one
+   * whose load writes wait.
    */
   applyLoadMigration(newData: T): void {
     this.data = newData
     if (this.corruptFileInPlace || this.newerVersionOnDisk !== null) return
-    this.save(newData, true).catch((err) =>
-      log.error(`Failed to persist migrated configuration to ${this.filePath}:`, err),
+    this.persistAtLoad(newData)
+  }
+
+  /** Writes what the load repaired or migrated, or owes the file its copy while its writes wait. */
+  private persistAtLoad(data: T): void {
+    if (this.loadWritesWait()) {
+      this.olderCopyOwed = true
+      return
+    }
+    this.save(data, true).catch((err) =>
+      log.error(`[Photonics Config] Failed to save migrated data to ${this.filePath}:`, err),
     )
   }
 
@@ -708,6 +721,14 @@ export class ConfigFile<T> {
   async settled(): Promise<void> {
     await this.mutateChain
     await this.saveChain
+  }
+
+  /**
+   * Whether the file is held in place with defaults in use: locked, corrupt and not moved aside, or
+   * a link whose target is missing. The next change loads it or moves it aside.
+   */
+  isHeld(): boolean {
+    return this.corruptFileInPlace
   }
 
   /** Whether the file was on disk when this build opened it, even corrupt or unreadable. */
