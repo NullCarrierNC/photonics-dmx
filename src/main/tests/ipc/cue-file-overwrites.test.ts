@@ -50,6 +50,7 @@ import {
 import type { EditorDocument } from '../../../renderer/src/components/cue-editor/lib/types'
 import { resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
 import { calledFromRenderer } from '../helpers/rendererEvent'
+import { shippedLibraries } from '../../../photonics-dmx/tests/helpers/shippedLibraries'
 
 type Main = {
   base: string
@@ -78,8 +79,9 @@ async function bootMain(): Promise<Main> {
   const audio = AudioCueRegistry.getInstance()
   audio.reset()
   getCueRegistry('rb3').reset()
-  const effects = new EffectLoader({ baseDir: base })
+  const effects = new EffectLoader({ baseDir: base, shipped: shippedLibraries() })
   const cues = new NodeCueLoader({
+    shipped: shippedLibraries(),
     runtimeBroadcaster: noopRuntimeBroadcaster(),
     baseDir: base,
     effectLoader: effects,

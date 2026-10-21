@@ -17,6 +17,7 @@ import { noopRuntimeBroadcaster } from '../../runtime/broadcaster'
 import { ConfigStrobeType } from '../../types'
 import { ManualTestClock } from '../helpers/sequencerHarness'
 import { createMockLightingConfig, rgbLight } from '../helpers/testFixtures'
+import { shippedLibraries } from '../helpers/shippedLibraries'
 
 jest.setTimeout(60_000)
 
@@ -32,9 +33,10 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
     baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shared-strobe-cue-'))
     fs.cpSync(BUNDLED_NODE_DATA, path.join(baseDir, 'node-data'), { recursive: true })
     AudioCueRegistry.getInstance().reset()
-    effectLoader = new EffectLoader({ baseDir })
+    effectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
     await effectLoader.loadAll()
     loader = new NodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir,
       registries: {
         yarg: CueRegistry.create(),

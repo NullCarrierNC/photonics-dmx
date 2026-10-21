@@ -20,6 +20,7 @@ import {
   recordFlushes,
   restoreFolderFlush,
 } from '../../../helpers/failingFolderFlush'
+import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
 jest.mock('fs/promises', () => {
   const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
@@ -151,6 +152,7 @@ describe('saving a cue file', () => {
     AudioCueRegistry.getInstance().reset()
     yarg = CueRegistry.create()
     loader = new WatchedNodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir,
       registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
       runtimeBroadcaster: noopRuntimeBroadcaster(),
@@ -160,7 +162,12 @@ describe('saving a cue file', () => {
     loader.migrateOlderFile(parsed, 'yarg')
     const dischord = parsed.cues.find((cue) => cue.cueType === 'Dischord')
     if (!dischord) throw new Error('the library has no Dischord cue')
-    const user = { ...parsed, bundled: false, group: { id: 'user-one', name: 'User one' } }
+    const user = {
+      ...parsed,
+      version: 1,
+      bundled: false,
+      group: { id: 'user-one', name: 'User one' },
+    }
     good = asCueFile({ ...user, cues: [dischord] })
     const failing = structuredClone(dischord)
     failing.nodes.actions[0].color.brightness = { source: 'literal', value: 'blinding' }

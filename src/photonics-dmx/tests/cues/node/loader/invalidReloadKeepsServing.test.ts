@@ -9,6 +9,7 @@ import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { buildEffectRegistry } from '../../../../cues/node/loader/effectRegistryBuilder'
 import type { EffectReference, YargEffectFile } from '../../../../cues/types/nodeCueTypes'
+import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
 const BUNDLED = path.join(__dirname, '../../../../../../resources/defaults/node-data')
 const CORE_EFFECTS = 'yarg-core-effects'
@@ -72,8 +73,9 @@ describe('a loaded file that turns invalid on reload', () => {
 
     AudioCueRegistry.getInstance().reset()
     yarg = CueRegistry.create()
-    effectLoader = new EffectLoader({ baseDir })
+    effectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
     loader = new NodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir,
       registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
       effectLoader,

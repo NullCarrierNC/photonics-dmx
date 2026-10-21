@@ -11,6 +11,7 @@ import { CueHandler } from '../../../../cueHandlers/CueHandler'
 import { CueType, defaultCueData, type CueData } from '../../../../cues/types/cueTypes'
 import { RENDERER_RECEIVE } from '../../../../../shared/ipcChannels'
 import { createSequencerHarness } from '../../../helpers/sequencerHarness'
+import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
 jest.setTimeout(60_000)
 
@@ -28,9 +29,10 @@ describe('node execution messages from a running bundled cue', () => {
     fs.cpSync(BUNDLED_NODE_DATA, path.join(baseDir, 'node-data'), { recursive: true })
     const rb3 = getCueRegistry('rb3')
     rb3.reset()
-    effectLoader = new EffectLoader({ baseDir })
+    effectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
     await effectLoader.loadAll()
     loader = new NodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir,
       registries: { yarg: CueRegistry.getInstance(), rb3, audio: AudioCueRegistry.getInstance() },
       effectLoader,

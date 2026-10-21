@@ -19,9 +19,11 @@ import { NodeCueLoader } from '../../../photonics-dmx/cues/node/loader/NodeCueLo
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import { calledFromRenderer } from '../helpers/rendererEvent'
 import { reloadPage, routePage } from '../helpers/pageNavigation'
+import { shippedLibraries } from '../../../photonics-dmx/tests/helpers/shippedLibraries'
 
 function setup() {
   const loader = new NodeCueLoader({
+    shipped: shippedLibraries(),
     baseDir: '/unused',
     registries: {} as never,
     effectLoader: {} as never,

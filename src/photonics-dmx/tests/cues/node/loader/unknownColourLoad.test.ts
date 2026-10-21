@@ -8,6 +8,7 @@ import { CueRegistry } from '../../../../cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { CueType } from '../../../../cues/types/cueTypes'
+import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
 const literal = (value: unknown) => ({ source: 'literal', value })
 
@@ -108,8 +109,9 @@ describe('loading a hand-edited file holding a colour this version does not know
     baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unknown-colour-load-'))
     yarg = CueRegistry.create()
     AudioCueRegistry.getInstance().reset()
-    effectLoader = new EffectLoader({ baseDir })
+    effectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
     loader = new NodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir,
       registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
       effectLoader,

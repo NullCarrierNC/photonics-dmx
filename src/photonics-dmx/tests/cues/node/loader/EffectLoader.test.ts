@@ -8,6 +8,7 @@ import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { EffectLoader, type EffectFileSummary } from '../../../../cues/node/loader/EffectLoader'
 import { buildEffectRegistry } from '../../../../cues/node/loader/effectRegistryBuilder'
+import { ShippedNodeFiles } from '../../../../cues/node/loader/shippedNodeFiles'
 import type { EffectRegistry } from '../../../../cues/node/runtime/EffectRegistry'
 import type {
   ActionNode,
@@ -17,6 +18,7 @@ import type {
 } from '../../../../cues/types/nodeCueTypes'
 import { FileTurns, holdNextCall, type Hold } from '../../../helpers/loaderTurns'
 import { failFolderFlush, restoreFolderFlush } from '../../../helpers/failingFolderFlush'
+import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
 jest.mock('fs/promises', () => {
   const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
@@ -49,7 +51,7 @@ describe('EffectLoader.resolveEffectFilePathForIpc (used by EXPORT)', () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'effect-loader-'))
-    loader = new EffectLoader({ baseDir: tmpDir })
+    loader = new EffectLoader({ baseDir: tmpDir, shipped: shippedLibraries() })
   })
 
   afterEach(() => {
@@ -116,7 +118,7 @@ describe('EffectLoader.loadAll', () => {
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'effect-loader-load-'))
     outside = fs.mkdtempSync(path.join(os.tmpdir(), 'effect-outside-'))
-    loader = new EffectLoader({ baseDir: tmpDir })
+    loader = new EffectLoader({ baseDir: tmpDir, shipped: shippedLibraries() })
   })
 
   afterEach(() => {
@@ -181,7 +183,7 @@ describe('EffectLoader.saveFile group id uniqueness', () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'effect-loader-save-'))
-    loader = new EffectLoader({ baseDir: tmpDir })
+    loader = new EffectLoader({ baseDir: tmpDir, shipped: shippedLibraries() })
   })
 
   afterEach(() => {
@@ -254,7 +256,7 @@ describe('EffectLoader folder mode', () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'effect-loader-folder-'))
-    loader = new EffectLoader({ baseDir: tmpDir })
+    loader = new EffectLoader({ baseDir: tmpDir, shipped: shippedLibraries() })
     yargDir = path.join(tmpDir, 'node-data', 'effects', 'yarg')
     fs.mkdirSync(yargDir, { recursive: true })
     const audioFile = {
@@ -289,7 +291,7 @@ describe('EffectLoader validation warnings', () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'effect-loader-warnings-'))
-    loader = new EffectLoader({ baseDir: tmpDir })
+    loader = new EffectLoader({ baseDir: tmpDir, shipped: shippedLibraries() })
   })
 
   afterEach(() => {
@@ -339,7 +341,7 @@ describe('EffectLoader compile errors surface on the summary', () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'effect-loader-compile-'))
-    loader = new EffectLoader({ baseDir: tmpDir })
+    loader = new EffectLoader({ baseDir: tmpDir, shipped: shippedLibraries() })
   })
 
   afterEach(() => {
@@ -417,7 +419,7 @@ describe('EffectLoader with one effect that cannot run', () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'effect-loader-one-bad-'))
-    loader = new EffectLoader({ baseDir: tmpDir })
+    loader = new EffectLoader({ baseDir: tmpDir, shipped: shippedLibraries() })
   })
 
   afterEach(() => {
@@ -561,7 +563,7 @@ describe('EffectLoader watcher reports', () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'effect-loader-watch-'))
-    loader = new WatchedEffectLoader({ baseDir: tmpDir })
+    loader = new WatchedEffectLoader({ baseDir: tmpDir, shipped: shippedLibraries() })
   })
 
   afterEach(() => {
@@ -650,7 +652,7 @@ describe('EffectLoader with a group id two files on disk share', () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'effect-loader-shared-'))
-    loader = new WatchedEffectLoader({ baseDir: tmpDir })
+    loader = new WatchedEffectLoader({ baseDir: tmpDir, shipped: shippedLibraries() })
     yargDir = path.join(tmpDir, 'node-data', 'effects', 'yarg')
     fs.mkdirSync(yargDir, { recursive: true })
   })
@@ -684,6 +686,23 @@ describe('EffectLoader with a group id two files on disk share', () => {
     ])
     const byGroupId = await loader.readEffectFilesByGroupId('yarg')
     expect(byGroupId.get('shared-effects')?.effects[0].name).toBe('From a')
+  })
+
+  it('refuses a file a shipped one takes the id from in the same load', async () => {
+    const shipped = ShippedNodeFiles.of([{ folder: 'effects/yarg', name: 'z.json' }])
+    const shippedLoader = new EffectLoader({ baseDir: tmpDir, shipped })
+    writeEffectFile('a.json', 'From a')
+    writeEffectFile('z.json', 'From z')
+
+    const result = await shippedLoader.loadAll()
+
+    expect(result).toMatchObject({
+      loaded: 1,
+      failed: 1,
+      errors: [
+        "a.json: The yarg effect file z.json already uses group id 'shared-effects'. Import this file to give it a group ID of its own.",
+      ],
+    })
   })
 
   it('gives the id to an earlier-named file that arrives on reload', async () => {

@@ -6,6 +6,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { NodeCueLoader } from '../../../cues/node/loader/NodeCueLoader'
+import { ShippedNodeFiles } from '../../../cues/node/loader/shippedNodeFiles'
 import { CueRegistry } from '../../../cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../cues/registries/AudioCueRegistry'
 import { getCueRegistry } from '../../../cues/registries/cueRegistries'
@@ -202,6 +203,12 @@ function audioLightingFile(groupId: string, cueTypeId: string): AudioNodeCueFile
   } as AudioNodeCueFile
 }
 
+/** The files the designation cases ship under their own names. */
+const SHIPPED = ShippedNodeFiles.of([
+  { folder: 'cues/audio', name: 'b-flagged.json' },
+  { folder: 'cues/yarg', name: 'motion-only.json' },
+])
+
 class WatchedNodeCueLoader extends NodeCueLoader {
   /** Reports a file change the way the directory watcher does. */
   public reportChange(filePath: string): Promise<void> {
@@ -232,6 +239,7 @@ describe('NodeCueLoader', () => {
     loader = new WatchedNodeCueLoader({
       runtimeBroadcaster: noopRuntimeBroadcaster(),
       baseDir: tmpDir,
+      shipped: SHIPPED,
       registries: { yarg: yargRegistry, rb3: getCueRegistry('rb3'), audio: audioRegistry },
     })
   })

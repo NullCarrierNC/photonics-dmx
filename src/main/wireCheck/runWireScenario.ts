@@ -8,6 +8,7 @@ import {
 } from '../../photonics-dmx/helpers/fixtureParsing'
 import { NodeCueLoader } from '../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import { EffectLoader } from '../../photonics-dmx/cues/node/loader/EffectLoader'
+import { ShippedNodeFiles } from '../../photonics-dmx/cues/node/loader/shippedNodeFiles'
 import { AudioCueRegistry } from '../../photonics-dmx/cues/registries/AudioCueRegistry'
 import { getCueRegistry } from '../../photonics-dmx/cues/registries/cueRegistries'
 import { noopRuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster'
@@ -79,14 +80,16 @@ async function loadCueLibraries(baseDir: string): Promise<void> {
   getCueRegistry('yarg').reset()
   getCueRegistry('rb3').reset()
   AudioCueRegistry.getInstance().reset()
+  const shipped = ShippedNodeFiles.read(BUNDLED)
   const loader = new NodeCueLoader({
     baseDir,
+    shipped,
     registries: {
       yarg: getCueRegistry('yarg'),
       rb3: getCueRegistry('rb3'),
       audio: AudioCueRegistry.getInstance(),
     },
-    effectLoader: new EffectLoader({ baseDir }),
+    effectLoader: new EffectLoader({ baseDir, shipped }),
     runtimeBroadcaster: noopRuntimeBroadcaster(),
   })
   await loader.loadAll()

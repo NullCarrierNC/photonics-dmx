@@ -15,6 +15,7 @@ import {
 } from '../../../../cues/node/schema/validation'
 import { waitForDelayMs } from '../../../../controllers/sequencer/waitUntil'
 import { createMockRGBIP } from '../../../helpers/testFixtures'
+import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
 const HISTORICAL = path.join(__dirname, '../../../historical')
 const BUNDLED_EFFECTS = path.resolve(
@@ -128,9 +129,10 @@ describe('loading cue and effect files older builds wrote', () => {
     effectsDir = path.join(baseDir, 'node-data', 'effects', 'yarg')
     yarg = CueRegistry.create()
     AudioCueRegistry.getInstance().reset()
-    effectLoader = new EffectLoader({ baseDir })
+    effectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
     loader = new NodeCueLoader({
       baseDir,
+      shipped: shippedLibraries(),
       registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
       effectLoader,
       runtimeBroadcaster: noopRuntimeBroadcaster(),
@@ -348,7 +350,10 @@ describe('loading cue and effect files older builds wrote', () => {
 
     it.each([
       ['a version 2 file', (file: LibraryJson) => ({ ...file, version: 2 })],
-      ['a bundled file', (file: LibraryJson) => ({ ...file, bundled: true })],
+      [
+        'a marked file under a group id of its own',
+        (file: LibraryJson) => ({ ...file, bundled: true }),
+      ],
     ])('leaves %s as it is on disk', async (_name, mark) => {
       writeJson(filePath(), mark(withTransparent(1)))
       const written = fs.readFileSync(filePath(), 'utf-8')
@@ -418,7 +423,7 @@ describe('loading cue and effect files older builds wrote', () => {
 
     it.each([
       ['a version 1 file counting it once', withDelayCount(1)],
-      ['a bundled file', { ...withDelayCount(3), bundled: true }],
+      ['a marked file under a group id of its own', { ...withDelayCount(3), bundled: true }],
     ])('leaves %s as it is on disk', async (_name, file) => {
       writeJson(filePath(), file)
       const written = fs.readFileSync(filePath(), 'utf-8')

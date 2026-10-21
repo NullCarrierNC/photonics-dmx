@@ -1,5 +1,8 @@
 import { describe, expect, it } from '@jest/globals'
 import { migrateOlderNodeFile } from '../../../../cues/node/loader/migrateOlderNodeFile'
+import { NODE_FILE_VERSION } from '../../../../cues/types/nodeCueTypes'
+
+const CUES = { kind: 'cues' } as const
 
 const variable = (name: string, scope = 'cue') => ({
   name,
@@ -40,7 +43,7 @@ describe('migrateOlderNodeFile', () => {
       ],
     }
 
-    const changes = migrateOlderNodeFile(file)
+    const changes = migrateOlderNodeFile(file, CUES)
 
     expect(file.group.variables[0].name).toBe('my_var')
     expect(file.cues[0].variables.map((v) => v.name)).toEqual(['beat_count_2', 'beat_count', '_2x'])
@@ -86,7 +89,7 @@ describe('migrateOlderNodeFile', () => {
       ],
     }
 
-    const changes = migrateOlderNodeFile(file)
+    const changes = migrateOlderNodeFile(file, CUES)
 
     expect(file.cues[0].variables.map((v) => v.name)).toEqual(['min_2', 'pi_3', 'pi_2', 'a', 'b'])
     expect(file.cues[0].nodes.actions[0].timing.duration).toEqual(read('pi_3'))
@@ -126,7 +129,7 @@ describe('migrateOlderNodeFile', () => {
       ],
     }
 
-    migrateOlderNodeFile(file)
+    migrateOlderNodeFile(file, CUES)
 
     expect(file.cues[0].nodes.logic.map((node) => node.expression)).toEqual([
       'min(a,b)*2.50+  min_2 /pi',
@@ -158,7 +161,7 @@ describe('migrateOlderNodeFile', () => {
       ],
     }
 
-    migrateOlderNodeFile(file)
+    migrateOlderNodeFile(file, CUES)
 
     expect(file.cues[0].nodes.effectRaisers[0].parameterValues).toEqual({
       beat_count: { source: 'literal', value: 4 },
@@ -191,7 +194,10 @@ describe('migrateOlderNodeFile', () => {
       ],
     }
 
-    const changes = migrateOlderNodeFile(file, () => new Map([['beat-count', 'beat_count_2']]))
+    const changes = migrateOlderNodeFile(file, {
+      kind: 'cues',
+      effectFileRenames: () => new Map([['beat-count', 'beat_count_2']]),
+    })
 
     expect(file.cues[0].nodes.effectRaisers[0].parameterValues).toEqual({
       beat_count_2: read('beat_count'),
@@ -231,7 +237,7 @@ describe('migrateOlderNodeFile', () => {
       ],
     }
 
-    migrateOlderNodeFile(file)
+    migrateOlderNodeFile(file, CUES)
 
     expect(file.effects[0].variables?.map((v) => v.name)).toEqual(['beat_count', 'beat_count_2'])
     expect(file.effects[1].nodes.effectRaisers?.[0].parameterValues).toEqual({
@@ -259,7 +265,7 @@ describe('migrateOlderNodeFile', () => {
       ],
     }
 
-    const changes = migrateOlderNodeFile(file)
+    const changes = migrateOlderNodeFile(file, CUES)
 
     expect(file.effects[0].nodes.actions.map((a) => a.timing.easing)).toEqual([
       { source: 'literal', value: 'sinInOut' },
@@ -296,7 +302,7 @@ describe('migrateOlderNodeFile', () => {
       cues: [],
     }
 
-    const changes = migrateOlderNodeFile(file)
+    const changes = migrateOlderNodeFile(file, CUES)
 
     expect(file.group.variables.map((v) => v.initialValue)).toEqual(['mauve', ['red', 'Bleu'], 4])
     expect(changes).toEqual({
@@ -325,7 +331,7 @@ describe('migrateOlderNodeFile', () => {
       ],
     }
 
-    const changes = migrateOlderNodeFile(file)
+    const changes = migrateOlderNodeFile(file, CUES)
 
     expect(file.cues[0].nodes.actions.map((a) => a.color)).toEqual([
       { name: lit('red'), blendMode: lit('screen') },
@@ -357,7 +363,7 @@ describe('migrateOlderNodeFile', () => {
       ],
     }
 
-    const changes = migrateOlderNodeFile(file)
+    const changes = migrateOlderNodeFile(file, CUES)
 
     expect(file.effects[0].nodes.actions.map((action) => action.layer)).toEqual([
       layer(254),
@@ -381,7 +387,7 @@ describe('migrateOlderNodeFile', () => {
       ],
     }
 
-    const changes = migrateOlderNodeFile(file)
+    const changes = migrateOlderNodeFile(file, CUES)
 
     expect(file.cues.map((cue) => cue.kind)).toEqual(['lighting', 'motion', 'lighting'])
     expect(changes).toEqual({
@@ -423,7 +429,7 @@ describe('migrateOlderNodeFile', () => {
       ],
     }
 
-    const changes = migrateOlderNodeFile(file)
+    const changes = migrateOlderNodeFile(file, CUES)
 
     expect(file.cues[0].nodes.actions.map((a) => a.timing)).toEqual([
       { waitForCondition: lit('none'), waitUntilCondition: lit('none') },
@@ -452,7 +458,7 @@ describe('migrateOlderNodeFile', () => {
     }
     const before = structuredClone(file)
 
-    expect(migrateOlderNodeFile(file)).toEqual({ older: [], unknown: [] })
+    expect(migrateOlderNodeFile(file, CUES)).toEqual({ older: [], unknown: [] })
     expect(file).toEqual(before)
   })
 })
@@ -522,7 +528,7 @@ describe('migrateOlderNodeFile on transparent in a version 1 user file', () => {
   it('reads it as black through a variable, an indexed slot, a colour or choice list and an effect parameter', () => {
     const file = withTransparentValues()
 
-    expect(migrateOlderNodeFile(file).older).toEqual([
+    expect(migrateOlderNodeFile(file, CUES).older).toEqual([
       "Transparent through a variable, a colour list or an effect parameter in 'G', 'Sweep' now reads black, as it did in older versions.",
     ])
     expect(file.version).toBe(2)
@@ -539,15 +545,29 @@ describe('migrateOlderNodeFile on transparent in a version 1 user file', () => {
     expect(cue!.nodes.effectRaisers[0]!.parameterValues.lowColor).toEqual(lit('black'))
   })
 
+  /** The file, marked as the shipped library `groupId` at `cueVersion`. */
+  const shippedAs = (groupId: string, cueVersion: number) => {
+    const file = withTransparentValues({ bundled: true, mode: 'yarg', cueVersion })
+    file.group.id = groupId
+    return file
+  }
+
   it.each([
-    ['a version 2 file', { version: 2 }],
-    ['a bundled file', { bundled: true }],
-  ])('leaves the values in %s as they are', (_name, fields) => {
-    const file = withTransparentValues(fields)
+    ['a version 2 file', withTransparentValues({ version: 2 })],
+    ['a marked file under a group id v0.7.0-alpha.7 did not ship', shippedAs('g', 0)],
+    ['a marked file above the cueVersion v0.7.0-alpha.7 shipped', shippedAs('yarg-stagekit', 11)],
+  ])('leaves the values in %s as they are', (_name, file) => {
     const before = structuredClone(file)
 
-    expect(migrateOlderNodeFile(file).older).toEqual([])
+    expect(migrateOlderNodeFile(file, CUES).older).toEqual([])
     expect(file).toEqual(before)
+  })
+
+  it('reads the values in a library v0.7.0-alpha.7 shipped as an older file', () => {
+    const file = shippedAs('yarg-stagekit', 10)
+
+    expect(migrateOlderNodeFile(file, CUES).older).not.toEqual([])
+    expect(file.version).toBe(NODE_FILE_VERSION)
   })
 
   it('reads an action transparent at an opacity a variable holds as black', () => {
@@ -568,7 +588,7 @@ describe('migrateOlderNodeFile on transparent in a version 1 user file', () => {
       ],
     }
 
-    expect(migrateOlderNodeFile(file).older).toEqual([
+    expect(migrateOlderNodeFile(file, CUES).older).toEqual([
       "Transparent above opacity 0 in 'Intro' now reads black at that opacity, as it did in older versions.",
     ])
     const [atVariable, atZero] = file.cues[0]!.nodes.actions

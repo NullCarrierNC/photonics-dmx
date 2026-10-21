@@ -15,7 +15,6 @@ import {
   validateEffectSavePayload,
   validateImportPickMode,
 } from './inputValidation'
-import { migrateOlderNodeFile } from '../../photonics-dmx/cues/node/loader/migrateOlderNodeFile'
 
 const log = createLogger('effect-handlers')
 
@@ -106,7 +105,7 @@ export function setupEffectHandlers(ipcMain: IpcMain, controllerManager: Control
       return { success: false, error: read.error }
     }
     // A file an older build wrote comes in on the current rules, as it would when loaded.
-    migrateOlderNodeFile(read.value)
+    ensureLoader(controllerManager).migrateOlderFile(read.value)
     const validation = validateEffectFile(read.value)
     if (!validation.valid || !validation.data) {
       return { success: false, error: validation.errors.join(', ') || 'Invalid effect file' }

@@ -30,6 +30,7 @@ import {
   type LightingConfiguration,
 } from '../../../photonics-dmx/types'
 import type { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLightManager'
+import { shippedLibraries } from '../../../photonics-dmx/tests/helpers/shippedLibraries'
 
 // Loads the bundled libraries and runs thousands of virtual frames per cue.
 jest.setTimeout(120000)
@@ -131,13 +132,14 @@ async function harness(): Promise<Harness> {
 
   getCueRegistry('yarg').reset()
   const loader = new NodeCueLoader({
+    shipped: shippedLibraries(),
     baseDir: DEFAULTS_DIR,
     registries: {
       yarg: getCueRegistry('yarg'),
       rb3: getCueRegistry('rb3'),
       audio: AudioCueRegistry.getInstance(),
     },
-    effectLoader: new EffectLoader({ baseDir: DEFAULTS_DIR }),
+    effectLoader: new EffectLoader({ baseDir: DEFAULTS_DIR, shipped: shippedLibraries() }),
     runtimeBroadcaster: noopRuntimeBroadcaster(),
   })
   await loader.loadAll()

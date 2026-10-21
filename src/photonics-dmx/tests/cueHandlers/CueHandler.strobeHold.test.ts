@@ -16,6 +16,7 @@ import { noopRuntimeBroadcaster } from '../../runtime/broadcaster'
 import { ConfigStrobeType } from '../../types'
 import { ManualTestClock } from '../helpers/sequencerHarness'
 import { createMockLightingConfig, rgbLight } from '../helpers/testFixtures'
+import { shippedLibraries } from '../helpers/shippedLibraries'
 
 jest.setTimeout(60_000)
 
@@ -34,9 +35,10 @@ describe('a YARG strobe stopped mid-flash at 44 Hz output', () => {
     baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'net-strobe-hold-'))
     fs.cpSync(BUNDLED_NODE_DATA, path.join(baseDir, 'node-data'), { recursive: true })
     registry = CueRegistry.create()
-    effectLoader = new EffectLoader({ baseDir })
+    effectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
     await effectLoader.loadAll()
     loader = new NodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir,
       registries: {
         yarg: registry,

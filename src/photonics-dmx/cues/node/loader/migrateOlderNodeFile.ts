@@ -4,11 +4,11 @@
  * easing as the default, an unused wait count is dropped, `half-beat` reads as `beat`, a variable
  * name the editor once accepted is renamed with every use of it, an initial value other than a
  * colour takes its type, and an action layer above the top cue layer reads as that layer. In a
- * user's file of format version 1, transparent reads as black where an action draws it above
- * opacity 0 and where a variable, an indexed variable slot, a colour list, a random choice or an
- * effect parameter holds it, and a Wait For delay with any literal count counts once. A user's
- * file brought forward takes this build's format version. Values this build does not know are
- * noted apart from what an older build wrote.
+ * file an older release wrote, transparent reads as black where an action draws it above opacity 0
+ * and where a variable, an indexed variable slot, a colour list, a random choice or an effect
+ * parameter holds it, and a Wait For delay with any literal count counts once. A file an older
+ * release wrote takes this build's format version once brought forward.
+ * Values this build does not know are noted apart from what an older build wrote.
  */
 import {
   NODE_FILE_VERSION,
@@ -20,6 +20,8 @@ import type { VariableType } from '../../types/nodeCueTypes'
 import { MAX_NODE_LAYER } from '../../../constants/nodeConstants'
 import { renameExpressionVariables } from '../runtime/expressionEvaluator'
 import { readHalfBeatAsBeat } from '../schema/migrations'
+import { isOlderReleaseFile } from './olderReleaseFiles'
+import type { NodeFileKind } from './shippedNodeFiles'
 import {
   DEFAULT_EASING,
   initialValueAsRead,
@@ -95,11 +97,13 @@ function actionsOf(graphs: readonly JsonObject[]): { action: JsonObject; graph: 
   })
 }
 
-/**
- * Whether a file is a user's file of format version 1, which older releases wrote. A file a build
- * ships keeps that version and belongs to the build.
- */
-const isOlderUserFile = (file: JsonObject): boolean => file.version === 1 && file.bundled !== true
+/** What decides how a file is brought forward. */
+export interface OlderFileRules {
+  /** The kind of file, a cue file or an effect file. */
+  kind: NodeFileKind
+  /** The renames of the effect files a cue raises from. */
+  effectFileRenames?: EffectFileRenames
+}
 
 /** Whether a value source is a literal number at or below `ceiling`. */
 const isLiteralAtOrBelow = (source: unknown, ceiling: number): boolean =>
@@ -608,18 +612,15 @@ const notesOf = (notes: ReadonlyArray<string | null>): string[] =>
 
 /**
  * Rewrites a parsed cue or effect file in place onto what this build reads: what an older build
- * wrote, and values this build does not know. `effectFileRenames` gives the renames of the effect
- * files a cue raises from. Returns the notes for each, and none for a file already on the current
- * rules.
+ * wrote, and values this build does not know. Returns the notes for each, and none for a file
+ * already on the current rules.
  */
-export function migrateOlderNodeFile(
-  file: unknown,
-  effectFileRenames?: EffectFileRenames,
-): NodeFileChanges {
+export function migrateOlderNodeFile(file: unknown, rules: OlderFileRules): NodeFileChanges {
   if (!isObject(file)) return { older: [], unknown: [] }
+  const { kind, effectFileRenames } = rules
   const graphs = graphsOf(file)
   const unknown = notesOf([replaceUnknownEasings(graphs, false)])
-  const olderUserFile = isOlderUserFile(file)
+  const olderFile = isOlderReleaseFile(kind, file)
   const older = notesOf([
     defaultCueKinds(file),
     retireBlendModes(graphs),
@@ -629,10 +630,10 @@ export function migrateOlderNodeFile(
     ...renameVariables(file, graphs, effectFileRenames),
     conformInitialValues(declarationsOf(file, graphs)),
     drawActionsOnTopCueLayer(graphs),
-    olderUserFile ? drawTransparentAsBlack(graphs) : null,
-    olderUserFile ? holdTransparentAsBlack(file, graphs) : null,
-    olderUserFile ? countDelayWaitsOnce(graphs) : null,
+    olderFile ? drawTransparentAsBlack(graphs) : null,
+    olderFile ? holdTransparentAsBlack(file, graphs) : null,
+    olderFile ? countDelayWaitsOnce(graphs) : null,
   ])
-  if (older.length > 0 && olderUserFile) file.version = NODE_FILE_VERSION
+  if (older.length > 0 && olderFile) file.version = NODE_FILE_VERSION
   return { older, unknown }
 }

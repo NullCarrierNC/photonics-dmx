@@ -24,6 +24,7 @@ jest.mock('fs/promises', () => ({
 }))
 
 import { setupEffectHandlers } from '../../ipc/effect-handlers'
+import { migrateOlderNodeFile } from '../../../photonics-dmx/cues/node/loader/migrateOlderNodeFile'
 import { calledFromRenderer } from '../helpers/rendererEvent'
 
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>
@@ -61,6 +62,7 @@ function makeLoader() {
     ),
     deleteFile: jest.fn(async (_path: string) => ({ success: true })),
     getModes: jest.fn(() => ['yarg', 'audio']),
+    migrateOlderFile: (parsed: unknown) => migrateOlderNodeFile(parsed, { kind: 'effects' }),
     resolveEffectFilePathForIpc: jest.fn((path: string) => `/root/effects/${path}`),
   }
 }
