@@ -12,7 +12,7 @@ jobs:
   source-checks:
     name: lint, format, typecheck, and audit (windows)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     # Reading the run history finds the commit CI last passed on.
     permissions:
       contents: read
