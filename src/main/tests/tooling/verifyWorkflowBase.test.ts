@@ -72,4 +72,10 @@ describe('the release run', () => {
     expect(tagJob).toBeDefined()
     expect(verify?.needs).toContain(tagJob)
   })
+
+  it('publishes a tag with a pre-release suffix as a pre-release', () => {
+    const release = steps.find((step) => step.name === 'Create release')
+
+    expect(release?.with?.prerelease).toBe("${{ contains(github.ref_name, '-') }}")
+  })
 })
