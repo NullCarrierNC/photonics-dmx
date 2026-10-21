@@ -1,6 +1,9 @@
-import { describe, expect, it } from '@jest/globals'
-import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it } from '@jest/globals'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gitFreeEnv } from '../helpers/gitFreeEnv'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const {
@@ -263,5 +266,72 @@ describe('pushGateSteps', () => {
     expect(ci).toContain('npm run bundle-deps:check')
     expect(ci).toContain('npm run cue-version:manifest')
     expect(names).toEqual(expect.arrayContaining(ci))
+  })
+})
+
+describe('verify-quick command', () => {
+  const dirs: string[] = []
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+  })
+
+  /**
+   * Loaded before the tool: the process reads as Windows, and each step it starts is logged and
+   * fails to spawn, as Node fails a `.cmd` it cannot run.
+   */
+  const fakeWindows = (log: string): string => `
+    import { syncBuiltinESMExports } from 'node:module'
+    import { appendFileSync } from 'node:fs'
+    import childProcess from 'node:child_process'
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    childProcess.spawnSync = (command, args, options) => {
+      appendFileSync(${JSON.stringify(log)}, JSON.stringify({ command, shell: options.shell }))
+      return { status: null, error: new Error('spawnSync ' + command + ' EINVAL') }
+    }
+    syncBuiltinESMExports()
+  `
+
+  const runOnWindows = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'verify-quick-'))
+    dirs.push(dir)
+    mkdirSync(join(dir, 'tools'))
+    for (const tool of ['verify-quick.mjs', 'verifyQuickCore.cjs']) {
+      copyFileSync(join(__dirname, '../../../../tools', tool), join(dir, 'tools', tool))
+    }
+    const env = gitFreeEnv()
+    execFileSync('git', ['init', '-q'], { cwd: dir, env })
+    mkdirSync(join(dir, 'src'))
+    writeFileSync(join(dir, 'src/index.ts'), 'export const one = 1\n')
+    execFileSync('git', ['add', 'src/index.ts'], { cwd: dir, env })
+    const log = join(dir, 'spawned.json')
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        `data:text/javascript,${encodeURIComponent(fakeWindows(log))}`,
+        'tools/verify-quick.mjs',
+      ],
+      { cwd: dir, env, encoding: 'utf8' },
+    )
+    return {
+      status: result.status,
+      stderr: result.stderr,
+      spawned: JSON.parse(readFileSync(log, 'utf8')),
+    }
+  }
+
+  it('starts each step through a shell on Windows', () => {
+    const { spawned } = runOnWindows()
+
+    expect(spawned).toEqual({ command: 'npx.cmd', shell: true })
+  })
+
+  it('names why a step could not start', () => {
+    const { status, stderr } = runOnWindows()
+
+    expect(status).toBe(1)
+    expect(stderr).toContain('verify:quick failed at prettier')
+    expect(stderr).toContain('spawnSync npx.cmd EINVAL')
   })
 })

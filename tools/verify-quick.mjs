@@ -22,8 +22,13 @@ const range = rangeAt >= 0 ? args[rangeAt + 1] : null
 /** Run one step, stopping the whole check on its first failure. */
 function step(name, command, commandArgs) {
   console.log(`== ${name}`)
-  const result = spawnSync(command, commandArgs, { cwd: root, stdio: 'inherit' })
+  const result = spawnSync(command, commandArgs, {
+    cwd: root,
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+  })
   if (result.status !== 0) {
+    if (result.error) console.error(result.error.message)
     console.error(`verify:quick failed at ${name}`)
     process.exit(result.status ?? 1)
   }
