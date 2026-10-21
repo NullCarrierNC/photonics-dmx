@@ -11,6 +11,8 @@ export class StrobeFlashGate {
   private readonly _flashCarriers = new Set<string>()
   private _closed = false
   private _strobeHeld = false
+  /** When the latest frame with a strobe light to darken was computed, or null before any. */
+  private _flashFrameAt: number | null = null
 
   constructor(private readonly _strobeSlot: Pick<StrobeStateManager, 'getActive'>) {}
 
@@ -23,10 +25,21 @@ export class StrobeFlashGate {
     }
   }
 
-  /** Reads the gate and the slot once for a frame. */
-  public beginFrame(gateOpen: boolean): void {
+  /** Reads the gate and the slot once for a frame computed at `nowMs`. */
+  public beginFrame(gateOpen: boolean, nowMs: number): void {
     this._strobeHeld = this._strobeSlot.getActive() !== null
-    this._closed = !gateOpen && (this._strobeHeld || this._flashCarriers.size > 0)
+    const hasFlash = this._strobeHeld || this._flashCarriers.size > 0
+    if (hasFlash) this._flashFrameAt = nowMs
+    this._closed = !gateOpen && hasFlash
+  }
+
+  /**
+   * Whether a strobe holds the slot or a light carries a flash, or a frame computed at `sinceMs`
+   * or later had either.
+   */
+  public hasFlashSince(sinceMs: number): boolean {
+    if (this._strobeSlot.getActive() !== null || this._flashCarriers.size > 0) return true
+    return this._flashFrameAt !== null && this._flashFrameAt >= sinceMs
   }
 
   /** Whether this frame sends `lightId` dark. `strobeLightIds` is its rig's strobe group. */

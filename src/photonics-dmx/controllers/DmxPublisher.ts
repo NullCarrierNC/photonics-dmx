@@ -203,6 +203,8 @@ export class DmxPublisher {
   private _lastIpcPayload: DmxValuesPayload | null = null
   /** The strobe gate the last published frame was computed under. */
   private _framesStrobeGate = true
+  /** The level, blackout and accessories switch as the last master change left them. */
+  private _exitControls: string
   private readonly _accessoryOutput: AccessoryOutputState | null
   private readonly _unsubscribeAccessoryOutput: () => void
   /** The accessory channels and routing the master plans were last given. */
@@ -225,6 +227,8 @@ export class DmxPublisher {
    * applies as each frame leaves it, so a control change reaches frames already held.
    */
   private readonly _wireDelay: WireOutputDelay<MasterChannelPlan>
+  /** The output delay in ms, read when it is needed. */
+  private readonly _getLagMs: () => number
   /** Lightweight rate cap for the IPC preview path (separate from wire-slot governor). */
   private _ipc: IpcGovernor = { lastSendTimeMs: 0, pending: null, trailingTimer: null }
 
@@ -242,6 +246,7 @@ export class DmxPublisher {
     if (options.timing) {
       this._timing = options.timing
     }
+    this._getLagMs = options.getLagCompensationMs ?? ((): number => 0)
     const hz = options.outputRateHz
     if (typeof hz === 'number' && Number.isFinite(hz) && hz > 0) {
       this._minIntervalMs = 1000 / hz
@@ -253,6 +258,7 @@ export class DmxPublisher {
     this._frameProcessor = options.frameProcessor ?? new VenueFrameProcessor()
     this._masterOutput = options.masterOutput ?? new MasterOutputState()
     this._masterPlans = new MasterOutputPlans(this._masterOutput)
+    this._exitControls = this.exitControlsKey()
     this._unsubscribeMasterOutput = this._masterOutput.subscribe(() => this.refreshOutput())
     this._accessoryOutput = options.accessoryOutput ?? null
     this._syncAccessoryLayout()
@@ -266,7 +272,7 @@ export class DmxPublisher {
           this._sender.send(wireId, applyMasterToFrame(buffer, plan, this._masterOutput)),
       },
       this._timing,
-      options.getLagCompensationMs ?? ((): number => 0),
+      this._getLagMs,
     )
     this._governor = new WireSlotGovernor(
       {
@@ -482,8 +488,10 @@ export class DmxPublisher {
    *
    * The level, blackout and accessories switch apply as frames leave the output delay, so the frame
    * each wire shows goes out again under them and held frames keep their timing. The strobe gate
-   * applies as a frame is computed, so a change to it drops held frames and publishes the current
-   * look now.
+   * applies as a frame is computed. Switching strobes off while a strobe runs, or while held frames
+   * may carry a flash, drops held frames and publishes the current look now. Any other gate change
+   * leaves held frames to go out on time, since it changes nothing they show, and re-sends the
+   * frame on each wire only when the same update moved the level, blackout or accessories switch.
    * Console frames are raw and the strobe gate leaves them alone, so in console mode a gate change
    * keeps the held frames, the release of other senders' channels among them.
    */
@@ -491,13 +499,20 @@ export class DmxPublisher {
     if (this._isShutDown) {
       return
     }
+    const exitControls = this.exitControlsKey()
+    const exitControlsMoved = exitControls !== this._exitControls
+    this._exitControls = exitControls
     const strobeGate = this._masterOutput.isStrobeOutputEnabled()
     if (strobeGate !== this._framesStrobeGate && !this._manualMode) {
       this._framesStrobeGate = strobeGate
-      // The governor reset puts the re-emit on the leading edge.
-      this._resetGovernorAllSlots()
-      this._wireDelay.emitNow(() => this.publishNow(this._lastPublishedLights))
-      return
+      const heldFrom = this._timing.now() - this._getLagMs()
+      if (!strobeGate && this._strobeFlashGate.hasFlashSince(heldFrom)) {
+        // The governor reset puts the re-emit on the leading edge.
+        this._resetGovernorAllSlots()
+        this._wireDelay.emitNow(() => this.publishNow(this._lastPublishedLights))
+        return
+      }
+      if (!exitControlsMoved) return
     }
     this._wireDelay.resendDelivered(this._sender.getEnabledWireSenders())
     if (this._lastIpcPayload !== null && this._sender.isIpcEnabled()) {
@@ -505,6 +520,16 @@ export class DmxPublisher {
       this._ipc.lastSendTimeMs = this._timing.now()
       this._sender.sendIpc(this._masterPlans.preview(this._lastIpcPayload))
     }
+  }
+
+  /** The controls that apply as frames leave the output delay, as one comparable key. */
+  private exitControlsKey(): string {
+    const master = this._masterOutput
+    return [
+      master.getDimmerPercent(),
+      master.isBlackoutActive(),
+      master.isAccessoriesOutputEnabled(),
+    ].join('|')
   }
 
   /**
@@ -627,7 +652,7 @@ export class DmxPublisher {
     const requestedStrobeSlot = this._strobeStateManager.getActive()
     const strobeSuppressed = requestedStrobeSlot != null && !this._framesStrobeGate
     const activeStrobeSlot = strobeSuppressed ? null : requestedStrobeSlot
-    this._strobeFlashGate.beginFrame(this._framesStrobeGate)
+    this._strobeFlashGate.beginFrame(this._framesStrobeGate, this._timing.now())
 
     // Strobe peak-hold state machine runs once per frame (across all rigs/lights).
     this._strobePeakLatch.beginFrame(activeStrobeSlot != null)
