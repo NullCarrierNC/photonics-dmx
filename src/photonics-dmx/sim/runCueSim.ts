@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { CueSimulator, CueSimulatorOptions } from './CueSimulator'
+import { parseStoredJson } from '../../shared/storedJson'
 import { ScenarioEntry, SimDomain, SimLightSample, SimTimeline, VenueSize } from './types'
 
 /**
@@ -201,7 +202,7 @@ async function main(): Promise<void> {
   let scenario: ScenarioEntry[] = []
   if (flags.scenario) {
     const raw = fs.readFileSync(path.resolve(flags.scenario), 'utf-8')
-    const parsed = JSON.parse(raw)
+    const parsed = parseStoredJson(raw)
     if (!Array.isArray(parsed)) {
       throw new Error('Scenario file must contain a JSON array of scenario steps.')
     }

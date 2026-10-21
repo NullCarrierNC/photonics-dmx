@@ -10,6 +10,7 @@ import { EffectCompiler } from '../compiler/EffectCompiler'
 import { migrateOlderNodeFile, variableRenamesOf } from './migrateOlderNodeFile'
 import { EffectFile, EffectMode, NODE_FILE_VERSION } from '../../types/nodeCueTypes'
 import { createLogger } from '../../../../shared/logger'
+import { parseStoredJson } from '../../../../shared/storedJson'
 import { errorCode } from '../../../helpers/atomicFileWrite'
 import {
   BaseNodeFileLoader,
@@ -102,7 +103,7 @@ function effectsOf(parsed: unknown): unknown[] {
 /** The JSON value `text` holds, or undefined when it is not JSON. */
 function parsedOrUndefined(text: string): unknown {
   try {
-    return JSON.parse(text) as unknown
+    return parseStoredJson(text)
   } catch {
     return undefined
   }
@@ -146,7 +147,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
   /** Reads and parses an effect file in an effect folder, migrated onto what this build reads. */
   private async readParsedFile(filePath: string): Promise<{ mode: EffectMode; parsed: unknown }> {
     const { filePath: resolvedPath, mode } = this.resolveExistingEffectFilePath(filePath)
-    const parsed: unknown = JSON.parse(await fs.readFile(resolvedPath, 'utf-8'))
+    const parsed = parseStoredJson(await fs.readFile(resolvedPath, 'utf-8'))
     migrateOlderNodeFile(parsed)
     return { mode, parsed }
   }
@@ -305,7 +306,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
    */
   protected async readAndRegister(mode: EffectMode, filePath: string): Promise<EffectFileSummary> {
     const contents = await fs.readFile(filePath, 'utf-8')
-    const parsed: unknown = JSON.parse(contents)
+    const parsed = parseStoredJson(contents)
     const renames = variableRenamesOf(parsed)
     const changes = migrateOlderNodeFile(parsed)
     const { file, refused, warnings } = this.checkByEffect(mode, parsed)

@@ -23,6 +23,7 @@ import {
   writeFileAtomic,
 } from '../../photonics-dmx/helpers/atomicFileWrite'
 import { createLogger } from '../../shared/logger'
+import { parseStoredJson } from '../../shared/storedJson'
 
 const log = createLogger('ConfigFile')
 
@@ -402,7 +403,7 @@ export class ConfigFile<T> {
   private decode(fileContent: string): DecodedFile<T> {
     let parsed: unknown
     try {
-      parsed = JSON.parse(fileContent)
+      parsed = parseStoredJson(fileContent)
     } catch (error) {
       log.error(`[Photonics Config] JSON parse failed for ${this.filePath}:`, error)
       return { ok: false, reason: 'parse', detail: { parseOrMigrateError: error } }
