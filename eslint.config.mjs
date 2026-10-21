@@ -4,6 +4,17 @@ import prettier from '@electron-toolkit/eslint-config-prettier'
 import reactHooks from 'eslint-plugin-react-hooks'
 import tsParser from '@typescript-eslint/parser'
 
+/**
+ * A branch of `cond ? a : b` whose condition compares `process.platform`, alone or as the left side
+ * of `||` or `&&`, as in `process.platform === 'win32' ? it.skip : it`.
+ */
+const PLATFORM_CHOICE = [
+  "ConditionalExpression[test.left.object.name='process'][test.left.property.name='platform']",
+  "ConditionalExpression[test.left.left.object.name='process'][test.left.left.property.name='platform']",
+]
+  .map((choice) => `${choice} > MemberExpression`)
+  .join(', ')
+
 export default defineConfig([
   // scripts/ holds local-only generators the repository does not carry, so lint leaves it alone and
   // gives the same answer on every machine.
@@ -111,14 +122,15 @@ export default defineConfig([
     rules: {
       '@typescript-eslint/no-empty-function': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
-      // A focused or skipped test leaves tests unrun while the suite passes. A skip picked at run
-      // time, such as by platform, is a value and passes.
+      // A focused or skipped test leaves tests unrun while the suite passes, however it is reached.
+      // The one skip allowed is a branch of a choice that starts with `process.platform`.
       'no-restricted-syntax': [
         'error',
         ...[
-          "MemberExpression[object.name=/^(describe|it|test)$/][property.name='only']",
-          "CallExpression > MemberExpression.callee[object.name=/^(describe|it|test)$/][property.name='skip']",
-          "MemberExpression > MemberExpression.object[object.name=/^(describe|it|test)$/][property.name='skip']",
+          "MemberExpression[property.name='only'][object.name=/^(describe|it|test)$/]",
+          "MemberExpression[property.name='only'][object.object.name=/^(describe|it|test)$/]",
+          `MemberExpression[property.name='skip'][object.name=/^(describe|it|test)$/]:not(${PLATFORM_CHOICE})`,
+          `MemberExpression[property.name='skip'][object.object.name=/^(describe|it|test)$/]:not(${PLATFORM_CHOICE})`,
           'CallExpression > Identifier.callee[name=/^(xit|xdescribe|xtest|fit|fdescribe)$/]',
           'MemberExpression > Identifier.object[name=/^(xit|xdescribe|xtest|fit|fdescribe)$/]',
         ].map((selector) => ({
