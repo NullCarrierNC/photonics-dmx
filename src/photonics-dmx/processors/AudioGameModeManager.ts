@@ -5,7 +5,6 @@ import type {
 } from '../listeners/Audio/AudioTypes'
 import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
 import type { AudioCueType } from '../cues/types/audioCueTypes'
-import { pickOther, pickRandom } from '../helpers/utils'
 import { isStrobeStyleCue } from './audioStrobeHelpers'
 import { DwellTimer } from './dwellTimer'
 
@@ -18,7 +17,7 @@ function filterPrimaryRotationPool(
 }
 
 /**
- * Drives automatic primary cue cycling for audio Game Mode.
+ * Drives automatic primary cue cycling for audio Game Mode, picking each cue by its group's weight.
  */
 export class AudioGameModeManager {
   private config: AudioGameModeConfig
@@ -33,7 +32,8 @@ export class AudioGameModeManager {
 
   public start(): void {
     const pool = this.rotationPool()
-    this.primaryCue = pickRandom(pool.length > 0 ? pool : this.anyCues()) ?? ''
+    this.primaryCue =
+      this.registry.pickCueByGroupWeight(pool.length > 0 ? pool : this.anyCues()) ?? ''
     this.dwell.clearPending()
     this.scheduleNextSwitch()
     this.dwell.emit()
@@ -117,14 +117,19 @@ export class AudioGameModeManager {
     return this.registry.getAvailableCueTypes()
   }
 
+  /** A cue other than the playing one, by group weight, or undefined when there is none. */
+  private pickOtherCue(pool: AudioCueType[]): AudioCueType | undefined {
+    return this.registry.pickCueByGroupWeight(pool.filter((t) => t !== this.primaryCue))
+  }
+
   private switchToNextCue(): void {
     const prev = this.primaryCue
     const pool = this.rotationPool()
     if (pool.length > 0) {
-      this.primaryCue = pickOther(pool, this.primaryCue) ?? this.primaryCue
+      this.primaryCue = this.pickOtherCue(pool) ?? this.primaryCue
     } else {
       const fallback = this.anyCues()
-      this.primaryCue = pickOther(fallback, this.primaryCue) ?? fallback[0] ?? this.primaryCue
+      this.primaryCue = this.pickOtherCue(fallback) ?? fallback[0] ?? this.primaryCue
     }
     if (this.primaryCue !== prev) {
       this.onCueSwitch?.(this.primaryCue)

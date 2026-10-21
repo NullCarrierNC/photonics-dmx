@@ -337,4 +337,25 @@ describe('Rb3GameModeManager', () => {
     expect(mgr.getActivePrimaryGroupId()).toBe('b')
     expect(onPrimary).toHaveBeenCalledWith('b')
   })
+
+  it('picks the starting group and each switch through the group picker', () => {
+    const pickGroup = jest.fn((pool: string[]) => pool[pool.length - 1])
+    const mgr = new Rb3GameModeManager(
+      () => ['a', 'b', 'c'],
+      () => ({ min: 5, max: 5 }),
+      () => {},
+      () => true,
+      pickGroup,
+    )
+    mockNowMs = 1000
+    mgr.start()
+    expect(mgr.getActivePrimaryGroupId()).toBe('c')
+    expect(pickGroup).toHaveBeenLastCalledWith(['a', 'b', 'c'])
+
+    mockNowMs = 7000
+    mgr.tick()
+    mgr.notifyLight1Edge()
+    expect(pickGroup).toHaveBeenLastCalledWith(['a', 'b'])
+    expect(mgr.getActivePrimaryGroupId()).toBe('b')
+  })
 })

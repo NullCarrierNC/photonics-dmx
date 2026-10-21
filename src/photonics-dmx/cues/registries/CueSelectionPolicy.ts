@@ -3,6 +3,8 @@ import { INetCue, CueStyle } from '../interfaces/INetCue'
 import type { LightingCueGroupCatalog } from './CueGroupCatalog'
 import { keepsSelection } from './cueHoldRule'
 import { PreferredCueList, type PreferredCueEntry } from './preferredCueRoll'
+import { GroupWeights } from './groupWeightRoll'
+import type { CueGroupWeights } from '../../../shared/cueGroupWeights'
 import { SongLock } from './SongLock'
 import { createLogger } from '../../../shared/logger'
 import { monotonicNowMs } from '../../../shared/time'
@@ -62,6 +64,16 @@ function resetCueRoleState(role: CueRoleState): void {
 }
 
 /**
+ * A group chosen for a cue type. `isFallback` marks the default group serving a cue no active group
+ * has, and `lastResort` a group weighted 0 that won only because no group above 0 has the cue.
+ */
+interface GroupSelection {
+  groupId: string
+  isFallback: boolean
+  lastResort: boolean
+}
+
+/**
  * The slot state and the last pick per cue type for one kind of dispatch. Live and simulated
  * dispatches each keep their own, so a preview or a cue test never decides what a song plays.
  */
@@ -69,7 +81,7 @@ interface SelectionRecord {
   /** Last called cue and source group per slot, with the consecutive-call counter for that slot */
   readonly roles: Record<CueSlot, CueRoleState>
   readonly lastExecutionTime: Map<CueType, number>
-  readonly lastGroupSelection: Map<CueType, { groupId: string; isFallback: boolean }>
+  readonly lastGroupSelection: Map<CueType, GroupSelection>
 }
 
 function newSelectionRecord(): SelectionRecord {
@@ -98,10 +110,8 @@ function forgetCueType(record: SelectionRecord, cueType: CueType): void {
 type SelectionSource = 'stagekit' | 'locked' | 'consistent' | 'preferred' | 'random' | 'direct'
 
 /** A validated selection ready to be recorded against a role. */
-interface RoleSelection {
+interface RoleSelection extends GroupSelection {
   cue: INetCue
-  groupId: string
-  isFallback: boolean
   source: SelectionSource
 }
 
@@ -124,7 +134,8 @@ export interface TrackedCueStatus {
 
 /**
  * The lighting-cue selection policy behind CueRegistry: stage kit priority, the once-per-song lock,
- * the consistency window, the Preferred Cue List, random selection with default-group fallback,
+ * the consistency window, the Preferred Cue List, a random pick by group weight with default-group
+ * fallback,
  * per-slot counters reported with each resolution, and the cue-state updates emitted to the
  * frontend. Candidate validation is answered by the injected catalog, and this class owns every
  * piece of mutable selection state.
@@ -149,6 +160,9 @@ export class CueSelectionPolicy {
   /** Rolled before the random pick on a fresh pick */
   private readonly preferredCues = new PreferredCueList()
 
+  /** Each group's weight in the random pick */
+  private readonly groupWeights = new GroupWeights()
+
   /** Current stage kit priority preference */
   private stageKitPriority: 'prefer-for-tracked' | 'random' | 'never' = 'prefer-for-tracked'
 
@@ -167,8 +181,8 @@ export class CueSelectionPolicy {
   }
 
   /**
-   * Reset every piece of selection state except the consistency window and the Preferred Cue List,
-   * which survive a registry reset.
+   * Reset every piece of selection state except the consistency window, the Preferred Cue List and
+   * the group weights, which survive a registry reset.
    */
   public reset(): void {
     this.resetRoleState()
@@ -182,8 +196,8 @@ export class CueSelectionPolicy {
    * Select a cue implementation for the given cue type.
    *
    * Priority order: the stage kit group when priority applies, then the once-per-song lock or the
-   * consistency window, then the Preferred Cue List roll, then a uniform random pick over active
-   * groups with the default group as fallback. A simulated pick holds and records against the
+   * consistency window, then the Preferred Cue List roll, then a random pick over active groups by
+   * group weight with the default group as fallback. A simulated pick holds and records against the
    * simulated record only, and leaves the song lock and cue expiry to live picks.
    *
    * @param cueType The type of cue to get
@@ -216,6 +230,7 @@ export class CueSelectionPolicy {
           cue,
           groupId: stageKitGroupId,
           isFallback: false,
+          lastResort: false,
           source: 'stagekit',
         })
       }
@@ -236,6 +251,7 @@ export class CueSelectionPolicy {
           cue,
           groupId: consistentSelection.groupId,
           isFallback: consistentSelection.isFallback,
+          lastResort: consistentSelection.lastResort,
           source: lockHolds ? 'locked' : 'consistent',
         })
       }
@@ -247,7 +263,7 @@ export class CueSelectionPolicy {
       id !== expiredGroup && this.catalog.isActive(id) && this.catalog.cueFrom(id, cueType) !== null
     const preferred = this.preferredCues.roll(cueType, isCandidate, Math.random)
     const selection = preferred
-      ? { groupId: preferred, isFallback: false }
+      ? { groupId: preferred, isFallback: false, lastResort: false }
       : this.getRandomCueFromActiveGroups(cueType, expiredGroup)
     if (!selection) {
       // Dedup consecutive identical misses: an always-active cue slot (RB3) with no cue registered
@@ -263,12 +279,15 @@ export class CueSelectionPolicy {
     const cue = this.catalog.cueFrom(selection.groupId, cueType)!
 
     // The song's group comes from its first live lighting cue. A strobe and the automatic Fallback
-    // cue ship in few groups, and a fallback selection landed on the default group only because no
-    // active group implements the cue type, so none of them says which group the song should play.
+    // cue ship in few groups, a fallback selection landed on the default group only because no
+    // active group implements the cue type, and a last-resort pick landed on a group weighted 0
+    // only because no group above 0 has the cue, so none of them says which group the song should
+    // play.
     if (
       record === this.live &&
       this.songLock.held === null &&
       !selection.isFallback &&
+      !selection.lastResort &&
       !isStrobeCueType(cueType) &&
       cueType !== CueType.Fallback
     ) {
@@ -279,6 +298,7 @@ export class CueSelectionPolicy {
       cue,
       groupId: selection.groupId,
       isFallback: selection.isFallback,
+      lastResort: selection.lastResort,
       source: preferred ? 'preferred' : 'random',
     })
   }
@@ -301,6 +321,7 @@ export class CueSelectionPolicy {
         cue,
         groupId,
         isFallback: false,
+        lastResort: false,
         source: 'direct',
       })
     }
@@ -313,6 +334,7 @@ export class CueSelectionPolicy {
           cue: fallback,
           groupId: defaultGroupId,
           isFallback: true,
+          lastResort: false,
           source: 'direct',
         })
       }
@@ -340,6 +362,19 @@ export class CueSelectionPolicy {
    */
   public setPreferredCueList(entries: readonly PreferredCueEntry[]): void {
     this.preferredCues.set(entries)
+  }
+
+  /**
+   * Set each group's weight in the random pick. It applies from the next fresh pick, so a cue held
+   * or inside the consistency window keeps its group.
+   */
+  public setGroupWeights(weights: Readonly<CueGroupWeights>): void {
+    this.groupWeights.set(weights)
+  }
+
+  /** One of the candidate groups by group weight, for a caller that rotates groups itself. */
+  public pickGroup(candidates: readonly string[]): string | undefined {
+    return this.groupWeights.pick(candidates)?.groupId
   }
 
   /**
@@ -388,8 +423,9 @@ export class CueSelectionPolicy {
 
   /**
    * The cue type outlived its lifetime: its next pick is a fresh one that avoids the group it
-   * holds, when another active group serves it. Once Per Song keeps the song's group, and Stage
-   * Kit priority Prefer for tracked keeps a tracked song on the Stage Kit group.
+   * holds, when another active group with a weight above 0 serves it. Once Per Song keeps the
+   * song's group, and Stage Kit priority Prefer for tracked keeps a tracked song on the Stage Kit
+   * group.
    */
   public expireSelection(cueType: CueType): void {
     const held = this.live.lastGroupSelection.get(cueType)
@@ -505,13 +541,13 @@ export class CueSelectionPolicy {
    * @param record The record the pick holds against, the live one alone following the song lock
    * @param cueType The type of cue to check
    * @param autoGen Whether the song is auto-generated (affects stage kit priority)
-   * @returns Object with group ID and fallback flag if consistency should be maintained, null otherwise
+   * @returns The group to keep if consistency should be maintained, null otherwise
    */
   private shouldUseConsistentSelection(
     record: SelectionRecord,
     cueType: CueType,
     autoGen: boolean = false,
-  ): { groupId: string; isFallback: boolean } | null {
+  ): GroupSelection | null {
     // If stage kit priority should be used, don't use consistency tracking
     // When autoGen=false (tracked lighting data), prefer stage kit group if priority is set
     const stageKitGroupId = this.catalog.getStageKitGroupId()
@@ -538,12 +574,12 @@ export class CueSelectionPolicy {
       }
       if (this.catalog.cueFrom(lockedGroupId, cueType)) {
         record.lastExecutionTime.set(cueType, now)
-        return { groupId: lockedGroupId, isFallback: false }
+        return { groupId: lockedGroupId, isFallback: false, lastResort: false }
       }
       const defaultGroupId = this.catalog.getDefaultGroupId()
       if (defaultGroupId && this.catalog.cueFrom(defaultGroupId, cueType)) {
         record.lastExecutionTime.set(cueType, now)
-        return { groupId: defaultGroupId, isFallback: true }
+        return { groupId: defaultGroupId, isFallback: true, lastResort: false }
       }
       return null
     }
@@ -626,12 +662,13 @@ export class CueSelectionPolicy {
     role.lastIsFallback = selection.isFallback
     if (record === this.live && role === record.roles.primary) {
       // Only a cue this policy rolled names the song's group, as at song start, so a Stage Kit,
-      // caller-chosen or fallback pick leaves a mid-song lock to the next rolled pick, one kept
-      // by the consistency window included.
+      // caller-chosen, fallback or last-resort pick leaves a mid-song lock to the next rolled
+      // pick, one kept by the consistency window included.
       const rolled =
         selection.source !== 'stagekit' &&
         selection.source !== 'direct' &&
         !selection.isFallback &&
+        !selection.lastResort &&
         cueType !== CueType.Fallback
       this.songLock.notePlaying(rolled ? selection.groupId : null)
       if (rolled && this.songLock.held === null) this.songLock.seed(selection.groupId)
@@ -652,6 +689,7 @@ export class CueSelectionPolicy {
     record.lastGroupSelection.set(cueType, {
       groupId: selection.groupId,
       isFallback: selection.isFallback,
+      lastResort: selection.lastResort,
     })
 
     return selection.cue
@@ -659,31 +697,41 @@ export class CueSelectionPolicy {
 
   /**
    * Select a group that has the specified cue type following the priority logic:
-   * 1. Randomly select from any ACTIVE group that has the requested cue
+   * 1. Pick by group weight from the ACTIVE groups that have the requested cue
    * 2. If default is active, it's considered along with other active groups
    * 3. If default is NOT active, it's normally not considered
    * 4. But if no active group has the cue, use default as fallback (even if active)
    * @param cueType The type of cue to find
-   * @param avoidGroupId A group to pass over while another active group has the cue
-   * @returns Object with group ID and whether it's a fallback, or null if not found
+   * @param avoidGroupId A group to move away from. It keeps the cue while every other active
+   * group with the cue is weighted 0.
+   * @returns The group picked, or null if not found
    */
   private getRandomCueFromActiveGroups(
     cueType: CueType,
     avoidGroupId?: string,
-  ): { groupId: string; isFallback: boolean } | null {
+  ): GroupSelection | null {
     const implementing = this.catalog.getActiveGroupsImplementing(cueType)
-    const others = implementing.filter((id) => id !== avoidGroupId)
-    const availableGroups = others.length > 0 ? others : implementing
+    let availableGroups = implementing
+    if (avoidGroupId !== undefined && implementing.includes(avoidGroupId)) {
+      const others = implementing.filter(
+        (id) => id !== avoidGroupId && this.groupWeights.weightOf(id) > 0,
+      )
+      availableGroups = others.length > 0 ? others : [avoidGroupId]
+    }
 
-    if (availableGroups.length > 0) {
-      const randomIndex = Math.floor(Math.random() * availableGroups.length)
-      return { groupId: availableGroups[randomIndex], isFallback: false }
+    const picked = this.groupWeights.pick(
+      availableGroups,
+      Math.random,
+      this.catalog.getActiveGroups(),
+    )
+    if (picked !== undefined) {
+      return { ...picked, isFallback: false }
     }
 
     // Step 4: No active groups have it, try default as fallback (regardless of whether it's active)
     const defaultGroupId = this.catalog.getDefaultGroupId()
     if (defaultGroupId && this.catalog.cueFrom(defaultGroupId, cueType)) {
-      return { groupId: defaultGroupId, isFallback: true }
+      return { groupId: defaultGroupId, isFallback: true, lastResort: false }
     }
 
     return null

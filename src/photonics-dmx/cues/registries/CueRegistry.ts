@@ -11,6 +11,7 @@ import {
 } from './CueSelectionPolicy'
 import { MotionCueAccess } from './MotionCueAccess'
 import type { PreferredCueEntry } from './preferredCueRoll'
+import type { CueGroupWeights } from '../../../shared/cueGroupWeights'
 import { MotionNodeCue } from '../node/runtime/MotionNodeCue'
 import {
   releaseGroupFrom,
@@ -230,6 +231,16 @@ export class CueRegistry {
   /** Replace the Preferred Cue List from preferences. */
   public setPreferredCueList(entries: readonly PreferredCueEntry[]): void {
     this.selection.setPreferredCueList(entries)
+  }
+
+  /** Replace each lighting group's weight in the random pick from preferences. */
+  public setGroupWeights(weights: Readonly<CueGroupWeights>): void {
+    this.selection.setGroupWeights(weights)
+  }
+
+  /** One of the candidate lighting groups by group weight, for a caller that rotates groups. */
+  public pickGroupByWeight(candidates: readonly string[]): string | undefined {
+    return this.selection.pickGroup(candidates)
   }
 
   /**
@@ -552,6 +563,11 @@ export class CueRegistry {
 
   public getRandomMotionCue(): INetCue | null {
     return this.motion.getRandomMotionCue()
+  }
+
+  /** Replace each motion group's weight in the random motion pick from preferences. */
+  public setMotionGroupWeights(weights: Readonly<CueGroupWeights>): void {
+    this.motion.setMotionGroupWeights(weights)
   }
 
   public noteMotionPlaying(ref: MotionCueRef | null): void {

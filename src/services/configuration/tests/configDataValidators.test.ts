@@ -59,6 +59,20 @@ describe('validateAppPreferencesData preferredCueList', () => {
   })
 })
 
+describe('validateAppPreferencesData groupWeights', () => {
+  it('accepts a domain with and without group weights', () => {
+    const p = validPrefs()
+    p.cueDomains.rb3Motion.groupWeights = { a: 0, b: 100 }
+    expect(validateAppPreferencesData(p).valid).toBe(true)
+  })
+
+  it('rejects a weight outside 0-100', () => {
+    const p = validPrefs()
+    p.cueDomains.yarg.groupWeights = { a: 101 }
+    expect(validateAppPreferencesData(p).valid).toBe(false)
+  })
+})
+
 // The AJV schemas are additionalProperties:true, so an added optional field must NOT trip the
 // corruption-recovery path (which would wipe the file). These pin that invariant for extraChannels.
 describe('extraChannels does not trigger config corruption-recovery', () => {

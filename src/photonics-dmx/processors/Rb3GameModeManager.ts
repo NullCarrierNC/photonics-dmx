@@ -1,4 +1,4 @@
-import { pickOther, pickRandom } from '../helpers/utils'
+import { pickRandom } from '../helpers/utils'
 import { DwellTimer, type DwellSchedulePayload } from './dwellTimer'
 
 /** Countdown state pushed to the renderer for the RB3 primary-cue countdown display. */
@@ -25,12 +25,14 @@ export class Rb3GameModeManager {
    *   domain's `oncePerSong` mode, where `start()` still picks a group but no switch is armed or
    *   fired and no countdown is shown. Reading it live means a change mid-song takes effect without
    *   a restart.
+   * @param pickGroup Picks the primary group from a pool, by the RB3 lighting group weights.
    */
   constructor(
     private readonly getPrimaryGroupPool: () => string[],
     private readonly getDurationRangeSec: () => { min: number; max: number },
     private readonly onSwitchDue: () => void,
     private readonly getRotationEnabled: () => boolean = () => true,
+    private readonly pickGroup: (pool: string[]) => string | undefined = pickRandom,
   ) {}
 
   public setOnPrimaryCueChange(cb: ((groupId: string | null) => void) | null): void {
@@ -49,7 +51,7 @@ export class Rb3GameModeManager {
   public start(): void {
     this.started = true
     this.dwell.clearPending()
-    this.primaryGroupId = pickRandom(this.getPrimaryGroupPool()) ?? ''
+    this.primaryGroupId = this.pickGroup(this.getPrimaryGroupPool()) ?? ''
     this.scheduleNext()
     this.lightingPinned = !this.getRotationEnabled()
     this.onPrimaryCueChange?.(this.primaryGroupId || null)
@@ -120,7 +122,7 @@ export class Rb3GameModeManager {
       this.emitSchedule()
       return
     }
-    this.primaryGroupId = pickRandom(pool) ?? ''
+    this.primaryGroupId = this.pickGroup(pool) ?? ''
     this.dwell.clearPending()
     this.scheduleNext()
     this.onPrimaryCueChange?.(this.primaryGroupId || null)
@@ -132,7 +134,7 @@ export class Rb3GameModeManager {
     const prev = this.primaryGroupId
     const pool = this.getPrimaryGroupPool()
     if (pool.length === 0) return false
-    const next = pickOther(pool, this.primaryGroupId)
+    const next = this.pickGroup(pool.filter((id) => id !== this.primaryGroupId))
     if (next !== undefined) {
       this.primaryGroupId = next
     } else if (!pool.includes(this.primaryGroupId)) {

@@ -1,4 +1,7 @@
 import React from 'react'
+import { useAtomValue } from 'jotai'
+import { lightingPrefsAtom } from '../atoms'
+import { CueGroupWeightsPanel } from './cue-groups/CueGroupWeightsPanel'
 import {
   getRb3CueGroups,
   getEnabledRb3CueGroups,
@@ -36,6 +39,25 @@ const RB3_DOMAIN: CueGroupsDomain<CueGroup, LightingCueInfo> = {
   cuesHeading: lightingCuesHeading,
 }
 
-const Rb3EnabledCueGroups: React.FC = () => <CueGroupsPanel domain={RB3_DOMAIN} />
+const RB3_WEIGHTS_DESCRIPTION =
+  'Set how often game mode picks each group as its primary group. A group weighted 100 is picked twice as often as one weighted 50, and a group weighted 0 is a last resort. Game mode never picks the group that is already playing.'
+
+/** The RB3 lighting cue groups, with their weights in Advanced Mode. */
+const Rb3EnabledCueGroups: React.FC = () => {
+  const advancedModeEnabled = useAtomValue(lightingPrefsAtom).advancedModeEnabled ?? false
+  return (
+    <>
+      <CueGroupsPanel domain={RB3_DOMAIN} />
+      {advancedModeEnabled && (
+        <CueGroupWeightsPanel
+          source={RB3_DOMAIN}
+          cueDomain="rb3"
+          title="RB3 Lighting Group Weights"
+          description={RB3_WEIGHTS_DESCRIPTION}
+        />
+      )}
+    </>
+  )
+}
 
 export default Rb3EnabledCueGroups

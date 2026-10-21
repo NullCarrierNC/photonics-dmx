@@ -27,6 +27,7 @@ import { getCueRegistry } from '../../../photonics-dmx/cues/registries/cueRegist
 import { AudioCueRegistry } from '../../../photonics-dmx/cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import { RETIRED_ALT1 } from '../../../photonics-dmx/tests/helpers/retiredLibraries'
+import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 
 const BUNDLED = path.join(__dirname, '../../../../resources/defaults/node-data')
 const LIBRARY = 'yarg-alt1'
@@ -36,6 +37,7 @@ describe('a disabled library whose group id changes while the app runs', () => {
   let effectLoader: EffectLoader | null
   let config: ConfigurationManager
   let libraryPath: string
+  let sendToAllWindows: jest.Mock<(channel: string, ...args: unknown[]) => void>
 
   const reconcileYarg = () =>
     serializeCueDomainOp('yarg', () => reconcileAndApplyGroups(cueDomainBinding('yarg'), config))
@@ -56,12 +58,13 @@ describe('a disabled library whose group id changes while the app runs', () => {
     getCueRegistry('rb3').reset()
     AudioCueRegistry.getInstance().reset()
     config = new ConfigurationManager()
+    sendToAllWindows = jest.fn()
     nodeCueLoader = null
     effectLoader = null
     await new RegistryInitializer({
       getConfig: () => config,
       runtimeBroadcaster: noopRuntimeBroadcaster(),
-      sendToAllWindows: () => {},
+      sendToAllWindows,
       pushValidationError: () => {},
       refreshAudioCueSelection: () => {},
       getNodeCueLoader: () => nodeCueLoader,
@@ -83,14 +86,19 @@ describe('a disabled library whose group id changes while the app runs', () => {
     getCueRegistry('yarg').reset()
     getCueRegistry('rb3').reset()
     AudioCueRegistry.getInstance().reset()
+    getCueRegistry('yarg').setGroupWeights({})
     fs.rmSync(mockAppData, { recursive: true, force: true })
     jest.restoreAllMocks()
   })
 
-  it('stays disabled under its new id through the next reconcile', async () => {
+  const renameLibrary = (toId: string) => {
     const file: { group: { id: string } } = JSON.parse(fs.readFileSync(libraryPath, 'utf-8'))
-    file.group.id = 'my-alt1'
+    file.group.id = toId
     fs.writeFileSync(libraryPath, JSON.stringify(file, null, 2))
+  }
+
+  it('stays disabled under its new id through the next reconcile', async () => {
+    renameLibrary('my-alt1')
 
     await nodeCueLoader!.reload()
     await reconcileYarg()
@@ -100,5 +108,23 @@ describe('a disabled library whose group id changes while the app runs', () => {
     const stored = config.getPreference('cueDomains').yarg
     expect(stored.knownGroups).toEqual(['my-alt1'])
     expect(stored.enabledGroups).toEqual([])
+    expect(sendToAllWindows).toHaveBeenCalledWith(
+      RENDERER_RECEIVE.YARG_CUE_GROUPS_CHANGED,
+      undefined,
+    )
+  })
+
+  it('carries its group weight over to the new id', async () => {
+    await config.updateCueDomain('yarg', { groupWeights: { [LIBRARY]: 0, other: 80 } })
+    renameLibrary('my-alt1')
+
+    await nodeCueLoader!.reload()
+    await reconcileYarg()
+
+    expect(config.getPreference('cueDomains').yarg.groupWeights).toEqual({
+      'other': 80,
+      'my-alt1': 0,
+    })
+    expect(getCueRegistry('yarg').pickGroupByWeight(['my-alt1', 'other'])).toBe('other')
   })
 })

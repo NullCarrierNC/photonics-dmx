@@ -1,5 +1,7 @@
 import type { MotionGroupSelectionMode } from '../types/nodeCueTypes'
 import { HeldSelection } from './HeldSelection'
+import { GroupWeights } from './groupWeightRoll'
+import type { CueGroupWeights } from '../../../shared/cueGroupWeights'
 import { SongLock } from './SongLock'
 
 /** One motion program, as the song lock holds it. */
@@ -14,7 +16,8 @@ export interface MotionCueGroupView<TCue> {
 }
 
 /**
- * Shared motion-program selection: mode, per-song lock, enabled pool, disabled ids, random pick with default-group fallback.
+ * Shared motion-program selection: mode, per-song lock, enabled pool, disabled ids, random pick by
+ * group weight with default-group fallback.
  * Used by CueRegistry and AudioCueRegistry.
  */
 export class MotionSelectionState<TCue> {
@@ -30,6 +33,9 @@ export class MotionSelectionState<TCue> {
    * keeps the state the user gave it.
    */
   private readonly heldEnabled = new HeldSelection<boolean>()
+
+  /** Each motion group's weight in the random pick, which a reset keeps */
+  private readonly groupWeights = new GroupWeights()
 
   reset(): void {
     this.disabledMotionCues.clear()
@@ -124,6 +130,11 @@ export class MotionSelectionState<TCue> {
     return picked.cue
   }
 
+  /** Set each motion group's weight in the random pick, used from the next pick. */
+  setGroupWeights(weights: Readonly<CueGroupWeights>): void {
+    this.groupWeights.set(weights)
+  }
+
   /** The program running now, whoever picked it, or null while no motion runs. */
   notePlaying(pick: MotionPick | null): void {
     this.songLock.notePlaying(pick)
@@ -169,7 +180,7 @@ export class MotionSelectionState<TCue> {
       return null
     }
 
-    const randomGroupId = candidateGroups[Math.floor(Math.random() * candidateGroups.length)]
+    const randomGroupId = this.groupWeights.pick(candidateGroups)!.groupId
     const group = getGroup(randomGroupId)!
     const motionMap = group.motionCues!
     const availableIds = Array.from(motionMap.keys()).filter(

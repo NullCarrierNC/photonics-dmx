@@ -1,5 +1,9 @@
 import { describe, expect, it, jest } from '@jest/globals'
-import { reconcileEnabledGroups, renameStoredGroup } from '../../controllers/cueGroupReconcile'
+import {
+  reconcileEnabledGroups,
+  renameGroupWeights,
+  renameStoredGroup,
+} from '../../controllers/cueGroupReconcile'
 import {
   reconcileAndApplyGroups,
   type CueDomainRegistryBinding,
@@ -173,5 +177,17 @@ describe('renameStoredGroup', () => {
 
   it('answers null for an id the domain never knew', () => {
     expect(renameStoredGroup(['b'], ['b'], 'a', 'z')).toBeNull()
+  })
+})
+
+describe('renameGroupWeights', () => {
+  it('moves the old id weight to the new id', () => {
+    expect(renameGroupWeights({ a: 80, b: 20 }, 'a', 'z')).toEqual({ b: 20, z: 80 })
+  })
+
+  it('leaves the weights alone for an id with no weight stored', () => {
+    expect(renameGroupWeights({ b: 20 }, 'a', 'z')).toBeNull()
+    expect(renameGroupWeights(undefined, 'a', 'z')).toBeNull()
+    expect(renameGroupWeights({ b: 20 }, 'constructor', 'z')).toBeNull()
   })
 })

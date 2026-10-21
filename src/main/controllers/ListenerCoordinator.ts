@@ -443,6 +443,7 @@ export class ListenerCoordinator {
       cueRuntime,
       getRb3MotionCueDurationRangeSec: this.deps.getRb3MotionCueDurationRangeSec,
       getRb3PrimaryGroupPool: () => getCueRegistry('rb3').getActiveGroupsImplementing(CueType.RB3),
+      pickRb3PrimaryGroup: (pool) => getCueRegistry('rb3').pickGroupByWeight(pool),
       getRb3RotationEnabled: this.deps.getRb3RotationEnabled,
       onRb3PrimaryCueChange: (p) =>
         this.deps.sendToAllWindows(RENDERER_RECEIVE.RB3_GAME_MODE_CUE_CHANGE, { groupId: p }),

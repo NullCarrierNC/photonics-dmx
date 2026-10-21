@@ -67,6 +67,8 @@ export interface Rb3StageKitCueProcessorOptions {
   /** Enabled primary-cue groups to rotate among (RB3 has one cueType, so rotation is by group).
    *  Defaults to none, i.e. no visible rotation — the timer then only re-rolls motion. */
   getPrimaryGroupPool?: () => string[]
+  /** Picks the primary group from the pool. Defaults to an equal chance for each. */
+  pickPrimaryGroup?: (pool: string[]) => string | undefined
   /** False pins the primary group for the whole song (the RB3 lighting `oncePerSong` mode). */
   getRotationEnabled?: () => boolean
   /** Renderer push: the active primary-cue group changed (game mode). */
@@ -142,6 +144,7 @@ export class Rb3StageKitCueProcessor {
           options.getMotionSwitchDurationRangeSec,
           () => this.runtime.requestMotionRepick(),
           options.getRotationEnabled ?? (() => true),
+          options.pickPrimaryGroup,
         )
       : null
     if (this.gameModeManager) {

@@ -1,5 +1,6 @@
 import type { MotionCueRef } from '../types/cueTypes'
 import type { MotionGroupSelectionMode } from '../types/nodeCueTypes'
+import type { CueGroupWeights } from '../../../shared/cueGroupWeights'
 import { MotionSelectionState } from './MotionSelectionState'
 import type { CatalogGroup, CueGroupCatalog } from './CueGroupCatalog'
 import {
@@ -83,6 +84,10 @@ export class MotionCueAccess<K extends string, V, G extends MotionCapableGroup<K
       (id) => this.catalog.getGroup(id),
       this.catalog.getDefaultMotionGroupId(),
     )
+  }
+
+  public setMotionGroupWeights(weights: Readonly<CueGroupWeights>): void {
+    this.motionState.setGroupWeights(weights)
   }
 
   public noteMotionPlaying(ref: MotionCueRef | null): void {

@@ -244,4 +244,16 @@ describe('AudioCueRegistry', () => {
     expect(summaries).toHaveLength(1)
     expect(summaries[0]?.id).toBe('with-lighting')
   })
+
+  it('getGroupSummaries says which groups have a cue Game Mode can play', () => {
+    const strobe = { ...makeLightingCue('flash'), style: 'strobe' as const }
+    registry.registerGroup(group('lit', ['a']))
+    registry.registerGroup({ ...group('strobes', []), cues: new Map([['flash', strobe]]) })
+    registry.registerGroup(group('switched-off', ['b']))
+    registry.setDisabledCues({ 'switched-off': ['b'] })
+
+    expect(
+      Object.fromEntries(registry.getGroupSummaries().map((g) => [g.id, g.hasGameModeCue])),
+    ).toEqual({ 'lit': true, 'strobes': false, 'switched-off': false })
+  })
 })

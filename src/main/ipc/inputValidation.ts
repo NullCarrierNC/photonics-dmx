@@ -35,6 +35,8 @@ export {
   validateCueRefPayload,
   validateDisabledCuesMap,
   validatePreferredCueList,
+  validateCueDomain,
+  validateCueGroupWeightsPayload,
 } from './validation/cueValidation'
 
 export {

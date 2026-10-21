@@ -4,6 +4,8 @@
 import type { CueType, PreferredCueEntry } from '../../../shared/ipcTypes'
 import { CONFIG, LIGHT } from '../../../shared/ipcChannels'
 import { orThrow } from './ipcResult'
+import type { CueGroupWeights } from '../../../shared/cueGroupWeights'
+import type { CueDomain } from '../../../services/configuration/cueDomainTypes'
 
 // ---------------------------------------------------------------------------
 // Cue consistency window
@@ -139,6 +141,12 @@ export const getPreferredYargCues = () =>
 
 export const setPreferredYargCues = (entries: PreferredCueEntry[]) =>
   window.api.invoke(CONFIG.SET_PREFERRED_YARG_CUES, entries)
+
+export const getCueGroupWeights = (domain: CueDomain) =>
+  window.api.invoke(CONFIG.GET_CUE_GROUP_WEIGHTS, domain).then(orThrow)
+
+export const setCueGroupWeights = (domain: CueDomain, weights: CueGroupWeights) =>
+  window.api.invoke(CONFIG.SET_CUE_GROUP_WEIGHTS, { domain, weights })
 
 export const getCueSourceGroup = (cueType: CueType) =>
   window.api.invoke(LIGHT.GET_CUE_SOURCE_GROUP, cueType)

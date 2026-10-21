@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { afterAll, afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { AudioGameModeManager } from '../../processors/AudioGameModeManager'
 import { AudioCueRegistry, type AudioCueGroup } from '../../cues/registries/AudioCueRegistry'
 import type { IAudioCue } from '../../cues/interfaces/IAudioCue'
@@ -140,5 +140,51 @@ describe('AudioGameModeManager dwell', () => {
     } finally {
       random.mockRestore()
     }
+  })
+})
+
+describe('AudioCueRegistry.pickCueByGroupWeight', () => {
+  afterEach(() => {
+    registry.setGroupWeights({})
+    jest.restoreAllMocks()
+  })
+
+  it('rolls the group by weight before the cue, however many cues it has', () => {
+    registry.setEnabledGroups(['g-main', 'g-c'])
+    jest.spyOn(Math, 'random').mockReturnValue(0.5)
+    expect(registry.pickCueByGroupWeight(['audio-a', 'audio-b', 'audio-c'])).toBe('audio-c')
+  })
+
+  it('passes over a group weighted 0 while another has weight', () => {
+    registry.setEnabledGroups(['g-main', 'g-c'])
+    registry.setGroupWeights({ 'g-main': 0 })
+    jest.spyOn(Math, 'random').mockReturnValue(0)
+    expect(registry.pickCueByGroupWeight(['audio-a', 'audio-b', 'audio-c'])).toBe('audio-c')
+  })
+
+  it('picks nothing from an empty list of cue types', () => {
+    expect(registry.pickCueByGroupWeight([])).toBeUndefined()
+  })
+
+  it('leaves the playing cue out of a switch even when its group alone has weight', () => {
+    registry.setEnabledGroups(['g-main', 'g-c'])
+    registry.setGroupWeights({ 'g-main': 0 })
+    const mgr = new AudioGameModeManager({ enabled: true, cueDurationMin: 0, cueDurationMax: 0 })
+    mgr.start()
+    expect(mgr.getActivePrimaryCue()).toBe('audio-c')
+
+    mgr.processFrame({ timestamp: 0, overallLevel: 0, bpm: null, beatDetected: true, energy: 0 })
+
+    expect(['audio-a', 'audio-b']).toContain(mgr.getActivePrimaryCue())
+    mgr.stop()
+  })
+
+  it('starts Game Mode on a cue from the weighted group', () => {
+    registry.setEnabledGroups(['g-main', 'g-c'])
+    registry.setGroupWeights({ 'g-main': 0 })
+    const mgr = new AudioGameModeManager(config)
+    mgr.start()
+    expect(mgr.getActivePrimaryCue()).toBe('audio-c')
+    mgr.stop()
   })
 })

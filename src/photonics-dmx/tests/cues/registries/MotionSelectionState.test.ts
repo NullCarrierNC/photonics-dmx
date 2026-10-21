@@ -210,4 +210,19 @@ describe('MotionSelectionState', () => {
     groups.set('g1', { motionCues: new Map() })
     expect(state.getRandomMotionCue(getGroup, null)).toBeNull()
   })
+
+  it('picks the motion group by weight, then a program within it', () => {
+    state.setEnabledMotionGroups(['g1', 'g2'], () => true)
+    state.setGroupWeights({ g1: 0, g2: 50 })
+    jest.spyOn(Math, 'random').mockReturnValue(0)
+    expect(state.getRandomMotionCue(getGroup, null)?.id).toBe('d1')
+  })
+
+  it('keeps the motion group weights through a reset', () => {
+    state.setGroupWeights({ g1: 0 })
+    state.reset()
+    state.setEnabledMotionGroups(['g1', 'g2'], () => true)
+    jest.spyOn(Math, 'random').mockReturnValue(0)
+    expect(state.getRandomMotionCue(getGroup, null)?.id).toBe('d1')
+  })
 })

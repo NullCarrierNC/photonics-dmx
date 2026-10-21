@@ -1,15 +1,10 @@
-import type { IAudioCue } from '../cues/interfaces/IAudioCue'
+import { isStrobeStyle } from '../cues/interfaces/IAudioCue'
 import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
 import type { AudioCueType } from '../cues/types/audioCueTypes'
 import { pickRandom } from '../helpers/utils'
 
-export function getCueStyle(registry: AudioCueRegistry, cueType: AudioCueType): IAudioCue['style'] {
-  const cue = registry.getCueImplementation(cueType)
-  return cue?.style
-}
-
 export function isStrobeStyleCue(registry: AudioCueRegistry, cueType: AudioCueType): boolean {
-  return getCueStyle(registry, cueType) === 'strobe'
+  return isStrobeStyle(registry.getCueImplementation(cueType))
 }
 
 /**

@@ -27,6 +27,7 @@ import { isPlainObject } from '../../shared/plainObject'
 import { clampClockRateMs } from '../../shared/clockRate'
 import { isRb3SwitchTimerBound } from '../../shared/rb3SwitchTimer'
 import { keptPreferredCueEntries } from '../../shared/preferredCueList'
+import { isCueGroupWeights, keptCueGroupWeights } from '../../shared/cueGroupWeights'
 import { isAudioGameModeDuration } from '../../shared/audioGameModeDuration'
 import {
   DEFAULT_AUDIO_CONFIG,
@@ -423,6 +424,15 @@ function hasBadPreferredCueList(stored: unknown): boolean {
   return !Array.isArray(list) || keptPreferredCueEntries(list)?.length !== list.length
 }
 
+/** Whether a stored domain carries group weights with anything it cannot keep. */
+function hasBadGroupWeights(stored: unknown): boolean {
+  return (
+    isPlainObject(stored) &&
+    stored.groupWeights !== undefined &&
+    !isCueGroupWeights(stored.groupWeights)
+  )
+}
+
 /**
  * A complete domain built from what was stored, with anything absent or the wrong shape taken from
  * the defaults. Every value is freshly allocated, so nothing here aliases DEFAULT_PREFERENCES.
@@ -458,6 +468,11 @@ function repairCueDomain(domain: CueDomain, stored: unknown): CueDomainPrefs {
     if (kept === null) delete overrides.preferredCueList
     else overrides.preferredCueList = kept
   }
+  if (overrides.groupWeights !== undefined) {
+    const kept = keptCueGroupWeights(overrides.groupWeights)
+    if (kept === null) delete overrides.groupWeights
+    else overrides.groupWeights = kept
+  }
   const repaired = createDefaultCueDomainPrefs(domain, overrides as Partial<CueDomainPrefs>)
   const { cueDurationMin: min, cueDurationMax: max } = repaired
   // An inverted range is put in order, as the switch-timer save puts it.
@@ -478,7 +493,7 @@ function repairCueDomain(domain: CueDomain, stored: unknown): CueDomainPrefs {
  * The shortfalls that get here are a domain added to `CUE_DOMAINS` after the file was written, a
  * write interrupted part way, a hand edit, and any future addition to the required list. A domain
  * whose switch-timer range has a bound outside 1-600 s takes the default range, an inverted range
- * is put in order, and a Preferred Cue List keeps only the entries it can.
+ * is put in order, and a Preferred Cue List and group weights keep only the entries they can.
  *
  * Returns the same object when no domain needs repair, because `ConfigFile` compares by
  * reference to decide whether to persist and a fresh object every load would rewrite the file every
@@ -495,7 +510,8 @@ export function repairCueDomains(prefs: AppPreferences): AppPreferences {
       !cueDomainIsComplete(domains[d]) ||
       hasBadDwell(domains[d]) ||
       hasInvertedDwell(d, domains[d]) ||
-      hasBadPreferredCueList(domains[d]),
+      hasBadPreferredCueList(domains[d]) ||
+      hasBadGroupWeights(domains[d]),
   )
   if (needsRepair.length === 0) {
     return prefs

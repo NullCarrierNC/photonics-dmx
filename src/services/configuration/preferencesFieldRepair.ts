@@ -1,17 +1,14 @@
 import { appPreferenceErrors } from './configDataValidators'
 import { DEFAULT_PREFERENCES, type AppPreferences } from './configurationDefaults'
 import {
-  CUE_DOMAINS,
   createDefaultCueDomainPrefs,
   createDefaultCueDomains,
+  isCueDomain,
   type CueDomain,
 } from './cueDomainTypes'
 
 /** A field the repair can put back to its default, as a path of keys. */
 type FieldPath = string[]
-
-const isCueDomain = (key: string): key is CueDomain =>
-  (CUE_DOMAINS as readonly string[]).includes(key)
 
 /**
  * The field a schema error belongs to: a top-level key, `cueDomains` itself, one cue domain, or
