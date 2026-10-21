@@ -152,7 +152,7 @@ class CueHandler extends EventEmitter {
     this.unsubscribeStrobeGate = this.strobeState.onOutputDisabled(() => this.refuseRunningStrobe())
     this.unsubscribeEffectApplied = this._sequencer.onEffectApplied((effect) => {
       if (this.currentStrobeCue && effect.source === this.currentStrobeCue.id) {
-        this.strobeFlash.submitted(effect)
+        this.strobeFlash.submittedWithFade(effect)
       }
     })
     this.unsubscribeSongEvent = this._sequencer.onSongEvent((condition) =>
@@ -216,20 +216,21 @@ class CueHandler extends EventEmitter {
       this.currentStrobeCue = null
       this.currentStrobeType = null
     }
-    this.strobeFlash.reset()
+    this.strobeFlash.resetWithFade(null, 0)
     this.strobeState.setActive(null, 'net', this)
   }
 
   /**
    * Stops the strobe as Strobe_Off asks, once its first flash has been shown, and once the flash it
-   * is in has been shown as long.
+   * is in has been shown as long. The hold counts from when the flash reaches its level.
    */
   private stopStrobeAfterFirstFlash(): void {
     const holdMs = this.currentStrobeCue
       ? firstFlashMs(this._sequencer.getFrameIntervalMs(), getDmxOutputRateHz())
       : 0
     const flashFrom = this.strobeFlash.startedAt ?? this.strobeStartedAt
-    this.strobeStopHold.stopAfter(flashFrom, holdMs, () => this.stopActiveStrobe())
+    const litFrom = flashFrom + this.strobeFlash.fadeInMs()
+    this.strobeStopHold.stopAfter(litFrom, holdMs, () => this.stopActiveStrobe())
   }
 
   /** Stops the running strobe as a Strobe_Off does, and keeps it off. */
@@ -493,7 +494,7 @@ class CueHandler extends EventEmitter {
         }
         if (this.currentStrobeCue !== cue) {
           this.strobeStartedAt = monotonicNowMs()
-          this.strobeFlash.reset()
+          this.strobeFlash.resetWithFade(null, 0)
         }
         this.currentStrobeCue = cue
         this.currentStrobeType = cueType
