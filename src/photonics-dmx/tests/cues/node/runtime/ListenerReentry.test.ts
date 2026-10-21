@@ -133,7 +133,10 @@ describe('an event raised again while its own listeners run', () => {
       new Map(),
       new EffectRegistry(),
       variables,
-      { runtimeCallbacks: record.callbacks },
+      {
+        runtimeCallbacks: record.callbacks,
+        unknownValues: new UnknownValueWarnings('test:step-loop', true),
+      },
     )
     stop = () => engine.cancelAll()
     engine.startExecution(compiled.eventMap.get('E')!, cueData())
@@ -182,7 +185,7 @@ describe('an event raised again while its own listeners run', () => {
       cueData(),
       {
         callerMode: 'yarg',
-        unknownValues: new UnknownValueWarnings('step-loop'),
+        unknownValues: new UnknownValueWarnings('step-loop', true),
         runtimeCallbacks: record.callbacks,
       },
     )

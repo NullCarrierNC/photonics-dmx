@@ -113,7 +113,7 @@ describe('Effect runtime with real Sequencer', () => {
       noopRuntimeBroadcaster(),
       new Map(Object.entries(parameters)),
       createCueData(),
-      { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+      { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
     )
     engine.triggerEffect(createCueData())
     harness.advanceBy(1)

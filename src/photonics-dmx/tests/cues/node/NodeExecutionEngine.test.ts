@@ -371,7 +371,7 @@ describe('NodeExecutionEngine', () => {
         createCueData('Strong'),
         cueLevelVarStore,
         groupLevelVarStore,
-        new UnknownValueWarnings('test'),
+        new UnknownValueWarnings('test', true),
       )
 
     it('should prevent cycles with visited tracking', () => {

@@ -16,7 +16,7 @@ function makeContext(): ExecutionContext {
     {} as CueData,
     new Map(),
     new Map(),
-    new UnknownValueWarnings('test'),
+    new UnknownValueWarnings('test', true),
   )
 }
 

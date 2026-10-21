@@ -39,6 +39,7 @@ import { getCueDomain } from '../../domains'
 import { detectCycles } from '../utils/graphCycles'
 import { checkContinuousCueCalledWaits } from './audioEventPolicyCheck'
 import { checkHandlerOwnedCueTypes } from './handlerOwnedCueCheck'
+import { checkStrobeGroupOutsideStrobeCues } from './strobeGroupCheck'
 import { checkLightArrayAndGroupTexts } from './lightArrayTextCheck'
 import {
   actionLiteralIssues,
@@ -112,6 +113,7 @@ export function __resetCueSemanticChecksForTests(): void {
   registerCueSemanticCheck(checkLogicLiteralWarnings)
   registerCueSemanticCheck(checkLightArrayAndGroupTexts)
   registerCueSemanticCheck(checkHandlerOwnedCueTypes)
+  registerCueSemanticCheck(checkStrobeGroupOutsideStrobeCues)
 }
 
 /**
@@ -238,6 +240,7 @@ registerCueSemanticCheck(checkInitialValues)
 registerCueSemanticCheck(checkLogicLiteralWarnings)
 registerCueSemanticCheck(checkLightArrayAndGroupTexts)
 registerCueSemanticCheck(checkHandlerOwnedCueTypes)
+registerCueSemanticCheck(checkStrobeGroupOutsideStrobeCues)
 
 function runCueFileValidation<T extends NodeCueFile>(
   spec: CueFileValidationSpec<T>,

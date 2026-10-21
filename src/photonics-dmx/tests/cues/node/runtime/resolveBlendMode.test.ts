@@ -14,7 +14,7 @@ const literal = (value: string): ValueSource => ({ source: 'literal', value })
 
 /** A context whose variable `blend` holds `held`, with a spy on the warnings it reports. */
 function contextHolding(held = '') {
-  const warnings = new UnknownValueWarnings('test')
+  const warnings = new UnknownValueWarnings('test', true)
   const report = jest.spyOn(warnings, 'report')
   const ev: NetEventNode = { id: 'ev', type: 'event', eventType: 'cue-started' }
   const vars = new Map<string, VariableValue>([['blend', { type: 'string', value: held }]])

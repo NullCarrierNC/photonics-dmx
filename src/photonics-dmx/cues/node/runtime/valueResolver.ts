@@ -163,7 +163,14 @@ export function inferVariableValue(value: number | string | boolean): VariableVa
 export class UnknownValueWarnings {
   private readonly reported = new Set<string>()
 
-  constructor(private readonly cueId: string) {}
+  /**
+   * `drawsOnStrobeGroup` is false for a lighting cue that is not a strobe cue, see
+   * `strobeGroupRule`.
+   */
+  constructor(
+    private readonly cueId: string,
+    private readonly drawsOnStrobeGroup: boolean,
+  ) {}
 
   /** Warns `message` the first time `key` is reported. */
   private reportOnce(key: string, message: string): void {
@@ -182,6 +189,19 @@ export class UnknownValueWarnings {
     this.reportOnce(`${kind}:${text}`, `Unknown ${kind} "${text}" in cue ${this.cueId}, ${outcome}`)
   }
 
+  /**
+   * The groups the cue draws on. A cue that is not a strobe cue finds the strobe group empty, and
+   * warns once that it names it.
+   */
+  drawableGroups(groups: readonly LocationGroup[]): LocationGroup[] {
+    if (this.drawsOnStrobeGroup || !groups.includes('strobe')) return [...groups]
+    this.reportOnce(
+      'strobe group',
+      `Cue ${this.cueId} is not a strobe cue, so it lights nothing on the strobe group`,
+    )
+    return groups.filter((group) => group !== 'strobe')
+  }
+
   /** The text a light-array variable read as text gives, which is none. Warns once per variable. */
   lightArrayAsText(name: string): string {
     this.reportOnce(
@@ -193,8 +213,8 @@ export class UnknownValueWarnings {
 }
 
 /**
- * Comma-separated group names ("front,back"), keeping the known ones. Text naming no known group
- * targets no lights, and warns.
+ * Comma-separated group names ("front,back"), keeping the known ones the cue draws on. Text naming
+ * no known group targets no lights, and warns.
  */
 export function parseLocationGroups(
   value: unknown,
@@ -208,7 +228,7 @@ export function parseLocationGroups(
           .filter(isLocationGroup)
       : []
   if (groups.length === 0) warnings.report('light group', value, 'lighting nothing')
-  return groups
+  return warnings.drawableGroups(groups)
 }
 
 /** A light filter, or every light of the groups for text naming no filter, which warns. */

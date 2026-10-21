@@ -36,7 +36,7 @@ function context(): ExecutionContext {
     {} as CueData,
     new Map(),
     new Map(),
-    new UnknownValueWarnings('t'),
+    new UnknownValueWarnings('t', true),
   )
 }
 

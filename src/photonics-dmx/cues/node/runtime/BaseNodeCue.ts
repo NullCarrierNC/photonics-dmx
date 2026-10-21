@@ -12,6 +12,7 @@ import type { NetNodeCueDefinition } from '../../types/nodeCueTypes'
 import type { RuntimeBroadcaster } from '../../../runtime/broadcaster'
 import { noopRuntimeBroadcaster } from '../../../runtime/broadcaster'
 import { UnknownValueWarnings } from './valueResolver'
+import { drawsOnStrobeGroup } from '../strobeGroupRule'
 
 /** Per-sequencer runtime state for one cue. */
 interface NodeCueRunState {
@@ -53,7 +54,7 @@ export abstract class BaseNodeCue implements INetCue {
     this.runtimeCallbacks = runtimeCallbacks
     this.runtimeBroadcaster = runtimeBroadcaster ?? noopRuntimeBroadcaster()
     this.debug = debug
-    this.unknownValues = new UnknownValueWarnings(this.id)
+    this.unknownValues = new UnknownValueWarnings(this.id, drawsOnStrobeGroup(this.definition))
   }
 
   // --- hooks for the genuine differences --------------------------------------

@@ -3,6 +3,7 @@
  */
 
 import { extractConfigDataValue } from '../../../../cues/node/runtime/dataExtractors'
+import { UnknownValueWarnings } from '../../../../cues/node/runtime/valueResolver'
 import { extractNetCueDataValue } from '../../../../cues/domains/net'
 import { extractAudioCueDataValue } from '../../../../cues/domains/audio'
 import type { AudioCueData } from '../../../../cues/types/audioCueTypes'
@@ -12,7 +13,9 @@ import { DmxLightManager } from '../../../../controllers/DmxLightManager'
 import type { TrackedLight } from '../../../../types'
 import { monotonicNowMs } from '../../../../../shared/time'
 import { setDmxPublisherRateHz } from '../../../../controllers/outputPacing'
-import { createMockLightingConfig } from '../../../helpers/testFixtures'
+import { createMockLightingConfig, rgbLight } from '../../../helpers/testFixtures'
+import { ConfigStrobeType } from '../../../../types'
+import { resetLogConfiguration, setLogSink, type LogEntry } from '../../../../../shared/logger'
 
 function minimalCueData(overrides?: Partial<CueData>): CueData {
   return {
@@ -216,6 +219,8 @@ describe('dataExtractors', () => {
   })
 
   describe('extractConfigDataValue', () => {
+    const warnings = new UnknownValueWarnings('cue-a', true)
+
     it('returns lights array for known pattern property front-lights-odd', () => {
       const mockLights: TrackedLight[] = [
         { id: 'f1', position: 0, config: {} as any },
@@ -226,7 +231,7 @@ describe('dataExtractors', () => {
         getLightsInGroup: jest.fn(),
       } as unknown as DmxLightManager
 
-      const result = extractConfigDataValue('front-lights-odd', mockLightManager)
+      const result = extractConfigDataValue('front-lights-odd', mockLightManager, warnings)
 
       expect(Array.isArray(result)).toBe(true)
       expect(result).toEqual(mockLights)
@@ -239,17 +244,57 @@ describe('dataExtractors', () => {
         getLightsInGroup: jest.fn(),
       } as unknown as DmxLightManager
 
-      const result = extractConfigDataValue('unknown-property-id', mockLightManager)
+      const result = extractConfigDataValue('unknown-property-id', mockLightManager, warnings)
 
       expect(result).toBe(0)
       expect(mockLightManager.getLights).not.toHaveBeenCalled()
+    })
+
+    describe('strobe-lights-array', () => {
+      const rigWithStrobeRow = (): DmxLightManager =>
+        new DmxLightManager(
+          createMockLightingConfig({
+            strobeType: ConfigStrobeType.Dedicated,
+            frontLights: [rgbLight({ id: 'f1', position: 1 })],
+            strobeLights: [rgbLight({ id: 's1', position: 2, group: 'strobe' })],
+          }),
+        )
+
+      it('holds the strobe row in a strobe cue', () => {
+        const lights = extractConfigDataValue('strobe-lights-array', rigWithStrobeRow(), warnings)
+
+        expect(Array.isArray(lights) && lights.map((light) => light.id)).toEqual(['s1'])
+      })
+
+      it('holds no lights in a cue that is not a strobe cue, and warns once', () => {
+        const entries: LogEntry[] = []
+        setLogSink((entry) => entries.push(entry))
+        try {
+          const lookWarnings = new UnknownValueWarnings('cue-look', false)
+          const lightManager = rigWithStrobeRow()
+
+          expect(extractConfigDataValue('strobe-lights-array', lightManager, lookWarnings)).toEqual(
+            [],
+          )
+          expect(extractConfigDataValue('strobe-lights-array', lightManager, lookWarnings)).toEqual(
+            [],
+          )
+          expect(entries.filter((entry) => entry.level === 'warn').map((e) => e.message)).toEqual([
+            'Cue cue-look is not a strobe cue, so it lights nothing on the strobe group',
+          ])
+        } finally {
+          resetLogConfiguration()
+        }
+      })
     })
 
     it('gives the shortest flash the frame and output rates can show', () => {
       setDmxPublisherRateHz(20)
       try {
         const lightManager = new DmxLightManager(createMockLightingConfig())
-        expect(extractConfigDataValue('shortest-flash-ms', lightManager, () => 10)).toBe(100)
+        expect(extractConfigDataValue('shortest-flash-ms', lightManager, warnings, () => 10)).toBe(
+          100,
+        )
       } finally {
         setDmxPublisherRateHz(0)
       }
@@ -259,7 +304,7 @@ describe('dataExtractors', () => {
       setDmxPublisherRateHz(20)
       try {
         const lightManager = new DmxLightManager(createMockLightingConfig())
-        expect(extractConfigDataValue('first-flash-ms', lightManager, () => 10)).toBe(160)
+        expect(extractConfigDataValue('first-flash-ms', lightManager, warnings, () => 10)).toBe(160)
       } finally {
         setDmxPublisherRateHz(0)
       }

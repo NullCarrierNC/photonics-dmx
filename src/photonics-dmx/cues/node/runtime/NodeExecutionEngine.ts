@@ -69,7 +69,7 @@ export interface NodeExecutionEngineOptions {
   revisitPolicy?: RevisitPolicy
   /** Turns debug logging on at runtime. */
   debug?: NodeCueDebugSwitch
-  /** The loaded cue's warnings. An engine given none keeps its own for its run. */
+  /** The loaded cue's warnings. An engine given none keeps its own, with the strobe group empty. */
   unknownValues?: UnknownValueWarnings
 }
 
@@ -120,7 +120,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
     this.effectRegistry = effectRegistry
     this.onContextLifecycle = options.onContextLifecycle
     this.revisitPolicyValue = options.revisitPolicy ?? 'strict'
-    this.unknownValues = options.unknownValues ?? new UnknownValueWarnings(cueId)
+    this.unknownValues = options.unknownValues ?? new UnknownValueWarnings(cueId, false)
 
     // Debug logging is opt-in to avoid noisy logs in normal operation.
     // Enable with either env var:

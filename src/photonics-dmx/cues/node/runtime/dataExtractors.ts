@@ -17,6 +17,7 @@ import {
   shortestShownMs,
 } from '../../../controllers/outputPacing'
 import { CLOCK_RATE_MS_DEFAULT } from '../../../../shared/clockRate'
+import type { UnknownValueWarnings } from './valueResolver'
 
 /**
  * Resolve a cue-data property against the family the running cue belongs to.
@@ -39,12 +40,14 @@ export function extractCueDataValue(
  * Returns either a number (for counts and timings) or TrackedLight[] (for arrays).
  * Uses shared constants for DRY pattern filter handling.
  *
+ * @param unknownValues The running cue's, which says whether it draws on the strobe group.
  * @param getFrameIntervalMs Reads the running sequencer's frame interval for `shortest-flash-ms`
  *   and `first-flash-ms`. The default clock rate stands in for a graph run without a sequencer.
  */
 export function extractConfigDataValue(
   property: string,
   lightManager: DmxLightManager,
+  unknownValues: UnknownValueWarnings,
   getFrameIntervalMs?: () => number,
 ): number | TrackedLight[] {
   // Handle base properties
@@ -63,7 +66,7 @@ export function extractConfigDataValue(
 
   const wholeGroups = CONFIG_LIGHT_ARRAY_GROUPS.get(property)
   if (wholeGroups) {
-    return lightManager.getLightsInGroup([...wholeGroups])
+    return lightManager.getLightsInGroup(unknownValues.drawableGroups(wholeGroups))
   }
 
   // Try to parse as a pattern filter property (DRY approach)

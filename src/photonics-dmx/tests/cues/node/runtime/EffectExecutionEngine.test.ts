@@ -143,7 +143,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map(Object.entries(parameterValues)),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -208,7 +208,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map(Object.entries(parameterValues)),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       // Should not throw
@@ -327,7 +327,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map(Object.entries(parameterValues)),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -426,7 +426,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map(Object.entries(parameterValues)),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -552,7 +552,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map(Object.entries(parameterValues)),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -721,7 +721,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map(Object.entries(parameterValues)),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -838,7 +838,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map(Object.entries(parameterValues)),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -936,7 +936,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map(),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -1035,7 +1035,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map(),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())
@@ -1108,7 +1108,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map(),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       engine.triggerEffect(createCueData())
@@ -1179,7 +1179,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map(),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
       const cueData = createCueData()
       const onIdle = jest.fn(() => {
@@ -1201,7 +1201,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map(),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
       const onIdle = jest.fn()
       engine.setOnIdle(onIdle)
@@ -1303,7 +1303,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map([['lights', { type: 'light-array', value: lights }]]),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
       const onIdle = jest.fn()
       engine.setOnIdle(onIdle)
@@ -1340,7 +1340,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map([['lights', { type: 'light-array', value: lights }]]),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
       const onIdle = jest.fn()
       engine.setOnIdle(onIdle)
@@ -1383,7 +1383,7 @@ describe('EffectExecutionEngine', () => {
         noopRuntimeBroadcaster(),
         new Map([['lights', { type: 'light-array', value: lights }]]),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       engine.triggerEffect(createCueData())
@@ -1467,7 +1467,7 @@ describe('EffectExecutionEngine', () => {
         broadcaster,
         new Map(),
         createCueData(),
-        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+        { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
       await engine.triggerEffect(createCueData())

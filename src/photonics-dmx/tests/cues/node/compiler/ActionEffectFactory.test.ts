@@ -24,7 +24,7 @@ import {
   createMockTrackedLight,
 } from '../../../helpers/testFixtures'
 
-const unknownValues = new UnknownValueWarnings('test')
+const unknownValues = new UnknownValueWarnings('test', true)
 
 describe('ActionEffectFactory', () => {
   let lightManager: DmxLightManager
@@ -549,6 +549,40 @@ describe('ActionEffectFactory resolving an authored action', () => {
     )
 
     expect(getLights).toHaveBeenCalledWith(['back'], 'odd')
+  })
+
+  it('keeps the strobe group in a strobe cue', () => {
+    const lightManager = new DmxLightManager(createMockLightingConfig())
+    const getLights = jest.spyOn(lightManager, 'getLights')
+
+    ActionEffectFactory.resolveLights(
+      lightManager,
+      { groups: literal('front,strobe'), filter: literal('all') },
+      unknownValues,
+    )
+
+    expect(getLights).toHaveBeenCalledWith(['front', 'strobe'], 'all')
+  })
+
+  it('drops the strobe group from the groups a cue that is not a strobe cue names', () => {
+    const lightManager = new DmxLightManager(createMockLightingConfig())
+    const getLights = jest.spyOn(lightManager, 'getLights')
+    const lookValues = new UnknownValueWarnings('look', false)
+
+    ActionEffectFactory.resolveLights(
+      lightManager,
+      { groups: literal('front,strobe'), filter: literal('all') },
+      lookValues,
+    )
+    const strobeOnly = ActionEffectFactory.resolveLights(
+      lightManager,
+      { groups: variable('groupVar'), filter: literal('all') },
+      lookValues,
+      () => ({ type: 'string', value: 'strobe' }),
+    )
+
+    expect(getLights.mock.calls).toEqual([[['front'], 'all']])
+    expect(strobeOnly).toEqual([])
   })
 
   it('targets no lights for group and filter variables it cannot read', () => {

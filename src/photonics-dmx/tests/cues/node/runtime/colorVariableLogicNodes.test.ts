@@ -28,7 +28,7 @@ function harness() {
     {} as CueData,
     cueStore,
     groupStore,
-    new UnknownValueWarnings('test'),
+    new UnknownValueWarnings('test', true),
   )
   const evalCtx: LogicNodeEvaluatorContext = {
     cueId: 'g:c',

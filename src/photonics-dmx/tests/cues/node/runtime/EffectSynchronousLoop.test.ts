@@ -83,7 +83,7 @@ describe('an effect loop that runs without waiting', () => {
       cueData(),
       {
         callerMode: 'yarg',
-        unknownValues: new UnknownValueWarnings('loop-test'),
+        unknownValues: new UnknownValueWarnings('loop-test', true),
         runtimeCallbacks: {
           emit: (channel, payload) => {
             if (channel === RENDERER_RECEIVE.NODE_CUE_RUNTIME_ERROR) runtimeErrors.push(payload)

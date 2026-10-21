@@ -58,7 +58,7 @@ describe('a rotation over five lights in groups of two', () => {
       defaultCueData,
       {
         callerMode: effects.mode === 'audio' ? 'audio' : 'yarg',
-        unknownValues: new UnknownValueWarnings('t'),
+        unknownValues: new UnknownValueWarnings('t', true),
       },
     )
 
