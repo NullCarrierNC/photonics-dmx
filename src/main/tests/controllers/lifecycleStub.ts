@@ -82,7 +82,6 @@ export function restartGraph(publisher: unknown = null): ControllerGraph {
     destroyClock: jest.fn(),
     clearBuildRefs: jest.fn(),
     buildChains: jest.fn(),
-    buildPrimaryYargHandler: jest.fn(),
     getChains: jest.fn().mockReturnValue([]),
     getDmxPublisher: jest.fn().mockReturnValue(publisher),
   } as unknown as ControllerGraph

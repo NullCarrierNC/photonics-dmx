@@ -275,7 +275,6 @@ export class ControllerManager {
       await this.registryInit.initializeEffectLoader() // effects before node cues
       await this.registryInit.initializeNodeCueLoader()
       await applyAllEnabledGroupsFromConfig(this.config, () => this.refreshAudioCueSelection())
-      this.graph.buildPrimaryYargHandler()
     } catch (error) {
       // A restart records its own outcome, but a cold init has nothing above it to do so, so mark
       // the phase here. The renderer reads it to offer a retry instead of leaving the user with a

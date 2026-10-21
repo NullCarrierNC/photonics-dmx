@@ -243,22 +243,6 @@ export class ControllerGraph {
     }
   }
 
-  /** Create the primary YARG cue handler bound to the primary chain's managers. */
-  public buildPrimaryYargHandler(): void {
-    if (!this.dmxLightManager || !this.effectsController) return
-
-    const config = this.deps.getConfig()
-    const yargHandler = new CueHandler(this.dmxLightManager, this.effectsController, {
-      getMotionCueMinimumHoldMs: () => readMotionPrefs(config, 'yarg').minimumHoldMs,
-      getMotionCueProbabilityPercent: () => readMotionPrefs(config, 'yarg').probabilityPercent,
-      runtimeBroadcaster: mainRuntimeBroadcaster,
-      strobeState: this.deps.chainFanout.strobeState,
-    })
-    yargHandler.setMotionEnabled(config.getPreference('motionEnabled') ?? true)
-    yargHandler.setManualMotionRef(readMotionPrefs(config, 'yarg').activeCueRef)
-    this.cueHandler = yargHandler
-  }
-
   /**
    * Idempotent: ensures every active rig chain has a cue handler in the domain's slot, creating one
    * bound to the chain's own `(dmxLightManager, sequencer)` for any chain whose slot is still null.

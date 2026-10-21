@@ -163,7 +163,6 @@ describe('ControllerManager restart', () => {
     expect(order.filter((s) => s === 'registry')).toHaveLength(CUE_DOMAIN_BINDINGS.length)
     expect(order.slice(-2)).toEqual(['effects', 'node cues'])
     expect(listeners.audio.refreshAudioCueSelection).toHaveBeenCalled()
-    expect(graph.buildPrimaryYargHandler).toHaveBeenCalledTimes(1)
   })
 
   it('reports the phase its lifecycle holds', () => {

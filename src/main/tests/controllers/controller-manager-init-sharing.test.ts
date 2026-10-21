@@ -60,9 +60,6 @@ function makeManager(): Steps {
   })
   const graph = {
     buildChains,
-    buildPrimaryYargHandler: jest.fn(() => {
-      order.push('initDone')
-    }),
     disposeLoaders: jest.fn(async () => {}),
     shutdownDomainCueHandlerRefs: jest.fn(),
     disposeChainsForShutdown: jest.fn(() => {
@@ -78,7 +75,9 @@ function makeManager(): Steps {
       await held
     }),
     initializeEffectLoader: jest.fn(async () => {}),
-    initializeNodeCueLoader: jest.fn(async () => {}),
+    initializeNodeCueLoader: jest.fn(async () => {
+      order.push('nodeCues')
+    }),
   } as unknown as RegistryInitializer
 
   const senderLifecycle = {
@@ -130,6 +129,6 @@ describe('ControllerManager init sharing', () => {
     releaseRegistry()
     await Promise.all([initializing, stopping])
 
-    expect(order).toEqual(['buildChains', 'initDone', 'teardown'])
+    expect(order).toEqual(['buildChains', 'nodeCues', 'teardown'])
   })
 })
