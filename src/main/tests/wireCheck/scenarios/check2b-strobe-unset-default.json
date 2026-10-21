@@ -112,15 +112,15 @@
         "atMs": 10
       },
       {
-        "label": "U white",
+        "label": "U white, H latches white",
         "ch": {
           "1": 255,
           "2": 255,
           "3": 255,
           "4": 255,
-          "5": 100,
-          "6": 0,
-          "7": 0,
+          "5": 255,
+          "6": 255,
+          "7": 255,
           "8": 255
         },
         "atMs": 22
@@ -156,10 +156,15 @@
         "atMs": 190
       },
       {
-        "label": "H holds the blue look, not white",
-        "never": {
-          "6": 255
-        }
+        "label": "H holds white while its strobe channel chops",
+        "always": {
+          "5": 255,
+          "6": 255,
+          "7": 255,
+          "8": 255
+        },
+        "fromMs": 30,
+        "toMs": 990
       },
       {
         "label": "Strobe Off",
