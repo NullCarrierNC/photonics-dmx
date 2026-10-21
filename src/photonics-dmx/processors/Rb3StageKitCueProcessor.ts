@@ -139,13 +139,13 @@ export class Rb3StageKitCueProcessor {
     )
     this.menuDispatch = options.menuDispatch ?? null
     this.gameModeManager = options.getMotionSwitchDurationRangeSec
-      ? new Rb3GameModeManager(
-          options.getPrimaryGroupPool ?? (() => []),
-          options.getMotionSwitchDurationRangeSec,
-          () => this.runtime.requestMotionRepick(),
-          options.getRotationEnabled ?? (() => true),
-          options.pickPrimaryGroup,
-        )
+      ? new Rb3GameModeManager({
+          getPrimaryGroupPool: options.getPrimaryGroupPool ?? (() => []),
+          getDurationRangeSec: options.getMotionSwitchDurationRangeSec,
+          onSwitchDue: () => this.runtime.requestMotionRepick(),
+          getRotationEnabled: options.getRotationEnabled,
+          pickGroup: options.pickPrimaryGroup,
+        })
       : null
     if (this.gameModeManager) {
       if (options.onPrimaryCueChange) {

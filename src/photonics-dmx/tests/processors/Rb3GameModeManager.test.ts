@@ -24,12 +24,12 @@ describe('Rb3GameModeManager', () => {
   it('never arms a switch when rotation is disabled, but still picks a starting group', () => {
     const onSwitchDue = jest.fn()
     const onPrimaryChange = jest.fn()
-    const mgr = new Rb3GameModeManager(
-      () => ['g1', 'g2'],
-      () => ({ min: 5, max: 5 }),
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => ['g1', 'g2'],
+      getDurationRangeSec: () => ({ min: 5, max: 5 }),
       onSwitchDue,
-      () => false,
-    )
+      getRotationEnabled: () => false,
+    })
     mgr.setOnPrimaryCueChange(onPrimaryChange)
 
     mockNowMs = 1000
@@ -49,12 +49,12 @@ describe('Rb3GameModeManager', () => {
     const onSwitchDue = jest.fn()
     const schedules: Rb3GameModeSchedulePayload[] = []
     let rotate = false
-    const mgr = new Rb3GameModeManager(
-      () => ['g1'],
-      () => ({ min: 5, max: 5 }),
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => ['g1'],
+      getDurationRangeSec: () => ({ min: 5, max: 5 }),
       onSwitchDue,
-      () => rotate,
-    )
+      getRotationEnabled: () => rotate,
+    })
     mgr.setOnScheduleChange((p) => schedules.push(p))
 
     mockNowMs = 1000
@@ -85,12 +85,12 @@ describe('Rb3GameModeManager', () => {
     const onSwitchDue = jest.fn()
     const onPrimaryChange = jest.fn()
     let rotate = true
-    const mgr = new Rb3GameModeManager(
-      () => ['g1', 'g2'],
-      () => ({ min: 5, max: 5 }),
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => ['g1', 'g2'],
+      getDurationRangeSec: () => ({ min: 5, max: 5 }),
       onSwitchDue,
-      () => rotate,
-    )
+      getRotationEnabled: () => rotate,
+    })
     mgr.setOnPrimaryCueChange(onPrimaryChange)
 
     mockNowMs = 1000
@@ -109,12 +109,12 @@ describe('Rb3GameModeManager', () => {
   it('shows no countdown once rotation turns off', () => {
     const schedules: Rb3GameModeSchedulePayload[] = []
     let rotate = true
-    const mgr = new Rb3GameModeManager(
-      () => ['g1', 'g2'],
-      () => ({ min: 5, max: 5 }),
-      jest.fn(),
-      () => rotate,
-    )
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => ['g1', 'g2'],
+      getDurationRangeSec: () => ({ min: 5, max: 5 }),
+      onSwitchDue: jest.fn(),
+      getRotationEnabled: () => rotate,
+    })
     mgr.setOnScheduleChange((p) => schedules.push(p))
 
     mockNowMs = 1000
@@ -129,12 +129,12 @@ describe('Rb3GameModeManager', () => {
 
   it('shows no countdown when a song starts with rotation off', () => {
     const schedules: Rb3GameModeSchedulePayload[] = []
-    const mgr = new Rb3GameModeManager(
-      () => ['g1', 'g2'],
-      () => ({ min: 5, max: 5 }),
-      jest.fn(),
-      () => false,
-    )
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => ['g1', 'g2'],
+      getDurationRangeSec: () => ({ min: 5, max: 5 }),
+      onSwitchDue: jest.fn(),
+      getRotationEnabled: () => false,
+    })
     mgr.setOnScheduleChange((p) => schedules.push(p))
 
     mockNowMs = 1000
@@ -150,11 +150,11 @@ describe('Rb3GameModeManager', () => {
 
   it('arms on the countdown then fires on the next Light-1 edge, and re-arms', () => {
     const onSwitchDue = jest.fn()
-    const mgr = new Rb3GameModeManager(
-      () => ['g1'],
-      () => ({ min: 5, max: 5 }),
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => ['g1'],
+      getDurationRangeSec: () => ({ min: 5, max: 5 }),
       onSwitchDue,
-    )
+    })
 
     mockNowMs = 1000
     mgr.start() // deadline = 6000
@@ -183,11 +183,11 @@ describe('Rb3GameModeManager', () => {
 
   it('does nothing before start or after stop', () => {
     const onSwitchDue = jest.fn()
-    const mgr = new Rb3GameModeManager(
-      () => ['g1'],
-      () => ({ min: 0, max: 0 }),
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => ['g1'],
+      getDurationRangeSec: () => ({ min: 0, max: 0 }),
       onSwitchDue,
-    )
+    })
     mockNowMs = 100
     mgr.tick()
     mgr.notifyLight1Edge()
@@ -204,11 +204,11 @@ describe('Rb3GameModeManager', () => {
   it('with one group: the primary never changes but every dwell still re-rolls motion', () => {
     const onSwitchDue = jest.fn()
     const onPrimary = jest.fn()
-    const mgr = new Rb3GameModeManager(
-      () => ['only'],
-      () => ({ min: 5, max: 5 }),
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => ['only'],
+      getDurationRangeSec: () => ({ min: 5, max: 5 }),
       onSwitchDue,
-    )
+    })
     mgr.setOnPrimaryCueChange(onPrimary)
 
     mockNowMs = 0
@@ -226,11 +226,11 @@ describe('Rb3GameModeManager', () => {
 
   it('with >=2 groups: rotates to a different group (avoid-repeat) on switch', () => {
     const onPrimary = jest.fn()
-    const mgr = new Rb3GameModeManager(
-      () => ['a', 'b'],
-      () => ({ min: 5, max: 5 }),
-      jest.fn(),
-    )
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => ['a', 'b'],
+      getDurationRangeSec: () => ({ min: 5, max: 5 }),
+      onSwitchDue: jest.fn(),
+    })
     mgr.setOnPrimaryCueChange(onPrimary)
 
     withRandom(0, () => {
@@ -248,11 +248,11 @@ describe('Rb3GameModeManager', () => {
 
   it('emits schedule pending on arm, then a fresh deadline after the switch', () => {
     const schedules: Rb3GameModeSchedulePayload[] = []
-    const mgr = new Rb3GameModeManager(
-      () => ['g1'],
-      () => ({ min: 5, max: 5 }),
-      jest.fn(),
-    )
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => ['g1'],
+      getDurationRangeSec: () => ({ min: 5, max: 5 }),
+      onSwitchDue: jest.fn(),
+    })
     mgr.setOnScheduleChange((p) => schedules.push(p))
 
     mockNowMs = 0
@@ -275,11 +275,11 @@ describe('Rb3GameModeManager', () => {
 
   it('stop() clears the renderer countdown', () => {
     const schedules: Rb3GameModeSchedulePayload[] = []
-    const mgr = new Rb3GameModeManager(
-      () => ['g1'],
-      () => ({ min: 5, max: 5 }),
-      jest.fn(),
-    )
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => ['g1'],
+      getDurationRangeSec: () => ({ min: 5, max: 5 }),
+      onSwitchDue: jest.fn(),
+    })
     mgr.setOnScheduleChange((p) => schedules.push(p))
     mockNowMs = 0
     mgr.start()
@@ -289,11 +289,11 @@ describe('Rb3GameModeManager', () => {
 
   it('emits in order primary -> schedule -> motion on a group-changing switch', () => {
     const log: string[] = []
-    const mgr = new Rb3GameModeManager(
-      () => ['a', 'b'],
-      () => ({ min: 5, max: 5 }),
-      () => log.push('motion'),
-    )
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => ['a', 'b'],
+      getDurationRangeSec: () => ({ min: 5, max: 5 }),
+      onSwitchDue: () => log.push('motion'),
+    })
     mgr.setOnPrimaryCueChange(() => log.push('primary'))
     mgr.setOnScheduleChange(() => log.push('schedule'))
 
@@ -313,11 +313,11 @@ describe('Rb3GameModeManager', () => {
   it('ensureValidPrimary re-rolls only when the active group left the pool', () => {
     let pool = ['a', 'b']
     const onPrimary = jest.fn()
-    const mgr = new Rb3GameModeManager(
-      () => pool,
-      () => ({ min: 5, max: 5 }),
-      jest.fn(),
-    )
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => pool,
+      getDurationRangeSec: () => ({ min: 5, max: 5 }),
+      onSwitchDue: jest.fn(),
+    })
     mgr.setOnPrimaryCueChange(onPrimary)
 
     withRandom(0, () => {
@@ -340,13 +340,13 @@ describe('Rb3GameModeManager', () => {
 
   it('picks the starting group and each switch through the group picker', () => {
     const pickGroup = jest.fn((pool: string[]) => pool[pool.length - 1])
-    const mgr = new Rb3GameModeManager(
-      () => ['a', 'b', 'c'],
-      () => ({ min: 5, max: 5 }),
-      () => {},
-      () => true,
-      pickGroup,
-    )
+    const mgr = new Rb3GameModeManager({
+      getPrimaryGroupPool: () => ['a', 'b', 'c'],
+      getDurationRangeSec: () => ({ min: 5, max: 5 }),
+      onSwitchDue: () => {},
+      getRotationEnabled: () => true,
+      pickGroup: pickGroup,
+    })
     mockNowMs = 1000
     mgr.start()
     expect(mgr.getActivePrimaryGroupId()).toBe('c')

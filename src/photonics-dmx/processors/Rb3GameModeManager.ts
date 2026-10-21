@@ -4,6 +4,21 @@ import { DwellTimer, type DwellSchedulePayload } from './dwellTimer'
 /** Countdown state pushed to the renderer for the RB3 primary-cue countdown display. */
 export type Rb3GameModeSchedulePayload = DwellSchedulePayload
 
+/** What the game mode manager reads its pool and timing from, and calls on a switch. */
+interface Rb3GameModeOptions {
+  getPrimaryGroupPool: () => string[]
+  getDurationRangeSec: () => { min: number; max: number }
+  onSwitchDue: () => void
+  /**
+   * Read live on every tick and Light-1 edge: false is the RB3 lighting domain's `oncePerSong`
+   * mode, where `start()` still picks a group but no switch is armed or fired and no countdown is
+   * shown. Reading it live means a change mid-song takes effect without a restart. Omitted, true.
+   */
+  getRotationEnabled?: () => boolean
+  /** Picks the primary group from a pool, by the RB3 lighting group weights. Omitted, at random. */
+  pickGroup?: (pool: string[]) => string | undefined
+}
+
 /**
  * Drives RB3 "game mode" primary-cue rotation. RB3E sends no cue-change signal, so a dwell drawn
  * from a [min, max] second range arms a pending switch once it elapses, and the switch fires on the
@@ -19,21 +34,19 @@ export class Rb3GameModeManager {
   /** Whether rotation was off when its gate was last read. */
   private lightingPinned = false
   private onPrimaryCueChange: ((groupId: string | null) => void) | null = null
+  private readonly getPrimaryGroupPool: () => string[]
+  private readonly getDurationRangeSec: () => { min: number; max: number }
+  private readonly onSwitchDue: () => void
+  private readonly getRotationEnabled: () => boolean
+  private readonly pickGroup: (pool: string[]) => string | undefined
 
-  /**
-   * @param getRotationEnabled Read live on every tick and Light-1 edge: false is the RB3 lighting
-   *   domain's `oncePerSong` mode, where `start()` still picks a group but no switch is armed or
-   *   fired and no countdown is shown. Reading it live means a change mid-song takes effect without
-   *   a restart.
-   * @param pickGroup Picks the primary group from a pool, by the RB3 lighting group weights.
-   */
-  constructor(
-    private readonly getPrimaryGroupPool: () => string[],
-    private readonly getDurationRangeSec: () => { min: number; max: number },
-    private readonly onSwitchDue: () => void,
-    private readonly getRotationEnabled: () => boolean = () => true,
-    private readonly pickGroup: (pool: string[]) => string | undefined = pickRandom,
-  ) {}
+  constructor(options: Rb3GameModeOptions) {
+    this.getPrimaryGroupPool = options.getPrimaryGroupPool
+    this.getDurationRangeSec = options.getDurationRangeSec
+    this.onSwitchDue = options.onSwitchDue
+    this.getRotationEnabled = options.getRotationEnabled ?? (() => true)
+    this.pickGroup = options.pickGroup ?? pickRandom
+  }
 
   public setOnPrimaryCueChange(cb: ((groupId: string | null) => void) | null): void {
     this.onPrimaryCueChange = cb
