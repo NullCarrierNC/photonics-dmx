@@ -15,6 +15,7 @@ jest.mock('electron', () => ({
 import { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
 import type { ConfigCorruptInfo } from '../../services/configuration/configCorruptTypes'
 import { DEFAULT_PREFERENCES } from '../../services/configuration/configurationDefaults'
+import { ConfigStrobeType } from '../../photonics-dmx/types'
 import type { DmxFixture, LightingConfiguration } from '../../photonics-dmx/types'
 import { isPlainObject } from '../../shared/plainObject'
 import { copyDefaultData } from '../utils/copyDefaultData'
@@ -350,6 +351,24 @@ const EXPECTED: Record<string, Expected> = {
     retired: ['yarg-alt1.json'],
   },
   'v0.7.0-alpha.7-launched': fromV070,
+  'v0.7.0-alpha.7-rigs-effects': {
+    ...fromV070,
+    fixtures: {
+      templates: templatesFromV062,
+      rigs: {
+        'Stage': [...lightsFromV062, 'strobe[0] rgb masterDimmer=1 red=2 green=3 blue=4'],
+        'Rig 2': [
+          'front[0] rgb masterDimmer=1 red=2 green=3 blue=4',
+          'front[1] rgb masterDimmer=11 red=12 green=13 blue=14',
+          'strobe[0] strobe masterDimmer=21 strobeChannel=22',
+        ],
+      },
+      rigLayouts: { 'Stage': 'front-back', 'Rig 2': 'front' },
+    },
+    effects: [
+      "my-effects.json: Transparent through a variable, a colour list or an effect parameter in 'Sweep Colour' now reads black, as it did in older versions.",
+    ],
+  },
   'f3f851db': {
     fixtures: {
       ...NO_FIXTURES,
@@ -738,6 +757,87 @@ describe('the files a user saved through the v0.7.0-alpha.7 build', () => {
 
     expect(par.channels).toEqual({ masterDimmer: 1, red: 0, green: 0, blue: 0 })
     expect(par.unplaced).toBe(true)
+  })
+})
+
+describe('the rigs and effects a user saved through the v0.7.0-alpha.7 build', () => {
+  const set = corpusSet('v0.7.0-alpha.7-rigs-effects')
+  let baseDir: string
+
+  beforeEach(() => {
+    baseDir = freshAppData()
+  })
+
+  afterEach(async () => {
+    await removeAppData()
+  })
+
+  const rigNamed = (name: string) => {
+    const rig = launch()
+      .getDmxRigs()
+      .find((candidate) => candidate.name === name)
+    if (!rig) throw new Error(`No rig ${name}`)
+    return rig
+  }
+
+  it("keeps the PAR marked Use as strobe on its rig and on that rig's strobe row", () => {
+    seed(baseDir, set, (file) => !isNodeData(file))
+
+    const { active, config } = rigNamed('Stage')
+
+    expect(active).toBe(false)
+    expect(config.strobeType).toBe(ConfigStrobeType.AllCapable)
+    expect(config.frontLights[0]).toMatchObject({ name: 'PAR', isStrobeEnabled: true })
+    expect(config.strobeLights).toEqual([config.frontLights[0]])
+  })
+
+  it('keeps the new rig active with its Dedicated strobe light', () => {
+    seed(baseDir, set, (file) => !isNodeData(file))
+
+    const { active, config } = rigNamed('Rig 2')
+
+    expect(active).toBe(true)
+    expect(config.strobeType).toBe(ConfigStrobeType.Dedicated)
+    expect(config.strobeLights).toEqual([
+      expect.objectContaining({ name: 'Strobe', group: 'strobe', isStrobeEnabled: true }),
+    ])
+  })
+
+  it("replaces the edited shipped effect library with this build's, keeping the edit beside it", async () => {
+    seed(baseDir, set, () => true)
+    const core = 'node-data/effects/yarg/yarg-core-effects.json'
+
+    launch().drainConfigCorruptRecovery()
+    await copyDefaultData('', baseDir)
+
+    const shipped = JSON.parse(
+      fs.readFileSync(path.join(__dirname, '../../../resources/defaults', core), 'utf-8'),
+    )
+    const onDisk: unknown = JSON.parse(fs.readFileSync(path.join(baseDir, core), 'utf-8'))
+    expect(onDisk).toEqual({ ...shipped, bundled: true })
+    expect(keptBeside(path.join(baseDir, core))).toEqual([
+      { name: 'yarg-core-effects.json.v7', text: corpusText(set, core) },
+    ])
+  })
+
+  it("keeps the imported effect library as the user's, under its own group id", async () => {
+    seed(baseDir, set, () => true)
+    const mine = 'node-data/effects/yarg/my-effects.json'
+
+    launch().drainConfigCorruptRecovery()
+    await copyDefaultData('', baseDir)
+    const effectLoader = new EffectLoader({ baseDir })
+    try {
+      await effectLoader.loadAll()
+      const summary = effectLoader.getSummary().yarg.find((s) => s.path.endsWith('my-effects.json'))
+
+      expect(summary).toMatchObject({ groupId: 'my-effects', errors: undefined })
+      expect(JSON.parse(fs.readFileSync(path.join(baseDir, mine), 'utf-8'))).not.toHaveProperty(
+        'bundled',
+      )
+    } finally {
+      await effectLoader.dispose()
+    }
   })
 })
 
