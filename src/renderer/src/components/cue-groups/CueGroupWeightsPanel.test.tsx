@@ -121,6 +121,16 @@ describe('CueGroupWeightsPanel', () => {
     expect(screen.getByRole('button', { name: 'Reset to equal weights' })).toBeDisabled()
   })
 
+  it('resets the shown groups and keeps the weight of a hidden group', async () => {
+    jest.mocked(ipcApi.getCueGroupWeights).mockResolvedValue({ alpha: 90, gamma: 80 })
+    renderPanel(fakeSource())
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to equal weights' }))
+    await waitFor(() =>
+      expect(ipcApi.setCueGroupWeights).toHaveBeenCalledWith('yarg', { gamma: 80 }),
+    )
+    expect(screen.getByRole('button', { name: 'Reset to equal weights' })).toBeDisabled()
+  })
+
   it('shows a refused save and keeps the stored weight', async () => {
     jest.mocked(ipcApi.setCueGroupWeights).mockResolvedValue({ success: false, error: 'no' })
     renderPanel(fakeSource())
