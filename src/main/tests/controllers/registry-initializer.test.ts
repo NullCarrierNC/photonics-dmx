@@ -45,7 +45,7 @@ describe('RegistryInitializer', () => {
     jest.restoreAllMocks()
   })
 
-  it('initializeCueRegistry applies enabled groups, consistency window and preferred cues from preferences', async () => {
+  it('initializeCueRegistry applies enabled groups, consistency window, preferred cues and group weights from preferences', async () => {
     const registry = {
       setEnabledGroups: jest.fn(),
       getAllGroups: jest.fn().mockReturnValue(['g1', 'g2']),
@@ -54,6 +54,7 @@ describe('RegistryInitializer', () => {
       setDisabledCues: jest.fn(),
       setPreferredCueList: jest.fn(),
       setStageKitPriority: jest.fn(),
+      setGroupWeights: jest.fn(),
     }
     const getInstance = jest.spyOn(CueRegistry, 'getInstance').mockReturnValue(registry as never)
 
@@ -65,6 +66,7 @@ describe('RegistryInitializer', () => {
             knownGroups: [],
             disabledCues: { m: [] },
             preferredCueList: [{ cueType: 'Chorus', groupId: 'a', percent: 40 }],
+            groupWeights: { a: 80 },
           },
         }
       }
@@ -106,9 +108,10 @@ describe('RegistryInitializer', () => {
     expect(registry.setPreferredCueList).toHaveBeenCalledWith([
       { cueType: 'Chorus', groupId: 'a', percent: 40 },
     ])
+    expect(registry.setGroupWeights).toHaveBeenCalledWith({ a: 80 })
   })
 
-  it('initializeCueRegistry falls back to random and no preferred cues when neither is stored', async () => {
+  it('initializeCueRegistry falls back to random, no preferred cues and no group weights when none are stored', async () => {
     const registry = {
       setEnabledGroups: jest.fn(),
       getAllGroups: jest.fn().mockReturnValue(['g1', 'g2']),
@@ -117,6 +120,7 @@ describe('RegistryInitializer', () => {
       setDisabledCues: jest.fn(),
       setPreferredCueList: jest.fn(),
       setStageKitPriority: jest.fn(),
+      setGroupWeights: jest.fn(),
     }
     jest.spyOn(CueRegistry, 'getInstance').mockReturnValue(registry as never)
 
@@ -158,6 +162,7 @@ describe('RegistryInitializer', () => {
 
     expect(registry.setStageKitPriority).toHaveBeenCalledWith('random')
     expect(registry.setPreferredCueList).toHaveBeenCalledWith([])
+    expect(registry.setGroupWeights).toHaveBeenCalledWith({})
   })
 })
 

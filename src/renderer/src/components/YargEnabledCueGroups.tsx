@@ -1,4 +1,7 @@
 import React from 'react'
+import { useAtomValue } from 'jotai'
+import { lightingPrefsAtom } from '../atoms'
+import { CueGroupWeightsPanel } from './cue-groups/CueGroupWeightsPanel'
 import {
   getCueGroups,
   getEnabledCueGroups,
@@ -35,6 +38,25 @@ const YARG_DOMAIN: CueGroupsDomain<CueGroup, LightingCueInfo> = {
   cuesHeading: lightingCuesHeading,
 }
 
-const YargEnabledCueGroups: React.FC = () => <CueGroupsPanel domain={YARG_DOMAIN} />
+const YARG_WEIGHTS_DESCRIPTION =
+  'Set how often Photonics picks each group when it chooses a cue at random. A group weighted 100 is picked twice as often as one weighted 50. A group weighted 0 is a last resort, used only when no group weighted above 0 has the cue. The Preferred Cue List, cue consistency window, Once Per Song and Stage Kit Mode all apply before the weights.'
+
+/** The YARG lighting cue groups, with their weights in Advanced Mode. */
+const YargEnabledCueGroups: React.FC = () => {
+  const advancedModeEnabled = useAtomValue(lightingPrefsAtom).advancedModeEnabled ?? false
+  return (
+    <>
+      <CueGroupsPanel domain={YARG_DOMAIN} />
+      {advancedModeEnabled && (
+        <CueGroupWeightsPanel
+          source={YARG_DOMAIN}
+          cueDomain="yarg"
+          title="YARG Lighting Group Weights"
+          description={YARG_WEIGHTS_DESCRIPTION}
+        />
+      )}
+    </>
+  )
+}
 
 export default YargEnabledCueGroups

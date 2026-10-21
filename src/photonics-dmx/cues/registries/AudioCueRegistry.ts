@@ -1,8 +1,11 @@
 import { AudioCueType, AudioMotionCueRef } from '../types/audioCueTypes'
 import type { MotionGroupSelectionMode } from '../types/nodeCueTypes'
-import { IAudioCue } from '../interfaces/IAudioCue'
+import { IAudioCue, isStrobeStyle } from '../interfaces/IAudioCue'
 import { CueGroupCatalog } from './CueGroupCatalog'
 import { MotionCueAccess } from './MotionCueAccess'
+import { GroupWeights } from './groupWeightRoll'
+import type { CueGroupWeights } from '../../../shared/cueGroupWeights'
+import { pickRandom } from '../../helpers/utils'
 import {
   releaseGroupFrom,
   releaseSequencersFor,
@@ -46,6 +49,9 @@ export class AudioCueRegistry {
   private readonly catalog = new CueGroupCatalog<AudioCueType, IAudioCue, AudioCueGroup>()
 
   private readonly motion = new MotionCueAccess(this.catalog, describeAudioMotionCue)
+
+  /** Each lighting group's weight in Game Mode's cue picks, which a reset keeps */
+  private readonly groupWeights = new GroupWeights()
 
   /** Cache of cue metadata for renderer requests */
   private cueDetailsCache: Map<string, Array<{ id: string; description: string }>> = new Map()
@@ -159,6 +165,29 @@ export class AudioCueRegistry {
       .filter((groupId) => this.catalog.cueFrom(groupId, cueType) !== null)
   }
 
+  /** Replace each lighting group's weight in Game Mode's cue picks from preferences. */
+  public setGroupWeights(weights: Readonly<CueGroupWeights>): void {
+    this.groupWeights.set(weights)
+  }
+
+  /**
+   * One of the cue types, picked by the weight of the group each resolves from and then at random
+   * within that group, or undefined when there are none.
+   */
+  public pickCueByGroupWeight(cueTypes: readonly AudioCueType[]): AudioCueType | undefined {
+    const byGroup = new Map<string, AudioCueType[]>()
+    const defaultId = this.catalog.getDefaultGroupId()
+    for (const cueType of cueTypes) {
+      const groupId = this.getEnabledGroupsProviding(cueType)[0] ?? defaultId
+      if (groupId === null) continue
+      const list = byGroup.get(groupId)
+      if (list) list.push(cueType)
+      else byGroup.set(groupId, [cueType])
+    }
+    const groupId = this.groupWeights.pick([...byGroup.keys()])?.groupId
+    return groupId === undefined ? undefined : pickRandom(byGroup.get(groupId)!)
+  }
+
   /**
    * Get all cue types available within enabled groups (or across all groups if includeAll=true)
    */
@@ -246,15 +275,24 @@ export class AudioCueRegistry {
   }
 
   /**
-   * Get summaries for all groups (used by renderer)
+   * Summaries of the groups with lighting cues, for the renderer. `hasGameModeCue` says whether
+   * the group has a cue left on that is not a strobe, the cues Game Mode rotates through.
    */
-  public getGroupSummaries(): Array<{ id: string; name: string; description: string }> {
+  public getGroupSummaries(): Array<{
+    id: string
+    name: string
+    description: string
+    hasGameModeCue: boolean
+  }> {
     return Array.from(this.catalog.groupsIterable())
       .filter((group) => group.cues.size > 0)
       .map((group) => ({
         id: group.id,
         name: group.name,
         description: group.description,
+        hasGameModeCue: [...group.cues].some(
+          ([cueType, cue]) => !isStrobeStyle(cue) && !this.catalog.isCueDisabled(group.id, cueType),
+        ),
       }))
   }
 
@@ -373,6 +411,11 @@ export class AudioCueRegistry {
 
   public getRandomMotionCue(): IAudioCue | null {
     return this.motion.getRandomMotionCue()
+  }
+
+  /** Replace each motion group's weight in the random motion pick from preferences. */
+  public setMotionGroupWeights(weights: Readonly<CueGroupWeights>): void {
+    this.motion.setMotionGroupWeights(weights)
   }
 
   public noteMotionPlaying(ref: AudioMotionCueRef | null): void {

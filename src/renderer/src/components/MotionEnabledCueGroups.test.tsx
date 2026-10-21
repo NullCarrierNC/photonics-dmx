@@ -4,6 +4,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
+import { lightingPrefsAtom } from '../atoms'
 import MotionEnabledCueGroups from './MotionEnabledCueGroups'
 
 jest.mock(
@@ -124,5 +125,39 @@ describe('MotionEnabledCueGroups (rb3)', () => {
     // The rb3 platform must not fall through to the YARG wrappers.
     expect(getRb3MotionCueGroups).toHaveBeenCalled()
     expect(jest.mocked(ipcApi.getYargMotionCueGroups)).not.toHaveBeenCalled()
+  })
+
+  it('shows the group weights in Advanced Mode', async () => {
+    seedHappyPath()
+    renderWithProviders(<MotionEnabledCueGroups platform="yarg" />, {
+      seed: (set) => set(lightingPrefsAtom, { advancedModeEnabled: true }),
+    })
+    expect(
+      await screen.findByRole('heading', { name: 'YARG Motion Group Weights' }),
+    ).toBeInTheDocument()
+    expect(ipcApi.getCueGroupWeights).toHaveBeenCalledWith('yargMotion')
+  })
+
+  it('shows each group its chance of a motion pick in Advanced Mode', async () => {
+    seedHappyPath()
+    getEnabledYargMotionCueGroups.mockResolvedValue(['mg1', 'mg2'])
+    jest.mocked(ipcApi.getCueGroupWeights).mockResolvedValue({ mg1: 100 })
+
+    renderWithProviders(<MotionEnabledCueGroups platform="yarg" />, {
+      seed: (set) => set(lightingPrefsAtom, { advancedModeEnabled: true }),
+    })
+
+    expect(await screen.findByText('about 67% of picks')).toBeInTheDocument()
+    expect(screen.getByText('about 33% of picks')).toBeInTheDocument()
+  })
+
+  it('hides the group weights outside Advanced Mode', async () => {
+    seedHappyPath()
+    renderWithProviders(<MotionEnabledCueGroups platform="yarg" />, {
+      seed: (set) => set(lightingPrefsAtom, { advancedModeEnabled: false }),
+    })
+    await screen.findByRole('button', { name: /Motion Group 1/ })
+    expect(screen.queryByRole('heading', { name: 'YARG Motion Group Weights' })).toBeNull()
+    expect(ipcApi.getCueGroupWeights).not.toHaveBeenCalled()
   })
 })

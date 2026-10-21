@@ -6,6 +6,7 @@ import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import { emitIpc } from '@renderer/tests/helpers/ipcListenerStub'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import * as ipcApi from '../ipcApi'
+import { lightingPrefsAtom } from '../atoms'
 import YargEnabledCueGroups from './YargEnabledCueGroups'
 
 jest.mock(
@@ -116,5 +117,39 @@ describe('YargEnabledCueGroups', () => {
 
     const enableCheckboxes = screen.getAllByRole('checkbox', { name: /Enable Yarg Group/ })
     await waitFor(() => expect(enableCheckboxes[1]).toBeChecked())
+  })
+
+  it('shows the group weights in Advanced Mode', async () => {
+    seedHappyPath()
+    renderWithProviders(<YargEnabledCueGroups />, {
+      seed: (set) => set(lightingPrefsAtom, { advancedModeEnabled: true }),
+    })
+    expect(
+      await screen.findByRole('heading', { name: 'YARG Lighting Group Weights' }),
+    ).toBeInTheDocument()
+    expect(ipcApi.getCueGroupWeights).toHaveBeenCalledWith('yarg')
+  })
+
+  it('shows each group its part of the total weight in Advanced Mode', async () => {
+    seedHappyPath()
+    getEnabledCueGroups.mockResolvedValue(['yg1', 'yg2'])
+    jest.mocked(ipcApi.getCueGroupWeights).mockResolvedValue({ yg1: 100 })
+
+    renderWithProviders(<YargEnabledCueGroups />, {
+      seed: (set) => set(lightingPrefsAtom, { advancedModeEnabled: true }),
+    })
+
+    expect(await screen.findByText('67% of the weight')).toBeInTheDocument()
+    expect(screen.getByText('33% of the weight')).toBeInTheDocument()
+  })
+
+  it('hides the group weights outside Advanced Mode', async () => {
+    seedHappyPath()
+    renderWithProviders(<YargEnabledCueGroups />, {
+      seed: (set) => set(lightingPrefsAtom, { advancedModeEnabled: false }),
+    })
+    await screen.findByRole('button', { name: /Yarg Group 1/ })
+    expect(screen.queryByRole('heading', { name: 'YARG Lighting Group Weights' })).toBeNull()
+    expect(ipcApi.getCueGroupWeights).not.toHaveBeenCalled()
   })
 })

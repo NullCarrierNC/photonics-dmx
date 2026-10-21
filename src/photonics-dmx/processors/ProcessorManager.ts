@@ -37,6 +37,8 @@ export interface ProcessorManagerConfig {
   getRb3MotionCueDurationRangeSec?: () => { min: number; max: number }
   /** Enabled RB3 primary-cue groups to rotate among (game mode). */
   getRb3PrimaryGroupPool?: () => string[]
+  /** Picks the RB3 primary group from the pool by the RB3 lighting group weights. */
+  pickRb3PrimaryGroup?: (pool: string[]) => string | undefined
   getRb3RotationEnabled?: () => boolean
   /** Renderer push: the active RB3 primary-cue group changed. */
   onRb3PrimaryCueChange?: (groupId: string | null) => void
@@ -185,6 +187,7 @@ export class ProcessorManager extends EventEmitter {
           getMotionSwitchDurationRangeSec: this.config.getRb3MotionCueDurationRangeSec,
           getPrimaryGroupPool: this.config.getRb3PrimaryGroupPool,
           getRotationEnabled: this.config.getRb3RotationEnabled,
+          pickPrimaryGroup: this.config.pickRb3PrimaryGroup,
           onPrimaryCueChange: this.config.onRb3PrimaryCueChange,
           onGameModeScheduleChange: this.config.onRb3GameModeScheduleChange,
           onQuiet: this.config.onQuiet,

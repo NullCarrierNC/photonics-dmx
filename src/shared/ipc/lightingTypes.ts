@@ -160,7 +160,9 @@ export interface LightingInvokeMap {
   }
   [LIGHT.GET_AUDIO_CUE_GROUPS]: {
     request: void
-    response: Array<{ id: string; name: string; description: string }> | IpcErrorResult
+    response:
+      | Array<{ id: string; name: string; description: string; hasGameModeCue: boolean }>
+      | IpcErrorResult
   }
   [LIGHT.GET_CUE_SOURCE_GROUP]: {
     request: CueType

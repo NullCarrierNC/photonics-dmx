@@ -10,6 +10,7 @@ import { CONFIG, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 
 import { registerCueSelectionConfigHandlers } from '../../ipc/config/cue-selection-handlers'
+import { cueDomainBinding, registerCueDomainBinding } from '../../controllers/cueDomainBindings'
 import { sendToAllWindows } from '../../utils/windowUtils'
 import { calledFromRenderer } from '../helpers/rendererEvent'
 
@@ -170,6 +171,95 @@ describe('cue-selection-handlers: the YARG Preferred Cue List', () => {
 
     expect(result).toEqual({ success: false, error: expect.any(String) })
     expect(updateCueDomain).not.toHaveBeenCalled()
+  })
+})
+
+describe('cue-selection-handlers: group weights', () => {
+  let registry: CueRegistry
+  let handlers: Handlers
+  let updateCueDomain: jest.Mock<(domain: string, patch: object) => Promise<void>>
+  let stored: Record<string, Record<string, unknown>>
+
+  beforeEach(() => {
+    jest.mocked(sendToAllWindows).mockClear()
+    registry = CueRegistry.getInstance()
+    registry.reset()
+    registry.setPreferredCueList([])
+    registry.setGroupWeights({})
+    registry.registerGroup(makeGroup('groupA'))
+    registry.registerGroup(makeGroup('groupB'))
+    registry.setEnabledGroups(['groupA', 'groupB'])
+    registry.setActiveGroups(['groupA', 'groupB'])
+    registry.setStageKitPriority('random')
+
+    stored = { yarg: { disabledCues: {} }, yargMotion: { disabledCues: {} } }
+    updateCueDomain = jest.fn(async (domain: string, patch: object) => {
+      stored[domain] = { ...stored[domain], ...patch }
+    })
+    handlers = registerHandlers({
+      getConfig: () => ({
+        updateCueDomain,
+        getPreference: jest.fn(() => stored),
+      }),
+    })
+  })
+
+  it('reads absent weights as none', async () => {
+    expect(await handlers.get(CONFIG.GET_CUE_GROUP_WEIGHTS)!({}, 'yargMotion')).toEqual({})
+  })
+
+  it('stores the weights, applies them to selection and tells every window', async () => {
+    const weights = { groupA: 0, groupB: 70 }
+
+    expect(
+      await handlers.get(CONFIG.SET_CUE_GROUP_WEIGHTS)!({}, { domain: 'yarg', weights }),
+    ).toEqual({ success: true })
+
+    expect(updateCueDomain).toHaveBeenCalledWith('yarg', { groupWeights: weights })
+    expect(await handlers.get(CONFIG.GET_CUE_GROUP_WEIGHTS)!({}, 'yarg')).toEqual(weights)
+    expect(registry.getCueImplementation(CueType.Default, 'autogen')!.cueId).toBe('groupB-default')
+    expect(sendToAllWindows).toHaveBeenCalledWith(
+      RENDERER_RECEIVE.YARG_CUE_GROUPS_CHANGED,
+      undefined,
+    )
+  })
+
+  it.each([
+    ['an unknown domain', { domain: 'laser', weights: {} }],
+    ['a weight past 100', { domain: 'yarg', weights: { groupA: 101 } }],
+    ['a fractional weight', { domain: 'yarg', weights: { groupA: 2.5 } }],
+    ['weights that are not an object', { domain: 'yarg', weights: [50] }],
+  ])('refuses %s without saving it', async (_label, payload) => {
+    const result = await handlers.get(CONFIG.SET_CUE_GROUP_WEIGHTS)!({}, payload)
+
+    expect(result).toEqual({ success: false, error: expect.any(String) })
+    expect(updateCueDomain).not.toHaveBeenCalled()
+  })
+
+  it('refuses the weights of a domain that does not pick groups by weight', async () => {
+    const weighted = cueDomainBinding('yargMotion')
+    registerCueDomainBinding({ ...weighted, setGroupWeights: undefined })
+    try {
+      const refusal = { success: false, error: expect.any(String) }
+      expect(
+        await handlers.get(CONFIG.SET_CUE_GROUP_WEIGHTS)!(
+          {},
+          { domain: 'yargMotion', weights: { groupA: 10 } },
+        ),
+      ).toEqual(refusal)
+      expect(await handlers.get(CONFIG.GET_CUE_GROUP_WEIGHTS)!({}, 'yargMotion')).toEqual(refusal)
+      expect(updateCueDomain).not.toHaveBeenCalled()
+      expect(sendToAllWindows).not.toHaveBeenCalled()
+    } finally {
+      registerCueDomainBinding(weighted)
+    }
+  })
+
+  it('refuses to read the weights of an unknown domain', async () => {
+    expect(await handlers.get(CONFIG.GET_CUE_GROUP_WEIGHTS)!({}, 'laser')).toEqual({
+      success: false,
+      error: expect.any(String),
+    })
   })
 })
 

@@ -1,12 +1,7 @@
-import type { IAudioCue } from '../cues/interfaces/IAudioCue'
+import { isStrobeStyle } from '../cues/interfaces/IAudioCue'
 import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
 import type { AudioCueType } from '../cues/types/audioCueTypes'
 import { pickRandom } from '../helpers/utils'
-
-/** A strobe-style cue plays only in the strobe slot, so it is never the audio look. */
-export function isStrobeStyle(cue: IAudioCue | null): boolean {
-  return cue?.style === 'strobe'
-}
 
 export function isStrobeStyleCue(registry: AudioCueRegistry, cueType: AudioCueType): boolean {
   return isStrobeStyle(registry.getCueImplementation(cueType))

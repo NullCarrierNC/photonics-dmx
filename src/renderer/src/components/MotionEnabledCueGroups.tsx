@@ -1,4 +1,7 @@
 import React, { useMemo } from 'react'
+import { useAtomValue } from 'jotai'
+import { lightingPrefsAtom } from '../atoms'
+import { CueGroupWeightsPanel, picksShare } from './cue-groups/CueGroupWeightsPanel'
 import {
   getYargMotionCueGroups,
   getAudioMotionCueGroups,
@@ -116,9 +119,29 @@ function motionDomain(
   }
 }
 
+const MOTION_CUE_DOMAINS = { yarg: 'yargMotion', rb3: 'rb3Motion', audio: 'audioMotion' } as const
+
+const MOTION_WEIGHTS_DESCRIPTION =
+  'Weight how often each motion group wins an automatic motion pick. Each pick chooses a group by weight, then one of its programs at random, so a group weighted 100 wins twice as often as one at 50. A group weighted 0 only plays when every other enabled group is weighted 0.'
+
+/** One platform's motion cue groups, with their weights in Advanced Mode. */
 const MotionEnabledCueGroups: React.FC<MotionEnabledCueGroupsProps> = ({ platform }) => {
   const domain = useMemo(() => motionDomain(platform), [platform])
-  return <CueGroupsPanel domain={domain} />
+  const advancedModeEnabled = useAtomValue(lightingPrefsAtom).advancedModeEnabled ?? false
+  return (
+    <>
+      <CueGroupsPanel domain={domain} />
+      {advancedModeEnabled && (
+        <CueGroupWeightsPanel
+          source={domain}
+          cueDomain={MOTION_CUE_DOMAINS[platform]}
+          title={domain.title.replace('Cue Groups', 'Group Weights')}
+          description={MOTION_WEIGHTS_DESCRIPTION}
+          shareLabel={picksShare}
+        />
+      )}
+    </>
+  )
 }
 
 export default MotionEnabledCueGroups

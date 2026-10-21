@@ -7,6 +7,8 @@
 import { CONFIG } from '../ipcChannels'
 import type { AudioCueType } from '../../photonics-dmx/cues/types/audioCueTypes'
 import type { PreferredCueEntry } from '../../photonics-dmx/cues/registries/preferredCueRoll'
+import type { CueDomain } from '../../services/configuration/cueDomainTypes'
+import type { CueGroupWeights } from '../cueGroupWeights'
 import type { AppPreferences } from '../../services/configuration/ConfigurationManager'
 import type { ConfigCorruptInfo } from '../../services/configuration/configCorruptTypes'
 import type { DmxFixture, DmxRig } from '../../photonics-dmx/types'
@@ -148,6 +150,14 @@ export interface ConfigInvokeMap {
   }
   [CONFIG.SET_PREFERRED_YARG_CUES]: {
     request: PreferredCueEntry[]
+    response: IpcAppliedResult | IpcErrorResult
+  }
+  [CONFIG.GET_CUE_GROUP_WEIGHTS]: {
+    request: CueDomain
+    response: CueGroupWeights | IpcErrorResult
+  }
+  [CONFIG.SET_CUE_GROUP_WEIGHTS]: {
+    request: { domain: CueDomain; weights: CueGroupWeights }
     response: IpcAppliedResult | IpcErrorResult
   }
   [CONFIG.GET_DISABLED_AUDIO_CUES]: {

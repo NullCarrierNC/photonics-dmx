@@ -70,3 +70,8 @@ export interface IAudioCue {
    */
   releaseGroup?(): void
 }
+
+/** A strobe-style cue plays only in the strobe slot, so it is never the audio look. */
+export function isStrobeStyle(cue: IAudioCue | null): boolean {
+  return cue?.style === 'strobe'
+}

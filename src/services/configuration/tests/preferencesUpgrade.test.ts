@@ -314,6 +314,28 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(prefs.cueDomains.rb3.preferredCueList).toBeUndefined()
   })
 
+  it('keeps only the group weights it can, and the rest of the file', () => {
+    const appData = freshAppData()
+    const all = createDefaultCueDomains()
+    seedPrefs(appData, 8, {
+      ...DEFAULT_PREFERENCES,
+      clockRate: 43,
+      cueDomains: {
+        ...all,
+        yarg: { ...all.yarg, groupWeights: { a: 80, b: 101, c: 'lots', d: 0 } },
+        audioMotion: { ...all.audioMotion, groupWeights: 'heavy' },
+      },
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(prefs.clockRate).toBe(43)
+    expect(prefs.cueDomains.yarg.groupWeights).toEqual({ a: 80, d: 0 })
+    expect(prefs.cueDomains.audioMotion.groupWeights).toBeUndefined()
+  })
+
   it('loads a same-version file that predates whiteChannelMixMode without wiping it', () => {
     const appData = freshAppData()
     const { whiteChannelMixMode: _omitted, ...withoutKey } = DEFAULT_PREFERENCES

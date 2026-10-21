@@ -1,3 +1,5 @@
+import type { CueGroupWeights } from '../../shared/cueGroupWeights'
+
 export interface ReconciledCueGroups {
   /** Group ids to persist as enabled: the stored selection plus groups never seen before. */
   enabled: string[]
@@ -63,6 +65,23 @@ export function renameStoredGroup(
     enabled: renamed(wasEnabled ? enabledIds : enabledIds.filter((id) => id !== toId)),
     known: renamed(known),
   }
+}
+
+/**
+ * Carry stored group weights over a group id change: `toId` takes the weight of `fromId`. Returns
+ * null when `fromId` has no weight.
+ */
+export function renameGroupWeights(
+  weights: Readonly<CueGroupWeights> | undefined,
+  fromId: string,
+  toId: string,
+): CueGroupWeights | null {
+  if (weights === undefined || !Object.hasOwn(weights, fromId)) {
+    return null
+  }
+  const renamed: CueGroupWeights = { ...weights, [toId]: weights[fromId] }
+  delete renamed[fromId]
+  return renamed
 }
 
 /** Order-sensitive equality of two id lists, so every domain's "already matches stored, do not

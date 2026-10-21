@@ -50,10 +50,13 @@ export class RegistryInitializer {
   /**
    * Apply one cue domain's registry-wide settings from preferences. This runs before the node-cue
    * loader registers any groups, so enabled and disabled state would land on an empty registry;
-   * ControllerManager reconciles those once the groups exist.
+   * ControllerManager reconciles those once the groups exist. Group weights are applied here too.
    */
   public async initializeCueRegistry(domain: CueDomain): Promise<void> {
-    await cueDomainBinding(domain).applyStartupSettings?.(this.ctx.getConfig())
+    const binding = cueDomainBinding(domain)
+    const config = this.ctx.getConfig()
+    await binding.applyStartupSettings?.(config)
+    binding.setGroupWeights?.(config.getPreference('cueDomains')[domain].groupWeights ?? {})
   }
 
   public async initializeEffectLoader(): Promise<void> {
@@ -105,7 +108,9 @@ export class RegistryInitializer {
       runtimeBroadcaster: this.ctx.runtimeBroadcaster,
     })
     nodeCueLoader.on('groupRenamed', (rename: HeldGroupRename) => {
-      persistHeldGroupRename(this.ctx.getConfig(), rename).catch((error: unknown) => {
+      persistHeldGroupRename(this.ctx.getConfig(), rename, (changedEvent) =>
+        this.ctx.sendToAllWindows(changedEvent, undefined),
+      ).catch((error: unknown) => {
         log.error(`Failed to save the rename of group '${rename.fromId}':`, error)
       })
     })

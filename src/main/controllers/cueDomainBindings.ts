@@ -7,8 +7,10 @@ import type { CueDomain, CueDomainPrefs } from '../../services/configuration/cue
 import type { NodeCueKind, NodeCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
 import type { HeldGroupRename } from '../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import type { PreferredCueEntry } from '../../photonics-dmx/cues/registries/preferredCueRoll'
+import type { CueGroupWeights } from '../../shared/cueGroupWeights'
 import {
   reconcileEnabledGroups,
+  renameGroupWeights,
   renameStoredGroup,
   sameIds,
   type ReconciledCueGroups,
@@ -45,6 +47,8 @@ export interface CueDomainRegistryBinding {
   setDisabled: (map: Record<string, string[]>) => void
   /** Declared by the domains that roll a Preferred Cue List. */
   setPreferredCueList?: (entries: readonly PreferredCueEntry[]) => void
+  /** Declared by the domains that pick groups by weight. */
+  setGroupWeights?: (weights: Readonly<CueGroupWeights>) => void
   readStored: (config: ConfigurationManager) => StoredCueGroups
   persist: (config: ConfigurationManager, patch: Partial<CueDomainPrefs>) => Promise<void>
   /** Broadcast to every window when the domain's enabled groups or disabled cues change. */
@@ -117,6 +121,7 @@ const bindings: CueDomainRegistryBinding[] = [
     holdStored: (enabled, known) => CueRegistry.getInstance().holdStoredGroups(enabled, known),
     setDisabled: (map) => CueRegistry.getInstance().setDisabledCues(map),
     setPreferredCueList: (entries) => CueRegistry.getInstance().setPreferredCueList(entries),
+    setGroupWeights: (weights) => CueRegistry.getInstance().setGroupWeights(weights),
     ...cueDomainStorage('yarg'),
     changedEvent: RENDERER_RECEIVE.YARG_CUE_GROUPS_CHANGED,
     applyConsistencyWindow: applyYargConsistencyWindow,
@@ -146,6 +151,7 @@ const bindings: CueDomainRegistryBinding[] = [
     holdStored: (enabled, known) =>
       CueRegistry.getInstance().holdStoredMotionGroups(enabled, known),
     setDisabled: (map) => CueRegistry.getInstance().setDisabledMotionCues(map),
+    setGroupWeights: (weights) => CueRegistry.getInstance().setMotionGroupWeights(weights),
     ...cueDomainStorage('yargMotion'),
     changedEvent: RENDERER_RECEIVE.YARG_MOTION_CUE_GROUPS_CHANGED,
     applyStartupSettings: (config) => {
@@ -160,6 +166,7 @@ const bindings: CueDomainRegistryBinding[] = [
     setEnabled: (ids) => AudioCueRegistry.getInstance().setEnabledGroups(ids),
     holdStored: (enabled, known) => AudioCueRegistry.getInstance().holdStoredGroups(enabled, known),
     setDisabled: (map) => AudioCueRegistry.getInstance().setDisabledCues(map),
+    setGroupWeights: (weights) => AudioCueRegistry.getInstance().setGroupWeights(weights),
     ...cueDomainStorage('audio'),
     changedEvent: RENDERER_RECEIVE.AUDIO_CUE_GROUPS_CHANGED,
     afterEnabledChange: (controllerManager) => controllerManager.refreshAudioCueSelection(),
@@ -180,6 +187,7 @@ const bindings: CueDomainRegistryBinding[] = [
     holdStored: (enabled, known) =>
       AudioCueRegistry.getInstance().holdStoredMotionGroups(enabled, known),
     setDisabled: (map) => AudioCueRegistry.getInstance().setDisabledMotionCues(map),
+    setGroupWeights: (weights) => AudioCueRegistry.getInstance().setMotionGroupWeights(weights),
     ...cueDomainStorage('audioMotion'),
     changedEvent: RENDERER_RECEIVE.AUDIO_MOTION_CUE_GROUPS_CHANGED,
     applyStartupSettings: (config) => {
@@ -195,6 +203,7 @@ const bindings: CueDomainRegistryBinding[] = [
     setEnabled: (ids) => getCueRegistry('rb3').setEnabledGroups(ids),
     holdStored: (enabled, known) => getCueRegistry('rb3').holdStoredGroups(enabled, known),
     setDisabled: (map) => getCueRegistry('rb3').setDisabledCues(map),
+    setGroupWeights: (weights) => getCueRegistry('rb3').setGroupWeights(weights),
     ...cueDomainStorage('rb3'),
     changedEvent: RENDERER_RECEIVE.RB3_CUE_GROUPS_CHANGED,
     applyConsistencyWindow: applyRb3ConsistencyWindow,
@@ -219,6 +228,7 @@ const bindings: CueDomainRegistryBinding[] = [
     setEnabled: (ids) => getCueRegistry('rb3').setEnabledMotionGroups(ids),
     holdStored: (enabled, known) => getCueRegistry('rb3').holdStoredMotionGroups(enabled, known),
     setDisabled: (map) => getCueRegistry('rb3').setDisabledMotionCues(map),
+    setGroupWeights: (weights) => getCueRegistry('rb3').setMotionGroupWeights(weights),
     ...cueDomainStorage('rb3Motion'),
     changedEvent: RENDERER_RECEIVE.RB3_MOTION_CUE_GROUPS_CHANGED,
     applyStartupSettings: (config) => {
@@ -328,10 +338,13 @@ export async function reconcileAndApplyGroups(
 /**
  * Persist a group id change the loader moved the held selection for, in each domain of its mode
  * that knows the old id, so the next reconcile reads the new id as the group the user already set.
+ * The old id's group weight moves to the new id as well. `notify` gets the change event of each
+ * domain that moved anything, so an open panel reads the domain again.
  */
 export async function persistHeldGroupRename(
   config: ConfigurationManager,
   rename: HeldGroupRename,
+  notify: (changedEvent: NonNullable<CueDomainRegistryBinding['changedEvent']>) => void,
 ): Promise<void> {
   for (const domain of Object.values(CUE_DOMAINS_BY_MODE[rename.mode])) {
     const binding = cueDomainBinding(domain)
@@ -348,6 +361,18 @@ export async function persistHeldGroupRename(
           enabledGroups: renamed.enabled,
           knownGroups: renamed.known,
         })
+      }
+      const weights = renameGroupWeights(
+        config.getPreference('cueDomains')[domain].groupWeights,
+        rename.fromId,
+        rename.toId,
+      )
+      if (weights) {
+        await binding.persist(config, { groupWeights: weights })
+        binding.setGroupWeights?.(weights)
+      }
+      if ((renamed || weights) && binding.changedEvent) {
+        notify(binding.changedEvent)
       }
     })
   }

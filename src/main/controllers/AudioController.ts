@@ -10,11 +10,8 @@ import {
   AudioLightingData,
 } from '../../photonics-dmx/listeners/Audio/AudioTypes'
 import { AudioCueRegistry } from '../../photonics-dmx/cues/registries/AudioCueRegistry'
-import {
-  firstAudioLook,
-  isStrobeStyle,
-  isStrobeStyleCue,
-} from '../../photonics-dmx/processors/audioStrobeHelpers'
+import { firstAudioLook, isStrobeStyleCue } from '../../photonics-dmx/processors/audioStrobeHelpers'
+import { isStrobeStyle } from '../../photonics-dmx/cues/interfaces/IAudioCue'
 import { AudioCueType, AudioMotionCueRef } from '../../photonics-dmx/cues/types/audioCueTypes'
 import { RENDERER_RECEIVE, RENDERER_SEND } from '../../shared/ipcChannels'
 import type { IpcErrorResult, IpcSuccessResult } from '../../shared/ipcTypes'

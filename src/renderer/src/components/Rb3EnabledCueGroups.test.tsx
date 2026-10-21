@@ -6,6 +6,7 @@ import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import { emitIpc } from '@renderer/tests/helpers/ipcListenerStub'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import * as ipcApi from '../ipcApi'
+import { lightingPrefsAtom } from '../atoms'
 import Rb3EnabledCueGroups from './Rb3EnabledCueGroups'
 
 jest.mock(
@@ -134,5 +135,40 @@ describe('Rb3EnabledCueGroups', () => {
 
     const enableCheckboxes = screen.getAllByRole('checkbox', { name: /Enable RB3 Group/ })
     await waitFor(() => expect(enableCheckboxes[1]).toBeChecked())
+  })
+
+  it('shows each group its part of the total weight in Advanced Mode', async () => {
+    seedHappyPath()
+    getEnabledRb3CueGroups.mockResolvedValue(['rg1', 'rg2'])
+    jest.mocked(ipcApi.getCueGroupWeights).mockResolvedValue({ rg1: 100 })
+
+    renderWithProviders(<Rb3EnabledCueGroups />, {
+      seed: (set) => set(lightingPrefsAtom, { advancedModeEnabled: true }),
+    })
+
+    expect(await screen.findByText('67% of the weight')).toBeInTheDocument()
+    expect(screen.getByText('33% of the weight')).toBeInTheDocument()
+    expect(ipcApi.getCueGroupWeights).toHaveBeenCalledWith('rb3')
+  })
+
+  it('shows the group weights in Advanced Mode', async () => {
+    seedHappyPath()
+    renderWithProviders(<Rb3EnabledCueGroups />, {
+      seed: (set) => set(lightingPrefsAtom, { advancedModeEnabled: true }),
+    })
+    expect(
+      await screen.findByRole('heading', { name: 'RB3 Lighting Group Weights' }),
+    ).toBeInTheDocument()
+    expect(ipcApi.getCueGroupWeights).toHaveBeenCalledWith('rb3')
+  })
+
+  it('hides the group weights outside Advanced Mode', async () => {
+    seedHappyPath()
+    renderWithProviders(<Rb3EnabledCueGroups />, {
+      seed: (set) => set(lightingPrefsAtom, { advancedModeEnabled: false }),
+    })
+    await screen.findByRole('button', { name: /RB3 Group 1/ })
+    expect(screen.queryByRole('heading', { name: 'RB3 Lighting Group Weights' })).toBeNull()
+    expect(ipcApi.getCueGroupWeights).not.toHaveBeenCalled()
   })
 })

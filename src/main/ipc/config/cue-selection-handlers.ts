@@ -13,6 +13,8 @@ import {
   validateOptionalStringArray,
   validateDisabledCuesMap,
   validatePreferredCueList,
+  validateCueDomain,
+  validateCueGroupWeightsPayload,
 } from '../inputValidation'
 import { createLogger } from '../../../shared/logger'
 import { handleInvoke } from '../handleInvoke'
@@ -164,6 +166,61 @@ function registerPreferredCueListHandlers(
   )
 }
 
+/** The refusal for a domain whose binding picks no groups by weight. */
+const unweightedDomain = (domain: string) => ({
+  success: false as const,
+  error: `${domain} does not pick its groups by weight`,
+})
+
+/**
+ * Register the group weights getter and setter, which take the cue domain they act on and refuse
+ * a domain whose binding declares no weights setter. The setter validates, persists, applies the
+ * weights to the domain's registry and broadcasts its change event.
+ */
+function registerGroupWeightHandlers(ipcMain: IpcMain, controllerManager: ControllerManager): void {
+  handleInvoke(ipcMain, CONFIG.GET_CUE_GROUP_WEIGHTS, log, async (_, payload: unknown) => {
+    const domain = validateCueDomain(payload)
+    if (!domain.ok) {
+      return { success: false, error: domain.error }
+    }
+    if (!cueDomainBinding(domain.value).setGroupWeights) {
+      return unweightedDomain(domain.value)
+    }
+    return serializeCueDomainOp(
+      domain.value,
+      async () =>
+        controllerManager.getConfig().getPreference('cueDomains')[domain.value].groupWeights ?? {},
+    )
+  })
+
+  handleInvoke(ipcMain, CONFIG.SET_CUE_GROUP_WEIGHTS, log, async (_, payload: unknown) => {
+    const validation = validateCueGroupWeightsPayload(payload)
+    if (!validation.ok) {
+      return { success: false, error: validation.error }
+    }
+    const { domain, weights } = validation.value
+    const binding = cueDomainBinding(domain)
+    const { setGroupWeights } = binding
+    if (!setGroupWeights) {
+      return unweightedDomain(domain)
+    }
+    return serializeCueDomainOp(domain, async () => {
+      try {
+        await controllerManager.getConfig().updateCueDomain(domain, { groupWeights: weights })
+        return await applyAfterSave(log, `the ${domain} group weights`, () => {
+          setGroupWeights(weights)
+          if (binding.changedEvent) {
+            sendToAllWindows(binding.changedEvent, undefined)
+          }
+        })
+      } catch (error) {
+        log.error(`Error setting ${domain} group weights:`, error)
+        return ipcError(error)
+      }
+    })
+  })
+}
+
 export function registerCueSelectionConfigHandlers(
   ipcMain: IpcMain,
   controllerManager: ControllerManager,
@@ -240,4 +297,5 @@ export function registerCueSelectionConfigHandlers(
   for (const spec of specs) {
     registerCueGroupDomain(ipcMain, controllerManager, spec)
   }
+  registerGroupWeightHandlers(ipcMain, controllerManager)
 }

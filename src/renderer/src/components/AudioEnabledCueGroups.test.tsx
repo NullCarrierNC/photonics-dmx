@@ -31,8 +31,8 @@ const getAvailableAudioCues = jest.mocked(ipcApi.getAvailableAudioCues)
 
 function seedHappyPath(): void {
   getAudioCueGroups.mockResolvedValue([
-    { id: 'g1', name: 'Group 1', description: 'desc1' },
-    { id: 'g2', name: 'Group 2', description: 'desc2' },
+    { id: 'g1', name: 'Group 1', description: 'desc1', hasGameModeCue: true },
+    { id: 'g2', name: 'Group 2', description: 'desc2', hasGameModeCue: true },
   ])
   getEnabledAudioCueGroups.mockResolvedValue(['g1'])
   getDisabledAudioCues.mockResolvedValue({})
@@ -113,5 +113,20 @@ describe('AudioEnabledCueGroups', () => {
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain('fast failure')
     expect(setEnabledAudioCueGroups).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives a group with only strobes no share of the Game Mode picks', async () => {
+    seedHappyPath()
+    getAudioCueGroups.mockResolvedValue([
+      { id: 'g1', name: 'Group 1', description: '', hasGameModeCue: true },
+      { id: 'g2', name: 'Group 2', description: '', hasGameModeCue: true },
+      { id: 'g3', name: 'Strobes', description: '', hasGameModeCue: false },
+    ])
+    getEnabledAudioCueGroups.mockResolvedValue(['g1', 'g2', 'g3'])
+
+    renderWithProviders(<AudioEnabledCueGroups />)
+
+    expect(await screen.findByText('never picked')).toBeInTheDocument()
+    expect(screen.getAllByText('about 50% of picks')).toHaveLength(2)
   })
 })

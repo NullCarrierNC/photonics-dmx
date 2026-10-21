@@ -7,6 +7,16 @@ import type { ValidationResult } from './primitives'
 import type { PreferredCueEntry } from '../../../photonics-dmx/cues/registries/preferredCueRoll'
 import { keptPreferredCueEntries, PREFERRED_CUE_TOTAL_MAX } from '../../../shared/preferredCueList'
 import {
+  CUE_GROUP_WEIGHT_MAX,
+  isCueGroupWeights,
+  type CueGroupWeights,
+} from '../../../shared/cueGroupWeights'
+import {
+  CUE_DOMAINS,
+  isCueDomain,
+  type CueDomain,
+} from '../../../services/configuration/cueDomainTypes'
+import {
   CueType,
   DrumNoteType,
   InstrumentNoteType,
@@ -234,6 +244,32 @@ export function validatePreferredCueList(value: unknown): ValidationResult<Prefe
     }
   }
   return { ok: true, value: kept }
+}
+
+/** Validates a cue domain name. */
+export function validateCueDomain(value: unknown): ValidationResult<CueDomain> {
+  if (!isCueDomain(value)) {
+    return { ok: false, error: `domain must be one of ${CUE_DOMAINS.join(', ')}` }
+  }
+  return { ok: true, value }
+}
+
+/** Validates a domain's group weights: whole numbers from 0 to 100 keyed by group id. */
+export function validateCueGroupWeightsPayload(
+  value: unknown,
+): ValidationResult<{ domain: CueDomain; weights: CueGroupWeights }> {
+  if (!isPlainObject(value)) {
+    return { ok: false, error: 'group weights payload must be an object' }
+  }
+  const domain = validateCueDomain(value.domain)
+  if (!domain.ok) return domain
+  if (!isCueGroupWeights(value.weights)) {
+    return {
+      ok: false,
+      error: `group weights must be whole numbers from 0 to ${CUE_GROUP_WEIGHT_MAX}`,
+    }
+  }
+  return { ok: true, value: { domain: domain.value, weights: { ...value.weights } } }
 }
 
 /**

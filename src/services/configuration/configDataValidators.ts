@@ -60,6 +60,10 @@ const cueDomainEntrySchema = {
         additionalProperties: true,
       },
     },
+    groupWeights: {
+      type: 'object',
+      additionalProperties: { type: 'integer', minimum: 0, maximum: 100 },
+    },
   },
   additionalProperties: true,
 } as const

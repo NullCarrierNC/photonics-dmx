@@ -195,6 +195,8 @@ export const CONFIG = {
   SET_DISABLED_YARG_CUES: 'set-disabled-yarg-cues',
   GET_PREFERRED_YARG_CUES: 'get-preferred-yarg-cues',
   SET_PREFERRED_YARG_CUES: 'set-preferred-yarg-cues',
+  GET_CUE_GROUP_WEIGHTS: 'get-cue-group-weights',
+  SET_CUE_GROUP_WEIGHTS: 'set-cue-group-weights',
   GET_DISABLED_AUDIO_CUES: 'get-disabled-audio-cues',
   SET_DISABLED_AUDIO_CUES: 'set-disabled-audio-cues',
   GET_ENABLED_YARG_MOTION_CUE_GROUPS: 'get-enabled-yarg-motion-cue-groups',

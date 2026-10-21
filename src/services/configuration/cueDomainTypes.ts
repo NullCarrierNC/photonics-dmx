@@ -3,6 +3,7 @@
  * motion domain for each.
  */
 import type { PreferredCueEntry } from '../../photonics-dmx/cues/registries/preferredCueRoll'
+import type { CueGroupWeights } from '../../shared/cueGroupWeights'
 
 export const CUE_DOMAINS = [
   'yarg',
@@ -14,6 +15,10 @@ export const CUE_DOMAINS = [
 ] as const
 
 export type CueDomain = (typeof CUE_DOMAINS)[number]
+
+/** Whether a value names a cue domain. */
+export const isCueDomain = (value: unknown): value is CueDomain =>
+  typeof value === 'string' && (CUE_DOMAINS as readonly string[]).includes(value)
 
 /**
  * Lighting domains use oncePerSong | withinSong; motion domains use oncePerSong | perCueChange |
@@ -43,6 +48,8 @@ export interface CueDomainPrefs {
   cueDurationMax?: number
   /** Lighting domains: the Preferred Cue List, rolled before the random pick. Absent is empty. */
   preferredCueList?: PreferredCueEntry[]
+  /** Each group's weight in the domain's random picks. A group with none takes the default. */
+  groupWeights?: CueGroupWeights
 }
 
 export function createDefaultCueDomainPrefs(

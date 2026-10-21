@@ -32,6 +32,10 @@ import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
 import { RB3_STROBE_WATCHDOG_MS } from '../../../photonics-dmx/listeners/RB3/StageKitTypes'
 import { DEFAULT_STROBE_WATCHDOG_MS } from '../../../photonics-dmx/processors/strobeWatchdog'
 import { SceneIndexByte } from '../../../photonics-dmx/listeners/YARG/yargTypes'
+import { getCueRegistry } from '../../../photonics-dmx/cues/registries/cueRegistries'
+import { CueStyle } from '../../../photonics-dmx/cues/interfaces/INetCue'
+import type { ICueGroup } from '../../../photonics-dmx/cues/interfaces/INetCueGroup'
+import { CueType } from '../../../photonics-dmx/cues/types/cueTypes'
 
 const mockSockets: FakeUdpSocket[] = []
 
@@ -279,6 +283,43 @@ describe('ListenerCoordinator RB3 processing mode across a cycle', () => {
     expect(shutdown).toHaveBeenCalled()
     expect(chain.cueHandlers.rb3).toBeNull()
     expect(lc.getRb3Mode()).toBe('direct')
+  })
+})
+
+describe('ListenerCoordinator RB3 primary group', () => {
+  const rb3Group = (id: string): ICueGroup => ({
+    id,
+    name: id,
+    cues: new Map([
+      [CueType.RB3, { cueId: CueType.RB3, id: `${id}-rb3`, style: CueStyle.Primary, execute() {} }],
+    ]),
+  })
+
+  afterEach(() => {
+    getCueRegistry('rb3').reset()
+    getCueRegistry('rb3').setGroupWeights({})
+    getCueRegistry('yarg').setGroupWeights({})
+  })
+
+  it('picks the primary group by the RB3 lighting weights', async () => {
+    const rb3 = getCueRegistry('rb3')
+    rb3.registerGroup(rb3Group('first'))
+    rb3.registerGroup(rb3Group('second'))
+    rb3.setEnabledGroups(['first', 'second'])
+    rb3.setActiveGroups(['first', 'second'])
+    rb3.setGroupWeights({ first: 0 })
+    getCueRegistry('yarg').setGroupWeights({ second: 0 })
+    const deps = makeDeps(() => 'cue')
+    const lc = new ListenerCoordinator(deps)
+    coordinators.push(lc)
+    await lc.enableRb3(true, async () => {})
+
+    mockSockets.at(-1)?.emit('message', buildGameStatePacket(true))
+    mockSockets.at(-1)?.emit('message', buildStageKitPacket(0x00, Rb3RightChannel.FogOn))
+
+    expect(deps.sendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.RB3_GAME_MODE_CUE_CHANGE, {
+      groupId: 'second',
+    })
   })
 })
 
