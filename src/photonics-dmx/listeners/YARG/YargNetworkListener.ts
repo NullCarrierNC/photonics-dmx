@@ -95,7 +95,8 @@ export class YargNetworkListener extends EventEmitter {
   private readonly cueLifetime: CueLifetime
   /**
    * Stops a strobe once YARG has been silent for the window, in every scene and setting, and
-   * reports the silence.
+   * reports the silence. A silent YARG shows no venue, so the venue effect goes back to Default
+   * until the next frame reports one.
    */
   private readonly strobeWatchdog = new StrobeWatchdog(
     DEFAULT_STROBE_WATCHDOG_MS,
@@ -103,7 +104,10 @@ export class YargNetworkListener extends EventEmitter {
       log.info('YARG: strobe stopped after YARG went silent')
       this.cueHandler.stopActiveStrobe()
     },
-    () => this.onQuiet(),
+    () => {
+      this.publishPostProcessing('Default')
+      this.onQuiet()
+    },
   )
 
   // --- Venue post-processing ---
