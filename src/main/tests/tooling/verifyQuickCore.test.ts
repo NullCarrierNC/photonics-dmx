@@ -122,6 +122,23 @@ describe('planChecks', () => {
     expect(plan(modified('src/main/menu.ts', 'metrics/size-budget.txt')).cueSim).toBe(false)
   })
 
+  it('runs the cue sim check for an engine source or cue sim tool change', () => {
+    expect(plan(modified('src/photonics-dmx/controllers/sequencer/Sequencer.ts')).cueSim).toBe(true)
+    expect(plan(modified('src/photonics-dmx/sim/CueSimulator.ts')).cueSim).toBe(true)
+    expect(plan(modified('tools/cueSimCore.cjs')).cueSim).toBe(true)
+    expect(plan(modified('tools/cue-sim-check.mjs')).cueSim).toBe(true)
+    expect(plan(modified('tools/cue-sim-worker.cjs')).cueSim).toBe(true)
+  })
+
+  it('leaves the cue sim check out for an engine test change', () => {
+    const tests = modified(
+      'src/photonics-dmx/tests/processors/AudioCueProcessor.idle.test.ts',
+      'src/photonics-dmx/tests/helpers/lightRig.ts',
+    )
+
+    expect(plan(tests).cueSim).toBe(false)
+  })
+
   it('runs the cueVersion manifest check for a bundled data or manifest change', () => {
     expect(plan(modified('metrics/cue-versions.txt')).cueVersions).toBe(true)
     expect(plan(modified('resources/defaults/node-data/effects/yarg-flash.json')).cueVersions).toBe(
