@@ -172,6 +172,39 @@ describe('coverage-threshold-check against the base CI names', () => {
     )
   })
 
+  it('holds a pushed tag to the release tag before it', () => {
+    const repo = fixture()
+    repo.git('tag', 'v1.0.0')
+    repo.commit({ 'jest.config.js': jestConfig(70) })
+    repo.git('tag', '--annotate', '--message', 'Beta', 'v1.1.0')
+    const tag = repo.git('rev-parse', 'v1.1.0')
+
+    const { status, out } = repo.run(
+      undefined,
+      `refs/tags/v1.1.0 ${tag} refs/tags/v1.1.0 ${ZERO}\n`,
+    )
+
+    expect(status).toBe(1)
+    expect(out).toContain(
+      'refs/tags/v1.1.0: global statements threshold 70 is below the base 80, against the release before it (v1.0.0)',
+    )
+  })
+
+  it('fails a pushed tag with no release before it', () => {
+    const repo = fixture()
+    repo.git('tag', 'v1.0.0')
+
+    const { status, out } = repo.run(
+      undefined,
+      `refs/tags/v1.0.0 ${repo.git('rev-parse', 'HEAD')} refs/tags/v1.0.0 ${ZERO}\n`,
+    )
+
+    expect(status).toBe(1)
+    expect(out).toContain(
+      'refs/tags/v1.0.0: found no commit at the release before it to compare with',
+    )
+  })
+
   it('passes a push held to the commit before it with nothing loosened', () => {
     const repo = fixture()
     const before = repo.git('rev-parse', 'HEAD')

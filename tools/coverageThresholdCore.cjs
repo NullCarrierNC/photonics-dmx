@@ -514,23 +514,56 @@ function parsePushedRefs(text) {
 }
 
 /**
+ * @param {string} ref a pushed ref
+ * @returns {boolean} true for a release tag, which CI holds to the release before it
+ */
+function isReleaseTag(ref) {
+  return ref.startsWith('refs/tags/v')
+}
+
+/**
  * @typedef {{
+ *   mergeBase: (commit: string, other: string) => string | null,
+ *   commitOf: (ref: string) => string | null,
+ *   releaseBefore: (commit: string) => string | null,
+ * }} ReleaseBaseReaders
+ *   `releaseBefore` names the last release tag before `commit`, or null when there is none
+ * @typedef {ReleaseBaseReaders & {
  *   named: string,
  *   variable: string,
  *   hasCommit: (sha: string) => boolean,
- *   mergeBase: (commit: string, other: string) => string | null,
- *   commitOf: (ref: string) => string | null,
- *   releaseBefore: () => string | null,
  * }} NamedBaseInput
- *   `named` is the commit CI names in the environment variable `variable`, and `releaseBefore`
- *   names the last release tag before HEAD, or null when there is none
+ *   `named` is the commit CI names in the environment variable `variable`
  */
+
+/**
+ * The bases a tag or a new branch at `head` is held to: the release tag before it, and where it
+ * meets development when it is not on development. A null base is one not found.
+ * @param {ReleaseBaseReaders & { head: string, name: string }} input `name` is how `head` reads
+ *   in a base's description
+ * @returns {Array<{ base: string | null, against: string }>}
+ */
+function releaseBases({ head, name, mergeBase, commitOf, releaseBefore }) {
+  const bases = []
+  const mainline = mergeBase(head, 'development') ?? mergeBase(head, 'origin/development')
+  if (mainline !== null && mainline !== commitOf(head)) {
+    bases.push({ base: mainline, against: `where ${name} meets development` })
+  }
+  const release = releaseBefore(head)
+  const releaseBase = release === null ? null : commitOf(release)
+  if (releaseBase !== null || bases.length === 0) {
+    bases.push({
+      base: releaseBase,
+      against: `the release before ${name}${release ? ` (${release})` : ''}`,
+    })
+  }
+  return bases
+}
 
 /**
  * The bases a commit CI names holds the working tree to. A commit the clone has gives where HEAD
  * meets it. The all-zero id a tag or a new branch gives, and a commit the clone does not have,
- * which a rewrite of CI's last passing commit leaves, give the release tag before HEAD, and where
- * HEAD meets development when HEAD is not on development. A null base is one not found.
+ * which a rewrite of CI's last passing commit leaves, give the releaseBases of HEAD.
  * @param {NamedBaseInput} input
  * @returns {{ bases: Array<{ base: string | null, against: string }>, note: string | null }}
  *   `note` says when a commit the clone does not have was read as the all-zero id
@@ -545,20 +578,10 @@ function namedBases({ named, variable, hasCommit, mergeBase, commitOf, releaseBe
   const note = isMissingCommit(named)
     ? null
     : `${variable} names ${named.slice(0, 8)}, which this clone does not have, so HEAD is held to the release before it, as for a tag or a new branch`
-  const bases = []
-  const mainline = mergeBase('HEAD', 'development') ?? mergeBase('HEAD', 'origin/development')
-  if (mainline !== null && mainline !== commitOf('HEAD')) {
-    bases.push({ base: mainline, against: 'where HEAD meets development' })
+  return {
+    bases: releaseBases({ head: 'HEAD', name: 'HEAD', mergeBase, commitOf, releaseBefore }),
+    note,
   }
-  const release = releaseBefore()
-  const releaseBase = release === null ? null : commitOf(release)
-  if (releaseBase !== null || bases.length === 0) {
-    bases.push({
-      base: releaseBase,
-      against: `the release before HEAD${release ? ` (${release})` : ''}`,
-    })
-  }
-  return { bases, note }
 }
 
 /**
@@ -1147,6 +1170,8 @@ module.exports = {
   loosenedCoverage,
   isMissingCommit,
   parsePushedRefs,
+  isReleaseTag,
+  releaseBases,
   namedBases,
   commandLineOverrides,
   narrowedCommandLines,

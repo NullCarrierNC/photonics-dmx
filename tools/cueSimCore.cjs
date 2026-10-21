@@ -6,7 +6,9 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { createHash } = require('node:crypto')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
-const { isMissingCommit, namedBases } = require('./coverageThresholdCore.cjs')
+const { isMissingCommit, isReleaseTag } = require('./coverageThresholdCore.cjs')
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
+const { releaseBases, namedBases } = require('./coverageThresholdCore.cjs')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { versioned } = require('./cueVersionManifestCore.cjs')
 
@@ -370,16 +372,17 @@ function cueVersionProblems(files) {
  *   branchBase: (commit: string, ref: string) => string | null,
  *   mergeBase: (commit: string, other: string) => string | null,
  *   commitOf: (ref: string) => string | null,
- *   releaseBefore: () => string | null,
+ *   releaseBefore: (commit: string) => string | null,
  * }} VersionBaseInput
- *   `releaseBefore` names the last release tag before HEAD, or null when there is none
+ *   `releaseBefore` names the last release tag before `commit`, or null when there is none
  */
 
 /**
  * What the cueVersion guard compares bundled files against. Without the refs of a push, the working
  * tree is held to where HEAD meets its upstream or development. With them, as the pre-push hook
  * gives them, each pushed commit is held to what the remote already has, or to where it meets its
- * upstream or development when the remote has nothing for it yet. A named base, which CI gives as
+ * upstream or development when the remote has nothing for it yet. A new release tag is held to its
+ * releaseBases in coverageThresholdCore.cjs, as CI holds it. A named base, which CI gives as
  * the commit it last passed on for a push or the target of a pull request, also holds the working
  * tree to each base namedBases in coverageThresholdCore.cjs gives that it is not held to already,
  * as the coverage guard holds it.
@@ -422,6 +425,19 @@ function cueVersionBases({
           problems.push(
             `${ref.localRef}: ${ref.remoteRef} on the remote is at ${ref.remoteSha.slice(0, 8)}, which this clone does not have. Fetch it and push again.`,
           )
+        }
+        continue
+      }
+      if (isReleaseTag(ref.localRef)) {
+        const tagged = { head: ref.localSha, name: 'it', mergeBase, commitOf, releaseBefore }
+        for (const { base, against } of releaseBases(tagged)) {
+          if (base) {
+            bases.push({ what: ref.localRef, commit: ref.localSha, base, against })
+          } else {
+            problems.push(
+              `${ref.localRef}: found no commit at ${against} to compare bundled files with`,
+            )
+          }
         }
         continue
       }

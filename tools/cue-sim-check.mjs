@@ -119,8 +119,8 @@ function checkCueVersions(staged) {
     branchBase,
     mergeBase: (commit, other) => git(['merge-base', commit, other])?.trim() || null,
     commitOf: (ref) => git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])?.trim() || null,
-    releaseBefore: () =>
-      git(['describe', '--tags', '--abbrev=0', '--match', 'v*', 'HEAD^'])?.trim() || null,
+    releaseBefore: (commit) =>
+      git(['describe', '--tags', '--abbrev=0', '--match', 'v*', `${commit}^`])?.trim() || null,
   })
   for (const note of notes) console.log(note)
   /** @type {string[]} */
