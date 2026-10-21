@@ -104,43 +104,43 @@ describe('StrobeFlashStart', () => {
 
   it('starts each flash from its latest lit submission', () => {
     const start = new StrobeFlashStart()
-    start.submitted(flash(255))
+    start.submittedWithFade(flash(255))
     jest.advanceTimersByTime(30)
     const later = monotonicNowMs()
-    start.submitted(flash(255))
+    start.submittedWithFade(flash(255))
 
     expect(start.startedAt).toBe(later)
   })
 
   it('keeps the flash start through a dark submission', () => {
     const start = new StrobeFlashStart()
-    start.submitted(flash(255))
+    start.submittedWithFade(flash(255))
     const lit = monotonicNowMs()
     jest.advanceTimersByTime(30)
-    start.submitted(flash(0))
+    start.submittedWithFade(flash(0))
 
     expect(start.startedAt).toBe(lit)
   })
 
   it('has no flash start while only dark submissions came', () => {
     const start = new StrobeFlashStart()
-    start.submitted(flash(0))
+    start.submittedWithFade(flash(0))
 
     expect(start.startedAt).toBeNull()
   })
 
   it('starts a flash waiting on a delay once the delay has passed', () => {
     const start = new StrobeFlashStart()
-    start.submitted(flash(255, { waitForCondition: 'delay', waitForTime: 40 }))
+    start.submittedWithFade(flash(255, { waitForCondition: 'delay', waitForTime: 40 }))
 
     expect(start.startedAt).toBe(monotonicNowMs() + 40)
   })
 
   it('starts a flash waiting on beats on the last beat it waits for', () => {
     const start = new StrobeFlashStart()
-    start.submitted(flash(255))
+    start.submittedWithFade(flash(255))
     const earlier = monotonicNowMs()
-    start.submitted(flash(255, { waitForCondition: 'beat', waitForConditionCount: 2 }))
+    start.submittedWithFade(flash(255, { waitForCondition: 'beat', waitForConditionCount: 2 }))
     jest.advanceTimersByTime(20)
     start.event('beat')
     expect(start.startedAt).toBe(earlier)
@@ -152,7 +152,7 @@ describe('StrobeFlashStart', () => {
 
   it('starts a flash waiting on a keyframe on that keyframe alone', () => {
     const start = new StrobeFlashStart()
-    start.submitted(flash(255, { waitForCondition: 'keyframe-next' }))
+    start.submittedWithFade(flash(255, { waitForCondition: 'keyframe-next' }))
     jest.advanceTimersByTime(20)
     start.event('beat')
     start.event('keyframe')
@@ -165,8 +165,8 @@ describe('StrobeFlashStart', () => {
 
   it('starts over from the given flash start with no step waiting', () => {
     const start = new StrobeFlashStart()
-    start.submitted(flash(255, { waitForCondition: 'beat' }))
-    start.reset(5)
+    start.submittedWithFade(flash(255, { waitForCondition: 'beat' }))
+    start.resetWithFade(5, 0)
     start.event('beat')
 
     expect(start.startedAt).toBe(5)
