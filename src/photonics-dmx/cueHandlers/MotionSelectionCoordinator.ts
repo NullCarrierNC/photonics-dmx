@@ -22,7 +22,7 @@ export interface MotionCueSource<TCue> {
 
 /** A motion cue as the coordinator handles it: one it can stop on every chain at once. */
 export interface StoppableMotionCue {
-  onStop?(): void
+  onStopEveryRig?(): void
 }
 
 export interface MotionSelectionCoordinatorOptions<TCue> {
@@ -198,7 +198,7 @@ export class MotionSelectionCoordinator<TCue extends StoppableMotionCue = INetCu
     if (!this.currentMotionCue) {
       return
     }
-    this.currentMotionCue.onStop?.()
+    this.currentMotionCue.onStopEveryRig?.()
     this.dropCurrent()
     this.repickPending = true
     this.emit(null, 'cleared', false)
@@ -269,7 +269,7 @@ export class MotionSelectionCoordinator<TCue extends StoppableMotionCue = INetCu
 
     const previous = this.currentMotionCue
     if (previous && previous !== motionCue) {
-      previous.onStop?.()
+      previous.onStopEveryRig?.()
     }
     this.currentMotionCue = motionCue
     if (previous !== motionCue) {
@@ -302,7 +302,7 @@ export class MotionSelectionCoordinator<TCue extends StoppableMotionCue = INetCu
       this.repickPending = true
       return
     }
-    running.onStop?.()
+    running.onStopEveryRig?.()
     this.currentMotionCue = reloaded
     if (this.currentRef && this.currentPick) {
       this.emit(this.currentRef, this.currentPick.source, this.currentPick.manualFallback)
@@ -310,7 +310,7 @@ export class MotionSelectionCoordinator<TCue extends StoppableMotionCue = INetCu
   }
 
   /** Stop the running cue and broadcast that nothing runs, keeping the last cue key. */
-  private stopRunning(stopCue: (cue: TCue) => void = (cue) => cue.onStop?.()): void {
+  private stopRunning(stopCue: (cue: TCue) => void = (cue) => cue.onStopEveryRig?.()): void {
     if (!this.currentMotionCue) {
       return
     }

@@ -34,10 +34,13 @@ export interface IAudioCue {
   ): void | Promise<void>
 
   /**
-   * Called when the cue is stopped or being replaced. With `sequencer`, only the run on that rig's
-   * sequencer stops.
+   * Called when the cue is stopped or being replaced on the rig `sequencer` drives. Only the run on
+   * that rig stops.
    */
-  onStop?(sequencer?: ILightingController): void
+  onStop?(sequencer: ILightingController): void
+
+  /** Stops the cue's run on every rig, for a cue every rig shares, such as the motion cue. */
+  onStopEveryRig?(): void
 
   /**
    * Stop the cue and take its effects off the sequencer, whatever its style says. Used where the
@@ -48,9 +51,10 @@ export interface IAudioCue {
 
   /**
    * Stop the cue's graph and leave what it shows until `onStop` or `stopAndClearEffects` takes it
-   * off. The next execute starts the cue afresh. With `sequencer`, only that rig's run retires.
+   * off. The next execute starts the cue afresh. Only the run on the rig `sequencer` drives
+   * retires.
    */
-  retire?(sequencer?: ILightingController): void
+  retire?(sequencer: ILightingController): void
 
   /**
    * Called when the cue is paused

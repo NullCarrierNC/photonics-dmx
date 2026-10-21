@@ -12,8 +12,8 @@ function fanoutStub(chains: unknown[] = []) {
 }
 
 function cueStub() {
-  return { onStop: jest.fn(), execute: jest.fn() } as unknown as INetCue & {
-    onStop: jest.Mock
+  return { onStopEveryRig: jest.fn(), execute: jest.fn() } as unknown as INetCue & {
+    onStopEveryRig: jest.Mock
     execute: jest.Mock
   }
 }
@@ -43,7 +43,7 @@ describe('MotionCueSimulator', () => {
     expect(cue.execute).toHaveBeenCalledTimes(2)
 
     sim.reset()
-    expect(cue.onStop).toHaveBeenCalledTimes(1)
+    expect(cue.onStopEveryRig).toHaveBeenCalledTimes(1)
     await sim.runNet('rb3', {} as never)
     expect(cue.execute).toHaveBeenCalledTimes(2) // no further runs after reset
   })
@@ -56,7 +56,7 @@ describe('MotionCueSimulator', () => {
 
     sim.reset()
 
-    expect(cue.onStop).toHaveBeenCalledTimes(1)
+    expect(cue.onStopEveryRig).toHaveBeenCalledTimes(1)
     expect(sim.hasNetCueActive('yarg')).toBe(false)
     await sim.runNet('yarg', {} as never)
     expect(cue.execute).not.toHaveBeenCalled() // nothing runs against the torn-down chains

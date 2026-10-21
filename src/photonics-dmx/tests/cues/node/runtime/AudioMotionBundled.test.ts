@@ -95,7 +95,7 @@ describe('bundled audio motion cues under 60 Hz audio frames', () => {
       const pan = h.getLightState(even)?.pan
       if (pan != null) pans.push(pan)
     })
-    cue.onStop?.()
+    cue.onStopEveryRig?.()
 
     const min = Math.min(...pans)
     const max = Math.max(...pans)
@@ -146,7 +146,7 @@ describe('bundled audio motion cues under 60 Hz audio frames', () => {
       },
       { beatOnFirstFrame: true },
     )
-    cue.onStop?.()
+    cue.onStopEveryRig?.()
     expect(moves[0]).toBeLessThanOrEqual(50)
     expect(moves.every((t) => Math.round(t / BEAT_MS) % beatsPerMove === 0)).toBe(true)
   })
@@ -176,7 +176,7 @@ describe('bundled audio motion cues under 60 Hz audio frames', () => {
           }
         }
       })
-      cue.onStop?.()
+      cue.onStopEveryRig?.()
       h.cleanup()
       harness = null
       const travel = Math.max(0, ...[...range.values()].map((r) => r.max - r.min))

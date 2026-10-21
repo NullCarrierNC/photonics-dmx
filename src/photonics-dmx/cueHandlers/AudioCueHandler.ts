@@ -20,7 +20,7 @@ import { createLogger } from '../../shared/logger'
 const log = createLogger('AudioCueHandler')
 
 /**
- * Stop one cue and take its effects with it. Falls back to plain `onStop` for a cue that predates
+ * Stop one cue and take its effects with it. Falls back to `onStopEveryRig` for a cue that predates
  * the forced-removal hook, which keeps the old leave-them-up behaviour rather than throwing.
  */
 function stopAndClear(cue: IAudioCue | null): void {
@@ -29,7 +29,7 @@ function stopAndClear(cue: IAudioCue | null): void {
     cue.stopAndClearEffects()
     return
   }
-  cue.onStop?.()
+  cue.onStopEveryRig?.()
 }
 
 export type AudioCueHandlerOptions = {
@@ -196,7 +196,7 @@ export class AudioCueHandler extends EventEmitter {
   private assignPrimarySlot(cueType: AudioCueType): void {
     if (!cueType) {
       if (this.currentPrimaryCue) {
-        this.currentPrimaryCue.onStop?.()
+        this.currentPrimaryCue.onStop?.(this.sequencer)
         this.currentPrimaryCue = null
       }
       return
@@ -206,14 +206,14 @@ export class AudioCueHandler extends EventEmitter {
     if (!cue) {
       log.warn(`Audio cue not found: ${cueType}`)
       if (this.currentPrimaryCue) {
-        this.currentPrimaryCue.onStop?.()
+        this.currentPrimaryCue.onStop?.(this.sequencer)
         this.currentPrimaryCue = null
       }
       return
     }
 
     if (this.currentPrimaryCue !== cue) {
-      this.currentPrimaryCue?.onStop?.()
+      this.currentPrimaryCue?.onStop?.(this.sequencer)
       this.currentPrimaryCue = cue
     }
   }
@@ -277,7 +277,7 @@ export class AudioCueHandler extends EventEmitter {
   private assignSecondarySlot(cueType: AudioCueType | null): void {
     if (cueType == null || cueType === '') {
       if (this.currentSecondaryCue) {
-        this.currentSecondaryCue.onStop?.()
+        this.currentSecondaryCue.onStop?.(this.sequencer)
         this.currentSecondaryCue = null
       }
       return
@@ -289,14 +289,14 @@ export class AudioCueHandler extends EventEmitter {
       // Clear the existing overlay when the requested cue is unavailable, matching
       // assignPrimarySlot — otherwise a stale secondary keeps running indefinitely.
       if (this.currentSecondaryCue) {
-        this.currentSecondaryCue.onStop?.()
+        this.currentSecondaryCue.onStop?.(this.sequencer)
         this.currentSecondaryCue = null
       }
       return
     }
 
     if (this.currentSecondaryCue !== cue) {
-      this.currentSecondaryCue?.onStop?.()
+      this.currentSecondaryCue?.onStop?.(this.sequencer)
       this.currentSecondaryCue = cue
     }
   }

@@ -208,7 +208,7 @@ const activate = (cue: LightingNodeCue): void => {
     harness.lightManager,
   )
   harness.advanceBy(1)
-  cue.onStop()
+  cue.onStopEveryRig()
 }
 
 const energyEvent: AudioEventNode = {

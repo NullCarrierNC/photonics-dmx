@@ -47,11 +47,14 @@ export interface INetCue {
   ): void | Promise<void>
 
   /**
-   * Called when the cue is stopped or being replaced by another cue
+   * Called when the cue is stopped or being replaced by another cue on the rig `sequencer` drives.
    * Use this to clean up any persistent state (static variables, timers, etc.)
-   * With `sequencer`, only the run on that rig's sequencer stops.
+   * Only the run on that rig stops.
    */
-  onStop?(sequencer?: ILightingController): void
+  onStop?(sequencer: ILightingController): void
+
+  /** Stops the cue's run on every rig, for a cue every rig shares, such as the motion cue. */
+  onStopEveryRig?(): void
 
   /**
    * Called when the cue is paused

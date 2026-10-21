@@ -219,7 +219,7 @@ describe('motion cue whose move outlasts the measure', () => {
     for (let measure = 0; measure < 4; measure++) {
       runMeasure(cue)
     }
-    cue.onStop()
+    cue.onStopEveryRig()
 
     const layer120 = harness.allLightIds.filter(
       (id) => harness.sequencer.getActiveEffectsForLight(id).get(120) !== undefined,

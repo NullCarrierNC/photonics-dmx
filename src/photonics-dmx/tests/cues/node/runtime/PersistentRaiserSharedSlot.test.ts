@@ -99,7 +99,7 @@ describe('persistent effect raisers', () => {
   let cap: ReturnType<typeof capEffectTriggers> | null = null
 
   afterEach(() => {
-    cue?.onStop()
+    cue?.onStopEveryRig()
     cue = null
     h?.cleanup()
     h = null

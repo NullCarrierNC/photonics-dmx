@@ -412,7 +412,7 @@ describe('AudioNodeCue level mode', () => {
     const effectKey = (sequencer.addEffect as jest.Mock).mock.calls[0][0] as string
     ;(sequencer.removeEffect as jest.Mock).mockClear()
 
-    cue.onStop()
+    cue.onStopEveryRig()
     expect(sequencer.removeEffect).toHaveBeenCalledWith(effectKey, 20)
   })
 

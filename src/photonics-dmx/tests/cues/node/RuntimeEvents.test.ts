@@ -803,7 +803,7 @@ describe('Runtime Event System', () => {
         addEffectAfterFirst,
       )
 
-      cue.onStop()
+      cue.onStopEveryRig()
       cue.execute(cueData, mockSequencer, mockLightManager)
       expect(mockSequencer.setEffectUnblockedName).toHaveBeenCalledTimes(2)
     })
@@ -856,7 +856,7 @@ describe('Runtime Event System', () => {
       expect(mockSequencer.setEffectUnblockedName).toHaveBeenCalled()
 
       const removeEffectCallsBefore = (mockSequencer.removeEffect as jest.Mock).mock.calls.length
-      cue.onStop()
+      cue.onStopEveryRig()
       // Effects must not be removed so the next cue's setEffect can transition from them instead of from black
       expect(mockSequencer.removeEffect).toHaveBeenCalledTimes(removeEffectCallsBefore)
     })
@@ -902,7 +902,7 @@ describe('Runtime Event System', () => {
         red.execute(createCueData(), h.sequencer, h.lightManager)
         h.advanceBy(50)
         const redLevel = h.getLightState(h.frontLightIds[0])?.red ?? 0
-        red.onStop()
+        red.onStopEveryRig()
 
         primary('green-cue', 'green', 300).execute(createCueData(), h.sequencer, h.lightManager)
         h.advanceBy(10)

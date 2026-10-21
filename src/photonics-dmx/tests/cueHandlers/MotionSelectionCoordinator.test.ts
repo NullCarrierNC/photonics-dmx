@@ -7,7 +7,7 @@ import { CueRegistry } from '../../cues/registries/CueRegistry'
 import { CueStyle, type INetCue } from '../../cues/interfaces/INetCue'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 
-type FakeCue = INetCue & { execute: jest.Mock; onStop: jest.Mock }
+type FakeCue = INetCue & { execute: jest.Mock; onStopEveryRig: jest.Mock }
 
 function makeFakeCue(id: string): FakeCue {
   return {
@@ -15,7 +15,7 @@ function makeFakeCue(id: string): FakeCue {
     id,
     style: CueStyle.Primary,
     execute: jest.fn(),
-    onStop: jest.fn(),
+    onStopEveryRig: jest.fn(),
   } as unknown as FakeCue
 }
 
@@ -73,8 +73,8 @@ describe('MotionSelectionCoordinator', () => {
     coordinator.select({}, { cueKey: 'Verse' })
     expect(coordinator.select({}, { cueKey: 'Chorus' })).toBe(b)
 
-    expect(a.onStop).toHaveBeenCalledTimes(1)
-    expect(b.onStop).not.toHaveBeenCalled()
+    expect(a.onStopEveryRig).toHaveBeenCalledTimes(1)
+    expect(b.onStopEveryRig).not.toHaveBeenCalled()
     expect(emit).toHaveBeenCalledTimes(2)
   })
 
@@ -113,7 +113,7 @@ describe('MotionSelectionCoordinator', () => {
     coordinator.select({}, { cueKey: 'Verse' })
     coordinator.select({}, { cueKey: 'Chorus' })
 
-    expect(a.onStop).not.toHaveBeenCalled()
+    expect(a.onStopEveryRig).not.toHaveBeenCalled()
     expect(emit).toHaveBeenCalledTimes(2)
   })
 
@@ -127,7 +127,7 @@ describe('MotionSelectionCoordinator', () => {
     coordinator.clear(token)
     coordinator.clear(token)
 
-    expect(a.onStop).toHaveBeenCalledTimes(1)
+    expect(a.onStopEveryRig).toHaveBeenCalledTimes(1)
     expect(coordinator.getCurrent()).toBeNull()
     expect(emit).toHaveBeenCalledTimes(2)
     expect(emit).toHaveBeenLastCalledWith(
@@ -148,7 +148,7 @@ describe('MotionSelectionCoordinator', () => {
 
     coordinator.notifyExternalWipe()
 
-    expect(a.onStop).toHaveBeenCalledTimes(1)
+    expect(a.onStopEveryRig).toHaveBeenCalledTimes(1)
     expect(coordinator.getRunningMotionRef()).toEqual({
       ref: null,
       source: 'cleared',
@@ -177,7 +177,7 @@ describe('MotionSelectionCoordinator', () => {
     coordinator.setMotionEnabled(false)
 
     expect(coordinator.isMotionEnabled()).toBe(false)
-    expect(a.onStop).toHaveBeenCalledTimes(1)
+    expect(a.onStopEveryRig).toHaveBeenCalledTimes(1)
     expect(emit).toHaveBeenCalledTimes(2)
   })
 
@@ -193,7 +193,7 @@ describe('MotionSelectionCoordinator', () => {
 
     coordinator.stopIfCurrent(a)
     expect(coordinator.getCurrent()).toBeNull()
-    expect(a.onStop).toHaveBeenCalledTimes(1)
+    expect(a.onStopEveryRig).toHaveBeenCalledTimes(1)
   })
 
   it('reports a pinned cue as manual and a pin that fell back as auto with the fallback flag', () => {
@@ -333,7 +333,7 @@ describe('MotionSelectionCoordinator', () => {
       emit.mockClear()
 
       expect(coordinator.select({}, { cueKey: 'Verse' })).toBe(reloaded)
-      expect(old.onStop).toHaveBeenCalledTimes(1)
+      expect(old.onStopEveryRig).toHaveBeenCalledTimes(1)
       expect(emit).toHaveBeenCalledWith(
         RENDERER_RECEIVE.YARG_MOTION_CUE_CHANGE,
         expect.objectContaining({ ref: REF }),
@@ -353,7 +353,7 @@ describe('MotionSelectionCoordinator', () => {
       jest.spyOn(registry, 'getMotionCueImplementation').mockReturnValue(null)
 
       expect(coordinator.select({}, { cueKey: 'Verse' })).toBe(other)
-      expect(old.onStop).toHaveBeenCalledTimes(1)
+      expect(old.onStopEveryRig).toHaveBeenCalledTimes(1)
     })
   })
 

@@ -152,7 +152,7 @@ describe('MotionNodeCue stop/start variable lifecycle', () => {
     const cue = new MotionNodeCue('g1', compiled)
     const data = minimalYargCueData()
     cue.execute(data, sequencer, lightManager)
-    cue.onStop()
+    cue.onStopEveryRig()
     cue.execute(data, sequencer, lightManager)
     const calls = sequencer.addMotionPattern.mock.calls
     expect(calls).toHaveLength(2)
@@ -165,7 +165,7 @@ describe('MotionNodeCue stop/start variable lifecycle', () => {
     const data = minimalYargCueData()
     cue.execute(data, sequencer, lightManager)
     expect(sequencer.addMotionPattern).toHaveBeenCalledTimes(1)
-    cue.onStop()
+    cue.onStopEveryRig()
     cue.execute(data, sequencer, lightManager)
     expect(sequencer.addMotionPattern).toHaveBeenCalledTimes(2)
   })
@@ -255,7 +255,7 @@ describe('AudioMotionNodeCue stop/start variable lifecycle', () => {
     }
     await cue.execute(data, sequencer, lightManager)
     expect(sequencer.addMotionPattern).toHaveBeenCalledTimes(1)
-    cue.onStop()
+    cue.onStopEveryRig()
     await cue.execute(data, sequencer, lightManager)
     expect(sequencer.addMotionPattern).toHaveBeenCalledTimes(2)
   })

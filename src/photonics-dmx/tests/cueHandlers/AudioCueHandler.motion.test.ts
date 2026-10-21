@@ -10,10 +10,15 @@ import {
   fakeLightingController,
 } from '../helpers/fakeLightingController'
 
-type FakeCue = IAudioCue & { execute: jest.Mock; onStop: jest.Mock }
+type FakeCue = IAudioCue & { execute: jest.Mock; onStop: jest.Mock; onStopEveryRig: jest.Mock }
 
 function makeFakeCue(id: string): FakeCue {
-  return { id, execute: jest.fn(), onStop: jest.fn() } as unknown as FakeCue
+  return {
+    id,
+    execute: jest.fn(),
+    onStop: jest.fn(),
+    onStopEveryRig: jest.fn(),
+  } as unknown as FakeCue
 }
 
 const REF = { groupId: 'audio-motion', cueId: 'motion-a' }
@@ -65,7 +70,7 @@ describe('AudioCueHandler motion reporting', () => {
 
     handler.clearCurrentCue()
 
-    expect(motion.onStop).toHaveBeenCalledTimes(1)
+    expect(motion.onStopEveryRig).toHaveBeenCalledTimes(1)
     expect(handler.getRunningMotionCue().ref).toBeNull()
     expect(emit).toHaveBeenCalledTimes(1)
     expect(emit).toHaveBeenCalledWith(
@@ -92,7 +97,7 @@ describe('AudioCueHandler motion reporting', () => {
     handler.syncSlots('wash', null)
     handler.syncSlots('pulse', null)
 
-    expect(motion.onStop).not.toHaveBeenCalled()
+    expect(motion.onStopEveryRig).not.toHaveBeenCalled()
     expect(handler.getRunningMotionCue().ref).toEqual(REF)
   })
 })

@@ -282,7 +282,7 @@ describe('audio cue-called execution policy', () => {
   let cue: AudioNodeCue | null = null
 
   afterEach(() => {
-    cue?.onStop()
+    cue?.onStopEveryRig()
     h?.cleanup()
     cue = null
     h = null

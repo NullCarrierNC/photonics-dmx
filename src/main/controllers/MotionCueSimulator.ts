@@ -68,10 +68,10 @@ export class MotionCueSimulator {
   clearActive(): ActiveMotionSimDomains {
     const active = this.activeDomains()
     for (const domain of Object.keys(this.netCues) as NetCueMode[]) {
-      this.netCues[domain]?.onStop?.()
+      this.netCues[domain]?.onStopEveryRig?.()
       this.netCues[domain] = null
     }
-    this.audioCue?.onStop?.()
+    this.audioCue?.onStopEveryRig?.()
     this.audioCue = null
     this.audioExecutionCount = 0
     return active
