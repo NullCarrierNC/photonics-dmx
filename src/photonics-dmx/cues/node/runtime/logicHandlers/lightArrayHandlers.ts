@@ -207,7 +207,7 @@ export const concatLightsHandler: LogicHandler<'concat-lights'> = (logicNode, ct
 }
 
 export const buildRingHandler: LogicHandler<'build-ring'> = (logicNode, ctx) => {
-  const { lightManager, getVarStore } = ctx
+  const { lightManager, getVarStore, context } = ctx
   // Build a virtual RING_STEPS-step (8) LED ring from the whole rig so every chase keeps
   // its authored 8-step shape and timing on any light count. Three rules keyed on
   // divisibility against the ring size:
@@ -221,7 +221,7 @@ export const buildRingHandler: LogicHandler<'build-ring'> = (logicNode, ctx) => 
   if (!lightManager) {
     throw new Error('ring/all-lights logic is not supported without a light manager')
   }
-  const allLights = extractConfigDataValue('all-lights-array', lightManager)
+  const allLights = extractConfigDataValue('all-lights-array', lightManager, context.unknownValues)
   const lights = Array.isArray(allLights) ? allLights : []
   const n = lights.length
 

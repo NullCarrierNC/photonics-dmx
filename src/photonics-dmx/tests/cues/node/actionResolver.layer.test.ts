@@ -6,7 +6,7 @@ import type { CueData } from '../../../cues/types/cueTypes'
 import type { NetEventNode } from '../../../cues/types/nodeCueTypes'
 import { UnknownValueWarnings } from '../../../cues/node/runtime/valueResolver'
 
-function contextWithLayer(value: number, warnings = new UnknownValueWarnings('test')) {
+function contextWithLayer(value: number, warnings = new UnknownValueWarnings('test', true)) {
   const ev: NetEventNode = { id: 'ev', type: 'event', eventType: 'cue-started' }
   const vars = new Map<string, VariableValue>([['lyr', { type: 'number', value }]])
   return new ExecutionContext(ev, {} as CueData, vars, new Map(), warnings)
@@ -25,7 +25,7 @@ describe('resolveActionLayer', () => {
   })
 
   it.each([255, 300, -3])('reports a variable layer of %p outside those layers', (value) => {
-    const warnings = new UnknownValueWarnings('test')
+    const warnings = new UnknownValueWarnings('test', true)
     const report = jest.spyOn(warnings, 'report')
 
     resolveActionLayer({ source: 'variable', name: 'lyr' }, contextWithLayer(value, warnings))
@@ -34,7 +34,7 @@ describe('resolveActionLayer', () => {
   })
 
   it('reports nothing for a layer a cue may draw on', () => {
-    const warnings = new UnknownValueWarnings('test')
+    const warnings = new UnknownValueWarnings('test', true)
     const report = jest.spyOn(warnings, 'report')
 
     resolveActionLayer({ source: 'variable', name: 'lyr' }, contextWithLayer(254, warnings))

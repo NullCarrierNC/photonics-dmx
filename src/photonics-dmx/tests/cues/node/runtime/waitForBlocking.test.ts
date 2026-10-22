@@ -185,7 +185,7 @@ function makeEffectEngine(
     noopRuntimeBroadcaster(),
     new Map(),
     cueData(),
-    { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+    { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
   )
 }
 

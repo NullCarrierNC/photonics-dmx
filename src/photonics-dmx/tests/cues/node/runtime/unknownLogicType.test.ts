@@ -77,7 +77,7 @@ describe('a logic node whose type has no handler', () => {
         { ...defaultCueData },
         {
           callerMode: 'yarg',
-          unknownValues: new UnknownValueWarnings('fx'),
+          unknownValues: new UnknownValueWarnings('fx', true),
           runtimeCallbacks: {
             emit: (channel, payload) => {
               if (channel === RENDERER_RECEIVE.NODE_CUE_RUNTIME_ERROR) runtimeErrors.push(payload)

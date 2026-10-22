@@ -25,7 +25,7 @@ function readFromEmptyFrame(
     {} as CueData,
     cueStore,
     groupStore,
-    new UnknownValueWarnings('cue'),
+    new UnknownValueWarnings('cue', true),
   )
   const evalCtx: LogicNodeEvaluatorContext = {
     cueId: 'cue',

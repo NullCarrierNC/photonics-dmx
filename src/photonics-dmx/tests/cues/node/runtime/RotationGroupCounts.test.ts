@@ -7,11 +7,11 @@ import { UnknownValueWarnings } from '../../../../cues/node/runtime/valueResolve
 import type { VariableValue } from '../../../../cues/node/runtime/executionTypes'
 import { defaultCueData } from '../../../../cues/types/cueTypes'
 import type { EffectFile } from '../../../../cues/types/nodeCueTypes'
-import type { DmxLightManager } from '../../../../controllers/DmxLightManager'
+import { DmxLightManager } from '../../../../controllers/DmxLightManager'
 import type { Effect } from '../../../../types'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { fakeLightingController } from '../../../helpers/fakeLightingController'
-import { createMockTrackedLight } from '../../../helpers/testFixtures'
+import { createMockLightingConfig, createMockTrackedLight } from '../../../helpers/testFixtures'
 
 const EFFECTS = path.join(__dirname, '../../../../../../resources/defaults/node-data/effects')
 
@@ -52,13 +52,13 @@ describe('a rotation over five lights in groups of two', () => {
     const engine = new EffectExecutionEngine(
       EffectCompiler.compile(definition),
       sequencer,
-      {} as DmxLightManager,
+      new DmxLightManager(createMockLightingConfig()),
       noopRuntimeBroadcaster(),
       new Map(Object.entries(parameters)),
       defaultCueData,
       {
         callerMode: effects.mode === 'audio' ? 'audio' : 'yarg',
-        unknownValues: new UnknownValueWarnings('t'),
+        unknownValues: new UnknownValueWarnings('t', true),
       },
     )
 

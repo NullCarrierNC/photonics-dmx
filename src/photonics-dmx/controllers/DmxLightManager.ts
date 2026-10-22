@@ -25,6 +25,8 @@ export class DmxLightManager {
   private _strobeLights: TrackedLight[] = []
   /** Ids of {@link _strobeLights} — a cheap membership test for the publish hot path. */
   private _strobeLightIds: Set<string> = new Set<string>()
+  /** Ids of {@link _strobeLights} in no front or back row. */
+  private _strobeOnlyLightIds: Set<string> = new Set<string>()
 
   private _dmxLights: Map<string, DmxLight> = new Map<string, DmxLight>()
   private _lightsCache: Map<string, TrackedLight[]> = new Map<string, TrackedLight[]>()
@@ -80,6 +82,8 @@ export class DmxLightManager {
       .sort((a, b) => a.position - b.position)
 
     this._strobeLightIds = new Set(this._strobeLights.map((light) => light.id))
+    const rowIds = new Set([...this._frontLights, ...this._backLights].map((light) => light.id))
+    this._strobeOnlyLightIds = new Set([...this._strobeLightIds].filter((id) => !rowIds.has(id)))
   }
 
   /**
@@ -124,6 +128,14 @@ export class DmxLightManager {
    */
   public getStrobeLightIds(): ReadonlySet<string> {
     return this._strobeLightIds
+  }
+
+  /**
+   * Ids of the `strobe` group that sit in no front or back row, which only a strobe cue reaches.
+   * A live set, never mutated.
+   */
+  public getStrobeOnlyLightIds(): ReadonlySet<string> {
+    return this._strobeOnlyLightIds
   }
 
   /**

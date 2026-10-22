@@ -20,6 +20,7 @@ import { NodeExecutionEngine } from './NodeExecutionEngine'
 import { ExecutionContext } from './ExecutionContext'
 import { resolveActionColor, resolveActionLayer, resolveActionTiming } from './actionResolver'
 import { UnknownValueWarnings } from './valueResolver'
+import { drawsOnStrobeGroup } from '../strobeGroupRule'
 import { evaluateLogicNode, LogicNodeEvaluatorContext } from './logicNodeEvaluator'
 import { createExecutionStateMachineLifecycle } from './executionStateMachineLifecycle'
 import { VariableValue, variableValue, type NodeCueDebugSwitch } from './executionTypes'
@@ -153,7 +154,7 @@ export abstract class BaseAudioNodeCue {
     this.description = definition.description || definition.name || 'Node-based audio cue'
     this.effectRegistry = effectRegistry ?? new EffectRegistry()
     this.groupId = groupId
-    this.unknownValues = new UnknownValueWarnings(this.id)
+    this.unknownValues = new UnknownValueWarnings(this.id, drawsOnStrobeGroup(definition))
   }
 
   private getGroupVarStore(sequencer: ILightingController): Map<string, VariableValue> {

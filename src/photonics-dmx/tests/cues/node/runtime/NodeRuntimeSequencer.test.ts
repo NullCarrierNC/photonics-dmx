@@ -1,5 +1,6 @@
 import type { ILightingController } from '../../../../controllers/sequencer/interfaces'
 import { NodeExecutionEngine } from '../../../../cues/node/runtime/NodeExecutionEngine'
+import { UnknownValueWarnings } from '../../../../cues/node/runtime/valueResolver'
 import { EffectRegistry } from '../../../../cues/node/runtime/EffectRegistry'
 import type { CompiledNetCue } from '../../../../cues/node/compiler/NodeCueCompiler'
 import type {
@@ -177,6 +178,7 @@ describe('Node runtime with real Sequencer', () => {
       groupLevelVarStore,
       new EffectRegistry(),
       definition.variables,
+      { unknownValues: new UnknownValueWarnings(definition.id, true) },
     )
 
   /** Runs the cue from `beatEvent` and advances the sequencer one tick. */

@@ -18,7 +18,7 @@ function contextWith(variables: Record<string, VariableValue> = {}): ExecutionCo
     {} as CueData,
     new Map(Object.entries(variables)),
     new Map(),
-    new UnknownValueWarnings('test'),
+    new UnknownValueWarnings('test', true),
   )
 }
 

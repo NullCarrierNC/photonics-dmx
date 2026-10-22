@@ -103,7 +103,7 @@ describe('an effect action loop the sequencer refuses', () => {
       noopRuntimeBroadcaster(),
       new Map(),
       { ...defaultCueData },
-      { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+      { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
     )
 
     try {
@@ -127,7 +127,7 @@ describe('an effect action loop the sequencer refuses', () => {
       noopRuntimeBroadcaster(),
       new Map(),
       { ...defaultCueData },
-      { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test') },
+      { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
     )
 
     try {
