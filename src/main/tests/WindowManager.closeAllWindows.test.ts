@@ -34,6 +34,7 @@ function managerWithAllWindowsOpen() {
   wm.setControllerManager({
     getConfig: () => ({
       getPreference: () => undefined,
+      isPreferencesHeld: () => false,
       updatePreferences: async (updates: Record<string, unknown>) => {
         saved.push(...Object.keys(updates))
       },
