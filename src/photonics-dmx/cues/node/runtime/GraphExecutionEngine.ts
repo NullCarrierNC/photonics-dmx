@@ -396,13 +396,23 @@ export class GraphExecutionEngine {
    * @param skipEffectRemoval When true, leave effects on sequencer (e.g. primary cue stop).
    */
   cancelAll(skipEffectRemoval = false): void {
+    this.cancelLifecycleRuns()
+    if (this.nodeEngine) {
+      this.nodeEngine.cancelAll(skipEffectRemoval)
+    }
+  }
+
+  /** Cancel as {@link cancelAll} leaving effects up does, and return what that leaves showing. */
+  cancelLeavingLook(): { effects: Map<string, number>; motionPatterns: string[] } {
+    this.cancelLifecycleRuns()
+    return this.nodeEngine?.cancelLeavingLook() ?? { effects: new Map(), motionPatterns: [] }
+  }
+
+  private cancelLifecycleRuns(): void {
     this.pendingParameters = null
     this.isExecutingCueStarted = false
     this.onReplacingRunEnd = undefined
     this.esmLifecycle.cancelAll()
-    if (this.nodeEngine) {
-      this.nodeEngine.cancelAll(skipEffectRemoval)
-    }
   }
 
   hasActiveContexts(): boolean {

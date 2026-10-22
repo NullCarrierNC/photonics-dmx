@@ -6,7 +6,7 @@ import { performance } from 'perf_hooks'
 import { AudioCueHandler } from '../../cueHandlers/AudioCueHandler'
 import { RigChain } from '../../controllers/RigChain'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
-import { firstFlashMs, setDmxPublisherRateHz } from '../../controllers/outputPacing'
+import { OutputPacing, firstFlashMs } from '../../controllers/outputPacing'
 import { NodeCueLoader } from '../../cues/node/loader/NodeCueLoader'
 import { EffectLoader } from '../../cues/node/loader/EffectLoader'
 import { CueRegistry } from '../../cues/registries/CueRegistry'
@@ -57,7 +57,6 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
   })
 
   afterEach(() => {
-    setDmxPublisherRateHz(0)
     jest.useRealTimers()
     jest.restoreAllMocks()
   })
@@ -71,7 +70,8 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
     plain: boolean,
   ): Promise<{ whiteMs: number; slotMs: number }> {
     jest.useFakeTimers({ doNotFake: ['performance'] })
-    setDmxPublisherRateHz(20)
+    const outputPacing = new OutputPacing()
+    outputPacing.setPublisherRateHz(20)
     let now = 1
     jest.spyOn(performance, 'now').mockImplementation(() => now)
     for (const level of ['log', 'info', 'warn', 'error'] as const) {
@@ -83,6 +83,7 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
       new RigChain({
         rigId: 'rig-a',
         clock,
+        outputPacing,
         config: createMockLightingConfig({
           numLights: 1,
           strobeType: ConfigStrobeType.AllCapable,
@@ -97,6 +98,7 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
         new RigChain({
           rigId: 'rig-b',
           clock,
+          outputPacing,
           isPrimary: false,
           config: createMockLightingConfig({
             numLights: 1,
@@ -155,7 +157,7 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
     return { whiteMs, slotMs }
   }
 
-  it("keeps the strobe rig's first flash whole beside a rig that stops at once", async () => {
+  it("keeps the strobe rig's first flash whole beside a rig that lights nothing", async () => {
     const alone = await oneFrameStrobe('audio-sk-strobe-medium', false)
     const shared = await oneFrameStrobe('audio-sk-strobe-medium', true)
 
@@ -163,7 +165,7 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
     expect(shared.whiteMs).toBe(alone.whiteMs)
   })
 
-  it('keeps the strobe slot as long as alone beside a rig that stops at once', async () => {
+  it('keeps the strobe slot as long as alone beside a rig that lights nothing', async () => {
     const alone = await oneFrameStrobe('audio-sk-strobe-medium', false)
     const shared = await oneFrameStrobe('audio-sk-strobe-medium', true)
 

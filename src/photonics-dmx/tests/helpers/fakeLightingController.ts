@@ -34,6 +34,7 @@ const accepting: ILightingController = {
   getActiveEffectsForLight: () => new Map(),
   isLayerFreeForLight: () => true,
   getFrameIntervalMs: () => CLOCK_RATE_MS_DEFAULT,
+  getOutputRateHz: () => 0,
   setState: () => {},
   captureLook: () => () => {},
   schedulePanTiltClear: () => {},

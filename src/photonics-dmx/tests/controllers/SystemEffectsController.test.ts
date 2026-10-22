@@ -17,6 +17,7 @@ import { Clock } from '../../controllers/sequencer/Clock'
 import { createMockRGBIP } from '../helpers/testFixtures'
 import type { RGBIO } from '../../types'
 import { afterEach, beforeEach, describe, jest, it, expect } from '@jest/globals'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 jest.mock('../../controllers/sequencer/LightTransitionController')
 jest.mock('../../controllers/sequencer/LayerManager')
@@ -72,7 +73,12 @@ describe('SystemEffectsController', () => {
     systemEffectsController = new SystemEffectsController(lightTransitionController, layerManager)
 
     // Create a mocked Sequencer that would use this SystemEffectsController
-    sequencer = new Sequencer(lightTransitionController, clock) as jest.Mocked<Sequencer>
+    sequencer = new Sequencer(
+      lightTransitionController,
+      clock,
+      '',
+      new OutputPacing(),
+    ) as jest.Mocked<Sequencer>
     // Manually set the systemEffectsController
     ;(sequencer as any).systemEffectsController = systemEffectsController
 

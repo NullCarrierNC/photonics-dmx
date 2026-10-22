@@ -52,6 +52,7 @@ function colourCue(id: string, harness: SequencerHarness): INetCue {
       )
     },
     onStop: () => {},
+    retire: () => {},
     onPause: () => {},
   } as INetCue
 }

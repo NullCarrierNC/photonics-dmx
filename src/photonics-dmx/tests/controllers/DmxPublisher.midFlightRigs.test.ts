@@ -20,6 +20,7 @@ import {
   type RGBIO,
   type WireSenderId,
 } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 function makeMockSender(opts: {
   wireSenders: WireSenderId[]
@@ -83,6 +84,7 @@ describe('DmxPublisher mid-flight rig add/remove', () => {
   it('adding a rig: new chain subscription drives publish after setRigChains', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     const rigA = makeRig('A', 'la', 1)
@@ -118,6 +120,7 @@ describe('DmxPublisher mid-flight rig add/remove', () => {
   it('removing a rig: chain unsubscribed, aggregated state cleared, no further publishes from old LSM', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     const rigA = makeRig('A', 'la', 1)
@@ -166,6 +169,7 @@ describe('DmxPublisher mid-flight rig add/remove', () => {
     // because its DmxLightManager is no longer in `_rigManagers`.
     const sender = makeMockSender({ wireSenders: ['sacn'] })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     const rigA = makeRig('A', 'la', 1)
@@ -198,6 +202,7 @@ describe('DmxPublisher mid-flight rig add/remove', () => {
   it('shutdown drops all chain subscriptions and clears aggregated state', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     const lsmA = new LightStateManager()

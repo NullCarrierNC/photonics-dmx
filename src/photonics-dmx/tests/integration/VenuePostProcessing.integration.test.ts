@@ -15,6 +15,7 @@ import { PostProcessingByte, SceneIndexByte } from '../../listeners/YARG/yargTyp
 import type { CueRuntime } from '../../cueHandlers/CueRuntime'
 import { ConfigStrobeType, FixtureTypes, type DmxLight, type DmxRig, type RGBIO } from '../../types'
 import { buildYargPacket } from '../helpers/yargPacket'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 jest.mock('dgram', () => ({
   createSocket: jest.fn(() => ({
@@ -117,7 +118,7 @@ function setup(): {
     sender as unknown as SenderManager,
     new LightStateManager(),
     new StrobeStateManager(),
-    { faultHold: new OutputFaultHold(), frameProcessor: venue },
+    { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold(), frameProcessor: venue },
   )
   publisher.updateActiveRigs([makeRig()])
 

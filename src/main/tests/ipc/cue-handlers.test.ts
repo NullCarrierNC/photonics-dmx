@@ -87,6 +87,7 @@ class MockCueImplementation implements INetCue {
   onPause(): void {
     // Mock lifecycle method
   }
+  retire(): void {}
 }
 
 // Import the module under test - need to mock this import

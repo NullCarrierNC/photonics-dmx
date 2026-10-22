@@ -671,7 +671,7 @@ export abstract class BaseNodeExecutionEngine {
         cueId: this.getEmitCueId(),
         mode: this.mode,
         lightManager: this.lightManager,
-        getFrameIntervalMs: () => this.sequencer.getFrameIntervalMs(),
+        flashTiming: this.sequencer,
         cueLevelVarStore: context.cueLevelVarStore,
         groupLevelVarStore: context.groupLevelVarStore,
         variableDefinitions: this.variableDefinitions,

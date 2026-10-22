@@ -14,6 +14,7 @@ import { Rb3MenuCueHandler } from '../../cueHandlers/Rb3MenuCueHandler'
 import { DrumNoteType, InstrumentNoteType } from '../../cues/types/cueTypes'
 import { getEffectSingleColor } from '../../effects/effectSingleColor'
 import type { RGBIO, WaitCondition } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const RED: RGBIO = {
   red: 255,
@@ -40,8 +41,20 @@ describe('ChainFanout end-to-end (fanout, per-chain handlers, per-chain sequence
   function buildChains(): RigChain[] {
     const [rigA, rigB] = makeTwoRigs({ frontPerRig: 4 })
     clock = new ManualTestClock()
-    const chainA = new RigChain({ rigId: rigA.id, config: rigA.config, clock, isPrimary: true })
-    const chainB = new RigChain({ rigId: rigB.id, config: rigB.config, clock, isPrimary: false })
+    const chainA = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: rigA.id,
+      config: rigA.config,
+      clock,
+      isPrimary: true,
+    })
+    const chainB = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: rigB.id,
+      config: rigB.config,
+      clock,
+      isPrimary: false,
+    })
     chainA.cueHandlers.yarg = new CueHandler(chainA.dmxLightManager, chainA.sequencer)
     chainB.cueHandlers.yarg = new CueHandler(chainB.dmxLightManager, chainB.sequencer)
     chains = [chainA, chainB]

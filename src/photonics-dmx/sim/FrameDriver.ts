@@ -3,10 +3,10 @@ import {
   CueType,
   DrumNoteType,
   InstrumentNoteType,
-  StrobeState,
   defaultCueData,
   isStrobeCueType,
   ledAggregateMask,
+  strobeStateOf,
 } from '../cues/types/cueTypes'
 import type { CueHandler } from '../cueHandlers/CueHandler'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
@@ -44,13 +44,6 @@ export interface SimDriver {
   /** Stop every running cue, so the next frame starts the next cue fresh. */
   stopCues(): void
   shutdown(): void
-}
-
-const STROBE_STATE_BY_CUE: Partial<Record<CueType, StrobeState>> = {
-  [CueType.Strobe_Slow]: 'Strobe_Slow',
-  [CueType.Strobe_Medium]: 'Strobe_Medium',
-  [CueType.Strobe_Fast]: 'Strobe_Fast',
-  [CueType.Strobe_Fastest]: 'Strobe_Fastest',
 }
 
 /**
@@ -139,7 +132,7 @@ export class FrameDriver implements SimDriver {
 
   private buildFrame(state: FrameState, transient: FrameTransient, cueIsStrobe: boolean): CueData {
     if (this.domain === 'rb3') {
-      return this.buildRb3Frame(state, transient, cueIsStrobe)
+      return this.buildRb3Frame(state, transient)
     }
     return {
       ...defaultCueData,
@@ -159,7 +152,7 @@ export class FrameDriver implements SimDriver {
       harmony1Note: 0,
       harmony2Note: 0,
       lightingCue: cueIsStrobe ? CueType.NoCue : state.cue,
-      strobeState: cueIsStrobe ? STROBE_STATE_BY_CUE[state.cue] ?? 'Strobe_Off' : 'Strobe_Off',
+      strobeState: strobeStateOf(state.cue),
       beat: transient.beat ?? 'Off',
       keyframe: transient.keyframe ?? 'Off',
       bonusEffect: false,
@@ -174,11 +167,7 @@ export class FrameDriver implements SimDriver {
    * red/green/blue/yellow order, which is the deterministic stand-in for the processor's
    * most-recently-updated colour.
    */
-  private buildRb3Frame(
-    state: FrameState,
-    transient: FrameTransient,
-    cueIsStrobe: boolean,
-  ): CueData {
+  private buildRb3Frame(state: FrameState, transient: FrameTransient): CueData {
     const banks = state.ledBanks ?? { red: 0, green: 0, blue: 0, yellow: 0 }
     const aggregate = ledAggregateMask({ ledBanks: banks })
     const positions: number[] = []
@@ -192,7 +181,7 @@ export class FrameDriver implements SimDriver {
       beatsPerMinute: state.bpm,
       lightingCue: CueType.RB3,
       fogState: state.fogState ?? false,
-      strobeState: cueIsStrobe ? STROBE_STATE_BY_CUE[state.cue] ?? 'Strobe_Off' : 'Strobe_Off',
+      strobeState: strobeStateOf(state.cue),
       ledBanks: banks,
       ledColor: LED_BANK_ORDER.find((colour) => banks[colour] !== 0) ?? 'off',
       ledPositions: positions,

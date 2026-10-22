@@ -7,6 +7,7 @@ import type { SongEventCondition } from './sequencer/interfaces'
 import { RigChain } from './RigChain'
 import { StrobeStateManager, type StrobeOutputGate } from './StrobeStateManager'
 import { ChainCueRuntime } from './ChainCueRuntime'
+import { OutputPacing } from './outputPacing'
 import { forEachRig, RigCueFailures } from './forEachRig'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
 import type { MotionCueChangePayload } from '../../shared/ipc/common'
@@ -40,6 +41,8 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   private readonly audioFailures = new RigCueFailures()
   /** The strobe slot every chain's cue handlers set and the publisher reads. */
   public readonly strobeState: StrobeStateManager
+  /** The rates the publisher and the wire outputs send the chains at. */
+  public readonly outputPacing = new OutputPacing()
 
   /**
    * `strobeGate` is the master output's Strobes Disabled switch, which every input obeys.

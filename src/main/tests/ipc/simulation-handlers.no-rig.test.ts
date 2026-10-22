@@ -11,6 +11,7 @@ import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
 import { ManualTestClock } from '../../../photonics-dmx/tests/helpers/sequencerHarness'
 import { buildNoRigChain } from '../../controllers/noRigChain'
 import { fakeIpcMain, simulationHost } from '../helpers/simulationHost'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const REFUSED = { success: false, error: 'Activate a rig before simulating cues' }
 
@@ -20,7 +21,7 @@ describe('simulation IPC handlers while no rig is active', () => {
   let startTestEffect: jest.Mock
 
   beforeEach(() => {
-    chain = buildNoRigChain(new ManualTestClock())
+    chain = buildNoRigChain(new ManualTestClock(), new OutputPacing())
     const fanout = new ChainFanout()
     fanout.setChains([chain])
     startTestEffect = jest.fn()

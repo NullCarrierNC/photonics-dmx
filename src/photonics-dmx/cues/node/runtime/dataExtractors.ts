@@ -11,13 +11,13 @@ import { NodeCueMode } from '../../types/nodeCueTypes'
 import { parsePatternPropertyId, configLightGroupToLocationGroups } from '../utils/patternUtils'
 import { getCueDomain } from '../../domains'
 import { CONFIG_LIGHT_ARRAY_GROUPS } from '../../../constants/nodeConstants'
-import {
-  firstFlashMs,
-  getDmxOutputRateHz,
-  shortestShownMs,
-} from '../../../controllers/outputPacing'
+import { firstFlashMs, shortestShownMs } from '../../../controllers/outputPacing'
+import type { ILightingController } from '../../../controllers/sequencer/interfaces'
 import { CLOCK_RATE_MS_DEFAULT } from '../../../../shared/clockRate'
 import type { UnknownValueWarnings } from './valueResolver'
+
+/** What flash sizes are read from: a sequencer's frame interval and output rate. */
+export type FlashTiming = Pick<ILightingController, 'getFrameIntervalMs' | 'getOutputRateHz'>
 
 /**
  * Resolve a cue-data property against the family the running cue belongs to.
@@ -41,21 +41,23 @@ export function extractCueDataValue(
  * Uses shared constants for DRY pattern filter handling.
  *
  * @param unknownValues The running cue's, which says whether it draws on the strobe group.
- * @param getFrameIntervalMs Reads the running sequencer's frame interval for `shortest-flash-ms`
- *   and `first-flash-ms`. The default clock rate stands in for a graph run without a sequencer.
+ * @param sequencer The running sequencer, whose frame interval and output rate size
+ *   `shortest-flash-ms` and `first-flash-ms`. A graph run without one takes the default clock rate
+ *   with every frame sent.
  */
 export function extractConfigDataValue(
   property: string,
   lightManager: DmxLightManager,
   unknownValues: UnknownValueWarnings,
-  getFrameIntervalMs?: () => number,
+  sequencer?: FlashTiming,
 ): number | TrackedLight[] {
+  const frameMs = (): number => sequencer?.getFrameIntervalMs() ?? CLOCK_RATE_MS_DEFAULT
   // Handle base properties
   switch (property) {
     case 'shortest-flash-ms':
-      return shortestShownMs(getFrameIntervalMs?.() ?? CLOCK_RATE_MS_DEFAULT, getDmxOutputRateHz())
+      return shortestShownMs(frameMs(), sequencer?.getOutputRateHz() ?? 0)
     case 'first-flash-ms':
-      return firstFlashMs(getFrameIntervalMs?.() ?? CLOCK_RATE_MS_DEFAULT, getDmxOutputRateHz())
+      return firstFlashMs(frameMs(), sequencer?.getOutputRateHz() ?? 0)
     case 'total-lights':
       return lightManager.getLightsInGroup(['front', 'back']).length
     case 'front-lights-count':

@@ -11,7 +11,6 @@ import type { EffectLoader } from '../../photonics-dmx/cues/node/loader/EffectLo
 import { sendToAllWindows, mainRuntimeBroadcaster, hasBrowserWindows } from '../utils/windowUtils'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import type { CueFileLoadReport } from '../../shared/ipcTypes'
-import { getDmxOutputRateHz } from '../../photonics-dmx/controllers/outputPacing'
 import { RigChain } from './RigChain'
 import { ChainFanout } from './ChainFanout'
 import { TestEffectRunner } from './TestEffectRunner'
@@ -83,10 +82,11 @@ export function buildControllerCollaborators(
 ): ControllerCollaborators {
   const senderLifecycle =
     overrides.senderLifecycle ??
-    new SenderLifecycleController(() => host.getConfig(), {
-      broadcaster: mainRuntimeBroadcaster,
-      hasReceivers: hasBrowserWindows,
-    })
+    new SenderLifecycleController(
+      () => host.getConfig(),
+      { broadcaster: mainRuntimeBroadcaster, hasReceivers: hasBrowserWindows },
+      host.getChainFanout().outputPacing,
+    )
 
   const testEffectCtx = {
     getChainFanout: () => host.getChainFanout(),
@@ -162,7 +162,6 @@ export function buildControllerCollaborators(
         setRb3CueHandlerRef: (h) => host.setRb3CueHandlerRef(h),
         getRb3ProcessingMode: () =>
           normalizeRb3ProcessingMode(host.getConfig().getPreference('rb3Prefs')?.processingMode),
-        getDmxOutputRateHz,
         getLiveInput: () => host.getLiveInput(),
       },
       {

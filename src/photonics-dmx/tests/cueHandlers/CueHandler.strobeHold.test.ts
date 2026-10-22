@@ -6,7 +6,7 @@ import { performance } from 'perf_hooks'
 import { CueHandler } from '../../cueHandlers/CueHandler'
 import { RigChain } from '../../controllers/RigChain'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
-import { setDmxPublisherRateHz } from '../../controllers/outputPacing'
+import { OutputPacing } from '../../controllers/outputPacing'
 import { NodeCueLoader } from '../../cues/node/loader/NodeCueLoader'
 import { EffectLoader } from '../../cues/node/loader/EffectLoader'
 import { CueRegistry } from '../../cues/registries/CueRegistry'
@@ -61,7 +61,6 @@ describe('a YARG strobe stopped mid-flash at 44 Hz output', () => {
   })
 
   afterEach(() => {
-    setDmxPublisherRateHz(0)
     jest.useRealTimers()
     jest.restoreAllMocks()
   })
@@ -72,7 +71,8 @@ describe('a YARG strobe stopped mid-flash at 44 Hz output', () => {
    */
   async function strobeThenOff(plain: boolean): Promise<{ whiteMs: number; slotMs: number }> {
     jest.useFakeTimers({ doNotFake: ['performance'] })
-    setDmxPublisherRateHz(44)
+    const outputPacing = new OutputPacing()
+    outputPacing.setPublisherRateHz(44)
     let now = 1
     jest.spyOn(performance, 'now').mockImplementation(() => now)
     for (const level of ['log', 'info', 'warn', 'error'] as const) {
@@ -84,6 +84,7 @@ describe('a YARG strobe stopped mid-flash at 44 Hz output', () => {
       new RigChain({
         rigId: 'rig-a',
         clock,
+        outputPacing,
         config: createMockLightingConfig({
           numLights: 1,
           strobeType: ConfigStrobeType.AllCapable,
@@ -98,6 +99,7 @@ describe('a YARG strobe stopped mid-flash at 44 Hz output', () => {
         new RigChain({
           rigId: 'rig-b',
           clock,
+          outputPacing,
           isPrimary: false,
           config: createMockLightingConfig({
             numLights: 1,

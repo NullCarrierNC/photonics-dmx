@@ -21,6 +21,7 @@ import {
   type RgbFixture,
   type RGBIO,
 } from '../../../photonics-dmx/types'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const APP_DATA = '/mock/app/data/path'
 const HISTORICAL = nodePath.join(__dirname, '../../../photonics-dmx/tests/historical')
@@ -157,6 +158,7 @@ function publishRaw(rig: DmxRig, states: Record<string, RGBIO>): Record<number, 
     sendIpc: () => {},
   }
   const publisher = new DmxPublisher(senders, new LightStateManager(), new StrobeStateManager(), {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
   })
   publisher.updateActiveRigs([rig])

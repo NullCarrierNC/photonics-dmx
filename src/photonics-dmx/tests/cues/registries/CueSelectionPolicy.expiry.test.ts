@@ -14,6 +14,7 @@ function verseCue(groupId: string) {
     id: `${groupId}-verse`,
     style: CueStyle.Primary,
     execute: () => {},
+    retire: () => {},
   } satisfies INetCue
 }
 

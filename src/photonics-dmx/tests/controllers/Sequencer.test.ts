@@ -12,6 +12,7 @@ import {
   type SequencerHarness,
 } from '../helpers/sequencerHarness'
 import { createMockTrackedLight } from '../helpers/testFixtures'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const colour = (red: number, green: number, blue: number): RGBIO => ({
   red,
@@ -139,8 +140,18 @@ describe('Sequencer', () => {
         .mockImplementation(() => clock.getCurrentTimeMs())
       const stoppedState = new LightStateManager()
       const runningState = new LightStateManager()
-      const stopped = new Sequencer(new LightTransitionController(stoppedState), clock)
-      const running = new Sequencer(new LightTransitionController(runningState), clock)
+      const stopped = new Sequencer(
+        new LightTransitionController(stoppedState),
+        clock,
+        '',
+        new OutputPacing(),
+      )
+      const running = new Sequencer(
+        new LightTransitionController(runningState),
+        clock,
+        '',
+        new OutputPacing(),
+      )
       const light = createMockTrackedLight({ id: 'shared-clock-light' })
       try {
         stopped.addEffect('fade', look([light], RED, 0, 200))

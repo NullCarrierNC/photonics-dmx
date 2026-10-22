@@ -25,6 +25,7 @@ import {
   type RgbDmxChannels,
   type RgbMovingHeadDmxChannels,
 } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 function rgbio(overrides: Partial<RGBIO> = {}): RGBIO {
   return { red: 0, green: 0, blue: 0, intensity: 0, opacity: 1, blendMode: 'replace', ...overrides }
@@ -89,6 +90,7 @@ function setup(
 } {
   const sender = fakeSenderManager({ isIpcEnabled: () => true })
   const publisher = new DmxPublisher(sender, new LightStateManager(), strobeManager, {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
     masterOutput: master,
   })
@@ -560,6 +562,7 @@ describe('DmxPublisher strobe output gate as a strobe ends', () => {
     const strobeManager = new StrobeStateManager()
     const sender = fakeSenderManager()
     const publisher = new DmxPublisher(sender, null, strobeManager, {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
       masterOutput: master,
     })

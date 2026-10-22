@@ -57,6 +57,12 @@ export interface INetCue {
   onStopEveryRig?(): void
 
   /**
+   * Stop the cue's graph and leave what it shows until `onStop` takes it off. The next execute
+   * starts the cue afresh. Only the run on the rig `sequencer` drives retires.
+   */
+  retire(sequencer: ILightingController): void
+
+  /**
    * Called when the cue is paused
    */
   onPause?(): void

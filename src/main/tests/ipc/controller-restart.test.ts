@@ -32,6 +32,7 @@ import { SenderLifecycleController } from '../../controllers/SenderLifecycleCont
 import { sendToAllWindows } from '../../utils/windowUtils'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { DMX_OUTPUT_REFRESH_RATE_HZ_DEFAULT } from '../../../shared/dmxOutputRefresh'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 /** A promise and the call that settles it. */
 function barrier(): { wait: Promise<void>; release: () => void } {
@@ -714,6 +715,7 @@ function senderLifecycleWith(prefs: Record<string, unknown>) {
   const lifecycle = new SenderLifecycleController(
     () => ({ getAllPreferences: () => prefs }) as never,
     { broadcaster: { emit: () => {} }, hasReceivers: () => false } as never,
+    new OutputPacing(),
   )
   const enableSender = jest
     .spyOn(lifecycle.getSenderManager(), 'enableSender')

@@ -12,6 +12,7 @@ import { DmxLightManager } from '../../controllers/DmxLightManager'
 import type { DmxRig } from '../../types'
 import { ManualTestClock } from '../helpers/sequencerHarness'
 import { createMockLightingConfig, rgbLight } from '../helpers/testFixtures'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const UNMAPPED = 100
 
@@ -48,7 +49,12 @@ describe('console channels on a retaining wire sender', () => {
     })
     const lightManager = new DmxLightManager(config)
     const lightStateManager = new LightStateManager()
-    sequencer = new Sequencer(new LightTransitionController(lightStateManager), clock)
+    sequencer = new Sequencer(
+      new LightTransitionController(lightStateManager),
+      clock,
+      '',
+      new OutputPacing(),
+    )
     universe = {}
     const sender = fakeSenderManager({
       getEnabledWireSenders: () => ['artnet'],
@@ -59,6 +65,7 @@ describe('console channels on a retaining wire sender', () => {
     })
     master = new MasterOutputState()
     publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
       masterOutput: master,
     })
@@ -112,6 +119,7 @@ describe('console frames on a retaining wire sender', () => {
       },
     })
     publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
   })

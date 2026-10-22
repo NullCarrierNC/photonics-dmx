@@ -20,6 +20,7 @@ import {
   type RgbDmxChannels,
   type StrobeChannelValues,
 } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 function rgbio(overrides: Partial<RGBIO> = {}): RGBIO {
   return { red: 0, green: 0, blue: 0, intensity: 0, opacity: 1, blendMode: 'replace', ...overrides }
@@ -91,6 +92,7 @@ function setup(
   // Pinned rather than left to the shipped default, since these cases are about what
   // `strobe-rgbw` does either side of the strobe gate.
   const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
     whiteChannelMixMode: 'strobe-rgbw',
   })
@@ -292,6 +294,7 @@ describe('DmxPublisher — White Channel Mix Mode', () => {
   it('ships always-rgbw, so an unconfigured rig mixes additively', () => {
     const sender = fakeSenderManager()
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     publisher.updateActiveRigs([makeRig([{ id: 'f1', channels: RGB, extraChannels: WHITE_EXTRA }])])
@@ -303,6 +306,7 @@ describe('DmxPublisher — White Channel Mix Mode', () => {
   it('honours the constructor option', () => {
     const sender = fakeSenderManager()
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
       whiteChannelMixMode: 'always-rgbw',
     })

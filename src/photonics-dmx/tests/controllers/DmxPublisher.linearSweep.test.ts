@@ -13,6 +13,7 @@ import {
   type RGBIO,
 } from '../../types'
 import { sweepFrames, userRigFixture } from '../helpers/linearSweep'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const PAN_CHANNEL = 5
 const TILT_CHANNEL = 6
@@ -55,6 +56,7 @@ function publishFrame(rig: DmxRig, pan: number, tilt: number): Record<number, nu
   const sender = fakeSenderManager()
   const { send } = sender
   const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
   })
   publisher.updateActiveRigs([rig])

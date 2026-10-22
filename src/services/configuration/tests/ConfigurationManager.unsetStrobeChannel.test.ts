@@ -20,6 +20,7 @@ import { CONFIG, RIGS } from '../../../shared/ipcChannels'
 import { registerLightsRigsConfigHandlers } from '../../../main/ipc/config/lights-rigs-handlers'
 import type { ControllerManager } from '../../../main/controllers/ControllerManager'
 import { calledFromRenderer } from '../../../main/tests/helpers/rendererEvent'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const APP_DATA = '/mock/app/data/path'
 
@@ -222,6 +223,7 @@ function publishUnderFastStrobe(rig: DmxRig, venue?: VenueFrameProcessor): Publi
   }
   const strobe = new StrobeStateManager()
   const publisher = new DmxPublisher(senders, new LightStateManager(), strobe, {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
     ...(venue ? { frameProcessor: venue } : {}),
   })

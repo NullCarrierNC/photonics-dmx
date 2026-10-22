@@ -20,6 +20,7 @@ import {
   type WireSenderId,
 } from '../../types'
 import type { DmxValuesPayload } from '../../../shared/ipcTypes'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 type Handle = ReturnType<typeof setTimeout>
 
@@ -141,6 +142,7 @@ describe('DmxPublisher per-rig sender routing', () => {
   it('routes Rig A to sACN-only and Rig B to OpenDMX-only without cross-talk', () => {
     const sender = makeMockSender({ wireSenders: ['sacn', 'opendmx'] })
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     const rigA = makeRig('A', 'la', 1, ['sacn'])
@@ -163,6 +165,7 @@ describe('DmxPublisher per-rig sender routing', () => {
   it('rig with outputs: undefined publishes to every enabled wire sender (legacy default)', () => {
     const sender = makeMockSender({ wireSenders: ['sacn', 'artnet', 'opendmx'] })
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     publisher.updateActiveRigs([makeRig('default', 'l', 1)]) // no outputs
@@ -178,6 +181,7 @@ describe('DmxPublisher per-rig sender routing', () => {
     // OpenDMX is not enabled — a rig that only targets opendmx publishes nothing on the wire.
     const sender = makeMockSender({ wireSenders: ['sacn'] })
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     publisher.updateActiveRigs([makeRig('B', 'lb', 1, ['opendmx'])])
@@ -190,6 +194,7 @@ describe('DmxPublisher per-rig sender routing', () => {
   it('empty outputs array publishes nowhere on the wire (but still IPC when enabled)', () => {
     const sender = makeMockSender({ wireSenders: ['sacn'], ipcEnabled: true })
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     publisher.updateActiveRigs([makeRig('quiet', 'l', 1, [])])
@@ -207,6 +212,7 @@ describe('DmxPublisher per-rig sender routing', () => {
     // can pick one without the other's values leaking in.
     const sender = makeMockSender({ wireSenders: ['sacn', 'opendmx'], ipcEnabled: true })
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     const rigA = makeRig('A', 'la', 1, ['sacn']) // channels 1-4
@@ -230,6 +236,7 @@ describe('DmxPublisher per-rig sender routing', () => {
     // contract is "last write wins by iteration order".
     const sender = makeMockSender({ wireSenders: ['sacn'] })
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     const rigA = makeRig('A', 'la', 1, ['sacn']) // channels 1-4
@@ -255,7 +262,12 @@ describe('DmxPublisher per-rig sender routing', () => {
       sender,
       new LightStateManager(),
       new StrobeStateManager(),
-      { outputRateHz: 40, timing, faultHold: new OutputFaultHold() }, // 25 ms interval, governor active
+      {
+        outputPacing: new OutputPacing(),
+        outputRateHz: 40,
+        timing,
+        faultHold: new OutputFaultHold(),
+      }, // 25 ms interval, governor active
     )
     publisher.updateActiveRigs([makeRig('A', 'la', 1)]) // outputs undefined → both
 
@@ -277,6 +289,7 @@ describe('DmxPublisher per-rig sender routing', () => {
   it('rig with active: false is excluded from both wire and IPC', () => {
     const sender = makeMockSender({ wireSenders: ['sacn'], ipcEnabled: true })
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     const rig = makeRig('A', 'la', 1)
@@ -298,6 +311,7 @@ describe('DmxPublisher per-sender governor isolation', () => {
     const sender = makeMockSender({ wireSenders: ['sacn', 'opendmx'] })
     const timing = new FakeTiming()
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
       outputRateHz: 40,
       timing,
@@ -333,6 +347,7 @@ describe('DmxPublisher per-sender governor isolation', () => {
   it('setManualBuffer emits a `kind: manual` IPC payload alongside the wire broadcast', () => {
     const sender = makeMockSender({ wireSenders: ['sacn'], ipcEnabled: true })
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     publisher.setManualBuffer({ 1: 200, 2: 64 }, { outputs: undefined })
@@ -354,6 +369,7 @@ describe('DmxPublisher per-sender governor isolation', () => {
   it('shutdown sends a `kind: manual` blackout payload to IPC', () => {
     const sender = makeMockSender({ wireSenders: ['sacn'], ipcEnabled: true })
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
 
@@ -378,7 +394,12 @@ describe('DmxPublisher per-sender governor isolation', () => {
       sender,
       new LightStateManager(),
       new StrobeStateManager(),
-      { outputRateHz: 40, timing, faultHold: new OutputFaultHold() }, // 25 ms gate
+      {
+        outputPacing: new OutputPacing(),
+        outputRateHz: 40,
+        timing,
+        faultHold: new OutputFaultHold(),
+      }, // 25 ms gate
     )
     const rigA = makeRig('A', 'la', 1, ['sacn'])
     const rigB = makeRig('B', 'lb', 10, ['opendmx'])

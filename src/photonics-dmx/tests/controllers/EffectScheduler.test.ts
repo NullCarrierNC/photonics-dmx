@@ -52,6 +52,7 @@ describe('EffectScheduler', () => {
   let layerManager: jest.Mocked<ILayerManager>
   let persistentRuns: PersistentRunRegistry
   let fireCompletionCallback: jest.Mock
+  let lightTransitionController: LightTransitionController
   let scheduler: EffectScheduler
 
   beforeEach(() => {
@@ -74,7 +75,7 @@ describe('EffectScheduler', () => {
       ),
     } as unknown as IEffectTransformer
 
-    const lightTransitionController = {
+    lightTransitionController = {
       getLightState: jest.fn(),
       setTransition: jest.fn(),
       removeLightLayer: jest.fn(),
@@ -842,6 +843,37 @@ describe('EffectScheduler', () => {
       expect(layerManager.removeQueuedEffect).toHaveBeenCalledWith(1, 'light-1')
       expect(layerManager.addActiveEffect).not.toHaveBeenCalled()
       expect(queue.has('light-2')).toBe(true)
+    })
+
+    /** `flash` on the slot, evicted by `strobe`, whose first step waits on a beat. */
+    const flashEvictedByWaiter = (): Map<string, LightEffectState> => {
+      const { active } = wireLiveMaps(254)
+      const lit = [transition(254)]
+      scheduler.applyEffectTransitions('flash', effectWith(lit), groupByLayerAndLight(lit), false)
+      const onBeat = [{ ...transition(254), waitForCondition: 'beat' as const }]
+      scheduler.applyEffectTransitions(
+        'strobe',
+        effectWith(onBeat),
+        groupByLayerAndLight(onBeat),
+        false,
+      )
+      return active
+    }
+
+    it('takes the colour an evicted effect left off a slot whose new effect waits to start', () => {
+      flashEvictedByWaiter()
+
+      scheduler.removeEffectByName('flash', 254, true)
+
+      expect(lightTransitionController.removeLightLayer).toHaveBeenCalledWith(light.id, 254)
+    })
+
+    it('leaves the slot to the new effect once its first step has started', () => {
+      flashEvictedByWaiter().get(light.id)!.state = 'transitioning'
+
+      scheduler.removeEffectByName('flash', 254, true)
+
+      expect(lightTransitionController.removeLightLayer).not.toHaveBeenCalled()
     })
   })
 

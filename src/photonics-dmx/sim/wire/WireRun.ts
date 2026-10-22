@@ -23,7 +23,6 @@ import {
 import { Rb3StageKitCueProcessor } from '../../processors/Rb3StageKitCueProcessor'
 import { Rb3StageKitDirectProcessor } from '../../processors/Rb3StageKitDirectProcessor'
 import type { DmxRig, WireSenderId } from '../../types'
-import { setOutputPacing, type OutputPacing } from '../../controllers/outputPacing'
 import { hzToThrottleIntervalMs } from '../../../shared/dmxOutputRefresh'
 import type { WireClock } from './RealTimeClock'
 import { MANUAL_MOTION_TIMING, holdToLibrary, setManualMotion } from '../manualMotion'
@@ -162,7 +161,6 @@ export class WireRun {
   private readonly rb3Input = new EventEmitter()
   private stageKitState: StageKitPersistentState = { strobeState: 'Strobe_Off', fogState: false }
   private readonly throttles = new Map<WireSenderId, SenderThrottle>()
-  private readonly pacingBefore: OutputPacing
 
   constructor(private readonly options: WireRunOptions) {
     const { rigs, clock, onSend, forward } = options
@@ -172,7 +170,13 @@ export class WireRun {
     }
     this.masterOutput = options.masterOutput ?? new MasterOutputState()
     this.fanout = new ChainFanout(this.masterOutput)
-    this.chain = new RigChain({ rigId: rig.id, rigLabel: rig.name, config: rig.config, clock })
+    this.chain = new RigChain({
+      rigId: rig.id,
+      rigLabel: rig.name,
+      config: rig.config,
+      clock,
+      outputPacing: this.fanout.outputPacing,
+    })
     this.fanout.setChains([this.chain])
     const wireIds = options.senders ?? ['sacn']
     const sendNow = (wireId: WireSenderId, buffer: Record<number, number>): Promise<boolean> => {
@@ -193,12 +197,8 @@ export class WireRun {
         ),
       )
     }
-    // The publisher's rate and the slowest sender's, as the app records them for the flash sizes
-    // cues read.
-    this.pacingBefore = setOutputPacing({
-      publisherHz: options.outputRateHz ?? 44,
-      wireHz: senderRates.length > 0 ? Math.min(...senderRates) : 0,
-    })
+    // The slowest sender's rate, as the app records it for the flash sizes cues read.
+    this.fanout.outputPacing.setWireRateHz(senderRates.length > 0 ? Math.min(...senderRates) : 0)
     const senders: PublisherSenders = {
       getEnabledWireSenders: () => wireIds,
       isIpcEnabled: () => false,
@@ -211,6 +211,7 @@ export class WireRun {
       masterOutput: this.masterOutput,
       getLagCompensationMs: () => options.lagCompensationMs ?? 0,
       getFixtureTemplate: options.getFixtureTemplate,
+      outputPacing: this.fanout.outputPacing,
     })
     this.publisher.setRigChains([
       { rigId: this.chain.rigId, lightStateManager: this.chain.lightStateManager },
@@ -318,10 +319,7 @@ export class WireRun {
   /** Builds RB3 in the chosen mode, in game, listening on the StageKit input. */
   private startRb3(): void {
     if (this.options.rb3Mode === 'direct') {
-      const outputRateHz = this.options.outputRateHz ?? 44
-      this.rb3DirectProcessor = new Rb3StageKitDirectProcessor(this.fanout, {
-        getOutputRateHz: () => outputRateHz,
-      })
+      this.rb3DirectProcessor = new Rb3StageKitDirectProcessor(this.fanout)
       this.rb3DirectProcessor.startListening(this.rb3Input)
     } else {
       const registry = getCueRegistry('rb3')
@@ -381,7 +379,6 @@ export class WireRun {
       this.publisher.shutdown()
     } finally {
       this.throttles.forEach((throttle) => throttle.stop())
-      setOutputPacing(this.pacingBefore)
       this.rb3Processor = null
       this.rb3DirectProcessor = null
       this.rb3Handler = null

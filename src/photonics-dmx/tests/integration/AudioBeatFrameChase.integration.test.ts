@@ -13,6 +13,7 @@ import { noopRuntimeBroadcaster } from '../../runtime/broadcaster'
 import { ManualTestClock } from '../helpers/sequencerHarness'
 import { makeTwoRigs } from '../helpers/multiRigFixtures'
 import { beatStartChase } from '../helpers/beatStartChase'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const GROUP = 'audio-beat-frame-chase'
 
@@ -54,7 +55,14 @@ describe('an audio chase started on a beat frame', () => {
     registry = AudioCueRegistry.getInstance()
     registry.reset()
     chains = makeTwoRigs({ frontPerRig: 2 }).map(
-      (rig) => new RigChain({ rigId: rig.id, config: rig.config, clock, isPrimary: false }),
+      (rig) =>
+        new RigChain({
+          outputPacing: new OutputPacing(),
+          rigId: rig.id,
+          config: rig.config,
+          clock,
+          isPrimary: false,
+        }),
     )
     processor = null
   })

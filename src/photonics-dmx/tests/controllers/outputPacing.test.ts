@@ -1,18 +1,12 @@
-import { afterEach, describe, expect, it } from '@jest/globals'
-import {
-  firstFlashMs,
-  getDmxOutputRateHz,
-  setDmxPublisherRateHz,
-  setWireOutputRateHz,
-  shortestShownMs,
-} from '../../controllers/outputPacing'
+import { describe, expect, it } from '@jest/globals'
+import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
+import { StrobeStateManager } from '../../controllers/StrobeStateManager'
+import { OutputPacing, firstFlashMs, shortestShownMs } from '../../controllers/outputPacing'
+import { fakeSenderManager } from '../helpers/fakeSenderManager'
 
 describe('outputPacing', () => {
-  afterEach(() => {
-    setDmxPublisherRateHz(0)
-    setWireOutputRateHz(0)
-  })
-
   it('takes two sends when the wire is slower than the frames', () => {
     expect(shortestShownMs(10, 40)).toBe(50)
   })
@@ -34,20 +28,35 @@ describe('outputPacing', () => {
   })
 
   it('records a rate of 0 or below as sending every frame', () => {
-    setDmxPublisherRateHz(44)
-    expect(getDmxOutputRateHz()).toBe(44)
-    setDmxPublisherRateHz(-1)
-    expect(getDmxOutputRateHz()).toBe(0)
+    const pacing = new OutputPacing()
+    pacing.setPublisherRateHz(44)
+    expect(pacing.outputRateHz()).toBe(44)
+    pacing.setPublisherRateHz(-1)
+    expect(pacing.outputRateHz()).toBe(0)
   })
 
   it('reaches the wire at the slower of the publisher and the slowest output', () => {
-    setDmxPublisherRateHz(44)
-    setWireOutputRateHz(20)
-    expect(getDmxOutputRateHz()).toBe(20)
-    setWireOutputRateHz(0)
-    expect(getDmxOutputRateHz()).toBe(44)
-    setDmxPublisherRateHz(0)
-    setWireOutputRateHz(15)
-    expect(getDmxOutputRateHz()).toBe(15)
+    const pacing = new OutputPacing()
+    pacing.setPublisherRateHz(44)
+    pacing.setWireRateHz(20)
+    expect(pacing.outputRateHz()).toBe(20)
+    pacing.setWireRateHz(0)
+    expect(pacing.outputRateHz()).toBe(44)
+    pacing.setPublisherRateHz(0)
+    pacing.setWireRateHz(15)
+    expect(pacing.outputRateHz()).toBe(15)
+  })
+
+  it('leaves no publisher rate behind once its publisher shuts down', () => {
+    const pacing = new OutputPacing()
+    const publisher = new DmxPublisher(
+      fakeSenderManager(),
+      new LightStateManager(),
+      new StrobeStateManager(),
+      { faultHold: new OutputFaultHold(), outputRateHz: 44, outputPacing: pacing },
+    )
+    publisher.shutdown()
+
+    expect(pacing.outputRateHz()).toBe(0)
   })
 })

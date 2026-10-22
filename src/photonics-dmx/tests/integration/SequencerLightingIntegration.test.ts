@@ -9,6 +9,7 @@ import { ManualTestClock } from '../helpers/sequencerHarness'
 import { getColor } from '../../helpers/dmxHelpers'
 import { Effect } from '../../types'
 import { DrumNoteType } from '../../cues/types/cueTypes'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 type SequencerHarness = {
   sequencer: Sequencer
@@ -24,7 +25,7 @@ function createSequencerHarness(): SequencerHarness {
   const performanceSpy = jest
     .spyOn(performance, 'now')
     .mockImplementation(() => clock.getCurrentTimeMs())
-  const sequencer = new Sequencer(lightTransitionController, clock)
+  const sequencer = new Sequencer(lightTransitionController, clock, '', new OutputPacing())
 
   return {
     sequencer,

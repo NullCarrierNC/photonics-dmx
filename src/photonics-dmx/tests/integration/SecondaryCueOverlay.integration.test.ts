@@ -31,6 +31,7 @@ import { createMockLightingConfig, rgbLight } from '../helpers/testFixtures'
 import { buildYargPacket } from '../helpers/yargPacket'
 import { loadCoreEffectRegistry } from '../helpers/effectRegistry'
 import { loadRb3CueFile, createRb3Cue, renderFrames } from '../helpers/rb3CueFile'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const NODE_DATA = path.join(__dirname, '../../../../resources/defaults/node-data')
 const noopCallbacks = { emit: () => {} }
@@ -196,7 +197,12 @@ async function createYargRig(groupFile: string): Promise<YargRig> {
     }),
   )
   const lightStateManager = new LightStateManager()
-  const sequencer = new Sequencer(new LightTransitionController(lightStateManager), clock as never)
+  const sequencer = new Sequencer(
+    new LightTransitionController(lightStateManager),
+    clock as never,
+    '',
+    new OutputPacing(),
+  )
 
   const registry = CueRegistry.getInstance()
   registry.reset()

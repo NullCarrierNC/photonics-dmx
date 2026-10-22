@@ -3,6 +3,7 @@ import { LightStateManager } from './sequencer/LightStateManager'
 import { LightTransitionController } from './sequencer/LightTransitionController'
 import { Sequencer } from './sequencer/Sequencer'
 import type { ClockSource } from './sequencer/Clock'
+import type { OutputPacing } from './outputPacing'
 import { LightingConfiguration } from '../types'
 import { CueHandler } from '../cueHandlers/CueHandler'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
@@ -38,6 +39,8 @@ export interface RigChainOptions {
    * chains running the same cue names the rig it came from.
    */
   rigLabel?: string
+  /** The rates the publisher sends this rig at, which its strobe flashes are sized to. */
+  outputPacing: OutputPacing
 }
 
 /**
@@ -79,7 +82,12 @@ export class RigChain {
     this.dmxLightManager = new DmxLightManager(effectiveConfig, rigLabel, this.rigId)
     this.lightStateManager = new LightStateManager()
     this.lightTransitionController = new LightTransitionController(this.lightStateManager)
-    this.sequencer = new Sequencer(this.lightTransitionController, options.clock, rigLabel)
+    this.sequencer = new Sequencer(
+      this.lightTransitionController,
+      options.clock,
+      rigLabel,
+      options.outputPacing,
+    )
   }
 
   /**

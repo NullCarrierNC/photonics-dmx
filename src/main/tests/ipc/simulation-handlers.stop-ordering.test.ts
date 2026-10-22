@@ -25,7 +25,13 @@ const MOTION = { groupId: GROUP, cueId: 'm1' }
 
 /** Registers a motion group in every motion registry, its one cue reporting runs to `execute`. */
 function registerMotionGroup(execute: () => void): void {
-  const netCue: INetCue = { id: 'm1', cueId: 'm1', style: CueStyle.Primary, execute }
+  const netCue: INetCue = {
+    id: 'm1',
+    cueId: 'm1',
+    style: CueStyle.Primary,
+    execute,
+    retire: () => {},
+  }
   for (const registry of [CueRegistry.getInstance(), getCueRegistry('rb3')]) {
     registry.reset()
     registry.registerGroup({

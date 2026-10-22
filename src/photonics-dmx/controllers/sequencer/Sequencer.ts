@@ -18,6 +18,7 @@ import { TransitionEngine } from './TransitionEngine'
 import { MotionPatternEngine } from './MotionPatternEngine'
 import { HAND_OVER_LAYER, handOverEffect } from './lookHandOver'
 import type { ClockSource } from './Clock'
+import type { OutputPacing } from '../outputPacing'
 import { monotonicNowMs } from '../../../shared/time'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('Sequencer')
@@ -49,11 +50,13 @@ export class Sequencer implements ILightingController {
    * @param lightTransitionController The underlying light transition controller
    * @param clock The shared Clock instance for timing synchronization
    * @param rigLabel Rig name passed to the effect manager for warning attribution
+   * @param pacing The rates the rig's frames reach the wire at
    */
   constructor(
     lightTransitionController: LightTransitionController,
     clock: ClockSource,
     rigLabel = '',
+    private readonly pacing: OutputPacing,
   ) {
     this.clock = clock
     this.lightTransitionController = lightTransitionController
@@ -388,6 +391,10 @@ export class Sequencer implements ILightingController {
 
   public getFrameIntervalMs(): number {
     return this.clock.getIntervalMs()
+  }
+
+  public getOutputRateHz(): number {
+    return this.pacing.outputRateHz()
   }
 
   public schedulePanTiltClear(): void {

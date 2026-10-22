@@ -22,6 +22,7 @@ import {
   type LightingConfiguration,
   type RGBIO,
 } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const RED: RGBIO = { red: 255, green: 0, blue: 0, intensity: 255, opacity: 1, blendMode: 'replace' }
 const GREEN: RGBIO = {
@@ -331,7 +332,12 @@ describe('a primary cue change on the wire', () => {
     const rig: DmxRig = { id: 'rig', name: 'rig', active: true, config }
     const lightManager = new DmxLightManager(config, 'rig', 'rig')
     const lightStateManager = new LightStateManager()
-    const sequencer = new Sequencer(new LightTransitionController(lightStateManager), clock)
+    const sequencer = new Sequencer(
+      new LightTransitionController(lightStateManager),
+      clock,
+      '',
+      new OutputPacing(),
+    )
 
     // The publisher's deferred sends run on the same manual clock as the sequencer.
     let nextTimer = 1
@@ -355,6 +361,7 @@ describe('a primary cue change on the wire', () => {
       isIpcEnabled: () => false,
     }
     const publisher = new DmxPublisher(sender as never, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
       outputRateHz: 44,
       timing: {

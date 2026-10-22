@@ -3,12 +3,12 @@ import { EventEmitter } from 'events'
 
 import {
   CueData,
-  StrobeState,
   CueType,
   isCueType,
   isKeyframeCueType,
   isNonDrivingCueType,
   startsLook,
+  strobeCueTypeOf,
   InstrumentNoteType,
   DrumNoteType,
   type PostProcessing,
@@ -484,43 +484,16 @@ export class YargNetworkListener extends EventEmitter {
       this.fallbackActive ? { ...YargCueData, lightingCue: CueType.Fallback } : YargCueData,
     )
 
-    const activeStrobeStates: StrobeState[] = [
-      'Strobe_Slow',
-      'Strobe_Medium',
-      'Strobe_Fast',
-      'Strobe_Fastest',
-    ]
+    const strobeCue = strobeCueTypeOf(YargCueData.strobeState)
     const previousHadActiveStrobe =
-      this.lastData?.strobeState != null &&
-      this.lastData.strobeState !== 'Strobe_Off' &&
-      (activeStrobeStates as string[]).includes(this.lastData.strobeState)
-    const currentHasActiveStrobe =
-      YargCueData.strobeState != null &&
-      YargCueData.strobeState !== 'Strobe_Off' &&
-      (activeStrobeStates as string[]).includes(YargCueData.strobeState)
+      this.lastData !== null && strobeCueTypeOf(this.lastData.strobeState) !== CueType.Strobe_Off
+    const currentHasActiveStrobe = strobeCue !== CueType.Strobe_Off
 
     // While the Fallback plays, the chart is in a run of blackouts that holds any strobe back, and
     // the strobe stays held until a driving cue ends the Fallback.
     const strobeDispatched = currentHasActiveStrobe && !this.fallbackActive
     if (strobeDispatched) {
-      let strobeCueType: CueType
-      switch (YargCueData.strobeState) {
-        case 'Strobe_Slow':
-          strobeCueType = CueType.Strobe_Slow
-          break
-        case 'Strobe_Medium':
-          strobeCueType = CueType.Strobe_Medium
-          break
-        case 'Strobe_Fast':
-          strobeCueType = CueType.Strobe_Fast
-          break
-        case 'Strobe_Fastest':
-          strobeCueType = CueType.Strobe_Fastest
-          break
-        default:
-          strobeCueType = CueType.Strobe_Slow
-      }
-      void this.cueHandler.handleCue(strobeCueType, YargCueData)
+      void this.cueHandler.handleCue(strobeCue, YargCueData)
     } else if (previousHadActiveStrobe && !currentHasActiveStrobe) {
       void this.cueHandler.handleCue(CueType.Strobe_Off, YargCueData)
     }

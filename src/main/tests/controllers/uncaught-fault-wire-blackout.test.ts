@@ -23,6 +23,7 @@ import type { DmxRig, RGBIO, WireSenderId } from '../../../photonics-dmx/types'
 import type { ControllerManager } from '../../controllers/ControllerManager'
 import { FAULT_HELD_MESSAGE, type ControllerLifecycle } from '../../controllers/ControllerLifecycle'
 import { restartGraph, stubConfig, stubbedManager } from './lifecycleStub'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const LIT: RGBIO = { red: 255, green: 0, blue: 0, intensity: 255, opacity: 1, blendMode: 'replace' }
 
@@ -60,7 +61,11 @@ describe('an uncaught exception while the cue path delivers nothing', () => {
       sender,
       new LightStateManager(),
       manager.getChainFanout().strobeState,
-      { masterOutput: manager.getMasterOutput(), faultHold: manager.getFaultHold() },
+      {
+        outputPacing: new OutputPacing(),
+        masterOutput: manager.getMasterOutput(),
+        faultHold: manager.getFaultHold(),
+      },
     )
     jest.mocked(graph.getDmxPublisher).mockReturnValue(publisher)
     const light = rgbLight({ id: 'front-1', group: 'front', position: 1 })
@@ -168,7 +173,11 @@ describe('an uncaught exception while a restart tears down', () => {
         sender,
         new LightStateManager(),
         manager.getChainFanout().strobeState,
-        { masterOutput: manager.getMasterOutput(), faultHold: manager.getFaultHold() },
+        {
+          outputPacing: new OutputPacing(),
+          masterOutput: manager.getMasterOutput(),
+          faultHold: manager.getFaultHold(),
+        },
       )
       built.updateActiveRigs([
         { id: 'A', name: 'A', active: true, config: rigConfig, outputs: ['artnet'] } as DmxRig,

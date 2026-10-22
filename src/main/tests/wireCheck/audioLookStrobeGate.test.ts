@@ -24,6 +24,7 @@ import { RigChain } from '../../../photonics-dmx/controllers/RigChain'
 import { ManualTestClock } from '../../../photonics-dmx/tests/helpers/sequencerHarness'
 import { createMockLightingConfig } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import { shippedLibraries } from '../../../photonics-dmx/tests/helpers/shippedLibraries'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 let mockAppData = ''
 
@@ -182,6 +183,7 @@ async function flashLengths(
 /** An audio processor with audio strobes on, playing `look` on one rig. */
 function strobingProcessor(look: string): { processor: AudioCueProcessor; chain: RigChain } {
   const chain = new RigChain({
+    outputPacing: new OutputPacing(),
     rigId: 'rig-a',
     config: createMockLightingConfig(),
     clock: new ManualTestClock(),

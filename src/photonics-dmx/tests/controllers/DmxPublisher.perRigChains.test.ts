@@ -19,6 +19,7 @@ import {
   type WireSenderId,
 } from '../../types'
 import type { DmxValuesPayload } from '../../../shared/ipcTypes'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 function makeMockSender(opts: {
   wireSenders: WireSenderId[]
@@ -157,6 +158,7 @@ describe('DmxPublisher.setRigChains (per-rig chain subscriptions)', () => {
   it('aggregates per-chain emissions into one publish per tick', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'], ipcEnabled: true })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     const rigA = makeRig('A', 'la', 1)
@@ -192,6 +194,7 @@ describe('DmxPublisher.setRigChains (per-rig chain subscriptions)', () => {
   it('per-rig outputs routing still applies under chain subscriptions', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn', 'opendmx'], ipcEnabled: true })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     const rigA = makeRig('A', 'la', 1, ['sacn'])
@@ -218,6 +221,7 @@ describe('DmxPublisher.setRigChains (per-rig chain subscriptions)', () => {
   it('tearing down chain subscriptions on second setRigChains stops the prior chains', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     const rigA = makeRig('A', 'la', 1)
@@ -247,6 +251,7 @@ describe('DmxPublisher.setRigChains (per-rig chain subscriptions)', () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
     const lsm = new LightStateManager()
     const publisher = new DmxPublisher(sender, lsm, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     publisher.updateActiveRigs([makeRig('A', 'la', 1)])
@@ -260,6 +265,7 @@ describe('DmxPublisher.setRigChains (per-rig chain subscriptions)', () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
     const legacyLsm = new LightStateManager()
     const publisher = new DmxPublisher(sender, legacyLsm, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     publisher.updateActiveRigs([makeRig('A', 'la', 1)])
@@ -279,6 +285,7 @@ describe('DmxPublisher.setRigChains (per-rig chain subscriptions)', () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
     const venue = new VenueFrameProcessor()
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
       frameProcessor: venue,
     })

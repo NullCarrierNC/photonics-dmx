@@ -44,7 +44,7 @@ export const cueDataHandler: LogicHandler<'cue-data'> = (logicNode, ctx) => {
 }
 
 export const configDataHandler: LogicHandler<'config-data'> = (logicNode, ctx) => {
-  const { lightManager, getFrameIntervalMs, getVarStore, context } = ctx
+  const { lightManager, flashTiming, getVarStore, context } = ctx
   if (!lightManager) {
     throw new Error('config-data logic is not supported without a light manager')
   }
@@ -52,7 +52,7 @@ export const configDataHandler: LogicHandler<'config-data'> = (logicNode, ctx) =
     logicNode.dataProperty,
     lightManager,
     context.unknownValues,
-    getFrameIntervalMs,
+    flashTiming,
   )
 
   if (logicNode.assignTo) {

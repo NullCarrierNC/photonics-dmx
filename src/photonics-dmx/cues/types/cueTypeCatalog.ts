@@ -1,6 +1,7 @@
 /**
  * The cue types themselves, plus the strobe and non-driving classifications.
  */
+import type { StrobeState } from './cueData'
 
 /**
  * Enum representing different lighting cues.
@@ -165,6 +166,24 @@ export function cueTypeToStrobeSlot(cueType: CueType): StrobeSpeedSlot | null {
     default:
       return null
   }
+}
+
+/** Each strobe speed's state in a frame and the cue that runs it. */
+const STROBE_SPEEDS = [
+  ['Strobe_Slow', CueType.Strobe_Slow],
+  ['Strobe_Medium', CueType.Strobe_Medium],
+  ['Strobe_Fast', CueType.Strobe_Fast],
+  ['Strobe_Fastest', CueType.Strobe_Fastest],
+] as const satisfies ReadonlyArray<readonly [StrobeState, CueType]>
+
+/** The strobe cue a frame's strobe state names, Strobe_Off when it names no speed. */
+export function strobeCueTypeOf(state: StrobeState): CueType {
+  return STROBE_SPEEDS.find(([named]) => named === state)?.[1] ?? CueType.Strobe_Off
+}
+
+/** The strobe state a frame carries for `cueType`, Strobe_Off for a cue that names no speed. */
+export function strobeStateOf(cueType: CueType): StrobeState {
+  return STROBE_SPEEDS.find(([, cue]) => cue === cueType)?.[0] ?? 'Strobe_Off'
 }
 
 export const lightingCueMap: Record<number, CueType> = {

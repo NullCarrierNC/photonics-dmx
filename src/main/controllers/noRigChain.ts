@@ -1,5 +1,6 @@
 import { ConfigStrobeType, type LightingConfiguration } from '../../photonics-dmx/types'
 import type { ClockSource } from '../../photonics-dmx/controllers/sequencer/Clock'
+import type { OutputPacing } from '../../photonics-dmx/controllers/outputPacing'
 import { RigChain } from './RigChain'
 
 const NO_RIG_CHAIN_ID = 'empty'
@@ -8,7 +9,7 @@ const NO_RIG_CHAIN_ID = 'empty'
 const noRigChains = new WeakSet<RigChain>()
 
 /** The one chain the controller graph runs while no rig is active. It has no lights. */
-export function buildNoRigChain(clock: ClockSource): RigChain {
+export function buildNoRigChain(clock: ClockSource, outputPacing: OutputPacing): RigChain {
   const config: LightingConfiguration = {
     numLights: 0,
     lightLayout: { id: 'default-layout', label: 'Default Layout' },
@@ -17,7 +18,13 @@ export function buildNoRigChain(clock: ClockSource): RigChain {
     backLights: [],
     strobeLights: [],
   }
-  const chain = new RigChain({ rigId: NO_RIG_CHAIN_ID, config, clock, isPrimary: true })
+  const chain = new RigChain({
+    rigId: NO_RIG_CHAIN_ID,
+    config,
+    clock,
+    isPrimary: true,
+    outputPacing,
+  })
   noRigChains.add(chain)
   return chain
 }

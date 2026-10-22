@@ -11,6 +11,7 @@ import type { ProcessingMode } from '../../../photonics-dmx/processors/Processor
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { ManualTestClock } from '../../../photonics-dmx/tests/helpers/sequencerHarness'
 import { makeRig, type RigSpec } from '../../../photonics-dmx/tests/helpers/multiRigFixtures'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 jest.mock('dgram', () => {
   const { FakeUdpSocket } = jest.requireActual<
@@ -30,6 +31,7 @@ function chainFor(spec: RigSpec): RigChain {
     position: frontCount + index + 1,
   }))
   const chain = new RigChain({
+    outputPacing: new OutputPacing(),
     rigId: rig.id,
     config: rig.config,
     clock: new ManualTestClock(),

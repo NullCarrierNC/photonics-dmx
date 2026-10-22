@@ -15,6 +15,7 @@ function fakeCue(id: string, cueType: CueType) {
     style: CueStyle.Primary,
     execute: jest.fn<INetCue['execute']>(),
     onStop: jest.fn<() => void>(),
+    retire: jest.fn<INetCue['retire']>(),
   } satisfies INetCue
 }
 

@@ -14,6 +14,7 @@ export async function playCueThatFailsToStop(chain: RigChain, failure: Error): P
     onStop: () => {
       throw failure
     },
+    retire: () => {},
   }
   const registry = CueRegistry.create()
   registry.registerGroup({ id: 'failing', name: 'failing', cues: new Map([[CueType.Verse, cue]]) })

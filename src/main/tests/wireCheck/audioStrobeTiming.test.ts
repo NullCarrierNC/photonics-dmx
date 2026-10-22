@@ -425,9 +425,15 @@ describe('Stage Kit Audio strobe flashes', () => {
     expect(white).toEqual([])
   })
 
-  it.each(STROBES)('show no flash for %s strobed for one frame between beats', async (strobe) => {
-    expect(whiteSpans(await whiteSends(strobe, AUDIO_FRAME_MS, 300, { between: true }))).toEqual([])
-  })
+  it.each(STROBES)(
+    'show %s strobed for one frame between beats for one full flash on the beat in its stop hold',
+    async (strobe) => {
+      const spans = whiteSpans(await whiteSends(strobe, AUDIO_FRAME_MS, 300, { between: true }))
+
+      expect(spans).toHaveLength(1)
+      expect(spans[0].off - spans[0].on).toBeGreaterThanOrEqual(2 * SEND_MS)
+    },
+  )
 
   it('show a strobe that flashes on its call, strobed for one frame between beats, for two sends', async () => {
     const spans = whiteSpans(

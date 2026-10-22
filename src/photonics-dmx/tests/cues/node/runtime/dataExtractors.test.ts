@@ -12,7 +12,6 @@ import { DEFAULT_AUDIO_CONFIG } from '../../../../listeners/Audio/AudioConfig'
 import { DmxLightManager } from '../../../../controllers/DmxLightManager'
 import type { TrackedLight } from '../../../../types'
 import { monotonicNowMs } from '../../../../../shared/time'
-import { setDmxPublisherRateHz } from '../../../../controllers/outputPacing'
 import { createMockLightingConfig, rgbLight } from '../../../helpers/testFixtures'
 import { ConfigStrobeType } from '../../../../types'
 import { resetLogConfiguration, setLogSink, type LogEntry } from '../../../../../shared/logger'
@@ -288,26 +287,16 @@ describe('dataExtractors', () => {
       })
     })
 
+    const timing = { getFrameIntervalMs: () => 10, getOutputRateHz: () => 20 }
+
     it('gives the shortest flash the frame and output rates can show', () => {
-      setDmxPublisherRateHz(20)
-      try {
-        const lightManager = new DmxLightManager(createMockLightingConfig())
-        expect(extractConfigDataValue('shortest-flash-ms', lightManager, warnings, () => 10)).toBe(
-          100,
-        )
-      } finally {
-        setDmxPublisherRateHz(0)
-      }
+      const lightManager = new DmxLightManager(createMockLightingConfig())
+      expect(extractConfigDataValue('shortest-flash-ms', lightManager, warnings, timing)).toBe(100)
     })
 
     it('gives the first strobe flash a frame and a send on top of the shortest flash', () => {
-      setDmxPublisherRateHz(20)
-      try {
-        const lightManager = new DmxLightManager(createMockLightingConfig())
-        expect(extractConfigDataValue('first-flash-ms', lightManager, warnings, () => 10)).toBe(160)
-      } finally {
-        setDmxPublisherRateHz(0)
-      }
+      const lightManager = new DmxLightManager(createMockLightingConfig())
+      expect(extractConfigDataValue('first-flash-ms', lightManager, warnings, timing)).toBe(160)
     })
   })
 })

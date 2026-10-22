@@ -21,6 +21,7 @@ import { fakeLightingController } from '../helpers/fakeLightingController'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { createSequencerHarness } from '../helpers/sequencerHarness'
 import { shippedLibraries } from '../helpers/shippedLibraries'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 jest.setTimeout(60_000)
 
@@ -40,6 +41,7 @@ function fakeCue(id: string, style: CueStyle = CueStyle.Primary): FakeCue {
     style,
     execute: jest.fn<INetCue['execute']>(async () => {}),
     onStop: jest.fn<() => void>(),
+    retire: jest.fn<INetCue['retire']>(),
   }
 }
 
@@ -86,6 +88,7 @@ const STROBE_CHANNEL_RIG: DmxRig = {
 function strobeChannelValue(strobe: StrobeStateManager): number | undefined {
   const sender = fakeSenderManager()
   const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
   })
   publisher.updateActiveRigs([STROBE_CHANNEL_RIG])

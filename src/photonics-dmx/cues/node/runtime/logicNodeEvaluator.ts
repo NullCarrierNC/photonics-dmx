@@ -10,6 +10,7 @@ import { DmxLightManager } from '../../../controllers/DmxLightManager'
 import { LogicNode, VariableDefinition, NodeCueMode } from '../../types/nodeCueTypes'
 import { Connection } from '../../types/nodeCueTypes'
 import { ExecutionContext } from './ExecutionContext'
+import type { FlashTiming } from './dataExtractors'
 import { VariableValue } from './executionTypes'
 import { getVariableStore } from './valueResolver'
 import { LOGIC_NODE_HANDLERS } from './logicHandlers'
@@ -28,8 +29,8 @@ export interface LogicNodeEvaluatorContext {
    * no lights passes it undefined; those logic types throw a clear error if used in such a graph.
    */
   lightManager?: DmxLightManager
-  /** Reads the running sequencer's frame interval, when the graph runs on one. */
-  getFrameIntervalMs?: () => number
+  /** The running sequencer's frame interval and output rate, when the graph runs on one. */
+  flashTiming?: FlashTiming
   cueLevelVarStore: Map<string, VariableValue>
   groupLevelVarStore: Map<string, VariableValue>
   variableDefinitions: VariableDefinition[]
@@ -65,7 +66,7 @@ export function evaluateLogicNode(
     cueId,
     mode,
     lightManager,
-    getFrameIntervalMs: evaluatorContext.getFrameIntervalMs,
+    flashTiming: evaluatorContext.flashTiming,
     variableDefinitions,
     cueLevelVarStore,
     getVarStore: (varName: string) =>

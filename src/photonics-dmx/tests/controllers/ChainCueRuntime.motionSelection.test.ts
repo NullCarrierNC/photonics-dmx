@@ -9,6 +9,7 @@ import { CueRegistry } from '../../cues/registries/CueRegistry'
 import { CueStyle, type INetCue } from '../../cues/interfaces/INetCue'
 import { CueType, defaultCueData, type CueData } from '../../cues/types/cueTypes'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 type FakeCue = INetCue & { execute: jest.Mock; onStop: jest.Mock; onStopEveryRig: jest.Mock }
 
@@ -47,8 +48,20 @@ describe('ChainCueRuntime motion selection across chains', () => {
     const [rigA, rigB] = makeTwoRigs({ frontPerRig: 2 })
     const clock = new ManualTestClock()
     chains = [
-      new RigChain({ rigId: rigA.id, config: rigA.config, clock, isPrimary: true }),
-      new RigChain({ rigId: rigB.id, config: rigB.config, clock, isPrimary: false }),
+      new RigChain({
+        outputPacing: new OutputPacing(),
+        rigId: rigA.id,
+        config: rigA.config,
+        clock,
+        isPrimary: true,
+      }),
+      new RigChain({
+        outputPacing: new OutputPacing(),
+        rigId: rigB.id,
+        config: rigB.config,
+        clock,
+        isPrimary: false,
+      }),
     ]
     emit = jest.fn()
     coordinator = new MotionSelectionCoordinator({

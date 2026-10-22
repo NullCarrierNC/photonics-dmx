@@ -13,6 +13,7 @@ import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { createMockLightingConfig, createMockRGBIP, rgbLight } from '../helpers/testFixtures'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const HOST = 'lighting-node.local'
 
@@ -40,7 +41,7 @@ async function sacnBehindPublisher(): Promise<void> {
     fakeSenderManager({ send: (_slot, buffer) => sacn.send(buffer) }),
     null,
     new StrobeStateManager(),
-    { faultHold: new OutputFaultHold(), outputRateHz: 44 },
+    { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold(), outputRateHz: 44 },
   )
   publisher.updateActiveRigs([
     {

@@ -51,6 +51,7 @@ const darkCue: INetCue = {
   id: 'dark',
   style: CueStyle.Primary,
   execute: () => {},
+  retire: () => {},
 }
 
 const beatFrame: CueData = {

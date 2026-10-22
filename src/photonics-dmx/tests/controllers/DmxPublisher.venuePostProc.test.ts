@@ -27,6 +27,7 @@ import {
 } from '../../types'
 import type { DmxValuesPayload } from '../../../shared/ipcTypes'
 import { POST_PROCESSING_VALUES } from '../../cues/types/cueTypes'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 function rgbio(overrides: Partial<RGBIO> = {}): RGBIO {
   return { red: 0, green: 0, blue: 0, intensity: 0, opacity: 1, blendMode: 'replace', ...overrides }
@@ -115,6 +116,7 @@ function setup(
       : { enabled: options.venuePostProcessingEnabled },
   )
   const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
     timing,
     frameProcessor: venue,
@@ -573,6 +575,7 @@ describe('DmxPublisher bloom bleed', () => {
       prepareRigFrame,
     }
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
       frameProcessor,
     })
@@ -595,6 +598,7 @@ describe('DmxPublisher bloom bleed', () => {
       () => PASSTHROUGH_FRAME_RIG_VIEW,
     )
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
       frameProcessor: { isFrameProcessingActive: () => false, prepareRigFrame },
     })
@@ -624,6 +628,7 @@ describe('DmxPublisher venue post-processing with strobes disabled', () => {
     let nowMs = 0
     const sender = fakeSenderManager()
     const publisher = new DmxPublisher(sender, null, strobe, {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
       masterOutput: master,
       frameProcessor: venue,

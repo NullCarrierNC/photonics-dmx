@@ -156,7 +156,7 @@ export class ControllerGraph {
 
     if (activeRigs.length === 0) {
       log.warn('No active DMX rigs found. DMX output will be disabled.')
-      this.rigChains = [buildNoRigChain(this.clock)]
+      this.rigChains = [buildNoRigChain(this.clock, this.deps.chainFanout.outputPacing)]
     } else {
       log.info(`Initializing ${activeRigs.length} active DMX rig(s)`)
       // One chain per active rig. The first chain is marked primary so its handlers own
@@ -170,6 +170,7 @@ export class ControllerGraph {
             clock: this.clock!,
             isPrimary: index === 0,
             mirror: { horiz: rig.mirrorHoriz, vert: rig.mirrorVert },
+            outputPacing: this.deps.chainFanout.outputPacing,
           }),
       )
     }
@@ -190,7 +191,7 @@ export class ControllerGraph {
     // pref is absent so the governor never throttles a sender below what it could output.
     const globalDmxRateHz =
       config.getPreference('globalDmxPublishingRateHz') ?? DMX_OUTPUT_REFRESH_RATE_HZ_MAX
-    const { strobeState } = this.deps.chainFanout
+    const { strobeState, outputPacing } = this.deps.chainFanout
     this.dmxPublisher = new DmxPublisher(this.deps.getSenderManager(), null, strobeState, {
       outputRateHz: globalDmxRateHz,
       whiteChannelMixMode: normalizeWhiteChannelMixMode(
@@ -215,6 +216,7 @@ export class ControllerGraph {
         ),
       getFixtureTemplate: (fixtureId) =>
         config.getUserLights().find((template) => template.id === fixtureId),
+      outputPacing,
     })
     this.deps.venueFrameProcessor.setVenuePostProcessingEnabled(
       normalizeVenuePostProcessingEnabled(config.getPreference('venuePostProcessingEnabled')),

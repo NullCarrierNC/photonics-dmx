@@ -25,6 +25,7 @@ import {
 } from '../../../shared/dmxOutputRefresh'
 import { fakeSenderManager } from '../../../photonics-dmx/tests/helpers/fakeSenderManager'
 import { ManualPublisherTiming } from '../../../photonics-dmx/tests/helpers/manualPublisherTiming'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 let appData = ''
 
@@ -96,6 +97,7 @@ function publisherFromStoredRate(storedHz: number) {
   })
   const timing = new ManualPublisherTiming()
   const publisher = new DmxPublisher(senders, new LightStateManager(), new StrobeStateManager(), {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
     outputRateHz: prefs.globalDmxPublishingRateHz ?? DMX_OUTPUT_REFRESH_RATE_HZ_MAX,
     timing,

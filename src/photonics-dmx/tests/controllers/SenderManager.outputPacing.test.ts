@@ -3,7 +3,7 @@ import { SenderManager } from '../../controllers/SenderManager'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
 import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
-import { firstFlashMs, getDmxOutputRateHz, shortestShownMs } from '../../controllers/outputPacing'
+import { OutputPacing, firstFlashMs, shortestShownMs } from '../../controllers/outputPacing'
 import type { DmxRig, RGBIO, SenderConfig } from '../../types'
 import { createMockLightingConfig, rgbLight } from '../helpers/testFixtures'
 
@@ -70,6 +70,7 @@ function flashSpansMs(packets: Packet[]): number[] {
 describe('Output pacing with a slow sACN output', () => {
   let mgr: SenderManager
   let publisher: DmxPublisher
+  let pacing: OutputPacing
 
   /** Draws one frame a frame interval, lit while `litAt` says so, for `durationMs`. */
   async function drawFrames(durationMs: number, litAt: (ms: number) => boolean): Promise<void> {
@@ -83,10 +84,12 @@ describe('Output pacing with a slow sACN output', () => {
   beforeEach(() => {
     jest.useFakeTimers()
     mockSacnPackets.length = 0
-    mgr = new SenderManager({ broadcaster: { emit: () => {} }, hasReceivers: () => false })
+    pacing = new OutputPacing()
+    mgr = new SenderManager({ broadcaster: { emit: () => {} }, hasReceivers: () => false }, pacing)
     publisher = new DmxPublisher(mgr, null, new StrobeStateManager(), {
       faultHold: new OutputFaultHold(),
       outputRateHz: 44,
+      outputPacing: pacing,
     })
     publisher.updateActiveRigs([rig])
   })
@@ -99,7 +102,7 @@ describe('Output pacing with a slow sACN output', () => {
 
   it('puts a strobe command lit for the first flash on a 10 Hz output at every phase', async () => {
     await mgr.enableSender('sacn', 'sacn', sacnAt(10))
-    const flashMs = firstFlashMs(FRAME_MS, getDmxOutputRateHz())
+    const flashMs = firstFlashMs(FRAME_MS, pacing.outputRateHz())
 
     const missedPhases: number[] = []
     for (let phase = 0; phase < 115; phase += 2.3) {
@@ -116,7 +119,7 @@ describe('Output pacing with a slow sACN output', () => {
     const outputHz = 20
     await mgr.enableSender('sacn', 'sacn', sacnAt(outputHz))
     const mediumHalfMs = 62.5
-    const halfMs = Math.max(mediumHalfMs, shortestShownMs(FRAME_MS, getDmxOutputRateHz()))
+    const halfMs = Math.max(mediumHalfMs, shortestShownMs(FRAME_MS, pacing.outputRateHz()))
     const isLitHalf = (ms: number): boolean => Math.floor(ms / halfMs) % 2 === 0
 
     await drawFrames(400, () => false)
@@ -137,15 +140,15 @@ describe('Output pacing with a slow sACN output', () => {
   })
 
   it('paces to the slowest enabled output and back to the publisher once it is off', async () => {
-    expect(getDmxOutputRateHz()).toBe(44)
+    expect(pacing.outputRateHz()).toBe(44)
 
     await mgr.enableSender('sacn', 'sacn', sacnAt(10))
-    expect(getDmxOutputRateHz()).toBe(10)
+    expect(pacing.outputRateHz()).toBe(10)
 
     await mgr.restartSender('sacn', sacnAt(25))
-    expect(getDmxOutputRateHz()).toBe(25)
+    expect(pacing.outputRateHz()).toBe(25)
 
     await mgr.disableSender('sacn')
-    expect(getDmxOutputRateHz()).toBe(44)
+    expect(pacing.outputRateHz()).toBe(44)
   })
 })

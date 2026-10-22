@@ -55,6 +55,11 @@ export interface LightEffectState {
    */
   lastEndState?: RGBIO
   /**
+   * The effect this one evicted while its first step waits, whose last colour the layer holds
+   * until that step starts. Removing that effect by name takes the colour off.
+   */
+  heldFrom?: string
+  /**
    * When the effect's last step ended, as scheduled, once a timed step has finished it. What runs
    * next on its completion starts from here.
    */
@@ -427,6 +432,9 @@ export interface ILightingController {
    * wins every time and the light holds it.
    */
   getFrameIntervalMs(): number
+
+  /** The slowest rate a frame reaches the wire at, 0 when every frame is sent. */
+  getOutputRateHz(): number
 
   /**
    * Next frame: clear pan/tilt from layer state so fixtures use home in DmxPublisher.

@@ -10,6 +10,11 @@ import { monotonicNowMs } from '../../../shared/time'
 
 const log = createLogger('EffectScheduler')
 
+/** Whether an effect's first step still waits to start on its slot. */
+function waitsToStart(effectState: LightEffectState): boolean {
+  return effectState.currentTransitionIndex === 0 && effectState.state === 'waitingFor'
+}
+
 /** What the scheduler needs from EffectManager to run and retire effects. */
 export interface EffectSchedulerDeps {
   layerManager: ILayerManager
@@ -243,6 +248,7 @@ export class EffectScheduler {
               isPersistent,
               effectRunId,
             )
+            this.noteHeldFrom(layer, lightId, activeEffect.name)
           }
         } else {
           this.startEffect(
@@ -312,11 +318,20 @@ export class EffectScheduler {
           isPersistent,
           effectRunId,
         )
+        if (activeEffect && activeEffect.name !== name) {
+          this.noteHeldFrom(layer, lightId, activeEffect.name)
+        }
       })
     })
 
     this.restartEmptiedRuns(emptiedRuns)
     this.fireForUnscheduled(evicted)
+  }
+
+  /** Records that the effect now on a slot, if its first step waits, holds `evicted`'s colour. */
+  private noteHeldFrom(layer: number, lightId: string, evicted: string): void {
+    const started = this.layerManager.getActiveEffect(layer, lightId)
+    if (started && waitsToStart(started)) started.heldFrom = evicted
   }
 
   /**
@@ -367,6 +382,12 @@ export class EffectScheduler {
       .map(([lightId]) => lightId)
     if (lightIds.length > 0) {
       this.removeEffectsForLights(layer, lightIds, shouldRemoveTransitions)
+    }
+    if (!shouldRemoveTransitions || layer === 0) return
+    for (const [lightId, effectState] of Array.from(activeEffects)) {
+      if (effectState.heldFrom !== name || !waitsToStart(effectState)) continue
+      effectState.heldFrom = undefined
+      this.lightTransitionController.removeLightLayer(lightId, layer)
     }
   }
 

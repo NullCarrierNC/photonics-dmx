@@ -4,7 +4,7 @@ import { LightStateManager } from '../controllers/sequencer/LightStateManager'
 import { LightTransitionController } from '../controllers/sequencer/LightTransitionController'
 import { Sequencer } from '../controllers/sequencer/Sequencer'
 import { RGBIO } from '../types'
-import { setOutputPacing, type OutputPacing } from '../controllers/outputPacing'
+import { OutputPacing } from '../controllers/outputPacing'
 import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../shared/dmxOutputRefresh'
 import { NodeCueLoader } from '../cues/node/loader/NodeCueLoader'
 import { EffectLoader } from '../cues/node/loader/EffectLoader'
@@ -145,8 +145,6 @@ export class CueSimulator {
   private constructor(
     private readonly virtualTime: VirtualTime,
     opts: ResolvedOptions,
-    /** The output rates the process held before this run, put back on dispose. */
-    private readonly pacingBefore: OutputPacing,
   ) {
     this.opts = opts
     this.venue = opts.venue
@@ -162,7 +160,10 @@ export class CueSimulator {
     this.lightManager = new DmxLightManager(config)
     this.lightStateManager = new LightStateManager()
     this.lightTransitionController = new LightTransitionController(this.lightStateManager)
-    this.sequencer = new Sequencer(this.lightTransitionController, this.virtualTime)
+    // The simulated rig has no wire output of its own, so only its publisher rate paces it.
+    const pacing = new OutputPacing()
+    pacing.setPublisherRateHz(opts.outputRateHz)
+    this.sequencer = new Sequencer(this.lightTransitionController, this.virtualTime, '', pacing)
 
     this.lightOrder = {
       front: this.lightManager.getLights(['front'], ['all']).map((l) => l.id),
@@ -192,14 +193,11 @@ export class CueSimulator {
 
     const virtualTime = new VirtualTime({ frameStepMs: resolved.frameStepMs })
     virtualTime.install()
-    // The simulated rig has no wire output of its own, so only its publisher rate paces it.
-    const pacingBefore = setOutputPacing({ publisherHz: resolved.outputRateHz, wireHz: 0 })
     try {
-      const sim = new CueSimulator(virtualTime, resolved, pacingBefore)
+      const sim = new CueSimulator(virtualTime, resolved)
       await sim.init()
       return sim
     } catch (error) {
-      setOutputPacing(pacingBefore)
       virtualTime.dispose()
       throw error
     }
@@ -456,7 +454,7 @@ export class CueSimulator {
     return this.lastTimeline
   }
 
-  /** Tear down the sequencer/handler, restore real timers and the output rate. Call once only. */
+  /** Tear down the sequencer/handler and restore real timers. Call once only. */
   public dispose(): void {
     try {
       this.driver.shutdown()
@@ -474,7 +472,6 @@ export class CueSimulator {
       registryFor(this.opts.domain).reset()
       this.lightStateManager.shutdown()
     } finally {
-      setOutputPacing(this.pacingBefore)
       this.virtualTime.dispose()
     }
   }

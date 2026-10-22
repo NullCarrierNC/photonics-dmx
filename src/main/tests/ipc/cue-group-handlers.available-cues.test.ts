@@ -17,6 +17,7 @@ function makeCue(description: string): INetCue {
     style: CueStyle.Primary,
     execute: async () => {},
     onStop: () => {},
+    retire: () => {},
     onPause: () => {},
   }
 }

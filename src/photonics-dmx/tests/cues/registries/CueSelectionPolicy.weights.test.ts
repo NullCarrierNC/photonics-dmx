@@ -23,6 +23,7 @@ class MockCue implements INetCue {
   async execute(): Promise<void> {}
   onStop(): void {}
   onPause(): void {}
+  retire(): void {}
 }
 
 const group = (id: string, cueTypes: CueType[]): ICueGroup => ({
@@ -127,7 +128,7 @@ function registerBundled(catalog: LightingCueGroupCatalog, file: string): void {
   const cues = new Map<CueType, INetCue>(
     data.cues.map(({ cueType, style }) => [
       cueType,
-      { cueId: cueType, id: `${id}:${cueType}`, style, execute: async () => {} },
+      { cueId: cueType, id: `${id}:${cueType}`, style, execute: async () => {}, retire: () => {} },
     ]),
   )
   catalog.register({ id, name: id, cues })

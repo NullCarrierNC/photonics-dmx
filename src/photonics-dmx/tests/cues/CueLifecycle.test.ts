@@ -27,6 +27,7 @@ class TestLifecycleCue implements INetCue {
   onPause(): void {
     this.onPauseCalled = true
   }
+  retire(): void {}
 }
 
 describe('ICue Lifecycle Methods', () => {

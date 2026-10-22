@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events'
 import type { CueRuntime } from '../cueHandlers/CueRuntime'
 import type { Rb3MenuCueDispatch } from '../cueHandlers/Rb3MenuCueHandler'
-import { CueType, defaultCueData, ledAggregateMask } from '../cues/types/cueTypes'
+import { CueType, defaultCueData, ledAggregateMask, strobeCueTypeOf } from '../cues/types/cueTypes'
 import type { CueData, StrobeState } from '../cues/types/cueTypes'
 import { Rb3RightChannel, isRb3MenuScreen } from '../listeners/RB3/rb3eTypes'
 import type { StageKitData } from '../listeners/RB3/rb3eTypes'
@@ -21,15 +21,6 @@ const STROBE_STATE: Record<'slow' | 'medium' | 'fast' | 'fastest' | 'off', Strob
   fast: 'Strobe_Fast',
   fastest: 'Strobe_Fastest',
   off: 'Strobe_Off',
-}
-
-const STROBE_CUE: Record<StrobeState, CueType> = {
-  Strobe_Off: CueType.Strobe_Off,
-  Strobe_Slow: CueType.Strobe_Slow,
-  Strobe_Medium: CueType.Strobe_Medium,
-  Strobe_Fast: CueType.Strobe_Fast,
-  Strobe_Fastest: CueType.Strobe_Fastest,
-  Unknown: CueType.Strobe_Off,
 }
 
 const COLOUR_BANKS = ['red', 'green', 'blue', 'yellow'] as const
@@ -207,7 +198,7 @@ export class Rb3StageKitCueProcessor {
         this.cutStrobe()
         return
       }
-      void this.runtime.handleCue(STROBE_CUE[this.strobeState], this.buildFrame())
+      void this.runtime.handleCue(strobeCueTypeOf(this.strobeState), this.buildFrame())
     }
   }
 
@@ -329,7 +320,7 @@ export class Rb3StageKitCueProcessor {
     if (data.strobeEffect) {
       this.strobeState = STROBE_STATE[data.strobeEffect]
       this.emitEdges(before)
-      void this.runtime.handleCue(STROBE_CUE[this.strobeState], this.buildFrame())
+      void this.runtime.handleCue(strobeCueTypeOf(this.strobeState), this.buildFrame())
       return
     }
 
