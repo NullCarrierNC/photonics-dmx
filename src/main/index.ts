@@ -77,7 +77,8 @@ function reportStartupFailure(err: unknown): void {
   } finally {
     clearBlockingCall()
   }
-  app.exit(1)
+  // The failure line is still buffered in the stream, and the box points the user at the log.
+  void closeFileLogWithTimeout().finally(() => app.exit(1))
 }
 
 // A network sender error stays with the senders. Anything else holds the lighting controllers
