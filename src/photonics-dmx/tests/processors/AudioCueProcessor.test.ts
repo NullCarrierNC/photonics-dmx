@@ -451,6 +451,24 @@ describe('AudioCueProcessor', () => {
       expect(processor.getEffectiveStrobeCueType()).toBe('proc-strobe')
     })
 
+    it('rolls a passage loud from the frame after the strobe ended once a period has passed', async () => {
+      const at = steerClock()
+      await frameAt(processor, at, 0, 0.9)
+      await frameAt(processor, at, 100, 0.3)
+      const endedAt = 100 + PROC_STROBE_PERIOD_MS
+      await frameAt(processor, at, endedAt, 0.3)
+
+      const rolled: (string | null)[] = []
+      for (let ms = endedAt + 17; ms < endedAt + PROC_STROBE_PERIOD_MS; ms += 17) {
+        await frameAt(processor, at, ms, 0.9)
+        rolled.push(processor.getEffectiveStrobeCueType())
+      }
+      expect(rolled.filter((cueType) => cueType !== null)).toEqual([])
+
+      await frameAt(processor, at, endedAt + PROC_STROBE_PERIOD_MS, 0.9)
+      expect(processor.getEffectiveStrobeCueType()).toBe('proc-strobe')
+    })
+
     it.each<[string, (p: AudioCueProcessor) => void]>([
       [
         'audio strobes are switched off',
