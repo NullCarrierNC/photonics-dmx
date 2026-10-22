@@ -17,7 +17,7 @@ import {
   validateCueGroupWeightsPayload,
 } from '../inputValidation'
 import { createLogger } from '../../../shared/logger'
-import { handleInvoke } from '../handleInvoke'
+import { handleInvoke, handlePersistingInvoke } from '../handleInvoke'
 const log = createLogger('cue-selection-handlers')
 
 interface CueGroupDomainSpec {
@@ -60,7 +60,7 @@ function registerCueGroupDomain(
     }),
   )
 
-  handleInvoke(ipcMain, spec.channels.setEnabled, log, (_, groupIds: unknown) =>
+  handlePersistingInvoke(ipcMain, spec.channels.setEnabled, log, (_, groupIds: unknown) =>
     serialize(async () => {
       try {
         const validation = validateOptionalStringArray(groupIds, 'groupIds')
@@ -95,7 +95,7 @@ function registerCueGroupDomain(
     }),
   )
 
-  handleInvoke(ipcMain, spec.channels.setDisabled, log, (_, payload: unknown) =>
+  handlePersistingInvoke(ipcMain, spec.channels.setDisabled, log, (_, payload: unknown) =>
     serialize(async () => {
       try {
         const validation = validateDisabledCuesMap(payload, spec.disabledLabel)
@@ -143,7 +143,7 @@ function registerPreferredCueListHandlers(
     ),
   )
 
-  handleInvoke(ipcMain, channels.set, log, (_, payload: unknown) =>
+  handlePersistingInvoke(ipcMain, channels.set, log, (_, payload: unknown) =>
     serialize(async () => {
       try {
         const validation = validatePreferredCueList(payload)
@@ -193,32 +193,37 @@ function registerGroupWeightHandlers(ipcMain: IpcMain, controllerManager: Contro
     )
   })
 
-  handleInvoke(ipcMain, CONFIG.SET_CUE_GROUP_WEIGHTS, log, async (_, payload: unknown) => {
-    const validation = validateCueGroupWeightsPayload(payload)
-    if (!validation.ok) {
-      return { success: false, error: validation.error }
-    }
-    const { domain, weights } = validation.value
-    const binding = cueDomainBinding(domain)
-    const { setGroupWeights } = binding
-    if (!setGroupWeights) {
-      return unweightedDomain(domain)
-    }
-    return serializeCueDomainOp(domain, async () => {
-      try {
-        await controllerManager.getConfig().updateCueDomain(domain, { groupWeights: weights })
-        return await applyAfterSave(log, `the ${domain} group weights`, () => {
-          setGroupWeights(weights)
-          if (binding.changedEvent) {
-            sendToAllWindows(binding.changedEvent, undefined)
-          }
-        })
-      } catch (error) {
-        log.error(`Error setting ${domain} group weights:`, error)
-        return ipcError(error)
+  handlePersistingInvoke(
+    ipcMain,
+    CONFIG.SET_CUE_GROUP_WEIGHTS,
+    log,
+    async (_, payload: unknown) => {
+      const validation = validateCueGroupWeightsPayload(payload)
+      if (!validation.ok) {
+        return { success: false, error: validation.error }
       }
-    })
-  })
+      const { domain, weights } = validation.value
+      const binding = cueDomainBinding(domain)
+      const { setGroupWeights } = binding
+      if (!setGroupWeights) {
+        return unweightedDomain(domain)
+      }
+      return serializeCueDomainOp(domain, async () => {
+        try {
+          await controllerManager.getConfig().updateCueDomain(domain, { groupWeights: weights })
+          return await applyAfterSave(log, `the ${domain} group weights`, () => {
+            setGroupWeights(weights)
+            if (binding.changedEvent) {
+              sendToAllWindows(binding.changedEvent, undefined)
+            }
+          })
+        } catch (error) {
+          log.error(`Error setting ${domain} group weights:`, error)
+          return ipcError(error)
+        }
+      })
+    },
+  )
 }
 
 export function registerCueSelectionConfigHandlers(

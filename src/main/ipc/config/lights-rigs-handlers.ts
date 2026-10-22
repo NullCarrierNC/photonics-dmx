@@ -1,4 +1,4 @@
-import { handleInvoke } from '../handleInvoke'
+import { handleInvoke, handlePersistingInvoke } from '../handleInvoke'
 import { IpcMain, dialog } from 'electron'
 import { withNativeDialog } from '../../nativeDialogs'
 import * as path from 'path'
@@ -41,7 +41,7 @@ export function registerLightsRigsConfigHandlers(
     return controllerManager.getConfig().getUserLights()
   })
 
-  handleInvoke(ipcMain, CONFIG.SAVE_MY_LIGHTS, log, async (_, data: unknown) => {
+  handlePersistingInvoke(ipcMain, CONFIG.SAVE_MY_LIGHTS, log, async (_, data: unknown) => {
     const v = validateDmxFixturesArray(data, 'myLights')
     if (!v.ok) {
       return { success: false, error: v.error }
@@ -88,7 +88,7 @@ export function registerLightsRigsConfigHandlers(
     }
   })
 
-  handleInvoke(ipcMain, CONFIG.SAVE_DMX_RIG, log, async (_, payload: unknown) => {
+  handlePersistingInvoke(ipcMain, CONFIG.SAVE_DMX_RIG, log, async (_, payload: unknown) => {
     const validation = validateDmxRigPayload(payload)
     if (!validation.ok) {
       return { success: false, error: validation.error }

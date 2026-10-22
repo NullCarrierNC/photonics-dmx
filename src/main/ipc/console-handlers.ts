@@ -1,5 +1,5 @@
 import { createLogger } from '../../shared/logger'
-import { handleInvoke } from './handleInvoke'
+import { handleInvoke, handlePersistingInvoke } from './handleInvoke'
 import { refusesSender } from './senderOrigin'
 import { IpcMain, type WebContents } from 'electron'
 import { ControllerManager } from '../controllers/ControllerManager'
@@ -71,31 +71,36 @@ export function setupConsoleHandlers(ipcMain: IpcMain, controllerManager: Contro
     controllerManager.getConsoleModeController().sendConsoleDmx(data.rigId, buffer)
   })
 
-  handleInvoke(ipcMain, LIGHT.CONSOLE_SET_FIXTURE_CONFIG, log, async (_, data: unknown) => {
-    if (
-      !isPlainObject(data) ||
-      typeof data.rigId !== 'string' ||
-      typeof data.lightId !== 'string' ||
-      typeof data.fixtureId !== 'string' ||
-      !isPlainObject(data.config)
-    ) {
-      return { success: false as const, error: 'Invalid console set fixture config payload' }
-    }
-    const faults: string[] = []
-    const config = parseFixtureConfigPatch(data.config, 'payload', (message) =>
-      faults.push(message),
-    )
-    if (faults.length > 0) {
-      return { success: false as const, error: faults.join(', ') }
-    }
-    // setConsoleFixtureConfig restarts controllers internally; the CONTROLLERS_RESTARTED broadcast
-    // is fired centrally by restartControllers().
-    const result = await controllerManager.getConsoleModeController().setConsoleFixtureConfig({
-      rigId: data.rigId,
-      lightId: data.lightId,
-      fixtureId: data.fixtureId,
-      config,
-    })
-    return result
-  })
+  handlePersistingInvoke(
+    ipcMain,
+    LIGHT.CONSOLE_SET_FIXTURE_CONFIG,
+    log,
+    async (_, data: unknown) => {
+      if (
+        !isPlainObject(data) ||
+        typeof data.rigId !== 'string' ||
+        typeof data.lightId !== 'string' ||
+        typeof data.fixtureId !== 'string' ||
+        !isPlainObject(data.config)
+      ) {
+        return { success: false as const, error: 'Invalid console set fixture config payload' }
+      }
+      const faults: string[] = []
+      const config = parseFixtureConfigPatch(data.config, 'payload', (message) =>
+        faults.push(message),
+      )
+      if (faults.length > 0) {
+        return { success: false as const, error: faults.join(', ') }
+      }
+      // setConsoleFixtureConfig restarts controllers internally, and restartControllers() fires the
+      // CONTROLLERS_RESTARTED broadcast.
+      const result = await controllerManager.getConsoleModeController().setConsoleFixtureConfig({
+        rigId: data.rigId,
+        lightId: data.lightId,
+        fixtureId: data.fixtureId,
+        config,
+      })
+      return result
+    },
+  )
 }
