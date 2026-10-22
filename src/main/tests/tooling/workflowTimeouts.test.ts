@@ -28,4 +28,10 @@ describe('workflow jobs', () => {
 
     expect(untimed).toEqual([])
   })
+
+  it('gives the Windows source checks 45 minutes', () => {
+    const { jobs = {} } = yaml.load(readFileSync(join(workflows, 'verify.yml'), 'utf8'))
+
+    expect(jobs['source-checks']['timeout-minutes']).toBe(45)
+  })
 })
