@@ -1,9 +1,7 @@
 import * as fs from 'fs/promises'
 import type { ValidationResult } from '../../shared/payloadValidation'
 import { parseStoredJson } from '../../shared/storedJson'
-
-/** The cap every import picker shares, far above any real export, which runs to kilobytes. */
-const MAX_IMPORT_BYTES = 5 * 1024 * 1024
+import { MAX_IMPORT_BYTES } from './persistedPayload'
 
 /**
  * Reads a file the user picked to import and parses it as JSON, refusing one over the cap unread.

@@ -7,7 +7,7 @@ import { validateEffectFile } from '../../photonics-dmx/cues/node/schema/validat
 import { ipcError, validationRefusal } from './ipcResult'
 import { EFFECTS } from '../../shared/ipcChannels'
 import { createLogger } from '../../shared/logger'
-import { handleInvoke } from './handleInvoke'
+import { handleInvoke, handlePersistingInvoke } from './handleInvoke'
 import { readImportFile } from './importFile'
 import {
   validateCueFileCheckPayload,
@@ -46,7 +46,7 @@ export function setupEffectHandlers(ipcMain: IpcMain, controllerManager: Control
     return loader.readFile(filePath.value)
   })
 
-  handleInvoke(ipcMain, EFFECTS.SAVE, log, async (_event, data: unknown) => {
+  handlePersistingInvoke(ipcMain, EFFECTS.SAVE, log, async (_event, data: unknown) => {
     const loader = ensureLoader(controllerManager)
     const validation = validateEffectSavePayload(data, loader.getModes())
     if (!validation.ok) {
@@ -65,7 +65,7 @@ export function setupEffectHandlers(ipcMain: IpcMain, controllerManager: Control
     return loader.deleteFile(filePath.value)
   })
 
-  handleInvoke(ipcMain, EFFECTS.VALIDATE, log, async (_event, data: unknown) => {
+  handlePersistingInvoke(ipcMain, EFFECTS.VALIDATE, log, async (_event, data: unknown) => {
     try {
       const request = validateCueFileCheckPayload(data)
       if (!request.ok) {

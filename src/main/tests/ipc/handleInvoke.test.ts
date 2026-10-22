@@ -9,7 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 const mockApp = { isPackaged: true }
 jest.mock('electron', () => ({ app: mockApp }))
 
-import { handleInvoke } from '../../ipc/handleInvoke'
+import { handleInvoke, handlePersistingInvoke } from '../../ipc/handleInvoke'
+import { MAX_PERSISTED_PAYLOAD_SIZE } from '../../ipc/persistedPayload'
 import type { Logger } from '../../../shared/logger'
 import { eventFromPage, rendererEvent } from '../helpers/rendererEvent'
 import type { IpcMain } from 'electron'
@@ -153,6 +154,49 @@ describe('handleInvoke', () => {
       )
       await expect(call(eventFromPage('http://localhost:5174/'))).resolves.toMatchObject({
         success: false,
+      })
+    })
+  })
+
+  describe('a persisting channel', () => {
+    /** A payload whose JSON runs to exactly `chars` characters. */
+    const payloadOf = (chars: number): string => 'x'.repeat(chars - '[""]'.length)
+
+    function persisting(): {
+      call: (event: unknown, arg: unknown) => Promise<unknown>
+      body: jest.Mock
+    } {
+      const { ipcMain, handlers } = registrar()
+      const body = jest.fn(() => 'saved')
+      handlePersistingInvoke(ipcMain, 'test:save', log, body)
+      return { call: (event, arg) => handlers['test:save'](event, arg), body }
+    }
+
+    it('hands a payload at the bound to the handler', async () => {
+      const { call } = persisting()
+
+      await expect(call(rendererEvent(), payloadOf(MAX_PERSISTED_PAYLOAD_SIZE))).resolves.toBe(
+        'saved',
+      )
+    })
+
+    it('refuses a payload over the bound before the handler runs', async () => {
+      const { call, body } = persisting()
+
+      await expect(
+        call(rendererEvent(), payloadOf(MAX_PERSISTED_PAYLOAD_SIZE + 1)),
+      ).resolves.toEqual({ success: false, error: 'test:save refused: the payload is over 5 MB' })
+      expect(body).not.toHaveBeenCalled()
+      expect(log.warn).toHaveBeenCalledWith('test:save refused a payload over 5 MB')
+    })
+
+    it('refuses a foreign frame before measuring its payload', async () => {
+      const { call } = persisting()
+
+      await expect(
+        call(eventFromPage('https://example.com/'), payloadOf(MAX_PERSISTED_PAYLOAD_SIZE + 1)),
+      ).resolves.toMatchObject({
+        error: expect.stringContaining('the sender is not a Photonics page'),
       })
     })
   })

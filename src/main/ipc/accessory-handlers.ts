@@ -9,7 +9,7 @@ import {
 } from '../../photonics-dmx/types/accessories'
 import { parseKeyBinding } from '../../photonics-dmx/helpers/accessoryParsing'
 import type { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
-import { handleInvoke } from './handleInvoke'
+import { handleInvoke, handlePersistingInvoke } from './handleInvoke'
 import { isNonEmptyString, isPlainObject, validateDmxAccessoriesPayload } from './inputValidation'
 import { sendToAllWindows } from '../utils/windowUtils'
 import { onRendererGone } from '../utils/rendererGone'
@@ -141,7 +141,7 @@ export function setupAccessoryHandlers(
   host: AccessoryHandlerHost,
 ): void {
   handleInvoke(ipcMain, CONFIG.GET_ACCESSORIES, log, () => host.getConfig().getAccessories())
-  handleInvoke(ipcMain, CONFIG.SAVE_ACCESSORIES, log, (_, data: unknown) =>
+  handlePersistingInvoke(ipcMain, CONFIG.SAVE_ACCESSORIES, log, (_, data: unknown) =>
     saveAccessoryList(host, data),
   )
   handleInvoke(ipcMain, LIGHT.GET_ACCESSORY_STATES, log, () =>

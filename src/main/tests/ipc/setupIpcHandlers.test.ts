@@ -1,6 +1,14 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import { setupIpcHandlers } from '../../ipc'
-import { ALL_INVOKE_CHANNELS, ALL_SEND_CHANNELS, RENDERER_SEND } from '../../../shared/ipcChannels'
+import {
+  ALL_INVOKE_CHANNELS,
+  ALL_SEND_CHANNELS,
+  CONFIG,
+  EFFECTS,
+  LIGHT,
+  NODE_CUES,
+  RENDERER_SEND,
+} from '../../../shared/ipcChannels'
 import { fakeNoticeService } from '../helpers/noticeFeed'
 import { eventFromPage, rendererEvent } from '../helpers/rendererEvent'
 
@@ -99,6 +107,41 @@ const FOREIGN_FRAMES = [
 /** Arguments shaped like the ones the renderer sends, so a handler body gets past its checks. */
 const ARGS = [{ rigId: 'rig', buffer: { 1: 255 } }, true]
 
+/** The channels that write strings or collections the page sends to disk, and the save checks. */
+const PERSISTING_CHANNELS = [
+  NODE_CUES.SAVE,
+  NODE_CUES.VALIDATE,
+  EFFECTS.SAVE,
+  EFFECTS.VALIDATE,
+  CONFIG.SAVE_PREFS,
+  CONFIG.SAVE_MY_LIGHTS,
+  CONFIG.SAVE_DMX_RIG,
+  CONFIG.SAVE_ACCESSORIES,
+  CONFIG.SAVE_AUDIO_CONFIG,
+  CONFIG.SET_AUDIO_GAME_MODE,
+  CONFIG.SET_ACTIVE_AUDIO_MOTION_CUE,
+  CONFIG.SET_ACTIVE_YARG_MOTION_CUE,
+  CONFIG.SET_ACTIVE_RB3_MOTION_CUE,
+  CONFIG.SET_CUE_GROUP_WEIGHTS,
+  CONFIG.SET_PREFERRED_YARG_CUES,
+  CONFIG.SET_ENABLED_CUE_GROUPS,
+  CONFIG.SET_ENABLED_AUDIO_CUE_GROUPS,
+  CONFIG.SET_ENABLED_RB3_CUE_GROUPS,
+  CONFIG.SET_ENABLED_YARG_MOTION_CUE_GROUPS,
+  CONFIG.SET_ENABLED_AUDIO_MOTION_CUE_GROUPS,
+  CONFIG.SET_ENABLED_RB3_MOTION_CUE_GROUPS,
+  CONFIG.SET_DISABLED_YARG_CUES,
+  CONFIG.SET_DISABLED_AUDIO_CUES,
+  CONFIG.SET_DISABLED_RB3_CUES,
+  CONFIG.SET_DISABLED_YARG_MOTION_CUES,
+  CONFIG.SET_DISABLED_AUDIO_MOTION_CUES,
+  CONFIG.SET_DISABLED_RB3_MOTION_CUES,
+  LIGHT.CONSOLE_SET_FIXTURE_CONFIG,
+  LIGHT.UPDATE_SACN_CONFIG,
+  LIGHT.UPDATE_ARTNET_CONFIG,
+  LIGHT.UPDATE_ENTTEC_CONFIG,
+]
+
 describe('setupIpcHandlers', () => {
   it('handles every invoke channel exactly once', () => {
     const sendChannels = new Set<string>(ALL_SEND_CHANNELS)
@@ -150,6 +193,19 @@ describe('setupIpcHandlers', () => {
     expect(answers.filter(refused)).toEqual([])
   })
 
+  it('refuses a payload over the import cap on every persisting channel before its handler runs', async () => {
+    const { calls, invokes } = registerRecording()
+    const oversized = { content: { notes: 'x'.repeat(5 * 1024 * 1024) } }
+    const answeredOtherwise: string[] = []
+    for (const channel of PERSISTING_CHANNELS) {
+      const answer = await invokes.get(channel)!(rendererEvent({ sender: sender() }), oversized)
+      if (!tooLarge(answer)) answeredOtherwise.push(channel)
+    }
+
+    expect(answeredOtherwise).toEqual([])
+    expect(calls).toEqual([])
+  })
+
   it('mirrors the audio data to the window manager', () => {
     let mirror: ((data: unknown) => void) | undefined
     const controllerManager = deepStub({
@@ -181,5 +237,17 @@ function refused(answer: unknown): boolean {
     'error' in answer &&
     typeof answer.error === 'string' &&
     answer.error.includes('refused: the sender is not a Photonics page')
+  )
+}
+
+function tooLarge(answer: unknown): boolean {
+  return (
+    typeof answer === 'object' &&
+    answer !== null &&
+    'success' in answer &&
+    answer.success === false &&
+    'error' in answer &&
+    typeof answer.error === 'string' &&
+    answer.error.includes('refused: the payload is over 5 MB')
   )
 }

@@ -5,7 +5,7 @@ import { ipcError, ipcSuccess } from './ipcResult'
 import { LIGHT, RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { isPlainObject, validateSenderEnablePayload, validateSenderId } from './inputValidation'
 import { createLogger } from '../../shared/logger'
-import { handleInvoke } from './handleInvoke'
+import { handleInvoke, handlePersistingInvoke } from './handleInvoke'
 import { networkInterfaces } from 'os'
 import {
   listSacnInterfaceChoices,
@@ -113,7 +113,7 @@ export function setupSenderHandlers(
     return ipcSuccess()
   })
 
-  handleInvoke(ipcMain, LIGHT.UPDATE_SACN_CONFIG, log, async (_, config: unknown) => {
+  handlePersistingInvoke(ipcMain, LIGHT.UPDATE_SACN_CONFIG, log, async (_, config: unknown) => {
     try {
       if (!isPlainObject(config)) {
         return { success: false, error: 'Invalid sACN config payload' }
@@ -148,7 +148,7 @@ export function setupSenderHandlers(
     }
   })
 
-  handleInvoke(ipcMain, LIGHT.UPDATE_ARTNET_CONFIG, log, async (_, config: unknown) => {
+  handlePersistingInvoke(ipcMain, LIGHT.UPDATE_ARTNET_CONFIG, log, async (_, config: unknown) => {
     try {
       if (!isPlainObject(config)) {
         return { success: false, error: 'Invalid Art-Net config payload' }
@@ -181,7 +181,7 @@ export function setupSenderHandlers(
     }
   })
 
-  handleInvoke(ipcMain, LIGHT.UPDATE_ENTTEC_CONFIG, log, async (_, config: unknown) => {
+  handlePersistingInvoke(ipcMain, LIGHT.UPDATE_ENTTEC_CONFIG, log, async (_, config: unknown) => {
     try {
       if (!isPlainObject(config)) {
         return { success: false, error: 'Invalid Enttec Pro config payload' }

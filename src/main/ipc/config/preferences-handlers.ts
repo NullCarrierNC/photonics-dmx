@@ -5,7 +5,7 @@ import { CONFIG } from '../../../shared/ipcChannels'
 import type { BlackoutShortcutBinding } from '../../../shared/blackoutShortcut'
 import { validatePreferencesSave } from '../inputValidation'
 import { createLogger } from '../../../shared/logger'
-import { handleInvoke } from '../handleInvoke'
+import { handleInvoke, handlePersistingInvoke } from '../handleInvoke'
 import { applySavedPreferences } from './preferenceLiveApply'
 const log = createLogger('preferences-handlers')
 
@@ -34,7 +34,7 @@ export function registerPreferencesDiagnosticsConfigHandlers(
     return controllerManager.getConfig().getAllPreferences()
   })
 
-  handleInvoke(ipcMain, CONFIG.SAVE_PREFS, log, async (_, updates: unknown) => {
+  handlePersistingInvoke(ipcMain, CONFIG.SAVE_PREFS, log, async (_, updates: unknown) => {
     try {
       const config = controllerManager.getConfig()
       const validation = validatePreferencesSave(updates, () => config.getAudioGameModeConfig())

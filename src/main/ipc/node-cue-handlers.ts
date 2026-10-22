@@ -16,7 +16,7 @@ import {
 import { ipcError, validationRefusal } from './ipcResult'
 import { NODE_CUES } from '../../shared/ipcChannels'
 import { createLogger } from '../../shared/logger'
-import { handleInvoke } from './handleInvoke'
+import { handleInvoke, handlePersistingInvoke } from './handleInvoke'
 import { readImportFile } from './importFile'
 import {
   validateCueFileCheckPayload,
@@ -110,7 +110,7 @@ export function setupNodeCueHandlers(ipcMain: IpcMain, controllerManager: Contro
     return loader.readFile(filePath.value)
   })
 
-  handleInvoke(ipcMain, NODE_CUES.SAVE, log, async (_event, data: unknown) => {
+  handlePersistingInvoke(ipcMain, NODE_CUES.SAVE, log, async (_event, data: unknown) => {
     const loader = ensureLoader(controllerManager)
     const validation = validateNodeCueSavePayload(data, loader.getModes())
     if (!validation.ok) {
@@ -140,7 +140,7 @@ export function setupNodeCueHandlers(ipcMain: IpcMain, controllerManager: Contro
     return loader.deleteFile(filePath.value)
   })
 
-  handleInvoke(ipcMain, NODE_CUES.VALIDATE, log, async (_event, data: unknown) => {
+  handlePersistingInvoke(ipcMain, NODE_CUES.VALIDATE, log, async (_event, data: unknown) => {
     try {
       const request = validateCueFileCheckPayload(data)
       if (!request.ok) {

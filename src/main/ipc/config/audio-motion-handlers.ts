@@ -1,4 +1,4 @@
-import { handleInvoke } from '../handleInvoke'
+import { handleInvoke, handlePersistingInvoke } from '../handleInvoke'
 import { IpcMain } from 'electron'
 import { ControllerManager } from '../../controllers/ControllerManager'
 import { sendToAllWindows } from '../../utils/windowUtils'
@@ -69,7 +69,7 @@ export function registerAudioMotionConfigHandlers(
     return audioOf(controllerManager).getAudioGameModeConfig()
   })
 
-  handleInvoke(ipcMain, CONFIG.SET_AUDIO_GAME_MODE, log, async (_, updates: unknown) => {
+  handlePersistingInvoke(ipcMain, CONFIG.SET_AUDIO_GAME_MODE, log, async (_, updates: unknown) => {
     try {
       const base = audioOf(controllerManager).getAudioGameModeConfig()
       const validation = validateAudioGameModePayload(updates, base)
@@ -111,67 +111,82 @@ export function registerAudioMotionConfigHandlers(
     )
   })
 
-  handleInvoke(ipcMain, CONFIG.SET_ACTIVE_AUDIO_MOTION_CUE, log, async (_, ref: unknown) => {
-    try {
-      const validation = validateCueRefPayload(ref)
-      if (!validation.ok) {
-        return { success: false, error: validation.error }
+  handlePersistingInvoke(
+    ipcMain,
+    CONFIG.SET_ACTIVE_AUDIO_MOTION_CUE,
+    log,
+    async (_, ref: unknown) => {
+      try {
+        const validation = validateCueRefPayload(ref)
+        if (!validation.ok) {
+          return { success: false, error: validation.error }
+        }
+        await controllerManager
+          .getConfig()
+          .updateCueDomain('audioMotion', { activeCueRef: validation.value })
+        return await applyAfterSave(log, 'the active audio motion cue', () =>
+          audioOf(controllerManager).setActiveAudioMotionCueRef(validation.value),
+        )
+      } catch (error) {
+        log.error('Error setting active audio motion cue:', error)
+        return { ...ipcError(error), success: false }
       }
-      await controllerManager
-        .getConfig()
-        .updateCueDomain('audioMotion', { activeCueRef: validation.value })
-      return await applyAfterSave(log, 'the active audio motion cue', () =>
-        audioOf(controllerManager).setActiveAudioMotionCueRef(validation.value),
-      )
-    } catch (error) {
-      log.error('Error setting active audio motion cue:', error)
-      return { ...ipcError(error), success: false }
-    }
-  })
+    },
+  )
 
   handleInvoke(ipcMain, CONFIG.GET_ACTIVE_YARG_MOTION_CUE, log, async () => {
     return controllerManager.getConfig().getPreference('cueDomains').yargMotion.activeCueRef ?? null
   })
 
-  handleInvoke(ipcMain, CONFIG.SET_ACTIVE_YARG_MOTION_CUE, log, async (_, ref: unknown) => {
-    try {
-      const validation = validateCueRefPayload(ref)
-      if (!validation.ok) {
-        return { success: false, error: validation.error }
+  handlePersistingInvoke(
+    ipcMain,
+    CONFIG.SET_ACTIVE_YARG_MOTION_CUE,
+    log,
+    async (_, ref: unknown) => {
+      try {
+        const validation = validateCueRefPayload(ref)
+        if (!validation.ok) {
+          return { success: false, error: validation.error }
+        }
+        await controllerManager
+          .getConfig()
+          .updateCueDomain('yargMotion', { activeCueRef: validation.value })
+        return await applyAfterSave(log, 'the active YARG motion cue', () =>
+          controllerManager.setActiveYargMotionCueRef(validation.value),
+        )
+      } catch (error) {
+        log.error('Error setting active YARG motion cue:', error)
+        return { ...ipcError(error), success: false }
       }
-      await controllerManager
-        .getConfig()
-        .updateCueDomain('yargMotion', { activeCueRef: validation.value })
-      return await applyAfterSave(log, 'the active YARG motion cue', () =>
-        controllerManager.setActiveYargMotionCueRef(validation.value),
-      )
-    } catch (error) {
-      log.error('Error setting active YARG motion cue:', error)
-      return { ...ipcError(error), success: false }
-    }
-  })
+    },
+  )
 
   handleInvoke(ipcMain, CONFIG.GET_ACTIVE_RB3_MOTION_CUE, log, async () => {
     return controllerManager.getConfig().getPreference('cueDomains').rb3Motion.activeCueRef ?? null
   })
 
-  handleInvoke(ipcMain, CONFIG.SET_ACTIVE_RB3_MOTION_CUE, log, async (_, ref: unknown) => {
-    try {
-      const validation = validateCueRefPayload(ref)
-      if (!validation.ok) {
-        return { success: false, error: validation.error }
+  handlePersistingInvoke(
+    ipcMain,
+    CONFIG.SET_ACTIVE_RB3_MOTION_CUE,
+    log,
+    async (_, ref: unknown) => {
+      try {
+        const validation = validateCueRefPayload(ref)
+        if (!validation.ok) {
+          return { success: false, error: validation.error }
+        }
+        await controllerManager
+          .getConfig()
+          .updateCueDomain('rb3Motion', { activeCueRef: validation.value })
+        return await applyAfterSave(log, 'the active RB3 motion cue', () =>
+          controllerManager.setActiveRb3MotionCueRef(validation.value),
+        )
+      } catch (error) {
+        log.error('Error setting active RB3 motion cue:', error)
+        return { ...ipcError(error), success: false }
       }
-      await controllerManager
-        .getConfig()
-        .updateCueDomain('rb3Motion', { activeCueRef: validation.value })
-      return await applyAfterSave(log, 'the active RB3 motion cue', () =>
-        controllerManager.setActiveRb3MotionCueRef(validation.value),
-      )
-    } catch (error) {
-      log.error('Error setting active RB3 motion cue:', error)
-      return { ...ipcError(error), success: false }
-    }
-  })
+    },
+  )
 
   handleInvoke(ipcMain, CONFIG.GET_STAGE_KIT_PRIORITY, log, async () => {
     const prefs = controllerManager.getConfig().getAllPreferences()
@@ -220,7 +235,7 @@ export function registerAudioMotionConfigHandlers(
     return controllerManager.getConfig().getAudioConfig()
   })
 
-  handleInvoke(ipcMain, CONFIG.SAVE_AUDIO_CONFIG, log, async (_, updates: unknown) => {
+  handlePersistingInvoke(ipcMain, CONFIG.SAVE_AUDIO_CONFIG, log, async (_, updates: unknown) => {
     const validation = validateAudioConfigPayload(updates)
     if (!validation.ok) {
       return { success: false, error: validation.error }
