@@ -1,5 +1,6 @@
 import { SENDER_START_TIMEOUT_MS, SenderManager } from '../../controllers/SenderManager'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import type { BaseSender } from '../../senders/BaseSender'
 import { EnttecProSender } from '../../senders/EnttecProSender'
@@ -290,7 +291,10 @@ describe('SenderManager restarting sACN under a held look', () => {
   beforeEach(() => {
     mockSacnSockets.length = 0
     mgr = makeManager()
-    publisher = new DmxPublisher(mgr, null, new StrobeStateManager(), { outputRateHz: 44 })
+    publisher = new DmxPublisher(mgr, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+      outputRateHz: 44,
+    })
     publisher.updateActiveRigs([rig])
     mgr.setOnWireSenderStarted((wireId) => publisher.onWireSenderStarted(wireId))
   })

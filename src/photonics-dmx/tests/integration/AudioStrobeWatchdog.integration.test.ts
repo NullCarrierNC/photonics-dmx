@@ -4,6 +4,7 @@ import { AudioCueRegistry } from '../../cues/registries/AudioCueRegistry'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { RigChain } from '../../controllers/RigChain'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import type { SenderManager } from '../../controllers/SenderManager'
 import { ManualTestClock } from '../helpers/sequencerHarness'
 import { DEFAULT_AUDIO_CONFIG } from '../../listeners/Audio/AudioConfig'
@@ -155,7 +156,9 @@ describe('an audio strobe once audio frames stop', () => {
       getEnabledWireSenders: (): WireSenderId[] => ['sacn'],
       isIpcEnabled: () => false,
     }
-    publisher = new DmxPublisher(sender as unknown as SenderManager, null, fanout.strobeState)
+    publisher = new DmxPublisher(sender as unknown as SenderManager, null, fanout.strobeState, {
+      faultHold: new OutputFaultHold(),
+    })
     publisher.setRigChains([chain])
     publisher.updateActiveRigs([RIG])
 

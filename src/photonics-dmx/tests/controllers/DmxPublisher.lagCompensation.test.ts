@@ -6,6 +6,7 @@
  */
 import { beforeEach, describe, expect, it } from '@jest/globals'
 import { DmxPublisher, type PublisherTiming } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
@@ -93,6 +94,7 @@ function setup(
   let lagMs = 0
   const strobe = new StrobeStateManager()
   const publisher = new DmxPublisher(mockSenderManager, new LightStateManager(), strobe, {
+    faultHold: new OutputFaultHold(),
     timing,
     masterOutput,
     accessoryOutput,

@@ -87,7 +87,9 @@ describe('an uncaught exception while a strobe holds the slot', () => {
         return Promise.resolve(true)
       },
     })
-    publisher = new DmxPublisher(sender, null, manager.getChainFanout().strobeState)
+    publisher = new DmxPublisher(sender, null, manager.getChainFanout().strobeState, {
+      faultHold: manager.getFaultHold(),
+    })
     jest.mocked(graph.getDmxPublisher).mockReturnValue(publisher)
     publisher.setRigChains([chain])
     publisher.updateActiveRigs([{ id: 'A', name: 'A', active: true, config } as DmxRig])

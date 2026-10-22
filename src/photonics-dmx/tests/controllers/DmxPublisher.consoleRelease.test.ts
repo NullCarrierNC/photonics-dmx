@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { performance } from 'perf_hooks'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { MasterOutputState } from '../../controllers/MasterOutputState'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
@@ -58,6 +59,7 @@ describe('console channels on a retaining wire sender', () => {
     })
     master = new MasterOutputState()
     publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
       masterOutput: master,
     })
     publisher.setRigChains([{ rigId: 'A', lightStateManager }])
@@ -109,7 +111,9 @@ describe('console frames on a retaining wire sender', () => {
         return Promise.resolve(true)
       },
     })
-    publisher = new DmxPublisher(sender, null, new StrobeStateManager())
+    publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
   })
 
   afterEach(() => {

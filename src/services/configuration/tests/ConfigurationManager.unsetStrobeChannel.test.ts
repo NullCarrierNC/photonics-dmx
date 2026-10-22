@@ -4,6 +4,7 @@ import { dialog } from 'electron'
 import { readFile } from 'fs/promises'
 import { ConfigurationManager } from '../ConfigurationManager'
 import { DmxPublisher } from '../../../photonics-dmx/controllers/DmxPublisher'
+import { OutputFaultHold } from '../../../photonics-dmx/controllers/OutputFaultHold'
 import type { PublisherSenders } from '../../../photonics-dmx/controllers/SenderManager'
 import { StrobeStateManager } from '../../../photonics-dmx/controllers/StrobeStateManager'
 import { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
@@ -220,12 +221,10 @@ function publishUnderFastStrobe(rig: DmxRig, venue?: VenueFrameProcessor): Publi
     },
   }
   const strobe = new StrobeStateManager()
-  const publisher = new DmxPublisher(
-    senders,
-    new LightStateManager(),
-    strobe,
-    venue ? { frameProcessor: venue } : {},
-  )
+  const publisher = new DmxPublisher(senders, new LightStateManager(), strobe, {
+    faultHold: new OutputFaultHold(),
+    ...(venue ? { frameProcessor: venue } : {}),
+  })
   publisher.updateActiveRigs([rig])
   strobe.setActive('fast', 'net')
 

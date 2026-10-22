@@ -2,6 +2,7 @@ import { EventEmitter } from 'events'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { RigChain } from '../../controllers/RigChain'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { MasterOutputState, type MasterOutputSnapshot } from '../../controllers/MasterOutputState'
 import type { PublisherSenders } from '../../controllers/SenderManager'
 import type { FixtureTemplateLookup } from '../../controllers/fixtureChannelWriter'
@@ -205,6 +206,7 @@ export class WireRun {
       send: (wireId, buffer) => this.throttles.get(wireId)?.send(buffer) ?? sendNow(wireId, buffer),
     }
     this.publisher = new DmxPublisher(senders, null, this.fanout.strobeState, {
+      faultHold: new OutputFaultHold(),
       outputRateHz: options.outputRateHz ?? 44,
       masterOutput: this.masterOutput,
       getLagCompensationMs: () => options.lagCompensationMs ?? 0,

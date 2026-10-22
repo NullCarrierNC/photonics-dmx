@@ -12,6 +12,7 @@ import { ControllerGraph, type ControllerGraphDeps } from '../../controllers/Con
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
 import { MasterOutputState } from '../../../photonics-dmx/controllers/MasterOutputState'
+import { OutputFaultHold } from '../../../photonics-dmx/controllers/OutputFaultHold'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import type { CueHandler } from '../../../photonics-dmx/cueHandlers/CueHandler'
 import { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
@@ -39,6 +40,7 @@ function makeGraph(
     chainFanout: new ChainFanout(),
     venueFrameProcessor: new VenueFrameProcessor(),
     masterOutput,
+    faultHold: new OutputFaultHold(),
     accessoryOutput,
   }
   return new ControllerGraph(deps)

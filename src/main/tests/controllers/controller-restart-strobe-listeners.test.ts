@@ -16,6 +16,7 @@ import { ControllerGraph } from '../../controllers/ControllerGraph'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { buildDomainChainHandlers } from '../../controllers/cueRuntimeDomains'
 import { MasterOutputState } from '../../../photonics-dmx/controllers/MasterOutputState'
+import { OutputFaultHold } from '../../../photonics-dmx/controllers/OutputFaultHold'
 import { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
 import { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
@@ -53,6 +54,7 @@ describe('YARG cue handlers across controller restarts', () => {
       isAudioEnabled: () => false,
       getSenderManager: () => senderManager,
       chainFanout,
+      faultHold: new OutputFaultHold(),
       venueFrameProcessor: new VenueFrameProcessor(),
       masterOutput: new MasterOutputState(),
     })

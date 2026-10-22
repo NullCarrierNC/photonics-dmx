@@ -12,6 +12,7 @@ import { ControllerGraph } from '../../controllers/ControllerGraph'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
 import { MasterOutputState } from '../../../photonics-dmx/controllers/MasterOutputState'
+import { OutputFaultHold } from '../../../photonics-dmx/controllers/OutputFaultHold'
 import { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
 import { playCueThatFailsToStop } from '../../../photonics-dmx/tests/helpers/cueThatFailsToStop'
 import { stubbedManager, stubConfig } from './lifecycleStub'
@@ -32,6 +33,7 @@ function builtGraph(chainFanout = new ChainFanout()): ControllerGraph {
     chainFanout,
     venueFrameProcessor: new VenueFrameProcessor(),
     masterOutput: new MasterOutputState(),
+    faultHold: new OutputFaultHold(),
   })
   graph.buildChains()
   return graph

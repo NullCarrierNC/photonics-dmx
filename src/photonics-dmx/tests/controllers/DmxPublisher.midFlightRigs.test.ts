@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
@@ -81,7 +82,9 @@ async function flushMicrotasks(): Promise<void> {
 describe('DmxPublisher mid-flight rig add/remove', () => {
   it('adding a rig: new chain subscription drives publish after setRigChains', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
-    const publisher = new DmxPublisher(sender, null, new StrobeStateManager())
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
     const rigA = makeRig('A', 'la', 1)
     const lsmA = new LightStateManager()
     publisher.updateActiveRigs([rigA])
@@ -114,7 +117,9 @@ describe('DmxPublisher mid-flight rig add/remove', () => {
 
   it('removing a rig: chain unsubscribed, aggregated state cleared, no further publishes from old LSM', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
-    const publisher = new DmxPublisher(sender, null, new StrobeStateManager())
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
     const rigA = makeRig('A', 'la', 1)
     const rigB = makeRig('B', 'lb', 10)
     const lsmA = new LightStateManager()
@@ -160,7 +165,9 @@ describe('DmxPublisher mid-flight rig add/remove', () => {
     // chain may still emit (e.g. mid-tick), but its channels must not land on the wire
     // because its DmxLightManager is no longer in `_rigManagers`.
     const sender = makeMockSender({ wireSenders: ['sacn'] })
-    const publisher = new DmxPublisher(sender, null, new StrobeStateManager())
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
     const rigA = makeRig('A', 'la', 1)
     const rigB = makeRig('B', 'lb', 10)
     const lsmA = new LightStateManager()
@@ -190,7 +197,9 @@ describe('DmxPublisher mid-flight rig add/remove', () => {
 
   it('shutdown drops all chain subscriptions and clears aggregated state', async () => {
     const sender = makeMockSender({ wireSenders: ['sacn'] })
-    const publisher = new DmxPublisher(sender, null, new StrobeStateManager())
+    const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
+    })
     const lsmA = new LightStateManager()
     publisher.updateActiveRigs([makeRig('A', 'la', 1)])
     publisher.setRigChains([{ rigId: 'A', lightStateManager: lsmA }])

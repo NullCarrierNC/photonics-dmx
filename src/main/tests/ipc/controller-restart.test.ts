@@ -265,7 +265,6 @@ describe('ControllerManager restart', () => {
         clearManualBuffer: () => {
           output.manual = false
         },
-        liftFaultHold: () => {},
       })
       const registryInit = {
         initializeCueRegistry: jest.fn(() => onRegistryLoad()),

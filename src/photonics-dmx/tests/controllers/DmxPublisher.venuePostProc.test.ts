@@ -5,6 +5,7 @@
  */
 import { describe, expect, it, jest } from '@jest/globals'
 import { DmxPublisher, type PublisherTiming } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
@@ -114,6 +115,7 @@ function setup(
       : { enabled: options.venuePostProcessingEnabled },
   )
   const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+    faultHold: new OutputFaultHold(),
     timing,
     frameProcessor: venue,
   })
@@ -571,6 +573,7 @@ describe('DmxPublisher bloom bleed', () => {
       prepareRigFrame,
     }
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
       frameProcessor,
     })
     publisher.updateActiveRigs([makeRig(ROW)])
@@ -592,6 +595,7 @@ describe('DmxPublisher bloom bleed', () => {
       () => PASSTHROUGH_FRAME_RIG_VIEW,
     )
     const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
       frameProcessor: { isFrameProcessingActive: () => false, prepareRigFrame },
     })
     publisher.updateActiveRigs([makeRig(ROW)])
@@ -620,6 +624,7 @@ describe('DmxPublisher venue post-processing with strobes disabled', () => {
     let nowMs = 0
     const sender = fakeSenderManager()
     const publisher = new DmxPublisher(sender, null, strobe, {
+      faultHold: new OutputFaultHold(),
       masterOutput: master,
       frameProcessor: venue,
       timing: {

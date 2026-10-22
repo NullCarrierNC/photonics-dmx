@@ -12,6 +12,7 @@
  */
 import { beforeEach, describe, expect, it } from '@jest/globals'
 import { DmxPublisher, type PublisherTiming } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
@@ -73,7 +74,7 @@ function setup(outputRateHz?: number): Ctx {
     mockSenderManager,
     new LightStateManager(),
     new StrobeStateManager(),
-    { outputRateHz, timing },
+    { faultHold: new OutputFaultHold(), outputRateHz, timing },
   )
   const rig: DmxRig = {
     id: 'rig-1',

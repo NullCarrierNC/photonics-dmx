@@ -12,6 +12,7 @@ import { LightTransitionController } from '../../controllers/sequencer/LightTran
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { DmxLightManager } from '../../controllers/DmxLightManager'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import {
   ConfigStrobeType,
@@ -354,6 +355,7 @@ describe('a primary cue change on the wire', () => {
       isIpcEnabled: () => false,
     }
     const publisher = new DmxPublisher(sender as never, null, new StrobeStateManager(), {
+      faultHold: new OutputFaultHold(),
       outputRateHz: 44,
       timing: {
         now: () => clock.getCurrentTimeMs(),

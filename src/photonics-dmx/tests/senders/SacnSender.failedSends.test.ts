@@ -9,6 +9,7 @@ jest.mock('sacn', () => ({
 import { SacnSender } from '../../senders/SacnSender'
 import type { SenderError } from '../../senders/BaseSender'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { createMockLightingConfig, createMockRGBIP, rgbLight } from '../helpers/testFixtures'
@@ -39,7 +40,7 @@ async function sacnBehindPublisher(): Promise<void> {
     fakeSenderManager({ send: (_slot, buffer) => sacn.send(buffer) }),
     null,
     new StrobeStateManager(),
-    { outputRateHz: 44 },
+    { faultHold: new OutputFaultHold(), outputRateHz: 44 },
   )
   publisher.updateActiveRigs([
     {

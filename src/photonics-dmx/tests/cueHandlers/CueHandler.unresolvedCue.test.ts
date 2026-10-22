@@ -12,6 +12,7 @@ import type { ICueGroup } from '../../cues/interfaces/INetCueGroup'
 import { CueType, defaultCueData, type CueData } from '../../cues/types/cueTypes'
 import { DmxLightManager } from '../../controllers/DmxLightManager'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { ConfigStrobeType, FixtureTypes, type DmxRig, type RGBIO } from '../../types'
@@ -84,7 +85,9 @@ const STROBE_CHANNEL_RIG: DmxRig = {
 /** The value the publisher writes to the par's strobe channel for the slot `strobe` holds. */
 function strobeChannelValue(strobe: StrobeStateManager): number | undefined {
   const sender = fakeSenderManager()
-  const publisher = new DmxPublisher(sender, new LightStateManager(), strobe)
+  const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+    faultHold: new OutputFaultHold(),
+  })
   publisher.updateActiveRigs([STROBE_CHANNEL_RIG])
   const lit: RGBIO = {
     red: 255,

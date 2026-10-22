@@ -1,5 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
+import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import {
@@ -52,7 +54,9 @@ function makeMovingHeadRig(config: FixtureConfig): DmxRig {
 function publishFrame(rig: DmxRig, pan: number, tilt: number): Record<number, number> {
   const sender = fakeSenderManager()
   const { send } = sender
-  const publisher = new DmxPublisher(sender, new LightStateManager())
+  const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+    faultHold: new OutputFaultHold(),
+  })
   publisher.updateActiveRigs([rig])
   const state: RGBIO = {
     red: 255,

@@ -12,6 +12,7 @@
  */
 import { describe, expect, it, jest } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
@@ -98,7 +99,7 @@ function setup(lights: LightSpec[]): {
   const sender = fakeSenderManager()
   const lsm = new LightStateManager()
   const strobe = new StrobeStateManager()
-  const publisher = new DmxPublisher(sender, lsm, strobe)
+  const publisher = new DmxPublisher(sender, lsm, strobe, { faultHold: new OutputFaultHold() })
   publisher.updateActiveRigs([makeRig(lights)])
   return {
     publisher,

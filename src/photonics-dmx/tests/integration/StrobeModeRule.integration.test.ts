@@ -12,6 +12,7 @@ import { CueHandler } from '../../cueHandlers/CueHandler'
 import { getEffectSingleColor } from '../../effects/effectSingleColor'
 import { DmxLightManager } from '../../controllers/DmxLightManager'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { MasterOutputState } from '../../controllers/MasterOutputState'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { Sequencer } from '../../controllers/sequencer/Sequencer'
@@ -143,7 +144,10 @@ async function framesUnderStrobe(
   const sequencer = new Sequencer(new LightTransitionController(lightStateManager), clock)
   const sender = fakeSenderManager()
   const strobe = new StrobeStateManager(masterOutput)
-  const publisher = new DmxPublisher(sender, null, strobe, { masterOutput })
+  const publisher = new DmxPublisher(sender, null, strobe, {
+    faultHold: new OutputFaultHold(),
+    masterOutput,
+  })
   publisher.updateActiveRigs([{ id: 'rig', name: 'Rig', active: true, config }])
   const registry = CueRegistry.create()
   registry.registerGroup({

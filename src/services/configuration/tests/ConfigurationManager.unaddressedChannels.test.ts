@@ -2,6 +2,7 @@ import * as nodePath from 'path'
 import { describe, expect, it, jest } from '@jest/globals'
 import { ConfigurationManager } from '../ConfigurationManager'
 import { DmxPublisher } from '../../../photonics-dmx/controllers/DmxPublisher'
+import { OutputFaultHold } from '../../../photonics-dmx/controllers/OutputFaultHold'
 import type { PublisherSenders } from '../../../photonics-dmx/controllers/SenderManager'
 import { StrobeStateManager } from '../../../photonics-dmx/controllers/StrobeStateManager'
 import { LightStateManager } from '../../../photonics-dmx/controllers/sequencer/LightStateManager'
@@ -155,7 +156,9 @@ function publishRaw(rig: DmxRig, states: Record<string, RGBIO>): Record<number, 
     },
     sendIpc: () => {},
   }
-  const publisher = new DmxPublisher(senders, new LightStateManager(), new StrobeStateManager())
+  const publisher = new DmxPublisher(senders, new LightStateManager(), new StrobeStateManager(), {
+    faultHold: new OutputFaultHold(),
+  })
   publisher.updateActiveRigs([rig])
   publisher.publish(new Map(Object.entries(states)))
   publisher.shutdown()

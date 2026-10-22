@@ -4,6 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
+import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { rgbLight, createMockRGBIP, createMockLightingConfig } from '../helpers/testFixtures'
@@ -20,7 +22,12 @@ describe('DmxPublisher', () => {
   beforeEach(() => {
     mockSenderManager = fakeSenderManager()
     mockLightStateManager = new LightStateManager()
-    publisher = new DmxPublisher(mockSenderManager, mockLightStateManager)
+    publisher = new DmxPublisher(
+      mockSenderManager,
+      mockLightStateManager,
+      new StrobeStateManager(),
+      { faultHold: new OutputFaultHold() },
+    )
   })
 
   it('publish calls sender send with merged buffer when rigs are active', () => {
@@ -124,7 +131,12 @@ describe('DmxPublisher', () => {
     }
 
     function publishWithNoPanTilt(rig: DmxRig): Record<number, number> {
-      const pub = new DmxPublisher(mockSenderManager, mockLightStateManager)
+      const pub = new DmxPublisher(
+        mockSenderManager,
+        mockLightStateManager,
+        new StrobeStateManager(),
+        { faultHold: new OutputFaultHold() },
+      )
       pub.updateActiveRigs([rig])
       const lights = new Map<string, RGBIO>()
       lights.set('mh-1', {
@@ -167,7 +179,12 @@ describe('DmxPublisher', () => {
       const bufFallback = publishWithNoPanTilt(rig)
 
       const liveSender = fakeSenderManager()
-      const pubLive = new DmxPublisher(liveSender, new LightStateManager())
+      const pubLive = new DmxPublisher(
+        liveSender,
+        new LightStateManager(),
+        new StrobeStateManager(),
+        { faultHold: new OutputFaultHold() },
+      )
       pubLive.updateActiveRigs([rig])
       const lightsLive = new Map<string, RGBIO>()
       lightsLive.set('mh-1', {
@@ -229,7 +246,12 @@ describe('DmxPublisher', () => {
       const bufFallback = publishWithNoPanTilt(rig)
 
       const liveSender = fakeSenderManager()
-      const pubLive = new DmxPublisher(liveSender, new LightStateManager())
+      const pubLive = new DmxPublisher(
+        liveSender,
+        new LightStateManager(),
+        new StrobeStateManager(),
+        { faultHold: new OutputFaultHold() },
+      )
       pubLive.updateActiveRigs([rig])
       const lightsLive = new Map<string, RGBIO>()
       lightsLive.set('mh-1', {

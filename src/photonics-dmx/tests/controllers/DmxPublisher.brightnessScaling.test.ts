@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
@@ -84,6 +85,7 @@ function setup(
     sender,
     new LightStateManager(),
     strobeManager ?? new StrobeStateManager(),
+    { faultHold: new OutputFaultHold() },
   )
   publisher.updateActiveRigs([makeRig(lights)])
   return {

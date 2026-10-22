@@ -10,6 +10,7 @@ jest.mock('electron', () => ({
 import { PreferencesConfigFile } from '../PreferencesConfigFile'
 import { DEFAULT_PREFERENCES } from '../configurationDefaults'
 import { DmxPublisher } from '../../../photonics-dmx/controllers/DmxPublisher'
+import { OutputFaultHold } from '../../../photonics-dmx/controllers/OutputFaultHold'
 import { LightStateManager } from '../../../photonics-dmx/controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../../photonics-dmx/controllers/StrobeStateManager'
 import {
@@ -95,6 +96,7 @@ function publisherFromStoredRate(storedHz: number) {
   })
   const timing = new ManualPublisherTiming()
   const publisher = new DmxPublisher(senders, new LightStateManager(), new StrobeStateManager(), {
+    faultHold: new OutputFaultHold(),
     outputRateHz: prefs.globalDmxPublishingRateHz ?? DMX_OUTPUT_REFRESH_RATE_HZ_MAX,
     timing,
   })

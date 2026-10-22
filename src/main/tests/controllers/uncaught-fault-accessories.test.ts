@@ -68,7 +68,11 @@ describe('an uncaught exception while accessories write', () => {
       sender,
       new LightStateManager(),
       manager.getChainFanout().strobeState,
-      { masterOutput: manager.getMasterOutput(), accessoryOutput: manager.getAccessoryOutput() },
+      {
+        faultHold: manager.getFaultHold(),
+        masterOutput: manager.getMasterOutput(),
+        accessoryOutput: manager.getAccessoryOutput(),
+      },
     )
     const light = rgbLight({ id: 'front-1', group: 'front', position: 1 })
     const config = createMockLightingConfig({

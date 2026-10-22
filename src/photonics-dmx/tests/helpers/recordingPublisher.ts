@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals'
 import { performance } from 'perf_hooks'
 import { DmxPublisher, type PublisherTiming } from '../../controllers/DmxPublisher'
+import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { SenderManager } from '../../controllers/SenderManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import type { LightStateManager } from '../../controllers/sequencer/LightStateManager'
@@ -50,6 +51,7 @@ export function createRecordingPublisher(options: RecordingPublisherOptions): Re
   })
   const strobeState = options.strobeState ?? new StrobeStateManager()
   const publisher = new DmxPublisher(senderManager, null, strobeState, {
+    faultHold: new OutputFaultHold(),
     outputRateHz: options.outputRateHz,
     timing: options.timing,
   })
