@@ -1,9 +1,9 @@
 /**
  * Refuses a jest.config.js, or a Jest command line in a script, hook or workflow, that loosens
  * coverage against a base, with the rules in coverageThresholdCore.cjs. The working tree is held to
- * HEAD and where it meets its upstream or `development`. With `--pushed`, as the pre-push hook runs
- * it, each pushed commit is held to what the remote has, a new release tag to the release before
- * it, as CI holds it, and `COVERAGE_BASE_REF` adds a base.
+ * the last commit and, outside a push, to its branch base, as workingTreeBases gives them. With
+ * `--pushed`, as the pre-push hook runs it, each pushed commit is held to what the remote has, a
+ * new release tag to the release before it, as CI holds it, and `COVERAGE_BASE_REF` adds a base.
  */
 import { execFileSync } from 'node:child_process'
 import {
@@ -27,6 +27,8 @@ const {
   parsePushedRefs,
   isReleaseTag,
   releaseBases,
+  branchBase,
+  workingTreeBases,
   namedBases,
   commandLineOverrides,
   narrowedCommandLines,
@@ -40,8 +42,6 @@ const {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CONFIG = 'jest.config.js'
-/** Where a branch meets the mainline, for a branch with no upstream. */
-const MAINLINE = ['development', 'origin/development']
 /** Script and TypeScript sources, in every module flavour. */
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/
 
@@ -134,26 +134,11 @@ function configAt(commit) {
 }
 
 /**
- * @param {string} commit
- * @param {string[]} refs tried in order
- * @returns {string | null} where `commit` meets the first ref that resolves
+ * @param {string} ref a branch, `refs/heads/` ref or HEAD
+ * @returns {string | null} the ref it tracks
  */
-function mergeBase(commit, refs) {
-  for (const ref of refs) {
-    const base = git(['merge-base', commit, ref])
-    if (base) return base
-  }
-  return null
-}
-
-/** @param {string} branch a branch name or `refs/heads/` ref @returns {string[]} its upstream */
-function upstreamOf(branch) {
-  const upstream = git([
-    'rev-parse',
-    '--symbolic-full-name',
-    `${branch.replace(/^refs\/heads\//, '')}@{upstream}`,
-  ])
-  return upstream ? [upstream] : []
+function upstreamOf(ref) {
+  return git(['rev-parse', '--abbrev-ref', `${ref.replace(/^refs\/heads\//, '')}@{upstream}`])
 }
 
 /**
@@ -166,24 +151,22 @@ function upstreamOf(branch) {
  * }} Comparison
  */
 
-/** How releaseBases and namedBases in coverageThresholdCore.cjs read git. */
+/** How the bases in coverageThresholdCore.cjs read git. */
 const readers = {
-  mergeBase: (commit, other) => mergeBase(commit, [other]),
+  mergeBase: (commit, other) => git(['merge-base', commit, other]),
   commitOf,
   releaseBefore,
 }
 
 const workingTree = evaluate(join(root, CONFIG))
+const named = process.env.COVERAGE_BASE_REF
+const [lastCommit, ...branch] = workingTreeBases({
+  ...readers,
+  upstream: upstreamOf('HEAD'),
+  named: Boolean(named),
+})
 /** @type {Comparison[]} */
-const comparisons = [
-  {
-    what: 'the working tree',
-    at: null,
-    current: workingTree,
-    base: 'HEAD',
-    against: 'the last commit',
-  },
-]
+const comparisons = [{ what: 'the working tree', at: null, current: workingTree, ...lastCommit }]
 
 if (process.argv.includes('--pushed')) {
   for (const ref of parsePushedRefs(readFileSync(0, 'utf8'))) {
@@ -197,27 +180,22 @@ if (process.argv.includes('--pushed')) {
       }
       continue
     }
+    const head = { ...readers, head: ref.localSha, name: 'it', upstream: upstreamOf(ref.localRef) }
     comparisons.push({
       what: ref.localRef,
       at: ref.localSha,
       current: configAt(ref.localSha),
-      base: remote
-        ? ref.remoteSha
-        : mergeBase(ref.localSha, [...upstreamOf(ref.localRef), ...MAINLINE]),
-      against: remote ? `${ref.remoteRef} on the remote` : 'its branch base',
+      ...(remote
+        ? { base: ref.remoteSha, against: `${ref.remoteRef} on the remote` }
+        : branchBase(head)),
     })
   }
 } else {
-  comparisons.push({
-    what: 'the working tree',
-    at: null,
-    current: workingTree,
-    base: mergeBase('HEAD', [...upstreamOf('HEAD'), ...MAINLINE]),
-    against: 'the branch base',
-  })
+  for (const base of branch) {
+    comparisons.push({ what: 'the working tree', at: null, current: workingTree, ...base })
+  }
 }
 
-const named = process.env.COVERAGE_BASE_REF
 if (named) {
   const { bases, note } = namedBases({
     named,

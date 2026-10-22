@@ -34,8 +34,6 @@ const LIST = 'metrics/cue-sim-fingerprints.txt'
 const NODE_DATA = 'resources/defaults/node-data'
 const WRITE = 'npm run cue-sim:check -- --write'
 const STAGED = process.argv.includes('--staged')
-/** Where a branch with no upstream meets the mainline. */
-const MAINLINE = ['development', 'origin/development']
 /** A cue runs in well under a second, so one past this is stuck. */
 const CUE_TIMEOUT_MS = 30_000
 /** Loading the simulator compiles the engine through ts-node. */
@@ -61,21 +59,12 @@ function git(args) {
 }
 
 /**
- * @param {string} commit
- * @param {string} ref the branch `commit` is pushed from, or HEAD
- * @returns {string | null} where `commit` meets the ref's upstream or, failing that, development
+ * @param {string} ref a branch, `refs/heads/` ref or HEAD
+ * @returns {string | null} the ref it tracks
  */
-function branchBase(commit, ref) {
-  const upstream = git([
-    'rev-parse',
-    '--symbolic-full-name',
-    `${ref.replace(/^refs\/heads\//, '')}@{upstream}`,
-  ])?.trim()
-  for (const other of [...(upstream ? [upstream] : []), ...MAINLINE]) {
-    const base = git(['merge-base', commit, other])?.trim()
-    if (base) return base
-  }
-  return null
+function upstreamOf(ref) {
+  const name = `${ref.replace(/^refs\/heads\//, '')}@{upstream}`
+  return git(['rev-parse', '--abbrev-ref', name])?.trim() || null
 }
 
 /** @param {string | null} base @param {string} tip @param {string} path */
@@ -114,9 +103,10 @@ function checkCueVersions(staged) {
     notes,
   } = cueVersionBases({
     pushed: process.argv.includes('--pushed') ? parsePushedRefs(readFileSync(0, 'utf8')) : null,
+    staged: staged !== null,
     namedBase: staged ? undefined : process.env.CUE_VERSION_BASE_REF,
     hasCommit: (sha) => git(['cat-file', '-e', `${sha}^{commit}`]) !== null,
-    branchBase,
+    upstreamOf,
     mergeBase: (commit, other) => git(['merge-base', commit, other])?.trim() || null,
     commitOf: (ref) => git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])?.trim() || null,
     releaseBefore: (commit) =>
