@@ -9,6 +9,10 @@ import { CueHandler } from '../../cueHandlers/CueHandler'
 import { AudioCueHandler } from '../../cueHandlers/AudioCueHandler'
 import { createAudioMotionCoordinator } from '../../cueHandlers/audioMotionCoordinator'
 import { AudioCueRegistry } from '../../cues/registries/AudioCueRegistry'
+import { AudioCueProcessor } from '../../processors/AudioCueProcessor'
+import { DEFAULT_AUDIO_CONFIG } from '../../listeners/Audio/AudioConfig'
+import { noopRuntimeBroadcaster } from '../../runtime/broadcaster'
+import { AudioFrameDriver, audioAnalysisFrame, type AudioFrameState } from '../AudioFrameDriver'
 import { getCueRegistry } from '../../cues/registries/cueRegistries'
 import { YargNetworkListener } from '../../listeners/YARG/YargNetworkListener'
 import {
@@ -53,6 +57,11 @@ export interface WireRunOptions {
   yargLibrary?: string
   /** The audio library the audio registry is limited to. */
   audioLibrary?: string
+  /**
+   * Audio frames go through the audio processor with audio strobes on, whose energy trigger rolls
+   * the strobe from each frame's level. The frames' own strobe is unused.
+   */
+  audioTrigger?: boolean
   /** The RB3 library the RB3 registry is limited to. */
   rb3Library?: string
   /**
@@ -144,6 +153,7 @@ export class WireRun {
   private readonly masterOutput: MasterOutputState
   private yargHandler: CueHandler | null = null
   private audioHandler: AudioCueHandler | null = null
+  private audioProcessor: AudioCueProcessor | null = null
   private listener: YargNetworkListener | null = null
   private rb3Handler: CueHandler | null = null
   private rb3Processor: Rb3StageKitCueProcessor | null = null
@@ -251,6 +261,50 @@ export class WireRun {
     return handler
   }
 
+  /**
+   * What each audio frame goes to: the audio cue handler, or the audio processor with audio
+   * strobes on when the run takes its strobe from the energy trigger.
+   */
+  public audioFrames(getState: () => AudioFrameState): Pick<AudioFrameDriver, 'dispatch'> {
+    if (!this.options.audioTrigger) {
+      return new AudioFrameDriver(this.audio(), getState, () => this.beat())
+    }
+    const processor = this.triggeredAudio()
+    return {
+      dispatch: async (transient = {}) => {
+        const state = getState()
+        processor.setActiveCueType(state.cue)
+        processor.processAudioData(audioAnalysisFrame(state, transient.beat !== undefined))
+      },
+    }
+  }
+
+  /** The audio processor, built and started on first use with the audio library chosen. */
+  private triggeredAudio(): AudioCueProcessor {
+    if (this.audioProcessor) {
+      return this.audioProcessor
+    }
+    const library = this.options.audioLibrary
+    if (library === undefined) {
+      throw new Error('An audio step needs an audio library')
+    }
+    const registry = AudioCueRegistry.getInstance()
+    registry.setEnabledGroups([library])
+    const processor = new AudioCueProcessor(
+      this.fanout,
+      noopRuntimeBroadcaster(),
+      { ...DEFAULT_AUDIO_CONFIG, enabled: true, strobeEnabled: true },
+      undefined,
+      null,
+      MANUAL_MOTION_TIMING.getMotionCueMinimumHoldMs,
+      MANUAL_MOTION_TIMING.getMotionCueProbabilityPercent,
+    )
+    setManualMotion(processor, registry, this.options.motion ?? null)
+    processor.start()
+    this.audioProcessor = processor
+    return processor
+  }
+
   /** A YARG or RB3 cue handler on this chain, with the manual motion cue when there is one. */
   private netCueHandler(registry: ReturnType<typeof getCueRegistry>): CueHandler {
     const handler = new CueHandler(this.chain.dmxLightManager, this.chain.sequencer, {
@@ -327,6 +381,7 @@ export class WireRun {
       this.rb3Handler?.shutdown()
       this.yargHandler?.shutdown()
       this.audioHandler?.destroy()
+      this.audioProcessor?.shutdown()
       this.publisher.shutdown()
     } finally {
       this.throttles.forEach((throttle) => throttle.stop())
@@ -336,6 +391,7 @@ export class WireRun {
       this.rb3Handler = null
       this.yargHandler = null
       this.audioHandler = null
+      this.audioProcessor = null
       this.fanout.strobeState.dispose()
       this.chain.dispose()
     }

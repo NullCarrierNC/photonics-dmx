@@ -67,6 +67,8 @@ export interface WireScenario {
   rig?: RigSpec
   yargLibrary?: string
   audioLibrary?: string
+  /** Audio frames go through the audio processor's energy trigger, which rolls their strobe. */
+  audioTrigger?: boolean
   rb3Library?: string
   /** RB3 cue mode (the default) or direct mode, which maps StageKit LEDs with no cues. */
   rb3Mode?: 'cue' | 'direct'
@@ -135,6 +137,8 @@ export function scenarioProblems(raw: unknown): string[] {
         problems.push(`steps[${index}].type must be one of ${[...STEP_TYPES].join(', ')}`)
       } else if (!INSTANT_STEPS.has(step.type) && !(Number(step.durationMs) > 0)) {
         problems.push(`steps[${index}].durationMs must be above 0`)
+      } else if (raw.audioTrigger === true && step.type === 'audio' && step.strobe !== undefined) {
+        problems.push(`steps[${index}] carries a strobe, which the energy trigger rolls`)
       } else if (
         step.type === 'console' &&
         (typeof step.rig !== 'string' || !isPlainObject(step.buffer))

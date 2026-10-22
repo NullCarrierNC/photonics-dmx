@@ -17,6 +17,7 @@ import {
   rollStrobeCueType,
 } from '../../../photonics-dmx/processors/audioStrobeHelpers'
 import { AudioCueProcessor } from '../../../photonics-dmx/processors/AudioCueProcessor'
+import { audioStrobePeriodMs } from '../../../photonics-dmx/cues/types/audioCueTypes'
 import { DEFAULT_AUDIO_CONFIG } from '../../../photonics-dmx/listeners/Audio/AudioConfig'
 import type { AudioLightingData } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
 import { RigChain } from '../../../photonics-dmx/controllers/RigChain'
@@ -289,10 +290,14 @@ describe.each([
   })
 
   it('is raised by a loud passage and released by a quiet one', () => {
+    let nowMs = 0
+    const nowSpy = jest.spyOn(performance, 'now').mockImplementation(() => nowMs)
     const { processor, chain } = strobingProcessor(firstLook)
     try {
       processor.processAudioData(frameAt(0.9))
       const raised = processor.getEffectiveStrobeCueType()
+      processor.processAudioData(frameAt(0.1))
+      nowMs = audioStrobePeriodMs(strobe)
       processor.processAudioData(frameAt(0.1))
 
       expect(raised).toBe(strobe)
@@ -300,6 +305,7 @@ describe.each([
     } finally {
       processor.shutdown()
       chain.dispose()
+      nowSpy.mockRestore()
     }
   })
 

@@ -23,8 +23,7 @@ const CONFIG: AudioConfig = { ...DEFAULT_AUDIO_CONFIG, enabled: true }
  * Synthesises one audio analysis frame from the live {@link AudioFrameState} and hands it to the
  * {@link AudioCueHandler}, as the audio processor does for each captured frame. A beat transient
  * marks its frame as a detected beat and raises the beat on the sequencer once the frame's cues
- * are dispatched, without waiting on them. The spectrum is flat at the live level, so every band
- * and the overall energy read the same value.
+ * are dispatched, without waiting on them.
  */
 export class AudioFrameDriver implements SimDriver {
   constructor(
@@ -36,7 +35,7 @@ export class AudioFrameDriver implements SimDriver {
   public async dispatch(transient: FrameTransient = {}): Promise<void> {
     const state = this.getState()
     const dispatched = this.handler.handleAudioData(
-      this.buildFrame(state, transient.beat !== undefined),
+      audioAnalysisFrame(state, transient.beat !== undefined),
       CONFIG,
       state.cue,
       state.secondary,
@@ -57,19 +56,26 @@ export class AudioFrameDriver implements SimDriver {
   public shutdown(): void {
     this.handler.destroy()
   }
+}
 
-  private buildFrame(state: AudioFrameState, beat: boolean): AudioLightingData {
-    const level = Math.max(0, Math.min(1, state.level))
-    return {
-      timestamp: Date.now(),
-      overallLevel: level,
-      bpm: state.bpm > 0 ? state.bpm : null,
-      beatDetected: beat,
-      energy: level,
-      amplitude: level,
-      rawFrequencyData: new Array<number>(CONFIG.fftSize / 2).fill(Math.round(level * 255)),
-      sampleRate: SAMPLE_RATE,
-      fftSize: CONFIG.fftSize,
-    }
+/**
+ * One audio analysis frame at the state's level and tempo, its spectrum flat at that level so every
+ * band and the overall energy read the same value.
+ */
+export function audioAnalysisFrame(
+  state: Pick<AudioFrameState, 'level' | 'bpm'>,
+  beat: boolean,
+): AudioLightingData {
+  const level = Math.max(0, Math.min(1, state.level))
+  return {
+    timestamp: Date.now(),
+    overallLevel: level,
+    bpm: state.bpm > 0 ? state.bpm : null,
+    beatDetected: beat,
+    energy: level,
+    amplitude: level,
+    rawFrequencyData: new Array<number>(CONFIG.fftSize / 2).fill(Math.round(level * 255)),
+    sampleRate: SAMPLE_RATE,
+    fftSize: CONFIG.fftSize,
   }
 }
