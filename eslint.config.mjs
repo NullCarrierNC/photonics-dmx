@@ -15,6 +15,12 @@ const PLATFORM_CHOICE = [
   .map((choice) => `${choice} > MemberExpression`)
   .join(', ')
 
+const TEST_FN = '/^(describe|it|test)$/'
+/** A member read on `describe`, `it` or `test`, directly, through a modifier or an object. */
+const ON_TEST_FN = `:matches([object.name=${TEST_FN}], [object.object.name=${TEST_FN}], [object.property.name=${TEST_FN}])`
+/** A member named `key`, as `.key` or `['key']`. */
+const NAMED = (key) => `:matches([property.name='${key}'], [property.value='${key}'])`
+
 export default defineConfig([
   // scripts/ holds local-only generators the repository does not carry, so lint leaves it alone and
   // gives the same answer on every machine.
@@ -123,14 +129,16 @@ export default defineConfig([
       '@typescript-eslint/no-empty-function': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
       // A focused or skipped test leaves tests unrun while the suite passes, however it is reached.
-      // The one skip allowed is a branch of a choice that starts with `process.platform`.
+      // The one skip allowed is a branch of a choice that starts with `process.platform`. The test
+      // functions keep their own names, so each skip and focus is a member read the selectors see.
       'no-restricted-syntax': [
         'error',
         ...[
-          "MemberExpression[property.name='only'][object.name=/^(describe|it|test)$/]",
-          "MemberExpression[property.name='only'][object.object.name=/^(describe|it|test)$/]",
-          `MemberExpression[property.name='skip'][object.name=/^(describe|it|test)$/]:not(${PLATFORM_CHOICE})`,
-          `MemberExpression[property.name='skip'][object.object.name=/^(describe|it|test)$/]:not(${PLATFORM_CHOICE})`,
+          `MemberExpression${NAMED('only')}${ON_TEST_FN}`,
+          `MemberExpression${NAMED('skip')}${ON_TEST_FN}:not(${PLATFORM_CHOICE})`,
+          `VariableDeclarator[init.name=${TEST_FN}] > ObjectPattern > Property:matches([key.name=/^(only|skip)$/], [key.value=/^(only|skip)$/])`,
+          `VariableDeclarator[id.type='Identifier'][init.name=${TEST_FN}]`,
+          `ImportSpecifier[imported.name=${TEST_FN}]:not([local.name=${TEST_FN}])`,
           'CallExpression > Identifier.callee[name=/^(xit|xdescribe|xtest|fit|fdescribe)$/]',
           'MemberExpression > Identifier.object[name=/^(xit|xdescribe|xtest|fit|fdescribe)$/]',
         ].map((selector) => ({
