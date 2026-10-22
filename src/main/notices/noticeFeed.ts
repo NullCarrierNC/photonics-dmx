@@ -19,6 +19,8 @@ const NOTICE_SUMMARY_MAX_CHARS = 280
 const NOTICE_IMAGE_ALT_MAX_CHARS = 200
 const NOTICE_YARG_VERSIONS_MAX = 20
 const NOTICE_YARG_VERSION_MAX_CHARS = 32
+/** Bounds what semver parses for a release version and an appliesTo range. */
+const NOTICE_SEMVER_MAX_CHARS = 64
 
 const PHOTONICS_HOST = 'photonics.rocks'
 const GITHUB_HOST = 'github.com'
@@ -98,6 +100,9 @@ const isYargVersionList = (value: unknown): value is string[] =>
 
 const isNoticeTime = (value: unknown): value is string => parseNoticeTime(value) !== null
 
+const isSemverText = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= NOTICE_SEMVER_MAX_CHARS
+
 function validateImage(value: unknown, imageBases: readonly string[]): NoticeImage | null {
   if (!isPlainObject(value)) return null
   const { url, width, height, alt } = value
@@ -125,12 +130,12 @@ export function validateNotice(raw: unknown, imageBases: readonly string[]): Not
   if (url !== null && (typeof url !== 'string' || !isAllowedNoticeLink(url))) return null
   let releaseVersion: string | null = null
   if (kind === 'release') {
-    if (typeof version !== 'string' || semver.valid(version) === null) return null
+    if (!isSemverText(version) || semver.valid(version) === null) return null
     releaseVersion = version
   } else if (version !== null) {
     return null
   }
-  if (typeof appliesTo !== 'string' || semver.validRange(appliesTo) === null) return null
+  if (!isSemverText(appliesTo) || semver.validRange(appliesTo) === null) return null
   if (!isYargVersionList(yargVersions)) return null
   if (!isNoticeTime(published)) return null
   if (expires !== null && !isNoticeTime(expires)) return null

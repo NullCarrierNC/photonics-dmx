@@ -69,6 +69,7 @@ describe('validateNotice', () => {
     ['news with a version', { version: '0.8.1' }],
     ['invalid appliesTo', { appliesTo: 'not a range' }],
     ['appliesTo missing', { appliesTo: undefined }],
+    ['appliesTo over 64 characters', { appliesTo: `${'<0.8.1 || '.repeat(7)}<0.8.1` }],
     ['yargVersions not an array', { yargVersions: '6.0.0' }],
     ['yargVersions holding a number', { yargVersions: ['6.0.0', 6] }],
     ['more than 20 yargVersions', { yargVersions: Array.from({ length: 21 }, (_, i) => `${i}`) }],
@@ -111,6 +112,20 @@ describe('validateNotice', () => {
   it('drops a release whose version is missing or not semver', () => {
     expect(validateNotice(releaseItem({ version: null }), IMAGE_BASES)).toBeNull()
     expect(validateNotice(releaseItem({ version: 'v0.8' }), IMAGE_BASES)).toBeNull()
+  })
+
+  it('drops a release whose version runs over 64 characters', () => {
+    const version = `1.0.0-${'a'.repeat(59)}`
+
+    expect(validateNotice(releaseItem({ version }), IMAGE_BASES)).toBeNull()
+  })
+
+  it('keeps an appliesTo and a release version of exactly 64 characters', () => {
+    const appliesTo = `${'<0.8.1 || '.repeat(5)}>=0.0.0-${'a'.repeat(6)}`
+    const version = `1.0.0-${'a'.repeat(58)}`
+    const notice = validateNotice(releaseItem({ appliesTo, version }), IMAGE_BASES)
+
+    expect([notice?.appliesTo.length, notice?.version?.length]).toEqual([64, 64])
   })
 
   it('keeps a notice whose url is null', () => {
