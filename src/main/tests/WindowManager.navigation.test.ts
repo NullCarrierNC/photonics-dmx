@@ -43,11 +43,18 @@ describe('WindowManager keeps each page where it loaded', () => {
     jest.clearAllMocks()
   })
 
-  it.each(OPENERS)('the %s window hands an http(s) link to the system browser', (_, open) => {
+  it.each(OPENERS)('the %s window hands an allowed link to the system browser', (_, open) => {
+    const handler = windowOpenHandler(builtWindow(open))
+
+    expect(handler({ url: 'https://photonics.rocks/docs/' })).toEqual({ action: 'deny' })
+    expect(shell.openExternal).toHaveBeenCalledWith('https://photonics.rocks/docs/')
+  })
+
+  it.each(OPENERS)('the %s window opens nothing for a host off the allowlist', (_, open) => {
     const handler = windowOpenHandler(builtWindow(open))
 
     expect(handler({ url: 'https://example.com/docs' })).toEqual({ action: 'deny' })
-    expect(shell.openExternal).toHaveBeenCalledWith('https://example.com/docs')
+    expect(shell.openExternal).not.toHaveBeenCalled()
   })
 
   it.each(OPENERS)('the %s window opens nothing for a file link', (_, open) => {

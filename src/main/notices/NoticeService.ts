@@ -53,7 +53,8 @@ export interface NoticeServiceOptions {
   prefs: NoticePrefsStore
   /** Tells every window the notices changed. */
   broadcast: (snapshot: NoticesSnapshot) => void
-  openExternal: (url: string) => Promise<void>
+  /** Opens a link in the browser, false when it is refused. */
+  openExternal: (url: string) => Promise<boolean>
   now?: () => number
   timeoutMs?: number
 }
@@ -203,8 +204,7 @@ export class NoticeService {
   async openLink(id: number): Promise<boolean> {
     const notice = this.shownNotice(id)
     if (!notice?.url || !isAllowedNoticeLink(notice.url)) return false
-    await this.options.openExternal(notice.url)
-    return true
+    return this.options.openExternal(notice.url)
   }
 
   /** A shown notice's image as a data URL, from the cache or fetched now, or null without one. */

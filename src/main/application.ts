@@ -13,6 +13,7 @@ import {
   normalizeNoticePrefs,
 } from '../services/configuration/configurationDefaults'
 import { NoticeService } from './notices/NoticeService'
+import { openExternalLink } from './externalLinks'
 import { packagedSmokeReportPath, reportPackagedSmoke } from './packagedSmoke'
 import { resolveNoticeEndpoints } from './notices/noticeEndpoints'
 import { BUILD_NOTICE_CHANNEL } from '../shared/notices'
@@ -154,11 +155,7 @@ export class Application {
 
   private helpMenuActions(notices: NoticeService): HelpMenuActions {
     return {
-      openDocumentation: () => {
-        shell
-          .openExternal(DOCUMENTATION_URL)
-          .catch((error) => log.error('Failed to open the documentation:', error))
-      },
+      openDocumentation: () => void openExternalLink(DOCUMENTATION_URL),
       // The page asks main for the check once it shows, so staying on unsaved work checks nothing.
       checkForUpdates: () => this.showNotificationsPage(notices),
       openLogsFolder: () => {
@@ -166,11 +163,7 @@ export class Application {
           if (error) log.error(`Failed to open the logs folder: ${error}`)
         })
       },
-      reportBug: () => {
-        shell
-          .openExternal(REPORT_BUG_URL)
-          .catch((error) => log.error('Failed to open the issue page:', error))
-      },
+      reportBug: () => void openExternalLink(REPORT_BUG_URL),
     }
   }
 
@@ -187,7 +180,7 @@ export class Application {
         set: (notices, options) => config.updatePreferences({ notices }, options),
       },
       broadcast: (snapshot) => sendToAllWindows(RENDERER_RECEIVE.NOTICES_CHANGED, snapshot),
-      openExternal: (url) => shell.openExternal(url),
+      openExternal: openExternalLink,
     })
     return this.notices
   }

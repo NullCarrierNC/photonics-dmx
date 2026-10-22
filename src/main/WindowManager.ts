@@ -1,7 +1,6 @@
 import {
   BrowserWindow,
   dialog,
-  shell,
   screen,
   type RenderProcessGoneDetails,
   type WebContents,
@@ -14,6 +13,7 @@ import { RENDERER_RECEIVE } from '../shared/ipcChannels'
 import type { PopOutWindows } from '../shared/ipc/common'
 import type { AudioLightingData } from '../photonics-dmx/listeners/Audio/AudioTypes'
 import { denyWebContentsWillNavigate } from './rendererSessionSecurity'
+import { openExternalLink } from './externalLinks'
 import { rendererPageUrl } from './rendererScheme'
 import { devServerUrl } from './rendererOrigin'
 import { createLogger } from '../shared/logger'
@@ -118,26 +118,6 @@ export class WindowManager {
    */
   public setControllerManager(controllerManager: ControllerManager): void {
     this.controllerManager = controllerManager
-  }
-
-  /**
-   * Opens a renderer-supplied URL in the system browser, allowing only http(s). Anything else
-   * (file:, smb:, custom protocol handlers, unparseable strings) is dropped and logged, since a
-   * compromised renderer must not be able to launch arbitrary local handlers via window.open.
-   */
-  private openExternalSafely(url: string): void {
-    let scheme: string
-    try {
-      scheme = new URL(url).protocol
-    } catch {
-      log.warn(`Blocked window.open to unparseable URL: ${url}`)
-      return
-    }
-    if (scheme !== 'http:' && scheme !== 'https:') {
-      log.warn(`Blocked window.open to non-http(s) URL: ${url}`)
-      return
-    }
-    shell.openExternal(url).catch((err) => log.error(`Failed to open ${url} externally:`, err))
   }
 
   /** The window open in a role, or null when there is none or it has been destroyed. */
@@ -269,7 +249,7 @@ export class WindowManager {
     )
 
     window.webContents.setWindowOpenHandler((details) => {
-      this.openExternalSafely(details.url)
+      void openExternalLink(details.url)
       return { action: 'deny' }
     })
     denyWebContentsWillNavigate(window.webContents)
