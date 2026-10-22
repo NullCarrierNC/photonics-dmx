@@ -54,6 +54,33 @@ describe('pushedTreeProblems', () => {
     ])
   })
 
+  it('leaves out a node_modules link at the top of the tree', () => {
+    const pushed = [ref('refs/heads/feature', head)]
+
+    expect(
+      pushedTreeProblems({ pushed, head, changes: ['?? node_modules'], moduleLink: true }),
+    ).toEqual([])
+    expect(
+      pushedTreeProblems({
+        pushed,
+        head,
+        changes: ['?? node_modules', '?? src/b.ts'],
+        moduleLink: true,
+      }),
+    ).toEqual(['the working tree has changes the push does not carry: ?? src/b.ts'])
+  })
+
+  it('names an untracked node_modules that is not a link', () => {
+    expect(
+      pushedTreeProblems({
+        pushed: [ref('refs/heads/feature', head)],
+        head,
+        changes: ['?? node_modules'],
+        moduleLink: false,
+      }),
+    ).toEqual(['the working tree has changes the push does not carry: ?? node_modules'])
+  })
+
   it('leaves out a ref the remote already has, and a push that sends nothing', () => {
     const tag = { localRef: 'refs/tags/v0', localSha: older, remoteSha: older, commit: older }
 

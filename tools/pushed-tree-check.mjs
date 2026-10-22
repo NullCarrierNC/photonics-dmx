@@ -4,7 +4,7 @@
  * to be HEAD and the tree has to be clean.
  */
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
@@ -29,7 +29,14 @@ const changes = git(['status', '--porcelain', '--untracked-files=normal'])
   .split('\n')
   .filter((line) => line.trim() !== '')
 
-const problems = pushedTreeProblems({ pushed, head, changes })
+let moduleLink = false
+try {
+  moduleLink = lstatSync(join(root, 'node_modules')).isSymbolicLink()
+} catch (error) {
+  if (error?.code !== 'ENOENT') throw error
+}
+
+const problems = pushedTreeProblems({ pushed, head, changes, moduleLink })
 if (problems.length > 0) {
   for (const line of problems) console.error(line)
   console.error(
