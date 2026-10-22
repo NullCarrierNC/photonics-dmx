@@ -197,6 +197,11 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
     return true
   }
 
+  /** Whether any rig's audio handler holds the strobe slot with a strobe cue. */
+  public audioHoldsStrobe(): boolean {
+    return this.chains.some((c) => c.audioCueHandler?.holdsStrobe() === true)
+  }
+
   public audioSyncSlots(
     primaryCueType: AudioCueType,
     secondaryCueType: AudioCueType | null,

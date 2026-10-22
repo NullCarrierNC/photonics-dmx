@@ -309,10 +309,13 @@ export class CueSimulator {
   }
 
   private getAudioFrameState(): AudioFrameState {
+    const cue = this.selectedCue()
+    // A strobe cue plays in the strobe slot alone, as the audio input runs it.
+    const strobe = this.audioCue(cue).style === 'strobe'
     return {
-      cue: this.selectedCue(),
+      cue: strobe ? '' : cue,
       secondary: this.secondaryCue,
-      strobe: this.strobeCue,
+      strobe: strobe ? cue : this.strobeCue,
       bpm: this.bpm,
       level: this.level,
     }

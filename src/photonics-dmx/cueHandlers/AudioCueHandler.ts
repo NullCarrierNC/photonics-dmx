@@ -6,7 +6,7 @@ import {
   AudioMotionCueRef,
   audioCueTypeToStrobeSlot,
 } from '../cues/types/audioCueTypes'
-import { IAudioCue } from '../cues/interfaces/IAudioCue'
+import { IAudioCue, isStrobeStyle } from '../cues/interfaces/IAudioCue'
 import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
 import { ILightingController } from '../controllers/sequencer/interfaces'
 import { DmxLightManager } from '../controllers/DmxLightManager'
@@ -202,9 +202,10 @@ export class AudioCueHandler extends EventEmitter {
       return
     }
 
+    // A strobe-style cue plays in the strobe slot alone, where Strobes Disabled governs it.
     const cue = this.registry.getCueImplementation(cueType)
-    if (!cue) {
-      log.warn(`Audio cue not found: ${cueType}`)
+    if (!cue || isStrobeStyle(cue)) {
+      if (!cue) log.warn(`Audio cue not found: ${cueType}`)
       if (this.currentPrimaryCue) {
         this.currentPrimaryCue.onStop?.()
         this.currentPrimaryCue = null
@@ -284,8 +285,8 @@ export class AudioCueHandler extends EventEmitter {
     }
 
     const cue = this.registry.getCueImplementation(cueType)
-    if (!cue) {
-      log.warn(`Audio cue not found: ${cueType}`)
+    if (!cue || isStrobeStyle(cue)) {
+      if (!cue) log.warn(`Audio cue not found: ${cueType}`)
       // Clear the existing overlay when the requested cue is unavailable, matching
       // assignPrimarySlot — otherwise a stale secondary keeps running indefinitely.
       if (this.currentSecondaryCue) {
@@ -387,6 +388,11 @@ export class AudioCueHandler extends EventEmitter {
     this.strobeStopHold.stopAfter(flashedAt + this.strobeFlash.fadeInMs(), this.flashHoldMs(), () =>
       this.stopStrobe(),
     )
+  }
+
+  /** Whether a strobe cue holds this rig's strobe slot. */
+  public holdsStrobe(): boolean {
+    return this.currentStrobeCue !== null
   }
 
   /** Stops the running strobe and gives up the strobe slot. The frames' next strobe runs. */
