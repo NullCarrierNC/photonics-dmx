@@ -23,6 +23,7 @@ import type { RigChain } from './RigChain'
 import { clearAndBlackOutChains } from './chainBlackout'
 import { drivesNoRig, NO_ACTIVE_RIG_REFUSAL } from './noRigChain'
 import type { ChainFanout } from './ChainFanout'
+import { readMotionDomainPrefs } from './cueRuntimeDomains'
 const log = createLogger('AudioController')
 
 export interface AudioControllerDeps {
@@ -116,9 +117,9 @@ export class AudioController {
         {
           preferredCueType: this.deps.config.getPreference('activeAudioCueType'),
           getMotionCueMinimumHoldMs: () =>
-            this.deps.config.getPreference('cueDomains').audioMotion.minimumHoldMs ?? 5000,
+            readMotionDomainPrefs(this.deps.config, 'audioMotion').minimumHoldMs,
           getMotionCueProbabilityPercent: () =>
-            this.deps.config.getPreference('cueDomains').audioMotion.probabilityPercent ?? 100,
+            readMotionDomainPrefs(this.deps.config, 'audioMotion').probabilityPercent,
         },
       )
       this.audioProcessor.setOnStrobeStateChange((active) => {

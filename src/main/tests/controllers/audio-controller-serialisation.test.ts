@@ -15,6 +15,13 @@ jest.mock('electron', () => ({
   ipcMain: mockIpcMain,
 }))
 
+jest.mock('../../../photonics-dmx/cueHandlers/audioMotionCoordinator', () => {
+  const actual = jest.requireActual<
+    typeof import('../../../photonics-dmx/cueHandlers/audioMotionCoordinator')
+  >('../../../photonics-dmx/cueHandlers/audioMotionCoordinator')
+  return { createAudioMotionCoordinator: jest.fn(actual.createAudioMotionCoordinator) }
+})
+
 import { AudioController, type AudioControllerDeps } from '../../controllers/AudioController'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
@@ -24,10 +31,16 @@ import type { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLigh
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import type { ConfigWriteOptions } from '../../../services/configuration/ConfigFile'
 import { DEFAULT_AUDIO_CONFIG } from '../../../photonics-dmx/listeners/Audio/AudioConfig'
-import { createDefaultCueDomains } from '../../../services/configuration/cueDomainTypes'
+import {
+  createDefaultCueDomainPrefs,
+  createDefaultCueDomains,
+  type CueDomain,
+  type CueDomainPrefs,
+} from '../../../services/configuration/cueDomainTypes'
 import { RENDERER_RECEIVE, RENDERER_SEND } from '../../../shared/ipcChannels'
 import { RENDERER_PAGE_URL, eventFromPage } from '../helpers/rendererEvent'
 import { AudioCueProcessor } from '../../../photonics-dmx/processors/AudioCueProcessor'
+import { createAudioMotionCoordinator } from '../../../photonics-dmx/cueHandlers/audioMotionCoordinator'
 import type {
   AudioConfig,
   AudioGameModeConfig,
@@ -36,6 +49,7 @@ import type {
 interface StoredAudio {
   audio: AudioConfig
   gameMode: AudioGameModeConfig
+  cueDomains?: Record<CueDomain, CueDomainPrefs>
 }
 
 function makeController(
@@ -63,7 +77,7 @@ function makeController(
   chainFanout.setChains(chains)
   const prefs: Record<string, unknown> = {
     motionEnabled: false,
-    cueDomains: createDefaultCueDomains(),
+    cueDomains: stored.cueDomains ?? createDefaultCueDomains(),
   }
   const config = {
     getAudioConfig: () => stored.audio,
@@ -86,6 +100,31 @@ function makeController(
   } as unknown as AudioControllerDeps
   return { controller: new AudioController(deps), sendToAllWindows }
 }
+
+describe('AudioController motion tunables missing from prefs.json', () => {
+  afterEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it('runs audio motion on the values a fresh install is seeded with', async () => {
+    const { controller } = makeController(() => Promise.resolve(), {
+      audio: DEFAULT_AUDIO_CONFIG,
+      gameMode: { enabled: false, cueDurationMin: 5, cueDurationMax: 20 },
+      cueDomains: {
+        ...createDefaultCueDomains(),
+        audioMotion: { enabledGroups: [], knownGroups: [], disabledCues: {} },
+      },
+    })
+
+    await controller.enableAudioInternal()
+    await controller.disableAudio()
+
+    const options = jest.mocked(createAudioMotionCoordinator).mock.calls[0][0]
+    const seeded = createDefaultCueDomainPrefs('audioMotion')
+    expect(options?.getMotionCueProbabilityPercent?.()).toBe(seeded.probabilityPercent)
+    expect(options?.getMotionCueMinimumHoldMs?.()).toBe(seeded.minimumHoldMs)
+  })
+})
 
 describe('AudioController enable and disable', () => {
   let controller: AudioController | null = null
