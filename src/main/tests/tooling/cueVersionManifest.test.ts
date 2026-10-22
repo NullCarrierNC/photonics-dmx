@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it } from '@jest/globals'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { gitFreeEnv } from '../helpers/gitFreeEnv'
@@ -19,6 +27,13 @@ const {
 
 type Entry = { path: string; digest: string; cueVersion: number }
 type Run = (...args: string[]) => { status: number | null; stderr: string }
+
+/** The environment without git's variables or the one GitHub Actions sets on its runners. */
+const localEnv = (): NodeJS.ProcessEnv => {
+  const env = gitFreeEnv()
+  delete env.GITHUB_ACTIONS
+  return env
+}
 
 const REPO = join(__dirname, '../../../..')
 const PATH = 'resources/defaults/node-data/cues/yarg/yarg-test.json'
@@ -132,6 +147,7 @@ describe('cue-version-manifest command', () => {
     bundle: (text: string) => void
     unbundle: () => void
     run: Run
+    runInCi: Run
   } => {
     const dir = mkdtempSync(join(tmpdir(), 'cue-version-manifest-'))
     dirs.push(dir)
@@ -145,23 +161,27 @@ describe('cue-version-manifest command', () => {
       writeFileSync(join(dir, PATH), text)
     }
     const unbundle = (): void => rmSync(join(dir, PATH))
-    const run: Run = (...args) => {
-      const result = spawnSync(process.execPath, ['tools/cue-version-manifest.mjs', ...args], {
-        cwd: dir,
-        encoding: 'utf8',
-        env: gitFreeEnv(),
-      })
-      return { status: result.status, stderr: result.stderr }
-    }
-    return { dir, bundle, unbundle, run }
+    const runWith =
+      (env: NodeJS.ProcessEnv): Run =>
+      (...args) => {
+        const result = spawnSync(process.execPath, ['tools/cue-version-manifest.mjs', ...args], {
+          cwd: dir,
+          encoding: 'utf8',
+          env,
+        })
+        return { status: result.status, stderr: result.stderr }
+      }
+    const run = runWith(localEnv())
+    const runInCi = runWith({ ...localEnv(), GITHUB_ACTIONS: 'true' })
+    return { dir, bundle, unbundle, run, runInCi }
   }
 
-  /** Commits everything in `dir` and tags it as the release `tag`. */
+  /** Commits everything in `dir`, in a new repository if it has none, and tags it as `tag`. */
   const release = (dir: string, tag: string): void => {
     const gitConfig = join(dir, '.gitconfig-empty')
     writeFileSync(gitConfig, '')
     const env = {
-      ...gitFreeEnv(),
+      ...localEnv(),
       GIT_CONFIG_GLOBAL: gitConfig,
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_AUTHOR_NAME: 'Fixture',
@@ -172,7 +192,7 @@ describe('cue-version-manifest command', () => {
     const git = (...args: string[]): void => {
       execFileSync('git', args, { cwd: dir, env, stdio: 'ignore' })
     }
-    git('init', '-q')
+    if (!existsSync(join(dir, '.git'))) git('init', '-q')
     git('add', '-A')
     git('commit', '-q', '-m', 'release')
     git('tag', tag)
@@ -221,6 +241,32 @@ describe('cue-version-manifest command', () => {
     expect(checked.status).toBe(1)
     expect(checked.stderr).toContain('content differs from v1.0.0')
     expect(bumped.status).toBe(0)
+  })
+
+  it('holds a tagged HEAD to the release before its tag', () => {
+    const { dir, bundle, run } = repository()
+    bundle(file(3, 'red').text)
+    expect(run('--write').status).toBe(0)
+    release(dir, 'v1.0.0')
+    bundle(file(3, 'blue').text)
+    writeFileSync(join(dir, MANIFEST), renderManifest([entryOf(file(3, 'blue'))]))
+    release(dir, 'v1.1.0')
+
+    const checked = run()
+
+    expect(checked.status).toBe(1)
+    expect(checked.stderr).toContain('content differs from v1.0.0 but cueVersion is 3')
+  })
+
+  it('fails in CI when no release tag is reachable', () => {
+    const { bundle, run, runInCi } = repository()
+    bundle(file(3, 'red').text)
+    expect(run('--write').status).toBe(0)
+
+    const checked = runInCi()
+
+    expect(checked.status).toBe(1)
+    expect(checked.stderr).toContain('No release tag')
   })
 
   it('holds the files to the manifest alone when no release tag is reachable, and says so', () => {

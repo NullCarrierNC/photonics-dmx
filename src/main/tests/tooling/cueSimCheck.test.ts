@@ -108,6 +108,10 @@ function mergeFeature(resolved?: string[]): string {
 const pushLine = (ref: string, local: string, remote: string): string =>
   `refs/heads/${ref} ${local} refs/heads/${ref} ${remote}\n`
 
+/** The pre-push line for a new tag, named by what `git rev-parse <tag>` gives. */
+const tagLine = (tag: string): string =>
+  `refs/tags/${tag} ${git('rev-parse', tag)} refs/tags/${tag} ${ZERO}\n`
+
 beforeEach(() => {
   repo = mkdtempSync(join(tmpdir(), 'cue-sim-check-'))
   for (const file of TOOLS) {
@@ -188,6 +192,45 @@ describe('cueVersion guard on development', () => {
 
     expect(result.stderr).toBe('')
     expect(result.status).toBe(0)
+  })
+
+  it('refuses a pushed tag that edits a bundled file since the release before it', () => {
+    commitLibrary(3, 'Red')
+    git('tag', 'v0.1.0')
+    commitLibrary(3, 'Blue')
+    git('tag', '--annotate', '--message', 'Beta', 'v0.2.0')
+
+    const result = check({ args: ['--pushed'], stdin: tagLine('v0.2.0') })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(
+      `refs/tags/v0.2.0: ${LIBRARY}: content changed but cueVersion is 3, not above the base's 3, against the release before it (v0.1.0)`,
+    )
+  })
+
+  it('accepts a pushed tag whose bundled files rose past the release before it', () => {
+    commitLibrary(3, 'Red')
+    git('tag', 'v0.1.0')
+    commitLibrary(4, 'Blue')
+    git('tag', 'v0.2.0')
+
+    const result = check({ args: ['--pushed'], stdin: tagLine('v0.2.0') })
+
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('against the release before it (v0.1.0)')
+  })
+
+  it('refuses a pushed tag with no release before it', () => {
+    commitLibrary(3, 'Red')
+    git('tag', 'v0.1.0')
+
+    const result = check({ args: ['--pushed'], stdin: tagLine('v0.1.0') })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(
+      'refs/tags/v0.1.0: found no commit at the release before it to compare bundled files with',
+    )
   })
 
   it('holds a tag off development to the release before it when CI names no commit', () => {
@@ -499,6 +542,22 @@ describe('fingerprints recorded in merges', () => {
 
     expect(result.status).toBe(1)
     expect(result.stderr).toContain(`merge ${merge.slice(0, 8)} records cue fingerprints`)
+  })
+
+  it('refuses a pushed tag over such a merge since the release before it', () => {
+    git('tag', 'v0.1.0', remote)
+    commitList(['a 2', 'b 1', 'c 1'], 'Feature moves a')
+    git('checkout', '--quiet', 'development')
+    commitList(['a 3', 'b 1', 'c 1'], 'Development moves a')
+    const merge = mergeFeature(['a 4', 'b 1', 'c 1'])
+    git('tag', 'v0.2.0')
+
+    const result = check({ args: ['--pushed'], stdin: tagLine('v0.2.0') })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(
+      `refs/tags/v0.2.0: merge ${merge.slice(0, 8)} records cue fingerprints neither parent holds`,
+    )
   })
 
   it('accepts a merge git made of each side recording its own fingerprints', () => {

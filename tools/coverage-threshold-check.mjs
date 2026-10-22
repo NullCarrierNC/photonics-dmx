@@ -2,7 +2,8 @@
  * Refuses a jest.config.js, or a Jest command line in a script, hook or workflow, that loosens
  * coverage against a base, with the rules in coverageThresholdCore.cjs. The working tree is held to
  * HEAD and where it meets its upstream or `development`. With `--pushed`, as the pre-push hook runs
- * it, each pushed commit is held to what the remote has, and `COVERAGE_BASE_REF` adds a base.
+ * it, each pushed commit is held to what the remote has, a new release tag to the release before
+ * it, as CI holds it, and `COVERAGE_BASE_REF` adds a base.
  */
 import { execFileSync } from 'node:child_process'
 import {
@@ -24,6 +25,8 @@ const {
   loosenedCoverage,
   isMissingCommit,
   parsePushedRefs,
+  isReleaseTag,
+  releaseBases,
   namedBases,
   commandLineOverrides,
   narrowedCommandLines,
@@ -57,6 +60,10 @@ function git(args) {
 
 /** @param {string} ref @returns {string | null} the commit it names */
 const commitOf = (ref) => git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
+
+/** @param {string} commit @returns {string | null} the last release tag before it */
+const releaseBefore = (commit) =>
+  git(['describe', '--tags', '--abbrev=0', '--match', 'v*', `${commit}^`])
 
 /** Jest's own config reader and command, from the jest the repository runs. */
 const requireFromJest = createRequire(createRequire(join(root, 'package.json')).resolve('jest'))
@@ -154,6 +161,13 @@ function upstreamOf(branch) {
  * }} Comparison
  */
 
+/** How releaseBases and namedBases in coverageThresholdCore.cjs read git. */
+const readers = {
+  mergeBase: (commit, other) => mergeBase(commit, [other]),
+  commitOf,
+  releaseBefore,
+}
+
 const workingTree = evaluate(join(root, CONFIG))
 /** @type {Comparison[]} */
 const comparisons = [
@@ -171,6 +185,13 @@ if (process.argv.includes('--pushed')) {
     const remote =
       !isMissingCommit(ref.remoteSha) &&
       git(['cat-file', '-e', `${ref.remoteSha}^{commit}`]) !== null
+    if (isMissingCommit(ref.remoteSha) && isReleaseTag(ref.localRef)) {
+      const current = configAt(ref.localSha)
+      for (const base of releaseBases({ ...readers, head: ref.localSha, name: 'it' })) {
+        comparisons.push({ what: ref.localRef, at: ref.localSha, current, ...base })
+      }
+      continue
+    }
     comparisons.push({
       what: ref.localRef,
       at: ref.localSha,
@@ -197,9 +218,7 @@ if (named) {
     named,
     variable: 'COVERAGE_BASE_REF',
     hasCommit: (sha) => commitOf(sha) !== null,
-    mergeBase: (commit, other) => mergeBase(commit, [other]),
-    commitOf,
-    releaseBefore: () => git(['describe', '--tags', '--abbrev=0', '--match', 'v*', 'HEAD^']),
+    ...readers,
   })
   if (note) console.log(note)
   for (const base of bases) {
