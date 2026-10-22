@@ -28,6 +28,8 @@ export {
   isStrobeCueType,
   lightingCueMap,
   startsLook,
+  strobeCueTypeOf,
+  strobeStateOf,
 } from './cueTypeCatalog'
 export type { MotionCueRef, StrobeSpeedSlot } from './cueTypeCatalog'
 

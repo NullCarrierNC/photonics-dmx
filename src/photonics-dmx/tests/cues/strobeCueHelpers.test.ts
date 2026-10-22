@@ -6,6 +6,8 @@ import {
   STROBE_CUE_TYPES,
   cueTypeToStrobeSlot,
   isStrobeCueType,
+  strobeCueTypeOf,
+  strobeStateOf,
 } from '../../cues/types/cueTypes'
 import { audioCueTypeToStrobeSlot, audioStrobePeriodMs } from '../../cues/types/audioCueTypes'
 
@@ -34,6 +36,38 @@ describe('cueTypeToStrobeSlot', () => {
   it('returns null for Strobe_Off and non-strobe cues', () => {
     expect(cueTypeToStrobeSlot(CueType.Strobe_Off)).toBeNull()
     expect(cueTypeToStrobeSlot(CueType.Default)).toBeNull()
+  })
+})
+
+describe('strobeCueTypeOf', () => {
+  it('names the strobe cue of each speed', () => {
+    expect(strobeCueTypeOf('Strobe_Slow')).toBe(CueType.Strobe_Slow)
+    expect(strobeCueTypeOf('Strobe_Medium')).toBe(CueType.Strobe_Medium)
+    expect(strobeCueTypeOf('Strobe_Fast')).toBe(CueType.Strobe_Fast)
+    expect(strobeCueTypeOf('Strobe_Fastest')).toBe(CueType.Strobe_Fastest)
+  })
+
+  it('names Strobe_Off for off and for a state no speed has', () => {
+    expect(strobeCueTypeOf('Strobe_Off')).toBe(CueType.Strobe_Off)
+    expect(strobeCueTypeOf('Unknown')).toBe(CueType.Strobe_Off)
+  })
+})
+
+describe('strobeStateOf', () => {
+  it('gives each strobe speed cue its state', () => {
+    for (const state of [
+      'Strobe_Slow',
+      'Strobe_Medium',
+      'Strobe_Fast',
+      'Strobe_Fastest',
+    ] as const) {
+      expect(strobeStateOf(strobeCueTypeOf(state))).toBe(state)
+    }
+  })
+
+  it('gives Strobe_Off for Strobe_Off and non-strobe cues', () => {
+    expect(strobeStateOf(CueType.Strobe_Off)).toBe('Strobe_Off')
+    expect(strobeStateOf(CueType.Default)).toBe('Strobe_Off')
   })
 })
 

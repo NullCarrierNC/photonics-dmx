@@ -20,12 +20,12 @@ Regenerate after a split with node tools/size-budget.mjs --write, which only low
 658 src/main/ipc/simulation-handlers.ts
 658 src/photonics-dmx/sim/CueSimulator.ts
 656 src/main/controllers/ListenerCoordinator.ts
-654 src/photonics-dmx/listeners/YARG/YargNetworkListener.ts
 643 src/photonics-dmx/cues/node/schema/validation.ts
 639 src/photonics-dmx/cues/node/loader/migrateOlderNodeFile.ts
 638 src/photonics-dmx/cues/node/runtime/BaseAudioNodeCue.ts
 655 src/photonics-dmx/controllers/sequencer/EffectScheduler.ts
 630 src/photonics-dmx/cues/registries/CueRegistry.ts
+627 src/photonics-dmx/listeners/YARG/YargNetworkListener.ts
 625 src/services/configuration/ConfigurationManager.ts
 612 src/renderer/src/components/cue-editor/hooks/useCueFiles.ts
 612 src/renderer/src/services/AudioCaptureManager.ts
