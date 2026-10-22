@@ -67,6 +67,16 @@ describe('wire scenarios', () => {
     ).toEqual([])
   })
 
+  it('refuses a strobe on an audio step when the energy trigger rolls the strobe', () => {
+    const step = { type: 'audio', cue: 'look', level: 0.9, durationMs: 10 }
+    const scenario = { name: 'x', files: {}, steps: [step, { ...step, strobe: 'audio-strobe' }] }
+
+    expect(scenarioProblems({ ...scenario, audioTrigger: true })).toEqual([
+      'steps[1] carries a strobe, which the energy trigger rolls',
+    ])
+    expect(scenarioProblems(scenario)).toEqual([])
+  })
+
   it('needs a rate above 0 for each wire sender that names one', () => {
     const base = { name: 'x', files: {}, steps: [{ type: 'idle', durationMs: 10 }] }
     for (const senderRatesHz of [{ sacn: 0 }, { artnet: 'fast' }, { enttecpro: 10 }, [10]]) {

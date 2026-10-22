@@ -196,6 +196,7 @@ export async function runWireScenario(
         lagCompensationMs: scenario.lagCompensationMs,
         yargLibrary: scenario.yargLibrary,
         audioLibrary: scenario.audioLibrary,
+        audioTrigger: scenario.audioTrigger,
         rb3Library: scenario.rb3Library,
         rb3Mode: scenario.rb3Mode,
         motion: scenario.motion ?? null,

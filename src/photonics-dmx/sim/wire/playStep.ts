@@ -8,7 +8,6 @@ import {
   type StrobeState,
 } from '../../cues/types/cueTypes'
 import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
-import { AudioFrameDriver } from '../AudioFrameDriver'
 import type { VenueSize } from '../types'
 import type { WireClock } from './RealTimeClock'
 import type { WireRun } from './WireRun'
@@ -46,7 +45,7 @@ interface GameStep {
 interface AudioStep {
   type: 'audio'
   cue: string
-  /** The audio strobe cue the frames carry. Omitted, none. */
+  /** The audio strobe cue the frames carry. Omitted, none. A run on the energy trigger has none. */
   strobe?: string
   level: AudioLevel
   /** Raises a detected beat at this tempo. Omitted, no beat is detected. */
@@ -244,11 +243,13 @@ export async function playStep(run: WireRun, clock: WireClock, step: PlayStep): 
   let level = 0
   const audio =
     step.type === 'audio'
-      ? new AudioFrameDriver(
-          run.audio(),
-          () => ({ cue: step.cue, secondary: null, strobe: step.strobe ?? null, bpm, level }),
-          () => run.beat(),
-        )
+      ? run.audioFrames(() => ({
+          cue: step.cue,
+          secondary: null,
+          strobe: step.strobe ?? null,
+          bpm,
+          level,
+        }))
       : null
 
   while (elapsed() < step.durationMs - EPSILON) {
