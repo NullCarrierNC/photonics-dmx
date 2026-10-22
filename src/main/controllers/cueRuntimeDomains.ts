@@ -67,7 +67,14 @@ export function readMotionPrefs(
   config: ConfigurationManager,
   domain: NetCueMode,
 ): MotionPrefsSnapshot {
-  const motionDomain = cueRuntimeDomain(domain).motionPrefs
+  return readMotionDomainPrefs(config, cueRuntimeDomain(domain).motionPrefs)
+}
+
+/** The motion tunables one preference domain stores, with the defaults applied. */
+export function readMotionDomainPrefs(
+  config: ConfigurationManager,
+  motionDomain: CueDomain,
+): MotionPrefsSnapshot {
   const prefs = config.getPreference('cueDomains')[motionDomain]
   // Fall back to what a fresh install would have been seeded with, rather than to literals written
   // out again here: a value the runtime invents is one the preferences UI would report differently.

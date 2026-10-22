@@ -16,10 +16,8 @@ import {
 } from '../../shared/yargCueLifetime'
 import { validateCueGroupSelectionMode, validateNumberInRange } from './inputValidation'
 import type { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
-import {
-  createDefaultCueDomainPrefs,
-  type CueDomain,
-} from '../../services/configuration/cueDomainTypes'
+import type { CueDomain } from '../../services/configuration/cueDomainTypes'
+import { readMotionDomainPrefs } from '../controllers/cueRuntimeDomains'
 import { createLogger } from '../../shared/logger'
 import { RB3_SWITCH_TIMER_SEC_MAX, RB3_SWITCH_TIMER_SEC_MIN } from '../../shared/rb3SwitchTimer'
 const log = createLogger('cue-selection-prefs-handlers')
@@ -174,12 +172,10 @@ export function setupCueSelectionPrefsHandlers(
   })
 
   for (const spec of MOTION_NUMBER_PREFS) {
-    // An unset tunable reads back as whatever a fresh install would have been seeded with, so the
-    // preferences UI and the runtime never report different values for the same missing key.
+    // The runtime's own reader, so the preferences UI and the runtime report the same value for a
+    // missing key.
     const read = () =>
-      controllerManager.getConfig().getPreference('cueDomains')[spec.prefsDomain][spec.field] ??
-      createDefaultCueDomainPrefs(spec.prefsDomain)[spec.field] ??
-      0
+      readMotionDomainPrefs(controllerManager.getConfig(), spec.prefsDomain)[spec.field]
 
     handleInvoke(ipcMain, spec.channels.get, log, async () => {
       return { success: true, [spec.resultKey]: read() }
