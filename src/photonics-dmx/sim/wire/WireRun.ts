@@ -278,7 +278,6 @@ export class WireRun {
       const library = this.options.rb3Library ?? 'rb3-stagekit'
       registry.setEnabledGroups([library])
       registry.setActiveGroups([library])
-      registry.setDefaultGroup(library)
       const handler = this.netCueHandler(registry)
       this.chain.cueHandlers.rb3 = handler
       this.rb3Handler = handler

@@ -9,15 +9,16 @@ export const MANUAL_MOTION_TIMING = {
 interface LibraryRegistry {
   setEnabledGroups(groupIds: string[]): void
   setActiveGroups(groupIds: string[]): void
-  setDefaultGroup(groupId: string): void
   setStageKitPriority(priority: 'never'): void
 }
 
-/** Holds a YARG or RB3 registry to one library, as live input sees it with only that one enabled. */
+/**
+ * Holds a YARG or RB3 registry to one library, as live input sees it with only that one enabled.
+ * The default group stays the one the library files name, which supplies the cues it lacks.
+ */
 export function holdToLibrary(registry: LibraryRegistry, library: string): void {
   registry.setEnabledGroups([library])
   registry.setActiveGroups([library])
-  registry.setDefaultGroup(library)
   registry.setStageKitPriority('never')
 }
 
