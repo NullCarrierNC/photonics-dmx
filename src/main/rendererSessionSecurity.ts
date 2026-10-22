@@ -4,10 +4,10 @@ import { isRendererOrigin } from './rendererOrigin'
 
 /** The policy for the built renderer, which the renderer scheme also sends with its pages. */
 export const PRODUCTION_RENDERER_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:"
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'"
 
 const DEVELOPMENT_RENDERER_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws:; worker-src 'self' blob:"
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws:; worker-src 'self' blob:; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'"
 
 /**
  * Applies a Content-Security-Policy to all responses in the default session.
