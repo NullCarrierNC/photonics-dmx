@@ -104,7 +104,7 @@ function steppedCue(id: string, cueType: CueType, colors: string[]): LightingNod
   return new LightingNodeCue('completion-order', NodeCueCompiler.compileCue(definition, 'yarg'))
 }
 
-type FakeCue = INetCue & { execute: jest.Mock; onStop: jest.Mock }
+type FakeCue = INetCue & { execute: jest.Mock; onStop: jest.Mock; onStopEveryRig: jest.Mock }
 
 function fakeCue(id: string, execute: (sequencer: ILightingController) => void = () => {}) {
   return {
@@ -113,6 +113,7 @@ function fakeCue(id: string, execute: (sequencer: ILightingController) => void =
     style: CueStyle.Primary,
     execute: jest.fn(async (_data: CueData, sequencer: ILightingController) => execute(sequencer)),
     onStop: jest.fn(),
+    onStopEveryRig: jest.fn(),
   } as unknown as FakeCue
 }
 
@@ -252,7 +253,7 @@ describe('motion across two chains when one chain is wiped between frames', () =
     await dispatch(CueType.Verse)
 
     expect(getRandom).toHaveBeenCalledTimes(2)
-    expect(a.onStop).toHaveBeenCalled()
+    expect(a.onStopEveryRig).toHaveBeenCalled()
     expect(b.execute).toHaveBeenCalledTimes(2)
     expect(b.execute.mock.calls.map((call) => call[1])).toEqual(sequencers)
     expect(emit).toHaveBeenCalledTimes(1)
@@ -260,5 +261,46 @@ describe('motion across two chains when one chain is wiped between frames', () =
       RENDERER_RECEIVE.YARG_MOTION_CUE_CHANGE,
       expect.objectContaining({ ref: { groupId: 'motion-group', cueId: 'motion-b' } }),
     )
+  })
+})
+
+describe('a primary change on one of two rigs', () => {
+  let registry: CueRegistry
+  let sequencers: CompletingLightingController[]
+  let handlers: CueHandler[]
+  let cues: Partial<Record<CueType, INetCue>>
+
+  beforeEach(() => {
+    registry = CueRegistry.create()
+    cues = {}
+    jest
+      .spyOn(registry, 'getCueImplementation')
+      .mockImplementation((cueType) => cues[cueType] ?? null)
+    jest.spyOn(registry, 'getRandomMotionCue').mockReturnValue(null)
+    sequencers = [completingLightingController(), completingLightingController()]
+    handlers = sequencers.map(
+      (sequencer) =>
+        new CueHandler(new DmxLightManager(createMockLightingConfig()), sequencer, { registry }),
+    )
+  })
+
+  afterEach(() => {
+    for (const handler of handlers) handler.shutdown()
+    jest.restoreAllMocks()
+  })
+
+  it("leaves the other rig's run of the cue going", async () => {
+    cues[CueType.Verse] = steppedCue('verse', CueType.Verse, ['blue', 'red'])
+    cues[CueType.Chorus] = steppedCue('chorus', CueType.Chorus, ['green'])
+    const token = {}
+    for (const handler of handlers)
+      await handler.handleCue(CueType.Verse, frame(CueType.Verse), token)
+
+    await handlers[0].handleCue(CueType.Chorus, frame(CueType.Chorus))
+    const submitted = submissionCount(sequencers[1])
+    sequencers[1].tick()
+    await settle()
+
+    expect(submissionCount(sequencers[1])).toBeGreaterThan(submitted)
   })
 })

@@ -24,6 +24,7 @@ import { resetLogConfiguration, setLogSink, type LogEntry } from '../../../share
 type CueLifecycleMocks = {
   execute: jest.Mock
   onStop: jest.Mock
+  onStopEveryRig: jest.Mock
 }
 
 function makeFakeCue(style: CueStyle, id: string): INetCue & CueLifecycleMocks {
@@ -33,6 +34,7 @@ function makeFakeCue(style: CueStyle, id: string): INetCue & CueLifecycleMocks {
     style,
     execute: jest.fn(),
     onStop: jest.fn(),
+    onStopEveryRig: jest.fn(),
   } as unknown as INetCue & CueLifecycleMocks
 }
 
@@ -127,7 +129,7 @@ describe('CueHandler shutdown lifecycle', () => {
     expect(primary.onStop).toHaveBeenCalledTimes(1)
     expect(secondary.onStop).toHaveBeenCalledTimes(1)
     expect(strobe.onStop).toHaveBeenCalledTimes(1)
-    expect(motion.onStop).toHaveBeenCalledTimes(1)
+    expect(motion.onStopEveryRig).toHaveBeenCalledTimes(1)
 
     expect(internals.currentPrimaryCue).toBeNull()
     expect(internals.currentSecondaryCue).toBeNull()
@@ -462,7 +464,7 @@ describe('CueHandler Fallback motion suppression', () => {
     await handler.handleCue(CueType.Fallback, gameplayCueData({ lightingCue: CueType.Fallback }))
 
     // The leftover motion is stopped and the heads homed; nothing new is picked or executed.
-    expect(motion.onStop).toHaveBeenCalledTimes(1)
+    expect(motion.onStopEveryRig).toHaveBeenCalledTimes(1)
     expect(sequencer.schedulePanTiltClear).toHaveBeenCalled()
     expect(getRandomMotionCue).not.toHaveBeenCalled()
     expect(motion.execute).not.toHaveBeenCalled()

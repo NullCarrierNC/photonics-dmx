@@ -77,9 +77,9 @@ describe('a retired audio cue', () => {
     await cue.execute(frame(), sequencer, lightManager)
     const started = sequencer.addMotionPattern.mock.calls.map(([name]) => name)
 
-    cue.retire()
+    cue.retire(sequencer)
     expect(sequencer.removeMotionPattern).not.toHaveBeenCalled()
-    cue.onStop()
+    cue.onStop(sequencer)
 
     expect(started).toHaveLength(1)
     expect(sequencer.removeMotionPattern.mock.calls.map(([name]) => name)).toEqual(started)
@@ -90,9 +90,9 @@ describe('a retired audio cue', () => {
     const cue = strobeCue(setColour)
     await cue.execute(frame(), sequencer, lightManager)
 
-    cue.retire()
+    cue.retire(sequencer)
     expect(sequencer.removeEffect).not.toHaveBeenCalled()
-    cue.onStop()
+    cue.onStop(sequencer)
 
     expect(sequencer.removeEffect).toHaveBeenCalled()
   })

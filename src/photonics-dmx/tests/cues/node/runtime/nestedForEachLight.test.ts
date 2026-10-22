@@ -153,7 +153,7 @@ describe('nested for-each-light', () => {
     cue.execute({ ...defaultCueData, beatsPerMinute: 120 }, h.sequencer, h.lightManager)
     h.advanceBy(20)
     const lit = h.frontLightIds.filter((id) => (h.getLightState(id)?.intensity ?? 0) > 0)
-    cue.onStop()
+    cue.onStopEveryRig()
     h.cleanup()
     return lit
   }

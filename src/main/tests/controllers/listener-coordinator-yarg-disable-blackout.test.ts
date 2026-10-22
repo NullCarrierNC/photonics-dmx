@@ -254,8 +254,8 @@ describe('ListenerCoordinator disableYarg blackout', () => {
     const stop = BaseNodeCue.prototype.onStop
     const failingStop = jest
       .spyOn(BaseNodeCue.prototype, 'onStop')
-      .mockImplementationOnce(function (this: BaseNodeCue) {
-        stop.call(this)
+      .mockImplementationOnce(function (this: BaseNodeCue, sequencer) {
+        stop.call(this, sequencer)
         throw failure
       })
 

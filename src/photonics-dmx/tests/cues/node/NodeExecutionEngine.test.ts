@@ -1536,7 +1536,7 @@ describe('NodeExecutionEngine', () => {
       const params = createCueData('Strong')
 
       cue1.execute(params, mockSequencer, mockLightManager)
-      cue1.onStop()
+      cue1.onStopEveryRig()
       const totalCallsBefore =
         (mockSequencer.setEffectUnblockedName as jest.Mock).mock.calls.length +
         (mockSequencer.addEffect as jest.Mock).mock.calls.length

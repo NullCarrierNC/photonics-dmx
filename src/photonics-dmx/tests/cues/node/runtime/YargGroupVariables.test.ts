@@ -147,7 +147,7 @@ describe('YARG group-level variable sharing', () => {
     cue.execute(params, seq, lightManager)
     groupStoreFor(cue, seq).set('stompState', { type: 'number', value: 1 })
 
-    cue.onStop()
+    cue.onStopEveryRig()
     cue.execute(params, seq, lightManager)
 
     expect(groupStoreFor(cue, seq).get('stompState')?.value).toBe(1)

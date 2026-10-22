@@ -262,7 +262,7 @@ describe('a lifecycle run that never completes', () => {
   })
 
   afterEach(() => {
-    cue?.onStop()
+    cue?.onStopEveryRig()
     h?.cleanup()
     cue = null
     h = null

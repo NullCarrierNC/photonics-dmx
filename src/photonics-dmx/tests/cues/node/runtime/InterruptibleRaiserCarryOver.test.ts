@@ -126,7 +126,7 @@ describe('an interruptible effect raiser raised again mid-flash', () => {
       expect(Math.min(...afterRaise)).toBeGreaterThanOrEqual(beforeRaise)
       expect(Math.max(...afterRaise)).toBe(255)
     } finally {
-      cue.onStop()
+      cue.onStopEveryRig()
       h.cleanup()
     }
   })
@@ -157,7 +157,7 @@ describe('an interruptible effect raiser raised again mid-flash', () => {
 
       expect(Math.min(...throughHold)).toBe(255)
     } finally {
-      cue.onStop()
+      cue.onStopEveryRig()
       h.cleanup()
     }
   })

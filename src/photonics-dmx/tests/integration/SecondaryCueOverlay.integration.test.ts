@@ -127,7 +127,7 @@ describe('secondary cue over a primary look', () => {
     h.advanceBy(50)
     expect(colours()).toEqual(['red', 'blue'])
 
-    secondary.onStop()
+    secondary.onStopEveryRig()
     h.advanceBy(50)
     expect(colours()).toEqual(['blue', 'blue'])
     h.cleanup()
@@ -154,7 +154,7 @@ describe('secondary cue over a primary look', () => {
     secondary.execute(data, h.sequencer, h.lightManager)
     h.advanceBy(100)
 
-    secondary.onStop()
+    secondary.onStopEveryRig()
     h.advanceBy(1000)
     const primaryLight = h.getLightState(h.frontLightIds[1])
     expect(primaryLight?.blue ?? 0).toBeGreaterThan(0)

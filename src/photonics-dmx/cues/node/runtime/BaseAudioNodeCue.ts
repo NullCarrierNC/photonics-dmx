@@ -113,8 +113,8 @@ interface AudioCueRunState {
  * Subclasses control primary-slot clearing and cue-data transforms (e.g. BPM cap for motion safety).
  *
  * Per-rig state is keyed by sequencer reference: when multiple rigs run the same cue concurrently,
- * each rig's execute call sees its own state map and engine. `onStop()` clears every rig's entry,
- * or one rig's given its sequencer, so a stop can't leak state into the next activation.
+ * each rig's execute call sees its own state map and engine. `onStop` clears one rig's entry and
+ * `onStopEveryRig` every rig's, so a stop can't leak state into the next activation.
  */
 export abstract class BaseAudioNodeCue {
   public readonly id: string
@@ -408,9 +408,13 @@ export abstract class BaseAudioNodeCue {
     state.eventRuns.start(state.executionEngine!, event, event.executionPolicy, cueData)
   }
 
-  /** Stops every rig's run, or with `sequencer` that rig's alone. */
-  onStop(sequencer?: ILightingController): void {
+  /** Stops the run on the rig `sequencer` drives. */
+  onStop(sequencer: ILightingController): void {
     this.stopEveryState(this.skipEffectRemovalOnStop(), sequencer)
+  }
+
+  onStopEveryRig(): void {
+    this.stopEveryState(this.skipEffectRemovalOnStop())
   }
 
   /**
@@ -422,13 +426,10 @@ export abstract class BaseAudioNodeCue {
     this.stopEveryState(false)
   }
 
-  /**
-   * Retires every rig's run, or with `sequencer` that rig's alone, keeping what each shows for the
-   * next stop to take off.
-   */
-  retire(sequencer?: ILightingController): void {
+  /** Retires the run on the rig `sequencer` drives, keeping what it shows for the next stop. */
+  retire(sequencer: ILightingController): void {
     for (const [rig, state] of this.states) {
-      if (sequencer && rig !== sequencer) continue
+      if (rig !== sequencer) continue
       const left = state.executionEngine?.cancelLeavingLook()
       for (const [name, layer] of left?.effects ?? []) state.leftEffects.set(name, layer)
       for (const name of left?.motionPatterns ?? []) state.leftMotionPatterns.add(name)

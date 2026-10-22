@@ -185,7 +185,7 @@ describe("a cue's first move the sequencer refuses", () => {
       expect(h.sequencer.isBlackoutActive()).toBe(false)
       expect(h.getLightState(h.frontLightIds[0])).toMatchObject({ pan: 30, tilt: 40 })
     } finally {
-      cue.onStop?.()
+      cue.onStopEveryRig?.()
       h.cleanup()
     }
   })

@@ -67,7 +67,7 @@ describe('runs parked on a held effect', () => {
   })
 
   afterEach(() => {
-    cue?.onStop()
+    cue?.onStopEveryRig()
     h?.cleanup()
     cue = null
     h = null

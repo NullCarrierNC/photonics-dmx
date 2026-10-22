@@ -10,7 +10,7 @@ import { CueStyle, type INetCue } from '../../cues/interfaces/INetCue'
 import { CueType, defaultCueData, type CueData } from '../../cues/types/cueTypes'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 
-type FakeCue = INetCue & { execute: jest.Mock; onStop: jest.Mock }
+type FakeCue = INetCue & { execute: jest.Mock; onStop: jest.Mock; onStopEveryRig: jest.Mock }
 
 function makeFakeCue(id: string): FakeCue {
   return {
@@ -19,6 +19,7 @@ function makeFakeCue(id: string): FakeCue {
     style: CueStyle.Primary,
     execute: jest.fn(),
     onStop: jest.fn(),
+    onStopEveryRig: jest.fn(),
   } as unknown as FakeCue
 }
 
@@ -114,7 +115,7 @@ describe('ChainCueRuntime motion selection across chains', () => {
 
     await fanout.handleCue(CueType.Fallback, frame(CueType.Fallback))
 
-    expect(a.onStop).toHaveBeenCalledTimes(1)
+    expect(a.onStopEveryRig).toHaveBeenCalledTimes(1)
     for (const spy of homed) expect(spy).toHaveBeenCalledTimes(1)
     expect(emit).toHaveBeenCalledTimes(2)
     expect(emit).toHaveBeenLastCalledWith(
@@ -136,7 +137,7 @@ describe('ChainCueRuntime motion selection across chains', () => {
     fanout.cueRuntime('yarg').requestMotionRepick()
 
     expect(getRandom).toHaveBeenCalledTimes(2)
-    expect(a.onStop).toHaveBeenCalledTimes(1)
+    expect(a.onStopEveryRig).toHaveBeenCalledTimes(1)
     expect(b.execute).not.toHaveBeenCalled()
     expect(emit).toHaveBeenCalledTimes(2)
 

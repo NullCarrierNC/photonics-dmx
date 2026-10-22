@@ -515,7 +515,7 @@ class CueHandler extends EventEmitter {
               this._lightManager.getLights(['front', 'back'], 'all'),
             )
           }
-          this.currentPrimaryCue.onStop?.()
+          this.currentPrimaryCue.onStop?.(this._sequencer)
           this.currentPrimaryCue = null
         }
         this.currentPrimaryCue = cue
@@ -622,7 +622,7 @@ class CueHandler extends EventEmitter {
    */
   private stopCurrentCue(): void {
     if (this.currentPrimaryCue) {
-      this.currentPrimaryCue.onStop?.()
+      this.currentPrimaryCue.onStop?.(this._sequencer)
       this.currentPrimaryCue = null
     }
     this.stopSecondaryCue()
@@ -632,7 +632,7 @@ class CueHandler extends EventEmitter {
   }
 
   private stopSecondaryCue(): void {
-    this.currentSecondaryCue?.onStop?.()
+    this.currentSecondaryCue?.onStop?.(this._sequencer)
     this.currentSecondaryCue = null
     this.currentSecondaryType = null
   }
@@ -660,7 +660,7 @@ class CueHandler extends EventEmitter {
    *
    * Node cue instances are singletons held by the domain's `CueRegistry`, so they are not
    * literally destroyed when this handler tears down; the same instances are reused
-   * by the next handler. We call `onStop()` so each cue's `CueSession` is reset
+   * by the next handler. We call `onStop` for this rig so its `CueSession` is reset
    * (`cueStartedFired` cleared, engine nulled) and the next activation can fire
    * `cue-started` from a clean state.
    */
