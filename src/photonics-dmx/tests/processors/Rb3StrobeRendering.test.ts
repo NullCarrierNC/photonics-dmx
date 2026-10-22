@@ -16,6 +16,7 @@ import { Rb3StageKitRigProcessor } from '../../processors/Rb3StageKitRigProcesso
 import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
 import type { RGBIO } from '../../types'
 import { createRb3StreamHarness, type Rb3StreamHarness } from '../helpers/rb3StreamHarness'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const WINDOW_MS = 2000
 
@@ -46,7 +47,12 @@ async function runStrobe(clockMs: number, type: 'fastest' | 'fast' | 'medium'): 
   )
   const clock = new ManualTestClock(clockMs)
   const lightStateManager = new LightStateManager()
-  const sequencer = new Sequencer(new LightTransitionController(lightStateManager), clock)
+  const sequencer = new Sequencer(
+    new LightTransitionController(lightStateManager),
+    clock,
+    '',
+    new OutputPacing(),
+  )
   const rig = new Rb3StageKitRigProcessor('rig-a', lightManager, sequencer, { enabled: true })
 
   // A lit rig first, so a flash is something other than the colour underneath it.
@@ -148,7 +154,12 @@ function shownAfterStrobeStops(
   )
   const clock = new ManualTestClock(10)
   const lightStateManager = new LightStateManager()
-  const sequencer = new Sequencer(new LightTransitionController(lightStateManager), clock)
+  const sequencer = new Sequencer(
+    new LightTransitionController(lightStateManager),
+    clock,
+    '',
+    new OutputPacing(),
+  )
   const rig = new Rb3StageKitRigProcessor('rig-a', lightManager, sequencer, { enabled: true })
   const wait = (ms: number): void => {
     now += ms

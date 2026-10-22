@@ -15,6 +15,7 @@ import {
   type RGBIO,
   type WireSenderId,
 } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const LIGHT_ON: RGBIO = {
   red: 255,
@@ -64,6 +65,7 @@ function setup(accessories: DmxAccessory[] = RIGGED, wires: WireSenderId[] = ['s
   const output = new AccessoryOutputState()
   output.setAccessories(accessories)
   const publisher = new DmxPublisher(sender, new LightStateManager(), new StrobeStateManager(), {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
     masterOutput: master,
     accessoryOutput: output,

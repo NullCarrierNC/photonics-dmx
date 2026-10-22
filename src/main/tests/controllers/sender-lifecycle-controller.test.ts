@@ -5,6 +5,7 @@ import {
 } from '../../controllers/SenderLifecycleController'
 import { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 function testIpcSenderOptions() {
   return {
@@ -18,6 +19,7 @@ describe('SenderLifecycleController', () => {
     const c = new SenderLifecycleController(
       () => ({}) as ConfigurationManager,
       testIpcSenderOptions(),
+      new OutputPacing(),
     )
     expect(c.handleUncaughtException(new Error('nope'), () => true)).toBe(false)
   })
@@ -26,6 +28,7 @@ describe('SenderLifecycleController', () => {
     const c = new SenderLifecycleController(
       () => ({}) as ConfigurationManager,
       testIpcSenderOptions(),
+      new OutputPacing(),
     )
     const snap = c.getActiveOutputSenderSnapshotIfAny()
     expect(snap).not.toBeNull()

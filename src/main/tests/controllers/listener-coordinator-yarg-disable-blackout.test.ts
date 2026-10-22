@@ -31,6 +31,7 @@ import {
 } from '../../../photonics-dmx/types'
 import type { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLightManager'
 import { shippedLibraries } from '../../../photonics-dmx/tests/helpers/shippedLibraries'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 // Loads the bundled libraries and runs thousands of virtual frames per cue.
 jest.setTimeout(120000)
@@ -146,6 +147,7 @@ async function harness(): Promise<Harness> {
   const summaries = loader.getSummary()
 
   const chain = new RigChain({
+    outputPacing: new OutputPacing(),
     rigId: 'rig-under-test',
     config: buildConfig(),
     clock: virtualTime,

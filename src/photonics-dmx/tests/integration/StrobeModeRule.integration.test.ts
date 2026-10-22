@@ -40,6 +40,7 @@ import {
   rgbMovingHeadLight,
   strobeLight,
 } from '../helpers/testFixtures'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 jest.setTimeout(30_000)
 
@@ -141,10 +142,16 @@ async function framesUnderStrobe(
   masterOutput.setStrobeOutputEnabled(strobesEnabled)
   const lightManager = new DmxLightManager(config)
   const lightStateManager = new LightStateManager()
-  const sequencer = new Sequencer(new LightTransitionController(lightStateManager), clock)
+  const sequencer = new Sequencer(
+    new LightTransitionController(lightStateManager),
+    clock,
+    '',
+    new OutputPacing(),
+  )
   const sender = fakeSenderManager()
   const strobe = new StrobeStateManager(masterOutput)
   const publisher = new DmxPublisher(sender, null, strobe, {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
     masterOutput,
   })

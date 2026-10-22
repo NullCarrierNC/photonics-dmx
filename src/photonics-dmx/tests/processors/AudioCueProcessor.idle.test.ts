@@ -15,6 +15,7 @@ import { getColor } from '../../helpers/dmxHelpers'
 import { noopRuntimeBroadcaster } from '../../runtime/broadcaster'
 import type { IAudioCue } from '../../cues/interfaces/IAudioCue'
 import type { AudioLightingData } from '../../listeners/Audio/AudioTypes'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const primaryCue: IAudioCue = {
   id: 'id:idle-primary',
@@ -72,6 +73,7 @@ describe('AudioCueProcessor entering idle with a strobe running', () => {
 
     clock = new ManualTestClock()
     chain = new RigChain({
+      outputPacing: new OutputPacing(),
       rigId: 'rig-a',
       config: createMockLightingConfig(),
       clock,
@@ -164,6 +166,7 @@ describe('AudioCueProcessor idle detection with Linear Response off', () => {
 
     clock = new ManualTestClock()
     chain = new RigChain({
+      outputPacing: new OutputPacing(),
       rigId: 'rig-a',
       config: createMockLightingConfig(),
       clock,
@@ -249,6 +252,7 @@ describe('AudioCueProcessor entering idle while a timed blackout fades', () => {
 
     clock = new ManualTestClock()
     chain = new RigChain({
+      outputPacing: new OutputPacing(),
       rigId: 'rig-a',
       config: createMockLightingConfig(),
       clock,

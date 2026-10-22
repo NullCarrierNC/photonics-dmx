@@ -34,6 +34,7 @@ import { OutputFaultHold } from '../../../photonics-dmx/controllers/OutputFaultH
 import { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
 import { createDmxLightInstance } from '../../../renderer/src/pages/LightsLayout/lightsLayoutHelpers'
 import { calledFromRenderer } from '../helpers/rendererEvent'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const TEMPLATE: SavedFixture = {
   id: 'tpl-rgb',
@@ -71,10 +72,13 @@ function app() {
     JSON.stringify({ version: 1, data: { lights: [TEMPLATE] } }),
   )
   const config = new ConfigurationManager()
-  const senderManager = new SenderManager({
-    broadcaster: { emit: () => {} },
-    hasReceivers: () => false,
-  })
+  const senderManager = new SenderManager(
+    {
+      broadcaster: { emit: () => {} },
+      hasReceivers: () => false,
+    },
+    new OutputPacing(),
+  )
   const wire: Record<number, number> = {}
   jest.spyOn(senderManager, 'getEnabledWireSenders').mockReturnValue(['sacn'])
   jest.spyOn(senderManager, 'send').mockImplementation((_slot, buffer) => {

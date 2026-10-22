@@ -14,7 +14,7 @@ import { ILightingController } from '../controllers/sequencer/interfaces'
 import { HAND_OVER_FADE_MS } from '../controllers/sequencer/lookHandOver'
 import { DmxLightManager } from '../controllers/DmxLightManager'
 import { StrobeStateManager } from '../controllers/StrobeStateManager'
-import { firstFlashMs, getDmxOutputRateHz } from '../controllers/outputPacing'
+import { firstFlashMs } from '../controllers/outputPacing'
 import { RetiringStrobes, StrobeFlashStart, StrobeStopHold } from '../controllers/strobeStopHold'
 import { StrobeRefusal, stopHoldUntil, type StrobeFlash } from '../controllers/strobeStopPolicy'
 import { INetCue, CueStyle } from '../cues/interfaces/INetCue'
@@ -244,7 +244,7 @@ class CueHandler extends EventEmitter {
   }
 
   private firstFlashMs(): number {
-    return firstFlashMs(this._sequencer.getFrameIntervalMs(), getDmxOutputRateHz())
+    return firstFlashMs(this._sequencer.getFrameIntervalMs(), this._sequencer.getOutputRateHz())
   }
 
   /** The flash the running strobe shows, or null while it has lit nothing. */

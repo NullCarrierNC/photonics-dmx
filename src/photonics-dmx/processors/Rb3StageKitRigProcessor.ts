@@ -68,8 +68,6 @@ export class Rb3StageKitRigProcessor {
   private strobeLitUntil: number | null = null
 
   /**
-   * @param getOutputRateHz The DMX output rate, read at each strobe start. 0 or less when nothing
-   *   governs the wire.
    * @param inputsHeld Whether input dispatch is held, which keeps the strobe flashes and the
    *   colours still waiting to land off the sequencer.
    */
@@ -78,7 +76,6 @@ export class Rb3StageKitRigProcessor {
     lightManager: DmxLightManager,
     sequencer: ILightingController,
     config: StageKitConfig,
-    private readonly getOutputRateHz: () => number = () => 0,
     private readonly inputsHeld: () => boolean = () => false,
   ) {
     this.rigId = rigId
@@ -218,7 +215,7 @@ export class Rb3StageKitRigProcessor {
 
   /** The shortest a flash can be and still reach this rig's lights, at its clock and output rate. */
   private shortestFlashMs(): number {
-    return shortestShownMs(this.sequencer.getFrameIntervalMs(), this.getOutputRateHz())
+    return shortestShownMs(this.sequencer.getFrameIntervalMs(), this.sequencer.getOutputRateHz())
   }
 
   /** When the flash this rig shows now turned white, for a stop to hold until it has shown. */
@@ -233,7 +230,7 @@ export class Rb3StageKitRigProcessor {
 
   /** How long a strobe's first flash stays lit on this rig, counted from the strobe command. */
   public firstFlashMs(): number {
-    return firstFlashMs(this.sequencer.getFrameIntervalMs(), this.getOutputRateHz())
+    return firstFlashMs(this.sequencer.getFrameIntervalMs(), this.sequencer.getOutputRateHz())
   }
 
   /** The one name a given strobe type runs under on this rig. */

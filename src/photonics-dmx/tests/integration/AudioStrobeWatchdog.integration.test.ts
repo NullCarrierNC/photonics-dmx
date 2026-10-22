@@ -19,6 +19,7 @@ import {
 } from '../../types'
 import type { IAudioCue } from '../../cues/interfaces/IAudioCue'
 import type { AudioLightingData } from '../../listeners/Audio/AudioTypes'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const STROBE_CHANNEL = 5
 
@@ -144,7 +145,13 @@ describe('an audio strobe once audio frames stop', () => {
     })
 
     clock = new ManualTestClock()
-    chain = new RigChain({ rigId: RIG.id, config: RIG.config, clock, isPrimary: true })
+    chain = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: RIG.id,
+      config: RIG.config,
+      clock,
+      isPrimary: true,
+    })
     fanout = new ChainFanout()
     fanout.setChains([chain])
 
@@ -157,6 +164,7 @@ describe('an audio strobe once audio frames stop', () => {
       isIpcEnabled: () => false,
     }
     publisher = new DmxPublisher(sender as unknown as SenderManager, null, fanout.strobeState, {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     publisher.setRigChains([chain])

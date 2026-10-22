@@ -16,14 +16,18 @@ import { OutputFaultHold } from '../../../photonics-dmx/controllers/OutputFaultH
 import { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
 import { playCueThatFailsToStop } from '../../../photonics-dmx/tests/helpers/cueThatFailsToStop'
 import { stubbedManager, stubConfig } from './lifecycleStub'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 /** A graph built over no active rigs, which leaves it one real rig chain. */
 function builtGraph(chainFanout = new ChainFanout()): ControllerGraph {
   const config = stubConfig()
-  const senderManager = new SenderManager({
-    broadcaster: { emit: () => {} },
-    hasReceivers: () => false,
-  })
+  const senderManager = new SenderManager(
+    {
+      broadcaster: { emit: () => {} },
+      hasReceivers: () => false,
+    },
+    new OutputPacing(),
+  )
   const graph = new ControllerGraph({
     getConfig: () => config,
     isRb3Enabled: () => false,

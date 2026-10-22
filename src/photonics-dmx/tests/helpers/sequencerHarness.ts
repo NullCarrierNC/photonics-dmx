@@ -7,6 +7,7 @@ import { rgbLight, rgbMovingHeadLight, createMockLightingConfig } from './testFi
 import type { ClockSource } from '../../controllers/sequencer/Clock'
 import { ConfigStrobeType } from '../../types'
 import type { DmxLight, RGBIO } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 /** A clock the test advances by hand, one tick per `tick` call. */
 export class ManualTestClock implements ClockSource {
@@ -125,7 +126,7 @@ export const createSequencerHarness = (options: SequencerHarnessOptions = {}): S
   const performanceSpy = jest
     .spyOn(performance, 'now')
     .mockImplementation(() => clock.getCurrentTimeMs())
-  const sequencer = new Sequencer(lightTransitionController, clock)
+  const sequencer = new Sequencer(lightTransitionController, clock, '', new OutputPacing())
 
   const frontLightIds = lightManager.getLights(['front'], ['all']).map((light) => light.id)
   const backLightIds = lightManager.getLights(['back'], ['all']).map((light) => light.id)

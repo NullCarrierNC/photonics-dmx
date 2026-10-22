@@ -23,6 +23,7 @@ import {
 import type { ControllerLifecycle } from '../../controllers/ControllerLifecycle'
 import type { ControllerManager } from '../../controllers/ControllerManager'
 import { listenerStub, restartGraph, stubbedManager } from './lifecycleStub'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -64,7 +65,7 @@ describe('an uncaught exception while a strobe holds the slot', () => {
       backLights: [],
       strobeLights: [par],
     })
-    chain = new RigChain({ rigId: 'A', config, clock })
+    chain = new RigChain({ outputPacing: new OutputPacing(), rigId: 'A', config, clock })
     universe = {}
 
     // The input stops outlast the frames below, so only the steps before them can darken the rig.
@@ -88,6 +89,7 @@ describe('an uncaught exception while a strobe holds the slot', () => {
       },
     })
     publisher = new DmxPublisher(sender, null, manager.getChainFanout().strobeState, {
+      outputPacing: new OutputPacing(),
       faultHold: manager.getFaultHold(),
     })
     jest.mocked(graph.getDmxPublisher).mockReturnValue(publisher)

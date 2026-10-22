@@ -16,6 +16,7 @@ import { fixedAccessory } from '../helpers/accessories'
 import type { DmxAccessory } from '../../types/accessories'
 import { ConfigStrobeType, FixtureTypes, type DmxRig, type RGBIO } from '../../types'
 import type { DmxValuesPayload } from '../../../shared/ipcTypes'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 type Handle = ReturnType<typeof setTimeout>
 
@@ -94,6 +95,7 @@ function setup(
   let lagMs = 0
   const strobe = new StrobeStateManager()
   const publisher = new DmxPublisher(mockSenderManager, new LightStateManager(), strobe, {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
     timing,
     masterOutput,

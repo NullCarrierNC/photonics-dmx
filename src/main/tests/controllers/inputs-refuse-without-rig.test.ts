@@ -30,6 +30,7 @@ import { ManualTestClock } from '../../../photonics-dmx/tests/helpers/sequencerH
 import type { ProcessingMode } from '../../../photonics-dmx/processors/ProcessorManager'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const NO_RIG = expect.stringMatching(/no rig is active/i)
 
@@ -40,7 +41,7 @@ const NO_RIG_CHAINS: [string, () => RigChain[]][] = [
   [
     'the no-rig chain',
     () => {
-      const chain = buildNoRigChain(new ManualTestClock())
+      const chain = buildNoRigChain(new ManualTestClock(), new OutputPacing())
       chainsBuilt.push(chain)
       return [chain]
     },
@@ -167,7 +168,12 @@ describe('starting an input with a rig whose id is empty', () => {
       backLights: [],
       strobeLights: [],
     })
-    const chain = new RigChain({ rigId: 'empty', config, clock: new ManualTestClock() })
+    const chain = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: 'empty',
+      config,
+      clock: new ManualTestClock(),
+    })
     chainsBuilt.push(chain)
     const coordinator = coordinatorFor(listenerDeps([chain]))
 

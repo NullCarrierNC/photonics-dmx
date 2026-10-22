@@ -7,6 +7,7 @@ import {
 } from '../../photonics-dmx/controllers/SenderManager'
 import { SenderError, SenderId } from '../../photonics-dmx/senders/BaseSender'
 import type { WireSenderId } from '../../photonics-dmx/types'
+import type { OutputPacing } from '../../photonics-dmx/controllers/outputPacing'
 import { createSenderErrorHandler } from './senderErrorHandler'
 import { sendToAllWindows } from '../utils/windowUtils'
 import {
@@ -80,11 +81,13 @@ export class SenderLifecycleController {
   /** Senders still letting go, kept across a restart so the next manager waits on them. */
   private readonly lettingGo: SenderLetGoRecords = new Map()
 
+  /** `outputPacing` is where each sender manager records the wire outputs' rate. */
   constructor(
     private readonly getConfig: () => ConfigurationManager,
     private readonly ipcSenderOptions: SenderManagerIpcOptions,
+    private readonly outputPacing: OutputPacing,
   ) {
-    this.senderManager = new SenderManager(ipcSenderOptions, this.lettingGo)
+    this.senderManager = new SenderManager(ipcSenderOptions, outputPacing, this.lettingGo)
     this.senderErrorHandler = createSenderErrorHandler(
       () => this.getSenderManager(),
       sendToAllWindows,
@@ -94,7 +97,11 @@ export class SenderLifecycleController {
 
   public ensureSenderManager(): void {
     if (this.senderManager === null) {
-      this.senderManager = new SenderManager(this.ipcSenderOptions, this.lettingGo)
+      this.senderManager = new SenderManager(
+        this.ipcSenderOptions,
+        this.outputPacing,
+        this.lettingGo,
+      )
       this.senderManager.onSendError(this.senderErrorHandler)
       if (this.senderErrorTrackingCallback) {
         this.senderManager.setOnSenderEnabled(this.senderErrorTrackingCallback)

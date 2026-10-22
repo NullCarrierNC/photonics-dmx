@@ -25,6 +25,7 @@ import { LIGHT } from '../../../shared/ipcChannels'
 import { fakeIpcMain, simulationHost } from '../helpers/simulationHost'
 import { lifecycleBlockedOn } from '../controllers/lifecycleStub'
 import { shippedLibraries } from '../../../photonics-dmx/tests/helpers/shippedLibraries'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const DEFAULTS = path.resolve(__dirname, '../../../../resources/defaults')
 const STAGEKIT = 'yarg-stagekit'
@@ -63,8 +64,20 @@ afterEach(() => {
  */
 function simulatedRig(queue?: Promise<void>) {
   const chains = [
-    new RigChain({ rigId: 'a', config: buildSimRig(4, 4, 0), clock: vt, isPrimary: true }),
-    new RigChain({ rigId: 'b', config: buildSimRig(4, 4, 0), clock: vt, isPrimary: false }),
+    new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: 'a',
+      config: buildSimRig(4, 4, 0),
+      clock: vt,
+      isPrimary: true,
+    }),
+    new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: 'b',
+      config: buildSimRig(4, 4, 0),
+      clock: vt,
+      isPrimary: false,
+    }),
   ]
   const fanout = new ChainFanout()
   fanout.setChains(chains)

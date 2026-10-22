@@ -21,6 +21,7 @@ import {
   type RgbDmxChannels,
   type RgbMovingHeadDmxChannels,
 } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 function rgbio(overrides: Partial<RGBIO> = {}): RGBIO {
   return { red: 0, green: 0, blue: 0, intensity: 0, opacity: 1, blendMode: 'replace', ...overrides }
@@ -85,7 +86,7 @@ function setup(
     sender,
     new LightStateManager(),
     strobeManager ?? new StrobeStateManager(),
-    { faultHold: new OutputFaultHold() },
+    { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold() },
   )
   publisher.updateActiveRigs([makeRig(lights)])
   return {

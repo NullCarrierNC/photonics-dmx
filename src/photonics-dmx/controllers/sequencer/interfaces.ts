@@ -433,6 +433,9 @@ export interface ILightingController {
    */
   getFrameIntervalMs(): number
 
+  /** The slowest rate a frame reaches the wire at, 0 when every frame is sent. */
+  getOutputRateHz(): number
+
   /**
    * Next frame: clear pan/tilt from layer state so fixtures use home in DmxPublisher.
    * Used when motion cues stop without a replacement.

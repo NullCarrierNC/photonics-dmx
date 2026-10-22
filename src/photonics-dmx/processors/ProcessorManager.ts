@@ -44,8 +44,6 @@ export interface ProcessorManagerConfig {
   onRb3PrimaryCueChange?: (groupId: string | null) => void
   /** Renderer push: the RB3 primary-cue countdown schedule changed. */
   onRb3GameModeScheduleChange?: (info: Rb3GameModeSchedulePayload) => void
-  /** The DMX output rate, which direct-mode strobes slow to so every flash reaches the wire. */
-  getDmxOutputRateHz?: () => number
   /** RB3E has sent nothing for the strobe watchdog's window. */
   onQuiet?: () => void
 }
@@ -149,7 +147,6 @@ export class ProcessorManager extends EventEmitter {
       this.stageKitDirectProcessor = new Rb3StageKitDirectProcessor(this.chainFanout, {
         stageKitConfig: this.config.stageKitConfig,
         cueHandler: this.cueHandler,
-        getOutputRateHz: this.config.getDmxOutputRateHz,
         onQuiet: this.config.onQuiet,
       })
       // One subscription for the processor's life, however often a listener is attached.

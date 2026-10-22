@@ -25,6 +25,7 @@ import type { ControllerLifecycle } from '../../controllers/ControllerLifecycle'
 import { sendToAllWindows } from '../../utils/windowUtils'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { restartGraph, stubbedManager } from './lifecycleStub'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const UNMAPPED = 100
 const FAN = 101
@@ -67,7 +68,7 @@ describe('an uncaught exception while the DMX console is open', () => {
       backLights: [],
       strobeLights: [],
     })
-    chain = new RigChain({ rigId: 'A', config, clock })
+    chain = new RigChain({ outputPacing: new OutputPacing(), rigId: 'A', config, clock })
     universe = {}
     const sender: typeof publisherSender = {
       getEnabledWireSenders: () => ['artnet'],
@@ -89,6 +90,7 @@ describe('an uncaught exception while the DMX console is open', () => {
     manager = stubbed.manager
     lifecycle = stubbed.lifecycle
     publisher = new DmxPublisher(sender as never, null, manager.getChainFanout().strobeState, {
+      outputPacing: new OutputPacing(),
       faultHold: manager.getFaultHold(),
       masterOutput: manager.getMasterOutput(),
       accessoryOutput: manager.getAccessoryOutput(),

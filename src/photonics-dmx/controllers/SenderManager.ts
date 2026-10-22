@@ -6,7 +6,7 @@ import {
   normalizeOpenDmxSpeedHz,
 } from '../../shared/dmxOutputRefresh'
 import { BaseSender, SenderError } from '../senders/BaseSender'
-import { setWireOutputRateHz } from './outputPacing'
+import type { OutputPacing } from './outputPacing'
 import { IpcSender } from '../senders/IpcSender'
 import { ArtNetSender } from '../senders/ArtNetSender'
 import { SacnSender } from '../senders/SacnSender'
@@ -56,8 +56,10 @@ export class SenderManager {
    * @param lettingGo The let-go records, held by the owner when a manager that replaces this one
    *   must wait on the starts this one let go of.
    */
+  /** `outputPacing` is where the slowest enabled wire output's rate is recorded. */
   constructor(
     private readonly ipcOptions: SenderManagerIpcOptions,
+    private readonly outputPacing: OutputPacing,
     private readonly lettingGo: SenderLetGoRecords = new Map(),
   ) {
     this.enabledSenders = new Map<string, BaseSender>()
@@ -622,7 +624,7 @@ export class SenderManager {
     const rates = [...this.enabledSenders.values()]
       .map((sender) => sender.getOutputRateHz())
       .filter((hz) => hz > 0)
-    setWireOutputRateHz(rates.length > 0 ? Math.min(...rates) : 0)
+    this.outputPacing.setWireRateHz(rates.length > 0 ? Math.min(...rates) : 0)
   }
 
   /** A callback that throws is logged, and the sender that started stays enabled. */

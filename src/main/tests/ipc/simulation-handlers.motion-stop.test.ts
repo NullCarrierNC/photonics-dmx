@@ -16,6 +16,7 @@ import { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
 import { setupSimulationHandlers } from '../../ipc/simulation-handlers'
 import { LIGHT } from '../../../shared/ipcChannels'
 import { fakeIpcMain, simulationHost } from '../helpers/simulationHost'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const GROUP = 'motion-stop-group'
 const MOTION = { groupId: GROUP, cueId: 'still' }
@@ -79,6 +80,7 @@ afterEach(() => {
 function aimedRig() {
   const clock = manualClock()
   const chain = new RigChain({
+    outputPacing: new OutputPacing(),
     rigId: 'rig',
     clock,
     isPrimary: true,

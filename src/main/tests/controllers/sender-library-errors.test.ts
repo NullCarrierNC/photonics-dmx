@@ -52,6 +52,7 @@ import {
 } from '../../../photonics-dmx/tests/helpers/fakeSerialPort'
 import { waitFor } from '../../../photonics-dmx/tests/helpers/waitFor'
 import { stubbedManager, stubConfig } from './lifecycleStub'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const ENTTEC_PATH = '/dev/tty.usbserial-EN234567'
 const ARTNET_HOST = '10.0.0.5'
@@ -63,10 +64,14 @@ async function runningWithThreeSenders(): Promise<{
   manager: ControllerManager
   senders: SenderManager
 }> {
-  const senderLifecycle = new SenderLifecycleController(() => stubConfig(), {
-    broadcaster: noopRuntimeBroadcaster(),
-    hasReceivers: () => true,
-  })
+  const senderLifecycle = new SenderLifecycleController(
+    () => stubConfig(),
+    {
+      broadcaster: noopRuntimeBroadcaster(),
+      hasReceivers: () => true,
+    },
+    new OutputPacing(),
+  )
   senderLifecycle.setSenderErrorTrackingCallback(clearSenderErrorTracking)
   const { manager } = stubbedManager({ senderLifecycle })
   senders = senderLifecycle.getSenderManager()
@@ -232,10 +237,14 @@ describe('an sACN interface the system refuses for multicast', () => {
 
 describe('Art-Net switched back on straight after a transmit failure', () => {
   it('opens its sockets again only once the failed sender has closed its own', async () => {
-    const senderLifecycle = new SenderLifecycleController(() => stubConfig(), {
-      broadcaster: noopRuntimeBroadcaster(),
-      hasReceivers: () => true,
-    })
+    const senderLifecycle = new SenderLifecycleController(
+      () => stubConfig(),
+      {
+        broadcaster: noopRuntimeBroadcaster(),
+        hasReceivers: () => true,
+      },
+      new OutputPacing(),
+    )
     senderLifecycle.setSenderErrorTrackingCallback(clearSenderErrorTracking)
     const { manager } = stubbedManager({ senderLifecycle })
     const running = senderLifecycle.getSenderManager()

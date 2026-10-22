@@ -37,8 +37,6 @@ export interface Rb3StageKitDirectProcessorOptions {
   stageKitConfig?: Partial<StageKitConfig>
   /** Menu-look dispatch, which plays the RB3 menu cue while in menus. */
   cueHandler?: Rb3MenuCueDispatch | null
-  /** The DMX output rate strobes slow to. */
-  getOutputRateHz?: () => number
   /** RB3E has sent nothing for the strobe watchdog's window during a song. */
   onQuiet?: () => void
 }
@@ -46,7 +44,6 @@ export interface Rb3StageKitDirectProcessorOptions {
 export class Rb3StageKitDirectProcessor extends EventEmitter {
   private config: StageKitConfig
   private cueHandler: Rb3MenuCueDispatch | null
-  private readonly getOutputRateHz: () => number
   /** Per-rig render processors keyed by rigId. Order doesn't matter: strobes/colours
    *  run independently per rig. Built once at construction, since a rig change restarts
    *  the controllers. */
@@ -107,7 +104,6 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   ) {
     super()
     this.cueHandler = options.cueHandler ?? null
-    this.getOutputRateHz = options.getOutputRateHz ?? (() => 0)
     this.config = { ...DEFAULT_STAGEKIT_CONFIG, ...options.stageKitConfig }
     this.strobeWatchdog = new StrobeWatchdog(
       this.config.strobeWatchdogMs ?? 0,
@@ -135,7 +131,6 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
           chain.dmxLightManager,
           chain.sequencer,
           this.config,
-          this.getOutputRateHz,
           () => this.chainFanout.inputsHeld(),
         )
         this.rigs.set(rig.rigId, rig)

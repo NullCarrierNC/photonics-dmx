@@ -17,6 +17,7 @@ import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSender
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { ConfigStrobeType, FixtureTypes, type DmxRig, type RGBIO } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 type Handle = ReturnType<typeof setTimeout>
 
@@ -74,7 +75,7 @@ function setup(outputRateHz?: number): Ctx {
     mockSenderManager,
     new LightStateManager(),
     new StrobeStateManager(),
-    { faultHold: new OutputFaultHold(), outputRateHz, timing },
+    { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold(), outputRateHz, timing },
   )
   const rig: DmxRig = {
     id: 'rig-1',

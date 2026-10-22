@@ -23,6 +23,7 @@ import {
 import type { ControllerManager } from '../../controllers/ControllerManager'
 import { TestEffectRunner } from '../../controllers/TestEffectRunner'
 import { restartGraph, stubbedManager } from './lifecycleStub'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -61,7 +62,7 @@ describe('an uncaught exception while a test effect runs', () => {
       backLights: [],
       strobeLights: [],
     })
-    chain = new RigChain({ rigId: 'A', config, clock })
+    chain = new RigChain({ outputPacing: new OutputPacing(), rigId: 'A', config, clock })
     universe = {}
     const sender = {
       getEnabledWireSenders: () => ['artnet'],
@@ -93,6 +94,7 @@ describe('an uncaught exception while a test effect runs', () => {
       init: async () => {},
     }).manager
     publisher = new DmxPublisher(sender as never, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: manager.getFaultHold(),
     })
     publisher.setRigChains([chain])

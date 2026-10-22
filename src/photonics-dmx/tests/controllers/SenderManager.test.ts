@@ -6,6 +6,7 @@ import type { BaseSender } from '../../senders/BaseSender'
 import { EnttecProSender } from '../../senders/EnttecProSender'
 import type { DmxRig, RGBIO } from '../../types'
 import { createMockLightingConfig, rgbLight } from '../helpers/testFixtures'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 jest.mock('../../senders/EnttecProSender', () => ({ EnttecProSender: jest.fn() }))
 
@@ -72,10 +73,13 @@ function controllableEnttec(): {
 const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 function makeManager(): SenderManager {
-  return new SenderManager({
-    broadcaster: { emit: () => {} },
-    hasReceivers: () => false,
-  })
+  return new SenderManager(
+    {
+      broadcaster: { emit: () => {} },
+      hasReceivers: () => false,
+    },
+    new OutputPacing(),
+  )
 }
 
 function injectSender(mgr: SenderManager, id: string, sender: BaseSender): void {
@@ -292,6 +296,7 @@ describe('SenderManager restarting sACN under a held look', () => {
     mockSacnSockets.length = 0
     mgr = makeManager()
     publisher = new DmxPublisher(mgr, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
       outputRateHz: 44,
     })

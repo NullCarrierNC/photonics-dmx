@@ -12,6 +12,7 @@ import { getEffectSingleColor } from '../../effects/effectSingleColor'
 import type { ClockSource } from '../../controllers/sequencer/Clock'
 import type { ResolvedMotionPatternSetting } from '../../cues/node/compiler/ActionEffectFactory'
 import { ConfigStrobeType, type DmxRig, type LightingConfiguration, type RGBIO } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const RED: RGBIO = { red: 255, green: 0, blue: 0, intensity: 255, opacity: 1, blendMode: 'replace' }
 const TILT_CHANNEL = 6
@@ -143,7 +144,12 @@ function buildRig(tickMs: number, rateHz: number): SwapRig {
   }
   const rig: DmxRig = { id: 'rig', name: 'rig', active: true, config }
   const lightStateManager = new LightStateManager()
-  const sequencer = new Sequencer(new LightTransitionController(lightStateManager), clock)
+  const sequencer = new Sequencer(
+    new LightTransitionController(lightStateManager),
+    clock,
+    '',
+    new OutputPacing(),
+  )
   const timers = new StepTimers(clock)
   const sent: SwapRig['sent'] = []
   const senders: PublisherSenders = {
@@ -156,6 +162,7 @@ function buildRig(tickMs: number, rateHz: number): SwapRig {
     isIpcEnabled: () => false,
   }
   const publisher = new DmxPublisher(senders, null, new StrobeStateManager(), {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
     outputRateHz: rateHz,
     timing: timers,

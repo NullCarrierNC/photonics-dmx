@@ -24,6 +24,7 @@ import type { DmxRig } from '../../../photonics-dmx/types'
 import type { ControllerManager } from '../../controllers/ControllerManager'
 import type { ControllerLifecycle } from '../../controllers/ControllerLifecycle'
 import { stubConfig, stubbedManager } from './lifecycleStub'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
@@ -69,6 +70,7 @@ describe('an uncaught exception while accessories write', () => {
       new LightStateManager(),
       manager.getChainFanout().strobeState,
       {
+        outputPacing: new OutputPacing(),
         faultHold: manager.getFaultHold(),
         masterOutput: manager.getMasterOutput(),
         accessoryOutput: manager.getAccessoryOutput(),

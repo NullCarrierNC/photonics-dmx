@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
 import { Sequencer } from '../../controllers/sequencer/Sequencer'
 import { getCueRegistry } from '../../cues/registries/cueRegistries'
-import { setOutputPacing } from '../../controllers/outputPacing'
 import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
 import { VirtualTime } from '../../sim/VirtualTime'
 import { WireRun, type WireSend } from '../../sim/wire/WireRun'
@@ -60,26 +59,5 @@ describe('WireRun', () => {
     expect(sends[0].buffer[1]).toBe(255)
     expect(sends).toHaveLength(2)
     expect(Object.values(sends[1].buffer).every((value) => value === 0)).toBe(true)
-  })
-
-  it('puts back the output pacing it found', () => {
-    const time = new VirtualTime({ frameStepMs: 10 })
-    time.install()
-    cleanups.push(() => {
-      time.dispose()
-      setOutputPacing({ publisherHz: 0, wireHz: 0 })
-    })
-    setOutputPacing({ publisherHz: 30, wireHz: 7 })
-    const run = new WireRun({
-      rigs: [makeRig({ id: 'rig', frontCount: 4 })],
-      clock: time,
-      onSend: () => {},
-      outputRateHz: 44,
-      senderRatesHz: { sacn: 10 },
-    })
-
-    run.dispose()
-
-    expect(setOutputPacing({ publisherHz: 0, wireHz: 0 })).toEqual({ publisherHz: 30, wireHz: 7 })
   })
 })

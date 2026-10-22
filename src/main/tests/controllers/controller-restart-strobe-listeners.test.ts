@@ -21,6 +21,7 @@ import { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
 import { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFrameProcessor'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import { stubConfig, stubbedManager } from './lifecycleStub'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 const registryInit = {
   initializeCueRegistry: jest.fn(async () => {}),
@@ -39,10 +40,13 @@ describe('YARG cue handlers across controller restarts', () => {
 
   it('leaves no Strobes Disabled listener on the shared strobe slot after each restart', async () => {
     const chainFanout = new ChainFanout()
-    const senderManager = new SenderManager({
-      broadcaster: { emit: () => {} },
-      hasReceivers: () => false,
-    })
+    const senderManager = new SenderManager(
+      {
+        broadcaster: { emit: () => {} },
+        hasReceivers: () => false,
+      },
+      new OutputPacing(),
+    )
     const config = Object.assign(
       stubConfig({ cueDomains: { yarg: {}, yargMotion: {}, rb3: {}, rb3Motion: {} } }),
       { updateCueDomain: jest.fn(async () => {}) },

@@ -26,6 +26,7 @@ import {
   mirrorPercentAroundHome,
   percentToDmx,
 } from '../../helpers/dmxHelpers'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 function makeMhRig(
   rigId: string,
@@ -97,6 +98,7 @@ function publishOne(rig: DmxRig, lightId: string, value: RGBIO): Record<number, 
   const sender = fakeSenderManager()
   const lsm = new LightStateManager()
   const pub = new DmxPublisher(sender, lsm, new StrobeStateManager(), {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
   })
   pub.updateActiveRigs([rig])
@@ -195,6 +197,7 @@ describe('DmxPublisher — mirror is per-rig isolated', () => {
     const sender = fakeSenderManager()
     const lsm = new LightStateManager()
     const pub = new DmxPublisher(sender, lsm, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
 
@@ -224,6 +227,7 @@ describe('DmxPublisher — mirror does not affect non-moving-head fixtures', () 
     const sender = fakeSenderManager()
     const lsm = new LightStateManager()
     const pub = new DmxPublisher(sender, lsm, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
 

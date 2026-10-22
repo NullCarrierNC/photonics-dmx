@@ -121,10 +121,10 @@ export function createRb3StreamHarness(options: Rb3StreamHarnessOptions = {}): R
     strobeLights: RB3_STREAM_STROBE_LIGHTS.map((i) => front[i]),
   })
   const clock = new ManualTestClock(clockMs)
-  const chain = new RigChain({ rigId: 'rig-a', config, clock })
+  const fanout = new ChainFanout()
+  const chain = new RigChain({ rigId: 'rig-a', config, clock, outputPacing: fanout.outputPacing })
   chain.rb3MenuCueHandler = new Rb3MenuCueHandler(chain.dmxLightManager, chain.sequencer)
   const setEffect = jest.spyOn(chain.sequencer, 'setEffect')
-  const fanout = new ChainFanout()
   fanout.setChains([chain])
 
   const governorTimers = options.governorTimersOnTick ? new TickServicedTimers(() => now) : null
@@ -134,17 +134,14 @@ export function createRb3StreamHarness(options: Rb3StreamHarnessOptions = {}): R
     chains: [chain],
     strobeState: fanout.strobeState,
     outputRateHz: options.outputRateHz,
+    outputPacing: fanout.outputPacing,
     timing: governorTimers ?? undefined,
   })
 
   const listener = new EventEmitter()
   let processor: Rb3StageKitDirectProcessor | null = null
   if (options.directProcessor !== false) {
-    const outputRateHz = options.outputRateHz ?? 0
-    processor = new Rb3StageKitDirectProcessor(fanout, {
-      cueHandler: fanout,
-      getOutputRateHz: () => outputRateHz,
-    })
+    processor = new Rb3StageKitDirectProcessor(fanout, { cueHandler: fanout })
     processor.startListening(listener)
   }
 

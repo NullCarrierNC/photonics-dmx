@@ -27,6 +27,7 @@ import {
   type RGBIO,
   type RgbDmxChannels,
 } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 function makeBlackRgbio(): RGBIO {
   return { red: 0, green: 0, blue: 0, intensity: 0, opacity: 1, blendMode: 'replace' }
@@ -67,6 +68,7 @@ function setupScenario(options: {
   const lightStateManager = new LightStateManager()
   const strobe = new StrobeStateManager()
   const publisher = new DmxPublisher(sender, lightStateManager, strobe, {
+    outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
   })
 
@@ -253,6 +255,7 @@ describe('DmxPublisher strobe-channel runtime', () => {
     const sender = fakeSenderManager()
     const strobe = new StrobeStateManager()
     const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     const withoutValues = ({ strobeValues: _, ...light }: DmxLight): DmxLight => light
@@ -300,6 +303,7 @@ describe('DmxPublisher dedicated STROBE fixtures', () => {
     const sender = fakeSenderManager()
     const strobe = new StrobeStateManager()
     const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
 

@@ -9,6 +9,7 @@ import { Rb3StageKitDirectProcessor } from '../../processors/Rb3StageKitDirectPr
 import { ConfigStrobeType, type LightingConfiguration } from '../../types'
 import { ManualTestClock } from '../helpers/sequencerHarness'
 import { createMockLightingConfig, rgbLight } from '../helpers/testFixtures'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const WATCHDOG_MS = 1000
 
@@ -48,13 +49,17 @@ describe('Rb3StageKitDirectProcessor with Strobes Disabled through a silent cons
       jest.spyOn(console, level).mockImplementation(() => {})
     }
     const clock = new ManualTestClock(10)
-    const chain = new RigChain({ rigId: 'rig', config: rig(), clock })
+    const chain = new RigChain({
+      outputPacing: new OutputPacing(),
+      rigId: 'rig',
+      config: rig(),
+      clock,
+    })
     const masterOutput = new MasterOutputState()
     const fanout = new ChainFanout(masterOutput)
     fanout.setChains([chain])
     const processor = new Rb3StageKitDirectProcessor(fanout, {
       stageKitConfig: { strobeWatchdogMs: WATCHDOG_MS },
-      getOutputRateHz: () => 44,
     })
     const listener = new EventEmitter()
     processor.startListening(listener)

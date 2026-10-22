@@ -11,7 +11,7 @@ import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
 import { ILightingController } from '../controllers/sequencer/interfaces'
 import { DmxLightManager } from '../controllers/DmxLightManager'
 import { StrobeStateManager } from '../controllers/StrobeStateManager'
-import { firstFlashMs, getDmxOutputRateHz } from '../controllers/outputPacing'
+import { firstFlashMs } from '../controllers/outputPacing'
 import { RetiringStrobes, StrobeFlashStart, StrobeStopHold } from '../controllers/strobeStopHold'
 import { StrobeRefusal, stopHoldUntil, type StrobeFlash } from '../controllers/strobeStopPolicy'
 import { monotonicNowMs } from '../../shared/time'
@@ -347,7 +347,7 @@ export class AudioCueHandler extends EventEmitter {
    * reaches its level, after its fade-in.
    */
   private flashHoldMs(): number {
-    return firstFlashMs(this.sequencer.getFrameIntervalMs(), getDmxOutputRateHz())
+    return firstFlashMs(this.sequencer.getFrameIntervalMs(), this.sequencer.getOutputRateHz())
   }
 
   /** Stops the strobe as a frame with no strobe asks, once the flash it shows has been shown. */

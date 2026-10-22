@@ -7,6 +7,7 @@ import { DmxLightManager } from '../../controllers/DmxLightManager'
 import { ManualTestClock } from '../helpers/sequencerHarness'
 import { rgbLight, createMockLightingConfig } from '../helpers/testFixtures'
 import { Rb3StageKitRigProcessor } from '../../processors/Rb3StageKitRigProcessor'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const CLOCK_MS = 10
 const ALL_LEDS = [0, 1, 2, 3, 4, 5, 6, 7]
@@ -35,7 +36,12 @@ function buildRig() {
   )
   const clock = new ManualTestClock(CLOCK_MS)
   const lightStateManager = new LightStateManager()
-  const sequencer = new Sequencer(new LightTransitionController(lightStateManager), clock)
+  const sequencer = new Sequencer(
+    new LightTransitionController(lightStateManager),
+    clock,
+    '',
+    new OutputPacing(),
+  )
   const rig = new Rb3StageKitRigProcessor('rig-a', lightManager, sequencer, { enabled: true })
 
   const level = (lightId: string): number | undefined =>

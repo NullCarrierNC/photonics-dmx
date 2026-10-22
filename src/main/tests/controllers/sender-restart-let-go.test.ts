@@ -3,6 +3,7 @@ import { SenderLifecycleController } from '../../controllers/SenderLifecycleCont
 import { SENDER_START_TIMEOUT_MS } from '../../../photonics-dmx/controllers/SenderManager'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 /** The serial device: a universe holds the port from the open until a close after it registered. */
 const mockDevice = { opensBegun: 0, open: 0, mostOpen: 0, finishOpen: [] as Array<() => void> }
@@ -46,10 +47,14 @@ describe('a sender start that ran out of time, then a controller restart', () =>
   beforeEach(() => {
     jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] })
     Object.assign(mockDevice, { opensBegun: 0, open: 0, mostOpen: 0, finishOpen: [] })
-    senders = new SenderLifecycleController(() => ({}) as ConfigurationManager, {
-      broadcaster: noopRuntimeBroadcaster(),
-      hasReceivers: () => false,
-    })
+    senders = new SenderLifecycleController(
+      () => ({}) as ConfigurationManager,
+      {
+        broadcaster: noopRuntimeBroadcaster(),
+        hasReceivers: () => false,
+      },
+      new OutputPacing(),
+    )
   })
 
   afterEach(async () => {

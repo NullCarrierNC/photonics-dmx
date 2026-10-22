@@ -6,6 +6,7 @@ import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { createMockLightingConfig, rgbLight } from '../helpers/testFixtures'
 import type { DmxRig, RGBIO } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const keep = rgbLight({ id: 'keep', channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 } })
 const gone = rgbLight({
@@ -29,6 +30,7 @@ describe('DmxLightManager.setConfiguration', () => {
   it('stops the publisher writing the fixed channels of a light removed from the rig', () => {
     const sender = fakeSenderManager()
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     const rig: DmxRig = {

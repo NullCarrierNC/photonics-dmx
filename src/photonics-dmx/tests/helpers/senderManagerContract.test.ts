@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals'
 import { SenderManager, type PublisherSenders } from '../../controllers/SenderManager'
 import { WIRE_SENDER_IDS } from '../../types'
 import { fakeSenderManager } from './fakeSenderManager'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 jest.mock('../../senders/EnttecProSender', () => ({
   EnttecProSender: class {
@@ -17,7 +18,10 @@ jest.mock('../../senders/EnttecProSender', () => ({
 }))
 
 async function realManager(): Promise<PublisherSenders> {
-  const manager = new SenderManager({ broadcaster: { emit: () => {} }, hasReceivers: () => false })
+  const manager = new SenderManager(
+    { broadcaster: { emit: () => {} }, hasReceivers: () => false },
+    new OutputPacing(),
+  )
   await manager.enableSender('enttecpro', 'enttecpro', {
     sender: 'enttecpro',
     devicePath: 'COM3',

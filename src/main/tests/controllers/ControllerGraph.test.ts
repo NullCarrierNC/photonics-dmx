@@ -17,6 +17,7 @@ import type { ConfigurationManager } from '../../../services/configuration/Confi
 import type { CueHandler } from '../../../photonics-dmx/cueHandlers/CueHandler'
 import { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
 import type { Clock } from '../../../photonics-dmx/controllers/sequencer/Clock'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
 function makeGraph(
   prefs: Record<string, unknown> = {},
@@ -165,10 +166,13 @@ describe('ControllerGraph teardown steps', () => {
 
   it('a second build disposes the clock, chains and publisher of the first', () => {
     jest.useFakeTimers()
-    const senderManager = new SenderManager({
-      broadcaster: { emit: () => {} },
-      hasReceivers: () => false,
-    })
+    const senderManager = new SenderManager(
+      {
+        broadcaster: { emit: () => {} },
+        hasReceivers: () => false,
+      },
+      new OutputPacing(),
+    )
     const graph = makeGraph({ clockRate: 10 }, senderManager)
     try {
       graph.buildChains()
@@ -223,10 +227,13 @@ describe('ControllerGraph master output', () => {
     accessoryOutput?: AccessoryOutputState,
   ): void {
     jest.useFakeTimers()
-    const senderManager = new SenderManager({
-      broadcaster: { emit: () => {} },
-      hasReceivers: () => false,
-    })
+    const senderManager = new SenderManager(
+      {
+        broadcaster: { emit: () => {} },
+        hasReceivers: () => false,
+      },
+      new OutputPacing(),
+    )
     const graph = makeGraph({ clockRate: 10, ...prefs }, senderManager, master, accessoryOutput)
     try {
       graph.buildChains()

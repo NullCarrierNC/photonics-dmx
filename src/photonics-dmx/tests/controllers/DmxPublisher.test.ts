@@ -13,6 +13,7 @@ import { createRecordingPublisher, type RecordingPublisher } from '../helpers/re
 import type { DmxRig, FixtureConfig, LightingConfiguration, RGBIO } from '../../types'
 import { ConfigStrobeType, DEFAULT_STROBE_CHANNEL_VALUES, FixtureTypes } from '../../types'
 import { mirrorDmxForMovingHeadInvert, percentToDmx } from '../../helpers/dmxHelpers'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 describe('DmxPublisher', () => {
   let mockSenderManager: FakeSenderManager
@@ -26,7 +27,7 @@ describe('DmxPublisher', () => {
       mockSenderManager,
       mockLightStateManager,
       new StrobeStateManager(),
-      { faultHold: new OutputFaultHold() },
+      { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold() },
     )
   })
 
@@ -135,7 +136,7 @@ describe('DmxPublisher', () => {
         mockSenderManager,
         mockLightStateManager,
         new StrobeStateManager(),
-        { faultHold: new OutputFaultHold() },
+        { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold() },
       )
       pub.updateActiveRigs([rig])
       const lights = new Map<string, RGBIO>()
@@ -183,7 +184,7 @@ describe('DmxPublisher', () => {
         liveSender,
         new LightStateManager(),
         new StrobeStateManager(),
-        { faultHold: new OutputFaultHold() },
+        { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold() },
       )
       pubLive.updateActiveRigs([rig])
       const lightsLive = new Map<string, RGBIO>()
@@ -250,7 +251,7 @@ describe('DmxPublisher', () => {
         liveSender,
         new LightStateManager(),
         new StrobeStateManager(),
-        { faultHold: new OutputFaultHold() },
+        { outputPacing: new OutputPacing(), faultHold: new OutputFaultHold() },
       )
       pubLive.updateActiveRigs([rig])
       const lightsLive = new Map<string, RGBIO>()
@@ -364,6 +365,7 @@ describe('DmxPublisher strobe slot before any light state', () => {
     return createRecordingPublisher({
       rigs: [{ id: 'rig-a', name: 'A', active: true, config }],
       chains: [{ rigId: 'rig-a', lightStateManager: new LightStateManager() }],
+      outputPacing: new OutputPacing(),
     })
   }
 

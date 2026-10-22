@@ -6,6 +6,7 @@ import { StrobeStateManager } from '../../controllers/StrobeStateManager'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { createMockLightingConfig, rgbLight } from '../helpers/testFixtures'
 import type { DmxRig, RGBIO, WireSenderId } from '../../types'
+import { OutputPacing } from '../../controllers/outputPacing'
 
 const lit = (): RGBIO => ({
   red: 255,
@@ -61,6 +62,7 @@ describe('DmxPublisher console output routing', () => {
     const { rigA, rigB } = twoRigs()
     const sender = fakeSenderManager({ getEnabledWireSenders: () => ['sacn', 'artnet'] })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     publisher.updateActiveRigs([rigA, rigB])
@@ -77,6 +79,7 @@ describe('DmxPublisher console output routing', () => {
     const { rigA, rigB } = twoRigs()
     const sender = fakeSenderManager({ getEnabledWireSenders: () => ['sacn', 'artnet'] })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     publisher.updateActiveRigs([rigA, rigB])
@@ -95,6 +98,7 @@ describe('DmxPublisher console output routing', () => {
   it('sends the console buffer to every enabled sender for a rig with no outputs listed', () => {
     const sender = fakeSenderManager({ getEnabledWireSenders: () => ['sacn', 'artnet'] })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
 
@@ -110,6 +114,7 @@ describe('DmxPublisher console output routing', () => {
     const master = new MasterOutputState()
     const sender = fakeSenderManager({ getEnabledWireSenders: () => ['sacn', 'artnet'] })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
       masterOutput: master,
     })
@@ -129,6 +134,7 @@ describe('DmxPublisher console output routing', () => {
     let enabled: WireSenderId[] = ['artnet']
     const sender = fakeSenderManager({ getEnabledWireSenders: () => enabled })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
     publisher.setManualBuffer({ 1: 255, 2: 255 }, rigA)
@@ -147,6 +153,7 @@ describe('DmxPublisher console output routing', () => {
     let enabled: WireSenderId[] = []
     const sender = fakeSenderManager({ getEnabledWireSenders: () => enabled })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
       outputRateHz: 44,
     })
@@ -166,6 +173,7 @@ describe('DmxPublisher console output routing', () => {
       const { rigA } = twoRigs()
       const sender = fakeSenderManager({ getEnabledWireSenders: () => [wireId] })
       const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+        outputPacing: new OutputPacing(),
         faultHold: new OutputFaultHold(),
         outputRateHz: 44,
       })
@@ -184,6 +192,7 @@ describe('DmxPublisher console output routing', () => {
     const { rigA } = twoRigs()
     const sender = fakeSenderManager({ getEnabledWireSenders: () => ['sacn'] })
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
       outputRateHz: 44,
     })
@@ -207,6 +216,7 @@ describe('DmxPublisher console output routing', () => {
       const master = new MasterOutputState()
       const sender = fakeSenderManager({ getEnabledWireSenders: () => ['sacn', 'artnet'] })
       const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+        outputPacing: new OutputPacing(),
         faultHold: new OutputFaultHold(),
         masterOutput: master,
         getLagCompensationMs: () => 200,
@@ -230,6 +240,7 @@ describe('DmxPublisher console output routing', () => {
   it('drops a console channel that is not a whole number', () => {
     const sender = fakeSenderManager()
     const publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
+      outputPacing: new OutputPacing(),
       faultHold: new OutputFaultHold(),
     })
 

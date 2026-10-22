@@ -39,7 +39,7 @@ import {
 } from './masterOutputChannels'
 import { createLogger } from '../../shared/logger'
 import { monotonicNowMs } from '../../shared/time'
-import { setDmxPublisherRateHz } from './outputPacing'
+import type { OutputPacing } from './outputPacing'
 import type { AccessoryOutputState } from './AccessoryOutputState'
 import { accessoryLayoutKey, writeAccessoryRows } from './publisherAccessoryOutput'
 const log = createLogger('DmxPublisher')
@@ -103,6 +103,8 @@ export interface DmxPublisherOptions {
    * so a publisher built during the hold starts held.
    */
   faultHold: OutputFaultHold
+  /** Where the publisher records its rate while it runs. Same ownership rule as `masterOutput`. */
+  outputPacing: OutputPacing
 }
 
 /**
@@ -226,6 +228,7 @@ export class DmxPublisher {
   // --- Output-rate governor (opt-in via DmxPublisherOptions.outputRateHz) ---
   /** Min ms between wire sends. 0 = governor disabled (legacy synchronous pass-through). */
   private _minIntervalMs = 0
+  private readonly _outputPacing: OutputPacing
   private _timing: PublisherTiming = REAL_TIMING
   /** Per-wire-sender governor + working buffer state. */
   private readonly _governor: WireSlotGovernor
@@ -258,7 +261,8 @@ export class DmxPublisher {
     if (typeof hz === 'number' && Number.isFinite(hz) && hz > 0) {
       this._minIntervalMs = 1000 / hz
     }
-    setDmxPublisherRateHz(hz ?? 0)
+    this._outputPacing = options.outputPacing
+    this._outputPacing.setPublisherRateHz(hz ?? 0)
     if (options.whiteChannelMixMode) {
       this._whiteChannelMixMode = options.whiteChannelMixMode
     }
@@ -473,7 +477,7 @@ export class DmxPublisher {
    */
   public setOutputRateHz(hz: number): void {
     const next = typeof hz === 'number' && Number.isFinite(hz) && hz > 0 ? 1000 / hz : 0
-    setDmxPublisherRateHz(hz)
+    this._outputPacing.setPublisherRateHz(hz)
     if (next === this._minIntervalMs) {
       return
     }
@@ -998,6 +1002,7 @@ export class DmxPublisher {
       // Set before the blackout below, so a flush queued earlier finds the publisher shut down
       // and drops its write.
       this._isShutDown = true
+      this._outputPacing.setPublisherRateHz(0)
       this._rigManagers.clear()
       this._blackoutEveryWire()
       log.info('DmxPublisher sent final blackout signal')
