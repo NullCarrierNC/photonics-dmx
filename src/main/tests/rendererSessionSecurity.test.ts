@@ -26,6 +26,7 @@ type HeadersListener = (
 ) => void
 
 const mockApp = { isPackaged: true }
+const mockIs = { dev: false }
 const setPermissionRequestHandler = jest.fn<(h: RequestHandler) => void>()
 const setPermissionCheckHandler = jest.fn<(h: CheckHandler) => void>()
 const onHeadersReceived = jest.fn<(listener: HeadersListener) => void>()
@@ -41,7 +42,7 @@ jest.mock('electron', () => ({
   },
 }))
 
-jest.mock('@electron-toolkit/utils', () => ({ is: { dev: false } }))
+jest.mock('@electron-toolkit/utils', () => ({ is: mockIs }))
 
 import {
   installDefaultSessionContentSecurityPolicy,
@@ -196,6 +197,20 @@ describe('renderer content security policy', () => {
     expect(byName.get('script-src')).toEqual(["'self'"])
     expect(byName.get('connect-src')).toEqual(["'self'"])
     expect(byName.get('worker-src')).toEqual(["'self'", 'blob:'])
+  })
+
+  it.each([
+    ['production', false],
+    ['development', true],
+  ])('closes base, object, frame and form targets in the %s policy', (_name, dev) => {
+    mockIs.dev = dev
+    const policy = answered({})['content-security-policy']
+    mockIs.dev = false
+
+    const byName = directives((policy as string[])[0])
+    for (const name of ['base-uri', 'object-src', 'frame-src', 'form-action']) {
+      expect([name, byName.get(name)]).toEqual([name, ["'none'"]])
+    }
   })
 
   it('keeps the headers a response already carries', () => {
