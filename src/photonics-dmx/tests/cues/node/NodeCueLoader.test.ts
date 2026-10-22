@@ -42,6 +42,9 @@ jest.mock('fs/promises', () => {
   }
 })
 
+// Links need a privilege Windows does not give by default.
+const itWithLinks = process.platform === 'win32' ? it.skip : it
+
 /** A minimal RB3 lighting cue file (YARG-shaped, mode 'rb3') keyed to a real CueType. */
 function rb3LightingFile(
   cueType: CueType = CueType.Strobe_Fast,
@@ -584,7 +587,7 @@ describe('NodeCueLoader', () => {
       }),
     ]
 
-    it('drops the file and says why when the watcher reports it', async () => {
+    itWithLinks('drops the file and says why when the watcher reports it', async () => {
       const filePath = await loadThenLinkOutside()
 
       await loader.reportChange(filePath)
@@ -593,7 +596,7 @@ describe('NodeCueLoader', () => {
       expect(loader.getSummary().yarg).toEqual(refused(filePath))
     })
 
-    it('drops the file and says why when an effect it raises changes', async () => {
+    itWithLinks('drops the file and says why when an effect it raises changes', async () => {
       const filePath = await loadThenLinkOutside()
 
       await loader.reloadFilesUsingEffects(new Set(['fx']))
@@ -615,7 +618,7 @@ describe('NodeCueLoader', () => {
       return { link, target }
     }
 
-    it('saves through the link to the file it leads to', async () => {
+    itWithLinks('saves through the link to the file it leads to', async () => {
       const { link, target } = linkedShow(JSON.stringify(yargMotionOnlyFile()))
       await loader.loadAll()
       const renamed = yargMotionOnlyFile()
@@ -627,7 +630,7 @@ describe('NodeCueLoader', () => {
       expect(JSON.parse(fs.readFileSync(target, 'utf-8')).group.name).toBe('Renamed')
     })
 
-    it('writes a file an older build left back through the link', async () => {
+    itWithLinks('writes a file an older build left back through the link', async () => {
       const file = yargMotionOnlyFile()
       const timing = (file.cues[0] as NetMotionNodeCueDefinition).nodes.actions[0].timing
       Object.assign(timing, { easing: { source: 'literal', value: 'sin-out' } })
@@ -642,31 +645,38 @@ describe('NodeCueLoader', () => {
   })
 
   describe('a cue file that is a link which cannot be followed', () => {
-    it('names a link to a missing file and a link that loops in the load errors', async () => {
-      const yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')
-      fs.mkdirSync(yargDir, { recursive: true })
-      fs.writeFileSync(path.join(yargDir, 'a.json'), JSON.stringify(yargMotionOnlyFile()), 'utf-8')
-      fs.symlinkSync(path.join(yargDir, 'gone.json'), path.join(yargDir, 'dangling.json'))
-      fs.symlinkSync(path.join(yargDir, 'loop.json'), path.join(yargDir, 'loop.json'))
+    itWithLinks(
+      'names a link to a missing file and a link that loops in the load errors',
+      async () => {
+        const yargDir = path.join(tmpDir, 'node-data', 'cues', 'yarg')
+        fs.mkdirSync(yargDir, { recursive: true })
+        fs.writeFileSync(
+          path.join(yargDir, 'a.json'),
+          JSON.stringify(yargMotionOnlyFile()),
+          'utf-8',
+        )
+        fs.symlinkSync(path.join(yargDir, 'gone.json'), path.join(yargDir, 'dangling.json'))
+        fs.symlinkSync(path.join(yargDir, 'loop.json'), path.join(yargDir, 'loop.json'))
 
-      const result = await loader.loadAll()
+        const result = await loader.loadAll()
 
-      expect(result).toEqual(
-        expect.objectContaining({
-          loaded: 1,
-          failed: 2,
-          errors: [
-            'dangling.json: This file links to a missing file, so it is not loaded.',
-            'loop.json: This file is a link that loops, so it is not loaded.',
-          ],
-        }),
-      )
-      expect(loader.getSummary().yarg.map((summary) => path.basename(summary.path))).toEqual([
-        'a.json',
-        'dangling.json',
-        'loop.json',
-      ])
-    })
+        expect(result).toEqual(
+          expect.objectContaining({
+            loaded: 1,
+            failed: 2,
+            errors: [
+              'dangling.json: This file links to a missing file, so it is not loaded.',
+              'loop.json: This file is a link that loops, so it is not loaded.',
+            ],
+          }),
+        )
+        expect(loader.getSummary().yarg.map((summary) => path.basename(summary.path))).toEqual([
+          'a.json',
+          'dangling.json',
+          'loop.json',
+        ])
+      },
+    )
   })
 
   describe('cue file path resolution', () => {
