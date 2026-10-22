@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals'
 import { NOTICE_FEED_URL, resolveNoticeEndpoints } from '../../notices/noticeEndpoints'
 import { NOTICE_IMAGE_BASE } from '../../notices/noticeFeed'
 
-const DEV_FEED = 'http://photonics2.local/wp-json/wp/v2/photonics_notice'
+const DEV_FEED = 'http://website.test/wp-json/wp/v2/photonics_notice'
 
 describe('resolveNoticeEndpoints', () => {
   it('reads photonics.rocks by default', () => {
@@ -15,7 +15,7 @@ describe('resolveNoticeEndpoints', () => {
   it('lets a development build read another feed and load images from its site', () => {
     expect(resolveNoticeEndpoints(false, { PHOTONICS_NOTICES_URL: DEV_FEED })).toEqual({
       feedUrl: DEV_FEED,
-      imageBases: [NOTICE_IMAGE_BASE, 'http://photonics2.local/wp-content/uploads/'],
+      imageBases: [NOTICE_IMAGE_BASE, 'http://website.test/wp-content/uploads/'],
     })
   })
 

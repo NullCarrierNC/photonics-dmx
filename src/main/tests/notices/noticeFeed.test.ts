@@ -219,11 +219,11 @@ describe('isAllowedNoticeImageUrl', () => {
   })
 
   it('allows a development upload folder only when it is listed', () => {
-    const url = 'http://photonics2.local/wp-content/uploads/2026/09/dmx-loop.webp'
+    const url = 'http://website.test/wp-content/uploads/2026/09/dmx-loop.webp'
 
     expect(isAllowedNoticeImageUrl(url, IMAGE_BASES)).toBe(false)
     expect(
-      isAllowedNoticeImageUrl(url, [...IMAGE_BASES, 'http://photonics2.local/wp-content/uploads/']),
+      isAllowedNoticeImageUrl(url, [...IMAGE_BASES, 'http://website.test/wp-content/uploads/']),
     ).toBe(true)
   })
 })
