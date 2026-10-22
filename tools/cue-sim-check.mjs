@@ -26,7 +26,7 @@ const {
   priorCopy,
   fingerprintMergeProblems,
 } = require('./cueSimCore.cjs')
-const { parsePushedRefs } = require('./coverageThresholdCore.cjs')
+const { readPushedFeed } = require('./coverageThresholdCore.cjs')
 const { runCues } = require('./cueSimWatchdog.cjs')
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -97,12 +97,13 @@ function stagedFiles() {
  *   cueVersion bump
  */
 function checkCueVersions(staged) {
+  const feed = process.argv.includes('--pushed') ? readPushedFeed(readFileSync(0, 'utf8')) : null
   const {
     bases,
     problems: baseProblems,
     notes,
   } = cueVersionBases({
-    pushed: process.argv.includes('--pushed') ? parsePushedRefs(readFileSync(0, 'utf8')) : null,
+    pushed: feed?.refs ?? null,
     staged: staged !== null,
     namedBase: staged ? undefined : process.env.CUE_VERSION_BASE_REF,
     hasCommit: (sha) => git(['cat-file', '-e', `${sha}^{commit}`]) !== null,
@@ -113,6 +114,7 @@ function checkCueVersions(staged) {
       git(['describe', '--tags', '--abbrev=0', '--match', 'v*', `${commit}^`])?.trim() || null,
   })
   for (const note of notes) console.log(note)
+  if (feed?.problem) baseProblems.push(feed.problem)
   /** @type {string[]} */
   const versionProblems = []
   for (const versionBase of bases) {

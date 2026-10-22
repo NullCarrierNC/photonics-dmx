@@ -622,6 +622,32 @@ describe('cueVersion guard without a base', () => {
   })
 })
 
+describe('cueVersion guard on a push feed', () => {
+  it.each([
+    ['an empty feed', ''],
+    ['a feed of other text', 'not a push\n'],
+  ])('refuses a push from %s', (_, stdin) => {
+    commitLibrary(3, 'Red')
+
+    const result = check({ args: ['--pushed'], stdin })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('the push on stdin holds no')
+  })
+
+  it('accepts a push that only deletes a remote branch', () => {
+    const remote = commitLibrary(3, 'Red')
+
+    const result = check({
+      args: ['--pushed'],
+      stdin: `(delete) ${ZERO} refs/heads/gone ${remote}\n`,
+    })
+
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
+  })
+})
+
 describe('fingerprints recorded in merges', () => {
   let remote: string
 

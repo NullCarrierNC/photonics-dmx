@@ -24,7 +24,7 @@ const require = createRequire(import.meta.url)
 const {
   loosenedCoverage,
   isMissingCommit,
-  parsePushedRefs,
+  readPushedFeed,
   isReleaseTag,
   releaseBases,
   branchBase,
@@ -169,7 +169,12 @@ const [lastCommit, ...branch] = workingTreeBases({
 const comparisons = [{ what: 'the working tree', at: null, current: workingTree, ...lastCommit }]
 
 if (process.argv.includes('--pushed')) {
-  for (const ref of parsePushedRefs(readFileSync(0, 'utf8'))) {
+  const feed = readPushedFeed(readFileSync(0, 'utf8'))
+  if (feed.problem) {
+    console.error(feed.problem)
+    process.exit(1)
+  }
+  for (const ref of feed.refs) {
     const remote =
       !isMissingCommit(ref.remoteSha) &&
       git(['cat-file', '-e', `${ref.remoteSha}^{commit}`]) !== null
