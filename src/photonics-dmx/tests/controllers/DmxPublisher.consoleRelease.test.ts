@@ -101,8 +101,10 @@ describe('console channels on a retaining wire sender', () => {
 describe('console frames on a retaining wire sender', () => {
   let universe: Record<number, number>
   let publisher: DmxPublisher
+  let faultHold: OutputFaultHold
 
   beforeEach(() => {
+    faultHold = new OutputFaultHold()
     universe = {}
     const sender = fakeSenderManager({
       getEnabledWireSenders: () => ['artnet'],
@@ -111,13 +113,19 @@ describe('console frames on a retaining wire sender', () => {
         return Promise.resolve(true)
       },
     })
-    publisher = new DmxPublisher(sender, null, new StrobeStateManager(), {
-      faultHold: new OutputFaultHold(),
-    })
+    publisher = new DmxPublisher(sender, null, new StrobeStateManager(), { faultHold })
   })
 
   afterEach(() => {
     publisher.shutdown()
+  })
+
+  it('sends no console frame while a fault holds the output', () => {
+    faultHold.setHeld(true)
+
+    publisher.setManualBuffer({ 1: 255 }, { outputs: undefined })
+
+    expect(universe[1] ?? 0).toBe(0)
   })
 
   it('zeroes a channel the next console frame leaves out', () => {
