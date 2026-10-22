@@ -34,6 +34,13 @@ function flash(level: number, wait: Partial<EffectTransition> = {}): Effect {
   }
 }
 
+/** {@link flash} with its first step fading in over `fadeMs`. */
+function fading(level: number, fadeMs: number, wait: Partial<EffectTransition> = {}): Effect {
+  const effect = flash(level, wait)
+  effect.transitions[0].transform.duration = fadeMs
+  return effect
+}
+
 describe('StrobeStopHold', () => {
   beforeEach(() => {
     jest.useFakeTimers()
@@ -161,6 +168,35 @@ describe('StrobeFlashStart', () => {
     jest.advanceTimersByTime(20)
     start.event('keyframe-next')
     expect(start.startedAt).toBe(monotonicNowMs())
+  })
+
+  it('keeps the fade of the flash showing while a lit step waits on a beat', () => {
+    const start = new StrobeFlashStart()
+    start.submittedWithFade(fading(255, 200))
+    start.submittedWithFade(flash(255, { waitForCondition: 'beat' }))
+
+    expect(start.fadeInMs()).toBe(200)
+  })
+
+  it('holds the level time of a fading flash through a flash drawn beside it', () => {
+    const start = new StrobeFlashStart()
+    start.submittedWithFade(fading(255, 200))
+    jest.advanceTimersByTime(4)
+    start.submittedWithFade(flash(255))
+
+    expect(start.startedAt).toBe(monotonicNowMs())
+    expect(start.fadeInMs()).toBe(196)
+  })
+
+  it('takes the fade of a waiting lit step once it draws', () => {
+    const start = new StrobeFlashStart()
+    start.submittedWithFade(flash(255))
+    start.submittedWithFade(fading(255, 120, { waitForCondition: 'beat' }))
+    jest.advanceTimersByTime(20)
+    start.event('beat')
+
+    expect(start.startedAt).toBe(monotonicNowMs())
+    expect(start.fadeInMs()).toBe(120)
   })
 
   it('starts over from the given flash start with no step waiting', () => {

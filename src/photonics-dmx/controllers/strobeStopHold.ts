@@ -45,16 +45,19 @@ function showsLight(effect: Effect): boolean {
 
 /**
  * When the flash a strobe shows started: its latest submission that lights the lights, from when
- * that submission's first step draws, and how long that step fades in. A step waiting on song
- * events draws on the last of them.
+ * that submission's first step draws, and how long until the flash reaches its level. A step
+ * waiting on song events draws on the last of them. A flash drawn while an earlier one still fades
+ * in reaches its level no sooner than that one.
  */
 export class StrobeFlashStart {
   private litAt: number | null = null
   /** The song event the latest lit step waits on, or null while none waits. */
   private waitingOn: WaitCondition | null = null
   private eventsLeft = 0
-  /** How long the latest lit submission's first step fades in. */
+  /** How long after `litAt` the flash reaches its level. */
   private fadeMs = 0
+  /** How long the waiting lit step fades in once it draws. */
+  private waitingFadeMs = 0
 
   /** When the flash started (monotonic ms), or null while the strobe has lit nothing. */
   public get startedAt(): number | null {
@@ -65,20 +68,23 @@ export class StrobeFlashStart {
   public submittedWithFade(effect: Effect): void {
     if (!showsLight(effect)) return
     const first = effect.transitions[0]
-    this.fadeMs = first.transform.duration
     this.waitingOn = null
     this.eventsLeft = 0
     switch (first.waitForCondition) {
       case 'none':
-        this.litAt = monotonicNowMs()
+        this.lit(monotonicNowMs(), first.transform.duration)
         return
       case 'delay':
-        this.litAt = monotonicNowMs() + waitForDelayMs(first)
+        this.lit(monotonicNowMs() + waitForDelayMs(first), first.transform.duration)
         return
       default:
         this.eventsLeft = eventsBeforeStart(first)
-        if (this.eventsLeft === 0) this.litAt = monotonicNowMs()
-        else this.waitingOn = first.waitForCondition
+        if (this.eventsLeft === 0) {
+          this.lit(monotonicNowMs(), first.transform.duration)
+        } else {
+          this.waitingOn = first.waitForCondition
+          this.waitingFadeMs = first.transform.duration
+        }
     }
   }
 
@@ -88,10 +94,10 @@ export class StrobeFlashStart {
     this.eventsLeft -= 1
     if (this.eventsLeft > 0) return
     this.waitingOn = null
-    this.litAt = monotonicNowMs()
+    this.lit(monotonicNowMs(), this.waitingFadeMs)
   }
 
-  /** How long the flash that began at {@link startedAt} fades in before it reaches its level. */
+  /** How long after {@link startedAt} the flash reaches its level. */
   public fadeInMs(): number {
     return this.fadeMs
   }
@@ -102,5 +108,12 @@ export class StrobeFlashStart {
     this.fadeMs = fadeInMs
     this.waitingOn = null
     this.eventsLeft = 0
+  }
+
+  /** A flash drawing from `at` and fading in for `fadeMs`. */
+  private lit(at: number, fadeMs: number): void {
+    const earlierLevelAt = this.litAt === null ? at : this.litAt + this.fadeMs
+    this.litAt = at
+    this.fadeMs = Math.max(fadeMs, earlierLevelAt - at)
   }
 }
