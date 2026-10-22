@@ -16,7 +16,7 @@ import { AudioGameModeManager } from './AudioGameModeManager'
 import { AudioIdleController } from './AudioIdleController'
 import { DEFAULT_STROBE_WATCHDOG_MS, StrobeWatchdog } from './strobeWatchdog'
 import { AUDIO_IDLE_EFFECT_NAME, AUDIO_IDLE_LAYER } from './audioIdleConstants'
-import { AudioCueType, AudioMotionCueRef } from '../cues/types/audioCueTypes'
+import { AudioCueType, AudioMotionCueRef, audioStrobePeriodMs } from '../cues/types/audioCueTypes'
 import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
 import { getIntensityScale } from '../cues/audio/utils/bandUtils'
 import { getColor } from '../helpers/dmxHelpers'
@@ -57,6 +57,10 @@ export class AudioCueProcessor {
   /** Whether the probability roll already ran for the current loud passage, so a failed roll does
    *  not re-evaluate every frame and strobe on most loud passages regardless of odds. */
   private strobeRolledForThisPeak = false
+  /** When energy fell to the release level, while the running strobe waits out its period. */
+  private strobeQuietSinceMs: number | null = null
+  /** When the next strobe can roll, a period of the last strobe's speed after it ended. */
+  private strobeRollAllowedAtMs = -Infinity
   private onStrobeStateChange: ((active: boolean) => void) | null = null
   /** The strobe state last reported to {@link onStrobeStateChange}. */
   private strobeShown = false
@@ -245,7 +249,7 @@ export class AudioCueProcessor {
       : this.currentPrimaryCueType
     const baseSecondary = this.gameModeManager ? null : this.currentSecondaryCueType
 
-    this.evaluateStrobe(processedData)
+    this.evaluateStrobe(processedData, now)
     this.strobeWatchdog.setStrobeRunning(this.strobeActive)
     const strobe = this.strobeActive && this.strobeCueType ? this.strobeCueType : null
 
@@ -545,9 +549,7 @@ export class AudioCueProcessor {
    */
   private releaseStrobe(): void {
     const wasActive = this.strobeActive
-    this.strobeActive = false
-    this.strobeCueType = null
-    this.strobeRolledForThisPeak = false
+    this.endStrobe(monotonicNowMs())
     this.strobeWatchdog.setStrobeRunning(false)
     this.reportStrobeState()
     if (!wasActive || !this.isActive) return
@@ -652,13 +654,28 @@ export class AudioCueProcessor {
     }
   }
 
-  private evaluateStrobe(audioData: AudioLightingData): void {
+  /**
+   * Ends the strobe at once and holds back the next roll for one period of the ended strobe's
+   * speed, so its last flash and the next strobe's first one are at least a period apart.
+   */
+  private endStrobe(nowMs: number): void {
+    if (this.strobeActive && this.strobeCueType) {
+      this.strobeRollAllowedAtMs = nowMs + audioStrobePeriodMs(this.strobeCueType)
+    }
+    this.strobeActive = false
+    this.strobeCueType = null
+    this.strobeRolledForThisPeak = false
+    this.strobeQuietSinceMs = null
+  }
+
+  /**
+   * Rolls a strobe as energy rises over the trigger threshold and ends it once energy has stayed at
+   * the release level for one period of its speed. Energy pulsing around the threshold faster than
+   * that keeps one strobe at its rolled speed.
+   */
+  private evaluateStrobe(audioData: AudioLightingData, nowMs: number): void {
     if (!this.config.strobeEnabled) {
-      if (this.strobeActive) {
-        this.strobeCueType = null
-        this.strobeActive = false
-      }
-      this.strobeRolledForThisPeak = false
+      this.endStrobe(nowMs)
       return
     }
 
@@ -667,10 +684,15 @@ export class AudioCueProcessor {
     const above = energy > threshold
     const released = energy <= threshold * STROBE_RELEASE_FRACTION
 
-    if (above && !this.strobeActive) {
+    if (above) {
+      this.strobeQuietSinceMs = null
       // Roll once per loud passage, not once per frame, or a low probability still strobes on
       // almost every loud passage instead of the configured fraction of them.
-      if (!this.strobeRolledForThisPeak) {
+      if (
+        !this.strobeActive &&
+        !this.strobeRolledForThisPeak &&
+        nowMs >= this.strobeRollAllowedAtMs
+      ) {
         this.strobeRolledForThisPeak = true
         const chosen = rollStrobeCueType(this.registry, this.config.strobeProbability)
         if (chosen) {
@@ -678,12 +700,14 @@ export class AudioCueProcessor {
           this.strobeActive = true
         }
       }
-    } else if (released) {
-      if (this.strobeActive) {
-        this.strobeCueType = null
-        this.strobeActive = false
-      }
-      this.strobeRolledForThisPeak = false
+      return
+    }
+    if (!released && this.strobeQuietSinceMs === null) return
+    this.strobeQuietSinceMs ??= nowMs
+    const holdMs =
+      this.strobeActive && this.strobeCueType ? audioStrobePeriodMs(this.strobeCueType) : 0
+    if (nowMs - this.strobeQuietSinceMs >= holdMs) {
+      this.endStrobe(nowMs)
     }
   }
 }

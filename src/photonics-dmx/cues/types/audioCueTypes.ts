@@ -23,6 +23,22 @@ export function audioCueTypeToStrobeSlot(cueType: AudioCueType): StrobeSpeedSlot
   return AUDIO_STROBE_SLOTS.get(cueType) ?? 'medium'
 }
 
+/**
+ * The period of each audio strobe speed in ms, one Stage Kit Audio strobe flash: its fade-in, hold
+ * and fade-out.
+ */
+const AUDIO_STROBE_PERIOD_MS: Readonly<Record<StrobeSpeedSlot, number>> = {
+  slow: 500,
+  medium: 300,
+  fast: 155,
+  fastest: 85,
+}
+
+/** The period of the speed an audio strobe cue of `cueType` runs at, by its strobe speed slot. */
+export function audioStrobePeriodMs(cueType: AudioCueType): number {
+  return AUDIO_STROBE_PERIOD_MS[audioCueTypeToStrobeSlot(cueType)]
+}
+
 /** Registered audio motion program reference (manual picker / IPC). */
 export type AudioMotionCueRef = MotionCueRef
 

@@ -1,3 +1,5 @@
+import * as fs from 'fs'
+import * as path from 'path'
 import { describe, expect, it } from '@jest/globals'
 import {
   CueType,
@@ -5,7 +7,7 @@ import {
   cueTypeToStrobeSlot,
   isStrobeCueType,
 } from '../../cues/types/cueTypes'
-import { audioCueTypeToStrobeSlot } from '../../cues/types/audioCueTypes'
+import { audioCueTypeToStrobeSlot, audioStrobePeriodMs } from '../../cues/types/audioCueTypes'
 
 describe('isStrobeCueType', () => {
   it('returns true for every strobe variant including Strobe_Off', () => {
@@ -45,5 +47,49 @@ describe('audioCueTypeToStrobeSlot', () => {
 
   it('runs any other audio strobe at medium', () => {
     expect(audioCueTypeToStrobeSlot('my-audio-strobe')).toBe('medium')
+  })
+})
+
+interface BundledStrobe {
+  cueTypeId: string
+  style?: string
+  nodes: {
+    logic: Array<{ id: string; value?: { value?: unknown } }>
+    effectRaisers: Array<{ parameterValues: { fadeInMs: { value?: unknown } } }>
+  }
+}
+
+describe('audioStrobePeriodMs', () => {
+  it("matches each Stage Kit Audio strobe's fade-in, hold and fade-out", () => {
+    const library: { cues: BundledStrobe[] } = JSON.parse(
+      fs.readFileSync(
+        path.join(
+          __dirname,
+          '../../../../resources/defaults/node-data/cues/audio/audio-stagekit.json',
+        ),
+        'utf-8',
+      ),
+    )
+    const strobes = library.cues.filter((cue) => cue.style === 'strobe')
+    const literal = (cue: BundledStrobe, suffix: string): unknown =>
+      cue.nodes.logic.find((node) => node.id.endsWith(suffix))?.value?.value
+
+    const periods = strobes.map((cue) => [
+      cue.cueTypeId,
+      Number(cue.nodes.effectRaisers[0].parameterValues.fadeInMs.value) +
+        Number(literal(cue, '-hold')) +
+        Number(literal(cue, '-fade')),
+    ])
+
+    expect(periods).toHaveLength(4)
+    expect(periods).toEqual(
+      strobes.map((cue) => [cue.cueTypeId, audioStrobePeriodMs(cue.cueTypeId)]),
+    )
+  })
+
+  it('gives any other audio strobe the medium period', () => {
+    expect(audioStrobePeriodMs('my-audio-strobe')).toBe(
+      audioStrobePeriodMs('audio-sk-strobe-medium'),
+    )
   })
 })

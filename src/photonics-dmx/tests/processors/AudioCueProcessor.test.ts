@@ -13,7 +13,7 @@ import { MasterOutputState } from '../../controllers/MasterOutputState'
 import type { RigChain } from '../../controllers/RigChain'
 import { AudioCueRegistry } from '../../cues/registries/AudioCueRegistry'
 import { IAudioCue } from '../../cues/interfaces/IAudioCue'
-import { AudioCueType } from '../../cues/types/audioCueTypes'
+import { AudioCueType, audioStrobePeriodMs } from '../../cues/types/audioCueTypes'
 import { createMockLightingConfig } from '../helpers/testFixtures'
 import {
   DEFAULT_AUDIO_CONFIG,
@@ -26,6 +26,9 @@ import type { AudioSecondaryRuntime } from '../../processors/AudioSecondaryRunti
 import { fakeLightingController } from '../helpers/fakeLightingController'
 
 const TEST_GROUP = 'audio-cue-processor-test-group'
+
+/** The period of 'proc-strobe', which runs at medium as any audio strobe without a speed does. */
+const PROC_STROBE_PERIOD_MS = audioStrobePeriodMs('proc-strobe')
 
 function makeCue(cueType: AudioCueType, style: IAudioCue['style']): IAudioCue {
   return {
@@ -64,6 +67,15 @@ function makeSecondaryRuntime(
     blank: jest.fn(),
     ...hooks,
   } as unknown as AudioSecondaryRuntime & Record<string, jest.Mock>
+}
+
+/** Sets the time the processor's next frames read. */
+function steerClock(): (ms: number) => void {
+  let nowMs = 0
+  jest.spyOn(performance, 'now').mockImplementation(() => nowMs)
+  return (ms) => {
+    nowMs = ms
+  }
 }
 
 /** AudioCueProcessor fires handleAudioData without awaiting; flush async completion. */
@@ -386,6 +398,76 @@ describe('AudioCueProcessor', () => {
     )
   }
 
+  describe('strobe hold for its speed', () => {
+    /** One frame of `energy` at `ms`. */
+    const frameAt = async (
+      processor: AudioCueProcessor,
+      at: (ms: number) => void,
+      ms: number,
+      energy: number,
+    ): Promise<void> => {
+      at(ms)
+      processor.processAudioData(minimalLightingData(energy))
+      await flushAudioFrame()
+    }
+
+    it('keeps one strobe while energy pulses around the threshold faster than its speed', async () => {
+      const at = steerClock()
+      const strobeCue = registry.getCueImplementation('proc-strobe')!
+      const strobes = new Set<string | null>()
+
+      for (let ms = 0; ms < 1000; ms += 17) {
+        await frameAt(processor, at, ms, ms % 34 === 0 ? 0.9 : 0.3)
+        strobes.add(processor.getEffectiveStrobeCueType())
+      }
+
+      expect([...strobes]).toEqual(['proc-strobe'])
+      expect(strobeCue.onStop).not.toHaveBeenCalled()
+    })
+
+    it('ends the strobe once energy has stayed at the release level for a period of its speed', async () => {
+      const at = steerClock()
+      await frameAt(processor, at, 0, 0.9)
+      await frameAt(processor, at, 100, 0.3)
+      await frameAt(processor, at, 100 + PROC_STROBE_PERIOD_MS - 1, 0.48)
+      expect(processor.getEffectiveStrobeCueType()).toBe('proc-strobe')
+
+      await frameAt(processor, at, 100 + PROC_STROBE_PERIOD_MS, 0.48)
+
+      expect(processor.getEffectiveStrobeCueType()).toBeNull()
+    })
+
+    it("rolls the next strobe a period of the last one's speed after it ended", async () => {
+      const at = steerClock()
+      await frameAt(processor, at, 0, 0.9)
+      await frameAt(processor, at, 100, 0.3)
+      const endedAt = 100 + PROC_STROBE_PERIOD_MS
+      await frameAt(processor, at, endedAt, 0.3)
+
+      await frameAt(processor, at, endedAt + PROC_STROBE_PERIOD_MS - 1, 0.9)
+      expect(processor.getEffectiveStrobeCueType()).toBeNull()
+
+      await frameAt(processor, at, endedAt + PROC_STROBE_PERIOD_MS, 0.9)
+      expect(processor.getEffectiveStrobeCueType()).toBe('proc-strobe')
+    })
+
+    it.each<[string, (p: AudioCueProcessor) => void]>([
+      [
+        'audio strobes are switched off',
+        (p) => p.updateConfig({ ...audioConfig, strobeEnabled: false }),
+      ],
+      ['the processor stops', (p) => p.stop()],
+    ])('ends the strobe at once when %s', async (_, end) => {
+      const at = steerClock()
+      await frameAt(processor, at, 0, 0.9)
+
+      end(processor)
+      await frameAt(processor, at, 17, 0.9)
+
+      expect(processor.getEffectiveStrobeCueType()).toBeNull()
+    })
+  })
+
   describe('strobe release hysteresis', () => {
     const feed = async (processor: AudioCueProcessor, energies: number[]): Promise<void> => {
       for (const energy of energies) {
@@ -414,6 +496,7 @@ describe('AudioCueProcessor', () => {
     })
 
     it('holds an active strobe through a dip that stays above the release level', async () => {
+      const at = steerClock()
       const processor = makeStrobeProcessor(100)
       processor.start()
 
@@ -423,6 +506,8 @@ describe('AudioCueProcessor', () => {
       await feed(processor, [0.48])
       expect(processor.getEffectiveStrobeCueType()).not.toBeNull()
 
+      await feed(processor, [0.3])
+      at(PROC_STROBE_PERIOD_MS)
       await feed(processor, [0.3])
       expect(processor.getEffectiveStrobeCueType()).toBeNull()
 
@@ -691,6 +776,7 @@ describe('AudioCueProcessor', () => {
     })
 
     it('holds the lighting dark once while a strobe runs and lifts it when the strobe ends', async () => {
+      const at = steerClock()
       processor.setSecondaryRuntime(
         makeSecondaryRuntime(undefined, { shouldMuteLightingForStrobe: () => true }),
       )
@@ -701,6 +787,8 @@ describe('AudioCueProcessor', () => {
       expect(sequencer.holdOcclusion).toHaveBeenCalledTimes(1)
       expect(sequencer.holdOcclusion).toHaveBeenLastCalledWith(true)
 
+      processor.processAudioData(minimalLightingData(0.1))
+      at(PROC_STROBE_PERIOD_MS)
       processor.processAudioData(minimalLightingData(0.1))
       await flushAudioFrame()
       expect(sequencer.holdOcclusion).toHaveBeenLastCalledWith(false)
