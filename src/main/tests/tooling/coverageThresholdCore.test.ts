@@ -6,6 +6,7 @@ const {
   isMissingCommit,
   parsePushedRefs,
   namedBases,
+  workingTreeBases,
   commandLineOverrides,
   narrowedCommandLines,
   droppedCoverageRuns,
@@ -475,6 +476,54 @@ describe('namedBases', () => {
 
     expect(bases).toEqual([mainline, release])
     expect(note).toContain('BASE_REF names eeeeeeee, which this clone does not have')
+  })
+})
+
+describe('workingTreeBases', () => {
+  const HEAD = 'a'.repeat(40)
+  const UPSTREAM = 'b'.repeat(40)
+  const MAINLINE = 'c'.repeat(40)
+  const RELEASE = 'd'.repeat(40)
+  const lastCommit = { base: HEAD, against: 'the last commit' }
+  const input = (bases: Record<string, string>, overrides: Record<string, unknown> = {}) => ({
+    upstream: 'origin/feature',
+    named: false,
+    mergeBase: (_commit: string, other: string) => bases[other] ?? null,
+    commitOf: (ref: string) => ({ HEAD, 'v1.0.0': RELEASE })[ref] ?? null,
+    releaseBefore: () => 'v1.0.0',
+    ...overrides,
+  })
+
+  it('holds HEAD to where it meets its upstream first', () => {
+    expect(
+      workingTreeBases(input({ 'origin/feature': UPSTREAM, 'development': MAINLINE })),
+    ).toEqual([lastCommit, { base: UPSTREAM, against: 'where HEAD meets origin/feature' }])
+  })
+
+  it('passes over a ref that meets HEAD at HEAD itself', () => {
+    expect(
+      workingTreeBases(
+        input({ 'origin/feature': HEAD, 'development': HEAD, 'origin/development': MAINLINE }),
+      ),
+    ).toEqual([lastCommit, { base: MAINLINE, against: 'where HEAD meets origin/development' }])
+  })
+
+  it('holds HEAD to the release before it when every ref meets it at HEAD', () => {
+    expect(workingTreeBases(input({ 'origin/feature': HEAD, 'development': HEAD }))).toEqual([
+      lastCommit,
+      { base: RELEASE, against: 'the release before HEAD (v1.0.0)' },
+    ])
+  })
+
+  it('names a release it cannot find as a base not found', () => {
+    expect(workingTreeBases(input({}, { releaseBefore: () => null }))).toEqual([
+      lastCommit,
+      { base: null, against: 'the release before HEAD' },
+    ])
+  })
+
+  it('leaves the release before HEAD to a base CI names', () => {
+    expect(workingTreeBases(input({ development: HEAD }, { named: true }))).toEqual([lastCommit])
   })
 })
 

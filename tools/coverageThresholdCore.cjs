@@ -560,6 +560,65 @@ function releaseBases({ head, name, mergeBase, commitOf, releaseBefore }) {
   return bases
 }
 
+/** Where a branch meets the mainline once its upstream holds nothing for it. */
+const MAINLINE = ['development', 'origin/development']
+
+/**
+ * @typedef {ReleaseBaseReaders & {
+ *   head: string,
+ *   name: string,
+ *   upstream: string | null,
+ * }} BranchInput
+ *   `upstream` is the ref the branch tracks, or null, and `name` is how `head` reads in a base's
+ *   description
+ */
+
+/**
+ * Where `head` meets its upstream, then development, then origin/development, at a commit other
+ * than `head`. A commit equal to `head` holds nothing, so it is never a base.
+ * @param {BranchInput} input
+ * @returns {{ base: string, against: string } | null} null when every ref meets it at `head` or
+ *   none resolves
+ */
+function mainlineBase({ head, name, upstream, mergeBase, commitOf }) {
+  const commit = commitOf(head)
+  for (const ref of [...(upstream ? [upstream] : []), ...MAINLINE]) {
+    const base = mergeBase(head, ref)
+    if (base !== null && base !== commit) return { base, against: `where ${name} meets ${ref}` }
+  }
+  return null
+}
+
+/**
+ * The base a working tree or a new branch at `head` is held to: its mainlineBase, or else the
+ * release before it. A null base is one not found.
+ * @param {BranchInput} input
+ * @returns {{ base: string | null, against: string }} `against` names the ref or release taken
+ */
+function branchBase(input) {
+  const mainline = mainlineBase(input)
+  if (mainline) return mainline
+  const release = input.releaseBefore(input.head)
+  return {
+    base: release === null ? null : input.commitOf(release),
+    against: `the release before ${input.name}${release ? ` (${release})` : ''}`,
+  }
+}
+
+/**
+ * The bases the working tree is held to: the last commit, which holds what is not committed yet,
+ * and the branchBase of HEAD. A base CI names stands in for the release before HEAD.
+ * @param {ReleaseBaseReaders & { upstream: string | null, named: boolean }} input `named` says
+ *   whether CI names a base
+ * @returns {Array<{ base: string | null, against: string }>} the last commit first
+ */
+function workingTreeBases({ upstream, named, mergeBase, commitOf, releaseBefore }) {
+  const head = { head: 'HEAD', name: 'HEAD', upstream, mergeBase, commitOf, releaseBefore }
+  const lastCommit = { base: commitOf('HEAD'), against: 'the last commit' }
+  const branch = named ? mainlineBase(head) : branchBase(head)
+  return branch ? [lastCommit, branch] : [lastCommit]
+}
+
 /**
  * The bases a commit CI names holds the working tree to. A commit the clone has gives where HEAD
  * meets it. The all-zero id a tag or a new branch gives, and a commit the clone does not have,
@@ -1172,6 +1231,8 @@ module.exports = {
   parsePushedRefs,
   isReleaseTag,
   releaseBases,
+  branchBase,
+  workingTreeBases,
   namedBases,
   commandLineOverrides,
   narrowedCommandLines,

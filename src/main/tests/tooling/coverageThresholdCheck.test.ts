@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { gitFreeEnv } from '../helpers/gitFreeEnv'
+import { trackOrigin } from '../helpers/trackOrigin'
 
 const repository = join(__dirname, '../../../..')
 const TOOLS = ['coverage-threshold-check.mjs', 'coverageThresholdCore.cjs']
@@ -126,7 +127,7 @@ describe('coverage-threshold-check against the base CI names', () => {
 
     expect(status).toBe(1)
     expect(out.match(/threshold 70 is below the base 80, against .*/g)).toEqual([
-      expect.stringContaining('against the branch base'),
+      expect.stringContaining('against where HEAD meets development'),
     ])
   })
 
@@ -217,6 +218,71 @@ describe('coverage-threshold-check against the base CI names', () => {
   })
 })
 
+describe('coverage-threshold-check at the tip of development', () => {
+  /** Releases v1.0.0, then commits a lower threshold. */
+  const loosenedTip = (): ReturnType<typeof fixture> => {
+    const repo = fixture()
+    repo.git('tag', 'v1.0.0')
+    repo.commit({ 'jest.config.js': jestConfig(70) })
+    return repo
+  }
+
+  it('holds development with no upstream to the release before HEAD', () => {
+    const repo = loosenedTip()
+
+    const { status, out } = repo.run()
+
+    expect(status).toBe(1)
+    expect(out).toContain(
+      'the working tree: global statements threshold 70 is below the base 80, against the release before HEAD (v1.0.0)',
+    )
+  })
+
+  it('holds a detached tip to origin/development behind it', () => {
+    const repo = loosenedTip()
+    repo.git('update-ref', 'refs/remotes/origin/development', 'v1.0.0')
+    repo.git('checkout', '-q', '--detach')
+
+    const { status, out } = repo.run()
+
+    expect(status).toBe(1)
+    expect(out).toContain('against where HEAD meets origin/development')
+  })
+
+  it('holds development right after a push to the release before HEAD', () => {
+    const repo = loosenedTip()
+    trackOrigin(repo.git, repo.dir, repo.git('rev-parse', 'HEAD'))
+
+    const { status, out } = repo.run()
+
+    expect(status).toBe(1)
+    expect(out).toContain('against the release before HEAD (v1.0.0)')
+  })
+
+  it('holds a release tagged at the tip to the release before it', () => {
+    const repo = loosenedTip()
+    repo.git('tag', 'v1.1.0')
+
+    const { status, out } = repo.run()
+
+    expect(status).toBe(1)
+    expect(out).toContain('against the release before HEAD (v1.0.0)')
+  })
+
+  it('holds a trial merge to the development tip it merges into', () => {
+    const repo = fixture()
+    repo.git('checkout', '-q', '-b', 'fix')
+    repo.commit({ 'jest.config.js': jestConfig(70) })
+    repo.git('checkout', '-q', '--detach', 'development')
+    repo.git('merge', '-q', '--no-ff', '--no-edit', 'fix')
+
+    const { status, out } = repo.run()
+
+    expect(status).toBe(1)
+    expect(out).toContain('against where HEAD meets development')
+  })
+})
+
 describe('coverage-threshold-check without a branch base', () => {
   it('fails a local run when HEAD meets no upstream or development', () => {
     const repo = fixture('trunk')
@@ -224,7 +290,9 @@ describe('coverage-threshold-check without a branch base', () => {
     const { status, out } = repo.run()
 
     expect(status).toBe(1)
-    expect(out).toContain('the working tree: found no commit at the branch base to compare with')
+    expect(out).toContain(
+      'the working tree: found no commit at the release before HEAD to compare with',
+    )
   })
 
   it('fails a pushed ref the remote lacks when it meets no upstream or development', () => {
@@ -237,7 +305,9 @@ describe('coverage-threshold-check without a branch base', () => {
     )
 
     expect(status).toBe(1)
-    expect(out).toContain('refs/heads/trunk: found no commit at its branch base to compare with')
+    expect(out).toContain(
+      'refs/heads/trunk: found no commit at the release before it to compare with',
+    )
   })
 })
 
@@ -261,6 +331,8 @@ describe('coverage-threshold-check on a base it cannot read', () => {
     const repo = fixture()
     repo.git('rm', '-q', 'jest.config.js')
     repo.git('commit', '-q', '-m', 'drop the config')
+    repo.git('tag', 'v1.0.0')
+    repo.commit({ 'src/index.ts': 'export const two = 2\n' })
     repo.write({ 'jest.config.js': jestConfig(80) })
 
     const { status, out } = repo.run()

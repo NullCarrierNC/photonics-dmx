@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { gitFreeEnv } from '../helpers/gitFreeEnv'
+import { trackOrigin } from '../helpers/trackOrigin'
 
 const REPO = join(__dirname, '../../../..')
 const TOOLS = [
@@ -48,10 +49,15 @@ function commitLibrary(cueVersion: number, name: string, path = LIBRARY): string
   return git('rev-parse', 'HEAD')
 }
 
-/** Stages a library with this cueVersion and group name, without committing it. */
-function stageLibrary(cueVersion: number, name: string, path = LIBRARY): void {
+/** Writes a library with this cueVersion and group name to the working tree. */
+function writeLibrary(cueVersion: number, name: string, path = LIBRARY): void {
   const library = { cueVersion, group: { id: 'yarg-test', name }, cues: [] }
   writeFileSync(join(repo, path), `${JSON.stringify(library, null, 2)}\n`)
+}
+
+/** Stages a library with this cueVersion and group name, without committing it. */
+function stageLibrary(cueVersion: number, name: string, path = LIBRARY): void {
+  writeLibrary(cueVersion, name, path)
   git('add', path)
 }
 
@@ -169,7 +175,7 @@ describe('cueVersion guard on development', () => {
     const result = check({ args: ['--pushed'], stdin: pushLine('feature', local, ZERO) })
 
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('against its branch base')
+    expect(result.stderr).toContain('against where it meets development')
   })
 
   it('holds development to the release before HEAD when CI names no commit', () => {
@@ -281,7 +287,7 @@ describe('cueVersion guard on development', () => {
 
     expect(result.status).toBe(0)
     expect(result.stdout).toContain(
-      'Cue versions: no bundled file changed without a bump against the branch base, ' +
+      'Cue versions: no bundled file changed without a bump against the last commit, ' +
         'the release before HEAD (v0.1.0)',
     )
   })
@@ -294,7 +300,7 @@ describe('cueVersion guard on development', () => {
     const result = check({ baseRef: ZERO })
 
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('against the branch base')
+    expect(result.stderr).toContain('against where HEAD meets development')
   })
 
   it('prints each problem once on a branch when CI names no commit', () => {
@@ -305,6 +311,96 @@ describe('cueVersion guard on development', () => {
     const result = check({ baseRef: ZERO })
 
     expect(result.stderr.match(/content changed but cueVersion is 3/g)).toHaveLength(1)
+  })
+})
+
+describe('cueVersion guard at the tip of development', () => {
+  /** Releases v0.1.0, then commits an edit to its library without a cueVersion bump. */
+  const unbumpedTip = (): string => {
+    commitLibrary(3, 'Red')
+    git('tag', 'v0.1.0')
+    return commitLibrary(3, 'Blue')
+  }
+
+  it('holds development with no upstream to the release before HEAD', () => {
+    unbumpedTip()
+
+    const result = check()
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(
+      `the working tree: ${LIBRARY}: content changed but cueVersion is 3, not above the base's 3, against the release before HEAD (v0.1.0)`,
+    )
+  })
+
+  it('holds a detached tip to origin/development behind it', () => {
+    unbumpedTip()
+    git('update-ref', 'refs/remotes/origin/development', 'v0.1.0')
+    git('checkout', '--quiet', '--detach')
+
+    const result = check()
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('against where HEAD meets origin/development')
+  })
+
+  it('holds development right after a push to the release before HEAD', () => {
+    trackOrigin(git, repo, unbumpedTip())
+
+    const result = check()
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('against the release before HEAD (v0.1.0)')
+  })
+
+  it('holds a release tagged at the tip to the release before it', () => {
+    unbumpedTip()
+    git('tag', 'v0.2.0')
+
+    const result = check()
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('against the release before HEAD (v0.1.0)')
+  })
+
+  it('names the base it held a passing tip to', () => {
+    commitLibrary(3, 'Red')
+    git('tag', 'v0.1.0')
+    commitLibrary(4, 'Blue')
+
+    const result = check()
+
+    expect(result.stderr).toBe('')
+    expect(result.stdout).toContain(
+      'no bundled file changed without a bump against the last commit, the release before HEAD (v0.1.0)',
+    )
+  })
+
+  it('holds a trial merge to the development tip it merges into', () => {
+    commitLibrary(3, 'Red')
+    git('checkout', '--quiet', '-b', 'fix')
+    commitLibrary(3, 'Blue')
+    git('checkout', '--quiet', '--detach', 'development')
+    git('merge', '--quiet', '--no-ff', '--no-edit', 'fix')
+
+    const result = check()
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('against where HEAD meets development')
+  })
+
+  it('holds an uncommitted edit to the last commit', () => {
+    commitLibrary(3, 'Red')
+    git('checkout', '--quiet', '-b', 'feature')
+    commitLibrary(4, 'Blue')
+    writeLibrary(4, 'Green')
+
+    const result = check()
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(
+      `the working tree: ${LIBRARY}: content changed but cueVersion is 4, not above the base's 4, against the last commit`,
+    )
   })
 })
 
@@ -434,6 +530,20 @@ describe('cueVersion guard on staged changes', () => {
     expect(result.status).toBe(0)
   })
 
+  it('holds a second staged edit to the cueVersion the last commit raised', () => {
+    commitLibrary(5, 'Red')
+    git('checkout', '--quiet', '-b', 'feature')
+    commitLibrary(6, 'Blue')
+    stageLibrary(6, 'Green')
+
+    const result = check({ args: ['--staged'] })
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(
+      `the staged changes: ${LIBRARY}: content changed but cueVersion is 6, not above the base's 6, against the last commit`,
+    )
+  })
+
   it('holds a staged edit to a file development lacks to its copy at HEAD', () => {
     commitLibrary(3, 'Red')
     git('checkout', '--quiet', '-b', 'feature')
@@ -444,7 +554,7 @@ describe('cueVersion guard on staged changes', () => {
 
     expect(result.status).toBe(1)
     expect(result.stderr).toContain(
-      `the staged changes: ${ADDED}: content changed but cueVersion is 1, not above the base's 1, against its copy at HEAD`,
+      `the staged changes: ${ADDED}: content changed but cueVersion is 1, not above the base's 1, against the last commit`,
     )
   })
 
@@ -506,7 +616,9 @@ describe('cueVersion guard without a base', () => {
     const result = check()
 
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('the working tree: no commit where it meets')
+    expect(result.stderr).toContain(
+      'the working tree: found no commit at the release before HEAD to compare bundled files with',
+    )
   })
 })
 
