@@ -415,6 +415,16 @@ const EXPECTED: Record<string, Expected> = {
       ...effectsTransparent,
     ],
   },
+  'v0.7.0-alpha.7-authored': {
+    ...fromV070,
+    cues: [
+      harmonyEasing,
+      alt1Transparent,
+      audioStageKitTransparent,
+      transparentThrough('my-glow.json', "'Glow'"),
+      ...rb3Transparent,
+    ],
+  },
   'f3f851db': {
     fixtures: {
       ...NO_FIXTURES,
@@ -889,6 +899,86 @@ describe('the rigs and effects a user saved through the v0.7.0-alpha.7 build', (
   })
 })
 
+/** Each domain's groups as this build's startup reconciles them over the files `set` left. */
+async function reconciledOnUpgrade(
+  baseDir: string,
+  set: CorpusSet,
+): Promise<Record<CueDomain, ReconciledCueGroups>> {
+  seed(baseDir, set, () => true)
+  const domains = launch().getPreference('cueDomains')
+  await copyDefaultData('', baseDir)
+  const { groupIds } = await loadNodeFiles(baseDir)
+  const reconcile = (domain: CueDomain) =>
+    reconcileEnabledGroups(
+      domains[domain].enabledGroups,
+      domains[domain].knownGroups,
+      groupIds[domain],
+    )
+  return {
+    yarg: reconcile('yarg'),
+    yargMotion: reconcile('yargMotion'),
+    rb3: reconcile('rb3'),
+    rb3Motion: reconcile('rb3Motion'),
+    audio: reconcile('audio'),
+    audioMotion: reconcile('audioMotion'),
+  }
+}
+
+describe('the libraries a user made through the v0.7.0-alpha.7 build', () => {
+  const set = corpusSet('v0.7.0-alpha.7-authored')
+  let baseDir: string
+
+  beforeEach(() => {
+    baseDir = freshAppData()
+  })
+
+  afterEach(async () => {
+    await removeAppData()
+  })
+
+  it('plays each library the user made or imported', async () => {
+    const groups = await reconciledOnUpgrade(baseDir, set)
+
+    expect(groups.yarg.active).toContain('my-yarg')
+    expect(groups.rb3.active).toEqual(expect.arrayContaining(['my-rb3', 'my-glow']))
+    expect(groups.audio.active).toEqual(expect.arrayContaining(['my-audio', 'my-disco']))
+  })
+
+  it("keeps each library the user made as the user's, with this build's seeding over it", async () => {
+    seed(baseDir, set, () => true)
+
+    launch().drainConfigCorruptRecovery()
+    await copyDefaultData('', baseDir)
+
+    for (const to of [
+      'node-data/cues/yarg/my-yarg.json',
+      'node-data/cues/rb3/my-rb3.json',
+      'node-data/cues/audio/my-audio.json',
+      'node-data/cues/rb3/my-glow.json',
+      'node-data/cues/audio/my-disco.json',
+    ]) {
+      expect(fs.readFileSync(path.join(baseDir, to), 'utf-8')).toBe(corpusText(set, to))
+    }
+  })
+
+  it("replaces the edited shipped motion library with this build's, keeping the edit beside it", async () => {
+    seed(baseDir, set, () => true)
+    const motion = 'node-data/cues/audio/audio-motion-default.json'
+
+    launch().drainConfigCorruptRecovery()
+    await copyDefaultData('', baseDir)
+
+    const shipped = JSON.parse(
+      fs.readFileSync(path.join(__dirname, '../../../resources/defaults', motion), 'utf-8'),
+    )
+    const onDisk: unknown = JSON.parse(fs.readFileSync(path.join(baseDir, motion), 'utf-8'))
+    expect(onDisk).toEqual({ ...shipped, bundled: true })
+    expect(keptBeside(path.join(baseDir, motion))).toEqual([
+      { name: 'audio-motion-default.json.v2', text: corpusText(set, motion) },
+    ])
+  })
+})
+
 describe('the cue groups a v0.7.0-alpha.7 install held after a launch', () => {
   const set = corpusSet('v0.7.0-alpha.7-launched')
   let baseDir: string
@@ -901,30 +991,8 @@ describe('the cue groups a v0.7.0-alpha.7 install held after a launch', () => {
     await removeAppData()
   })
 
-  /** Each domain's groups as this build's startup reconciles them over the upgraded file. */
-  async function reconciledOnUpgrade(): Promise<Record<CueDomain, ReconciledCueGroups>> {
-    seed(baseDir, set, () => true)
-    const domains = launch().getPreference('cueDomains')
-    await copyDefaultData('', baseDir)
-    const { groupIds } = await loadNodeFiles(baseDir)
-    const reconcile = (domain: CueDomain) =>
-      reconcileEnabledGroups(
-        domains[domain].enabledGroups,
-        domains[domain].knownGroups,
-        groupIds[domain],
-      )
-    return {
-      yarg: reconcile('yarg'),
-      yargMotion: reconcile('yargMotion'),
-      rb3: reconcile('rb3'),
-      rb3Motion: reconcile('rb3Motion'),
-      audio: reconcile('audio'),
-      audioMotion: reconcile('audioMotion'),
-    }
-  }
-
   it('keeps each group the user turned off out of the groups it plays', async () => {
-    const groups = await reconciledOnUpgrade()
+    const groups = await reconciledOnUpgrade(baseDir, set)
 
     expect(groups.yarg.active).toEqual(['stage-kit-alt-1', 'yarg-motion-default', 'yarg-stagekit'])
     expect(groups.yarg.enabled).not.toContain('yarg-fade')
@@ -933,7 +1001,7 @@ describe('the cue groups a v0.7.0-alpha.7 install held after a launch', () => {
   })
 
   it('plays every other group the install knew that this build ships', async () => {
-    const groups = await reconciledOnUpgrade()
+    const groups = await reconciledOnUpgrade(baseDir, set)
 
     expect(groups.rb3.active).toEqual([
       'rb3-bloom',
@@ -1042,6 +1110,15 @@ describe('the values a user saved, as this build reads them', () => {
       color: { name: literal('purple') },
       timing: { duration: literal(500) },
     })
+  })
+
+  it('reads the motion angle saved in the v0.7.0-alpha.7 editor', async () => {
+    const actions = await firstActions(
+      'v0.7.0-alpha.7-authored',
+      'node-data/cues/audio/audio-motion-default.json',
+    )
+
+    expect(actions['Vogue (Slow)']).toMatchObject({ position: { angle: literal(25) } })
   })
 
   it('reads the imported library with the values the release shipped', async () => {

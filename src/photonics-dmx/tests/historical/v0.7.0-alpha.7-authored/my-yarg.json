@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "mode": "yarg",
+  "group": {
+    "id": "my-yarg",
+    "name": "My YARG Cues",
+    "description": ""
+  },
+  "cues": [
+    {
+      "id": "cue-9efe3f42-cc9e-4982-b943-4c936547c0ec",
+      "name": "My Cue",
+      "description": "",
+      "nodes": {
+        "events": [
+          {
+            "id": "event-f78eb468-6a8e-49b0-8fc3-c33c154ba9f6",
+            "type": "event",
+            "eventType": "cue-started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "action-eb188201-2606-4e78-922b-12ff39fdba81",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "blue"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "medium"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 200
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 0
+            }
+          }
+        ]
+      },
+      "connections": [
+        {
+          "from": "event-f78eb468-6a8e-49b0-8fc3-c33c154ba9f6",
+          "to": "action-eb188201-2606-4e78-922b-12ff39fdba81"
+        }
+      ],
+      "layout": {
+        "nodePositions": {}
+      },
+      "kind": "lighting",
+      "cueType": "Chorus",
+      "style": "primary"
+    }
+  ],
+  "bundled": false
+}
