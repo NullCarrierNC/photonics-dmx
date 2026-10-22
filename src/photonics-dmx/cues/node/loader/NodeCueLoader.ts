@@ -30,6 +30,7 @@ import {
   type EffectFilesByMode,
 } from './effectRegistryBuilder'
 import { createLogger } from '../../../../shared/logger'
+import { parseStoredJson } from '../../../../shared/storedJson'
 import type { RuntimeBroadcaster } from '../../../runtime/broadcaster'
 import {
   BaseNodeFileLoader,
@@ -241,7 +242,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
   public async readFile(filePath: string): Promise<NodeCueFile> {
     const { filePath: resolvedPath, mode } = this.resolveExistingCueFilePath(filePath)
     const data = await fs.readFile(resolvedPath, 'utf-8')
-    const parsed: unknown = JSON.parse(data)
+    const parsed = parseStoredJson(data)
     this.migrateOlderFile(parsed, mode)
     migrateLegacyBearings(parsed)
     const validation = validateCueFileForMode(mode, parsed)
@@ -309,7 +310,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
 
       const contents = JSON.stringify({ ...content, version: NODE_FILE_VERSION }, null, 2)
       const effectFiles: EffectFilesByMode = new Map()
-      const checked = await this.checkFile(mode, JSON.parse(contents), effectFiles)
+      const checked = await this.checkFile(mode, parseStoredJson(contents), effectFiles)
       const createOnly = options.createOnly ?? false
       const built = await this.buildGroup(mode, checked, effectFiles).catch((error: unknown) => {
         if (createOnly || !this.isUnbuilt(filePath)) throw error
@@ -364,7 +365,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
   ): Promise<NodeCueFileSummary> {
     const contents = await fs.readFile(filePath, 'utf-8')
     const effectFiles = this.effectFilesPass ?? new Map()
-    const checked = await this.checkFile(mode, JSON.parse(contents), effectFiles)
+    const checked = await this.checkFile(mode, parseStoredJson(contents), effectFiles)
     const displaced = this.claimGroupId(filePath, mode, checked.file.group.id)
     const built = await this.buildOrKeep(filePath, mode, checked, effectFiles)
     return this.installFile(filePath, mode, checked, built, displaced)

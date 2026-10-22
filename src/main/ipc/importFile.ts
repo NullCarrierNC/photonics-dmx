@@ -1,5 +1,6 @@
 import * as fs from 'fs/promises'
 import type { ValidationResult } from '../../shared/payloadValidation'
+import { parseStoredJson } from '../../shared/storedJson'
 
 /** The cap every import picker shares, far above any real export, which runs to kilobytes. */
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024
@@ -17,7 +18,7 @@ export async function readImportFile(
   }
   const raw = await fs.readFile(sourcePath, 'utf-8')
   try {
-    return { ok: true, value: JSON.parse(raw) }
+    return { ok: true, value: parseStoredJson(raw) }
   } catch {
     return { ok: false, error: 'That file is not valid JSON.' }
   }

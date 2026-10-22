@@ -7,6 +7,7 @@ import path from 'node:path'
 import type { Notice } from '../../shared/notices'
 import { writeFileAtomic } from '../../photonics-dmx/helpers/atomicFileWrite'
 import { isPlainObject } from '../../shared/plainObject'
+import { parseStoredJson } from '../../shared/storedJson'
 import { validateNotice } from './noticeFeed'
 
 export const NOTICE_CACHE_FILE = 'notices-cache.json'
@@ -37,7 +38,7 @@ export async function readNoticeCache(
 ): Promise<CachedNoticeFeed> {
   let parsed: unknown
   try {
-    parsed = JSON.parse(await fs.readFile(path.join(dir, NOTICE_CACHE_FILE), 'utf-8'))
+    parsed = parseStoredJson(await fs.readFile(path.join(dir, NOTICE_CACHE_FILE), 'utf-8'))
   } catch {
     return EMPTY_FEED
   }

@@ -2,6 +2,7 @@ import { app } from 'electron'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { createLogger } from '../../shared/logger'
+import { parseStoredJson } from '../../shared/storedJson'
 import { isPlainObject } from '../ipc/validation/primitives'
 import {
   linkTargetPath,
@@ -138,7 +139,7 @@ async function retireUnshippedFiles(destDir: string, retired: readonly string[])
     if (!stat?.isFile()) continue
     let data: unknown
     try {
-      data = JSON.parse(await fs.readFile(filePath, 'utf-8'))
+      data = parseStoredJson(await fs.readFile(filePath, 'utf-8'))
     } catch {
       continue
     }
@@ -175,7 +176,7 @@ async function copyDirectory(sourceDir: string, destBase: string, folder: string
         let sourceBody: unknown
         try {
           const sourceRaw = await fs.readFile(sourcePath, 'utf-8')
-          sourceBody = JSON.parse(sourceRaw)
+          sourceBody = parseStoredJson(sourceRaw)
         } catch (error) {
           // One unreadable bundled file must not stop the rest from being seeded, which is what
           // an unguarded parse here did: it failed the whole controller init and left the engine
@@ -201,7 +202,7 @@ async function copyDirectory(sourceDir: string, destBase: string, folder: string
           let destBody: unknown
           try {
             const destRaw = await fs.readFile(destPath, 'utf-8')
-            destBody = JSON.parse(destRaw)
+            destBody = parseStoredJson(destRaw)
           } catch (err) {
             // Unreadable is a different problem from unparsable. A permissions or IO failure will
             // fail the rewrite too, so leave it and say so.
