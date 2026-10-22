@@ -89,7 +89,7 @@ describe('WindowManager renderer loads', () => {
     ['audio preview', (manager: WindowManager) => manager.openAudioPreviewWindow(), {}],
     ['DMX preview', (manager: WindowManager) => manager.openDmxPreviewWindow(), {}],
   ])(
-    'opens the %s page with only its sandboxed, isolated, Node-free preferences',
+    'opens the %s page sandboxed, isolated, Node-free and with the spellchecker off',
     async (_role, open, extra) => {
       await withCapturedEntries(() => {
         open(new WindowManager())
@@ -102,6 +102,7 @@ describe('WindowManager renderer loads', () => {
         contextIsolation: true,
         nodeIntegration: false,
         devTools: false,
+        spellcheck: false,
         ...extra,
       })
     },
