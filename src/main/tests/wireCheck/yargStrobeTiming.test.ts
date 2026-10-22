@@ -99,8 +99,15 @@ function strobeSlowLitAfter(condition: string, delayMs = 0): Record<string, unkn
   return library
 }
 
-/** Stage Kit with `strobe`'s lit step fading in over `fadeMs`. */
-function strobeLitFadingIn(strobe: StrobeState, fadeMs: number): Record<string, unknown> {
+/**
+ * Stage Kit with `strobe`'s lit step fading in over `fadeMs`. With `beatTwin`, a copy of the lit
+ * step on another layer, with no fade, waits on a beat beside it.
+ */
+function strobeLitFadingIn(
+  strobe: StrobeState,
+  fadeMs: number,
+  beatTwin = false,
+): Record<string, unknown> {
   const library = JSON.parse(
     fs.readFileSync(
       path.join(__dirname, '../../../../resources/defaults/node-data', STAGE_KIT),
@@ -110,6 +117,16 @@ function strobeLitFadingIn(strobe: StrobeState, fadeMs: number): Record<string, 
   const cue = library.cues.find((entry: { cueType: string }) => entry.cueType === strobe)
   const lit = cue.nodes.actions.find((action: { id: string }) => action.id.endsWith('-lit'))
   lit.timing.duration = { source: 'literal', value: fadeMs }
+  if (beatTwin) {
+    const twin = structuredClone(lit)
+    twin.id = `${lit.id}-on-beat`
+    twin.layer = { source: 'literal', value: 253 }
+    twin.timing.duration = { source: 'literal', value: 0 }
+    twin.timing.waitForCondition = { source: 'literal', value: 'beat' }
+    cue.nodes.actions.push(twin)
+    const into = cue.connections.find((link: { to: string }) => link.to === lit.id)
+    cue.connections.push({ from: into.from, to: twin.id })
+  }
   return library
 }
 
@@ -160,6 +177,14 @@ describe('YARG Stage Kit strobe first flash', () => {
   it('light a strobe whose flash fades in for 200 ms, pulsed for 4 ms, to full white', async () => {
     const sends = await whiteSends('Strobe_Fast', 4, 0, {
       [STAGE_KIT]: strobeLitFadingIn('Strobe_Fast', 200),
+    })
+
+    expect(Math.max(...sends.map((send) => send.level))).toBe(255)
+  })
+
+  it('light a fading flash to full white beside a lit step that waits on a beat', async () => {
+    const sends = await whiteSends('Strobe_Fast', 4, 0, {
+      [STAGE_KIT]: strobeLitFadingIn('Strobe_Fast', 200, true),
     })
 
     expect(Math.max(...sends.map((send) => send.level))).toBe(255)
