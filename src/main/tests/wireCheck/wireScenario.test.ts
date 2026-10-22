@@ -177,6 +177,7 @@ describe('wire scenarios', () => {
     expect(stageKitBytes({ atMs: 0, strobe: 'fast' })).toEqual([0, 0x05])
     expect(stageKitBytes({ atMs: 0, strobe: 'off' })).toEqual([0, 0x07])
     expect(stageKitBytes({ atMs: 0, fog: true })).toEqual([0, 0x01])
+    expect(stageKitBytes({ atMs: 0, disableAll: true })).toEqual([0, 0xff])
   })
 
   it('reads an audio level as steady, cycled or every Nth frame', () => {

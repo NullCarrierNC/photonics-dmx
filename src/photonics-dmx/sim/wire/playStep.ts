@@ -63,11 +63,15 @@ interface IdleStep {
   mark?: string
 }
 
-/** One StageKit command: an LED bank's lit positions (bit 0 is LED 1), a strobe speed, or fog. */
+/**
+ * One StageKit command: an LED bank's lit positions (bit 0 is LED 1), a strobe speed, fog, or
+ * DisableAll, which turns everything off.
+ */
 export type StageKitCommand =
   | { atMs: number; bank: 'red' | 'green' | 'blue' | 'yellow'; leds: number }
   | { atMs: number; strobe: 'slow' | 'medium' | 'fast' | 'fastest' | 'off' }
   | { atMs: number; fog: boolean }
+  | { atMs: number; disableAll: true }
 
 /** RB3E StageKit datagrams, each sent at its time into the step, with RB3 cue mode in game. */
 interface Rb3Step {
@@ -110,6 +114,9 @@ export function stageKitBytes(command: StageKitCommand): [number, number] {
   }
   if ('strobe' in command) {
     return [0, STROBE_CHANNEL[command.strobe]]
+  }
+  if ('disableAll' in command) {
+    return [0, Rb3RightChannel.DisableAll]
   }
   return [0, command.fog ? Rb3RightChannel.FogOn : Rb3RightChannel.FogOff]
 }

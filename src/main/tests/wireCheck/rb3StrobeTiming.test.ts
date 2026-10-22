@@ -30,13 +30,21 @@ const rig: WireScenario['rig'] = {
 type Speed = 'slow' | 'medium' | 'fast' | 'fastest'
 type Mode = 'cue' | 'direct'
 type StrobeCommand = { atMs: number; strobe: Speed | 'off' }
-type StageKitCommand = StrobeCommand | { atMs: number; bank: 'blue'; leds: number }
+type StageKitCommand =
+  | StrobeCommand
+  | { atMs: number; bank: 'blue'; leds: number }
+  | { atMs: number; disableAll: true }
 
 /** One send at the scenarios' 44 Hz output, as close as two flashes can be told apart. */
 const SEND_MS = 1000 / 44
 /** One 10 ms frame of the scenario clock. */
 const FRAME_MS = 10
 const STROBE_WINDOW_MS = 1000
+
+function commandName(command: StageKitCommand): string {
+  if ('strobe' in command) return command.strobe
+  return 'bank' in command ? command.bank : 'disable-all'
+}
 
 /** Light A's white sends from the first strobe command, as ms after it. */
 async function whiteSends(
@@ -46,7 +54,7 @@ async function whiteSends(
 ): Promise<{ ms: number; white: boolean }[]> {
   const recording = await runWireScenario(
     {
-      name: `${rb3Mode}-${commands.map((c) => ('strobe' in c ? c.strobe : c.bank)).join('-')}`,
+      name: `${rb3Mode}-${commands.map(commandName).join('-')}`,
       rig,
       rb3Mode,
       outputRateHz: 44,
@@ -220,6 +228,28 @@ describe('RB3 cue mode strobes', () => {
         [
           { atMs: 0, strobe },
           { atMs: 4, strobe: 'off' },
+        ],
+        500,
+      )
+
+      expect(firstFlashOnWire(sends)).toBeGreaterThanOrEqual(2 * SEND_MS)
+    },
+  )
+
+  const disableAllCases = (['cue', 'direct'] as const).flatMap((mode) =>
+    (['slow', 'fast'] as const).flatMap((strobe) =>
+      [4, 10].map((gapMs): [Speed, number, Mode] => [strobe, gapMs, mode]),
+    ),
+  )
+
+  it.each(disableAllCases)(
+    'show a %s strobe ended by DisableAll %i ms in for two sends in %s mode',
+    async (strobe, gapMs, mode) => {
+      const sends = await whiteSends(
+        mode,
+        [
+          { atMs: 0, strobe },
+          { atMs: gapMs, disableAll: true },
         ],
         500,
       )
