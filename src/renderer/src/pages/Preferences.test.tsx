@@ -190,6 +190,22 @@ describe('Preferences', () => {
     expect(motionMaster()).toBeChecked()
   })
 
+  it('keeps a motion master state main announces before its read answers', async () => {
+    let answerRead!: (enabled: boolean) => void
+    jest
+      .mocked(ipcApi.getMotionEnabled)
+      .mockImplementationOnce(() => new Promise((resolve) => (answerRead = resolve)))
+    renderWithProviders(<Preferences />, {
+      seed: (set) => set(lightingPrefsAtom, { advancedModeEnabled: true }),
+    })
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced' }))
+
+    act(() => emitWindowApi(RENDERER_RECEIVE.MOTION_ENABLED_CHANGED, false))
+    await act(async () => answerRead(true))
+
+    expect(motionMaster()).not.toBeChecked()
+  })
+
   it('turns motion off once main stores it', async () => {
     renderWithProviders(<Preferences />, {
       seed: (set) => set(lightingPrefsAtom, { advancedModeEnabled: true }),

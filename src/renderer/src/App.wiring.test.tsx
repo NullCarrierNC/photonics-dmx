@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { getDefaultStore } from 'jotai'
 import { ipcApiMock, resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import { emitIpc, resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
@@ -11,6 +12,7 @@ import {
   dmxRigsLoadFailedAtom,
   dmxRigsLoadedAtom,
   myDmxLightsAtom,
+  senderSacnEnabledAtom,
 } from './atoms'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { Pages } from './types'
@@ -81,12 +83,12 @@ const calibratedSpot: RgbMovingHeadFixture = {
   config: { ...DEFAULT_MOVING_HEAD_FIXTURE_CONFIG, invertPan: true },
 }
 
-function renderApp(page: Pages = Pages.Status) {
+function renderApp(page: Pages = Pages.Status, store?: ReturnType<typeof getDefaultStore>) {
   return renderWithProviders(
     <DarkModeProvider>
       <App />
     </DarkModeProvider>,
-    { seed: (set) => set(currentPageAtom, page) },
+    { seed: (set) => set(currentPageAtom, page), store },
   )
 }
 
@@ -159,6 +161,38 @@ describe('App', () => {
     await act(async () => answerRead([]))
 
     expect(store.get(myDmxLightsAtom)).toEqual([calibratedSpot])
+  })
+
+  it('keeps a sender failure main announces before its sender read answers', async () => {
+    const store = getDefaultStore()
+    store.set(senderSacnEnabledAtom, false)
+    let answerStatus!: () => void
+    jest.mocked(ipcApi.getSystemStatus).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerStatus = () =>
+            resolve({
+              success: true,
+              isYargEnabled: false,
+              isRb3Enabled: false,
+              rb3Mode: 'none',
+              senderStatus: {
+                sacn: true,
+                artnet: false,
+                enttecpro: false,
+                opendmx: false,
+                ipc: false,
+              },
+            })
+        }),
+    )
+    renderApp(Pages.Status, store)
+    await waitFor(() => expect(answerStatus).toBeDefined())
+
+    act(() => emitIpc(RENDERER_RECEIVE.SENDER_START_FAILED, { sender: 'sacn', error: 'no route' }))
+    await act(async () => answerStatus())
+
+    expect(store.get(senderSacnEnabledAtom)).toBe(false)
   })
 
   it('routes the current page and follows a page change', async () => {

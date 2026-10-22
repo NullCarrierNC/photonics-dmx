@@ -1,8 +1,6 @@
-import { useEffect } from 'react'
 import { atom, useSetAtom } from 'jotai'
 import { getPacketFormatWarnings } from '../ipcApi'
-import { registerIpcListener } from '../utils/ipcHelpers'
-import { useLatestGenerationGate } from './useLatestGenerationGate'
+import { onPush, useMainState } from './useMainState'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import type { NoticeView, PacketFormatWarning } from '../../../shared/notices'
 import { createLogger } from '../../../shared/logger'
@@ -45,21 +43,11 @@ export function pairedAdvisories(
  */
 export function usePacketFormatWarningsSync(): void {
   const setWarnings = useSetAtom(packetFormatWarningsAtom)
-  const { nextGeneration, isCurrentGeneration } = useLatestGenerationGate()
 
-  useEffect(() => {
-    const stop = registerIpcListener(RENDERER_RECEIVE.PACKET_FORMAT_WARNINGS, (warnings) => {
-      // An announcement is newer than any read still under way.
-      nextGeneration()
-      setWarnings(warnings)
-    })
-    const token = nextGeneration()
-    getPacketFormatWarnings().then(
-      (warnings) => {
-        if (isCurrentGeneration(token)) setWarnings(warnings)
-      },
-      (error: unknown) => log.error('Failed to read the packet format warnings:', error),
-    )
-    return stop
-  }, [setWarnings, nextGeneration, isCurrentGeneration])
+  useMainState({
+    read: getPacketFormatWarnings,
+    apply: setWarnings,
+    failed: (error) => log.error('Failed to read the packet format warnings:', error),
+    pushes: [onPush(RENDERER_RECEIVE.PACKET_FORMAT_WARNINGS, setWarnings)],
+  })
 }

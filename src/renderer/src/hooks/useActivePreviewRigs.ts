@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { atom, useStore } from 'jotai'
 import { getActiveRigs } from '../ipcApi'
 import { previewRigIdAtom, resolveLastUsedRigId } from '../atoms'
-import { registerIpcListener } from '../utils/ipcHelpers'
+import { useMainState } from './useMainState'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import type { DmxRig } from '../../../photonics-dmx/types'
 import { createLogger } from '../../../shared/logger'
@@ -37,39 +37,21 @@ export function useActivePreviewRigs(): DmxRig[] {
   const [rigs, setRigs] = useState<DmxRig[]>([])
   const store = useStore()
 
-  useEffect(() => {
-    let unmounted = false
-    let latestRead = 0
-    const read = async (): Promise<void> => {
-      const thisRead = ++latestRead
-      try {
-        const activeRigs = await getActiveRigs()
-        // Only the newest read applies, so an older answer cannot move the rig back.
-        if (unmounted || thisRead !== latestRead) return
-        setRigs(activeRigs)
-        holdPreviewRigToActive(store, activeRigs)
-        store.set(activeRigsReadAtom, 'read')
-      } catch (error) {
-        log.error('Failed to load the active rigs:', error)
-        if (!unmounted && store.get(activeRigsReadAtom) === 'pending') {
-          store.set(activeRigsReadAtom, 'failed')
-        }
+  useMainState({
+    read: getActiveRigs,
+    apply: (activeRigs) => {
+      setRigs(activeRigs)
+      holdPreviewRigToActive(store, activeRigs)
+      store.set(activeRigsReadAtom, 'read')
+    },
+    failed: (error, newest) => {
+      log.error('Failed to load the active rigs:', error)
+      if (newest && store.get(activeRigsReadAtom) === 'pending') {
+        store.set(activeRigsReadAtom, 'failed')
       }
-    }
-
-    void read()
-    const stopRestart = registerIpcListener(RENDERER_RECEIVE.CONTROLLERS_RESTARTED, () => {
-      void read()
-    })
-    const stopRigs = registerIpcListener(RENDERER_RECEIVE.DMX_RIGS_CHANGED, () => {
-      void read()
-    })
-    return () => {
-      unmounted = true
-      stopRestart()
-      stopRigs()
-    }
-  }, [store])
+    },
+    rereadOn: [RENDERER_RECEIVE.CONTROLLERS_RESTARTED, RENDERER_RECEIVE.DMX_RIGS_CHANGED],
+  })
 
   return rigs
 }

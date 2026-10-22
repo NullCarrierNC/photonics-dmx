@@ -11,13 +11,8 @@ import {
   senderErrorAtom,
   currentCueStateAtom,
   enttecProComPortAtom,
-  senderSacnEnabledAtom,
-  senderArtNetEnabledAtom,
-  senderEnttecProEnabledAtom,
   LightingPreferences,
-  senderOpenDmxEnabledAtom,
   openDmxComPortAtom,
-  syncOutputSenderAtoms,
   yargListenerEnabledAtom,
   rb3eListenerEnabledAtom,
   audioListenerEnabledAtom,
@@ -37,6 +32,8 @@ import NoticesPermissionDialog from './components/notices/NoticesPermissionDialo
 import { useNoticesSync } from './hooks/useNotices'
 import { usePacketFormatWarningsSync } from './hooks/usePacketFormatWarnings'
 import { useMyLightsSync } from './hooks/useMyLightsSync'
+import { useSenderStatusSync } from './hooks/useSenderStatusSync'
+import { useMainState } from './hooks/useMainState'
 import { useTimeout } from './utils/useTimeout'
 import { useAppIpcListeners } from './hooks/useAppIpcListeners'
 import { AudioCaptureManager } from './services/AudioCaptureManager'
@@ -51,8 +48,7 @@ import type {
   NodeCueRuntimeErrorPayload,
 } from '../../shared/ipcTypes'
 import { persistPrefs } from './ipc/persistPrefs'
-import { setAudioEnabled, getLightLibrary, getDmxRigs, getSystemStatus } from './ipcApi'
-import { registerIpcListener } from './utils/ipcHelpers'
+import { setAudioEnabled, getLightLibrary, getDmxRigs } from './ipcApi'
 import { configRecoveryMessages, type ConfigRecoveryFile } from './utils/configRecoveryMessages'
 import { cueFileLoadMessages } from './utils/cueFileLoadMessages'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
@@ -82,10 +78,6 @@ export const App = (): JSX.Element => {
   const setCueState = useSetAtom(currentCueStateAtom)
   const setEnttecProComPort = useSetAtom(enttecProComPortAtom)
   const setOpenDmxComPort = useSetAtom(openDmxComPortAtom)
-  const setSacnEnabled = useSetAtom(senderSacnEnabledAtom)
-  const setArtNetEnabled = useSetAtom(senderArtNetEnabledAtom)
-  const setEnttecProEnabled = useSetAtom(senderEnttecProEnabledAtom)
-  const setOpenDmxEnabled = useSetAtom(senderOpenDmxEnabledAtom)
   const setYargEnabled = useSetAtom(yargListenerEnabledAtom)
   const setRb3Enabled = useSetAtom(rb3eListenerEnabledAtom)
   const setAudioListenerEnabled = useSetAtom(audioListenerEnabledAtom)
@@ -185,27 +177,6 @@ export const App = (): JSX.Element => {
     (data: { sender: string; error: string }): void => {
       log.error(`Sender "${data.sender}" failed to start:`, data.error)
 
-      // Update the UI state to reflect that the sender is not running
-      switch (data.sender) {
-        case 'sacn':
-          setSacnEnabled(false)
-          break
-        case 'artnet':
-          setArtNetEnabled(false)
-          break
-        case 'enttecpro':
-          setEnttecProEnabled(false)
-          break
-        case 'opendmx':
-          setOpenDmxEnabled(false)
-          break
-        case 'ipc':
-          // The preview sender carries no toggle in the UI, so the toast below is the whole report.
-          break
-        default:
-          log.warn(`Unknown sender type in failure notification: ${data.sender}`)
-      }
-
       const senderName =
         data.sender === 'artnet'
           ? 'ArtNet'
@@ -214,31 +185,13 @@ export const App = (): JSX.Element => {
             : data.sender.toUpperCase()
       showToast(`Failed to start ${senderName} sender: ${data.error}`, 'error', 5000)
     },
-    [setSacnEnabled, setArtNetEnabled, setEnttecProEnabled, setOpenDmxEnabled, showToast],
+    [showToast],
   )
 
   // Handler for sender network errors (invalid destinations, etc.)
   const handleSenderNetworkError = useCallback(
     (data: { sender: string; error: string; autoDisabled: boolean }): void => {
       log.error(`Sender "${data.sender}" network error:`, data.error)
-
-      // Update the UI state to reflect that the sender is not running
-      switch (data.sender) {
-        case 'sacn':
-          setSacnEnabled(false)
-          break
-        case 'artnet':
-          setArtNetEnabled(false)
-          break
-        case 'enttecpro':
-          setEnttecProEnabled(false)
-          break
-        case 'opendmx':
-          setOpenDmxEnabled(false)
-          break
-        default:
-          log.warn(`Unknown sender type in network error notification: ${data.sender}`)
-      }
 
       // Show error toast message
       const senderName =
@@ -252,7 +205,7 @@ export const App = (): JSX.Element => {
         : `${senderName} network error: ${data.error}`
       showToast(errorMessage, 'error', 5000)
     },
-    [setSacnEnabled, setArtNetEnabled, setEnttecProEnabled, setOpenDmxEnabled, showToast],
+    [showToast],
   )
 
   // Handler for audio:enable from main process
@@ -333,36 +286,7 @@ export const App = (): JSX.Element => {
     [setPrefs],
   )
 
-  // The running senders are read on mount, and again after a controller restart, which restores
-  // senders from preferences and may mutate rigs via template-sync (see `syncRigsWithUserLights` in
-  // the main process), so the UI reflects the actual runtime state without waiting on a navigation.
-  useEffect(() => {
-    const readSenders = (): void => {
-      getSystemStatus()
-        .then((status) => {
-          if (status?.success && status.senderStatus) {
-            syncOutputSenderAtoms(status.senderStatus)
-          }
-        })
-        .catch((err) => {
-          log.error('App: failed to read which senders are running', err)
-        })
-    }
-    const handleControllersRestarted = () => {
-      readSenders()
-
-      getDmxRigs()
-        .then((rigs) => {
-          setDmxRigs(rigs || [])
-          setDmxRigsLoaded(true)
-          setDmxRigsLoadFailed(false)
-        })
-        .catch((err) => log.error('App: failed to refresh DMX rigs after restart', err))
-    }
-
-    readSenders()
-    return registerIpcListener(RENDERER_RECEIVE.CONTROLLERS_RESTARTED, handleControllersRestarted)
-  }, [setDmxRigs, setDmxRigsLoaded, setDmxRigsLoadFailed])
+  useSenderStatusSync()
 
   const handleToggleLeftMenu = async (): Promise<void> => {
     const newCollapsed = !isLeftMenuCollapsed
@@ -388,23 +312,23 @@ export const App = (): JSX.Element => {
 
   useMyLightsSync()
 
-  // Load DMX rigs at app start so any page that surfaces rig-aware UI (e.g. RoutedRigsHint
-  // under the wire-sender toggles on the Status page) has data on first paint instead of
-  // waiting for a route that happens to fetch rigs itself (Light Layout, the DMX Console, etc.).
-  useEffect(() => {
-    const loadDmxRigs = async (): Promise<void> => {
-      try {
-        const rigs = await getDmxRigs()
-        setDmxRigs(rigs || [])
-        setDmxRigsLoaded(true)
-      } catch (error) {
-        log.error('Failed to load DMX rigs:', error)
-        setDmxRigsLoadFailed(true)
-      }
-    }
-
-    void loadDmxRigs()
-  }, [setDmxRigs, setDmxRigsLoaded, setDmxRigsLoadFailed])
+  // DMX rigs load at app start, so any page that surfaces rig-aware UI (e.g. RoutedRigsHint under
+  // the wire-sender toggles on the Status page) has them on first paint. A restart may mutate rigs
+  // via template-sync (see `syncRigsWithUserLights` in the main process), so they are read again
+  // after one.
+  useMainState({
+    read: getDmxRigs,
+    apply: (rigs) => {
+      setDmxRigs(rigs || [])
+      setDmxRigsLoaded(true)
+      setDmxRigsLoadFailed(false)
+    },
+    failed: (error, newest) => {
+      log.error('Failed to load DMX rigs:', error)
+      if (newest) setDmxRigsLoadFailed(true)
+    },
+    rereadOn: [RENDERER_RECEIVE.CONTROLLERS_RESTARTED],
+  })
 
   useAppIpcListeners({
     setAppVer,

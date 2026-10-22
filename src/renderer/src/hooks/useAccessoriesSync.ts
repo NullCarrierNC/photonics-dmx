@@ -1,7 +1,6 @@
-import { useEffect } from 'react'
 import { useSetAtom } from 'jotai'
 import { getAccessories, getAccessoryStates } from '../ipcApi'
-import { registerIpcListener } from '../utils/ipcHelpers'
+import { onPush, useMainState } from './useMainState'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import {
   accessoriesAtom,
@@ -9,6 +8,8 @@ import {
   accessoryStatesAtom,
   statesById,
 } from '../state/accessories'
+import type { DmxAccessory } from '../../../photonics-dmx/types/accessories'
+import type { AccessoryStateView } from '../../../photonics-dmx/controllers/AccessoryRuntime'
 import { createLogger } from '../../../shared/logger'
 
 const log = createLogger('useAccessoriesSync')
@@ -19,38 +20,22 @@ export function useAccessoriesSync(): void {
   const setLoaded = useSetAtom(accessoriesLoadedAtom)
   const setStates = useSetAtom(accessoryStatesAtom)
 
-  // Each first read stands only while main has announced nothing newer.
-  useEffect(() => {
-    let listCurrent = true
-    let statesCurrent = true
-    const stopList = registerIpcListener(RENDERER_RECEIVE.ACCESSORIES_CHANGED, (list) => {
-      listCurrent = false
-      setAccessories(list)
-      setLoaded(true)
-    })
-    const stopStates = registerIpcListener(RENDERER_RECEIVE.ACCESSORY_STATES_CHANGED, (states) => {
-      statesCurrent = false
-      setStates(statesById(states))
-    })
-    getAccessories().then(
-      (list) => {
-        if (!listCurrent) return
-        setAccessories(list)
-        setLoaded(true)
-      },
-      (error: unknown) => log.error('Failed to read the DMX accessories:', error),
-    )
-    getAccessoryStates().then(
-      (states) => {
-        if (statesCurrent) setStates(statesById(states))
-      },
-      (error: unknown) => log.error('Failed to read the DMX accessory states:', error),
-    )
-    return () => {
-      listCurrent = false
-      statesCurrent = false
-      stopList()
-      stopStates()
-    }
-  }, [setAccessories, setLoaded, setStates])
+  const takeList = (list: DmxAccessory[]): void => {
+    setAccessories(list)
+    setLoaded(true)
+  }
+  const takeStates = (states: AccessoryStateView[]): void => setStates(statesById(states))
+
+  useMainState({
+    read: getAccessories,
+    apply: takeList,
+    failed: (error) => log.error('Failed to read the DMX accessories:', error),
+    pushes: [onPush(RENDERER_RECEIVE.ACCESSORIES_CHANGED, takeList)],
+  })
+  useMainState({
+    read: getAccessoryStates,
+    apply: takeStates,
+    failed: (error) => log.error('Failed to read the DMX accessory states:', error),
+    pushes: [onPush(RENDERER_RECEIVE.ACCESSORY_STATES_CHANGED, takeStates)],
+  })
 }

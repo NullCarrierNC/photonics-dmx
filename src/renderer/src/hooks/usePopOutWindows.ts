@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { getPopOutWindows } from '../ipcApi'
-import { registerIpcListener } from '../utils/ipcHelpers'
+import { onPush, useMainState } from './useMainState'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import type { PopOutWindows } from '../../../shared/ipcTypes'
 import { createLogger } from '../../../shared/logger'
@@ -13,23 +13,12 @@ const NONE_OPEN: PopOutWindows = { dmxPreview: false, audioPreview: false }
 export function usePopOutWindows(): PopOutWindows {
   const [state, setState] = useState<PopOutWindows>(NONE_OPEN)
 
-  useEffect(() => {
-    let changed = false
-    const cleanup = registerIpcListener(RENDERER_RECEIVE.POP_OUTS_CHANGED, (next) => {
-      changed = true
-      setState(next)
-    })
-    getPopOutWindows().then(
-      (current) => {
-        if (!changed) setState(current)
-      },
-      (error: unknown) => log.error('Failed to read which pop-out windows are open:', error),
-    )
-    return () => {
-      changed = true
-      cleanup()
-    }
-  }, [])
+  useMainState({
+    read: getPopOutWindows,
+    apply: setState,
+    failed: (error) => log.error('Failed to read which pop-out windows are open:', error),
+    pushes: [onPush(RENDERER_RECEIVE.POP_OUTS_CHANGED, setState)],
+  })
 
   return state
 }

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { getConsoleActive } from '../ipcApi'
-import { registerIpcListener } from '../utils/ipcHelpers'
+import { onPush, useMainState } from './useMainState'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { createLogger } from '../../../shared/logger'
 
@@ -14,24 +14,12 @@ const log = createLogger('useConsoleActive')
 export function useConsoleActive(): boolean {
   const [active, setActive] = useState(false)
 
-  useEffect(() => {
-    let seedStale = false
-    const stop = registerIpcListener(RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED, (next) => {
-      seedStale = true
-      setActive(next)
-    })
-    getConsoleActive()
-      .then((current) => {
-        if (!seedStale) setActive(current)
-      })
-      .catch((err) => {
-        log.error('Failed to read whether the DMX console is open', err)
-      })
-    return () => {
-      seedStale = true
-      stop()
-    }
-  }, [])
+  useMainState({
+    read: getConsoleActive,
+    apply: setActive,
+    failed: (err) => log.error('Failed to read whether the DMX console is open', err),
+    pushes: [onPush(RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED, setActive)],
+  })
 
   return active
 }

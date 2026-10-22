@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import React, { useCallback, useId, useMemo, useState } from 'react'
 import { useAtom } from 'jotai'
 import { lightingPrefsAtom } from '../atoms'
 import YargEnabledCueGroups from '../components/YargEnabledCueGroups'
@@ -24,7 +24,7 @@ import AdvancedModeSettings from '../components/AdvancedModeSettings'
 import NoticesSettings from '../components/NoticesSettings'
 import { PageTabPanel, PageTabs, type PageTab } from '../components/PageTabs'
 import { getMotionEnabled } from '../ipcApi'
-import { addIpcListener, removeIpcListener } from '../utils/ipcHelpers'
+import { onPush, useMainState } from '../hooks/useMainState'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { createLogger } from '../../../shared/logger'
 
@@ -62,31 +62,12 @@ const Preferences: React.FC = () => {
     [advancedModeEnabled, activeTab],
   )
 
-  useEffect(() => {
-    let cancelled = false
-    getMotionEnabled()
-      .then((v) => {
-        if (!cancelled && typeof v === 'boolean') {
-          setMotionMasterEnabled(v)
-        }
-      })
-      .catch((err) => {
-        log.error('Failed to read the motion master state', err)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
-    const onBroadcast = (value: boolean) => {
-      setMotionMasterEnabled(value)
-    }
-    addIpcListener(RENDERER_RECEIVE.MOTION_ENABLED_CHANGED, onBroadcast)
-    return () => {
-      removeIpcListener(RENDERER_RECEIVE.MOTION_ENABLED_CHANGED, onBroadcast)
-    }
-  }, [])
+  useMainState({
+    read: getMotionEnabled,
+    apply: setMotionMasterEnabled,
+    failed: (err) => log.error('Failed to read the motion master state', err),
+    pushes: [onPush(RENDERER_RECEIVE.MOTION_ENABLED_CHANGED, setMotionMasterEnabled)],
+  })
 
   return (
     <div className="p-6 space-y-4">
