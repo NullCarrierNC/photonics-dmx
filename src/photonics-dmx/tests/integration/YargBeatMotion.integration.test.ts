@@ -44,6 +44,7 @@ const lightingCue: INetCue = {
   execute: async () => {
     await Promise.resolve()
   },
+  retire: () => {},
 }
 
 /** The times a head's pan crosses halfway between the two bearings it swings between. */

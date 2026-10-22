@@ -20,6 +20,10 @@ interface NodeCueRunState {
    *  execute starts with a fresh engine but the session's accumulated state survives. */
   engine: GraphExecutionEngine | null
   session: CueSession
+  /** The effects a retired run left showing, by name and layer, for the next stop to take off. */
+  leftEffects: Map<string, number>
+  /** The motion patterns a retired run left running, for the next stop to take off. */
+  leftMotionPatterns: Set<string>
 }
 
 /**
@@ -101,7 +105,12 @@ export abstract class BaseNodeCue implements INetCue {
   ): NodeCueRunState {
     let state = this.states.get(sequencer)
     if (!state) {
-      state = { engine: null, session: new CueSession(this.sessionStoreFor(sequencer)) }
+      state = {
+        engine: null,
+        session: new CueSession(this.sessionStoreFor(sequencer)),
+        leftEffects: new Map(),
+        leftMotionPatterns: new Set(),
+      }
       this.states.set(sequencer, state)
     }
     if (!state.engine) {
@@ -154,11 +163,28 @@ export abstract class BaseNodeCue implements INetCue {
     this.stopRuns()
   }
 
+  /** Retires the run on the rig `sequencer` drives, keeping what it shows for the next stop. */
+  retire(sequencer: ILightingController): void {
+    const state = this.states.get(sequencer)
+    if (!state?.engine) return
+    const left = state.engine.cancelLeavingLook()
+    for (const [name, layer] of left.effects) state.leftEffects.set(name, layer)
+    for (const name of left.motionPatterns) state.leftMotionPatterns.add(name)
+    state.engine = null
+    state.session.resetForStop()
+  }
+
   /** Stops every rig's run, or with `only` that rig's alone. */
   private stopRuns(only?: ILightingController): void {
     for (const [rig, state] of this.states) {
       if (only && rig !== only) continue
       state.engine?.cancelAll(this.skipEffectRemovalOnStop)
+      if (!this.skipEffectRemovalOnStop) {
+        for (const [name, layer] of state.leftEffects) rig.removeEffect(name, layer)
+        for (const name of state.leftMotionPatterns) rig.removeMotionPattern(name)
+      }
+      state.leftEffects.clear()
+      state.leftMotionPatterns.clear()
       state.engine = null
       state.session.resetForStop()
     }

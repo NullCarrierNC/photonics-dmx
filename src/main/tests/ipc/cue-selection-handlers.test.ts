@@ -26,6 +26,7 @@ class MockCue implements INetCue {
   async execute(_d: CueData, _c: ILightingController, _l: DmxLightManager): Promise<void> {}
   onStop(): void {}
   onPause(): void {}
+  retire(): void {}
 }
 
 function makeGroup(id: string): ICueGroup {

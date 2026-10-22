@@ -18,7 +18,13 @@ const GROUP = 'page-gone-group'
 const MOTION = { groupId: GROUP, cueId: 'sweep' }
 
 beforeEach(() => {
-  const sweep: INetCue = { id: 'sweep', cueId: 'sweep', style: CueStyle.Primary, execute: () => {} }
+  const sweep: INetCue = {
+    id: 'sweep',
+    cueId: 'sweep',
+    style: CueStyle.Primary,
+    execute: () => {},
+    retire: () => {},
+  }
   CueRegistry.getInstance().reset()
   CueRegistry.getInstance().registerGroup({
     id: GROUP,

@@ -55,7 +55,13 @@ function manualClock(): ClockSource & { tick: () => void } {
 }
 
 beforeEach(() => {
-  const still: INetCue = { id: 'still', cueId: 'still', style: CueStyle.Primary, execute: () => {} }
+  const still: INetCue = {
+    id: 'still',
+    cueId: 'still',
+    style: CueStyle.Primary,
+    execute: () => {},
+    retire: () => {},
+  }
   CueRegistry.getInstance().reset()
   CueRegistry.getInstance().registerGroup({
     id: GROUP,

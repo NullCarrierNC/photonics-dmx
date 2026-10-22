@@ -108,6 +108,17 @@ const ROWS: Row[] = [
     }),
   ),
   {
+    label: 'a YARG strobe replaced by one that waits on a beat',
+    fields: { yargLibrary: 'yarg-stagekit', cueFiles: yargStrobeLitOnBeat('Strobe_Fast') },
+    steps: [
+      intro,
+      flare(30, { strobe: 'Strobe_Slow', mark: 'strobe' }),
+      flare(400, { strobe: 'Strobe_Fast' }),
+      flare(300),
+    ],
+    shows: 'flash',
+  },
+  {
     label: 'an audio strobe stopped between beats',
     fields: { audioLibrary: 'audio-stagekit' },
     steps: [

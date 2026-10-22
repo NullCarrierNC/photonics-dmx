@@ -238,7 +238,10 @@ describe('simulation IPC handlers fan out to every active rig chain', () => {
       description: '',
       cues: new Map(),
       motionCues: new Map([
-        ['m1', { id: 'm1', cueId: 'm1', style: CueStyle.Primary, execute: () => {} }],
+        [
+          'm1',
+          { id: 'm1', cueId: 'm1', style: CueStyle.Primary, execute: () => {}, retire: () => {} },
+        ],
       ]),
     })
     await ipc.getHandler(LIGHT.START_YARG_MOTION_CUE_SIMULATION)!(

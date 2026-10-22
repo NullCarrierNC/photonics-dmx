@@ -38,6 +38,7 @@ class MockCueImplementation implements INetCue {
   onPause(): void {
     // Mock lifecycle method
   }
+  retire(): void {}
 }
 
 describe('CueRegistry', () => {

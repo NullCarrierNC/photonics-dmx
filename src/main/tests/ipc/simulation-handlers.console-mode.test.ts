@@ -66,7 +66,13 @@ describe('console entry', () => {
 
   it('stops a running motion simulation', async () => {
     const { manager, sim } = consoleManager()
-    sim.setNetCue('yarg', { id: 'm1', cueId: 'm1', style: CueStyle.Primary, execute: () => {} })
+    sim.setNetCue('yarg', {
+      id: 'm1',
+      cueId: 'm1',
+      style: CueStyle.Primary,
+      execute: () => {},
+      retire: () => {},
+    })
 
     expect(await manager.enableConsoleMode('A')).toEqual({ success: true })
 

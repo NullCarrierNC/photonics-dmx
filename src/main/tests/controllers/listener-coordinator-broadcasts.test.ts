@@ -291,7 +291,10 @@ describe('ListenerCoordinator RB3 primary group', () => {
     id,
     name: id,
     cues: new Map([
-      [CueType.RB3, { cueId: CueType.RB3, id: `${id}-rb3`, style: CueStyle.Primary, execute() {} }],
+      [
+        CueType.RB3,
+        { cueId: CueType.RB3, id: `${id}-rb3`, style: CueStyle.Primary, execute() {}, retire() {} },
+      ],
     ]),
   })
 

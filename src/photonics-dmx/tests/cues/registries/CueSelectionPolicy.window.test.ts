@@ -26,6 +26,7 @@ class MockCue implements INetCue {
   async execute(): Promise<void> {}
   onStop(): void {}
   onPause(): void {}
+  retire(): void {}
 }
 
 const group = (id: string): ICueGroup => ({

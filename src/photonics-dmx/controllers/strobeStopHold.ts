@@ -2,7 +2,7 @@ import { monotonicNowMs } from '../../shared/time'
 import type { Effect } from '../types'
 import type { WaitCondition } from '../types/songEvents'
 import { eventsBeforeStart, waitForDelayMs } from './sequencer/waitUntil'
-import { reholdsFor } from './strobeStopPolicy'
+import { reholdsFor, stopHoldUntil, type StrobeFlash } from './strobeStopPolicy'
 
 /**
  * Holds a strobe stop until a flash has been on for a given time: the strobe's first flash, so a
@@ -53,6 +53,46 @@ export class StrobeStopHold {
       this.timer = null
       then()
     }, remaining)
+  }
+}
+
+/**
+ * Strobes another strobe replaced, each ended once the flash it was showing has been shown. A
+ * strobe that has lit nothing ends at once.
+ */
+export class RetiringStrobes<C> {
+  private readonly retiring = new Map<C, { hold: StrobeStopHold; flash: StrobeFlash }>()
+
+  /** Ends `cue` with `stop` once `flash` has been at its level for `holdMs`. */
+  public retire(cue: C, flash: StrobeFlash | null, holdMs: number, stop: (cue: C) => void): void {
+    if (flash === null) {
+      stop(cue)
+      return
+    }
+    const hold = new StrobeStopHold()
+    this.retiring.set(cue, { hold, flash })
+    hold.stopAfter(stopHoldUntil(flash.litAt, flash, holdMs), 0, () => {
+      this.retiring.delete(cue)
+      stop(cue)
+    })
+  }
+
+  /** Takes `cue` back, returning the flash it was showing, or null when it was not retiring. */
+  public resume(cue: C): StrobeFlash | null {
+    const retiring = this.retiring.get(cue)
+    if (!retiring) return null
+    retiring.hold.cancel()
+    this.retiring.delete(cue)
+    return retiring.flash
+  }
+
+  /** Ends every retiring strobe at once with `stop`. */
+  public endAll(stop: (cue: C) => void): void {
+    for (const [cue, { hold }] of [...this.retiring]) {
+      hold.cancel()
+      stop(cue)
+    }
+    this.retiring.clear()
   }
 }
 

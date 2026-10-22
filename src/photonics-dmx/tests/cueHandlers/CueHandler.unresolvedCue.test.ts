@@ -40,6 +40,7 @@ function fakeCue(id: string, style: CueStyle = CueStyle.Primary): FakeCue {
     style,
     execute: jest.fn<INetCue['execute']>(async () => {}),
     onStop: jest.fn<() => void>(),
+    retire: jest.fn<INetCue['retire']>(),
   }
 }
 
