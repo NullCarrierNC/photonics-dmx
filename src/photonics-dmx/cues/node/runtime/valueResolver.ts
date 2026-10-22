@@ -202,6 +202,21 @@ export class UnknownValueWarnings {
     return groups.filter((group) => group !== 'strobe')
   }
 
+  /**
+   * The lights of a held light array the cue draws on. A cue that is not a strobe cue finds the
+   * strobe-only lights gone, and warns once.
+   */
+  drawableLights(lights: TrackedLight[], strobeOnlyIds: ReadonlySet<string>): TrackedLight[] {
+    if (this.drawsOnStrobeGroup || !lights.some((light) => strobeOnlyIds.has(light.id))) {
+      return lights
+    }
+    this.reportOnce(
+      'strobe group',
+      `Cue ${this.cueId} is not a strobe cue, so it lights nothing on the strobe group`,
+    )
+    return lights.filter((light) => !strobeOnlyIds.has(light.id))
+  }
+
   /** The text a light-array variable read as text gives, which is none. Warns once per variable. */
   lightArrayAsText(name: string): string {
     this.reportOnce(

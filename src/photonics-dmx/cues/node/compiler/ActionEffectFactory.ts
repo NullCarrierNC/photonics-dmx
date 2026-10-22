@@ -84,10 +84,10 @@ export class ActionEffectFactory {
   }
 
   /**
-   * The lights an action targets. A light-array variable in the groups slot names its own lights
-   * and skips the filter. Groups and a filter held in any other variable read its value, a light
-   * array in the filter slot reads as no text, and text naming neither warns under the cue's own
-   * warnings.
+   * The lights an action targets. A light-array variable in the groups slot names its own lights,
+   * less the strobe-only ones in a cue that is not a strobe cue, and skips the filter. Groups and
+   * a filter held in any other variable read its value, a light array in the filter slot reads as
+   * no text, and text naming neither warns under the cue's own warnings.
    */
   public static resolveLights(
     lightManager: DmxLightManager,
@@ -105,7 +105,9 @@ export class ActionEffectFactory {
 
     if (target.groups.source === 'variable') {
       const held = variableResolver?.(target.groups.name)
-      if (held?.type === 'light-array') return held.value
+      if (held?.type === 'light-array') {
+        return unknownValues.drawableLights(held.value, lightManager.getStrobeOnlyLightIds())
+      }
     }
 
     const groups = parseLocationGroups(read(target.groups), unknownValues)

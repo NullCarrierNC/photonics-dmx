@@ -193,6 +193,7 @@ describe('NodeExecutionEngine', () => {
         { id: 'light1', config: {} },
         { id: 'light2', config: {} },
       ]),
+      getStrobeOnlyLightIds: () => new Set<string>(),
     } as unknown as DmxLightManager
 
     cueLevelVarStore = new Map()

@@ -6,7 +6,11 @@ import {
   ActionEffectFactory,
   resolvePositionToAbsolutePercent,
 } from '../../../../cues/node/compiler/ActionEffectFactory'
-import { DEFAULT_MOVING_HEAD_FIXTURE_CONFIG } from '../../../../types'
+import {
+  ConfigStrobeType,
+  DEFAULT_MOVING_HEAD_FIXTURE_CONFIG,
+  type LocationGroup,
+} from '../../../../types'
 import type {
   ActionNode,
   ActionTimingConfig,
@@ -16,6 +20,7 @@ import type {
 } from '../../../../cues/types/nodeCueTypes'
 import { createDefaultActionTiming } from '../../../../cues/types/nodeCueTypes'
 import { DmxLightManager } from '../../../../controllers/DmxLightManager'
+import { resetLogConfiguration, setLogSink, type LogEntry } from '../../../../../shared/logger'
 import { UnknownValueWarnings } from '../../../../cues/node/runtime/valueResolver'
 import type { VariableValue } from '../../../../cues/node/runtime/executionTypes'
 import {
@@ -583,6 +588,64 @@ describe('ActionEffectFactory resolving an authored action', () => {
 
     expect(getLights.mock.calls).toEqual([[['front'], 'all']])
     expect(strobeOnly).toEqual([])
+  })
+
+  describe('a light-array variable holding the strobe row', () => {
+    const rig = (strobeType: ConfigStrobeType): DmxLightManager =>
+      new DmxLightManager(
+        createMockLightingConfig({
+          strobeType,
+          frontLights: [
+            rgbLight({ id: 'f1', position: 1 }),
+            rgbLight({ id: 'f2', position: 2, isStrobeEnabled: true }),
+          ],
+          strobeLights: [rgbLight({ id: 's1', position: 3, group: 'strobe' })],
+        }),
+      )
+    const resolveHeld = (
+      lightManager: DmxLightManager,
+      warnings: UnknownValueWarnings,
+      heldGroups: LocationGroup[] = ['front', 'strobe'],
+    ) =>
+      ActionEffectFactory.resolveLights(
+        lightManager,
+        { groups: variable('handed'), filter: literal('all') },
+        warnings,
+        () => ({ type: 'light-array', value: lightManager.getLights(heldGroups, 'all') }),
+      ).map((light) => light.id)
+
+    it('targets every held light in a strobe cue', () => {
+      expect(resolveHeld(rig(ConfigStrobeType.Dedicated), unknownValues)).toEqual([
+        'f1',
+        'f2',
+        's1',
+      ])
+    })
+
+    it('targets the held lights outside the strobe row in a cue that is not a strobe cue, and warns once', () => {
+      const entries: LogEntry[] = []
+      setLogSink((entry) => entries.push(entry))
+      try {
+        const lightManager = rig(ConfigStrobeType.Dedicated)
+        const lookValues = new UnknownValueWarnings('look', false)
+
+        expect(resolveHeld(lightManager, lookValues)).toEqual(['f1', 'f2'])
+        expect(resolveHeld(lightManager, lookValues)).toEqual(['f1', 'f2'])
+        expect(entries.filter((entry) => entry.level === 'warn').map((e) => e.message)).toEqual([
+          'Cue look is not a strobe cue, so it lights nothing on the strobe group',
+        ])
+      } finally {
+        resetLogConfiguration()
+      }
+    })
+
+    it('targets a held front light that strobes in a cue that is not a strobe cue', () => {
+      const lightManager = rig(ConfigStrobeType.AllCapable)
+
+      expect(
+        resolveHeld(lightManager, new UnknownValueWarnings('look', false), ['strobe']),
+      ).toEqual(['f2'])
+    })
   })
 
   it('targets no lights for group and filter variables it cannot read', () => {
