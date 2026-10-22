@@ -152,8 +152,6 @@ export function CueGroupWeightsPanel<G extends CueGroupRowData>({
   const setWeight = (groupId: string, weight: number) =>
     write((current) => ({ ...current, [groupId]: weight }))
 
-  const resetAll = () => void write(() => ({}))
-
   if (state.groups.length === 0 && !loading && loadError === null) {
     return null
   }
@@ -170,6 +168,13 @@ export function CueGroupWeightsPanel<G extends CueGroupRowData>({
     return weight === 0 ? 'last resort' : shareLabel(chance)
   }
   const busy = pending > 0
+  // A group the panel does not list keeps its weight.
+  const resetShown = () => {
+    const shown = new Set(enabledGroups.map((g) => g.id))
+    void write((current) =>
+      Object.fromEntries(Object.entries(current).filter(([id]) => !shown.has(id))),
+    )
+  }
   const allDefault = enabledGroups.every(
     (g) => cueGroupWeightOf(state.weights, g.id) === CUE_GROUP_WEIGHT_DEFAULT,
   )
@@ -213,7 +218,7 @@ export function CueGroupWeightsPanel<G extends CueGroupRowData>({
           <button
             type="button"
             className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50"
-            onClick={resetAll}
+            onClick={resetShown}
             disabled={busy || allDefault}>
             Reset to equal weights
           </button>
