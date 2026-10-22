@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "data": {
+    "rigs": [
+      {
+        "id": "2eebcde1-8d04-4e24-8589-90322513c826",
+        "name": "Stage",
+        "active": false,
+        "config": {
+          "numLights": 3,
+          "lightLayout": {
+            "id": "front-back",
+            "label": "Front and Back (back lights behind audience)"
+          },
+          "strobeType": "AllCapable",
+          "frontLights": [
+            {
+              "id": "df2821e1-fcd0-44ae-bd89-8248e022a335",
+              "fixtureId": "701a406c-a444-43d1-b1ce-bdbc6248f98f",
+              "position": 1,
+              "fixture": "rgb",
+              "label": "An RGB Light",
+              "name": "PAR",
+              "isStrobeEnabled": true,
+              "group": "front",
+              "channels": {
+                "red": 2,
+                "green": 3,
+                "blue": 4,
+                "masterDimmer": 1
+              },
+              "mount": "floor"
+            },
+            {
+              "id": "878d212c-1ad1-41a7-9d02-e27b2e72ec40",
+              "fixtureId": "fd0a1fa8-5a89-4338-a160-d84b93ee3aeb",
+              "position": 2,
+              "fixture": "rgb/mh",
+              "label": "An RGB Light",
+              "name": "Spot",
+              "isStrobeEnabled": false,
+              "group": "front",
+              "channels": {
+                "red": 12,
+                "green": 13,
+                "blue": 14,
+                "masterDimmer": 11,
+                "pan": 15,
+                "tilt": 16
+              },
+              "config": {
+                "panHome": 50,
+                "panMin": 0,
+                "panMax": 255,
+                "panRangeDeg": 540,
+                "panDirectionCW": true,
+                "panStageDeg": 270,
+                "tiltHome": 50,
+                "tiltMin": 0,
+                "tiltMax": 255,
+                "tiltRangeDeg": 180,
+                "tiltStageDeg": 90,
+                "invertPan": false,
+                "invertTilt": false
+              },
+              "mount": "floor"
+            }
+          ],
+          "backLights": [
+            {
+              "id": "34f7e81b-d178-4907-b91d-96dc7f1cd9ea",
+              "fixtureId": "81fcb775-ed47-4f3c-a177-f3407580af50",
+              "position": 3,
+              "fixture": "strobe",
+              "label": "An RGB Light",
+              "name": "Strobe",
+              "isStrobeEnabled": false,
+              "group": "back",
+              "channels": {
+                "masterDimmer": 21,
+                "strobeChannel": 22
+              },
+              "mount": "floor"
+            }
+          ],
+          "strobeLights": [
+            {
+              "id": "df2821e1-fcd0-44ae-bd89-8248e022a335",
+              "fixtureId": "701a406c-a444-43d1-b1ce-bdbc6248f98f",
+              "position": 1,
+              "fixture": "rgb",
+              "label": "An RGB Light",
+              "name": "PAR",
+              "isStrobeEnabled": true,
+              "group": "front",
+              "channels": {
+                "red": 2,
+                "green": 3,
+                "blue": 4,
+                "masterDimmer": 1
+              },
+              "mount": "floor"
+            }
+          ]
+        }
+      },
+      {
+        "id": "0408fc33-0120-4740-b117-07681c7d91b0",
+        "name": "Rig 2",
+        "active": true,
+        "config": {
+          "numLights": 2,
+          "lightLayout": {
+            "id": "front",
+            "label": "Front only"
+          },
+          "strobeType": "Dedicated",
+          "frontLights": [
+            {
+              "id": "710afdfb-b8fa-4f4f-bb08-eb025846c4e0",
+              "fixtureId": "701a406c-a444-43d1-b1ce-bdbc6248f98f",
+              "position": 1,
+              "fixture": "rgb",
+              "label": "An RGB Light",
+              "name": "PAR",
+              "isStrobeEnabled": false,
+              "group": "front",
+              "channels": {
+                "red": 2,
+                "green": 3,
+                "blue": 4,
+                "masterDimmer": 1
+              },
+              "mount": "floor"
+            },
+            {
+              "id": "74e3227b-f495-47d7-9dee-2b466fd63922",
+              "fixtureId": "701a406c-a444-43d1-b1ce-bdbc6248f98f",
+              "position": 2,
+              "fixture": "rgb",
+              "label": "An RGB Light",
+              "name": "PAR",
+              "isStrobeEnabled": false,
+              "group": "front",
+              "channels": {
+                "red": 12,
+                "green": 13,
+                "blue": 14,
+                "masterDimmer": 11
+              },
+              "mount": "floor"
+            }
+          ],
+          "backLights": [],
+          "strobeLights": [
+            {
+              "id": "ed87daed-6f3d-422d-b49c-087090e40322",
+              "fixtureId": "81fcb775-ed47-4f3c-a177-f3407580af50",
+              "position": 3,
+              "fixture": "strobe",
+              "label": "An RGB Light",
+              "name": "Strobe",
+              "isStrobeEnabled": true,
+              "group": "strobe",
+              "channels": {
+                "masterDimmer": 21,
+                "strobeChannel": 22
+              },
+              "mount": "floor"
+            }
+          ]
+        }
+      }
+    ],
+    "schemaVersion": 8
+  }
+}
