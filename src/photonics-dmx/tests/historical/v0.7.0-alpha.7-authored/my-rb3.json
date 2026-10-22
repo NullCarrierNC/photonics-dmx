@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "mode": "rb3",
+  "group": {
+    "id": "my-rb3",
+    "name": "My RB3 Cues",
+    "description": ""
+  },
+  "cues": [
+    {
+      "id": "cue-d8179416-2a4d-45df-85b2-b11e6fea3315",
+      "name": "My Cue",
+      "description": "",
+      "nodes": {
+        "events": [
+          {
+            "id": "event-6997f1e3-9fa9-4e88-8f64-8f8cf0a8cfd4",
+            "type": "event",
+            "eventType": "cue-started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "action-6551f096-d175-4063-be39-3c366881c6c1",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "blue"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "medium"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 200
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 0
+            }
+          }
+        ]
+      },
+      "connections": [
+        {
+          "from": "event-6997f1e3-9fa9-4e88-8f64-8f8cf0a8cfd4",
+          "to": "action-6551f096-d175-4063-be39-3c366881c6c1"
+        }
+      ],
+      "layout": {
+        "nodePositions": {}
+      },
+      "kind": "lighting",
+      "cueType": "RB3",
+      "style": "primary"
+    }
+  ],
+  "bundled": false
+}

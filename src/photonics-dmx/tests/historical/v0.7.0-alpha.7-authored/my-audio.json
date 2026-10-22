@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "mode": "audio",
+  "group": {
+    "id": "my-audio",
+    "name": "My Audio Cues",
+    "description": ""
+  },
+  "cues": [
+    {
+      "id": "cue-e35fcaee-635a-4f90-9df4-74ff4e292105",
+      "name": "My Cue",
+      "description": "",
+      "nodes": {
+        "events": [
+          {
+            "id": "event-0d02046f-a17d-4230-947a-a27470a67ac2",
+            "type": "event",
+            "eventType": "beat",
+            "threshold": 0.5,
+            "triggerMode": "edge"
+          }
+        ],
+        "actions": [
+          {
+            "id": "action-21a1e41d-64f6-4f16-8539-94faacf9ccd5",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "blue"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "medium"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 200
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 0
+            }
+          }
+        ]
+      },
+      "connections": [
+        {
+          "from": "event-0d02046f-a17d-4230-947a-a27470a67ac2",
+          "to": "action-21a1e41d-64f6-4f16-8539-94faacf9ccd5"
+        }
+      ],
+      "layout": {
+        "nodePositions": {}
+      },
+      "kind": "lighting",
+      "cueTypeId": "custom-audio-cue",
+      "style": "primary"
+    }
+  ],
+  "bundled": false
+}

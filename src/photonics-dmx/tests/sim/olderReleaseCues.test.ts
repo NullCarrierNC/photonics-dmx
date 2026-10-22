@@ -94,6 +94,11 @@ const TIMELINES: Record<string, string> = {
   'v0.7.0-alpha.7/yarg-stagekit.json': '7828728031c2',
   'v0.7.0-alpha.7-user/my-alt1.json': 'd2766a6942ec',
   'v0.7.0-alpha.7-user/yarg-alt1.json': 'bd255cb2986e',
+  'v0.7.0-alpha.7-authored/my-audio.json': 'f01a45a0be05',
+  'v0.7.0-alpha.7-authored/my-disco.json': '346f6d788966',
+  'v0.7.0-alpha.7-authored/my-glow.json': 'a5ab85f25e27',
+  'v0.7.0-alpha.7-authored/my-rb3.json': '2239fc87a4a8',
+  'v0.7.0-alpha.7-authored/my-yarg.json': '7912886f82ff',
 }
 
 /** The cue files each set holds, each distinct file under the first set that holds it. */
