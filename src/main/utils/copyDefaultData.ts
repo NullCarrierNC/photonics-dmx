@@ -23,13 +23,9 @@ const COPYFILE_EXCL = fs.constants.COPYFILE_EXCL
  * does not is set aside in the folder it was seeded into, see retireUnshippedFiles. A read-only
  * seeded file is never replaced, and a file that cannot be written is logged and skipped while the
  * rest are seeded.
- * In development, source is resources/defaults in the project;
- * in production, source is process.resourcesPath/defaults.
  */
 export async function copyDefaultData(resourcesPath: string, appDataBase: string): Promise<void> {
-  const sourceDir = app.isPackaged
-    ? path.join(resourcesPath, 'defaults')
-    : path.join(app.getAppPath(), 'resources', 'defaults')
+  const sourceDir = defaultDataDir(resourcesPath)
 
   try {
     await fs.access(sourceDir)
@@ -38,6 +34,16 @@ export async function copyDefaultData(resourcesPath: string, appDataBase: string
   }
 
   await copyDirectory(sourceDir, appDataBase, '')
+}
+
+/**
+ * The folder the build's defaults are seeded from: resources/defaults in the project in
+ * development, and `defaults` under the resources path in production.
+ */
+export function defaultDataDir(resourcesPath: string): string {
+  return app.isPackaged
+    ? path.join(resourcesPath, 'defaults')
+    : path.join(app.getAppPath(), 'resources', 'defaults')
 }
 
 /**

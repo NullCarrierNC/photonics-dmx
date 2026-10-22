@@ -12,6 +12,7 @@ import { BaseNodeCue } from '../../cues/node/runtime/BaseNodeCue'
 import { CueType, defaultCueData, type CueData } from '../../cues/types/cueTypes'
 import { noopRuntimeBroadcaster } from '../../runtime/broadcaster'
 import { createSequencerHarness } from '../helpers/sequencerHarness'
+import { shippedLibraries } from '../helpers/shippedLibraries'
 
 jest.setTimeout(60_000)
 
@@ -29,9 +30,10 @@ describe('Consistency Window 0 with a strobe beside a secondary look', () => {
     baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'strobe-beside-secondary-'))
     fs.cpSync(BUNDLED_NODE_DATA, path.join(baseDir, 'node-data'), { recursive: true })
     registry = CueRegistry.create()
-    effectLoader = new EffectLoader({ baseDir })
+    effectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
     await effectLoader.loadAll()
     loader = new NodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir,
       registries: {
         yarg: registry,

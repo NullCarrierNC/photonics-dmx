@@ -13,6 +13,7 @@ import { DmxLightManager } from '../../../../controllers/DmxLightManager'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { rgbLight, createMockLightingConfig } from '../../../helpers/testFixtures'
 import { fakeLightingController } from '../../../helpers/fakeLightingController'
+import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
 const BUNDLED = path.join(__dirname, '../../../../../../resources/defaults/node-data')
 const KEEPALIVE_MS = 33
@@ -52,9 +53,10 @@ describe('NodeCueLoader reload', () => {
     copyBundled('effects', baseDir)
     yarg = CueRegistry.create()
     AudioCueRegistry.getInstance().reset()
-    effectLoader = new EffectLoader({ baseDir })
+    effectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
     await effectLoader.loadAll()
     loader = new NodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir,
       registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
       effectLoader,

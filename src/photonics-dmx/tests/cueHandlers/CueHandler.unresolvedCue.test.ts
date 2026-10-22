@@ -19,6 +19,7 @@ import { createMockLightingConfig } from '../helpers/testFixtures'
 import { fakeLightingController } from '../helpers/fakeLightingController'
 import { fakeSenderManager } from '../helpers/fakeSenderManager'
 import { createSequencerHarness } from '../helpers/sequencerHarness'
+import { shippedLibraries } from '../helpers/shippedLibraries'
 
 jest.setTimeout(60_000)
 
@@ -189,9 +190,10 @@ describe('an unticked strobe speed in the bundled stage kit libraries', () => {
   beforeAll(async () => {
     baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unresolved-strobe-'))
     fs.cpSync(BUNDLED_NODE_DATA, path.join(baseDir, 'node-data'), { recursive: true })
-    effectLoader = new EffectLoader({ baseDir })
+    effectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
     await effectLoader.loadAll()
     loader = new NodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir,
       registries: { ...registries, audio: AudioCueRegistry.getInstance() },
       effectLoader,

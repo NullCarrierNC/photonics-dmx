@@ -255,6 +255,10 @@ const CueEditor: React.FC = () => {
     mode === 'rb3' ? groupedFiles.rb3 : mode === 'audio' ? groupedFiles.audio : groupedFiles.yarg
   // rb3 has no effect files of its own; only audio differs from the yarg effect bucket.
   const effectFiles = mode === 'audio' ? groupedEffectFiles.audio : groupedEffectFiles.yarg
+  // The loader lists a file as shipped when the build seeds it again at its name.
+  const listedFiles: ReadonlyArray<{ path: string; bundled?: boolean }> =
+    editorDoc?.mode === 'effect' ? effectFiles : fileList
+  const openFileShipped = listedFiles.some((f) => f.path === editorDoc?.path && f.bundled === true)
 
   const hasFile = !!editorDoc?.path
 
@@ -351,7 +355,7 @@ const CueEditor: React.FC = () => {
         isOpen={showDeleteConfirm}
         title={`${deleteLabel}?`}
         message={
-          editorDoc?.file.bundled === true ? (
+          openFileShipped ? (
             <>
               This will delete all items in the <span className="font-medium">{filename}</span>{' '}
               file. It ships with Photonics and comes back on restart.

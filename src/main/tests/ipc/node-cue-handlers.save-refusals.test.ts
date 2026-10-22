@@ -25,6 +25,7 @@ import type { NodeCueFile } from '../../../photonics-dmx/cues/types/nodeCueTypes
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import { fakeIpcMain } from '../helpers/simulationHost'
 import { restartGraph, stubbedManager } from '../controllers/lifecycleStub'
+import { shippedLibraries } from '../../../photonics-dmx/tests/helpers/shippedLibraries'
 
 const FADE = path.join(process.cwd(), 'resources/defaults/node-data/cues/yarg/yarg-fade.json')
 
@@ -60,6 +61,7 @@ describe('a cue kind refusing a save', () => {
     })
     baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-kind-save-refusals-'))
     loader = new NodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir,
       registries: {
         yarg: CueRegistry.create(),

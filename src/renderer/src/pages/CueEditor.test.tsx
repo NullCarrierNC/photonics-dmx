@@ -76,16 +76,26 @@ jest.mock('../components/cue-editor/hooks/useEffectDefinitions', () => ({
 
 import CueEditor from './CueEditor'
 
+/** Whether the open file carries the shipped marker, and whether the loader lists it as shipped. */
+interface Provenance {
+  marked?: boolean
+  shipped?: boolean
+}
+
 /** What useCueFiles reports with one saved file open in the given editor mode. */
-function filesFor(editorMode: 'cue' | 'effect', bundled = false): Record<string, unknown> {
+function filesFor(
+  editorMode: 'cue' | 'effect',
+  { marked = false, shipped = false }: Provenance = {},
+): Record<string, unknown> {
+  const listed = [{ path: '/files/stage.json', mode: 'yarg', groupName: 'Stage', bundled: shipped }]
   return {
     mode: 'yarg',
     cueKind: 'lighting',
     setCueKind: jest.fn(),
     activeMode: 'yarg',
     editorMode,
-    groupedFiles: { yarg: [], audio: [], rb3: [] },
-    groupedEffectFiles: { yarg: [], audio: [] },
+    groupedFiles: { yarg: editorMode === 'cue' ? listed : [], audio: [], rb3: [] },
+    groupedEffectFiles: { yarg: editorMode === 'effect' ? listed : [], audio: [] },
     editorDoc: {
       mode: editorMode,
       path: '/files/stage.json',
@@ -94,7 +104,7 @@ function filesFor(editorMode: 'cue' | 'effect', bundled = false): Record<string,
         group: { id: 'stage', name: 'Stage' },
         cues: [],
         effects: [],
-        bundled,
+        bundled: marked,
       },
     },
     selectedCueId: null,
@@ -118,9 +128,9 @@ function filesFor(editorMode: 'cue' | 'effect', bundled = false): Record<string,
 function openDeletePrompt(
   editorMode: 'cue' | 'effect',
   label: string,
-  bundled = false,
+  provenance: Provenance = {},
 ): HTMLElement {
-  mockFiles = filesFor(editorMode, bundled)
+  mockFiles = filesFor(editorMode, provenance)
   renderWithProviders(<CueEditor />)
   fireEvent.click(screen.getByRole('button', { name: label }))
   return screen.getByRole('alertdialog', { name: `${label}?` })
@@ -144,11 +154,23 @@ describe('CueEditor delete confirmation', () => {
     ['cue', 'Delete Cue File'],
     ['effect', 'Delete Effect File'],
   ] as const)('says a shipped %s file comes back on restart', (editorMode, label) => {
-    const dialog = openDeletePrompt(editorMode, label, true)
+    const dialog = openDeletePrompt(editorMode, label, { marked: true, shipped: true })
     expect(dialog).toHaveTextContent('stage.json')
     expect(dialog).toHaveTextContent(/comes back on restart/)
     expect(dialog).not.toHaveTextContent(/permanently|cannot be undone/)
   })
+
+  it.each([
+    ['cue', 'Delete Cue File'],
+    ['effect', 'Delete Effect File'],
+  ] as const)(
+    'says deleting an unshipped %s file with the shipped marker cannot be undone',
+    (editorMode, label) => {
+      const dialog = openDeletePrompt(editorMode, label, { marked: true })
+      expect(dialog).toHaveTextContent(/cannot be undone/)
+      expect(dialog).not.toHaveTextContent(/comes back on restart/)
+    },
+  )
 
   it("says deleting a file of the user's own cannot be undone", () => {
     const dialog = openDeletePrompt('cue', 'Delete Cue File')

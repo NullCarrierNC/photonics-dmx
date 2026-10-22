@@ -6,6 +6,7 @@ import { NodeCueLoader } from '../../../../cues/node/loader/NodeCueLoader'
 import { CueRegistry } from '../../../../cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
+import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
 const ALT1 = path.join(__dirname, '../../../historical/v0.5.5-alpha.5/yarg-alt1.json')
 const MOTION = path.join(
@@ -43,6 +44,7 @@ describe('reporting a cue file that does not load', () => {
     baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-file-load-errors-'))
     AudioCueRegistry.getInstance().reset()
     loader = new NodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir,
       registries: {
         yarg: CueRegistry.create(),

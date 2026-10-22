@@ -29,6 +29,7 @@ import { CueRegistry } from '../../photonics-dmx/cues/registries/CueRegistry'
 import { getCueRegistry } from '../../photonics-dmx/cues/registries/cueRegistries'
 import { AudioCueRegistry } from '../../photonics-dmx/cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster'
+import { shippedLibraries } from '../../photonics-dmx/tests/helpers/shippedLibraries'
 import {
   CUE_DOMAIN_BINDINGS,
   applyAllEnabledGroupsFromConfig,
@@ -99,11 +100,12 @@ async function launch(baseDir: string, release: 'afterConfig' | 'afterReconcile'
     await binding.applyStartupSettings?.(config)
   }
   await copyDefaultData('', baseDir)
-  const effectLoader = new EffectLoader({ baseDir })
+  const effectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
   await effectLoader.loadAll()
   AudioCueRegistry.getInstance().reset()
   const loader = new NodeCueLoader({
     baseDir,
+    shipped: shippedLibraries(),
     registries: {
       yarg: CueRegistry.getInstance(),
       rb3: getCueRegistry('rb3'),

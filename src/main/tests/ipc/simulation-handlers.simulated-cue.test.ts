@@ -24,6 +24,7 @@ import { setupSimulationHandlers } from '../../ipc/simulation-handlers'
 import { LIGHT } from '../../../shared/ipcChannels'
 import { fakeIpcMain, simulationHost } from '../helpers/simulationHost'
 import { lifecycleBlockedOn } from '../controllers/lifecycleStub'
+import { shippedLibraries } from '../../../photonics-dmx/tests/helpers/shippedLibraries'
 
 const DEFAULTS = path.resolve(__dirname, '../../../../resources/defaults')
 const STAGEKIT = 'yarg-stagekit'
@@ -35,13 +36,14 @@ beforeEach(async () => {
   vt.install()
   getCueRegistry('yarg').reset()
   const loader = new NodeCueLoader({
+    shipped: shippedLibraries(),
     baseDir: DEFAULTS,
     registries: {
       yarg: getCueRegistry('yarg'),
       rb3: getCueRegistry('rb3'),
       audio: AudioCueRegistry.getInstance(),
     },
-    effectLoader: new EffectLoader({ baseDir: DEFAULTS }),
+    effectLoader: new EffectLoader({ baseDir: DEFAULTS, shipped: shippedLibraries() }),
     runtimeBroadcaster: noopRuntimeBroadcaster(),
   })
   await loader.loadAll()

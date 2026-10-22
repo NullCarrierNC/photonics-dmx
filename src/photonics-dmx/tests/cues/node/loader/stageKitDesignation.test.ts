@@ -7,6 +7,8 @@ import { NodeCueLoader } from '../../../../cues/node/loader/NodeCueLoader'
 import { CueRegistry } from '../../../../cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
+import type { ShippedNodeFiles } from '../../../../cues/node/loader/shippedNodeFiles'
+import { shippedLibraries } from '../../../helpers/shippedLibraries'
 import type { NodeCueFile } from '../../../../cues/types/nodeCueTypes'
 
 const BUNDLED = path.resolve(__dirname, '../../../../../../resources/defaults/node-data')
@@ -17,6 +19,7 @@ describe('the Stage Kit and default designations of a copied Stage Kit library',
   let yarg: CueRegistry
   let effectLoader: EffectLoader
   let loader: NodeCueLoader
+  let shipped: ShippedNodeFiles
 
   beforeEach(async () => {
     jest.spyOn(console, 'log').mockImplementation(() => {})
@@ -33,10 +36,12 @@ describe('the Stage Kit and default designations of a copied Stage Kit library',
     }
     yarg = CueRegistry.create()
     AudioCueRegistry.getInstance().reset()
-    effectLoader = new EffectLoader({ baseDir })
+    shipped = shippedLibraries()
+    effectLoader = new EffectLoader({ baseDir, shipped })
     await effectLoader.loadAll()
     loader = new NodeCueLoader({
       baseDir,
+      shipped,
       registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
       effectLoader,
       runtimeBroadcaster: noopRuntimeBroadcaster(),
@@ -63,6 +68,7 @@ describe('the Stage Kit and default designations of a copied Stage Kit library',
     yarg.reset()
     loader = new NodeCueLoader({
       baseDir,
+      shipped,
       registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
       effectLoader,
       runtimeBroadcaster: noopRuntimeBroadcaster(),

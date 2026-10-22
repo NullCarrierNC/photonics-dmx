@@ -15,6 +15,7 @@ import { NodeCueLoader } from '../../photonics-dmx/cues/node/loader/NodeCueLoade
 import { CueRegistry } from '../../photonics-dmx/cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../photonics-dmx/cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster'
+import { shippedLibraries } from '../../photonics-dmx/tests/helpers/shippedLibraries'
 
 const DEFAULTS = path.resolve(__dirname, '../../../resources/defaults/node-data')
 const BOM = '\uFEFF'
@@ -74,8 +75,9 @@ describe('a stored JSON file saved with a byte order mark', () => {
     )
     const motion = path.join(tmp, 'node-data/cues/yarg/my-motion.json')
     writeWithBom(motion, userLibrary('cues/yarg/yarg-motion-default.json', 'my-motion'))
-    const effects = new EffectLoader({ baseDir: tmp })
+    const effects = new EffectLoader({ baseDir: tmp, shipped: shippedLibraries() })
     const cues = new NodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir: tmp,
       registries: {
         yarg: CueRegistry.create(),

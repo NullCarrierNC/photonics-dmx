@@ -8,6 +8,7 @@ import { setOutputPacing, type OutputPacing } from '../controllers/outputPacing'
 import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../shared/dmxOutputRefresh'
 import { NodeCueLoader } from '../cues/node/loader/NodeCueLoader'
 import { EffectLoader } from '../cues/node/loader/EffectLoader'
+import { ShippedNodeFiles } from '../cues/node/loader/shippedNodeFiles'
 import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
 import type { IAudioCue } from '../cues/interfaces/IAudioCue'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
@@ -208,9 +209,11 @@ export class CueSimulator {
     const registry = registryFor(this.opts.domain)
     registry.reset()
 
-    const effectLoader = new EffectLoader({ baseDir: this.opts.baseDir })
+    const shipped = ShippedNodeFiles.read(DEFAULT_BASE_DIR)
+    const effectLoader = new EffectLoader({ baseDir: this.opts.baseDir, shipped })
     const loader = new NodeCueLoader({
       baseDir: this.opts.baseDir,
+      shipped,
       registries: {
         yarg: getCueRegistry('yarg'),
         rb3: getCueRegistry('rb3'),

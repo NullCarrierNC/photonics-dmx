@@ -14,6 +14,8 @@ import {
   EffectListSummary,
   changedEffectFileIds,
 } from '../../photonics-dmx/cues/node/loader/EffectLoader'
+import { ShippedNodeFiles } from '../../photonics-dmx/cues/node/loader/shippedNodeFiles'
+import { defaultDataDir } from '../utils/copyDefaultData'
 import { cueDomainBinding, persistHeldGroupRename } from './cueDomainBindings'
 import type { CueDomain } from '../../services/configuration/cueDomainTypes'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
@@ -45,7 +47,15 @@ export interface RegistryInitializerContext {
  * One-shot registry and loader setup for YARG, audio, node cues, and effects.
  */
 export class RegistryInitializer {
+  /** The libraries this build ships, read once from its defaults. */
+  private shipped: ShippedNodeFiles | null = null
+
   constructor(private readonly ctx: RegistryInitializerContext) {}
+
+  private shippedNodeFiles(): ShippedNodeFiles {
+    this.shipped ??= ShippedNodeFiles.read(defaultDataDir(process.resourcesPath))
+    return this.shipped
+  }
 
   /**
    * Apply one cue domain's registry-wide settings from preferences. This runs before the node-cue
@@ -65,7 +75,7 @@ export class RegistryInitializer {
     }
 
     const baseDir = path.join(app.getPath('appData'), 'Photonics.rocks')
-    const effectLoader = new EffectLoader({ baseDir })
+    const effectLoader = new EffectLoader({ baseDir, shipped: this.shippedNodeFiles() })
     await this.loadAndWatch(effectLoader, 'EffectLoader', 'effect')
     this.ctx.setEffectLoader(effectLoader)
 
@@ -99,6 +109,7 @@ export class RegistryInitializer {
     const baseDir = path.join(app.getPath('appData'), 'Photonics.rocks')
     const nodeCueLoader = new NodeCueLoader({
       baseDir,
+      shipped: this.shippedNodeFiles(),
       registries: {
         yarg: getCueRegistry('yarg'),
         rb3: getCueRegistry('rb3'),

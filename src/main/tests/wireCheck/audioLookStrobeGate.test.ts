@@ -22,6 +22,7 @@ import type { AudioLightingData } from '../../../photonics-dmx/listeners/Audio/A
 import { RigChain } from '../../../photonics-dmx/controllers/RigChain'
 import { ManualTestClock } from '../../../photonics-dmx/tests/helpers/sequencerHarness'
 import { createMockLightingConfig } from '../../../photonics-dmx/tests/helpers/testFixtures'
+import { shippedLibraries } from '../../../photonics-dmx/tests/helpers/shippedLibraries'
 
 let mockAppData = ''
 
@@ -65,9 +66,10 @@ async function loadAudioGroup(groupId: string): Promise<AudioCueRegistry> {
   getCueRegistry('rb3').reset()
   audio.reset()
   await new NodeCueLoader({
+    shipped: shippedLibraries(),
     baseDir: BUNDLED,
     registries: { yarg: getCueRegistry('yarg'), rb3: getCueRegistry('rb3'), audio },
-    effectLoader: new EffectLoader({ baseDir: BUNDLED }),
+    effectLoader: new EffectLoader({ baseDir: BUNDLED, shipped: shippedLibraries() }),
     runtimeBroadcaster: noopRuntimeBroadcaster(),
   }).loadAll()
   audio.setEnabledGroups([groupId])

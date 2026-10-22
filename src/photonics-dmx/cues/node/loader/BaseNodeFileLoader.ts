@@ -5,6 +5,7 @@ import chokidar, { FSWatcher } from 'chokidar'
 import { realPathOf } from '../../../helpers/realPath'
 import { linkTargetPath, writeFileAtomic, writeNewFile } from '../../../helpers/atomicFileWrite'
 import type { NodeFileChanges } from './migrateOlderNodeFile'
+import type { NodeFileKind, ShippedNodeFiles } from './shippedNodeFiles'
 import { assertSavableName, nodeFileName, renameAdvice } from './nodeFileName'
 import { createLogger } from '../../../../shared/logger'
 
@@ -188,12 +189,14 @@ export abstract class BaseNodeFileLoader<
    *                directory `<baseDir>/node-data/<subDir>/<mode>` and a summary
    *                bucket.
    * @param fileKind what messages call one of this loader's files, e.g. `'cue'`.
+   * @param shipped the libraries this build ships.
    */
   constructor(
     baseDir: string,
-    subDir: string,
+    private readonly subDir: NodeFileKind,
     modes: readonly TMode[],
     private readonly fileKind: string,
+    protected readonly shipped: ShippedNodeFiles,
   ) {
     super()
     this.baseDir = baseDir
@@ -293,6 +296,7 @@ export abstract class BaseNodeFileLoader<
 
     // Each file's summary goes into the list as it loads, so a save that lands during the pass
     // keeps its own.
+    const loadedFiles: Array<{ file: string; summary: TSummary }> = []
     for (const file of files) {
       const filePath = path.join(dir, file)
       const outcome = await this.queueForFile(filePath, () => this.loadPresentFile(mode, filePath))
@@ -301,8 +305,17 @@ export abstract class BaseNodeFileLoader<
         errors.push(`${path.basename(file)}: ${outcome.message}`)
         continue
       }
-      const { summary } = outcome
-      if (!summary) continue
+      if (outcome.summary) loadedFiles.push({ file, summary: outcome.summary })
+    }
+
+    // A file a later one in the pass took its group id from counts as refused.
+    for (const { file, summary } of loadedFiles) {
+      const refusal = this.groupIdRefusal(mode, path.join(dir, file))
+      if (refusal !== undefined) {
+        failed++
+        errors.push(`${file}: ${refusal}`)
+        continue
+      }
       for (const note of summary.migrations ?? []) migrations.push(`${file}: ${note}`)
       for (const note of summary.unsaved ?? []) unsaved.push(`${file}: ${note}`)
       if (summary.rename) renames.push(`${file}: ${summary.rename}`)
@@ -585,15 +598,35 @@ export abstract class BaseNodeFileLoader<
     if (holder) throw this.groupIdTaken(holder, mode, groupId, advice)
   }
 
+  /** Whether a file sits at a name this build seeds into the folder of its mode. */
+  private isAtShippedName(mode: TMode, filePath: string): boolean {
+    return this.shipped.isShippedName(`${this.subDir}/${mode}`, path.basename(filePath))
+  }
+
+  /** Whether a file is one this build seeds: at a shipped name, carrying the shipped marker. */
+  protected isShippedFile(mode: TMode, filePath: string, file: { bundled?: boolean }): boolean {
+    return file.bundled === true && this.isAtShippedName(mode, filePath)
+  }
+
   /**
-   * Settle the group id a load claims. The first file in name order holds it, so a load is refused
-   * an id an earlier-named file holds, and takes one a later-named file holds. Returns the file it
-   * takes the id from, which it hands to {@link refuseGroupId} once it holds the id.
+   * Whether `holder` keeps a group id from `filePath`: a file at a shipped name keeps it from one
+   * that is not, and otherwise the first file in name order does.
+   */
+  private keepsGroupId(holder: string, filePath: string, mode: TMode): boolean {
+    const holderShipped = this.isAtShippedName(mode, holder)
+    if (holderShipped !== this.isAtShippedName(mode, filePath)) return holderShipped
+    return path.basename(holder) < path.basename(filePath)
+  }
+
+  /**
+   * Settle the group id a load claims, which {@link keepsGroupId} decides between two files. A load
+   * is refused an id its holder keeps, and otherwise takes it. Returns the file it takes the id
+   * from, which it hands to {@link refuseGroupId} once it holds the id.
    */
   protected claimGroupId(filePath: string, mode: TMode, groupId: string): string | undefined {
     const holder = this.groupIdHolder(filePath, mode, groupId)
     if (holder === undefined) return undefined
-    if (path.basename(holder) < path.basename(filePath)) {
+    if (this.keepsGroupId(holder, filePath, mode)) {
       this.refusedGroupIds.set(filePath, { mode, groupId })
       throw this.groupIdTaken(holder, mode, groupId, GROUP_ID_REFUSED_ADVICE)
     }
@@ -605,6 +638,12 @@ export abstract class BaseNodeFileLoader<
     this.refusedGroupIds.set(filePath, { mode, groupId })
     const { message } = this.groupIdTaken(holder, mode, groupId, GROUP_ID_REFUSED_ADVICE)
     this.updateSummary(this.makeErrorSummary(mode, filePath, message))
+  }
+
+  /** Why a file is refused the group id another file has taken from it, if it is. */
+  private groupIdRefusal(mode: TMode, filePath: string): string | undefined {
+    if (!this.refusedGroupIds.has(filePath)) return undefined
+    return this.summaries[mode].find((summary) => summary.path === filePath)?.errors?.join(' ')
   }
 
   /** Subclass hook to log a failed watch-triggered reload. */

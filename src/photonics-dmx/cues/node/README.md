@@ -154,8 +154,8 @@ label, category and port shape the editor draws each one with.
 ## Validation
 
 JSON files are validated against AJV schemas before load. Invalid files are reported (e.g. in the loader summary).
-A file that has never loaded is not registered, and a loaded file that turns invalid, or names a group id an
-earlier-named file holds, keeps its last good version serving. So does a loaded cue file whose group stops
+A file that has never loaded is not registered, and a loaded file that turns invalid, or names a group id a
+shipped file or an earlier-named file holds, keeps its last good version serving. So does a loaded cue file whose group stops
 building, and a loaded effect file in which an effect that compiled stops compiling. The cue editor validates on
 save and displays errors, and the loaders refuse a save they would refuse to load in place of the version serving.
 

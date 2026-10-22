@@ -7,6 +7,7 @@ import { CueRegistry } from '../../../../cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { motionFile } from '../../../helpers/motionCueFile'
+import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
 describe.each(['yarg', 'rb3', 'audio'] as const)(
   '%s: motion library selection across a reload',
@@ -32,6 +33,7 @@ describe.each(['yarg', 'rb3', 'audio'] as const)(
       const audio = AudioCueRegistry.getInstance()
       registry = { yarg, rb3, audio }[mode]
       loader = new NodeCueLoader({
+        shipped: shippedLibraries(),
         baseDir,
         registries: { yarg, rb3, audio },
         runtimeBroadcaster: noopRuntimeBroadcaster(),

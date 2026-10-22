@@ -7,6 +7,7 @@ import { CueRegistry } from '../../../../cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { waitFor } from '../../../helpers/waitFor'
+import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
 const FADE = path.join(
   __dirname,
@@ -56,6 +57,7 @@ describe('the cue folder watcher', () => {
     AudioCueRegistry.getInstance().reset()
     yarg = CueRegistry.create()
     loader = new NodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir,
       registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
       runtimeBroadcaster: noopRuntimeBroadcaster(),

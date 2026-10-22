@@ -10,6 +10,7 @@ import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import type { NodeCueFile } from '../../../../cues/types/nodeCueTypes'
 import { failFolderFlush, restoreFolderFlush } from '../../../helpers/failingFolderFlush'
+import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
 jest.mock('fs/promises', () => {
   const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
@@ -101,8 +102,9 @@ describe('writing back cue and effect files a load brings forward', () => {
     fs.mkdirSync(effectsDir, { recursive: true })
     yarg = CueRegistry.create()
     AudioCueRegistry.getInstance().reset()
-    effectLoader = new EffectLoader({ baseDir })
+    effectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
     loader = new NodeCueLoader({
+      shipped: shippedLibraries(),
       baseDir,
       registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
       effectLoader,
@@ -162,6 +164,7 @@ describe('writing back cue and effect files a load brings forward', () => {
       await loader.loadAll()
       await loader.dispose()
       await new NodeCueLoader({
+        shipped: shippedLibraries(),
         baseDir,
         registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
         effectLoader,
@@ -241,6 +244,7 @@ describe('writing back cue and effect files a load brings forward', () => {
       const firstLaunch = await loader.loadAll()
       await loader.dispose()
       const secondLaunch = await new NodeCueLoader({
+        shipped: shippedLibraries(),
         baseDir,
         registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
         effectLoader,
@@ -494,8 +498,9 @@ describe('writing back cue and effect files a load brings forward', () => {
       await effectLoader.dispose()
 
       fs.writeFileSync(path.join(cuesDir, 'raises-fx.json'), cueFileText)
-      const nextEffectLoader = new EffectLoader({ baseDir })
+      const nextEffectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
       const nextLoader = new NodeCueLoader({
+        shipped: shippedLibraries(),
         baseDir,
         registries: { yarg, rb3: CueRegistry.create(), audio: AudioCueRegistry.getInstance() },
         effectLoader: nextEffectLoader,

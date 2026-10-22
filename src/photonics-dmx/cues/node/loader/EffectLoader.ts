@@ -7,7 +7,12 @@ import {
   type RefusedEffect,
 } from '../schema/validation'
 import { EffectCompiler } from '../compiler/EffectCompiler'
-import { migrateOlderNodeFile, variableRenamesOf } from './migrateOlderNodeFile'
+import {
+  migrateOlderNodeFile,
+  variableRenamesOf,
+  type NodeFileChanges,
+} from './migrateOlderNodeFile'
+import type { ShippedNodeFiles } from './shippedNodeFiles'
 import { EffectFile, EffectMode, NODE_FILE_VERSION } from '../../types/nodeCueTypes'
 import { createLogger } from '../../../../shared/logger'
 import { parseStoredJson } from '../../../../shared/storedJson'
@@ -49,6 +54,8 @@ export type EffectLoadResult = BaseLoadResult
 
 interface EffectLoaderOptions {
   baseDir: string
+  /** The libraries this build ships. */
+  shipped: ShippedNodeFiles
 }
 
 /** A version of a file that loaded, with the ids of its effects that compile. */
@@ -120,7 +127,12 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
   private readonly loadedFiles = new Map<string, LoadedEffectFile>()
 
   constructor(options: EffectLoaderOptions) {
-    super(options.baseDir, 'effects', ['yarg', 'audio'], 'effect')
+    super(options.baseDir, 'effects', ['yarg', 'audio'], 'effect', options.shipped)
+  }
+
+  /** Rewrites a parsed effect file in place onto what this build reads. Returns what changed. */
+  public migrateOlderFile(parsed: unknown): NodeFileChanges {
+    return migrateOlderNodeFile(parsed, { kind: 'effects' })
   }
 
   /** Reads an effect file as the loader serves it, with the effects a check by effect keeps. */
@@ -148,7 +160,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
   private async readParsedFile(filePath: string): Promise<{ mode: EffectMode; parsed: unknown }> {
     const { filePath: resolvedPath, mode } = this.resolveExistingEffectFilePath(filePath)
     const parsed = parseStoredJson(await fs.readFile(resolvedPath, 'utf-8'))
-    migrateOlderNodeFile(parsed)
+    this.migrateOlderFile(parsed)
     return { mode, parsed }
   }
 
@@ -233,7 +245,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
     const onDisk = raw === null ? undefined : parsedOrUndefined(raw)
     if (onDisk === undefined) return [...effects]
     const checked = structuredClone(onDisk)
-    migrateOlderNodeFile(checked)
+    this.migrateOlderFile(checked)
     const refused = validateEffectFileByEffect(mode, checked).refused ?? []
     const rawEffects = effectsOf(onDisk)
     const kept = [...effects]
@@ -308,7 +320,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
     const contents = await fs.readFile(filePath, 'utf-8')
     const parsed = parseStoredJson(contents)
     const renames = variableRenamesOf(parsed)
-    const changes = migrateOlderNodeFile(parsed)
+    const changes = this.migrateOlderFile(parsed)
     const { file, refused, warnings } = this.checkByEffect(mode, parsed)
 
     // Each effect compiles at load (and so at save, which calls loadFile), so an action payload
@@ -341,7 +353,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
       effectCount: file.effects.length,
       mode,
       updatedAt: Date.now(),
-      bundled: file.bundled ?? false,
+      bundled: this.isShippedFile(mode, filePath, file),
       errors: effectErrors.size > 0 ? [...effectErrors.values()] : undefined,
       warnings: warnings.length > 0 ? warnings : undefined,
       migrations: saved.migrations,

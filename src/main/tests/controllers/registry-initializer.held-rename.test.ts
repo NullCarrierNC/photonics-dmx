@@ -11,7 +11,12 @@ jest.mock('chokidar', () => {
 
 let mockAppData = ''
 jest.mock('electron', () => ({
-  app: { getPath: () => mockAppData },
+  app: {
+    getPath: () => mockAppData,
+    isPackaged: false,
+    getAppPath: () =>
+      jest.requireActual<typeof import('path')>('path').resolve(__dirname, '../../../..'),
+  },
 }))
 
 import { RegistryInitializer } from '../../controllers/RegistryInitializer'

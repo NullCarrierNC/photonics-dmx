@@ -24,6 +24,7 @@ import { EffectLoader } from '../../photonics-dmx/cues/node/loader/EffectLoader'
 import { CueRegistry } from '../../photonics-dmx/cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../photonics-dmx/cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster'
+import { shippedLibraries } from '../../photonics-dmx/tests/helpers/shippedLibraries'
 import type { CueDomain } from '../../services/configuration/cueDomainTypes'
 import { reconcileEnabledGroups, type ReconciledCueGroups } from '../controllers/cueGroupReconcile'
 
@@ -147,6 +148,32 @@ const noKind = (file: string): string =>
 
 const harmonyEasing = "yarg-alt1.json: Unknown easing 'sin-out' in 'Harmony' now reads sinInOut."
 
+/** The note of an older file whose cues pass transparent through a variable, read as black. */
+const transparentThrough = (file: string, cues: string): string =>
+  `${file}: Transparent through a variable, a colour list or an effect parameter in ${cues} now reads black, as it did in older versions.`
+
+const alt1Transparent = transparentThrough('yarg-alt1.json', "'Sweep', 'Searchlights'")
+const audioStageKitTransparent = transparentThrough('audio-stagekit.json', "'Sweep'")
+
+/** The notes of the effect libraries every build from v0.4.2 to v0.7.0-alpha.7 shipped. */
+const effectsTransparent = [
+  transparentThrough('yarg-core-effects.json', "'Sweep Colour'"),
+  "yarg-stagekit-effects.json: Transparent above opacity 0 in 'Diagonal Sweep' now reads black at that opacity, as it did in older versions.",
+  "audio-stagekit-effects.json: Transparent above opacity 0 in 'Diagonal Sweep (Audio)' now reads black at that opacity, as it did in older versions.",
+  transparentThrough('audio-stagekit-effects.json', "'Sweep Colour (Audio)'"),
+]
+
+/** The notes of the RB3 libraries the v0.7.0-alpha.7 build shipped, which pass transparent on. */
+const rb3Transparent = [
+  transparentThrough('rb3-bloom.json', "'Bloom'"),
+  transparentThrough('rb3-glow.json', "'Glow'"),
+  transparentThrough('rb3-mirror-blended.json', "'Mirror Blended'"),
+  transparentThrough('rb3-mirror.json', "'Mirror'"),
+  transparentThrough('rb3-stagekit-reversed.json', "'Stage Kit Reversed'"),
+  transparentThrough('rb3-stagekit-wash.json', "'Stage Kit Wash'"),
+  transparentThrough('rb3-stagekit.json', "'StageKit'"),
+]
+
 /** The note of a cue file whose raisers the effects they raise read differently. */
 const readByEffects = (file: string, ...notes: string[]): string =>
   `${file}: Reads raiser values by the effects as they are now and is left as it is on disk: ${notes.join(' ')}`
@@ -223,7 +250,8 @@ const fromV070: Expected = {
     rigs: { Stage: lightsFromV062 },
     rigLayouts: { Stage: 'front-back' },
   },
-  cues: [harmonyEasing],
+  cues: [harmonyEasing, alt1Transparent, audioStageKitTransparent, ...rb3Transparent],
+  effects: effectsTransparent,
   unsaved: [alt1Reads, stageKitReads, rb3StageKitReads],
   retired: ['yarg-alt1.json'],
 }
@@ -263,13 +291,17 @@ const EXPECTED: Record<string, Expected> = {
     cues: [
       noKind('yarg-alt1.json'),
       harmonyEasing,
+      alt1Transparent,
       noKind('yarg-stagekit.json'),
       "yarg-stagekit.json: A wait count below one on a wait with no condition in 'Default', 'Stomp' is dropped.",
+      transparentThrough('yarg-stagekit.json', "'Sweep'"),
       noKind('audio-70s-light-organs.json'),
       noKind('audio-disco.json'),
       noKind('audio-rock.json'),
       noKind('audio-stagekit.json'),
+      audioStageKitTransparent,
     ],
+    effects: effectsTransparent,
     unsaved: [readByEffects('yarg-alt1.json', strobeLayers), stageKitReads],
     retired: ['yarg-alt1.json'],
   },
@@ -286,12 +318,19 @@ const EXPECTED: Record<string, Expected> = {
       },
       rigLayouts: { Stage: 'front-back' },
     },
-    cues: [harmonyEasing],
+    cues: [
+      harmonyEasing,
+      alt1Transparent,
+      transparentThrough('yarg-stagekit.json', "'Sweep'"),
+      audioStageKitTransparent,
+    ],
+    effects: effectsTransparent,
     unsaved: [readByEffects('yarg-alt1.json', strobeLayers), stageKitReads],
     retired: ['audio-motion-fast.json', 'yarg-alt1.json', 'yarg-motion-fast.json'],
   },
   'v0.6.1-alpha.6': {
-    cues: [harmonyEasing],
+    cues: [harmonyEasing, alt1Transparent, audioStageKitTransparent],
+    effects: effectsTransparent,
     unsaved: [alt1Reads, stageKitReads],
     // Seeded by these builds and shipped by none since, so startup retires it. Its action waits on
     // 'audio-trigger', which this build does not read as a wait condition.
@@ -310,11 +349,13 @@ const EXPECTED: Record<string, Expected> = {
     },
     retired: ['audio-motion-fast.json', 'yarg-alt1.json'],
     config: [strobeRowRepair],
-    cues: [harmonyEasing],
+    cues: [harmonyEasing, alt1Transparent, audioStageKitTransparent],
+    effects: effectsTransparent,
     unsaved: [alt1Reads, stageKitReads],
   },
   'v0.6.2-alpha.6-user': {
-    cues: [harmonyEasing],
+    cues: [harmonyEasing, alt1Transparent, audioStageKitTransparent],
+    effects: effectsTransparent,
     unsaved: [alt1Reads, stageKitReads],
     retired: ['audio-motion-fast.json', 'yarg-alt1.json'],
   },
@@ -339,9 +380,13 @@ const EXPECTED: Record<string, Expected> = {
     },
     cues: [
       "my-alt1.json: Unknown easing 'sin-out' in 'Harmony' now reads sinInOut.",
-      "my-alt1.json: Transparent through a variable, a colour list or an effect parameter in 'Sweep', 'Searchlights' now reads black, as it did in older versions.",
+      transparentThrough('my-alt1.json', "'Sweep', 'Searchlights'"),
       harmonyEasing,
+      alt1Transparent,
+      audioStageKitTransparent,
+      ...rb3Transparent,
     ],
+    effects: effectsTransparent,
     unsaved: [
       readByEffects('my-alt1.json', dischordGroups, strobeLayers),
       alt1Reads,
@@ -367,6 +412,7 @@ const EXPECTED: Record<string, Expected> = {
     },
     effects: [
       "my-effects.json: Transparent through a variable, a colour list or an effect parameter in 'Sweep Colour' now reads black, as it did in older versions.",
+      ...effectsTransparent,
     ],
   },
   'f3f851db': {
@@ -508,7 +554,8 @@ interface LoadOutcome {
 
 async function loadNodeFiles(baseDir: string): Promise<LoadOutcome> {
   AudioCueRegistry.getInstance().reset()
-  const effectLoader = new EffectLoader({ baseDir })
+  const shipped = shippedLibraries()
+  const effectLoader = new EffectLoader({ baseDir, shipped })
   const registries = {
     yarg: CueRegistry.create(),
     rb3: CueRegistry.create(),
@@ -516,6 +563,7 @@ async function loadNodeFiles(baseDir: string): Promise<LoadOutcome> {
   }
   const loader = new NodeCueLoader({
     baseDir,
+    shipped,
     registries,
     effectLoader,
     runtimeBroadcaster: noopRuntimeBroadcaster(),
@@ -826,7 +874,7 @@ describe('the rigs and effects a user saved through the v0.7.0-alpha.7 build', (
 
     launch().drainConfigCorruptRecovery()
     await copyDefaultData('', baseDir)
-    const effectLoader = new EffectLoader({ baseDir })
+    const effectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
     try {
       await effectLoader.loadAll()
       const summary = effectLoader.getSummary().yarg.find((s) => s.path.endsWith('my-effects.json'))
@@ -949,9 +997,11 @@ describe('the values a user saved, as this build reads them', () => {
   /** Each cue's first action, by cue name, in the file `set` left at `to`, as the loader reads it. */
   async function firstActions(setId: string, to: string): Promise<Record<string, unknown>> {
     seed(baseDir, corpusSet(setId), isNodeData)
-    const effectLoader = new EffectLoader({ baseDir })
+    const shipped = shippedLibraries()
+    const effectLoader = new EffectLoader({ baseDir, shipped })
     const loader = new NodeCueLoader({
       baseDir,
+      shipped,
       registries: {
         yarg: CueRegistry.create(),
         rb3: CueRegistry.create(),

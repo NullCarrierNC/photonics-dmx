@@ -13,6 +13,7 @@ import { rgbLight } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import { parseYargPacket } from '../../../photonics-dmx/listeners/YARG/yargPacketParser'
 import { MIN_SUPPORTED_DATAGRAM_VERSION } from '../../../photonics-dmx/listeners/YARG/yargTypes'
 import { CueType, type CueData } from '../../../photonics-dmx/cues/types/cueTypes'
+import { shippedLibraries } from '../../../photonics-dmx/tests/helpers/shippedLibraries'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { parseCapture } = require('../../../../tools/gameCaptureCore.cjs')
@@ -59,13 +60,14 @@ async function loadYargLibraries(): Promise<void> {
   getCueRegistry('rb3').reset()
   AudioCueRegistry.getInstance().reset()
   await new NodeCueLoader({
+    shipped: shippedLibraries(),
     baseDir,
     registries: {
       yarg: getCueRegistry('yarg'),
       rb3: getCueRegistry('rb3'),
       audio: AudioCueRegistry.getInstance(),
     },
-    effectLoader: new EffectLoader({ baseDir }),
+    effectLoader: new EffectLoader({ baseDir, shipped: shippedLibraries() }),
     runtimeBroadcaster: noopRuntimeBroadcaster(),
   }).loadAll()
 }

@@ -21,6 +21,7 @@ import {
   type NodeFileChanges,
 } from './migrateOlderNodeFile'
 import { readCueFileRaisers } from './readRaisersByEffects'
+import type { ShippedNodeFiles } from './shippedNodeFiles'
 import { buildAudioGroup, buildNetGroup, type CueGroupBuildContext } from './cueGroupBuilders'
 import type { EffectReference } from '../../types/nodeCueTypes'
 import type { ICueGroup } from '../../interfaces/INetCueGroup'
@@ -95,6 +96,8 @@ interface NodeCueLoaderOptions {
   baseDir: string
   registries: CueRegistriesByMode
   effectLoader?: EffectLoader
+  /** The libraries this build ships. */
+  shipped: ShippedNodeFiles
   /** Injected host emit for cue/effect runtime IPC; required for production main. */
   runtimeBroadcaster: RuntimeBroadcaster
   /** When provided, passed to LightingNodeCue for debug/error emission. */
@@ -109,10 +112,6 @@ interface FileRegistration {
   /** The effect files the file's cues reference, so a change to one loads the file again. */
   effectFileIds: string[]
 }
-
-/** The Stage Kit and default designations a file holds. Only a shipped library holds them. */
-const designationsOf = (file: NodeCueFile): { isDefault?: boolean; isStageKit?: boolean } =>
-  file.bundled === true ? file.group : {}
 
 const effectFileIdsOf = (file: NodeCueFile): string[] => [
   ...new Set(
@@ -194,7 +193,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
   private effectFilesPass: EffectFilesByMode | null = null
 
   constructor(private readonly options: NodeCueLoaderOptions) {
-    super(options.baseDir, 'cues', ['yarg', 'audio', 'rb3'], 'cue')
+    super(options.baseDir, 'cues', ['yarg', 'audio', 'rb3'], 'cue', options.shipped)
   }
 
   protected override onBeforeLoadAll(): void {
@@ -262,8 +261,9 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
   public migrateOlderFile(parsed: unknown, mode?: NodeCueMode): NodeFileChanges {
     const declared = typeof parsed === 'object' && parsed !== null && 'mode' in parsed
     const fileMode = mode ?? this.getModes().find((m) => declared && parsed.mode === m)
-    if (!this.options.effectLoader || !fileMode) return migrateOlderNodeFile(parsed)
-    return migrateOlderNodeFile(parsed, this.effectFileRenames(fileMode))
+    const effectFileRenames =
+      this.options.effectLoader && fileMode ? this.effectFileRenames(fileMode) : undefined
+    return migrateOlderNodeFile(parsed, { kind: 'cues', effectFileRenames })
   }
 
   /**
@@ -441,7 +441,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
       kindCueCounts,
       mode,
       updatedAt: Date.now(),
-      bundled: file.bundled ?? false,
+      bundled: this.isShippedFile(mode, filePath, file),
       errors: compileErrors.length > 0 ? compileErrors : undefined,
       warnings: warnings.length > 0 ? warnings : undefined,
       migrations: saved.migrations,
@@ -523,7 +523,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
         this.unregisterFile(filePath, { mode, groupId: group.id })
         registry.registerGroup(built.group)
       }
-      registry.applyGroupDesignations(designationsOf(file), built.group)
+      registry.applyGroupDesignations(this.designationsOf(mode, filePath, file), built.group)
     }
 
     this.fileRegistrations.set(filePath, { mode, groupId: file.group.id, effectFileIds })
@@ -570,6 +570,15 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
     this.refuseGroupId(displaced, mode, groupId, filePath)
   }
 
+  /** The Stage Kit and default designations a file holds. Only a shipped file holds them. */
+  private designationsOf(
+    mode: NodeCueMode,
+    filePath: string,
+    file: NodeCueFile,
+  ): { isDefault?: boolean; isStageKit?: boolean } {
+    return this.isShippedFile(mode, filePath, file) ? file.group : {}
+  }
+
   /** Whether the latest version of a file did not build and the file serves no group. */
   private isUnbuilt(filePath: string): boolean {
     return this.unbuiltFiles.has(filePath) && !this.fileRegistrations.has(filePath)
@@ -598,7 +607,7 @@ export class NodeCueLoader extends BaseNodeFileLoader<NodeCueMode, NodeCueFileSu
       this.unregisterFile(filePath, { mode: 'audio', groupId: group.id })
       registry.registerGroup(group)
     }
-    registry.applyGroupDesignations(designationsOf(audioFile), group)
+    registry.applyGroupDesignations(this.designationsOf('audio', filePath, audioFile), group)
 
     audioFile.cues.forEach((cue) => {
       if (cue.kind === 'lighting') {
