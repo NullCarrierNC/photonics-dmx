@@ -91,7 +91,6 @@ describe('node-cue save opts the saved group in', () => {
     }
     const config = {
       getPreference: (key: string) => (key === 'cueDomains' ? stored : undefined),
-      isPreferencesHeld: () => false,
       updateCueDomain: jest.fn(async (domain: 'yarg', patch: Record<string, unknown>) => {
         Object.assign(stored[domain], patch)
       }),
@@ -134,7 +133,6 @@ describe('node-cue save opts the saved group in', () => {
     const stored = { yarg: { enabledGroups: [], knownGroups: [], disabledCues: {} } }
     const config = {
       getPreference: (key: string) => (key === 'cueDomains' ? stored : undefined),
-      isPreferencesHeld: () => false,
       updateCueDomain: jest.fn(async () => {
         throw new Error('Failed to save configuration: disk full')
       }),
@@ -180,7 +178,6 @@ describe('node-cue save opts the saved group in', () => {
     const stored = { yarg: { ...empty }, rb3: { ...empty } }
     const config = {
       getPreference: (key: string) => (key === 'cueDomains' ? stored : undefined),
-      isPreferencesHeld: () => false,
       updateCueDomain: jest.fn(async () => undefined),
     }
     const loader = {
@@ -227,7 +224,6 @@ describe('node-cue save opts the saved group in', () => {
       }
       const config = {
         getPreference: (key: string) => (key === 'cueDomains' ? stored : undefined),
-        isPreferencesHeld: () => false,
         updateCueDomain: jest.fn(async (domain: string, patch: Record<string, unknown>) => {
           Object.assign(stored[domain], patch)
         }),
@@ -283,7 +279,6 @@ describe('node-cue save opts the saved group in', () => {
       }
       const config = {
         getPreference: (key: string) => (key === 'cueDomains' ? stored : undefined),
-        isPreferencesHeld: () => false,
         updateCueDomain: jest.fn(async () => undefined),
       }
       const loader = {
@@ -334,7 +329,6 @@ describe('node-cue save opts the saved group in', () => {
     })
     const config = {
       getPreference: (key: string) => (key === 'cueDomains' ? stored : undefined),
-      isPreferencesHeld: () => false,
       updateCueDomain: jest.fn(async (domain: 'yarg', patch: Record<string, unknown>) => {
         if (config.updateCueDomain.mock.calls.length === 1) {
           await setLanded

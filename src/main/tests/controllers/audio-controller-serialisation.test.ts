@@ -22,6 +22,7 @@ import { fakeLightingController } from '../../../photonics-dmx/tests/helpers/fak
 import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
 import type { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLightManager'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
+import type { ConfigWriteOptions } from '../../../services/configuration/ConfigFile'
 import { DEFAULT_AUDIO_CONFIG } from '../../../photonics-dmx/listeners/Audio/AudioConfig'
 import { createDefaultCueDomains } from '../../../services/configuration/cueDomainTypes'
 import { RENDERER_RECEIVE, RENDERER_SEND } from '../../../shared/ipcChannels'
@@ -38,12 +39,11 @@ interface StoredAudio {
 }
 
 function makeController(
-  setPreference: () => Promise<void>,
+  setPreference: (...args: never[]) => Promise<void>,
   stored: StoredAudio = {
     audio: DEFAULT_AUDIO_CONFIG,
     gameMode: { enabled: false, cueDurationMin: 5, cueDurationMax: 20 },
   },
-  prefsHeld = false,
 ): {
   controller: AudioController
   sendToAllWindows: jest.Mock
@@ -73,7 +73,6 @@ function makeController(
     },
     getPreference: (key: string) => prefs[key],
     setPreference,
-    isPreferencesHeld: () => prefsHeld,
   } as unknown as ConfigurationManager
   const sendToAllWindows = jest.fn()
   const deps = {
@@ -277,7 +276,7 @@ describe('AudioController enable and disable', () => {
   })
 })
 
-describe('AudioController with prefs.json held', () => {
+describe('AudioController storing the active cue type', () => {
   let controller: AudioController | null = null
 
   afterEach(async () => {
@@ -286,14 +285,19 @@ describe('AudioController with prefs.json held', () => {
     jest.clearAllMocks()
   })
 
-  it('leaves the active cue type unstored as audio starts and its cues change', async () => {
-    const setPreference = jest.fn(() => Promise.resolve())
-    controller = makeController(setPreference, undefined, true).controller
+  it('stores it as an automatic write as audio starts and its cues change', async () => {
+    const setPreference = jest.fn((_key: string, _value: unknown, _options?: ConfigWriteOptions) =>
+      Promise.resolve(),
+    )
+    controller = makeController(setPreference).controller
 
     await controller.enableAudioInternal()
     controller.refreshAudioCueSelection()
 
     expect(controller.getIsAudioEnabled()).toBe(true)
-    expect(setPreference).not.toHaveBeenCalled()
+    expect(setPreference.mock.calls.map(([key, , options]) => [key, options])).toEqual([
+      ['activeAudioCueType', { automatic: true }],
+      ['activeAudioCueType', { automatic: true }],
+    ])
   })
 })

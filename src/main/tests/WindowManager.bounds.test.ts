@@ -97,7 +97,6 @@ describe('WindowManager saved bounds', () => {
     wm.setControllerManager({
       getConfig: () => ({
         getPreference: () => undefined,
-        isPreferencesHeld: () => false,
         updatePreferences: async (updates: Record<string, unknown>) => {
           saved.push(updates)
         },
@@ -132,7 +131,6 @@ describe('WindowManager saving geometry as the window moves', () => {
       wm.setControllerManager({
         getConfig: () => ({
           getPreference: () => undefined,
-          isPreferencesHeld: () => false,
           updatePreferences: async (updates: Record<string, unknown>) => {
             saved.push(updates)
           },
@@ -155,7 +153,6 @@ describe('WindowManager saving geometry as the window moves', () => {
     wm.setControllerManager({
       getConfig: () => ({
         getPreference: () => undefined,
-        isPreferencesHeld: () => false,
         updatePreferences: async (updates: Record<string, unknown>) => {
           saved.push(updates)
         },

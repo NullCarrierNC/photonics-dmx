@@ -88,6 +88,15 @@ export type ConfigFileHooks<T> = {
   loadWritesWait?: () => boolean
 }
 
+/** How a change reaches the file. */
+export type ConfigWriteOptions = {
+  /**
+   * A write the app makes on its own, such as a window's size. It is skipped while the file is held
+   * in place or from a newer build, and the user's next save writes the file.
+   */
+  automatic?: boolean
+}
+
 type RecoveryDetail = { parseOrMigrateError?: unknown; schemaText?: string }
 
 /** The report each kind of load repair is sent as. */
@@ -629,10 +638,15 @@ export class ConfigFile<T> {
    * concurrent mutation cannot read the same starting value and overwrite this one.
    *
    * `change` runs against the freshest data and must return the new value rather than mutating
-   * its argument. Returning the input unchanged skips the write.
+   * its argument. Returning the input unchanged skips the write. An automatic change is skipped
+   * while the file is kept as it is on disk, and in the turn that adopts a held file's repair,
+   * since its caller worked from the defaults in use until then.
    */
-  async mutate(change: (current: T) => T): Promise<void> {
-    return this.enqueue(async () => {
+  async mutate(change: (current: T) => T, options: ConfigWriteOptions = {}): Promise<void> {
+    return this.enqueue(async (heldAtTurnStart) => {
+      if (options.automatic && (heldAtTurnStart || this.keptAsItIs())) {
+        return
+      }
       const next = change(this.data)
       if (next === this.data) {
         return
@@ -641,10 +655,11 @@ export class ConfigFile<T> {
     })
   }
 
-  private enqueue(turn: () => Promise<void>): Promise<void> {
+  private enqueue(turn: (heldAtTurnStart: boolean) => Promise<void>): Promise<void> {
     const adoptThenTurn = async (): Promise<void> => {
+      const heldAtTurnStart = this.corruptFileInPlace
       await this.adoptRepairedFile()
-      await turn()
+      await turn(heldAtTurnStart)
     }
     // Both arms run the turn: a rejected predecessor must not skip this one.
     const run = this.mutateChain.then(adoptThenTurn, adoptThenTurn)
@@ -702,8 +717,13 @@ export class ConfigFile<T> {
    */
   applyLoadMigration(newData: T): void {
     this.data = newData
-    if (this.corruptFileInPlace || this.newerVersionOnDisk !== null) return
+    if (this.keptAsItIs()) return
     this.persistAtLoad(newData)
+  }
+
+  /** Whether the file stays as it is on disk: held in place, or written by a newer build. */
+  private keptAsItIs(): boolean {
+    return this.corruptFileInPlace || this.newerVersionOnDisk !== null
   }
 
   /** Writes what the load repaired or migrated, or owes the file its copy while its writes wait. */

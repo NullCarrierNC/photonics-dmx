@@ -2,6 +2,7 @@ import { CueRegistry } from '../../photonics-dmx/cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../photonics-dmx/cues/registries/AudioCueRegistry'
 import { getCueRegistry } from '../../photonics-dmx/cues/registries/cueRegistries'
 import type { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
+import type { ConfigWriteOptions } from '../../services/configuration/ConfigFile'
 import type { ControllerManager } from './ControllerManager'
 import type { CueDomain, CueDomainPrefs } from '../../services/configuration/cueDomainTypes'
 import type { NodeCueKind, NodeCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
@@ -50,7 +51,11 @@ export interface CueDomainRegistryBinding {
   /** Declared by the domains that pick groups by weight. */
   setGroupWeights?: (weights: Readonly<CueGroupWeights>) => void
   readStored: (config: ConfigurationManager) => StoredCueGroups
-  persist: (config: ConfigurationManager, patch: Partial<CueDomainPrefs>) => Promise<void>
+  persist: (
+    config: ConfigurationManager,
+    patch: Partial<CueDomainPrefs>,
+    options?: ConfigWriteOptions,
+  ) => Promise<void>
   /** Broadcast to every window when the domain's enabled groups or disabled cues change. */
   changedEvent?: (typeof RENDERER_RECEIVE)[keyof typeof RENDERER_RECEIVE]
   /**
@@ -85,7 +90,7 @@ function cueDomainStorage(
         disabledCues: prefs.disabledCues,
       }
     },
-    persist: (config, patch) => config.updateCueDomain(domain, patch),
+    persist: (config, patch, options) => config.updateCueDomain(domain, patch, options),
   }
 }
 
@@ -305,9 +310,9 @@ export function applyCueConsistencyWindow(windowMs: number): void {
 
 /**
  * Reconcile a domain's stored group selection against its registry, apply enabled plus disabled
- * state, and persist the result as one write (skipped when it already matches, and while prefs.json
- * is held). The registry holds the reconciled state whether or not the write lands. `seedEnabled`
- * opts extra ids in before reconciling, which is how saving a cue file enables its group.
+ * state, and persist the result as one automatic write (skipped when it already matches). The
+ * registry holds the reconciled state whether or not the write lands. `seedEnabled` opts extra ids
+ * in before reconciling, which is how saving a cue file enables its group.
  */
 export async function reconcileAndApplyGroups(
   binding: CueDomainRegistryBinding,
@@ -326,11 +331,12 @@ export async function reconcileAndApplyGroups(
   const unchanged =
     sameIds(reconciled.enabled, stored.enabledGroups ?? []) &&
     sameIds(reconciled.known, stored.knownGroups ?? [])
-  if (!unchanged && !config.isPreferencesHeld()) {
-    await binding.persist(config, {
-      enabledGroups: reconciled.enabled,
-      knownGroups: reconciled.known,
-    })
+  if (!unchanged) {
+    await binding.persist(
+      config,
+      { enabledGroups: reconciled.enabled, knownGroups: reconciled.known },
+      { automatic: true },
+    )
   }
   return reconciled
 }
@@ -357,10 +363,11 @@ export async function persistHeldGroupRename(
         rename.toId,
       )
       if (renamed) {
-        await binding.persist(config, {
-          enabledGroups: renamed.enabled,
-          knownGroups: renamed.known,
-        })
+        await binding.persist(
+          config,
+          { enabledGroups: renamed.enabled, knownGroups: renamed.known },
+          { automatic: true },
+        )
       }
       const weights = renameGroupWeights(
         config.getPreference('cueDomains')[domain].groupWeights,
@@ -368,7 +375,7 @@ export async function persistHeldGroupRename(
         rename.toId,
       )
       if (weights) {
-        await binding.persist(config, { groupWeights: weights })
+        await binding.persist(config, { groupWeights: weights }, { automatic: true })
         binding.setGroupWeights?.(weights)
       }
       if ((renamed || weights) && binding.changedEvent) {

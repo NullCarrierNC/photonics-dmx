@@ -184,7 +184,7 @@ export class Application {
       channel: BUILD_NOTICE_CHANNEL,
       prefs: {
         get: () => normalizeNoticePrefs(config.getPreference('notices')),
-        set: (notices) => config.updatePreferences({ notices }),
+        set: (notices, options) => config.updatePreferences({ notices }, options),
       },
       broadcast: (snapshot) => sendToAllWindows(RENDERER_RECEIVE.NOTICES_CHANGED, snapshot),
       openExternal: (url) => shell.openExternal(url),

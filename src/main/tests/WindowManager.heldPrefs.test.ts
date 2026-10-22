@@ -51,7 +51,7 @@ describe('WindowManager with prefs.json held', () => {
     fs.mkdirSync(path.dirname(syncTarget), { recursive: true })
     fs.symlinkSync(syncTarget, path.join(baseDir, 'prefs.json'))
     const config = new ConfigurationManager()
-    expect(config.isPreferencesHeld()).toBe(true)
+    expect(config.drainConfigCorruptRecovery().map((r) => r.reason)).toEqual(['linkTargetMissing'])
     const windows = new WindowManager()
     const manager: Pick<ControllerManager, 'getConfig'> = { getConfig: () => config }
     windows.setControllerManager(manager as ControllerManager)
@@ -61,5 +61,26 @@ describe('WindowManager with prefs.json held', () => {
     await config.settled()
 
     expect(fs.existsSync(syncTarget)).toBe(false)
+  })
+
+  it("leaves a newer build's prefs.json as it is at quit and logs no error", async () => {
+    const baseDir = path.join(mockAppData, 'Photonics.rocks')
+    const prefsPath = path.join(baseDir, 'prefs.json')
+    const stored = JSON.stringify({ version: 99, data: {} })
+    fs.mkdirSync(baseDir, { recursive: true })
+    fs.writeFileSync(prefsPath, stored)
+    const config = new ConfigurationManager()
+    const windows = new WindowManager()
+    const manager: Pick<ControllerManager, 'getConfig'> = { getConfig: () => config }
+    windows.setControllerManager(manager as ControllerManager)
+    windows.createMainWindow()
+    const errors = jest.mocked(console.error)
+    errors.mockClear()
+
+    await windows.closeWindowsForQuit()
+    await config.settled()
+
+    expect(fs.readFileSync(prefsPath, 'utf-8')).toBe(stored)
+    expect(errors).not.toHaveBeenCalled()
   })
 })

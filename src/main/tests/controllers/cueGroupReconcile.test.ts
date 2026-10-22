@@ -10,6 +10,7 @@ import {
 } from '../../controllers/cueDomainBindings'
 import type { CueDomainPrefs } from '../../../services/configuration/cueDomainTypes'
 import type { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
+import type { ConfigWriteOptions } from '../../../services/configuration/ConfigFile'
 
 describe('reconcileEnabledGroups', () => {
   it('auto-enables registered groups never seen before', () => {
@@ -82,9 +83,11 @@ describe('reconcileAndApplyGroups', () => {
     stored: { enabledGroups?: string[]; knownGroups?: string[] },
     registered: string[],
   ) {
-    const persist = jest.fn(async (_config: unknown, patch: Partial<CueDomainPrefs>) => {
-      Object.assign(stored, patch)
-    })
+    const persist = jest.fn(
+      async (_config: unknown, patch: Partial<CueDomainPrefs>, _options?: ConfigWriteOptions) => {
+        Object.assign(stored, patch)
+      },
+    )
     const setEnabled = jest.fn()
     const holdStored = jest.fn()
     const fake = {
@@ -99,7 +102,7 @@ describe('reconcileAndApplyGroups', () => {
     return { fake, persist, setEnabled, holdStored }
   }
 
-  const config = { isPreferencesHeld: () => false } as ConfigurationManager
+  const config = {} as ConfigurationManager
 
   it('skips the write when the reconcile matches the stored values', async () => {
     const { fake, persist } = binding({ enabledGroups: ['a', 'b'], knownGroups: ['a', 'b'] }, [
@@ -112,7 +115,7 @@ describe('reconcileAndApplyGroups', () => {
     expect(persist).not.toHaveBeenCalled()
   })
 
-  it('writes enabled and known in a single call when changed', async () => {
+  it('writes enabled and known in a single automatic call when changed', async () => {
     const { fake, persist, setEnabled } = binding({ enabledGroups: ['a'], knownGroups: ['a'] }, [
       'a',
       'b',
@@ -121,10 +124,11 @@ describe('reconcileAndApplyGroups', () => {
     await reconcileAndApplyGroups(fake, config)
 
     expect(persist).toHaveBeenCalledTimes(1)
-    expect(persist).toHaveBeenCalledWith(config, {
-      enabledGroups: ['a', 'b'],
-      knownGroups: ['a', 'b'],
-    })
+    expect(persist).toHaveBeenCalledWith(
+      config,
+      { enabledGroups: ['a', 'b'], knownGroups: ['a', 'b'] },
+      { automatic: true },
+    )
     expect(setEnabled).toHaveBeenCalledWith(['a', 'b'])
   })
 
@@ -146,19 +150,6 @@ describe('reconcileAndApplyGroups', () => {
 
     expect(persist).not.toHaveBeenCalled()
     expect(setEnabled).toHaveBeenCalledWith(['a'])
-  })
-
-  it('applies the reconciled selection unsaved while prefs.json is held', async () => {
-    const { fake, persist, setEnabled } = binding({ enabledGroups: ['a'], knownGroups: ['a'] }, [
-      'a',
-      'b',
-    ])
-    const held = { isPreferencesHeld: () => true } as ConfigurationManager
-
-    await reconcileAndApplyGroups(fake, held)
-
-    expect(persist).not.toHaveBeenCalled()
-    expect(setEnabled).toHaveBeenCalledWith(['a', 'b'])
   })
 
   it('hands the registry the stored selection for groups that register later', async () => {
