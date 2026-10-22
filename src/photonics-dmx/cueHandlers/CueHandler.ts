@@ -16,6 +16,7 @@ import { DmxLightManager } from '../controllers/DmxLightManager'
 import { StrobeStateManager } from '../controllers/StrobeStateManager'
 import { firstFlashMs, getDmxOutputRateHz } from '../controllers/outputPacing'
 import { StrobeFlashStart, StrobeStopHold } from '../controllers/strobeStopHold'
+import { StrobeRefusal, stopHoldUntil, type StrobeFlash } from '../controllers/strobeStopPolicy'
 import { INetCue, CueStyle } from '../cues/interfaces/INetCue'
 import { CueRegistry } from '../cues/registries/CueRegistry'
 import type { RuntimeBroadcaster } from '../runtime/broadcaster'
@@ -87,11 +88,8 @@ class CueHandler extends EventEmitter {
   private readonly strobeFlash = new StrobeFlashStart()
   /** Holds a Strobe_Off until the strobe's first flash has been shown. */
   private readonly strobeStopHold = new StrobeStopHold()
-  /**
-   * The strobe Strobes Disabled kept off. The input goes on sending it, and it stays off until the
-   * input sends another strobe, the strobe slot is stopped, or the song ends.
-   */
-  private refusedStrobe: CueType | null = null
+  /** The strobe Strobes Disabled kept off, which a song's end also lets go. */
+  private readonly refusal = new StrobeRefusal<CueType>()
   private readonly unsubscribeStrobeGate: () => void
   private readonly unsubscribeEffectApplied: () => void
   private readonly unsubscribeSongEvent: () => void
@@ -181,7 +179,7 @@ class CueHandler extends EventEmitter {
     this.registry.onSongEnd()
     this.registry.onMotionSongEnd()
     this.chartBlackoutHeld = false
-    this.refusedStrobe = null
+    this.refusal.clear()
   }
 
   public reset(): void {
@@ -204,13 +202,13 @@ class CueHandler extends EventEmitter {
     this.wasVocalActive = false
     this.pendingSlowBlackoutEnd = false
     this.chartBlackoutHeld = false
-    this.refusedStrobe = null
+    this.refusal.clear()
   }
 
   /** Stops this rig's strobe as a Strobe_Off does, leaving per-frame edge baselines alone. */
   public stopActiveStrobe(): void {
     this.strobeStopHold.cancel()
-    this.refusedStrobe = null
+    this.refusal.clear()
     if (this.currentStrobeCue) {
       this.currentStrobeCue.onStop?.(this._sequencer)
       this.currentStrobeCue = null
@@ -220,36 +218,36 @@ class CueHandler extends EventEmitter {
     this.strobeState.setActive(null, 'net', this)
   }
 
-  /**
-   * Stops the strobe as Strobe_Off asks, once its first flash has been shown, and once the flash it
-   * is in has been shown as long. The hold counts from when the flash reaches its level.
-   */
+  /** Stops the strobe as Strobe_Off asks, once the flash it shows has been shown. */
   private stopStrobeAfterFirstFlash(): void {
-    const holdMs = this.currentStrobeCue
-      ? firstFlashMs(this._sequencer.getFrameIntervalMs(), getDmxOutputRateHz())
-      : 0
-    const flashFrom = this.strobeFlash.startedAt ?? this.strobeStartedAt
-    const litFrom = flashFrom + this.strobeFlash.fadeInMs()
-    this.strobeStopHold.stopAfter(litFrom, holdMs, () => this.stopActiveStrobe())
+    if (!this.currentStrobeCue) {
+      this.stopActiveStrobe()
+      return
+    }
+    this.strobeStopHold.stopAfterFlash(
+      () =>
+        stopHoldUntil(
+          this.strobeStartedAt,
+          this.shownFlash(),
+          firstFlashMs(this._sequencer.getFrameIntervalMs(), getDmxOutputRateHz()),
+        ),
+      () => this.strobeFlash.startedAt,
+      () => this.stopActiveStrobe(),
+    )
+  }
+
+  /** The flash the running strobe shows, or null while it has lit nothing. */
+  private shownFlash(): StrobeFlash | null {
+    const litAt = this.strobeFlash.startedAt
+    return litAt === null ? null : { litAt, fadeInMs: this.strobeFlash.fadeInMs() }
   }
 
   /** Stops the running strobe as a Strobe_Off does, and keeps it off. */
   private refuseRunningStrobe(): void {
-    if (!this.currentStrobeCue) return
     const running = this.currentStrobeType
+    if (running === null) return
     this.stopActiveStrobe()
-    this.refusedStrobe = running
-  }
-
-  /** Whether a strobe cue may run, which it may not while Strobes Disabled keeps it off. */
-  private mayRunStrobe(cueType: CueType): boolean {
-    if (!this.strobeState.isOutputEnabled()) {
-      this.refusedStrobe = cueType
-      return false
-    }
-    if (cueType === this.refusedStrobe) return false
-    this.refusedStrobe = null
-    return true
+    this.refusal.refuse(running)
   }
 
   /** Stops any active strobe slot and clears per-frame edge baselines at session boundaries. */
@@ -441,7 +439,10 @@ class CueHandler extends EventEmitter {
       }
     }
 
-    if (incomingIsStrobe && (!this.mayRunStrobe(cueType) || this.chartBlackoutHeld)) {
+    if (
+      incomingIsStrobe &&
+      (!this.refusal.allows(cueType, this.strobeState.isOutputEnabled()) || this.chartBlackoutHeld)
+    ) {
       this.emit('cueHandled', historicCueData)
       return
     }

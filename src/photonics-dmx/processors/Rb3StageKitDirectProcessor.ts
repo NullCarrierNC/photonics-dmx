@@ -20,6 +20,7 @@ import { Rb3MenuFramePump } from './rb3MenuAnimation'
 import { isActiveGameplayPacket } from './rb3GameplayEvidence'
 import { StrobeWatchdog } from './strobeWatchdog'
 import { StrobeStopHold } from '../controllers/strobeStopHold'
+import { StrobeRefusal, stopHoldUntil } from '../controllers/strobeStopPolicy'
 import type { StrobeSpeedSlot } from '../cues/types/cueTypes'
 import type { RGBIO } from '../types'
 import { createLogger } from '../../shared/logger'
@@ -68,9 +69,10 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   // Cuts a strobe the console stopped talking about.
   private readonly strobeWatchdog: StrobeWatchdog
 
-  // The strobe the console names, so a repeated packet is not a second start. The rigs run it
-  // unless Strobes Disabled keeps it off.
+  // The strobe the rigs run, so a repeated packet is not a second start.
   private _currentStrobeType: StrobeSpeedSlot | null = null
+  // The strobe Strobes Disabled kept off, which any stop of the strobe also lets go.
+  private readonly refusal = new StrobeRefusal<StrobeSpeedSlot>()
   // When the running strobe began, which every rig takes its flash phase from.
   private _strobeStartedAt = 0
   // Holds a strobe off until the strobe's first flash has been shown.
@@ -242,6 +244,8 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     this.lastScreenName = screenName
     if (changed && this._currentStrobeType !== null) {
       this.clearStrobeEffects()
+    } else if (changed) {
+      this.refusal.clear()
     }
     if (!isRb3MenuScreen(screenName)) {
       return
@@ -297,13 +301,13 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       this.strobeWatchdog.setStrobeRunning(false)
       this.stopStrobeAfterFirstFlash()
     } else if (strobeEffect) {
-      this.strobeWatchdog.setStrobeRunning(true)
       // A strobe back on before its stop landed carries on as it was.
       this.strobeStopHold.cancel()
       // A repeated packet names the strobe already running, so only a change of type starts one.
       if (strobeEffect !== this._currentStrobeType) {
         this.startStrobe(strobeEffect)
       }
+      this.strobeWatchdog.setStrobeRunning(this._currentStrobeType !== null)
     } else if (color !== 'off') {
       this.applyLightData(positions, color)
     }
@@ -409,7 +413,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     }
   }
 
-  private applyStrobeEffect(strobeType: 'slow' | 'medium' | 'fast' | 'fastest'): void {
+  private applyStrobeEffect(strobeType: StrobeSpeedSlot): void {
     for (const rig of this.rigs.values()) {
       try {
         rig.applyStrobeEffect(strobeType, this._strobeStartedAt)
@@ -419,22 +423,19 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
     }
   }
 
-  /** Starts the strobe the console names. While Strobes Disabled it is recorded and kept off. */
-  private startStrobe(strobeType: 'slow' | 'medium' | 'fast' | 'fastest'): void {
-    if (!this.chainFanout.strobeState.isOutputEnabled()) {
-      this._currentStrobeType = strobeType
-      return
-    }
+  /** Starts the strobe the console names, unless Strobes Disabled keeps it off. */
+  private startStrobe(strobeType: StrobeSpeedSlot): void {
+    if (!this.refusal.allows(strobeType, this.chainFanout.strobeState.isOutputEnabled())) return
     this.setStrobeType(strobeType)
     this.applyStrobeEffect(strobeType)
   }
 
   /** Stops the running strobe as a Strobe Off does, and keeps the console's strobe off. */
   private refuseRunningStrobe(): void {
-    const named = this._currentStrobeType
-    if (named === null) return
+    const running = this._currentStrobeType
+    if (running === null) return
     this.clearStrobeEffects()
-    this._currentStrobeType = named
+    this.refusal.refuse(running)
   }
 
   /**
@@ -445,31 +446,36 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   private setStrobeType(strobeType: StrobeSpeedSlot | null): void {
     this.strobeStopHold.cancel()
     this._currentStrobeType = strobeType
-    if (strobeType === null) this.strobeWatchdog.setStrobeRunning(false)
+    if (strobeType === null) {
+      this.strobeWatchdog.setStrobeRunning(false)
+      this.refusal.clear()
+    }
     if (strobeType) this._strobeStartedAt = monotonicNowMs()
     this.chainFanout.strobeState.setActive(strobeType, 'net')
   }
 
-  /**
-   * Stops the strobe as a strobe off asks, once its first flash has been shown on every rig, and
-   * once the flash each rig is in has been shown as long or has turned dark. A flash that began
-   * while the stop waited is held for in turn.
-   */
+  /** Stops the strobe as a strobe off asks, once the flash each rig shows has been shown. */
   private stopStrobeAfterFirstFlash(): void {
-    let holdUntil = this._strobeStartedAt
-    if (this._currentStrobeType !== null && this.chainFanout.strobeState.isOutputEnabled()) {
-      for (const rig of this.rigs.values()) {
-        const litSince = rig.litSince()
-        const shownUntil = (litSince ?? this._strobeStartedAt) + rig.firstFlashMs()
-        holdUntil = Math.max(holdUntil, Math.min(shownUntil, rig.litUntil() ?? shownUntil))
-      }
+    if (this._currentStrobeType === null) {
+      this.clearStrobeEffects()
+      return
     }
-    const flashSeen = this.latestFlash()
-    this.strobeStopHold.stopAfter(holdUntil, 0, () => {
-      const flash = this.latestFlash()
-      if (flash !== null && flash !== flashSeen) this.stopStrobeAfterFirstFlash()
-      else this.clearStrobeEffects()
-    })
+    this.strobeStopHold.stopAfterFlash(
+      () => this.holdUntil(),
+      () => this.latestFlash(),
+      () => this.clearStrobeEffects(),
+    )
+  }
+
+  /** When the last rig to finish showing its flash, or its first flash, has shown it. */
+  private holdUntil(): number {
+    let until = this._strobeStartedAt
+    for (const rig of this.rigs.values()) {
+      const litAt = rig.litSince()
+      const flash = litAt === null ? null : { litAt, fadeInMs: 0, litUntil: rig.litUntil() }
+      until = Math.max(until, stopHoldUntil(this._strobeStartedAt, flash, rig.firstFlashMs()))
+    }
+    return until
   }
 
   /** When the latest flash any rig shows now turned white, or null while none is white. */

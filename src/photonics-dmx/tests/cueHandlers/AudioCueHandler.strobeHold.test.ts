@@ -155,7 +155,7 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
     return { whiteMs, slotMs }
   }
 
-  it("keeps the strobe rig's first flash whole beside a rig that stops at once", async () => {
+  it("keeps the strobe rig's first flash whole beside a rig that lights nothing", async () => {
     const alone = await oneFrameStrobe('audio-sk-strobe-medium', false)
     const shared = await oneFrameStrobe('audio-sk-strobe-medium', true)
 
@@ -163,7 +163,7 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
     expect(shared.whiteMs).toBe(alone.whiteMs)
   })
 
-  it('keeps the strobe slot as long as alone beside a rig that stops at once', async () => {
+  it('keeps the strobe slot as long as alone beside a rig that lights nothing', async () => {
     const alone = await oneFrameStrobe('audio-sk-strobe-medium', false)
     const shared = await oneFrameStrobe('audio-sk-strobe-medium', true)
 

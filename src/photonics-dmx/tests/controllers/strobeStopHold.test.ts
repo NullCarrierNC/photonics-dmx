@@ -98,6 +98,45 @@ describe('StrobeStopHold', () => {
 
     expect(stop).not.toHaveBeenCalled()
   })
+
+  it('holds once more for a flash that began while the stop waited', () => {
+    const hold = new StrobeStopHold()
+    const stop = jest.fn()
+    const startedAt = monotonicNowMs()
+    let litAt: number | null = null
+
+    hold.stopAfterFlash(
+      () => (litAt ?? startedAt) + 55,
+      () => litAt,
+      stop,
+    )
+    jest.advanceTimersByTime(40)
+    litAt = monotonicNowMs()
+    jest.advanceTimersByTime(15)
+    expect(stop).not.toHaveBeenCalled()
+    jest.advanceTimersByTime(40)
+    expect(stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('holds again only once', () => {
+    const hold = new StrobeStopHold()
+    const stop = jest.fn()
+    const startedAt = monotonicNowMs()
+    let litAt: number | null = null
+
+    hold.stopAfterFlash(
+      () => (litAt ?? startedAt) + 55,
+      () => litAt,
+      stop,
+    )
+    jest.advanceTimersByTime(40)
+    litAt = monotonicNowMs()
+    jest.advanceTimersByTime(50)
+    litAt = monotonicNowMs()
+    jest.advanceTimersByTime(5)
+
+    expect(stop).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('StrobeFlashStart', () => {

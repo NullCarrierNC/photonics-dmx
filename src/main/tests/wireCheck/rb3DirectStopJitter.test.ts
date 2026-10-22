@@ -120,13 +120,17 @@ async function flashesAfterStop(strobe: Speed, stopMs: number): Promise<number[]
   return flashes
 }
 
-/** Every flash under two sends that begins after a stop, across stop times and timer seeds. */
-async function shortFlashes(strobe: Speed): Promise<string[]> {
+/**
+ * Every flash under two sends that begins after a stop, across stop times and timer seeds, or with
+ * `first` set the first such flash of each stop alone.
+ */
+async function shortFlashes(strobe: Speed, first = false): Promise<string[]> {
   const short: string[] = []
   for (let seed = 1; seed <= 5; seed++) {
     for (let stopMs = 300; stopMs < 500; stopMs += 25) {
       mockTimerSeed = seed * 1000 + stopMs
-      for (const litMs of await flashesAfterStop(strobe, stopMs)) {
+      const flashes = await flashesAfterStop(strobe, stopMs)
+      for (const litMs of first ? flashes.slice(0, 1) : flashes) {
         if (litMs < 2 * SEND_MS) short.push(`seed ${seed}, stop at ${stopMs} ms: lit ${litMs} ms`)
       }
     }
@@ -154,6 +158,6 @@ describe('an RB3 direct mode strobe stopped on a jittery event loop', () => {
   it('shows a flash that begins while the stop waits for two sends', async () => {
     // The stop holds past the end of the flash it lands in, as a timer that runs late does.
     jest.spyOn(Rb3StageKitRigProcessor.prototype, 'litUntil').mockReturnValue(null)
-    expect(await shortFlashes('fastest')).toEqual([])
+    expect(await shortFlashes('fastest', true)).toEqual([])
   })
 })
