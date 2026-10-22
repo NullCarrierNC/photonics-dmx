@@ -243,18 +243,20 @@ describe('RB3 cue mode strobes', () => {
   )
 
   it.each(disableAllCases)(
-    'show a %s strobe ended by DisableAll %i ms in for two sends in %s mode',
+    'show one flash of a %s strobe ended by DisableAll %i ms in, for two sends, in %s mode',
     async (strobe, gapMs, mode) => {
+      // Two slow periods, so a strobe left running lights again inside the window.
       const sends = await whiteSends(
         mode,
         [
           { atMs: 0, strobe },
           { atMs: gapMs, disableAll: true },
         ],
-        500,
+        800,
       )
 
       expect(firstFlashOnWire(sends)).toBeGreaterThanOrEqual(2 * SEND_MS)
+      expect(whiteSpans(sends).slice(1)).toEqual([])
     },
   )
 
