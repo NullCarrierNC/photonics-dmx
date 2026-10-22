@@ -488,6 +488,22 @@ describe('copyDefaultData', () => {
     expect(fs.readFileSync(path.join(rb3, copy), 'utf-8')).toBe(gone)
   })
 
+  itWithLinks('sets aside a retired library kept as a link and keeps its target', async () => {
+    const yarg = seedYargFolder(appData)
+    const target = path.join(tmp, 'synced', 'yarg-alt1.json')
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    const gone = JSON.stringify({ cueVersion: 3, bundled: true })
+    fs.writeFileSync(target, gone)
+    fs.symlinkSync(target, path.join(yarg, 'yarg-alt1.json'))
+
+    await copyDefaultData(appRoot, appData)
+
+    expect(fs.existsSync(path.join(yarg, 'yarg-alt1.json'))).toBe(false)
+    const [copy] = retiredCopies(yarg, 'yarg-alt1.json')
+    expect(fs.readlinkSync(path.join(yarg, copy))).toBe(target)
+    expect(fs.readFileSync(target, 'utf-8')).toBe(gone)
+  })
+
   it('retires a file only in the folder the build that shipped it seeded it into', async () => {
     const yarg = seedYargFolder(appData)
     const gone = JSON.stringify({ bundled: true })

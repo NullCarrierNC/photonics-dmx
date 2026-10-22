@@ -147,12 +147,13 @@ async function keepReplacedFile(filePath: string, version: number): Promise<bool
 /**
  * Set aside each file in `destDir` named in `retired` that carries the shipped marker, named
  * `<name>.retired-<time>`. A file the user has made theirs stays, and so does a copy of a shipped
- * file under a name no build shipped. The copy keeps any hand edits to a retired one.
+ * file under a name no build shipped. The copy keeps any hand edits to a retired one. A file kept
+ * as a link is set aside as the link, so its target stays as it is.
  */
 async function retireUnshippedFiles(destDir: string, retired: readonly string[]): Promise<void> {
   for (const name of retired) {
     const filePath = path.join(destDir, name)
-    const stat = await fs.lstat(filePath).catch(() => null)
+    const stat = await fs.stat(filePath).catch(() => null)
     if (!stat?.isFile()) continue
     let data: unknown
     try {
