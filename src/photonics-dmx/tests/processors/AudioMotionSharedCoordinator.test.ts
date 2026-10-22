@@ -79,15 +79,11 @@ describe('audio motion across two rigs', () => {
         if (channel === RENDERER_RECEIVE.AUDIO_MOTION_CUE_CHANGE) motionChanges.push(payload)
       },
     }
-    processor = new AudioCueProcessor(
-      fanout,
-      broadcaster,
-      DEFAULT_AUDIO_CONFIG,
-      'wash',
-      null,
-      () => 0,
-      () => probability,
-    )
+    processor = new AudioCueProcessor(fanout, broadcaster, DEFAULT_AUDIO_CONFIG, {
+      preferredCueType: 'wash',
+      getMotionCueMinimumHoldMs: () => 0,
+      getMotionCueProbabilityPercent: () => probability,
+    })
   })
 
   afterEach(() => {
@@ -110,14 +106,14 @@ describe('audio motion across two rigs', () => {
   it('rolls the probability once for every rig', () => {
     probability = 50
     jest.spyOn(Math, 'random').mockReturnValueOnce(0.1).mockReturnValueOnce(0.9)
-    fanout.audioSyncSlots('pulse', null, null, false)
+    fanout.audioSyncSlots({ primary: 'pulse' })
 
     expect(runningOn()).toEqual(['motion-b', 'motion-b'])
   })
 
   it('homes every rig when the probability roll for a new primary misses', () => {
     probability = 0
-    fanout.audioSyncSlots('pulse', null, null, false)
+    fanout.audioSyncSlots({ primary: 'pulse' })
 
     expect(runningOn()).toEqual([undefined, undefined])
     for (const sequencer of sequencers) {

@@ -146,13 +146,12 @@ export class ProcessorManager extends EventEmitter {
 
     if (!this.stageKitDirectProcessor) {
       log.info('ProcessorManager: Creating new StageKitDirectProcessor...')
-      this.stageKitDirectProcessor = new Rb3StageKitDirectProcessor(
-        this.chainFanout,
-        this.config.stageKitConfig,
-        this.cueHandler, // Pass cue handler for menu state handling
-        this.config.getDmxOutputRateHz,
-        this.config.onQuiet,
-      )
+      this.stageKitDirectProcessor = new Rb3StageKitDirectProcessor(this.chainFanout, {
+        stageKitConfig: this.config.stageKitConfig,
+        cueHandler: this.cueHandler,
+        getOutputRateHz: this.config.getDmxOutputRateHz,
+        onQuiet: this.config.onQuiet,
+      })
       // One subscription for the processor's life, however often a listener is attached.
       this.stageKitDirectProcessor.on('cueHandled', (cueData: CueData) => {
         this.emitCueData(cueData)

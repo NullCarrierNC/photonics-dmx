@@ -32,8 +32,20 @@ import {
 } from './rb3StageKitCueData'
 const log = createLogger('Rb3StageKitDirectProcessor')
 
+export interface Rb3StageKitDirectProcessorOptions {
+  stageKitConfig?: Partial<StageKitConfig>
+  /** Menu-look dispatch, which plays the RB3 menu cue while in menus. */
+  cueHandler?: Rb3MenuCueDispatch | null
+  /** The DMX output rate strobes slow to. */
+  getOutputRateHz?: () => number
+  /** RB3E has sent nothing for the strobe watchdog's window during a song. */
+  onQuiet?: () => void
+}
+
 export class Rb3StageKitDirectProcessor extends EventEmitter {
   private config: StageKitConfig
+  private cueHandler: Rb3MenuCueDispatch | null
+  private readonly getOutputRateHz: () => number
   /** Per-rig render processors keyed by rigId. Order doesn't matter: strobes/colours
    *  run independently per rig. Built once at construction, since a rig change restarts
    *  the controllers. */
@@ -85,24 +97,23 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
   /**
    * Builds one `Rb3StageKitRigProcessor` per active rig in the supplied `ChainFanout`.
    * Chains with fewer than 4 lights are skipped with a warning (StageKit's light mapper
-   * only supports 4- or 8-light modes). `getOutputRateHz` is the DMX output rate strobes slow to.
+   * only supports 4- or 8-light modes).
    */
   constructor(
     private chainFanout: ChainFanout,
-    stageKitConfig: Partial<StageKitConfig> = {},
-    private cueHandler?: Rb3MenuCueDispatch | null,
-    private readonly getOutputRateHz: () => number = () => 0,
-    onQuiet: () => void = () => {},
+    options: Rb3StageKitDirectProcessorOptions = {},
   ) {
     super()
-    this.config = { ...DEFAULT_STAGEKIT_CONFIG, ...stageKitConfig }
+    this.cueHandler = options.cueHandler ?? null
+    this.getOutputRateHz = options.getOutputRateHz ?? (() => 0)
+    this.config = { ...DEFAULT_STAGEKIT_CONFIG, ...options.stageKitConfig }
     this.strobeWatchdog = new StrobeWatchdog(
       this.config.strobeWatchdogMs ?? 0,
       () => {
         log.warn('StageKitDirectProcessor: strobe outlived its packets, cutting it.')
         this.clearStrobeEffects()
       },
-      onQuiet,
+      options.onQuiet,
     )
     this.unsubscribeStrobeGate = chainFanout.strobeState.onOutputDisabled(() =>
       this.refuseRunningStrobe(),

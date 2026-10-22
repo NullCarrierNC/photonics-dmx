@@ -95,8 +95,7 @@ describe('AudioCueProcessor entering idle with a strobe running', () => {
           resumeSeconds: 1,
         },
       },
-      primaryCue.cueType,
-      null,
+      { preferredCueType: primaryCue.cueType },
     )
     strobeStates = []
     processor.setOnStrobeStateChange((active) => strobeStates.push(active))
@@ -180,8 +179,7 @@ describe('AudioCueProcessor idle detection with Linear Response off', () => {
         linearResponse: false,
         idleDetection: { ...DEFAULT_AUDIO_IDLE_DETECTION, minIdleSeconds: 1, resumeSeconds: 1 },
       },
-      primaryCue.cueType,
-      null,
+      { preferredCueType: primaryCue.cueType },
     )
     processor.start()
     processor.enableGameMode({ enabled: true, cueDurationMin: 60, cueDurationMax: 90 })
@@ -271,8 +269,7 @@ describe('AudioCueProcessor entering idle while a timed blackout fades', () => {
           resumeSeconds: 1,
         },
       },
-      primaryCue.cueType,
-      null,
+      { preferredCueType: primaryCue.cueType },
     )
     processor.start()
     processor.enableGameMode({ enabled: true, cueDurationMin: 60, cueDurationMax: 90 })

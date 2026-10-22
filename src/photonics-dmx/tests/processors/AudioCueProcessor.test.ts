@@ -149,14 +149,11 @@ describe('AudioCueProcessor', () => {
     fanout = new ChainFanout()
     fanout.setChains([fakeChain])
 
-    processor = new AudioCueProcessor(
-      fanout,
-      noopRuntimeBroadcaster(),
-      audioConfig,
-      'proc-primary',
-      'proc-secondary',
-      () => 5000,
-    )
+    processor = new AudioCueProcessor(fanout, noopRuntimeBroadcaster(), audioConfig, {
+      preferredCueType: 'proc-primary',
+      preferredSecondaryCueType: 'proc-secondary',
+      getMotionCueMinimumHoldMs: () => 5000,
+    })
     processor.start()
   })
 
@@ -269,12 +266,9 @@ describe('AudioCueProcessor', () => {
 
   describe('the audio look', () => {
     it('starts on the first look when the stored pick is a strobe cue', () => {
-      const started = new AudioCueProcessor(
-        fanout,
-        noopRuntimeBroadcaster(),
-        audioConfig,
-        'proc-strobe',
-      )
+      const started = new AudioCueProcessor(fanout, noopRuntimeBroadcaster(), audioConfig, {
+        preferredCueType: 'proc-strobe',
+      })
 
       expect(started.getCurrentCueType()).toBe('proc-primary')
       started.shutdown()
@@ -338,9 +332,11 @@ describe('AudioCueProcessor', () => {
         strobeTriggerThreshold: 0.5,
         strobeProbability: 10,
       },
-      'proc-primary',
-      'proc-secondary',
-      () => 5000,
+      {
+        preferredCueType: 'proc-primary',
+        preferredSecondaryCueType: 'proc-secondary',
+        getMotionCueMinimumHoldMs: () => 5000,
+      },
     )
     lowProbProcessor.start()
 
@@ -392,9 +388,11 @@ describe('AudioCueProcessor', () => {
         strobeTriggerThreshold: 0.5,
         strobeProbability,
       },
-      'proc-primary',
-      'proc-secondary',
-      () => 5000,
+      {
+        preferredCueType: 'proc-primary',
+        preferredSecondaryCueType: 'proc-secondary',
+        getMotionCueMinimumHoldMs: () => 5000,
+      },
     )
   }
 
@@ -541,14 +539,10 @@ describe('AudioCueProcessor', () => {
       master = new MasterOutputState()
       const chainFanout = new ChainFanout(master)
       chainFanout.setChains(fanout.getChains())
-      shown = new AudioCueProcessor(
-        chainFanout,
-        noopRuntimeBroadcaster(),
-        audioConfig,
-        'proc-primary',
-        null,
-        () => 5000,
-      )
+      shown = new AudioCueProcessor(chainFanout, noopRuntimeBroadcaster(), audioConfig, {
+        preferredCueType: 'proc-primary',
+        getMotionCueMinimumHoldMs: () => 5000,
+      })
       strobeStates = []
       shown.setOnStrobeStateChange((active) => strobeStates.push(active))
       shown.start()
@@ -767,10 +761,7 @@ describe('AudioCueProcessor', () => {
       processor.refreshCueSelection()
 
       expect(syncSpy).toHaveBeenLastCalledWith(
-        'proc-primary',
-        'proc-secondary',
-        null,
-        false,
+        { primary: 'proc-primary', secondary: 'proc-secondary', strobe: null },
         expect.anything(),
       )
     })

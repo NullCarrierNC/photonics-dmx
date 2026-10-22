@@ -49,13 +49,18 @@ describe.each([
   })
 
   it('plays no strobe cue as the primary look', async () => {
-    await handler.handleAudioData(FRAME, DEFAULT_AUDIO_CONFIG, 'strobe', null, null, 3, false)
+    await handler.handleAudioData(FRAME, DEFAULT_AUDIO_CONFIG, { primary: 'strobe' }, 3)
 
     expect(execute).not.toHaveBeenCalled()
   })
 
   it('plays no strobe cue as the secondary overlay', async () => {
-    await handler.handleAudioData(FRAME, DEFAULT_AUDIO_CONFIG, '', 'strobe', null, 3, false)
+    await handler.handleAudioData(
+      FRAME,
+      DEFAULT_AUDIO_CONFIG,
+      { primary: '', secondary: 'strobe' },
+      3,
+    )
 
     expect(execute).not.toHaveBeenCalled()
   })

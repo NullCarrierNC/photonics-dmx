@@ -292,10 +292,10 @@ describe('ChainFanout while input dispatch is held', () => {
     fanout.onMeasure()
     fanout.onKeyframe()
     fanout.playMenuFrame()
-    fanout.audioSyncSlots('p', null)
+    fanout.audioSyncSlots({ primary: 'p' })
     fanout.audioOnBeat()
     const frame = { timestamp: 0, overallLevel: 1, bpm: null, beatDetected: true, energy: 1 }
-    await fanout.audioHandleData(frame, DEFAULT_AUDIO_CONFIG, 'p', null, null, 3, false)
+    await fanout.audioHandleData(frame, DEFAULT_AUDIO_CONFIG, { primary: 'p' }, 3)
 
     for (const handler of [chain.cueHandlers.yarg!, chain.cueHandlers.rb3!]) {
       for (const method of Object.values(handler)) {
@@ -425,7 +425,7 @@ describe('ChainFanout with a rig that throws', () => {
     ],
     [
       'audioSyncSlots',
-      (f) => f.audioSyncSlots('BasicWash' as AudioCueType, null),
+      (f) => f.audioSyncSlots({ primary: 'BasicWash' as AudioCueType }),
       (c) => c.audioCueHandler!.syncSlots,
     ],
     ['audioStop', (f) => f.audioStop(), (c) => c.audioCueHandler!.stop],
@@ -490,11 +490,12 @@ describe('ChainFanout audio data with a rig whose cue fails', () => {
     fanout.audioHandleData(
       {} as AudioLightingData,
       {} as AudioConfig,
-      primary as AudioCueType,
-      secondary as AudioCueType | null,
-      strobe as AudioCueType | null,
+      {
+        primary: primary as AudioCueType,
+        secondary: secondary as AudioCueType | null,
+        strobe: strobe as AudioCueType | null,
+      },
       3,
-      false,
     )
 
   const setup = () => {

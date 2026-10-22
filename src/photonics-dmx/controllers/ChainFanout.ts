@@ -1,4 +1,4 @@
-import { AudioCueType, AudioMotionCueRef } from '../cues/types/audioCueTypes'
+import { AudioMotionCueRef } from '../cues/types/audioCueTypes'
 import { AudioConfig, AudioLightingData } from '../listeners/Audio/AudioTypes'
 import { CueData, CueType, DrumNoteType, InstrumentNoteType } from '../cues/types/cueTypes'
 import type { CueRuntime } from '../cueHandlers/CueRuntime'
@@ -10,6 +10,7 @@ import { ChainCueRuntime } from './ChainCueRuntime'
 import { forEachRig, RigCueFailures } from './forEachRig'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
 import type { MotionCueChangePayload } from '../../shared/ipc/common'
+import type { AudioSlotAssignment } from '../cueHandlers/AudioCueHandler'
 
 /** What a domain reports while no motion cue runs on it. */
 function noMotionCue(): MotionCueChangePayload {
@@ -202,34 +203,20 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
     return this.chains.some((c) => c.audioCueHandler?.holdsStrobe() === true)
   }
 
-  public audioSyncSlots(
-    primaryCueType: AudioCueType,
-    secondaryCueType: AudioCueType | null,
-    strobeCueType: AudioCueType | null = null,
-    gameModeActive = false,
-  ): void {
+  public audioSyncSlots(slots: AudioSlotAssignment): void {
     if (this.inputsHeld()) return
     // One token per call, so every chain applies the same motion decision.
     const dispatchToken = {}
     forEachRig(this.chains, 'syncing the audio cue slots', (c) =>
-      c.audioCueHandler?.syncSlots(
-        primaryCueType,
-        secondaryCueType,
-        strobeCueType,
-        gameModeActive,
-        dispatchToken,
-      ),
+      c.audioCueHandler?.syncSlots(slots, dispatchToken),
     )
   }
 
   public async audioHandleData(
     audioData: AudioLightingData,
     config: AudioConfig,
-    primaryCueType: AudioCueType,
-    secondaryCueType: AudioCueType | null,
-    strobeCueType: AudioCueType | null,
+    slots: AudioSlotAssignment,
     enabledBandCount: number,
-    gameModeActive: boolean,
   ): Promise<void> {
     if (this.inputsHeld()) return
     const dispatchToken = {}
@@ -238,20 +225,11 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
     )
     const results = await Promise.allSettled(
       rigs.map(({ handler }) =>
-        handler.handleAudioData(
-          audioData,
-          config,
-          primaryCueType,
-          secondaryCueType,
-          strobeCueType,
-          enabledBandCount,
-          gameModeActive,
-          dispatchToken,
-        ),
+        handler.handleAudioData(audioData, config, slots, enabledBandCount, dispatchToken),
       ),
     )
     // Keyed on the primary, so a failure logs once while the secondary and strobe slots change.
-    const cues = `audio cues with primary ${primaryCueType}`
+    const cues = `audio cues with primary ${slots.primary}`
     results.forEach((result, index) => this.audioFailures.settle(rigs[index].rigId, cues, result))
   }
 

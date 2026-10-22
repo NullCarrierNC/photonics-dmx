@@ -47,7 +47,7 @@ describe('AudioCueHandler motion reporting', () => {
     jest.spyOn(registry, 'getCueImplementation').mockReturnValue(primary)
     jest.spyOn(registry, 'getRandomMotionCue').mockReturnValue(motion)
 
-    handler.syncSlots('wash', null)
+    handler.syncSlots({ primary: 'wash' })
 
     expect(handler.getRunningMotionCue()).toEqual({
       ref: REF,
@@ -65,7 +65,7 @@ describe('AudioCueHandler motion reporting', () => {
     const motion = makeFakeCue('motion-a')
     jest.spyOn(registry, 'getCueImplementation').mockReturnValue(primary)
     jest.spyOn(registry, 'getRandomMotionCue').mockReturnValue(motion)
-    handler.syncSlots('wash', null)
+    handler.syncSlots({ primary: 'wash' })
     emit.mockClear()
 
     handler.clearCurrentCue()
@@ -94,8 +94,8 @@ describe('AudioCueHandler motion reporting', () => {
       .mockImplementation((cueType) => (cueType === 'wash' ? wash : pulse))
     jest.spyOn(registry, 'getRandomMotionCue').mockReturnValue(motion)
 
-    handler.syncSlots('wash', null)
-    handler.syncSlots('pulse', null)
+    handler.syncSlots({ primary: 'wash' })
+    handler.syncSlots({ primary: 'pulse' })
 
     expect(motion.onStopEveryRig).not.toHaveBeenCalled()
     expect(handler.getRunningMotionCue().ref).toEqual(REF)
@@ -118,9 +118,9 @@ describe('AudioCueHandler motion after its sequencer drops the patterns', () => 
       .mockReturnValueOnce(makeFakeCue('motion-b'))
 
     try {
-      handler.syncSlots('wash', null)
+      handler.syncSlots({ primary: 'wash' })
       sequencer.removeAllEffects()
-      handler.syncSlots('wash', null)
+      handler.syncSlots({ primary: 'wash' })
 
       expect(getRandom).toHaveBeenCalledTimes(2)
     } finally {

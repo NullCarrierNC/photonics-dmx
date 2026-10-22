@@ -135,7 +135,7 @@ describe('Rb3StageKitDirectProcessor (RB3 network data → menu lighting)', () =
         rb3MenuCueHandler: menuHandler,
       } as unknown as RigChain,
     ])
-    processor = new Rb3StageKitDirectProcessor(chainFanout, {}, menuHandler)
+    processor = new Rb3StageKitDirectProcessor(chainFanout, { cueHandler: menuHandler })
     processor.startListening(networkListener)
   })
 
@@ -706,7 +706,9 @@ describe('StageKit strobe watchdog', () => {
         rb3MenuCueHandler: null,
       } as unknown as RigChain,
     ])
-    processor = new Rb3StageKitDirectProcessor(chainFanout, { strobeWatchdogMs: WINDOW_MS })
+    processor = new Rb3StageKitDirectProcessor(chainFanout, {
+      stageKitConfig: { strobeWatchdogMs: WINDOW_MS },
+    })
     processor.startListening(networkListener)
   })
 

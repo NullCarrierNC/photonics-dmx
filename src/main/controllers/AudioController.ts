@@ -109,15 +109,17 @@ export class AudioController {
     const audioConfig = this.deps.config.getAudioConfig()
     try {
       log.info('Enabling audio with Web Audio API...')
-      const preferredCueType = this.deps.config.getPreference('activeAudioCueType')
       this.audioProcessor = new AudioCueProcessor(
         this.deps.getChainFanout(),
         this.deps.runtimeBroadcaster,
         audioConfig,
-        preferredCueType,
-        null,
-        () => this.deps.config.getPreference('cueDomains').audioMotion.minimumHoldMs ?? 5000,
-        () => this.deps.config.getPreference('cueDomains').audioMotion.probabilityPercent ?? 100,
+        {
+          preferredCueType: this.deps.config.getPreference('activeAudioCueType'),
+          getMotionCueMinimumHoldMs: () =>
+            this.deps.config.getPreference('cueDomains').audioMotion.minimumHoldMs ?? 5000,
+          getMotionCueProbabilityPercent: () =>
+            this.deps.config.getPreference('cueDomains').audioMotion.probabilityPercent ?? 100,
+        },
       )
       this.audioProcessor.setOnStrobeStateChange((active) => {
         const strobeCueType = this.audioProcessor?.getEffectiveStrobeCueType() ?? null

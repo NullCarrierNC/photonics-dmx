@@ -37,11 +37,8 @@ export class AudioFrameDriver implements SimDriver {
     const dispatched = this.handler.handleAudioData(
       audioAnalysisFrame(state, transient.beat !== undefined),
       CONFIG,
-      state.cue,
-      state.secondary,
-      state.strobe,
+      { primary: state.cue, secondary: state.secondary, strobe: state.strobe },
       CONFIG.bands.length,
-      false,
     )
     if (transient.beat !== undefined) {
       this.onBeat()
