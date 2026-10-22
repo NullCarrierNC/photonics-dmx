@@ -17,6 +17,7 @@ import type { AccessoryStateView } from '../../photonics-dmx/controllers/Accesso
 import type { NoticesSnapshot, PacketFormatWarning } from '../notices'
 import type { Rb3RunningMode } from './listenerTypes'
 import type { LiveInput } from '../liveInput'
+import type { ConsoleState } from './senderTypes'
 import type { CueData, CueType } from '../../photonics-dmx/cues/types/cueTypes'
 import type { NodeCueListSummary } from '../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import type { EffectListSummary } from '../../photonics-dmx/cues/node/loader/EffectLoader'
@@ -160,7 +161,7 @@ export interface IpcEventMap {
   [RENDERER_RECEIVE.NODE_CUE_RUNTIME_ERROR]: NodeCueRuntimeErrorPayload
   [RENDERER_RECEIVE.LIFECYCLE_PHASE_CHANGED]: LifecyclePhase
   [RENDERER_RECEIVE.CONSOLE_LEFT]: { reason: string }
-  [RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED]: boolean
+  [RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED]: ConsoleState
 }
 
 export type IpcEventChannel = keyof IpcEventMap

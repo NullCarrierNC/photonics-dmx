@@ -248,7 +248,10 @@ describe('DmxAccessories', () => {
   })
 
   it('says the DMX Console holds every accessory off while it is open', async () => {
-    jest.mocked(ipcApi.getConsoleActive).mockImplementation(async () => true)
+    jest.mocked(ipcApi.getConsoleActive).mockImplementation(async () => ({
+      active: true,
+      rigId: 'rig',
+    }))
     renderPage()
 
     expect(

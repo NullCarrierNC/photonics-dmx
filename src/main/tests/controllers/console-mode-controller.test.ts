@@ -6,6 +6,7 @@ import {
   type ConsoleModeControllerDeps,
 } from '../../controllers/ConsoleModeController'
 import { lifecycleAt, stubConfig } from './lifecycleStub'
+import type { ConsoleState } from '../../../shared/ipc/senderTypes'
 
 function baseDeps(
   overrides: Partial<ConsoleModeControllerDeps> & Pick<ConsoleModeControllerDeps, 'getConfig'>,
@@ -299,7 +300,7 @@ describe('ConsoleModeController', () => {
   })
 
   it('counts the console active from its request, while it waits behind a restart, until it closes', async () => {
-    const announceConsoleActive = jest.fn<(active: boolean) => void>()
+    const announceConsoleActive = jest.fn<(state: ConsoleState) => void>()
     const c = new ConsoleModeController(baseDeps({ getConfig: stubConfig, announceConsoleActive }))
     const lifecycle = lifecycleAt('running')
     let finishRestart = (): void => {}
@@ -310,16 +311,20 @@ describe('ConsoleModeController', () => {
     const entry = enterConsoleMode(lifecycle, c, 'rig', () => Promise.resolve())
     await Promise.resolve()
     expect(c.isConsoleActive()).toBe(true)
-    expect(announceConsoleActive.mock.calls).toEqual([[true]])
+    expect(announceConsoleActive.mock.calls).toEqual([[{ active: true, rigId: null }]])
 
     finishRestart()
     await restart
     expect(await entry).toEqual({ success: true })
-    expect(c.isConsoleActive()).toBe(true)
+    expect(c.consoleState()).toEqual({ active: true, rigId: 'rig' })
 
     await c.disableConsoleMode()
-    expect(c.isConsoleActive()).toBe(false)
-    expect(announceConsoleActive.mock.calls).toEqual([[true], [false]])
+    expect(c.consoleState()).toEqual({ active: false, rigId: null })
+    expect(announceConsoleActive.mock.calls).toEqual([
+      [{ active: true, rigId: null }],
+      [{ active: true, rigId: 'rig' }],
+      [{ active: false, rigId: null }],
+    ])
   })
 
   it.each([
@@ -339,7 +344,7 @@ describe('ConsoleModeController', () => {
       init: () => Promise.reject(new Error('build failed')),
     },
   ])('counts the console inactive once $failure ends its entry', async ({ deps, init }) => {
-    const announceConsoleActive = jest.fn<(active: boolean) => void>()
+    const announceConsoleActive = jest.fn<(state: ConsoleState) => void>()
     const c = new ConsoleModeController(
       baseDeps({ getConfig: stubConfig, announceConsoleActive, ...deps }),
     )
@@ -350,7 +355,8 @@ describe('ConsoleModeController', () => {
 
     expect(answer).toMatchObject({ success: false })
     expect(c.isConsoleActive()).toBe(false)
-    expect(announceConsoleActive.mock.calls).toEqual([[true], [false]])
+    expect(announceConsoleActive.mock.calls.at(0)).toEqual([{ active: true, rigId: null }])
+    expect(announceConsoleActive.mock.calls.at(-1)).toEqual([{ active: false, rigId: null }])
   })
 
   it('leaves cue output on the wire after a disable lands while the entry pauses YARG', async () => {

@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { useAtomValue } from 'jotai'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { LiveLightsDmxPreview } from '../components/LiveDmxPreview'
 import LightsDmxPreview from '../components/LightsDmxPreview'
@@ -10,7 +9,7 @@ import { useIpcPreviewSender } from '../hooks/useIpcPreviewSender'
 import { useRigDmxValues } from '../hooks/useRigDmxValues'
 import { getDmxRig, getPrefs } from '../ipcApi'
 import { useMainState } from '../hooks/useMainState'
-import { consolePreviewRigIdAtom } from '../atoms'
+import { useConsoleState } from '../hooks/useConsoleActive'
 import PreviewRigStatusMessage from '../components/PreviewRigStatusMessage'
 import type { DmxRig } from '../../../photonics-dmx/types'
 import type { RigModePrefs } from '../utils/rigMessages'
@@ -66,7 +65,7 @@ const DmxPreviewContent: React.FC = () => {
 }
 
 /**
- * The DMX Console's rig while the console page is open, drawn as that page draws it: the values the
+ * The rig main holds the DMX console open on, drawn as the console page draws it: the values the
  * console sends, with no brightness scaling, since console output bypasses it.
  */
 const ConsolePreviewContent: React.FC<{ rigId: string }> = ({ rigId }) => {
@@ -108,7 +107,7 @@ const ConsolePreviewContent: React.FC<{ rigId: string }> = ({ rigId }) => {
 }
 
 const DmxPreviewWindow: React.FC = () => {
-  const consoleRigId = useAtomValue(consolePreviewRigIdAtom)
+  const consoleRigId = useConsoleState().rigId
 
   useEffect(() => {
     document.title = 'DMX Preview - Photonics'

@@ -1,10 +1,11 @@
 /** @jest-environment jsdom */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
+import { emitIpc, resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
 import * as ipcApi from '../ipcApi'
-import { consolePreviewRigIdAtom } from '../atoms'
+import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { DEFAULT_PREFERENCES } from '../../../services/configuration/configurationDefaults'
 import { ConfigStrobeType, type DmxRig } from '../../../photonics-dmx/types'
 import type { useDmxPreview } from '../hooks/useDmxPreview'
@@ -56,22 +57,48 @@ import DmxPreviewWindow from './DmxPreviewWindow'
 describe('DmxPreviewWindow', () => {
   beforeEach(() => {
     resetIpcApiMock()
+    resetIpcListenerStub()
     localStorage.clear()
   })
 
-  it("draws the DMX Console's rig while the console page is open", async () => {
+  it("draws the DMX Console's rig while main holds the console open on it", async () => {
     mockPreview = { selectedRig: rig, rigConfig: rig.config, status: 'ready' }
     const consoleRig: DmxRig = { ...rig, id: 'console', name: 'Console rig' }
     jest.mocked(ipcApi.getDmxRig).mockResolvedValue(consoleRig)
+    jest.mocked(ipcApi.getConsoleActive).mockResolvedValue({ active: true, rigId: consoleRig.id })
 
-    renderWithProviders(<DmxPreviewWindow />, {
-      seed: (set) => set(consolePreviewRigIdAtom, consoleRig.id),
-    })
+    renderWithProviders(<DmxPreviewWindow />)
 
     expect(await screen.findByText('Console rig (DMX Console)')).toBeTruthy()
     expect(screen.getByTestId('preview-card')).toBeTruthy()
     expect(screen.queryByText('Live rig')).toBeNull()
     expect(ipcApi.getDmxRig).toHaveBeenCalledWith(consoleRig.id)
+  })
+
+  it('goes back to the live preview when main closes the console', async () => {
+    mockPreview = { selectedRig: rig, rigConfig: rig.config, status: 'ready' }
+    const consoleRig: DmxRig = { ...rig, id: 'console', name: 'Console rig' }
+    jest.mocked(ipcApi.getDmxRig).mockResolvedValue(consoleRig)
+    jest.mocked(ipcApi.getConsoleActive).mockResolvedValue({ active: true, rigId: consoleRig.id })
+    renderWithProviders(<DmxPreviewWindow />)
+    await screen.findByText('Console rig (DMX Console)')
+
+    act(() => emitIpc(RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED, { active: false, rigId: null }))
+
+    expect(screen.getByText('Live rig')).toBeTruthy()
+    expect(screen.queryByText('Console rig (DMX Console)')).toBeNull()
+  })
+
+  it('shows the live preview while main holds the console closed', async () => {
+    mockPreview = { selectedRig: rig, rigConfig: rig.config, status: 'ready' }
+    jest.mocked(ipcApi.getConsoleActive).mockResolvedValue({ active: false, rigId: null })
+
+    renderWithProviders(<DmxPreviewWindow />)
+    await act(async () => {})
+
+    expect(screen.getByText('Live rig')).toBeTruthy()
+    expect(screen.queryByText(/\(DMX Console\)/)).toBeNull()
+    expect(ipcApi.getDmxRig).not.toHaveBeenCalled()
   })
 
   it('shows the selected rig without a pop-out button of its own', () => {

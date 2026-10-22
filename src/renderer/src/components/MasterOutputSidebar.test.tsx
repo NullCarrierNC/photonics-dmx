@@ -13,6 +13,7 @@ import {
   type WindowApiStub,
 } from '@renderer/tests/helpers/windowApiStub'
 import type { MasterOutputSnapshot } from '../../../photonics-dmx/controllers/MasterOutputState'
+import type { ConsoleState } from '../../../shared/ipc/senderTypes'
 import { ToastStack } from './Toast'
 
 /**
@@ -28,6 +29,9 @@ function Sidebar() {
     </>
   )
 }
+
+const CONSOLE_OPEN: ConsoleState = { active: true, rigId: 'rig' }
+const CONSOLE_CLOSED: ConsoleState = { active: false, rigId: null }
 
 const FULL: MasterOutputSnapshot = {
   dimmerPercent: 100,
@@ -53,7 +57,7 @@ beforeEach(() => {
   jest.clearAllMocks()
   answers = {}
   mainHolding()
-  answers[LIGHT.GET_CONSOLE_ACTIVE] = () => false
+  answers[LIGHT.GET_CONSOLE_ACTIVE] = () => CONSOLE_CLOSED
   api = installWindowApi(answers)
 })
 
@@ -382,7 +386,7 @@ describe('MasterOutputSidebar', () => {
   })
 
   it('locks the accessories toggle while main holds the DMX Console', async () => {
-    answers[LIGHT.GET_CONSOLE_ACTIVE] = () => true
+    answers[LIGHT.GET_CONSOLE_ACTIVE] = () => CONSOLE_OPEN
     await renderSidebar()
     const toggle = screen.getByRole('button', { name: 'Accessories Enabled' })
 
@@ -393,7 +397,7 @@ describe('MasterOutputSidebar', () => {
   })
 
   it('locks the strobe toggle while main holds the DMX Console, and a click sends nothing', async () => {
-    answers[LIGHT.GET_CONSOLE_ACTIVE] = () => true
+    answers[LIGHT.GET_CONSOLE_ACTIVE] = () => CONSOLE_OPEN
     await renderSidebar()
     const toggle = screen.getByRole('button', { name: 'Strobes Enabled' })
 
@@ -407,21 +411,21 @@ describe('MasterOutputSidebar', () => {
   })
 
   it('unlocks the strobe toggle once the DMX Console closes', async () => {
-    let consoleActiveChanged: ((active: boolean) => void) | undefined
+    let consoleActiveChanged: ((state: ConsoleState) => void) | undefined
     const register = jest
       .spyOn(ipcHelpers, 'registerIpcListener')
       .mockImplementation((channel, handler) => {
         if (channel === RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED) {
-          consoleActiveChanged = handler as (active: boolean) => void
+          consoleActiveChanged = handler as (state: ConsoleState) => void
         }
         return jest.fn()
       })
     await renderSidebar()
     const toggle = screen.getByRole('button', { name: 'Strobes Enabled' })
 
-    act(() => consoleActiveChanged?.(true))
+    act(() => consoleActiveChanged?.(CONSOLE_OPEN))
     expect(toggle).toBeDisabled()
-    act(() => consoleActiveChanged?.(false))
+    act(() => consoleActiveChanged?.(CONSOLE_CLOSED))
     expect(toggle).toBeEnabled()
 
     fireEvent.click(toggle)
@@ -430,7 +434,7 @@ describe('MasterOutputSidebar', () => {
   })
 
   it('holds the fader with the strobe toggle while main holds the DMX Console', async () => {
-    answers[LIGHT.GET_CONSOLE_ACTIVE] = () => true
+    answers[LIGHT.GET_CONSOLE_ACTIVE] = () => CONSOLE_OPEN
     await renderSidebar()
     const fader = screen.getByLabelText('Master dimmer') as HTMLInputElement
     const toggle = screen.getByRole('button', { name: 'Strobes Enabled' })
@@ -442,21 +446,21 @@ describe('MasterOutputSidebar', () => {
   })
 
   it('frees the fader once main counts the DMX Console inactive, after a close or a failed entry', async () => {
-    let consoleActiveChanged: ((active: boolean) => void) | undefined
+    let consoleActiveChanged: ((state: ConsoleState) => void) | undefined
     const register = jest
       .spyOn(ipcHelpers, 'registerIpcListener')
       .mockImplementation((channel, handler) => {
         if (channel === RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED) {
-          consoleActiveChanged = handler as (active: boolean) => void
+          consoleActiveChanged = handler as (state: ConsoleState) => void
         }
         return jest.fn()
       })
     await renderSidebar()
     const fader = screen.getByLabelText('Master dimmer') as HTMLInputElement
 
-    act(() => consoleActiveChanged?.(true))
+    act(() => consoleActiveChanged?.(CONSOLE_OPEN))
     expect(fader).toBeDisabled()
-    act(() => consoleActiveChanged?.(false))
+    act(() => consoleActiveChanged?.(CONSOLE_CLOSED))
     expect(fader).toBeEnabled()
 
     fireEvent.change(fader, { target: { value: '40' } })
@@ -465,25 +469,25 @@ describe('MasterOutputSidebar', () => {
   })
 
   it('keeps a console change main announces before its first answer arrives', async () => {
-    let answerActive!: (active: boolean) => void
+    let answerActive!: (state: ConsoleState) => void
     answers[LIGHT.GET_CONSOLE_ACTIVE] = () =>
-      new Promise<boolean>((resolve) => {
+      new Promise<ConsoleState>((resolve) => {
         answerActive = resolve
       })
-    let consoleActiveChanged: ((active: boolean) => void) | undefined
+    let consoleActiveChanged: ((state: ConsoleState) => void) | undefined
     const register = jest
       .spyOn(ipcHelpers, 'registerIpcListener')
       .mockImplementation((channel, handler) => {
         if (channel === RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED) {
-          consoleActiveChanged = handler as (active: boolean) => void
+          consoleActiveChanged = handler as (state: ConsoleState) => void
         }
         return jest.fn()
       })
     await renderSidebar()
     const toggle = screen.getByRole('button', { name: 'Strobes Enabled' })
 
-    act(() => consoleActiveChanged?.(true))
-    await act(async () => answerActive(false))
+    act(() => consoleActiveChanged?.(CONSOLE_OPEN))
+    await act(async () => answerActive(CONSOLE_CLOSED))
 
     expect(toggle).toBeDisabled()
     register.mockRestore()

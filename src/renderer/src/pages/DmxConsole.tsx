@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import {
   DmxLight,
   DmxRig,
@@ -13,7 +13,6 @@ import { leaveConsole } from '../utils/leaveConsole'
 import { registerIpcListener } from '../utils/ipcHelpers'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import {
-  consolePreviewRigIdAtom,
   consoleRigIdAtom,
   consoleRigIdFor,
   lightingPrefsAtom,
@@ -103,12 +102,6 @@ const DmxConsole: React.FC = () => {
     selectedRigIdRef.current = selectedRigId
   }, [selectedRigId])
 
-  // The pop-out preview window draws this page's rig while the page is open.
-  const setConsolePreviewRigId = useSetAtom(consolePreviewRigIdAtom)
-  useEffect(() => {
-    setConsolePreviewRigId(selectedRigId)
-  }, [selectedRigId, setConsolePreviewRigId])
-  useEffect(() => () => setConsolePreviewRigId(null), [setConsolePreviewRigId])
   const previewPopOut = useDmxPreviewPopOut()
 
   useEffect(() => {

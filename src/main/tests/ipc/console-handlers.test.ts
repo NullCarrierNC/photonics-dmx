@@ -82,7 +82,7 @@ describe('setupConsoleHandlers', () => {
     expect(disableConsoleMode).toHaveBeenCalledTimes(1)
   })
 
-  it('answers and announces whether the console is open', async () => {
+  it('answers and announces whether the console is open, and on which rig', async () => {
     const { manager } = stubbedManager({
       ownConsoleMode: true,
       graph: restartGraph(manualPublisher().publisher),
@@ -95,13 +95,15 @@ describe('setupConsoleHandlers', () => {
         .mock.calls.filter(([channel]) => channel === RENDERER_RECEIVE.CONSOLE_ACTIVE_CHANGED)
         .map(([, active]) => active)
 
-    expect(await getActive({}, undefined)).toBe(false)
+    const closed = { active: false, rigId: null }
+    const open = { active: true, rigId: 'rig-1' }
+    expect(await getActive({}, undefined)).toEqual(closed)
     await getHandler(LIGHT.CONSOLE_ENABLE)({ sender: new EventEmitter() }, { rigId: 'rig-1' })
-    expect(await getActive({}, undefined)).toBe(true)
+    expect(await getActive({}, undefined)).toEqual(open)
     await getHandler(LIGHT.CONSOLE_DISABLE)({}, undefined)
 
-    expect(await getActive({}, undefined)).toBe(false)
-    expect(announced()).toEqual([true, false])
+    expect(await getActive({}, undefined)).toEqual(closed)
+    expect(announced()).toEqual([{ active: true, rigId: null }, open, closed])
   })
 
   it('does not follow a page whose console never opened', async () => {

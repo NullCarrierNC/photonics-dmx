@@ -51,7 +51,7 @@ export function setupConsoleHandlers(ipcMain: IpcMain, controllerManager: Contro
   })
 
   handleInvoke(ipcMain, LIGHT.GET_CONSOLE_ACTIVE, log, () => {
-    return controllerManager.getConsoleModeController().isConsoleActive()
+    return controllerManager.getConsoleModeController().consoleState()
   })
 
   ipcMain.on(LIGHT.CONSOLE_SEND_DMX, (event, data: unknown) => {
