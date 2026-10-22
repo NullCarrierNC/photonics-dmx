@@ -45,13 +45,16 @@ function showsLight(effect: Effect): boolean {
 
 /**
  * When the flash a strobe shows started: its latest submission that lights the lights, from when
- * that submission's first step draws. A step waiting on song events draws on the last of them.
+ * that submission's first step draws, and how long that step fades in. A step waiting on song
+ * events draws on the last of them.
  */
 export class StrobeFlashStart {
   private litAt: number | null = null
   /** The song event the latest lit step waits on, or null while none waits. */
   private waitingOn: WaitCondition | null = null
   private eventsLeft = 0
+  /** How long the latest lit submission's first step fades in. */
+  private fadeMs = 0
 
   /** When the flash started (monotonic ms), or null while the strobe has lit nothing. */
   public get startedAt(): number | null {
@@ -59,9 +62,10 @@ export class StrobeFlashStart {
   }
 
   /** Notes an effect the strobe's cue put on the sequencer. */
-  public submitted(effect: Effect): void {
+  public submittedWithFade(effect: Effect): void {
     if (!showsLight(effect)) return
     const first = effect.transitions[0]
+    this.fadeMs = first.transform.duration
     this.waitingOn = null
     this.eventsLeft = 0
     switch (first.waitForCondition) {
@@ -87,30 +91,16 @@ export class StrobeFlashStart {
     this.litAt = monotonicNowMs()
   }
 
-  /** Starts over from `startedAt`, with no step waiting. */
-  public reset(startedAt: number | null = null): void {
-    this.litAt = startedAt
-    this.waitingOn = null
-    this.eventsLeft = 0
-  }
-
-  /** How long the latest lit submission's first step fades in. */
-  private fadeMs = 0
-
-  /** Notes an effect as {@link submitted} does, and keeps how long a lit first step fades in. */
-  public submittedWithFade(effect: Effect): void {
-    this.submitted(effect)
-    if (showsLight(effect)) this.fadeMs = effect.transitions[0].transform.duration
-  }
-
   /** How long the flash that began at {@link startedAt} fades in before it reaches its level. */
   public fadeInMs(): number {
     return this.fadeMs
   }
 
-  /** Starts over as {@link reset} does, from a flash at `startedAt` fading in for `fadeInMs`. */
+  /** Starts over from a flash at `startedAt` fading in for `fadeInMs`, with no step waiting. */
   public resetWithFade(startedAt: number | null, fadeInMs: number): void {
-    this.reset(startedAt)
+    this.litAt = startedAt
     this.fadeMs = fadeInMs
+    this.waitingOn = null
+    this.eventsLeft = 0
   }
 }

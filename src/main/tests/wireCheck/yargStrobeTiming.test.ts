@@ -46,7 +46,7 @@ async function whiteSends(
   strobeMs: number,
   leadMs: number,
   cueFiles?: WireScenario['cueFiles'],
-): Promise<{ ms: number; white: boolean }[]> {
+): Promise<{ ms: number; white: boolean; level: number }[]> {
   const recording = await runWireScenario(
     {
       name: `yarg-${strobe}-${strobeMs}-${leadMs}`,
@@ -78,6 +78,7 @@ async function whiteSends(
     .map((send) => ({
       ms: send.ms - start,
       white: [2, 3, 4].every((channel) => (send.buffer[channel] ?? 0) > 200),
+      level: Math.min(...[2, 3, 4].map((channel) => send.buffer[channel] ?? 0)),
     }))
 }
 
@@ -95,6 +96,20 @@ function strobeSlowLitAfter(condition: string, delayMs = 0): Record<string, unkn
   const lit = strobe.nodes.actions.find((action: { id: string }) => action.id.endsWith('-lit'))
   lit.timing.waitForCondition = { source: 'literal', value: condition }
   lit.timing.waitForTime = { source: 'literal', value: delayMs }
+  return library
+}
+
+/** Stage Kit with `strobe`'s lit step fading in over `fadeMs`. */
+function strobeLitFadingIn(strobe: StrobeState, fadeMs: number): Record<string, unknown> {
+  const library = JSON.parse(
+    fs.readFileSync(
+      path.join(__dirname, '../../../../resources/defaults/node-data', STAGE_KIT),
+      'utf-8',
+    ),
+  )
+  const cue = library.cues.find((entry: { cueType: string }) => entry.cueType === strobe)
+  const lit = cue.nodes.actions.find((action: { id: string }) => action.id.endsWith('-lit'))
+  lit.timing.duration = { source: 'literal', value: fadeMs }
   return library
 }
 
@@ -141,6 +156,14 @@ describe('YARG Stage Kit strobe first flash', () => {
       expect(firstFlashOnWire(sends)).toBeGreaterThanOrEqual(2 * SEND_MS)
     },
   )
+
+  it('light a strobe whose flash fades in for 200 ms, pulsed for 4 ms, to full white', async () => {
+    const sends = await whiteSends('Strobe_Fast', 4, 0, {
+      [STAGE_KIT]: strobeLitFadingIn('Strobe_Fast', 200),
+    })
+
+    expect(Math.max(...sends.map((send) => send.level))).toBe(255)
+  })
 
   const busyCases = STROBES.flatMap((strobe) =>
     [4, 500].flatMap((strobeMs) =>
