@@ -104,26 +104,31 @@ const evaluated = new Map()
  * jest.config.js as `commit` has it, evaluated from a copy in a scratch directory beside a
  * package.json carrying that commit's module type.
  * @param {string} commit
- * @returns {Promise<Record<string, unknown> | null>} null when the commit has no jest.config.js
+ * @returns {Promise<Record<string, unknown> | null>} null when the commit has no jest.config.js,
+ *   and rejected when git cannot read the commit or its config
  */
 function configAt(commit) {
   const sha = commitOf(commit)
-  if (sha === null) return Promise.resolve(null)
+  if (sha === null) return Promise.reject(new Error(`git could not read the commit ${commit}`))
   if (!evaluated.has(sha)) {
-    evaluated.set(
-      sha,
-      (async () => {
-        const text = git(['show', `${sha}:${CONFIG}`])
-        if (text === null) return null
-        const manifest = git(['show', `${sha}:package.json`])
-        const type = (manifest && JSON.parse(manifest).type) || 'commonjs'
-        const dir = join(scratch, sha)
-        mkdirSync(dir)
-        writeFileSync(join(dir, 'package.json'), JSON.stringify({ type }))
-        writeFileSync(join(dir, CONFIG), text)
-        return evaluate(join(dir, CONFIG))
-      })(),
-    )
+    const unreadable = new Error(`git could not read ${CONFIG} at ${sha.slice(0, 8)}`)
+    const config = (async () => {
+      const listed = git(['ls-tree', '--name-only', sha, '--', CONFIG])
+      if (listed === null) throw unreadable
+      if (listed === '') return null
+      const text = git(['show', `${sha}:${CONFIG}`])
+      if (text === null) throw unreadable
+      const manifest = git(['show', `${sha}:package.json`])
+      const type = (manifest && JSON.parse(manifest).type) || 'commonjs'
+      const dir = join(scratch, sha)
+      mkdirSync(dir)
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ type }))
+      writeFileSync(join(dir, CONFIG), text)
+      return evaluate(join(dir, CONFIG))
+    })()
+    // Comparisons await it in turn, so it can fail before anything awaits it.
+    config.catch(() => {})
+    evaluated.set(sha, config)
   }
   return evaluated.get(sha)
 }
@@ -291,14 +296,25 @@ try {
       unfound = true
       continue
     }
-    const baseConfig = await configAt(base)
+    let baseConfig
+    let currentConfig
+    try {
+      baseConfig = await configAt(base)
+      currentConfig = await current
+    } catch (error) {
+      console.error(
+        `${what}: ${error instanceof Error ? error.message : error}, against ${against}`,
+      )
+      failed = true
+      continue
+    }
     if (baseConfig === null) {
       console.log(`Coverage settings: ${against} has no ${CONFIG} to compare ${what} with, skipped`)
       continue
     }
     compared.push(against)
     const lines = [
-      ...loosenedCoverage((await current) ?? {}, baseConfig),
+      ...loosenedCoverage(currentConfig ?? {}, baseConfig),
       ...narrowedCommandLines(commandTextsAt(at), commandTextsAt(base)),
       ...droppedCoverageRuns(commandTextsAt(at), commandTextsAt(base)),
     ]
@@ -309,6 +325,11 @@ try {
   }
 } finally {
   rmSync(scratch, { recursive: true, force: true })
+}
+
+if (compared.length === 0 && !failed && !unfound) {
+  console.error(`Coverage settings: no base has a ${CONFIG} to compare with`)
+  unfound = true
 }
 
 /** @type {string[]} */

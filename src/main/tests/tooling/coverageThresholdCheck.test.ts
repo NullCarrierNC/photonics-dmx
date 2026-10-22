@@ -88,7 +88,7 @@ function fixture(branch = 'development') {
     return { status: result.status, out: `${result.stdout}${result.stderr}` }
   }
 
-  return { git, write, commit, run }
+  return { dir, git, write, commit, run }
 }
 
 describe('coverage-threshold-check against the base CI names', () => {
@@ -238,6 +238,35 @@ describe('coverage-threshold-check without a branch base', () => {
 
     expect(status).toBe(1)
     expect(out).toContain('refs/heads/trunk: found no commit at its branch base to compare with')
+  })
+})
+
+describe('coverage-threshold-check on a base it cannot read', () => {
+  it('fails when git cannot read the base config', () => {
+    const repo = fixture()
+    const before = repo.git('rev-parse', 'HEAD')
+    repo.commit({ 'jest.config.js': jestConfig(85) })
+    const blob = repo.git('rev-parse', `${before}:jest.config.js`)
+    rmSync(join(repo.dir, '.git/objects', blob.slice(0, 2), blob.slice(2)))
+
+    const { status, out } = repo.run(before)
+
+    expect(status).toBe(1)
+    expect(out).toContain(
+      `git could not read jest.config.js at ${before.slice(0, 8)}, against where HEAD meets COVERAGE_BASE_REF`,
+    )
+  })
+
+  it('fails when no base has a config to compare with', () => {
+    const repo = fixture()
+    repo.git('rm', '-q', 'jest.config.js')
+    repo.git('commit', '-q', '-m', 'drop the config')
+    repo.write({ 'jest.config.js': jestConfig(80) })
+
+    const { status, out } = repo.run()
+
+    expect(status).toBe(1)
+    expect(out).toContain('Coverage settings: no base has a jest.config.js to compare with')
   })
 })
 
