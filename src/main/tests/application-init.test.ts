@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import type { HelpMenuActions } from '../menu'
 
 const createMainWindow = jest.fn()
@@ -97,22 +97,36 @@ import { PACKAGED_SMOKE_ENV } from '../packagedSmoke'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { resetLogConfiguration, setLogSink } from '../../shared/logger'
 
-/** Resets every mock init() reaches, so each test starts from the defaults. */
-function resetInitMocks(): void {
-  jest.clearAllMocks()
-  controllerInit.mockReset()
-  controllerShutdown.mockReset()
-  controllerShutdown.mockResolvedValue(undefined)
-  createMainWindow.mockReset()
-  getMainWindow.mockReset()
-  setControllerManager.mockReset()
-  setupIpcHandlers.mockReset()
-  setupMenu.mockReset()
+/**
+ * Puts every module-level mock back to its default, return values and queued implementations
+ * included, so each test starts from the same state whatever ran before it.
+ */
+function resetMocks(): void {
+  for (const mock of [
+    createMainWindow,
+    setControllerManager,
+    setupIpcHandlers,
+    setupMenu,
+    controllerInit,
+    focusMainWindow,
+    startNotices,
+    requestPage,
+  ]) {
+    mock.mockReset()
+  }
+  getMainWindow.mockReset().mockReturnValue(null)
+  controllerShutdown.mockReset().mockResolvedValue(undefined)
+  closeAllWindows.mockReset().mockResolvedValue(undefined)
+  closeWindowsForQuit.mockReset().mockResolvedValue(true)
+  isQuitting.mockReset().mockReturnValue(false)
+  configSettled.mockReset().mockResolvedValue(undefined)
+  disposeNotices.mockReset().mockResolvedValue(undefined)
+  checkNotices.mockReset().mockResolvedValue({ outcome: 'up-to-date' })
 }
 
-describe('Application init', () => {
-  beforeEach(resetInitMocks)
+beforeEach(resetMocks)
 
+describe('Application init', () => {
   it('brings up the window and IPC before the controllers', async () => {
     const order: string[] = []
     createMainWindow.mockImplementation(() => order.push('window'))
@@ -158,7 +172,6 @@ describe('Application init', () => {
     listeners.get('ready-to-show')?.()
 
     expect(startNotices).toHaveBeenCalledTimes(1)
-    getMainWindow.mockReturnValue(null)
   })
 
   it('stops the notice checks on shutdown', async () => {
@@ -215,12 +228,6 @@ describe('Application init', () => {
 })
 
 describe('Application shutdown watchdog', () => {
-  beforeEach(() => {
-    jest.clearAllMocks()
-    controllerShutdown.mockReset()
-    controllerShutdown.mockResolvedValue(undefined)
-  })
-
   /** Records the forced exit in `order` and leaves the test process running. */
   function recordExit(order: string[]) {
     return jest.spyOn(process, 'exit').mockImplementation(((): never => {
@@ -264,10 +271,10 @@ describe('Application shutdown watchdog', () => {
     const exit = recordExit(order)
     setLogSink(() => {})
     controllerInit.mockResolvedValue(undefined)
-    const application = new Application()
-    await application.init()
-    jest.useFakeTimers()
     try {
+      const application = new Application()
+      await application.init()
+      jest.useFakeTimers()
       application.flushLogs = async () => {}
 
       void application.shutdown()
@@ -284,27 +291,18 @@ describe('Application shutdown watchdog', () => {
 })
 
 describe('Application activate', () => {
-  beforeEach(() => {
-    createMainWindow.mockReset()
-    getMainWindow.mockReset()
-  })
-
   it('reopens the main window when only another window is open', () => {
-    getMainWindow.mockReturnValue(null)
-
     new Application().handleActivate()
 
     expect(createMainWindow).toHaveBeenCalledTimes(1)
   })
 
   it('opens no window while the app closes its windows to quit', () => {
-    getMainWindow.mockReturnValue(null)
     isQuitting.mockReturnValue(true)
 
     new Application().handleActivate()
 
     expect(createMainWindow).not.toHaveBeenCalled()
-    isQuitting.mockReturnValue(false)
   })
 
   it('leaves an open main window where it is', () => {
@@ -317,12 +315,6 @@ describe('Application activate', () => {
 })
 
 describe('Application quit', () => {
-  beforeEach(() => {
-    jest.clearAllMocks()
-    controllerShutdown.mockReset()
-    controllerShutdown.mockResolvedValue(undefined)
-  })
-
   it('answers whether every window closed for a Quit', async () => {
     closeWindowsForQuit.mockResolvedValueOnce(false)
 
@@ -369,12 +361,6 @@ describe('Application Help menu', () => {
     webContents: { send, isLoading: () => loading },
   })
 
-  beforeEach(resetInitMocks)
-
-  afterEach(() => {
-    getMainWindow.mockReturnValue(null)
-  })
-
   it('leaves the Check for Updates check to the Notifications page', async () => {
     const actions = await helpActions(loadedWindow())
 
@@ -410,8 +396,6 @@ describe('Application Help menu', () => {
 })
 
 describe('Application Help documentation', () => {
-  beforeEach(resetInitMocks)
-
   it('opens the documentation in the browser', async () => {
     controllerInit.mockResolvedValue(undefined)
     await new Application().init()
