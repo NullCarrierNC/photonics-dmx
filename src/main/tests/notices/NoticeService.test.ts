@@ -74,6 +74,7 @@ function launch(fetch: NoticeFetch, appVersion = '0.8.0', now = () => NOW) {
     broadcast: (snapshot) => broadcasts.push(snapshot),
     openExternal: async (url) => {
       opened.push(url)
+      return true
     },
     now,
     timeoutMs: 50,

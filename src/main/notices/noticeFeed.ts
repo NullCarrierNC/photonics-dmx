@@ -12,6 +12,7 @@ import {
   type NoticeImage,
 } from '../../shared/notices'
 import { isPlainObject } from '../../shared/plainObject'
+import { parseExternalLink } from '../externalLinks'
 
 const NOTICE_TITLE_MAX_CHARS = 200
 const NOTICE_SUMMARY_MAX_CHARS = 280
@@ -37,13 +38,12 @@ function parseUrl(raw: string): URL | null {
 }
 
 /**
- * Whether a notice link may open in the browser: https on photonics.rocks, or on github.com under
- * the NullCarrierNC owner (matched case-sensitively), with no credentials or port.
+ * Whether a notice link may open in the browser: an allowed external link on photonics.rocks, or
+ * on github.com under the NullCarrierNC owner (matched case-sensitively).
  */
 export function isAllowedNoticeLink(raw: string): boolean {
-  const url = parseUrl(raw)
-  if (!url || url.protocol !== 'https:') return false
-  if (url.username !== '' || url.password !== '' || url.port !== '') return false
+  const url = parseExternalLink(raw)
+  if (!url) return false
   if (url.hostname === PHOTONICS_HOST) return true
   return (
     url.hostname === GITHUB_HOST &&
