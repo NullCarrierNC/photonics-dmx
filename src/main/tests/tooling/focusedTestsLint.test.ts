@@ -62,6 +62,24 @@ describe('lint on focused and skipped tests', () => {
     expect(refusedLines(messages)).toEqual([1, 3, 5, 7, 8, 9])
   }, 60_000)
 
+  it('refuses a destructured, computed, renamed or reached-through skip or focus', () => {
+    const messages = lintTestFile([
+      "import { it as spec, describe } from '@jest/globals'",
+      'const { skip } = it',
+      "skip('a', () => {})",
+      'const { only: focus } = describe',
+      "focus('b', () => {})",
+      "it['skip']('c', () => {})",
+      "test.concurrent['only']('d', async () => {})",
+      'const block = describe',
+      "block.skip('e', () => {})",
+      "globalThis.it.skip('f', () => {})",
+      "spec('g', () => {})",
+    ])
+
+    expect(refusedLines(messages)).toEqual([1, 2, 4, 6, 7, 8, 10])
+  }, 60_000)
+
   it('accepts plain tests and a skip chosen by platform', () => {
     const messages = lintTestFile([
       "const itUnlessWin32 = process.platform === 'win32' ? it.skip : it",
@@ -69,6 +87,8 @@ describe('lint on focused and skipped tests', () => {
       "const itAsUser = process.platform === 'win32' || process.getuid?.() === 0 ? it.skip : it",
       "itAsUser('b', () => {})",
       "const describeOnWin32 = process.platform !== 'win32' ? describe.skip : describe",
+      "const itOnWin32 = process.platform === 'win32' ? it : it['skip']",
+      'const { each } = it',
       "describe('c', () => {",
       "  it.each([1])('d %s', () => {})",
       "  test('e', () => {})",
