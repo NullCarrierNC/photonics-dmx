@@ -153,6 +153,24 @@ describe('StrobePeakLatch', () => {
     expect(dip).toEqual(color(0, 240, 0, 100))
   })
 
+  it('takes full white over a dimmed look with a primary at full', () => {
+    const latch = new StrobePeakLatch()
+    latch.beginFrame(true)
+
+    latch.resolve('l1', true, color(0, 0, 255, 100))
+
+    expect(latch.resolve('l1', true, color(255, 255, 255, 255))).toEqual(color(255, 255, 255, 255))
+  })
+
+  it('takes full white over a saturated look at full', () => {
+    const latch = new StrobePeakLatch()
+    latch.beginFrame(true)
+
+    latch.resolve('l1', true, color(0, 255, 255, 255))
+
+    expect(latch.resolve('l1', true, color(255, 255, 255, 255))).toEqual(color(255, 255, 255, 255))
+  })
+
   it('gives up every peak once the strobe ends', () => {
     const latch = new StrobePeakLatch()
     latch.beginFrame(true)

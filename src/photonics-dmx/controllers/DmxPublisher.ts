@@ -729,8 +729,8 @@ export class DmxPublisher {
         // into rgb/intensity, so the post-blend stream swings between the peak (highest-opacity)
         // colour and the underlying primary cue. For a strobe-channel light we want a steady
         // colour while its hardware strobe channel does the chopping, so we track the brightest
-        // sample seen since the strobe became active and always emit that. Brightness metric is
-        // max(intensity, r, g, b) so a future constant-intensity coloured strobe still latches.
+        // sample seen since the strobe became active and always emit that. Brightness is what the
+        // fixture emits, rgb scaled by its dimmer, so a dimmed look never outshines full white.
         const held = this._strobePeakLatch.resolve(lightId, strobeChannelActive, {
           red: r,
           green: g,

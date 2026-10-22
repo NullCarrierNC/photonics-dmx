@@ -58,14 +58,26 @@ export function resolveMovingHeadAxes(
 /** A colour the latch is holding for one light. */
 export type LatchedColor = { red: number; green: number; blue: number; intensity: number }
 
+/** How bright a fixture shows a colour: its brightest primary, scaled by the fixture's dimmer. */
+function emittedLevel(color: LatchedColor): number {
+  return Math.max(color.red, color.green, color.blue) * color.intensity
+}
+
+/** Whether a fixture shows `a` brighter than `b`, by its brightest primary, then all three. */
+function emitsBrighter(a: LatchedColor, b: LatchedColor): boolean {
+  const level = emittedLevel(a) - emittedLevel(b)
+  if (level !== 0) return level > 0
+  return (a.red + a.green + a.blue) * a.intensity > (b.red + b.green + b.blue) * b.intensity
+}
+
 /**
  * Holds the brightest colour a hardware-strobing fixture has shown since its strobe began.
  *
  * Stock strobe cues flash opacity, which the blender folds into rgb and intensity, so the
  * post-blend stream swings between the cue's brightest moment and the underlying primary cue. A
  * fixture whose own strobe channel does the chopping wants a steady colour instead, so the peak is
- * what it gets. Brightness is max of intensity and the three primaries, which keeps a
- * constant-intensity coloured strobe latching too.
+ * what it gets. Brightness is what the fixture emits, so full white beats a dimmed or saturated
+ * look and a coloured strobe still latches on its primaries.
  *
  * No opacity is involved: by the time light state reaches the publisher, the transition controller
  * has already consumed the strobe's opacity envelope into rgb and intensity and emits a constant
@@ -94,18 +106,16 @@ export class StrobePeakLatch {
       return color
     }
 
-    const currentLevel = Math.max(color.intensity, color.red, color.green, color.blue)
     const peak = this.peaks.get(lightId)
     if (!peak) {
       // A first frame that is fully dark is pre-peak, so emit as-is until something non-zero lands.
-      if (currentLevel > 0) {
+      if (emittedLevel(color) > 0) {
         this.peaks.set(lightId, { ...color })
       }
       return color
     }
 
-    const peakLevel = Math.max(peak.intensity, peak.red, peak.green, peak.blue)
-    if (currentLevel > peakLevel) {
+    if (emitsBrighter(color, peak)) {
       this.peaks.set(lightId, { ...color })
       return color
     }
