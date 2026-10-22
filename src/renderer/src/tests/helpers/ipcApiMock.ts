@@ -77,6 +77,7 @@ const ANSWERS: Api = {
     success: true,
     isYargEnabled: false,
     isRb3Enabled: false,
+    liveInput: null,
     rb3Mode: 'none',
     senderStatus: { sacn: false, artnet: false, enttecpro: false, opendmx: false, ipc: false },
   }),

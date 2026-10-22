@@ -241,11 +241,13 @@ describe('CuePreviewRb3e game-mode display', () => {
         listener: 'rb3',
         enabled: false,
         mode: 'none',
+        liveInput: null,
       })
       emitIpc(RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED, {
         listener: 'rb3',
         enabled: true,
         mode: 'cue',
+        liveInput: 'RB3E',
       })
     })
     await fire(RENDERER_RECEIVE.CUE_HANDLED, gameplayFrame())

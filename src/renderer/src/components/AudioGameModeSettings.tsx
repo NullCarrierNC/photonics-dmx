@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react'
-import { addIpcListener, removeIpcListener } from '../utils/ipcHelpers'
+import React, { useCallback, useState } from 'react'
+import { onPush, useMainState } from '../hooks/useMainState'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import type { AudioGameModeConfig } from '../../../shared/ipcTypes'
 import { getAudioGameMode, setAudioGameMode } from '../ipcApi'
@@ -23,28 +23,22 @@ const AudioGameModeSettings: React.FC = () => {
     setCueDurationMax(config.cueDurationMax)
   }, [])
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const config = await getAudioGameMode()
-        applyConfig(config)
-      } catch (e) {
-        log.error('Failed to load audio game mode settings', e)
-        setError('Failed to load Game Mode settings')
-      } finally {
-        setLoading(false)
-      }
-    }
-    void load()
+  const takeConfig = (config: AudioGameModeConfig): void => {
+    applyConfig(config)
+    setLoading(false)
+  }
 
-    const onUpdate = (config: AudioGameModeConfig) => {
-      applyConfig(config)
-    }
-    addIpcListener(RENDERER_RECEIVE.AUDIO_GAME_MODE_UPDATE, onUpdate)
-    return () => {
-      removeIpcListener(RENDERER_RECEIVE.AUDIO_GAME_MODE_UPDATE, onUpdate)
-    }
-  }, [applyConfig])
+  useMainState({
+    read: getAudioGameMode,
+    apply: takeConfig,
+    failed: (e, newest) => {
+      log.error('Failed to load audio game mode settings', e)
+      if (!newest) return
+      setError('Failed to load Game Mode settings')
+      setLoading(false)
+    },
+    pushes: [onPush(RENDERER_RECEIVE.AUDIO_GAME_MODE_UPDATE, takeConfig)],
+  })
 
   const persist = async (updates: Partial<AudioGameModeConfig>) => {
     setSaving(true)

@@ -1,10 +1,7 @@
-import { useEffect } from 'react'
 import { useSetAtom } from 'jotai'
 import { myDmxLightsAtom } from '../atoms'
-import type { DmxFixture } from '../../../photonics-dmx/types'
 import { getMyLights } from '../ipcApi'
-import { registerIpcListener } from '../utils/ipcHelpers'
-import { useLatestGenerationGate } from './useLatestGenerationGate'
+import { onPush, useMainState } from './useMainState'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { createLogger } from '../../../shared/logger'
 
@@ -17,29 +14,12 @@ const log = createLogger('useMyLightsSync')
  */
 export function useMyLightsSync(): void {
   const setMyLights = useSetAtom(myDmxLightsAtom)
-  const { nextGeneration, isCurrentGeneration } = useLatestGenerationGate()
 
-  useEffect(() => {
-    const read = (): void => {
-      const token = nextGeneration()
-      getMyLights().then(
-        (lights) => {
-          if (isCurrentGeneration(token)) setMyLights(lights ?? [])
-        },
-        (error: unknown) => log.error('Failed to read the configured lights:', error),
-      )
-    }
-    const take = (lights: DmxFixture[]): void => {
-      nextGeneration()
-      setMyLights(lights)
-    }
-
-    read()
-    const stopRestart = registerIpcListener(RENDERER_RECEIVE.CONTROLLERS_RESTARTED, read)
-    const stopChanged = registerIpcListener(RENDERER_RECEIVE.MY_LIGHTS_CHANGED, take)
-    return () => {
-      stopRestart()
-      stopChanged()
-    }
-  }, [setMyLights, nextGeneration, isCurrentGeneration])
+  useMainState({
+    read: getMyLights,
+    apply: (lights) => setMyLights(lights ?? []),
+    failed: (error) => log.error('Failed to read the configured lights:', error),
+    rereadOn: [RENDERER_RECEIVE.CONTROLLERS_RESTARTED],
+    pushes: [onPush(RENDERER_RECEIVE.MY_LIGHTS_CHANGED, setMyLights)],
+  })
 }

@@ -6,6 +6,7 @@ import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders
 import { ipcApiMock, resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import { emitIpc, resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import { liveInputAtom } from '../atoms'
 
 jest.mock(
   '../ipcApi',
@@ -33,6 +34,7 @@ beforeEach(() => {
     success: true,
     isYargEnabled: true,
     isRb3Enabled: false,
+    liveInput: 'YARG',
   } as never)
   ipcApiMock.getAudioEnabled.mockResolvedValue(false as never)
   ipcApiMock.getAudioGameMode.mockResolvedValue({ enabled: false } as never)
@@ -52,8 +54,12 @@ describe('listener switches in every window', () => {
     await waitFor(() => expect(yarg).toHaveAttribute('aria-checked', 'true'))
 
     act(() => {
-      emitIpc(RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED, { listener: 'yarg', enabled: false })
-      emitIpc(RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED, { enabled: true })
+      emitIpc(RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED, {
+        listener: 'yarg',
+        enabled: false,
+        liveInput: null,
+      })
+      emitIpc(RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED, { enabled: true, liveInput: 'Audio' })
     })
 
     expect(yarg).toHaveAttribute('aria-checked', 'false')
@@ -61,6 +67,25 @@ describe('listener switches in every window', () => {
     const audio = screen.getByRole('switch', { name: 'Enable Audio' })
     expect(audio).toHaveAttribute('aria-checked', 'true')
     expect(audio).toBeEnabled()
+  })
+
+  it('holds the input main says owns the rig, as each start and stop announces it', async () => {
+    const { store } = renderWithProviders(<WindowShell>{null}</WindowShell>)
+    await waitFor(() => expect(store.get(liveInputAtom)).toBe('YARG'))
+
+    act(() =>
+      emitIpc(RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED, { enabled: true, liveInput: 'Audio' }),
+    )
+    expect(store.get(liveInputAtom)).toBe('Audio')
+    act(() =>
+      emitIpc(RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED, {
+        listener: 'rb3',
+        enabled: true,
+        mode: 'cue',
+        liveInput: 'RB3E',
+      }),
+    )
+    expect(store.get(liveInputAtom)).toBe('RB3E')
   })
 
   it('locks the Audio Preview switch while YARG runs', async () => {

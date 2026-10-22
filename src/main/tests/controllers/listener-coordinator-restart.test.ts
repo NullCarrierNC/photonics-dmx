@@ -60,6 +60,7 @@ function makeDeps(): ListenerCoordinatorDeps {
     sendSenderError: jest.fn(),
     sendToAllWindows: jest.fn(),
     runtimeBroadcaster: noopRuntimeBroadcaster(),
+    getLiveInput: () => null,
     setCueHandlerRef: jest.fn(),
     setRb3CueHandlerRef: jest.fn(),
     getRb3ProcessingMode: () => 'direct',

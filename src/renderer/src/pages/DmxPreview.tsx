@@ -10,14 +10,14 @@ import CuePreview from '@renderer/components/CuePreview'
 import DmxRigSelector from '@renderer/components/DmxRigSelector'
 import AudioCueSelectorPanel from '@renderer/components/AudioCueSelectorPanel'
 import { useDmxPreview } from '@renderer/hooks/useDmxPreview'
-import { useCuePreviewInputPlatform } from '@renderer/hooks/useCuePreviewInputPlatform'
+import { liveInputAtom } from '@renderer/atoms'
 import PreviewRigStatusMessage from '@renderer/components/PreviewRigStatusMessage'
 import { lightingPrefsAtom } from '@renderer/atoms'
 
 const DmxPreview: React.FC = () => {
   const rigPicker = usePreviewRigPicker()
   const { selectedRig, rigConfig, status } = useDmxPreview()
-  const platform = useCuePreviewInputPlatform()
+  const platform = useAtomValue(liveInputAtom)
   const prefs = useAtomValue(lightingPrefsAtom)
 
   return (
@@ -39,15 +39,15 @@ const DmxPreview: React.FC = () => {
       <hr className="my-6 border-gray-200 dark:border-gray-600" />
 
       {/* Audio Reactive Cue Selector - shown when Audio is the active input platform */}
-      {platform === 'AUDIO' && <AudioCueSelectorPanel className="mb-4" />}
+      {platform === 'Audio' && <AudioCueSelectorPanel className="mb-4" />}
 
       {selectedRig !== null && rigConfig !== null && (
         <>
           <StrobeChannelPreviewNotice lightingConfig={rigConfig} className="mb-3" />
           <DockedLightsDmxPreview lightingConfig={rigConfig} />
           <CuePreview
-            className={platform === 'AUDIO' ? 'mt-6' : ''}
-            showAudioQuickControls={platform === 'AUDIO'}
+            className={platform === 'Audio' ? 'mt-6' : ''}
+            showAudioQuickControls={platform === 'Audio'}
           />
           <LiveLightsDmxChannelsPreview lightingConfig={rigConfig} />
         </>

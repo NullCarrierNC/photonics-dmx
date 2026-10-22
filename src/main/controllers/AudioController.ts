@@ -1,4 +1,5 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
+import type { LiveInput } from '../../shared/liveInput'
 import { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
 import { DmxLightManager } from '../../photonics-dmx/controllers/DmxLightManager'
 import { ILightingController } from '../../photonics-dmx/controllers/sequencer/interfaces'
@@ -34,6 +35,8 @@ export interface AudioControllerDeps {
   config: ConfigurationManager
   sendToAllWindows: (channel: string, ...args: unknown[]) => void
   runtimeBroadcaster: RuntimeBroadcaster
+  /** The input that owns the rig, which each start and stop announcement carries. */
+  getLiveInput: () => LiveInput | null
 }
 
 type AudioDataHandler = (event: Pick<IpcMainEvent, 'sender' | 'senderFrame'>, data: unknown) => void
@@ -189,7 +192,10 @@ export class AudioController {
       this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_ENABLE, this.deps.config.getAudioConfig())
       log.info('Sent audio:enable to renderer')
       this.isAudioEnabled = true
-      this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED, { enabled: true })
+      this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED, {
+        enabled: true,
+        liveInput: this.deps.getLiveInput(),
+      })
       log.info('Audio enabled successfully')
       return { success: true }
     } catch (error) {
@@ -234,7 +240,10 @@ export class AudioController {
     this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_DISABLE, undefined)
     log.info('Sent audio:disable to renderer')
     this.isAudioEnabled = false
-    this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED, { enabled: false })
+    this.deps.sendToAllWindows(RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED, {
+      enabled: false,
+      liveInput: this.deps.getLiveInput(),
+    })
     steps.rethrowFirst()
     log.info('Audio disabled successfully')
   }

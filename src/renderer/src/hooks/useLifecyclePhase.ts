@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { getLifecyclePhase } from '../ipcApi'
-import { registerIpcListener } from '../utils/ipcHelpers'
+import { onPush, useMainState } from './useMainState'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import type { LifecyclePhase } from '../../../shared/ipcTypes'
 import { createLogger } from '../../../shared/logger'
@@ -19,24 +19,12 @@ export function useLifecyclePhase(): LifecyclePhase {
   // 'initializing' is the seed used until the first GET_PHASE resolves; it matches the main-process default.
   const [phase, setPhase] = useState<LifecyclePhase>('initializing')
 
-  useEffect(() => {
-    let seedStale = false
-    const stop = registerIpcListener(RENDERER_RECEIVE.LIFECYCLE_PHASE_CHANGED, (next) => {
-      seedStale = true
-      setPhase(next)
-    })
-    getLifecyclePhase()
-      .then((current) => {
-        if (!seedStale) setPhase(current)
-      })
-      .catch((err) => {
-        log.error('Failed to fetch initial lifecycle phase', err)
-      })
-    return () => {
-      seedStale = true
-      stop()
-    }
-  }, [])
+  useMainState({
+    read: getLifecyclePhase,
+    apply: setPhase,
+    failed: (err) => log.error('Failed to fetch initial lifecycle phase', err),
+    pushes: [onPush(RENDERER_RECEIVE.LIFECYCLE_PHASE_CHANGED, setPhase)],
+  })
 
   return phase
 }

@@ -3,6 +3,7 @@ import { useBlackoutShortcut } from '../hooks/useBlackoutShortcut'
 import { useMasterOutputSync } from '../hooks/useMasterOutputSync'
 import { useAudioEnabledSync } from '../hooks/useAudioEnabledSync'
 import { useListenerEnabledSync } from '../hooks/useListenerEnabledSync'
+import { useLiveInputSync } from '../hooks/useLiveInputSync'
 import { useAccessoriesSync } from '../hooks/useAccessoriesSync'
 import { useAccessoryKeyTriggers } from '../hooks/useAccessoryKeyTriggers'
 import { ToastStack } from './Toast'
@@ -19,6 +20,7 @@ const WindowShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   useMasterOutputSync()
   useAudioEnabledSync()
   useListenerEnabledSync()
+  useLiveInputSync()
   useAccessoriesSync()
   useAccessoryKeyTriggers()
   useBlackoutShortcut()

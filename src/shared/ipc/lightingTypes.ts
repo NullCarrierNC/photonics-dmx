@@ -5,6 +5,7 @@
  */
 
 import { LIGHT } from '../ipcChannels'
+import type { LiveInput } from '../liveInput'
 import type { CueType } from '../../photonics-dmx/cues/types/cueTypes'
 import type { Rb3RunningMode } from './listenerTypes'
 import type {
@@ -28,6 +29,7 @@ export interface LightingInvokeMap {
           success: true
           isYargEnabled: boolean
           isRb3Enabled: boolean
+          liveInput: LiveInput | null
           rb3Mode: Rb3RunningMode
           senderStatus: {
             sacn: boolean

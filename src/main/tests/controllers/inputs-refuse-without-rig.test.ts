@@ -74,6 +74,7 @@ function listenerDeps(
     sendSenderError: jest.fn(),
     sendToAllWindows: jest.fn(),
     runtimeBroadcaster: noopRuntimeBroadcaster(),
+    getLiveInput: () => null,
     setCueHandlerRef: jest.fn(),
     setRb3CueHandlerRef: jest.fn(),
     getRb3ProcessingMode: () => mode,
@@ -145,6 +146,7 @@ describe.each(NO_RIG_CHAINS)('starting an input with %s', (_, chains) => {
       config: {} as ConfigurationManager,
       sendToAllWindows,
       runtimeBroadcaster: noopRuntimeBroadcaster(),
+      getLiveInput: () => null,
     } satisfies AudioControllerDeps)
 
     const result = await controller.enableAudio(true, async () => {})

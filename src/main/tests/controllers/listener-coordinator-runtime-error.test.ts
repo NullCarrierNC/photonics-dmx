@@ -103,6 +103,7 @@ function makeDeps(
     sendSenderError: jest.fn(),
     sendToAllWindows,
     runtimeBroadcaster: noopRuntimeBroadcaster(),
+    getLiveInput: () => null,
     setCueHandlerRef: jest.fn(),
     setRb3CueHandlerRef: jest.fn(),
     getRb3ProcessingMode: () => options.mode ?? 'direct',
@@ -172,7 +173,7 @@ describe('ListenerCoordinator enable result', () => {
     )
     expect(announced.at(-1)).toEqual([
       RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED,
-      { listener: 'yarg', enabled: false },
+      { listener: 'yarg', enabled: false, liveInput: null },
     ])
 
     expect(await lc.enableYarg(true, async () => {})).toEqual({ success: true })

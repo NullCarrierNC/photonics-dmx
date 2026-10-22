@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { act, fireEvent, screen } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
+import { emitIpc, resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
+import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import type { AudioGameModeConfig } from '../../../shared/ipcTypes'
 import * as ipcApi from '../ipcApi'
 import AudioGameModeSettings from './AudioGameModeSettings'
 
@@ -44,11 +47,23 @@ async function commit(box: HTMLInputElement, value: string): Promise<void> {
 describe('AudioGameModeSettings cue duration boxes', () => {
   beforeEach(() => {
     resetIpcApiMock()
+    resetIpcListenerStub()
     getAudioGameMode.mockResolvedValue(stored as never)
     setAudioGameMode.mockImplementation(async (updates) => ({
       success: true,
       config: { ...stored, ...updates },
     }))
+  })
+
+  it('keeps a game mode main announces before its read answers', async () => {
+    let answerRead!: (config: AudioGameModeConfig) => void
+    getAudioGameMode.mockImplementationOnce(() => new Promise((resolve) => (answerRead = resolve)))
+    renderWithProviders(<AudioGameModeSettings />)
+
+    act(() => emitIpc(RENDERER_RECEIVE.AUDIO_GAME_MODE_UPDATE, { ...stored, cueDurationMin: 15 }))
+    await act(async () => answerRead(stored))
+
+    expect(screen.getByLabelText('Minimum cue duration')).toHaveValue(15)
   })
 
   it('writes nothing when the boxes are only focused and left', async () => {

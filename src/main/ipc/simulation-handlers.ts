@@ -6,6 +6,7 @@ import { LifecycleAbortedError } from '../controllers/ControllerLifecycle'
 import {
   SIMULATION_UNAVAILABLE,
   chainsHeldRefusal,
+  hostLiveInput,
   simulationRefusal,
   type SimulationRefusal,
 } from './simulationRefusal'
@@ -651,6 +652,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
       success: true,
       isYargEnabled: controllerManager.getIsYargEnabled(),
       isRb3Enabled: controllerManager.getIsRb3Enabled(),
+      liveInput: hostLiveInput(controllerManager),
       rb3Mode: controllerManager.getListenerLifecycle().yargRb3.getRb3Mode(),
       senderStatus: controllerManager.getSenderLifecycle().getOutputSenderStatus(),
     }

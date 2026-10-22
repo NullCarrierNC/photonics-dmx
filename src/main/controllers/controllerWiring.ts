@@ -24,6 +24,7 @@ import { VenueFrameProcessor } from '../../photonics-dmx/controllers/VenueFrameP
 import type { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
 import { readMotionPrefs } from './cueRuntimeDomains'
 import type { LifecyclePhase } from '../../shared/ipcTypes'
+import type { LiveInput } from '../../shared/liveInput'
 import { YARG_CUE_MAX_LIFETIME_MS_DEFAULT } from '../../shared/yargCueLifetime'
 
 /**
@@ -50,6 +51,7 @@ export interface ControllerHost {
   pushValidationError(report: CueFileLoadReport): void
   refreshAudioCueSelection(): void
   getIsAudioEnabled(): boolean
+  getLiveInput(): LiveInput | null
   getLifecyclePhase(): LifecyclePhase
   pauseYarg(): Promise<void>
   pauseRb3(): Promise<void>
@@ -161,6 +163,7 @@ export function buildControllerCollaborators(
         getRb3ProcessingMode: () =>
           normalizeRb3ProcessingMode(host.getConfig().getPreference('rb3Prefs')?.processingMode),
         getDmxOutputRateHz,
+        getLiveInput: () => host.getLiveInput(),
       },
       {
         getDmxLightManager: () => host.getDmxLightManager(),
@@ -170,6 +173,7 @@ export function buildControllerCollaborators(
         config: host.getConfig(),
         sendToAllWindows,
         runtimeBroadcaster: mainRuntimeBroadcaster,
+        getLiveInput: () => host.getLiveInput(),
       },
     )
 

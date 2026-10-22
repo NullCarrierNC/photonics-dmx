@@ -57,6 +57,7 @@ function makeDeps(): ListenerCoordinatorDeps & { sendToAllWindows: jest.Mock } {
     sendSenderError: jest.fn(),
     sendToAllWindows,
     runtimeBroadcaster: noopRuntimeBroadcaster(),
+    getLiveInput: () => null,
     setCueHandlerRef: jest.fn(),
     setRb3CueHandlerRef: jest.fn(),
     getRb3ProcessingMode: () => 'direct',

@@ -97,8 +97,10 @@ function makeController(
     config,
     sendToAllWindows,
     runtimeBroadcaster: noopRuntimeBroadcaster(),
+    getLiveInput: () => (made.getIsAudioEnabled() ? 'Audio' : null),
   } as unknown as AudioControllerDeps
-  return { controller: new AudioController(deps), sendToAllWindows }
+  const made = new AudioController(deps)
+  return { controller: made, sendToAllWindows }
 }
 
 describe('AudioController motion tunables missing from prefs.json', () => {
@@ -154,6 +156,7 @@ describe('AudioController enable and disable', () => {
     expect(controller.getIsAudioEnabled()).toBe(false)
     expect(made.sendToAllWindows).toHaveBeenLastCalledWith(RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED, {
       enabled: false,
+      liveInput: null,
     })
   })
 
@@ -169,7 +172,10 @@ describe('AudioController enable and disable', () => {
     await controller.enableAudioInternal()
     await controller.disableAudio()
 
-    expect(announced()).toEqual([{ enabled: true }, { enabled: false }])
+    expect(announced()).toEqual([
+      { enabled: true, liveInput: 'Audio' },
+      { enabled: false, liveInput: null },
+    ])
   })
 
   it('opens the capture window before it tells the windows audio has started', async () => {

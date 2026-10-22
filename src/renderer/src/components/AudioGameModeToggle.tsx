@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { registerIpcListener } from '../utils/ipcHelpers'
+import { useState } from 'react'
+import { onPush, useMainState } from '../hooks/useMainState'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { getAudioGameMode, setAudioGameMode } from '../ipcApi'
 import { createLogger } from '../../../shared/logger'
@@ -20,24 +20,17 @@ const AudioGameModeToggle = ({ disabled = false, statusBar = false }: AudioGameM
   const [enabled, setEnabled] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
-    let cancelled = false
-    getAudioGameMode().then(
-      (gm) => {
-        if (!cancelled) setEnabled(gm.enabled)
-      },
-      () => {
-        if (!cancelled) setEnabled(false)
-      },
-    )
-    const cleanup = registerIpcListener(RENDERER_RECEIVE.AUDIO_GAME_MODE_UPDATE, (payload) => {
-      setEnabled(payload.enabled)
-    })
-    return () => {
-      cancelled = true
-      cleanup()
-    }
-  }, [])
+  useMainState({
+    read: getAudioGameMode,
+    apply: (gm) => setEnabled(gm.enabled),
+    failed: (error, newest) => {
+      log.error('Failed to read the audio game mode:', error)
+      if (newest) setEnabled(false)
+    },
+    pushes: [
+      onPush(RENDERER_RECEIVE.AUDIO_GAME_MODE_UPDATE, (payload) => setEnabled(payload.enabled)),
+    ],
+  })
 
   const handleSwitch = async () => {
     if (saving || disabled) return

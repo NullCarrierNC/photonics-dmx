@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events'
+import type { LiveInput } from '../../shared/liveInput'
 import { DmxLightManager } from '../../photonics-dmx/controllers/DmxLightManager'
 import { ILightingController } from '../../photonics-dmx/controllers/sequencer/interfaces'
 import { YargNetworkListener } from '../../photonics-dmx/listeners/YARG/YargNetworkListener'
@@ -52,6 +53,8 @@ export interface ListenerCoordinatorDeps {
   sendSenderError: (message: string) => void
   sendToAllWindows: (channel: string, payload: unknown) => void
   runtimeBroadcaster: RuntimeBroadcaster
+  /** The input that owns the rig, which each start and stop announcement carries. */
+  getLiveInput: () => LiveInput | null
   setCueHandlerRef: (h: CueHandler | null) => void
   setRb3CueHandlerRef: (h: CueHandler | null) => void
   getRb3ProcessingMode: () => ProcessingMode
@@ -117,7 +120,11 @@ export class ListenerCoordinator {
     }
     if (listener === 'yarg') {
       this.isYargEnabled = enabled
-      this.deps.sendToAllWindows(RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED, { listener, enabled })
+      this.deps.sendToAllWindows(RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED, {
+        listener,
+        enabled,
+        liveInput: this.deps.getLiveInput(),
+      })
       return
     }
     this.isRb3Enabled = enabled
@@ -125,6 +132,7 @@ export class ListenerCoordinator {
       listener,
       enabled,
       mode: this.getRb3Mode(),
+      liveInput: this.deps.getLiveInput(),
     })
   }
 

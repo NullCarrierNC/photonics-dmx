@@ -6,6 +6,9 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
+import { emitIpc, resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
+import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import type { AudioGameModeConfig } from '../../../shared/ipcTypes'
 import * as ipcApi from '../ipcApi'
 import {
   DEFAULT_AUDIO_CONFIG,
@@ -41,9 +44,29 @@ async function renderPanel(): Promise<HTMLInputElement> {
 describe('AudioIdleDetectionSettings', () => {
   beforeEach(() => {
     resetIpcApiMock()
+    resetIpcListenerStub()
     loadAudioConfig.mockResolvedValue({
       idleDetection: { ...DEFAULT_AUDIO_IDLE_DETECTION, enabled: true, minIdleSeconds: 12 },
     } as never)
+  })
+
+  it('keeps a game mode main announces before its read answers', async () => {
+    let answerRead!: (config: AudioGameModeConfig) => void
+    jest
+      .mocked(ipcApi.getAudioGameMode)
+      .mockImplementationOnce(() => new Promise((resolve) => (answerRead = resolve)))
+    await renderPanel()
+
+    act(() =>
+      emitIpc(RENDERER_RECEIVE.AUDIO_GAME_MODE_UPDATE, {
+        enabled: true,
+        cueDurationMin: 10,
+        cueDurationMax: 20,
+      }),
+    )
+    await act(async () => answerRead({ enabled: false, cueDurationMin: 10, cueDurationMax: 20 }))
+
+    expect(screen.queryByText(/^Enable Game Mode in Audio-Reactive Lighting/)).toBeNull()
   })
 
   it('saves nothing until the user leaves the field', async () => {

@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react'
-import type { AudioGameModeConfig } from '../../../shared/ipcTypes'
+import React, { useState } from 'react'
 import { isBrightness, isColor } from '../../../photonics-dmx/types'
 import type { Brightness, Color } from '../../../photonics-dmx/types'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { getAudioGameMode } from '../ipcApi'
-import { registerIpcListener } from '../utils/ipcHelpers'
+import { onPush, useMainState } from '../hooks/useMainState'
 import { DEFAULT_AUDIO_IDLE_DETECTION } from '../../../photonics-dmx/listeners/Audio/AudioConfig'
 import { useAudioConfigFields } from '../hooks/useAudioConfigFields'
 import { DraftNumberField } from './controls/DraftField'
@@ -40,24 +39,14 @@ const AudioIdleDetectionSettings: React.FC = () => {
   const [gameModeEnabled, setGameModeEnabled] = useState(false)
 
   // Game mode lives outside the audio config and gates this whole section.
-  useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      try {
-        const gm = await getAudioGameMode()
-        if (!cancelled) setGameModeEnabled(gm.enabled)
-      } catch (e) {
-        log.error('Failed to load game mode', e)
-      }
-    })()
-    const stop = registerIpcListener(RENDERER_RECEIVE.AUDIO_GAME_MODE_UPDATE, (cfg) =>
-      setGameModeEnabled((cfg as AudioGameModeConfig).enabled),
-    )
-    return () => {
-      cancelled = true
-      stop()
-    }
-  }, [])
+  useMainState({
+    read: getAudioGameMode,
+    apply: (gm) => setGameModeEnabled(gm.enabled),
+    failed: (e) => log.error('Failed to load game mode', e),
+    pushes: [
+      onPush(RENDERER_RECEIVE.AUDIO_GAME_MODE_UPDATE, (cfg) => setGameModeEnabled(cfg.enabled)),
+    ],
+  })
 
   const write = (patch: Partial<typeof idle>): void => {
     void audio.save({ idleDetection: { ...idle, ...patch } })

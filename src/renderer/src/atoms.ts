@@ -1,4 +1,5 @@
-import { atom, getDefaultStore } from 'jotai'
+import { atom } from 'jotai'
+import type { LiveInput } from '../../shared/liveInput'
 import { atomWithStorage, createJSONStorage } from 'jotai/utils'
 import type { AppPreferences } from '../../services/configuration/configurationDefaults'
 import {
@@ -211,6 +212,9 @@ export const rb3RunningModeAtom = atom<Rb3RunningMode>('none')
 
 export const audioListenerEnabledAtom = atom<boolean>(false)
 
+/** The input main says owns the rig, or null when none runs. */
+export const liveInputAtom = atom<LiveInput | null>(null)
+
 /**
  * Atom for storing live audio analysis data
  * Updated by AudioCaptureManager, consumed by CuePreviewAudio
@@ -226,24 +230,6 @@ export const senderOpenDmxEnabledAtom = atom<boolean>(false)
 export const openDmxComPortAtom = atom<string>('')
 
 export const senderArtNetEnabledAtom = atom<boolean>(false)
-
-/**
- * Sync all output sender toggle atoms from a main-process sender status snapshot.
- * Call this after CONTROLLERS_RESTARTED so that the UI reflects the actual runtime
- * sender state (which may have been auto-restored from persisted preferences).
- */
-export function syncOutputSenderAtoms(senderStatus: {
-  sacn: boolean
-  artnet: boolean
-  enttecpro: boolean
-  opendmx: boolean
-}): void {
-  const store = getDefaultStore()
-  store.set(senderSacnEnabledAtom, senderStatus.sacn)
-  store.set(senderArtNetEnabledAtom, senderStatus.artnet)
-  store.set(senderEnttecProEnabledAtom, senderStatus.enttecpro)
-  store.set(senderOpenDmxEnabledAtom, senderStatus.opendmx)
-}
 
 // ArtNet config derived from preferences with fallback defaults
 export const artNetConfigAtom = atom((get) => {

@@ -4,7 +4,7 @@ import { checkForNotices, getNotices } from '../ipcApi'
 import { Pages } from '../types'
 import { useGuardedNavigate } from './useGuardedNavigate'
 import { registerIpcListener } from '../utils/ipcHelpers'
-import { useLatestGenerationGate } from './useLatestGenerationGate'
+import { onPush, useMainState } from './useMainState'
 import { useToast, type ToastType } from './useToast'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import {
@@ -81,40 +81,27 @@ export function useNoticesSync(): void {
   const setLoad = useSetAtom(noticesLoadAtom)
   const navigate = useGuardedNavigate()
   const runCheck = useNoticeCheck()
-  const { nextGeneration, isCurrentGeneration } = useLatestGenerationGate()
+  const takeSnapshot = (snapshot: NoticesSnapshot): void => {
+    setNotices(snapshot)
+    setLoad('loaded')
+  }
 
+  // Declared before the mirror, so this listener is up when main answers a waiting page request
+  // on the mirror's first read.
   useEffect(() => {
-    const stopChanged = registerIpcListener(RENDERER_RECEIVE.NOTICES_CHANGED, (snapshot) => {
-      // An announcement is newer than any read still under way.
-      nextGeneration()
-      setNotices(snapshot)
-      setLoad('loaded')
-    })
     const showPageThenCheck = async (): Promise<void> => {
       if (await navigate(Pages.Notifications)) await runCheck()
     }
-    const stopOpen = registerIpcListener(
-      RENDERER_RECEIVE.NOTICES_OPEN_PAGE,
-      () => void showPageThenCheck(),
-    )
+    return registerIpcListener(RENDERER_RECEIVE.NOTICES_OPEN_PAGE, () => void showPageThenCheck())
+  }, [navigate, runCheck])
 
-    // Asked once the listeners are up, since main answers a waiting page request on this read.
-    const token = nextGeneration()
-    getNotices().then(
-      (snapshot) => {
-        if (!isCurrentGeneration(token)) return
-        setNotices(snapshot)
-        setLoad('loaded')
-      },
-      (error: unknown) => {
-        log.error('Failed to read the notices:', error)
-        if (isCurrentGeneration(token)) setLoad('failed')
-      },
-    )
-
-    return () => {
-      stopChanged()
-      stopOpen()
-    }
-  }, [setNotices, setLoad, navigate, runCheck, nextGeneration, isCurrentGeneration])
+  useMainState({
+    read: getNotices,
+    apply: takeSnapshot,
+    failed: (error, newest) => {
+      log.error('Failed to read the notices:', error)
+      if (newest) setLoad('failed')
+    },
+    pushes: [onPush(RENDERER_RECEIVE.NOTICES_CHANGED, takeSnapshot)],
+  })
 }

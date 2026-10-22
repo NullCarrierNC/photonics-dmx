@@ -9,6 +9,7 @@ import { useDmxPreview } from '../hooks/useDmxPreview'
 import { useIpcPreviewSender } from '../hooks/useIpcPreviewSender'
 import { useRigDmxValues } from '../hooks/useRigDmxValues'
 import { getDmxRig, getPrefs } from '../ipcApi'
+import { useMainState } from '../hooks/useMainState'
 import { consolePreviewRigIdAtom } from '../atoms'
 import PreviewRigStatusMessage from '../components/PreviewRigStatusMessage'
 import type { DmxRig } from '../../../photonics-dmx/types'
@@ -25,25 +26,20 @@ function useRigModePrefs(): { prefs: RigModePrefs | null; failed: boolean } {
   const [prefs, setPrefs] = useState<RigModePrefs | null>(null)
   const [failed, setFailed] = useState(false)
 
+  const read = useMainState({
+    read: getPrefs,
+    apply: ({ advancedModeEnabled, allowMultipleActiveRigs }) =>
+      setPrefs({ advancedModeEnabled, allowMultipleActiveRigs }),
+    failed: (error, newest) => {
+      log.error('Failed to read the rig mode preferences:', error)
+      if (newest) setFailed(true)
+    },
+  })
+
   useEffect(() => {
-    let closed = false
-    const read = (): void => {
-      getPrefs()
-        .then(({ advancedModeEnabled, allowMultipleActiveRigs }) => {
-          if (!closed) setPrefs({ advancedModeEnabled, allowMultipleActiveRigs })
-        })
-        .catch((error) => {
-          log.error('Failed to read the rig mode preferences:', error)
-          if (!closed) setFailed(true)
-        })
-    }
-    read()
     window.addEventListener('focus', read)
-    return () => {
-      closed = true
-      window.removeEventListener('focus', read)
-    }
-  }, [])
+    return () => window.removeEventListener('focus', read)
+  }, [read])
 
   return { prefs, failed }
 }

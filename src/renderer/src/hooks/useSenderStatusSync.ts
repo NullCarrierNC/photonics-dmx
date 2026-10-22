@@ -1,0 +1,51 @@
+import { useSetAtom } from 'jotai'
+import {
+  senderArtNetEnabledAtom,
+  senderEnttecProEnabledAtom,
+  senderOpenDmxEnabledAtom,
+  senderSacnEnabledAtom,
+} from '../atoms'
+import { getSystemStatus } from '../ipcApi'
+import { onPush, useMainState } from './useMainState'
+import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import { createLogger } from '../../../shared/logger'
+
+const log = createLogger('useSenderStatusSync')
+
+const SWITCHED_SENDERS = ['sacn', 'artnet', 'enttecpro', 'opendmx'] as const
+type SwitchedSender = (typeof SWITCHED_SENDERS)[number]
+
+function isSwitchedSender(sender: string): sender is SwitchedSender {
+  return SWITCHED_SENDERS.some((name) => name === sender)
+}
+
+/**
+ * Keeps the output sender switches on the senders main runs: read on mount and after a restart,
+ * which restores senders from preferences, and switched off when main announces a sender failed
+ * to start or lost its network.
+ */
+export function useSenderStatusSync(): void {
+  const running: Record<SwitchedSender, (value: boolean) => void> = {
+    sacn: useSetAtom(senderSacnEnabledAtom),
+    artnet: useSetAtom(senderArtNetEnabledAtom),
+    enttecpro: useSetAtom(senderEnttecProEnabledAtom),
+    opendmx: useSetAtom(senderOpenDmxEnabledAtom),
+  }
+  const stopped = ({ sender }: { sender: string }): void => {
+    if (isSwitchedSender(sender)) running[sender](false)
+  }
+
+  useMainState({
+    read: getSystemStatus,
+    apply: (status) => {
+      if (!status.success) return
+      for (const sender of SWITCHED_SENDERS) running[sender](status.senderStatus[sender])
+    },
+    failed: (error) => log.error('Failed to read which senders are running:', error),
+    rereadOn: [RENDERER_RECEIVE.CONTROLLERS_RESTARTED],
+    pushes: [
+      onPush(RENDERER_RECEIVE.SENDER_START_FAILED, stopped),
+      onPush(RENDERER_RECEIVE.SENDER_NETWORK_ERROR, stopped),
+    ],
+  })
+}

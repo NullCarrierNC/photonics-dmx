@@ -4,7 +4,7 @@ import { toggleBlackoutAtom } from '../state/masterOutput'
 import { isEscapeClaimed } from '../utils/escClaims'
 import { isTypingTarget } from '../utils/isTypingTarget'
 import { getPrefs } from '../ipcApi'
-import { registerIpcListener } from '../utils/ipcHelpers'
+import { onPush, useMainState } from './useMainState'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import {
   DEFAULT_BLACKOUT_SHORTCUT_KEY,
@@ -35,27 +35,16 @@ function useBlackoutShortcutBinding(): BlackoutShortcutBinding {
     scope: DEFAULT_BLACKOUT_SHORTCUT_SCOPE,
   })
 
-  useEffect(() => {
-    let current = true
-    getPrefs()
-      .then((prefs) => {
-        if (!current) return
-        setBinding({
-          key: prefs.blackoutShortcutKey ?? DEFAULT_BLACKOUT_SHORTCUT_KEY,
-          scope: prefs.blackoutShortcutScope ?? DEFAULT_BLACKOUT_SHORTCUT_SCOPE,
-        })
-      })
-      .catch((err) => log.error('Failed to read the blackout shortcut preferences', err))
-    return () => {
-      current = false
-    }
-  }, [])
-
-  useEffect(() => {
-    return registerIpcListener(RENDERER_RECEIVE.BLACKOUT_SHORTCUT_CHANGED, (next) => {
-      setBinding(next)
-    })
-  }, [])
+  useMainState({
+    read: getPrefs,
+    apply: (prefs) =>
+      setBinding({
+        key: prefs.blackoutShortcutKey ?? DEFAULT_BLACKOUT_SHORTCUT_KEY,
+        scope: prefs.blackoutShortcutScope ?? DEFAULT_BLACKOUT_SHORTCUT_SCOPE,
+      }),
+    failed: (err) => log.error('Failed to read the blackout shortcut preferences', err),
+    pushes: [onPush(RENDERER_RECEIVE.BLACKOUT_SHORTCUT_CHANGED, setBinding)],
+  })
 
   return binding
 }

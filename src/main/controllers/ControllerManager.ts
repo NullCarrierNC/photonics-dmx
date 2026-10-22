@@ -1,4 +1,5 @@
 import { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
+import { liveInput, type LiveInput } from '../../shared/liveInput'
 import { DmxLightManager } from '../../photonics-dmx/controllers/DmxLightManager'
 import { DmxPublisher } from '../../photonics-dmx/controllers/DmxPublisher'
 import { VenueFrameProcessor } from '../../photonics-dmx/controllers/VenueFrameProcessor'
@@ -165,8 +166,7 @@ export class ControllerManager {
     this.accessoryRuntime = new AccessoryRuntime({
       output: this.accessoryOutput,
       master: this.masterOutput,
-      liveInputEnabled: () =>
-        this.getIsYargEnabled() || this.getIsRb3Enabled() || this.getIsAudioEnabled(),
+      liveInputEnabled: () => this.getLiveInput() !== null,
       inputsHeld: () => this.lifecycle.isFaulted(),
       consoleHoldsWire: () => this.consoleMode.isConsoleActive(),
       onStatesChanged: (states) =>
@@ -232,6 +232,7 @@ export class ControllerManager {
         this.refreshAudioCueSelection()
       },
       getIsAudioEnabled: () => this.getIsAudioEnabled(),
+      getLiveInput: () => this.getLiveInput(),
       getLifecyclePhase: () => this.lifecycle.phase,
       pauseYarg: () => this.listenerLifecycle.yargRb3.disableYarg(),
       pauseRb3: () => this.listenerLifecycle.yargRb3.disableRb3(),
@@ -651,6 +652,15 @@ export class ControllerManager {
    */
   public getIsAudioEnabled(): boolean {
     return this.listenerLifecycle.audio.getIsAudioEnabled()
+  }
+
+  /** The input that owns the rig, or null when none runs. */
+  public getLiveInput(): LiveInput | null {
+    return liveInput({
+      yarg: this.getIsYargEnabled(),
+      rb3: this.getIsRb3Enabled(),
+      audio: this.getIsAudioEnabled(),
+    })
   }
 
   /**

@@ -33,7 +33,7 @@ describe('resolveLagCompensationMs', () => {
     ['RB3E', { rb3: true, audio: true }],
     ['YARG', { yarg: true, audio: true }],
   ])('keeps the video delay when audio runs alongside %s', (_label, active) => {
-    // Precedence follows useCuePreviewInputPlatform: a listener owns the screen, so the value
+    // Precedence follows liveInput: a listener owns the screen, so the value
     // calibrated against the screen is the one that applies.
     expect(resolveLagCompensationMs(sources(active), prefs(VIDEO, AUDIO))).toBe(VIDEO)
   })
