@@ -5,6 +5,7 @@ import { join } from 'node:path'
 type Step = {
   id?: string
   name?: string
+  uses?: string
   run?: string
   env?: Record<string, string>
   with?: Record<string, unknown>
@@ -64,6 +65,14 @@ describe('the release run', () => {
     const step = steps.find((each) => each.run === TAG_CHECK)
 
     expect(step?.env).toEqual({ RELEASE_TAG: '${{ github.ref_name }}' })
+  })
+
+  it('checks the tag in a clone that holds the mainline branches', () => {
+    const checkout = (jobs[tagJob ?? ''].steps ?? []).find((step) =>
+      step.uses?.startsWith('actions/checkout@'),
+    )
+
+    expect(checkout?.with).toMatchObject({ 'fetch-depth': 0 })
   })
 
   it('verifies, builds and publishes only after the tag check', () => {

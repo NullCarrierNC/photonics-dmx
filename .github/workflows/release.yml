@@ -10,14 +10,16 @@ permissions:
 
 jobs:
   # The installers and the version the app reports come from package.json, so the tag must name it.
+  # A release is cut from development or main, so the tagged commit must be on one of them.
   tag:
-    name: Tag names the package version
+    name: Tag names the package version on a mainline commit
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js
@@ -25,7 +27,7 @@ jobs:
         with:
           node-version: 22.x
 
-      - name: The tag names the package.json version
+      - name: The tag names the package.json version on development or main
         run: node tools/release-tag-check.mjs
         env:
           RELEASE_TAG: ${{ github.ref_name }}
