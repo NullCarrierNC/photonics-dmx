@@ -474,6 +474,20 @@ describe('copyDefaultData', () => {
     expect(fs.readFileSync(path.join(yarg, 'yarg-alt1.json'), 'utf-8')).toBe(seeded)
   })
 
+  it('sets aside a seeded file in a folder this build does not ship', async () => {
+    seedYargFolder(appData)
+    const rb3 = path.join(appData, 'node-data', 'cues', 'rb3')
+    fs.mkdirSync(rb3, { recursive: true })
+    const gone = JSON.stringify({ cueVersion: 3, bundled: true })
+    fs.writeFileSync(path.join(rb3, 'rb3-comet.json'), gone)
+
+    await copyDefaultData(appRoot, appData)
+
+    expect(fs.existsSync(path.join(rb3, 'rb3-comet.json'))).toBe(false)
+    const [copy] = retiredCopies(rb3, 'rb3-comet.json')
+    expect(fs.readFileSync(path.join(rb3, copy), 'utf-8')).toBe(gone)
+  })
+
   it('retires a file only in the folder the build that shipped it seeded it into', async () => {
     const yarg = seedYargFolder(appData)
     const gone = JSON.stringify({ bundled: true })

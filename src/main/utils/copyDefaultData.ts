@@ -33,7 +33,18 @@ export async function copyDefaultData(resourcesPath: string, appDataBase: string
     return
   }
 
-  await copyDirectory(sourceDir, appDataBase, '')
+  await copyDirectory(sourceDir, appDataBase)
+  for (const [folder, names] of Object.entries(RETIRED_SEEDED_FILES)) {
+    const shipped = await namesIn(path.join(sourceDir, folder))
+    const retired = names.filter((name) => !shipped.has(name))
+    await retireUnshippedFiles(path.join(appDataBase, folder), retired)
+  }
+}
+
+/** The lower-cased names in `dir`, none when it is missing or cannot be read. */
+async function namesIn(dir: string): Promise<Set<string>> {
+  const names = await fs.readdir(dir).catch(() => [])
+  return new Set(names.map((name) => name.toLowerCase()))
 }
 
 /**
@@ -161,8 +172,8 @@ async function retireUnshippedFiles(destDir: string, retired: readonly string[])
   }
 }
 
-/** Seed `sourceDir` into `destBase`. `folder` is where both sit under the defaults. */
-async function copyDirectory(sourceDir: string, destBase: string, folder: string): Promise<void> {
+/** Seed `sourceDir` into `destBase`. */
+async function copyDirectory(sourceDir: string, destBase: string): Promise<void> {
   const entries = await fs.readdir(sourceDir, { withFileTypes: true })
 
   for (const entry of entries) {
@@ -176,7 +187,7 @@ async function copyDirectory(sourceDir: string, destBase: string, folder: string
         log.error(`Could not create seeded folder ${destPath}, skipping it:`, err)
         continue
       }
-      await copyDirectory(sourcePath, destPath, path.posix.join(folder, entry.name))
+      await copyDirectory(sourcePath, destPath)
     } else if (entry.isFile()) {
       if (entry.name.toLowerCase().endsWith('.json')) {
         let sourceBody: unknown
@@ -258,8 +269,4 @@ async function copyDirectory(sourceDir: string, destBase: string, folder: string
       }
     }
   }
-
-  const shipped = new Set(entries.map((entry) => entry.name.toLowerCase()))
-  const retired = (RETIRED_SEEDED_FILES[folder] ?? []).filter((name) => !shipped.has(name))
-  await retireUnshippedFiles(destBase, retired)
 }
