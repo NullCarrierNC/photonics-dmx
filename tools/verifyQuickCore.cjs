@@ -27,8 +27,12 @@ const FORMATTED = /\.(?:[cm]?[jt]s|[jt]sx|json|md|ya?ml|css)$/
 /** The files the lockfile and overrides checks read. */
 const DEPENDENCY_INPUTS = /^(?:package(?:-lock)?\.json|tools\/override-reasons\.json)$/
 
-/** Bundled data the cue sim check simulates, and the fingerprints it holds the timelines to. */
-const CUE_SIM_INPUTS = /^(?:resources\/|metrics\/cue-sim-fingerprints\.txt$)/
+/**
+ * Bundled data the cue sim check simulates, the fingerprints it holds the timelines to, and the
+ * engine and tools that run the simulation. Their tests leave the simulation unchanged.
+ */
+const CUE_SIM_INPUTS =
+  /^(?:resources\/|metrics\/cue-sim-fingerprints\.txt$|src\/photonics-dmx\/|tools\/(?:cueSim|cue-sim-))/
 
 /** The bundled cue and effect files and the cueVersion manifest that records them. */
 const CUE_VERSION_INPUTS = /^(?:resources\/defaults\/node-data\/|metrics\/cue-versions\.txt$)/
@@ -60,6 +64,11 @@ const FULL_RUN_PATHS = [
   [/(?:^|\/)jest\.setup\.[jt]s$|^src\/renderer\/src\/tests\/setup\.[jt]s$/, 'Jest setup changed'],
 ]
 
+/** @param {string} path @returns {boolean} true for a test file or a file under a tests folder */
+function isTestPath(path) {
+  return /\.(?:test|spec)\.[^/]+$/.test(path) || /(?:^|\/)(?:tests|__tests__)\//.test(path)
+}
+
 /**
  * The tsconfig projects a source path compiles under. Tests compile under the test project only,
  * and every source change also runs the test project, since the tests type against it.
@@ -68,9 +77,7 @@ const FULL_RUN_PATHS = [
  */
 function projectsFor(path) {
   if (!path.startsWith('src/') || !CODE.test(path)) return []
-  if (/\.(?:test|spec)\.[^/]+$/.test(path) || /(?:^|\/)(?:tests|__tests__)\//.test(path)) {
-    return ['test']
-  }
+  if (isTestPath(path)) return ['test']
   if (path.startsWith('src/renderer/')) return ['web', 'test']
   if (path.startsWith('src/main/') || path.startsWith('src/preload/')) {
     return /^src\/preload\/[^/]+\.d\.ts$/.test(path) ? ['node', 'web', 'test'] : ['node', 'test']
@@ -106,7 +113,7 @@ function planChecks(changes) {
     testFiles: present.filter((path) => path.startsWith('src/') && CODE.test(path)),
     signingTests: SIGNING_TESTS,
     dependencyChecks: changes.some(({ path }) => DEPENDENCY_INPUTS.test(path)),
-    cueSim: changes.some(({ path }) => CUE_SIM_INPUTS.test(path)),
+    cueSim: changes.some(({ path }) => CUE_SIM_INPUTS.test(path) && !isTestPath(path)),
     cueVersions: changes.some(({ path }) => CUE_VERSION_INPUTS.test(path)),
     knip: changes.some(({ path }) => KNIP_INPUTS.test(path)),
   }
