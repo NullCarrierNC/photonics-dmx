@@ -496,6 +496,22 @@ export class DmxPublisher {
   }
 
   /**
+   * The look as the chains blend it now. Stopping a strobe re-blends its lights at once and the
+   * chains emit them on their next tick, so their states are read here. The strobe gate takes them
+   * as no new arrival, so a light that carried a flash stays dark in this frame.
+   */
+  private currentLook(): ReadonlyMap<string, Readonly<RGBIO>> {
+    if (this._chainSubscriptions.length === 0) return this._lastPublishedLights
+    for (const { lightStateManager } of this._chainSubscriptions) {
+      for (const lightId of lightStateManager.getTrackedLightIds()) {
+        const state = lightStateManager.getLightState(lightId)
+        if (state) this._aggregatedLights.set(lightId, state)
+      }
+    }
+    return this._aggregatedLights
+  }
+
+  /**
    * Re-emit the current look after {@link MasterOutputState} changed. A running show would pick a
    * new level up on its next frame anyway, but a rig idle between songs publishes nothing, and a
    * blackout that waited for the next cue would not be a blackout.
@@ -523,7 +539,7 @@ export class DmxPublisher {
       if (!strobeGate && this._strobeFlashGate.hasFlashSince(heldFrom)) {
         // The governor reset puts the re-emit on the leading edge.
         this._resetGovernorAllSlots()
-        this._wireDelay.emitNow(() => this.publishNow(this._lastPublishedLights))
+        this._wireDelay.emitNow(() => this.publishNow(this.currentLook()))
         return
       }
       if (!exitControlsMoved) return
