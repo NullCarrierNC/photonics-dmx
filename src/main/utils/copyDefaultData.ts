@@ -59,9 +59,10 @@ export function defaultDataDir(resourcesPath: string): string {
 
 /**
  * The JSON files earlier builds seeded and this one does not ship, by the folder under the defaults
- * they were seeded into.
+ * they were seeded into. A test holds it to every library the historical corpus records a release
+ * shipping, so each release's bundled set goes into the corpus.
  */
-const RETIRED_SEEDED_FILES: Readonly<Record<string, readonly string[]>> = {
+export const RETIRED_SEEDED_FILES: Readonly<Record<string, readonly string[]>> = {
   'node-data/cues/audio': ['audio-motion-fast.json', 'tests.json'],
   'node-data/cues/rb3': ['rb3-comet.json', 'rb3-pulse.json', 'rb3-ripple.json'],
   'node-data/cues/yarg': [
