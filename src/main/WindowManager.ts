@@ -152,14 +152,17 @@ export class WindowManager {
     if (!window || !this.controllerManager) {
       return
     }
+    // An automatic write, so it waits while prefs.json is held.
+    const config = this.controllerManager.getConfig()
+    if (config.isPreferencesHeld()) {
+      return
+    }
 
     // The normal bounds, so a window closed maximised or full screen reopens at the size it
     // returns to.
     const { width, height, x, y } = window.getNormalBounds()
     try {
-      await this.controllerManager
-        .getConfig()
-        .updatePreferences({ [WINDOW_SPECS[role].stateKey]: { width, height, x, y } })
+      await config.updatePreferences({ [WINDOW_SPECS[role].stateKey]: { width, height, x, y } })
     } catch (error) {
       log.error('Failed to save window state:', error)
     }

@@ -26,6 +26,7 @@ function storeWith(audio: { enabledGroups: string[]; knownGroups: string[] }) {
   })
   const config = {
     getPreference: () => ({ audio: stored }),
+    isPreferencesHeld: () => false,
     updateCueDomain,
   } as never
   return { config, updateCueDomain, stored: () => stored }

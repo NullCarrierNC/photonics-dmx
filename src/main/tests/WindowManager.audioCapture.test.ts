@@ -29,7 +29,11 @@ function managerWithAudio() {
   const disableAudio = jest.fn(async () => {})
   const wm = new WindowManager()
   wm.setControllerManager({
-    getConfig: () => ({ getPreference: () => undefined, updatePreferences: async () => {} }),
+    getConfig: () => ({
+      getPreference: () => undefined,
+      isPreferencesHeld: () => false,
+      updatePreferences: async () => {},
+    }),
     disableAudio,
   } as never)
   return { wm, disableAudio }

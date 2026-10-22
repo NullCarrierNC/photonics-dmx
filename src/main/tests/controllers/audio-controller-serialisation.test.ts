@@ -43,6 +43,7 @@ function makeController(
     audio: DEFAULT_AUDIO_CONFIG,
     gameMode: { enabled: false, cueDurationMin: 5, cueDurationMax: 20 },
   },
+  prefsHeld = false,
 ): {
   controller: AudioController
   sendToAllWindows: jest.Mock
@@ -72,6 +73,7 @@ function makeController(
     },
     getPreference: (key: string) => prefs[key],
     setPreference,
+    isPreferencesHeld: () => prefsHeld,
   } as unknown as ConfigurationManager
   const sendToAllWindows = jest.fn()
   const deps = {
@@ -272,5 +274,26 @@ describe('AudioController enable and disable', () => {
         expect.objectContaining({ deviceId: 'mic-2' }),
       )
     })
+  })
+})
+
+describe('AudioController with prefs.json held', () => {
+  let controller: AudioController | null = null
+
+  afterEach(async () => {
+    await controller?.disableAudio()
+    controller = null
+    jest.clearAllMocks()
+  })
+
+  it('leaves the active cue type unstored as audio starts and its cues change', async () => {
+    const setPreference = jest.fn(() => Promise.resolve())
+    controller = makeController(setPreference, undefined, true).controller
+
+    await controller.enableAudioInternal()
+    controller.refreshAudioCueSelection()
+
+    expect(controller.getIsAudioEnabled()).toBe(true)
+    expect(setPreference).not.toHaveBeenCalled()
   })
 })

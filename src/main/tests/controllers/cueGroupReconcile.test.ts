@@ -99,7 +99,7 @@ describe('reconcileAndApplyGroups', () => {
     return { fake, persist, setEnabled, holdStored }
   }
 
-  const config = {} as ConfigurationManager
+  const config = { isPreferencesHeld: () => false } as ConfigurationManager
 
   it('skips the write when the reconcile matches the stored values', async () => {
     const { fake, persist } = binding({ enabledGroups: ['a', 'b'], knownGroups: ['a', 'b'] }, [
@@ -146,6 +146,19 @@ describe('reconcileAndApplyGroups', () => {
 
     expect(persist).not.toHaveBeenCalled()
     expect(setEnabled).toHaveBeenCalledWith(['a'])
+  })
+
+  it('applies the reconciled selection unsaved while prefs.json is held', async () => {
+    const { fake, persist, setEnabled } = binding({ enabledGroups: ['a'], knownGroups: ['a'] }, [
+      'a',
+      'b',
+    ])
+    const held = { isPreferencesHeld: () => true } as ConfigurationManager
+
+    await reconcileAndApplyGroups(fake, held)
+
+    expect(persist).not.toHaveBeenCalled()
+    expect(setEnabled).toHaveBeenCalledWith(['a', 'b'])
   })
 
   it('hands the registry the stored selection for groups that register later', async () => {
