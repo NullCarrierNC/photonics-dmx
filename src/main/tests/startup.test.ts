@@ -214,8 +214,43 @@ describe('main startup', () => {
     })
 
     await startUp()
+    await new Promise((resolve) => setImmediate(resolve))
 
     expect(showErrorBox).toHaveBeenCalled()
+    expect(appExit).toHaveBeenCalledWith(1)
+  })
+
+  it.each([
+    [
+      'the application cannot be built',
+      () => {
+        applicationCtor.mockImplementation(() => {
+          throw new Error('appData is unwritable')
+        })
+      },
+    ],
+    [
+      'the application fails to start',
+      () => {
+        applicationInit.mockRejectedValue(new Error('the window could not be created'))
+      },
+    ],
+  ])('flushes the log before exiting when %s', async (_case, fail) => {
+    const order: string[] = []
+    createFileLogSink.mockReturnValue({
+      sink: jest.fn(),
+      close: jest.fn(async () => {
+        order.push('flush')
+      }),
+    })
+    showErrorBox.mockImplementation(() => order.push('box'))
+    appExit.mockImplementation(() => order.push('exit'))
+    fail()
+
+    await startUp()
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(order).toEqual(['box', 'flush', 'exit'])
     expect(appExit).toHaveBeenCalledWith(1)
   })
 
