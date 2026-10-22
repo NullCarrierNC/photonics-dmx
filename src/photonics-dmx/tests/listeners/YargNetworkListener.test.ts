@@ -15,6 +15,7 @@ import {
   type YargPacketFieldValues,
 } from '../helpers/yargPacket'
 import { FRAME_KEEPALIVE_MS } from '../../listeners/YARG/yargFrameDispatch'
+import { DEFAULT_STROBE_WATCHDOG_MS } from '../../processors/strobeWatchdog'
 import { resetLogConfiguration, setLogSink, setMinLogLevel } from '../../../shared/logger'
 
 function deserializePacket(listener: YargNetworkListener, buffer: Buffer): void {
@@ -1597,6 +1598,54 @@ describe('YargNetworkListener', () => {
       ppListener.processCueData(venueFrame('Trails'))
       await ppListener.stop()
       expect(states).toEqual(['Trails', 'Default'])
+    })
+  })
+
+  describe('venue post-processing over a silent YARG', () => {
+    let states: string[]
+    let quietListener: YargNetworkListener
+
+    const venueFrame: CueData = {
+      ...defaultCueData,
+      currentScene: 'Gameplay',
+      pauseState: 'Unpaused',
+      lightingCue: CueType.Verse,
+      postProcessing: 'PhotoNegative',
+    }
+
+    beforeEach(async () => {
+      jest.useFakeTimers()
+      jest.setSystemTime(0)
+      states = []
+      quietListener = new YargNetworkListener(cueHandler, {
+        onVenuePostProcessing: (state) => {
+          states.push(state)
+        },
+      })
+      await quietListener.start()
+      states.length = 0
+    })
+
+    afterEach(async () => {
+      await quietListener.shutdown()
+      jest.useRealTimers()
+    })
+
+    it('clears the effect once YARG has been silent for the watchdog window', () => {
+      quietListener.processCueData(venueFrame)
+      jest.advanceTimersByTime(DEFAULT_STROBE_WATCHDOG_MS - 100)
+      expect(states).toEqual(['PhotoNegative'])
+
+      jest.advanceTimersByTime(600)
+      expect(states).toEqual(['PhotoNegative', 'Default'])
+    })
+
+    it('restores the effect from the first Gameplay frame after the silence', () => {
+      quietListener.processCueData(venueFrame)
+      jest.advanceTimersByTime(DEFAULT_STROBE_WATCHDOG_MS + 500)
+
+      quietListener.processCueData(venueFrame)
+      expect(states).toEqual(['PhotoNegative', 'Default', 'PhotoNegative'])
     })
   })
 
