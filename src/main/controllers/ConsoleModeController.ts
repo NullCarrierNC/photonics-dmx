@@ -16,6 +16,7 @@ import { ipcError, restartAfterSave, type IpcSavedResult } from '../ipc/ipcResul
 import type { IpcErrorResult, IpcSuccessResult, LifecyclePhase } from '../../shared/ipcTypes'
 import { FAULT_HELD_MESSAGE, phaseRefusal, type ControllerLifecycle } from './ControllerLifecycle'
 import type { ManualOutputRig } from '../../photonics-dmx/controllers/DmxPublisher'
+import type { ConsoleState } from '../../shared/ipc/senderTypes'
 
 const log = createLogger('ConsoleModeController')
 
@@ -119,8 +120,8 @@ export interface ConsoleModeControllerDeps {
   restartControllers: () => Promise<void>
   /** Tells every open page that main left console mode, and why. */
   announceConsoleLeft: (reason: string) => void
-  /** Tells every open page when the console becomes active (open or opening) or stops being. */
-  announceConsoleActive: (active: boolean) => void
+  /** Tells every open page when the console's state changes. */
+  announceConsoleActive: (state: ConsoleState) => void
 }
 
 /**
@@ -136,7 +137,7 @@ export class ConsoleModeController {
   private onConsoleEnter: (() => void | Promise<void>) | null = null
   /** Entries asked for and not yet settled, those waiting on the lifecycle queue included. */
   private pendingEntries = 0
-  private announcedActive = false
+  private announced: ConsoleState = { active: false, rigId: null }
   /** Bumped by every disable, so an entry still pausing inputs sees one that landed meanwhile. */
   private disables = 0
 
@@ -155,23 +156,27 @@ export class ConsoleModeController {
     return this.pendingEntries > 0 || this.consoleRestore !== null
   }
 
+  public consoleState(): ConsoleState {
+    return { active: this.isConsoleActive(), rigId: this.consoleRig?.id ?? null }
+  }
+
   /** Runs a console entry, which counts the console as opening from this call until it settles. */
   public async trackEntry<T>(entry: () => Promise<T>): Promise<T> {
     this.pendingEntries++
-    this.announceActiveChange()
+    this.announceStateChange()
     try {
       return await entry()
     } finally {
       this.pendingEntries--
-      this.announceActiveChange()
+      this.announceStateChange()
     }
   }
 
-  private announceActiveChange(): void {
-    const active = this.isConsoleActive()
-    if (active === this.announcedActive) return
-    this.announcedActive = active
-    this.deps.announceConsoleActive(active)
+  private announceStateChange(): void {
+    const state = this.consoleState()
+    if (state.active === this.announced.active && state.rigId === this.announced.rigId) return
+    this.announced = state
+    this.deps.announceConsoleActive(state)
   }
 
   /**
@@ -202,6 +207,7 @@ export class ConsoleModeController {
     await this.onConsoleEnter?.()
     this.consoleRig = rig
     this.consoleBuffer = {}
+    this.announceStateChange()
     if (this.consoleRestore !== null) {
       this.deps.getDmxPublisher()?.setManualBuffer({}, rig)
       return { success: true }
@@ -263,7 +269,7 @@ export class ConsoleModeController {
     this.consoleRestore = null
     this.consoleRig = null
     this.consoleBuffer = {}
-    this.announceActiveChange()
+    this.announceStateChange()
   }
 
   /**

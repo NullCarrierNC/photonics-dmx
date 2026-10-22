@@ -14,6 +14,12 @@ import type { AccessoryStateView } from '../../photonics-dmx/controllers/Accesso
 import type { AccessoryKeyBinding } from '../../photonics-dmx/types/accessories'
 import type { IpcErrorResult, IpcSavedResult, IpcSuccessResult } from './common'
 
+/** Whether the DMX console is open or opening, and the rig it is open on once it has one. */
+export interface ConsoleState {
+  active: boolean
+  rigId: string | null
+}
+
 export interface SenderInvokeMap {
   [LIGHT.UPDATE_SACN_CONFIG]: {
     request: {
@@ -72,10 +78,9 @@ export interface SenderInvokeMap {
     request: void
     response: IpcSuccessResult | IpcErrorResult
   }
-  /** Whether the DMX console is open or opening. */
   [LIGHT.GET_CONSOLE_ACTIVE]: {
     request: void
-    response: boolean | IpcErrorResult
+    response: ConsoleState | IpcErrorResult
   }
   [LIGHT.GET_ACCESSORY_STATES]: {
     request: void

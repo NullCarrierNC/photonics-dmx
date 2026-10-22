@@ -11,13 +11,7 @@ import { emitIpc } from '@renderer/tests/helpers/ipcListenerStub'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
-import {
-  consolePreviewRigIdAtom,
-  consoleRigIdAtom,
-  lightingPrefsAtom,
-  myDmxLightsAtom,
-  previewRigIdAtom,
-} from '../atoms'
+import { consoleRigIdAtom, lightingPrefsAtom, myDmxLightsAtom, previewRigIdAtom } from '../atoms'
 import DmxConsole from './DmxConsole'
 import { noActiveRigMessage } from '../utils/rigMessages'
 import {
@@ -690,15 +684,6 @@ describe('DmxConsole preview window', () => {
 
   afterEach(() => {
     jest.clearAllMocks()
-  })
-
-  it('hands the preview window its rig while the page is open', async () => {
-    const view = renderConsole()
-    await waitFor(() => expect(view.store.get(consolePreviewRigIdAtom)).toBe(rig.id))
-
-    view.unmount()
-
-    expect(view.store.get(consolePreviewRigIdAtom)).toBeNull()
   })
 
   it('opens the preview in its own window', async () => {
