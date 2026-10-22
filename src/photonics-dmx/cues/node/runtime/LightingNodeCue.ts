@@ -6,6 +6,7 @@ import { cueGraphPolicy, secondaryCueGraphPolicy } from './GraphExecutionPolicy'
 import type { NetLightingNodeCueDefinition } from '../../types/nodeCueTypes'
 import { BaseNodeCue } from './BaseNodeCue'
 import { dropGroupStore } from '../../registries/cueRegistrySupport'
+import { isStrobeCueType } from '../../types/cueTypeCatalog'
 
 /**
  * A lighting node cue: the colour and intensity look for one CueType.
@@ -74,8 +75,9 @@ export class LightingNodeCue extends BaseNodeCue {
     return (this.definition as NetLightingNodeCueDefinition).cueType
   }
 
+  /** A strobe cue runs over the look whatever style its file names. */
   get style(): CueStyle {
-    const s = (this.definition as NetLightingNodeCueDefinition).style
-    return s === 'secondary' ? CueStyle.Secondary : CueStyle.Primary
+    const { cueType, style } = this.definition as NetLightingNodeCueDefinition
+    return style === 'secondary' || isStrobeCueType(cueType) ? CueStyle.Secondary : CueStyle.Primary
   }
 }
