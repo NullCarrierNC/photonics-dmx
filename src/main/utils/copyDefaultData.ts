@@ -33,7 +33,18 @@ export async function copyDefaultData(resourcesPath: string, appDataBase: string
     return
   }
 
-  await copyDirectory(sourceDir, appDataBase, '')
+  await copyDirectory(sourceDir, appDataBase)
+  for (const [folder, names] of Object.entries(RETIRED_SEEDED_FILES)) {
+    const shipped = await namesIn(path.join(sourceDir, folder))
+    const retired = names.filter((name) => !shipped.has(name))
+    await retireUnshippedFiles(path.join(appDataBase, folder), retired)
+  }
+}
+
+/** The lower-cased names in `dir`, none when it is missing or cannot be read. */
+async function namesIn(dir: string): Promise<Set<string>> {
+  const names = await fs.readdir(dir).catch(() => [])
+  return new Set(names.map((name) => name.toLowerCase()))
 }
 
 /**
@@ -48,9 +59,10 @@ export function defaultDataDir(resourcesPath: string): string {
 
 /**
  * The JSON files earlier builds seeded and this one does not ship, by the folder under the defaults
- * they were seeded into.
+ * they were seeded into. A test holds it to every library the historical corpus records a release
+ * shipping, so each release's bundled set goes into the corpus.
  */
-const RETIRED_SEEDED_FILES: Readonly<Record<string, readonly string[]>> = {
+export const RETIRED_SEEDED_FILES: Readonly<Record<string, readonly string[]>> = {
   'node-data/cues/audio': ['audio-motion-fast.json', 'tests.json'],
   'node-data/cues/rb3': ['rb3-comet.json', 'rb3-pulse.json', 'rb3-ripple.json'],
   'node-data/cues/yarg': [
@@ -136,12 +148,13 @@ async function keepReplacedFile(filePath: string, version: number): Promise<bool
 /**
  * Set aside each file in `destDir` named in `retired` that carries the shipped marker, named
  * `<name>.retired-<time>`. A file the user has made theirs stays, and so does a copy of a shipped
- * file under a name no build shipped. The copy keeps any hand edits to a retired one.
+ * file under a name no build shipped. The copy keeps any hand edits to a retired one. A file kept
+ * as a link is set aside as the link, so its target stays as it is.
  */
 async function retireUnshippedFiles(destDir: string, retired: readonly string[]): Promise<void> {
   for (const name of retired) {
     const filePath = path.join(destDir, name)
-    const stat = await fs.lstat(filePath).catch(() => null)
+    const stat = await fs.stat(filePath).catch(() => null)
     if (!stat?.isFile()) continue
     let data: unknown
     try {
@@ -161,8 +174,8 @@ async function retireUnshippedFiles(destDir: string, retired: readonly string[])
   }
 }
 
-/** Seed `sourceDir` into `destBase`. `folder` is where both sit under the defaults. */
-async function copyDirectory(sourceDir: string, destBase: string, folder: string): Promise<void> {
+/** Seed `sourceDir` into `destBase`. */
+async function copyDirectory(sourceDir: string, destBase: string): Promise<void> {
   const entries = await fs.readdir(sourceDir, { withFileTypes: true })
 
   for (const entry of entries) {
@@ -176,7 +189,7 @@ async function copyDirectory(sourceDir: string, destBase: string, folder: string
         log.error(`Could not create seeded folder ${destPath}, skipping it:`, err)
         continue
       }
-      await copyDirectory(sourcePath, destPath, path.posix.join(folder, entry.name))
+      await copyDirectory(sourcePath, destPath)
     } else if (entry.isFile()) {
       if (entry.name.toLowerCase().endsWith('.json')) {
         let sourceBody: unknown
@@ -258,8 +271,4 @@ async function copyDirectory(sourceDir: string, destBase: string, folder: string
       }
     }
   }
-
-  const shipped = new Set(entries.map((entry) => entry.name.toLowerCase()))
-  const retired = (RETIRED_SEEDED_FILES[folder] ?? []).filter((name) => !shipped.has(name))
-  await retireUnshippedFiles(destBase, retired)
 }
