@@ -46,13 +46,32 @@ describe('lint on focused and skipped tests', () => {
     expect(refusedLines(messages)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
   }, 60_000)
 
+  it('refuses an aliased or conditional skip and a concurrent focus', () => {
+    const messages = lintTestFile([
+      'const later = it.skip',
+      "later('a', () => {})",
+      'const skipInCi = process.env.CI ? it.skip : it',
+      "skipInCi('b', () => {})",
+      'const block = describe.skip',
+      "block('c', () => {})",
+      "it.concurrent.only('d', async () => {})",
+      "test.concurrent.skip('e', async () => {})",
+      "const focused = process.platform === 'win32' ? it.only : it",
+    ])
+
+    expect(refusedLines(messages)).toEqual([1, 3, 5, 7, 8, 9])
+  }, 60_000)
+
   it('accepts plain tests and a skip chosen by platform', () => {
     const messages = lintTestFile([
       "const itUnlessWin32 = process.platform === 'win32' ? it.skip : it",
       "itUnlessWin32('a', () => {})",
-      "describe('b', () => {",
-      "  it.each([1])('c %s', () => {})",
-      "  test('d', () => {})",
+      "const itAsUser = process.platform === 'win32' || process.getuid?.() === 0 ? it.skip : it",
+      "itAsUser('b', () => {})",
+      "const describeOnWin32 = process.platform !== 'win32' ? describe.skip : describe",
+      "describe('c', () => {",
+      "  it.each([1])('d %s', () => {})",
+      "  test('e', () => {})",
       '})',
     ])
 
