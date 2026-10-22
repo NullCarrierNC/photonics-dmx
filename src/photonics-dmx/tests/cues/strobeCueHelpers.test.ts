@@ -4,6 +4,7 @@ import { describe, expect, it } from '@jest/globals'
 import {
   CueType,
   STROBE_CUE_TYPES,
+  chopSpeed,
   cueTypeToStrobeSlot,
   isStrobeCueType,
   strobeCueTypeOf,
@@ -79,8 +80,9 @@ describe('audioCueTypeToStrobeSlot', () => {
     expect(audioCueTypeToStrobeSlot('audio-sk-strobe-fastest')).toBe('fastest')
   })
 
-  it('runs any other audio strobe at medium', () => {
-    expect(audioCueTypeToStrobeSlot('my-audio-strobe')).toBe('medium')
+  it('holds any other audio strobe as a flash that chops no channel', () => {
+    expect(audioCueTypeToStrobeSlot('my-audio-strobe')).toBe('flash')
+    expect(chopSpeed(audioCueTypeToStrobeSlot('my-audio-strobe'))).toBeNull()
   })
 })
 

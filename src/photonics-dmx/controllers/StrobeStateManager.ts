@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events'
-import type { StrobeSpeedSlot } from '../cues/types/cueTypes'
+import type { StrobeSlot } from '../cues/types/cueTypes'
 import type { MasterOutputState } from './MasterOutputState'
 
 /** Which family of cues put the current strobe on the slot. */
@@ -29,10 +29,10 @@ const OUTPUT_DISABLED = 'outputDisabled'
  * push semantics, but the default usage is poll-per-frame.
  */
 export class StrobeStateManager extends EventEmitter {
-  private active: StrobeSpeedSlot | null = null
+  private active: StrobeSlot | null = null
   private owner: StrobeOwner | null = null
   /** The slot each claimant of the owner holds, latest last. */
-  private readonly claims = new Map<object, StrobeSpeedSlot>()
+  private readonly claims = new Map<object, StrobeSlot>()
 
   private readonly unsubscribeGate: () => void
 
@@ -72,7 +72,7 @@ export class StrobeStateManager extends EventEmitter {
    * Takes the slot for `owner`, or gives it up with a null `slot`. With `claimant`, such as one
    * rig's cue handler, the slot stays taken while another claimant of the owner holds it.
    */
-  public setActive(slot: StrobeSpeedSlot | null, owner: StrobeOwner, claimant?: object): void {
+  public setActive(slot: StrobeSlot | null, owner: StrobeOwner, claimant?: object): void {
     if (slot === null) {
       if (this.owner !== null && this.owner !== owner) {
         return
@@ -99,7 +99,7 @@ export class StrobeStateManager extends EventEmitter {
     this.show(slot)
   }
 
-  private show(slot: StrobeSpeedSlot | null): void {
+  private show(slot: StrobeSlot | null): void {
     if (this.active === slot) {
       return
     }
@@ -118,7 +118,7 @@ export class StrobeStateManager extends EventEmitter {
     this.emit('change', null)
   }
 
-  public getActive(): StrobeSpeedSlot | null {
+  public getActive(): StrobeSlot | null {
     return this.active
   }
 }

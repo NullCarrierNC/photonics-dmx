@@ -20,6 +20,7 @@ export {
   MENU_SIDE_CUE_TYPES,
   NON_DRIVING_CUE_TYPES,
   STROBE_CUE_TYPES,
+  chopSpeed,
   cueTypeToStrobeSlot,
   isCueType,
   isHandlerOwnedCueType,
@@ -31,7 +32,7 @@ export {
   strobeCueTypeOf,
   strobeStateOf,
 } from './cueTypeCatalog'
-export type { MotionCueRef, StrobeSpeedSlot } from './cueTypeCatalog'
+export type { MotionCueRef, StrobeSlot, StrobeSpeedSlot } from './cueTypeCatalog'
 
 export { CueTypeDescriptions, getCueTypeFromId } from './cueTypeDescriptions'
 

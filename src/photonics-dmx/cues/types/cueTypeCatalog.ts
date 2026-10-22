@@ -62,6 +62,17 @@ export function isCueType(value: string): value is CueType {
  */
 export type StrobeSpeedSlot = 'slow' | 'medium' | 'fast' | 'fastest'
 
+/**
+ * What a running strobe puts on the strobe slot: the speed hardware strobe channels chop at, or
+ * `flash` for a strobe that names no speed, which holds the slot and chops no channel.
+ */
+export type StrobeSlot = StrobeSpeedSlot | 'flash'
+
+/** The speed hardware strobe channels chop at while `slot` holds, or null when none chops. */
+export function chopSpeed(slot: StrobeSlot | null): StrobeSpeedSlot | null {
+  return slot === 'flash' ? null : slot
+}
+
 /** Strobe cue types - all "active strobe" variants plus the off signal. */
 export const STROBE_CUE_TYPES: readonly CueType[] = [
   CueType.Strobe_Fastest,
