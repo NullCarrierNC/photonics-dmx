@@ -86,7 +86,7 @@ function removeBinding(domain: CueDomainRegistryBinding['domain']): void {
 }
 
 describe('reconcileAndApplyGroups', () => {
-  const config = { isPreferencesHeld: () => false } as ConfigurationManager
+  const config = {} as ConfigurationManager
 
   it('auto-enables newly registered groups and applies only the registered ones', async () => {
     const binding = makeBinding('yarg', {
@@ -127,7 +127,7 @@ describe('reconcileAndApplyGroups', () => {
 })
 
 describe('applyAllEnabledGroupsFromConfig', () => {
-  const config = { isPreferencesHeld: () => false } as ConfigurationManager
+  const config = {} as ConfigurationManager
 
   /** Runs the startup reconcile over these bindings alone, restoring the real table after. */
   async function applyAllOver(

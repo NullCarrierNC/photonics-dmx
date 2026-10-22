@@ -11,6 +11,7 @@ import type {
   NoticesSnapshot,
 } from '../../shared/notices'
 import type { NoticePrefs } from '../../services/configuration/configurationDefaults'
+import type { ConfigWriteOptions } from '../../services/configuration/ConfigFile'
 import { createLogger } from '../../shared/logger'
 import { boundedFetch, type NoticeFetch } from './boundedFetch'
 import {
@@ -37,7 +38,7 @@ const MAX_TIMER_DELAY_MS = 2 ** 31 - 1
 
 interface NoticePrefsStore {
   get(): NoticePrefs
-  set(prefs: NoticePrefs): Promise<void>
+  set(prefs: NoticePrefs, options?: ConfigWriteOptions): Promise<void>
 }
 
 export interface NoticeServiceOptions {
@@ -219,10 +220,13 @@ export class NoticeService {
   }
 
   /** Writes the notice settings one change at a time, each from the result of the last. */
-  private updatePrefs(change: (prefs: NoticePrefs) => NoticePrefs): Promise<void> {
+  private updatePrefs(
+    change: (prefs: NoticePrefs) => NoticePrefs,
+    options?: ConfigWriteOptions,
+  ): Promise<void> {
     const write = this.prefsWrite.then(() => {
       if (this.disposed) throw new Error('The notice service has stopped')
-      return this.options.prefs.set(change(this.options.prefs.get()))
+      return this.options.prefs.set(change(this.options.prefs.get()), options)
     })
     this.prefsWrite = write.catch(() => undefined)
     return write
@@ -306,7 +310,9 @@ export class NoticeService {
       log.warn('Failed to write the notice cache:', error)
     }
     try {
-      await this.updatePrefs((prefs) => ({ ...prefs, lastCheckedAt: fetchedAt }))
+      await this.updatePrefs((prefs) => ({ ...prefs, lastCheckedAt: fetchedAt }), {
+        automatic: true,
+      })
     } catch (error) {
       log.warn('Failed to record the notice check time:', error)
     }

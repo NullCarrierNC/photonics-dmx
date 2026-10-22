@@ -31,7 +31,6 @@ function managerWithAudio() {
   wm.setControllerManager({
     getConfig: () => ({
       getPreference: () => undefined,
-      isPreferencesHeld: () => false,
       updatePreferences: async () => {},
     }),
     disableAudio,

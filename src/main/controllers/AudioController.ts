@@ -145,11 +145,12 @@ export class AudioController {
       const gameMode = this.deps.config.getAudioGameModeConfig()
       if (gameMode.enabled) {
         this.audioProcessor.enableGameMode(gameMode)
-      } else if (!this.deps.config.isPreferencesHeld()) {
-        // Remembered for the next start only, so failing to store it leaves audio running. An
-        // automatic write, so it waits while prefs.json is held.
+      } else {
+        // Remembered for the next start only, so failing to store it leaves audio running.
         await this.deps.config
-          .setPreference('activeAudioCueType', this.audioProcessor.getManualPrimaryCueType())
+          .setPreference('activeAudioCueType', this.audioProcessor.getManualPrimaryCueType(), {
+            automatic: true,
+          })
           .catch((error: unknown) => log.error('Could not store the active audio cue type:', error))
       }
       if (this.audioDataHandler) {
@@ -253,11 +254,12 @@ export class AudioController {
   public refreshAudioCueSelection(): void {
     if (this.audioProcessor) {
       this.audioProcessor.refreshCueSelection()
-      // An automatic write, so it waits while prefs.json is held.
       const { config } = this.deps
-      if (!config.getAudioGameModeConfig().enabled && !config.isPreferencesHeld()) {
+      if (!config.getAudioGameModeConfig().enabled) {
         config
-          .setPreference('activeAudioCueType', this.audioProcessor.getManualPrimaryCueType())
+          .setPreference('activeAudioCueType', this.audioProcessor.getManualPrimaryCueType(), {
+            automatic: true,
+          })
           .catch((err) => {
             log.error('Failed to persist active audio cue type:', err)
           })

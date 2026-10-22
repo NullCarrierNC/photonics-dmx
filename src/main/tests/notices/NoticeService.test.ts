@@ -9,6 +9,7 @@ import {
   DEFAULT_NOTICE_PREFS,
   type NoticePrefs,
 } from '../../../services/configuration/configurationDefaults'
+import type { ConfigWriteOptions } from '../../../services/configuration/ConfigFile'
 import type { NoticesSnapshot } from '../../../shared/notices'
 import {
   fakeFetch,
@@ -41,11 +42,13 @@ const ANSWERED: NoticePrefs = { ...DEFAULT_NOTICE_PREFS, permissionAnswered: tru
 
 let cacheDir: string
 let storedPrefs: NoticePrefs
+let writeOptions: (ConfigWriteOptions | undefined)[]
 let launched: NoticeService[] = []
 
 beforeEach(() => {
   cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'photonics-notices-'))
   storedPrefs = { ...ANSWERED }
+  writeOptions = []
 })
 
 afterEach(async () => {
@@ -67,8 +70,9 @@ function launch(fetch: NoticeFetch, appVersion = '0.8.0', now = () => NOW) {
     channel: 'public',
     prefs: {
       get: () => storedPrefs,
-      set: async (prefs) => {
+      set: async (prefs, options) => {
         storedPrefs = prefs
+        writeOptions.push(options)
       },
     },
     broadcast: (snapshot) => broadcasts.push(snapshot),
@@ -175,6 +179,14 @@ describe('NoticeService checks', () => {
     await service.check()
 
     expect(storedPrefs.lastCheckedAt).toBe('2026-10-10T00:00:00.000Z')
+  })
+
+  it('records the fetch time as an automatic write', async () => {
+    const { service } = launch(serving([news]).fetch)
+    await service.loaded
+    await service.check()
+
+    expect(writeOptions).toEqual([{ automatic: true }])
   })
 
   it('checks once, a few seconds after start', async () => {
@@ -328,6 +340,15 @@ describe('NoticeService permission', () => {
 
     expect(storedPrefs).toMatchObject({ enabled: false, permissionAnswered: true })
     expect(calls).toHaveLength(0)
+  })
+
+  it("stores the user's answer as a user write", async () => {
+    const { service } = launch(serving([news]).fetch)
+    await service.loaded
+
+    await service.setEnabled(false)
+
+    expect(writeOptions).toEqual([undefined])
   })
 })
 

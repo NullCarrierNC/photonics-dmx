@@ -1,4 +1,4 @@
-import { ConfigFile } from './ConfigFile'
+import { ConfigFile, type ConfigWriteOptions } from './ConfigFile'
 import { PreferencesConfigFile } from './PreferencesConfigFile'
 import type { ConfigCorruptInfo } from './configCorruptTypes'
 import {
@@ -215,11 +215,6 @@ export class ConfigurationManager {
 
   // Preferences Methods
 
-  /** Whether prefs.json is held in place with defaults in use, see {@link ConfigFile.isHeld}. */
-  isPreferencesHeld(): boolean {
-    return this.preferences.isHeld()
-  }
-
   /**
    * Gets a specific preference value
    */
@@ -233,8 +228,9 @@ export class ConfigurationManager {
   async setPreference<K extends keyof AppPreferences>(
     key: K,
     value: AppPreferences[K],
+    options?: ConfigWriteOptions,
   ): Promise<void> {
-    await this.preferences.mutate((current) => ({ ...current, [key]: value }))
+    await this.preferences.mutate((current) => ({ ...current, [key]: value }), options)
   }
 
   /**
@@ -248,7 +244,10 @@ export class ConfigurationManager {
    * Updates multiple preferences at once. A nested settings object merges into the stored one, so
    * the fields a partial object leaves out keep their stored values.
    */
-  async updatePreferences(updates: Partial<AppPreferences>): Promise<void> {
+  async updatePreferences(
+    updates: Partial<AppPreferences>,
+    options?: ConfigWriteOptions,
+  ): Promise<void> {
     await this.preferences.mutate((currentPrefs) => {
       const merged: Record<string, unknown> = { ...currentPrefs }
       for (const [key, value] of Object.entries(updates)) {
@@ -272,14 +271,18 @@ export class ConfigurationManager {
         }
       }
       return newPrefs
-    })
+    }, options)
   }
 
   /**
    * Patch a single `cueDomains` entry. Not a simple `updatePreferences` partial merge: when
    * `disabledCues` is present, it replaces the stored per-group map for that domain (important for IPC).
    */
-  async updateCueDomain(domain: CueDomain, patch: Partial<CueDomainPrefs>): Promise<void> {
+  async updateCueDomain(
+    domain: CueDomain,
+    patch: Partial<CueDomainPrefs>,
+    options?: ConfigWriteOptions,
+  ): Promise<void> {
     await this.preferences.mutate((current) => {
       const base = current.cueDomains[domain]
       const next: CueDomainPrefs = { ...base, ...patch }
@@ -287,7 +290,7 @@ export class ConfigurationManager {
         next.disabledCues = { ...patch.disabledCues }
       }
       return { ...current, cueDomains: { ...current.cueDomains, [domain]: next } }
-    })
+    }, options)
   }
 
   /**
