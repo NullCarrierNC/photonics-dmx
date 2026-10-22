@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import type { WireScenario } from '../../wireCheck/wireScenario'
 import { runWireScenario } from '../../wireCheck/runWireScenario'
 import type { AudioLevel } from '../../../photonics-dmx/sim/wire/playStep'
+import { audioStrobePeriodMs } from '../../../photonics-dmx/cues/types/audioCueTypes'
 
 let mockAppData = ''
 
@@ -51,6 +52,8 @@ const GATES: Record<string, number[]> = {
   '24 Hz': [0.84, 0.84, 0.7, 0.84, 0.7],
 }
 
+type ScenarioStep = WireScenario['steps'][number]
+
 const STAGE_KIT_AUDIO = 'cues/audio/audio-stagekit.json'
 
 /** Stage Kit Audio with `strobe` as its only strobe, so every roll picks that speed. */
@@ -68,26 +71,33 @@ function onlyStrobe(strobe: string): Record<string, unknown> {
   return library
 }
 
+/** The cool look at `level`, with beats as often as the beat detector raises them. */
+const coolLook = (durationMs: number, level: AudioLevel): ScenarioStep => ({
+  type: 'audio',
+  cue: 'audio-sk-cool-auto',
+  level,
+  bpm: 600,
+  durationMs,
+})
+
 /**
- * A quiet look, then 3 s at `level` with beats as often as the beat detector raises them, then
- * quiet again. Returns when light A's white flashes started and how many times the strobe light's
- * hardware channel switched on, from the start of the loud passage.
+ * Runs `steps` with `strobe` as the only strobe. Returns when light A's white flashes started and
+ * how many times the strobe light's hardware channel switched on, from the step marked `loud`.
  */
-async function loudPassage(
+async function strobeRun(
   strobe: string,
-  level: AudioLevel,
+  name: string,
+  steps: ScenarioStep[],
 ): Promise<{ flashes: number[]; strobeStarts: number }> {
-  const step = (durationMs: number, stepLevel: AudioLevel) =>
-    ({ type: 'audio', cue: 'audio-sk-cool-auto', level: stepLevel, bpm: 600, durationMs }) as const
   const recording = await runWireScenario(
     {
-      name: `audio-trigger-${strobe}-${JSON.stringify(level)}`,
+      name: `audio-trigger-${strobe}-${name}`,
       rig,
       audioLibrary: 'audio-stagekit',
       audioTrigger: true,
       outputRateHz: 44,
       cueFiles: { [STAGE_KIT_AUDIO]: onlyStrobe(strobe) },
-      steps: [step(500, 0.5), { ...step(3000, level), mark: 'loud' }, step(600, 0.5)],
+      steps,
     },
     mockAppData,
   )
@@ -107,6 +117,18 @@ async function loudPassage(
     wasStrobing = strobing
   }
   return { flashes, strobeStarts }
+}
+
+/** A quiet look, then 3 s at `level`, then quiet again. */
+async function loudPassage(
+  strobe: string,
+  level: AudioLevel,
+): Promise<{ flashes: number[]; strobeStarts: number }> {
+  return strobeRun(strobe, JSON.stringify(level), [
+    coolLook(500, 0.5),
+    { ...coolLook(3000, level), mark: 'loud' },
+    coolLook(600, 0.5),
+  ])
 }
 
 const intervals = (flashes: number[]): number[] => flashes.slice(1).map((ms, i) => ms - flashes[i])
@@ -140,6 +162,24 @@ describe('the audio strobe trigger', () => {
       }
 
       expect(faster).toEqual([])
+    },
+  )
+
+  it.each(['audio-sk-strobe-slow', 'audio-sk-strobe-medium'])(
+    'flashes %s no faster across a quiet of one period between two loud passages than a sustained one',
+    async (strobe) => {
+      const periodMs = audioStrobePeriodMs(strobe)
+      const shortest = Math.min(...intervals((await loudPassage(strobe, 0.9)).flashes))
+      // The first passage ends half a period after a flash, the strobe flashes once more in the
+      // quiet, and the quiet lasts until its release ends it.
+      const { flashes } = await strobeRun(strobe, 'quiet-one-period', [
+        coolLook(500, 0.5),
+        { ...coolLook(2.5 * periodMs, 0.9), mark: 'loud' },
+        coolLook(periodMs + 2 * (1000 / 60), 0.5),
+        coolLook(2 * periodMs + 500, 0.9),
+      ])
+
+      expect(intervals(flashes).filter((ms) => ms < shortest - SEND_MS)).toEqual([])
     },
   )
 })

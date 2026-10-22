@@ -10,6 +10,7 @@ import { Rb3MenuCueHandler } from '../../cueHandlers/Rb3MenuCueHandler'
 import { Rb3StageKitDirectProcessor } from '../../processors/Rb3StageKitDirectProcessor'
 import { DEFAULT_STAGEKIT_CONFIG } from '../../listeners/RB3/StageKitTypes'
 import { ChainFanout } from '../../controllers/ChainFanout'
+import { MasterOutputState } from '../../controllers/MasterOutputState'
 import type { RigChain } from '../../controllers/RigChain'
 import { getColor } from '../../helpers/dmxHelpers'
 import { CueData } from '../../cues/types/cueTypes'
@@ -655,6 +656,7 @@ describe('StageKit strobe watchdog', () => {
   let networkListener: EventEmitter
   let processor: Rb3StageKitDirectProcessor
   let chainFanout: ChainFanout
+  let master: MasterOutputState
   const WINDOW_MS = 2000
 
   /** A rig with a strobe fixture, so a strobe command produces a real effect to observe. */
@@ -694,7 +696,8 @@ describe('StageKit strobe watchdog', () => {
     networkListener = new EventEmitter()
     const lightManager = new DmxLightManager(makeStrobeRigConfig())
     const sequencer = fakeLightingController()
-    chainFanout = new ChainFanout()
+    master = new MasterOutputState()
+    chainFanout = new ChainFanout(master)
     chainFanout.setChains([
       {
         rigId: 'strobe-rig',
@@ -815,6 +818,26 @@ describe('StageKit strobe watchdog', () => {
     expect(chainFanout.strobeState.getActive()).toBe('medium')
     jest.advanceTimersByTime(200)
 
+    expect(chainFanout.strobeState.getActive()).toBeNull()
+  })
+
+  it('starts no strobe the console names while Strobes Disabled', () => {
+    master.setStrobeOutputEnabled(false)
+
+    emitStrobe('fast')
+
+    expect(processor.getStatus().hasActiveStrobeEffects).toBe(false)
+    expect(chainFanout.strobeState.getActive()).toBeNull()
+  })
+
+  it('keeps a strobe named while Strobes Disabled off when strobes return and the console repeats it', () => {
+    master.setStrobeOutputEnabled(false)
+    emitStrobe('fast')
+    master.setStrobeOutputEnabled(true)
+
+    emitStrobe('fast')
+
+    expect(processor.getStatus().hasActiveStrobeEffects).toBe(false)
     expect(chainFanout.strobeState.getActive()).toBeNull()
   })
 
