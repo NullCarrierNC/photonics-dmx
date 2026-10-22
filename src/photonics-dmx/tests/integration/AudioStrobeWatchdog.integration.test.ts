@@ -93,10 +93,13 @@ const primaryCue: IAudioCue = {
   },
 }
 
-/** The hardware strobe channel follows the strobe slot, so this cue draws nothing of its own. */
+/**
+ * A strobe of the Stage Kit Audio type that names the medium speed. The hardware strobe channel
+ * follows the strobe slot, so this cue draws nothing of its own.
+ */
 const strobeCue: IAudioCue = {
   id: 'id:watchdog-strobe',
-  cueType: 'watchdog-strobe',
+  cueType: 'audio-sk-strobe-medium',
   name: 'watchdog-strobe',
   description: '',
   style: 'strobe',

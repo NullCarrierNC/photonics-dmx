@@ -129,7 +129,7 @@ describe('AudioCueProcessor entering idle with a strobe running', () => {
 
   it('releases the strobe slot when idle begins between the strobe and idle thresholds', async () => {
     await feed(0.5, 20)
-    expect(fanout.strobeState.getActive()).toBe('medium')
+    expect(fanout.strobeState.getActive()).toBe('flash')
     expect(processor.getEffectiveStrobeCueType()).toBe(strobeCue.cueType)
 
     await feed(0.17, 100)

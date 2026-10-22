@@ -40,6 +40,7 @@ import {
 import { createLogger } from '../../shared/logger'
 import { monotonicNowMs } from '../../shared/time'
 import type { OutputPacing } from './outputPacing'
+import { chopSpeed } from '../cues/types/cueTypes'
 import type { AccessoryOutputState } from './AccessoryOutputState'
 import { accessoryLayoutKey, writeAccessoryRows } from './publisherAccessoryOutput'
 const log = createLogger('DmxPublisher')
@@ -657,7 +658,7 @@ export class DmxPublisher {
     //    the frame leaves the output delay.
     //
     // The strobe gate has to disarm two independent mechanisms. Treating the slot as inactive
-    // covers the hardware strobe-speed channel, which is driven from `activeStrobeSlot` below. It
+    // covers the hardware strobe-speed channel, which is driven from `strobeChop` below. It
     // does NOT cover the opacity-driven flash: the blender has already folded that into the rgb /
     // intensity values arriving here, so `_strobeFlashGate` zeroes those lights in the light loop
     // for as long as their states carry the flash.
@@ -665,6 +666,7 @@ export class DmxPublisher {
     const requestedStrobeSlot = this._strobeStateManager.getActive()
     const strobeSuppressed = requestedStrobeSlot != null && !this._framesStrobeGate
     const activeStrobeSlot = strobeSuppressed ? null : requestedStrobeSlot
+    const strobeChop = chopSpeed(activeStrobeSlot)
     this._strobeFlashGate.beginFrame(this._framesStrobeGate, this._timing.now())
 
     // Strobe peak-hold state machine runs once per frame (across all rigs/lights).
@@ -738,7 +740,7 @@ export class DmxPublisher {
         visitedLightIds.add(lightId)
 
         const inStrobeGroup = strobeLightIds?.has(lightId) === true
-        const strobeChannelActive = strobeChannelChops(dmxLight, inStrobeGroup, activeStrobeSlot)
+        const strobeChannelActive = strobeChannelChops(dmxLight, inStrobeGroup, strobeChop)
         // White Channel Mix Mode. Under `strobe-rgbw` every light the strobe drives counts, a
         // flashing one or one whose hardware chops, whose colour the latch below resolves to the
         // flash peak. A fixture with no white emitter has no plan stage to apply this to.
@@ -808,7 +810,7 @@ export class DmxPublisher {
           lightId,
           dmxLight,
           output,
-          strobeChannelActive ? activeStrobeSlot : null,
+          strobeChannelActive ? strobeChop : null,
           additiveWhite,
         )
       }
@@ -820,7 +822,7 @@ export class DmxPublisher {
         manager.getAllDmxLights(),
         visitedLightIds,
         manager.getStrobeLightIds(),
-        activeStrobeSlot,
+        strobeChop,
       )
     }
 

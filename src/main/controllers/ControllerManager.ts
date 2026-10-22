@@ -7,7 +7,7 @@ import { MasterOutputState } from '../../photonics-dmx/controllers/MasterOutputS
 import { AccessoryOutputState } from '../../photonics-dmx/controllers/AccessoryOutputState'
 import { OutputFaultHold } from '../../photonics-dmx/controllers/OutputFaultHold'
 import { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
-import type { StrobeSpeedSlot } from '../../photonics-dmx/cues/types/cueTypes'
+import type { StrobeSlot } from '../../photonics-dmx/cues/types/cueTypes'
 import type { DmxAccessory } from '../../photonics-dmx/types/accessories'
 import { SenderManager } from '../../photonics-dmx/controllers/SenderManager'
 import { CueHandler } from '../../photonics-dmx/cueHandlers/CueHandler'
@@ -172,7 +172,7 @@ export class ControllerManager {
       onStatesChanged: (states) =>
         sendToAllWindows(RENDERER_RECEIVE.ACCESSORY_STATES_CHANGED, states),
     })
-    this.chainFanout.strobeState.on('change', (slot: StrobeSpeedSlot | null) => {
+    this.chainFanout.strobeState.on('change', (slot: StrobeSlot | null) => {
       this.accessoryRuntime.strobeChanged(slot !== null)
     })
     const collaborators = buildControllerCollaborators(this.asControllerHost(), deps.collaborators)
