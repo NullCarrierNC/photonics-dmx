@@ -69,9 +69,10 @@ applies, since both are watched on a display.
 
 Nothing that an operator expects to act at once is held. The master blackout and dimmer apply as each
 frame leaves the delay, and `refreshOutput` sends the frame the wire shows again under them, so held
-frames keep their timing. The strobe gate applies as a frame is computed, so a change to it drops
-held frames and sends the current look immediately. The shutdown blackout goes straight at the
-sender.
+frames keep their timing. The strobe gate applies as a frame is computed. Switching strobes off
+while a strobe runs, or while held frames may still carry a flash, drops held frames and sends the
+current look immediately. Any other switch of the gate leaves held frames to go out on time. The
+shutdown blackout goes straight at the sender.
 
 ## Processing Architecture
 

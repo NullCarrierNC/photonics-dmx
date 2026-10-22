@@ -61,6 +61,7 @@ interface Ctx {
   sendIpc: FakeSenderManager['sendIpc']
   timing: FakeTiming
   masterOutput: MasterOutputState
+  strobe: StrobeStateManager
   publish: (light: RGBIO) => void
   setLag: (ms: number) => void
   /** Every wire frame with the time it went out, in order. */
@@ -68,7 +69,13 @@ interface Ctx {
 }
 
 function setup(
-  options: { sendResult?: boolean; outputRateHz?: number; accessories?: DmxAccessory[] } = {},
+  options: {
+    sendResult?: boolean
+    outputRateHz?: number
+    accessories?: DmxAccessory[]
+    /** Marks the light "Use as strobe" on a rig whose strobe-capable lights strobe. */
+    strobeLight?: boolean
+  } = {},
 ): Ctx {
   const wire: Ctx['wire'] = []
   const timing = new FakeTiming()
@@ -84,18 +91,14 @@ function setup(
   const accessoryOutput = new AccessoryOutputState()
   accessoryOutput.setAccessories(options.accessories ?? [])
   let lagMs = 0
-  const publisher = new DmxPublisher(
-    mockSenderManager,
-    new LightStateManager(),
-    new StrobeStateManager(),
-    {
-      timing,
-      masterOutput,
-      accessoryOutput,
-      getLagCompensationMs: () => lagMs,
-      outputRateHz: options.outputRateHz,
-    },
-  )
+  const strobe = new StrobeStateManager()
+  const publisher = new DmxPublisher(mockSenderManager, new LightStateManager(), strobe, {
+    timing,
+    masterOutput,
+    accessoryOutput,
+    getLagCompensationMs: () => lagMs,
+    outputRateHz: options.outputRateHz,
+  })
   const rig: DmxRig = {
     id: 'rig-1',
     name: 'Rig',
@@ -103,7 +106,7 @@ function setup(
     config: {
       numLights: 1,
       lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
-      strobeType: ConfigStrobeType.None,
+      strobeType: options.strobeLight ? ConfigStrobeType.AllCapable : ConfigStrobeType.None,
       frontLights: [
         {
           id: 'l1',
@@ -112,7 +115,7 @@ function setup(
           name: 'L1',
           label: 'L1',
           fixture: FixtureTypes.RGB,
-          isStrobeEnabled: false,
+          isStrobeEnabled: options.strobeLight === true,
           group: 'front',
           universe: 1,
           mount: 'floor',
@@ -139,6 +142,7 @@ function setup(
     sendIpc,
     timing,
     masterOutput,
+    strobe,
     publish: (light) => publisher.publish(new Map([['l1', light]])),
     setLag: (ms) => {
       lagMs = ms
@@ -262,6 +266,34 @@ describe('DmxPublisher lag compensation', () => {
 
       expect(ctx.send).toHaveBeenCalledTimes(1)
     })
+
+    it.each([
+      ['a blackout', { blackout: true }, { 1: 0, 2: 0, 3: 0, 4: 0 }],
+      ['a dimmer change', { dimmerPercent: 50 }, { 1: 128, 2: 255, 3: 0, 4: 0 }],
+    ])(
+      'applies %s at once on an idle rig in the update that switches strobes off',
+      (_, update, sent) => {
+        ctx.publish(rgbio({ red: 255, intensity: 255 }))
+        ctx.timing.advance(LAG_MS)
+        ctx.send.mockClear()
+
+        ctx.masterOutput.update({ ...update, strobeOutputEnabled: false })
+
+        expect(ctx.send.mock.calls.map(([, buffer]) => buffer)).toEqual([sent])
+      },
+    )
+
+    it('switches accessories off at once on an idle rig in the update that switches strobes off', () => {
+      ctx = setup({ accessories: [fixedAccessory()] })
+      ctx.setLag(LAG_MS)
+      ctx.publish(rgbio({ red: 255, intensity: 255 }))
+      ctx.timing.advance(LAG_MS)
+      ctx.send.mockClear()
+
+      ctx.masterOutput.update({ accessoriesOutputEnabled: false, strobeOutputEnabled: false })
+
+      expect(ctx.send.mock.calls.map(([, buffer]) => buffer[101])).toEqual([0])
+    })
   })
 
   describe('a master control moved while frames are held', () => {
@@ -270,11 +302,14 @@ describe('DmxPublisher lag compensation', () => {
     })
 
     /**
-     * Publishes a frame every 10 ms for 600 ms, red counting up, running each control move at its
-     * time. Returns the reds published, and the wire frames split into the ones a move sent itself
-     * and the stream the delay delivered.
+     * Publishes a frame every 10 ms for 600 ms, red counting up unless `light` gives the frame at
+     * that time, running each control move at its time. Returns the reds published, and the wire
+     * frames split into the ones a move sent itself and the stream the delay delivered.
      */
-    function runWithMoves(moves: Record<number, () => void>): {
+    function runWithMoves(
+      moves: Record<number, () => void>,
+      light?: (t: number) => RGBIO | undefined,
+    ): {
       published: number[]
       atMoves: Ctx['wire']
       delivered: Ctx['wire']
@@ -289,8 +324,9 @@ describe('DmxPublisher lag compensation', () => {
           for (let i = before; i < ctx.wire.length; i++) moveSends.add(i)
         }
         const red = t / 10 + 1
-        ctx.publish(rgbio({ red, intensity: 255 }))
-        published.push(red)
+        const frame = light?.(t) ?? rgbio({ red, intensity: 255 })
+        ctx.publish(frame)
+        published.push(frame.red)
         ctx.timing.advance(10)
       }
       for (let t = 0; t < LAG_MS; t += 10) ctx.timing.advance(10)
@@ -386,14 +422,72 @@ describe('DmxPublisher lag compensation', () => {
       })
     })
 
-    it('drops held frames and sends at once when the strobe gate changes', () => {
-      ctx.publish(rgbio({ red: 255, intensity: 255 }))
+    it('switches strobes off and on with no strobe and delivers every held frame on time', () => {
+      const { published, atMoves, delivered } = runWithMoves({
+        300: () => ctx.masterOutput.setStrobeOutputEnabled(false),
+        400: () => ctx.masterOutput.setStrobeOutputEnabled(true),
+      })
 
-      ctx.masterOutput.setStrobeOutputEnabled(false)
+      expect(atMoves).toEqual([])
+      expect(delivered.map((frame) => frame.buffer[2])).toEqual(published)
+      delivered.forEach((frame, i) => expect(frame.atMs).toBe(i * 10 + LAG_MS))
+    })
 
-      expect(ctx.send).toHaveBeenCalledTimes(1)
-      ctx.timing.advance(LAG_MS * 2)
-      expect(ctx.send).toHaveBeenCalledTimes(1)
+    const WHITE = rgbio({ red: 255, green: 255, blue: 255, intensity: 255 })
+
+    it('switches strobes off with no flash on the wire after a strobe that ended within the lag', () => {
+      ctx = setup({ strobeLight: true })
+      ctx.setLag(LAG_MS)
+      const { delivered } = runWithMoves(
+        {
+          100: () => ctx.strobe.setActive('fast', 'net'),
+          200: () => ctx.strobe.setActive(null, 'net'),
+          300: () => ctx.masterOutput.setStrobeOutputEnabled(false),
+        },
+        (t) => (t >= 100 && t < 200 ? WHITE : undefined),
+      )
+
+      const afterSwitch = delivered.filter((frame) => frame.atMs > 300)
+      expect(afterSwitch.length).toBeGreaterThan(0)
+      for (const frame of afterSwitch) expect(frame.buffer[3]).toBe(0)
+    })
+
+    it('switches strobes on with a strobe held within the lag and delivers every held frame on time', () => {
+      ctx = setup({ strobeLight: true })
+      ctx.setLag(LAG_MS)
+      const { atMoves, delivered } = runWithMoves(
+        {
+          100: () => ctx.strobe.setActive('fast', 'net'),
+          300: () => ctx.masterOutput.setStrobeOutputEnabled(false),
+          350: () => ctx.masterOutput.setStrobeOutputEnabled(true),
+          500: () => ctx.strobe.setActive(null, 'net'),
+        },
+        (t) => (t >= 100 && t < 500 ? WHITE : undefined),
+      )
+
+      // Only the disable edge sends at once, and the enable edge leaves the held frames to go out.
+      expect(atMoves.map((frame) => frame.atMs)).toEqual([300])
+      const afterDisable = delivered.filter((frame) => frame.atMs >= 300 + LAG_MS)
+      expect(afterDisable.map((frame) => frame.atMs)).toEqual(
+        Array.from({ length: (590 - 300) / 10 + 1 }, (_, i) => 300 + LAG_MS + i * 10),
+      )
+    })
+
+    it('switches strobes off with a strobe running and sends the strobe light dark at once', () => {
+      ctx = setup({ strobeLight: true })
+      ctx.setLag(LAG_MS)
+      const { atMoves, delivered } = runWithMoves(
+        {
+          250: () => ctx.strobe.setActive('fast', 'net'),
+          300: () => ctx.masterOutput.setStrobeOutputEnabled(false),
+        },
+        (t) => (t >= 250 ? WHITE : undefined),
+      )
+
+      expect(atMoves).toEqual([{ atMs: 300, buffer: { 1: 0, 2: 0, 3: 0, 4: 0 } }])
+      for (const frame of delivered.filter((sent) => sent.atMs > 300)) {
+        expect(frame.buffer[3]).toBe(0)
+      }
     })
   })
 
