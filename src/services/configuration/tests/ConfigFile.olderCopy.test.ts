@@ -17,9 +17,14 @@ import { ConfigFile } from '../ConfigFile'
 
 const copyFileMock = jest.mocked(fsPromises.copyFile)
 
-type Stored = { a: number; added?: boolean }
+type Stored = { a: number; added?: boolean; schema?: number }
 
 const CURRENT_VERSION = 2
+
+const schemaOf = (data: unknown): number | undefined =>
+  typeof data === 'object' && data !== null && 'schema' in data && typeof data.schema === 'number'
+    ? data.schema
+    : undefined
 
 let appData: string
 let configDir: string
@@ -134,6 +139,19 @@ describe('ConfigFile older copy', () => {
 
     expect(olderCopies(base)).toEqual([{ name: `${base}.v1.json`, text: original }])
     expect(JSON.parse(fs.readFileSync(filePath, 'utf-8')).data).toEqual({ a: 9 })
+  })
+
+  it('names the copy by the version the data carries inside the file', async () => {
+    const original = JSON.stringify({ version: CURRENT_VERSION, data: { a: 7, schema: 4 } })
+    const { filename, base } = stored(original)
+
+    const file = new ConfigFile<Stored>(filename, { a: 0 }, CURRENT_VERSION, {
+      normalizeLoaded: (data) => (data.schema === 5 ? data : { ...data, schema: 5 }),
+      dataVersions: [{ of: schemaOf, readsUpTo: 5 }],
+    })
+    await file.settled()
+
+    expect(olderCopies(base)).toEqual([{ name: `${base}.v4.json`, text: original }])
   })
 
   it('writes no copy for a file a load creates from the defaults', async () => {

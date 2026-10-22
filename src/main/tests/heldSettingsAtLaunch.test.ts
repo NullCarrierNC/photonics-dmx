@@ -196,6 +196,6 @@ describe('a settings file held at launch', () => {
 
     expect(actualFs.readFileSync(rigsPath, 'utf-8')).toBe(stored)
     await config.saveDmxRig(config.getDmxRigs()[0])
-    expect(actualFs.readdirSync(baseDir).filter((n) => n.startsWith('dmxRigs.v1-'))).toHaveLength(1)
+    expect(actualFs.readdirSync(baseDir).filter((n) => n.startsWith('dmxRigs.v5-'))).toHaveLength(1)
   })
 })

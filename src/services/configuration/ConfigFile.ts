@@ -106,8 +106,9 @@ const newerFormat = (format: number, readsUpTo: number): NewerFile => ({
 })
 
 /**
- * A stored file's text read into data, or why it could not be. `newer` is set when a newer build
- * wrote the file, which stays in place, read-only.
+ * A stored file's text read into data, or why it could not be. `version` is the one the file was
+ * stored at, which names the copy kept before a load write replaces it. `newer` is set when a newer
+ * build wrote the file, which stays in place, read-only.
  */
 type DecodedFile<T> =
   | { ok: true; data: T; version: number; needsPersist: boolean; newer?: NewerFile }
@@ -420,8 +421,9 @@ export class ConfigFile<T> {
     }
 
     const version = envelope.version
+    const storedData = envelope.versioned ? envelope.data : envelope.raw
     // A newer build's file is held whatever this build makes of its shape.
-    const stamp = this.newerStamp(version, envelope.versioned ? envelope.data : envelope.raw)
+    const stamp = this.newerStamp(version, storedData)
     let newer: { newer?: NewerFile } = stamp ? { newer: stamp } : {}
 
     let data: T
@@ -475,7 +477,17 @@ export class ConfigFile<T> {
     for (const repair of repairs) {
       this.onCorruptRecovery?.(newer.newer ? { ...repair, keptOnDisk: true } : repair)
     }
-    return { ok: true, data, version, needsPersist: migratedNeedsPersist, ...newer }
+    const storedAt = this.storedVersion(version, storedData)
+    return { ok: true, data, version: storedAt, needsPersist: migratedNeedsPersist, ...newer }
+  }
+
+  /** The version a file was stored at: the first its data carries, or else its envelope's. */
+  private storedVersion(envelopeVersion: number, data: unknown): number {
+    for (const inner of this.dataVersions) {
+      const stamped = inner.of(data)
+      if (stamped !== undefined) return stamped
+    }
+    return envelopeVersion
   }
 
   /** How a newer build stamped the file, on its envelope or inside its data, if one did. */
