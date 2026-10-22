@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { parsePushedRefs } = require('./coverageThresholdCore.cjs')
+const { readPushedFeed } = require('./coverageThresholdCore.cjs')
 const { pushedTreeProblems } = require('./pushedTreeCore.cjs')
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -20,7 +20,12 @@ function git(args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
 }
 
-const pushed = parsePushedRefs(readFileSync(0, 'utf8')).map((ref) => ({
+const feed = readPushedFeed(readFileSync(0, 'utf8'))
+if (feed.problem) {
+  console.error(feed.problem)
+  process.exit(1)
+}
+const pushed = feed.refs.map((ref) => ({
   ...ref,
   commit: git(['rev-parse', `${ref.localSha}^{commit}`]),
 }))

@@ -496,21 +496,30 @@ function isMissingCommit(sha) {
 
 /**
  * The refs a pre-push hook is given on stdin, one `<local ref> <local sha> <remote ref> <remote
- * sha>` line each. A line that deletes a remote ref pushes nothing, so it is left out.
+ * sha>` line each, and a problem when the feed holds no such line at all. A line that deletes a
+ * remote ref pushes nothing, so it is left out, and a feed of deletions alone pushes no ref.
  * @param {string} text
- * @returns {PushedRef[]}
+ * @returns {{ refs: PushedRef[], problem: string | null }}
  */
-function parsePushedRefs(text) {
+function readPushedFeed(text) {
   /** @type {PushedRef[]} */
   const refs = []
+  let lines = 0
   for (const line of text.split(/\r?\n/)) {
     const fields = line.trim().split(/\s+/)
     if (fields.length !== 4) continue
+    lines += 1
     const [localRef, localSha, remoteRef, remoteSha] = fields
     if (isMissingCommit(localSha)) continue
     refs.push({ localRef, localSha, remoteRef, remoteSha })
   }
-  return refs
+  return {
+    refs,
+    problem:
+      lines > 0
+        ? null
+        : 'the push on stdin holds no `<local ref> <local sha> <remote ref> <remote sha>` line to check',
+  }
 }
 
 /**
@@ -1228,7 +1237,7 @@ module.exports = {
   coverageSettings,
   loosenedCoverage,
   isMissingCommit,
-  parsePushedRefs,
+  readPushedFeed,
   isReleaseTag,
   releaseBases,
   branchBase,

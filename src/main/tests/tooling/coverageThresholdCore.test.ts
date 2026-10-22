@@ -4,7 +4,7 @@ import { describe, expect, it } from '@jest/globals'
 const {
   loosenedCoverage,
   isMissingCommit,
-  parsePushedRefs,
+  readPushedFeed,
   namedBases,
   workingTreeBases,
   commandLineOverrides,
@@ -527,7 +527,7 @@ describe('workingTreeBases', () => {
   })
 })
 
-describe('parsePushedRefs', () => {
+describe('readPushedFeed', () => {
   const zero = '0'.repeat(40)
   const local = 'a'.repeat(40)
   const remote = 'b'.repeat(40)
@@ -539,7 +539,7 @@ describe('parsePushedRefs', () => {
       '',
     ].join('\n')
 
-    expect(parsePushedRefs(text)).toEqual([
+    expect(readPushedFeed(text).refs).toEqual([
       {
         localRef: 'refs/heads/feature',
         localSha: local,
@@ -551,12 +551,21 @@ describe('parsePushedRefs', () => {
   })
 
   it('leaves out a push that deletes a remote ref', () => {
-    expect(parsePushedRefs(`(delete) ${zero} refs/heads/gone ${remote}\n`)).toEqual([])
+    expect(readPushedFeed(`(delete) ${zero} refs/heads/gone ${remote}\n`)).toEqual({
+      refs: [],
+      problem: null,
+    })
   })
 
-  it('reads nothing from empty input', () => {
-    expect(parsePushedRefs('')).toEqual([])
-  })
+  it.each(['', 'not a push\n', `refs/heads/feature ${local}\n`])(
+    'names a problem with a feed of no ref line: %j',
+    (text) => {
+      expect(readPushedFeed(text)).toEqual({
+        refs: [],
+        problem: expect.stringContaining('the push on stdin holds no'),
+      })
+    },
+  )
 })
 
 describe('commandLineOverrides', () => {

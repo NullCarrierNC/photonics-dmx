@@ -311,6 +311,29 @@ describe('coverage-threshold-check without a branch base', () => {
   })
 })
 
+describe('coverage-threshold-check on a push feed', () => {
+  it.each([
+    ['an empty feed', ''],
+    ['a feed of other text', 'not a push\n'],
+  ])('fails a push from %s', (_, feed) => {
+    const repo = fixture()
+
+    const { status, out } = repo.run(undefined, feed)
+
+    expect(status).toBe(1)
+    expect(out).toContain('the push on stdin holds no')
+  })
+
+  it('passes a push that only deletes a remote branch', () => {
+    const repo = fixture()
+    const head = repo.git('rev-parse', 'HEAD')
+
+    const { status } = repo.run(undefined, `(delete) ${ZERO} refs/heads/gone ${head}\n`)
+
+    expect(status).toBe(0)
+  })
+})
+
 describe('coverage-threshold-check on a base it cannot read', () => {
   it('fails when git cannot read the base config', () => {
     const repo = fixture()
