@@ -10,10 +10,10 @@ import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders
 import {
   audioListenerEnabledAtom,
   lightingPrefsAtom,
-  rb3eListenerEnabledAtom,
-  yargListenerEnabledAtom,
+  liveInputAtom,
   previewRigIdAtom,
 } from '../atoms'
+import type { LiveInput } from '../../../shared/liveInput'
 import { LIGHT } from '../../../shared/ipcChannels'
 import { cueSimulationAnswers } from '@renderer/tests/helpers/cueSimulationAnswers'
 
@@ -37,13 +37,12 @@ import CueSimulation from './CueSimulation'
 
 const PICKER_LABEL = 'Effect'
 
-function renderWith(prefs: Record<string, unknown>, options: { yargEnabled?: boolean } = {}) {
+function renderWith(prefs: Record<string, unknown>, live: LiveInput | null = null) {
   return renderWithProviders(<CueSimulation />, {
     seed: (set) => {
       set(lightingPrefsAtom, prefs)
       set(audioListenerEnabledAtom, false)
-      set(rb3eListenerEnabledAtom, false)
-      set(yargListenerEnabledAtom, options.yargEnabled ?? false)
+      set(liveInputAtom, live)
       set(previewRigIdAtom, null)
     },
   })
@@ -82,7 +81,7 @@ describe('Cue Simulation venue post-processing picker', () => {
   })
 
   it('disables the picker while YARG owns live input', async () => {
-    renderWith({}, { yargEnabled: true })
+    renderWith({}, 'YARG')
     await waitFor(() => expect(screen.getByLabelText(PICKER_LABEL)).toBeInTheDocument())
     expect((screen.getByLabelText(PICKER_LABEL) as HTMLSelectElement).disabled).toBe(true)
   })
@@ -105,23 +104,22 @@ describe('Cue Simulation venue post-processing picker', () => {
     await waitFor(() => expect(postProcessingCalls()).toContain('Default'))
   })
 
-  it.each([
-    ['RB3E', rb3eListenerEnabledAtom],
-    ['YARG', yargListenerEnabledAtom],
-    ['audio', audioListenerEnabledAtom],
-  ])('shows Default after %s was live over a picked look', async (_input, inputAtom) => {
-    const view = renderWith({ venuePostProcessingEnabled: true })
-    await waitFor(() => expect(screen.getByLabelText(PICKER_LABEL)).toBeInTheDocument())
-    fireEvent.change(screen.getByLabelText(PICKER_LABEL), { target: { value: 'BlackAndWhite' } })
-    await waitFor(() => expect(postProcessingCalls()).toContain('BlackAndWhite'))
+  it.each<LiveInput>(['RB3E', 'YARG', 'Audio'])(
+    'shows Default after %s was live over a picked look',
+    async (input) => {
+      const view = renderWith({ venuePostProcessingEnabled: true })
+      await waitFor(() => expect(screen.getByLabelText(PICKER_LABEL)).toBeInTheDocument())
+      fireEvent.change(screen.getByLabelText(PICKER_LABEL), { target: { value: 'BlackAndWhite' } })
+      await waitFor(() => expect(postProcessingCalls()).toContain('BlackAndWhite'))
 
-    act(() => view.store.set(inputAtom, true))
-    act(() => view.store.set(inputAtom, false))
+      act(() => view.store.set(liveInputAtom, input))
+      act(() => view.store.set(liveInputAtom, null))
 
-    await waitFor(() =>
-      expect((screen.getByLabelText(PICKER_LABEL) as HTMLSelectElement).value).toBe('Default'),
-    )
-    view.unmount()
-    expect(postProcessingCalls()).toEqual(['BlackAndWhite'])
-  })
+      await waitFor(() =>
+        expect((screen.getByLabelText(PICKER_LABEL) as HTMLSelectElement).value).toBe('Default'),
+      )
+      view.unmount()
+      expect(postProcessingCalls()).toEqual(['BlackAndWhite'])
+    },
+  )
 })

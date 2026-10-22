@@ -69,11 +69,27 @@ describe.each([
       startRb3TestEffect,
       setRb3SimulationLedState,
       init: jest.fn(),
+      getSenderLifecycle: () => ({
+        setSenderErrorTrackingCallback: jest.fn(),
+        getOutputSenderStatus: () => ({
+          sacn: false,
+          artnet: false,
+          enttecpro: false,
+          opendmx: false,
+          ipc: false,
+        }),
+      }),
     })
     setupSimulationHandlers(
       ipc as never,
       controllerManager as unknown as Parameters<typeof setupSimulationHandlers>[1],
     )
+  })
+
+  it('answers the live input on the system status', async () => {
+    const status = await handlers.get(LIGHT.GET_SYSTEM_STATUS)!()
+
+    expect(status).toMatchObject({ success: true, liveInput: listener })
   })
 
   it('SIMULATE_BEAT/KEYFRAME/MEASURE return false and touch no chain', async () => {

@@ -6,6 +6,7 @@
 import type { ControllerManager } from '../controllers/ControllerManager'
 import { phaseRefusal } from '../controllers/ControllerLifecycle'
 import { runsNoRigChain } from '../controllers/noRigChain'
+import { liveInput, type LiveInput } from '../../shared/liveInput'
 
 /** The answer a simulation request gets when it cannot run. */
 export type SimulationRefusal = { success: false; error: string }
@@ -25,15 +26,18 @@ export const SIMULATION_UNAVAILABLE: SimulationRefusal = {
   error: 'The lighting controllers are restarting or shutting down. Try again in a moment.',
 }
 
-function liveInput(host: SimulationRefusalHost): 'YARG' | 'RB3E' | 'Audio' | null {
-  if (host.getIsRb3Enabled()) return 'RB3E'
-  if (host.getIsYargEnabled()) return 'YARG'
-  return host.getIsAudioEnabled() ? 'Audio' : null
+/** The input that owns the rig, from the inputs the host runs. */
+export function hostLiveInput(host: SimulationRefusalHost): LiveInput | null {
+  return liveInput({
+    yarg: host.getIsYargEnabled(),
+    rb3: host.getIsRb3Enabled(),
+    audio: host.getIsAudioEnabled(),
+  })
 }
 
 /** Why the rig belongs to something besides a simulation, the console aside. */
 export function chainsHeldRefusal(host: SimulationRefusalHost): SimulationRefusal | null {
-  const live = liveInput(host)
+  const live = hostLiveInput(host)
   if (live) return { success: false, error: `Disable ${live} before simulating cues` }
   const refusal = phaseRefusal(host.getLifecyclePhase())
   if (refusal === 'failed') {
@@ -44,7 +48,7 @@ export function chainsHeldRefusal(host: SimulationRefusalHost): SimulationRefusa
 
 /** Why a simulation request cannot run now, or null when it can. */
 export function simulationRefusal(host: SimulationRefusalHost): SimulationRefusal | null {
-  if (!liveInput(host) && host.getLifecyclePhase() === 'consoleMode') {
+  if (!hostLiveInput(host) && host.getLifecyclePhase() === 'consoleMode') {
     return { success: false, error: 'Close the DMX Console before simulating cues' }
   }
   const held = chainsHeldRefusal(host)

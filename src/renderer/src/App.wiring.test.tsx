@@ -175,6 +175,7 @@ describe('App', () => {
               success: true,
               isYargEnabled: false,
               isRb3Enabled: false,
+              liveInput: null,
               rb3Mode: 'none',
               senderStatus: {
                 sacn: true,

@@ -16,6 +16,7 @@ import type { DmxAccessory } from '../../photonics-dmx/types/accessories'
 import type { AccessoryStateView } from '../../photonics-dmx/controllers/AccessoryRuntime'
 import type { NoticesSnapshot, PacketFormatWarning } from '../notices'
 import type { Rb3RunningMode } from './listenerTypes'
+import type { LiveInput } from '../liveInput'
 import type { CueData, CueType } from '../../photonics-dmx/cues/types/cueTypes'
 import type { NodeCueListSummary } from '../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import type { EffectListSummary } from '../../photonics-dmx/cues/node/loader/EffectLoader'
@@ -115,10 +116,12 @@ export interface IpcEventMap {
   [RENDERER_RECEIVE.ACCESSORY_STATES_CHANGED]: AccessoryStateView[]
   [RENDERER_RECEIVE.AUDIO_ENABLE]: AudioConfig
   [RENDERER_RECEIVE.AUDIO_DISABLE]: undefined
-  [RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED]: { enabled: boolean }
+  /** `liveInput` is the input that owns the rig once audio has started or stopped. */
+  [RENDERER_RECEIVE.AUDIO_ENABLED_CHANGED]: { enabled: boolean; liveInput: LiveInput | null }
+  /** `liveInput` is the input that owns the rig once the listener has started or stopped. */
   [RENDERER_RECEIVE.LISTENER_ENABLED_CHANGED]:
-    | { listener: 'yarg'; enabled: boolean }
-    | { listener: 'rb3'; enabled: boolean; mode: Rb3RunningMode }
+    | { listener: 'yarg'; enabled: boolean; liveInput: LiveInput | null }
+    | { listener: 'rb3'; enabled: boolean; mode: Rb3RunningMode; liveInput: LiveInput | null }
   [RENDERER_RECEIVE.AUDIO_CONFIG_UPDATE]: AudioConfig | undefined
   [RENDERER_RECEIVE.AUDIO_GAME_MODE_UPDATE]: AudioGameModeConfig
   [RENDERER_RECEIVE.YARG_CUE_GROUPS_CHANGED]: undefined

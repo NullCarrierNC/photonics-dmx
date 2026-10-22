@@ -89,6 +89,7 @@ function makeDeps(
     sendSenderError: jest.fn(),
     sendToAllWindows: jest.fn(),
     runtimeBroadcaster: noopRuntimeBroadcaster(),
+    getLiveInput: () => null,
     setCueHandlerRef: jest.fn(),
     setRb3CueHandlerRef: jest.fn(),
     getRb3ProcessingMode,
@@ -120,8 +121,8 @@ describe('ListenerCoordinator listener announcements', () => {
     await lc.disableYarg()
 
     expect(announcements(deps)).toEqual([
-      { listener: 'yarg', enabled: true },
-      { listener: 'yarg', enabled: false },
+      { listener: 'yarg', enabled: true, liveInput: null },
+      { listener: 'yarg', enabled: false, liveInput: null },
     ])
   })
 
@@ -134,8 +135,25 @@ describe('ListenerCoordinator listener announcements', () => {
     await lc.disableRb3()
 
     expect(announcements(deps)).toEqual([
-      { listener: 'rb3', enabled: true, mode: 'direct' },
-      { listener: 'rb3', enabled: false, mode: 'none' },
+      { listener: 'rb3', enabled: true, mode: 'direct', liveInput: null },
+      { listener: 'rb3', enabled: false, mode: 'none', liveInput: null },
+    ])
+  })
+
+  it('carries the live input as it stands once the listener has changed', async () => {
+    const deps = makeDeps()
+    const lc: ListenerCoordinator = new ListenerCoordinator({
+      ...deps,
+      getLiveInput: () => (lc.getIsRb3Enabled() ? 'RB3E' : lc.getIsYargEnabled() ? 'YARG' : null),
+    })
+    coordinators.push(lc)
+
+    await lc.enableYarg(true, async () => {})
+    await lc.disableYarg()
+
+    expect(announcements(deps)).toEqual([
+      { listener: 'yarg', enabled: true, liveInput: 'YARG' },
+      { listener: 'yarg', enabled: false, liveInput: null },
     ])
   })
 
@@ -195,9 +213,9 @@ describe('ListenerCoordinator listener announcements', () => {
     await lc.enableRb3(true, async () => {})
 
     expect(announcements(deps)).toEqual([
-      { listener: 'yarg', enabled: true },
-      { listener: 'yarg', enabled: false },
-      { listener: 'rb3', enabled: true, mode: 'direct' },
+      { listener: 'yarg', enabled: true, liveInput: null },
+      { listener: 'yarg', enabled: false, liveInput: null },
+      { listener: 'rb3', enabled: true, mode: 'direct', liveInput: null },
     ])
   })
 
@@ -210,9 +228,9 @@ describe('ListenerCoordinator listener announcements', () => {
     await lc.enableYarg(true, async () => {})
 
     expect(announcements(deps)).toEqual([
-      { listener: 'rb3', enabled: true, mode: 'direct' },
-      { listener: 'rb3', enabled: false, mode: 'none' },
-      { listener: 'yarg', enabled: true },
+      { listener: 'rb3', enabled: true, mode: 'direct', liveInput: null },
+      { listener: 'rb3', enabled: false, mode: 'none', liveInput: null },
+      { listener: 'yarg', enabled: true, liveInput: null },
     ])
   })
 })
@@ -271,9 +289,9 @@ describe('ListenerCoordinator RB3 processing mode across a cycle', () => {
     expect(handler).not.toBeNull()
     expect(deps.setRb3CueHandlerRef).toHaveBeenLastCalledWith(handler)
     expect(announcements(deps)).toEqual([
-      { listener: 'rb3', enabled: true, mode: 'direct' },
-      { listener: 'rb3', enabled: false, mode: 'none' },
-      { listener: 'rb3', enabled: true, mode: 'cue' },
+      { listener: 'rb3', enabled: true, mode: 'direct', liveInput: null },
+      { listener: 'rb3', enabled: false, mode: 'none', liveInput: null },
+      { listener: 'rb3', enabled: true, mode: 'cue', liveInput: null },
     ])
 
     const shutdown = jest.spyOn(handler!, 'shutdown')

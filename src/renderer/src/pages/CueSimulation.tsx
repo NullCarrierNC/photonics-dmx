@@ -1,11 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react'
-import { useAtom } from 'jotai'
-import {
-  audioListenerEnabledAtom,
-  lightingPrefsAtom,
-  rb3eListenerEnabledAtom,
-  yargListenerEnabledAtom,
-} from '@renderer/atoms'
+import { useAtom, useAtomValue } from 'jotai'
+import { audioListenerEnabledAtom, lightingPrefsAtom, liveInputAtom } from '@renderer/atoms'
 import { usePreviewRigPicker } from '@renderer/hooks/usePreviewRigPicker'
 import { EffectSelector } from '../../../photonics-dmx/types'
 import type { PostProcessing } from '../../../photonics-dmx/cues/types/cueTypes'
@@ -70,10 +65,8 @@ const fetchCueGroupsForRegistry = (registryType: CueRegistryType) =>
 
 const CueSimulation: React.FC = () => {
   const [isAudioReactiveEnabled] = useAtom(audioListenerEnabledAtom)
-  const [isRb3Enabled] = useAtom(rb3eListenerEnabledAtom)
-  const [isYargEnabled] = useAtom(yargListenerEnabledAtom)
-  // A live listener owns the rig chains, and main refuses every simulation while one runs.
-  const liveInput = isRb3Enabled ? 'RB3E' : isYargEnabled ? 'YARG' : null
+  // A live input owns the rig chains, and main refuses every simulation while one runs.
+  const liveInput = useAtomValue(liveInputAtom)
   // Main refuses a simulation outside a running graph too, so the actions hold until it runs.
   const controllersBusy = isLifecycleBusy(useLifecyclePhase())
   const locked = liveInput !== null || controllersBusy
@@ -143,7 +136,7 @@ const CueSimulation: React.FC = () => {
   }, [venuePostProcessingEnabled])
 
   // Main returns a simulated look to Default when an input takes the rig, and the picker follows.
-  const anyInputLive = isRb3Enabled || isYargEnabled || isAudioReactiveEnabled
+  const anyInputLive = liveInput !== null
   useEffect(() => {
     if (!anyInputLive) return
     postProcessingSimulationActiveRef.current = false

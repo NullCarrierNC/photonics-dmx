@@ -1,4 +1,5 @@
 import { normalizeLagCompensationMs } from '../../shared/lagCompensation'
+import { liveInput } from '../../shared/liveInput'
 
 /** Which inputs are currently driving the rig. */
 export interface LagCompensationSources {
@@ -19,16 +20,19 @@ export interface LagCompensationPrefs {
  * Audio carries its own value because an AV chain delays sound and picture by different amounts,
  * and a loopback capture is early where a room microphone is late.
  *
- * Precedence is RB3E over YARG over audio, matching `useCuePreviewInputPlatform`. Audio wins only
- * when nothing else is listening. Nothing enabled means the Cue Simulator or the Console is
- * driving, both watched on a display, so the video value applies there too.
+ * Audio's value applies while audio is the live input. Nothing enabled means the Cue Simulator or
+ * the Console is driving, both watched on a display, so the video value applies there too.
  */
 export function resolveLagCompensationMs(
   sources: LagCompensationSources,
   prefs: LagCompensationPrefs,
 ): number {
   const audioOwnsOutput =
-    sources.isAudioEnabled() && !sources.isRb3Enabled() && !sources.isYargEnabled()
+    liveInput({
+      yarg: sources.isYargEnabled(),
+      rb3: sources.isRb3Enabled(),
+      audio: sources.isAudioEnabled(),
+    }) === 'Audio'
   return normalizeLagCompensationMs(
     audioOwnsOutput ? prefs.getAudioLagCompensationMs() : prefs.getVideoLagCompensationMs(),
   )

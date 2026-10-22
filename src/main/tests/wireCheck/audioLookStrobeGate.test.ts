@@ -86,6 +86,7 @@ function audioController(config: ConfigurationManager): AudioController {
     config,
     sendToAllWindows: () => {},
     runtimeBroadcaster: noopRuntimeBroadcaster(),
+    getLiveInput: () => null,
   })
 }
 

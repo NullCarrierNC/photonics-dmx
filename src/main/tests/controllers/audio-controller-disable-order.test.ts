@@ -52,6 +52,7 @@ function makeDeps(chains: RigChain[]): AudioControllerDeps {
     config: {} as ConfigurationManager,
     sendToAllWindows: jest.fn(),
     runtimeBroadcaster: noopRuntimeBroadcaster(),
+    getLiveInput: () => null,
   } as unknown as AudioControllerDeps
 }
 

@@ -1,4 +1,5 @@
 import { atom } from 'jotai'
+import type { LiveInput } from '../../shared/liveInput'
 import { atomWithStorage, createJSONStorage } from 'jotai/utils'
 import type { AppPreferences } from '../../services/configuration/configurationDefaults'
 import {
@@ -210,6 +211,9 @@ export const rb3eListenerEnabledAtom = atom<boolean>(false)
 export const rb3RunningModeAtom = atom<Rb3RunningMode>('none')
 
 export const audioListenerEnabledAtom = atom<boolean>(false)
+
+/** The input main says owns the rig, or null when none runs. */
+export const liveInputAtom = atom<LiveInput | null>(null)
 
 /**
  * Atom for storing live audio analysis data
