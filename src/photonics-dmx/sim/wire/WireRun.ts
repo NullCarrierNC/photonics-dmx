@@ -296,10 +296,7 @@ export class WireRun {
       this.fanout,
       noopRuntimeBroadcaster(),
       { ...DEFAULT_AUDIO_CONFIG, enabled: true, strobeEnabled: true },
-      undefined,
-      null,
-      MANUAL_MOTION_TIMING.getMotionCueMinimumHoldMs,
-      MANUAL_MOTION_TIMING.getMotionCueProbabilityPercent,
+      MANUAL_MOTION_TIMING,
     )
     setManualMotion(processor, registry, this.options.motion ?? null)
     processor.start()
@@ -322,12 +319,9 @@ export class WireRun {
   private startRb3(): void {
     if (this.options.rb3Mode === 'direct') {
       const outputRateHz = this.options.outputRateHz ?? 44
-      this.rb3DirectProcessor = new Rb3StageKitDirectProcessor(
-        this.fanout,
-        {},
-        null,
-        () => outputRateHz,
-      )
+      this.rb3DirectProcessor = new Rb3StageKitDirectProcessor(this.fanout, {
+        getOutputRateHz: () => outputRateHz,
+      })
       this.rb3DirectProcessor.startListening(this.rb3Input)
     } else {
       const registry = getCueRegistry('rb3')

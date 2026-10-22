@@ -191,7 +191,7 @@ function strobingProcessor(look: string): { processor: AudioCueProcessor; chain:
     fanout,
     noopRuntimeBroadcaster(),
     { ...DEFAULT_AUDIO_CONFIG, strobeEnabled: true, strobeTriggerThreshold: 0.5 },
-    look,
+    { preferredCueType: look },
   )
   processor.start()
   return { processor, chain }

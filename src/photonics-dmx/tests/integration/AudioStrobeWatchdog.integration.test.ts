@@ -171,8 +171,7 @@ describe('an audio strobe once audio frames stop', () => {
         strobeTriggerThreshold: 0.8,
         strobeProbability: 100,
       },
-      primaryCue.cueType,
-      null,
+      { preferredCueType: primaryCue.cueType },
     )
     processor.start()
   })

@@ -23,11 +23,8 @@ describe('AudioFrameDriver', () => {
     expect(handleAudioData).toHaveBeenCalledWith(
       expect.objectContaining({ beatDetected: true }),
       expect.anything(),
-      'c',
-      null,
-      null,
+      { primary: 'c', secondary: null, strobe: null },
       expect.any(Number),
-      false,
     )
   })
 

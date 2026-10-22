@@ -33,6 +33,16 @@ const log = createLogger('AudioCueProcessor')
  */
 const STROBE_RELEASE_FRACTION = 0.9
 
+/** What an audio processor starts on, and how its motion cues hold. */
+export interface AudioCueProcessorOptions {
+  /** The look to start on, when it is available. */
+  preferredCueType?: AudioCueType
+  preferredSecondaryCueType?: AudioCueType | null
+  getMotionCueMinimumHoldMs?: () => number
+  /** Probability (0-100) that an automatic motion pick plays on a primary cue change. */
+  getMotionCueProbabilityPercent?: () => number
+}
+
 /**
  * AudioCueProcessor - Processes audio data using cue-based system
  *
@@ -96,16 +106,18 @@ export class AudioCueProcessor {
     chainFanout: ChainFanout,
     runtimeBroadcaster: RuntimeBroadcaster,
     audioConfig: AudioConfig,
-    preferredCueType?: AudioCueType,
-    preferredSecondaryCueType?: AudioCueType | null,
-    getMotionCueMinimumHoldMs?: () => number,
-    getMotionCueProbabilityPercent?: () => number,
+    {
+      preferredCueType,
+      preferredSecondaryCueType = null,
+      getMotionCueMinimumHoldMs,
+      getMotionCueProbabilityPercent,
+    }: AudioCueProcessorOptions = {},
   ) {
     this.chainFanout = chainFanout
     this.config = this.mergeAudioConfig(audioConfig)
     this.registry = AudioCueRegistry.getInstance()
     this.currentPrimaryCueType = this.selectActiveCueType(preferredCueType)
-    this.currentSecondaryCueType = preferredSecondaryCueType ?? null
+    this.currentSecondaryCueType = preferredSecondaryCueType
     // One handler per chain, sharing one motion decision so every rig runs the same motion cue.
     const motionCoordinator = createAudioMotionCoordinator({
       getMotionCueMinimumHoldMs,
@@ -119,12 +131,10 @@ export class AudioCueProcessor {
         strobeState: this.chainFanout.strobeState,
       })
     }
-    this.chainFanout.audioSyncSlots(
-      this.currentPrimaryCueType,
-      this.currentSecondaryCueType,
-      null,
-      false,
-    )
+    this.chainFanout.audioSyncSlots({
+      primary: this.currentPrimaryCueType,
+      secondary: this.currentSecondaryCueType,
+    })
   }
 
   private mergeAudioConfig(patch: AudioConfig): AudioConfig {
@@ -282,11 +292,13 @@ export class AudioCueProcessor {
     void this.chainFanout.audioHandleData(
       processedData,
       this.config,
-      suppress ? '' : primary,
-      suppress ? null : baseSecondary,
-      this.getLightingStrobeCueType(),
+      {
+        primary: suppress ? '' : primary,
+        secondary: suppress ? null : baseSecondary,
+        strobe: this.getLightingStrobeCueType(),
+        gameModeActive,
+      },
       this.config.bands.length,
-      gameModeActive,
     )
     this.reportStrobeState()
   }
@@ -351,7 +363,10 @@ export class AudioCueProcessor {
       this.onGameModeScheduleChange?.(info)
     })
     this.gameModeManager.start()
-    this.chainFanout.audioSyncSlots(this.gameModeManager.getActivePrimaryCue(), null, null, true)
+    this.chainFanout.audioSyncSlots({
+      primary: this.gameModeManager.getActivePrimaryCue(),
+      gameModeActive: true,
+    })
     log.info('AudioCueProcessor: Game Mode enabled')
   }
 
@@ -367,12 +382,11 @@ export class AudioCueProcessor {
     this.gameModeManager.setOnCueSwitch(null)
     this.gameModeManager.setOnScheduleChange(null)
     this.gameModeManager = null
-    this.chainFanout.audioSyncSlots(
-      this.currentPrimaryCueType,
-      this.currentSecondaryCueType,
-      this.getLightingStrobeCueType(),
-      false,
-    )
+    this.chainFanout.audioSyncSlots({
+      primary: this.currentPrimaryCueType,
+      secondary: this.currentSecondaryCueType,
+      strobe: this.getLightingStrobeCueType(),
+    })
     log.info('AudioCueProcessor: Game Mode disabled')
   }
 
@@ -399,7 +413,10 @@ export class AudioCueProcessor {
       // Re-validate the running Game Mode cue rather than restarting it: an incidental refresh
       // (cue-group toggle, cue hot-reload) must not re-roll the cue and reset its dwell timer.
       this.gameModeManager.ensureValidPrimary()
-      this.chainFanout.audioSyncSlots(this.gameModeManager.getActivePrimaryCue(), null, null, true)
+      this.chainFanout.audioSyncSlots({
+        primary: this.gameModeManager.getActivePrimaryCue(),
+        gameModeActive: true,
+      })
       return
     }
 
@@ -417,12 +434,11 @@ export class AudioCueProcessor {
       log.info(`AudioCueProcessor: Clearing unavailable secondary ${this.currentSecondaryCueType}`)
       this.currentSecondaryCueType = null
     }
-    this.chainFanout.audioSyncSlots(
-      this.currentPrimaryCueType,
-      this.currentSecondaryCueType,
-      this.getLightingStrobeCueType(),
-      false,
-    )
+    this.chainFanout.audioSyncSlots({
+      primary: this.currentPrimaryCueType,
+      secondary: this.currentSecondaryCueType,
+      strobe: this.getLightingStrobeCueType(),
+    })
   }
 
   /**
@@ -442,12 +458,11 @@ export class AudioCueProcessor {
     if (this.currentPrimaryCueType !== cueType) {
       this.currentPrimaryCueType = cueType
       if (!this.gameModeManager) {
-        this.chainFanout.audioSyncSlots(
-          this.currentPrimaryCueType,
-          this.currentSecondaryCueType,
-          this.getLightingStrobeCueType(),
-          false,
-        )
+        this.chainFanout.audioSyncSlots({
+          primary: this.currentPrimaryCueType,
+          secondary: this.currentSecondaryCueType,
+          strobe: this.getLightingStrobeCueType(),
+        })
         log.info(`AudioCueProcessor: Active primary cue set to ${cueType}`)
       }
     }
@@ -470,12 +485,10 @@ export class AudioCueProcessor {
     if (cueType == null || cueType === '') {
       if (this.currentSecondaryCueType != null) {
         this.currentSecondaryCueType = null
-        this.chainFanout.audioSyncSlots(
-          this.currentPrimaryCueType,
-          null,
-          this.getLightingStrobeCueType(),
-          false,
-        )
+        this.chainFanout.audioSyncSlots({
+          primary: this.currentPrimaryCueType,
+          strobe: this.getLightingStrobeCueType(),
+        })
       }
       return true
     }
@@ -488,12 +501,11 @@ export class AudioCueProcessor {
     }
     if (this.currentSecondaryCueType !== cueType) {
       this.currentSecondaryCueType = cueType
-      this.chainFanout.audioSyncSlots(
-        this.currentPrimaryCueType,
-        this.currentSecondaryCueType,
-        this.getLightingStrobeCueType(),
-        false,
-      )
+      this.chainFanout.audioSyncSlots({
+        primary: this.currentPrimaryCueType,
+        secondary: this.currentSecondaryCueType,
+        strobe: this.getLightingStrobeCueType(),
+      })
       log.info(`AudioCueProcessor: Active secondary cue set to ${cueType}`)
     }
     return true
@@ -553,12 +565,11 @@ export class AudioCueProcessor {
     this.strobeWatchdog.setStrobeRunning(false)
     this.reportStrobeState()
     if (!wasActive || !this.isActive) return
-    this.chainFanout.audioSyncSlots(
-      this.getCurrentCueType(),
-      this.getEffectiveSecondaryCueType(),
-      null,
-      this.gameModeManager != null,
-    )
+    this.chainFanout.audioSyncSlots({
+      primary: this.getCurrentCueType(),
+      secondary: this.getEffectiveSecondaryCueType(),
+      gameModeActive: this.gameModeManager != null,
+    })
   }
 
   /** The running strobe, unless the secondary holds it back from the lighting. */

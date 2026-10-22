@@ -93,8 +93,10 @@ describe('an audio chase started on a beat frame', () => {
         strobeTriggerThreshold: 0.8,
         strobeProbability: 100,
       },
-      slot === 'primary' ? chase.cueType : darkCue.cueType,
-      slot === 'secondary' ? chase.cueType : null,
+      {
+        preferredCueType: slot === 'primary' ? chase.cueType : darkCue.cueType,
+        preferredSecondaryCueType: slot === 'secondary' ? chase.cueType : null,
+      },
     )
     processor.start()
 

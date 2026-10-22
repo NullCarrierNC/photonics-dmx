@@ -141,7 +141,10 @@ export function createRb3StreamHarness(options: Rb3StreamHarnessOptions = {}): R
   let processor: Rb3StageKitDirectProcessor | null = null
   if (options.directProcessor !== false) {
     const outputRateHz = options.outputRateHz ?? 0
-    processor = new Rb3StageKitDirectProcessor(fanout, {}, fanout, () => outputRateHz)
+    processor = new Rb3StageKitDirectProcessor(fanout, {
+      cueHandler: fanout,
+      getOutputRateHz: () => outputRateHz,
+    })
     processor.startListening(listener)
   }
 

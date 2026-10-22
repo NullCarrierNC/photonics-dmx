@@ -140,7 +140,7 @@ describe('ChainFanout end-to-end (fanout, per-chain handlers, per-chain sequence
     const aSync = jest.spyOn(a.audioCueHandler, 'syncSlots')
     const bSync = jest.spyOn(b.audioCueHandler, 'syncSlots')
 
-    fanout.audioSyncSlots('test-cue' as never, null, null, false)
+    fanout.audioSyncSlots({ primary: 'test-cue' as never })
 
     expect(aSync).toHaveBeenCalledTimes(1)
     expect(bSync).toHaveBeenCalledTimes(1)

@@ -32,6 +32,17 @@ function stopAndClear(cue: IAudioCue | null): void {
   cue.onStopEveryRig?.()
 }
 
+/** The cue each audio slot plays. A slot left out is cleared. */
+export interface AudioSlotAssignment {
+  /** The look. An empty string clears the primary slot. */
+  primary: AudioCueType
+  /** An overlay look. */
+  secondary?: AudioCueType | null
+  strobe?: AudioCueType | null
+  /** Game Mode picks the primary, so its motion picks at once and ignores the manual ref. */
+  gameModeActive?: boolean
+}
+
 export type AudioCueHandlerOptions = {
   /**
    * The audio input's motion decision, shared by every chain's handler so all rigs run the same
@@ -135,27 +146,17 @@ export class AudioCueHandler extends EventEmitter {
 
   /**
    * Handle audio data by executing active primary, optional secondary overlay, and optional strobe cues.
-   * @param primaryCueType Main cue (wash / rotation); empty string clears primary slot
-   * @param secondaryCueType Optional overlay; null clears secondary slot
-   * @param strobeCueType Optional strobe overlay; null clears strobe slot
    * @param dispatchToken One object per fan-out call, shared by every chain so they apply the same
    *   motion decision. A direct caller leaves it out and gets a decision of its own.
    */
   public async handleAudioData(
     audioData: AudioLightingData,
     config: AudioConfig,
-    primaryCueType: AudioCueType,
-    secondaryCueType: AudioCueType | null,
-    strobeCueType: AudioCueType | null,
+    slots: AudioSlotAssignment,
     enabledBandCount: number,
-    gameModeActive: boolean,
     dispatchToken: object = {},
   ): Promise<void> {
-    this.assignPrimarySlot(primaryCueType)
-    this.assignSecondarySlot(secondaryCueType)
-    this.assignStrobeSlot(strobeCueType)
-
-    this.syncMotionWithPrimary(primaryCueType, gameModeActive, dispatchToken)
+    this.assignSlots(slots, dispatchToken)
 
     this.executionCount++
 
@@ -222,17 +223,18 @@ export class AudioCueHandler extends EventEmitter {
   /**
    * Apply slot assignments immediately (e.g. after config changes) without waiting for the next audio frame.
    */
-  public syncSlots(
-    primaryCueType: AudioCueType,
-    secondaryCueType: AudioCueType | null,
-    strobeCueType: AudioCueType | null = null,
-    gameModeActive = false,
-    dispatchToken: object = {},
+  public syncSlots(slots: AudioSlotAssignment, dispatchToken: object = {}): void {
+    this.assignSlots(slots, dispatchToken)
+  }
+
+  private assignSlots(
+    { primary, secondary = null, strobe = null, gameModeActive = false }: AudioSlotAssignment,
+    dispatchToken: object,
   ): void {
-    this.assignPrimarySlot(primaryCueType)
-    this.assignSecondarySlot(secondaryCueType)
-    this.assignStrobeSlot(strobeCueType)
-    this.syncMotionWithPrimary(primaryCueType, gameModeActive, dispatchToken)
+    this.assignPrimarySlot(primary)
+    this.assignSecondarySlot(secondary)
+    this.assignStrobeSlot(strobe)
+    this.syncMotionWithPrimary(primary, gameModeActive, dispatchToken)
   }
 
   /**

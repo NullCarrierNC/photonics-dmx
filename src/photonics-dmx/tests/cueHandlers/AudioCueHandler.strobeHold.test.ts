@@ -133,11 +133,8 @@ describe('an audio strobe raised for one frame at 20 Hz output', () => {
           handler.handleAudioData(
             data,
             DEFAULT_AUDIO_CONFIG,
-            'audio-sk-cool-auto',
-            null,
-            beat ? strobe : null,
+            { primary: 'audio-sk-cool-auto', strobe: beat ? strobe : null },
             DEFAULT_AUDIO_CONFIG.bands.length,
-            false,
             token,
           ),
         ),
