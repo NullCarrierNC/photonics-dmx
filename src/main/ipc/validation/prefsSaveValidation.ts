@@ -95,10 +95,10 @@ export function validatePreferencesSave(
   try {
     size = JSON.stringify(data)?.length ?? 0
   } catch {
-    return { ok: false, error: 'Settings payload could not be read' }
+    return { ok: false, error: 'Preferences payload could not be read' }
   }
   if (size > MAX_PREFS_PAYLOAD_CHARS) {
-    return { ok: false, error: 'Settings payload is too large' }
+    return { ok: false, error: 'Preferences payload is too large' }
   }
 
   const validation = validatePreferencesPayload(data, storedAudioGameMode)

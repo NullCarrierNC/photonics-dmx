@@ -144,13 +144,13 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           {!isCollapsed && <span className="text-[10pt]">Notifications</span>}
         </button>
 
-        {/* Settings */}
+        {/* Preferences */}
         <button
           onClick={() => void handleMenuClick(Pages.Preferences)}
           className={buttonClasses(Pages.Preferences)}
-          title={isCollapsed ? 'Settings' : undefined}>
+          title={isCollapsed ? 'Preferences' : undefined}>
           <FiSettings className="text-xl" />
-          {!isCollapsed && <span className="text-[10pt]">Settings</span>}
+          {!isCollapsed && <span className="text-[10pt]">Preferences</span>}
         </button>
       </div>
 

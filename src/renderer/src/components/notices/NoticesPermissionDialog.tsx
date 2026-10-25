@@ -45,7 +45,7 @@ const NoticesPermissionDialog: React.FC = () => {
       </h2>
       <p id={descriptionId} className="text-sm text-gray-700 dark:text-gray-300">
         Photonics can check photonics.rocks for new releases, advisories and news when it starts.
-        You can change this later in Settings.
+        You can change this later in Preferences.
       </p>
       <label className="flex items-center gap-3 cursor-pointer select-none">
         <input

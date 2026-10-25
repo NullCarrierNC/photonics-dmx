@@ -525,7 +525,7 @@ const DmxConsole: React.FC = () => {
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 mb-3">
           <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200">DMX Output</h3>
           <p className="text-sm font-normal text-gray-600 dark:text-gray-400">
-            (Enable more in Settings)
+            (Enable more in Preferences)
           </p>
         </div>
         <div className="flex flex-row gap-8 items-start flex-wrap">

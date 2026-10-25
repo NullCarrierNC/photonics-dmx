@@ -1,6 +1,6 @@
 /**
  * Rig list reads and the output routing kept in step with them, shared by Light Layout and
- * Settings, Active Rigs.
+ * Preferences, Active Rigs.
  */
 import type { DmxRig } from '../../../photonics-dmx/types'
 import { getDmxRigs, saveDmxRig } from '../ipcApi'

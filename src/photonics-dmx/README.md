@@ -380,7 +380,7 @@ Effects on different layers don't impact each other outside of how their opacity
 Cue groups are comprised of differing implementations for the same cue call. E.g. different ways of rendering cool_automatic.
 Having multiple groups enabled allows for a wider range of visual effects during gameplay.
 
-Which groups are active can be toggled on the Settings page.
+Which groups are active can be toggled on the Preferences page.
 
 If a particular cue group only contains a subset of the in-game cues, and the game triggers a cue not found in that group,
 the system will fall-back to the default group which is guaranteed to contain the cue implementation.

@@ -124,10 +124,10 @@ describe('useCheckForNotices', () => {
       "Couldn't reach photonics.rocks. Showing saved notifications.",
       'warning',
     ],
-    [{ outcome: 'disabled' }, 'Notifications are turned off in Settings.', 'info'],
+    [{ outcome: 'disabled' }, 'Notifications are turned off in Preferences.', 'info'],
     [
       { outcome: 'not-asked' },
-      'Checking starts once you allow it under Notifications on the Advanced tab of Settings.',
+      'Checking starts once you allow it under Notifications on the Advanced tab of Preferences.',
       'info',
     ],
   ])('ends a check that answers %j with one toast', async (result, message, type) => {

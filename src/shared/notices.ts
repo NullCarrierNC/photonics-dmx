@@ -82,7 +82,7 @@ export interface PacketFormatWarning {
 
 /**
  * The toast a manual check ends with. Unasked, it points at the first-run question while that is
- * on screen, and at Settings otherwise.
+ * on screen, and at Preferences otherwise.
  */
 export function noticeCheckMessage(
   result: NoticeCheckResult,
@@ -96,10 +96,10 @@ export function noticeCheckMessage(
     case 'failed':
       return "Couldn't reach photonics.rocks. Showing saved notifications."
     case 'disabled':
-      return 'Notifications are turned off in Settings.'
+      return 'Notifications are turned off in Preferences.'
     case 'not-asked':
       return questionShown
         ? 'Checking starts once you answer the Notifications question.'
-        : 'Checking starts once you allow it under Notifications on the Advanced tab of Settings.'
+        : 'Checking starts once you allow it under Notifications on the Advanced tab of Preferences.'
   }
 }

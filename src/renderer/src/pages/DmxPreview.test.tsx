@@ -111,7 +111,7 @@ describe('DmxPreview without Advanced Mode', () => {
     expect(screen.queryByRole('combobox')).toBeNull()
     expect(
       screen.getByText(
-        'No rig is active. Turn on Advanced Mode on the Advanced tab of Settings, then make one active under Active Rigs.',
+        'No rig is active. Turn on Advanced Mode on the Advanced tab of Preferences, then make one active under Active Rigs.',
       ),
     ).toBeTruthy()
   })
@@ -133,7 +133,7 @@ describe('DmxPreview in Advanced Mode', () => {
 
     expect(
       screen.getByText(
-        'No rig is active. Choose one with Active DMX Rig on DMX Preview, or under Active Rigs in Settings.',
+        'No rig is active. Choose one with Active DMX Rig on DMX Preview, or under Active Rigs in Preferences.',
       ),
     ).toBeTruthy()
   })
@@ -143,7 +143,7 @@ describe('DmxPreview in Advanced Mode', () => {
 
     expect(screen.queryByRole('combobox')).toBeNull()
     expect(
-      screen.getByText('No rig is active. Make one active under Active Rigs in Settings.'),
+      screen.getByText('No rig is active. Make one active under Active Rigs in Preferences.'),
     ).toBeTruthy()
   })
 })

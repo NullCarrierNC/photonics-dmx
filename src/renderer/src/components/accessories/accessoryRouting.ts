@@ -4,7 +4,7 @@ import type { DmxAccessory } from '../../../../photonics-dmx/types/accessories'
 import { WIRE_SENDER_IDS, type WireSenderId } from '../../../../photonics-dmx/types'
 import { WIRE_SENDER_LABELS } from '../ActiveRigsSettings'
 
-/** The wire outputs switched on in Settings. */
+/** The wire outputs switched on in Preferences. */
 export function useEnabledWireOutputs(): WireSenderId[] {
   const config = useAtomValue(lightingPrefsAtom).dmxOutputConfig
   const enabled: Record<WireSenderId, boolean> = {
@@ -39,7 +39,7 @@ export function routedNowhereNote(enabledOutputs: readonly WireSenderId[]): stri
     return 'Tick at least one DMX adapter, or the accessory reaches no wire.'
   }
   const missed = enabledOutputs.map((id) => WIRE_SENDER_LABELS[id]).join(', ')
-  return `Not routed to ${missed}. Turn on a second DMX output in Settings to choose where this accessory goes.`
+  return `Not routed to ${missed}. Turn on a second DMX output in Preferences to choose where this accessory goes.`
 }
 
 /** The accessory with one adapter switched. Routing to every adapter drops the list. */

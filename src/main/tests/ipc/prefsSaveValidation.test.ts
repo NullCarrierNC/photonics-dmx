@@ -95,16 +95,20 @@ describe('validatePreferencesSave', () => {
         circular.self = circular
         return circular
       },
-      'Settings payload could not be read',
+      'Preferences payload could not be read',
     ],
-    ['is too large', () => ({ padding: 'x'.repeat(2_000_000) }), 'Settings payload is too large'],
-    ['is not an object', () => 5, 'Settings payload must be an object'],
+    [
+      'is too large',
+      () => ({ padding: 'x'.repeat(2_000_000) }),
+      'Preferences payload is too large',
+    ],
+    ['is not an object', () => 5, 'Preferences payload must be an object'],
     [
       'holds no setting',
       () => ({ notAPreference: 1 }),
-      'Settings payload contains no valid setting keys',
+      'Preferences payload contains no valid setting keys',
     ],
-  ])('names Settings when a payload %s', (_case, payload, error) => {
+  ])('names Preferences when a payload %s', (_case, payload, error) => {
     expect(validatePreferencesSave(payload(), shippedGameMode)).toEqual({ ok: false, error })
   })
 

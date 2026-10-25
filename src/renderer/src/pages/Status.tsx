@@ -12,7 +12,7 @@ const Status = () => {
       <div className="flex flex-col">
         <h2 className="text-xl font-bold mb-4 text-gray-800 dark:text-gray-200">DMX Output</h2>
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-          sACN output is available by default. You can enable other output methods in Settings.
+          sACN output is available by default. You can enable other output methods in Preferences.
         </p>
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
           You will need to configure your lights in <em>DMX Setup</em> before they will be available
@@ -28,7 +28,7 @@ const Status = () => {
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
           Looking for features like audio support, moving heads, or the Cue Editor?{' '}
           <em>Enable Advanced Mode</em>
-          &nbsp;in Settings &gt; Advanced.
+          &nbsp;in Preferences &gt; Advanced.
         </p>
       </div>
 
