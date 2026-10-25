@@ -1,11 +1,7 @@
 import type { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { LIGHT, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
-import {
-  saveAccessoryList,
-  setupAccessoryHandlers,
-  testAccessory,
-} from '../../ipc/accessory-handlers'
+import { saveAccessoryList, setupAccessoryHandlers } from '../../ipc/accessory-handlers'
 import { fakeIpcMain, fakePage } from '../helpers/simulationHost'
 import { smokeMachine } from '../../../photonics-dmx/tests/helpers/accessories'
 import type { AccessoryKeyBinding, DmxAccessory } from '../../../photonics-dmx/types/accessories'
@@ -107,24 +103,104 @@ describe('saveAccessoryList against the blackout key', () => {
   })
 })
 
-describe('testAccessory', () => {
-  const runtime = {
-    getStates: () => [],
-    test: jest.fn((_id: string) => ({ success: true as const })),
-    keyEdge: jest.fn(),
-  }
-  const host = { getAccessoryRuntime: () => runtime }
+describe('the Test button', () => {
+  const test = jest.fn(
+    (_id: string, _edge: 'down' | 'up'): { success: true } | { success: false; error: string } => ({
+      success: true,
+    }),
+  )
 
-  it('fires the named accessory', () => {
-    expect(testAccessory(host, { id: 'smoke-1' })).toEqual({ success: true })
-    expect(runtime.test).toHaveBeenCalledWith('smoke-1')
+  function pageHoldingTest() {
+    test.mockClear()
+    test.mockImplementation(() => ({ success: true }))
+    const ipc = fakeIpcMain()
+    setupAccessoryHandlers(ipc.ipcMain, {
+      getConfig: () => ({
+        getAccessories: () => [],
+        saveAccessories: async () => {},
+        getAllPreferences: () => DEFAULT_PREFERENCES,
+      }),
+      setAccessories: () => {},
+      getAccessoryRuntime: () => ({ getStates: () => [], test, keyEdge: () => {} }),
+    })
+    const send = (data: unknown, from: EventEmitter = ipc.page) =>
+      ipc.invokeFrom(from, LIGHT.TEST_ACCESSORY, data)
+    return { page: ipc.page, send }
+  }
+
+  it('hands a press and a release to the runtime', async () => {
+    const { send } = pageHoldingTest()
+
+    expect(await send({ id: 'smoke-1', edge: 'down' })).toEqual({ success: true })
+    expect(await send({ id: 'smoke-1', edge: 'up' })).toEqual({ success: true })
+
+    expect(test.mock.calls).toEqual([
+      ['smoke-1', 'down'],
+      ['smoke-1', 'up'],
+    ])
   })
 
-  it('refuses a payload that names no accessory', () => {
-    expect(testAccessory(host, { id: '' })).toEqual({
+  it('refuses a payload that names no accessory', async () => {
+    const { send } = pageHoldingTest()
+
+    expect(await send({ id: '', edge: 'down' })).toEqual({
       success: false,
       error: 'Test accessory payload must name an accessory',
     })
+  })
+
+  it('refuses a payload that is neither a press nor a release', async () => {
+    const { send } = pageHoldingTest()
+
+    expect(await send({ id: 'smoke-1' })).toEqual({
+      success: false,
+      error: 'Test accessory payload must be a press or a release',
+    })
+    expect(test).not.toHaveBeenCalled()
+  })
+
+  it.each(['destroyed', 'render-process-gone'])(
+    'is released when its page emits %s',
+    async (gone) => {
+      const { page, send } = pageHoldingTest()
+      await send({ id: 'smoke-1', edge: 'down' })
+
+      page.emit(gone)
+
+      expect(test).toHaveBeenLastCalledWith('smoke-1', 'up')
+    },
+  )
+
+  it('is not released for a press the runtime refused', async () => {
+    const { page, send } = pageHoldingTest()
+    test.mockImplementation(() => ({ success: false, error: 'Fogger is cooling down.' }))
+    await send({ id: 'smoke-1', edge: 'down' })
+
+    page.emit('destroyed')
+
+    expect(test.mock.calls).toEqual([['smoke-1', 'down']])
+  })
+
+  it('is released once, by the page that let it go', async () => {
+    const { page, send } = pageHoldingTest()
+    await send({ id: 'smoke-1', edge: 'down' })
+    await send({ id: 'smoke-1', edge: 'up' })
+
+    page.emit('destroyed')
+
+    expect(test.mock.calls.filter(([, edge]) => edge === 'up')).toHaveLength(1)
+  })
+
+  it('leaves the test another page holds', async () => {
+    const { send } = pageHoldingTest()
+    const other = fakePage()
+    await send({ id: 'smoke-1', edge: 'down' })
+    await send({ id: 'fan-1', edge: 'down' }, other)
+
+    other.emit('destroyed')
+
+    expect(test).toHaveBeenCalledWith('fan-1', 'up')
+    expect(test).not.toHaveBeenCalledWith('smoke-1', 'up')
   })
 })
 

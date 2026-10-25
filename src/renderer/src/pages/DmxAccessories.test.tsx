@@ -143,10 +143,10 @@ describe('DmxAccessories', () => {
     }))
     renderPage()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Test' }))
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Hold to test' }), { button: 0 })
 
     expect(await screen.findByText('Accessories are disabled in Global Output.')).toBeVisible()
-    expect(testAccessory).toHaveBeenCalledWith('smoke-1')
+    expect(testAccessory).toHaveBeenCalledWith('smoke-1', 'down')
   })
 
   it('marks a channel an active rig uses and asks before saving it', async () => {
@@ -269,12 +269,12 @@ describe('DmxAccessories', () => {
     )
   })
 
-  it('shows a fixed value accessory as always on, with no Test', () => {
+  it('shows a fixed value accessory as always on, with no test button', () => {
     renderPage([fixedAccessory()])
 
     const card = screen.getByTestId('accessory-fan-1')
     expect(within(card).getByText('Always on')).toBeInTheDocument()
-    expect(within(card).queryByRole('button', { name: 'Test' })).toBeNull()
+    expect(within(card).queryByRole('button', { name: 'Hold to test' })).toBeNull()
   })
 
   it('switches an accessory to a fixed value at its off value and drops its triggers', async () => {

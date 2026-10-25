@@ -140,9 +140,9 @@ const DmxAccessories = () => {
     await persist(accessories.map((a) => (a.id === saved.id ? saved : a)))
   }
 
-  const handleTest = async (accessory: DmxAccessory): Promise<void> => {
+  const handleTest = async (accessory: DmxAccessory, edge: 'down' | 'up'): Promise<void> => {
     try {
-      const result = await testAccessory(accessory.id)
+      const result = await testAccessory(accessory.id, edge)
       if (!result.success) showToast(result.error, 'error', 5000)
     } catch (error) {
       log.error('Failed to test the accessory', error)
@@ -157,8 +157,8 @@ const DmxAccessories = () => {
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
         Accessories are DMX devices that are not lights, such as smoke machines, cold spark units
         and flame units. A triggered accessory sets its channels when a trigger fires: fog from YARG
-        or RB3, a strobe, a YARG cue, a key, or the Test button. A fixed value accessory holds its
-        channels at set values, such as a hazer level or a fan.
+        or RB3, a strobe, a YARG cue, a key, or holding its test button. A fixed value accessory
+        holds its channels at set values, such as a hazer level or a fan.
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         The max duration caps every burst, however long the game asks for, so a long fog does not
@@ -185,7 +185,7 @@ const DmxAccessories = () => {
               busy={saving}
               onToggleEnabled={(enabled) => void saveFromCard({ ...accessory, enabled })}
               onToggleOutput={(id) => void saveFromCard(withOutputToggled(accessory, id))}
-              onTest={() => void handleTest(accessory)}
+              onTest={(edge) => void handleTest(accessory, edge)}
               onEdit={() => open(accessory)}
             />
           ))}

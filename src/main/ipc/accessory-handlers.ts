@@ -67,21 +67,28 @@ export async function turnOffBlackoutKeyAccessories(
   sendToAllWindows(RENDERER_RECEIVE.ACCESSORIES_CHANGED, accessories)
 }
 
-/** Fires one accessory from the DMX Setup page. */
-export function testAccessory(
+/** A Test button's press or release on the DMX Setup page of `page`. */
+function testAccessory(
   host: Pick<AccessoryHandlerHost, 'getAccessoryRuntime'>,
+  heldTests: HeldByPage<string>,
+  page: WebContents,
   data: unknown,
 ): IpcSuccessResult | IpcErrorResult {
   if (!isPlainObject(data) || !isNonEmptyString(data.id)) {
     return { success: false, error: 'Test accessory payload must name an accessory' }
   }
-  return host.getAccessoryRuntime().test(data.id)
+  if (data.edge !== 'down' && data.edge !== 'up') {
+    return { success: false, error: 'Test accessory payload must be a press or a release' }
+  }
+  const result = host.getAccessoryRuntime().test(data.id, data.edge)
+  if (result.success) heldTests.follow(page, data.id, data.edge)
+  return result
 }
 
 /** A key trigger's press or release from the key listener of `page`. */
 function accessoryKeyEdge(
   host: Pick<AccessoryHandlerHost, 'getAccessoryRuntime'>,
-  heldKeys: KeysHeldByPage,
+  heldKeys: HeldByPage<HeldKey>,
   page: WebContents,
   data: unknown,
 ): IpcSuccessResult | IpcErrorResult {
@@ -104,14 +111,20 @@ function accessoryKeyEdge(
 
 type HeldKey = { id: string; trigger: number; binding: AccessoryKeyBinding }
 
-/** The keys each page holds down, each released when its page reloads, closes or stops running. */
-class KeysHeldByPage {
-  private readonly pages = new Map<number, { keys: Map<string, HeldKey>; stop: () => void }>()
+/**
+ * What each page holds down, a key or a Test button, each released when its page reloads, closes or
+ * stops running.
+ */
+class HeldByPage<T> {
+  private readonly pages = new Map<number, { keys: Map<string, T>; stop: () => void }>()
 
-  constructor(private readonly release: (key: HeldKey) => void) {}
+  constructor(
+    private readonly nameOf: (key: T) => string,
+    private readonly release: (key: T) => void,
+  ) {}
 
-  follow(page: WebContents, key: HeldKey, edge: 'down' | 'up'): void {
-    const name = `${key.id}#${key.trigger}`
+  follow(page: WebContents, key: T, edge: 'down' | 'up'): void {
+    const name = this.nameOf(key)
     const held = this.pages.get(page.id)
     if (edge === 'up') {
       held?.keys.delete(name)
@@ -147,9 +160,16 @@ export function setupAccessoryHandlers(
   handleInvoke(ipcMain, LIGHT.GET_ACCESSORY_STATES, log, () =>
     host.getAccessoryRuntime().getStates(),
   )
-  handleInvoke(ipcMain, LIGHT.TEST_ACCESSORY, log, (_, data: unknown) => testAccessory(host, data))
-  const heldKeys = new KeysHeldByPage(({ id, trigger, binding }) =>
-    host.getAccessoryRuntime().keyEdge(id, trigger, binding, 'up'),
+  const heldTests = new HeldByPage<string>(
+    (id) => id,
+    (id) => host.getAccessoryRuntime().test(id, 'up'),
+  )
+  handleInvoke(ipcMain, LIGHT.TEST_ACCESSORY, log, (event, data: unknown) =>
+    testAccessory(host, heldTests, event.sender, data),
+  )
+  const heldKeys = new HeldByPage<HeldKey>(
+    ({ id, trigger }) => `${id}#${trigger}`,
+    ({ id, trigger, binding }) => host.getAccessoryRuntime().keyEdge(id, trigger, binding, 'up'),
   )
   handleInvoke(ipcMain, LIGHT.ACCESSORY_KEY_EDGE, log, (event, data: unknown) =>
     accessoryKeyEdge(host, heldKeys, event.sender, data),

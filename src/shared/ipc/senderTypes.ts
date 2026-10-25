@@ -86,9 +86,12 @@ export interface SenderInvokeMap {
     request: void
     response: AccessoryStateView[] | IpcErrorResult
   }
-  /** Fires one accessory for its max duration, refused while the gate or blackout holds it off. */
+  /**
+   * The Test button pressed or released. A press fires one accessory until the release, up to its
+   * max duration, refused while the gate or blackout holds it off.
+   */
   [LIGHT.TEST_ACCESSORY]: {
-    request: { id: string }
+    request: { id: string; edge: 'down' | 'up' }
     response: IpcSuccessResult | IpcErrorResult
   }
   /**
