@@ -149,20 +149,123 @@ describe('AccessoryRuntime cooldown', () => {
   })
 })
 
-describe('AccessoryRuntime one-shot triggers', () => {
-  it('fires on the bonus effect for the max duration', () => {
-    const { runtime, firing } = setup([
-      smokeMachine({ maxDurationMs: 800, triggers: [{ type: 'bonus-effect' }] }),
-    ])
+describe('AccessoryRuntime bonus effect', () => {
+  const bonusMachine = (fields: Partial<TriggeredAccessory> = {}) =>
+    smokeMachine({ maxDurationMs: 60_000, triggers: [{ type: 'bonus-effect' }], ...fields })
 
-    runtime.observeCueFrame(frame({ bonusEffect: true }))
-    runtime.observeCueFrame(frame({ bonusEffect: false }))
+  /** One bonus call at `bpm`. */
+  function callBonus(runtime: AccessoryRuntime, bpm = 120): void {
+    runtime.observeCueFrame(frame({ bonusEffect: true, beatsPerMinute: bpm }))
+    runtime.observeCueFrame(frame({ bonusEffect: false, beatsPerMinute: bpm }))
+  }
+
+  it.each([
+    [120, 2000],
+    [60, 4000],
+    [0, 2000],
+  ])('holds a call at %s BPM for %s ms', (bpm, holdMs) => {
+    const { runtime, firing } = setup([bonusMachine()])
+
+    callBonus(runtime, bpm)
+    jest.advanceTimersByTime(holdMs - 1)
     expect(firing()).toBe(true)
 
-    jest.advanceTimersByTime(800)
+    jest.advanceTimersByTime(1)
     expect(firing()).toBe(false)
   })
 
+  it('ignores calls during the hold', () => {
+    const { runtime, firing } = setup([bonusMachine()])
+
+    callBonus(runtime)
+    jest.advanceTimersByTime(1000)
+    callBonus(runtime)
+    jest.advanceTimersByTime(999)
+    expect(firing()).toBe(true)
+
+    jest.advanceTimersByTime(1)
+    expect(firing()).toBe(false)
+  })
+
+  it('fires again on the first call after the hold ends', () => {
+    const { runtime, firing } = setup([bonusMachine()])
+
+    callBonus(runtime)
+    jest.advanceTimersByTime(2000)
+    callBonus(runtime)
+
+    expect(firing()).toBe(true)
+  })
+
+  it('ends with the hold while the game keeps the bonus raised', () => {
+    const { runtime, firing } = setup([bonusMachine()])
+
+    runtime.observeCueFrame(frame({ bonusEffect: true, beatsPerMinute: 120 }))
+    jest.advanceTimersByTime(2000)
+    runtime.observeCueFrame(frame({ bonusEffect: true, beatsPerMinute: 120 }))
+    expect(firing()).toBe(false)
+
+    runtime.observeCueFrame(frame({ bonusEffect: false }))
+    callBonus(runtime)
+    expect(firing()).toBe(true)
+  })
+
+  it('ends at a max duration shorter than the hold and fires nothing until the next hold', () => {
+    const { runtime, firing } = setup([bonusMachine({ maxDurationMs: 1000 })])
+
+    callBonus(runtime)
+    jest.advanceTimersByTime(1000)
+    expect(firing()).toBe(false)
+    callBonus(runtime)
+    expect(firing()).toBe(false)
+
+    jest.advanceTimersByTime(1000)
+    callBonus(runtime)
+    expect(firing()).toBe(true)
+  })
+
+  it('starts a hold that fires nothing for a call in the cooldown', () => {
+    const { runtime, firing } = setup([bonusMachine({ maxDurationMs: 1000, cooldownMs: 1500 })])
+
+    callBonus(runtime)
+    jest.advanceTimersByTime(2000)
+    callBonus(runtime)
+    expect(firing()).toBe(false)
+
+    jest.advanceTimersByTime(1000)
+    callBonus(runtime)
+    expect(firing()).toBe(false)
+
+    jest.advanceTimersByTime(1000)
+    callBonus(runtime)
+    expect(firing()).toBe(true)
+  })
+
+  it('holds a fog burst it joins until both let go', () => {
+    const { runtime, firing } = setup([
+      bonusMachine({ triggers: [{ type: 'fog' }, { type: 'bonus-effect' }] }),
+    ])
+
+    runtime.observeCueFrame(frame({ fogState: true }))
+    runtime.observeCueFrame(frame({ fogState: true, bonusEffect: true, beatsPerMinute: 120 }))
+    runtime.observeCueFrame(frame({ fogState: false, bonusEffect: false }))
+    jest.advanceTimersByTime(1999)
+    expect(firing()).toBe(true)
+
+    jest.advanceTimersByTime(1)
+    expect(firing()).toBe(false)
+  })
+
+  it('ignores a bonus call in a simulated frame', () => {
+    const { runtime, firing } = setup([bonusMachine()])
+
+    runtime.observeCueFrame(frame({ bonusEffect: true, trackMode: 'simulated' }))
+
+    expect(firing()).toBe(false)
+  })
+})
+
+describe('AccessoryRuntime game ends', () => {
   const gameEnds = [
     ['the game session ends', (runtime: AccessoryRuntime) => runtime.resetGameState()],
     ['the game goes quiet', (runtime: AccessoryRuntime) => runtime.gameWentQuiet()],
@@ -557,12 +660,18 @@ describe('AccessoryRuntime with more than one holding trigger', () => {
 
   it('runs a held burst to the max duration once a one-shot trigger joins it', () => {
     const { runtime, firing } = setup([
-      smokeMachine({ maxDurationMs: 1000, triggers: [{ type: 'fog' }, { type: 'bonus-effect' }] }),
+      smokeMachine({
+        maxDurationMs: 1000,
+        triggers: [
+          { type: 'fog' },
+          { type: 'key', binding: F9, mode: 'one-shot', scope: 'focused' },
+        ],
+      }),
     ])
 
     runtime.observeCueFrame(frame({ fogState: true }))
-    runtime.observeCueFrame(frame({ fogState: true, bonusEffect: true }))
-    runtime.observeCueFrame(frame({ fogState: false, bonusEffect: false }))
+    runtime.keyEdge('smoke-1', 1, F9, 'down')
+    runtime.observeCueFrame(frame({ fogState: false }))
     expect(firing()).toBe(true)
 
     jest.advanceTimersByTime(1000)
