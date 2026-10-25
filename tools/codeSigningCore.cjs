@@ -420,16 +420,16 @@ function isMachO(head) {
 }
 
 /** The Electron release VENDOR_SIGNED_SHA256 was read from, which the lockfile has to pin. */
-const VENDOR_SIGNED_ELECTRON = '43.7.6'
+const VENDOR_SIGNED_ELECTRON = '43.8.3'
 
 /**
  * SHA-256 of the files Electron's win32-x64 release ships with a vendor's Authenticode signature,
  * each reviewed by hand. Keyed by content, so a file signed here cannot pass under an allowed name.
  */
 const VENDOR_SIGNED_SHA256 = new Set([
-  // d3dcompiler_47.dll, signed by Microsoft, Electron 43.7.6
+  // d3dcompiler_47.dll, signed by Microsoft, Electron 43.8.3
   'a05f99734f7c4822fefc12b367af21fd0976ed6608752fb1e1e80b6ece7ecbbb',
-  // dxil.dll, signed by Microsoft, Electron 43.7.6
+  // dxil.dll, signed by Microsoft, Electron 43.8.3
   '77e039c905030a641e53658a008b74e90635a5ea9b6b79eabd0f2003bdfca59a',
 ])
 
