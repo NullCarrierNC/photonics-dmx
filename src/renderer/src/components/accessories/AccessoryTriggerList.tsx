@@ -24,7 +24,7 @@ const ADDABLE: ReadonlyArray<{ type: AddableType; label: string; help: string }>
   {
     type: 'bonus-effect',
     label: 'Bonus effect',
-    help: 'YARG only. Fires for the max duration when YARG raises its bonus effect.',
+    help: 'YARG only. On for 4 beats when YARG calls its bonus effect, up to the max duration.',
   },
   {
     type: 'cue-types',

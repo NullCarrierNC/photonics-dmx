@@ -9,6 +9,7 @@ import { isCueType, startsLook, type CueData, type CueType } from '../cues/types
 import type { AccessoryOutputState } from './AccessoryOutputState'
 import type { MasterOutputState } from './MasterOutputState'
 import { monotonicNowMs } from '../../shared/time'
+import { beatDurationMs } from '../helpers/tempo'
 
 type TimerHandle = ReturnType<typeof setTimeout>
 
@@ -26,6 +27,9 @@ const REAL_TIMERS: AccessoryTimers = {
 
 type AccessoryPhase = 'idle' | 'firing' | 'cooldown'
 
+/** How many beats one bonus effect call from the game keeps the bonus on. */
+const BONUS_HOLD_BEATS = 4
+
 /** Whether a trigger lists the lighting cue. */
 function listsCue(trigger: AccessoryTrigger, cue: CueType): boolean {
   return trigger.type === 'cue-types' && trigger.cueTypes.includes(cue)
@@ -40,10 +44,10 @@ export interface AccessoryStateView {
 }
 
 /**
- * What holds a burst on: fog, a strobe or a listed lighting cue for as long as the game holds it,
- * or a held key, by its index in the accessory's triggers.
+ * What holds a burst on: fog, a strobe, the bonus effect or a listed lighting cue for as long as the
+ * game holds it, or a held key, by its index in the accessory's triggers.
  */
-type Holder = 'fog' | 'strobe' | 'cue' | `key:${number}`
+type Holder = 'fog' | 'strobe' | 'bonus' | 'cue' | `key:${number}`
 
 /** Whether a game trigger or a key or the Test button started a burst. */
 type BurstOrigin = 'game' | 'manual'
@@ -76,12 +80,13 @@ export type AccessoryTestResult = { success: true } | { success: false; error: s
 
 /**
  * Turns game, strobe and key triggers into accessory bursts, each capped at the accessory's max
- * duration and followed by its cooldown. A burst held by fog, a strobe, a lighting cue or a held
- * key ends early once every source holding it has let go, and a source still on when the cap runs
- * out fires nothing more until it goes off and on again. A lighting cue lets go when the look
- * changes to a cue the accessory does not list, the Fallback look included. A burst the game started
- * ends when the game goes quiet or its session ends, and one a key or the Test button started or
- * joined runs on.
+ * duration and followed by its cooldown. A burst held by fog, a strobe, the bonus effect, a
+ * lighting cue or a held key ends early once every source holding it has let go, and a source still
+ * on when the cap runs out fires nothing more until it goes off and on again. A lighting cue lets go
+ * when the look changes to a cue the accessory does not list, the Fallback look included. A bonus
+ * effect call keeps the bonus on for four beats at the frame's tempo, and a call while it is on
+ * changes nothing. A burst the game started ends when the game goes quiet or its session ends, and
+ * one a key or the Test button started or joined runs on.
  *
  * Game triggers fire only while a live input runs, which is never while a simulation does. The
  * Accessories gate, blackout and the DMX Console holding the wire refuse every fire and end every
@@ -96,6 +101,8 @@ export class AccessoryRuntime {
   private list: readonly DmxAccessory[] = []
   private yargFog = false
   private yargBonus = false
+  /** The hold of the call that turned the bonus on. Null while the bonus is off. */
+  private bonusHold: TimerHandle | null = null
   private yargCue: CueType | null = null
   private rb3Fog = false
   private strobe = false
@@ -114,6 +121,7 @@ export class AccessoryRuntime {
 
   public dispose(): void {
     for (const unsubscribe of this.unsubscribes) unsubscribe()
+    this.clearBonus()
     this.stopAll()
   }
 
@@ -126,7 +134,10 @@ export class AccessoryRuntime {
     }))
   }
 
-  /** One YARG frame. Fog, the bonus effect and a new lighting cue are taken on their edges. */
+  /**
+   * One YARG frame. Fog and a new lighting cue are taken on their edges, and each rise of the bonus
+   * effect is one bonus call.
+   */
   public observeCueFrame(frame: CueData): void {
     if (frame.trackMode === 'simulated') return
     if (frame.fogState !== this.yargFog) {
@@ -135,7 +146,7 @@ export class AccessoryRuntime {
     }
     if (frame.bonusEffect !== this.yargBonus) {
       this.yargBonus = frame.bonusEffect
-      if (frame.bonusEffect) this.fireGame((t) => t.type === 'bonus-effect')
+      if (frame.bonusEffect) this.bonusCalled(frame.beatsPerMinute)
     }
     const cue = frame.lightingCue
     if (
@@ -227,17 +238,20 @@ export class AccessoryRuntime {
   public resetGameState(): void {
     this.yargFog = false
     this.yargBonus = false
+    this.clearBonus()
     this.yargCue = null
     this.rb3Fog = false
     this.endGameBursts()
   }
 
   /**
-   * The game went quiet, so the fog and lighting cue it held are off until it reports them again,
-   * and every burst it started ends.
+   * The game went quiet, so the fog, bonus effect and lighting cue it held are off until it reports
+   * them again, and every burst it started ends.
    */
   public gameWentQuiet(): void {
     this.yargFog = false
+    this.yargBonus = false
+    this.clearBonus()
     this.yargCue = null
     this.rb3Fog = false
     this.endGameBursts()
@@ -272,11 +286,11 @@ export class AccessoryRuntime {
   }
 
   /**
-   * Ends every burst the game started, whatever holds it, and lets go of the fog and lighting cue
-   * holding a manual one.
+   * Ends every burst the game started, whatever holds it, and lets go of the fog, bonus effect and
+   * lighting cue holding a manual one.
    */
   private endGameBursts(): void {
-    this.release((holder) => holder === 'fog' || holder === 'cue')
+    this.release((holder) => holder === 'fog' || holder === 'bonus' || holder === 'cue')
     for (const entry of this.entries.values()) {
       if (entry.origin === 'game') this.end(entry)
     }
@@ -293,6 +307,23 @@ export class AccessoryRuntime {
   private fogEdge(on: boolean): void {
     if (on) this.fireGame((t) => t.type === 'fog', 'fog')
     else this.release((holder) => holder === 'fog')
+  }
+
+  /** A bonus call turns the bonus on for four beats at `bpm`, unless it is already on. */
+  private bonusCalled(bpm: number): void {
+    if (this.bonusHold !== null) return
+    const holdMs = BONUS_HOLD_BEATS * beatDurationMs(bpm)
+    this.bonusHold = this.timers.setTimer(() => {
+      this.bonusHold = null
+      this.release((holder) => holder === 'bonus')
+    }, holdMs)
+    this.fireGame((t) => t.type === 'bonus-effect', 'bonus')
+  }
+
+  /** Turns the bonus off without letting go of what it holds. */
+  private clearBonus(): void {
+    if (this.bonusHold !== null) this.timers.clearTimer(this.bonusHold)
+    this.bonusHold = null
   }
 
   /** Fires every accessory with a matching trigger, if a game trigger may fire now. */
