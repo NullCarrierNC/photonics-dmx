@@ -45,7 +45,7 @@ const DmxRigSelector: React.FC<PreviewRigPicker> = ({
       <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
         {switchesActiveRig
           ? 'Only one rig can be active at a time, so choosing one here makes it the active rig.'
-          : 'For actual DMX output set the target rig(s) in Settings.'}
+          : 'For actual DMX output set the target rig(s) in Preferences.'}
       </p>
       {error && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400 mt-1">

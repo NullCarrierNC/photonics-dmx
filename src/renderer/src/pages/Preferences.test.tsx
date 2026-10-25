@@ -97,7 +97,7 @@ describe('Preferences', () => {
   it('with Advanced Mode off hides Audio tab, Active Rigs, the YARG Preferred Cue List, and only Advanced toggle on Advanced tab', () => {
     renderWithProviders(<Preferences />)
 
-    expect(screen.getByRole('tablist', { name: 'Settings categories' })).toBeInTheDocument()
+    expect(screen.getByRole('tablist', { name: 'Preferences categories' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'DMX Out' }).getAttribute('aria-selected')).toBe('true')
     expect(screen.queryByRole('tab', { name: 'Audio' })).toBeNull()
     expect(screen.queryByTestId('prefs-active-rigs')).toBeNull()

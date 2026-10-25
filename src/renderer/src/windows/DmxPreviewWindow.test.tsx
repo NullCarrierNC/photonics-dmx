@@ -132,7 +132,9 @@ describe('DmxPreviewWindow', () => {
     renderWithProviders(<DmxPreviewWindow />)
 
     expect(
-      await screen.findByText('No rig is active. Make one active under Active Rigs in Settings.'),
+      await screen.findByText(
+        'No rig is active. Make one active under Active Rigs in Preferences.',
+      ),
     ).toBeTruthy()
   })
 })

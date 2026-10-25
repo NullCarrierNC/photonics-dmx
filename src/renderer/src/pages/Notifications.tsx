@@ -34,7 +34,7 @@ const Notifications: React.FC = () => {
       </div>
       {!enabled ? (
         <p className="text-sm text-gray-700 dark:text-gray-300">
-          Notifications are turned off in Settings.
+          Notifications are turned off in Preferences.
         </p>
       ) : notices.length === 0 ? (
         <p className="text-sm text-gray-700 dark:text-gray-300">No notifications right now.</p>

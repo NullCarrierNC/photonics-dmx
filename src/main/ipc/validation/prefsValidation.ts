@@ -237,7 +237,7 @@ export function validatePreferencesPayload(
   storedAudioGameMode: () => AudioGameModeConfig,
 ): ValidationResult<Partial<AppPreferences>> {
   if (!isPlainObject(data)) {
-    return { ok: false, error: 'Settings payload must be an object' }
+    return { ok: false, error: 'Preferences payload must be an object' }
   }
 
   const cleaned: Record<string, unknown> = {}
@@ -248,7 +248,7 @@ export function validatePreferencesPayload(
   }
 
   if (Object.keys(cleaned).length === 0) {
-    return { ok: false, error: 'Settings payload contains no valid setting keys' }
+    return { ok: false, error: 'Preferences payload contains no valid setting keys' }
   }
 
   if ('cueConsistencyWindow' in cleaned) {

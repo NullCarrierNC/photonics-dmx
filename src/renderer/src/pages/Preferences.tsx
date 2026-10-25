@@ -71,11 +71,11 @@ const Preferences: React.FC = () => {
 
   return (
     <div className="p-6 space-y-4">
-      <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-200">Settings</h1>
+      <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-200">Preferences</h1>
 
       <PageTabs
         baseId={baseId}
-        label="Settings categories"
+        label="Preferences categories"
         tabs={visibleTabs}
         selected={effectiveTab}
         onSelect={setActiveTab}

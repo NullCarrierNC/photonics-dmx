@@ -124,7 +124,7 @@ describe('AccessoryCard routed to none of the enabled DMX outputs', () => {
     )
 
     expect(screen.getByRole('note')).toHaveTextContent(
-      'Not routed to sACN. Turn on a second DMX output in Settings to choose where this accessory goes.',
+      'Not routed to sACN. Turn on a second DMX output in Preferences to choose where this accessory goes.',
     )
   })
 

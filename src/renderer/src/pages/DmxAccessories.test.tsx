@@ -360,7 +360,7 @@ describe('DmxAccessories', () => {
 
     expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
     expect(dialog.getByRole('alert')).toHaveTextContent(
-      'Not routed to sACN. Turn on a second DMX output in Settings to choose where this accessory goes.',
+      'Not routed to sACN. Turn on a second DMX output in Preferences to choose where this accessory goes.',
     )
   })
 
