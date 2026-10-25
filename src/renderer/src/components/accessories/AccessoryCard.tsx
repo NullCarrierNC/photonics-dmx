@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAtomValue } from 'jotai'
 import { blackoutKeyTrigger, type DmxAccessory } from '../../../../photonics-dmx/types/accessories'
 import { monotonicNowMs } from '../../../../shared/time'
@@ -49,6 +49,85 @@ function StateBadge({ state }: { state: ReceivedAccessoryState | undefined }): R
     )
   }
   return <span className="text-xs text-gray-500 dark:text-gray-400">Idle</span>
+}
+
+type TestEdge = 'down' | 'up'
+
+/** Sends `edge` when it changes whether the button is held, so each press and release goes once. */
+function sendTestEdge(
+  held: { current: boolean },
+  onTest: { current: (edge: TestEdge) => void },
+  edge: TestEdge,
+): void {
+  const down = edge === 'down'
+  if (held.current === down) return
+  held.current = down
+  onTest.current(edge)
+}
+
+/** Whether a key presses the focused button, as a click would. */
+function isPressKey(event: React.KeyboardEvent): boolean {
+  return event.key === ' ' || event.key === 'Enter'
+}
+
+/**
+ * The Test button, which fires the accessory while it is held with the pointer, Space or Enter. The
+ * pointer leaving it, the button losing focus or being disabled, the window losing focus and the
+ * card going away all release it.
+ */
+function HoldToTestButton({
+  disabled,
+  onTest,
+}: {
+  disabled: boolean
+  onTest: (edge: TestEdge) => void
+}): React.JSX.Element {
+  const held = useRef(false)
+  const latestOnTest = useRef(onTest)
+  useLayoutEffect(() => {
+    latestOnTest.current = onTest
+  })
+
+  useEffect(() => {
+    if (disabled) sendTestEdge(held, latestOnTest, 'up')
+  }, [disabled])
+
+  useEffect(() => {
+    const release = (): void => sendTestEdge(held, latestOnTest, 'up')
+    window.addEventListener('blur', release)
+    return () => {
+      window.removeEventListener('blur', release)
+      release()
+    }
+  }, [])
+
+  const release = (): void => sendTestEdge(held, latestOnTest, 'up')
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onPointerDown={(event) => {
+        if (event.button === 0) sendTestEdge(held, latestOnTest, 'down')
+      }}
+      onPointerUp={release}
+      onPointerLeave={release}
+      onPointerCancel={release}
+      onKeyDown={(event) => {
+        if (!isPressKey(event)) return
+        event.preventDefault()
+        if (!event.repeat) sendTestEdge(held, latestOnTest, 'down')
+      }}
+      onKeyUp={(event) => {
+        if (!isPressKey(event)) return
+        event.preventDefault()
+        release()
+      }}
+      onBlur={release}
+      className="px-3 py-1 text-xs rounded-sm bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50 select-none touch-none">
+      Hold to test
+    </button>
+  )
 }
 
 /**
@@ -115,7 +194,7 @@ interface AccessoryCardProps {
   busy: boolean
   onToggleEnabled: (enabled: boolean) => void
   onToggleOutput: (id: WireSenderId) => void
-  onTest: () => void
+  onTest: (edge: TestEdge) => void
   onEdit: () => void
 }
 
@@ -207,13 +286,7 @@ const AccessoryCard: React.FC<AccessoryCardProps> = ({
         )}
         <div className="flex gap-2">
           {accessory.type === 'triggered' && (
-            <button
-              type="button"
-              onClick={onTest}
-              disabled={!accessory.enabled || busy}
-              className="px-3 py-1 text-xs rounded-sm bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50">
-              Test
-            </button>
+            <HoldToTestButton disabled={!accessory.enabled || busy} onTest={onTest} />
           )}
           <button
             type="button"

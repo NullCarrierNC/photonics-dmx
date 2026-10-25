@@ -19,7 +19,7 @@ let manager: ControllerManager
 function managerFiring(): ControllerManager {
   const built = stubbedManager({ ownConsoleMode: true, init: async () => {} }).manager
   built.setAccessories([smokeMachine({ maxDurationMs: 60_000 })])
-  expect(built.getAccessoryRuntime().test('smoke-1')).toEqual({ success: true })
+  expect(built.getAccessoryRuntime().test('smoke-1', 'down')).toEqual({ success: true })
   return built
 }
 
@@ -40,11 +40,11 @@ describe('accessories while the DMX Console holds the wire', () => {
     manager = managerFiring()
     await manager.enableConsoleMode('A')
 
-    expect(manager.getAccessoryRuntime().test('smoke-1')).toEqual({
+    expect(manager.getAccessoryRuntime().test('smoke-1', 'down')).toEqual({
       success: false,
       error: 'The DMX Console holds the output, so no accessory can fire.',
     })
     await manager.disableConsoleMode()
-    expect(manager.getAccessoryRuntime().test('smoke-1')).toEqual({ success: true })
+    expect(manager.getAccessoryRuntime().test('smoke-1', 'down')).toEqual({ success: true })
   })
 })

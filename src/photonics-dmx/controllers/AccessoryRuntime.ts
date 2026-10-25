@@ -45,9 +45,9 @@ export interface AccessoryStateView {
 
 /**
  * What holds a burst on: fog, a strobe, the bonus effect or a listed lighting cue for as long as the
- * game holds it, or a held key, by its index in the accessory's triggers.
+ * game holds it, a held key, by its index in the accessory's triggers, or the held Test button.
  */
-type Holder = 'fog' | 'strobe' | 'bonus' | 'cue' | `key:${number}`
+type Holder = 'fog' | 'strobe' | 'bonus' | 'cue' | `key:${number}` | 'test'
 
 /** Whether a game trigger or a key or the Test button started a burst. */
 type BurstOrigin = 'game' | 'manual'
@@ -79,14 +79,14 @@ export interface AccessoryRuntimeDeps {
 export type AccessoryTestResult = { success: true } | { success: false; error: string }
 
 /**
- * Turns game, strobe and key triggers into accessory bursts, each capped at the accessory's max
- * duration and followed by its cooldown. A burst held by fog, a strobe, the bonus effect, a
- * lighting cue or a held key ends early once every source holding it has let go, and a source still
- * on when the cap runs out fires nothing more until it goes off and on again. A lighting cue lets go
- * when the look changes to a cue the accessory does not list, the Fallback look included. A bonus
- * effect call keeps the bonus on for four beats at the frame's tempo, and a call while it is on
- * changes nothing. A burst the game started ends when the game goes quiet or its session ends, and
- * one a key or the Test button started or joined runs on.
+ * Turns game, strobe, key and Test button triggers into accessory bursts, each capped at the
+ * accessory's max duration and followed by its cooldown. A burst held by fog, a strobe, the bonus
+ * effect, a lighting cue, a held key or the held Test button ends early once every source holding it
+ * has let go, and a source still on when the cap runs out fires nothing more until it goes off and
+ * on again. A lighting cue lets go when the look changes to a cue the accessory does not list, the
+ * Fallback look included. A bonus effect call keeps the bonus on for four beats at the frame's
+ * tempo, and a call while it is on changes nothing. A burst the game started ends when the game goes
+ * quiet or its session ends, and one a key or the Test button started or joined runs on.
  *
  * Game triggers fire only while a live input runs, which is never while a simulation does. The
  * Accessories gate, blackout and the DMX Console holding the wire refuse every fire and end every
@@ -201,9 +201,16 @@ export class AccessoryRuntime {
     this.fire(entry, key.mode === 'while-held' ? `key:${trigger}` : null, 'manual')
   }
 
-  /** Fires one accessory for its max duration, as a one-shot key would. */
-  public test(id: string): AccessoryTestResult {
+  /**
+   * The Test button's press or release. A press fires one accessory while the button is held, up to
+   * its max duration, as a while-held key would.
+   */
+  public test(id: string, edge: 'down' | 'up'): AccessoryTestResult {
     const entry = this.entries.get(id)
+    if (edge === 'up') {
+      if (entry) this.letGo(entry, (holder) => holder === 'test')
+      return { success: true }
+    }
     if (!entry)
       return { success: false, error: 'That accessory has no triggers or is not enabled.' }
     if (this.deps.master.isBlackoutActive()) {
@@ -227,7 +234,7 @@ export class AccessoryRuntime {
     if (entry.phase === 'cooldown') {
       return { success: false, error: `${entry.accessory.name} is cooling down.` }
     }
-    this.fire(entry, null, 'manual')
+    this.fire(entry, 'test', 'manual')
     return { success: true }
   }
 

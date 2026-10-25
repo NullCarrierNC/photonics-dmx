@@ -1,13 +1,17 @@
 /** @jest-environment jsdom */
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
-import { cleanup, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { smokeMachine } from '../../../../photonics-dmx/tests/helpers/accessories'
 import type { TriggeredAccessory } from '../../../../photonics-dmx/types/accessories'
 import { lightingPrefsAtom } from '../../atoms'
 import AccessoryCard from './AccessoryCard'
 
-function renderCard(overrides: Partial<TriggeredAccessory>, prefs: Record<string, unknown> = {}) {
+function renderCard(
+  overrides: Partial<TriggeredAccessory>,
+  prefs: Record<string, unknown> = {},
+  onTest: (edge: 'down' | 'up') => void = jest.fn(),
+) {
   const accessory = smokeMachine(overrides)
   renderWithProviders(
     <AccessoryCard
@@ -17,7 +21,7 @@ function renderCard(overrides: Partial<TriggeredAccessory>, prefs: Record<string
       busy={false}
       onToggleEnabled={jest.fn()}
       onToggleOutput={jest.fn()}
-      onTest={jest.fn()}
+      onTest={onTest}
       onEdit={jest.fn()}
     />,
     { seed: (set) => set(lightingPrefsAtom, prefs) },
@@ -41,6 +45,67 @@ describe('AccessoryCard while disabled', () => {
   ])('keeps %s at full strength', (_, control) => {
     renderCard({ enabled: false })
     expect(fadedAncestor(control())).toBeNull()
+  })
+})
+
+describe('AccessoryCard Hold to test', () => {
+  function holdButton() {
+    const onTest = jest.fn<(edge: 'down' | 'up') => void>()
+    renderCard({}, {}, onTest)
+    return { button: screen.getByRole('button', { name: 'Hold to test' }), onTest }
+  }
+
+  it('presses on the pointer going down and releases on it going up', () => {
+    const { button, onTest } = holdButton()
+
+    fireEvent.pointerDown(button, { button: 0 })
+    fireEvent.pointerUp(button)
+
+    expect(onTest.mock.calls).toEqual([['down'], ['up']])
+  })
+
+  it('ignores a press with another mouse button', () => {
+    const { button, onTest } = holdButton()
+
+    fireEvent.pointerDown(button, { button: 2 })
+
+    expect(onTest).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the pointer leaves it', (button: HTMLElement) => fireEvent.pointerLeave(button)],
+    ['the pointer is cancelled', (button: HTMLElement) => fireEvent.pointerCancel(button)],
+    ['it loses focus', (button: HTMLElement) => fireEvent.blur(button)],
+    ['the window loses focus', () => fireEvent.blur(window)],
+    ['the card goes away', () => cleanup()],
+  ])('releases when %s', (_, release) => {
+    const { button, onTest } = holdButton()
+
+    fireEvent.pointerDown(button, { button: 0 })
+    act(() => {
+      release(button)
+    })
+
+    expect(onTest.mock.calls).toEqual([['down'], ['up']])
+  })
+
+  it.each([' ', 'Enter'])('presses while %j is held, once however long it repeats', (key) => {
+    const { button, onTest } = holdButton()
+
+    fireEvent.keyDown(button, { key })
+    fireEvent.keyDown(button, { key, repeat: true })
+    fireEvent.keyUp(button, { key })
+
+    expect(onTest.mock.calls).toEqual([['down'], ['up']])
+  })
+
+  it('sends nothing on a release without a press', () => {
+    const { button, onTest } = holdButton()
+
+    fireEvent.pointerUp(button)
+    fireEvent.pointerLeave(button)
+
+    expect(onTest).not.toHaveBeenCalled()
   })
 })
 

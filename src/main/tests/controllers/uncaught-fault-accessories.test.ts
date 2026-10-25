@@ -85,7 +85,7 @@ describe('an uncaught exception while accessories write', () => {
     manager.setAccessories(ACCESSORIES)
     publisher.publish(new Map())
 
-    expect(manager.getAccessoryRuntime().test('smoke-1')).toEqual({ success: true })
+    expect(manager.getAccessoryRuntime().test('smoke-1', 'down')).toEqual({ success: true })
     await settle()
     expect(accessoryChannels()).toEqual([255, 40])
   })
@@ -117,7 +117,7 @@ describe('an uncaught exception while accessories write', () => {
     master.setAccessoriesOutputEnabled(false)
     master.setAccessoriesOutputEnabled(true)
     manager.setAccessories([...ACCESSORIES])
-    manager.getAccessoryRuntime().test('smoke-1')
+    manager.getAccessoryRuntime().test('smoke-1', 'down')
     await settle()
 
     expect(accessoryChannels()).toEqual([0, 0])

@@ -333,10 +333,10 @@ describe('AccessoryRuntime game ends', () => {
     expect(firing()).toBe(true)
   })
 
-  it.each(gameEnds)('keeps a test fire running when %s', (_, gameEnd) => {
+  it.each(gameEnds)('keeps a held test fire running when %s', (_, gameEnd) => {
     const { runtime, firing } = setup([smokeMachine({ maxDurationMs: 60_000 })])
 
-    runtime.test('smoke-1')
+    runtime.test('smoke-1', 'down')
     gameEnd(runtime)
 
     expect(firing()).toBe(true)
@@ -845,7 +845,7 @@ describe('AccessoryRuntime held fault', () => {
     const { runtime, live, firing } = setup()
     live.held = true
 
-    expect(runtime.test('smoke-1')).toEqual({
+    expect(runtime.test('smoke-1', 'down')).toEqual({
       success: false,
       error: 'The lighting controllers stopped after an error, so no accessory can fire.',
     })
@@ -856,7 +856,7 @@ describe('AccessoryRuntime held fault', () => {
 describe('AccessoryRuntime with the DMX Console holding the wire', () => {
   it('ends a burst when the console takes the wire', () => {
     const { runtime, live, firing } = setup([smokeMachine({ maxDurationMs: 60_000 })])
-    runtime.test('smoke-1')
+    runtime.test('smoke-1', 'down')
 
     live.console = true
     runtime.consoleChanged()
@@ -869,7 +869,7 @@ describe('AccessoryRuntime with the DMX Console holding the wire', () => {
     const { runtime, live, firing } = setup()
     live.console = true
 
-    expect(runtime.test('smoke-1')).toEqual({
+    expect(runtime.test('smoke-1', 'down')).toEqual({
       success: false,
       error: 'The DMX Console holds the output, so no accessory can fire.',
     })
@@ -895,22 +895,56 @@ describe('AccessoryRuntime with the DMX Console holding the wire', () => {
 })
 
 describe('AccessoryRuntime test fire', () => {
-  it('fires an accessory for its max duration', () => {
+  it('fires an accessory while the Test button is held', () => {
     const { runtime, firing } = setup()
 
-    expect(runtime.test('smoke-1')).toEqual({ success: true })
+    expect(runtime.test('smoke-1', 'down')).toEqual({ success: true })
     expect(firing()).toBe(true)
+
+    expect(runtime.test('smoke-1', 'up')).toEqual({ success: true })
+    expect(firing()).toBe(false)
+  })
+
+  it('caps a long hold at the max duration and starts the cooldown', () => {
+    const { runtime, firing } = setup([smokeMachine({ maxDurationMs: 1000, cooldownMs: 2000 })])
+
+    runtime.test('smoke-1', 'down')
+    jest.advanceTimersByTime(1000)
+    expect(firing()).toBe(false)
+
+    runtime.test('smoke-1', 'up')
+    expect(runtime.test('smoke-1', 'down')).toEqual({
+      success: false,
+      error: 'Fogger is cooling down.',
+    })
+  })
+
+  it('lets a held game burst it joined run on after the release', () => {
+    const { runtime, firing } = setup()
+
+    runtime.observeRb3Fog(true)
+    runtime.test('smoke-1', 'down')
+    runtime.test('smoke-1', 'up')
+
+    expect(firing()).toBe(true)
+  })
+
+  it('takes a release with nothing held', () => {
+    const { runtime } = setup()
+
+    expect(runtime.test('missing', 'up')).toEqual({ success: true })
+    expect(runtime.test('smoke-1', 'up')).toEqual({ success: true })
   })
 
   it('says why it refuses', () => {
     const { runtime, master } = setup()
 
-    expect(runtime.test('missing')).toEqual({
+    expect(runtime.test('missing', 'down')).toEqual({
       success: false,
       error: 'That accessory has no triggers or is not enabled.',
     })
     master.setAccessoriesOutputEnabled(false)
-    expect(runtime.test('smoke-1')).toEqual({
+    expect(runtime.test('smoke-1', 'down')).toEqual({
       success: false,
       error: 'Accessories are disabled in Global Output.',
     })

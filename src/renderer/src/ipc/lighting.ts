@@ -44,7 +44,8 @@ export const getMasterOutput = () =>
 export const getAccessoryStates = () =>
   window.api.invoke(LIGHT.GET_ACCESSORY_STATES, undefined).then(orThrow)
 
-export const testAccessory = (id: string) => window.api.invoke(LIGHT.TEST_ACCESSORY, { id })
+export const testAccessory = (id: string, edge: 'down' | 'up') =>
+  window.api.invoke(LIGHT.TEST_ACCESSORY, { id, edge })
 
 export const sendAccessoryKeyEdge = (
   id: string,
