@@ -7,6 +7,7 @@ describe('LOGIC_NODE_META registry', () => {
       'cue-data',
       'conditional',
       'delay',
+      'stop-effect',
       'lights-from-index',
       'color-from-index',
       'math',
@@ -37,7 +38,7 @@ describe('LOGIC_NODE_META registry', () => {
     }
   })
 
-  it('classifies the two-port, fan-out, and timing nodes', () => {
+  it('classifies the two-port, fan-out, timing and cue-only nodes', () => {
     const withPorts = (p: string) => NODE_LOGIC_TYPES.filter((t) => LOGIC_NODE_META[t].ports === p)
     expect(withPorts('true-false')).toEqual(['conditional', 'frame-gate'])
     expect(withPorts('each-done')).toEqual(['led-changed', 'for-each-light'])
@@ -47,5 +48,7 @@ describe('LOGIC_NODE_META registry', () => {
       'led-changed',
       'for-each-light',
     ])
+    // Cue-only = a node an effect graph cannot hold, left out of the effect editor's palette.
+    expect(NODE_LOGIC_TYPES.filter((t) => LOGIC_NODE_META[t].cueOnly)).toEqual(['stop-effect'])
   })
 })

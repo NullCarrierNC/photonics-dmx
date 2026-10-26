@@ -21,6 +21,7 @@ import {
   frameGateHandler,
   tempoHandler,
   delayHandler,
+  stopEffectHandler,
   debuggerHandler,
   engineHandledPassThrough,
 } from './flowHandlers'
@@ -59,6 +60,7 @@ export const LOGIC_NODE_HANDLERS: LogicHandlerTable = {
   'frame-gate': frameGateHandler,
   'tempo': tempoHandler,
   'delay': delayHandler,
+  'stop-effect': stopEffectHandler,
   'debugger': debuggerHandler,
 
   // Data sources

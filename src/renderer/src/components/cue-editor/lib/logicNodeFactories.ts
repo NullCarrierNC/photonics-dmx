@@ -1,5 +1,6 @@
 /**
- * Factory defaults for every logic node type, keyed by logicType.
+ * Factory defaults for every logic node type, keyed by logicType, and the logic types each editor
+ * mode offers.
  */
 import type {
   ArrayLengthLogicNode,
@@ -29,9 +30,15 @@ import type {
   SelectFromListLogicNode,
   ShuffleColorsLogicNode,
   ShuffleLightsLogicNode,
+  StopEffectLogicNode,
   TempoLogicNode,
   VariableLogicNode,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import {
+  LOGIC_NODE_META,
+  NODE_LOGIC_TYPES,
+} from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import type { EditorMode } from './types'
 
 /** Factory defaults for every logic node type, keyed by logicType. Pure in `id` (no hook state), so
  *  it lives at module scope and is reused by the palette hook and tests. */
@@ -257,6 +264,15 @@ export const LOGIC_NODE_FACTORIES: Record<LogicNode['logicType'], (id: string) =
       outputs: [],
       delayTime: { source: 'literal', value: 1000 },
     }) satisfies DelayLogicNode as LogicNode,
+  'stop-effect': (id) =>
+    ({
+      id,
+      type: 'logic',
+      logicType: 'stop-effect',
+      label: 'stop-effect',
+      outputs: [],
+      raiserId: '',
+    }) satisfies StopEffectLogicNode as LogicNode,
   'debugger': (id) =>
     ({
       id,
@@ -335,4 +351,14 @@ export const LOGIC_NODE_FACTORIES: Record<LogicNode['logicType'], (id: string) =
       assignColor: 'ledColor',
       assignEdge: 'ledEdge',
     }) satisfies LedChangedLogicNode as LogicNode,
+}
+
+/**
+ * The logic types the palette offers in an editor mode, in palette order. An effect has no
+ * cue-only ones.
+ */
+export function logicTypesFor(editorMode: EditorMode): LogicNode['logicType'][] {
+  return NODE_LOGIC_TYPES.filter(
+    (logicType) => editorMode === 'cue' || !LOGIC_NODE_META[logicType].cueOnly,
+  )
 }

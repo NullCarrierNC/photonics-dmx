@@ -100,6 +100,14 @@ export class NodeCueCompiler extends AbstractGraphBuilder {
     // Cue-specific extra map: effect-raiser nodes (also valid connection endpoints).
     const effectRaiserMap = new Map(effectRaisers.map((raiser) => [raiser.id, raiser]))
 
+    // Cue-specific policy: a stop-effect node stops one of this cue's own effect raisers.
+    for (const node of logic) {
+      if (node.logicType !== 'stop-effect' || effectRaiserMap.has(node.raiserId)) continue
+      throw new NodeCueCompilationError(
+        `Stop Effect node '${node.id}' names '${node.raiserId}', which is not an effect raiser in this cue.`,
+      )
+    }
+
     const core = this.buildCompiledCore<TEvent>(
       { events, actions, logic, eventRaisers, eventListeners },
       definition.connections,

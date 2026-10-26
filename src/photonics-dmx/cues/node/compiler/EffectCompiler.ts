@@ -80,6 +80,14 @@ export class EffectCompiler extends AbstractGraphBuilder {
       )
     }
 
+    // Effect-specific policy: with no effect raisers, an effect has no raised effect to stop.
+    const stopEffect = logic.find((node) => node.logicType === 'stop-effect')
+    if (stopEffect) {
+      throw new EffectCompilationError(
+        `Effects cannot contain Stop Effect nodes ('${stopEffect.id}'): an effect raises no effects to stop.`,
+      )
+    }
+
     // Effect-specific policy: duplicate effect listener IDs are not allowed.
     const effectListenerIds = effectListeners.map((l) => l.id)
     const duplicateIds = effectListenerIds.filter((id, i) => effectListenerIds.indexOf(id) !== i)

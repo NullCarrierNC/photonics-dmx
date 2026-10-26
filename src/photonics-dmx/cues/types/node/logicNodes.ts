@@ -232,6 +232,12 @@ export interface DelayLogicNode extends BaseLogicNode {
   delayTime: ValueSource // Delay time in milliseconds
 }
 
+export interface StopEffectLogicNode extends BaseLogicNode {
+  logicType: 'stop-effect'
+  // Stops the effect an effect-raiser node of the same cue has running, in every for-each pass.
+  raiserId: string
+}
+
 export interface DebuggerLogicNode extends BaseLogicNode {
   logicType: 'debugger'
   message: ValueSource // Message to log
@@ -327,6 +333,7 @@ export type LogicNode =
   | ConcatLightsLogicNode
   | BuildRingLogicNode
   | DelayLogicNode
+  | StopEffectLogicNode
   | DebuggerLogicNode
   | RandomLogicNode
   | ShuffleLightsLogicNode
@@ -345,6 +352,11 @@ export interface LogicNodeMeta {
   ports: 'single' | 'true-false' | 'each-done'
   /** Nodes that need an engine-stepped path and are inert under level mode / an audio "during" context. */
   timing?: true
+  /**
+   * Nodes only a cue graph holds. The effect editor leaves them out and the effect compiler
+   * refuses them.
+   */
+  cueOnly?: true
 }
 
 // Canonical metadata for every logic node type, the sibling of NODE_EFFECT_TYPES. The Record keeps it
@@ -357,6 +369,7 @@ export const LOGIC_NODE_META: Record<LogicNode['logicType'], LogicNodeMeta> = {
   'cue-data': { label: 'Cue Data', category: 'data', ports: 'single' },
   'conditional': { label: 'Conditional', category: 'general', ports: 'true-false' },
   'delay': { label: 'Delay', category: 'general', ports: 'single', timing: true },
+  'stop-effect': { label: 'Stop Effect', category: 'general', ports: 'single', cueOnly: true },
   'lights-from-index': { label: 'Lights From Index', category: 'general', ports: 'single' },
   'color-from-index': { label: 'Color From Index', category: 'general', ports: 'single' },
   'math': { label: 'Math', category: 'general', ports: 'single' },

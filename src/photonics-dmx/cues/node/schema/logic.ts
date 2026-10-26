@@ -28,6 +28,7 @@ import {
 import {
   delayLogicSchema,
   frameGateLogicSchema,
+  stopEffectLogicSchema,
   tempoLogicSchema,
 } from './logicNodes/timingSchemas'
 import {
@@ -65,6 +66,7 @@ export const logicNodeSchema = {
     concatLightsLogicSchema,
     buildRingLogicSchema,
     delayLogicSchema,
+    stopEffectLogicSchema,
     debuggerLogicSchema,
     randomLogicSchema,
     shuffleLightsLogicSchema,

@@ -1,6 +1,6 @@
 /**
  * Handlers for the control-flow logic nodes: branching, gating, tempo derivation, list selection,
- * the engine-blocking delay, and the debugger tap.
+ * the engine-blocking delay, stopping a raised effect, and the debugger tap.
  */
 
 import { beatDurationMs } from '../../../../helpers/tempo'
@@ -16,7 +16,7 @@ import {
 } from '../../../types/nodeCueTypes'
 import { resolveNumber, resolveBoolean, resolveString, parseColor } from '../valueResolver'
 import { extractCueDataValue } from '../dataExtractors'
-import { log, type HandlerCtx, type LogicHandler } from './handlerContext'
+import { log, warnOncePerNode, type HandlerCtx, type LogicHandler } from './handlerContext'
 
 export const selectFromListHandler: LogicHandler<'select-from-list'> = (logicNode, ctx) => {
   const { nodeId, context, variableDefinitions, getVarStore } = ctx
@@ -247,6 +247,20 @@ export const tempoHandler: LogicHandler<'tempo'> = (logicNode, ctx) => {
 export const delayHandler: LogicHandler<'delay'> = (_logicNode, ctx) => {
   // Delay nodes are handled specially in the execution engine (they block).
   // This handler just returns the next nodes - the actual delay happens in NodeExecutionEngine.
+  return ctx.next()
+}
+
+export const stopEffectHandler: LogicHandler<'stop-effect'> = (logicNode, ctx) => {
+  // Stops the raiser's effect before the next nodes run, so an action after this one takes over
+  // from the look the effect leaves.
+  if (ctx.stopRaisedEffect) {
+    ctx.stopRaisedEffect(logicNode.raiserId)
+  } else {
+    warnOncePerNode(
+      ctx.degenerateKey('no-raisers'),
+      `stop-effect node ${ctx.nodeId}: this graph raises no effects, so there is nothing to stop`,
+    )
+  }
   return ctx.next()
 }
 

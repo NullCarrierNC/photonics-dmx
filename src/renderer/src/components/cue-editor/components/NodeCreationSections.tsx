@@ -12,9 +12,9 @@ import type { EditorMode, NotesVariant } from '../lib/types'
 import {
   getEffectTypesForCueKind,
   LOGIC_NODE_META,
-  NODE_LOGIC_TYPES,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import { getDefaultEventOption } from '../lib/options'
+import { logicTypesFor } from '../lib/logicNodeFactories'
 import type { EventOption } from '../lib/types'
 import { NODE_DRAG_MIME, serializeNodeDrag, type NodeDragPayload } from '../lib/nodeDragPayload'
 
@@ -126,12 +126,13 @@ const ActionNodesSection: React.FC<{
 }
 
 const LogicNodesSection: React.FC<{
+  editorMode: EditorMode
   addLogicNode: (logicType: LogicNode['logicType']) => void
-}> = ({ addLogicNode }) => (
+}> = ({ editorMode, addLogicNode }) => (
   <div>
     <h3 className="font-semibold text-sm mb-2">Logic Nodes</h3>
     <div className="grid grid-cols-3 gap-2 text-xs">
-      {NODE_LOGIC_TYPES.map((logicType) => (
+      {logicTypesFor(editorMode).map((logicType) => (
         <button
           key={logicType}
           className={getLogicNodeButtonClasses(LOGIC_NODE_META[logicType].category)}
@@ -234,7 +235,7 @@ const NodeCreationSections: React.FC<NodeCreationSectionsProps> = ({
 
       <ActionNodesSection cueKind={cueKind} editorMode={editorMode} addActionNode={addActionNode} />
 
-      <LogicNodesSection addLogicNode={addLogicNode} />
+      <LogicNodesSection editorMode={editorMode} addLogicNode={addLogicNode} />
 
       {addEventRaiserNode && <RuntimeEventsSection addEventRaiserNode={addEventRaiserNode} />}
 

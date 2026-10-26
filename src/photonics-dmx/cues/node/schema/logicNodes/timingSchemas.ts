@@ -1,11 +1,13 @@
 /**
- * Schemas for the logic nodes that gate on time: frame or ms gates, tempo and delay.
+ * Schemas for the logic nodes that gate or steer a run in time: frame or ms gates, tempo, delay,
+ * and stopping a raised effect.
  */
 import { JSONSchemaType } from 'ajv'
 import type {
   FrameGateLogicNode,
   TempoLogicNode,
   DelayLogicNode,
+  StopEffectLogicNode,
 } from '../../../types/nodeCueTypes'
 import { stringIdSchema, valueSourceSchema } from '../primitives'
 
@@ -83,3 +85,21 @@ export const delayLogicSchema = {
     delayTime: valueSourceSchema,
   },
 } as unknown as JSONSchemaType<DelayLogicNode>
+
+export const stopEffectLogicSchema = {
+  type: 'object',
+  required: ['id', 'type', 'logicType', 'raiserId'],
+  additionalProperties: false,
+  properties: {
+    id: stringIdSchema,
+    type: { type: 'string', const: 'logic' },
+    logicType: { type: 'string', const: 'stop-effect' },
+    label: { type: 'string', nullable: true },
+    outputs: {
+      type: 'array',
+      nullable: true,
+      items: { type: 'string' },
+    },
+    raiserId: stringIdSchema,
+  },
+} as unknown as JSONSchemaType<StopEffectLogicNode>

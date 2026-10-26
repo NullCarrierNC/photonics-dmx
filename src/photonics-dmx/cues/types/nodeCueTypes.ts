@@ -132,6 +132,7 @@ export type {
   SelectFromListLogicNode,
   ShuffleColorsLogicNode,
   ShuffleLightsLogicNode,
+  StopEffectLogicNode,
   TempoLogicNode,
   VariableAssignment,
   VariableLogicNode,

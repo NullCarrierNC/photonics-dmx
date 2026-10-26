@@ -155,6 +155,7 @@ describe('LogicNode summary', () => {
       ['FOR EACH all', 'Light → light Index → i', 'Group size → 2'],
     ],
     ['delay', { logicType: 'delay', delayTime: literal(250) }, ['250ms']],
+    ['stop-effect', { logicType: 'stop-effect', raiserId: 'burst-1' }, ['STOP burst-1']],
     [
       'random integer',
       {

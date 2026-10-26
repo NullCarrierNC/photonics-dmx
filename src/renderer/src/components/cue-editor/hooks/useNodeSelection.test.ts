@@ -29,6 +29,8 @@ const NODES = [
   node('listen', 'event-listener', { eventName: 'drop' }),
   node('note', 'notes', {}),
   node('fx', 'effect-raiser', { effectId: 'sweep' }, { effectName: 'Sweep' }),
+  node('halt', 'logic', { logicType: 'stop-effect', raiserId: 'fx' }),
+  node('stale-halt', 'logic', { logicType: 'stop-effect', raiserId: 'act' }),
   node('trig', 'event', { eventType: 'audio-trigger', nodeLabel: 'Kick' }),
   node('energy', 'event', { eventType: 'audio-energy' }),
 ]
@@ -141,6 +143,22 @@ describe('useNodeSelection', () => {
     ])
     expect(view.result.current.selectedNode?.id).toBe('wash')
     expect(view.setIsDirty).toHaveBeenCalledWith(true)
+  })
+
+  it('carries a renamed effect raiser into the Stop Effect node that names it', () => {
+    const view = renderSelection()
+    select(view, 'fx')
+    act(() => view.result.current.updateNodeId('sweep-loop'))
+
+    expect(nodeById(view, 'halt')!.data.payload).toMatchObject({ raiserId: 'sweep-loop' })
+  })
+
+  it('leaves a Stop Effect node naming a node that is not an effect raiser as it is', () => {
+    const view = renderSelection()
+    select(view, 'act')
+    act(() => view.result.current.updateNodeId('wash'))
+
+    expect(nodeById(view, 'stale-halt')!.data.payload).toMatchObject({ raiserId: 'act' })
   })
 
   it.each([

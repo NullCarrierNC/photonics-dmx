@@ -192,6 +192,21 @@ describe('Node cue validation', () => {
         },
         false,
       ],
+      [
+        'accepts a stop-effect node naming a raiser',
+        { id: 'logic-1', type: 'logic', logicType: 'stop-effect', raiserId: 'raiser-1' },
+        true,
+      ],
+      [
+        'rejects a stop-effect node naming no raiser',
+        { id: 'logic-1', type: 'logic', logicType: 'stop-effect' },
+        false,
+      ],
+      [
+        'rejects a stop-effect node with an empty raiser id',
+        { id: 'logic-1', type: 'logic', logicType: 'stop-effect', raiserId: '' },
+        false,
+      ],
     ])('%s', (_name, logic, valid) => {
       expect(isValidLogic(logic)).toBe(valid)
     })

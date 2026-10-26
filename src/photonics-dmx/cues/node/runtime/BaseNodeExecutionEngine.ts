@@ -637,6 +637,14 @@ export abstract class BaseNodeExecutionEngine {
   }
 
   /**
+   * Stops the effect one of this graph's effect raisers has running, for a `stop-effect` node. A
+   * graph that raises no effects has none.
+   */
+  protected get raisedEffectStopper(): ((raiserId: string) => void) | undefined {
+    return undefined
+  }
+
+  /**
    * Hook run after a (non-delay, non-for-each) logic node is evaluated. Cue re-marks the
    * node visited (harmless under strict); effect leaves it unmarked so relaxed re-entry works.
    */
@@ -678,6 +686,7 @@ export abstract class BaseNodeExecutionEngine {
         executeNode: (nextNodeId: string, ctx: ExecutionContext) =>
           this.executeNode(nextNodeId, ctx),
         debugOutput: (channel: string, payload: unknown) => this.runtimeEmit(channel, payload),
+        stopRaisedEffect: this.raisedEffectStopper,
       }
 
       const nextNodes = evaluateLogicNode(logicNode, nodeId, edges, context, evaluatorContext)

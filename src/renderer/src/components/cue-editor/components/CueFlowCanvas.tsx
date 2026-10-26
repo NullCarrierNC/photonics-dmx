@@ -16,7 +16,6 @@ import type { EditorNode, EventOption, NotesVariant } from '../lib/types'
 import {
   getEffectTypesForCueKind,
   LOGIC_NODE_META,
-  NODE_LOGIC_TYPES,
   type LogicNode,
   type NodeEffectType,
   type NodeCueKind,
@@ -27,6 +26,7 @@ import type {
   NetEventNode,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import { getDefaultEventOption } from '../lib/options'
+import { logicTypesFor } from '../lib/logicNodeFactories'
 import { NODE_DRAG_MIME, parseNodeDrag, type NodeDragPayload } from '../lib/nodeDragPayload'
 import { isDialogOpen, subscribeToPage } from '../../../utils/openDialogs'
 
@@ -378,7 +378,7 @@ const CueFlowCanvas: React.FC<Props> = ({
           <div className="px-3 py-1 font-semibold italic text-amber-800 dark:text-amber-100 bg-amber-50 dark:bg-amber-900/30 border-t border-b border-amber-400 dark:border-amber-600">
             Logic Nodes
           </div>
-          {[...NODE_LOGIC_TYPES]
+          {logicTypesFor(editorMode)
             .sort((a, b) => LOGIC_NODE_META[a].label.localeCompare(LOGIC_NODE_META[b].label))
             .map((logicType) => (
               <button

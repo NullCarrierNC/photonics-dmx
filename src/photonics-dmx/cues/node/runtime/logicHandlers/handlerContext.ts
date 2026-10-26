@@ -83,6 +83,11 @@ export interface HandlerCtx {
   rigSuffix: string
   /** When set, debugger nodes send payloads here (e.g. to the renderer via IPC). */
   debugOutput?: (channel: string, data: unknown) => void
+  /**
+   * Stops the effect the named effect-raiser has running. Absent for a graph that raises no
+   * effects.
+   */
+  stopRaisedEffect?: (raiserId: string) => void
   /** Every outgoing edge's target: the default "carry on" result most handlers return. */
   next: () => string[]
 }

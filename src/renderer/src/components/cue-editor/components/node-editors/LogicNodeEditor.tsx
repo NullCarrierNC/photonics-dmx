@@ -23,6 +23,7 @@ import type {
   DelayLogicNode,
   RandomLogicNode,
   ForEachLightLogicNode,
+  StopEffectLogicNode,
 } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { NodeCueMode } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 
@@ -50,6 +51,8 @@ import DelayLogicEditor from './logic/DelayLogicEditor'
 import RandomLogicEditor from './logic/RandomLogicEditor'
 import ForEachLightLogicEditor from './logic/ForEachLightLogicEditor'
 import DebuggerLogicEditor from './logic/DebuggerLogicEditor'
+import StopEffectLogicEditor from './logic/StopEffectLogicEditor'
+import type { EffectRaiserOption } from '../../lib/effectRaiserOptions'
 
 export interface LogicNodeEditorProps {
   node: LogicNode
@@ -60,6 +63,8 @@ export interface LogicNodeEditorProps {
     scope: 'cue' | 'cue-group'
     validValues?: string[]
   }[]
+  /** The effect raisers of the cue being edited, for a Stop Effect node to pick from. */
+  availableRaisers?: readonly EffectRaiserOption[]
   updateNode: (updates: Partial<LogicNode>) => void
   onSyncVariableValidValues?: (
     varName: string,
@@ -72,6 +77,7 @@ const LogicNodeEditor: React.FC<LogicNodeEditorProps> = ({
   node,
   activeMode,
   availableVariables,
+  availableRaisers = [],
   updateNode,
   onSyncVariableValidValues,
 }) => {
@@ -308,6 +314,16 @@ const LogicNodeEditor: React.FC<LogicNodeEditorProps> = ({
       <ForEachLightLogicEditor
         node={node as ForEachLightLogicNode}
         availableVariables={availableVariables}
+        updateNode={updateNode}
+      />
+    )
+  }
+
+  if (node.logicType === 'stop-effect') {
+    return (
+      <StopEffectLogicEditor
+        node={node as StopEffectLogicNode}
+        availableRaisers={availableRaisers}
         updateNode={updateNode}
       />
     )

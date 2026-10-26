@@ -262,6 +262,11 @@ const DETAILS: { [T in LogicType]?: (logic: LogicOf<T>) => React.ReactNode } = {
       <Mono>{formatValueSource(logic.delayTime)}</Mono>ms
     </>
   ),
+  'stop-effect': (logic) => (
+    <div>
+      STOP <Mono>{logic.raiserId || '?'}</Mono>
+    </div>
+  ),
   'random': (logic) => {
     const assignTo = logic.assignTo ?? '?'
     const mode = (logic.mode as string) ?? 'random-integer'

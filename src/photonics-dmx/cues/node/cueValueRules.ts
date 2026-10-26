@@ -667,6 +667,15 @@ export function effectIdIssue(effectId: string, effectIds: readonly string[]): V
   return unlistedIssue(effectId, effectIds)
 }
 
+/**
+ * Whether a stop-effect node names one of the effect raisers in `raiserIds`. The schema refuses
+ * one that names none, and the cue compiler one naming a raiser the cue does not hold.
+ */
+export function raiserIdIssue(raiserId: string, raiserIds: readonly string[]): ValueIssue | null {
+  if (raiserId === '') return error('Select an effect raiser')
+  return raiserIds.includes(raiserId) ? null : error(`'${raiserId}' is not an effect raiser here`)
+}
+
 /** Whether a bearing literal names a stage direction or a number of degrees. */
 export function bearingIssue(value: unknown): ValueIssue | null {
   if (typeof value === 'number') return Number.isFinite(value) ? null : warning('Not a bearing')

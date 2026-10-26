@@ -82,5 +82,46 @@ describe('NodeCueCompiler', () => {
       expect(compiled.actionMap.size).toBe(0)
       expect(compiled.effectRaiserMap.size).toBe(1)
     })
+
+    describe('a stop-effect node', () => {
+      const cueStopping = (raiserId: string): NetNodeCueDefinition => ({
+        id: 'stop-cue',
+        name: 'Stop Cue',
+        kind: 'lighting',
+        cueType: CueType.Chorus,
+        style: 'primary',
+        nodes: {
+          events: [
+            { id: 'event-1', type: 'event', eventType: 'cue-started' },
+            { id: 'event-2', type: 'event', eventType: 'beat' },
+          ],
+          actions: [minimalAction('action-1')],
+          logic: [{ id: 'stop-1', type: 'logic', logicType: 'stop-effect', raiserId }],
+          effectRaisers: [{ id: 'raiser-1', type: 'effect-raiser', effectId: 'eff-1' }],
+        },
+        connections: [
+          { from: 'event-1', to: 'raiser-1' },
+          { from: 'event-2', to: 'stop-1' },
+          { from: 'stop-1', to: 'action-1' },
+        ],
+        layout: { nodePositions: {} },
+      })
+
+      it('compiles when it names an effect raiser of the cue', () => {
+        const compiled = NodeCueCompiler.compileCue(cueStopping('raiser-1'), 'yarg')
+        expect(compiled.logicMap.get('stop-1')).toMatchObject({ raiserId: 'raiser-1' })
+      })
+
+      it.each([
+        ['an id no node has', 'missing-raiser'],
+        ['a node that is not an effect raiser', 'action-1'],
+      ])('refuses the cue when it names %s', (_case, raiserId) => {
+        expect(() => NodeCueCompiler.compileCue(cueStopping(raiserId), 'yarg')).toThrow(
+          new NodeCueCompilationError(
+            `Stop Effect node 'stop-1' names '${raiserId}', which is not an effect raiser in this cue.`,
+          ),
+        )
+      })
+    })
   })
 })

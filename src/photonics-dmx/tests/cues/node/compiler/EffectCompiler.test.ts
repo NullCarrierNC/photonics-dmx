@@ -114,6 +114,21 @@ describe('EffectCompiler', () => {
       )
     })
 
+    it('refuses a Stop Effect node, as an effect raises no effects', () => {
+      expectCompileError(
+        buildYargEffect({
+          nodes: buildGraph({
+            logic: [{ id: 'stop', type: 'logic', logicType: 'stop-effect', raiserId: 'raiser-1' }],
+          }),
+          connections: [
+            { from: 'listener-1', to: 'action-1' },
+            { from: 'action-1', to: 'stop' },
+          ],
+        }),
+        'Effects cannot contain Stop Effect nodes',
+      )
+    })
+
     it('throws when an effect variable is scoped to the cue group', () => {
       expectCompileError(
         buildYargEffect({

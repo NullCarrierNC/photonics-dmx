@@ -15,6 +15,7 @@ import { ActiveNodesContext } from '../context/ActiveNodesContext'
 import { ErrorNodesContext } from '../context/ErrorNodesContext'
 import { WarningNodesContext } from '../context/WarningNodesContext'
 import { setStoredSidebarLayout } from '../lib/sidebarLayout'
+import { effectRaiserOptions } from '../lib/effectRaiserOptions'
 import type { useCueFlow } from '../hooks/useCueFlow'
 import type { useCueRegistryPanel } from '../hooks/useCueRegistryPanel'
 import type { useCueJsonEditor } from '../hooks/useCueJsonEditor'
@@ -195,6 +196,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
     handleJsonEffectSave,
     handleGraphPrettify,
   } = json
+  const availableRaisers = editorMode === 'cue' ? effectRaiserOptions(nodes) : []
 
   return (
     <Group
@@ -361,6 +363,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
             availableVariables={availableVariables}
             availableEvents={availableEvents}
             availableEffects={availableEffects}
+            availableRaisers={availableRaisers}
             lightArrayGroups={lightArrayGroups}
             currentEffect={currentEffectDefinition}
             onSyncVariableValidValues={handleSyncVariableValidValues}

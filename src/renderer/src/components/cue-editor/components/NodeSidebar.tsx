@@ -31,6 +31,7 @@ import LogicNodeEditor from './node-editors/LogicNodeEditor'
 import ActionNodeEditor from './node-editors/ActionNodeEditor'
 import NotesNodeEditor from './node-editors/NotesNodeEditor'
 import { showNodeIdsAtom } from '../../../atoms'
+import type { EffectRaiserOption } from '../lib/effectRaiserOptions'
 
 type Props = {
   activeMode: NodeCueMode
@@ -46,6 +47,8 @@ type Props = {
   }[]
   availableEvents?: string[]
   availableEffects?: { id: string; name: string; definition?: EffectDefinition }[]
+  /** The effect raisers of the cue being edited. */
+  availableRaisers?: readonly EffectRaiserOption[]
   lightArrayGroups?: (variable: { name: string; scope?: string }) => readonly string[] | null
   currentEffect?: YargEffectDefinition | AudioEffectDefinition | null
   onSyncVariableValidValues?: (
@@ -118,6 +121,7 @@ const NodeSidebar: React.FC<Props> = ({
   availableVariables,
   availableEvents = [],
   availableEffects = [],
+  availableRaisers = [],
   lightArrayGroups,
   currentEffect,
   onSyncVariableValidValues,
@@ -216,6 +220,7 @@ const NodeSidebar: React.FC<Props> = ({
                 node={selectedNode.data.payload as LogicNode}
                 activeMode={activeMode}
                 availableVariables={availableVariables}
+                availableRaisers={availableRaisers}
                 updateNode={(updates) => updateSelectedNode<LogicNode>(updates)}
                 onSyncVariableValidValues={onSyncVariableValidValues}
               />

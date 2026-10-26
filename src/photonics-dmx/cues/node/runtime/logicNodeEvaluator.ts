@@ -37,6 +37,8 @@ export interface LogicNodeEvaluatorContext {
   executeNode: (nodeId: string, context: ExecutionContext) => void
   /** Optional; when set, debugger nodes send payloads here (e.g. to renderer via IPC). */
   debugOutput?: (channel: string, data: unknown) => void
+  /** Stops the effect the named effect-raiser has running, for a graph that raises effects. */
+  stopRaisedEffect?: (raiserId: string) => void
 }
 
 /**
@@ -74,6 +76,7 @@ export function evaluateLogicNode(
     degenerateKey: (suffix: string) => `${lightManager?.rigId ?? ''}:${cueId}:${nodeId}:${suffix}`,
     rigSuffix: rigLabel ? ` [rig: ${rigLabel}]` : '',
     debugOutput: evaluatorContext.debugOutput,
+    stopRaisedEffect: evaluatorContext.stopRaisedEffect,
     next,
   }
 

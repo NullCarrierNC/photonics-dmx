@@ -56,6 +56,14 @@ import type { RuntimeBroadcaster } from '../../../runtime/broadcaster'
 import { createLogger } from '../../../../shared/logger'
 const log = createLogger('NodeExecutionEngine')
 
+/** A for-each iteration key: the pass index of each enclosing loop, joined with ':'. */
+const ITERATION_KEY = /^\d+(?::\d+)*$/
+
+/** Whether `key`, a key of the raised-effect map, tracks a run of the raiser `raiserId`. */
+const raisedBy = (key: string, raiserId: string): boolean =>
+  key === raiserId ||
+  (key.startsWith(`${raiserId}:`) && ITERATION_KEY.test(key.slice(raiserId.length + 1)))
+
 /** Optional collaborators for a {@link NodeExecutionEngine}; omitted fields fall back to defaults. */
 export interface NodeExecutionEngineOptions {
   firstSubmissionUsesSetEffectRef?: { use: boolean }
@@ -702,6 +710,32 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
 
   protected override releaseRaisedEffects(contextIds: ReadonlySet<string>): Map<string, number> {
     return releaseHeldBy(this.activeEffectEngines, contextIds)
+  }
+
+  protected override get raisedEffectStopper(): (raiserId: string) => void {
+    return (raiserId) => this.stopRaisedEffect(raiserId)
+  }
+
+  /**
+   * Stops the effect a raiser has running, in every for-each pass of it. Each run is cancelled
+   * where it is and the raiser forgets it. What the run already submitted plays out on the
+   * sequencer as one of this cue's own effects, and the nodes after the raiser do not run for the
+   * stopped run.
+   */
+  private stopRaisedEffect(raiserId: string): void {
+    const stopping = [...this.activeEffectEngines].filter(([key]) => raisedBy(key, raiserId))
+    if (stopping.length === 0) return
+    this.debugLog(`Effect raiser ${raiserId} stopped`, { runs: stopping.length })
+    for (const [key, raised] of stopping) {
+      this.activeEffectEngines.delete(key)
+      for (const [name, layer] of raised.engine.cancelLeavingEffects()) {
+        this.submittedEffects.set(name, layer)
+      }
+    }
+    this.emitNodeExecution('deactivated', raiserId)
+    // Released once every run is stopped and forgotten: completing a context can dispatch the
+    // frame queued behind it, which may raise this raiser again under the same key.
+    for (const [, raised] of stopping) raised.releaseWaiter()
   }
 
   /**
