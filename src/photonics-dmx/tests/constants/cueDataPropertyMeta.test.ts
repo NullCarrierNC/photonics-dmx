@@ -29,6 +29,8 @@ describe('cue-data property vocabulary separation', () => {
       'total-score',
       'performer',
       'bonus-effect',
+      'star-power-active',
+      'player-1-star-power',
     ]) {
       expect(ids).not.toContain(yargOnly)
     }

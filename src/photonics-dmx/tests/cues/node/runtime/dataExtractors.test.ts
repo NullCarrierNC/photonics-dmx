@@ -110,6 +110,38 @@ describe('dataExtractors', () => {
       expect(extractNetCueDataValue('fog-state', cueData, 'my-cue')).toBe(true)
     })
 
+    describe('star power', () => {
+      const cueData = minimalCueData({
+        playerStarPower: [
+          { amount: 255, isActive: false },
+          { amount: 128, isActive: true },
+        ],
+        starPowerActiveCount: 1,
+        starPowerMaxPercent: 100,
+      })
+
+      it('extracts the aggregates', () => {
+        expect(extractNetCueDataValue('player-count', cueData, 'my-cue')).toBe(2)
+        expect(extractNetCueDataValue('star-power-active', cueData, 'my-cue')).toBe(true)
+        expect(extractNetCueDataValue('star-power-active-count', cueData, 'my-cue')).toBe(1)
+        expect(extractNetCueDataValue('star-power-max-percent', cueData, 'my-cue')).toBe(100)
+      })
+
+      it('extracts each player as a percentage and an active flag', () => {
+        expect(extractNetCueDataValue('player-1-star-power', cueData, 'my-cue')).toBe(100)
+        expect(extractNetCueDataValue('player-1-star-power-active', cueData, 'my-cue')).toBe(false)
+        expect(extractNetCueDataValue('player-2-star-power', cueData, 'my-cue')).toBe(50)
+        expect(extractNetCueDataValue('player-2-star-power-active', cueData, 'my-cue')).toBe(true)
+      })
+
+      it('leaves a player the frame does not carry undefined', () => {
+        expect(extractNetCueDataValue('player-3-star-power', cueData, 'my-cue')).toBeUndefined()
+        expect(
+          extractNetCueDataValue('player-3-star-power-active', cueData, 'my-cue'),
+        ).toBeUndefined()
+      })
+    })
+
     it('extracts bonus-effect', () => {
       const cueData = minimalCueData({ bonusEffect: true })
       expect(extractNetCueDataValue('bonus-effect', cueData, 'my-cue')).toBe(true)

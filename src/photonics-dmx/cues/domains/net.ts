@@ -18,6 +18,7 @@ import {
   ledAggregateMask,
   ledBankNibbleAt,
   ledColorAt,
+  starPowerPercent,
 } from '../types/cueTypes'
 import type { NetCueDataProperty } from '../types/nodeCueTypes'
 import { monotonicNowMs } from '../../../shared/time'
@@ -114,6 +115,12 @@ export function extractNetCueDataValue(
     const index = Number(ledMatch[1]) - 1
     return ledMatch[2] === 'on' ? isLedOn(cueData, index) : ledColorAt(cueData, index)
   }
+  const playerMatch = /^player-([1-4])-star-power(-active)?$/.exec(property)
+  if (playerMatch) {
+    const player = cueData.playerStarPower?.[Number(playerMatch[1]) - 1]
+    if (!player) return undefined
+    return playerMatch[2] ? player.isActive : starPowerPercent(player.amount)
+  }
   switch (property) {
     case 'cue-name':
       return cueId
@@ -153,6 +160,16 @@ export function extractNetCueDataValue(
       return cueData.bonusEffect
     case 'fog-state':
       return cueData.fogState
+    case 'player-count':
+      return cueData.playerStarPower?.length
+    case 'star-power-active':
+      return cueData.starPowerActiveCount === undefined
+        ? undefined
+        : cueData.starPowerActiveCount > 0
+    case 'star-power-active-count':
+      return cueData.starPowerActiveCount
+    case 'star-power-max-percent':
+      return cueData.starPowerMaxPercent
     case 'time-since-cue-start':
       return monotonicNowMs() - (cueData.cueStartTime ?? monotonicNowMs())
     case 'time-since-last-cue':

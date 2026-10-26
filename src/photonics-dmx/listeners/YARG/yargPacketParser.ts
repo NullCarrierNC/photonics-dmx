@@ -11,6 +11,7 @@ import {
   lightingCueMap,
   InstrumentNoteType,
   DrumNoteType,
+  starPowerPercent,
 } from '../../cues/types/cueTypes'
 import {
   PlatformByte,
@@ -309,7 +310,7 @@ function decodeFullPacket(buffer: Buffer, datagramVersion: number): CueData {
   const starPowerActiveCount = playerStarPower.filter((p) => p.isActive).length
   const starPowerMaxPercent =
     playerStarPower.length > 0
-      ? Math.max(...playerStarPower.map((p) => Math.round((p.amount / 255) * 100)))
+      ? Math.max(...playerStarPower.map((p) => starPowerPercent(p.amount)))
       : 0
 
   return {

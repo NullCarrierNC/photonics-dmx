@@ -54,9 +54,14 @@ describe('cue-data read of a field the frame lacks', () => {
 
   it('stores 0 for a count', () => {
     expect(readFromEmptyFrame('bass-note-count')).toEqual({ type: 'number', value: 0 })
+    expect(readFromEmptyFrame('player-1-star-power')).toEqual({ type: 'number', value: 0 })
   })
 
   it('stores false for a flag', () => {
     expect(readFromEmptyFrame('fog-state')).toEqual({ type: 'boolean', value: false })
+    expect(readFromEmptyFrame('player-1-star-power-active')).toEqual({
+      type: 'boolean',
+      value: false,
+    })
   })
 })

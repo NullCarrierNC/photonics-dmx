@@ -45,6 +45,8 @@ export {
   positionsToMask,
 } from './ledBanks'
 
+export { starPowerPercent } from './starPower'
+
 export {
   DRUM_NOTE_MAP,
   DrumNoteType,
