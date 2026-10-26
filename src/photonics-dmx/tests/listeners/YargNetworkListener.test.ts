@@ -807,7 +807,7 @@ describe('YargNetworkListener', () => {
       expect(cueHandler.handleCue).not.toHaveBeenCalled()
     })
 
-    it('does not forward on star power changes alone within keepalive window', () => {
+    it('does not forward on a star power meter change alone within keepalive window', () => {
       const frameA: CueData = {
         ...inertFrame(),
         playerStarPower: [{ amount: 200, isActive: true }],
@@ -816,14 +816,40 @@ describe('YargNetworkListener', () => {
       }
       const frameB: CueData = {
         ...inertFrame(),
-        playerStarPower: [{ amount: 100, isActive: false }],
-        starPowerActiveCount: 0,
+        playerStarPower: [{ amount: 100, isActive: true }],
+        starPowerActiveCount: 1,
         starPowerMaxPercent: 39,
       }
       listener.processCueData(frameA)
       cueHandler.handleCue.mockClear()
       listener.processCueData(frameB)
       expect(cueHandler.handleCue).not.toHaveBeenCalled()
+    })
+
+    it("forwards a frame where a player's star power goes on or off", () => {
+      const off: CueData = {
+        ...inertFrame(),
+        playerStarPower: [
+          { amount: 200, isActive: false },
+          { amount: 50, isActive: false },
+        ],
+        starPowerActiveCount: 0,
+      }
+      const on: CueData = {
+        ...off,
+        playerStarPower: [
+          { amount: 200, isActive: false },
+          { amount: 50, isActive: true },
+        ],
+        starPowerActiveCount: 1,
+      }
+      listener.processCueData(off)
+      cueHandler.handleCue.mockClear()
+
+      listener.processCueData(on)
+      listener.processCueData({ ...off })
+
+      expect(cueHandler.handleCue).toHaveBeenCalledTimes(2)
     })
 
     it('forwards one keepalive cue tick per FRAME_KEEPALIVE_MS on inert traffic', () => {
