@@ -6,6 +6,11 @@ export function starPowerPercent(amount: number): number {
   return Math.round((amount / 255) * 100)
 }
 
+/** Whether any player has star power active in the frame. */
+export function isStarPowerActive(frame: Partial<CueData> | undefined): boolean {
+  return (frame?.starPowerActiveCount ?? 0) > 0
+}
+
 /** Whether two frames have the same players, with star power active for the same ones. */
 export function starPowerActiveEqual(
   a: Partial<CueData> | undefined,

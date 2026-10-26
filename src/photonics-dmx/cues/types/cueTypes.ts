@@ -45,7 +45,7 @@ export {
   positionsToMask,
 } from './ledBanks'
 
-export { starPowerActiveEqual, starPowerPercent } from './starPower'
+export { isStarPowerActive, starPowerActiveEqual, starPowerPercent } from './starPower'
 
 export {
   DRUM_NOTE_MAP,

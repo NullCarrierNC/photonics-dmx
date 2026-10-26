@@ -265,6 +265,52 @@ describe('AccessoryRuntime bonus effect', () => {
   })
 })
 
+/** A frame with one player whose star power is on or off, its meter at `amount`. */
+function starPowerFrame(active: boolean, amount = 200): CueData {
+  return frame({
+    playerStarPower: [{ amount, isActive: active }],
+    starPowerActiveCount: active ? 1 : 0,
+  })
+}
+
+describe('AccessoryRuntime star power', () => {
+  const starMachine = (fields: Partial<TriggeredAccessory> = {}) =>
+    smokeMachine({ maxDurationMs: 60_000, triggers: [{ type: 'star-power' }], ...fields })
+
+  it("holds a burst while a player's star power is active", () => {
+    const { runtime, firing } = setup([starMachine()])
+
+    runtime.observeCueFrame(starPowerFrame(true))
+    jest.advanceTimersByTime(5000)
+    runtime.observeCueFrame(starPowerFrame(true, 120))
+    expect(firing()).toBe(true)
+
+    runtime.observeCueFrame(starPowerFrame(false, 0))
+    expect(firing()).toBe(false)
+  })
+
+  it('fires nothing more past the max duration until star power goes off and on again', () => {
+    const { runtime, firing } = setup([starMachine({ maxDurationMs: 1000 })])
+
+    runtime.observeCueFrame(starPowerFrame(true))
+    jest.advanceTimersByTime(1000)
+    runtime.observeCueFrame(starPowerFrame(true, 150))
+    expect(firing()).toBe(false)
+
+    runtime.observeCueFrame(starPowerFrame(false))
+    runtime.observeCueFrame(starPowerFrame(true))
+    expect(firing()).toBe(true)
+  })
+
+  it('ignores star power in a simulated frame', () => {
+    const { runtime, firing } = setup([starMachine()])
+
+    runtime.observeCueFrame({ ...starPowerFrame(true), trackMode: 'simulated' })
+
+    expect(firing()).toBe(false)
+  })
+})
+
 describe('AccessoryRuntime game ends', () => {
   const gameEnds = [
     ['the game session ends', (runtime: AccessoryRuntime) => runtime.resetGameState()],
@@ -277,6 +323,17 @@ describe('AccessoryRuntime game ends', () => {
     ])
 
     runtime.observeCueFrame(frame({ bonusEffect: true }))
+    gameEnd(runtime)
+
+    expect(firing()).toBe(false)
+  })
+
+  it.each(gameEnds)('ends a star power burst when %s', (_, gameEnd) => {
+    const { runtime, firing } = setup([
+      smokeMachine({ maxDurationMs: 60_000, triggers: [{ type: 'star-power' }] }),
+    ])
+
+    runtime.observeCueFrame(starPowerFrame(true))
     gameEnd(runtime)
 
     expect(firing()).toBe(false)

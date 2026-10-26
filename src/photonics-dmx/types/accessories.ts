@@ -36,13 +36,15 @@ export type AccessoryKeyScope = (typeof ACCESSORY_KEY_SCOPES)[number]
 
 /**
  * What fires an accessory, each up to the max duration. Fog and strobe hold it on while the game
- * holds them, the bonus effect for four beats from a call, a listed cue type while one of its cues
- * plays, and a while-held key while the key is down. A one-shot key fires it for the max duration.
+ * holds them, the bonus effect for four beats from a call, star power while any player has it
+ * active, a listed cue type while one of its cues plays, and a while-held key while the key is
+ * down. A one-shot key fires it for the max duration.
  */
 export type AccessoryTrigger =
   | { type: 'fog' }
   | { type: 'strobe' }
   | { type: 'bonus-effect' }
+  | { type: 'star-power' }
   | { type: 'cue-types'; cueTypes: CueType[] }
   | {
       type: 'key'

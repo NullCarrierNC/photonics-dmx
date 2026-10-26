@@ -18,6 +18,7 @@ describe('parseDmxAccessory', () => {
         { type: 'fog' },
         { type: 'strobe' },
         { type: 'bonus-effect' },
+        { type: 'star-power' },
         { type: 'cue-types', cueTypes: [CueType.Stomp] },
         {
           type: 'key',

@@ -40,6 +40,8 @@ export function triggerLabel(trigger: AccessoryTrigger): string {
       return 'Strobe'
     case 'bonus-effect':
       return 'Bonus effect'
+    case 'star-power':
+      return 'Star power'
     case 'cue-types':
       return trigger.cueTypes.map(cueTypeLabel).join(', ')
     case 'key':

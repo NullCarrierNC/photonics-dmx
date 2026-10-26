@@ -94,6 +94,7 @@ function parseTrigger(
     case 'fog':
     case 'strobe':
     case 'bonus-effect':
+    case 'star-power':
       return { ok: true, value: { type: raw.type } }
     case 'cue-types': {
       if (!Array.isArray(raw.cueTypes) || raw.cueTypes.length === 0) {
