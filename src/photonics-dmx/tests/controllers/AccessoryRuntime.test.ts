@@ -33,6 +33,8 @@ function setup(accessories: DmxAccessory[] = [smokeMachine()]) {
   return { runtime, output, master, live, states, firing }
 }
 
+type Rig = ReturnType<typeof setup>
+
 function frame(fields: Partial<CueData> = {}): CueData {
   return {
     ...createMockCueData(),
@@ -179,12 +181,62 @@ describe('AccessoryRuntime bonus effect', () => {
 
     callBonus(runtime)
     jest.advanceTimersByTime(1000)
+    const timers = jest.getTimerCount()
     callBonus(runtime)
+    expect(jest.getTimerCount()).toBe(timers)
     jest.advanceTimersByTime(999)
     expect(firing()).toBe(true)
 
     jest.advanceTimersByTime(1)
     expect(firing()).toBe(false)
+  })
+
+  it.each([
+    ['a controller restart', (runtime: AccessoryRuntime) => runtime.stopAll()],
+    [
+      'the gate closing and opening',
+      (_: AccessoryRuntime, master: MasterOutputState) => {
+        master.setAccessoriesOutputEnabled(false)
+        master.setAccessoriesOutputEnabled(true)
+      },
+    ],
+    [
+      'a blackout',
+      (_: AccessoryRuntime, master: MasterOutputState) => {
+        master.setBlackout(true)
+        master.setBlackout(false)
+      },
+    ],
+  ])('fires on a call inside the hold after %s ended the burst', (_, interrupt) => {
+    const { runtime, master, firing } = setup([bonusMachine()])
+
+    callBonus(runtime)
+    jest.advanceTimersByTime(300)
+    interrupt(runtime, master)
+    expect(firing()).toBe(false)
+    jest.advanceTimersByTime(500)
+    callBonus(runtime)
+
+    expect(firing()).toBe(true)
+  })
+
+  it.each([
+    ['blackout', ({ master }: Rig, on: boolean) => master.setBlackout(on)],
+    ['the gate', ({ master }: Rig, on: boolean) => master.setAccessoriesOutputEnabled(!on)],
+    ['the DMX Console', ({ live }: Rig, on: boolean) => void (live.console = on)],
+    ['no live input', ({ live }: Rig, on: boolean) => void (live.input = !on)],
+    ['a held fault', ({ live }: Rig, on: boolean) => void (live.held = on)],
+  ])('fires on the next call after %s refused one', (_, refuse) => {
+    const rig = setup([bonusMachine()])
+
+    refuse(rig, true)
+    callBonus(rig.runtime)
+    expect(rig.firing()).toBe(false)
+    refuse(rig, false)
+    jest.advanceTimersByTime(200)
+    callBonus(rig.runtime)
+
+    expect(rig.firing()).toBe(true)
   })
 
   it('fires again on the first call after the hold ends', () => {
