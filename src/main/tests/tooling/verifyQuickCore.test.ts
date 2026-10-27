@@ -1,12 +1,23 @@
 import { afterEach, describe, expect, it } from '@jest/globals'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gitFreeEnv } from '../helpers/gitFreeEnv'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const {
+  CUE_SIM_ENTRY,
+  importClosure,
   planChecks,
   parseNameStatus,
   projectsFor,
@@ -32,7 +43,14 @@ type Plan = {
 type Step = { name: string; command: string; args: string[]; note?: string }
 type PushGate = { steps: Step[]; skipped: Array<{ name: string; reason: string }> }
 
-const plan = (changes: Change[]): Plan => planChecks(changes)
+const repository = join(__dirname, '../../../..')
+const readRepository = (path: string): string | null => {
+  const file = join(repository, path)
+  return existsSync(file) && statSync(file).isFile() ? readFileSync(file, 'utf8') : null
+}
+const cueSimSources: Set<string> = importClosure(CUE_SIM_ENTRY, readRepository)
+
+const plan = (changes: Change[]): Plan => planChecks(changes, cueSimSources)
 const modified = (...paths: string[]): Change[] => paths.map((path) => ({ status: 'M', path }))
 
 describe('planChecks', () => {
@@ -130,6 +148,21 @@ describe('planChecks', () => {
     expect(plan(modified('tools/cue-sim-worker.cjs')).cueSim).toBe(true)
   })
 
+  it('runs the cue sim check for a shared module the cue sim imports', () => {
+    for (const path of [
+      'src/shared/cueGroupWeights.ts',
+      'src/shared/clockRate.ts',
+      'src/shared/cueConsistencyWindow.ts',
+    ]) {
+      expect(plan(modified(path)).cueSim).toBe(true)
+    }
+  })
+
+  it('runs the cue sim check for exactly the source the cue sim reaches', () => {
+    expect(planChecks(modified('src/shared/a.ts'), new Set(['src/shared/a.ts'])).cueSim).toBe(true)
+    expect(planChecks(modified('src/shared/a.ts'), new Set(['src/shared/b.ts'])).cueSim).toBe(false)
+  })
+
   it('leaves the cue sim check out for an engine test change', () => {
     const tests = modified(
       'src/photonics-dmx/tests/processors/AudioCueProcessor.idle.test.ts',
@@ -147,10 +180,27 @@ describe('planChecks', () => {
     expect(plan(modified('src/main/menu.ts', 'metrics/size-budget.txt')).cueVersions).toBe(false)
   })
 
-  it('runs the knip budget for a knip budget or knip configuration change', () => {
+  it('runs the knip budget for a knip budget, knip configuration or package manifest change', () => {
     expect(plan(modified('metrics/knip-budget.txt')).knip).toBe(true)
     expect(plan(modified('knip.jsonc')).knip).toBe(true)
-    expect(plan(modified('src/main/menu.ts', 'metrics/size-budget.txt')).knip).toBe(false)
+    expect(plan(modified('package.json')).knip).toBe(true)
+  })
+
+  it.each([
+    ['src/main/menu.ts'],
+    ['src/renderer/src/pages/Status.tsx'],
+    ['src/main/tests/menu.test.ts'],
+    ['tools/size-budget.mjs'],
+  ])('runs the knip budget when the code file %s changes', (path) => {
+    expect(plan(modified(path)).knip).toBe(true)
+  })
+
+  it('runs the knip budget for a deleted code file', () => {
+    expect(plan([{ status: 'D', path: 'src/main/controllers/DebugMonitor.ts' }]).knip).toBe(true)
+  })
+
+  it('leaves the knip budget out when no code changes', () => {
+    expect(plan(modified('README.md', 'metrics/size-budget.txt')).knip).toBe(false)
   })
 
   it('formats data and docs files but lints and tests only code', () => {
@@ -165,6 +215,49 @@ describe('planChecks', () => {
     const result = plan(modified('src/renderer/src/App.tsx', 'src/main/menu.ts'))
 
     expect(result.typecheckProjects).toEqual(['node', 'web', 'test'])
+  })
+})
+
+describe('importClosure', () => {
+  const files: Record<string, string> = {
+    'src/sim/Entry.ts': [
+      "import { a } from './a'",
+      "export { b } from '../lib'",
+      "import type { C } from './types/c'",
+      "import { join } from 'node:path'",
+      "const d = require('./d.json')",
+    ].join('\n'),
+    'src/sim/a.ts': "import { Entry } from './Entry'\nimport './view'",
+    'src/sim/view.tsx': 'export const view = 1',
+    'src/lib/index.ts': "export * from './b'",
+    'src/lib/b.ts': 'export const b = 1',
+    'src/sim/types/c.ts': 'export type C = number',
+    'src/sim/d.json': '{}',
+    'src/sim/unused.ts': 'export const unused = 1',
+  }
+  const read = (path: string): string | null => files[path] ?? null
+
+  it('follows relative imports, re-exports and requires through every extension and index', () => {
+    expect([...importClosure('src/sim/Entry.ts', read)].sort()).toEqual([
+      'src/lib/b.ts',
+      'src/lib/index.ts',
+      'src/sim/Entry.ts',
+      'src/sim/a.ts',
+      'src/sim/d.json',
+      'src/sim/types/c.ts',
+      'src/sim/view.tsx',
+    ])
+  })
+
+  it('reaches nothing from an entry that does not exist', () => {
+    expect(importClosure('src/sim/Missing.ts', read).size).toBe(0)
+  })
+
+  it("reaches the shared modules the repository's cue simulator imports and none of its tests", () => {
+    expect(cueSimSources).toContain(CUE_SIM_ENTRY)
+    expect(cueSimSources).toContain('src/photonics-dmx/controllers/sequencer/Sequencer.ts')
+    expect(cueSimSources).toContain('src/shared/cueGroupWeights.ts')
+    expect([...cueSimSources].filter((path) => /(?:^|\/)tests\/|\.test\./.test(path))).toEqual([])
   })
 })
 
@@ -274,7 +367,6 @@ describe('pushGateSteps', () => {
   })
 
   it('runs every npm script the CI source checks run', () => {
-    const repository = join(__dirname, '../../../..')
     const workflow = readFileSync(join(repository, '.github/workflows/verify.yml'), 'utf8')
     const ci = [...workflow.matchAll(/^\s+run: (npm run [\w:-]+)\s*$/gm)].map((match) => match[1])
     const hook = readFileSync(join(repository, '.husky/pre-push'), 'utf8')
