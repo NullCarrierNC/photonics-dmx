@@ -11,17 +11,20 @@ import type {
   EffectGroupMeta,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { CueType } from '../../../../../photonics-dmx/cues/types/cueTypes'
-import { isStrobeCueType } from '../../../../../photonics-dmx/cues/types/cueTypeCatalog'
+import { runsOverLook } from '../../../../../photonics-dmx/cues/types/cueTypeCatalog'
 import type { EditorMode } from '../lib/types'
 
 type NetLightingCue = Extract<NetNodeCueDefinition, { kind: 'lighting' }>
 
-/** The Cue Style field of a YARG or RB3 lighting cue. A strobe cue always runs over the look. */
+/**
+ * The Cue Style field of a YARG or RB3 lighting cue. A strobe or star power cue always runs over
+ * the look.
+ */
 const NetCueStyleField: React.FC<{
   cue: NetLightingCue
   onChange: (style: NetLightingCue['style']) => void
 }> = ({ cue, onChange }) =>
-  isStrobeCueType(cue.cueType) ? (
+  runsOverLook(cue.cueType) ? (
     <div className="flex flex-col font-medium">
       Cue Style
       <div className="mt-1 rounded-sm border px-2 py-1 bg-gray-100 dark:bg-gray-700 dark:border-gray-600 text-gray-600 dark:text-gray-400">
@@ -181,7 +184,7 @@ const CueMetadataForm: React.FC<Props> = ({
                   onChange={(event) => {
                     const cueType = event.target.value as CueType
                     onCueMetadataChange(
-                      isStrobeCueType(cueType) ? { cueType, style: 'secondary' } : { cueType },
+                      runsOverLook(cueType) ? { cueType, style: 'secondary' } : { cueType },
                     )
                   }}>
                   {filteredCueTypes.map((type) => (

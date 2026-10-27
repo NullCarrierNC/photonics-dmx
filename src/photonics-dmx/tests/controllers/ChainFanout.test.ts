@@ -44,6 +44,7 @@ function makeChainStub(rigId: string, isPrimary: boolean): RigChain {
     handleVocalNote: jest.fn(),
     resetSessionState: jest.fn(),
     stopActiveStrobe: jest.fn(),
+    stopStarPower: jest.fn(),
     stopActiveCue: jest.fn(),
     requestMotionRepick: jest.fn(),
   } as unknown as CueHandler
@@ -104,6 +105,16 @@ describe('ChainFanout', () => {
     fanout.stopActiveStrobe()
     expect(a.cueHandlers.yarg!.stopActiveStrobe).toHaveBeenCalledTimes(1)
     expect(b.cueHandlers.yarg!.stopActiveStrobe).toHaveBeenCalledTimes(1)
+  })
+
+  it('stopStarPower reaches every chain YARG handler', () => {
+    const a = makeChainStub('a', true)
+    const b = makeChainStub('b', false)
+    const fanout = new ChainFanout()
+    fanout.setChains([a, b])
+    fanout.stopStarPower()
+    expect(a.cueHandlers.yarg!.stopStarPower).toHaveBeenCalledTimes(1)
+    expect(b.cueHandlers.yarg!.stopStarPower).toHaveBeenCalledTimes(1)
   })
 
   it('resetSessionState reaches every chain YARG handler', () => {
@@ -317,6 +328,7 @@ describe('ChainFanout while input dispatch is held', () => {
     fanout.stopActiveCue('yarg')
     fanout.stopActiveCue('rb3')
     fanout.cueRuntime('yarg').stopActiveStrobe()
+    fanout.cueRuntime('yarg').stopStarPower()
     fanout.cueRuntime('yarg').resetSessionState()
     fanout.audioClearCurrentCue()
     fanout.audioStop()
@@ -326,6 +338,7 @@ describe('ChainFanout while input dispatch is held', () => {
     expect(chain.cueHandlers.yarg!.stopActiveCue).toHaveBeenCalledTimes(1)
     expect(chain.cueHandlers.rb3!.stopActiveCue).toHaveBeenCalledTimes(1)
     expect(chain.cueHandlers.yarg!.stopActiveStrobe).toHaveBeenCalledTimes(1)
+    expect(chain.cueHandlers.yarg!.stopStarPower).toHaveBeenCalledTimes(1)
     expect(chain.cueHandlers.yarg!.resetSessionState).toHaveBeenCalledTimes(1)
     expect(chain.audioCueHandler!.clearCurrentCue).toHaveBeenCalledTimes(1)
     expect(chain.audioCueHandler!.stop).toHaveBeenCalledTimes(1)
@@ -356,6 +369,7 @@ describe('ChainFanout with a rig that throws', () => {
       (c) => c.cueHandlers.yarg!.handleKeyframePrevious,
     ],
     ['stopActiveStrobe', (f) => f.stopActiveStrobe(), (c) => c.cueHandlers.yarg!.stopActiveStrobe],
+    ['stopStarPower', (f) => f.stopStarPower(), (c) => c.cueHandlers.yarg!.stopStarPower],
     [
       'resetSessionState',
       (f) => f.resetSessionState(),

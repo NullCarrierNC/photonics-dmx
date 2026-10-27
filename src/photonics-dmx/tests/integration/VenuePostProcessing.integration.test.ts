@@ -94,6 +94,7 @@ function noopRuntime(): CueRuntime {
     handleKeysNote: jest.fn(),
     handleVocalNote: jest.fn(),
     stopActiveStrobe: jest.fn(),
+    stopStarPower: jest.fn(),
     resetSessionState: jest.fn(),
   } as unknown as CueRuntime
 }

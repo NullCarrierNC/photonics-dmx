@@ -24,9 +24,11 @@ export interface CueRuntime {
   handleVocalNote(data: CueData): void
   /** Stop the active strobe slot, leaving per-frame edge baselines intact. */
   stopActiveStrobe(): void
+  /** Stop the star power slot, leaving per-frame edge baselines intact. */
+  stopStarPower(): void
   /**
-   * Stop any active strobe and clear per-frame edge baselines at a session boundary, so the next
-   * session's first frame compares against a clean baseline.
+   * Stop any active strobe and star power and clear per-frame edge baselines at a session boundary,
+   * so the next session's first frame compares against a clean baseline.
    */
   resetSessionState(): void
   /**

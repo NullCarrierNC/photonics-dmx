@@ -39,6 +39,7 @@ function mockRuntime(): {
     handleKeysNote: jest.fn(),
     handleVocalNote: jest.fn(),
     stopActiveStrobe: jest.fn(),
+    stopStarPower: jest.fn(),
     resetSessionState: jest.fn(),
     handleSongEvent: jest.fn((condition: string) => {
       events.push(condition)

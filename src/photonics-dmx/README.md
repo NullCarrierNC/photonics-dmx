@@ -185,6 +185,7 @@ Available wait conditions include:
 - Instrument-specific events: `guitar-open`, `guitar-green`, `guitar-red`, etc, with the same set for `bass-` and `keys-`
 - Drum events: `drum-kick`, `drum-red`, `drum-yellow`, `drum-blue`, `drum-green`, and cymbal events
 - Vocal events: `vocal-note`, `vocal-note-off`
+- Star power events: `star-power-1-on` to `star-power-4-on` and their `-off` counterparts, one pair per player
 - RB3 Stage Kit events: `led-1` to `led-8`, their `-off` counterparts, `fog-on` and `fog-off`
 
 The YARG and RB3 events are exclusive to their own mode. `types/songEvents.ts` holds the full lists.

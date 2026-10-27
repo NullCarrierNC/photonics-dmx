@@ -1,4 +1,4 @@
-import { CueType, isStrobeCueType } from '../types/cueTypes'
+import { CueType, isStarPowerCueType, isStrobeCueType, runsOverLook } from '../types/cueTypes'
 import { INetCue, CueStyle } from '../interfaces/INetCue'
 import type { LightingCueGroupCatalog } from './CueGroupCatalog'
 import { keepsSelection } from './cueHoldRule'
@@ -13,6 +13,12 @@ import { CUE_CONSISTENCY_WINDOW_MS_DEFAULT } from '../../../shared/cueConsistenc
 const log = createLogger('CueSelectionPolicy')
 
 /**
+ * The CueHandler slot a resolved cue plays in. Strobe cue types and star power each run in a slot
+ * of their own beside the primary look and the secondary overlay, whatever their style.
+ */
+export type CueSlot = 'primary' | 'secondary' | 'strobe' | 'star-power'
+
+/**
  * Interface for cue state updates sent to frontend
  */
 export interface CueStateUpdate {
@@ -20,15 +26,11 @@ export interface CueStateUpdate {
   groupId: string
   isFallback: boolean
   cueStyle: 'primary' | 'secondary'
+  /** The CueHandler slot the cue plays in. */
+  slot: CueSlot
   counter: number
   limit: number
 }
-
-/**
- * The CueHandler slot a resolved cue plays in. Strobe cue types run in a slot of their own beside
- * the primary look and the secondary overlay, whatever their style.
- */
-type CueSlot = 'primary' | 'secondary' | 'strobe'
 
 /**
  * Selection state for one cue slot. Each slot is tracked separately so a run of one does not
@@ -53,6 +55,13 @@ function newCueRoleState(limit: number): CueRoleState {
 }
 
 function styleOf(cue: INetCue): 'primary' | 'secondary' {
+  return cue.style === CueStyle.Primary ? 'primary' : 'secondary'
+}
+
+/** The CueHandler slot `cue` plays in when resolved for `cueType`. */
+function slotFor(cueType: CueType, cue: INetCue): CueSlot {
+  if (isStrobeCueType(cueType)) return 'strobe'
+  if (isStarPowerCueType(cueType)) return 'star-power'
   return cue.style === CueStyle.Primary ? 'primary' : 'secondary'
 }
 
@@ -87,9 +96,10 @@ interface SelectionRecord {
 function newSelectionRecord(): SelectionRecord {
   return {
     roles: {
-      primary: newCueRoleState(100),
-      secondary: newCueRoleState(50),
-      strobe: newCueRoleState(50),
+      'primary': newCueRoleState(100),
+      'secondary': newCueRoleState(50),
+      'strobe': newCueRoleState(50),
+      'star-power': newCueRoleState(50),
     },
     lastExecutionTime: new Map(),
     lastGroupSelection: new Map(),
@@ -276,17 +286,17 @@ export class CueSelectionPolicy {
 
     const cue = this.catalog.cueFrom(selection.groupId, cueType)!
 
-    // The song's group comes from its first live lighting cue. A strobe and the automatic Fallback
-    // cue ship in few groups, a fallback selection landed on the default group only because no
-    // active group implements the cue type, and a last-resort pick landed on a group weighted 0
-    // only because no group above 0 has the cue, so none of them says which group the song should
-    // play.
+    // The song's group comes from its first live lighting cue. A strobe, star power and the
+    // automatic Fallback cue ship in few groups, a fallback selection landed on the default group
+    // only because no active group implements the cue type, and a last-resort pick landed on a
+    // group weighted 0 only because no group above 0 has the cue, so none of them says which
+    // group the song should play.
     if (
       record === this.live &&
       this.songLock.held === null &&
       !selection.isFallback &&
       !selection.lastResort &&
-      !isStrobeCueType(cueType) &&
+      !runsOverLook(cueType) &&
       cueType !== CueType.Fallback
     ) {
       this.songLock.seed(selection.groupId)
@@ -466,6 +476,7 @@ export class CueSelectionPolicy {
     lastPrimaryCue: RoleDebugInfo
     lastSecondaryCue: RoleDebugInfo
     lastStrobeCue: RoleDebugInfo
+    lastStarPowerCue: RoleDebugInfo
   } {
     const snapshot = (role: CueRoleState): RoleDebugInfo => ({
       name: role.lastCueName,
@@ -477,6 +488,7 @@ export class CueSelectionPolicy {
       lastPrimaryCue: snapshot(this.live.roles.primary),
       lastSecondaryCue: snapshot(this.live.roles.secondary),
       lastStrobeCue: snapshot(this.live.roles.strobe),
+      lastStarPowerCue: snapshot(this.live.roles['star-power']),
     }
   }
 
@@ -485,7 +497,8 @@ export class CueSelectionPolicy {
    * @returns The cue state or null if the cue cannot be resolved or was not its slot's last cue
    */
   public getCueState(cueType: CueType): CueStateUpdate | null {
-    for (const role of this.liveSlotsFor(cueType)) {
+    for (const slot of this.liveSlotsFor(cueType)) {
+      const role = this.live.roles[slot]
       if (role.lastCueName !== cueType || role.lastCueGroup === null) continue
       const cue = this.catalog.cueFrom(role.lastCueGroup, cueType)
       if (!cue) continue
@@ -494,6 +507,7 @@ export class CueSelectionPolicy {
         groupId: role.lastCueGroup,
         isFallback: role.lastIsFallback,
         cueStyle: styleOf(cue),
+        slot,
         counter: role.counter,
         limit: role.limit,
       }
@@ -503,14 +517,16 @@ export class CueSelectionPolicy {
 
   /**
    * The live slots a cue type can be playing in. That is the slot of the group its last live pick
-   * came from, else the strobe slot for a strobe and the primary then secondary slot otherwise.
+   * came from, else the strobe slot for a strobe, the star power slot for star power, and the
+   * primary then secondary slot otherwise.
    */
-  private liveSlotsFor(cueType: CueType): CueRoleState[] {
+  private liveSlotsFor(cueType: CueType): CueSlot[] {
     const last = this.live.lastGroupSelection.get(cueType)
     const lastCue = last ? this.catalog.cueFrom(last.groupId, cueType) : null
-    if (lastCue) return [this.roleFor(this.live, cueType, lastCue)]
-    const { roles } = this.live
-    return isStrobeCueType(cueType) ? [roles.strobe] : [roles.primary, roles.secondary]
+    if (lastCue) return [slotFor(cueType, lastCue)]
+    if (isStrobeCueType(cueType)) return ['strobe']
+    if (isStarPowerCueType(cueType)) return ['star-power']
+    return ['primary', 'secondary']
   }
 
   /** The current consistency status for debugging and monitoring. */
@@ -625,8 +641,7 @@ export class CueSelectionPolicy {
 
   /** The selection state for the CueHandler slot a cue plays in. */
   private roleFor(record: SelectionRecord, cueType: CueType, cue: INetCue): CueRoleState {
-    if (isStrobeCueType(cueType)) return record.roles.strobe
-    return cue.style === CueStyle.Primary ? record.roles.primary : record.roles.secondary
+    return record.roles[slotFor(cueType, cue)]
   }
 
   /**
@@ -642,7 +657,8 @@ export class CueSelectionPolicy {
     cueType: CueType,
     selection: RoleSelection,
   ): INetCue {
-    const role = this.roleFor(record, cueType, selection.cue)
+    const slot = slotFor(cueType, selection.cue)
+    const role = record.roles[slot]
     const isNewCue = role.lastCueName !== cueType
     const groupChanged = role.lastCueGroup !== selection.groupId
     role.counter = isNewCue || groupChanged ? 1 : role.counter + 1
@@ -669,6 +685,7 @@ export class CueSelectionPolicy {
         groupId: selection.groupId,
         isFallback: selection.isFallback,
         cueStyle: styleOf(selection.cue),
+        slot,
         counter: role.counter,
         limit: role.limit,
       })

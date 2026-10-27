@@ -11,7 +11,7 @@ import { monotonicNowMs } from '../../shared/time'
  */
 export const CUE_STATE_REPEAT_MS = 100
 
-/** Returns whether each update should go out, tracking the primary and secondary roles apart. */
+/** Returns whether each update should go out, tracking each cue slot apart. */
 export function createCueStateFilter(
   now: () => number = monotonicNowMs,
 ): (update: CueStateUpdate) => boolean {
@@ -19,9 +19,9 @@ export function createCueStateFilter(
   return (update) => {
     const key = `${update.cueType}\u0000${update.groupId}\u0000${update.isFallback}`
     const at = now()
-    const last = lastSent.get(update.cueStyle)
+    const last = lastSent.get(update.slot)
     if (last && last.key === key && at - last.at < CUE_STATE_REPEAT_MS) return false
-    lastSent.set(update.cueStyle, { key, at })
+    lastSent.set(update.slot, { key, at })
     return true
   }
 }

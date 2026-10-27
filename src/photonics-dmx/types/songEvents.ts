@@ -18,8 +18,9 @@ export const NODE_SYSTEM_EVENTS = [
 export type NodeSystemEvent = (typeof NODE_SYSTEM_EVENTS)[number]
 
 /**
- * Song events carried by a YARG datagram: the tempo grid, keyframe advances, and the notes played on
- * each instrument. An RB3 cue can never receive these, so they are not in the RB3 vocabulary.
+ * Song events carried by a YARG datagram: the tempo grid, keyframe advances, the notes played on
+ * each instrument, and each player's star power going on or off. An RB3 cue can never receive
+ * these, so they are not in the RB3 vocabulary.
  */
 export const YARG_SONG_EVENTS = [
   'beat',
@@ -61,6 +62,15 @@ export const YARG_SONG_EVENTS = [
   // Vocal events (note-on/note-off edges from any vocal or harmony part)
   'vocal-note',
   'vocal-note-off',
+  // Star power events (per player, edge-triggered against the previous frame like vocal events)
+  'star-power-1-on',
+  'star-power-2-on',
+  'star-power-3-on',
+  'star-power-4-on',
+  'star-power-1-off',
+  'star-power-2-off',
+  'star-power-3-off',
+  'star-power-4-off',
 ] as const
 
 /**

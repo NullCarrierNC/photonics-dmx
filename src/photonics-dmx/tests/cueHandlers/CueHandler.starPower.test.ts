@@ -1,0 +1,310 @@
+/**
+ * The star power slot: a cue of its own beside the strobe, run on every star power dispatch and held
+ * idle between them, with per-player edges compared against the previous star power frame from the
+ * frame after a run starts.
+ */
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+
+import { CueHandler } from '../../cueHandlers/CueHandler'
+import { CueRegistry } from '../../cues/registries/CueRegistry'
+import { CueStyle, INetCue } from '../../cues/interfaces/INetCue'
+import { CueData, CueType, defaultCueData } from '../../cues/types/cueTypes'
+import { DmxLightManager } from '../../controllers/DmxLightManager'
+import { StrobeStateManager } from '../../controllers/StrobeStateManager'
+import { evaluateEventCondition } from '../../cues/node/runtime/GraphExecutionPolicy'
+import {
+  fakeLightingController,
+  type FakeLightingController,
+} from '../helpers/fakeLightingController'
+
+type FakeCue = INetCue & { execute: jest.Mock; onStop: jest.Mock }
+
+function makeFakeCue(style: CueStyle, id: string): FakeCue {
+  return {
+    cueId: id,
+    id,
+    style,
+    execute: jest.fn(),
+    onStop: jest.fn(),
+    onStopEveryRig: jest.fn(),
+  } as unknown as FakeCue
+}
+
+/** A gameplay frame with each listed player's star power on or off. */
+function frame(...active: boolean[]): CueData {
+  return {
+    ...defaultCueData,
+    currentScene: 'Gameplay',
+    trackMode: 'tracked',
+    lightingCue: CueType.Chorus,
+    playerStarPower: active.map((isActive) => ({ amount: isActive ? 255 : 0, isActive })),
+    starPowerActiveCount: active.filter(Boolean).length,
+  }
+}
+
+describe('CueHandler star power slot', () => {
+  let registry: CueRegistry
+  let sequencer: FakeLightingController
+  let starPower: FakeCue
+  let chorus: FakeCue
+  let verse: FakeCue
+  let strobe: FakeCue
+  let resolved: Partial<Record<CueType, INetCue | null>>
+  let handler: CueHandler
+
+  beforeEach(() => {
+    registry = CueRegistry.getInstance()
+    sequencer = fakeLightingController()
+    starPower = makeFakeCue(CueStyle.Secondary, 'StarPower')
+    chorus = makeFakeCue(CueStyle.Primary, 'Chorus')
+    verse = makeFakeCue(CueStyle.Primary, 'Verse')
+    strobe = makeFakeCue(CueStyle.Secondary, 'Strobe_Fast')
+    resolved = {
+      [CueType.StarPower]: starPower,
+      [CueType.Chorus]: chorus,
+      [CueType.Verse]: verse,
+      [CueType.Strobe_Fast]: strobe,
+    }
+    jest
+      .spyOn(registry, 'getCueImplementation')
+      .mockImplementation((cueType) => resolved[cueType] ?? null)
+    jest.spyOn(registry, 'getRandomMotionCue').mockReturnValue(null)
+    handler = new CueHandler({} as unknown as DmxLightManager, sequencer, {
+      strobeState: new StrobeStateManager(),
+    })
+    handler.setMotionEnabled(false)
+  })
+
+  afterEach(() => {
+    handler.shutdown()
+    jest.restoreAllMocks()
+  })
+
+  /** Dispatch one frame the way the listener does: the lighting cue, then star power. */
+  async function play(data: CueData): Promise<void> {
+    await handler.handleCue(CueType.Chorus, data)
+    await handler.handleCue(CueType.StarPower, data)
+  }
+
+  /** The frame each star power execution ran with. */
+  const starPowerRuns = (): CueData[] =>
+    starPower.execute.mock.calls.map((call) => call[0] as CueData)
+
+  it('starts on the rising edge and runs again on each frame while a player is active', async () => {
+    await play(frame(true))
+    expect(starPower.execute).toHaveBeenCalledTimes(1)
+
+    await play(frame(true))
+    await play(frame(true))
+    expect(starPower.execute).toHaveBeenCalledTimes(3)
+    expect(starPower.onStop).not.toHaveBeenCalled()
+  })
+
+  it('runs the frame the last player ends on, then stays held idle', async () => {
+    await play(frame(true))
+    await play(frame(false))
+
+    expect(starPower.execute).toHaveBeenCalledTimes(2)
+    expect(starPowerRuns()[1].playerStarPower?.[0].isActive).toBe(false)
+    expect(starPower.onStop).not.toHaveBeenCalled()
+
+    await play(frame(true))
+    expect(starPower.execute).toHaveBeenCalledTimes(3)
+    expect(starPower.onStop).not.toHaveBeenCalled()
+  })
+
+  it('stopStarPower stops the running cue, and the next frame starts it again', async () => {
+    await play(frame(true))
+    handler.stopStarPower()
+    expect(starPower.onStop).toHaveBeenCalledTimes(1)
+
+    handler.stopStarPower()
+    expect(starPower.onStop).toHaveBeenCalledTimes(1)
+
+    await play(frame(true))
+    expect(starPower.execute).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops the running cue when another implementation resolves', async () => {
+    await play(frame(true))
+    const other = makeFakeCue(CueStyle.Secondary, 'StarPower')
+    resolved[CueType.StarPower] = other
+
+    await play(frame(true))
+
+    expect(starPower.onStop).toHaveBeenCalledTimes(1)
+    expect(other.execute).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops the running cue when no implementation resolves', async () => {
+    await play(frame(true))
+    resolved[CueType.StarPower] = null
+
+    await play(frame(true))
+
+    expect(starPower.onStop).toHaveBeenCalledTimes(1)
+    expect(starPower.execute).toHaveBeenCalledTimes(1)
+  })
+
+  it('is swallowed while a chart blackout holds and leaves the hold in place', async () => {
+    await play(frame(true))
+    await handler.handleCue(CueType.Blackout_Fast, frame(true))
+    expect(starPower.onStop).toHaveBeenCalledTimes(1)
+
+    await handler.handleCue(CueType.StarPower, frame(true))
+    await handler.handleCue(CueType.Strobe_Fast, { ...frame(true), strobeState: 'Strobe_Fast' })
+    expect(starPower.execute).toHaveBeenCalledTimes(1)
+    expect(strobe.execute).not.toHaveBeenCalled()
+
+    await play(frame(true))
+    expect(starPower.execute).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps running across a new primary cue', async () => {
+    await play(frame(true))
+    await handler.handleCue(CueType.Verse, { ...frame(true), lightingCue: CueType.Verse })
+    await handler.handleCue(CueType.StarPower, frame(true))
+
+    expect(chorus.onStop).toHaveBeenCalledTimes(1)
+    expect(starPower.onStop).not.toHaveBeenCalled()
+    expect(starPower.execute).toHaveBeenCalledTimes(2)
+  })
+
+  it('runs no motion selection and leaves the lighting cue history alone', async () => {
+    const select = jest.spyOn(handler.getMotionCoordinator(), 'select')
+    const clear = jest.spyOn(handler.getMotionCoordinator(), 'clear')
+    await handler.handleCue(CueType.StarPower, frame(true))
+    expect(select).not.toHaveBeenCalled()
+    expect(clear).not.toHaveBeenCalled()
+
+    await play(frame(true))
+    await play(frame(true))
+    const lastChorus = chorus.execute.mock.calls.at(-1)?.[0] as CueData
+    expect(lastChorus.executionCount).toBe(2)
+    expect(starPowerRuns().at(-1)?.executionCount).toBe(2)
+  })
+
+  it('compares each player against the previous star power frame', async () => {
+    await play(frame(true, false))
+    await play(frame(true, false))
+    await play(frame(true, true))
+    await play(frame(false, true))
+
+    const [first, second, third, fourth] = starPowerRuns()
+    expect(first.previousFrame?.playerStarPower).toEqual(frame(true, false).playerStarPower)
+    expect(second.previousFrame?.playerStarPower).toBeUndefined()
+    expect(third.previousFrame?.playerStarPower).toEqual(frame(true, false).playerStarPower)
+    expect(fourth.previousFrame?.playerStarPower).toEqual(frame(true, true).playerStarPower)
+
+    const fired = (data: CueData): string[] =>
+      ['star-power-1-on', 'star-power-2-on', 'star-power-1-off', 'star-power-2-off'].filter(
+        (event) => evaluateEventCondition('yarg', event, data),
+      )
+    expect(fired(first)).toEqual([])
+    expect(fired(second)).toEqual(['star-power-1-on'])
+    expect(fired(third)).toEqual(['star-power-2-on'])
+    expect(fired(fourth)).toEqual(['star-power-1-off'])
+  })
+
+  it('starts a run without edges and gives every active player an on edge on the next frame', async () => {
+    await play(frame(true, true))
+    expect(sequencer.handleSongEvent).not.toHaveBeenCalled()
+    expect(starPowerRuns()[0].previousFrame?.playerStarPower).toEqual(
+      frame(true, true).playerStarPower,
+    )
+
+    await play(frame(true, true))
+    expect(sequencer.handleSongEvent.mock.calls).toEqual([['star-power-1-on'], ['star-power-2-on']])
+  })
+
+  it('gives the lighting cue the previous frame star power too', async () => {
+    await play(frame(true))
+    await play(frame(false))
+
+    const lastChorus = chorus.execute.mock.calls.at(-1)?.[0] as CueData
+    expect(lastChorus.previousFrame?.playerStarPower).toEqual(frame(true).playerStarPower)
+    expect(evaluateEventCondition('yarg', 'star-power-1-off', lastChorus)).toBe(true)
+  })
+
+  it('hands each player edge to the sequencer', async () => {
+    await play(frame(true, false))
+    await play(frame(true, false))
+    expect(sequencer.handleSongEvent.mock.calls).toEqual([['star-power-1-on']])
+
+    sequencer.handleSongEvent.mockClear()
+    await play(frame(true, false))
+    expect(sequencer.handleSongEvent).not.toHaveBeenCalled()
+
+    await play(frame(false, true))
+    expect(sequencer.handleSongEvent.mock.calls).toEqual([
+      ['star-power-1-off'],
+      ['star-power-2-on'],
+    ])
+  })
+
+  it('hands the edges on after the cue has started its run', async () => {
+    await play(frame(true))
+    const order: string[] = []
+    starPower.execute.mockImplementation(() => {
+      order.push('execute')
+      return Promise.resolve()
+    })
+    sequencer.handleSongEvent.mockImplementation((condition) => {
+      order.push(condition)
+    })
+
+    await handler.handleCue(CueType.StarPower, frame(true))
+
+    expect(order).toEqual(['execute', 'star-power-1-on'])
+  })
+
+  it('a run started again after a stop gets its on edges again', async () => {
+    await play(frame(true))
+    await play(frame(true))
+    expect(sequencer.handleSongEvent.mock.calls).toEqual([['star-power-1-on']])
+
+    sequencer.handleSongEvent.mockClear()
+    handler.stopStarPower()
+    await play(frame(true))
+    expect(sequencer.handleSongEvent).not.toHaveBeenCalled()
+
+    await play(frame(true))
+    expect(sequencer.handleSongEvent.mock.calls).toEqual([['star-power-1-on']])
+  })
+
+  it('a new implementation starts without edges and gets them on its next frame', async () => {
+    await play(frame(true))
+    await play(frame(true))
+    const other = makeFakeCue(CueStyle.Secondary, 'StarPower')
+    resolved[CueType.StarPower] = other
+    sequencer.handleSongEvent.mockClear()
+
+    await play(frame(true))
+    expect(sequencer.handleSongEvent).not.toHaveBeenCalled()
+
+    await play(frame(true))
+    expect(sequencer.handleSongEvent.mock.calls).toEqual([['star-power-1-on']])
+  })
+
+  it('a session reset stops the cue and clears its baseline', async () => {
+    await play(frame(true))
+    await play(frame(true))
+    handler.resetSessionState()
+    expect(starPower.onStop).toHaveBeenCalledTimes(1)
+
+    sequencer.handleSongEvent.mockClear()
+    await handler.handleCue(CueType.StarPower, frame(true))
+    expect(sequencer.handleSongEvent).not.toHaveBeenCalled()
+    await handler.handleCue(CueType.StarPower, frame(true))
+    expect(sequencer.handleSongEvent.mock.calls).toEqual([['star-power-1-on']])
+  })
+
+  it.each<[string, (h: CueHandler) => void]>([
+    ['stopActiveCue', (h) => h.stopActiveCue()],
+    ['shutdown', (h) => h.shutdown()],
+  ])('%s stops the cue', async (_name, stop) => {
+    await play(frame(true))
+    stop(handler)
+    expect(starPower.onStop).toHaveBeenCalledTimes(1)
+  })
+})

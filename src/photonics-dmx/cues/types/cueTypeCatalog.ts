@@ -1,5 +1,5 @@
 /**
- * The cue types themselves, plus the strobe and non-driving classifications.
+ * The cue types themselves, plus the strobe, star power and non-driving classifications.
  */
 import type { StrobeState } from './cueData'
 
@@ -30,6 +30,7 @@ export enum CueType {
   Searchlights = 'Searchlights',
   Silhouettes = 'Silhouettes',
   Silhouettes_Spotlight = 'Silhouettes_Spotlight',
+  StarPower = 'StarPower', // Dispatched while any player's star power is active, never on the wire
   Stomp = 'Stomp',
   Strobe_Fastest = 'Strobe_Fastest',
   Strobe_Fast = 'Strobe_Fast',
@@ -88,6 +89,25 @@ export function isStrobeCueType(cueType: CueType): boolean {
 }
 
 /**
+ * Star power cue types: the one overlay lit per player while that player's star power is
+ * active.
+ */
+export const STAR_POWER_CUE_TYPES: readonly CueType[] = [CueType.StarPower] as const
+
+/** True for the star power cue. */
+export function isStarPowerCueType(cueType: CueType): boolean {
+  return STAR_POWER_CUE_TYPES.includes(cueType)
+}
+
+/**
+ * True for a cue type the handler runs in a slot of its own over the look (the strobes and star
+ * power), whatever style its file names.
+ */
+export function runsOverLook(cueType: CueType): boolean {
+  return isStrobeCueType(cueType) || isStarPowerCueType(cueType)
+}
+
+/**
  * Cues that signal "no real lighting" - YARG sends a fast blackout or an explicit no-cue when a
  * song has no lighting to drive. The YARG Fallback treats a *continuing run* of these as
  * non-driving (the first one after a real cue still resets the window), so it can take over when a
@@ -127,12 +147,12 @@ export function isKeyframeCueType(cueType: CueType): boolean {
 }
 
 /**
- * Whether a cue in YARG's lighting-cue byte starts a look: a strobe rides the strobe byte, a
- * keyframe steps the running cue on, and a menu-side cue during gameplay describes a screen the
- * player has left.
+ * Whether a cue in YARG's lighting-cue byte starts a look: a strobe rides the strobe byte, star
+ * power rides the per-player star power fields, a keyframe steps the running cue on, and a
+ * menu-side cue during gameplay describes a screen the player has left.
  */
 export function startsLook(cueType: CueType, inGameplay: boolean): boolean {
-  if (isStrobeCueType(cueType) || isKeyframeCueType(cueType)) return false
+  if (runsOverLook(cueType) || isKeyframeCueType(cueType)) return false
   return !(inGameplay && isMenuSideCueType(cueType))
 }
 

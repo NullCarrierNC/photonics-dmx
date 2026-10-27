@@ -155,6 +155,10 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
     this.runtimes.yarg.stopActiveStrobe()
   }
 
+  public stopStarPower(): void {
+    this.runtimes.yarg.stopStarPower()
+  }
+
   public resetSessionState(): void {
     this.runtimes.yarg.resetSessionState()
   }

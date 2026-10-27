@@ -18,6 +18,7 @@ import {
   ledAggregateMask,
   ledBankNibbleAt,
   ledColorAt,
+  isPlayerStarPowerActive,
   starPowerPercent,
 } from '../types/cueTypes'
 import type { NetCueDataProperty } from '../types/nodeCueTypes'
@@ -25,8 +26,8 @@ import { monotonicNowMs } from '../../../shared/time'
 
 /**
  * Whether a per-frame `cueData`-derived condition fires this frame: beat / measure, keyframe (any)
- * and directional keyframe-first/next/previous, and the vocal-note, LED, fog and instrument-note
- * edges.
+ * and directional keyframe-first/next/previous, and the vocal-note, star power, LED, fog and
+ * instrument-note edges.
  *
  * `triggerOnColorChange` is the per-node opt-in for led-N edges to also fire on a same-position
  * bank-colour change. It defaults off, so a caller with no node keeps plain on/off edge semantics.
@@ -53,13 +54,22 @@ export function isNetEventTriggered(
   // Vocal events are edge-triggered: compare singing state against the previous frame
   // (stamped by CueHandler.addHistoryToCueData) so each node fires once per edge.
   // A missing previousFrame (first frame of the cue) counts as not-singing. When a strobe
-  // is active these edges fire only in the primary cue's graph: handleCue updates the
-  // previous-frame snapshot on the primary call, so the strobe slot sees prev == current.
+  // or star power is active these edges fire only in the primary cue's graph: handleCue updates
+  // the previous-frame snapshot on the primary call, so those slots see prev == current.
   if (eventType === 'vocal-note') {
     return isVocalActive(cueData) && !isVocalActive(cueData.previousFrame ?? {})
   }
   if (eventType === 'vocal-note-off') {
     return !isVocalActive(cueData) && isVocalActive(cueData.previousFrame ?? {})
+  }
+  // Per-player star power edges, matched like vocal events against the previous frame. A player
+  // absent from either frame counts as inactive there.
+  const starPowerMatch = /^star-power-([1-4])-(on|off)$/.exec(eventType)
+  if (starPowerMatch) {
+    const idx = Number(starPowerMatch[1]) - 1
+    const now = isPlayerStarPowerActive(cueData, idx)
+    const prev = isPlayerStarPowerActive(cueData.previousFrame, idx)
+    return starPowerMatch[2] === 'on' ? now && !prev : !now && prev
   }
   // RB3 StageKit LED position edges, matched like vocal events against the previous frame.
   // LED bank state persists between packets, so a level trigger would re-fire every frame; the

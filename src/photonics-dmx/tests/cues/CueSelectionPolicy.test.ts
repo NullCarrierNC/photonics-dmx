@@ -203,7 +203,12 @@ describe('CueSelectionPolicy', () => {
 
     beforeEach(() => {
       catalog.register(
-        cueGroup('kit', CueStyle.Primary, [CueType.Verse, CueType.Strobe_Fast, CueType.Fallback]),
+        cueGroup('kit', CueStyle.Primary, [
+          CueType.Verse,
+          CueType.Strobe_Fast,
+          CueType.StarPower,
+          CueType.Fallback,
+        ]),
       )
       catalog.register(cueGroup('alt', CueStyle.Primary, [CueType.Verse]))
       catalog.setActiveGroups(['kit', 'alt'])
@@ -219,6 +224,16 @@ describe('CueSelectionPolicy', () => {
         .mockReturnValueOnce(rollFor(CueType.Verse, 'alt'))
 
       expect(policy.selectCue(CueType.Strobe_Fast)!.cueId).toBe('kit-Strobe_Fast')
+      expect(policy.selectCue(CueType.Verse)!.cueId).toBe('alt-Verse')
+    })
+
+    it('seeds the lock from the first lighting cue when star power resolves before it', () => {
+      jest
+        .spyOn(Math, 'random')
+        .mockReturnValueOnce(rollFor(CueType.StarPower, 'kit'))
+        .mockReturnValueOnce(rollFor(CueType.Verse, 'alt'))
+
+      expect(policy.selectCue(CueType.StarPower)!.cueId).toBe('kit-StarPower')
       expect(policy.selectCue(CueType.Verse)!.cueId).toBe('alt-Verse')
     })
 
@@ -409,6 +424,7 @@ describe('CueSelectionPolicy', () => {
       groupId: 'sec',
       isFallback: false,
       cueStyle: 'secondary',
+      slot: 'secondary',
       counter: 1,
       limit: 50,
     }
@@ -462,6 +478,47 @@ describe('CueSelectionPolicy', () => {
         ['secondary', 1, 50],
         ['primary', 2, 100],
       ])
+    })
+
+    it('keeps star power in a slot of its own beside the secondary overlay and the look', () => {
+      catalog.register(cueGroup('p', CueStyle.Primary, [CueType.Chorus]))
+      catalog.register(cueGroup('s', CueStyle.Secondary, [CueType.Stomp, CueType.StarPower]))
+
+      policy.selectCue(CueType.Stomp)
+      policy.selectCue(CueType.StarPower)
+      policy.selectCue(CueType.Chorus)
+      policy.selectCue(CueType.Stomp)
+      policy.selectCue(CueType.StarPower)
+
+      expect(seen.map((u) => [u.cueType, u.slot, u.cueStyle, u.counter])).toEqual([
+        [CueType.Stomp, 'secondary', 'secondary', 1],
+        [CueType.StarPower, 'star-power', 'secondary', 1],
+        [CueType.Chorus, 'primary', 'primary', 1],
+        [CueType.Stomp, 'secondary', 'secondary', 2],
+        [CueType.StarPower, 'star-power', 'secondary', 2],
+      ])
+      expect(policy.roleSnapshots().lastStarPowerCue).toEqual({
+        name: CueType.StarPower,
+        group: 's',
+        counter: 2,
+        isFallback: false,
+      })
+      expect(policy.getCueState(CueType.StarPower)?.slot).toBe('star-power')
+    })
+
+    it('keeps star power on its group at a window of 0 across other cues', () => {
+      catalog.register(cueGroup('a', CueStyle.Primary, [CueType.Chorus, CueType.StarPower]))
+      catalog.register(cueGroup('b', CueStyle.Primary, [CueType.Chorus, CueType.StarPower]))
+      policy.setCueConsistencyWindow(0)
+      let flip = 0
+      jest.spyOn(Math, 'random').mockImplementation(() => (flip++ % 2 === 0 ? 0 : 0.99))
+
+      const first = policy.selectCue(CueType.StarPower)!
+      for (let i = 0; i < 10; i++) {
+        policy.selectCue(CueType.Chorus)
+        mockNowMs += 1000
+        expect(policy.selectCue(CueType.StarPower)).toBe(first)
+      }
     })
 
     it('selectFromGroup records state against the role', () => {

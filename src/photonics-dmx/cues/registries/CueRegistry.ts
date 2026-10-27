@@ -490,6 +490,7 @@ export class CueRegistry {
     lastPrimaryCue: RoleDebugInfo
     lastSecondaryCue: RoleDebugInfo
     lastStrobeCue: RoleDebugInfo
+    lastStarPowerCue: RoleDebugInfo
     activeGroups: string[]
     enabledGroups: string[]
     defaultGroup: string | null

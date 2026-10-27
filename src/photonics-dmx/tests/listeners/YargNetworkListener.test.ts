@@ -59,6 +59,7 @@ class MockCueHandler implements CueRuntime {
   public handleKeysNote = jest.fn()
   public handleVocalNote = jest.fn()
   public stopActiveStrobe = jest.fn()
+  public stopStarPower = jest.fn()
   public resetSessionState = jest.fn()
   public handleSongEvent = jest.fn()
   public requestMotionRepick = jest.fn()
@@ -849,7 +850,9 @@ describe('YargNetworkListener', () => {
       listener.processCueData(on)
       listener.processCueData({ ...off })
 
-      expect(cueHandler.handleCue).toHaveBeenCalledTimes(2)
+      const dispatched = cueHandler.handleCue.mock.calls.map(([cue]) => cue)
+      expect(dispatched.filter((cue) => cue !== CueType.StarPower)).toHaveLength(2)
+      expect(dispatched.filter((cue) => cue === CueType.StarPower)).toHaveLength(2)
     })
 
     it('forwards one keepalive cue tick per FRAME_KEEPALIVE_MS on inert traffic', () => {
@@ -1547,6 +1550,122 @@ describe('YargNetworkListener', () => {
       jest.advanceTimersByTime(1900)
 
       expect(cueHandler.stopActiveStrobe).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('star power', () => {
+    const FALLBACK_MS = 2000
+    let spListener: YargNetworkListener
+    let fallbackTime: number
+
+    beforeEach(async () => {
+      jest.useFakeTimers()
+      jest.setSystemTime(0)
+      fallbackTime = FALLBACK_MS
+      spListener = new YargNetworkListener(cueHandler, { getFallbackCueTimeMs: () => fallbackTime })
+      await spListener.start()
+    })
+
+    afterEach(async () => {
+      await spListener.shutdown()
+      jest.useRealTimers()
+    })
+
+    /** A gameplay frame with each listed player's star power on or off. */
+    const starPowerFrame = (active: boolean[], overrides: Partial<CueData> = {}): CueData => ({
+      ...defaultCueData,
+      currentScene: 'Gameplay',
+      pauseState: 'Unpaused',
+      lightingCue: CueType.Verse,
+      beat: 'Off',
+      keyframe: 'Off',
+      playerStarPower: active.map((isActive) => ({ amount: isActive ? 255 : 0, isActive })),
+      starPowerActiveCount: active.filter(Boolean).length,
+      ...overrides,
+    })
+
+    /** Send one frame a keepalive after the last, so it is forwarded. */
+    const send = (frame: CueData): void => {
+      jest.advanceTimersByTime(FRAME_KEEPALIVE_MS)
+      spListener.processCueData(frame)
+    }
+
+    const starPowerDispatches = (): CueData[] =>
+      cueHandler.handleCue.mock.calls
+        .filter(([cue]) => cue === CueType.StarPower)
+        .map(([, frame]) => frame)
+
+    it('dispatches while a player is active and on the frame the last one ends, then stops', () => {
+      send(starPowerFrame([false, false]))
+      expect(starPowerDispatches()).toHaveLength(0)
+
+      const on = starPowerFrame([true, false])
+      const both = starPowerFrame([true, true])
+      const off = starPowerFrame([false, false])
+      send(on)
+      send(both)
+      send(off)
+      send(starPowerFrame([false, false]))
+
+      expect(starPowerDispatches()).toEqual([on, both, off])
+    })
+
+    it('dispatches star power after the lighting cue and the strobe of its frame', () => {
+      send(starPowerFrame([false]))
+      cueHandler.handleCue.mockClear()
+      send(starPowerFrame([true], { strobeState: 'Strobe_Fast' }))
+
+      expect(cueHandler.handleCue.mock.calls.map(([cue]) => cue)).toEqual([
+        CueType.Verse,
+        CueType.Strobe_Fast,
+        CueType.StarPower,
+      ])
+    })
+
+    it('holds star power back while the Fallback plays and stops it as the Fallback starts', () => {
+      const blackout = (): CueData => starPowerFrame([true], { lightingCue: CueType.Blackout_Fast })
+      send(starPowerFrame([true]))
+      send(blackout())
+      cueHandler.stopStarPower.mockClear()
+      for (let elapsed = 0; elapsed <= FALLBACK_MS + 600; elapsed += FRAME_KEEPALIVE_MS) {
+        send(blackout())
+      }
+      const calls = cueHandler.handleCue.mock.calls.map(([cue]) => cue)
+      const fallbackAt = calls.indexOf(CueType.Fallback)
+      expect(fallbackAt).toBeGreaterThanOrEqual(0)
+      expect(cueHandler.stopStarPower).toHaveBeenCalled()
+      expect(cueHandler.stopStarPower.mock.invocationCallOrder[0]).toBeLessThan(
+        cueHandler.handleCue.mock.invocationCallOrder[fallbackAt]!,
+      )
+      expect(calls.slice(fallbackAt)).not.toContain(CueType.StarPower)
+
+      send(starPowerFrame([true]))
+      expect(cueHandler.handleCue.mock.calls.at(-1)?.[0]).toBe(CueType.StarPower)
+    })
+
+    it('stops star power once YARG has been silent for the watchdog window', () => {
+      fallbackTime = 20000
+      send(starPowerFrame([true]))
+      cueHandler.stopStarPower.mockClear()
+
+      jest.advanceTimersByTime(DEFAULT_STROBE_WATCHDOG_MS - 100)
+      expect(cueHandler.stopStarPower).not.toHaveBeenCalled()
+
+      jest.advanceTimersByTime(600)
+      expect(cueHandler.stopStarPower).toHaveBeenCalledTimes(1)
+    })
+
+    it('a YARG shutdown resets the session and forgets the active players', () => {
+      send(starPowerFrame([true]))
+      cueHandler.resetSessionState.mockClear()
+
+      deserializePacket(spListener, buildYargShutdownPacket())
+      expect(cueHandler.resetSessionState).toHaveBeenCalledTimes(1)
+
+      cueHandler.handleCue.mockClear()
+      send(starPowerFrame([false]))
+      send(starPowerFrame([false]))
+      expect(starPowerDispatches()).toHaveLength(0)
     })
   })
 

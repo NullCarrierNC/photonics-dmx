@@ -32,6 +32,7 @@ function recordingRuntime(events: string[]): CueRuntime {
     handleKeysNote: jest.fn(),
     handleVocalNote: jest.fn(),
     stopActiveStrobe: jest.fn(),
+    stopStarPower: jest.fn(),
     resetSessionState: jest.fn(),
     handleSongEvent: (condition) => {
       events.push(condition)

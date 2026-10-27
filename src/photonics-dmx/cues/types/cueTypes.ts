@@ -19,6 +19,7 @@ export {
   CueType,
   MENU_SIDE_CUE_TYPES,
   NON_DRIVING_CUE_TYPES,
+  STAR_POWER_CUE_TYPES,
   STROBE_CUE_TYPES,
   chopSpeed,
   cueTypeToStrobeSlot,
@@ -26,8 +27,10 @@ export {
   isHandlerOwnedCueType,
   isKeyframeCueType,
   isNonDrivingCueType,
+  isStarPowerCueType,
   isStrobeCueType,
   lightingCueMap,
+  runsOverLook,
   startsLook,
   strobeCueTypeOf,
   strobeStateOf,
@@ -45,7 +48,14 @@ export {
   positionsToMask,
 } from './ledBanks'
 
-export { isStarPowerActive, starPowerActiveEqual, starPowerPercent } from './starPower'
+export {
+  isPlayerStarPowerActive,
+  isStarPowerActive,
+  starPowerActiveEqual,
+  starPowerEdges,
+  starPowerPercent,
+} from './starPower'
+export type { StarPowerEvent } from './starPower'
 
 export {
   DRUM_NOTE_MAP,

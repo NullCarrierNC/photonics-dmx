@@ -3,10 +3,15 @@ import * as path from 'path'
 import { describe, expect, it } from '@jest/globals'
 import {
   CueType,
+  STAR_POWER_CUE_TYPES,
   STROBE_CUE_TYPES,
   chopSpeed,
   cueTypeToStrobeSlot,
+  isStarPowerCueType,
   isStrobeCueType,
+  lightingCueMap,
+  runsOverLook,
+  startsLook,
   strobeCueTypeOf,
   strobeStateOf,
 } from '../../cues/types/cueTypes'
@@ -23,6 +28,32 @@ describe('isStrobeCueType', () => {
     expect(isStrobeCueType(CueType.Default)).toBe(false)
     expect(isStrobeCueType(CueType.Frenzy)).toBe(false)
     expect(isStrobeCueType(CueType.NoCue)).toBe(false)
+  })
+})
+
+describe('isStarPowerCueType', () => {
+  it('returns true for the star power cue only', () => {
+    expect(STAR_POWER_CUE_TYPES).toEqual([CueType.StarPower])
+    expect(isStarPowerCueType(CueType.StarPower)).toBe(true)
+    expect(isStarPowerCueType(CueType.Stomp)).toBe(false)
+    expect(isStarPowerCueType(CueType.Strobe_Fast)).toBe(false)
+  })
+
+  it('is no strobe, starts no look and has no wire value', () => {
+    expect(isStrobeCueType(CueType.StarPower)).toBe(false)
+    expect(startsLook(CueType.StarPower, true)).toBe(false)
+    expect(startsLook(CueType.StarPower, false)).toBe(false)
+    expect(Object.values(lightingCueMap)).not.toContain(CueType.StarPower)
+  })
+})
+
+describe('runsOverLook', () => {
+  it('holds for every strobe and for star power', () => {
+    for (const type of [...STROBE_CUE_TYPES, CueType.StarPower]) {
+      expect(runsOverLook(type)).toBe(true)
+    }
+    expect(runsOverLook(CueType.Stomp)).toBe(false)
+    expect(runsOverLook(CueType.Default)).toBe(false)
   })
 })
 

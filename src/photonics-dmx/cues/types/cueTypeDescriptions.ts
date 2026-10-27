@@ -139,6 +139,13 @@ export const CueTypeDescriptions = [
       'RB3E: Does not currently use cues, lights are set directly from passed LED colour values.',
   },
   {
+    id: CueType.StarPower,
+    yargDescription:
+      "YARG: Lit per player while that player's star power is active. Runs over the lighting cue and under strobes. Not sent over the wire by YARG.",
+    rb3Description:
+      'RB3E: Does not currently use cues, lights are set directly from passed LED colour values.',
+  },
+  {
     id: CueType.Stomp,
     yargDescription:
       'YARG: Layers a white flash on top of existing effects. Slower than a strobe with longer fade out time. Front lights only.',

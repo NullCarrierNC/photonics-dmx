@@ -7,6 +7,7 @@ import {
   isCueType,
   isKeyframeCueType,
   isNonDrivingCueType,
+  isStarPowerActive,
   startsLook,
   strobeCueTypeOf,
   InstrumentNoteType,
@@ -96,7 +97,7 @@ export class YargNetworkListener extends EventEmitter {
   /**
    * Stops a strobe once YARG has been silent for the window, in every scene and setting, and
    * reports the silence. A silent YARG shows no venue, so the venue effect goes back to Default
-   * until the next frame reports one.
+   * until the next frame reports one, and star power stops until the next frame reports a player's.
    */
   private readonly strobeWatchdog = new StrobeWatchdog(
     DEFAULT_STROBE_WATCHDOG_MS,
@@ -105,6 +106,7 @@ export class YargNetworkListener extends EventEmitter {
       this.cueHandler.stopActiveStrobe()
     },
     () => {
+      this.cueHandler.stopStarPower()
       this.publishPostProcessing('Default')
       this.onQuiet()
     },
@@ -262,6 +264,7 @@ export class YargNetworkListener extends EventEmitter {
     this.cueLifetime.reset()
     log.info('YARG: Fallback cue triggered (no new lighting cue within fallback window)')
     this.cueHandler.stopActiveStrobe()
+    this.cueHandler.stopStarPower()
     const fallback: CueData = { ...data, lightingCue: CueType.Fallback, trackMode: 'tracked' }
     void this.cueHandler.handleCue(CueType.Fallback, fallback)
     // A silent YARG leaves lastData holding fog and bonus states no game reports any more.
@@ -498,6 +501,15 @@ export class YargNetworkListener extends EventEmitter {
       void this.cueHandler.handleCue(CueType.Strobe_Off, YargCueData)
     }
     this.strobeWatchdog.setStrobeRunning(strobeDispatched)
+
+    // Star power runs while any player's is active and once more on the frame the last one ends,
+    // so that frame's off edges reach the cue. It is held back with the strobe while the Fallback
+    // plays.
+    const starPowerRuns =
+      isStarPowerActive(YargCueData) || isStarPowerActive(this.lastData ?? undefined)
+    if (starPowerRuns && !this.fallbackActive) {
+      void this.cueHandler.handleCue(CueType.StarPower, YargCueData)
+    }
 
     // After the cues, so a transition they submit to wait for this frame's beat, measure or
     // keyframe starts on it.

@@ -15,6 +15,20 @@ describe('getYargEventCategories', () => {
     expect(values).not.toContain('fog-off')
   })
 
+  it('lists each player star power edge under Star Power', () => {
+    const starPower = getYargEventCategories().find((c) => c.category === 'Star Power')
+    expect(starPower?.events).toEqual([
+      ...[1, 2, 3, 4].map((n) => ({
+        value: `star-power-${n}-on`,
+        label: `Player ${n} Star Power On`,
+      })),
+      ...[1, 2, 3, 4].map((n) => ({
+        value: `star-power-${n}-off`,
+        label: `Player ${n} Star Power Off`,
+      })),
+    ])
+  })
+
   it('only lists events that are valid YARG event types', () => {
     const values = getYargEventCategories().flatMap((c) => c.events.map((e) => e.value))
     for (const v of values) {

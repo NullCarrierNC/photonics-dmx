@@ -101,6 +101,10 @@ export class ChainCueRuntime implements CueRuntime {
     )
   }
 
+  public stopStarPower(): void {
+    forEachRig(this.rigHandlers(), 'stopping star power', ({ handler }) => handler.stopStarPower())
+  }
+
   public resetSessionState(): void {
     forEachRig(this.rigHandlers(), 'resetting the session', ({ handler }) =>
       handler.resetSessionState(),

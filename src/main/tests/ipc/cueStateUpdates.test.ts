@@ -8,6 +8,7 @@ const update = (overrides: Partial<CueStateUpdate> = {}): CueStateUpdate => ({
   groupId: 'g1',
   isFallback: false,
   cueStyle: 'primary',
+  slot: 'primary',
   counter: 1,
   limit: 0,
   ...overrides,
@@ -45,10 +46,13 @@ describe('cue state updates', () => {
     expect(filter(update())).toBe(true)
   })
 
-  it('tracks the primary and secondary roles apart', () => {
-    const { filter } = setup()
-    filter(update())
-    expect(filter(update({ cueStyle: 'secondary' }))).toBe(true)
-    expect(filter(update())).toBe(false)
-  })
+  it.each(['secondary', 'strobe', 'star-power'] as const)(
+    'tracks the primary and %s slots apart',
+    (slot) => {
+      const { filter } = setup()
+      filter(update())
+      expect(filter(update({ cueStyle: 'secondary', slot }))).toBe(true)
+      expect(filter(update())).toBe(false)
+    },
+  )
 })

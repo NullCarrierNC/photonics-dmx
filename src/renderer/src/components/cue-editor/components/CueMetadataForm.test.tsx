@@ -25,7 +25,7 @@ function renderForm(cueType: CueType) {
       filename="user.json"
       group={null}
       currentCue={lightingCue(cueType)}
-      availableCueTypes={[CueType.Chorus, CueType.Strobe_Fast]}
+      availableCueTypes={[CueType.Chorus, CueType.Strobe_Fast, CueType.StarPower]}
       activeMode="yarg"
       editorMode="cue"
       onGroupChange={jest.fn()}
@@ -41,20 +41,23 @@ describe('CueMetadataForm cue style', () => {
     expect(screen.getByRole('combobox', { name: 'Cue Style' })).toBeDefined()
   })
 
-  it('shows a strobe cue as secondary with no style to pick', () => {
-    renderForm(CueType.Strobe_Fast)
-    expect(screen.queryByRole('combobox', { name: 'Cue Style' })).toBeNull()
-    expect(screen.getByText('Secondary')).toBeDefined()
-  })
+  it.each([CueType.Strobe_Fast, CueType.StarPower])(
+    'shows a %s cue as secondary with no style to pick',
+    (cueType) => {
+      renderForm(cueType)
+      expect(screen.queryByRole('combobox', { name: 'Cue Style' })).toBeNull()
+      expect(screen.getByText('Secondary')).toBeDefined()
+    },
+  )
 
-  it('makes a cue secondary when its trigger becomes a strobe', () => {
-    const { onCueMetadataChange } = renderForm(CueType.Chorus)
-    fireEvent.change(screen.getByRole('combobox', { name: 'Game Event Trigger' }), {
-      target: { value: CueType.Strobe_Fast },
-    })
-    expect(onCueMetadataChange).toHaveBeenCalledWith({
-      cueType: CueType.Strobe_Fast,
-      style: 'secondary',
-    })
-  })
+  it.each([CueType.Strobe_Fast, CueType.StarPower])(
+    'makes a cue secondary when its trigger becomes %s',
+    (cueType) => {
+      const { onCueMetadataChange } = renderForm(CueType.Chorus)
+      fireEvent.change(screen.getByRole('combobox', { name: 'Game Event Trigger' }), {
+        target: { value: cueType },
+      })
+      expect(onCueMetadataChange).toHaveBeenCalledWith({ cueType, style: 'secondary' })
+    },
+  )
 })

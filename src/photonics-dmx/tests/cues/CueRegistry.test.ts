@@ -859,6 +859,7 @@ describe('CueRegistry', () => {
         groupId: 'primaries',
         isFallback: false,
         cueStyle: 'primary',
+        slot: 'primary',
         counter: 2,
         limit: 100,
       })

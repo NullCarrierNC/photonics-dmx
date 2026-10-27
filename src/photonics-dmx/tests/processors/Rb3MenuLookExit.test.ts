@@ -28,6 +28,7 @@ function recordingRuntime(frames: CueData[]): CueRuntime {
     handleKeysNote: jest.fn(),
     handleVocalNote: jest.fn(),
     stopActiveStrobe: jest.fn(),
+    stopStarPower: jest.fn(),
     resetSessionState: jest.fn(),
     handleSongEvent: jest.fn(),
     requestMotionRepick: jest.fn(),

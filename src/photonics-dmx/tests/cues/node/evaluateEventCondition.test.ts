@@ -65,6 +65,44 @@ describe('evaluateEventCondition', () => {
     ).toBe(false)
   })
 
+  describe('star power', () => {
+    const players = (...active: boolean[]) => ({
+      playerStarPower: active.map((isActive) => ({ amount: isActive ? 255 : 0, isActive })),
+    })
+    const fires = (data: CueData): string[] =>
+      [1, 2, 3, 4]
+        .flatMap((n) => [`star-power-${n}-on`, `star-power-${n}-off`])
+        .filter((event) => evaluateEventCondition('yarg', event, data))
+
+    it('fires a player on edge once, and its off edge when it ends', () => {
+      expect(
+        fires(frame({ ...players(true, false), previousFrame: players(false, false) })),
+      ).toEqual(['star-power-1-on'])
+      expect(
+        fires(frame({ ...players(true, false), previousFrame: players(true, false) })),
+      ).toEqual([])
+      expect(
+        fires(frame({ ...players(false, false), previousFrame: players(true, false) })),
+      ).toEqual(['star-power-1-off'])
+    })
+
+    it('counts a player absent from either frame as inactive', () => {
+      expect(fires(frame({ ...players(false, true), previousFrame: {} }))).toEqual([
+        'star-power-2-on',
+      ])
+      expect(fires(frame({ ...players(true), previousFrame: players(true, true) }))).toEqual([
+        'star-power-2-off',
+      ])
+      expect(fires(frame({ ...players(false, false, true) }))).toEqual(['star-power-3-on'])
+    })
+
+    it('fires both players when two flip in one frame', () => {
+      expect(
+        fires(frame({ ...players(true, false, false, true), previousFrame: players(false, true) })),
+      ).toEqual(['star-power-1-on', 'star-power-2-off', 'star-power-4-on'])
+    })
+  })
+
   it('edge-triggers led-N on and off against the previous frame', () => {
     const lit = { ledBanks: { red: 0b00000001, green: 0, blue: 0, yellow: 0 } }
     const dark = { ledBanks: { red: 0, green: 0, blue: 0, yellow: 0 } }
