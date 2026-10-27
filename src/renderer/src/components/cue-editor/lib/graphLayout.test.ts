@@ -445,6 +445,51 @@ const shapes: Array<[string, Graph]> = [
     },
   ],
   [
+    'a node the cue-started tree reaches before a longer event tree does',
+    {
+      id: 'shared-deep',
+      nodes: { events: [event('s'), event('m', 'measure')], actions: ['a', 'b', 'c'].map(action) },
+      connections: [...chain('s', 'c'), ...chain('m', 'a', 'b', 'c')],
+    },
+  ],
+  [
+    'a node two event trees share, with followers of its own',
+    {
+      id: 'shared-followers',
+      nodes: {
+        events: [event('s'), event('m', 'measure')],
+        actions: ['a', 'b', 'c', 'd', 'e'].map(action),
+      },
+      connections: [...chain('s', 'c', 'd', 'e'), ...chain('m', 'a', 'b', 'c')],
+    },
+  ],
+  [
+    'a node three event trees share',
+    {
+      id: 'shared-three',
+      nodes: {
+        events: [event('s'), event('k', 'beat'), event('m', 'measure')],
+        actions: ['k1', 'm1', 'm2', 'm3', 'c', 'd'].map(action),
+      },
+      connections: [
+        ...chain('s', 'c', 'd'),
+        ...chain('k', 'k1', 'c'),
+        ...chain('m', 'm1', 'm2', 'm3', 'c'),
+      ],
+    },
+  ],
+  [
+    'a node two shelved event trees share',
+    {
+      id: 'shared-shelf',
+      nodes: {
+        events: [event('k', 'beat'), event('m', 'measure')],
+        actions: ['a', 'b', 'c', 'd'].map(action),
+      },
+      connections: [...chain('k', 'c', 'd'), ...chain('m', 'a', 'b', 'c')],
+    },
+  ],
+  [
     'a duplicate connection beside a sibling',
     {
       id: 'duplicate',

@@ -11,9 +11,13 @@
  * nothing, so a loop stays under the node that feeds it. Rows step by node height, and sibling
  * blocks are pushed apart only where they touch.
  *
+ * A node several entry trees reach hangs in the first of them, below every feeder the others give
+ * it, with its own followers below it.
+ *
  * The cue-started and cue-called trees stand at the left in full height. Every other tree is
  * packed to their right in rows of at most SHELF_WIDTH, in event order with each "on" event before
- * its "off". Notes have no connections, so each keeps its offset from the nearest node it sat by.
+ * its "off". A shelved tree that feeds a node hanging in another shelved tree stands on its row.
+ * Notes keep their offset from the nearest node they sat by.
  */
 
 import { LOGIC_NODE_META, LogicNode } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
@@ -222,6 +226,10 @@ interface TreeShape {
   children: Map<string, Record<Side, string[]>>
   /** Rows of merge nodes that sit below a node, after all its followers. */
   below: Map<string, string[][]>
+  /** The root of the tree each node hangs in. */
+  treeOf: Map<string, string>
+  /** A node's feeders in trees walked after its own, which hold it down below them. */
+  crossFeeders: Map<string, string[]>
 }
 
 /** What a walk from the roots finds: each node's feeders and an order with feeders first. */
@@ -283,6 +291,7 @@ function buildTree(nodeMap: Map<string, NodeMeta>, outEdges: Map<string, EdgeEnd
   const treeOf = new Map<string, string>()
   const children = new Map<string, Record<Side, string[]>>()
   const below = new Map<string, string[][]>()
+  const crossFeeders = new Map<string, string[]>()
   for (const id of nodeMap.keys()) children.set(id, { left: [], mid: [], right: [] })
 
   const ancestors = (id: string): string[] => {
@@ -300,9 +309,11 @@ function buildTree(nodeMap: Map<string, NodeMeta>, outEdges: Map<string, EdgeEnd
       treeOf.set(id, id)
       continue
     }
-    // Feeders from a tree other than the one that first reached this node do not move it.
+    // A node hangs in the tree that first reached it. Feeders from other trees only hold it down.
     const tree = treeOf.get(feeders.get(id)![0].from)!
     const own = feeders.get(id)!.filter((e) => treeOf.get(e.from) === tree)
+    const cross = feeders.get(id)!.flatMap((e) => (treeOf.get(e.from) === tree ? [] : [e.from]))
+    if (cross.length > 0) crossFeeders.set(id, cross)
     treeOf.set(id, tree)
     if (own.length === 1) {
       const { from, side } = own[0]
@@ -329,7 +340,7 @@ function buildTree(nodeMap: Map<string, NodeMeta>, outEdges: Map<string, EdgeEnd
   for (const slot of children.values()) for (const list of Object.values(slot)) list.sort(byReach)
   for (const rows of below.values()) for (const row of rows) row.sort(byReach)
 
-  return { roots, children, below }
+  return { roots, children, below, treeOf, crossFeeders }
 }
 
 // ─── Block layout ─────────────────────────────────────────────────────────────
@@ -343,7 +354,7 @@ interface Rect {
   h: number
 }
 
-/** A laid-out subtree: rects relative to the subtree's own centre line (x = 0) and top (y = 0). */
+/** A laid-out subtree: rects relative to its own centre line (x = 0), y in its tree's frame. */
 interface Block {
   rects: Rect[]
   bottom: number
@@ -367,37 +378,46 @@ function clearanceOffset(placed: Rect[], block: Block, gap: number): number {
   return offset
 }
 
-function shifted(block: Block, dx: number, dy: number): Rect[] {
-  return block.rects.map((r) => ({ ...r, x: r.x + dx, y: r.y + dy }))
+function shifted(block: Block, dx: number): Rect[] {
+  return block.rects.map((r) => ({ ...r, x: r.x + dx }))
 }
 
 /** Offsets that stand blocks side by side on one row, each only as far right as it needs. */
-function packRow(blocks: Block[], rowTop: number): number[] {
+function packRow(blocks: Block[]): number[] {
   const offsets: number[] = []
   const placed: Rect[] = []
   for (const block of blocks) {
-    const atTop = { ...block, rects: shifted(block, 0, rowTop) }
-    const needed = clearanceOffset(placed, atTop, SIBLING_GAP)
+    const needed = clearanceOffset(placed, block, SIBLING_GAP)
     const offset = Math.max(Number.isFinite(needed) ? needed : 0, offsets.at(-1) ?? 0)
     offsets.push(offset)
-    placed.push(...shifted(atTop, offset, 0))
+    placed.push(...shifted(block, offset))
   }
   return offsets
 }
 
-function layoutBlock(id: string, nodeMap: Map<string, NodeMeta>, tree: TreeShape): Block {
+/** The lowest a node may stand in its tree's frame: below every feeder another tree gives it. */
+type Floor = (id: string) => number
+
+/** Lays out the subtree under `id`, its node at `top` unless its floor holds it lower. */
+function layoutBlock(
+  id: string,
+  top: number,
+  nodeMap: Map<string, NodeMeta>,
+  tree: TreeShape,
+  floor: Floor,
+): Block {
   const { w, h } = estimateNodeSize(nodeMap.get(id)!)
-  const rects: Rect[] = [{ id, x: -w / 2, y: 0, w, h }]
-  let bottom = h
+  const y = Math.max(top, floor(id))
+  const rects: Rect[] = [{ id, x: -w / 2, y, w, h }]
+  let bottom = y + h
 
   const slot = tree.children.get(id) ?? { left: [], mid: [], right: [] }
   const ordered = [...slot.left, ...slot.mid, ...slot.right].map((c) =>
-    layoutBlock(c, nodeMap, tree),
+    layoutBlock(c, y + h + ROW_GAP, nodeMap, tree, floor),
   )
 
   if (ordered.length > 0) {
-    const rowTop = h + ROW_GAP
-    const offsets = packRow(ordered, rowTop)
+    const offsets = packRow(ordered)
 
     // Centre this node over its followers: between the nearest true and false branches when it
     // has both, a branch offset beside a lone one, or over the middle of plain followers.
@@ -417,21 +437,21 @@ function layoutBlock(id: string, nodeMap: Map<string, NodeMeta>, tree: TreeShape
     }
 
     ordered.forEach((block, i) => {
-      rects.push(...shifted(block, offsets[i] - centre, rowTop))
-      bottom = Math.max(bottom, rowTop + block.bottom)
+      rects.push(...shifted(block, offsets[i] - centre))
+      bottom = Math.max(bottom, block.bottom)
     })
   }
 
   // The nodes this node's branches rejoin at sit centred under everything above, side by side,
   // each row of them below the one before.
   for (const row of tree.below.get(id) ?? []) {
-    const merges = row.map((m) => layoutBlock(m, nodeMap, tree))
     const rowTop = bottom + ROW_GAP
-    const offsets = packRow(merges, rowTop)
+    const merges = row.map((m) => layoutBlock(m, rowTop, nodeMap, tree, floor))
+    const offsets = packRow(merges)
     const centre = (offsets[0] + offsets[offsets.length - 1]) / 2
     merges.forEach((block, i) => {
-      rects.push(...shifted(block, offsets[i] - centre, rowTop))
-      bottom = Math.max(bottom, rowTop + block.bottom)
+      rects.push(...shifted(block, offsets[i] - centre))
+      bottom = Math.max(bottom, block.bottom)
     })
   }
 
@@ -486,69 +506,114 @@ function isLifecycle(meta: NodeMeta | undefined): boolean {
 
 /**
  * Places every tree: lifecycle trees side by side at the left, the rest in shelf rows to their
- * right. Returns each node's top-left position.
+ * right. A node's feeders in other trees stand in trees walked after its own, so the trees of a
+ * shelf unit, and the lifecycle trees after every shelf row, are laid out last walked first.
+ * Returns each node's top-left position.
  */
-function placeTrees(
-  roots: string[],
-  nodeMap: Map<string, NodeMeta>,
-  tree: TreeShape,
-): NodePositions {
-  const sortedRoots = [...roots].sort(byTreeOrder(nodeMap))
+function placeTrees(nodeMap: Map<string, NodeMeta>, tree: TreeShape): NodePositions {
+  const sortedRoots = [...tree.roots].sort(byTreeOrder(nodeMap))
   const positions: NodePositions = {}
   const place = (rects: Rect[], dx: number, dy: number): void => {
     for (const r of rects) positions[r.id] = { x: r.x + dx, y: r.y + dy }
   }
 
+  // Each laid-out node's top, from its unit's row top while laid out, then on the canvas.
+  const tops = new Map<string, number>()
+  const floor: Floor = (id) => {
+    let lowest = -Infinity
+    for (const from of tree.crossFeeders.get(id) ?? []) {
+      const top = tops.get(from)
+      if (top === undefined) continue
+      lowest = Math.max(lowest, top + estimateNodeSize(nodeMap.get(from)!).h + ROW_GAP)
+    }
+    return lowest
+  }
+  const walked = new Map(tree.roots.map((root, i) => [root, i]))
+  const layoutFrame = (roots: string[]): Map<string, Block> => {
+    const blocks = new Map<string, Block>()
+    for (const root of [...roots].sort((a, b) => walked.get(b)! - walked.get(a)!)) {
+      const block = layoutBlock(root, 0, nodeMap, tree, floor)
+      for (const r of block.rects) tops.set(r.id, r.y)
+      blocks.set(root, block)
+    }
+    return blocks
+  }
+
   const lifecycle = sortedRoots.filter((id) => isLifecycle(nodeMap.get(id)))
   const others = sortedRoots.filter((id) => !isLifecycle(nodeMap.get(id)))
 
+  // Shelf rows run from x = 0 here and move right of the lifecycle trees once those are placed.
+  const shelf: Array<{ rects: Rect[]; dx: number; dy: number }> = []
+  let x = 0
+  let rowTop = 0
+  let rowBottom = 0
+  for (const unit of shelfUnits(others, nodeMap, tree)) {
+    const blocks = layoutFrame(unit)
+    const widths = unit.map((root) => {
+      const b = bounds(blocks.get(root)!.rects)
+      return b.maxX - b.minX
+    })
+    const unitWidth = widths.reduce((sum, w) => sum + w, 0) + TREE_GAP * (unit.length - 1)
+    if (x > 0 && x + unitWidth > SHELF_WIDTH) {
+      x = 0
+      rowTop = rowBottom + SHELF_ROW_GAP
+    }
+    unit.forEach((root, i) => {
+      const block = blocks.get(root)!
+      shelf.push({ rects: block.rects, dx: x - bounds(block.rects).minX, dy: rowTop })
+      for (const r of block.rects) tops.set(r.id, r.y + rowTop)
+      rowBottom = Math.max(rowBottom, rowTop + block.bottom)
+      x += widths[i] + (i < unit.length - 1 ? TREE_GAP : UNIT_GAP)
+    })
+  }
+
+  const lifecycleBlocks = layoutFrame(lifecycle)
   const placedRects: Rect[] = []
   let shelfX = 0
   for (const root of lifecycle) {
-    const block = layoutBlock(root, nodeMap, tree)
+    const block = lifecycleBlocks.get(root)!
     const needed = clearanceOffset(placedRects, block, TREE_GAP)
     const dx = Number.isFinite(needed) ? needed : 0
     const dxAligned = placedRects.length === 0 ? -bounds(block.rects).minX : dx
     place(block.rects, dxAligned, 0)
-    placedRects.push(...shifted(block, dxAligned, 0))
+    placedRects.push(...shifted(block, dxAligned))
     shelfX = Math.max(shelfX, bounds(placedRects).maxX + SHELF_INDENT)
   }
-  if (lifecycle.length === 0) shelfX = 0
-
-  // An "on" event and its "off" stay side by side on one row, so a pair never splits at a wrap.
-  const units: string[][] = []
-  for (let i = 0; i < others.length; i++) {
-    const next = others[i + 1]
-    if (next && offPartnerOf(nodeMap.get(others[i])) === nodeMap.get(next)?.eventType) {
-      units.push([others[i], next])
-      i++
-    } else {
-      units.push([others[i]])
-    }
-  }
-
-  let x = shelfX
-  let rowTop = 0
-  let rowBottom = 0
-  for (const unit of units) {
-    const blocks = unit.map((root) => layoutBlock(root, nodeMap, tree))
-    const widths = blocks.map((block) => {
-      const b = bounds(block.rects)
-      return b.maxX - b.minX
-    })
-    const unitWidth = widths.reduce((sum, w) => sum + w, 0) + TREE_GAP * (unit.length - 1)
-    if (x > shelfX && x + unitWidth > shelfX + SHELF_WIDTH) {
-      x = shelfX
-      rowTop = rowBottom + SHELF_ROW_GAP
-    }
-    blocks.forEach((block, i) => {
-      place(block.rects, x - bounds(block.rects).minX, rowTop)
-      rowBottom = Math.max(rowBottom, rowTop + block.bottom)
-      x += widths[i] + (i < blocks.length - 1 ? TREE_GAP : UNIT_GAP)
-    })
-  }
+  for (const { rects, dx, dy } of shelf) place(rects, shelfX + dx, dy)
 
   return positions
+}
+
+/**
+ * Groups the shelved trees into units that stand side by side on one row: an "on" event with its
+ * "off", and a tree with each tree whose nodes it feeds. A unit stands where its first tree would.
+ */
+function shelfUnits(roots: string[], nodeMap: Map<string, NodeMeta>, tree: TreeShape): string[][] {
+  const unitOf = roots.map((_, i) => i)
+  const find = (i: number): number => (unitOf[i] === i ? i : (unitOf[i] = find(unitOf[i])))
+  const join = (a: number, b: number): void => {
+    const [first, second] = [find(a), find(b)].sort((p, q) => p - q)
+    unitOf[second] = first
+  }
+
+  for (let i = 0; i + 1 < roots.length; i++) {
+    if (offPartnerOf(nodeMap.get(roots[i])) === nodeMap.get(roots[i + 1])?.eventType) {
+      join(i, i + 1)
+      i++
+    }
+  }
+  const index = new Map(roots.map((root, i) => [root, i]))
+  for (const [id, feeders] of tree.crossFeeders) {
+    const own = index.get(tree.treeOf.get(id)!)
+    for (const from of feeders) {
+      const other = index.get(tree.treeOf.get(from)!)
+      if (own !== undefined && other !== undefined) join(own, other)
+    }
+  }
+
+  const units = new Map<number, string[]>()
+  roots.forEach((root, i) => units.set(find(i), [...(units.get(find(i)) ?? []), root]))
+  return [...units.values()]
 }
 
 /** The event that switches off what `meta` switches on: `x-on` or `x` pairs with `x-off`. */
@@ -646,7 +711,7 @@ export function layoutGraph(
   const graphNodeMap = new Map([...nodeMap.entries()].filter(([id]) => !noteSet.has(id)))
 
   const tree = buildTree(graphNodeMap, buildGraph(connections, graphNodeMap))
-  const positions = placeTrees(tree.roots, graphNodeMap, tree)
+  const positions = placeTrees(graphNodeMap, tree)
 
   for (const id of Object.keys(positions)) {
     const rng = makeRng(hashStr(graphId + id))
