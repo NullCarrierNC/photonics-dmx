@@ -18,8 +18,10 @@ import { monotonicNowMs } from '../../../shared/time'
  * Layer conventions:
  * - Layer 0: Base layer (preserved by design)
  * - Layers 1-99: Standard effect layers
- * - Layers 100+: High priority "flash" layers
- * - Layer 200: Strobe effects
+ * - Layers 100+: High priority "flash" layers, which the bundled looks use up to 201
+ * - Layers 240 to 243: star power, one per player, where the bundled star power cue draws over
+ *   every look
+ * - Layer 253: the look hand-over, fading a replaced look out over the new one
  * - Layer 254: the top layer a cue draws on, where the bundled strobe cues flash
  * - Layer 255: Blackout layer, which the sequencer refuses any submission on
  *

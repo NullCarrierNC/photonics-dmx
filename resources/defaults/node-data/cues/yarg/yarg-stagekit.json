@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "cueVersion": 19,
+  "version": 2,
+  "cueVersion": 20,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
@@ -917,7 +917,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Persistent blue CW chase: one bright LED steps the ring every 250 ms (wall-clock — 8 steps / 2 s, independent of BPM)."
+            "note": "Persistent blue CW chase: one bright LED steps the ring every 250 ms (wall-clock \u2014 8 steps / 2 s, independent of BPM)."
           }
         ]
       },
@@ -5535,7 +5535,7 @@
             "label": "Important",
             "title": "Blue swaps on keyframe",
             "style": "important",
-            "note": "Blue uses the KEYFRAME variant of the alternating-pattern effect, so its two light sets swap on EVERY keyframe — not gated by the beat as the plain alternating pattern is."
+            "note": "Blue uses the KEYFRAME variant of the alternating-pattern effect, so its two light sets swap on EVERY keyframe \u2014 not gated by the beat as the plain alternating pattern is."
           },
           {
             "id": "cue-skv2-dischord-note-6",
@@ -7397,61 +7397,61 @@
       "layout": {
         "nodePositions": {
           "cue-skv2-strobe-slow-start": {
-            "x": 0.0,
-            "y": 0.0
+            "x": 0,
+            "y": 0
           },
           "cue-skv2-strobe-slow-called": {
-            "x": 280.0,
-            "y": 0.0
+            "x": 280,
+            "y": 0
           },
           "cue-skv2-strobe-slow-lit": {
-            "x": 280.0,
-            "y": 1050.0
+            "x": 280,
+            "y": 1050
           },
           "cue-skv2-strobe-slow-dark": {
-            "x": 280.0,
-            "y": 1350.0
+            "x": 280,
+            "y": 1350
           },
           "cue-skv2-strobe-slow-lights": {
-            "x": 0.0,
-            "y": 150.0
+            "x": 0,
+            "y": 150
           },
           "cue-skv2-strobe-slow-floor": {
-            "x": 280.0,
-            "y": 150.0
+            "x": 280,
+            "y": 150
           },
           "cue-skv2-strobe-slow-bd": {
-            "x": 280.0,
-            "y": 300.0
+            "x": 280,
+            "y": 300
           },
           "cue-skv2-strobe-slow-x4": {
-            "x": 280.0,
-            "y": 450.0
+            "x": 280,
+            "y": 450
           },
           "cue-skv2-strobe-slow-note": {
-            "x": 280.0,
-            "y": 600.0
+            "x": 280,
+            "y": 600
           },
           "cue-skv2-strobe-slow-half": {
-            "x": 280.0,
-            "y": 750.0
+            "x": 280,
+            "y": 750
           },
           "cue-skv2-strobe-slow-first": {
-            "x": 0.0,
-            "y": 300.0
+            "x": 0,
+            "y": 300
           },
           "cue-skv2-strobe-slow-lit-ms": {
-            "x": 280.0,
-            "y": 900.0
+            "x": 280,
+            "y": 900
           },
           "cue-skv2-strobe-slow-first-done": {
-            "x": 280.0,
-            "y": 1200.0
+            "x": 280,
+            "y": 1200
           }
         },
         "viewport": {
-          "x": 80.0,
-          "y": 60.0,
+          "x": 80,
+          "y": 60,
           "zoom": 0.5
         }
       },
@@ -7832,61 +7832,61 @@
       "layout": {
         "nodePositions": {
           "cue-skv2-strobe-medium-start": {
-            "x": 0.0,
-            "y": 0.0
+            "x": 0,
+            "y": 0
           },
           "cue-skv2-strobe-medium-called": {
-            "x": 280.0,
-            "y": 0.0
+            "x": 280,
+            "y": 0
           },
           "cue-skv2-strobe-medium-lit": {
-            "x": 280.0,
-            "y": 1050.0
+            "x": 280,
+            "y": 1050
           },
           "cue-skv2-strobe-medium-dark": {
-            "x": 280.0,
-            "y": 1350.0
+            "x": 280,
+            "y": 1350
           },
           "cue-skv2-strobe-medium-lights": {
-            "x": 0.0,
-            "y": 150.0
+            "x": 0,
+            "y": 150
           },
           "cue-skv2-strobe-medium-floor": {
-            "x": 280.0,
-            "y": 150.0
+            "x": 280,
+            "y": 150
           },
           "cue-skv2-strobe-medium-bd": {
-            "x": 280.0,
-            "y": 300.0
+            "x": 280,
+            "y": 300
           },
           "cue-skv2-strobe-medium-x4": {
-            "x": 280.0,
-            "y": 450.0
+            "x": 280,
+            "y": 450
           },
           "cue-skv2-strobe-medium-note": {
-            "x": 280.0,
-            "y": 600.0
+            "x": 280,
+            "y": 600
           },
           "cue-skv2-strobe-medium-half": {
-            "x": 280.0,
-            "y": 750.0
+            "x": 280,
+            "y": 750
           },
           "cue-skv2-strobe-medium-first": {
-            "x": 0.0,
-            "y": 300.0
+            "x": 0,
+            "y": 300
           },
           "cue-skv2-strobe-medium-lit-ms": {
-            "x": 280.0,
-            "y": 900.0
+            "x": 280,
+            "y": 900
           },
           "cue-skv2-strobe-medium-first-done": {
-            "x": 280.0,
-            "y": 1200.0
+            "x": 280,
+            "y": 1200
           }
         },
         "viewport": {
-          "x": 80.0,
-          "y": 60.0,
+          "x": 80,
+          "y": 60,
           "zoom": 0.5
         }
       },
@@ -8267,61 +8267,61 @@
       "layout": {
         "nodePositions": {
           "cue-skv2-strobe-fast-start": {
-            "x": 0.0,
-            "y": 0.0
+            "x": 0,
+            "y": 0
           },
           "cue-skv2-strobe-fast-called": {
-            "x": 280.0,
-            "y": 0.0
+            "x": 280,
+            "y": 0
           },
           "cue-skv2-strobe-fast-lit": {
-            "x": 280.0,
-            "y": 1050.0
+            "x": 280,
+            "y": 1050
           },
           "cue-skv2-strobe-fast-dark": {
-            "x": 280.0,
-            "y": 1350.0
+            "x": 280,
+            "y": 1350
           },
           "cue-skv2-strobe-fast-lights": {
-            "x": 0.0,
-            "y": 150.0
+            "x": 0,
+            "y": 150
           },
           "cue-skv2-strobe-fast-floor": {
-            "x": 280.0,
-            "y": 150.0
+            "x": 280,
+            "y": 150
           },
           "cue-skv2-strobe-fast-bd": {
-            "x": 280.0,
-            "y": 300.0
+            "x": 280,
+            "y": 300
           },
           "cue-skv2-strobe-fast-x4": {
-            "x": 280.0,
-            "y": 450.0
+            "x": 280,
+            "y": 450
           },
           "cue-skv2-strobe-fast-note": {
-            "x": 280.0,
-            "y": 600.0
+            "x": 280,
+            "y": 600
           },
           "cue-skv2-strobe-fast-half": {
-            "x": 280.0,
-            "y": 750.0
+            "x": 280,
+            "y": 750
           },
           "cue-skv2-strobe-fast-first": {
-            "x": 0.0,
-            "y": 300.0
+            "x": 0,
+            "y": 300
           },
           "cue-skv2-strobe-fast-lit-ms": {
-            "x": 280.0,
-            "y": 900.0
+            "x": 280,
+            "y": 900
           },
           "cue-skv2-strobe-fast-first-done": {
-            "x": 280.0,
-            "y": 1200.0
+            "x": 280,
+            "y": 1200
           }
         },
         "viewport": {
-          "x": 80.0,
-          "y": 60.0,
+          "x": 80,
+          "y": 60,
           "zoom": 0.5
         }
       },
@@ -8702,61 +8702,61 @@
       "layout": {
         "nodePositions": {
           "cue-skv2-strobe-fastest-start": {
-            "x": 0.0,
-            "y": 0.0
+            "x": 0,
+            "y": 0
           },
           "cue-skv2-strobe-fastest-called": {
-            "x": 280.0,
-            "y": 0.0
+            "x": 280,
+            "y": 0
           },
           "cue-skv2-strobe-fastest-lit": {
-            "x": 280.0,
-            "y": 1050.0
+            "x": 280,
+            "y": 1050
           },
           "cue-skv2-strobe-fastest-dark": {
-            "x": 280.0,
-            "y": 1350.0
+            "x": 280,
+            "y": 1350
           },
           "cue-skv2-strobe-fastest-lights": {
-            "x": 0.0,
-            "y": 150.0
+            "x": 0,
+            "y": 150
           },
           "cue-skv2-strobe-fastest-floor": {
-            "x": 280.0,
-            "y": 150.0
+            "x": 280,
+            "y": 150
           },
           "cue-skv2-strobe-fastest-bd": {
-            "x": 280.0,
-            "y": 300.0
+            "x": 280,
+            "y": 300
           },
           "cue-skv2-strobe-fastest-x4": {
-            "x": 280.0,
-            "y": 450.0
+            "x": 280,
+            "y": 450
           },
           "cue-skv2-strobe-fastest-note": {
-            "x": 280.0,
-            "y": 600.0
+            "x": 280,
+            "y": 600
           },
           "cue-skv2-strobe-fastest-half": {
-            "x": 280.0,
-            "y": 750.0
+            "x": 280,
+            "y": 750
           },
           "cue-skv2-strobe-fastest-first": {
-            "x": 0.0,
-            "y": 300.0
+            "x": 0,
+            "y": 300
           },
           "cue-skv2-strobe-fastest-lit-ms": {
-            "x": 280.0,
-            "y": 900.0
+            "x": 280,
+            "y": 900
           },
           "cue-skv2-strobe-fastest-first-done": {
-            "x": 280.0,
-            "y": 1200.0
+            "x": 280,
+            "y": 1200
           }
         },
         "viewport": {
-          "x": 80.0,
-          "y": 60.0,
+          "x": 80,
+          "y": 60,
           "zoom": 0.5
         }
       },
@@ -8816,6 +8816,1510 @@
           "scope": "cue",
           "initialValue": 125,
           "isParameter": false
+        }
+      ]
+    },
+    {
+      "id": "cue-skv2-star-power",
+      "name": "Star Power",
+      "description": "Each player's share of the rig flashes white, then flickers as a white and orange flame over the look until their star power ends. The rig splits by player count and mirrors onto the back row when it has a light per player.",
+      "cueType": "StarPower",
+      "style": "secondary",
+      "kind": "lighting",
+      "nodes": {
+        "events": [
+          {
+            "id": "cue-skv2-star-power-start",
+            "type": "event",
+            "eventType": "cue-started"
+          },
+          {
+            "id": "cue-skv2-star-power-on-1",
+            "type": "event",
+            "eventType": "star-power-1-on"
+          },
+          {
+            "id": "cue-skv2-star-power-off-1",
+            "type": "event",
+            "eventType": "star-power-1-off"
+          },
+          {
+            "id": "cue-skv2-star-power-on-2",
+            "type": "event",
+            "eventType": "star-power-2-on"
+          },
+          {
+            "id": "cue-skv2-star-power-off-2",
+            "type": "event",
+            "eventType": "star-power-2-off"
+          },
+          {
+            "id": "cue-skv2-star-power-on-3",
+            "type": "event",
+            "eventType": "star-power-3-on"
+          },
+          {
+            "id": "cue-skv2-star-power-off-3",
+            "type": "event",
+            "eventType": "star-power-3-off"
+          },
+          {
+            "id": "cue-skv2-star-power-on-4",
+            "type": "event",
+            "eventType": "star-power-4-on"
+          },
+          {
+            "id": "cue-skv2-star-power-off-4",
+            "type": "event",
+            "eventType": "star-power-4-off"
+          }
+        ],
+        "actions": [
+          {
+            "id": "cue-skv2-star-power-fade-1",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "player1Lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "add"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 500
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 240
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-fade-2",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "player2Lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "add"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 500
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 241
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-fade-3",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "player3Lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "add"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 500
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 242
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-fade-4",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "player4Lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "white"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "max"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "add"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 500
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 243
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "cue-skv2-star-power-players",
+            "type": "logic",
+            "logicType": "cue-data",
+            "dataProperty": "player-count",
+            "assignTo": "playerCount"
+          },
+          {
+            "id": "cue-skv2-star-power-front-count",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-count",
+            "assignTo": "frontLightCount"
+          },
+          {
+            "id": "cue-skv2-star-power-back-count",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-count",
+            "assignTo": "backLightCount"
+          },
+          {
+            "id": "cue-skv2-star-power-front-groups",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "clamp(min(playerCount, frontLightCount), 1, 4)",
+            "assignTo": "frontGroups"
+          },
+          {
+            "id": "cue-skv2-star-power-f1-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-array",
+            "assignTo": "frontGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-front-1",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "frontGroups"
+            },
+            "right": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-f2-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-half-1",
+            "assignTo": "frontGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-f2-2",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-half-2",
+            "assignTo": "frontGroup2"
+          },
+          {
+            "id": "cue-skv2-star-power-front-2",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "frontGroups"
+            },
+            "right": {
+              "source": "literal",
+              "value": 2
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-f3-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-third-1",
+            "assignTo": "frontGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-f3-2",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-third-2",
+            "assignTo": "frontGroup2"
+          },
+          {
+            "id": "cue-skv2-star-power-f3-3",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-third-3",
+            "assignTo": "frontGroup3"
+          },
+          {
+            "id": "cue-skv2-star-power-front-3",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "frontGroups"
+            },
+            "right": {
+              "source": "literal",
+              "value": 3
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-f4-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-quarter-1",
+            "assignTo": "frontGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-f4-2",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-quarter-2",
+            "assignTo": "frontGroup2"
+          },
+          {
+            "id": "cue-skv2-star-power-f4-3",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-quarter-3",
+            "assignTo": "frontGroup3"
+          },
+          {
+            "id": "cue-skv2-star-power-f4-4",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "front-lights-quarter-4",
+            "assignTo": "frontGroup4"
+          },
+          {
+            "id": "cue-skv2-star-power-few-back",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "<",
+            "left": {
+              "source": "variable",
+              "name": "backLightCount"
+            },
+            "right": {
+              "source": "variable",
+              "name": "playerCount"
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-b1-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-array",
+            "assignTo": "backGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-back-1",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "playerCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-b2-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-half-2",
+            "assignTo": "backGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-b2-2",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-half-1",
+            "assignTo": "backGroup2"
+          },
+          {
+            "id": "cue-skv2-star-power-back-2",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "playerCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 2
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-b3-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-third-3",
+            "assignTo": "backGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-b3-2",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-third-2",
+            "assignTo": "backGroup2"
+          },
+          {
+            "id": "cue-skv2-star-power-b3-3",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-third-1",
+            "assignTo": "backGroup3"
+          },
+          {
+            "id": "cue-skv2-star-power-back-3",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "playerCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 3
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-b4-1",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-quarter-4",
+            "assignTo": "backGroup1"
+          },
+          {
+            "id": "cue-skv2-star-power-b4-2",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-quarter-3",
+            "assignTo": "backGroup2"
+          },
+          {
+            "id": "cue-skv2-star-power-b4-3",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-quarter-2",
+            "assignTo": "backGroup3"
+          },
+          {
+            "id": "cue-skv2-star-power-b4-4",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-quarter-1",
+            "assignTo": "backGroup4"
+          },
+          {
+            "id": "cue-skv2-star-power-sp1",
+            "type": "logic",
+            "logicType": "concat-lights",
+            "sourceVariables": ["frontGroup1", "backGroup1"],
+            "assignTo": "player1Lights"
+          },
+          {
+            "id": "cue-skv2-star-power-sp2",
+            "type": "logic",
+            "logicType": "concat-lights",
+            "sourceVariables": ["frontGroup2", "backGroup2"],
+            "assignTo": "player2Lights"
+          },
+          {
+            "id": "cue-skv2-star-power-sp3",
+            "type": "logic",
+            "logicType": "concat-lights",
+            "sourceVariables": ["frontGroup3", "backGroup3"],
+            "assignTo": "player3Lights"
+          },
+          {
+            "id": "cue-skv2-star-power-sp4",
+            "type": "logic",
+            "logicType": "concat-lights",
+            "sourceVariables": ["frontGroup4", "backGroup4"],
+            "assignTo": "player4Lights"
+          },
+          {
+            "id": "cue-skv2-star-power-stop-burst-1",
+            "type": "logic",
+            "logicType": "stop-effect",
+            "raiserId": "cue-skv2-star-power-burst-1"
+          },
+          {
+            "id": "cue-skv2-star-power-stop-flame-1",
+            "type": "logic",
+            "logicType": "stop-effect",
+            "raiserId": "cue-skv2-star-power-flame-1"
+          },
+          {
+            "id": "cue-skv2-star-power-stop-burst-2",
+            "type": "logic",
+            "logicType": "stop-effect",
+            "raiserId": "cue-skv2-star-power-burst-2"
+          },
+          {
+            "id": "cue-skv2-star-power-stop-flame-2",
+            "type": "logic",
+            "logicType": "stop-effect",
+            "raiserId": "cue-skv2-star-power-flame-2"
+          },
+          {
+            "id": "cue-skv2-star-power-stop-burst-3",
+            "type": "logic",
+            "logicType": "stop-effect",
+            "raiserId": "cue-skv2-star-power-burst-3"
+          },
+          {
+            "id": "cue-skv2-star-power-stop-flame-3",
+            "type": "logic",
+            "logicType": "stop-effect",
+            "raiserId": "cue-skv2-star-power-flame-3"
+          },
+          {
+            "id": "cue-skv2-star-power-stop-burst-4",
+            "type": "logic",
+            "logicType": "stop-effect",
+            "raiserId": "cue-skv2-star-power-burst-4"
+          },
+          {
+            "id": "cue-skv2-star-power-stop-flame-4",
+            "type": "logic",
+            "logicType": "stop-effect",
+            "raiserId": "cue-skv2-star-power-flame-4"
+          }
+        ],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [
+          {
+            "id": "cue-skv2-star-power-burst-1",
+            "type": "effect-raiser",
+            "effectId": "effect-star-power-burst",
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "player1Lights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 240
+              }
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-flame-1",
+            "type": "effect-raiser",
+            "effectId": "effect-star-power-flame",
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "player1Lights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 240
+              }
+            },
+            "isPersistent": true
+          },
+          {
+            "id": "cue-skv2-star-power-burst-2",
+            "type": "effect-raiser",
+            "effectId": "effect-star-power-burst",
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "player2Lights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 241
+              }
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-flame-2",
+            "type": "effect-raiser",
+            "effectId": "effect-star-power-flame",
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "player2Lights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 241
+              }
+            },
+            "isPersistent": true
+          },
+          {
+            "id": "cue-skv2-star-power-burst-3",
+            "type": "effect-raiser",
+            "effectId": "effect-star-power-burst",
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "player3Lights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 242
+              }
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-flame-3",
+            "type": "effect-raiser",
+            "effectId": "effect-star-power-flame",
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "player3Lights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 242
+              }
+            },
+            "isPersistent": true
+          },
+          {
+            "id": "cue-skv2-star-power-burst-4",
+            "type": "effect-raiser",
+            "effectId": "effect-star-power-burst",
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "player4Lights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 243
+              }
+            }
+          },
+          {
+            "id": "cue-skv2-star-power-flame-4",
+            "type": "effect-raiser",
+            "effectId": "effect-star-power-flame",
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "player4Lights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 243
+              }
+            },
+            "isPersistent": true
+          }
+        ],
+        "notes": [
+          {
+            "id": "cue-skv2-star-power-note-1",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Cue start",
+            "style": "notes",
+            "note": "Splits the front row by player count: whole row, halves, thirds or quarters (odd rows in halves skip the middle light). The back row mirrors from the far end when it has a light per player. A short front row lights nothing for the players it can't cover."
+          },
+          {
+            "id": "cue-skv2-star-power-note-2",
+            "type": "notes",
+            "label": "Important",
+            "title": "First frame",
+            "style": "important",
+            "note": "Star power events start the frame after cue-started, so the light sets are ready first."
+          },
+          {
+            "id": "cue-skv2-star-power-note-3",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Player on",
+            "style": "notes",
+            "note": "Star power on: 80 ms flash to full white, held 800 ms, settling to half white, then a persistent flame (even and odd lights flicker apart, white to orange) on add. Players 2-4 repeat the chain."
+          },
+          {
+            "id": "cue-skv2-star-power-note-4",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Player off",
+            "style": "notes",
+            "note": "Star power off: stops the burst and flame and fades the white out over 500 ms. Each player has its own layer (240 to 243), so one ending never dims a shared light."
+          }
+        ]
+      },
+      "connections": [
+        {
+          "from": "cue-skv2-star-power-start",
+          "to": "cue-skv2-star-power-players"
+        },
+        {
+          "from": "cue-skv2-star-power-players",
+          "to": "cue-skv2-star-power-front-count"
+        },
+        {
+          "from": "cue-skv2-star-power-front-count",
+          "to": "cue-skv2-star-power-back-count"
+        },
+        {
+          "from": "cue-skv2-star-power-back-count",
+          "to": "cue-skv2-star-power-front-groups"
+        },
+        {
+          "from": "cue-skv2-star-power-f1-1",
+          "to": "cue-skv2-star-power-few-back"
+        },
+        {
+          "from": "cue-skv2-star-power-front-groups",
+          "to": "cue-skv2-star-power-front-1"
+        },
+        {
+          "from": "cue-skv2-star-power-front-1",
+          "to": "cue-skv2-star-power-f1-1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-f2-1",
+          "to": "cue-skv2-star-power-f2-2"
+        },
+        {
+          "from": "cue-skv2-star-power-f2-2",
+          "to": "cue-skv2-star-power-few-back"
+        },
+        {
+          "from": "cue-skv2-star-power-front-1",
+          "to": "cue-skv2-star-power-front-2",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-front-2",
+          "to": "cue-skv2-star-power-f2-1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-f3-1",
+          "to": "cue-skv2-star-power-f3-2"
+        },
+        {
+          "from": "cue-skv2-star-power-f3-2",
+          "to": "cue-skv2-star-power-f3-3"
+        },
+        {
+          "from": "cue-skv2-star-power-f3-3",
+          "to": "cue-skv2-star-power-few-back"
+        },
+        {
+          "from": "cue-skv2-star-power-front-2",
+          "to": "cue-skv2-star-power-front-3",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-front-3",
+          "to": "cue-skv2-star-power-f3-1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-f4-1",
+          "to": "cue-skv2-star-power-f4-2"
+        },
+        {
+          "from": "cue-skv2-star-power-f4-2",
+          "to": "cue-skv2-star-power-f4-3"
+        },
+        {
+          "from": "cue-skv2-star-power-f4-3",
+          "to": "cue-skv2-star-power-f4-4"
+        },
+        {
+          "from": "cue-skv2-star-power-f4-4",
+          "to": "cue-skv2-star-power-few-back"
+        },
+        {
+          "from": "cue-skv2-star-power-front-3",
+          "to": "cue-skv2-star-power-f4-1",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-few-back",
+          "to": "cue-skv2-star-power-sp1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-b1-1",
+          "to": "cue-skv2-star-power-sp1"
+        },
+        {
+          "from": "cue-skv2-star-power-few-back",
+          "to": "cue-skv2-star-power-back-1",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-back-1",
+          "to": "cue-skv2-star-power-b1-1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-b2-1",
+          "to": "cue-skv2-star-power-b2-2"
+        },
+        {
+          "from": "cue-skv2-star-power-b2-2",
+          "to": "cue-skv2-star-power-sp1"
+        },
+        {
+          "from": "cue-skv2-star-power-back-1",
+          "to": "cue-skv2-star-power-back-2",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-back-2",
+          "to": "cue-skv2-star-power-b2-1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-b3-1",
+          "to": "cue-skv2-star-power-b3-2"
+        },
+        {
+          "from": "cue-skv2-star-power-b3-2",
+          "to": "cue-skv2-star-power-b3-3"
+        },
+        {
+          "from": "cue-skv2-star-power-b3-3",
+          "to": "cue-skv2-star-power-sp1"
+        },
+        {
+          "from": "cue-skv2-star-power-back-2",
+          "to": "cue-skv2-star-power-back-3",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-back-3",
+          "to": "cue-skv2-star-power-b3-1",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-star-power-b4-1",
+          "to": "cue-skv2-star-power-b4-2"
+        },
+        {
+          "from": "cue-skv2-star-power-b4-2",
+          "to": "cue-skv2-star-power-b4-3"
+        },
+        {
+          "from": "cue-skv2-star-power-b4-3",
+          "to": "cue-skv2-star-power-b4-4"
+        },
+        {
+          "from": "cue-skv2-star-power-b4-4",
+          "to": "cue-skv2-star-power-sp1"
+        },
+        {
+          "from": "cue-skv2-star-power-back-3",
+          "to": "cue-skv2-star-power-b4-1",
+          "fromPort": "false"
+        },
+        {
+          "from": "cue-skv2-star-power-sp1",
+          "to": "cue-skv2-star-power-sp2"
+        },
+        {
+          "from": "cue-skv2-star-power-sp2",
+          "to": "cue-skv2-star-power-sp3"
+        },
+        {
+          "from": "cue-skv2-star-power-sp3",
+          "to": "cue-skv2-star-power-sp4"
+        },
+        {
+          "from": "cue-skv2-star-power-on-1",
+          "to": "cue-skv2-star-power-burst-1"
+        },
+        {
+          "from": "cue-skv2-star-power-burst-1",
+          "to": "cue-skv2-star-power-flame-1"
+        },
+        {
+          "from": "cue-skv2-star-power-off-1",
+          "to": "cue-skv2-star-power-stop-burst-1"
+        },
+        {
+          "from": "cue-skv2-star-power-stop-burst-1",
+          "to": "cue-skv2-star-power-stop-flame-1"
+        },
+        {
+          "from": "cue-skv2-star-power-stop-flame-1",
+          "to": "cue-skv2-star-power-fade-1"
+        },
+        {
+          "from": "cue-skv2-star-power-on-2",
+          "to": "cue-skv2-star-power-burst-2"
+        },
+        {
+          "from": "cue-skv2-star-power-burst-2",
+          "to": "cue-skv2-star-power-flame-2"
+        },
+        {
+          "from": "cue-skv2-star-power-off-2",
+          "to": "cue-skv2-star-power-stop-burst-2"
+        },
+        {
+          "from": "cue-skv2-star-power-stop-burst-2",
+          "to": "cue-skv2-star-power-stop-flame-2"
+        },
+        {
+          "from": "cue-skv2-star-power-stop-flame-2",
+          "to": "cue-skv2-star-power-fade-2"
+        },
+        {
+          "from": "cue-skv2-star-power-on-3",
+          "to": "cue-skv2-star-power-burst-3"
+        },
+        {
+          "from": "cue-skv2-star-power-burst-3",
+          "to": "cue-skv2-star-power-flame-3"
+        },
+        {
+          "from": "cue-skv2-star-power-off-3",
+          "to": "cue-skv2-star-power-stop-burst-3"
+        },
+        {
+          "from": "cue-skv2-star-power-stop-burst-3",
+          "to": "cue-skv2-star-power-stop-flame-3"
+        },
+        {
+          "from": "cue-skv2-star-power-stop-flame-3",
+          "to": "cue-skv2-star-power-fade-3"
+        },
+        {
+          "from": "cue-skv2-star-power-on-4",
+          "to": "cue-skv2-star-power-burst-4"
+        },
+        {
+          "from": "cue-skv2-star-power-burst-4",
+          "to": "cue-skv2-star-power-flame-4"
+        },
+        {
+          "from": "cue-skv2-star-power-off-4",
+          "to": "cue-skv2-star-power-stop-burst-4"
+        },
+        {
+          "from": "cue-skv2-star-power-stop-burst-4",
+          "to": "cue-skv2-star-power-stop-flame-4"
+        },
+        {
+          "from": "cue-skv2-star-power-stop-flame-4",
+          "to": "cue-skv2-star-power-fade-4"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "cue-skv2-star-power-start": {
+            "x": 164.52,
+            "y": -0.61
+          },
+          "cue-skv2-star-power-players": {
+            "x": 151.84,
+            "y": 83.87
+          },
+          "cue-skv2-star-power-front-count": {
+            "x": 147.83,
+            "y": 189.33
+          },
+          "cue-skv2-star-power-back-count": {
+            "x": 149.91,
+            "y": 301.63
+          },
+          "cue-skv2-star-power-front-groups": {
+            "x": 148.45,
+            "y": 410.95
+          },
+          "cue-skv2-star-power-front-1": {
+            "x": 147.49,
+            "y": 505.49
+          },
+          "cue-skv2-star-power-f1-1": {
+            "x": 1.34,
+            "y": 630.63
+          },
+          "cue-skv2-star-power-front-2": {
+            "x": 269.95,
+            "y": 631.64
+          },
+          "cue-skv2-star-power-f2-1": {
+            "x": 79.02,
+            "y": 754.67
+          },
+          "cue-skv2-star-power-f2-2": {
+            "x": 66.17,
+            "y": 857.91
+          },
+          "cue-skv2-star-power-front-3": {
+            "x": 494.4,
+            "y": 754.06
+          },
+          "cue-skv2-star-power-f3-1": {
+            "x": 361.98,
+            "y": 873.38
+          },
+          "cue-skv2-star-power-f3-2": {
+            "x": 340.79,
+            "y": 981.41
+          },
+          "cue-skv2-star-power-f3-3": {
+            "x": 341.12,
+            "y": 1092.21
+          },
+          "cue-skv2-star-power-f4-1": {
+            "x": 639.95,
+            "y": 872.11
+          },
+          "cue-skv2-star-power-f4-2": {
+            "x": 629.94,
+            "y": 980.92
+          },
+          "cue-skv2-star-power-f4-3": {
+            "x": 625.54,
+            "y": 1092.08
+          },
+          "cue-skv2-star-power-f4-4": {
+            "x": 632.11,
+            "y": 1196.27
+          },
+          "cue-skv2-star-power-few-back": {
+            "x": 133.37,
+            "y": 1308.07
+          },
+          "cue-skv2-star-power-back-1": {
+            "x": 269.49,
+            "y": 1426
+          },
+          "cue-skv2-star-power-b1-1": {
+            "x": 144.35,
+            "y": 1552.48
+          },
+          "cue-skv2-star-power-back-2": {
+            "x": 420.43,
+            "y": 1550.61
+          },
+          "cue-skv2-star-power-b2-1": {
+            "x": 201.86,
+            "y": 1673.55
+          },
+          "cue-skv2-star-power-b2-2": {
+            "x": 200.97,
+            "y": 1778.75
+          },
+          "cue-skv2-star-power-back-3": {
+            "x": 618.7,
+            "y": 1674.04
+          },
+          "cue-skv2-star-power-b3-1": {
+            "x": 484.85,
+            "y": 1793.2
+          },
+          "cue-skv2-star-power-b3-2": {
+            "x": 490.07,
+            "y": 1904.49
+          },
+          "cue-skv2-star-power-b3-3": {
+            "x": 499.21,
+            "y": 2007.19
+          },
+          "cue-skv2-star-power-b4-1": {
+            "x": 772.65,
+            "y": 1794.95
+          },
+          "cue-skv2-star-power-b4-2": {
+            "x": 766.88,
+            "y": 1902.87
+          },
+          "cue-skv2-star-power-b4-3": {
+            "x": 770.85,
+            "y": 2007.03
+          },
+          "cue-skv2-star-power-b4-4": {
+            "x": 770.53,
+            "y": 2117.62
+          },
+          "cue-skv2-star-power-sp1": {
+            "x": 160.08,
+            "y": 2225.57
+          },
+          "cue-skv2-star-power-sp2": {
+            "x": 152.06,
+            "y": 2328.36
+          },
+          "cue-skv2-star-power-sp3": {
+            "x": 158.86,
+            "y": 2426.85
+          },
+          "cue-skv2-star-power-sp4": {
+            "x": 138.24,
+            "y": 2527.53
+          },
+          "cue-skv2-star-power-on-1": {
+            "x": 1201.78,
+            "y": 2.53
+          },
+          "cue-skv2-star-power-burst-1": {
+            "x": 1163.33,
+            "y": 86.03
+          },
+          "cue-skv2-star-power-flame-1": {
+            "x": 1167.51,
+            "y": 224.37
+          },
+          "cue-skv2-star-power-off-1": {
+            "x": 1476.19,
+            "y": 2.78
+          },
+          "cue-skv2-star-power-stop-burst-1": {
+            "x": 1469.45,
+            "y": 82.28
+          },
+          "cue-skv2-star-power-stop-flame-1": {
+            "x": 1479.06,
+            "y": 168.8
+          },
+          "cue-skv2-star-power-fade-1": {
+            "x": 1473.31,
+            "y": 253.82
+          },
+          "cue-skv2-star-power-on-2": {
+            "x": 1888.25,
+            "y": 1.77
+          },
+          "cue-skv2-star-power-burst-2": {
+            "x": 1864.99,
+            "y": 86.45
+          },
+          "cue-skv2-star-power-flame-2": {
+            "x": 1863.66,
+            "y": 224.51
+          },
+          "cue-skv2-star-power-off-2": {
+            "x": 2189.27,
+            "y": 0.01
+          },
+          "cue-skv2-star-power-stop-burst-2": {
+            "x": 2179.61,
+            "y": 85.86
+          },
+          "cue-skv2-star-power-stop-flame-2": {
+            "x": 2181.19,
+            "y": 169.47
+          },
+          "cue-skv2-star-power-fade-2": {
+            "x": 2170.93,
+            "y": 250.67
+          },
+          "cue-skv2-star-power-on-3": {
+            "x": 1188.01,
+            "y": 428.38
+          },
+          "cue-skv2-star-power-burst-3": {
+            "x": 1176.43,
+            "y": 511.86
+          },
+          "cue-skv2-star-power-flame-3": {
+            "x": 1159.29,
+            "y": 651.54
+          },
+          "cue-skv2-star-power-off-3": {
+            "x": 1483.61,
+            "y": 429.39
+          },
+          "cue-skv2-star-power-stop-burst-3": {
+            "x": 1469.58,
+            "y": 516.08
+          },
+          "cue-skv2-star-power-stop-flame-3": {
+            "x": 1472.77,
+            "y": 598.02
+          },
+          "cue-skv2-star-power-fade-3": {
+            "x": 1468.86,
+            "y": 684.62
+          },
+          "cue-skv2-star-power-on-4": {
+            "x": 1882.79,
+            "y": 432.1
+          },
+          "cue-skv2-star-power-burst-4": {
+            "x": 1863.31,
+            "y": 511.23
+          },
+          "cue-skv2-star-power-flame-4": {
+            "x": 1859.15,
+            "y": 652.63
+          },
+          "cue-skv2-star-power-off-4": {
+            "x": 2169.77,
+            "y": 428.93
+          },
+          "cue-skv2-star-power-stop-burst-4": {
+            "x": 2162.29,
+            "y": 514.02
+          },
+          "cue-skv2-star-power-stop-flame-4": {
+            "x": 2161.73,
+            "y": 596.63
+          },
+          "cue-skv2-star-power-fade-4": {
+            "x": 2181.83,
+            "y": 681.58
+          },
+          "cue-skv2-star-power-note-1": {
+            "x": 153.72,
+            "y": -179.56
+          },
+          "cue-skv2-star-power-note-2": {
+            "x": 208.83,
+            "y": -319.06
+          },
+          "cue-skv2-star-power-note-3": {
+            "x": 1182.33,
+            "y": -208.83
+          },
+          "cue-skv2-star-power-note-4": {
+            "x": 1657.66,
+            "y": -202.19
+          }
+        },
+        "viewport": {
+          "x": -588.418808950797,
+          "y": 64.17441420480668,
+          "zoom": 0.9253044280378528
+        }
+      },
+      "variables": [
+        {
+          "name": "player1Lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "player2Lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "player3Lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "player4Lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "frontGroup1",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "frontGroup2",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "frontGroup3",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "frontGroup4",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "backGroup1",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "backGroup2",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "backGroup3",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "backGroup4",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "playerCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "frontLightCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "backLightCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "frontGroups",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        }
+      ],
+      "effects": [
+        {
+          "effectId": "effect-star-power-burst",
+          "effectFileId": "yarg-stagekit-effects",
+          "name": "Star Power Burst"
+        },
+        {
+          "effectId": "effect-star-power-flame",
+          "effectFileId": "yarg-stagekit-effects",
+          "name": "Star Power Flame"
         }
       ]
     }
