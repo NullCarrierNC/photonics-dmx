@@ -3,7 +3,7 @@ import { useAtom, useAtomValue } from 'jotai'
 import { audioListenerEnabledAtom, lightingPrefsAtom, liveInputAtom } from '@renderer/atoms'
 import { usePreviewRigPicker } from '@renderer/hooks/usePreviewRigPicker'
 import { EffectSelector } from '../../../photonics-dmx/types'
-import type { PostProcessing } from '../../../photonics-dmx/cues/types/cueTypes'
+import type { PostProcessing, StarPowerPlayer } from '../../../photonics-dmx/cues/types/cueTypes'
 import EffectsDropdown from '../components/EffectSelector'
 import CuePreviewYarg from '@renderer/components/CuePreviewYarg'
 import CuePreviewAudio from '@renderer/components/CuePreviewAudio'
@@ -22,10 +22,7 @@ import CueSimulationGameType from './CueSimulation/CueSimulationGameType'
 import CueSimulationInstrument from './CueSimulation/CueSimulationInstrument'
 import CueSimulationMotion from './CueSimulation/CueSimulationMotion'
 import CueSimulationPostProcessing from './CueSimulation/CueSimulationPostProcessing'
-import CueSimulationStarPower, {
-  type StarPowerPlayer,
-  useStarPowerToggles,
-} from './CueSimulation/CueSimulationStarPower'
+import CueSimulationStarPower, { useStarPowerToggles } from './CueSimulation/CueSimulationStarPower'
 import {
   startTestEffect,
   startRb3TestEffect,

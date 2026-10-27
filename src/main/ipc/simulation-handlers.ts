@@ -21,6 +21,7 @@ import {
   CueType,
   DrumNoteType,
   InstrumentNoteType,
+  STAR_POWER_PLAYERS,
   isStarPowerActive,
   type CueData,
 } from '../../photonics-dmx/cues/types/cueTypes'
@@ -574,7 +575,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
       const {
         player,
         active,
-        players: count = 4,
+        players: count = STAR_POWER_PLAYERS.length,
         venueSize = 'Small',
         bpm = 120,
         cueGroup,

@@ -4,6 +4,8 @@ import {
   BaseEventNode,
   BaseEffectDefinition,
   EffectEventListenerNode,
+  LOGIC_NODE_META,
+  type LogicNodeMeta,
   NetEventNode,
   YargEffectDefinition,
   VariableDefinition,
@@ -80,12 +82,15 @@ export class EffectCompiler extends AbstractGraphBuilder {
       )
     }
 
-    // Effect-specific policy: with no effect raisers, an effect has no raised effect to stop.
-    const stopEffect = logic.find((node) => node.logicType === 'stop-effect')
-    if (stopEffect) {
-      throw new EffectCompilationError(
-        `Effects cannot contain Stop Effect nodes ('${stopEffect.id}'): an effect raises no effects to stop.`,
-      )
+    // Effect-specific policy: a logic node marked cue-only belongs to cue graphs alone.
+    // A logic type this build does not know has no meta entry.
+    for (const node of logic) {
+      const meta: LogicNodeMeta | undefined = LOGIC_NODE_META[node.logicType]
+      if (meta?.cueOnly) {
+        throw new EffectCompilationError(
+          `Effects cannot contain ${meta.label} nodes ('${node.id}'): only a cue graph holds them.`,
+        )
+      }
     }
 
     // Effect-specific policy: duplicate effect listener IDs are not allowed.

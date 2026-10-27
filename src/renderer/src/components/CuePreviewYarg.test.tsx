@@ -10,7 +10,12 @@ import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
 import { currentCueStateAtom, lightingPrefsAtom, yargListenerEnabledAtom } from '../atoms'
 import type { CueData } from '../../../photonics-dmx/cues/types/cueTypes'
-import { DrumNoteType, InstrumentNoteType } from '../../../photonics-dmx/cues/types/cueTypes'
+import {
+  CueType,
+  DrumNoteType,
+  InstrumentNoteType,
+} from '../../../photonics-dmx/cues/types/cueTypes'
+import type { CueStateUpdatePayload } from '../../../shared/ipc/eventTypes'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 
 jest.mock(
@@ -40,6 +45,23 @@ beforeEach(() => {
 
 import CuePreviewYarg from './CuePreviewYarg'
 import { emitIpc, resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
+
+function cueState(
+  cueType: CueType,
+  cueStyle: CueStateUpdatePayload['cueStyle'],
+  slot: CueStateUpdatePayload['slot'],
+): CueStateUpdatePayload {
+  return {
+    cueType,
+    groupId: 'g',
+    groupName: 'G',
+    isFallback: false,
+    cueStyle,
+    slot,
+    counter: 1,
+    limit: 0,
+  }
+}
 
 function cueData(overrides: Partial<CueData> = {}): CueData {
   return {
@@ -283,15 +305,7 @@ describe('CuePreviewYarg primary cue row', () => {
       emitIpc(RENDERER_RECEIVE.CUE_HANDLED, cueData())
     })
     act(() => {
-      store.set(currentCueStateAtom, {
-        cueType: 'Chorus',
-        groupId: null,
-        groupName: null,
-        isFallback: false,
-        cueStyle: 'primary',
-        counter: 0,
-        limit: 0,
-      })
+      store.set(currentCueStateAtom, cueState(CueType.Chorus, 'primary', 'primary'))
     })
     expect(screen.queryByText('Chorus')).toBeInTheDocument()
 
@@ -306,6 +320,46 @@ describe('CuePreviewYarg primary cue row', () => {
       jest.advanceTimersByTime(2000)
     })
     expect(screen.queryByText('Chorus')).toBeNull()
+  })
+})
+
+describe('CuePreviewYarg cue rows', () => {
+  beforeEach(() => {
+    resetIpcListenerStub()
+    jest.clearAllMocks()
+  })
+
+  afterEach(() => {
+    cleanup()
+  })
+
+  /** The cue name shown beside a row label, or null when the row is not there. */
+  function rowCue(label: string): string | null {
+    const heading = screen.queryByText(`${label}:`)
+    return heading ? heading.nextElementSibling?.textContent ?? '' : null
+  }
+
+  it('shows star power in its own row and leaves the secondary overlay in place', () => {
+    const { store } = renderWithProviders(<CuePreviewYarg />, {
+      seed: (set) => set(yargListenerEnabledAtom, true),
+    })
+    act(() => {
+      emitIpc(RENDERER_RECEIVE.CUE_HANDLED, cueData())
+    })
+
+    act(() => {
+      store.set(currentCueStateAtom, cueState(CueType.Chorus, 'primary', 'primary'))
+    })
+    act(() => {
+      store.set(currentCueStateAtom, cueState(CueType.Sweep, 'secondary', 'secondary'))
+    })
+    act(() => {
+      store.set(currentCueStateAtom, cueState(CueType.StarPower, 'secondary', 'star-power'))
+    })
+
+    expect(rowCue('Primary')).toBe('Chorus')
+    expect(rowCue('Secondary')).toBe('Sweep')
+    expect(rowCue('Star Power')).toBe('StarPower')
   })
 })
 

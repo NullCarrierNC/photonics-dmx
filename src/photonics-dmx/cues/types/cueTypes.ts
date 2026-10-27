@@ -51,11 +51,18 @@ export {
 export {
   isPlayerStarPowerActive,
   isStarPowerActive,
+  isStarPowerPlayer,
+  parsePlayerStarPowerProperty,
+  parseStarPowerEvent,
+  PLAYER_STAR_POWER_PROPERTIES,
+  PLAYER_STAR_POWER_READS,
+  playerStarPowerProperty,
+  STAR_POWER_PLAYERS,
   starPowerActiveEqual,
   starPowerEdges,
   starPowerPercent,
 } from './starPower'
-export type { StarPowerEvent } from './starPower'
+export type { StarPowerEvent, StarPowerPlayer } from './starPower'
 
 export {
   DRUM_NOTE_MAP,

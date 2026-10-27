@@ -20,6 +20,8 @@ import {
   CueType,
   DrumNoteType,
   InstrumentNoteType,
+  isStarPowerPlayer,
+  type StarPowerPlayer,
 } from '../../../photonics-dmx/cues/types/cueTypes'
 import { AudioCueRegistry } from '../../../photonics-dmx/cues/registries/AudioCueRegistry'
 import { STAGE_KIT_PRIORITIES } from '../../../services/configuration/preferenceBounds'
@@ -189,15 +191,12 @@ export function validateInstrumentNotePayload(
   }
 }
 
-/** The players a simulated star power toggle names. */
-export type SimulatedStarPowerPlayer = 1 | 2 | 3 | 4
-
 /** A simulated player's star power going on or off, and the simulation context. */
 export interface StarPowerRequest extends SimulationContextRequest {
-  player: SimulatedStarPowerPlayer
+  player: StarPowerPlayer
   active: boolean
   /** How many players are in the song, four when omitted. */
-  players?: SimulatedStarPowerPlayer
+  players?: StarPowerPlayer
 }
 
 export function validateStarPowerPayload(data: unknown): ValidationResult<StarPowerRequest> {
@@ -205,14 +204,14 @@ export function validateStarPowerPayload(data: unknown): ValidationResult<StarPo
     return { ok: false, error: 'Invalid star power payload' }
   }
   const player = data.player
-  if (player !== 1 && player !== 2 && player !== 3 && player !== 4) {
+  if (!isStarPowerPlayer(player)) {
     return { ok: false, error: `Unknown star power player: ${String(player)}` }
   }
   if (typeof data.active !== 'boolean') {
     return { ok: false, error: 'active must be a boolean' }
   }
   const players = data.players
-  if (players !== undefined && players !== 1 && players !== 2 && players !== 3 && players !== 4) {
+  if (players !== undefined && !isStarPowerPlayer(players)) {
     return { ok: false, error: `Unknown star power player count: ${String(players)}` }
   }
   if (players !== undefined && player > players) {
@@ -220,8 +219,8 @@ export function validateStarPowerPayload(data: unknown): ValidationResult<StarPo
   }
   const context = validateSimulationContextPayload(data)
   if (!context.ok) return context
-  const request: StarPowerRequest = { ...context.value, player, active: data.active }
-  return { ok: true, value: players === undefined ? request : { ...request, players } }
+  const value = { ...context.value, player, active: data.active }
+  return { ok: true, value: players === undefined ? value : { ...value, players } }
 }
 
 /**

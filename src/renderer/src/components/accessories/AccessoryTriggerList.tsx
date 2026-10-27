@@ -3,45 +3,21 @@ import { FiTrash2 } from 'react-icons/fi'
 import type { AccessoryTrigger } from '../../../../photonics-dmx/types/accessories'
 import type { CueType } from '../../../../photonics-dmx/cues/types/cueTypes'
 import { FIELD_CLASS } from '../controls/fieldClasses'
-import { ACCESSORY_CUE_TYPE_OPTIONS, cueTypeLabel, triggerLabel } from './accessoryDisplay'
+import {
+  ACCESSORY_CUE_TYPE_OPTIONS,
+  TRIGGER_TYPE_TEXT,
+  cueTypeLabel,
+  triggerLabel,
+} from './accessoryDisplay'
 import { AccessoryKeyTrigger } from './AccessoryKeyTrigger'
 
 const NEW_KEY = { code: 'F9', ctrl: false, alt: false, shift: false, meta: false }
 
-type AddableType = 'fog' | 'strobe' | 'bonus-effect' | 'star-power' | 'cue-types' | 'key'
+type AddableType = AccessoryTrigger['type']
 
-const ADDABLE: ReadonlyArray<{ type: AddableType; label: string; help: string }> = [
-  {
-    type: 'fog',
-    label: 'Fog',
-    help: 'YARG and RB3. On while the game runs fog, up to the max duration.',
-  },
-  {
-    type: 'strobe',
-    label: 'Strobe',
-    help: 'On while any strobe runs, up to the max duration. It does not flash with the strobe.',
-  },
-  {
-    type: 'bonus-effect',
-    label: 'Bonus effect',
-    help: 'YARG only. On for 4 beats when YARG calls its bonus effect, up to the max duration.',
-  },
-  {
-    type: 'star-power',
-    label: 'Star power',
-    help: "YARG only. On while any player's star power is active, up to the max duration.",
-  },
-  {
-    type: 'cue-types',
-    label: 'Lighting cues',
-    help: 'YARG only. On while one of the chosen cues plays, up to the max duration.',
-  },
-  {
-    type: 'key',
-    label: 'Key',
-    help: 'A key press fires it.',
-  },
-]
+function isAddableType(value: string): value is AddableType {
+  return Object.hasOwn(TRIGGER_TYPE_TEXT, value)
+}
 
 function triggerHelp(trigger: AccessoryTrigger): string {
   if (trigger.type === 'key') {
@@ -49,7 +25,7 @@ function triggerHelp(trigger: AccessoryTrigger): string {
       ? 'On while the key is held, up to the max duration.'
       : 'Fires for the max duration on each press.'
   }
-  return ADDABLE.find((entry) => entry.type === trigger.type)?.help ?? ''
+  return TRIGGER_TYPE_TEXT[trigger.type].help
 }
 
 interface AccessoryTriggerListProps {
@@ -62,7 +38,7 @@ export function AccessoryTriggerList({
   triggers,
   onChange,
 }: AccessoryTriggerListProps): React.JSX.Element {
-  const has = (type: AccessoryTrigger['type']): boolean => triggers.some((t) => t.type === type)
+  const has = (type: string): boolean => triggers.some((t) => t.type === type)
   const add = (type: AddableType): void => {
     onChange([
       ...triggers,
@@ -93,7 +69,9 @@ export function AccessoryTriggerList({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="font-medium">
-                  {trigger.type === 'cue-types' ? 'Lighting cues' : triggerLabel(trigger)}
+                  {trigger.type === 'cue-types'
+                    ? TRIGGER_TYPE_TEXT['cue-types'].label
+                    : triggerLabel(trigger)}
                 </div>
                 <div className="text-xs text-gray-500 dark:text-gray-400">
                   {triggerHelp(trigger)}
@@ -131,17 +109,13 @@ export function AccessoryTriggerList({
         aria-label="Add a trigger"
         value=""
         onChange={(event) => {
-          const picked = ADDABLE.find((entry) => entry.type === event.target.value)
-          if (picked) add(picked.type)
+          if (isAddableType(event.target.value)) add(event.target.value)
         }}
         className={FIELD_CLASS}>
         <option value="">Add a trigger...</option>
-        {ADDABLE.map((entry) => (
-          <option
-            key={entry.type}
-            value={entry.type}
-            disabled={entry.type !== 'key' && has(entry.type)}>
-            {entry.label}
+        {Object.entries(TRIGGER_TYPE_TEXT).map(([type, { label }]) => (
+          <option key={type} value={type} disabled={type !== 'key' && has(type)}>
+            {label}
           </option>
         ))}
       </select>

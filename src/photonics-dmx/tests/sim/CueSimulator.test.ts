@@ -1,11 +1,8 @@
 import { afterAll, beforeAll, describe, it, expect, jest } from '@jest/globals'
 import { CueSimulator } from '../../sim/CueSimulator'
 import type { SimSample, SimTimeline } from '../../sim/types'
-import {
-  NO_STAR_POWER,
-  withPlayerStarPower,
-  type StarPowerPlayers,
-} from '../../sim/starPowerFrame'
+import { starPowerPlayers, type StarPowerPlayers } from '../../sim/starPowerFrame'
+import { STAR_POWER_PLAYERS, type StarPowerPlayer } from '../../cues/types/cueTypes'
 import { alt1DataDir } from '../helpers/retiredLibraries'
 
 // Loads a cue library and runs many virtual frames, and the first test also absorbs the library
@@ -356,12 +353,12 @@ describe('CueSimulator', () => {
     const whitePerPlayer = async (
       frontCount: number,
       backCount: number,
-      players: 1 | 2 | 3 | 4 = 4,
+      players: StarPowerPlayer = 4,
     ): Promise<string[][]> => {
       const lit: string[][] = []
-      for (let player = 1; player <= players; player++) {
-        const starPower = withPlayerStarPower(NO_STAR_POWER, player, true, players)
-        const noneActive = withPlayerStarPower(NO_STAR_POWER, player, false, players)
+      for (const player of STAR_POWER_PLAYERS.slice(0, players)) {
+        const starPower = starPowerPlayers(players, (p) => p === player)
+        const noneActive = starPowerPlayers(players, () => false)
         const sim = await CueSimulator.create({
           library: LIBRARY,
           frontCount,
@@ -425,7 +422,7 @@ describe('CueSimulator', () => {
       expect(await whitePerPlayer(frontCount, backCount)).toEqual(expected)
     })
 
-    it.each<[string, 1 | 2 | 3 | 4, number, number, string[][]]>([
+    it.each<[string, StarPowerPlayer, number, number, string[][]]>([
       [
         'one player takes the whole rig',
         1,
