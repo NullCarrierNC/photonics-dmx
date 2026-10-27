@@ -124,15 +124,14 @@ describe('fixed scenario', () => {
   const starPowerSteps = (steps: Step[]) =>
     steps.filter((step) => step.starPower).map(({ at, starPower }) => ({ at, starPower }))
 
-  it("turns players' star power on and off within the run for the star power cue", () => {
+  it("turns each player's star power on and then off within the run for the star power cue", () => {
     const steps = starPowerSteps(scenarioFor('yarg', 'StarPower'))
 
-    expect(steps).toEqual([
-      { at: 0, starPower: [true, false, false, false] },
-      { at: 750, starPower: [true, true, false, false] },
-      { at: 2000, starPower: [false, true, false, false] },
-      { at: 3000, starPower: [false, false, false, false] },
-    ])
+    for (let player = 0; player < 4; player++) {
+      const on = steps.findIndex((step) => step.starPower?.[player])
+      expect(on).toBeGreaterThanOrEqual(0)
+      expect(steps.slice(on).some((step) => !step.starPower?.[player])).toBe(true)
+    }
     expect(Math.max(...steps.map((step) => step.at))).toBeLessThan(SETTINGS.durationMs)
   })
 

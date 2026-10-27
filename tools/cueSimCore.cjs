@@ -72,16 +72,20 @@ const SCENARIOS = {
 
 /**
  * Steps a cue runs with on top of its domain's scenario, by domain and cue. Star power plays over
- * a YARG look in a slot of its own, so only the star power cue runs with players' star power
- * going on and off, and every other cue's fingerprint holds its own look.
+ * a YARG look in a slot of its own, so only the star power cue runs with each player's star power
+ * going on and off at its own times, and every other cue's fingerprint holds its own look.
  */
 const CUE_SCENARIOS = {
   yarg: {
     StarPower: [
       { at: 0, starPower: [true, false, false, false] },
       { at: 750, starPower: [true, true, false, false] },
-      { at: 2000, starPower: [false, true, false, false] },
-      { at: 3000, starPower: [false, false, false, false] },
+      { at: 1250, starPower: [true, true, true, false] },
+      { at: 1750, starPower: [true, true, true, true] },
+      { at: 2000, starPower: [false, true, true, true] },
+      { at: 2500, starPower: [false, true, false, true] },
+      { at: 3000, starPower: [false, false, false, true] },
+      { at: 3400, starPower: [false, false, false, false] },
     ],
   },
 }
