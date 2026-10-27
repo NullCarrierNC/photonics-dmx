@@ -464,6 +464,14 @@ export class CueSelectionPolicy {
     }
   }
 
+  /**
+   * A CueHandler slot stopped, which ends the hold on the cue type it played. Its next pick keeps
+   * its group only inside the consistency window.
+   */
+  public slotStopped(slot: CueSlot): void {
+    for (const record of this.records) resetCueRoleState(record.roles[slot])
+  }
+
   /** Reset the cue selection counters and last selected groups. */
   public resetRoleState(): void {
     for (const record of this.records) {

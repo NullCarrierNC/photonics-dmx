@@ -5,6 +5,7 @@ import { INetCue } from '../interfaces/INetCue'
 import { CueGroupCatalog } from './CueGroupCatalog'
 import {
   CueSelectionPolicy,
+  type CueSlot,
   type CueStateUpdate,
   type RoleDebugInfo,
   type TrackedCueStatus,
@@ -366,6 +367,11 @@ export class CueRegistry {
   /** The cue type outlived its lifetime, so its next pick avoids the group it holds. */
   public expireCueSelection(cueType: CueType): void {
     this.selection.expireSelection(cueType)
+  }
+
+  /** A CueHandler slot stopped, which ends the hold on the cue type it played. */
+  public slotStopped(slot: CueSlot): void {
+    this.selection.slotStopped(slot)
   }
 
   /**

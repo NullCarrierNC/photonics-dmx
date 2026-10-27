@@ -246,8 +246,13 @@ class CueHandler extends EventEmitter {
     this.strobeState.setActive(null, 'net', this)
   }
 
-  /** Stops the star power overlay and removes what it draws, leaving its edge baseline alone. */
+  /** Stops the star power overlay, removes what it draws and ends the selection's hold on it. */
   public stopStarPower(): void {
+    this.endStarPowerRun()
+    this.registry.slotStopped('star-power')
+  }
+
+  private endStarPowerRun(): void {
     this.currentStarPowerCue?.onStop?.(this._sequencer)
     this.currentStarPowerCue = null
   }
@@ -641,7 +646,7 @@ class CueHandler extends EventEmitter {
         this.stopStarPower()
       } else {
         starting = this.currentStarPowerCue !== cue
-        if (starting) this.stopStarPower()
+        if (starting) this.endStarPowerRun()
         this.currentStarPowerCue = cue
         run = this.runCue(cue, cueType, starting ? withoutStarPowerEdges(data) : data)
       }
