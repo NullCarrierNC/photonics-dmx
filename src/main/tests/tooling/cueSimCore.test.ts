@@ -4,6 +4,7 @@ import { describe, expect, it } from '@jest/globals'
 const {
   SETTINGS,
   SCENARIOS,
+  DOMAINS,
   scenarioFor,
   seededRandom,
   cuesInLibrary,
@@ -139,6 +140,15 @@ describe('fixed scenario', () => {
     expect(scenarioFor('yarg', 'Intro')).toEqual(SCENARIOS.yarg)
     expect(starPowerSteps(SCENARIOS.yarg)).toEqual([])
     expect(scenarioFor('rb3', 'StarPower')).toEqual(SCENARIOS.rb3)
+  })
+
+  it('gives every domain the check simulates steps within the run', () => {
+    expect(Object.keys(SCENARIOS).sort()).toEqual([...DOMAINS].sort())
+    for (const domain of DOMAINS) {
+      const steps: Step[] = SCENARIOS[domain]
+      expect(steps.length).toBeGreaterThan(0)
+      expect(Math.max(...steps.map((step) => step.at))).toBeLessThan(SETTINGS.durationMs)
+    }
   })
 })
 

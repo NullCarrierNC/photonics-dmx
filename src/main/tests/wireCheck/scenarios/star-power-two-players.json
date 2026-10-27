@@ -1,0 +1,166 @@
+{
+  "name": "Star power for two players keeps player 2's light when player 1's ends",
+  "rig": {
+    "templates": [
+      {
+        "id": "par",
+        "fixture": "rgb",
+        "channels": {
+          "masterDimmer": 1,
+          "red": 2,
+          "green": 3,
+          "blue": 4
+        }
+      }
+    ],
+    "lights": [
+      {
+        "id": "F1",
+        "template": "par",
+        "group": "front",
+        "address": 1
+      },
+      {
+        "id": "F2",
+        "template": "par",
+        "group": "front",
+        "address": 5
+      },
+      {
+        "id": "F3",
+        "template": "par",
+        "group": "front",
+        "address": 9
+      },
+      {
+        "id": "F4",
+        "template": "par",
+        "group": "front",
+        "address": 13
+      },
+      {
+        "id": "B1",
+        "template": "par",
+        "group": "back",
+        "address": 17
+      },
+      {
+        "id": "B2",
+        "template": "par",
+        "group": "back",
+        "address": 21
+      },
+      {
+        "id": "B3",
+        "template": "par",
+        "group": "back",
+        "address": 25
+      },
+      {
+        "id": "B4",
+        "template": "par",
+        "group": "back",
+        "address": 29
+      }
+    ]
+  },
+  "yargLibrary": "yarg-stagekit",
+  "steps": [
+    {
+      "type": "yarg",
+      "cue": "Intro",
+      "venue": "Small",
+      "durationMs": 800,
+      "mark": "look"
+    },
+    {
+      "type": "yarg",
+      "cue": "Intro",
+      "venue": "Small",
+      "starPower": [true, true, false, false],
+      "durationMs": 1500,
+      "mark": "both"
+    },
+    {
+      "type": "yarg",
+      "cue": "Intro",
+      "venue": "Small",
+      "starPower": [false, true, false, false],
+      "durationMs": 1500,
+      "mark": "p2"
+    }
+  ],
+  "channels": "1-32",
+  "t0": "mark:both",
+  "timeTolMs": 40,
+  "expect": {
+    "states": [
+      {
+        "label": "both players' bursts light their front light and back mirror full white",
+        "ch": {
+          "1-8": 255,
+          "25-32": 255
+        },
+        "atMs": 140,
+        "holdMs": 800
+      },
+      {
+        "label": "players 3 and 4's front lights hold the look",
+        "always": {
+          "9": 100,
+          "10": 0,
+          "11": 255,
+          "12": 0,
+          "13": 100,
+          "14": 0,
+          "15": 255,
+          "16": 0
+        },
+        "fromMs": 0,
+        "toMs": 3000
+      },
+      {
+        "label": "player 1's quarter fades back to the look when player 1's star power ends",
+        "ch": {
+          "1": 100,
+          "2": 0,
+          "3": 255,
+          "4": 0,
+          "29": 100,
+          "30": 0,
+          "31": 255,
+          "32": 0
+        },
+        "atMs": 2020
+      },
+      {
+        "label": "player 2's light stays white after player 1's ends",
+        "never": {
+          "6": 0
+        },
+        "fromMs": 1500,
+        "toMs": 3000
+      },
+      {
+        "label": "player 2's back mirror stays white after player 1's ends",
+        "never": {
+          "26": 0
+        },
+        "fromMs": 1500,
+        "toMs": 3000
+      },
+      {
+        "label": "player 2's flame flares orange, adding red and no blue over the look",
+        "ch": {
+          "8": 0
+        }
+      },
+      {
+        "label": "player 2's back mirror flares orange too",
+        "ch": {
+          "28": 0
+        }
+      }
+    ]
+  }
+}
