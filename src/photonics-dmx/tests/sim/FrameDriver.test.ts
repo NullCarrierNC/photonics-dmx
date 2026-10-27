@@ -53,20 +53,16 @@ describe('FrameDriver star power', () => {
     })
   })
 
-  it('dispatches star power while a player has it and on the frame after the last one ends', async () => {
+  it('hands every frame to the star power slot, players or none', async () => {
     const { frames, setStarPower, starPowerFrames } = driver()
 
     await frames.dispatch()
-    expect(starPowerFrames()).toHaveLength(0)
-
     setStarPower([true, false, false, false])
-    await frames.dispatch()
     await frames.dispatch()
     setStarPower(NO_STAR_POWER)
     await frames.dispatch()
-    await frames.dispatch()
 
-    expect(starPowerFrames().map((frame) => frame.starPowerActiveCount)).toEqual([1, 1, 0])
+    expect(starPowerFrames().map((frame) => frame.starPowerActiveCount)).toEqual([0, 1, 0])
   })
 
   it('dispatches star power after the cue and before the beat and notes', async () => {

@@ -52,7 +52,15 @@ class MockCueHandler implements CueRuntime {
   public handleKeyframeFirst = jest.fn()
   public handleKeyframeNext = jest.fn()
   public handleKeyframePrevious = jest.fn()
-  public handleCue = jest.fn(async (_cueType: CueType, _parameters: CueData): Promise<void> => {})
+  /** Every cue dispatch but the star power slot's. */
+  public cues = jest.fn(async (_cueType: CueType, _parameters: CueData): Promise<void> => {})
+  /** The frames handed to the star power slot. */
+  public starPowerFrames = jest.fn((_parameters: CueData): void => {})
+  public handleCue = (cueType: CueType, parameters: CueData): Promise<void> => {
+    if (cueType !== CueType.StarPower) return this.cues(cueType, parameters)
+    this.starPowerFrames(parameters)
+    return Promise.resolve()
+  }
   public handleDrumNote = jest.fn()
   public handleGuitarNote = jest.fn()
   public handleBassNote = jest.fn()
@@ -188,11 +196,11 @@ describe('YargNetworkListener', () => {
       }
 
       listener.processCueData(frameWithStrobe)
-      expect(cueHandler.handleCue).toHaveBeenCalledWith(CueType.Default, frameWithStrobe)
-      expect(cueHandler.handleCue).toHaveBeenCalledWith(CueType.Strobe_Slow, frameWithStrobe)
+      expect(cueHandler.cues).toHaveBeenCalledWith(CueType.Default, frameWithStrobe)
+      expect(cueHandler.cues).toHaveBeenCalledWith(CueType.Strobe_Slow, frameWithStrobe)
 
       listener.processCueData(frameWithoutStrobe)
-      expect(cueHandler.handleCue).toHaveBeenCalledWith(CueType.Strobe_Off, frameWithoutStrobe)
+      expect(cueHandler.cues).toHaveBeenCalledWith(CueType.Strobe_Off, frameWithoutStrobe)
     })
 
     it('when previous frame had active strobe and current frame has only primary cue, emits Strobe_Off and primary cue', () => {
@@ -214,7 +222,7 @@ describe('YargNetworkListener', () => {
       listener.processCueData(frameWithStrobe)
       listener.processCueData(framePrimaryOnly)
 
-      const handleCueCalls = (cueHandler.handleCue as jest.Mock).mock.calls
+      const handleCueCalls = (cueHandler.cues as jest.Mock).mock.calls
       expect(handleCueCalls[handleCueCalls.length - 2][0]).toBe(CueType.Sweep)
       expect(handleCueCalls[handleCueCalls.length - 1][0]).toBe(CueType.Strobe_Off)
     })
@@ -239,7 +247,7 @@ describe('YargNetworkListener', () => {
   describe('lighting cue dispatch guard', () => {
     it('dispatches a known lighting cue', () => {
       listener.processCueData({ ...defaultCueData, lightingCue: CueType.Frenzy })
-      expect(cueHandler.handleCue).toHaveBeenCalledWith(
+      expect(cueHandler.cues).toHaveBeenCalledWith(
         CueType.Frenzy,
         expect.objectContaining({ lightingCue: CueType.Frenzy }),
       )
@@ -270,7 +278,7 @@ describe('YargNetworkListener', () => {
 
     it('drops an unrecognised lighting cue value instead of dispatching it', () => {
       listener.processCueData({ ...defaultCueData, lightingCue: 'Unknown (99)' })
-      const dispatched = (cueHandler.handleCue as jest.Mock).mock.calls.map((c) => c[0])
+      const dispatched = (cueHandler.cues as jest.Mock).mock.calls.map((c) => c[0])
       expect(dispatched).not.toContain('Unknown (99)')
     })
   })
@@ -288,14 +296,14 @@ describe('YargNetworkListener', () => {
         ...timing,
       })
 
-      const cueAt = cueHandler.handleCue.mock.invocationCallOrder[0]
+      const cueAt = cueHandler.cues.mock.invocationCallOrder[0]
       const eventAt = cueHandler[handlerName].mock.invocationCallOrder[0]
       expect(cueAt).toBeLessThan(eventAt)
     })
   })
 
   describe('menu cues once a song is on screen', () => {
-    const dispatchedCues = (): unknown[] => cueHandler.handleCue.mock.calls.map((c) => c[0])
+    const dispatchedCues = (): unknown[] => cueHandler.cues.mock.calls.map((c) => c[0])
 
     /** Puts the listener at the menu, then clears what the menu itself dispatched. */
     const startAtTheMenu = (): void => {
@@ -306,7 +314,7 @@ describe('YargNetworkListener', () => {
         beat: 'Off',
         keyframe: 'Off',
       })
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
     }
 
     const frame = (
@@ -345,7 +353,7 @@ describe('YargNetworkListener', () => {
     it('dispatches the menu cue while the menu is showing', () => {
       listener.processCueData(frame('Menu', CueType.Menu, 'Off'))
 
-      expect(cueHandler.handleCue).toHaveBeenCalledWith(
+      expect(cueHandler.cues).toHaveBeenCalledWith(
         CueType.Menu,
         expect.objectContaining({ currentScene: 'Menu' }),
       )
@@ -365,7 +373,7 @@ describe('YargNetworkListener', () => {
         startAtTheMenu()
         listener.processCueData(frame('Gameplay', CueType.Menu, 'Off'))
         listener.processCueData(frame('Gameplay', CueType.Menu, 'Strong'))
-        cueHandler.handleCue.mockClear()
+        cueHandler.cues.mockClear()
 
         listener.processCueData(frame('Gameplay', cue, 'Off'))
 
@@ -431,7 +439,7 @@ describe('YargNetworkListener', () => {
       listener.processCueData({ ...defaultCueData, currentScene: 'Menu' })
       listener.processCueData(songFrame('Gameplay'))
       listener.processCueData(songFrame('Gameplay'))
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
       venueChanges.length = 0
 
       listener.processCueData({ ...songFrame('Menu'), lightingCue: CueType.Menu })
@@ -439,7 +447,7 @@ describe('YargNetworkListener', () => {
 
       expect(cueHandler.notifySongEnd).not.toHaveBeenCalled()
       expect(cueHandler.notifySongStart).toHaveBeenCalledTimes(1)
-      expect(cueHandler.handleCue.mock.calls.map((c) => c[0])).toEqual([CueType.Frenzy])
+      expect(cueHandler.cues.mock.calls.map((c) => c[0])).toEqual([CueType.Frenzy])
       expect(venueChanges).toEqual([])
     })
 
@@ -457,13 +465,13 @@ describe('YargNetworkListener', () => {
       listener.processCueData({ ...defaultCueData, currentScene: 'Menu' })
       listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
       listener.processCueData({ ...defaultCueData, currentScene: 'Gameplay' })
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       deserializePacket(listener, buildYargShutdownPacket())
 
       expect(cueHandler.notifySongEnd).toHaveBeenCalledTimes(1)
       expect(cueHandler.notifySongEnd.mock.invocationCallOrder[0]).toBeLessThan(
-        cueHandler.handleCue.mock.invocationCallOrder[0],
+        cueHandler.cues.mock.invocationCallOrder[0],
       )
     })
 
@@ -502,26 +510,26 @@ describe('YargNetworkListener', () => {
     })
 
     const expectNothingDispatched = (): void => {
-      expect(cueHandler.handleCue).not.toHaveBeenCalled()
+      expect(cueHandler.cues).not.toHaveBeenCalled()
       expect(cueHandler.handleBeat).not.toHaveBeenCalled()
       expect(cueHandler.handleKeyframeNext).not.toHaveBeenCalled()
     }
 
     it('dispatches nothing from the datagram that opens a song', () => {
       listener.processCueData({ ...defaultCueData, currentScene: 'Menu' })
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       listener.processCueData(busyFrame('Gameplay', CueType.Verse, 'Strobe_Fast'))
       expectNothingDispatched()
       listener.processCueData(busyFrame('Gameplay', CueType.Verse, 'Strobe_Fast'))
 
-      expect(cueHandler.handleCue.mock.calls.map((c) => c[0])).toEqual([
+      expect(cueHandler.cues.mock.calls.map((c) => c[0])).toEqual([
         CueType.Blackout_Fast,
         CueType.Verse,
         CueType.Strobe_Fast,
       ])
       expect(cueHandler.notifySongStart.mock.invocationCallOrder[0]).toBeLessThan(
-        cueHandler.handleCue.mock.invocationCallOrder[1],
+        cueHandler.cues.mock.invocationCallOrder[1],
       )
       expect(cueHandler.handleBeat).toHaveBeenCalledTimes(1)
       expect(cueHandler.handleKeyframeNext).toHaveBeenCalledTimes(1)
@@ -536,7 +544,7 @@ describe('YargNetworkListener', () => {
       listener.processCueData(busyFrame('Score', CueType.Menu, 'Strobe_Off'))
 
       expect(cueHandler.notifySongEnd).toHaveBeenCalledTimes(1)
-      expect(cueHandler.handleCue.mock.calls.map((c) => c[0])).toEqual([
+      expect(cueHandler.cues.mock.calls.map((c) => c[0])).toEqual([
         CueType.Menu,
         CueType.Strobe_Off,
       ])
@@ -557,9 +565,7 @@ describe('YargNetworkListener', () => {
 
       expect(cueHandler.notifySongStart).toHaveBeenCalledTimes(1)
       expect(cueHandler.notifySongEnd).toHaveBeenCalledTimes(1)
-      const blackouts = cueHandler.handleCue.mock.calls.filter(
-        (c) => c[0] === CueType.Blackout_Fast,
-      )
+      const blackouts = cueHandler.cues.mock.calls.filter((c) => c[0] === CueType.Blackout_Fast)
       expect(blackouts).toHaveLength(1)
     })
 
@@ -585,7 +591,7 @@ describe('YargNetworkListener', () => {
         message: 'YARG Has Shutdown',
         datagramVersion: 0,
       })
-      expect(cueHandler.handleCue).not.toHaveBeenCalled()
+      expect(cueHandler.cues).not.toHaveBeenCalled()
     })
 
     it('fades the rig out when YARG quits during a song', () => {
@@ -594,17 +600,17 @@ describe('YargNetworkListener', () => {
         currentScene: 'Gameplay',
         lightingCue: CueType.Verse,
       })
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       deserializePacket(listener, buildYargShutdownPacket())
 
-      expect(cueHandler.handleCue).toHaveBeenCalledTimes(1)
-      expect(cueHandler.handleCue).toHaveBeenCalledWith(
+      expect(cueHandler.cues).toHaveBeenCalledTimes(1)
+      expect(cueHandler.cues).toHaveBeenCalledWith(
         CueType.Blackout_Slow,
         expect.objectContaining({ lightingCue: CueType.Blackout_Slow }),
       )
       expect(cueHandler.resetSessionState.mock.invocationCallOrder[0]).toBeLessThan(
-        cueHandler.handleCue.mock.invocationCallOrder[0],
+        cueHandler.cues.mock.invocationCallOrder[0],
       )
     })
 
@@ -625,7 +631,7 @@ describe('YargNetworkListener', () => {
       expect(onFormat).toHaveBeenCalledTimes(1)
       expect(onFormat).toHaveBeenCalledWith({ datagramVersion: 1 })
       expect(onError).not.toHaveBeenCalled()
-      expect(cueHandler.handleCue).not.toHaveBeenCalled()
+      expect(cueHandler.cues).not.toHaveBeenCalled()
 
       await strictListener.shutdown()
     })
@@ -803,9 +809,9 @@ describe('YargNetworkListener', () => {
         fogRemainingCentiseconds: 999,
       }
       listener.processCueData(frameA)
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
       listener.processCueData(frameB)
-      expect(cueHandler.handleCue).not.toHaveBeenCalled()
+      expect(cueHandler.cues).not.toHaveBeenCalled()
     })
 
     it('does not forward on a star power meter change alone within keepalive window', () => {
@@ -822,9 +828,9 @@ describe('YargNetworkListener', () => {
         starPowerMaxPercent: 39,
       }
       listener.processCueData(frameA)
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
       listener.processCueData(frameB)
-      expect(cueHandler.handleCue).not.toHaveBeenCalled()
+      expect(cueHandler.cues).not.toHaveBeenCalled()
     })
 
     it("forwards a frame where a player's star power goes on or off", () => {
@@ -845,25 +851,25 @@ describe('YargNetworkListener', () => {
         starPowerActiveCount: 1,
       }
       listener.processCueData(off)
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
+      cueHandler.starPowerFrames.mockClear()
 
       listener.processCueData(on)
       listener.processCueData({ ...off })
 
-      const dispatched = cueHandler.handleCue.mock.calls.map(([cue]) => cue)
-      expect(dispatched.filter((cue) => cue !== CueType.StarPower)).toHaveLength(2)
-      expect(dispatched.filter((cue) => cue === CueType.StarPower)).toHaveLength(2)
+      expect(cueHandler.cues).toHaveBeenCalledTimes(2)
+      expect(cueHandler.starPowerFrames).toHaveBeenCalledTimes(2)
     })
 
     it('forwards one keepalive cue tick per FRAME_KEEPALIVE_MS on inert traffic', () => {
       const frame = inertFrame()
       listener.processCueData(frame)
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       for (let i = 0; i < 30; i++) {
         jest.advanceTimersByTime(FRAME_KEEPALIVE_MS + 1)
         listener.processCueData({ ...frame })
-        expect(cueHandler.handleCue.mock.calls.length).toBe(i + 1)
+        expect(cueHandler.cues.mock.calls.length).toBe(i + 1)
       }
     })
 
@@ -871,7 +877,7 @@ describe('YargNetworkListener', () => {
       const frame = inertFrame()
       const yargPacketIntervalMs = 1000 / 80
       listener.processCueData(frame)
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       for (let i = 0; i < 80; i++) {
         jest.advanceTimersByTime(yargPacketIntervalMs)
@@ -879,8 +885,8 @@ describe('YargNetworkListener', () => {
       }
 
       // 80 Hz sampling with a ~33 ms keepalive gate yields ~26 to 27 lifecycle forwards per second.
-      expect(cueHandler.handleCue.mock.calls.length).toBeGreaterThanOrEqual(26)
-      expect(cueHandler.handleCue.mock.calls.length).toBeLessThanOrEqual(27)
+      expect(cueHandler.cues.mock.calls.length).toBeGreaterThanOrEqual(26)
+      expect(cueHandler.cues.mock.calls.length).toBeLessThanOrEqual(27)
     })
 
     it('forwards every adjacent bonusEffect pulse frame', () => {
@@ -889,12 +895,12 @@ describe('YargNetworkListener', () => {
         bonusEffect: true,
       }
       listener.processCueData(frame)
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       listener.processCueData({ ...frame })
       listener.processCueData({ ...frame })
 
-      expect(cueHandler.handleCue).toHaveBeenCalledTimes(2)
+      expect(cueHandler.cues).toHaveBeenCalledTimes(2)
     })
   })
 
@@ -925,10 +931,10 @@ describe('YargNetworkListener', () => {
     it('ticks the cue once for a bonus datagram delivered twice within 1 ms', () => {
       const packet = pulsePacket({ bonusEffect: true })
       deserializePacket(listener, packet)
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
       jest.advanceTimersByTime(0.5)
       deserializePacket(listener, Buffer.from(packet))
-      expect(cueHandler.handleCue).not.toHaveBeenCalled()
+      expect(cueHandler.cues).not.toHaveBeenCalled()
     })
 
     it('forwards two different datagrams arriving within 1 ms', () => {
@@ -1165,12 +1171,12 @@ describe('YargNetworkListener', () => {
       jest.advanceTimersByTime(200)
       lifetimeListener.processCueData(frame(CueType.Verse, 'Off'))
       expect(cueHandler.expireCueSelection).not.toHaveBeenCalled()
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
       lifetimeListener.processCueData(frame(CueType.Verse, 'Strong'))
 
       expect(cueHandler.expireCueSelection).toHaveBeenCalledWith(CueType.Verse)
       expect(cueHandler.expireCueSelection.mock.invocationCallOrder[0]).toBeLessThan(
-        cueHandler.handleCue.mock.invocationCallOrder[0]!,
+        cueHandler.cues.mock.invocationCallOrder[0]!,
       )
     })
 
@@ -1234,7 +1240,7 @@ describe('YargNetworkListener', () => {
         getFallbackCueTimeMs: () => fallbackTime,
       })
       await fbListener.start()
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
     })
 
     afterEach(async () => {
@@ -1252,15 +1258,15 @@ describe('YargNetworkListener', () => {
       ...overrides,
     })
 
-    const dispatchedCues = (): unknown[] => cueHandler.handleCue.mock.calls.map((c) => c[0])
+    const dispatchedCues = (): unknown[] => cueHandler.cues.mock.calls.map((c) => c[0])
 
     it('fires the Fallback cue after the window when YARG goes silent while playing', () => {
       fbListener.processCueData(gameplayFrame(CueType.Verse))
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       jest.advanceTimersByTime(FALLBACK_MS + 500)
 
-      const fallbackCalls = cueHandler.handleCue.mock.calls.filter((c) => c[0] === CueType.Fallback)
+      const fallbackCalls = cueHandler.cues.mock.calls.filter((c) => c[0] === CueType.Fallback)
       expect(fallbackCalls.length).toBeGreaterThanOrEqual(1)
       // The fallback frame carries the Fallback cue value and is dispatched as a tracked cue.
       const payload = fallbackCalls[0]![1] as CueData
@@ -1275,17 +1281,15 @@ describe('YargNetworkListener', () => {
         }),
       )
       cueHandler.stopActiveStrobe.mockClear()
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       jest.advanceTimersByTime(FALLBACK_MS + 500)
 
       expect(cueHandler.stopActiveStrobe).toHaveBeenCalled()
-      const fallbackIndex = cueHandler.handleCue.mock.calls.findIndex(
-        (c) => c[0] === CueType.Fallback,
-      )
+      const fallbackIndex = cueHandler.cues.mock.calls.findIndex((c) => c[0] === CueType.Fallback)
       expect(fallbackIndex).toBeGreaterThanOrEqual(0)
       expect(cueHandler.stopActiveStrobe.mock.invocationCallOrder[0]).toBeLessThan(
-        cueHandler.handleCue.mock.invocationCallOrder[fallbackIndex]!,
+        cueHandler.cues.mock.invocationCallOrder[fallbackIndex]!,
       )
     })
 
@@ -1312,7 +1316,7 @@ describe('YargNetworkListener', () => {
         jest.advanceTimersByTime(50)
         fbListener.processCueData(gameplayFrame(CueType.Blackout_Fast))
       }
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       fbListener.processCueData(gameplayFrame(CueType.Chorus, { strobeState: 'Strobe_Fast' }))
 
@@ -1327,7 +1331,7 @@ describe('YargNetworkListener', () => {
         beat: 'Off',
         keyframe: 'Off',
       })
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       jest.advanceTimersByTime(FALLBACK_MS * 3)
 
@@ -1336,7 +1340,7 @@ describe('YargNetworkListener', () => {
 
     it('does not fire while the song is paused', () => {
       fbListener.processCueData(gameplayFrame(CueType.Verse, { pauseState: 'Paused' }))
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       jest.advanceTimersByTime(FALLBACK_MS * 3)
 
@@ -1346,7 +1350,7 @@ describe('YargNetworkListener', () => {
     it('is disabled when the fallback time is 0', () => {
       fallbackTime = 0
       fbListener.processCueData(gameplayFrame(CueType.Verse))
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       jest.advanceTimersByTime(60000)
 
@@ -1355,12 +1359,12 @@ describe('YargNetworkListener', () => {
 
     it('re-fires the Fallback cue after each subsequent window', () => {
       fbListener.processCueData(gameplayFrame(CueType.Verse))
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       jest.advanceTimersByTime(FALLBACK_MS + 500)
       jest.advanceTimersByTime(FALLBACK_MS + 500)
 
-      const fallbackCount = cueHandler.handleCue.mock.calls.filter(
+      const fallbackCount = cueHandler.cues.mock.calls.filter(
         (c) => c[0] === CueType.Fallback,
       ).length
       expect(fallbackCount).toBeGreaterThanOrEqual(2)
@@ -1369,7 +1373,7 @@ describe('YargNetworkListener', () => {
     it('switches to a new YARG cue immediately, cancelling the fallback', () => {
       fbListener.processCueData(gameplayFrame(CueType.Verse))
       jest.advanceTimersByTime(FALLBACK_MS + 500) // fallback now active
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       fbListener.processCueData(gameplayFrame(CueType.Chorus))
 
@@ -1379,7 +1383,7 @@ describe('YargNetworkListener', () => {
     it('resumes the real cue and cancels the fallback when YARG sends again', () => {
       fbListener.processCueData(gameplayFrame(CueType.Verse))
       jest.advanceTimersByTime(FALLBACK_MS + 500) // fallback now active
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       // YARG comes back, re-sending the same cue (beat differs so the 30 Hz throttle doesn't swallow it):
       // the real cue takes over immediately rather than being held off by the active fallback.
@@ -1435,7 +1439,7 @@ describe('YargNetworkListener', () => {
     it('keeps the Fallback across a keyframe value in the lighting-cue byte', () => {
       fbListener.processCueData(gameplayFrame(CueType.Blackout_Fast))
       jest.advanceTimersByTime(FALLBACK_MS + 500)
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       fbListener.processCueData(gameplayFrame(CueType.Keyframe_Next, { beat: 'Strong' }))
       fbListener.processCueData(gameplayFrame(CueType.Blackout_Fast, { beat: 'Off' }))
@@ -1446,7 +1450,7 @@ describe('YargNetworkListener', () => {
     it('suppresses blackout re-sends while the fallback is active', () => {
       fbListener.processCueData(gameplayFrame(CueType.Blackout_Fast))
       jest.advanceTimersByTime(FALLBACK_MS + 500) // fallback now active
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       // YARG keeps streaming the blackout (beat differs so the 30 Hz throttle doesn't swallow it).
       fbListener.processCueData(gameplayFrame(CueType.Blackout_Fast, { beat: 'Strong' }))
@@ -1457,7 +1461,7 @@ describe('YargNetworkListener', () => {
     it('resumes a real cue immediately after a blackout fallback', () => {
       fbListener.processCueData(gameplayFrame(CueType.Blackout_Fast))
       jest.advanceTimersByTime(FALLBACK_MS + 500) // fallback now active
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
 
       fbListener.processCueData(gameplayFrame(CueType.Chorus))
 
@@ -1540,7 +1544,7 @@ describe('YargNetworkListener', () => {
     ])('dispatches nothing for %s in the lighting-cue byte', (cue) => {
       wdListener.processCueData(strobeFrame({ lightingCue: cue, strobeState: 'Strobe_Off' }))
 
-      expect(cueHandler.handleCue.mock.calls.map(([dispatched]) => dispatched)).not.toContain(cue)
+      expect(cueHandler.cues.mock.calls.map(([dispatched]) => dispatched)).not.toContain(cue)
     })
 
     it('leaves a strobe running after 1.9 s of silence', () => {
@@ -1590,39 +1594,32 @@ describe('YargNetworkListener', () => {
       spListener.processCueData(frame)
     }
 
-    const starPowerDispatches = (): CueData[] =>
-      cueHandler.handleCue.mock.calls
-        .filter(([cue]) => cue === CueType.StarPower)
-        .map(([, frame]) => frame)
-
-    it('dispatches while a player is active and on the frame the last one ends, then stops', () => {
-      send(starPowerFrame([false, false]))
-      expect(starPowerDispatches()).toHaveLength(0)
-
-      const on = starPowerFrame([true, false])
-      const both = starPowerFrame([true, true])
+    it('hands every forwarded frame to the star power slot, players or none', () => {
       const off = starPowerFrame([false, false])
-      send(on)
-      send(both)
+      const on = starPowerFrame([true, false])
       send(off)
-      send(starPowerFrame([false, false]))
+      send(on)
+      send({ ...off })
 
-      expect(starPowerDispatches()).toEqual([on, both, off])
+      expect(cueHandler.starPowerFrames.mock.calls.map(([frame]) => frame)).toEqual([off, on, off])
     })
 
-    it('dispatches star power after the lighting cue and the strobe of its frame', () => {
+    it('hands the star power slot its frame after the lighting cue and the strobe', () => {
       send(starPowerFrame([false]))
-      cueHandler.handleCue.mockClear()
+      cueHandler.cues.mockClear()
+      cueHandler.starPowerFrames.mockClear()
       send(starPowerFrame([true], { strobeState: 'Strobe_Fast' }))
 
-      expect(cueHandler.handleCue.mock.calls.map(([cue]) => cue)).toEqual([
+      expect(cueHandler.cues.mock.calls.map(([cue]) => cue)).toEqual([
         CueType.Verse,
         CueType.Strobe_Fast,
-        CueType.StarPower,
       ])
+      expect(cueHandler.starPowerFrames.mock.invocationCallOrder[0]).toBeGreaterThan(
+        cueHandler.cues.mock.invocationCallOrder[1]!,
+      )
     })
 
-    it('holds star power back while the Fallback plays and stops it as the Fallback starts', () => {
+    it('stops star power as the Fallback starts and hands the slot the Fallback as the look', () => {
       const blackout = (): CueData => starPowerFrame([true], { lightingCue: CueType.Blackout_Fast })
       send(starPowerFrame([true]))
       send(blackout())
@@ -1630,17 +1627,16 @@ describe('YargNetworkListener', () => {
       for (let elapsed = 0; elapsed <= FALLBACK_MS + 600; elapsed += FRAME_KEEPALIVE_MS) {
         send(blackout())
       }
-      const calls = cueHandler.handleCue.mock.calls.map(([cue]) => cue)
-      const fallbackAt = calls.indexOf(CueType.Fallback)
+      const fallbackAt = cueHandler.cues.mock.calls.findIndex(([cue]) => cue === CueType.Fallback)
       expect(fallbackAt).toBeGreaterThanOrEqual(0)
       expect(cueHandler.stopStarPower).toHaveBeenCalled()
       expect(cueHandler.stopStarPower.mock.invocationCallOrder[0]).toBeLessThan(
-        cueHandler.handleCue.mock.invocationCallOrder[fallbackAt]!,
+        cueHandler.cues.mock.invocationCallOrder[fallbackAt]!,
       )
-      expect(calls.slice(fallbackAt)).not.toContain(CueType.StarPower)
+      expect(cueHandler.starPowerFrames.mock.calls.at(-1)?.[0].lightingCue).toBe(CueType.Fallback)
 
       send(starPowerFrame([true]))
-      expect(cueHandler.handleCue.mock.calls.at(-1)?.[0]).toBe(CueType.StarPower)
+      expect(cueHandler.starPowerFrames.mock.calls.at(-1)?.[0].lightingCue).toBe(CueType.Verse)
     })
 
     it('stops star power once YARG has been silent for the watchdog window', () => {
@@ -1655,17 +1651,12 @@ describe('YargNetworkListener', () => {
       expect(cueHandler.stopStarPower).toHaveBeenCalledTimes(1)
     })
 
-    it('a YARG shutdown resets the session and forgets the active players', () => {
+    it('a YARG shutdown resets the session, star power slot included', () => {
       send(starPowerFrame([true]))
       cueHandler.resetSessionState.mockClear()
 
       deserializePacket(spListener, buildYargShutdownPacket())
       expect(cueHandler.resetSessionState).toHaveBeenCalledTimes(1)
-
-      cueHandler.handleCue.mockClear()
-      send(starPowerFrame([false]))
-      send(starPowerFrame([false]))
-      expect(starPowerDispatches()).toHaveLength(0)
     })
   })
 
@@ -1815,16 +1806,16 @@ describe('YargNetworkListener', () => {
         keyframe: 'Off',
       }
       listener.processCueData(frame)
-      expect(cueHandler.handleCue).toHaveBeenCalledTimes(1)
+      expect(cueHandler.cues).toHaveBeenCalledTimes(1)
 
       for (let i = 0; i < 10; i++) {
         listener.processCueData({ ...frame })
       }
-      expect(cueHandler.handleCue).toHaveBeenCalledTimes(1)
+      expect(cueHandler.cues).toHaveBeenCalledTimes(1)
 
       jest.advanceTimersByTime(keepaliveMs + 1)
       listener.processCueData({ ...frame })
-      expect(cueHandler.handleCue).toHaveBeenCalledTimes(2)
+      expect(cueHandler.cues).toHaveBeenCalledTimes(2)
     })
 
     it('forwards level-changed frame immediately even within keepalive window', () => {
@@ -1845,12 +1836,12 @@ describe('YargNetworkListener', () => {
 
       listener.processCueData(frameA)
       listener.processCueData(frameA)
-      expect(cueHandler.handleCue).toHaveBeenCalledTimes(1)
+      expect(cueHandler.cues).toHaveBeenCalledTimes(1)
 
       listener.processCueData(frameB)
-      expect(cueHandler.handleCue).toHaveBeenCalledTimes(2)
-      expect(cueHandler.handleCue).toHaveBeenNthCalledWith(1, CueType.Frenzy, frameA)
-      expect(cueHandler.handleCue).toHaveBeenNthCalledWith(2, CueType.Sweep, frameB)
+      expect(cueHandler.cues).toHaveBeenCalledTimes(2)
+      expect(cueHandler.cues).toHaveBeenNthCalledWith(1, CueType.Frenzy, frameA)
+      expect(cueHandler.cues).toHaveBeenNthCalledWith(2, CueType.Sweep, frameB)
     })
   })
 })

@@ -12,10 +12,7 @@ export function isStarPowerActive(frame: Partial<CueData> | undefined): boolean 
 }
 
 /** Whether player `index` (0-based) has star power active in the frame. An absent player is not. */
-export function isPlayerStarPowerActive(
-  frame: Partial<CueData> | undefined,
-  index: number,
-): boolean {
+function isPlayerStarPowerActive(frame: Partial<CueData> | undefined, index: number): boolean {
   return frame?.playerStarPower?.[index]?.isActive === true
 }
 

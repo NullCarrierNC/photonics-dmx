@@ -49,7 +49,6 @@ export {
 } from './ledBanks'
 
 export {
-  isPlayerStarPowerActive,
   isStarPowerActive,
   starPowerActiveEqual,
   starPowerEdges,

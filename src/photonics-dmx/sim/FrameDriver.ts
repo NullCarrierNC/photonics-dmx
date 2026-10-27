@@ -4,7 +4,6 @@ import {
   DrumNoteType,
   InstrumentNoteType,
   defaultCueData,
-  isStarPowerActive,
   isStrobeCueType,
   ledAggregateMask,
   strobeStateOf,
@@ -54,9 +53,9 @@ export interface SimDriver {
  * Synthesises one {@link CueData} frame from the live {@link FrameState} plus a per-frame
  * {@link FrameTransient}, then dispatches it to the {@link CueHandler} in the same order
  * as {@link YargNetworkListener.processCueData}: primary cue or strobe slot -> star power ->
- * beat/measure -> keyframe -> instrument notes -> vocal note edge. Star power is dispatched as the
- * listener does, while any player's is active and on the frame after the last one ends, unless the
- * cue under test is the star power cue itself.
+ * beat/measure -> keyframe -> instrument notes -> vocal note edge. Every frame goes to the star
+ * power slot as the listener's does, unless the cue under test is the star power cue, whose own
+ * dispatch is that frame's.
  *
  * Frames carry `trackMode: 'simulated'` + `simulationCueGroup`, pinning cue resolution to the
  * library under test (see {@link CueRegistry.getCueImplementationFromGroup}). A `tracked` driver
@@ -64,9 +63,6 @@ export interface SimDriver {
  * registry to the library instead.
  */
 export class FrameDriver implements SimDriver {
-  /** Whether the last frame had any player's star power active. */
-  private starPowerWasActive = false
-
   constructor(
     private readonly handler: CueHandler,
     private readonly getState: () => FrameState,
@@ -88,12 +84,10 @@ export class FrameDriver implements SimDriver {
         ? this.handler.handleCue(state.cue, frame)
         : Promise.resolve()
 
-    const starPowerActive = isStarPowerActive(frame)
     const starPowerDispatched =
-      (starPowerActive || this.starPowerWasActive) && state.cue !== CueType.StarPower
+      state.cue !== CueType.StarPower
         ? this.handler.handleCue(CueType.StarPower, frame)
         : Promise.resolve()
-    this.starPowerWasActive = starPowerActive
 
     if (transient.beat === 'Strong') {
       this.handler.handleBeat()

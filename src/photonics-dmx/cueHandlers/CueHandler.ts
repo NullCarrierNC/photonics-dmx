@@ -10,7 +10,6 @@ import {
   isStrobeCueType,
   isVocalActive,
   runsOverLook,
-  starPowerEdges,
 } from '../cues/types/cueTypes'
 import type { MotionCueRef } from '../cues/types/cueTypes'
 import { ILightingController } from '../controllers/sequencer/interfaces'
@@ -27,14 +26,7 @@ import type { MotionCueChangePayload } from '../../shared/ipc/common'
 import { createLogger } from '../../shared/logger'
 import { monotonicNowMs } from '../../shared/time'
 import { MotionSelectionCoordinator, type MotionChangeChannel } from './MotionSelectionCoordinator'
-
-/** The frame with its previous star power frame set to its own, so no player edge fires from it. */
-function withoutStarPowerEdges(data: CueData): CueData {
-  return {
-    ...data,
-    previousFrame: { ...data.previousFrame, playerStarPower: data.playerStarPower },
-  }
-}
+import { StarPowerSlot } from './StarPowerSlot'
 
 const log = createLogger('CueHandler')
 
@@ -94,16 +86,8 @@ class CueHandler extends EventEmitter {
   private currentSecondaryType: CueType | null = null
   private currentStrobeCue: INetCue | null = null
   private currentStrobeType: CueType | null = null
-  /**
-   * The star power overlay. It runs in a slot of its own beside the strobe, from the first frame a
-   * player's star power is active, and stays held idle once every player's has ended.
-   */
-  private currentStarPowerCue: INetCue | null = null
-  /**
-   * The players' star power on the last star power dispatch, which that slot's edges compare
-   * against. The lighting cue's dispatch of the same frame has already moved `previousCueData` on.
-   */
-  private previousStarPowerFrame?: Pick<CueData, 'playerStarPower'>
+  /** The star power overlay, in a slot of its own beside the strobe, and its per-frame events. */
+  private readonly starPower: StarPowerSlot
   /** When the running strobe cue started. */
   private strobeStartedAt = 0
   /** When the running strobe cue's latest lit flash started. */
@@ -182,6 +166,13 @@ class CueHandler extends EventEmitter {
     this.unsubscribeSongEvent = this._sequencer.onSongEvent((condition) =>
       this.strobeFlash.event(condition),
     )
+    this.starPower = new StarPowerSlot({
+      sequencer: this._sequencer,
+      chartBlackoutHeld: () => this.chartBlackoutHeld,
+      resolve: (frame) => this.resolveCue(CueType.StarPower, frame),
+      run: (cue, data) => this.runCue(cue, CueType.StarPower, data),
+      stop: (cue) => cue.onStop?.(this._sequencer),
+    })
   }
 
   /** The domain's shared motion selection this handler applies. */
@@ -225,7 +216,7 @@ class CueHandler extends EventEmitter {
   /** Clears per-frame edge baselines without disturbing primary cue history or registry state. */
   public resetInputEdgeState(): void {
     this.previousCueData = undefined
-    this.previousStarPowerFrame = undefined
+    this.starPower.clearEvents()
     this.wasVocalActive = false
     this.pendingSlowBlackoutEnd = false
     this.chartBlackoutHeld = false
@@ -248,8 +239,7 @@ class CueHandler extends EventEmitter {
 
   /** Stops the star power overlay and removes what it draws, leaving its edge baseline alone. */
   public stopStarPower(): void {
-    this.currentStarPowerCue?.onStop?.(this._sequencer)
-    this.currentStarPowerCue = null
+    this.starPower.stop()
   }
 
   /** Stops the strobe as Strobe_Off asks, once the flash it shows has been shown. */
@@ -306,12 +296,8 @@ class CueHandler extends EventEmitter {
   private addHistoryToCueData(cueType: CueType, parameters: CueData): CueData {
     const now = monotonicNowMs()
 
-    // Strobe cues (including Strobe_Off) and star power run in their own slots on top of the
-    // primary/secondary look. They must not disturb the primary-cue history/executionCount
-    // accounting: a held strobe or star power is re-dispatched ~30x/s alongside the lighting cue,
-    // and mutating currentCue here would thrash cueHistory/executionCount. Report the current
-    // (unchanged) primary state instead of advancing it. Star power compares its players against
-    // its own baseline: the frame of its last dispatch, or all off on the frame after a run starts.
+    // Strobe cues (including Strobe_Off) and star power run in their own slots over the look, so a
+    // dispatch of one reports the primary state as it stands.
     if (runsOverLook(cueType)) {
       return {
         ...parameters,
@@ -321,12 +307,7 @@ class CueHandler extends EventEmitter {
         executionCount: this.executionCount,
         cueStartTime: this.cueStartTime,
         timeSinceLastCue: now - this.lastCueChangeTime,
-        previousFrame: isStarPowerCueType(cueType)
-          ? {
-              ...this.previousCueData,
-              playerStarPower: this.previousStarPowerFrame?.playerStarPower,
-            }
-          : this.previousCueData,
+        previousFrame: this.previousCueData,
       }
     }
 
@@ -371,7 +352,6 @@ class CueHandler extends EventEmitter {
       bassNotes: parameters.bassNotes,
       keysNotes: parameters.keysNotes,
       drumNotes: parameters.drumNotes,
-      playerStarPower: parameters.playerStarPower,
     }
 
     return historicCueData
@@ -494,7 +474,9 @@ class CueHandler extends EventEmitter {
     }
 
     if (isStarPowerCueType(cueType)) {
-      await this.handleStarPower(cueType, parameters, historicCueData)
+      if (await this.starPower.dispatch(parameters, historicCueData)) {
+        this.emit('cueHandled', historicCueData)
+      }
       return
     }
 
@@ -566,7 +548,11 @@ class CueHandler extends EventEmitter {
         this.currentPrimaryCue = cue
       }
 
-      runs.push(this.runCue(cue, cueType, historicCueData))
+      // A look carries the frame's star power events. A strobe carries none.
+      const data = incomingIsStrobe
+        ? historicCueData
+        : { ...historicCueData, starPowerEvents: this.starPower.lookEvents(parameters) }
+      runs.push(this.runCue(cue, cueType, data))
       // Drawn after the cue's first submission, which clears the rig.
       handOver?.(HAND_OVER_FADE_MS)
     } else if (incomingIsStrobe) {
@@ -617,42 +603,6 @@ class CueHandler extends EventEmitter {
     // active or not, ahead of any other active group. Normal selection runs only when the default
     // lacks it.
     return forcedCue ?? this.registry.getCueImplementation(cueType, trackMode)
-  }
-
-  /**
-   * Run a star power dispatch in its own slot. It leaves the look, the chart blackout hold and
-   * motion alone, and is swallowed while a chart blackout holds. A different implementation stops
-   * the one running, the same one runs again, and none stops the slot. The frame a run starts on
-   * carries no player edges, so its cue-started chain finishes before any edge runs. The next
-   * frame compares every player against an all-off baseline, which gives each active player an on
-   * edge then. On later frames each player's edge against the previous frame reaches the sequencer
-   * once the cue has run up to its first await, so an action waiting on it starts on this frame.
-   */
-  private async handleStarPower(
-    cueType: CueType,
-    parameters: CueData,
-    data: CueData,
-  ): Promise<void> {
-    let run: Promise<void> | null = null
-    let starting = false
-    if (!this.chartBlackoutHeld) {
-      const cue = this.resolveCue(cueType, parameters)
-      if (!cue) {
-        this.stopStarPower()
-      } else {
-        starting = this.currentStarPowerCue !== cue
-        if (starting) this.stopStarPower()
-        this.currentStarPowerCue = cue
-        run = this.runCue(cue, cueType, starting ? withoutStarPowerEdges(data) : data)
-      }
-    }
-    const edges = starting ? [] : starPowerEdges(this.previousStarPowerFrame, parameters)
-    this.previousStarPowerFrame = starting
-      ? undefined
-      : { playerStarPower: parameters.playerStarPower }
-    for (const edge of edges) this._sequencer.handleSongEvent(edge)
-    await run
-    this.emit('cueHandled', data)
   }
 
   private async runCue(cue: INetCue, cueType: CueType, data: CueData): Promise<void> {

@@ -66,40 +66,24 @@ describe('evaluateEventCondition', () => {
   })
 
   describe('star power', () => {
-    const players = (...active: boolean[]) => ({
-      playerStarPower: active.map((isActive) => ({ amount: isActive ? 255 : 0, isActive })),
-    })
     const fires = (data: CueData): string[] =>
       [1, 2, 3, 4]
         .flatMap((n) => [`star-power-${n}-on`, `star-power-${n}-off`])
         .filter((event) => evaluateEventCondition('yarg', event, data))
 
-    it('fires a player on edge once, and its off edge when it ends', () => {
+    it('fires each event the dispatch carries, an on and an off for one player included', () => {
+      expect(fires(frame({ starPowerEvents: ['star-power-1-on'] }))).toEqual(['star-power-1-on'])
       expect(
-        fires(frame({ ...players(true, false), previousFrame: players(false, false) })),
-      ).toEqual(['star-power-1-on'])
-      expect(
-        fires(frame({ ...players(true, false), previousFrame: players(true, false) })),
-      ).toEqual([])
-      expect(
-        fires(frame({ ...players(false, false), previousFrame: players(true, false) })),
-      ).toEqual(['star-power-1-off'])
+        fires(
+          frame({ starPowerEvents: ['star-power-2-on', 'star-power-2-off', 'star-power-4-on'] }),
+        ),
+      ).toEqual(['star-power-2-on', 'star-power-2-off', 'star-power-4-on'])
     })
 
-    it('counts a player absent from either frame as inactive', () => {
-      expect(fires(frame({ ...players(false, true), previousFrame: {} }))).toEqual([
-        'star-power-2-on',
-      ])
-      expect(fires(frame({ ...players(true), previousFrame: players(true, true) }))).toEqual([
-        'star-power-2-off',
-      ])
-      expect(fires(frame({ ...players(false, false, true) }))).toEqual(['star-power-3-on'])
-    })
-
-    it('fires both players when two flip in one frame', () => {
-      expect(
-        fires(frame({ ...players(true, false, false, true), previousFrame: players(false, true) })),
-      ).toEqual(['star-power-1-on', 'star-power-2-off', 'star-power-4-on'])
+    it('fires none for a dispatch that carries no events, whatever its players', () => {
+      const active = [{ amount: 255, isActive: true }]
+      expect(fires(frame({ playerStarPower: active, previousFrame: {} }))).toEqual([])
+      expect(fires(frame({ playerStarPower: active, starPowerEvents: [] }))).toEqual([])
     })
   })
 

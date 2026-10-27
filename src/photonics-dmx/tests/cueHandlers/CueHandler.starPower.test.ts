@@ -1,8 +1,3 @@
-/**
- * The star power slot: a cue of its own beside the strobe, run on every star power dispatch and held
- * idle between them, with per-player edges compared against the previous star power frame from the
- * frame after a run starts.
- */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 
 import { CueHandler } from '../../cueHandlers/CueHandler'
@@ -86,9 +81,21 @@ describe('CueHandler star power slot', () => {
     await handler.handleCue(CueType.StarPower, data)
   }
 
-  /** The frame each star power execution ran with. */
-  const starPowerRuns = (): CueData[] =>
-    starPower.execute.mock.calls.map((call) => call[0] as CueData)
+  /** The frame each execution of `cue` ran with. */
+  const runsOf = (cue: FakeCue): CueData[] =>
+    cue.execute.mock.calls.map((call) => call[0] as CueData)
+
+  const STAR_POWER_EVENTS = [
+    'star-power-1-on',
+    'star-power-2-on',
+    'star-power-1-off',
+    'star-power-2-off',
+  ]
+  /** The star power events an event node on `data` fires on. */
+  const fired = (data: CueData): string[] =>
+    STAR_POWER_EVENTS.filter((event) => evaluateEventCondition('yarg', event, data))
+  /** The star power events the sequencer's waits have had. */
+  const waited = (): unknown[] => sequencer.handleSongEvent.mock.calls.map(([event]) => event)
 
   it('starts on the rising edge and runs again on each frame while a player is active', async () => {
     await play(frame(true))
@@ -105,7 +112,7 @@ describe('CueHandler star power slot', () => {
     await play(frame(false))
 
     expect(starPower.execute).toHaveBeenCalledTimes(2)
-    expect(starPowerRuns()[1].playerStarPower?.[0].isActive).toBe(false)
+    expect(runsOf(starPower)[1].playerStarPower?.[0].isActive).toBe(false)
     expect(starPower.onStop).not.toHaveBeenCalled()
 
     await play(frame(true))
@@ -179,51 +186,106 @@ describe('CueHandler star power slot', () => {
 
     await play(frame(true))
     await play(frame(true))
-    const lastChorus = chorus.execute.mock.calls.at(-1)?.[0] as CueData
-    expect(lastChorus.executionCount).toBe(2)
-    expect(starPowerRuns().at(-1)?.executionCount).toBe(2)
+    expect(runsOf(chorus).at(-1)?.executionCount).toBe(2)
+    expect(runsOf(starPower).at(-1)?.executionCount).toBe(2)
   })
 
-  it('compares each player against the previous star power frame', async () => {
+  it('hands the overlay each frame its players events against the frame before', async () => {
     await play(frame(true, false))
     await play(frame(true, false))
     await play(frame(true, true))
     await play(frame(false, true))
 
-    const [first, second, third, fourth] = starPowerRuns()
-    expect(first.previousFrame?.playerStarPower).toEqual(frame(true, false).playerStarPower)
-    expect(second.previousFrame?.playerStarPower).toBeUndefined()
-    expect(third.previousFrame?.playerStarPower).toEqual(frame(true, false).playerStarPower)
-    expect(fourth.previousFrame?.playerStarPower).toEqual(frame(true, true).playerStarPower)
-
-    const fired = (data: CueData): string[] =>
-      ['star-power-1-on', 'star-power-2-on', 'star-power-1-off', 'star-power-2-off'].filter(
-        (event) => evaluateEventCondition('yarg', event, data),
-      )
-    expect(fired(first)).toEqual([])
-    expect(fired(second)).toEqual(['star-power-1-on'])
-    expect(fired(third)).toEqual(['star-power-2-on'])
-    expect(fired(fourth)).toEqual(['star-power-1-off'])
+    expect(runsOf(starPower).map(fired)).toEqual([
+      [],
+      ['star-power-1-on'],
+      ['star-power-2-on'],
+      ['star-power-1-off'],
+    ])
   })
 
-  it('starts a run without edges and gives every active player an on edge on the next frame', async () => {
+  it('starts a run without events and gives every active player an on event on the next frame', async () => {
     await play(frame(true, true))
-    expect(sequencer.handleSongEvent).not.toHaveBeenCalled()
-    expect(starPowerRuns()[0].previousFrame?.playerStarPower).toEqual(
-      frame(true, true).playerStarPower,
-    )
+    expect(waited()).toEqual([])
+    expect(fired(runsOf(starPower)[0])).toEqual([])
 
     await play(frame(true, true))
-    expect(sequencer.handleSongEvent.mock.calls).toEqual([['star-power-1-on'], ['star-power-2-on']])
+    expect(waited()).toEqual(['star-power-1-on', 'star-power-2-on'])
+    expect(fired(runsOf(starPower)[1])).toEqual(['star-power-1-on', 'star-power-2-on'])
   })
 
-  it('gives the lighting cue the previous frame star power too', async () => {
+  it('gives the look, the overlay and the waits the same events on the same frame', async () => {
+    const perFrame: Array<{ look: string[]; overlay: string[]; waits: unknown[] }> = []
+    for (const players of [[true], [true], [false], [false]]) {
+      chorus.execute.mockClear()
+      starPower.execute.mockClear()
+      sequencer.handleSongEvent.mockClear()
+      await play(frame(...players))
+      const overlay = runsOf(starPower)[0]
+      perFrame.push({
+        look: fired(runsOf(chorus)[0]),
+        overlay: overlay ? fired(overlay) : [],
+        waits: waited(),
+      })
+    }
+
+    expect(perFrame).toEqual([
+      { look: [], overlay: [], waits: [] },
+      { look: ['star-power-1-on'], overlay: ['star-power-1-on'], waits: ['star-power-1-on'] },
+      { look: ['star-power-1-off'], overlay: ['star-power-1-off'], waits: ['star-power-1-off'] },
+      { look: [], overlay: [], waits: [] },
+    ])
+  })
+
+  it('gives a one-frame star power an on then an off on the frame after it', async () => {
+    await play(frame(false))
     await play(frame(true))
     await play(frame(false))
 
-    const lastChorus = chorus.execute.mock.calls.at(-1)?.[0] as CueData
-    expect(lastChorus.previousFrame?.playerStarPower).toEqual(frame(true).playerStarPower)
-    expect(evaluateEventCondition('yarg', 'star-power-1-off', lastChorus)).toBe(true)
+    const [lastChorus] = runsOf(chorus).slice(-1)
+    expect(fired(lastChorus)).toEqual(['star-power-1-on', 'star-power-1-off'])
+    expect(fired(runsOf(starPower).slice(-1)[0])).toEqual(['star-power-1-on', 'star-power-1-off'])
+    expect(waited()).toEqual(['star-power-1-on', 'star-power-1-off'])
+  })
+
+  it('starts no run on a frame with no player active after a stop', async () => {
+    await play(frame(true))
+    await play(frame(true))
+    handler.stopStarPower()
+    starPower.execute.mockClear()
+
+    await play(frame(false))
+    await play(frame(false))
+
+    expect(starPower.execute).not.toHaveBeenCalled()
+    expect(waited().at(-1)).toBe('star-power-1-off')
+  })
+
+  it('leaves the events alone for a look whose frame reports no star power', async () => {
+    await play(frame(true))
+    await play(frame(true))
+    sequencer.handleSongEvent.mockClear()
+    chorus.execute.mockClear()
+
+    await handler.handleCue(CueType.Chorus, {
+      ...frame(),
+      playerStarPower: undefined,
+      starPowerActiveCount: undefined,
+    })
+    await play(frame(true))
+
+    expect(runsOf(chorus).map(fired)).toEqual([[], []])
+    expect(waited()).toEqual([])
+  })
+
+  it('holds the overlay back while the Fallback is the look', async () => {
+    const fallback = { ...frame(true), lightingCue: CueType.Fallback }
+    await handler.handleCue(CueType.StarPower, fallback)
+    await handler.handleCue(CueType.StarPower, fallback)
+    expect(starPower.execute).not.toHaveBeenCalled()
+
+    await play(frame(true))
+    expect(starPower.execute).toHaveBeenCalledTimes(1)
   })
 
   it('hands each player edge to the sequencer', async () => {

@@ -18,7 +18,6 @@ import {
   ledAggregateMask,
   ledBankNibbleAt,
   ledColorAt,
-  isPlayerStarPowerActive,
   starPowerPercent,
 } from '../types/cueTypes'
 import type { NetCueDataProperty } from '../types/nodeCueTypes'
@@ -62,14 +61,9 @@ export function isNetEventTriggered(
   if (eventType === 'vocal-note-off') {
     return !isVocalActive(cueData) && isVocalActive(cueData.previousFrame ?? {})
   }
-  // Per-player star power edges, matched like vocal events against the previous frame. A player
-  // absent from either frame counts as inactive there.
-  const starPowerMatch = /^star-power-([1-4])-(on|off)$/.exec(eventType)
-  if (starPowerMatch) {
-    const idx = Number(starPowerMatch[1]) - 1
-    const now = isPlayerStarPowerActive(cueData, idx)
-    const prev = isPlayerStarPowerActive(cueData.previousFrame, idx)
-    return starPowerMatch[2] === 'on' ? now && !prev : !now && prev
+  // Per-player star power edges, the ones the cue handler's star power slot hands this dispatch.
+  if (/^star-power-[1-4]-(on|off)$/.test(eventType)) {
+    return cueData.starPowerEvents?.some((event) => event === eventType) === true
   }
   // RB3 StageKit LED position edges, matched like vocal events against the previous frame.
   // LED bank state persists between packets, so a level trigger would re-fire every frame; the
