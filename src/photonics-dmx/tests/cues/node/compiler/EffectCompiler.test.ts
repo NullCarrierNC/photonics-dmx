@@ -2,6 +2,7 @@ import {
   EffectCompiler,
   EffectCompilationError,
 } from '../../../../cues/node/compiler/EffectCompiler'
+import { LOGIC_NODE_META } from '../../../../cues/types/nodeCueTypes'
 import type {
   ActionNode,
   AudioEffectDefinition,
@@ -127,6 +128,36 @@ describe('EffectCompiler', () => {
         }),
         'Effects cannot contain Stop Effect nodes',
       )
+    })
+
+    describe('a logic node marked cue-only', () => {
+      afterEach(() => jest.restoreAllMocks())
+
+      it('is refused and named by its label', () => {
+        jest.replaceProperty(LOGIC_NODE_META, 'math', { ...LOGIC_NODE_META.math, cueOnly: true })
+        expectCompileError(
+          buildYargEffect({
+            nodes: buildGraph({
+              logic: [
+                {
+                  id: 'sum',
+                  type: 'logic',
+                  logicType: 'math',
+                  operator: 'add',
+                  left: { source: 'literal', value: 1 },
+                  right: { source: 'literal', value: 2 },
+                  assignTo: 'total',
+                },
+              ],
+            }),
+            connections: [
+              { from: 'listener-1', to: 'action-1' },
+              { from: 'action-1', to: 'sum' },
+            ],
+          }),
+          "Effects cannot contain Math nodes ('sum')",
+        )
+      })
     })
 
     it('throws when an effect variable is scoped to the cue group', () => {
