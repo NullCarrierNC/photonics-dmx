@@ -73,7 +73,8 @@ const SHELF_INDENT = 200
 /** A shelf row wraps once it is this wide. */
 const SHELF_WIDTH = 1300
 const JITTER_X = 12
-const JITTER_Y = 8
+/** Two rows jittered toward each other still keep half the row gap between them. */
+const JITTER_Y = ROW_GAP / 4
 /** Where a note with no position of its own goes, above its tree's entry node. */
 const NOTES_Y_OFFSET = -160
 const NOTES_STACK = 140
@@ -314,8 +315,10 @@ interface Block {
   bottom: number
 }
 
+/** Whether two rects share a band of rows, counting the space the jitter can close as shared. */
 function rectsTouch(a: Rect, b: Rect): boolean {
-  return a.y < b.y + b.h && b.y < a.y + a.h
+  const near = 2 * JITTER_Y
+  return a.y < b.y + b.h + near && b.y < a.y + a.h + near
 }
 
 /** The least offset that keeps `block` clear to the right of the rects already placed. */

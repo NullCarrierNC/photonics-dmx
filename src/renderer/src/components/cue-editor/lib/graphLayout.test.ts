@@ -3,9 +3,9 @@ import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import { estimateNodeSize, layoutGraph, type NodePositions } from './graphLayout'
 
-const JITTER_X = 12
-const JITTER_Y = 8
 const ROW_GAP = 12
+const JITTER_X = 12
+const JITTER_Y = ROW_GAP / 4
 const BRANCH_OFFSET = 140
 
 type Nodes = Parameters<typeof layoutGraph>[1]
