@@ -96,7 +96,7 @@ function playerClass(active: boolean): string {
  * buttons beside them. The count holds while any player has star power, and a player past it has
  * no toggle to press.
  */
-export const CueSimulationStarPower: React.FC<CueSimulationStarPowerProps> = ({
+const CueSimulationStarPower: React.FC<CueSimulationStarPowerProps> = ({
   active,
   onToggle,
   players,

@@ -3,7 +3,6 @@ import * as path from 'path'
 import { describe, expect, it } from '@jest/globals'
 import {
   CueType,
-  STAR_POWER_CUE_TYPES,
   STROBE_CUE_TYPES,
   chopSpeed,
   cueTypeToStrobeSlot,
@@ -33,7 +32,6 @@ describe('isStrobeCueType', () => {
 
 describe('isStarPowerCueType', () => {
   it('returns true for the star power cue only', () => {
-    expect(STAR_POWER_CUE_TYPES).toEqual([CueType.StarPower])
     expect(isStarPowerCueType(CueType.StarPower)).toBe(true)
     expect(isStarPowerCueType(CueType.Stomp)).toBe(false)
     expect(isStarPowerCueType(CueType.Strobe_Fast)).toBe(false)

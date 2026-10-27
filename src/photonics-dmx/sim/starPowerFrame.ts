@@ -49,16 +49,6 @@ export function starPowerFields(players: StarPowerPlayers): StarPowerFields {
   }
 }
 
-/** `players` with `player`'s star power switched to `active`, in a song of `count` players. */
-export function withPlayerStarPower(
-  players: StarPowerPlayers,
-  player: StarPowerPlayer,
-  active: boolean,
-  count: StarPowerPlayer,
-): StarPowerPlayers {
-  return starPowerPlayers(count, (p) => (p === player ? active : (players[p - 1] ?? false)))
-}
-
 /** Whether `value` holds one boolean for each of one to four players. */
 export function isStarPowerPlayers(value: unknown): value is StarPowerPlayers {
   return (

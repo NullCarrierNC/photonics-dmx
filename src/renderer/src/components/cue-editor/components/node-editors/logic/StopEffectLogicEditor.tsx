@@ -7,7 +7,7 @@ import { raiserIdIssue } from '../../../../../../../photonics-dmx/cues/node/cueV
 import KnownValueSelect from '../../shared/KnownValueSelect'
 import type { EffectRaiserOption } from '../../../lib/effectRaiserOptions'
 
-export interface StopEffectLogicEditorProps {
+interface StopEffectLogicEditorProps {
   node: StopEffectLogicNode
   /** The effect raisers of the cue being edited. */
   availableRaisers: readonly EffectRaiserOption[]
