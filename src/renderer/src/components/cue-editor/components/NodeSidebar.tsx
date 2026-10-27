@@ -32,6 +32,7 @@ import ActionNodeEditor from './node-editors/ActionNodeEditor'
 import NotesNodeEditor from './node-editors/NotesNodeEditor'
 import { showNodeIdsAtom } from '../../../atoms'
 import type { EffectRaiserOption } from '../lib/effectRaiserOptions'
+import type { ReservedLayerUse } from '../../../../../photonics-dmx/controllers/sequencer/reservedLayers'
 
 type Props = {
   activeMode: NodeCueMode
@@ -50,6 +51,8 @@ type Props = {
   /** The effect raisers of the cue being edited. */
   availableRaisers?: readonly EffectRaiserOption[]
   lightArrayGroups?: (variable: { name: string; scope?: string }) => readonly string[] | null
+  /** The band of kept layers the cue being edited draws on by design. */
+  ownedLayer?: ReservedLayerUse
   currentEffect?: YargEffectDefinition | AudioEffectDefinition | null
   onSyncVariableValidValues?: (
     varName: string,
@@ -123,6 +126,7 @@ const NodeSidebar: React.FC<Props> = ({
   availableEffects = [],
   availableRaisers = [],
   lightArrayGroups,
+  ownedLayer,
   currentEffect,
   onSyncVariableValidValues,
   addEventNode,
@@ -187,6 +191,7 @@ const NodeSidebar: React.FC<Props> = ({
                 availableEffects={availableEffects}
                 availableVariables={availableVariables}
                 lightArrayGroups={lightArrayGroups}
+                ownedLayer={ownedLayer}
                 updateNode={(updates) => updateSelectedNode<EffectRaiserNode>(updates)}
               />
             )}
@@ -233,6 +238,7 @@ const NodeSidebar: React.FC<Props> = ({
                 editorMode={editorMode}
                 selectedActionHasEventParent={selectedActionHasEventParent}
                 availableVariables={availableVariables}
+                ownedLayer={ownedLayer}
                 updateNode={(updates) => updateSelectedNode<ActionNode>(updates)}
               />
             )}

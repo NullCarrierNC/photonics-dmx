@@ -21,10 +21,18 @@ import type { WaitCondition } from '../../types'
 import { EasingType, isEasingType } from '../../easing'
 import { STAGE_DIRECTION_BEARING_DEG } from '../../helpers/stageDirections'
 import { MAX_NODE_LAYER } from '../../constants/nodeConstants'
+import {
+  RESERVED_LAYERS,
+  reservedLayerUse,
+  type ReservedLayerUse,
+} from '../../controllers/sequencer/reservedLayers'
+import { isStarPowerCueType, isStrobeCueType } from '../types/cueTypeCatalog'
 import type {
   ColorListValueSource,
   ActionNode,
+  AudioNodeCueDefinition,
   LogicNode,
+  NetNodeCueDefinition,
   NodeCueMode,
   ValueSource,
   VariableType,
@@ -137,8 +145,41 @@ function waitConditionIssue(value: unknown, mode: NodeCueMode | undefined): Valu
   return null
 }
 
-/** Whether a number literal of this kind is one the file may hold, as the compilers read it. */
-function numberIssue(rule: NumberRule, value: unknown): ValueIssue | null {
+/**
+ * The band of kept layers a cue draws on by design: a star power cue draws on the star power
+ * layers and a strobe cue on the strobe layer.
+ */
+export function ownedLayerUse(
+  cue: NetNodeCueDefinition | AudioNodeCueDefinition,
+): ReservedLayerUse | undefined {
+  if (cue.kind !== 'lighting') return undefined
+  if ('cueTypeId' in cue) return cue.style === 'strobe' ? 'strobe' : undefined
+  if (isStarPowerCueType(cue.cueType)) return 'starPower'
+  return isStrobeCueType(cue.cueType) ? 'strobe' : undefined
+}
+
+/**
+ * Whether a draw on `layer` lands on a band kept for another use than `owned`, the band its graph
+ * draws on by design. The draw still runs, fighting that use for the light, so it is a warning.
+ */
+function reservedLayerIssue(layer: number, owned?: ReservedLayerUse): ValueIssue | null {
+  const use = reservedLayerUse(layer)
+  if (use === undefined || use === owned) return null
+  const band = RESERVED_LAYERS[use]
+  const where =
+    band.first === band.last ? `layer ${band.first} is` : `layers ${band.first} to ${band.last} are`
+  return warning(`draws where ${where} kept for ${band.use}`)
+}
+
+/**
+ * Whether a number literal of this kind is one the file may hold, as the compilers read it. A layer
+ * is also judged against the kept bands, with `ownedLayer` the band its graph draws on by design.
+ */
+function numberIssue(
+  rule: NumberRule,
+  value: unknown,
+  ownedLayer?: ReservedLayerUse,
+): ValueIssue | null {
   const n = Number(value)
   const finite = Number.isFinite(n)
   switch (rule) {
@@ -150,7 +191,7 @@ function numberIssue(rule: NumberRule, value: unknown): ValueIssue | null {
       return finite && n >= 0 && n <= 1 ? null : error('must be a number between 0 and 1')
     case 'layer':
       return finite && n >= 0 && n <= MAX_NODE_LAYER
-        ? null
+        ? reservedLayerIssue(n, ownedLayer)
         : error(`must be a number from 0 to ${MAX_NODE_LAYER}`)
     case 'finite':
       return finite ? null : error('must be a finite number')
@@ -159,14 +200,16 @@ function numberIssue(rule: NumberRule, value: unknown): ValueIssue | null {
 
 /**
  * Whether a literal of this kind is one the file may hold. `mode` narrows the wait conditions to
- * those that fire in it, and a condition from another mode is a warning.
+ * those that fire in it, and a condition from another mode is a warning. `ownedLayer` is the band
+ * of kept layers the graph draws on by design, from {@link ownedLayerUse}.
  */
 export function literalIssue(
   rule: ValueRule,
   value: unknown,
   mode?: NodeCueMode,
+  ownedLayer?: ReservedLayerUse,
 ): ValueIssue | null {
-  if (isNumberRule(rule)) return numberIssue(rule, value)
+  if (isNumberRule(rule)) return numberIssue(rule, value, ownedLayer)
   switch (rule) {
     case 'groups':
       return groupsIssue(value)
@@ -266,17 +309,19 @@ export function actionLightArrayReads(
 /**
  * Each issue the rules find in an action's literals, for a cue of `mode` when it is known, and each
  * field reading a variable with no name, which never runs: the file loads with a warning for it.
+ * `ownedLayer` is the band of kept layers the action's graph draws on by design.
  */
 export function actionLiteralIssues(
   action: ActionNode,
   mode?: NodeCueMode,
+  ownedLayer?: ReservedLayerUse,
 ): { field: string; issue: ValueIssue }[] {
   return actionLiteralFields(action).flatMap(({ rule, field, source }) => {
     if (source?.source === 'variable' && source.name === '') {
       return [{ field, issue: warning('names no variable') }]
     }
     if (source?.source !== 'literal') return []
-    const issue = literalIssue(rule, source.value, mode)
+    const issue = literalIssue(rule, source.value, mode, ownedLayer)
     return issue ? [{ field, issue }] : []
   })
 }
@@ -543,6 +588,8 @@ export function raiserParameterIssue(
     effectActions: readonly ActionNode[]
     variables: ReadonlyArray<{ name: string; type: string; scope?: string }>
     mode?: NodeCueMode
+    /** The band of kept layers the raising cue draws on by design. */
+    ownedLayer?: ReservedLayerUse
     lightArrayGroups?: (variable: { name: string; scope?: string }) => readonly string[] | null
   },
 ): ValueIssue | null {
@@ -568,7 +615,7 @@ export function raiserParameterIssue(
   if (typeIssue) return typeIssue
   if (parameter.validValues) return asWarning(choiceIssue(source.value, parameter.validValues))
   for (const rule of parameterRules(parameter, context.effectActions)) {
-    const issue = literalIssue(rule, source.value, context.mode)
+    const issue = literalIssue(rule, source.value, context.mode, context.ownedLayer)
     if (issue) return asWarning(issue)
   }
   return null

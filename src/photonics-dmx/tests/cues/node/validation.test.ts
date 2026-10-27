@@ -13,6 +13,7 @@ import {
 } from '../../../cues/node/schema/validation'
 import { NetNodeCueDefinition, AudioNodeCueDefinition } from '../../../cues/types/nodeCueTypes'
 import { CueType } from '../../../cues/types/cueTypes'
+import { runsOverLook } from '../../../cues/types/cueTypeCatalog'
 import type { ActionNode, AudioEventNodeUnion } from '../../../cues/types/nodeCueTypes'
 
 const setColorAction = (): ActionNode => ({
@@ -1201,6 +1202,61 @@ describe('Node cue validation', () => {
       expect(result.valid && result.warnings).toEqual([
         "cue 'Test Cue': action 'action-1' color.blendMode 'glow' is not a known BlendMode and plays as replace.",
       ])
+    })
+
+    describe('an action drawing on a kept layer', () => {
+      /**
+       * A cue of `cueType` with its one action on `layer`. A cue over the look saves as
+       * secondary.
+       */
+      const onLayer = (layer: number, cueType = CueType.Chorus) => ({
+        ...validFile(),
+        cues: [
+          {
+            ...validCue(),
+            cueType,
+            style: runsOverLook(cueType) ? 'secondary' : 'primary',
+            nodes: {
+              ...validCue().nodes,
+              actions: [{ ...setColorAction(), layer: { source: 'literal', value: layer } }],
+            },
+          },
+        ],
+      })
+
+      it.each([
+        [241, 'layers 240 to 243 are kept for star power, one layer per player'],
+        [253, 'layer 253 is kept for the look hand-over'],
+        [254, 'layer 254 is kept for the strobe cues'],
+      ])('loads a look on layer %i and warns that it draws where %s', (layer, kept) => {
+        const result = validateNodeCueFile(onLayer(layer))
+
+        expect(result.valid && result.warnings).toEqual([
+          `cue 'Test Cue': action 'action-1' layer draws where ${kept}.`,
+        ])
+      })
+
+      it('says nothing about a look under the kept layers', () => {
+        expect(validateNodeCueFile(onLayer(100))).toMatchObject({ valid: true, warnings: [] })
+      })
+
+      it.each([
+        [CueType.StarPower, 241],
+        [CueType.Strobe_Fast, 254],
+      ])('says nothing about a %s cue on its own kept layer %i', (cueType, layer) => {
+        expect(validateNodeCueFile(onLayer(layer, cueType))).toMatchObject({
+          valid: true,
+          warnings: [],
+        })
+      })
+
+      it('warns about a strobe cue drawing on the star power layers', () => {
+        const result = validateNodeCueFile(onLayer(240, CueType.Strobe_Fast))
+
+        expect(result.valid && result.warnings).toEqual([
+          "cue 'Test Cue': action 'action-1' layer draws where layers 240 to 243 are kept for star power, one layer per player.",
+        ])
+      })
     })
 
     it('loads an action field reading a variable with no name and warns about it', () => {

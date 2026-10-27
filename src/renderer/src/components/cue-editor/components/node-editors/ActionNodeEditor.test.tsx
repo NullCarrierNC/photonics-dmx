@@ -9,11 +9,13 @@ import {
 } from '../../lib/cueDefaults'
 import ActionNodeEditor from './ActionNodeEditor'
 import EventListenerEditor from './EventListenerEditor'
+import type { ReservedLayerUse } from '../../../../../../photonics-dmx/controllers/sequencer/reservedLayers'
 
-function renderAction(node: ActionNode) {
+function renderAction(node: ActionNode, ownedLayer?: ReservedLayerUse) {
   renderWithProviders(
     <ActionNodeEditor
       node={node}
+      ownedLayer={ownedLayer}
       activeMode="yarg"
       cueKind="motion"
       editorMode="cue"
@@ -31,6 +33,28 @@ function motionWith(field: string, value: string | number): ActionNode {
     motionPattern: { ...node.motionPattern!, [field]: { source: 'literal', value } },
   }
 }
+
+describe('ActionNodeEditor layer', () => {
+  const onLayer = (value: number): ActionNode => ({
+    ...buildDefaultSetPositionAction(),
+    layer: { source: 'literal', value },
+  })
+  const layerField = () => screen.getByRole('spinbutton', { name: 'Layer' })
+
+  it('warns about a layer kept for star power', () => {
+    renderAction(onLayer(241))
+
+    expect(layerField()).toHaveAccessibleDescription(
+      'draws where layers 240 to 243 are kept for star power, one layer per player',
+    )
+  })
+
+  it('says nothing about a star power cue on its own layers', () => {
+    renderAction(onLayer(241), 'starPower')
+
+    expect(layerField()).not.toHaveAccessibleDescription()
+  })
+})
 
 describe('ActionNodeEditor stored values off the list', () => {
   it('shows and flags a pattern preset it does not know', () => {
