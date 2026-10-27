@@ -30,6 +30,9 @@ function makeFakeCue(style: CueStyle, id: string): FakeCue {
   } as unknown as FakeCue
 }
 
+/** The slot never reaches the light manager. */
+const lightManager = {} as unknown as DmxLightManager
+
 /** A gameplay frame with each listed player's star power on or off. */
 function frame(...active: boolean[]): CueData {
   return {
@@ -69,7 +72,7 @@ describe('CueHandler star power slot', () => {
       .spyOn(registry, 'getCueImplementation')
       .mockImplementation((cueType) => resolved[cueType] ?? null)
     jest.spyOn(registry, 'getRandomMotionCue').mockReturnValue(null)
-    handler = new CueHandler({} as unknown as DmxLightManager, sequencer, {
+    handler = new CueHandler(lightManager, sequencer, {
       strobeState: new StrobeStateManager(),
     })
     handler.setMotionEnabled(false)
@@ -306,5 +309,55 @@ describe('CueHandler star power slot', () => {
     await play(frame(true))
     stop(handler)
     expect(starPower.onStop).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('CueHandler star power group pick', () => {
+  let registry: CueRegistry
+  let handler: CueHandler
+  let random: jest.SpiedFunction<typeof Math.random>
+  const cues = { A: makeFakeCue(CueStyle.Secondary, 'A'), B: makeFakeCue(CueStyle.Secondary, 'B') }
+
+  beforeEach(() => {
+    registry = CueRegistry.create()
+    for (const id of ['A', 'B'] as const) {
+      registry.registerGroup({ id, name: id, cues: new Map([[CueType.StarPower, cues[id]]]) })
+    }
+    registry.setActiveGroups(['A', 'B'])
+    registry.setCueConsistencyWindow(0)
+    jest.spyOn(registry, 'getRandomMotionCue').mockReturnValue(null)
+    // 0 rolls the first active group, 0.99 the last.
+    random = jest.spyOn(Math, 'random').mockReturnValue(0)
+    handler = new CueHandler(lightManager, fakeLightingController(), {
+      registry,
+      strobeState: new StrobeStateManager(),
+    })
+    handler.setMotionEnabled(false)
+  })
+
+  afterEach(() => {
+    handler.shutdown()
+    jest.restoreAllMocks()
+  })
+
+  /** The group whose star power cue ran on the last dispatch. */
+  async function dispatchedGroup(): Promise<string> {
+    cues.A.execute.mockClear()
+    cues.B.execute.mockClear()
+    await handler.handleCue(CueType.StarPower, frame(true))
+    return cues.A.execute.mock.calls.length > 0 ? 'A' : 'B'
+  }
+
+  it.each<[string, (h: CueHandler) => void]>([
+    ['stopStarPower', (h) => h.stopStarPower()],
+    ['resetSessionState', (h) => h.resetSessionState()],
+  ])('keeps its group while the slot runs and rolls again after %s', async (_name, stop) => {
+    expect(await dispatchedGroup()).toBe('A')
+    random.mockReturnValue(0.99)
+    expect(await dispatchedGroup()).toBe('A')
+
+    stop(handler)
+
+    expect(await dispatchedGroup()).toBe('B')
   })
 })
