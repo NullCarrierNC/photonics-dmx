@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, it, expect, jest } from '@jest/globals'
 import { CueSimulator } from '../../sim/CueSimulator'
 import type { SimSample, SimTimeline } from '../../sim/types'
-import type { StarPowerPlayers } from '../../sim/starPowerFrame'
+import {
+  NO_STAR_POWER,
+  withPlayerStarPower,
+  type StarPowerPlayers,
+} from '../../sim/starPowerFrame'
 import { alt1DataDir } from '../helpers/retiredLibraries'
 
 // Loads a cue library and runs many virtual frames, and the first test also absorbs the library
@@ -344,6 +348,145 @@ describe('CueSimulator', () => {
       expect(redAt(timeline, 1000, 'front-1')).toBeGreaterThan(200)
       expect(redAt(timeline, 1000, 'front-2')).toBe(0)
     })
+
+    /**
+     * The lights shining white a moment into each player's own star power, on the cue alone, in a
+     * song with `players` players, whose count the frames carry from the start as YARG's do.
+     */
+    const whitePerPlayer = async (
+      frontCount: number,
+      backCount: number,
+      players: 1 | 2 | 3 | 4 = 4,
+    ): Promise<string[][]> => {
+      const lit: string[][] = []
+      for (let player = 1; player <= players; player++) {
+        const starPower = withPlayerStarPower(NO_STAR_POWER, player, true, players)
+        const noneActive = withPlayerStarPower(NO_STAR_POWER, player, false, players)
+        const sim = await CueSimulator.create({
+          library: LIBRARY,
+          frontCount,
+          backCount,
+          bpm: 0,
+          sampleIntervalMs: 50,
+        })
+        try {
+          sim.setCue('StarPower')
+          sim.loadScenario([
+            { at: 0, starPower: noneActive },
+            { at: 500, starPower },
+          ])
+          const timeline = await sim.run(1000)
+          const { lights } = sampleNearest(timeline, 1000)
+          const ids = [...timeline.lightOrder.front, ...timeline.lightOrder.back]
+          lit.push(
+            ids.filter((id) => {
+              const light = lights[id]
+              return !!light && light.red > 200 && light.green > 200 && light.blue > 200
+            }),
+          )
+        } finally {
+          sim.dispose()
+        }
+      }
+      return lit
+    }
+
+    it.each([
+      ['a three-light front row', 3, 3, [['front-1'], ['front-2'], ['front-3'], ['front-2']]],
+      [
+        'a one-light front row, mirrored on eight back lights',
+        1,
+        8,
+        [
+          ['front-1', 'back-8', 'back-9'],
+          ['front-1', 'back-6', 'back-7'],
+          ['front-1', 'back-4', 'back-5'],
+          ['front-1', 'back-2', 'back-3'],
+        ],
+      ],
+      [
+        'a two-light front row, mirrored on four back lights',
+        2,
+        4,
+        [
+          ['front-1', 'back-6'],
+          ['front-2', 'back-5'],
+          ['front-1', 'back-4'],
+          ['front-2', 'back-3'],
+        ],
+      ],
+      [
+        'four front lights, with no mirror on three back lights',
+        4,
+        3,
+        [['front-1'], ['front-2'], ['front-3'], ['front-4']],
+      ],
+    ])("lights each player's share of %s", async (_, frontCount, backCount, expected) => {
+      expect(await whitePerPlayer(frontCount, backCount)).toEqual(expected)
+    })
+
+    it.each<[string, 1 | 2 | 3 | 4, number, number, string[][]]>([
+      [
+        'one player takes the whole rig',
+        1,
+        4,
+        4,
+        [['front-1', 'front-2', 'front-3', 'front-4', 'back-5', 'back-6', 'back-7', 'back-8']],
+      ],
+      [
+        'two players take a half each, mirrored',
+        2,
+        4,
+        4,
+        [
+          ['front-1', 'front-2', 'back-7', 'back-8'],
+          ['front-3', 'front-4', 'back-5', 'back-6'],
+        ],
+      ],
+      [
+        'two players leave the middle of an odd row to the look',
+        2,
+        5,
+        2,
+        [
+          ['front-1', 'front-2', 'back-7'],
+          ['front-4', 'front-5', 'back-6'],
+        ],
+      ],
+      [
+        'three players take a third each, mirrored',
+        3,
+        6,
+        6,
+        [
+          ['front-1', 'front-2', 'back-11', 'back-12'],
+          ['front-3', 'front-4', 'back-9', 'back-10'],
+          ['front-5', 'front-6', 'back-7', 'back-8'],
+        ],
+      ],
+      [
+        'three players skip the mirror on two back lights',
+        3,
+        3,
+        2,
+        [['front-1'], ['front-2'], ['front-3']],
+      ],
+      [
+        'two players share a one-light front row, mirrored on two back lights',
+        2,
+        1,
+        2,
+        [
+          ['front-1', 'back-3'],
+          ['front-1', 'back-2'],
+        ],
+      ],
+    ])(
+      'splits the rig by player count: %s',
+      async (_, players, frontCount, backCount, expected) => {
+        expect(await whitePerPlayer(frontCount, backCount, players)).toEqual(expected)
+      },
+    )
 
     it('refuses a starPower step that does not give one to four booleans', async () => {
       const sim = await CueSimulator.create({ library: LIBRARY, bpm: 0 })

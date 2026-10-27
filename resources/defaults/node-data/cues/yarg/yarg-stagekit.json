@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 20,
+  "cueVersion": 25,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
@@ -9181,6 +9181,40 @@
             "assignTo": "frontGroup1"
           },
           {
+            "id": "cue-skv2-star-power-f1-share",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "frontGroup2",
+            "valueType": "light-array",
+            "assignments": [
+              {
+                "varName": "frontGroup2",
+                "valueType": "light-array",
+                "value": {
+                  "source": "variable",
+                  "name": "frontGroup1"
+                }
+              },
+              {
+                "varName": "frontGroup3",
+                "valueType": "light-array",
+                "value": {
+                  "source": "variable",
+                  "name": "frontGroup1"
+                }
+              },
+              {
+                "varName": "frontGroup4",
+                "valueType": "light-array",
+                "value": {
+                  "source": "variable",
+                  "name": "frontGroup1"
+                }
+              }
+            ]
+          },
+          {
             "id": "cue-skv2-star-power-front-1",
             "type": "logic",
             "logicType": "conditional",
@@ -9207,6 +9241,32 @@
             "logicType": "config-data",
             "dataProperty": "front-lights-half-2",
             "assignTo": "frontGroup2"
+          },
+          {
+            "id": "cue-skv2-star-power-f2-share",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "frontGroup3",
+            "valueType": "light-array",
+            "assignments": [
+              {
+                "varName": "frontGroup3",
+                "valueType": "light-array",
+                "value": {
+                  "source": "variable",
+                  "name": "frontGroup1"
+                }
+              },
+              {
+                "varName": "frontGroup4",
+                "valueType": "light-array",
+                "value": {
+                  "source": "variable",
+                  "name": "frontGroup2"
+                }
+              }
+            ]
           },
           {
             "id": "cue-skv2-star-power-front-2",
@@ -9242,6 +9302,24 @@
             "logicType": "config-data",
             "dataProperty": "front-lights-third-3",
             "assignTo": "frontGroup3"
+          },
+          {
+            "id": "cue-skv2-star-power-f3-share",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "frontGroup4",
+            "valueType": "light-array",
+            "assignments": [
+              {
+                "varName": "frontGroup4",
+                "valueType": "light-array",
+                "value": {
+                  "source": "variable",
+                  "name": "frontGroup2"
+                }
+              }
+            ]
           },
           {
             "id": "cue-skv2-star-power-front-3",
@@ -9623,7 +9701,7 @@
             "label": "Notes",
             "title": "Cue start",
             "style": "notes",
-            "note": "Splits the front row by player count: whole row, halves, thirds or quarters (odd rows in halves skip the middle light). The back row mirrors from the far end when it has a light per player. A short front row lights nothing for the players it can't cover."
+            "note": "Splits the front row by player count: whole row, halves, thirds or quarters (odd rows in halves skip the middle light). The back row mirrors from the far end when it has a light per player. A short front row gives player 1's lights to the players it can't cover (player 2's for player 4)."
           },
           {
             "id": "cue-skv2-star-power-note-2",
@@ -9670,6 +9748,10 @@
         },
         {
           "from": "cue-skv2-star-power-f1-1",
+          "to": "cue-skv2-star-power-f1-share"
+        },
+        {
+          "from": "cue-skv2-star-power-f1-share",
           "to": "cue-skv2-star-power-few-back"
         },
         {
@@ -9687,6 +9769,10 @@
         },
         {
           "from": "cue-skv2-star-power-f2-2",
+          "to": "cue-skv2-star-power-f2-share"
+        },
+        {
+          "from": "cue-skv2-star-power-f2-share",
           "to": "cue-skv2-star-power-few-back"
         },
         {
@@ -9709,6 +9795,10 @@
         },
         {
           "from": "cue-skv2-star-power-f3-3",
+          "to": "cue-skv2-star-power-f3-share"
+        },
+        {
+          "from": "cue-skv2-star-power-f3-share",
           "to": "cue-skv2-star-power-few-back"
         },
         {
@@ -9918,275 +10008,287 @@
       "layout": {
         "nodePositions": {
           "cue-skv2-star-power-start": {
-            "x": 164.52,
+            "x": 264.52,
             "y": -0.61
           },
           "cue-skv2-star-power-players": {
-            "x": 151.84,
+            "x": 251.84,
             "y": 83.87
           },
           "cue-skv2-star-power-front-count": {
-            "x": 147.83,
+            "x": 247.83,
             "y": 189.33
           },
           "cue-skv2-star-power-back-count": {
-            "x": 149.91,
+            "x": 249.91,
             "y": 301.63
           },
           "cue-skv2-star-power-front-groups": {
-            "x": 148.45,
+            "x": 248.45,
             "y": 410.95
           },
           "cue-skv2-star-power-front-1": {
-            "x": 147.49,
+            "x": 247.49,
             "y": 505.49
           },
           "cue-skv2-star-power-f1-1": {
             "x": 1.34,
             "y": 630.63
           },
+          "cue-skv2-star-power-f1-share": {
+            "x": 4.11,
+            "y": 738.43
+          },
           "cue-skv2-star-power-front-2": {
-            "x": 269.95,
+            "x": 469.95,
             "y": 631.64
           },
           "cue-skv2-star-power-f2-1": {
-            "x": 79.02,
+            "x": 279.02,
             "y": 754.67
           },
           "cue-skv2-star-power-f2-2": {
-            "x": 66.17,
+            "x": 266.17,
             "y": 857.91
           },
+          "cue-skv2-star-power-f2-share": {
+            "x": 291.85,
+            "y": 969.2
+          },
           "cue-skv2-star-power-front-3": {
-            "x": 494.4,
+            "x": 694.4,
             "y": 754.06
           },
           "cue-skv2-star-power-f3-1": {
-            "x": 361.98,
+            "x": 561.98,
             "y": 873.38
           },
           "cue-skv2-star-power-f3-2": {
-            "x": 340.79,
+            "x": 540.79,
             "y": 981.41
           },
           "cue-skv2-star-power-f3-3": {
-            "x": 341.12,
+            "x": 541.12,
             "y": 1092.21
           },
+          "cue-skv2-star-power-f3-share": {
+            "x": 566.67,
+            "y": 1197.06
+          },
           "cue-skv2-star-power-f4-1": {
-            "x": 639.95,
+            "x": 839.95,
             "y": 872.11
           },
           "cue-skv2-star-power-f4-2": {
-            "x": 629.94,
+            "x": 829.94,
             "y": 980.92
           },
           "cue-skv2-star-power-f4-3": {
-            "x": 625.54,
+            "x": 825.54,
             "y": 1092.08
           },
           "cue-skv2-star-power-f4-4": {
-            "x": 632.11,
+            "x": 832.11,
             "y": 1196.27
           },
           "cue-skv2-star-power-few-back": {
-            "x": 133.37,
+            "x": 233.37,
             "y": 1308.07
           },
           "cue-skv2-star-power-back-1": {
-            "x": 269.49,
+            "x": 369.49,
             "y": 1426
           },
           "cue-skv2-star-power-b1-1": {
-            "x": 144.35,
+            "x": 244.35,
             "y": 1552.48
           },
           "cue-skv2-star-power-back-2": {
-            "x": 420.43,
+            "x": 520.43,
             "y": 1550.61
           },
           "cue-skv2-star-power-b2-1": {
-            "x": 201.86,
+            "x": 301.86,
             "y": 1673.55
           },
           "cue-skv2-star-power-b2-2": {
-            "x": 200.97,
+            "x": 300.97,
             "y": 1778.75
           },
           "cue-skv2-star-power-back-3": {
-            "x": 618.7,
+            "x": 718.7,
             "y": 1674.04
           },
           "cue-skv2-star-power-b3-1": {
-            "x": 484.85,
+            "x": 584.85,
             "y": 1793.2
           },
           "cue-skv2-star-power-b3-2": {
-            "x": 490.07,
+            "x": 590.07,
             "y": 1904.49
           },
           "cue-skv2-star-power-b3-3": {
-            "x": 499.21,
+            "x": 599.21,
             "y": 2007.19
           },
           "cue-skv2-star-power-b4-1": {
-            "x": 772.65,
+            "x": 872.65,
             "y": 1794.95
           },
           "cue-skv2-star-power-b4-2": {
-            "x": 766.88,
+            "x": 866.88,
             "y": 1902.87
           },
           "cue-skv2-star-power-b4-3": {
-            "x": 770.85,
+            "x": 870.85,
             "y": 2007.03
           },
           "cue-skv2-star-power-b4-4": {
-            "x": 770.53,
+            "x": 870.53,
             "y": 2117.62
           },
           "cue-skv2-star-power-sp1": {
-            "x": 160.08,
+            "x": 260.08,
             "y": 2225.57
           },
           "cue-skv2-star-power-sp2": {
-            "x": 152.06,
+            "x": 252.06,
             "y": 2328.36
           },
           "cue-skv2-star-power-sp3": {
-            "x": 158.86,
+            "x": 258.86,
             "y": 2426.85
           },
           "cue-skv2-star-power-sp4": {
-            "x": 138.24,
+            "x": 238.24,
             "y": 2527.53
           },
           "cue-skv2-star-power-on-1": {
-            "x": 1201.78,
+            "x": 1301.78,
             "y": 2.53
           },
           "cue-skv2-star-power-burst-1": {
-            "x": 1163.33,
+            "x": 1263.33,
             "y": 86.03
           },
           "cue-skv2-star-power-flame-1": {
-            "x": 1167.51,
+            "x": 1267.51,
             "y": 224.37
           },
           "cue-skv2-star-power-off-1": {
-            "x": 1476.19,
+            "x": 1576.19,
             "y": 2.78
           },
           "cue-skv2-star-power-stop-burst-1": {
-            "x": 1469.45,
+            "x": 1569.45,
             "y": 82.28
           },
           "cue-skv2-star-power-stop-flame-1": {
-            "x": 1479.06,
+            "x": 1579.06,
             "y": 168.8
           },
           "cue-skv2-star-power-fade-1": {
-            "x": 1473.31,
+            "x": 1573.31,
             "y": 253.82
           },
           "cue-skv2-star-power-on-2": {
-            "x": 1888.25,
+            "x": 1988.25,
             "y": 1.77
           },
           "cue-skv2-star-power-burst-2": {
-            "x": 1864.99,
+            "x": 1964.99,
             "y": 86.45
           },
           "cue-skv2-star-power-flame-2": {
-            "x": 1863.66,
+            "x": 1963.66,
             "y": 224.51
           },
           "cue-skv2-star-power-off-2": {
-            "x": 2189.27,
+            "x": 2289.27,
             "y": 0.01
           },
           "cue-skv2-star-power-stop-burst-2": {
-            "x": 2179.61,
+            "x": 2279.61,
             "y": 85.86
           },
           "cue-skv2-star-power-stop-flame-2": {
-            "x": 2181.19,
+            "x": 2281.19,
             "y": 169.47
           },
           "cue-skv2-star-power-fade-2": {
-            "x": 2170.93,
+            "x": 2270.93,
             "y": 250.67
           },
           "cue-skv2-star-power-on-3": {
-            "x": 1188.01,
+            "x": 1288.01,
             "y": 428.38
           },
           "cue-skv2-star-power-burst-3": {
-            "x": 1176.43,
+            "x": 1276.43,
             "y": 511.86
           },
           "cue-skv2-star-power-flame-3": {
-            "x": 1159.29,
+            "x": 1259.29,
             "y": 651.54
           },
           "cue-skv2-star-power-off-3": {
-            "x": 1483.61,
+            "x": 1583.61,
             "y": 429.39
           },
           "cue-skv2-star-power-stop-burst-3": {
-            "x": 1469.58,
+            "x": 1569.58,
             "y": 516.08
           },
           "cue-skv2-star-power-stop-flame-3": {
-            "x": 1472.77,
+            "x": 1572.77,
             "y": 598.02
           },
           "cue-skv2-star-power-fade-3": {
-            "x": 1468.86,
+            "x": 1568.86,
             "y": 684.62
           },
           "cue-skv2-star-power-on-4": {
-            "x": 1882.79,
+            "x": 1982.79,
             "y": 432.1
           },
           "cue-skv2-star-power-burst-4": {
-            "x": 1863.31,
+            "x": 1963.31,
             "y": 511.23
           },
           "cue-skv2-star-power-flame-4": {
-            "x": 1859.15,
+            "x": 1959.15,
             "y": 652.63
           },
           "cue-skv2-star-power-off-4": {
-            "x": 2169.77,
+            "x": 2269.77,
             "y": 428.93
           },
           "cue-skv2-star-power-stop-burst-4": {
-            "x": 2162.29,
+            "x": 2262.29,
             "y": 514.02
           },
           "cue-skv2-star-power-stop-flame-4": {
-            "x": 2161.73,
+            "x": 2261.73,
             "y": 596.63
           },
           "cue-skv2-star-power-fade-4": {
-            "x": 2181.83,
+            "x": 2281.83,
             "y": 681.58
           },
           "cue-skv2-star-power-note-1": {
-            "x": 153.72,
-            "y": -179.56
+            "x": 234.72,
+            "y": -177.56
           },
           "cue-skv2-star-power-note-2": {
-            "x": 208.83,
-            "y": -319.06
+            "x": 289.83,
+            "y": -317.06
           },
           "cue-skv2-star-power-note-3": {
-            "x": 1182.33,
+            "x": 1282.33,
             "y": -208.83
           },
           "cue-skv2-star-power-note-4": {
-            "x": 1657.66,
+            "x": 1757.66,
             "y": -202.19
           }
         },
