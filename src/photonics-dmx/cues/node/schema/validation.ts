@@ -47,6 +47,7 @@ import {
   compareOperandIssue,
   initialValueIssue,
   logicLiteralIssues,
+  strayStopEffectWarnings,
 } from '../cueValueRules'
 
 export type { StructuredValidationError } from './helpers'
@@ -112,6 +113,7 @@ export function __resetCueSemanticChecksForTests(): void {
   registerCueSemanticCheck(checkArrayCompares)
   registerCueSemanticCheck(checkInitialValues)
   registerCueSemanticCheck(checkLogicLiteralWarnings)
+  registerCueSemanticCheck(checkStopEffectRaisers)
   registerCueSemanticCheck(checkLightArrayAndGroupTexts)
   registerCueSemanticCheck(checkHandlerOwnedCueTypes)
   registerCueSemanticCheck(checkStrobeGroupOutsideStrobeCues)
@@ -234,12 +236,19 @@ function checkLogicLiteralWarnings(file: NodeCueFile, _errors: string[], warning
   for (const graph of cueGraphs(file)) logicLiteralWarnings(graph, warnings)
 }
 
+function checkStopEffectRaisers(file: NodeCueFile, _errors: string[], warnings: string[]): void {
+  for (const cue of file.cues) {
+    warnings.push(...strayStopEffectWarnings(cue.name, cue.nodes).map(({ message }) => message))
+  }
+}
+
 registerCueSemanticCheck(checkEventVocabulary)
 registerCueSemanticCheck(checkContinuousCueCalledWaits)
 registerCueSemanticCheck(checkActionLiteralWarnings)
 registerCueSemanticCheck(checkArrayCompares)
 registerCueSemanticCheck(checkInitialValues)
 registerCueSemanticCheck(checkLogicLiteralWarnings)
+registerCueSemanticCheck(checkStopEffectRaisers)
 registerCueSemanticCheck(checkLightArrayAndGroupTexts)
 registerCueSemanticCheck(checkHandlerOwnedCueTypes)
 registerCueSemanticCheck(checkStrobeGroupOutsideStrobeCues)
