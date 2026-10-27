@@ -30,6 +30,7 @@ import { VirtualTime } from './VirtualTime'
 import { MANUAL_MOTION_TIMING, holdToLibrary, setManualMotion } from './manualMotion'
 import { buildSimRig } from './simRig'
 import { FrameDriver, FrameState, FrameTransient, SimDriver } from './FrameDriver'
+import { NO_STAR_POWER, isStarPowerPlayers, type StarPowerPlayers } from './starPowerFrame'
 import { AudioFrameDriver, AudioFrameState } from './AudioFrameDriver'
 import {
   LedBanks,
@@ -135,6 +136,7 @@ export class CueSimulator {
   private vocalActive = false
   private ledBanks: LedBanks = { red: 0, green: 0, blue: 0, yellow: 0 }
   private fogState = false
+  private starPower: StarPowerPlayers = NO_STAR_POWER
 
   private scenario: ScenarioEntry[] = []
   private samples: SimSample[] = []
@@ -303,6 +305,7 @@ export class CueSimulator {
       vocalActive: this.vocalActive,
       ledBanks: this.ledBanks,
       fogState: this.fogState,
+      starPower: this.starPower,
     }
   }
 
@@ -507,6 +510,16 @@ export class CueSimulator {
     if (entry.fog !== undefined) {
       this.fogState = entry.fog
       this.pendingEvents.push(`fog=${entry.fog}`)
+    }
+    if (entry.starPower !== undefined) {
+      if (this.opts.domain !== 'yarg') {
+        throw new Error('Star power rides YARG frames only.')
+      }
+      if (!isStarPowerPlayers(entry.starPower)) {
+        throw new Error('starPower must be one to four booleans, one per player.')
+      }
+      this.starPower = [...entry.starPower]
+      this.pendingEvents.push(`starPower=${JSON.stringify(entry.starPower)}`)
     }
     if (entry.event !== undefined) {
       await this.applyEvent(entry.event)

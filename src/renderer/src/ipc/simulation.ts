@@ -63,3 +63,13 @@ export const simulateInstrumentNote = (data: {
   cueGroup?: string
   effectId?: string | null
 }) => window.api.invoke(LIGHT.SIMULATE_INSTRUMENT_NOTE, data)
+
+export const simulateStarPower = (data: {
+  player: 1 | 2 | 3 | 4
+  active: boolean
+  players?: 1 | 2 | 3 | 4
+  venueSize?: 'NoVenue' | 'Small' | 'Large'
+  bpm?: number
+  cueGroup?: string
+  effectId?: string | null
+}) => window.api.invoke(LIGHT.SIMULATE_STAR_POWER, data)

@@ -27,7 +27,11 @@ describe.each([
       simulationHost({
         getIsInitialized: () => false,
         init,
-        getTestEffectRunner: () => ({ startTestEffect: starts, setRb3LedState: () => {} }),
+        getTestEffectRunner: () => ({
+          startTestEffect: starts,
+          setRb3LedState: () => {},
+          setStarPower: () => {},
+        }),
       }),
     )
   })

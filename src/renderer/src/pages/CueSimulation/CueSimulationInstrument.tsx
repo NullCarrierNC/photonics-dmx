@@ -11,6 +11,8 @@ interface CueSimulationInstrumentProps {
   onInstrumentChange: (instrument: InstrumentType) => void
   onSimulateNote: (noteType: string) => void
   disabled: boolean
+  /** Further controls shown in the row after the notes, such as the star power toggles. */
+  children?: React.ReactNode
 }
 
 const DRUM_NOTE_BUTTON_CLASS =
@@ -69,13 +71,15 @@ const INSTRUMENT_NOTES = [
 ]
 
 /**
- * Instrument selector and note simulation buttons for Cue Simulation, in a collapsible panel.
+ * Instrument selector, note simulation buttons and the controls given as children, such as the
+ * star power toggles, for Cue Simulation, in a collapsible panel.
  */
 export const CueSimulationInstrument: React.FC<CueSimulationInstrumentProps> = ({
   selectedInstrument,
   onInstrumentChange,
   onSimulateNote,
   disabled,
+  children,
 }) => {
   const [isOpen, setIsOpen] = useAtom(instrumentOpenAtom)
 
@@ -86,7 +90,7 @@ export const CueSimulationInstrument: React.FC<CueSimulationInstrumentProps> = (
         aria-expanded={isOpen}
         className="w-full px-4 py-3 text-left font-medium text-gray-900 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-inset rounded-t-lg flex items-center justify-between"
         onClick={() => setIsOpen((open) => !open)}>
-        <span>Instrument Simulation</span>
+        <span>Instruments &amp; Star Power</span>
         {isOpen ? <FaChevronCircleDown size={20} /> : <FaChevronCircleRight size={20} />}
       </button>
       {isOpen && (
@@ -134,6 +138,7 @@ export const CueSimulationInstrument: React.FC<CueSimulationInstrumentProps> = (
                     ))}
               </div>
             </div>
+            {children}
           </div>
         </div>
       )}

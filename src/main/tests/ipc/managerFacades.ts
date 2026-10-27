@@ -27,8 +27,13 @@ export function withCollaboratorGetters<T extends Record<string, unknown>>(mock:
         ? {
             startTestEffect: flat('startRb3TestEffect'),
             setRb3LedState: flat('setRb3SimulationLedState'),
+            setStarPower: jest.fn(),
           }
-        : { startTestEffect: flat('startTestEffect'), setRb3LedState: jest.fn() }
+        : {
+            startTestEffect: flat('startTestEffect'),
+            setRb3LedState: jest.fn(),
+            setStarPower: flat('setStarPower'),
+          }
   }
   if (!('getListenerLifecycle' in m)) {
     m.getListenerLifecycle = () => ({

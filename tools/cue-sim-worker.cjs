@@ -10,7 +10,7 @@ require('ts-node').register({
   transpileOnly: true,
 })
 const { CueSimulator } = require('../src/photonics-dmx/sim/CueSimulator')
-const { SETTINGS, SIMULATOR_OPTIONS, SCENARIOS, seededRandom } = require('./cueSimCore.cjs')
+const { SETTINGS, SIMULATOR_OPTIONS, scenarioFor, seededRandom } = require('./cueSimCore.cjs')
 
 /**
  * @param {{ key: string, domain: 'yarg' | 'rb3' | 'audio', library: string, cue: string,
@@ -28,7 +28,7 @@ async function simulate({ key, domain, library, cue, motion }) {
     })
     try {
       sim.setCue(cue)
-      sim.loadScenario(SCENARIOS[domain])
+      sim.loadScenario(scenarioFor(domain, cue))
       const timeline = await sim.run(SETTINGS.durationMs)
       return timeline.samples.map(({ timeMs, lights }) => ({ timeMs, lights }))
     } finally {

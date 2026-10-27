@@ -9,6 +9,7 @@ import {
 } from '../../cues/types/cueTypes'
 import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
 import type { VenueSize } from '../types'
+import { NO_STAR_POWER, starPowerFields, type StarPowerPlayers } from '../starPowerFrame'
 import type { WireClock } from './RealTimeClock'
 import type { WireRun } from './WireRun'
 
@@ -33,6 +34,11 @@ interface GameStep {
   type: 'yarg'
   cue: string
   strobe?: StrobeState
+  /**
+   * Whether each player in the song has star power active through the step. Each frame carries an
+   * active player's meter full and the rest empty. Omitted, four players have none.
+   */
+  starPower?: StarPowerPlayers
   events?: FrameEvent[]
   bpm?: number
   venue?: VenueSize
@@ -203,6 +209,7 @@ function yargFrame(
     beat,
     keyframe: 'Off',
     vocalNote: vocal ? 1 : 0,
+    ...starPowerFields(step.starPower ?? NO_STAR_POWER),
     trackMode: 'tracked',
     ...events,
   }

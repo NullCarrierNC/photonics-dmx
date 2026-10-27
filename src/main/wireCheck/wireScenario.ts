@@ -1,5 +1,6 @@
 import { CURRENT_RIGS_SCHEMA_VERSION } from '../../photonics-dmx/helpers/lightingConfigMigration'
 import type { PlayStep } from '../../photonics-dmx/sim/wire/playStep'
+import { isStarPowerPlayers } from '../../photonics-dmx/sim/starPowerFrame'
 import { isPlainObject } from '../../shared/plainObject'
 
 /** Saves new fixture templates, as Light Templates does, and restarts the rig on the result. */
@@ -144,6 +145,12 @@ export function scenarioProblems(raw: unknown): string[] {
         (typeof step.rig !== 'string' || !isPlainObject(step.buffer))
       ) {
         problems.push(`steps[${index}] must name a rig and give a buffer`)
+      } else if (
+        step.type === 'yarg' &&
+        step.starPower !== undefined &&
+        !isStarPowerPlayers(step.starPower)
+      ) {
+        problems.push(`steps[${index}].starPower must be one to four booleans, one per player`)
       }
     })
   }

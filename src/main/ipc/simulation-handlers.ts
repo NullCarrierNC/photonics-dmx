@@ -18,10 +18,18 @@ import type { NetCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
 import { CueRegistry } from '../../photonics-dmx/cues/registries/CueRegistry'
 import { getCueRegistry } from '../../photonics-dmx/cues/registries/cueRegistries'
 import {
+  CueType,
   DrumNoteType,
   InstrumentNoteType,
+  isStarPowerActive,
   type CueData,
 } from '../../photonics-dmx/cues/types/cueTypes'
+import {
+  NO_STAR_POWER,
+  starPowerFields,
+  withPlayerStarPower,
+  type StarPowerPlayers,
+} from '../../photonics-dmx/sim/starPowerFrame'
 import { AudioCueRegistry } from '../../photonics-dmx/cues/registries/AudioCueRegistry'
 import { isPostProcessingState } from '../../photonics-dmx/helpers/venuePostProcessing'
 import { sendToAllWindows } from '../utils/windowUtils'
@@ -36,6 +44,7 @@ import {
   isPlainObject,
   validateInstrumentNotePayload,
   validateSimulationContextPayload,
+  validateStarPowerPayload,
   validateTestEffectPayload,
 } from './inputValidation'
 import type { MotionRuntimeDomain } from '../../shared/ipc/common'
@@ -84,7 +93,7 @@ export type SimulationHost = Pick<
   >
   getTestEffectRunner(
     domain: NetCueMode,
-  ): Pick<TestEffectRunner, 'startTestEffect' | 'setRb3LedState'>
+  ): Pick<TestEffectRunner, 'startTestEffect' | 'setRb3LedState' | 'setStarPower'>
   getListenerLifecycle(): { yargRb3: Pick<ListenerCoordinator, 'getRb3Mode'> }
   getSenderLifecycle(): Pick<SenderLifecycleController, 'getOutputSenderStatus'>
 }
@@ -117,10 +126,18 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
     sendMotionSimCleared(sim.clearActive())
   })
 
-  // A simulated beat, keyframe, measure or note gives every chain a YARG handler and can leave a
-  // cue running on it. Its stop ends that cue, drops the handlers and blacks the chains out.
+  // The players' star power the page has switched on, and whether any was on at the last switch,
+  // which decides whether the next switch dispatches star power as the YARG listener does.
+  let starPowerPlayers: StarPowerPlayers = NO_STAR_POWER
+  let starPowerWasActive = false
+
+  // A simulated beat, keyframe, measure, note or star power gives every chain a YARG handler and can
+  // leave a cue running on it. Its stop switches every player's star power off, ends that cue, drops
+  // the handlers and blacks the chains out.
   let simulatedCueOnChains = false
   const stopSimulatedCue = async (): Promise<void> => {
+    starPowerPlayers = NO_STAR_POWER
+    starPowerWasActive = false
     if (!simulatedCueOnChains) return
     simulatedCueOnChains = false
     const fanout = controllerManager.getChainFanout()
@@ -145,6 +162,8 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
   // A restart disposes the chains and their handlers, so no simulated cue is left to stop.
   controllerManager.addOnControllerRestart(() => {
     simulatedCueOnChains = false
+    starPowerPlayers = NO_STAR_POWER
+    starPowerWasActive = false
   })
 
   /**
@@ -538,6 +557,66 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
       })
     } catch (error) {
       log.error('Error simulating instrument note:', error)
+      return ipcError(error)
+    }
+  })
+
+  // Switches one player's star power on or off. The frame carries every player's star power, the
+  // running test cue runs with it, and star power is dispatched as the YARG listener dispatches it:
+  // while any player's is on, and once more on the switch that turns the last one off.
+  handleInvoke(ipcMain, LIGHT.SIMULATE_STAR_POWER, log, async (event, data: unknown) => {
+    bindToPage('testEffect', event.sender)
+    try {
+      const payload = validateStarPowerPayload(data)
+      if (!payload.ok) {
+        return { success: false, error: payload.error }
+      }
+      const {
+        player,
+        active,
+        players: count = 4,
+        venueSize = 'Small',
+        bpm = 120,
+        cueGroup,
+        effectId,
+      } = payload.value
+      return await runSimulatedCue(refusalAnswer, async () => {
+        if (!controllerManager.getIsInitialized()) {
+          return { success: false, error: 'Lighting system not initialized' }
+        }
+        const fanout = chainsForSimulatedCue()
+        // A new count of players stops the overlay, so its next run splits the rig for them.
+        if (count !== starPowerPlayers.length) fanout.stopStarPower()
+        const players = withPlayerStarPower(starPowerPlayers, player, active, count)
+        starPowerPlayers = players
+        controllerManager.getTestEffectRunner('yarg').setStarPower(players)
+
+        const mockCueData: CueData = {
+          ...simCueData({
+            venueSize,
+            bpm,
+            effectId: effectId ?? undefined,
+            beat: 'Unknown',
+            keyframe: 'Unknown',
+            simulationCueGroup: cueGroup,
+          }),
+          ...starPowerFields(players),
+        }
+
+        if (effectId && cueGroup && effectId !== CueType.StarPower) {
+          await fanout.handleCue(effectId, mockCueData)
+        }
+        const anyActive = isStarPowerActive(mockCueData)
+        if (anyActive || starPowerWasActive) {
+          await fanout.handleCue(CueType.StarPower, mockCueData)
+        }
+        starPowerWasActive = anyActive
+
+        sendToAllWindows(RENDERER_RECEIVE.CUE_HANDLED, mockCueData)
+        return { success: true }
+      })
+    } catch (error) {
+      log.error('Error simulating star power:', error)
       return ipcError(error)
     }
   })

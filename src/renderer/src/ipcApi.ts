@@ -214,6 +214,7 @@ export {
   simulateKeyframe,
   simulateMeasure,
   simulatePostProcessing,
+  simulateStarPower,
   startRb3TestEffect,
   startTestEffect,
   stopTestEffect,

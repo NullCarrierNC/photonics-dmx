@@ -10,11 +10,12 @@ const renderPanel = () =>
       selectedInstrument="guitar"
       onInstrumentChange={jest.fn()}
       onSimulateNote={jest.fn()}
-      disabled={false}
-    />,
+      disabled={false}>
+      <span>Star Power</span>
+    </CueSimulationInstrument>,
   )
 
-const header = () => screen.getByRole('button', { name: 'Instrument Simulation' })
+const header = () => screen.getByRole('button', { name: 'Instruments & Star Power' })
 
 describe('CueSimulationInstrument', () => {
   beforeEach(() => {
@@ -26,15 +27,17 @@ describe('CueSimulationInstrument', () => {
 
     expect(header()).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('Notes')).toBeNull()
+    expect(screen.queryByText('Star Power')).toBeNull()
   })
 
-  it('shows the instrument and notes once opened', () => {
+  it('shows the instrument, the notes and the controls it is given once opened', () => {
     renderPanel()
 
     fireEvent.click(header())
 
     expect(header()).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('Notes')).toBeTruthy()
+    expect(screen.getByText('Star Power')).toBeTruthy()
   })
 
   it('opens as it was left on the next visit', async () => {

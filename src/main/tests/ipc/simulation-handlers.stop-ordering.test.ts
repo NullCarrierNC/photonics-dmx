@@ -196,7 +196,11 @@ describe('a start that its stop overtakes', () => {
         },
         getChainFanout: () => fanout,
         getMotionCueSimulator: () => new MotionCueSimulator({ getChainFanout: () => fanout }),
-        getTestEffectRunner: () => ({ startTestEffect: starts, setRb3LedState: () => {} }),
+        getTestEffectRunner: () => ({
+          startTestEffect: starts,
+          setRb3LedState: () => {},
+          setStarPower: () => {},
+        }),
       }),
     )
     return ipc.invoke

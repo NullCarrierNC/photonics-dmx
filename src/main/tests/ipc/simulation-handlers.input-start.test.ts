@@ -177,7 +177,11 @@ describe('simulation requests that arrive while an input enable holds the lifecy
           getVenuePostProcessing: () => 'Default',
           setVenuePostProcessing: reach,
         }),
-        getTestEffectRunner: () => ({ startTestEffect: reach, setRb3LedState: reach }),
+        getTestEffectRunner: () => ({
+          startTestEffect: reach,
+          setRb3LedState: reach,
+          setStarPower: reach,
+        }),
       }),
     )
   })

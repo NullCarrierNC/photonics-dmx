@@ -22,6 +22,7 @@ import {
   validateSenderEnablePayload,
   validateSenderId,
   validateStageKitPriority,
+  validateStarPowerPayload,
   validateStringUnion,
 } from '../../ipc/inputValidation'
 import { CueType } from '../../../photonics-dmx/cues/types/cueTypes'
@@ -708,6 +709,58 @@ describe('inputValidation', () => {
       ['a number', 7],
     ])('rejects %s', (_label, value) => {
       expect(validateCueType(value).ok).toBe(false)
+    })
+  })
+
+  describe('validateStarPowerPayload', () => {
+    it('reads a player, whether their star power is on, and the simulation context', () => {
+      expect(
+        validateStarPowerPayload({
+          player: 3,
+          active: true,
+          venueSize: 'Small',
+          bpm: 140,
+          cueGroup: 'g1',
+          effectId: CueType.Intro,
+        }),
+      ).toEqual({
+        ok: true,
+        value: {
+          player: 3,
+          active: true,
+          venueSize: 'Small',
+          bpm: 140,
+          cueGroup: 'g1',
+          effectId: CueType.Intro,
+        },
+      })
+      expect(validateStarPowerPayload({ player: 1, active: false, effectId: null })).toEqual({
+        ok: true,
+        value: { player: 1, active: false },
+      })
+    })
+
+    it("reads the song's player count when the payload gives one", () => {
+      expect(validateStarPowerPayload({ player: 2, active: true, players: 2 })).toEqual({
+        ok: true,
+        value: { player: 2, active: true, players: 2 },
+      })
+    })
+
+    it.each([
+      ['a string payload', 'on'],
+      ['player 0', { player: 0, active: true }],
+      ['player 5', { player: 5, active: true }],
+      ['a player named as a string', { player: '1', active: true }],
+      ['a missing active flag', { player: 1 }],
+      ['an active flag that is not a boolean', { player: 1, active: 1 }],
+      ['an unknown venue', { player: 1, active: true, venueSize: 'Huge' }],
+      ['an unknown cue', { player: 1, active: true, effectId: 'not-a-real-cue' }],
+      ['no players', { player: 1, active: true, players: 0 }],
+      ['five players', { player: 1, active: true, players: 5 }],
+      ['a player past the player count', { player: 3, active: true, players: 2 }],
+    ])('rejects %s', (_label, payload) => {
+      expect(validateStarPowerPayload(payload).ok).toBe(false)
     })
   })
 

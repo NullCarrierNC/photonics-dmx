@@ -31,6 +31,7 @@ export {
   validateTestEffectPayload,
   validateSimulationContextPayload,
   validateInstrumentNotePayload,
+  validateStarPowerPayload,
   validateAudioCueType,
   validateCueRefPayload,
   validateDisabledCuesMap,

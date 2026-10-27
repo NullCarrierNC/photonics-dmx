@@ -31,7 +31,11 @@ describe('simulation IPC handlers while no rig is active', () => {
       ipc.ipcMain,
       simulationHost({
         getChainFanout: () => fanout,
-        getTestEffectRunner: () => ({ startTestEffect, setRb3LedState: () => {} }),
+        getTestEffectRunner: () => ({
+          startTestEffect,
+          setRb3LedState: () => {},
+          setStarPower: () => {},
+        }),
       }),
     )
   })

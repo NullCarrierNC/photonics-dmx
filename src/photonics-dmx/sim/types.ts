@@ -1,5 +1,6 @@
 import type { VENUE_SIZES } from '../cues/types/cueTypes'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
+import type { StarPowerPlayers } from './starPowerFrame'
 
 export type VenueSize = (typeof VENUE_SIZES)[number]
 
@@ -34,6 +35,8 @@ export interface ScenarioEntry {
   ledBanks?: LedBanks
   /** RB3 only: set the fog machine state from this point on. */
   fog?: boolean
+  /** YARG only: whether each player in the song has star power active from this point on. */
+  starPower?: StarPowerPlayers
 }
 
 /** The four StageKit LED bank masks, one bit per ring position. */

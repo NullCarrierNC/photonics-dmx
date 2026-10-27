@@ -11,6 +11,11 @@ import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import type { ChainFanout } from '../../photonics-dmx/controllers/ChainFanout'
 import type { SongEventCondition } from '../../photonics-dmx/controllers/sequencer/interfaces'
 import { createLogger } from '../../shared/logger'
+import {
+  NO_STAR_POWER,
+  starPowerFields,
+  type StarPowerPlayers,
+} from '../../photonics-dmx/sim/starPowerFrame'
 const log = createLogger('TestEffectRunner')
 
 /** RB3 StageKit LED bank masks (each 8 bits) plus fog, as the simulator drives them. */
@@ -61,6 +66,7 @@ export class TestEffectRunner {
   private testCueGroup: string | undefined = undefined
   private rb3LedState: Rb3LedState = { ...RB3_LED_OFF }
   private rb3LastColour = 'off'
+  private starPower: StarPowerPlayers = NO_STAR_POWER
 
   constructor(
     private readonly ctx: TestEffectRunnerContext,
@@ -90,6 +96,11 @@ export class TestEffectRunner {
     this.rb3LastColour = lit ?? 'off'
     this.rb3LedState = banks
     this.emitRb3Edges(before)
+  }
+
+  /** Set the simulated players' star power, which every dispatched frame carries from then on. */
+  public setStarPower(players: StarPowerPlayers): void {
+    this.starPower = players
   }
 
   private emitRb3Edges(before: { mask: number; fog: boolean }): void {
@@ -146,6 +157,7 @@ export class TestEffectRunner {
     this.testCueGroup = undefined
     this.rb3LedState = { ...RB3_LED_OFF }
     this.rb3LastColour = 'off'
+    this.starPower = NO_STAR_POWER
   }
 
   public async stopTestEffect(): Promise<void> {
@@ -245,6 +257,7 @@ export class TestEffectRunner {
       },
       ledColor: ledAggregateMask({ ledBanks: this.rb3LedState }) === 0 ? 'off' : this.rb3LastColour,
       ledPositions: this.rb3LedPositions(),
+      ...starPowerFields(this.starPower),
     }
 
     try {

@@ -114,7 +114,11 @@ describe('simulation IPC handlers fan out to every active rig chain', () => {
         getVenuePostProcessing: () => 'Default',
         setVenuePostProcessing: jest.fn(),
       }),
-      getTestEffectRunner: () => ({ startTestEffect: jest.fn(), setRb3LedState: jest.fn() }),
+      getTestEffectRunner: () => ({
+        startTestEffect: jest.fn(),
+        setRb3LedState: jest.fn(),
+        setStarPower: jest.fn(),
+      }),
       getListenerLifecycle: () => ({ yargRb3: { getRb3Mode: () => 'none' } }),
       getSenderLifecycle: () => ({
         getOutputSenderStatus: jest.fn<() => OutputSenderStateSnapshot>(),

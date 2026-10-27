@@ -101,6 +101,7 @@ export const LIGHT = {
   SIMULATE_KEYFRAME: 'simulate-keyframe',
   SIMULATE_MEASURE: 'simulate-measure',
   SIMULATE_INSTRUMENT_NOTE: 'simulate-instrument-note',
+  SIMULATE_STAR_POWER: 'simulate-star-power',
   SIMULATE_POST_PROCESSING: 'simulate-post-processing',
   GET_AVAILABLE_CUES: 'get-available-cues',
   GET_AVAILABLE_AUDIO_CUES: 'get-available-audio-cues',

@@ -310,6 +310,7 @@ const ANSWERS: Api = {
   simulateKeyframe: async () => true,
   simulateMeasure: async () => true,
   simulateInstrumentNote: async () => accepted,
+  simulateStarPower: async () => accepted,
 }
 
 function isExport(name: string): name is keyof Api {

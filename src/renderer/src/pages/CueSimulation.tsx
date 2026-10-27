@@ -22,6 +22,10 @@ import CueSimulationGameType from './CueSimulation/CueSimulationGameType'
 import CueSimulationInstrument from './CueSimulation/CueSimulationInstrument'
 import CueSimulationMotion from './CueSimulation/CueSimulationMotion'
 import CueSimulationPostProcessing from './CueSimulation/CueSimulationPostProcessing'
+import CueSimulationStarPower, {
+  type StarPowerPlayer,
+  useStarPowerToggles,
+} from './CueSimulation/CueSimulationStarPower'
 import {
   startTestEffect,
   startRb3TestEffect,
@@ -33,6 +37,7 @@ import {
   simulateMeasure,
   simulateInstrumentNote,
   simulatePostProcessing,
+  simulateStarPower,
   stopMotionCueSimulation,
 } from '../ipcApi'
 import { useDmxPreview } from '@renderer/hooks/useDmxPreview'
@@ -304,6 +309,23 @@ const CueSimulation: React.FC = () => {
     }
   }
 
+  // Star power stays on in main until a stop, so a switch main took leaves a cue for it to end.
+  const handleSimulateStarPower = async (
+    player: StarPowerPlayer,
+    active: boolean,
+    players: StarPowerPlayer,
+  ): Promise<boolean> => {
+    const result = await simulateStarPower({ ...simulationContextNow(), player, active, players })
+    if (!result.success) {
+      log.warn(`Main refused the simulated star power: ${result.error ?? 'no reason given'}`)
+      return false
+    }
+    testCueGenerationRef.current += 1
+    testCueRunningRef.current = true
+    return true
+  }
+  const starPower = useStarPowerToggles(handleSimulateStarPower, `${testCueStops}:${locked}`)
+
   const handleRegistryChange = (type: CueRegistryType) => {
     if (type === selectedRegistryType) return
     releaseHeldGroup()
@@ -524,14 +546,23 @@ const CueSimulation: React.FC = () => {
               disabled={controllersBusy}
             />
           )}
-          {/* RB3 mode has no instrument-note song events: LED state drives it. */}
+          {/* RB3 mode has no instrument-note song events: LED state drives it. Main switches every
+              player's star power off on each stop and whenever an input or a restart takes the rig,
+              so the toggles show off again after any of them. */}
           {selectedRegistryType !== 'RB3E' && (
             <CueSimulationInstrument
               selectedInstrument={selectedInstrument}
               onInstrumentChange={setSelectedInstrument}
               onSimulateNote={(noteType) => void handleSimulateInstrumentNote(noteType)}
-              disabled={!selectedGroupId || locked}
-            />
+              disabled={!selectedGroupId || locked}>
+              <CueSimulationStarPower
+                active={starPower.active}
+                onToggle={starPower.toggle}
+                players={starPower.players}
+                onPlayersChange={starPower.setPlayers}
+                disabled={!selectedGroupId || locked}
+              />
+            </CueSimulationInstrument>
           )}
           {(showPostProcessing || advancedModeEnabled) && (
             <div className="mt-6 flex flex-col lg:flex-row lg:items-start gap-6">

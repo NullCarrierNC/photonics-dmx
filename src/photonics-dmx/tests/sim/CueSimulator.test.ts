@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, it, expect, jest } from '@jest/globals'
 import { CueSimulator } from '../../sim/CueSimulator'
 import type { SimSample, SimTimeline } from '../../sim/types'
+import type { StarPowerPlayers } from '../../sim/starPowerFrame'
 import { alt1DataDir } from '../helpers/retiredLibraries'
 
 // Loads a cue library and runs many virtual frames, and the first test also absorbs the library
@@ -299,5 +300,63 @@ describe('CueSimulator', () => {
     } finally {
       sim.dispose()
     }
+  })
+
+  describe('star power', () => {
+    const run = async (cue: string, durationMs: number) => {
+      const sim = await CueSimulator.create({
+        library: LIBRARY,
+        frontCount: 4,
+        backCount: 4,
+        bpm: 0,
+        sampleIntervalMs: 50,
+      })
+      try {
+        sim.setCue(cue)
+        sim.loadScenario([
+          { at: 500, starPower: [true, false, false, false] },
+          { at: 2500, starPower: [false, false, false, false] },
+        ])
+        return await sim.run(durationMs)
+      } finally {
+        sim.dispose()
+      }
+    }
+    const redAt = (timeline: SimTimeline, timeMs: number, id: string): number =>
+      sampleNearest(timeline, timeMs).lights[id]?.red ?? 0
+
+    // Intro is a green wash, so red shows the white star power overlay alone.
+    it("lights player 1's front and mirrored back light white over the look, then fades them", async () => {
+      const timeline = await run('Intro', 3500)
+
+      expect(redAt(timeline, 400, 'front-1')).toBe(0)
+      expect(redAt(timeline, 1000, 'front-1')).toBeGreaterThan(200)
+      expect(redAt(timeline, 1000, 'back-8')).toBeGreaterThan(200)
+      expect(redAt(timeline, 1000, 'front-2')).toBe(0)
+      expect(redAt(timeline, 1000, 'back-7')).toBe(0)
+      expect(redAt(timeline, 3400, 'front-1')).toBe(0)
+      expect(redAt(timeline, 3400, 'back-8')).toBe(0)
+    })
+
+    it('runs the star power cue under test with the players in its frames', async () => {
+      const timeline = await run('StarPower', 1500)
+
+      expect(redAt(timeline, 1000, 'front-1')).toBeGreaterThan(200)
+      expect(redAt(timeline, 1000, 'front-2')).toBe(0)
+    })
+
+    it('refuses a starPower step that does not give one to four booleans', async () => {
+      const sim = await CueSimulator.create({ library: LIBRARY, bpm: 0 })
+      try {
+        sim.setCue('Intro')
+        sim.schedule({
+          at: 100,
+          starPower: [true, false, false, false, false] as unknown as StarPowerPlayers,
+        })
+        await expect(sim.run(300)).rejects.toThrow(/one to four booleans/)
+      } finally {
+        sim.dispose()
+      }
+    })
   })
 })

@@ -3,6 +3,8 @@ import { describe, expect, it } from '@jest/globals'
 /* eslint-disable @typescript-eslint/no-require-imports */
 const {
   SETTINGS,
+  SCENARIOS,
+  scenarioFor,
   seededRandom,
   cuesInLibrary,
   listContent,
@@ -114,6 +116,30 @@ describe('motion cue listing', () => {
   it('lists nothing for a lighting library', () => {
     const library = { group: { id: 'yarg-fade' }, cues: [{ cueType: 'Menu' }] }
     expect(motionCuesInLibrary('yarg', 'yarg-fade.json', library)).toEqual([])
+  })
+})
+
+describe('fixed scenario', () => {
+  type Step = { at: number; starPower?: boolean[] }
+  const starPowerSteps = (steps: Step[]) =>
+    steps.filter((step) => step.starPower).map(({ at, starPower }) => ({ at, starPower }))
+
+  it("turns players' star power on and off within the run for the star power cue", () => {
+    const steps = starPowerSteps(scenarioFor('yarg', 'StarPower'))
+
+    expect(steps).toEqual([
+      { at: 0, starPower: [true, false, false, false] },
+      { at: 750, starPower: [true, true, false, false] },
+      { at: 2000, starPower: [false, true, false, false] },
+      { at: 3000, starPower: [false, false, false, false] },
+    ])
+    expect(Math.max(...steps.map((step) => step.at))).toBeLessThan(SETTINGS.durationMs)
+  })
+
+  it("runs every other cue with its domain's scenario alone", () => {
+    expect(scenarioFor('yarg', 'Intro')).toEqual(SCENARIOS.yarg)
+    expect(starPowerSteps(SCENARIOS.yarg)).toEqual([])
+    expect(scenarioFor('rb3', 'StarPower')).toEqual(SCENARIOS.rb3)
   })
 })
 

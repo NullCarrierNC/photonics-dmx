@@ -76,7 +76,11 @@ describe('simulation requests in each phase', () => {
           await consoleOpened
           return request()
         },
-        getTestEffectRunner: () => ({ startTestEffect, setRb3LedState: () => {} }),
+        getTestEffectRunner: () => ({
+          startTestEffect,
+          setRb3LedState: () => {},
+          setStarPower: () => {},
+        }),
       }),
     )
 

@@ -1,6 +1,13 @@
-import { describe, expect, it } from '@jest/globals'
+import { describe, expect, it, jest } from '@jest/globals'
 import { rigFiles, scenarioProblems } from '../../wireCheck/wireScenario'
-import { applyFrameEvent, levelAt, stageKitBytes } from '../../../photonics-dmx/sim/wire/playStep'
+import {
+  applyFrameEvent,
+  levelAt,
+  playStep,
+  stageKitBytes,
+} from '../../../photonics-dmx/sim/wire/playStep'
+import type { WireClock } from '../../../photonics-dmx/sim/wire/RealTimeClock'
+import type { WireRun } from '../../../photonics-dmx/sim/wire/WireRun'
 import type { CueData } from '../../../photonics-dmx/cues/types/cueTypes'
 import { DrumNoteType, InstrumentNoteType } from '../../../photonics-dmx/cues/types/cueTypes'
 
@@ -179,6 +186,57 @@ describe('wire scenarios', () => {
     expect(() => applyFrameEvent('drum-cowbell', frame, false)).toThrow(
       "Unknown YARG event 'drum-cowbell'",
     )
+  })
+
+  it('needs one to four booleans for the star power of a YARG step', () => {
+    const scenario = (starPower: unknown) => ({
+      name: 'x',
+      files: {},
+      steps: [{ type: 'yarg', cue: 'Intro', starPower, durationMs: 100 }],
+    })
+    const problem = 'steps[0].starPower must be one to four booleans, one per player'
+
+    expect(scenarioProblems(scenario([true, false, false, true]))).toEqual([])
+    expect(scenarioProblems(scenario([true, false]))).toEqual([])
+    expect(scenarioProblems(scenario([]))).toEqual([problem])
+    expect(scenarioProblems(scenario([true, false, false, false, false]))).toEqual([problem])
+    expect(scenarioProblems(scenario([1, 0, 0, 0]))).toEqual([problem])
+  })
+
+  it("carries a YARG step's star power on every frame, and none when the step names none", async () => {
+    const frames: CueData[] = []
+    const run = {
+      yarg: () => ({ processCueData: jest.fn((frame: CueData) => frames.push(frame)) }),
+    } as unknown as WireRun
+    let now = 0
+    const clock = {
+      getIntervalMs: () => 10,
+      getCurrentTimeMs: () => now,
+      advance: async (ms: number) => {
+        now += ms
+      },
+    } as unknown as WireClock
+
+    await playStep(run, clock, {
+      type: 'yarg',
+      cue: 'Intro',
+      starPower: [false, true, false, false],
+      durationMs: 100,
+    })
+    await playStep(run, clock, { type: 'yarg', cue: 'Intro', durationMs: 50 })
+
+    const lit = frames.filter((frame) => frame.starPowerActiveCount === 1)
+    expect(lit.length).toBeGreaterThan(1)
+    expect(lit[0]).toMatchObject({
+      playerStarPower: [
+        { amount: 0, isActive: false },
+        { amount: 255, isActive: true },
+        { amount: 0, isActive: false },
+        { amount: 0, isActive: false },
+      ],
+      starPowerMaxPercent: 100,
+    })
+    expect(frames.at(-1)).toMatchObject({ starPowerActiveCount: 0, starPowerMaxPercent: 0 })
   })
 
   it('writes StageKit commands as the datagram bytes RB3E sends', () => {

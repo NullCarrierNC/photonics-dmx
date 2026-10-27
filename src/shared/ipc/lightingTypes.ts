@@ -134,6 +134,18 @@ export interface LightingInvokeMap {
     }
     response: IpcSuccessResult | IpcErrorResult
   }
+  [LIGHT.SIMULATE_STAR_POWER]: {
+    request: {
+      player: 1 | 2 | 3 | 4
+      active: boolean
+      players?: 1 | 2 | 3 | 4
+      venueSize?: 'NoVenue' | 'Small' | 'Large'
+      bpm?: number
+      cueGroup?: string
+      effectId?: string | null
+    }
+    response: IpcSuccessResult | IpcErrorResult
+  }
   [LIGHT.GET_AVAILABLE_CUES]: {
     request: string | undefined
     response:

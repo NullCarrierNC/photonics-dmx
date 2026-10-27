@@ -70,6 +70,31 @@ const SCENARIOS = {
   ],
 }
 
+/**
+ * Steps a cue runs with on top of its domain's scenario, by domain and cue. Star power plays over
+ * a YARG look in a slot of its own, so only the star power cue runs with players' star power
+ * going on and off, and every other cue's fingerprint holds its own look.
+ */
+const CUE_SCENARIOS = {
+  yarg: {
+    StarPower: [
+      { at: 0, starPower: [true, false, false, false] },
+      { at: 750, starPower: [true, true, false, false] },
+      { at: 2000, starPower: [false, true, false, false] },
+      { at: 3000, starPower: [false, false, false, false] },
+    ],
+  },
+}
+
+/**
+ * @param {'yarg' | 'rb3' | 'audio'} domain
+ * @param {string} cue
+ * @returns {object[]} the steps `cue` runs with in the fixed run
+ */
+function scenarioFor(domain, cue) {
+  return [...SCENARIOS[domain], ...(CUE_SCENARIOS[domain]?.[cue] ?? [])]
+}
+
 const DOMAINS = /** @type {const} */ (['yarg', 'rb3', 'audio'])
 
 /** @param {string} text @returns {number} 32-bit FNV-1a */
@@ -569,6 +594,7 @@ module.exports = {
   SETTINGS,
   SIMULATOR_OPTIONS,
   SCENARIOS,
+  scenarioFor,
   DOMAINS,
   seededRandom,
   cuesInLibrary,

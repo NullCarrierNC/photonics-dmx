@@ -93,7 +93,11 @@ export function simulationHost(overrides: Partial<SimulationHost> = {}): Simulat
       getVenuePostProcessing: () => 'Default',
       setVenuePostProcessing: () => {},
     }),
-    getTestEffectRunner: () => ({ startTestEffect: () => {}, setRb3LedState: () => {} }),
+    getTestEffectRunner: () => ({
+      startTestEffect: () => {},
+      setRb3LedState: () => {},
+      setStarPower: () => {},
+    }),
     getListenerLifecycle: () => ({ yargRb3: { getRb3Mode: () => 'none' } }),
     getSenderLifecycle: () => ({
       getOutputSenderStatus: () => ({

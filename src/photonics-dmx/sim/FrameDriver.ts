@@ -4,6 +4,7 @@ import {
   DrumNoteType,
   InstrumentNoteType,
   defaultCueData,
+  isStarPowerActive,
   isStrobeCueType,
   ledAggregateMask,
   strobeStateOf,
@@ -11,6 +12,7 @@ import {
 import type { CueHandler } from '../cueHandlers/CueHandler'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
 import type { LedBanks, VenueSize } from './types'
+import { NO_STAR_POWER, starPowerFields, type StarPowerPlayers } from './starPowerFrame'
 
 /** Live, persistent frame state shared across dispatched frames. */
 export interface FrameState {
@@ -23,6 +25,8 @@ export interface FrameState {
   ledBanks?: LedBanks
   /** RB3 only: whether the fog machine is running. */
   fogState?: boolean
+  /** YARG only: whether each player in the song has star power active. */
+  starPower?: StarPowerPlayers
 }
 
 const LED_BANK_ORDER = ['red', 'green', 'blue', 'yellow'] as const
@@ -49,8 +53,10 @@ export interface SimDriver {
 /**
  * Synthesises one {@link CueData} frame from the live {@link FrameState} plus a per-frame
  * {@link FrameTransient}, then dispatches it to the {@link CueHandler} in the same order
- * as {@link YargNetworkListener.processCueData}: primary cue or strobe slot -> beat/measure ->
- * keyframe -> instrument notes -> vocal note edge.
+ * as {@link YargNetworkListener.processCueData}: primary cue or strobe slot -> star power ->
+ * beat/measure -> keyframe -> instrument notes -> vocal note edge. Star power is dispatched as the
+ * listener does, while any player's is active and on the frame after the last one ends, unless the
+ * cue under test is the star power cue itself.
  *
  * Frames carry `trackMode: 'simulated'` + `simulationCueGroup`, pinning cue resolution to the
  * library under test (see {@link CueRegistry.getCueImplementationFromGroup}). A `tracked` driver
@@ -58,6 +64,9 @@ export interface SimDriver {
  * registry to the library instead.
  */
 export class FrameDriver implements SimDriver {
+  /** Whether the last frame had any player's star power active. */
+  private starPowerWasActive = false
+
   constructor(
     private readonly handler: CueHandler,
     private readonly getState: () => FrameState,
@@ -79,6 +88,13 @@ export class FrameDriver implements SimDriver {
         ? this.handler.handleCue(state.cue, frame)
         : Promise.resolve()
 
+    const starPowerActive = isStarPowerActive(frame)
+    const starPowerDispatched =
+      (starPowerActive || this.starPowerWasActive) && state.cue !== CueType.StarPower
+        ? this.handler.handleCue(CueType.StarPower, frame)
+        : Promise.resolve()
+    this.starPowerWasActive = starPowerActive
+
     if (transient.beat === 'Strong') {
       this.handler.handleBeat()
     } else if (transient.beat === 'Measure') {
@@ -97,6 +113,7 @@ export class FrameDriver implements SimDriver {
         break
     }
     await cueDispatched
+    await starPowerDispatched
 
     for (const note of frame.drumNotes) {
       if (note !== DrumNoteType.None) {
@@ -156,6 +173,7 @@ export class FrameDriver implements SimDriver {
       beat: transient.beat ?? 'Off',
       keyframe: transient.keyframe ?? 'Off',
       bonusEffect: false,
+      ...starPowerFields(state.starPower ?? NO_STAR_POWER),
       trackMode: this.tracked ? 'tracked' : 'simulated',
       simulationCueGroup: this.simulationCueGroup,
     }
