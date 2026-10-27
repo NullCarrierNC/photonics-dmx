@@ -346,6 +346,7 @@ export class ListenerCoordinator {
       getMotionEnabled: this.deps.getMotionEnabled,
       runtimeBroadcaster: this.deps.runtimeBroadcaster,
       strobeState: this.deps.getChainFanout().strobeState,
+      starPowerShows: this.deps.getChainFanout().starPowerShows,
       replaceExisting: true,
     })
     primary?.addCueHandledListener(this.forwardCueHandled)

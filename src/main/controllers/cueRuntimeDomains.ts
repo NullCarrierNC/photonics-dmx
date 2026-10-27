@@ -1,5 +1,6 @@
 import type { StrobeStateManager } from '../../photonics-dmx/controllers/StrobeStateManager'
 import { CueHandler } from '../../photonics-dmx/cueHandlers/CueHandler'
+import type { StarPowerShowState } from '../../photonics-dmx/cueHandlers/StarPowerSlot'
 import { MotionSelectionCoordinator } from '../../photonics-dmx/cueHandlers/MotionSelectionCoordinator'
 import { getCueRegistry } from '../../photonics-dmx/cues/registries/cueRegistries'
 import type { CueRegistry } from '../../photonics-dmx/cues/registries/CueRegistry'
@@ -96,6 +97,8 @@ export interface DomainChainHandlerOptions {
   runtimeBroadcaster: RuntimeBroadcaster
   /** The strobe slot the publisher reads, shared by every handler on the graph. */
   strobeState: StrobeStateManager
+  /** Whether the star power overlay shows, shared by every handler on the graph. */
+  starPowerShows: StarPowerShowState
   /**
    * Replace a handler already in the slot. A listener enabling owns the domain and rebuilds; the
    * simulation top-up only fills empty slots so it never discards a running handler.
@@ -139,6 +142,7 @@ export function buildDomainChainHandlers(
       registry: row.registry(),
       motionCoordinator,
       strobeState: options.strobeState,
+      starPowerShows: options.starPowerShows,
     })
     handler.setMotionEnabled(options.getMotionEnabled())
     handler.setManualMotionRef(options.getActiveMotionCueRef())

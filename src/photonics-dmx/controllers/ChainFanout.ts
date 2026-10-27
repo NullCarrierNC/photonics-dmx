@@ -3,6 +3,7 @@ import { AudioConfig, AudioLightingData } from '../listeners/Audio/AudioTypes'
 import { CueData, CueType, DrumNoteType, InstrumentNoteType } from '../cues/types/cueTypes'
 import type { CueRuntime } from '../cueHandlers/CueRuntime'
 import { Rb3MenuCueDispatch } from '../cueHandlers/Rb3MenuCueHandler'
+import { StarPowerShowState } from '../cueHandlers/StarPowerSlot'
 import type { SongEventCondition } from './sequencer/interfaces'
 import { RigChain } from './RigChain'
 import { StrobeStateManager, type StrobeOutputGate } from './StrobeStateManager'
@@ -41,6 +42,8 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   private readonly audioFailures = new RigCueFailures()
   /** The strobe slot every chain's cue handlers set and the publisher reads. */
   public readonly strobeState: StrobeStateManager
+  /** Whether any chain's star power overlay shows, which the accessory triggers follow. */
+  public readonly starPowerShows = new StarPowerShowState()
   /** The rates the publisher and the wire outputs send the chains at. */
   public readonly outputPacing = new OutputPacing()
 

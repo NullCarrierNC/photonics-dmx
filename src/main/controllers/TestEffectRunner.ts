@@ -1,6 +1,7 @@
 import {
   CueData,
   CueType,
+  STAR_POWER_PLAYERS,
   StrobeState,
   getCueTypeFromId,
   ledAggregateMask,
@@ -14,8 +15,10 @@ import { createLogger } from '../../shared/logger'
 import {
   NO_STAR_POWER,
   starPowerFields,
+  starPowerPlayers,
   type StarPowerPlayers,
 } from '../../photonics-dmx/sim/starPowerFrame'
+import type { StarPowerRequest } from '../ipc/validation/cueValidation'
 const log = createLogger('TestEffectRunner')
 
 /** RB3 StageKit LED bank masks (each 8 bits) plus fog, as the simulator drives them. */
@@ -51,13 +54,18 @@ export interface TestCueDispatcher {
   /** Dispatch an RB3 LED/fog edge (led-N / led-N-off / fog-on / fog-off) to this domain's
    *  song-event path. Only the RB3 dispatcher provides this; other domains omit it. */
   songEvent?: (condition: SongEventCondition) => void
+  /** Stop this domain's star power overlay on every chain. Only the YARG dispatcher provides this. */
+  stopStarPower?: () => void
 }
 
 /**
- * Runs test effects (interval-driven cue firing for UI preview)
+ * Runs test effects (interval-driven cue firing for UI preview). Every frame also goes to the star
+ * power slot, and the frames run while a test cue does or a simulated player's star power is on.
  */
 export class TestEffectRunner {
   private testEffectInterval: NodeJS.Timeout | null = null
+  /** The test cue the frames dispatch, once its start has armed it. */
+  private testCue: CueType | null = null
   /** Bumped by every start and stop, so only the latest start arms the interval once init lands. */
   private startGeneration = 0
   private testVenueSize: 'NoVenue' | 'Small' | 'Large' = 'Large'
@@ -98,9 +106,31 @@ export class TestEffectRunner {
     this.emitRb3Edges(before)
   }
 
-  /** Set the simulated players' star power, which every dispatched frame carries from then on. */
-  public setStarPower(players: StarPowerPlayers): void {
-    this.starPower = players
+  /**
+   * Switches one simulated player's star power on or off, which every frame carries from then on
+   * for the request's count of players in the song. A new count stops the overlay, so its next run
+   * splits the rig for the new players. While no test cue runs, the request's venue, tempo and cue
+   * group set the frames'. A switch sends a frame at once.
+   */
+  public setStarPower(
+    request: Pick<
+      StarPowerRequest,
+      'player' | 'active' | 'players' | 'venueSize' | 'bpm' | 'cueGroup'
+    >,
+  ): void {
+    const { player, active, players = STAR_POWER_PLAYERS.length } = request
+    if (players !== this.starPower.length) this.dispatcher.stopStarPower?.()
+    this.starPower = starPowerPlayers(players, (p) =>
+      p === player ? active : this.starPower[p - 1] ?? false,
+    )
+    if (this.testCue === null) {
+      this.testVenueSize = request.venueSize ?? 'Small'
+      this.testBpm = request.bpm ?? 120
+      this.testCueGroup = request.cueGroup
+    }
+    this.dispatcher.ensureHandlers()
+    this.sendFrame()
+    this.syncFrames()
   }
 
   private emitRb3Edges(before: { mask: number; fog: boolean }): void {
@@ -127,7 +157,8 @@ export class TestEffectRunner {
       `TestEffectRunner.startTestEffect effectId: ${effectId}, venueSize: ${venueSize}, BPM: ${bpm}, cueGroup: ${cueGroup ?? 'none'}`,
     )
 
-    this.clearTestInterval()
+    this.testCue = null
+    this.syncFrames()
     const generation = ++this.startGeneration
 
     this.testVenueSize = venueSize ?? 'Large'
@@ -152,6 +183,7 @@ export class TestEffectRunner {
   /** Ends a running test effect without touching the rig, for a teardown disposing its chains. */
   public cancel(): void {
     this.startGeneration++
+    this.testCue = null
     this.clearTestInterval()
     this.effectId = null
     this.testCueGroup = undefined
@@ -195,10 +227,18 @@ export class TestEffectRunner {
       return
     }
 
-    this.clearTestInterval()
-    this.testEffectInterval = setInterval(() => {
-      this.testCue(cue, effectId)
-    }, 16)
+    this.testCue = cue
+    this.syncFrames()
+  }
+
+  /** Runs the frames while a test cue runs or a simulated player's star power is on. */
+  private syncFrames(): void {
+    const wanted = this.testCue !== null || this.starPower.some(Boolean)
+    if (!wanted) {
+      this.clearTestInterval()
+    } else if (!this.testEffectInterval) {
+      this.testEffectInterval = setInterval(() => this.sendFrame(), 16)
+    }
   }
 
   private clearTestInterval(): void {
@@ -217,7 +257,10 @@ export class TestEffectRunner {
     return positions
   }
 
-  private testCue(cue: CueType, cueId: string): void {
+  /** Sends one frame: the test cue's dispatch, then the star power slot's. */
+  private sendFrame(): void {
+    const cue = this.testCue
+    const cueId = cue === null ? 'None' : this.effectId ?? cue
     let strobe: StrobeState = 'Strobe_Off' as StrobeState
     if (cueId.indexOf('Strobe') > -1) {
       strobe = cueId as StrobeState
@@ -263,7 +306,8 @@ export class TestEffectRunner {
     try {
       // Dispatch through the injected domain dispatcher — `startInternal` guarantees this
       // domain's handlers exist on every chain, so this reaches every rig in lockstep.
-      this.dispatcher.dispatch(cue, data)
+      if (cue !== null) this.dispatcher.dispatch(cue, data)
+      if (cue !== CueType.StarPower) this.dispatcher.dispatch(CueType.StarPower, data)
       sendToAllWindows(RENDERER_RECEIVE.CUE_HANDLED, data)
     } catch (error) {
       log.error('Error handling cue:', error)

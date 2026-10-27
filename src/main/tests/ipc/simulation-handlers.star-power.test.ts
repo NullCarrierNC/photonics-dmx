@@ -1,123 +1,187 @@
-import { beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { withCollaboratorGetters } from './managerFacades'
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+import * as path from 'path'
 
 jest.mock('../../utils/windowUtils', () => ({
   sendToAllWindows: jest.fn(),
+  hasBrowserWindows: () => false,
+  mainRuntimeBroadcaster: { emit: jest.fn(), wants: () => false },
 }))
 
+import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
+import { RigChain } from '../../../photonics-dmx/controllers/RigChain'
+import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
+import { NodeCueLoader } from '../../../photonics-dmx/cues/node/loader/NodeCueLoader'
+import { EffectLoader } from '../../../photonics-dmx/cues/node/loader/EffectLoader'
+import { getCueRegistry } from '../../../photonics-dmx/cues/registries/cueRegistries'
+import { AudioCueRegistry } from '../../../photonics-dmx/cues/registries/AudioCueRegistry'
+import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
+import { VirtualTime } from '../../../photonics-dmx/sim/VirtualTime'
+import { buildSimRig } from '../../../photonics-dmx/sim/simRig'
+import { shippedLibraries } from '../../../photonics-dmx/tests/helpers/shippedLibraries'
+import { buildDomainChainHandlers } from '../../controllers/cueRuntimeDomains'
+import { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
+import { TestEffectRunner } from '../../controllers/TestEffectRunner'
 import { setupSimulationHandlers } from '../../ipc/simulation-handlers'
 import { LIGHT } from '../../../shared/ipcChannels'
-import { ChainFanout } from '../../../photonics-dmx/controllers/ChainFanout'
-import { MotionCueSimulator } from '../../controllers/MotionCueSimulator'
-import { CueType, type CueData } from '../../../photonics-dmx/cues/types/cueTypes'
-import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
-import { calledFromRenderer } from '../helpers/rendererEvent'
+import { fakeIpcMain, simulationHost } from '../helpers/simulationHost'
 
-type Handler = (...args: unknown[]) => Promise<unknown> | unknown
+const DEFAULTS = path.resolve(__dirname, '../../../../resources/defaults')
+const STAGEKIT = 'yarg-stagekit'
+const CONTEXT = { cueGroup: STAGEKIT, venueSize: 'Large', bpm: 120 }
+
+let vt: VirtualTime
+
+beforeEach(async () => {
+  vt = new VirtualTime({ frameStepMs: 10 })
+  vt.install()
+  getCueRegistry('yarg').reset()
+  const loader = new NodeCueLoader({
+    shipped: shippedLibraries(),
+    baseDir: DEFAULTS,
+    registries: {
+      yarg: getCueRegistry('yarg'),
+      rb3: getCueRegistry('rb3'),
+      audio: AudioCueRegistry.getInstance(),
+    },
+    effectLoader: new EffectLoader({ baseDir: DEFAULTS, shipped: shippedLibraries() }),
+    runtimeBroadcaster: noopRuntimeBroadcaster(),
+  })
+  await loader.loadAll()
+})
+
+afterEach(() => {
+  vt.dispose()
+  getCueRegistry('yarg').reset()
+  getCueRegistry('rb3').reset()
+  AudioCueRegistry.getInstance().reset()
+})
+
+/**
+ * One four-front, four-back rig on the shipped cues, with the simulation handlers and the YARG test
+ * effect runner over it.
+ */
+function simulatedRig() {
+  const chain = new RigChain({
+    outputPacing: new OutputPacing(),
+    rigId: 'a',
+    config: buildSimRig(4, 4, 0),
+    clock: vt,
+    isPrimary: true,
+  })
+  const fanout = new ChainFanout()
+  fanout.setChains([chain])
+  const ensureHandlers = (): void => {
+    buildDomainChainHandlers('yarg', [chain], {
+      getMotionEnabled: () => false,
+      getMotionCueMinimumHoldMs: () => 0,
+      getMotionCueProbabilityPercent: () => 0,
+      getActiveMotionCueRef: () => null,
+      runtimeBroadcaster: noopRuntimeBroadcaster(),
+      strobeState: fanout.strobeState,
+      starPowerShows: fanout.starPowerShows,
+      replaceExisting: false,
+    })
+  }
+  const runner = new TestEffectRunner(
+    { getChainFanout: () => fanout, ensureInitialized: async () => {} },
+    {
+      ensureHandlers,
+      dispatch: (cue, data) => void fanout.handleCue(cue, data),
+      stopActiveCue: () => fanout.stopActiveCue(),
+    },
+  )
+  const songEvents = jest.spyOn(chain.sequencer, 'handleSongEvent')
+  const { ipcMain, invoke } = fakeIpcMain()
+  setupSimulationHandlers(
+    ipcMain,
+    simulationHost({
+      getMotionCueSimulator: () => new MotionCueSimulator({ getChainFanout: () => fanout }),
+      getChainFanout: () => fanout,
+      ensureChainsHaveHandlersForSimulation: ensureHandlers,
+      stopTestEffect: () => runner.stopTestEffect(),
+      getTestEffectRunner: () => runner,
+    }),
+  )
+  const front = chain.dmxLightManager.getLights(['front'], ['all'])
+  /** What front light `index` shows, as its lowest and highest colour channel. */
+  const shows = (index: number) => {
+    const state = chain.lightStateManager.getLightState(front[index].id)
+    const channels = state ? [state.red, state.green, state.blue] : [0, 0, 0]
+    return { min: Math.min(...channels), max: Math.max(...channels) }
+  }
+  return {
+    invoke,
+    starPower: (player: number, active: boolean) =>
+      invoke(LIGHT.SIMULATE_STAR_POWER, { ...CONTEXT, player, active }),
+    startTestCue: (effectId: string) => invoke(LIGHT.START_TEST_EFFECT, { ...CONTEXT, effectId }),
+    stopTestCue: () => invoke(LIGHT.STOP_TEST_EFFECT),
+    starPowerEvents: () =>
+      songEvents.mock.calls.map(([event]) => event).filter((e) => e.startsWith('star-power')),
+    shows,
+    dispose: () => {
+      runner.cancel()
+      chain.dispose()
+    },
+  }
+}
 
 describe('simulated star power', () => {
-  let handlers: Map<string, Handler>
-  let fanout: ChainFanout
-  let dispatched: Array<{ cue: CueType; frame: CueData }>
-  let setStarPower: jest.Mock
+  it("gives a player's on event a frame after the switch and lights that player's quarter", async () => {
+    const rig = simulatedRig()
 
-  beforeEach(() => {
-    handlers = new Map()
-    dispatched = []
-    setStarPower = jest.fn()
-    const ipc = {
-      handle: jest.fn((channel: string, h: Handler) =>
-        handlers.set(channel, calledFromRenderer(h)),
-      ),
-      on: jest.fn(),
-    }
-    fanout = new ChainFanout()
-    fanout.setChains([{ rigId: 'a', isPrimary: true } as unknown as RigChain])
-    jest.spyOn(fanout, 'handleCue').mockImplementation(async (cue, frame) => {
-      dispatched.push({ cue, frame })
-    })
-    jest.spyOn(fanout, 'stopActiveCue').mockImplementation(() => {})
-    jest.spyOn(fanout, 'dropCueHandlers').mockImplementation(() => {})
-    jest.spyOn(fanout, 'blackout').mockImplementation(async () => {})
-    const motionCueSimulator = new MotionCueSimulator({ getChainFanout: () => fanout })
-    const controllerManager = withCollaboratorGetters({
-      setOnConsoleEnter: jest.fn(),
-      addSimulationParticipant: jest.fn(),
-      addOnControllerRestart: jest.fn(),
-      getChainFanout: () => fanout,
-      getMotionCueSimulator: () => motionCueSimulator,
-      getIsInitialized: () => true,
-      getIsRb3Enabled: () => false,
-      getIsYargEnabled: () => false,
-      getIsAudioEnabled: () => false,
-      ensureChainsHaveHandlersForSimulation: jest.fn(),
-      getVenueFrameProcessor: () => ({ getVenuePostProcessing: () => 'Default' }),
-      stopTestEffect: jest.fn(async () => {}),
-      setStarPower,
-      init: jest.fn(),
-    })
-    setupSimulationHandlers(
-      ipc as never,
-      controllerManager as unknown as Parameters<typeof setupSimulationHandlers>[1],
-    )
+    expect(await rig.starPower(1, true)).toEqual({ success: true })
+    await vt.advance(16)
+    expect(rig.starPowerEvents()).toEqual(['star-power-1-on'])
+
+    await vt.advance(100)
+    expect(rig.shows(0).min).toBeGreaterThan(200)
+    expect(rig.shows(1).max).toBe(0)
+    rig.dispose()
   })
 
-  const starPower = (payload: unknown) => handlers.get(LIGHT.SIMULATE_STAR_POWER)!({}, payload)
-  const stop = () => handlers.get(LIGHT.STOP_TEST_EFFECT)!({})
-  const starPowerFrames = () =>
-    dispatched.filter((call) => call.cue === CueType.StarPower).map((call) => call.frame)
-  const activePlayers = (frame: CueData) =>
-    (frame.playerStarPower ?? []).map((player) => player.isActive)
+  it("gives a player's off event on the switch and fades that player's quarter out", async () => {
+    const rig = simulatedRig()
+    await rig.starPower(1, true)
+    await vt.advance(500)
 
-  it("dispatches star power while a player's is on and once more on the switch that ends the last", async () => {
-    await starPower({ player: 1, active: true })
-    await starPower({ player: 2, active: true })
-    await starPower({ player: 1, active: false })
-    await starPower({ player: 2, active: false })
-    await starPower({ player: 2, active: false })
+    await rig.starPower(1, false)
+    expect(rig.starPowerEvents()).toEqual(['star-power-1-on', 'star-power-1-off'])
 
-    expect(starPowerFrames().map(activePlayers)).toEqual([
-      [true, false, false, false],
-      [true, true, false, false],
-      [false, true, false, false],
-      [false, false, false, false],
-    ])
-    expect(starPowerFrames().map((frame) => frame.starPowerActiveCount)).toEqual([1, 2, 1, 0])
+    await vt.advance(3000)
+    expect(rig.shows(0).max).toBe(0)
+    rig.dispose()
   })
 
-  it('runs the test cue with the star power frame before star power, and tells the test effect', async () => {
-    const result = await starPower({
-      player: 4,
-      active: true,
-      effectId: CueType.Chorus,
-      cueGroup: 'yarg-stagekit',
-    })
+  it("lights a player's quarter over a running test cue's look", async () => {
+    const rig = simulatedRig()
+    expect(await rig.startTestCue('Intro')).toEqual({ success: true })
+    await vt.advance(300)
+    expect(rig.shows(1).max).toBeGreaterThan(0)
 
-    expect(result).toEqual({ success: true })
-    expect(dispatched.map((call) => call.cue)).toEqual([CueType.Chorus, CueType.StarPower])
-    expect(activePlayers(dispatched[0].frame)).toEqual([false, false, false, true])
-    expect(setStarPower).toHaveBeenLastCalledWith([false, false, false, true])
-  })
+    await rig.starPower(1, true)
+    await vt.advance(116)
 
-  it('dispatches a star power test cue once', async () => {
-    await starPower({
-      player: 1,
-      active: true,
-      effectId: CueType.StarPower,
-      cueGroup: 'yarg-stagekit',
-    })
-
-    expect(dispatched.map((call) => call.cue)).toEqual([CueType.StarPower])
+    expect(rig.starPowerEvents()).toEqual(['star-power-1-on'])
+    expect(rig.shows(0).min).toBeGreaterThan(200)
+    expect(rig.shows(1).min).toBeLessThan(200)
+    rig.dispose()
   })
 
   it("switches every player's star power off on Stop Test Cue", async () => {
-    await starPower({ player: 1, active: true })
+    const rig = simulatedRig()
+    await rig.starPower(1, true)
+    await vt.advance(500)
 
-    await stop()
-    await starPower({ player: 2, active: true })
+    expect(await rig.stopTestCue()).toBe(true)
+    await vt.advance(500)
+    expect(rig.shows(0).max).toBe(0)
 
-    expect(fanout.stopActiveCue).toHaveBeenCalledWith('yarg')
-    expect(starPowerFrames().map(activePlayers).at(-1)).toEqual([false, true, false, false])
+    await rig.starPower(2, true)
+    await vt.advance(116)
+    expect(rig.starPowerEvents()).toEqual(['star-power-1-on', 'star-power-2-on'])
+    expect(rig.shows(0).max).toBe(0)
+    expect(rig.shows(1).min).toBeGreaterThan(200)
+    rig.dispose()
   })
 
   it.each([
@@ -125,11 +189,14 @@ describe('simulated star power', () => {
     ['a missing active flag', { player: 1 }],
     ['an unknown cue', { player: 1, active: true, effectId: 'not-a-cue' }],
     ['a payload that is not an object', 'on'],
-  ])('refuses %s without dispatching', async (_case, payload) => {
-    const result = await starPower(payload)
+  ])('refuses %s and leaves the rig dark', async (_case, payload) => {
+    const rig = simulatedRig()
 
-    expect(result).toMatchObject({ success: false })
-    expect(dispatched).toEqual([])
-    expect(setStarPower).not.toHaveBeenCalled()
+    expect(await rig.invoke(LIGHT.SIMULATE_STAR_POWER, payload)).toMatchObject({ success: false })
+    await vt.advance(116)
+
+    expect(rig.starPowerEvents()).toEqual([])
+    expect(rig.shows(0).max).toBe(0)
+    rig.dispose()
   })
 })

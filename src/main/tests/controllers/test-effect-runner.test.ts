@@ -276,7 +276,7 @@ describe('TestEffectRunner star power', () => {
       await Promise.resolve()
       await Promise.resolve()
 
-      runner.setStarPower([false, false, true, false])
+      runner.setStarPower({ player: 3, active: true })
       jest.advanceTimersByTime(16 * 3)
       expect(lastFrame(fanout).playerStarPower.map((player) => player.isActive)).toEqual([
         false,
@@ -286,6 +286,13 @@ describe('TestEffectRunner star power', () => {
       ])
       expect(lastFrame(fanout).starPowerActiveCount).toBe(1)
 
+      runner.setStarPower({ player: 1, active: true, players: 2 })
+      jest.advanceTimersByTime(16)
+      expect(lastFrame(fanout).playerStarPower.map((player) => player.isActive)).toEqual([
+        true,
+        false,
+      ])
+
       await runner.stopTestEffect()
       runner.startTestEffect('StarPower')
       await Promise.resolve()
@@ -293,6 +300,60 @@ describe('TestEffectRunner star power', () => {
       jest.advanceTimersByTime(16)
       expect(lastFrame(fanout).starPowerActiveCount).toBe(0)
       await runner.stopTestEffect()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+})
+
+describe('TestEffectRunner star power with no test cue', () => {
+  it("sends frames while a player's star power is on and one on the switch that ends it", () => {
+    jest.useFakeTimers()
+    try {
+      const fanout = makeFanout([makeChainStub('a')])
+      const ctx: TestEffectRunnerContext = {
+        getChainFanout: () => fanout,
+        ensureInitialized: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      }
+      const runner = new TestEffectRunner(ctx, makeDispatcher(fanout, jest.fn()))
+      const dispatched = (): unknown[] =>
+        (fanout.handleCue as jest.Mock).mock.calls.map(([cue]) => cue)
+
+      runner.setStarPower({ player: 1, active: true })
+      jest.advanceTimersByTime(16 * 3)
+      expect(dispatched()).toEqual(Array(4).fill('StarPower'))
+      ;(fanout.handleCue as jest.Mock).mockClear()
+      runner.setStarPower({ player: 1, active: false })
+      jest.advanceTimersByTime(16 * 3)
+      expect(dispatched()).toEqual(['StarPower'])
+      expect(jest.getTimerCount()).toBe(0)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('stops the overlay when the count of players changes, so its next run splits the rig anew', () => {
+    jest.useFakeTimers()
+    try {
+      const fanout = makeFanout([makeChainStub('a')])
+      const ctx: TestEffectRunnerContext = {
+        getChainFanout: () => fanout,
+        ensureInitialized: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      }
+      const stopStarPower = jest.fn()
+      const runner = new TestEffectRunner(ctx, {
+        ...makeDispatcher(fanout, jest.fn()),
+        stopStarPower,
+      })
+
+      runner.setStarPower({ player: 1, active: true, players: 4 })
+      runner.setStarPower({ player: 1, active: false, players: 4 })
+      expect(stopStarPower).not.toHaveBeenCalled()
+
+      runner.setStarPower({ player: 1, active: true, players: 1 })
+      expect(stopStarPower).toHaveBeenCalledTimes(1)
+      runner.setStarPower({ player: 1, active: false, players: 1 })
+      expect(stopStarPower).toHaveBeenCalledTimes(1)
     } finally {
       jest.useRealTimers()
     }

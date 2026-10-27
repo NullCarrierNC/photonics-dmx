@@ -4,6 +4,7 @@
 import type { Rb3Difficulty, Rb3TrackType } from '../../listeners/RB3/rb3eTypes'
 import { CueType } from './cueTypeCatalog'
 import { DrumNoteType, InstrumentNoteType } from './noteEvents'
+import type { StarPowerEvent } from './starPower'
 
 /** Runtime arrays for CueData union types (single source of truth for property metadata and UI dropdowns). */
 export const VENUE_SIZES = ['NoVenue', 'Small', 'Large'] as const
@@ -115,6 +116,8 @@ export type CueData = {
   playerStarPower?: ReadonlyArray<{ amount: number; isActive: boolean }>
   starPowerActiveCount?: number
   starPowerMaxPercent?: number
+  /** The per-player star power edges this dispatch carries, which the cue handler works out. */
+  starPowerEvents?: readonly StarPowerEvent[]
 
   // Cue history and context
   previousCue?: CueType
