@@ -4,6 +4,7 @@ import type { RigChain } from '../../../photonics-dmx/controllers/RigChain'
 import type { DmxLightManager } from '../../../photonics-dmx/controllers/DmxLightManager'
 import type { Sequencer } from '../../../photonics-dmx/controllers/sequencer/Sequencer'
 import { StrobeStateManager } from '../../../photonics-dmx/controllers/StrobeStateManager'
+import { StarPowerShowState } from '../../../photonics-dmx/cueHandlers/StarPowerSlot'
 
 function makeChainStub(rigId: string, isPrimary: boolean): RigChain {
   return {
@@ -31,6 +32,7 @@ function options(replaceExisting: boolean) {
     getActiveMotionCueRef: () => null,
     runtimeBroadcaster: { emit: jest.fn() },
     strobeState: new StrobeStateManager(),
+    starPowerShows: new StarPowerShowState(),
     replaceExisting,
   }
 }

@@ -310,6 +310,7 @@ export class WireRun {
     const handler = new CueHandler(this.chain.dmxLightManager, this.chain.sequencer, {
       registry,
       strobeState: this.fanout.strobeState,
+      starPowerShows: this.fanout.starPowerShows,
       ...MANUAL_MOTION_TIMING,
     })
     setManualMotion(handler, registry, this.options.motion ?? null)

@@ -1,4 +1,8 @@
-/** The star power overlay one rig's cue handler runs, and the star power events its cues see. */
+/**
+ * The star power overlay one rig's cue handler runs, the star power events its cues see, and whether
+ * any rig's overlay shows a player's star power.
+ */
+import { EventEmitter } from 'events'
 import {
   CueType,
   isStarPowerActive,
@@ -9,8 +13,26 @@ import {
 import type { INetCue } from '../cues/interfaces/INetCue'
 import type { ILightingController } from '../controllers/sequencer/interfaces'
 
+/**
+ * Whether the star power overlay shows a player's star power on any rig, which each rig's slot claims
+ * while its overlay does. Emits `change` with the new answer each time it changes.
+ */
+export class StarPowerShowState extends EventEmitter {
+  private readonly showing = new Set<object>()
+
+  public set(claimant: object, shows: boolean): void {
+    const before = this.showing.size > 0
+    if (shows) this.showing.add(claimant)
+    else this.showing.delete(claimant)
+    const after = this.showing.size > 0
+    if (after !== before) this.emit('change', after)
+  }
+}
+
 export interface StarPowerSlotDeps {
   sequencer: Pick<ILightingController, 'handleSongEvent'>
+  /** Shared by every rig's slot. */
+  shows: StarPowerShowState
   /** Whether a chart blackout holds the rig dark. */
   chartBlackoutHeld: () => boolean
   /** The star power cue a frame plays, or null while no library has one. */
@@ -65,6 +87,7 @@ export class StarPowerSlot {
       !held && (active || (this.current !== null && events.length > 0))
         ? this.runOverlay(frame, data, events, active)
         : null
+    this.deps.shows.set(this, active && Boolean(this.current?.cue))
     for (const event of events) this.deps.sequencer.handleSongEvent(event)
     await overlay
     return active || events.length > 0
@@ -75,6 +98,7 @@ export class StarPowerSlot {
     const cue = this.current?.cue
     this.current = null
     if (cue) this.deps.stop(cue)
+    this.deps.shows.set(this, false)
   }
 
   /** Forgets the players the events reached, so the next frame's events start from all off. */

@@ -268,6 +268,7 @@ export class ControllerGraph {
       getActiveMotionCueRef: () => readMotionPrefs(config, domain).activeCueRef,
       runtimeBroadcaster: mainRuntimeBroadcaster,
       strobeState: this.deps.chainFanout.strobeState,
+      starPowerShows: this.deps.chainFanout.starPowerShows,
       replaceExisting: false,
     })
   }

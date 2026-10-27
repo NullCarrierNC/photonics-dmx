@@ -89,6 +89,7 @@ function simulatedRig(queue?: Promise<void>) {
       getActiveMotionCueRef: () => null,
       runtimeBroadcaster: noopRuntimeBroadcaster(),
       strobeState: fanout.strobeState,
+      starPowerShows: fanout.starPowerShows,
       replaceExisting: false,
     })
   }

@@ -5,13 +5,7 @@ import type {
   DmxAccessory,
   TriggeredAccessory,
 } from '../types/accessories'
-import {
-  isCueType,
-  isStarPowerActive,
-  startsLook,
-  type CueData,
-  type CueType,
-} from '../cues/types/cueTypes'
+import { isCueType, startsLook, type CueData, type CueType } from '../cues/types/cueTypes'
 import type { AccessoryOutputState } from './AccessoryOutputState'
 import type { MasterOutputState } from './MasterOutputState'
 import { monotonicNowMs } from '../../shared/time'
@@ -108,13 +102,13 @@ export class AccessoryRuntime {
   private readonly cooldownsLeft = new Map<string, number>()
   private list: readonly DmxAccessory[] = []
   private yargFog = false
-  private yargStarPower = false
   private yargBonus = false
   /** The hold of the call that turned the bonus on. Null while the bonus is off. */
   private bonusHold: TimerHandle | null = null
   private yargCue: CueType | null = null
   private rb3Fog = false
   private strobe = false
+  private starPower = false
   private readonly unsubscribes: Array<() => void>
 
   constructor(private readonly deps: AccessoryRuntimeDeps) {
@@ -144,8 +138,8 @@ export class AccessoryRuntime {
   }
 
   /**
-   * One YARG frame. Fog, star power and a new lighting cue are taken on their edges, and each rise of
-   * the bonus effect is one bonus call.
+   * One YARG frame. Fog and a new lighting cue are taken on their edges, and each rise of the bonus
+   * effect is one bonus call.
    */
   public observeCueFrame(frame: CueData): void {
     if (frame.trackMode === 'simulated') return
@@ -156,12 +150,6 @@ export class AccessoryRuntime {
     if (frame.bonusEffect !== this.yargBonus) {
       this.yargBonus = frame.bonusEffect
       if (frame.bonusEffect) this.bonusCalled(frame.beatsPerMinute)
-    }
-    const starPower = isStarPowerActive(frame)
-    if (starPower !== this.yargStarPower) {
-      this.yargStarPower = starPower
-      if (starPower) this.fireGame((t) => t.type === 'star-power', 'star-power')
-      else this.release((holder) => holder === 'star-power')
     }
     const cue = frame.lightingCue
     if (
@@ -192,6 +180,17 @@ export class AccessoryRuntime {
     this.strobe = active
     if (active) this.fireGame((t) => t.type === 'strobe', 'strobe')
     else this.release((holder) => holder === 'strobe')
+  }
+
+  /**
+   * Whether the star power overlay shows a player's star power, on every change. It does not while
+   * a chart blackout or the Fallback holds it back.
+   */
+  public starPowerChanged(active: boolean): void {
+    if (active === this.starPower) return
+    this.starPower = active
+    if (active) this.fireGame((t) => t.type === 'star-power', 'star-power')
+    else this.release((holder) => holder === 'star-power')
   }
 
   /**
@@ -261,21 +260,19 @@ export class AccessoryRuntime {
     this.yargFog = false
     this.yargBonus = false
     this.clearBonus()
-    this.yargStarPower = false
     this.yargCue = null
     this.rb3Fog = false
     this.endGameBursts()
   }
 
   /**
-   * The game went quiet, so the fog, bonus effect, star power and lighting cue it held are off until
-   * it reports them again, and every burst it started ends.
+   * The game went quiet, so the fog, bonus effect and lighting cue it held are off until it reports
+   * them again, and every burst it started ends.
    */
   public gameWentQuiet(): void {
     this.yargFog = false
     this.yargBonus = false
     this.clearBonus()
-    this.yargStarPower = false
     this.yargCue = null
     this.rb3Fog = false
     this.endGameBursts()

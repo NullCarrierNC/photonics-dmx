@@ -26,7 +26,7 @@ import type { MotionCueChangePayload } from '../../shared/ipc/common'
 import { createLogger } from '../../shared/logger'
 import { monotonicNowMs } from '../../shared/time'
 import { MotionSelectionCoordinator, type MotionChangeChannel } from './MotionSelectionCoordinator'
-import { StarPowerSlot } from './StarPowerSlot'
+import { StarPowerShowState, StarPowerSlot } from './StarPowerSlot'
 
 const log = createLogger('CueHandler')
 
@@ -71,6 +71,11 @@ export type CueHandlerOptions = {
    * handler built without one keeps its own.
    */
   strobeState?: StrobeStateManager
+  /**
+   * Whether the star power overlay shows, shared by every handler that drives one rig graph. A
+   * handler built without one keeps its own.
+   */
+  starPowerShows?: StarPowerShowState
 }
 
 class CueHandler extends EventEmitter {
@@ -168,6 +173,7 @@ class CueHandler extends EventEmitter {
     )
     this.starPower = new StarPowerSlot({
       sequencer: this._sequencer,
+      shows: options?.starPowerShows ?? new StarPowerShowState(),
       chartBlackoutHeld: () => this.chartBlackoutHeld,
       resolve: (frame) => this.resolveCue(CueType.StarPower, frame),
       run: (cue, data) => this.runCue(cue, CueType.StarPower, data),

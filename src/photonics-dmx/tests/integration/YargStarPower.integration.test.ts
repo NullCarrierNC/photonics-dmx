@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 
 import { YargNetworkListener } from '../../listeners/YARG/YargNetworkListener'
 import { CueHandler } from '../../cueHandlers/CueHandler'
+import { StarPowerShowState } from '../../cueHandlers/StarPowerSlot'
+import { AccessoryRuntime } from '../../controllers/AccessoryRuntime'
+import { AccessoryOutputState } from '../../controllers/AccessoryOutputState'
+import { MasterOutputState } from '../../controllers/MasterOutputState'
+import { smokeMachine } from '../helpers/accessories'
 import type { CueRuntime } from '../../cueHandlers/CueRuntime'
 import { CueRegistry } from '../../cues/registries/CueRegistry'
 import { CueStyle, INetCue } from '../../cues/interfaces/INetCue'
@@ -56,9 +61,11 @@ const FALLBACK_MS = 2000
 
 let starPower: ReturnType<typeof fakeCue>
 let verse: ReturnType<typeof fakeCue>
+let fallback: ReturnType<typeof fakeCue>
 let sequencer: FakeLightingController
 let handler: ListenedCueHandler
 let listener: YargNetworkListener
+let accessories: AccessoryOutputState
 
 /** The cue handler the listener drives, handing song events to its sequencer as a fan-out does. */
 class ListenedCueHandler extends CueHandler implements CueRuntime {
@@ -72,21 +79,40 @@ beforeEach(async () => {
   jest.setSystemTime(0)
   starPower = fakeCue('StarPower', CueStyle.Secondary)
   verse = fakeCue('Verse', CueStyle.Primary)
+  fallback = fakeCue('Fallback', CueStyle.Primary)
   const resolved: Partial<Record<CueType, INetCue>> = {
     [CueType.StarPower]: starPower.cue,
     [CueType.Verse]: verse.cue,
-    [CueType.Fallback]: fakeCue('Fallback', CueStyle.Primary).cue,
+    [CueType.Fallback]: fallback.cue,
   }
   jest
     .spyOn(CueRegistry.getInstance(), 'getCueImplementation')
     .mockImplementation((cueType) => resolved[cueType] ?? null)
   jest.spyOn(CueRegistry.getInstance(), 'getRandomMotionCue').mockReturnValue(null)
   sequencer = fakeLightingController()
+  accessories = new AccessoryOutputState()
+  accessories.setAccessories([
+    smokeMachine({ id: 'star', maxDurationMs: 60_000, triggers: [{ type: 'star-power' }] }),
+  ])
+  const accessoryRuntime = new AccessoryRuntime({
+    output: accessories,
+    master: new MasterOutputState(),
+    liveInputEnabled: () => true,
+    inputsHeld: () => false,
+    consoleHoldsWire: () => false,
+    onStatesChanged: () => {},
+  })
+  const starPowerShows = new StarPowerShowState()
+  starPowerShows.on('change', (shows: boolean) => accessoryRuntime.starPowerChanged(shows))
   handler = new ListenedCueHandler(new DmxLightManager(buildSimRig(4, 4, 0)), sequencer, {
     strobeState: new StrobeStateManager(),
+    starPowerShows,
   })
   handler.setMotionEnabled(false)
-  listener = new YargNetworkListener(handler, { getFallbackCueTimeMs: () => FALLBACK_MS })
+  listener = new YargNetworkListener(handler, {
+    getFallbackCueTimeMs: () => FALLBACK_MS,
+    onFrame: (data) => accessoryRuntime.observeCueFrame(data),
+  })
   await listener.start()
 })
 
@@ -173,5 +199,30 @@ describe('YARG star power through the listener and a real cue handler', () => {
 
     expect(firedInVerse()).toEqual(STAR_POWER_EVENTS)
     expect(waited()).toEqual(STAR_POWER_EVENTS)
+  })
+
+  it('holds the Star power accessory back through a chart blackout and fires it as the overlay returns', () => {
+    send(frame([true]))
+    expect(accessories.isFiring('star')).toBe(true)
+
+    send(frame([true], { lightingCue: CueType.Blackout_Fast }))
+    send(frame([true], { lightingCue: CueType.Blackout_Fast }))
+    expect(accessories.isFiring('star')).toBe(false)
+
+    send(frame([true]))
+    expect(accessories.isFiring('star')).toBe(true)
+  })
+
+  it('holds the Star power accessory back while the Fallback plays and fires it as the overlay returns', () => {
+    send(frame([true]))
+    const blackout = (): CueData => frame([true], { lightingCue: CueType.Blackout_Fast })
+    for (let elapsed = 0; elapsed <= FALLBACK_MS + 600; elapsed += FRAME_KEEPALIVE_MS) {
+      send(blackout())
+    }
+    expect(fallback.execute).toHaveBeenCalled()
+    expect(accessories.isFiring('star')).toBe(false)
+
+    send(frame([true]))
+    expect(accessories.isFiring('star')).toBe(true)
   })
 })
