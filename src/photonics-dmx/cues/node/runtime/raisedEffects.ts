@@ -6,6 +6,8 @@ import type { EffectExecutionEngine } from './EffectExecutionEngine'
 
 /** A running effect engine, with the release for whatever hold its raising context took. */
 export interface RaisedEffect {
+  /** The id of the effect-raiser node running it. */
+  raiserId: string
   engine: EffectExecutionEngine
   releaseWaiter: () => void
   /** The id of the context this effect holds open, when it holds one. */
