@@ -109,6 +109,7 @@ const stopCue = (
   extra: {
     actions?: ActionNode[]
     logic?: LogicNode[]
+    effectRaisers?: Array<typeof persistentRaiser>
     connections?: Array<{ from: string; to: string; fromPort?: string }>
     raiseFromOn?: boolean
   } = {},
@@ -123,7 +124,7 @@ const stopCue = (
       events: [onEvent, offEvent],
       actions: [colorAction('fade'), ...(extra.actions ?? [])],
       logic: [stopNode(), ...(extra.logic ?? [])],
-      effectRaisers: [persistentRaiser],
+      effectRaisers: [persistentRaiser, ...(extra.effectRaisers ?? [])],
     },
     connections: [
       ...(extra.raiseFromOn === false ? [] : [{ from: 'on', to: RAISER_ID }]),
@@ -305,6 +306,22 @@ describe('the stop-effect node', () => {
     expect(effectRuns).toHaveLength(0)
     expect(cueActionNames()).toEqual([`${CUE_ID}:fade`])
     expect(removedNames()).toEqual([])
+  })
+
+  it('leaves running a raiser whose id is the named id with a colon suffix', async () => {
+    const suffixed = { ...persistentRaiser, id: `${RAISER_ID}:1` }
+    const engine = makeEngine(
+      stopCue({ effectRaisers: [suffixed], connections: [{ from: 'on', to: suffixed.id }] }),
+    )
+    engine.startExecution(onEvent, cueData())
+    expect(effectRuns).toHaveLength(2)
+
+    engine.startExecution(offEvent, cueData())
+    effectRuns[0](false)
+    effectRuns[1](false)
+    await flushIdle()
+
+    expect(effectRuns).toHaveLength(3)
   })
 
   it('stops the effect in every for-each pass of a raiser inside a loop', async () => {

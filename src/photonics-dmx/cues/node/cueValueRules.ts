@@ -669,11 +669,31 @@ export function effectIdIssue(effectId: string, effectIds: readonly string[]): V
 
 /**
  * Whether a stop-effect node names one of the effect raisers in `raiserIds`. The schema refuses
- * one that names none, and the cue compiler one naming a raiser the cue does not hold.
+ * one that names none, and one naming a raiser the cue does not hold loads and stops nothing.
  */
 export function raiserIdIssue(raiserId: string, raiserIds: readonly string[]): ValueIssue | null {
   if (raiserId === '') return error('Select an effect raiser')
-  return raiserIds.includes(raiserId) ? null : error(`'${raiserId}' is not an effect raiser here`)
+  return raiserIds.includes(raiserId)
+    ? null
+    : warning(`'${raiserId}' is not an effect raiser here, so this stops nothing`)
+}
+
+/**
+ * The warning for each stop-effect node of cue `cueName` naming a raiser the cue does not hold, by
+ * node id, as the cue file's check reports it and the editor marks the node.
+ */
+export function strayStopEffectWarnings(
+  cueName: string,
+  nodes: { logic?: readonly LogicNode[]; effectRaisers?: readonly { id: string }[] },
+): { id: string; message: string }[] {
+  const raiserIds = (nodes.effectRaisers ?? []).map((raiser) => raiser.id)
+  return (nodes.logic ?? []).flatMap((node) => {
+    if (node.logicType !== 'stop-effect') return []
+    const issue = raiserIdIssue(node.raiserId, raiserIds)
+    if (issue?.severity !== 'warning') return []
+    const message = `cue '${cueName}': stop-effect '${node.label ?? node.id}' raiserId ${issue.message}.`
+    return [{ id: node.id, message }]
+  })
 }
 
 /** Whether a bearing literal names a stage direction or a number of degrees. */

@@ -1713,6 +1713,23 @@ describe('Node cue validation', () => {
     }
   })
 
+  it('loads a cue whose Stop Effect names a deleted raiser and warns about that node', () => {
+    const file = JSON.parse(readBundled('cues/yarg/yarg-stagekit.json'))
+    const cue = file.cues.find((c: { cueType?: string }) => c.cueType === CueType.StarPower)
+    const gone = 'cue-skv2-star-power-burst-1'
+    cue.nodes.effectRaisers = cue.nodes.effectRaisers.filter((r: { id: string }) => r.id !== gone)
+    cue.connections = cue.connections.filter(
+      (c: { from: string; to: string }) => c.from !== gone && c.to !== gone,
+    )
+
+    const result = validateNodeCueFile(file)
+
+    expect(result.valid && result.warnings).toEqual([
+      `cue 'Star Power': stop-effect 'cue-skv2-star-power-stop-burst-1' raiserId '${gone}' is not an effect raiser here, so this stops nothing.`,
+    ])
+    expect(() => NodeCueCompiler.compileCue(cue, 'yarg')).not.toThrow()
+  })
+
   it('validates bundled rb3-stagekit.json (strobes + RB3 base cue, compiles, lays out nodes)', () => {
     const result = validateRb3NodeCueFile(JSON.parse(readBundled('cues/rb3/rb3-stagekit.json')))
     expect(result.valid).toBe(true)

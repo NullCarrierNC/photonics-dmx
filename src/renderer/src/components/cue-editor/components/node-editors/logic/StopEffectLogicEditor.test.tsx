@@ -44,12 +44,14 @@ describe('StopEffectLogicEditor', () => {
     expect(updateNode).toHaveBeenLastCalledWith({ raiserId: 'breathe-1' })
   })
 
-  it('keeps showing a stored id the cue has no raiser for, marked as an error', () => {
+  it('keeps showing a stored id the cue has no raiser for, with a warning', () => {
     renderStop('gone')
 
     expect(picker()).toHaveValue('gone')
-    expect(picker()).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByText("'gone' is not an effect raiser here")).toBeInTheDocument()
+    expect(picker()).not.toHaveAttribute('aria-invalid')
+    expect(picker()).toHaveAccessibleDescription(
+      "'gone' is not an effect raiser here, so this stops nothing",
+    )
   })
 
   it('asks for a raiser while none is chosen', () => {

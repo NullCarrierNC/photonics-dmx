@@ -56,14 +56,6 @@ import type { RuntimeBroadcaster } from '../../../runtime/broadcaster'
 import { createLogger } from '../../../../shared/logger'
 const log = createLogger('NodeExecutionEngine')
 
-/** A for-each iteration key: the pass index of each enclosing loop, joined with ':'. */
-const ITERATION_KEY = /^\d+(?::\d+)*$/
-
-/** Whether `key`, a key of the raised-effect map, tracks a run of the raiser `raiserId`. */
-const raisedBy = (key: string, raiserId: string): boolean =>
-  key === raiserId ||
-  (key.startsWith(`${raiserId}:`) && ITERATION_KEY.test(key.slice(raiserId.length + 1)))
-
 /** Optional collaborators for a {@link NodeExecutionEngine}; omitted fields fall back to defaults. */
 export interface NodeExecutionEngineOptions {
   firstSubmissionUsesSetEffectRef?: { use: boolean }
@@ -598,6 +590,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
         context.registerActiveAction(raiserNode.id, raiserNode)
       }
       this.activeEffectEngines.set(engineKey, {
+        raiserId: raiserNode.id,
         engine: effectEngine,
         releaseWaiter: release,
         heldBy: holdsContext ? context.id : undefined,
@@ -723,7 +716,9 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
    * stopped run.
    */
   private stopRaisedEffect(raiserId: string): void {
-    const stopping = [...this.activeEffectEngines].filter(([key]) => raisedBy(key, raiserId))
+    const stopping = [...this.activeEffectEngines].filter(
+      ([, raised]) => raised.raiserId === raiserId,
+    )
     if (stopping.length === 0) return
     this.debugLog(`Effect raiser ${raiserId} stopped`, { runs: stopping.length })
     for (const [key, raised] of stopping) {

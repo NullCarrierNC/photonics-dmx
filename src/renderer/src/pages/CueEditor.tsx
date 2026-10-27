@@ -23,6 +23,7 @@ import { useActiveNodes } from '../components/cue-editor/hooks/useActiveNodes'
 import { useErrorNodes } from '../components/cue-editor/hooks/useErrorNodes'
 import { useLevelModeWarnings } from '../components/cue-editor/hooks/useLevelModeWarnings'
 import { useStrobeGroupWarnings } from '../components/cue-editor/hooks/useStrobeGroupWarnings'
+import { useStopEffectWarnings } from '../components/cue-editor/hooks/useStopEffectWarnings'
 import { useEffectDefinitions } from '../components/cue-editor/hooks/useEffectDefinitions'
 import { useCueEditorNavigation } from '../components/cue-editor/hooks/useCueEditorNavigation'
 import { useCueRegistryPanel } from '../components/cue-editor/hooks/useCueRegistryPanel'
@@ -207,13 +208,23 @@ const CueEditor: React.FC = () => {
   const errorNodeIds = useErrorNodes(currentGraphId)
   const levelModeWarnings = useLevelModeWarnings(nodes, edges)
   const strobeGroupWarnings = useStrobeGroupWarnings(nodes, currentCueDefinition)
+  const stopEffectWarnings = useStopEffectWarnings(nodes, currentCueDefinition)
   const warningNodeIds = useMemo(
-    () => new Set([...levelModeWarnings.warningNodeIds, ...strobeGroupWarnings.warningNodeIds]),
-    [levelModeWarnings, strobeGroupWarnings],
+    () =>
+      new Set([
+        ...levelModeWarnings.warningNodeIds,
+        ...strobeGroupWarnings.warningNodeIds,
+        ...stopEffectWarnings.warningNodeIds,
+      ]),
+    [levelModeWarnings, strobeGroupWarnings, stopEffectWarnings],
   )
   const warningMessages = useMemo(
-    () => [...levelModeWarnings.warningMessages, ...strobeGroupWarnings.warningMessages],
-    [levelModeWarnings, strobeGroupWarnings],
+    () => [
+      ...levelModeWarnings.warningMessages,
+      ...strobeGroupWarnings.warningMessages,
+      ...stopEffectWarnings.warningMessages,
+    ],
+    [levelModeWarnings, strobeGroupWarnings, stopEffectWarnings],
   )
 
   const usedCueTypes = useMemo((): Set<string> => {

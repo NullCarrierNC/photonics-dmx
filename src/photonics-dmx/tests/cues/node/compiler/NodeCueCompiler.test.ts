@@ -115,12 +115,9 @@ describe('NodeCueCompiler', () => {
       it.each([
         ['an id no node has', 'missing-raiser'],
         ['a node that is not an effect raiser', 'action-1'],
-      ])('refuses the cue when it names %s', (_case, raiserId) => {
-        expect(() => NodeCueCompiler.compileCue(cueStopping(raiserId), 'yarg')).toThrow(
-          new NodeCueCompilationError(
-            `Stop Effect node 'stop-1' names '${raiserId}', which is not an effect raiser in this cue.`,
-          ),
-        )
+      ])('compiles the cue when it names %s', (_case, raiserId) => {
+        const compiled = NodeCueCompiler.compileCue(cueStopping(raiserId), 'yarg')
+        expect(compiled.logicMap.get('stop-1')).toMatchObject({ raiserId })
       })
     })
   })
