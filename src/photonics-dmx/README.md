@@ -238,8 +238,9 @@ precedence over lower layers.
 - **Layer 0**: Base layer (preserved by design)
 - **Layers 1-99**: Standard effect layers
 - **Layers 100+**: High priority "flash" layers
-- **Layer 200**: Strobe effects
-- **Layers 201-254**: Reserved for future use
+- **Layers 240-243**: Star power, one layer per player
+- **Layer 253**: The look hand-over
+- **Layer 254**: Strobe cues, the top layer a cue draws on
 - **Layer 255**: Blackout layer
 
 `Layer 0` is a special layer: this is the main layer and all primary effects should use at least layer 0.
