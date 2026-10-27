@@ -99,6 +99,7 @@ export function buildControllerCollaborators(
       ensureHandlers: () => host.ensureChainsHaveHandlersForSimulation('yarg'),
       dispatch: (cue, data) => void host.getChainFanout().handleCue(cue, data),
       stopActiveCue: () => host.getChainFanout().stopActiveCue(),
+      stopStarPower: () => host.getChainFanout().stopStarPower(),
     })
 
   // Reused RB3 dispatch surface for the RB3 test-effect runner (the fanout is stable).
