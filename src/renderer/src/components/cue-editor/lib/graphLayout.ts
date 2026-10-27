@@ -5,12 +5,11 @@
  * libraries. Applies positions in memory only.
  *
  * Every entry node (one nothing connects into, normally an event) heads a tree that reads top to
- * bottom. A node's followers stand below it: a single follower straight under it, parallel
- * followers side by side with the node centred over them, and a two-port node's true (or each)
- * side to its left and false (or done) side to its right, the node centred between them. A node
- * that several branches rejoin at sits under the node those branches forked from, below all of
- * them. Rows step by the height each node draws, so a column stays tight, and sibling blocks are
- * only pushed apart where they would otherwise touch.
+ * bottom: a single follower straight under its node, parallel followers side by side with the node
+ * centred over them, a two-port node's true (or each) side to its left and false (or done) side to
+ * its right, and a rejoin under the node its branches forked from. A loop-back connection places
+ * nothing, so a loop stays under the node that feeds it. Rows step by node height, and sibling
+ * blocks are pushed apart only where they touch.
  *
  * The cue-started and cue-called trees stand at the left in full height. Every other tree is
  * packed to their right in rows of at most SHELF_WIDTH, in event order with each "on" event before
@@ -167,93 +166,123 @@ function collectNodes(nodes: GraphNodesInput): Map<string, NodeMeta> {
   return map
 }
 
+/**
+ * Where a follower stands under its node: left (true/each), mid (no port) or right
+ * (false/done).
+ */
+type Side = 'left' | 'mid' | 'right'
+
+function sideOf(fromPort: string | undefined): Side {
+  if (fromPort && LEFT_PORTS.has(fromPort)) return 'left'
+  if (fromPort && RIGHT_PORTS.has(fromPort)) return 'right'
+  return 'mid'
+}
+
 interface EdgeEnd {
   to: string
-  fromPort?: string
+  side: Side
 }
 interface EdgeFrom {
   from: string
-  fromPort?: string
+  side: Side
 }
 
+/**
+ * Each node's outgoing connections in connection order, one per target. A target a two-port node
+ * reaches from both sides runs either way, so it stands in the middle.
+ */
 function buildGraph(
   connections: ConnectionInput[] | undefined,
   nodeMap: Map<string, NodeMeta>,
-): { outEdges: Map<string, EdgeEnd[]>; inEdges: Map<string, EdgeFrom[]> } {
+): Map<string, EdgeEnd[]> {
   const outEdges = new Map<string, EdgeEnd[]>()
-  const inEdges = new Map<string, EdgeFrom[]>()
+  for (const id of nodeMap.keys()) outEdges.set(id, [])
 
-  for (const id of nodeMap.keys()) {
-    outEdges.set(id, [])
-    inEdges.set(id, [])
+  for (const { from, to, fromPort } of connections ?? []) {
+    if (!nodeMap.has(from) || !nodeMap.has(to) || from === to) continue
+    const edges = outEdges.get(from)!
+    const known = edges.find((e) => e.to === to)
+    if (!known) edges.push({ to, side: sideOf(fromPort) })
+    else if (known.side !== sideOf(fromPort)) known.side = 'mid'
   }
 
-  for (const conn of connections ?? []) {
-    const { from, to, fromPort } = conn
-    if (!nodeMap.has(from) || !nodeMap.has(to)) continue
-    if (from === to) continue
-    outEdges.get(from)!.push({ to, fromPort })
-    inEdges.get(to)!.push({ from, fromPort })
-  }
-
-  return { outEdges, inEdges }
-}
-
-/** Nodes in an order where every node follows the nodes that connect into it, cycles aside. */
-function topologicalOrder(
-  nodeMap: Map<string, NodeMeta>,
-  outEdges: Map<string, EdgeEnd[]>,
-  inEdges: Map<string, EdgeFrom[]>,
-): string[] {
-  const inDegree = new Map<string, number>()
-  for (const id of nodeMap.keys()) inDegree.set(id, inEdges.get(id)?.length ?? 0)
-  const queue: string[] = []
-  for (const [id, deg] of inDegree.entries()) {
-    if (deg === 0) queue.push(id)
-  }
-  const order: string[] = []
-  const visited = new Set<string>()
-  while (queue.length > 0) {
-    const id = queue.shift()!
-    if (visited.has(id)) continue
-    visited.add(id)
-    order.push(id)
-    for (const { to } of outEdges.get(id) ?? []) {
-      inDegree.set(to, (inDegree.get(to) ?? 0) - 1)
-      if (inDegree.get(to) === 0) queue.push(to)
-    }
-  }
-  // Nodes on a cycle never reach degree zero: they follow everything else, in id order.
-  const rest = [...nodeMap.keys()].filter((id) => !visited.has(id)).sort()
-  return order.concat(rest)
+  return outEdges
 }
 
 // ─── Tree building ────────────────────────────────────────────────────────────
 
 /**
- * Where each node hangs in its tree. A node with one incoming connection is a child of that node
+ * Where each node hangs in its tree. A node with one feeder in its tree is a child of that node
  * on that port. A node several branches rejoin at hangs below the nearest node every one of those
- * branches passes through, or when they come from different trees, under the first of them.
+ * branches passes through, a row below any earlier rejoin one of them passes through.
  */
 interface TreeShape {
   roots: string[]
-  /** Followers by port: left (true/each), mid (no port) and right (false/done). */
-  children: Map<string, { left: string[]; mid: string[]; right: string[] }>
-  /** Merge nodes that sit below a node, after all its followers. */
-  below: Map<string, string[]>
+  /** Followers by the side they stand on. */
+  children: Map<string, Record<Side, string[]>>
+  /** Rows of merge nodes that sit below a node, after all its followers. */
+  below: Map<string, string[][]>
 }
 
-function buildTree(
-  nodeMap: Map<string, NodeMeta>,
-  outEdges: Map<string, EdgeEnd[]>,
-  inEdges: Map<string, EdgeFrom[]>,
-): TreeShape {
-  const order = topologicalOrder(nodeMap, outEdges, inEdges)
-  const rank = new Map(order.map((id, i) => [id, i]))
-  const parent = new Map<string, string>()
-  const children = new Map<string, { left: string[]; mid: string[]; right: string[] }>()
-  const below = new Map<string, string[]>()
+/** What a walk from the roots finds: each node's feeders and an order with feeders first. */
+interface Walk {
+  roots: string[]
+  /** Connections that feed a node, the one that first reached it first. Loop-backs are left out. */
+  feeders: Map<string, EdgeFrom[]>
+  /** Every node after the nodes that feed it. */
+  order: string[]
+  /** When each node was first reached. */
+  reached: Map<string, number>
+}
+
+/**
+ * Walks the graph depth first from each entry node (one nothing connects into), in tree order and
+ * then connection order. A connection to a node still on the walk's path closes a loop. Nodes
+ * only a loop leads to are walked from the first of them in node order, which becomes a root.
+ */
+function walkGraph(nodeMap: Map<string, NodeMeta>, outEdges: Map<string, EdgeEnd[]>): Walk {
+  const fed = new Set([...outEdges.values()].flatMap((edges) => edges.map((e) => e.to)))
+  const entries = [...nodeMap.keys()].filter((id) => !fed.has(id)).sort(byTreeOrder(nodeMap))
   const roots: string[] = []
+  const feeders = new Map<string, EdgeFrom[]>([...nodeMap.keys()].map((id) => [id, []]))
+  const reached = new Map<string, number>()
+  const onPath = new Set<string>()
+  const finished: string[] = []
+
+  const enter = (id: string): { id: string; next: number } => {
+    reached.set(id, reached.size)
+    onPath.add(id)
+    return { id, next: 0 }
+  }
+  const walkFrom = (root: string): void => {
+    roots.push(root)
+    const path = [enter(root)]
+    while (path.length > 0) {
+      const top = path[path.length - 1]
+      const edge = outEdges.get(top.id)![top.next++]
+      if (!edge) {
+        path.pop()
+        onPath.delete(top.id)
+        finished.push(top.id)
+      } else if (!onPath.has(edge.to)) {
+        feeders.get(edge.to)!.push({ from: top.id, side: edge.side })
+        if (!reached.has(edge.to)) path.push(enter(edge.to))
+      }
+    }
+  }
+  for (const id of entries) walkFrom(id)
+  for (const id of nodeMap.keys()) if (!reached.has(id)) walkFrom(id)
+
+  return { roots, feeders, order: finished.reverse(), reached }
+}
+
+function buildTree(nodeMap: Map<string, NodeMeta>, outEdges: Map<string, EdgeEnd[]>): TreeShape {
+  const { roots, feeders, order, reached } = walkGraph(nodeMap, outEdges)
+  const rootSet = new Set(roots)
+  const parent = new Map<string, string>()
+  const treeOf = new Map<string, string>()
+  const children = new Map<string, Record<Side, string[]>>()
+  const below = new Map<string, string[][]>()
   for (const id of nodeMap.keys()) children.set(id, { left: [], mid: [], right: [] })
 
   const ancestors = (id: string): string[] => {
@@ -267,33 +296,38 @@ function buildTree(
   }
 
   for (const id of order) {
-    // Only connections from nodes placed before this one count, so a loop back never makes a node
-    // its own ancestor.
-    const preds = (inEdges.get(id) ?? []).filter((e) => (rank.get(e.from) ?? 0) < rank.get(id)!)
-    if (preds.length === 0) {
-      roots.push(id)
+    if (rootSet.has(id)) {
+      treeOf.set(id, id)
       continue
     }
-    if (preds.length === 1) {
-      const { from, fromPort } = preds[0]
+    // Feeders from a tree other than the one that first reached this node do not move it.
+    const tree = treeOf.get(feeders.get(id)![0].from)!
+    const own = feeders.get(id)!.filter((e) => treeOf.get(e.from) === tree)
+    treeOf.set(id, tree)
+    if (own.length === 1) {
+      const { from, side } = own[0]
       parent.set(id, from)
-      const slot = children.get(from)!
-      if (fromPort && LEFT_PORTS.has(fromPort)) slot.left.push(id)
-      else if (fromPort && RIGHT_PORTS.has(fromPort)) slot.right.push(id)
-      else slot.mid.push(id)
+      children.get(from)![side].push(id)
       continue
     }
-    const chains = preds.map((e) => ancestors(e.from))
-    const shared = chains[0].find((a) => chains.every((chain) => chain.includes(a)))
-    const anchor = shared ?? preds[0].from
+    const chains = own.map((e) => ancestors(e.from))
+    const anchor = chains[0].find((a) => chains.every((chain) => chain.includes(a)))!
     parent.set(id, anchor)
-    if (shared) {
-      if (!below.has(anchor)) below.set(anchor, [])
-      below.get(anchor)!.push(id)
-    } else {
-      children.get(anchor)!.mid.push(id)
-    }
+    const rows = below.get(anchor) ?? []
+    below.set(anchor, rows)
+    // One row below the last earlier rejoin that any of the branches passes through.
+    let row = 0
+    rows.forEach((merges, i) => {
+      if (merges.some((m) => chains.some((chain) => chain.includes(m)))) row = i + 1
+    })
+    if (row === rows.length) rows.push([])
+    rows[row].push(id)
   }
+
+  // Siblings stand in the order the walk reached them, which is connection order.
+  const byReach = (a: string, b: string): number => reached.get(a)! - reached.get(b)!
+  for (const slot of children.values()) for (const list of Object.values(slot)) list.sort(byReach)
+  for (const rows of below.values()) for (const row of rows) row.sort(byReach)
 
   return { roots, children, below }
 }
@@ -337,30 +371,33 @@ function shifted(block: Block, dx: number, dy: number): Rect[] {
   return block.rects.map((r) => ({ ...r, x: r.x + dx, y: r.y + dy }))
 }
 
+/** Offsets that stand blocks side by side on one row, each only as far right as it needs. */
+function packRow(blocks: Block[], rowTop: number): number[] {
+  const offsets: number[] = []
+  const placed: Rect[] = []
+  for (const block of blocks) {
+    const atTop = { ...block, rects: shifted(block, 0, rowTop) }
+    const needed = clearanceOffset(placed, atTop, SIBLING_GAP)
+    const offset = Math.max(Number.isFinite(needed) ? needed : 0, offsets.at(-1) ?? 0)
+    offsets.push(offset)
+    placed.push(...shifted(atTop, offset, 0))
+  }
+  return offsets
+}
+
 function layoutBlock(id: string, nodeMap: Map<string, NodeMeta>, tree: TreeShape): Block {
   const { w, h } = estimateNodeSize(nodeMap.get(id)!)
   const rects: Rect[] = [{ id, x: -w / 2, y: 0, w, h }]
   let bottom = h
 
   const slot = tree.children.get(id) ?? { left: [], mid: [], right: [] }
-  const ordered = [
-    ...slot.left.map((c) => ({ side: 'left' as const, block: layoutBlock(c, nodeMap, tree) })),
-    ...slot.mid.map((c) => ({ side: 'mid' as const, block: layoutBlock(c, nodeMap, tree) })),
-    ...slot.right.map((c) => ({ side: 'right' as const, block: layoutBlock(c, nodeMap, tree) })),
-  ]
+  const ordered = [...slot.left, ...slot.mid, ...slot.right].map((c) =>
+    layoutBlock(c, nodeMap, tree),
+  )
 
   if (ordered.length > 0) {
     const rowTop = h + ROW_GAP
-    // Side by side, each block only as far right as the ones before it need.
-    const offsets: number[] = []
-    const placed: Rect[] = []
-    for (const { block } of ordered) {
-      const atTop = { ...block, rects: shifted(block, 0, rowTop) }
-      const needed = clearanceOffset(placed, atTop, SIBLING_GAP)
-      const offset = Math.max(Number.isFinite(needed) ? needed : 0, offsets.at(-1) ?? 0)
-      offsets.push(offset)
-      placed.push(...shifted(atTop, offset, 0))
-    }
+    const offsets = packRow(ordered, rowTop)
 
     // Centre this node over its followers: between the nearest true and false branches when it
     // has both, a branch offset beside a lone one, or over the middle of plain followers.
@@ -379,25 +416,18 @@ function layoutBlock(id: string, nodeMap: Map<string, NodeMeta>, tree: TreeShape
       centre = (offsets[0] + offsets[offsets.length - 1]) / 2
     }
 
-    ordered.forEach(({ block }, i) => {
+    ordered.forEach((block, i) => {
       rects.push(...shifted(block, offsets[i] - centre, rowTop))
       bottom = Math.max(bottom, rowTop + block.bottom)
     })
   }
 
-  // The nodes this node's branches rejoin at sit centred under everything above, side by side.
-  const merges = (tree.below.get(id) ?? []).map((m) => layoutBlock(m, nodeMap, tree))
-  if (merges.length > 0) {
+  // The nodes this node's branches rejoin at sit centred under everything above, side by side,
+  // each row of them below the one before.
+  for (const row of tree.below.get(id) ?? []) {
+    const merges = row.map((m) => layoutBlock(m, nodeMap, tree))
     const rowTop = bottom + ROW_GAP
-    const offsets: number[] = []
-    const placed: Rect[] = []
-    for (const block of merges) {
-      const atTop = { ...block, rects: shifted(block, 0, rowTop) }
-      const needed = clearanceOffset(placed, atTop, SIBLING_GAP)
-      const offset = Math.max(Number.isFinite(needed) ? needed : 0, offsets.at(-1) ?? 0)
-      offsets.push(offset)
-      placed.push(...shifted(atTop, offset, 0))
-    }
+    const offsets = packRow(merges, rowTop)
     const centre = (offsets[0] + offsets[offsets.length - 1]) / 2
     merges.forEach((block, i) => {
       rects.push(...shifted(block, offsets[i] - centre, rowTop))
@@ -437,6 +467,19 @@ function eventSortName(meta: NodeMeta | undefined): string {
   return name.endsWith('-off') ? `${name.slice(0, -4)}-on~` : name
 }
 
+/** Orders tree roots by event kind, then by name with each "off" after its "on", then by id. */
+function byTreeOrder(nodeMap: Map<string, NodeMeta>): (a: string, b: string) => number {
+  return (a, b) => {
+    const ma = nodeMap.get(a)
+    const mb = nodeMap.get(b)
+    return (
+      eventOrder(ma) - eventOrder(mb) ||
+      eventSortName(ma).localeCompare(eventSortName(mb)) ||
+      a.localeCompare(b)
+    )
+  }
+}
+
 function isLifecycle(meta: NodeMeta | undefined): boolean {
   return meta?.type === 'event' && LIFECYCLE_EVENTS.has(meta.eventType ?? '')
 }
@@ -450,15 +493,7 @@ function placeTrees(
   nodeMap: Map<string, NodeMeta>,
   tree: TreeShape,
 ): NodePositions {
-  const sortedRoots = [...roots].sort((a, b) => {
-    const ma = nodeMap.get(a)
-    const mb = nodeMap.get(b)
-    return (
-      eventOrder(ma) - eventOrder(mb) ||
-      eventSortName(ma).localeCompare(eventSortName(mb)) ||
-      a.localeCompare(b)
-    )
-  })
+  const sortedRoots = [...roots].sort(byTreeOrder(nodeMap))
   const positions: NodePositions = {}
   const place = (rects: Rect[], dx: number, dy: number): void => {
     for (const r of rects) positions[r.id] = { x: r.x + dx, y: r.y + dy }
@@ -610,8 +645,7 @@ export function layoutGraph(
   const noteSet = new Set(noteIds)
   const graphNodeMap = new Map([...nodeMap.entries()].filter(([id]) => !noteSet.has(id)))
 
-  const { outEdges, inEdges } = buildGraph(connections, graphNodeMap)
-  const tree = buildTree(graphNodeMap, outEdges, inEdges)
+  const tree = buildTree(graphNodeMap, buildGraph(connections, graphNodeMap))
   const positions = placeTrees(tree.roots, graphNodeMap, tree)
 
   for (const id of Object.keys(positions)) {
