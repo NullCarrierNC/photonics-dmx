@@ -130,7 +130,6 @@ export class AccessoryRuntime {
 
   public dispose(): void {
     for (const unsubscribe of this.unsubscribes) unsubscribe()
-    this.clearBonus()
     this.stopAll()
   }
 
@@ -286,16 +285,17 @@ export class AccessoryRuntime {
     if (!this.outputOpen()) this.endBursts()
   }
 
-  /** Ends every burst and cooldown, for a controller restart, a held fault or a dispose. */
+  /** Ends every burst and cooldown and the bonus, for a restart, a held fault or a dispose. */
   public stopAll(): void {
     this.endBursts(true)
   }
 
   /**
-   * Ends every burst, for a gate, a blackout or the console, without starting its cooldown. A
-   * running cooldown keeps counting unless `cooldowns` ends it too.
+   * Ends every burst and turns the bonus off, for a gate, a blackout or the console, without
+   * starting a cooldown. A running cooldown keeps counting unless `cooldowns` ends it too.
    */
   private endBursts(cooldowns = false): void {
+    this.clearBonus()
     if (cooldowns) this.cooldownsLeft.clear()
     let changed = false
     for (const entry of this.entries.values()) {
@@ -331,14 +331,22 @@ export class AccessoryRuntime {
     )
   }
 
+  /** Whether a game trigger may fire now: the output is open and a live input runs unheld. */
+  private gameMayFire(): boolean {
+    return this.outputOpen() && this.deps.liveInputEnabled() && !this.deps.inputsHeld()
+  }
+
   private fogEdge(on: boolean): void {
     if (on) this.fireGame((t) => t.type === 'fog', 'fog')
     else this.release((holder) => holder === 'fog')
   }
 
-  /** A bonus call turns the bonus on for four beats at `bpm`, unless it is already on. */
+  /**
+   * A bonus call turns the bonus on for four beats at `bpm`, unless it is already on or a game
+   * trigger may not fire now.
+   */
   private bonusCalled(bpm: number): void {
-    if (this.bonusHold !== null) return
+    if (this.bonusHold !== null || !this.gameMayFire()) return
     const holdMs = BONUS_HOLD_BEATS * beatDurationMs(bpm)
     this.bonusHold = this.timers.setTimer(() => {
       this.bonusHold = null
@@ -358,7 +366,7 @@ export class AccessoryRuntime {
     matches: (trigger: AccessoryTrigger) => boolean,
     holder: Holder | null = null,
   ): void {
-    if (!this.outputOpen() || !this.deps.liveInputEnabled() || this.deps.inputsHeld()) return
+    if (!this.gameMayFire()) return
     for (const entry of this.entries.values()) {
       if (entry.accessory.triggers.some(matches)) this.fire(entry, holder, 'game')
     }
