@@ -92,7 +92,7 @@ export function isStrobeCueType(cueType: CueType): boolean {
  * Star power cue types: the one overlay lit per player while that player's star power is
  * active.
  */
-export const STAR_POWER_CUE_TYPES: readonly CueType[] = [CueType.StarPower] as const
+const STAR_POWER_CUE_TYPES: readonly CueType[] = [CueType.StarPower] as const
 
 /** True for the star power cue. */
 export function isStarPowerCueType(cueType: CueType): boolean {

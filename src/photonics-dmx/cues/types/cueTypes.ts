@@ -19,7 +19,6 @@ export {
   CueType,
   MENU_SIDE_CUE_TYPES,
   NON_DRIVING_CUE_TYPES,
-  STAR_POWER_CUE_TYPES,
   STROBE_CUE_TYPES,
   chopSpeed,
   cueTypeToStrobeSlot,
