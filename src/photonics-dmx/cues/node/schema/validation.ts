@@ -47,8 +47,10 @@ import {
   compareOperandIssue,
   initialValueIssue,
   logicLiteralIssues,
+  ownedLayerUse,
   strayStopEffectWarnings,
 } from '../cueValueRules'
+import type { ReservedLayerUse } from '../../../controllers/sequencer/reservedLayers'
 
 export type { StructuredValidationError } from './helpers'
 
@@ -150,6 +152,8 @@ interface WarnedGraph {
   actions: readonly ActionNode[]
   logic: readonly LogicNode[]
   variables: readonly VariableDefinition[]
+  /** The band of kept layers the graph draws on by design, a cue's from its type. */
+  ownedLayer?: ReservedLayerUse
 }
 
 /**
@@ -158,7 +162,7 @@ interface WarnedGraph {
  */
 function actionLiteralWarnings(graph: WarnedGraph, warnings: string[]): void {
   for (const action of graph.actions) {
-    for (const { field, issue } of actionLiteralIssues(action, graph.mode)) {
+    for (const { field, issue } of actionLiteralIssues(action, graph.mode, graph.ownedLayer)) {
       if (issue.severity !== 'warning') continue
       warnings.push(
         `${graph.label}: action '${action.label ?? action.id}' ${field} ${issue.message}.`,
@@ -185,6 +189,7 @@ const cueGraphs = (file: NodeCueFile): WarnedGraph[] =>
     actions: cue.nodes.actions ?? [],
     logic: cue.nodes.logic ?? [],
     variables: [...(file.group.variables ?? []), ...(cue.variables ?? [])],
+    ownedLayer: ownedLayerUse(cue),
   }))
 
 function checkActionLiteralWarnings(

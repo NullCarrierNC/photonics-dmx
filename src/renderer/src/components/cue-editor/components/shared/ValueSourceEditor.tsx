@@ -19,6 +19,7 @@ import FieldIssue, { issueAttributes } from './FieldIssue'
 import { AUDIO_EVENT_OPTIONS } from '../../../../../../photonics-dmx/constants/options'
 import { CueType } from '../../../../../../photonics-dmx/cues/types/cueTypes'
 import { YARG_EVENT_TYPES, RB3_EVENT_OPTIONS } from '../../lib/options'
+import type { ReservedLayerUse } from '../../../../../../photonics-dmx/controllers/sequencer/reservedLayers'
 
 const CUE_TYPE_VALUES = Object.values(CueType) as string[]
 // Per-mode event value lists: YARG (RB3 conditions filtered out) and the curated RB3 set.
@@ -57,6 +58,8 @@ interface ValueSourceEditorProps {
   integerOnly?: boolean // For number fields that should only accept integers
   /** When set, enables built-in event-option fallback for expected="event" (yarg vs audio). */
   activeMode?: NodeCueMode
+  /** The band of kept layers the cue draws on by design, for a layer field. */
+  ownedLayer?: ReservedLayerUse
 }
 
 const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
@@ -73,6 +76,7 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
   availableVariables,
   integerOnly = false,
   activeMode,
+  ownedLayer,
 }) => {
   const issueId = useId()
   const rule = namedRule ?? (expected === 'color' ? 'color' : undefined)
@@ -124,7 +128,7 @@ const ValueSourceEditor: React.FC<ValueSourceEditorProps> = ({
   const literalProblem = ((): ValueIssue | null => {
     if (!isLiteral || isDefaulted) return null
     if (rule && !validLiterals && !validLiteralOptions) {
-      return literalIssue(rule, source.value, activeMode)
+      return literalIssue(rule, source.value, activeMode, ownedLayer)
     }
     return constrainedLiteralChoices
       ? choiceIssue(

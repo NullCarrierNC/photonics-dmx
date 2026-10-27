@@ -47,6 +47,7 @@ import {
   buildDefaultSetPositionAction,
 } from '../../lib/cueDefaults'
 import type { EditorMode } from '../../lib/types'
+import type { ReservedLayerUse } from '../../../../../../photonics-dmx/controllers/sequencer/reservedLayers'
 
 interface ActionNodeEditorProps {
   node: ActionNode
@@ -55,6 +56,8 @@ interface ActionNodeEditorProps {
   editorMode: EditorMode
   selectedActionHasEventParent: boolean
   availableVariables: { name: string; type: string; scope: 'cue' | 'cue-group' }[]
+  /** The band of kept layers the cue draws on by design. */
+  ownedLayer?: ReservedLayerUse
   updateNode: (updates: Partial<ActionNode>) => void
 }
 
@@ -65,6 +68,7 @@ const ActionNodeEditor: React.FC<ActionNodeEditorProps> = ({
   editorMode,
   selectedActionHasEventParent,
   availableVariables,
+  ownedLayer,
   updateNode,
 }) => {
   const currentTiming = node.timing ?? createDefaultActionTiming()
@@ -467,6 +471,7 @@ const ActionNodeEditor: React.FC<ActionNodeEditorProps> = ({
           onChange={(next) => updateNode({ layer: next })}
           expected="number"
           rule="layer"
+          ownedLayer={ownedLayer}
           integerOnly={true}
           availableVariables={availableVariables}
         />

@@ -14,6 +14,7 @@ import {
 import type { LiteralRule } from '../../../../../../photonics-dmx/cues/node/cueValueRules'
 import ValueSourceEditor from '../shared/ValueSourceEditor'
 import KnownValueSelect from '../shared/KnownValueSelect'
+import type { ReservedLayerUse } from '../../../../../../photonics-dmx/controllers/sequencer/reservedLayers'
 
 interface EffectRaiserEditorProps {
   node: EffectRaiserNode
@@ -24,6 +25,8 @@ interface EffectRaiserEditorProps {
   activeMode?: NodeCueMode
   /** The groups a light-array variable holds, as a load of the cue file reads them. */
   lightArrayGroups?: (variable: { name: string; scope?: string }) => readonly string[] | null
+  /** The band of kept layers the cue draws on by design. */
+  ownedLayer?: ReservedLayerUse
 }
 
 const EffectRaiserEditor: React.FC<EffectRaiserEditorProps> = ({
@@ -33,6 +36,7 @@ const EffectRaiserEditor: React.FC<EffectRaiserEditorProps> = ({
   updateNode,
   activeMode,
   lightArrayGroups,
+  ownedLayer,
 }) => {
   const selectedEffect = availableEffects.find((e) => e.id === node.effectId)
   const parameterVars = selectedEffect?.definition?.variables?.filter((v) => v.isParameter) ?? []
@@ -96,6 +100,7 @@ const EffectRaiserEditor: React.FC<EffectRaiserEditorProps> = ({
               effectActions,
               variables: availableVariables,
               mode: activeMode,
+              ownedLayer,
               lightArrayGroups,
             })
             return (

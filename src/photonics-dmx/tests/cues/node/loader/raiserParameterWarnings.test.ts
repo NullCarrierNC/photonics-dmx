@@ -43,7 +43,24 @@ const colourEffect = (parameter: string): YargEffectDefinition => ({
   },
 })
 
-const raisingFile = (parameterValues: Record<string, ValueSource>): NetNodeCueFile => ({
+/** An effect drawing a red front on the layer its one parameter, `paramLayer`, names. */
+const layerEffect = (): YargEffectDefinition => {
+  const effect = colourEffect('paramLayer')
+  effect.variables = [
+    { name: 'paramLayer', type: 'number', scope: 'cue', initialValue: 0, isParameter: true },
+  ]
+  effect.nodes.actions = (effect.nodes.actions ?? []).map((action) => ({
+    ...action,
+    color: { name: lit('red'), brightness: lit('high') },
+    layer: { source: 'variable', name: 'paramLayer' },
+  }))
+  return effect
+}
+
+const raisingFile = (
+  parameterValues: Record<string, ValueSource>,
+  cueType = CueType.Default,
+): NetNodeCueFile => ({
   version: 1,
   mode: 'yarg',
   group: { id: 'g', name: 'Group' },
@@ -52,7 +69,7 @@ const raisingFile = (parameterValues: Record<string, ValueSource>): NetNodeCueFi
       id: 'c',
       name: 'Cue',
       kind: 'lighting',
-      cueType: CueType.Default,
+      cueType,
       style: 'primary',
       nodes: {
         events: [{ id: 'E', type: 'event', eventType: 'cue-started' }],
@@ -69,13 +86,14 @@ const raisingFile = (parameterValues: Record<string, ValueSource>): NetNodeCueFi
 async function loadWarnings(
   parameter: string,
   parameterValues: Record<string, ValueSource>,
+  { effect = colourEffect(parameter), cueType = CueType.Default } = {},
 ): Promise<{ errors: string[]; warnings: string[] }> {
   const effects = new EffectRegistry()
-  effects.registerEffect('fx', EffectCompiler.compile(colourEffect(parameter)))
+  effects.registerEffect('fx', EffectCompiler.compile(effect))
   const errors: string[] = []
   const warnings: string[] = []
   await buildNetGroup(
-    raisingFile(parameterValues),
+    raisingFile(parameterValues, cueType),
     errors,
     { runtimeBroadcaster: noopRuntimeBroadcaster(), buildEffectRegistry: async () => effects },
     warnings,
@@ -102,6 +120,27 @@ describe('effect raiser parameters at load', () => {
       warnings: [
         "cue 'Default': effect raiser 'Paint' passes 'colr', which effect 'Colour effect' does not declare, so the effect never reads it.",
       ],
+    })
+  })
+
+  describe('passing a layer', () => {
+    const passLayer = (layer: number, cueType: CueType) =>
+      loadWarnings('paramLayer', { paramLayer: lit(layer) }, { effect: layerEffect(), cueType })
+
+    it('warns when a look passes a star power layer', async () => {
+      expect(await passLayer(241, CueType.Chorus)).toEqual({
+        errors: [],
+        warnings: [
+          "cue 'Chorus': effect raiser 'Paint' parameter 'paramLayer': draws where layers 240 to 243 are kept for star power, one layer per player.",
+        ],
+      })
+    })
+
+    it.each([
+      [CueType.Chorus, 100],
+      [CueType.StarPower, 241],
+    ])('says nothing when a %s cue passes layer %i', async (cueType, layer) => {
+      expect(await passLayer(layer, cueType)).toEqual({ errors: [], warnings: [] })
     })
   })
 })

@@ -1,4 +1,3 @@
-import { isStrobeCueType } from '../types/cueTypeCatalog'
 import type {
   ActionNode,
   AudioNodeCueDefinition,
@@ -7,7 +6,7 @@ import type {
   NetNodeCueDefinition,
   ValueSource,
 } from '../types/nodeCueTypes'
-import { groupNames } from './cueValueRules'
+import { groupNames, ownedLayerUse } from './cueValueRules'
 
 /**
  * A lighting cue draws on the strobe group only when it is a strobe cue: a YARG or RB3 Strobe_*
@@ -15,9 +14,7 @@ import { groupNames } from './cueValueRules'
  * Disabled stops whatever flashes it. A motion cue moves the strobe group like any other.
  */
 export function drawsOnStrobeGroup(cue: NetNodeCueDefinition | AudioNodeCueDefinition): boolean {
-  if (cue.kind !== 'lighting') return true
-  if ('cueTypeId' in cue) return cue.style === 'strobe'
-  return isStrobeCueType(cue.cueType)
+  return cue.kind !== 'lighting' || ownedLayerUse(cue) === 'strobe'
 }
 
 /** The nodes of a graph that can name the strobe group. */

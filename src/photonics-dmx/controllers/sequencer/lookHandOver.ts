@@ -1,9 +1,10 @@
 import type { Effect, EffectTransition } from '../../types/effects'
 import type { RGBIO, TrackedLight } from '../../types'
 import { opaqueShown } from './lightBlending'
+import { RESERVED_LAYERS } from './reservedLayers'
 
-/** Over every look and under the strobe (254) and blackout (255) layers. */
-export const HAND_OVER_LAYER = 253
+/** Over every look and under the strobe and blackout layers. */
+export const HAND_OVER_LAYER = RESERVED_LAYERS.handOver.first
 
 /**
  * How long the replaced look takes to fade out. A first step that starts at once fades from the

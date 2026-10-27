@@ -28,6 +28,7 @@ import type {
   YargEffectDefinition,
   AudioEffectDefinition,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import { ownedLayerUse } from '../../../../../photonics-dmx/cues/node/cueValueRules'
 
 type EditorCueOrEffect =
   | NetNodeCueDefinition
@@ -365,6 +366,7 @@ const CueEditorWorkspace: React.FC<CueEditorWorkspaceProps> = ({
             availableEffects={availableEffects}
             availableRaisers={availableRaisers}
             lightArrayGroups={lightArrayGroups}
+            ownedLayer={currentCueDefinition ? ownedLayerUse(currentCueDefinition) : undefined}
             currentEffect={currentEffectDefinition}
             onSyncVariableValidValues={handleSyncVariableValidValues}
             addEventNode={addEventNode}

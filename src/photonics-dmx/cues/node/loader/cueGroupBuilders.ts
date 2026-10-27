@@ -7,15 +7,16 @@
  */
 import type {
   AudioEventNodeUnion,
+  AudioNodeCueDefinition,
   AudioNodeCueFile,
-  EffectRaiserNode,
   EffectReference,
   NetEventNode,
+  NetNodeCueDefinition,
   NetNodeCueFile,
   NodeCueMode,
   VariableDefinition,
 } from '../../types/nodeCueTypes'
-import { raiserParameterIssue } from '../cueValueRules'
+import { ownedLayerUse, raiserParameterIssue } from '../cueValueRules'
 import { NodeCueCompilationError, NodeCueCompiler } from '../compiler/NodeCueCompiler'
 import type { AudioCueGroup } from '../../registries/AudioCueRegistry'
 import type { ICueGroup } from '../../interfaces/INetCueGroup'
@@ -103,13 +104,14 @@ function assertHasCues(
  */
 function checkRaiserParameters(
   label: string,
-  raisers: readonly EffectRaiserNode[],
+  cue: NetNodeCueDefinition | AudioNodeCueDefinition,
   effects: EffectRegistry,
   variables: readonly VariableDefinition[],
   mode: NodeCueMode,
   warnings: string[],
 ): void {
-  for (const raiser of raisers) {
+  const ownedLayer = ownedLayerUse(cue)
+  for (const raiser of cue.nodes.effectRaisers ?? []) {
     const effect = effects.getEffect(raiser.effectId)
     if (!effect) continue
     const effectActions = effect.definition.nodes.actions ?? []
@@ -120,6 +122,7 @@ function checkRaiserParameters(
         effectActions,
         variables,
         mode,
+        ownedLayer,
       })
       if (!issue) continue
       const finding = `effect raiser '${raiser.label ?? raiser.id}' parameter '${parameter.name}': ${issue.message}.`
@@ -155,7 +158,7 @@ export async function buildNetGroup(
       const effects = await ctx.buildEffectRegistry(cue.effects ?? [], file.mode)
       checkRaiserParameters(
         `cue '${cue.kind === 'lighting' ? cue.cueType : cue.id}'`,
-        cue.nodes.effectRaisers ?? [],
+        cue,
         effects,
         [...(cue.variables ?? []), ...compiled.groupVariables],
         file.mode,
@@ -241,7 +244,7 @@ export async function buildAudioGroup(
       const effects = await ctx.buildEffectRegistry(cue.effects ?? [], 'audio')
       checkRaiserParameters(
         `audio cue '${cue.kind === 'lighting' ? cue.cueTypeId : cue.id}'`,
-        cue.nodes.effectRaisers ?? [],
+        cue,
         effects,
         [...(cue.variables ?? []), ...compiled.groupVariables],
         'audio',
