@@ -1,8 +1,9 @@
 /**
- * Holds every bundled cue's simulated timeline to metrics/cue-sim-fingerprints.txt, and every
- * changed bundled file to a higher cueVersion, with the rules in cueSimCore.cjs. `--pushed` reads
- * the refs of a push from stdin, CI names its base in `CUE_VERSION_BASE_REF`, and `--write`
- * rewrites the fingerprint list. `--staged` checks only the cueVersion of the staged bundled files.
+ * Holds every bundled cue's simulated timeline to metrics/cue-sim-fingerprints.txt, a cue new
+ * since the base to lighting something, and every changed bundled file to a higher cueVersion,
+ * with the rules in cueSimCore.cjs. `--pushed` reads the refs of a push from stdin, CI names its
+ * base in `CUE_VERSION_BASE_REF`, and `--write` rewrites the fingerprint list. `--staged` checks
+ * only the cueVersion of the staged bundled files.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -21,6 +22,7 @@ const {
   parseList,
   compareFingerprints,
   describeMove,
+  darkNewCueProblems,
   cueVersionProblems,
   cueVersionBases,
   priorCopy,
@@ -270,6 +272,22 @@ if (moved.length + added.length + missing.length > 0) {
   for (const key of missing) console.error(`${key}: listed, but no longer bundled`)
   console.error(
     `Cue timelines moved. If the change is intended, rewrite the list in the same commit, or after a merge in a commit of its own: ${WRITE}`,
+  )
+  process.exit(1)
+}
+
+const darkProblems = darkNewCueProblems({
+  cues,
+  reduced,
+  bases: bases.map(({ base, against }) => {
+    const list = git(['show', `${base}:${LIST}`])
+    return { against, keys: new Set(list === null ? [] : parseList(list).entries.keys()) }
+  }),
+})
+if (darkProblems.length > 0) {
+  for (const problem of darkProblems) console.error(problem)
+  console.error(
+    'A new cue must light something in its fixed run. Give it steps in CUE_SCENARIOS that drive it, or add its cue type to DARK_BY_DESIGN in tools/cueSimCore.cjs when it lights nothing alone by design.',
   )
   process.exit(1)
 }
