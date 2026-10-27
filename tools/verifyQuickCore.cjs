@@ -4,6 +4,9 @@
  * and the hook and runs the plan.
  */
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
+const { posix } = require('node:path')
+
 /** @typedef {{ status: string, path: string }} Change */
 /**
  * @typedef {{
@@ -29,16 +32,19 @@ const DEPENDENCY_INPUTS = /^(?:package(?:-lock)?\.json|tools\/override-reasons\.
 
 /**
  * Bundled data the cue sim check simulates, the fingerprints it holds the timelines to, and the
- * engine and tools that run the simulation. Their tests leave the simulation unchanged.
+ * tools that run the simulation. The source it runs is the import graph of CUE_SIM_ENTRY.
  */
 const CUE_SIM_INPUTS =
-  /^(?:resources\/|metrics\/cue-sim-fingerprints\.txt$|src\/photonics-dmx\/|tools\/(?:cueSim|cue-sim-))/
+  /^(?:resources\/|metrics\/cue-sim-fingerprints\.txt$|tools\/(?:cueSim|cue-sim-))/
+
+/** The module the cue sim check loads, whose imports are the source a timeline depends on. */
+const CUE_SIM_ENTRY = 'src/photonics-dmx/sim/CueSimulator.ts'
 
 /** The bundled cue and effect files and the cueVersion manifest that records them. */
 const CUE_VERSION_INPUTS = /^(?:resources\/defaults\/node-data\/|metrics\/cue-versions\.txt$)/
 
-/** The knip budget and the configuration knip reads. */
-const KNIP_INPUTS = /^(?:metrics\/knip-budget\.txt|knip\.jsonc?)$/
+/** The knip budget and the configuration and manifest knip reads, beside every code file. */
+const KNIP_INPUTS = /^(?:metrics\/knip-budget\.txt|knip\.jsonc?|package\.json)$/
 
 /** The tests that hold every build unsigned, which every run of the quick set runs. */
 const SIGNING_TESTS = [
@@ -85,11 +91,54 @@ function projectsFor(path) {
   return ['node', 'web', 'test']
 }
 
+/** A relative module specifier in an import, an export from, a dynamic import or a require. */
+const RELATIVE_IMPORT = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g
+
+/**
+ * The repository paths a module reaches through relative imports, re-exports and requires, itself
+ * included. A specifier resolves to the path with .ts or .tsx, its index.ts, or the path itself.
+ * @param {string} entry repository path of the module
+ * @param {(path: string) => string | null} readSource a file's text, or null when there is none
+ * @returns {Set<string>}
+ */
+function importClosure(entry, readSource) {
+  /** @type {Map<string, string>} */
+  const sources = new Map()
+  const resolve = (from, specifier) => {
+    const base = posix.join(posix.dirname(from), specifier)
+    for (const candidate of [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, base]) {
+      if (sources.has(candidate)) return candidate
+      const text = readSource(candidate)
+      if (text !== null) {
+        sources.set(candidate, text)
+        return candidate
+      }
+    }
+    return null
+  }
+  const reached = new Set()
+  const pending = [entry]
+  const entryText = readSource(entry)
+  if (entryText === null) return reached
+  sources.set(entry, entryText)
+  while (pending.length > 0) {
+    const path = pending.pop()
+    if (reached.has(path)) continue
+    reached.add(path)
+    for (const [, specifier] of (sources.get(path) ?? '').matchAll(RELATIVE_IMPORT)) {
+      const target = resolve(path, specifier)
+      if (target !== null && !reached.has(target)) pending.push(target)
+    }
+  }
+  return reached
+}
+
 /**
  * @param {Change[]} changes git name-status rows, status first letter as git prints it
+ * @param {Set<string>} cueSimSources the source the cue sim runs, from importClosure(CUE_SIM_ENTRY)
  * @returns {Plan}
  */
-function planChecks(changes) {
+function planChecks(changes, cueSimSources) {
   const reasons = []
   for (const { status, path } of changes) {
     for (const [pattern, reason] of FULL_RUN_PATHS) {
@@ -113,9 +162,11 @@ function planChecks(changes) {
     testFiles: present.filter((path) => path.startsWith('src/') && CODE.test(path)),
     signingTests: SIGNING_TESTS,
     dependencyChecks: changes.some(({ path }) => DEPENDENCY_INPUTS.test(path)),
-    cueSim: changes.some(({ path }) => CUE_SIM_INPUTS.test(path) && !isTestPath(path)),
+    cueSim: changes.some(
+      ({ path }) => (CUE_SIM_INPUTS.test(path) && !isTestPath(path)) || cueSimSources.has(path),
+    ),
     cueVersions: changes.some(({ path }) => CUE_VERSION_INPUTS.test(path)),
-    knip: changes.some(({ path }) => KNIP_INPUTS.test(path)),
+    knip: changes.some(({ path }) => KNIP_INPUTS.test(path) || CODE.test(path)),
   }
 }
 
@@ -184,4 +235,11 @@ function pushGateSteps(hookText) {
   return { steps, skipped }
 }
 
-module.exports = { planChecks, parseNameStatus, projectsFor, pushGateSteps }
+module.exports = {
+  CUE_SIM_ENTRY,
+  importClosure,
+  planChecks,
+  parseNameStatus,
+  projectsFor,
+  pushGateSteps,
+}

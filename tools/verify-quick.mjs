@@ -5,13 +5,19 @@
  * Usage: node tools/verify-quick.mjs [--full] [--range <from>..<to>]
  */
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
-const { planChecks, parseNameStatus, pushGateSteps } = require('./verifyQuickCore.cjs')
+const {
+  CUE_SIM_ENTRY,
+  importClosure,
+  planChecks,
+  parseNameStatus,
+  pushGateSteps,
+} = require('./verifyQuickCore.cjs')
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
@@ -60,7 +66,12 @@ if (changes.length === 0) {
   process.exit(0)
 }
 
-const plan = planChecks(changes)
+/** @param {string} path @returns {string | null} */
+const readSource = (path) => {
+  const file = join(root, path)
+  return existsSync(file) && statSync(file).isFile() ? readFileSync(file, 'utf8') : null
+}
+const plan = planChecks(changes, importClosure(CUE_SIM_ENTRY, readSource))
 console.log(`verify:quick: ${plan.mode} set`)
 for (const reason of plan.reasons) console.log(`  full because ${reason}`)
 
