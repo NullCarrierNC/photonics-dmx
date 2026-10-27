@@ -55,4 +55,19 @@ describe('cue state updates', () => {
       expect(filter(update())).toBe(false)
     },
   )
+
+  it.each([
+    ['strobe', CueType.Strobe_Fast],
+    ['star-power', CueType.StarPower],
+  ] as const)(
+    'tracks the secondary overlay and the %s slot apart, both secondary in style',
+    (slot, cueType) => {
+      const { filter } = setup()
+      const overlay = update({ cueType: CueType.Sweep, cueStyle: 'secondary', slot: 'secondary' })
+      const beside = update({ cueType, cueStyle: 'secondary', slot })
+
+      expect([filter(overlay), filter(beside)]).toEqual([true, true])
+      expect([filter(overlay), filter(beside)]).toEqual([false, false])
+    },
+  )
 })

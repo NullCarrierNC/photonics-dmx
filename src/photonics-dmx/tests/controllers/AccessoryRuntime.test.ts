@@ -273,6 +273,14 @@ function starPowerFrame(active: boolean, amount = 200): CueData {
   })
 }
 
+/** A frame with each listed player's star power on or off. */
+function playersFrame(...active: boolean[]): CueData {
+  return frame({
+    playerStarPower: active.map((isActive) => ({ amount: isActive ? 200 : 0, isActive })),
+    starPowerActiveCount: active.filter(Boolean).length,
+  })
+}
+
 describe('AccessoryRuntime star power', () => {
   const starMachine = (fields: Partial<TriggeredAccessory> = {}) =>
     smokeMachine({ maxDurationMs: 60_000, triggers: [{ type: 'star-power' }], ...fields })
@@ -286,6 +294,20 @@ describe('AccessoryRuntime star power', () => {
     expect(firing()).toBe(true)
 
     runtime.observeCueFrame(starPowerFrame(false, 0))
+    expect(firing()).toBe(false)
+  })
+
+  it("fires for player 2 alone and holds while any player's star power stays active", () => {
+    const { runtime, firing } = setup([starMachine()])
+
+    runtime.observeCueFrame(playersFrame(false, true))
+    expect(firing()).toBe(true)
+
+    runtime.observeCueFrame(playersFrame(true, true))
+    runtime.observeCueFrame(playersFrame(true, false))
+    expect(firing()).toBe(true)
+
+    runtime.observeCueFrame(playersFrame(false, false))
     expect(firing()).toBe(false)
   })
 

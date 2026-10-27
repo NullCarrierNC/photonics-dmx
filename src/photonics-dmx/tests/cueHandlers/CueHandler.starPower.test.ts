@@ -170,6 +170,27 @@ describe('CueHandler star power slot', () => {
     expect(starPower.execute).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps running when the secondary overlay beside it is replaced or ends', async () => {
+    const sweep = makeFakeCue(CueStyle.Secondary, 'Sweep')
+    const searchlights = makeFakeCue(CueStyle.Secondary, 'Searchlights')
+    resolved[CueType.Sweep] = sweep
+    resolved[CueType.Searchlights] = searchlights
+    await play(frame(true))
+    await play(frame(true))
+    await handler.handleCue(CueType.Sweep, frame(true))
+
+    await handler.handleCue(CueType.Searchlights, frame(true))
+    expect(sweep.onStop).toHaveBeenCalledTimes(1)
+    resolved[CueType.Searchlights] = null
+    await handler.handleCue(CueType.Searchlights, frame(true))
+    expect(searchlights.onStop).toHaveBeenCalledTimes(1)
+
+    expect(starPower.onStop).not.toHaveBeenCalled()
+    sequencer.handleSongEvent.mockClear()
+    await handler.handleCue(CueType.StarPower, frame(true, true))
+    expect(sequencer.handleSongEvent.mock.calls).toEqual([['star-power-2-on']])
+  })
+
   it('runs no motion selection and leaves the lighting cue history alone', async () => {
     const select = jest.spyOn(handler.getMotionCoordinator(), 'select')
     const clear = jest.spyOn(handler.getMotionCoordinator(), 'clear')
