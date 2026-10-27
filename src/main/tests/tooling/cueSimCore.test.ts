@@ -15,6 +15,7 @@ const {
   parseList,
   compareFingerprints,
   describeMove,
+  darkNewCueProblems,
   cueVersionProblems,
   cueVersionBases,
   priorCopy,
@@ -162,6 +163,68 @@ describe('timeline reduction', () => {
     expect(reduced.lights).toEqual(LIGHTS)
     expect(reduced.changes['front-1'].map(([t]: [number, string]) => t)).toEqual([0, 100, 1100])
     expect(reduced.changes['front-2']).toEqual([[0, 'off']])
+  })
+})
+
+describe('new cues that light nothing', () => {
+  const white = { red: 255, green: 255, blue: 255, opacity: 1, blendMode: 'replace' }
+  const dark = (front1: Light = null): Sample[] =>
+    [0, 4000].map((timeMs) => ({
+      timeMs,
+      lights: { 'front-1': front1, 'front-2': null, 'back-3': null },
+      events: [],
+    }))
+  const simCue = (cue: string) => ({
+    key: `yarg__yarg-test__${cue}`,
+    domain: 'yarg',
+    library: 'yarg-test',
+    cue,
+  })
+  const problems = (cue: string, samples: Sample[], held: string[] = []): string[] =>
+    darkNewCueProblems({
+      cues: [simCue(cue)],
+      reduced: new Map([[simCue(cue).key, reduceTimeline(samples)]]),
+      bases: [{ against: 'development', keys: new Set(held) }],
+    })
+
+  it('refuses a cue the base lacks whose fixed run lights nothing, naming the cue and base', () => {
+    expect(problems('StarPower', dark())).toEqual([
+      'yarg__yarg-test__StarPower: new since development, and its fixed run lights nothing',
+    ])
+  })
+
+  it.each<[string, Light]>([
+    ['black', colour(0, 0, 0)],
+    ['at zero intensity', { ...white, intensity: 0 }],
+    ['at zero opacity', { ...white, intensity: 255, opacity: 0 }],
+  ])('reads a light held %s as dark', (_name, state) => {
+    expect(problems('StarPower', dark(state))).toHaveLength(1)
+  })
+
+  it('accepts a new cue that lights a light', () => {
+    expect(problems('StarPower', timeline(1100))).toEqual([])
+  })
+
+  it('leaves a dark cue the base already holds alone', () => {
+    expect(problems('StarPower', dark(), ['yarg__yarg-test__StarPower'])).toEqual([])
+  })
+
+  it('accepts a new cue whose type lights nothing by design', () => {
+    expect(problems('Silhouettes_Spotlight', dark())).toEqual([])
+  })
+
+  it('holds a cue new against any one of the bases', () => {
+    const cue = simCue('StarPower')
+    expect(
+      darkNewCueProblems({
+        cues: [cue],
+        reduced: new Map([[cue.key, reduceTimeline(dark())]]),
+        bases: [
+          { against: 'development', keys: new Set([cue.key]) },
+          { against: 'v0.8.0', keys: new Set() },
+        ],
+      }),
+    ).toEqual(['yarg__yarg-test__StarPower: new since v0.8.0, and its fixed run lights nothing'])
   })
 })
 

@@ -1,7 +1,8 @@
 /**
  * The cue-sim check's rules: the fixed run each bundled cue gets, reducing a simulated timeline to
- * a fingerprint, the committed fingerprint list, describing a cue whose fingerprint moved, and the
- * cueVersion guard. cue-sim-check.mjs owns git, the filesystem and the exit code.
+ * a fingerprint, the committed fingerprint list, describing a cue whose fingerprint moved, a new
+ * cue that lights nothing, and the cueVersion guard. cue-sim-check.mjs owns git, the filesystem
+ * and the exit code.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { createHash } = require('node:crypto')
@@ -322,6 +323,47 @@ function compareFingerprints(expected, actual) {
   }
 }
 
+/**
+ * Cue types whose fixed run lights nothing by design: each reacts to the cue played before it, and
+ * the fixed run plays none.
+ */
+const DARK_BY_DESIGN = new Set(['Silhouettes_Spotlight'])
+
+/** @param {string} code a light state as stateCode writes it @returns {boolean} */
+function showsLight(code) {
+  const match = /^rgb ([\d.]+),([\d.]+),([\d.]+) i([\d.]+) o([\d.]+)/.exec(code)
+  if (!match) return false
+  const [red, green, blue, intensity, opacity] = match.slice(1).map(Number)
+  return red + green + blue > 0 && intensity > 0 && opacity > 0
+}
+
+/**
+ * @param {{
+ *   cues: SimCue[],
+ *   reduced: Map<string, Reduced>,
+ *   bases: Array<{ against: string, keys: Set<string> }>,
+ * }} run the cues simulated, their timelines, and the cue keys each base's list holds
+ * @returns {string[]} one problem per cue a base does not hold whose fixed run lights no light,
+ *   unless its cue type is dark by design
+ */
+function darkNewCueProblems({ cues, reduced, bases }) {
+  /** @type {string[]} */
+  const problems = []
+  for (const { key, cue } of cues) {
+    if (DARK_BY_DESIGN.has(cue)) continue
+    const newSince = bases.find(({ keys }) => !keys.has(key))
+    const timeline = reduced.get(key)
+    if (!newSince || !timeline) continue
+    const lit = timeline.lights.some((light) =>
+      timeline.changes[light].some(([, code]) => showsLight(code)),
+    )
+    if (!lit) {
+      problems.push(`${key}: new since ${newSince.against}, and its fixed run lights nothing`)
+    }
+  }
+  return problems
+}
+
 /** How many of a light's changes in the first differing window are printed. */
 const SHOWN_CHANGES = 6
 
@@ -606,6 +648,7 @@ module.exports = {
   listContent,
   compareFingerprints,
   describeMove,
+  darkNewCueProblems,
   cueVersionProblems,
   cueVersionBases,
   priorCopy,
