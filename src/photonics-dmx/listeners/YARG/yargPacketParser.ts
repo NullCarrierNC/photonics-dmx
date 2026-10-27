@@ -12,6 +12,7 @@ import {
   InstrumentNoteType,
   DrumNoteType,
   starPowerPercent,
+  STAR_POWER_PLAYERS,
 } from '../../cues/types/cueTypes'
 import {
   PlatformByte,
@@ -292,9 +293,14 @@ function decodeFullPacket(buffer: Buffer, datagramVersion: number): CueData {
   const cameraCutPriority = buffer.readUInt8(offsets.cameraCutPriority)
   const cameraCutSubject = buffer.readUInt8(offsets.cameraCutSubject)
 
+  // Only the entries of the players star power is read for are kept, so a further player the
+  // datagram lists counts toward no total and raises no event.
   let playerStarPower: ReadonlyArray<{ amount: number; isActive: boolean }> = []
   if (datagramVersion >= DatagramVersionByte.PlayerStarPower) {
-    const playerCount = buffer.readUInt16LE(offsets.playerStarPowerCount)
+    const playerCount = Math.min(
+      buffer.readUInt16LE(offsets.playerStarPowerCount),
+      STAR_POWER_PLAYERS.length,
+    )
     const entries: Array<{ amount: number; isActive: boolean }> = []
     let entryOffset = offsets.playerStarPowerCount + PLAYER_STAR_POWER_COUNT_SIZE
     for (let i = 0; i < playerCount; i++) {

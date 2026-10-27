@@ -2,6 +2,7 @@
  * Test effects and cue simulation.
  */
 import { LIGHT } from '../../../shared/ipcChannels'
+import type { StarPowerPlayer } from '../../../photonics-dmx/cues/types/cueTypes'
 
 // ---------------------------------------------------------------------------
 // Test effects and simulation
@@ -65,9 +66,9 @@ export const simulateInstrumentNote = (data: {
 }) => window.api.invoke(LIGHT.SIMULATE_INSTRUMENT_NOTE, data)
 
 export const simulateStarPower = (data: {
-  player: 1 | 2 | 3 | 4
+  player: StarPowerPlayer
   active: boolean
-  players?: 1 | 2 | 3 | 4
+  players?: StarPowerPlayer
   venueSize?: 'NoVenue' | 'Small' | 'Large'
   bpm?: number
   cueGroup?: string

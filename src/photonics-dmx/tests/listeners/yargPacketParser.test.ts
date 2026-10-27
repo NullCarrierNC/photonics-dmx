@@ -119,6 +119,21 @@ describe('yargPacketParser', () => {
     expect(result.data.starPowerMaxPercent).toBe(78)
   })
 
+  it('keeps four players from a datagram that announces five', () => {
+    const player = (amount: number) => ({ amount, isActive: true })
+    const buf = buildYargPacket({
+      datagramVersion: 5,
+      playerStarPower: [player(10), player(20), player(30), player(40), player(255)],
+    })
+    const result = parseYargPacket(buf, minVersion)
+    expect(result.kind).toBe('cue')
+    if (result.kind !== 'cue') return
+
+    expect(result.data.playerStarPower).toEqual([player(10), player(20), player(30), player(40)])
+    expect(result.data.starPowerActiveCount).toBe(4)
+    expect(result.data.starPowerMaxPercent).toBe(16)
+  })
+
   it('round-trips v5 packet with fog duration and camera-cut fields at shifted offsets', () => {
     const fields = buildCrossVersionLogicalFields()
     const buf = buildYargPacket({ datagramVersion: 5, ...fields })

@@ -1,11 +1,12 @@
 import React, { useCallback, useState } from 'react'
 import { createLogger } from '../../../../shared/logger'
+import {
+  STAR_POWER_PLAYERS,
+  isStarPowerPlayer,
+  type StarPowerPlayer,
+} from '../../../../photonics-dmx/cues/types/cueTypes'
 
 const log = createLogger('CueSimulationStarPower')
-
-export type StarPowerPlayer = 1 | 2 | 3 | 4
-
-const PLAYERS: readonly StarPowerPlayer[] = [1, 2, 3, 4]
 
 type ActivePlayers = Record<StarPowerPlayer, boolean>
 
@@ -63,7 +64,7 @@ export function useStarPowerToggles(
 
   const setPlayers = useCallback(
     (count: StarPowerPlayer) => {
-      if (!PLAYERS.some((player) => active[player])) setPlayerCount(count)
+      if (!STAR_POWER_PLAYERS.some((player) => active[player])) setPlayerCount(count)
     },
     [active],
   )
@@ -113,13 +114,13 @@ export const CueSimulationStarPower: React.FC<CueSimulationStarPowerProps> = ({
         id="cue-sim-star-power-players"
         value={players}
         onChange={(e) => {
-          const count = PLAYERS.find((player) => player === Number(e.target.value))
-          if (count) onPlayersChange(count)
+          const count = Number(e.target.value)
+          if (isStarPowerPlayer(count)) onPlayersChange(count)
         }}
         className="p-2 border rounded-sm dark:bg-gray-700 dark:text-gray-200"
         style={{ width: '80px' }}
-        disabled={disabled || PLAYERS.some((player) => active[player])}>
-        {PLAYERS.map((count) => (
+        disabled={disabled || STAR_POWER_PLAYERS.some((player) => active[player])}>
+        {STAR_POWER_PLAYERS.map((count) => (
           <option key={count} value={count}>
             {count}
           </option>
@@ -131,7 +132,7 @@ export const CueSimulationStarPower: React.FC<CueSimulationStarPowerProps> = ({
         Star Power
       </label>
       <div className="flex flex-wrap gap-2">
-        {PLAYERS.map((player) => (
+        {STAR_POWER_PLAYERS.map((player) => (
           <button
             key={player}
             type="button"

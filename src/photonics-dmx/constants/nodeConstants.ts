@@ -4,6 +4,7 @@
  */
 
 import type { LightTarget, LocationGroup } from '../types'
+import { PLAYER_STAR_POWER_PROPERTIES } from '../cues/types/cueTypes'
 
 // ============================================================================
 // Light Pattern Filters
@@ -121,14 +122,7 @@ export const NET_CUE_DATA_PROPERTIES = [
   'star-power-active',
   'star-power-active-count',
   'star-power-max-percent',
-  'player-1-star-power',
-  'player-2-star-power',
-  'player-3-star-power',
-  'player-4-star-power',
-  'player-1-star-power-active',
-  'player-2-star-power-active',
-  'player-3-star-power-active',
-  'player-4-star-power-active',
+  ...PLAYER_STAR_POWER_PROPERTIES,
   'time-since-cue-start',
   'time-since-last-cue',
   // RB3 StageKit LED / effect state (populated by the RB3 cue-mode processor).

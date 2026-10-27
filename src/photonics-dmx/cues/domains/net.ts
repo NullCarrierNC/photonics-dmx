@@ -19,6 +19,8 @@ import {
   ledBankNibbleAt,
   ledColorAt,
   isPlayerStarPowerActive,
+  parsePlayerStarPowerProperty,
+  parseStarPowerEvent,
   starPowerPercent,
 } from '../types/cueTypes'
 import type { NetCueDataProperty } from '../types/nodeCueTypes'
@@ -64,12 +66,12 @@ export function isNetEventTriggered(
   }
   // Per-player star power edges, matched like vocal events against the previous frame. A player
   // absent from either frame counts as inactive there.
-  const starPowerMatch = /^star-power-([1-4])-(on|off)$/.exec(eventType)
-  if (starPowerMatch) {
-    const idx = Number(starPowerMatch[1]) - 1
+  const starPowerEdge = parseStarPowerEvent(eventType)
+  if (starPowerEdge) {
+    const idx = starPowerEdge.player - 1
     const now = isPlayerStarPowerActive(cueData, idx)
     const prev = isPlayerStarPowerActive(cueData.previousFrame, idx)
-    return starPowerMatch[2] === 'on' ? now && !prev : !now && prev
+    return starPowerEdge.on ? now && !prev : !now && prev
   }
   // RB3 StageKit LED position edges, matched like vocal events against the previous frame.
   // LED bank state persists between packets, so a level trigger would re-fire every frame; the
@@ -125,11 +127,11 @@ export function extractNetCueDataValue(
     const index = Number(ledMatch[1]) - 1
     return ledMatch[2] === 'on' ? isLedOn(cueData, index) : ledColorAt(cueData, index)
   }
-  const playerMatch = /^player-([1-4])-star-power(-active)?$/.exec(property)
-  if (playerMatch) {
-    const player = cueData.playerStarPower?.[Number(playerMatch[1]) - 1]
+  const playerRead = parsePlayerStarPowerProperty(property)
+  if (playerRead) {
+    const player = cueData.playerStarPower?.[playerRead.player - 1]
     if (!player) return undefined
-    return playerMatch[2] ? player.isActive : starPowerPercent(player.amount)
+    return playerRead.active ? player.isActive : starPowerPercent(player.amount)
   }
   switch (property) {
     case 'cue-name':

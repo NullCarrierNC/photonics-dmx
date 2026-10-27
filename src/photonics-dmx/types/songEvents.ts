@@ -2,6 +2,7 @@
  * Event names a cue graph can wait on: the runtime's own lifecycle events, and the song events
  * each supported game sends.
  */
+import { STAR_POWER_EVENTS } from '../cues/types/starPower'
 
 /**
  * Node system events - cue lifecycle events handled by the node cue system.
@@ -63,14 +64,7 @@ export const YARG_SONG_EVENTS = [
   'vocal-note',
   'vocal-note-off',
   // Star power events (per player, edge-triggered against the previous frame like vocal events)
-  'star-power-1-on',
-  'star-power-2-on',
-  'star-power-3-on',
-  'star-power-4-on',
-  'star-power-1-off',
-  'star-power-2-off',
-  'star-power-3-off',
-  'star-power-4-off',
+  ...STAR_POWER_EVENTS,
 ] as const
 
 /**

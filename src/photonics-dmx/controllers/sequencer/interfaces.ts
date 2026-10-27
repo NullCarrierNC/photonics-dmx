@@ -1,6 +1,6 @@
 import type { ResolvedMotionPatternSetting } from '../../cues/node/compiler/ActionEffectFactory'
 import { Effect, EffectTransition, RGBIO, TrackedLight } from '../../types'
-import { InstrumentNoteType, DrumNoteType } from '../../cues/types/cueTypes'
+import { InstrumentNoteType, DrumNoteType, type StarPowerEvent } from '../../cues/types/cueTypes'
 import { LightTransitionController } from './LightTransitionController'
 
 export interface FrameContext {
@@ -325,14 +325,7 @@ export type SongEventCondition =
   | 'keys-orange'
   | 'vocal-note'
   | 'vocal-note-off'
-  | 'star-power-1-on'
-  | 'star-power-2-on'
-  | 'star-power-3-on'
-  | 'star-power-4-on'
-  | 'star-power-1-off'
-  | 'star-power-2-off'
-  | 'star-power-3-off'
-  | 'star-power-4-off'
+  | StarPowerEvent
   | 'led-1'
   | 'led-2'
   | 'led-3'

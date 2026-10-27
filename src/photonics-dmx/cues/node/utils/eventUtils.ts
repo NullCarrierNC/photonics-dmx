@@ -8,6 +8,7 @@
  */
 
 import { getCueVocabulary } from '../../domains/vocabulary'
+import { parseStarPowerEvent } from '../../types/starPower'
 import type { NodeCueMode } from '../../types/nodeCueTypes'
 
 /**
@@ -71,9 +72,9 @@ function labelFor(value: string): string {
   if (led) {
     return `LED ${led[1]} ${led[2] ? 'Off' : 'On'}`
   }
-  const starPower = /^star-power-([1-4])-(on|off)$/.exec(value)
+  const starPower = parseStarPowerEvent(value)
   if (starPower) {
-    return `Player ${starPower[1]} Star Power ${starPower[2] === 'on' ? 'On' : 'Off'}`
+    return `Player ${starPower.player} Star Power ${starPower.on ? 'On' : 'Off'}`
   }
   const instrument = /^(?:guitar|bass|keys|drum)-(.+)$/.exec(value)
   if (instrument) {
