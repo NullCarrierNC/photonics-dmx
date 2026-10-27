@@ -20,17 +20,10 @@ export function setupLightHandlers(ipcMain: IpcMain, controllerManager: Controll
   const shouldSend = createCueStateFilter()
   const sendCueStateUpdate = (cueState: CueStateUpdate) => {
     if (!shouldSend(cueState)) return
-    const registry = CueRegistry.getInstance()
-    const group = registry.getGroup(cueState.groupId)
-    const groupName = group ? group.name : null
+    const group = CueRegistry.getInstance().getGroup(cueState.groupId)
     sendToAllWindows(RENDERER_RECEIVE.CUE_STATE_UPDATE, {
-      cueType: cueState.cueType,
-      groupId: cueState.groupId,
-      groupName,
-      isFallback: cueState.isFallback,
-      cueStyle: cueState.cueStyle,
-      counter: cueState.counter,
-      limit: cueState.limit,
+      ...cueState,
+      groupName: group ? group.name : null,
     })
   }
 

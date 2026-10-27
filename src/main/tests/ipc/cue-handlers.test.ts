@@ -99,7 +99,8 @@ jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 
 // Import the setup function
 import { setupLightHandlers } from '../../ipc/light-handlers'
-import { LIGHT } from '../../../shared/ipcChannels'
+import { LIGHT, RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import { sendToAllWindows } from '../../utils/windowUtils'
 import { calledFromRenderer } from '../helpers/rendererEvent'
 
 describe('IPC Light Handlers for Cue Registry', () => {
@@ -112,6 +113,7 @@ describe('IPC Light Handlers for Cue Registry', () => {
   let getAvailableCuesHandler: (event: unknown, groupName?: string) => Promise<any>
   let simulateBeatHandler: (event: unknown, data?: any) => Promise<boolean>
   let startTestEffectHandler: (event: unknown, data?: any) => Promise<any>
+  let getCueSourceGroupHandler: (event: unknown, cueType: CueType) => Promise<unknown>
 
   beforeEach(() => {
     // Reset mocks
@@ -131,6 +133,8 @@ describe('IPC Light Handlers for Cue Registry', () => {
         simulateBeatHandler = calledFromRenderer(handler)
       } else if (channel === LIGHT.START_TEST_EFFECT) {
         startTestEffectHandler = calledFromRenderer(handler)
+      } else if (channel === LIGHT.GET_CUE_SOURCE_GROUP) {
+        getCueSourceGroupHandler = calledFromRenderer(handler)
       }
     })
 
@@ -329,6 +333,40 @@ describe('IPC Light Handlers for Cue Registry', () => {
         bpm,
         cueGroup,
       )
+    })
+  })
+
+  describe('cue state', () => {
+    beforeEach(() => {
+      registry.registerGroup({
+        id: 'stars',
+        name: 'Stars',
+        description: 'Star power overlay',
+        cues: new Map([[CueType.StarPower, new MockCueImplementation('stars-star-power')]]),
+      })
+    })
+
+    it('pushes each update with the slot its cue plays in', () => {
+      registry.getCueImplementationFromGroup(CueType.StarPower, 'stars', 'tracked')
+
+      expect(sendToAllWindows).toHaveBeenCalledWith(
+        RENDERER_RECEIVE.CUE_STATE_UPDATE,
+        expect.objectContaining({
+          cueType: CueType.StarPower,
+          groupName: 'Stars',
+          slot: 'star-power',
+        }),
+      )
+    })
+
+    it('answers the source group lookup with the slot its cue plays in', async () => {
+      registry.getCueImplementationFromGroup(CueType.StarPower, 'stars', 'tracked')
+
+      await expect(getCueSourceGroupHandler({}, CueType.StarPower)).resolves.toMatchObject({
+        success: true,
+        groupId: 'stars',
+        slot: 'star-power',
+      })
     })
   })
 })

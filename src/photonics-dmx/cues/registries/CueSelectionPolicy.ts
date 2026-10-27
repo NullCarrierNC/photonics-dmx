@@ -22,7 +22,7 @@ export type CueSlot = 'primary' | 'secondary' | 'strobe' | 'star-power'
  * Interface for cue state updates sent to frontend
  */
 export interface CueStateUpdate {
-  cueType: string
+  cueType: CueType
   groupId: string
   isFallback: boolean
   cueStyle: 'primary' | 'secondary'

@@ -7,6 +7,7 @@
 import { LIGHT } from '../ipcChannels'
 import type { LiveInput } from '../liveInput'
 import type { CueType, StarPowerPlayer } from '../../photonics-dmx/cues/types/cueTypes'
+import type { CueStateUpdate } from '../../photonics-dmx/cues/registries/CueSelectionPolicy'
 import type { Rb3RunningMode } from './listenerTypes'
 import type {
   IpcErrorResult,
@@ -180,16 +181,6 @@ export interface LightingInvokeMap {
   }
   [LIGHT.GET_CUE_SOURCE_GROUP]: {
     request: CueType
-    response:
-      | {
-          success: true
-          cueType: CueType
-          groupId: string
-          cueStyle: string
-          isFallback: boolean
-          counter: number
-          limit: number
-        }
-      | IpcErrorResult
+    response: ({ success: true } & CueStateUpdate) | IpcErrorResult
   }
 }

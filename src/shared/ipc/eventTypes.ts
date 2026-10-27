@@ -18,7 +18,8 @@ import type { NoticesSnapshot, PacketFormatWarning } from '../notices'
 import type { Rb3RunningMode } from './listenerTypes'
 import type { LiveInput } from '../liveInput'
 import type { ConsoleState } from './senderTypes'
-import type { CueData, CueType } from '../../photonics-dmx/cues/types/cueTypes'
+import type { CueData } from '../../photonics-dmx/cues/types/cueTypes'
+import type { CueStateUpdate } from '../../photonics-dmx/cues/registries/CueSelectionPolicy'
 import type { NodeCueListSummary } from '../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import type { EffectListSummary } from '../../photonics-dmx/cues/node/loader/EffectLoader'
 import type {
@@ -46,14 +47,9 @@ export type IpcSendChannel = keyof IpcSendMap
 // IpcEventMap: main → renderer push channels (webContents.send / ipcRenderer.on)
 // ---------------------------------------------------------------------------
 
-export interface CueStateUpdatePayload {
-  cueType: CueType
-  groupId: string
+/** A cue state update as main sends it, with the name of the group it came from. */
+export interface CueStateUpdatePayload extends CueStateUpdate {
   groupName: string | null
-  isFallback: boolean
-  cueStyle: 'primary' | 'secondary'
-  counter: number
-  limit: number
 }
 
 export interface NodeExecutionPayload {

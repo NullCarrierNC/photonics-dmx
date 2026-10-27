@@ -10,6 +10,7 @@ import {
 } from '../../photonics-dmx/types'
 import type { AudioLightingData } from '../../photonics-dmx/listeners/Audio/AudioTypes'
 import type { Rb3RunningMode } from '../../shared/ipc/listenerTypes'
+import type { CueStateUpdatePayload } from '../../shared/ipc/eventTypes'
 import { Pages } from './types'
 import {
   clampDmxOutputRefreshRateHz,
@@ -268,25 +269,5 @@ export const lightingPrefsAtom = atom<LightingPreferences>({})
  */
 export const showNodeIdsAtom = atom<boolean>(false)
 
-/**
- * Atoms for tracking current cue state (pushed from backend)
- */
-export interface CueStateInfo {
-  cueType: string | null
-  groupId: string | null
-  groupName: string | null
-  isFallback: boolean
-  cueStyle: 'primary' | 'secondary' | null
-  counter: number
-  limit: number
-}
-
-export const currentCueStateAtom = atom<CueStateInfo>({
-  cueType: null,
-  groupId: null,
-  groupName: null,
-  isFallback: false,
-  cueStyle: null,
-  counter: 0,
-  limit: 0,
-})
+/** The last cue state update main pushed, or null before the first. */
+export const currentCueStateAtom = atom<CueStateUpdatePayload | null>(null)

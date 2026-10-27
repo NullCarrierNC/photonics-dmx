@@ -12,6 +12,7 @@ import { setListenCueData } from '../ipcApi'
 import { useRunningMotionLabels } from '../hooks/useRunningMotionLabels'
 import { useAtom } from 'jotai'
 import { currentCueStateAtom, yargListenerEnabledAtom } from '../atoms'
+import type { CueStateUpdatePayload } from '../../../shared/ipc/eventTypes'
 
 type Instrument = keyof ActiveInstrumentNotes
 
@@ -35,6 +36,24 @@ function notesIn(cueData: CueData): Partial<ActiveInstrumentNotes> {
     drums: lit(cueData.drumNotes, DrumNoteType.None),
   }
 }
+
+type CueSlot = CueStateUpdatePayload['slot']
+
+const NO_CUE_NAMES: Readonly<Record<CueSlot, string>> = {
+  'primary': '',
+  'secondary': '',
+  'strobe': '',
+  'star-power': '',
+}
+
+/** The slots that run beside the look in rows of their own, shown while they play a cue. */
+const OVERLAY_ROWS: ReadonlyArray<{
+  slot: Exclude<CueSlot, 'primary' | 'secondary'>
+  label: string
+}> = [
+  { slot: 'strobe', label: 'Strobe' },
+  { slot: 'star-power', label: 'Star Power' },
+]
 
 /** How long the panel keeps the details after the last cue frame from outside a song. */
 const IDLE_CLEAR_MS = 60_000
@@ -67,9 +86,8 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
   const [cueState] = useAtom(currentCueStateAtom)
   const [yargListenerEnabled] = useAtom(yargListenerEnabledAtom)
 
-  // Separate state for primary and secondary cues
-  const [primaryCueName, setPrimaryCueName] = useState<string>('')
-  const [secondaryCueName, setSecondaryCueName] = useState<string>('')
+  // The cue each CueHandler slot is playing, one row per slot
+  const [cueNames, setCueNames] = useState(NO_CUE_NAMES)
 
   // State for beat and measure indicators
   const [beatReceived, setBeatReceived] = useState(false)
@@ -111,31 +129,29 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
   // state atom still holds the last value, so the row would flip between the cue and blank for
   // as long as the page stayed open.
   const primaryCueNameRef = useRef<string>('')
-  const primaryClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const secondaryClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cueClearTimersRef = useRef<Partial<Record<CueSlot, ReturnType<typeof setTimeout>>>>({})
 
-  // Update primary/secondary cue display based on cue state changes; clear after 100ms when no cue firing (same delay as notes)
+  // Show each update in the row of the slot it plays in, and clear a row 200 ms after its last
+  // update. A new primary cue also clears the secondary row.
   useEffect(() => {
-    if (!cueState?.cueType || !cueState?.cueStyle) return
-    const { cueType, cueStyle } = cueState
-    if (cueStyle === 'primary') {
+    if (!cueState) return
+    const { cueType, slot } = cueState
+    const timers = cueClearTimersRef.current
+    const show = (row: CueSlot, name: string): void =>
+      setCueNames((names) => (names[row] === name ? names : { ...names, [row]: name }))
+    if (slot === 'primary') {
       if (primaryCueNameRef.current && primaryCueNameRef.current !== cueType) {
-        clearTimeout(secondaryClearTimerRef.current ?? undefined)
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- sync display from IPC cue state
-        setSecondaryCueName('')
+        clearTimeout(timers.secondary)
+        show('secondary', '')
       }
-      clearTimeout(primaryClearTimerRef.current ?? undefined)
       primaryCueNameRef.current = cueType
-      setPrimaryCueName(cueType)
-      primaryClearTimerRef.current = setTimeout(() => {
-        primaryCueNameRef.current = ''
-        setPrimaryCueName('')
-      }, 200)
-    } else if (cueStyle === 'secondary') {
-      clearTimeout(secondaryClearTimerRef.current ?? undefined)
-      setSecondaryCueName(cueType)
-      secondaryClearTimerRef.current = setTimeout(() => setSecondaryCueName(''), 200)
     }
+    clearTimeout(timers[slot])
+    show(slot, cueType)
+    timers[slot] = setTimeout(() => {
+      if (slot === 'primary') primaryCueNameRef.current = ''
+      show(slot, '')
+    }, 200)
   }, [cueState])
 
   // Handle manual indicators via props
@@ -190,6 +206,7 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
   // Listen for cue events when YARG listener is enabled or in simulation mode
   useEffect(() => {
     const noteClearTimers = noteClearTimersRef.current
+    const cueClearTimers = cueClearTimersRef.current
     /**
      * Puts the panel back to its waiting state.
      *
@@ -197,11 +214,9 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
      * what lets a song opening on the beat or keyframe the last one ended on light up.
      */
     const resetCueDetails = (): void => {
-      clearTimeout(primaryClearTimerRef.current ?? undefined)
-      clearTimeout(secondaryClearTimerRef.current ?? undefined)
+      for (const timer of Object.values(cueClearTimers)) clearTimeout(timer)
       setCurrentCueData(null)
-      setPrimaryCueName('')
-      setSecondaryCueName('')
+      setCueNames(NO_CUE_NAMES)
       setBeatReceived(false)
       setMeasureReceived(false)
       setKeyframeReceived(false)
@@ -334,8 +349,7 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
       clearTimeout(measureClearTimerRef.current ?? undefined)
       clearTimeout(keyframeClearTimerRef.current ?? undefined)
       for (const timer of Object.values(noteClearTimers)) clearTimeout(timer)
-      clearTimeout(primaryClearTimerRef.current ?? undefined)
-      clearTimeout(secondaryClearTimerRef.current ?? undefined)
+      for (const timer of Object.values(cueClearTimers)) clearTimeout(timer)
     }
   }, [yargListenerEnabled, simulationMode])
 
@@ -381,12 +395,18 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
             <div>
               <p>
                 <span className="font-medium">Primary:</span>{' '}
-                <span className="text-sm">{primaryCueName || 'None'}</span>
+                <span className="text-sm">{cueNames.primary || 'None'}</span>
               </p>
               <p>
                 <span className="font-medium">Secondary:</span>{' '}
-                <span className="text-sm">{secondaryCueName || ''}</span>
+                <span className="text-sm">{cueNames.secondary}</span>
               </p>
+              {OVERLAY_ROWS.filter(({ slot }) => cueNames[slot]).map(({ slot, label }) => (
+                <p key={slot}>
+                  <span className="font-medium">{label}:</span>{' '}
+                  <span className="text-sm">{cueNames[slot]}</span>
+                </p>
+              ))}
             </div>
 
             <div>

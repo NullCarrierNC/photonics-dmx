@@ -113,15 +113,7 @@ export function setupCueGroupHandlers(
     const registry = CueRegistry.getInstance()
     const cueState = registry.getCueState(validated.value)
     if (cueState) {
-      return {
-        success: true,
-        cueType: cueState.cueType,
-        groupId: cueState.groupId,
-        cueStyle: cueState.cueStyle,
-        isFallback: cueState.isFallback,
-        counter: cueState.counter,
-        limit: cueState.limit,
-      }
+      return { success: true, ...cueState }
     }
     return { success: false, error: `No state found for cue: ${validated.value}` }
   })
