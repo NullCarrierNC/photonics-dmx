@@ -20,6 +20,36 @@ export const ACCESSORY_CUE_TYPE_OPTIONS: readonly CueType[] = [...ACCESSORY_CUE_
   (a, b) => cueTypeLabel(a).localeCompare(cueTypeLabel(b)),
 )
 
+/** The name and help line of each trigger type, in the order the trigger picker offers them. */
+export const TRIGGER_TYPE_TEXT: Readonly<
+  Record<AccessoryTrigger['type'], { label: string; help: string }>
+> = {
+  'fog': {
+    label: 'Fog',
+    help: 'YARG and RB3. On while the game runs fog, up to the max duration.',
+  },
+  'strobe': {
+    label: 'Strobe',
+    help: 'On while any strobe runs, up to the max duration. It does not flash with the strobe.',
+  },
+  'bonus-effect': {
+    label: 'Bonus effect',
+    help: 'YARG only. On for 4 beats when YARG calls its bonus effect, up to the max duration.',
+  },
+  'star-power': {
+    label: 'Star power',
+    help: "YARG only. On while any player's star power is active, up to the max duration.",
+  },
+  'cue-types': {
+    label: 'Lighting cues',
+    help: 'YARG only. On while one of the chosen cues plays, up to the max duration.',
+  },
+  'key': {
+    label: 'Key',
+    help: 'A key press fires it.',
+  },
+}
+
 /** "F9", "Ctrl+Shift+S", "Alt+1". */
 export function keyBindingLabel(binding: AccessoryKeyBinding): string {
   const key = binding.code.replace(/^Key/, '').replace(/^Digit/, '')
@@ -34,18 +64,12 @@ export function keyBindingLabel(binding: AccessoryKeyBinding): string {
 
 export function triggerLabel(trigger: AccessoryTrigger): string {
   switch (trigger.type) {
-    case 'fog':
-      return 'Fog'
-    case 'strobe':
-      return 'Strobe'
-    case 'bonus-effect':
-      return 'Bonus effect'
-    case 'star-power':
-      return 'Star power'
     case 'cue-types':
       return trigger.cueTypes.map(cueTypeLabel).join(', ')
     case 'key':
       return keyBindingLabel(trigger.binding)
+    default:
+      return TRIGGER_TYPE_TEXT[trigger.type].label
   }
 }
 

@@ -34,6 +34,9 @@ export type AccessoryKeyMode = (typeof ACCESSORY_KEY_MODES)[number]
 export const ACCESSORY_KEY_SCOPES = ['focused', 'system-wide'] as const
 export type AccessoryKeyScope = (typeof ACCESSORY_KEY_SCOPES)[number]
 
+/** The triggers that carry no settings of their own. */
+export const ACCESSORY_FLAG_TRIGGERS = ['fog', 'strobe', 'bonus-effect', 'star-power'] as const
+
 /**
  * What fires an accessory, each up to the max duration. Fog and strobe hold it on while the game
  * holds them, the bonus effect for four beats from a call, star power while any player has it
@@ -41,10 +44,7 @@ export type AccessoryKeyScope = (typeof ACCESSORY_KEY_SCOPES)[number]
  * down. A one-shot key fires it for the max duration.
  */
 export type AccessoryTrigger =
-  | { type: 'fog' }
-  | { type: 'strobe' }
-  | { type: 'bonus-effect' }
-  | { type: 'star-power' }
+  | { type: (typeof ACCESSORY_FLAG_TRIGGERS)[number] }
   | { type: 'cue-types'; cueTypes: CueType[] }
   | {
       type: 'key'

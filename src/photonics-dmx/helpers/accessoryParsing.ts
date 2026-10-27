@@ -6,6 +6,7 @@
 import {
   ACCESSORY_COOLDOWN_MS_MAX,
   ACCESSORY_CUE_TYPES,
+  ACCESSORY_FLAG_TRIGGERS,
   ACCESSORY_KEY_MODES,
   ACCESSORY_KEY_SCOPES,
   ACCESSORY_TYPES,
@@ -90,12 +91,8 @@ function parseTrigger(
   dropped?: (note: string) => void,
 ): Result<AccessoryTrigger | null> {
   if (!isPlainObject(raw)) return fail(`${path} must be an object`)
+  if (oneOf(raw.type, ACCESSORY_FLAG_TRIGGERS)) return { ok: true, value: { type: raw.type } }
   switch (raw.type) {
-    case 'fog':
-    case 'strobe':
-    case 'bonus-effect':
-    case 'star-power':
-      return { ok: true, value: { type: raw.type } }
     case 'cue-types': {
       if (!Array.isArray(raw.cueTypes) || raw.cueTypes.length === 0) {
         return fail(`${path}.cueTypes must list at least one cue type`)
