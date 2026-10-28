@@ -1,10 +1,4 @@
-/**
- * The star power overlay one rig's cue handler runs, the star power events its cues see, and whether
- * any rig's overlay shows a player's star power.
- */
-import { EventEmitter } from 'events'
 import {
-  CueType,
   isStarPowerActive,
   starPowerEdges,
   type CueData,
@@ -12,29 +6,14 @@ import {
 } from '../cues/types/cueTypes'
 import type { INetCue } from '../cues/interfaces/INetCue'
 import type { ILightingController } from '../controllers/sequencer/interfaces'
-
-/**
- * Whether the star power overlay shows a player's star power on any rig, which each rig's slot claims
- * while its overlay does. Emits `change` with the new answer each time it changes.
- */
-export class StarPowerShowState extends EventEmitter {
-  private readonly showing = new Set<object>()
-
-  public set(claimant: object, shows: boolean): void {
-    const before = this.showing.size > 0
-    if (shows) this.showing.add(claimant)
-    else this.showing.delete(claimant)
-    const after = this.showing.size > 0
-    if (after !== before) this.emit('change', after)
-  }
-}
+import type { RigClaimState } from './RigClaimState'
 
 export interface StarPowerSlotDeps {
   sequencer: Pick<ILightingController, 'handleSongEvent'>
-  /** Shared by every rig's slot. */
-  shows: StarPowerShowState
-  /** Whether a chart blackout holds the rig dark. */
-  chartBlackoutHeld: () => boolean
+  /** Whether any rig's overlay shows a player's star power, which every rig's slot claims. */
+  shows: RigClaimState
+  /** Whether a chart blackout or the Fallback holds the look. */
+  lookHeld: () => boolean
   /** The star power cue a frame plays, or null while no library has one. */
   resolve: (frame: CueData) => INetCue | null
   /** Runs a cue on the data, settling once its run ends. */
@@ -77,7 +56,7 @@ export class StarPowerSlot {
    * on one starts on this frame. Resolves true when the frame had a player active or an event.
    */
   public async dispatch(frame: CueData, data: CueData): Promise<boolean> {
-    const held = this.held(frame)
+    const held = this.deps.lookHeld()
     if (held) this.stop()
     this.unsent.push(...this.advance(frame))
     const events = this.unsent
@@ -130,13 +109,9 @@ export class StarPowerSlot {
     return cue ? this.deps.run(cue, { ...data, starPowerEvents: carried }) : null
   }
 
-  private held(frame: CueData): boolean {
-    return this.deps.chartBlackoutHeld() || frame.lightingCue === CueType.Fallback
-  }
-
   /** Whether `frame` starts a run: a player is active, nothing runs and nothing holds it back. */
   private startsRun(frame: CueData): boolean {
-    return this.current === null && isStarPowerActive(frame) && !this.held(frame)
+    return this.current === null && isStarPowerActive(frame) && !this.deps.lookHeld()
   }
 
   /**

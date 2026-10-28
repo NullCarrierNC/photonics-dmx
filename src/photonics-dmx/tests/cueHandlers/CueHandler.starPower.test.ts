@@ -304,6 +304,7 @@ describe('CueHandler star power slot', () => {
 
   it('holds the overlay back while the Fallback is the look', async () => {
     const fallback = { ...frame(true), lightingCue: CueType.Fallback }
+    await handler.handleCue(CueType.Fallback, fallback)
     await handler.handleCue(CueType.StarPower, fallback)
     await handler.handleCue(CueType.StarPower, fallback)
     expect(starPower.execute).not.toHaveBeenCalled()

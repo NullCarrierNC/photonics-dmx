@@ -311,6 +311,7 @@ export class WireRun {
       registry,
       strobeState: this.fanout.strobeState,
       starPowerShows: this.fanout.starPowerShows,
+      lookHeld: this.fanout.lookHeld,
       ...MANUAL_MOTION_TIMING,
     })
     setManualMotion(handler, registry, this.options.motion ?? null)

@@ -79,6 +79,7 @@ function simulatedRig() {
       runtimeBroadcaster: noopRuntimeBroadcaster(),
       strobeState: fanout.strobeState,
       starPowerShows: fanout.starPowerShows,
+      lookHeld: fanout.lookHeld,
       replaceExisting: false,
     })
   }

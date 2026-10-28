@@ -308,6 +308,32 @@ describe('AccessoryRuntime bonus effect', () => {
     expect(firing()).toBe(false)
   })
 
+  it('refuses a call while the look is held dark, and takes the first once it shows again', () => {
+    const { runtime, firing } = setup([bonusMachine()])
+
+    runtime.lookHeldChanged(true)
+    callBonus(runtime)
+    expect(firing()).toBe(false)
+
+    runtime.lookHeldChanged(false)
+    callBonus(runtime)
+    expect(firing()).toBe(true)
+  })
+
+  it('ends the bonus when the look goes dark, and takes the next call once it shows again', () => {
+    const { runtime, firing } = setup([bonusMachine()])
+
+    callBonus(runtime)
+    jest.advanceTimersByTime(300)
+    runtime.lookHeldChanged(true)
+    expect(firing()).toBe(false)
+
+    runtime.lookHeldChanged(false)
+    jest.advanceTimersByTime(500)
+    callBonus(runtime)
+    expect(firing()).toBe(true)
+  })
+
   it('ignores a bonus call in a simulated frame', () => {
     const { runtime, firing } = setup([bonusMachine()])
 

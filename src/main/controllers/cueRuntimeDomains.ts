@@ -1,6 +1,6 @@
 import type { StrobeStateManager } from '../../photonics-dmx/controllers/StrobeStateManager'
 import { CueHandler } from '../../photonics-dmx/cueHandlers/CueHandler'
-import type { StarPowerShowState } from '../../photonics-dmx/cueHandlers/StarPowerSlot'
+import type { RigClaimState } from '../../photonics-dmx/cueHandlers/RigClaimState'
 import { MotionSelectionCoordinator } from '../../photonics-dmx/cueHandlers/MotionSelectionCoordinator'
 import { getCueRegistry } from '../../photonics-dmx/cues/registries/cueRegistries'
 import type { CueRegistry } from '../../photonics-dmx/cues/registries/CueRegistry'
@@ -98,7 +98,12 @@ export interface DomainChainHandlerOptions {
   /** The strobe slot the publisher reads, shared by every handler on the graph. */
   strobeState: StrobeStateManager
   /** Whether the star power overlay shows, shared by every handler on the graph. */
-  starPowerShows: StarPowerShowState
+  starPowerShows: RigClaimState
+  /**
+   * Whether a chart blackout or the Fallback holds the look, shared by every handler on the graph,
+   * the RB3 ones included. A handler lets go as it stops or shuts down.
+   */
+  lookHeld: RigClaimState
   /**
    * Replace a handler already in the slot. A listener enabling owns the domain and rebuilds; the
    * simulation top-up only fills empty slots so it never discards a running handler.
@@ -143,6 +148,7 @@ export function buildDomainChainHandlers(
       motionCoordinator,
       strobeState: options.strobeState,
       starPowerShows: options.starPowerShows,
+      lookHeld: options.lookHeld,
     })
     handler.setMotionEnabled(options.getMotionEnabled())
     handler.setManualMotionRef(options.getActiveMotionCueRef())

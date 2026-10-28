@@ -84,9 +84,10 @@ export type AccessoryTestResult = { success: true } | { success: false; error: s
  * accessory's max duration and followed by its cooldown. A burst held by fog, a strobe, the bonus
  * effect, star power, a lighting cue, a held key or the held Test button ends early once every
  * source holding it has let go, and a source still on when the cap runs out fires nothing more
- * until it goes off and on again. A lighting cue lets go when the look changes to a cue the accessory
- * does not list, the Fallback look included. A bonus effect call keeps the bonus on for four beats
- * at the frame's tempo, and a call while it is on changes nothing. A burst the game started ends
+ * until it goes off and on again. A lighting cue lets go when the look changes to a cue the
+ * accessory does not list, the Fallback look included. A bonus effect call keeps the bonus on for
+ * four beats at the frame's tempo, and a call while it is on changes nothing. A chart blackout or
+ * the Fallback holding the look refuses a call and ends the bonus. A burst the game started ends
  * when the game goes quiet or its session ends, and one a key or the Test button started or joined
  * runs on.
  *
@@ -109,6 +110,8 @@ export class AccessoryRuntime {
   private rb3Fog = false
   private strobe = false
   private starPower = false
+  /** Whether a chart blackout or the Fallback holds the look, which refuses the bonus. */
+  private lookHeld = false
   private readonly unsubscribes: Array<() => void>
 
   constructor(private readonly deps: AccessoryRuntimeDeps) {
@@ -190,6 +193,19 @@ export class AccessoryRuntime {
     this.starPower = active
     if (active) this.fireGame((t) => t.type === 'star-power', 'star-power')
     else this.release((holder) => holder === 'star-power')
+  }
+
+  /**
+   * Whether a chart blackout or the Fallback holds the look, on every change. The bonus is
+   * refused while it does, and a bonus already on ends.
+   */
+  public lookHeldChanged(held: boolean): void {
+    if (held === this.lookHeld) return
+    this.lookHeld = held
+    if (held) {
+      this.clearBonus()
+      this.release((holder) => holder === 'bonus')
+    }
   }
 
   /**
@@ -339,11 +355,11 @@ export class AccessoryRuntime {
   }
 
   /**
-   * A bonus call turns the bonus on for four beats at `bpm`, unless it is already on or a game
-   * trigger may not fire now.
+   * A bonus call turns the bonus on for four beats at `bpm`, unless it is already on, the look is
+   * held or a game trigger may not fire now.
    */
   private bonusCalled(bpm: number): void {
-    if (this.bonusHold !== null || !this.gameMayFire()) return
+    if (this.bonusHold !== null || this.lookHeld || !this.gameMayFire()) return
     const holdMs = BONUS_HOLD_BEATS * beatDurationMs(bpm)
     this.bonusHold = this.timers.setTimer(() => {
       this.bonusHold = null

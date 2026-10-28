@@ -178,6 +178,9 @@ export class ControllerManager {
     this.chainFanout.starPowerShows.on('change', (shows: boolean) => {
       this.accessoryRuntime.starPowerChanged(shows)
     })
+    this.chainFanout.lookHeld.on('change', (held: boolean) => {
+      this.accessoryRuntime.lookHeldChanged(held)
+    })
     const collaborators = buildControllerCollaborators(this.asControllerHost(), deps.collaborators)
     this.senderLifecycle = collaborators.senderLifecycle
     this.testEffectRunner = collaborators.testEffectRunner

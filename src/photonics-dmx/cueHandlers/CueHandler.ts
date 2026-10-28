@@ -26,7 +26,9 @@ import type { MotionCueChangePayload } from '../../shared/ipc/common'
 import { createLogger } from '../../shared/logger'
 import { monotonicNowMs } from '../../shared/time'
 import { MotionSelectionCoordinator, type MotionChangeChannel } from './MotionSelectionCoordinator'
-import { StarPowerShowState, StarPowerSlot } from './StarPowerSlot'
+import { StarPowerSlot } from './StarPowerSlot'
+import { RigClaimState } from './RigClaimState'
+import { LookHold } from './LookHold'
 
 const log = createLogger('CueHandler')
 
@@ -75,7 +77,12 @@ export type CueHandlerOptions = {
    * Whether the star power overlay shows, shared by every handler that drives one rig graph. A
    * handler built without one keeps its own.
    */
-  starPowerShows?: StarPowerShowState
+  starPowerShows?: RigClaimState
+  /**
+   * Whether a chart blackout or the Fallback holds the look, shared by every handler that
+   * drives one rig graph. A handler built without one keeps its own.
+   */
+  lookHeld?: RigClaimState
 }
 
 class CueHandler extends EventEmitter {
@@ -123,11 +130,8 @@ class CueHandler extends EventEmitter {
    * previous cue's look until the new cue first draws, which can be a beat or a measure away.
    */
   private pendingSlowBlackoutEnd = false
-  /**
-   * Set while a chart blackout holds the rig dark. Strobe and star power cues are swallowed until
-   * it clears.
-   */
-  private chartBlackoutHeld = false
+  /** Whether a chart blackout or the Fallback holds this rig's look. */
+  private readonly lookHold: LookHold
 
   public setManualMotionRef(ref: MotionCueRef | null): void {
     this.motionCoordinator.setManualMotionRef(ref)
@@ -171,10 +175,11 @@ class CueHandler extends EventEmitter {
     this.unsubscribeSongEvent = this._sequencer.onSongEvent((condition) =>
       this.strobeFlash.event(condition),
     )
+    this.lookHold = new LookHold(options?.lookHeld ?? new RigClaimState())
     this.starPower = new StarPowerSlot({
       sequencer: this._sequencer,
-      shows: options?.starPowerShows ?? new StarPowerShowState(),
-      chartBlackoutHeld: () => this.chartBlackoutHeld,
+      shows: options?.starPowerShows ?? new RigClaimState(),
+      lookHeld: () => this.lookHold.held,
       resolve: (frame) => this.resolveCue(CueType.StarPower, frame),
       run: (cue, data) => this.runCue(cue, CueType.StarPower, data),
       stop: (cue) => cue.onStop?.(this._sequencer),
@@ -195,13 +200,13 @@ class CueHandler extends EventEmitter {
   public notifySongStart(): void {
     this.registry.onSongStart()
     this.registry.onMotionSongStart()
-    this.chartBlackoutHeld = false
+    this.lookHold.clear()
   }
 
   public notifySongEnd(): void {
     this.registry.onSongEnd()
     this.registry.onMotionSongEnd()
-    this.chartBlackoutHeld = false
+    this.lookHold.clear()
     this.refusal.clear()
   }
 
@@ -225,7 +230,7 @@ class CueHandler extends EventEmitter {
     this.starPower.clearEvents()
     this.wasVocalActive = false
     this.pendingSlowBlackoutEnd = false
-    this.chartBlackoutHeld = false
+    this.lookHold.clear()
     this.refusal.clear()
   }
 
@@ -451,14 +456,14 @@ class CueHandler extends EventEmitter {
         case CueType.Blackout_Spotlight:
         case CueType.NoCue:
           this.pendingSlowBlackoutEnd = false
-          this.chartBlackoutHeld = true
+          this.lookHold.chartBlackout()
           this.stopCurrentCue()
           void this._sequencer.blackout(0)
           this.emit('cueHandled', historicCueData)
           return
         case CueType.Blackout_Slow:
           this.pendingSlowBlackoutEnd = true
-          this.chartBlackoutHeld = true
+          this.lookHold.chartBlackout()
           this.stopCurrentCue()
           void this._sequencer.blackout(500)
           this.emit('cueHandled', historicCueData)
@@ -489,15 +494,14 @@ class CueHandler extends EventEmitter {
 
     if (
       incomingIsStrobe &&
-      (!this.refusal.allows(cueType, this.strobeState.isOutputEnabled()) || this.chartBlackoutHeld)
+      (!this.refusal.allows(cueType, this.strobeState.isOutputEnabled()) || this.lookHold.held)
     ) {
       this.emit('cueHandled', historicCueData)
       return
     }
-    // A non-strobe cue past this point ends the hold, resolved or not: the chart moved on.
-    if (!incomingIsStrobe) {
-      this.chartBlackoutHeld = false
-    }
+    // A non-strobe cue past this point settles the hold, resolved or not: a blackout's ends, since
+    // the chart moved on, and the Fallback's holds while it is the look.
+    if (!incomingIsStrobe) this.lookHold.lookPlays(cueType)
 
     const trackMode = parameters.trackMode || 'tracked'
     const cue = this.resolveCue(cueType, parameters)
@@ -703,8 +707,12 @@ class CueHandler extends EventEmitter {
     this.registry.expireCueSelection(cueType)
   }
 
-  /** Stop the active cue. Used by simulation so restarting the same cue works reliably. */
+  /**
+   * Stops the active cue and lets go of the look hold. Used by the Test page, the simulations and a
+   * fault.
+   */
   public stopActiveCue(): void {
+    this.lookHold.clear()
     this.stopCurrentCue()
   }
 
@@ -726,6 +734,8 @@ class CueHandler extends EventEmitter {
    * `cue-started` from a clean state.
    */
   public shutdown(): void {
+    // The hold lets go first, so a cue that fails to stop leaves no claim on the shared state.
+    this.lookHold.clear()
     this.stopCurrentCue()
     this.unsubscribeMotionWipe()
     this.unsubscribeStrobeGate()

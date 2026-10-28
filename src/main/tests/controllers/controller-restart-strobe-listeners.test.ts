@@ -75,6 +75,7 @@ describe('YARG cue handlers across controller restarts', () => {
         runtimeBroadcaster: noopRuntimeBroadcaster(),
         strobeState,
         starPowerShows: chainFanout.starPowerShows,
+        lookHeld: chainFanout.lookHeld,
         replaceExisting: true,
       })
       builtGraph.setCueHandler(primary)

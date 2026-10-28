@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 
 import { YargNetworkListener } from '../../listeners/YARG/YargNetworkListener'
 import { CueHandler } from '../../cueHandlers/CueHandler'
-import { StarPowerShowState } from '../../cueHandlers/StarPowerSlot'
+import { RigClaimState } from '../../cueHandlers/RigClaimState'
 import { AccessoryRuntime } from '../../controllers/AccessoryRuntime'
 import { AccessoryOutputState } from '../../controllers/AccessoryOutputState'
 import { MasterOutputState } from '../../controllers/MasterOutputState'
@@ -102,7 +102,7 @@ beforeEach(async () => {
     consoleHoldsWire: () => false,
     onStatesChanged: () => {},
   })
-  const starPowerShows = new StarPowerShowState()
+  const starPowerShows = new RigClaimState()
   starPowerShows.on('change', (shows: boolean) => accessoryRuntime.starPowerChanged(shows))
   handler = new ListenedCueHandler(new DmxLightManager(buildSimRig(4, 4, 0)), sequencer, {
     strobeState: new StrobeStateManager(),

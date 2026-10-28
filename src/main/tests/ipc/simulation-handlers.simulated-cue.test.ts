@@ -90,6 +90,7 @@ function simulatedRig(queue?: Promise<void>) {
       runtimeBroadcaster: noopRuntimeBroadcaster(),
       strobeState: fanout.strobeState,
       starPowerShows: fanout.starPowerShows,
+      lookHeld: fanout.lookHeld,
       replaceExisting: false,
     })
   }

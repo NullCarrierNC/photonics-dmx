@@ -269,6 +269,7 @@ export class ControllerGraph {
       runtimeBroadcaster: mainRuntimeBroadcaster,
       strobeState: this.deps.chainFanout.strobeState,
       starPowerShows: this.deps.chainFanout.starPowerShows,
+      lookHeld: this.deps.chainFanout.lookHeld,
       replaceExisting: false,
     })
   }

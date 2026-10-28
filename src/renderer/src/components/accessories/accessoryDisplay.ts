@@ -34,7 +34,7 @@ export const TRIGGER_TYPE_TEXT: Readonly<
   },
   'bonus-effect': {
     label: 'Bonus effect',
-    help: 'YARG only. On for 4 beats when YARG calls its bonus effect, up to the max duration.',
+    help: 'YARG only. On for 4 beats when YARG calls its bonus effect, up to the max duration. Off while a chart blackout or the Fallback holds the look.',
   },
   'star-power': {
     label: 'Star power',
