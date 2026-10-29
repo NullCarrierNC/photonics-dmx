@@ -77,8 +77,9 @@ export interface PopOutWindows {
  *    keyed by rig id. Each rig's buffer is independent (matches what would go on its routed
  *    wire sender), so previewing a single rig is always correct even when rigs share channel
  *    numbers across separate physical universes.
- *  - `kind: 'manual'`, DMX Console manual takeover (or shutdown blackout). A flat universe
- *    buffer, which the renderer treats as a loopback of what was just sent on every wire slot.
+ *  - `kind: 'manual'`, the DMX Console takeover, the fault hold, the master blackout and the
+ *    shutdown blackout. A flat universe buffer, which the renderer treats as a loopback of what
+ *    was just sent on every wire slot.
  *
  * Consumers select between modes via discriminated narrowing on `kind`.
  */

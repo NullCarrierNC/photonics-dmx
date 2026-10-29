@@ -109,7 +109,7 @@ describe('DmxPublisher console output routing', () => {
     publisher.shutdown()
   })
 
-  it("re-sends the console buffer on its rig's routing when the master output changes", () => {
+  it("blacks out every wire and re-sends the console buffer on its rig's routing on release", () => {
     const { rigA, rigB } = twoRigs()
     const master = new MasterOutputState()
     const sender = fakeSenderManager({ getEnabledWireSenders: () => ['sacn', 'artnet'] })
@@ -122,6 +122,11 @@ describe('DmxPublisher console output routing', () => {
     publisher.setManualBuffer({ 1: 255 }, rigA)
 
     master.setBlackout(true)
+    for (const wire of ['sacn', 'artnet'] as const) {
+      expect(Object.values(lastBufferFor(sender, wire)!).every((value) => value === 0)).toBe(true)
+    }
+
+    sender.send.mockClear()
     master.setBlackout(false)
 
     expect(lastBufferFor(sender, 'sacn')).toEqual({ 1: 255 })

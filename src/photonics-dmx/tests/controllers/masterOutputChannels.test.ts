@@ -62,7 +62,6 @@ describe('buildMasterChannelPlan', () => {
     const plan = buildMasterChannelPlan([DIMMER_HEAD, RGB_ONLY])
 
     expect([...plan.level].sort((a, b) => a - b)).toEqual([1, 11, 12, 13, 14])
-    expect([...plan.blackoutOnly].sort((a, b) => a - b)).toEqual([2, 3, 4, 5, 6])
     expect(plan.wholeUniverse).toBe(false)
   })
 })
@@ -85,10 +84,10 @@ describe('applyMasterToFrame', () => {
     })
   })
 
-  it('zeroes every channel but aim and pinned ones on blackout', () => {
+  it('zeroes every channel on blackout, aim and pinned ones included', () => {
     const out = applyMasterToFrame(frame, plan, master(50, true))
 
-    expect(out).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 200, 11: 0, 12: 0, 14: 0 })
+    expect(out).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 11: 0, 12: 0, 14: 0 })
     expect(frame[1]).toBe(255)
   })
 
@@ -141,6 +140,15 @@ describe('MasterOutputPlans', () => {
     expect(plans.preview({ kind: 'rigs', rigBuffers: { a: { 1: 255, 2: 200 } } })).toEqual({
       kind: 'rigs',
       rigBuffers: { a: { 1: 128, 2: 200 } },
+    })
+  })
+
+  it('blacks out the preview buffer of a rig it has no plan for', () => {
+    const plans = new MasterOutputPlans(master(100, true))
+
+    expect(plans.preview({ kind: 'rigs', rigBuffers: { a: { 1: 255, 5: 40 } } })).toEqual({
+      kind: 'rigs',
+      rigBuffers: { a: { 1: 0, 5: 0 } },
     })
   })
 })

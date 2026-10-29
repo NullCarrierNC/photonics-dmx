@@ -245,7 +245,7 @@ describe('DmxPublisher lag compensation', () => {
       ctx.setLag(LAG_MS)
     })
 
-    it('blacks out the frame on the wire at once, and each held frame as it leaves', () => {
+    it('blacks out the wire at once and drops the held frame', () => {
       ctx.publish(rgbio({ red: 255, intensity: 255 }))
       ctx.timing.advance(LAG_MS)
       ctx.publish(rgbio({ red: 200, intensity: 255 }))
@@ -254,11 +254,12 @@ describe('DmxPublisher lag compensation', () => {
       ctx.masterOutput.setBlackout(true)
 
       expect(ctx.send).toHaveBeenCalledTimes(1)
-      expect(ctx.send.mock.calls[0]![1]).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0 })
+      const dark = ctx.send.mock.calls[0]![1]
+      expect(Object.keys(dark)).toHaveLength(512)
+      expect(Object.values(dark).every((value) => value === 0)).toBe(true)
 
       ctx.timing.advance(LAG_MS)
-      expect(ctx.send).toHaveBeenCalledTimes(2)
-      expect(ctx.send.mock.calls[1]![1]).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0 })
+      expect(ctx.send).toHaveBeenCalledTimes(1)
     })
 
     it('applies a master dimmer change without waiting out the delay', () => {
@@ -271,21 +272,28 @@ describe('DmxPublisher lag compensation', () => {
       expect(ctx.send).toHaveBeenCalledTimes(1)
     })
 
-    it.each([
-      ['a blackout', { blackout: true }, { 1: 0, 2: 0, 3: 0, 4: 0 }],
-      ['a dimmer change', { dimmerPercent: 50 }, { 1: 128, 2: 255, 3: 0, 4: 0 }],
-    ])(
-      'applies %s at once on an idle rig in the update that switches strobes off',
-      (_, update, sent) => {
-        ctx.publish(rgbio({ red: 255, intensity: 255 }))
-        ctx.timing.advance(LAG_MS)
-        ctx.send.mockClear()
+    it('applies a dimmer change at once on an idle rig in the update that switches strobes off', () => {
+      ctx.publish(rgbio({ red: 255, intensity: 255 }))
+      ctx.timing.advance(LAG_MS)
+      ctx.send.mockClear()
 
-        ctx.masterOutput.update({ ...update, strobeOutputEnabled: false })
+      ctx.masterOutput.update({ dimmerPercent: 50, strobeOutputEnabled: false })
 
-        expect(ctx.send.mock.calls.map(([, buffer]) => buffer)).toEqual([sent])
-      },
-    )
+      expect(ctx.send.mock.calls.map(([, buffer]) => buffer)).toEqual([
+        { 1: 128, 2: 255, 3: 0, 4: 0 },
+      ])
+    })
+
+    it('blacks out at once on an idle rig in the update that switches strobes off', () => {
+      ctx.publish(rgbio({ red: 255, intensity: 255 }))
+      ctx.timing.advance(LAG_MS)
+      ctx.send.mockClear()
+
+      ctx.masterOutput.update({ blackout: true, strobeOutputEnabled: false })
+
+      expect(ctx.send).toHaveBeenCalledTimes(1)
+      expect(Object.values(ctx.send.mock.calls[0]![1]).every((value) => value === 0)).toBe(true)
+    })
 
     it('switches accessories off at once on an idle rig in the update that switches strobes off', () => {
       ctx = setup({ accessories: [fixedAccessory()] })
@@ -357,23 +365,25 @@ describe('DmxPublisher lag compensation', () => {
       })
     })
 
-    it('blacks out and releases on the next frame out and delivers every held frame on time', () => {
+    it('silences the wire from the blackout to the release and drops the frames held between', () => {
       const { published, atMoves, delivered } = runWithMoves({
         300: () => ctx.masterOutput.setBlackout(true),
         400: () => ctx.masterOutput.setBlackout(false),
       })
 
-      expect(atMoves.map((frame) => [frame.atMs, frame.buffer[1]])).toEqual([
-        [300, 0],
-        [400, 255],
-      ])
-      expect(delivered).toHaveLength(published.length)
-      delivered.forEach((frame, i) => {
-        expect(frame.atMs).toBe(i * 10 + LAG_MS)
-        const dark = frame.atMs > 300 && frame.atMs <= 400
-        expect(frame.buffer[1]).toBe(dark ? 0 : 255)
-        expect(frame.buffer[2]).toBe(dark ? 0 : published[i])
-      })
+      // Taking the blackout sends the zero universe at once, and the release sends the current look
+      // at once. The frames published in between never reach the wire.
+      expect(atMoves.map((frame) => frame.atMs)).toEqual([300, 400])
+      expect(Object.values(atMoves[0]!.buffer).every((value) => value === 0)).toBe(true)
+      expect(atMoves[1]!.buffer).toMatchObject({ 1: 255, 2: published[39] })
+
+      const beforeBlackout = delivered.filter((frame) => frame.atMs <= 300)
+      const between = delivered.filter((frame) => frame.atMs > 300 && frame.atMs < 400 + LAG_MS)
+      const afterRelease = delivered.filter((frame) => frame.atMs >= 400 + LAG_MS)
+      expect(beforeBlackout.map((frame) => frame.buffer[2])).toEqual(published.slice(0, 11))
+      expect(between).toEqual([])
+      expect(afterRelease.map((frame) => frame.buffer[2])).toEqual(published.slice(40))
+      afterRelease.forEach((frame) => expect(frame.buffer[1]).toBe(255))
     })
 
     it('switches accessories off and on at the next frame out and delivers every held frame on time', () => {
@@ -396,7 +406,7 @@ describe('DmxPublisher lag compensation', () => {
       })
     })
 
-    it('blacks out console output at once and each held console frame as it leaves', () => {
+    it('blacks out the console wire at once and drops the held console frame', () => {
       ctx.publisher.setManualBuffer({ 1: 200, 2: 100 }, { outputs: undefined })
       ctx.timing.advance(LAG_MS)
       ctx.publisher.setManualBuffer({ 1: 150, 2: 50 }, { outputs: undefined })
@@ -405,10 +415,8 @@ describe('DmxPublisher lag compensation', () => {
       ctx.masterOutput.setBlackout(true)
       ctx.timing.advance(LAG_MS)
 
-      expect(ctx.send).toHaveBeenCalledTimes(2)
-      for (const [, buffer] of ctx.send.mock.calls) {
-        expect(Object.values(buffer).every((value) => value === 0)).toBe(true)
-      }
+      expect(ctx.send).toHaveBeenCalledTimes(1)
+      expect(Object.values(ctx.send.mock.calls[0]![1]).every((value) => value === 0)).toBe(true)
     })
 
     it('shows a fader move on the preview at once', () => {

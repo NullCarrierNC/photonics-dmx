@@ -31,22 +31,21 @@ export function hasDimmerChannel(fixture: DmxFixture): boolean {
 /**
  * The channels of a frame the master output acts on. A fixture emits colour times dimmer, so the
  * level scales its dimmer channel, or its colour when it has none, and light follows the fader.
- * Blackout zeroes those, the rest of its colour and its strobe channel. Pan, tilt and pinned
- * `fixed` channels are in neither set, so aim and fixture mode survive both.
+ * Pan, tilt, the strobe channel and pinned `fixed` channels are not in the set, so the fader
+ * leaves aim, rate and fixture mode untouched. Blackout is no channel set: it zeroes the whole
+ * frame.
  */
 export interface MasterChannelPlan {
   readonly level: ReadonlySet<number>
-  readonly blackoutOnly: ReadonlySet<number>
   /** The accessory channels, which the accessories switch zeroes. */
   readonly accessories: ReadonlySet<number>
-  /** Blackout zeroes all 512 channels and the level applies to none, for the console. */
+  /** The level applies to no channel and blackout zeroes all 512, for the console. */
   readonly wholeUniverse: boolean
 }
 
 /** The console's frames: a raw takeover the level leaves alone and blackout darkens entirely. */
 export const CONSOLE_CHANNEL_PLAN: MasterChannelPlan = {
   level: new Set(),
-  blackoutOnly: new Set(),
   accessories: new Set(),
   wholeUniverse: true,
 }
@@ -56,39 +55,30 @@ const COLOUR_CHANNELS = ['red', 'green', 'blue'] as const
 /** The plan for a frame of these fixtures. A channel two of them share scales if either's does. */
 export function buildMasterChannelPlan(fixtures: Iterable<DmxFixture>): MasterChannelPlan {
   const level = new Set<number>()
-  const blackoutOnly = new Set<number>()
   for (const fixture of fixtures) {
     const channels: ChannelView = fixture.channels
-    const colour = [
-      ...COLOUR_CHANNELS.map((name) => channels[name]),
-      ...(fixture.extraChannels ?? []).filter((e) => e.type !== 'fixed').map((e) => e.channel),
-    ]
-    const dimmed = hasDimmerChannel(fixture)
-    const scaled = dimmed ? [channels.masterDimmer] : colour
+    const scaled = hasDimmerChannel(fixture)
+      ? [channels.masterDimmer]
+      : [
+          ...COLOUR_CHANNELS.map((name) => channels[name]),
+          ...(fixture.extraChannels ?? []).filter((e) => e.type !== 'fixed').map((e) => e.channel),
+        ]
     for (const channel of scaled) {
       if (channel !== undefined && isValidDmxChannel(channel)) level.add(channel)
     }
-    for (const channel of [...(dimmed ? colour : []), channels.strobeChannel]) {
-      if (channel !== undefined && isValidDmxChannel(channel)) blackoutOnly.add(channel)
-    }
   }
-  for (const channel of level) blackoutOnly.delete(channel)
-  return { level, blackoutOnly, accessories: new Set(), wholeUniverse: false }
+  return { level, accessories: new Set(), wholeUniverse: false }
 }
 
 const CONSOLE_BLACKOUT = blackoutUniverse()
 
 /**
- * `plan` with the accessory channels on a wire, which blackout zeroes too. A channel a light on
- * the same wire scales stays in `level`, so an accessory there follows the master dimmer.
+ * `plan` with the accessory channels on a wire. A channel a light on the same wire scales stays in
+ * `level`, so an accessory there follows the master dimmer.
  */
 function withAccessoryChannels(plan: MasterChannelPlan, channels: number[]): MasterChannelPlan {
   if (channels.length === 0) return plan
-  const blackoutOnly = new Set(plan.blackoutOnly)
-  for (const channel of channels) {
-    if (!plan.level.has(channel)) blackoutOnly.add(channel)
-  }
-  return { ...plan, blackoutOnly, accessories: new Set(channels) }
+  return { ...plan, accessories: new Set(channels) }
 }
 
 type MasterControls = Pick<
@@ -98,19 +88,23 @@ type MasterControls = Pick<
 
 /**
  * A frame as the master output leaves it. Returns `buffer` itself when the controls change
- * nothing, and a new object otherwise.
+ * nothing, and a new object otherwise. Under blackout every channel is 0.
  */
 export function applyMasterToFrame(
   buffer: Record<number, number>,
   plan: MasterChannelPlan,
   master: MasterControls,
 ): Record<number, number> {
-  const blackout = master.isBlackoutActive()
+  if (master.isBlackoutActive()) {
+    if (plan.wholeUniverse) return CONSOLE_BLACKOUT
+    const dark: Record<number, number> = {}
+    for (const channel of Object.keys(buffer)) dark[Number(channel)] = 0
+    return dark
+  }
   const percent = master.getOutputPercent()
-  if (blackout && plan.wholeUniverse) return CONSOLE_BLACKOUT
   const accessoriesOff = !master.isAccessoriesOutputEnabled() && plan.accessories.size > 0
   const levelled = percent !== MASTER_DIMMER_MAX_PERCENT && plan.level.size > 0
-  if (!blackout && !accessoriesOff && !levelled) return buffer
+  if (!accessoriesOff && !levelled) return buffer
 
   const out = { ...buffer }
   if (levelled) {
@@ -124,12 +118,14 @@ export function applyMasterToFrame(
       if (out[channel] !== undefined) out[channel] = 0
     }
   }
-  if (blackout) {
-    for (const channel of plan.blackoutOnly) {
-      if (out[channel] !== undefined) out[channel] = 0
-    }
-  }
   return out
+}
+
+/** The plan of a rig that has none yet: the level touches nothing in its frame. */
+const UNPLANNED: MasterChannelPlan = {
+  level: new Set(),
+  accessories: new Set(),
+  wholeUniverse: false,
 }
 
 /** A published rig, as far as its plans need it. */
@@ -188,8 +184,8 @@ export class MasterOutputPlans {
     }
     const rigBuffers: Record<string, Record<number, number>> = {}
     for (const [rigId, buffer] of Object.entries(payload.rigBuffers)) {
-      const plan = this.rigPlans.get(rigId)
-      rigBuffers[rigId] = plan ? applyMasterToFrame(buffer, plan, this.master) : buffer
+      const plan = this.rigPlans.get(rigId) ?? UNPLANNED
+      rigBuffers[rigId] = applyMasterToFrame(buffer, plan, this.master)
     }
     if (payload.accessories === undefined) return { kind: 'rigs', rigBuffers }
     // Each adapter's accessory values leave as that adapter's wire slot does.

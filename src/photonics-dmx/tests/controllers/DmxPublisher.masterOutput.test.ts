@@ -1,12 +1,4 @@
-/**
- * The global output controls in the publish path: master dimmer, blackout latch, strobe gate.
- *
- * The invariant these exist for is which channels the controls are allowed to touch. Colour and
- * intensity are light output and scale. Pan, tilt, the hardware strobe-speed channel and pinned
- * `fixed` channels are aim, rate and fixture mode: dimming them would steer or reprogram a fixture
- * rather than darken it, and a blackout that reset a mode channel would leave the rig misconfigured
- * once it came back.
- */
+/** The global output controls in the publish path: master dimmer, blackout latch, strobe gate. */
 import { describe, expect, it } from '@jest/globals'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
 import { OutputFaultHold } from '../../controllers/OutputFaultHold'
@@ -302,19 +294,16 @@ describe('DmxPublisher master dimmer', () => {
 })
 
 describe('DmxPublisher blackout', () => {
-  it('zeroes colour and intensity while leaving fixture aim and mode intact', () => {
+  const MOVING_HEAD: LightSpec = {
+    id: 'mh',
+    fixture: FixtureTypes.RGBMH,
+    channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, pan: 5, tilt: 6 },
+    extraChannels: [{ type: 'fixed', channel: 8, value: 200 }],
+  }
+
+  it('zeroes every channel, aim and mode included, and sends nothing more until released', () => {
     const master = new MasterOutputState()
-    const { publisher, wire } = setup(
-      [
-        {
-          id: 'mh',
-          fixture: FixtureTypes.RGBMH,
-          channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, pan: 5, tilt: 6 },
-          extraChannels: [{ type: 'fixed', channel: 8, value: 200 }],
-        },
-      ],
-      master,
-    )
+    const { publisher, sender, wire } = setup([MOVING_HEAD], master)
 
     publisher.publish(
       new Map<string, RGBIO>([
@@ -323,18 +312,84 @@ describe('DmxPublisher blackout', () => {
     )
     const lit = wire()
     expect(lit[2]).toBe(255)
+    expect(lit[5]).toBeGreaterThan(0)
+    expect(lit[8]).toBe(200)
 
     master.setBlackout(true)
     const dark = wire()
 
-    expect(dark[1]).toBe(0)
-    expect(dark[2]).toBe(0)
-    expect(dark[3]).toBe(0)
-    expect(dark[4]).toBe(0)
-    // Aim and mode survive, so releasing the blackout does not also have to re-home the rig.
-    expect(dark[5]).toBe(lit[5])
-    expect(dark[6]).toBe(lit[6])
-    expect(dark[8]).toBe(200)
+    expect(Object.keys(dark)).toHaveLength(512)
+    expect(Object.values(dark).every((value) => value === 0)).toBe(true)
+
+    sender.send.mockClear()
+    publisher.publish(
+      new Map<string, RGBIO>([['mh', rgbio({ red: 100, intensity: 255, pan: 75, tilt: 25 })]]),
+    )
+    expect(sender.send).not.toHaveBeenCalled()
+
+    // The release sends the look as it is now, aim and mode with it.
+    master.setBlackout(false)
+    expect(wire()).toMatchObject({ 2: 100, 5: lit[5], 6: lit[6], 8: 200 })
+  })
+
+  it('applies a level moved during the blackout, and the next move after the release', () => {
+    const master = new MasterOutputState()
+    const { publisher, wire } = setup([{ id: 'l1', channels: RGB_CHANNELS }], master)
+    publisher.publish(new Map<string, RGBIO>([['l1', rgbio({ red: 200, intensity: 255 })]]))
+
+    master.setBlackout(true)
+    master.setDimmerPercent(50)
+    master.setBlackout(false)
+    expect(wire()[1]).toBe(128)
+
+    // One update moving the level and the strobe gate together, with no flash running.
+    master.update({ dimmerPercent: 100, strobeOutputEnabled: false })
+    expect(wire()[1]).toBe(255)
+  })
+
+  it('keeps a console buffer set while blacked out for the release', () => {
+    const master = new MasterOutputState()
+    const { publisher, sender, wire } = setup([{ id: 'l1', channels: RGB_CHANNELS }], master)
+    master.setBlackout(true)
+    sender.send.mockClear()
+
+    publisher.setManualBuffer({ 1: 200, 2: 100 }, { outputs: undefined })
+    expect(sender.send).not.toHaveBeenCalled()
+
+    master.setBlackout(false)
+    expect(wire()).toMatchObject({ 1: 200, 2: 100 })
+  })
+
+  it('gives a wire sender that starts while blacked out the zero universe', () => {
+    const master = new MasterOutputState()
+    const { publisher, sender } = setup([{ id: 'l1', channels: RGB_CHANNELS }], master)
+    publisher.publish(new Map<string, RGBIO>([['l1', rgbio({ red: 200, intensity: 200 })]]))
+    master.setBlackout(true)
+    sender.send.mockClear()
+
+    publisher.onWireSenderStarted('artnet')
+
+    expect(sender.send).toHaveBeenCalledTimes(1)
+    const [wireId, frame] = sender.send.mock.calls[0]!
+    expect(wireId).toBe('artnet')
+    expect(Object.keys(frame)).toHaveLength(512)
+    expect(Object.values(frame).every((value) => value === 0)).toBe(true)
+  })
+
+  it('shows the preview dark and still while blacked out', () => {
+    const master = new MasterOutputState()
+    const { publisher, sender } = setup([{ id: 'l1', channels: RGB_CHANNELS }], master)
+    publisher.publish(new Map<string, RGBIO>([['l1', rgbio({ red: 200, intensity: 200 })]]))
+
+    master.setBlackout(true)
+    const calls = sender.sendIpc.mock.calls
+    const dark = calls[calls.length - 1]![0] as DmxValuesPayload
+    expect(dark.kind).toBe('manual')
+    expect(dark.kind === 'manual' && Object.values(dark.buffer).every((v) => v === 0)).toBe(true)
+
+    sender.sendIpc.mockClear()
+    publisher.publish(new Map<string, RGBIO>([['l1', rgbio({ red: 255, intensity: 255 })]]))
+    expect(sender.sendIpc).not.toHaveBeenCalled()
   })
 
   it('parks the hardware strobe channel until released', () => {

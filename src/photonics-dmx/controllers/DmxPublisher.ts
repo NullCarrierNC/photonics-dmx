@@ -213,8 +213,10 @@ export class DmxPublisher {
   private _lastIpcPayload: DmxValuesPayload | null = null
   /** The strobe gate the last published frame was computed under. */
   private _framesStrobeGate = true
-  /** The level, blackout and accessories switch as the last master change left them. */
+  /** The level and accessories switch as the last master change left them. */
   private _exitControls: string
+  /** Whether the master blackout holds the wire silent, as the last master change left it. */
+  private _blackedOut: boolean
   private readonly _accessoryOutput: AccessoryOutputState | null
   private readonly _unsubscribeAccessoryOutput: () => void
   /** The accessory channels and routing the master plans were last given. */
@@ -234,8 +236,9 @@ export class DmxPublisher {
   /** Per-wire-sender governor + working buffer state. */
   private readonly _governor: WireSlotGovernor
   /**
-   * Holds wire frames for the output delay, leaving the IPC preview immediate. The master output
-   * applies as each frame leaves it, so a control change reaches frames already held.
+   * Holds wire frames for the output delay, leaving the IPC preview immediate. The level and the
+   * accessories switch apply as each frame leaves it, so a change reaches frames already held.
+   * Blackout drops what it holds.
    */
   private readonly _wireDelay: WireOutputDelay<MasterChannelPlan>
   /** The output delay in ms, read when it is needed. */
@@ -271,6 +274,7 @@ export class DmxPublisher {
     this._masterOutput = options.masterOutput ?? new MasterOutputState()
     this._masterPlans = new MasterOutputPlans(this._masterOutput)
     this._exitControls = this.exitControlsKey()
+    this._blackedOut = this._masterOutput.isBlackoutActive()
     this._unsubscribeMasterOutput = this._masterOutput.subscribe(() => this.refreshOutput())
     this._accessoryOutput = options.accessoryOutput ?? null
     this._syncAccessoryLayout()
@@ -414,8 +418,8 @@ export class DmxPublisher {
    *
    * Values reach the wire exactly as given, with no brightness scaling: the console is a raw
    * per-channel takeover, and calibration depends on reading back the number you typed. The master
-   * dimmer is excluded for that reason. Blackout is not: it is a safety control, and a console path
-   * that kept emitting through it would not be a blackout.
+   * dimmer is excluded for that reason. Blackout is not: it is a safety control, so while it holds
+   * the buffer is kept for the release and nothing reaches the wire.
    */
   public setManualBuffer(buffer: Record<number, number>, rig: ManualOutputRig): void {
     if (this._isShutDown || this._faultHold.isHeld()) {
@@ -424,6 +428,9 @@ export class DmxPublisher {
     this._manualMode = true
     this._lastManualBuffer = buffer
     this._manualRig = rig
+    if (this._masterOutput.isBlackoutActive()) {
+      return
+    }
     this._resetGovernorAllSlots()
 
     const normalised = normaliseUniverseBuffer(buffer)
@@ -512,18 +519,15 @@ export class DmxPublisher {
   }
 
   /**
-   * Re-emit the current look after {@link MasterOutputState} changed. A running show would pick a
-   * new level up on its next frame anyway, but a rig idle between songs publishes nothing, and a
-   * blackout that waited for the next cue would not be a blackout.
+   * Re-emit the current output after {@link MasterOutputState} changed, since a rig idle between
+   * songs publishes nothing on its own.
    *
-   * The level, blackout and accessories switch apply as frames leave the output delay, so the frame
-   * each wire shows goes out again under them and held frames keep their timing. The strobe gate
-   * applies as a frame is computed. Switching strobes off while a strobe runs, or while held frames
-   * may carry a flash, drops held frames and publishes the current look now. Any other gate change
-   * leaves held frames to go out on time, since it changes nothing they show, and re-sends the
-   * frame on each wire only when the same update moved the level, blackout or accessories switch.
-   * Console frames are raw and the strobe gate leaves them alone, so in console mode a gate change
-   * keeps the held frames, the release of other senders' channels among them.
+   * Blackout drops every held frame, sends the zero universe to every enabled wire sender and
+   * silences them until it is released, when the current look or console buffer goes out again at
+   * once. The level and accessories switch apply as frames leave the output delay, so held frames
+   * keep their timing and each wire's last frame goes out again under them. Switching strobes off
+   * while held frames may carry a flash drops them and publishes the current look now. Any other
+   * gate change, and every gate change in console mode, leaves held frames to go out on time.
    */
   private refreshOutput(): void {
     if (this._isShutDown) {
@@ -532,6 +536,26 @@ export class DmxPublisher {
     const exitControls = this.exitControlsKey()
     const exitControlsMoved = exitControls !== this._exitControls
     this._exitControls = exitControls
+    const blackout = this._masterOutput.isBlackoutActive()
+    if (blackout !== this._blackedOut) {
+      this._blackedOut = blackout
+      if (blackout) {
+        this._blackoutEveryWire()
+        return
+      }
+      this._resetGovernorAllSlots()
+      this._wireDelay.emitNow(() => {
+        if (this._manualMode) {
+          this._resendManualBuffer()
+        } else {
+          this.publishNow(this.currentLook())
+        }
+      })
+      return
+    }
+    if (blackout) {
+      return
+    }
     const strobeGate = this._masterOutput.isStrobeOutputEnabled()
     if (strobeGate !== this._framesStrobeGate && !this._manualMode) {
       this._framesStrobeGate = strobeGate
@@ -555,23 +579,20 @@ export class DmxPublisher {
   /** The controls that apply as frames leave the output delay, as one comparable key. */
   private exitControlsKey(): string {
     const master = this._masterOutput
-    return [
-      master.getDimmerPercent(),
-      master.isBlackoutActive(),
-      master.isAccessoriesOutputEnabled(),
-    ].join('|')
+    return [master.getDimmerPercent(), master.isAccessoriesOutputEnabled()].join('|')
   }
 
   /**
    * `wireId` has started and carries nothing yet, whatever its slot last sent. Its slot starts
-   * over and the current output goes out again, the console buffer or the look.
+   * over and the current output goes out again, the console buffer or the look, or the zero
+   * universe under the fault hold or blackout.
    */
   public onWireSenderStarted(wireId: WireSenderId): void {
     if (this._isShutDown) {
       return
     }
     this._governor.forget(wireId)
-    if (this._faultHold.isHeld()) {
+    if (this._faultHold.isHeld() || this._masterOutput.isBlackoutActive()) {
       void this._sender.send(wireId, this._immediateBlackoutData)
       return
     }
@@ -641,7 +662,7 @@ export class DmxPublisher {
    */
   private publishNow(lights: ReadonlyMap<string, Readonly<RGBIO>>): void {
     this._lastPublishedLights = lights
-    if (this._faultHold.isHeld()) {
+    if (this._faultHold.isHeld() || this._masterOutput.isBlackoutActive()) {
       return
     }
 
@@ -670,8 +691,8 @@ export class DmxPublisher {
     // buffer is sparse).
     const ipcRigBuffers: Record<string, Record<number, number>> = {}
 
-    // 3. The strobe gate, read once for the whole frame. The master level and blackout apply as
-    //    the frame leaves the output delay.
+    // 3. The strobe gate, read once for the whole frame. The master level applies as the frame
+    //    leaves the output delay.
     //
     // The strobe gate has to disarm two independent mechanisms. Treating the slot as inactive
     // covers the hardware strobe-speed channel, which is driven from `strobeChop` below. It
@@ -966,7 +987,8 @@ export class DmxPublisher {
 
   /**
    * Taking the hold blackens every enabled wire sender straight at the sender, past the frame path,
-   * for a fault that may have come from that path. Releasing it sends the current look.
+   * for a fault that may have come from that path. Releasing it sends the current look, unless
+   * the master blackout still holds the wire.
    */
   private readonly _onFaultHoldChange = (held: boolean): void => {
     if (this._isShutDown) {
@@ -982,8 +1004,8 @@ export class DmxPublisher {
 
   /**
    * Drops the frames the governor and the output delay hold, then sends a full-universe blackout
-   * to every enabled wire sender whatever its routing, mirrored on the IPC preview. The wires keep
-   * no record of an earlier frame to send again under a master output change.
+   * to every enabled wire sender whatever its routing, mirrored on the IPC preview, for the fault
+   * hold, the master blackout and shutdown. The wires keep no record of a frame to send again.
    */
   private _blackoutEveryWire(): void {
     this._resetGovernorAllSlots()

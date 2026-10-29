@@ -5,7 +5,8 @@ import type { AccessoryPreviewValues, DmxValuesPayload } from '../../../shared/i
 
 /**
  * The accessory channels the publisher last sent by adapter, coalesced to one update per animation
- * frame. Empty while the console holds the wire, since console frames carry no accessories.
+ * frame. Empty while the console holds the wire, since console frames carry no accessories, and
+ * under the fault hold or the master blackout, which send a flat universe.
  */
 export function useAccessoryDmxValues(): AccessoryPreviewValues {
   const [values, setValues] = useState<AccessoryPreviewValues>({})

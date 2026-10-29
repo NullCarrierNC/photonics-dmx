@@ -134,14 +134,16 @@ describe('DmxPublisher accessories', () => {
   })
 
   it('blacks out every accessory channel', () => {
-    const { publisher, master, output, wire, preview } = setup()
+    const { publisher, master, output, sender, wire } = setup()
     output.setFiring('smoke-1', true)
     publisher.publish(new Map([['l1', LIGHT_ON]]))
 
     master.setBlackout(true)
 
     expect(wire()).toMatchObject({ 100: 0, 101: 0 })
-    expect(preview()).toEqual({ 100: 0, 101: 0 })
+    const calls = sender.sendIpc.mock.calls
+    const dark = calls[calls.length - 1]![0]
+    expect(dark.kind === 'manual' && dark.buffer).toMatchObject({ 100: 0, 101: 0 })
   })
 
   it('leaves accessory channels no light dims out of the master dimmer', () => {
