@@ -680,20 +680,30 @@ class CueHandler extends EventEmitter {
 
   /**
    * Stop all tracked cues (primary, secondary, strobe, star power) and call their onStop lifecycle
-   * methods.
+   * methods. A step that throws is logged and the rest still run.
    * Used by blackout, NoCue, stopActiveCue(), and shutdown(). Primary-to-primary transitions stop
    * only the previous primary inline, not via this method.
    */
   private stopCurrentCue(): void {
-    if (this.currentPrimaryCue) {
-      this.currentPrimaryCue.onStop?.(this._sequencer)
+    const primary = this.currentPrimaryCue
+    if (primary) {
+      this.stopStep('stopping the primary cue', () => primary.onStop?.(this._sequencer))
       this.currentPrimaryCue = null
     }
-    this.stopSecondaryCue()
-    this.stopActiveStrobe()
-    this.stopStarPower()
-    this.motionCoordinator.stop()
-    this.applyMotionCue(null)
+    this.stopStep('stopping the secondary cue', () => this.stopSecondaryCue())
+    this.stopStep('stopping the strobe', () => this.stopActiveStrobe())
+    this.stopStep('stopping star power', () => this.stopStarPower())
+    this.stopStep('stopping motion', () => this.motionCoordinator.stop())
+    this.stopStep('clearing the motion cue', () => this.applyMotionCue(null))
+  }
+
+  /** Runs one step of a stop. A step that throws is logged and the steps after it still run. */
+  private stopStep(what: string, step: () => void): void {
+    try {
+      step()
+    } catch (error) {
+      log.error(`Failed ${what}:`, error)
+    }
   }
 
   private stopSecondaryCue(): void {

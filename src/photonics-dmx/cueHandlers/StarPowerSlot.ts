@@ -76,8 +76,9 @@ export class StarPowerSlot {
   public stop(): void {
     const cue = this.current?.cue
     this.current = null
-    if (cue) this.deps.stop(cue)
+    // The claim lets go first, so a cue that fails to stop leaves no claim on the shared state.
     this.deps.shows.set(this, false)
+    if (cue) this.deps.stop(cue)
   }
 
   /** Forgets the players the events reached, so the next frame's events start from all off. */

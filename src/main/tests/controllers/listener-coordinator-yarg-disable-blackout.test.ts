@@ -21,7 +21,7 @@ import { getCueRegistry } from '../../../photonics-dmx/cues/registries/cueRegist
 import { VirtualTime } from '../../../photonics-dmx/sim/VirtualTime'
 import { FrameDriver, type FrameState } from '../../../photonics-dmx/sim/FrameDriver'
 import { getCueTypeFromId } from '../../../photonics-dmx/cues/types/cueTypes'
-import { BaseNodeCue } from '../../../photonics-dmx/cues/node/runtime/BaseNodeCue'
+import { CueHandler } from '../../../photonics-dmx/cueHandlers/CueHandler'
 import { ProcessorManager } from '../../../photonics-dmx/processors/ProcessorManager'
 import {
   ConfigStrobeType,
@@ -248,17 +248,17 @@ describe('ListenerCoordinator disableYarg blackout', () => {
     },
   )
 
-  it('leaves the rig dark and YARG off when a cue fails to stop, then throws', async () => {
+  it('leaves the rig dark and YARG off when a cue handler fails to shut down, then throws', async () => {
     const h = await harness()
     await h.coordinator.enableYargInternal()
     await runCue(h, 'Cool_Automatic', 2300)
     expect(litLights(h).length).toBeGreaterThan(0)
-    const failure = new Error('cue failed to stop')
-    const stop = BaseNodeCue.prototype.onStop
-    const failingStop = jest
-      .spyOn(BaseNodeCue.prototype, 'onStop')
-      .mockImplementationOnce(function (this: BaseNodeCue, sequencer) {
-        stop.call(this, sequencer)
+    const failure = new Error('cue handler failed to shut down')
+    const shutdown = CueHandler.prototype.shutdown
+    const failingShutdown = jest
+      .spyOn(CueHandler.prototype, 'shutdown')
+      .mockImplementationOnce(function (this: CueHandler) {
+        shutdown.call(this)
         throw failure
       })
 
@@ -272,7 +272,7 @@ describe('ListenerCoordinator disableYarg blackout', () => {
         expect(litLights(h)).toEqual([])
       }
     } finally {
-      failingStop.mockRestore()
+      failingShutdown.mockRestore()
     }
   })
 })

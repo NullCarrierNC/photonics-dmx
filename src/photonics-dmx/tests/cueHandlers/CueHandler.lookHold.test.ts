@@ -119,8 +119,7 @@ describe('CueHandler look hold', () => {
     })
     await handler.handleCue(CueType.Fallback, frame(CueType.Fallback))
 
-    expect(() => handler.shutdown()).toThrow('stop failed')
+    handler.shutdown()
     expect(held).toEqual([true, false])
-    fallback.cue.onStop = jest.fn()
   })
 })

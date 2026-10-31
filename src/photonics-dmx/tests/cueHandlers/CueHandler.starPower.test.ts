@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 
 import { CueHandler } from '../../cueHandlers/CueHandler'
+import { RigClaimState } from '../../cueHandlers/RigClaimState'
 import { CueRegistry } from '../../cues/registries/CueRegistry'
 import { CueStyle, INetCue } from '../../cues/interfaces/INetCue'
 import { CueData, CueType, defaultCueData } from '../../cues/types/cueTypes'
@@ -49,6 +50,8 @@ describe('CueHandler star power slot', () => {
   let strobe: FakeCue
   let resolved: Partial<Record<CueType, INetCue | null>>
   let handler: CueHandler
+  /** Each answer the shared star power claim gave, in order. */
+  let shown: boolean[]
 
   beforeEach(() => {
     registry = CueRegistry.getInstance()
@@ -67,8 +70,12 @@ describe('CueHandler star power slot', () => {
       .spyOn(registry, 'getCueImplementation')
       .mockImplementation((cueType) => resolved[cueType] ?? null)
     jest.spyOn(registry, 'getRandomMotionCue').mockReturnValue(null)
+    const starPowerShows = new RigClaimState()
+    shown = []
+    starPowerShows.on('change', (answer: boolean) => shown.push(answer))
     handler = new CueHandler(lightManager, sequencer, {
       strobeState: new StrobeStateManager(),
+      starPowerShows,
     })
     handler.setMotionEnabled(false)
   })
@@ -393,6 +400,30 @@ describe('CueHandler star power slot', () => {
     await play(frame(true))
     stop(handler)
     expect(starPower.onStop).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets go of the shared claim on a shutdown whose look fails to stop', async () => {
+    await play(frame(true))
+    chorus.onStop.mockImplementationOnce(() => {
+      throw new Error('stop failed')
+    })
+
+    expect(() => handler.shutdown()).not.toThrow()
+    expect(starPower.onStop).toHaveBeenCalledTimes(1)
+    expect(shown).toEqual([true, false])
+  })
+
+  it('stops the strobe and star power on a chart blackout whose look fails to stop', async () => {
+    await play(frame(true))
+    await handler.handleCue(CueType.Strobe_Fast, { ...frame(true), strobeState: 'Strobe_Fast' })
+    chorus.onStop.mockImplementationOnce(() => {
+      throw new Error('stop failed')
+    })
+
+    await expect(handler.handleCue(CueType.Blackout_Fast, frame(true))).resolves.toBeUndefined()
+    expect(strobe.onStop).toHaveBeenCalledTimes(1)
+    expect(starPower.onStop).toHaveBeenCalledTimes(1)
+    expect(shown).toEqual([true, false])
   })
 })
 

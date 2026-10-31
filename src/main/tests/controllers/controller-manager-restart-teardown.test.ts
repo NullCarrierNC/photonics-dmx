@@ -14,7 +14,7 @@ import { VenueFrameProcessor } from '../../../photonics-dmx/controllers/VenueFra
 import { MasterOutputState } from '../../../photonics-dmx/controllers/MasterOutputState'
 import { OutputFaultHold } from '../../../photonics-dmx/controllers/OutputFaultHold'
 import { SenderManager } from '../../../photonics-dmx/controllers/SenderManager'
-import { playCueThatFailsToStop } from '../../../photonics-dmx/tests/helpers/cueThatFailsToStop'
+import { playHandlerThatFailsToShutDown } from '../../../photonics-dmx/tests/helpers/handlerThatFailsToShutDown'
 import { stubbedManager, stubConfig } from './lifecycleStub'
 import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
 
@@ -66,8 +66,8 @@ describe('ControllerManager restart when teardown fails', () => {
     })
     graph = builtGraph()
     const [chain] = graph.getChains()
-    const disposeFailure = new Error('cue failed to stop')
-    await playCueThatFailsToStop(chain, disposeFailure)
+    const disposeFailure = new Error('cue handler failed to shut down')
+    await playHandlerThatFailsToShutDown(chain, disposeFailure)
     const { manager, lifecycle, listeners, init } = stubbedManager({ graph })
 
     await expect(manager.restartControllers()).rejects.toThrow(/teardown failed/i)
@@ -88,7 +88,7 @@ describe('ControllerManager restart when teardown fails', () => {
     const chainFanout = new ChainFanout()
     graph = builtGraph(chainFanout)
     const [chain] = graph.getChains()
-    await playCueThatFailsToStop(chain, new Error('cue failed to stop'))
+    await playHandlerThatFailsToShutDown(chain, new Error('cue handler failed to shut down'))
     chainFanout.strobeState.setActive('fast', 'net')
     const publisher = graph.getDmxPublisher()
     if (!publisher) throw new Error('the built graph has no publisher')

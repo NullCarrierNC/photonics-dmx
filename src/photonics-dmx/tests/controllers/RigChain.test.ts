@@ -7,7 +7,7 @@ import { describe, expect, it, jest } from '@jest/globals'
 import { RigChain } from '../../controllers/RigChain'
 import { ManualTestClock } from '../helpers/sequencerHarness'
 import { makeAsymmetricTwoRigs, makeTwoRigs } from '../helpers/multiRigFixtures'
-import { playCueThatFailsToStop } from '../helpers/cueThatFailsToStop'
+import { playHandlerThatFailsToShutDown } from '../helpers/handlerThatFailsToShutDown'
 import { OutputPacing } from '../../controllers/outputPacing'
 
 describe('RigChain', () => {
@@ -200,7 +200,7 @@ describe('RigChain', () => {
     }
   })
 
-  it('dispose runs every step when a cue fails to stop, then throws that failure', async () => {
+  it('dispose runs every step when a cue handler fails to shut down, then throws that failure', async () => {
     const [rigA] = makeTwoRigs({ frontPerRig: 4 })
     const clock = new ManualTestClock()
     const chain = new RigChain({
@@ -209,8 +209,8 @@ describe('RigChain', () => {
       config: rigA.config,
       clock,
     })
-    const failure = new Error('cue failed to stop')
-    await playCueThatFailsToStop(chain, failure)
+    const failure = new Error('cue handler failed to shut down')
+    await playHandlerThatFailsToShutDown(chain, failure)
     jest.spyOn(console, 'error').mockImplementation(() => {})
     try {
       expect(() => chain.dispose()).toThrow(failure)
