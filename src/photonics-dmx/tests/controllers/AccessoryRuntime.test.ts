@@ -347,47 +347,141 @@ describe('AccessoryRuntime star power', () => {
   const starMachine = (fields: Partial<TriggeredAccessory> = {}) =>
     smokeMachine({ maxDurationMs: 60_000, triggers: [{ type: 'star-power' }], ...fields })
 
-  it('holds a burst while the star power overlay shows', () => {
+  /** A frame with each listed player's star power active or not. */
+  const starFrame = (...active: boolean[]): CueData =>
+    frame({
+      playerStarPower: active.map((isActive) => ({ amount: isActive ? 200 : 0, isActive })),
+      starPowerActiveCount: active.filter(Boolean).length,
+    })
+
+  it("holds a burst while any player's star power is active in the game's frames", () => {
     const { runtime, firing } = setup([starMachine()])
 
-    runtime.starPowerChanged(true)
+    runtime.observeCueFrame(starFrame(false, true))
     jest.advanceTimersByTime(5000)
+    runtime.observeCueFrame(starFrame(true, false))
     expect(firing()).toBe(true)
 
-    runtime.starPowerChanged(false)
+    runtime.observeCueFrame(starFrame(false, false))
     expect(firing()).toBe(false)
   })
 
-  it('fires nothing more past the max duration until the overlay stops and shows again', () => {
+  it('fires nothing more past the max duration until star power stops and starts again', () => {
     const { runtime, firing } = setup([starMachine({ maxDurationMs: 1000 })])
 
-    runtime.starPowerChanged(true)
+    runtime.observeCueFrame(starFrame(true))
     jest.advanceTimersByTime(1000)
-    runtime.starPowerChanged(true)
+    runtime.observeCueFrame(starFrame(true))
     expect(firing()).toBe(false)
 
-    runtime.starPowerChanged(false)
-    runtime.starPowerChanged(true)
+    runtime.observeCueFrame(starFrame(false))
+    runtime.observeCueFrame(starFrame(true))
     expect(firing()).toBe(true)
   })
 
-  it('fires nothing for an overlay a simulation shows', () => {
+  it('lets go while the look is held and fires again on the next frame with star power once it shows', () => {
+    const { runtime, firing } = setup([starMachine()])
+
+    runtime.observeCueFrame(starFrame(true))
+    runtime.lookHeldChanged(true)
+    expect(firing()).toBe(false)
+    runtime.observeCueFrame(starFrame(true))
+    expect(firing()).toBe(false)
+
+    runtime.lookHeldChanged(false)
+    runtime.observeCueFrame(starFrame(true))
+    expect(firing()).toBe(true)
+  })
+
+  it('fires on star power that started during a look hold on the first frame after it lets go', () => {
+    const { runtime, firing } = setup([starMachine()])
+
+    runtime.lookHeldChanged(true)
+    runtime.observeCueFrame(starFrame(true))
+    expect(firing()).toBe(false)
+
+    runtime.lookHeldChanged(false)
+    runtime.observeCueFrame(starFrame(true))
+    expect(firing()).toBe(true)
+  })
+
+  it('fires nothing when a look hold lets go with no frame after it', () => {
+    const { runtime, firing } = setup([starMachine()])
+
+    runtime.observeCueFrame(starFrame(true))
+    runtime.lookHeldChanged(true)
+    runtime.lookHeldChanged(false)
+
+    expect(firing()).toBe(false)
+  })
+
+  it('fires nothing when a look hold lets go after star power stopped', () => {
+    const { runtime, firing } = setup([starMachine()])
+
+    runtime.observeCueFrame(starFrame(true))
+    runtime.lookHeldChanged(true)
+    runtime.observeCueFrame(starFrame(false))
+    runtime.lookHeldChanged(false)
+    runtime.observeCueFrame(starFrame(false))
+
+    expect(firing()).toBe(false)
+  })
+
+  it('times the max duration from the frame that resumes star power after a look hold', () => {
+    const { runtime, firing } = setup([starMachine({ maxDurationMs: 1000 })])
+
+    runtime.observeCueFrame(starFrame(true))
+    jest.advanceTimersByTime(800)
+    runtime.lookHeldChanged(true)
+    runtime.observeCueFrame(starFrame(true))
+    jest.advanceTimersByTime(500)
+    runtime.lookHeldChanged(false)
+    runtime.observeCueFrame(starFrame(true))
+    jest.advanceTimersByTime(999)
+    expect(firing()).toBe(true)
+
+    jest.advanceTimersByTime(1)
+    expect(firing()).toBe(false)
+  })
+
+  it('changes nothing for a frame without per-player star power', () => {
+    const { runtime, firing } = setup([starMachine()])
+    const noStarPower = frame()
+    delete noStarPower.playerStarPower
+    delete noStarPower.starPowerActiveCount
+
+    runtime.observeCueFrame(noStarPower)
+    expect(firing()).toBe(false)
+    runtime.observeCueFrame(starFrame(true))
+    expect(firing()).toBe(true)
+  })
+
+  it('ignores star power in a simulated frame', () => {
+    const { runtime, firing } = setup([starMachine()])
+
+    runtime.observeCueFrame({ ...starFrame(true), trackMode: 'simulated' })
+
+    expect(firing()).toBe(false)
+  })
+
+  it('fires nothing without a live input', () => {
     const { runtime, live, firing } = setup([starMachine()])
     live.input = false
 
-    runtime.starPowerChanged(true)
+    runtime.observeCueFrame(starFrame(true))
 
     expect(firing()).toBe(false)
   })
 
-  it("takes nothing from a frame's star power", () => {
+  it('fires again on star power after the game goes quiet', () => {
     const { runtime, firing } = setup([starMachine()])
 
-    runtime.observeCueFrame(
-      frame({ playerStarPower: [{ amount: 200, isActive: true }], starPowerActiveCount: 1 }),
-    )
-
+    runtime.observeCueFrame(starFrame(true))
+    runtime.gameWentQuiet()
     expect(firing()).toBe(false)
+    runtime.observeCueFrame(starFrame(true))
+
+    expect(firing()).toBe(true)
   })
 })
 
@@ -413,7 +507,9 @@ describe('AccessoryRuntime game ends', () => {
       smokeMachine({ maxDurationMs: 60_000, triggers: [{ type: 'star-power' }] }),
     ])
 
-    runtime.starPowerChanged(true)
+    runtime.observeCueFrame(
+      frame({ playerStarPower: [{ amount: 200, isActive: true }], starPowerActiveCount: 1 }),
+    )
     gameEnd(runtime)
 
     expect(firing()).toBe(false)

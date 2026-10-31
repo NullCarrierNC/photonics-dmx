@@ -102,11 +102,12 @@ beforeEach(async () => {
     consoleHoldsWire: () => false,
     onStatesChanged: () => {},
   })
-  const starPowerShows = new RigClaimState()
-  starPowerShows.on('change', (shows: boolean) => accessoryRuntime.starPowerChanged(shows))
+  const lookHeld = new RigClaimState()
+  lookHeld.on('change', (held: boolean) => accessoryRuntime.lookHeldChanged(held))
   handler = new ListenedCueHandler(new DmxLightManager(buildSimRig(4, 4, 0)), sequencer, {
     strobeState: new StrobeStateManager(),
-    starPowerShows,
+    starPowerShows: new RigClaimState(),
+    lookHeld,
   })
   handler.setMotionEnabled(false)
   listener = new YargNetworkListener(handler, {
@@ -201,7 +202,20 @@ describe('YARG star power through the listener and a real cue handler', () => {
     expect(waited()).toEqual(STAR_POWER_EVENTS)
   })
 
-  it('holds the Star power accessory back through a chart blackout and fires it as the overlay returns', () => {
+  it('fires the Star power accessory on the game star power when no StarPower cue resolves', () => {
+    jest
+      .spyOn(CueRegistry.getInstance(), 'getCueImplementation')
+      .mockImplementation((cueType) => (cueType === CueType.Verse ? verse.cue : null))
+
+    send(frame([false, true]))
+    expect(starPower.execute).not.toHaveBeenCalled()
+    expect(accessories.isFiring('star')).toBe(true)
+
+    send(frame([false, false]))
+    expect(accessories.isFiring('star')).toBe(false)
+  })
+
+  it('holds the Star power accessory back through a chart blackout and fires it as the look returns', () => {
     send(frame([true]))
     expect(accessories.isFiring('star')).toBe(true)
 
@@ -213,7 +227,7 @@ describe('YARG star power through the listener and a real cue handler', () => {
     expect(accessories.isFiring('star')).toBe(true)
   })
 
-  it('holds the Star power accessory back while the Fallback plays and fires it as the overlay returns', () => {
+  it('holds the Star power accessory back while the Fallback plays and fires it as the look returns', () => {
     send(frame([true]))
     const blackout = (): CueData => frame([true], { lightingCue: CueType.Blackout_Fast })
     for (let elapsed = 0; elapsed <= FALLBACK_MS + 600; elapsed += FRAME_KEEPALIVE_MS) {

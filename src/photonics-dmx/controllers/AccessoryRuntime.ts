@@ -87,9 +87,9 @@ export type AccessoryTestResult = { success: true } | { success: false; error: s
  * until it goes off and on again. A lighting cue lets go when the look changes to a cue the
  * accessory does not list, the Fallback look included. A bonus effect call keeps the bonus on for
  * four beats at the frame's tempo, and a call while it is on changes nothing. A chart blackout or
- * the Fallback holding the look refuses a call and ends the bonus. A burst the game started ends
- * when the game goes quiet or its session ends, and one a key or the Test button started or joined
- * runs on.
+ * the Fallback holding the look refuses a call and ends the bonus, and holds star power off until
+ * the first frame after it lets go. A burst the game started ends when the game goes quiet or its
+ * session ends, and one a key or the Test button started or joined runs on.
  *
  * Game triggers fire only while a live input runs, which is never while a simulation does. The
  * Accessories gate, blackout and the DMX Console holding the wire refuse every fire and end every
@@ -109,8 +109,11 @@ export class AccessoryRuntime {
   private yargCue: CueType | null = null
   private rb3Fog = false
   private strobe = false
+  /** Whether the game reports any player's star power active. */
+  private yargStarPower = false
+  /** Whether star power holds its trigger: the game reports it and the look is not held. */
   private starPower = false
-  /** Whether a chart blackout or the Fallback holds the look, which refuses the bonus. */
+  /** Whether a chart blackout or the Fallback holds the look, refusing the bonus and star power. */
   private lookHeld = false
   private readonly unsubscribes: Array<() => void>
 
@@ -140,8 +143,9 @@ export class AccessoryRuntime {
   }
 
   /**
-   * One YARG frame. Fog and a new lighting cue are taken on their edges, and each rise of the bonus
-   * effect is one bonus call.
+   * One YARG frame. Fog, any player's star power and a new lighting cue are taken on their edges,
+   * and each rise of the bonus effect is one bonus call. A frame without per-player star power has
+   * none active.
    */
   public observeCueFrame(frame: CueData): void {
     if (frame.trackMode === 'simulated') return
@@ -149,6 +153,8 @@ export class AccessoryRuntime {
       this.yargFog = frame.fogState
       this.fogEdge(frame.fogState)
     }
+    this.yargStarPower = frame.playerStarPower?.some((player) => player.isActive) ?? false
+    this.syncStarPower()
     if (frame.bonusEffect !== this.yargBonus) {
       this.yargBonus = frame.bonusEffect
       if (frame.bonusEffect) this.bonusCalled(frame.beatsPerMinute)
@@ -185,19 +191,10 @@ export class AccessoryRuntime {
   }
 
   /**
-   * Whether the star power overlay shows a player's star power, on every change. It does not while
-   * a chart blackout or the Fallback holds it back.
-   */
-  public starPowerChanged(active: boolean): void {
-    if (active === this.starPower) return
-    this.starPower = active
-    if (active) this.fireGame((t) => t.type === 'star-power', 'star-power')
-    else this.release((holder) => holder === 'star-power')
-  }
-
-  /**
    * Whether a chart blackout or the Fallback holds the look, on every change. The bonus is
-   * refused while it does, and a bonus already on ends.
+   * refused while it does, and a bonus already on ends. Star power lets go while it does, and fires
+   * again on the first frame after it lets go that still reports star power. A hold that lets go
+   * with no frame after it, as a cue handler shutting down does, fires nothing.
    */
   public lookHeldChanged(held: boolean): void {
     if (held === this.lookHeld) return
@@ -205,6 +202,7 @@ export class AccessoryRuntime {
     if (held) {
       this.clearBonus()
       this.release((holder) => holder === 'bonus')
+      this.syncStarPower()
     }
   }
 
@@ -272,24 +270,16 @@ export class AccessoryRuntime {
    * off, and ends every burst the game started.
    */
   public resetGameState(): void {
-    this.yargFog = false
-    this.yargBonus = false
-    this.clearBonus()
-    this.yargCue = null
-    this.rb3Fog = false
+    this.forgetGameState()
     this.endGameBursts()
   }
 
   /**
-   * The game went quiet, so the fog, bonus effect and lighting cue it held are off until it reports
-   * them again, and every burst it started ends.
+   * The game went quiet, so the fog, bonus effect, star power and lighting cue it held are off
+   * until it reports them again, and every burst it started ends.
    */
   public gameWentQuiet(): void {
-    this.yargFog = false
-    this.yargBonus = false
-    this.clearBonus()
-    this.yargCue = null
-    this.rb3Fog = false
+    this.forgetGameState()
     this.endGameBursts()
   }
 
@@ -347,6 +337,29 @@ export class AccessoryRuntime {
   /** Whether a game trigger may fire now: the output is open and a live input runs unheld. */
   private gameMayFire(): boolean {
     return this.outputOpen() && this.deps.liveInputEnabled() && !this.deps.inputsHeld()
+  }
+
+  /** Turns off the fog, bonus effect, star power and lighting cue the game reported. */
+  private forgetGameState(): void {
+    this.yargFog = false
+    this.yargBonus = false
+    this.clearBonus()
+    this.yargCue = null
+    this.rb3Fog = false
+    this.yargStarPower = false
+    this.starPower = false
+  }
+
+  /**
+   * Fires star power when the game reports it outside a look hold, and lets go when the game stops
+   * reporting it or the look is held.
+   */
+  private syncStarPower(): void {
+    const on = this.yargStarPower && !this.lookHeld
+    if (on === this.starPower) return
+    this.starPower = on
+    if (on) this.fireGame((t) => t.type === 'star-power', 'star-power')
+    else this.release((holder) => holder === 'star-power')
   }
 
   private fogEdge(on: boolean): void {

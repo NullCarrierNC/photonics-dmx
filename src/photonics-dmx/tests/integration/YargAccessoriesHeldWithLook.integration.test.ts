@@ -106,7 +106,6 @@ beforeEach(async () => {
   })
   const fanout = new ChainFanout()
   fanout.strobeState.on('change', (slot: unknown) => accessoryRuntime.strobeChanged(slot !== null))
-  fanout.starPowerShows.on('change', (shows: boolean) => accessoryRuntime.starPowerChanged(shows))
   fanout.lookHeld.on('change', (held: boolean) => accessoryRuntime.lookHeldChanged(held))
   handler = new ListenedCueHandler(new DmxLightManager(buildSimRig(4, 4, 0)), sequencer, {
     strobeState: fanout.strobeState,
@@ -175,6 +174,26 @@ describe('YARG accessories held back with the look', () => {
     expect(firing()).toEqual(all)
 
     send(frame({ lightingCue: CueType.Blackout_Fast, ...triggered }))
+    expect(firing()).toEqual(none)
+  })
+
+  it('fires star power again as the look returns with it still active, and not the bonus it dropped', () => {
+    send(frame())
+    send(frame({ ...triggered, bonusEffect: false }))
+    send(frame(triggered))
+    send(frame({ lightingCue: CueType.Blackout_Fast, ...triggered }))
+    expect(firing()).toEqual(none)
+
+    send(frame(triggered))
+    expect(firing()).toMatchObject({ star: true, bonus: false })
+  })
+
+  it('fires nothing as the cue handler shuts down during a chart blackout with star power active', () => {
+    send(frame())
+    send(frame({ lightingCue: CueType.Blackout_Fast, ...triggered }))
+
+    handler.shutdown()
+
     expect(firing()).toEqual(none)
   })
 })
