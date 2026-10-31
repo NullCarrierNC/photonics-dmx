@@ -8,6 +8,11 @@ import { rb3eListenerEnabledAtom, yargListenerEnabledAtom } from '../atoms'
 import { createLogger } from '../../../shared/logger'
 const log = createLogger('NetworkDebug')
 
+/** One entry of a cue data array as text, an object entry such as a player's star power as JSON. */
+function debugValue(entry: unknown): string {
+  return typeof entry === 'object' && entry !== null ? JSON.stringify(entry) : String(entry)
+}
+
 const NetworkDebug = () => {
   // Local state for latest cue data from IPC events.
   const [handledCue, setHandledCue] = useState<CueData | null>(null)
@@ -96,7 +101,9 @@ const NetworkDebug = () => {
           // Handle different value types for better display
           let displayValue: string
           if (Array.isArray(value)) {
-            displayValue = value.join(', ')
+            displayValue = value.map(debugValue).join(', ')
+          } else if (typeof value === 'object' && value !== null) {
+            displayValue = JSON.stringify(value)
           } else if (typeof value === 'boolean') {
             // Format boolean values with better styling
             displayValue = value ? 'true' : 'false'
