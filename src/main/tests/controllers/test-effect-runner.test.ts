@@ -33,16 +33,18 @@ function makeFanout(chains: RigChain[]): ChainFanout {
     getChains: jest.fn(() => chains),
     handleCue: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
     stopActiveCue: jest.fn(),
+    releaseLookHold: jest.fn(),
     blackout: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
   } as unknown as ChainFanout
 }
 
-/** A dispatcher wired like the YARG domain: dispatch/stop delegate to the fanout mocks. */
+/** A dispatcher wired like the YARG domain: dispatch/stop/release delegate to the fanout mocks. */
 function makeDispatcher(fanout: ChainFanout, ensureHandlers: () => void): TestCueDispatcher {
   return {
     ensureHandlers,
     dispatch: (cue, data) => void fanout.handleCue(cue, data),
     stopActiveCue: () => fanout.stopActiveCue(),
+    releaseLookHold: () => fanout.releaseLookHold(),
   }
 }
 
@@ -87,6 +89,31 @@ describe('TestEffectRunner under multi-rig', () => {
 
     expect(fanout.stopActiveCue).toHaveBeenCalledTimes(1)
     expect(fanout.blackout).toHaveBeenCalledWith(0)
+  })
+
+  it('startTestEffect releases the look hold before the first frame dispatches', async () => {
+    jest.useFakeTimers()
+    try {
+      const fanout = makeFanout([makeChainStub('a')])
+      const ctx: TestEffectRunnerContext = {
+        getChainFanout: () => fanout,
+        ensureInitialized: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      }
+      const runner = new TestEffectRunner(ctx, makeDispatcher(fanout, jest.fn()))
+
+      runner.startTestEffect('Strobe_Fast')
+      expect(fanout.releaseLookHold).toHaveBeenCalledTimes(1)
+      await Promise.resolve()
+      await Promise.resolve()
+      jest.advanceTimersByTime(16 * 2)
+
+      const release = (fanout.releaseLookHold as jest.Mock).mock.invocationCallOrder[0]
+      const firstDispatch = (fanout.handleCue as jest.Mock).mock.invocationCallOrder[0]
+      expect(firstDispatch).toBeGreaterThan(release)
+      await runner.stopTestEffect()
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it('re-dispatches the cue continuously on the interval (held strobe keeps flashing)', async () => {
@@ -172,6 +199,7 @@ describe('TestEffectRunner RB3 LED state', () => {
       ensureHandlers,
       dispatch: (cue, data) => void fanout.handleCue(cue, data),
       stopActiveCue: () => fanout.stopActiveCue(),
+      releaseLookHold: () => fanout.releaseLookHold(),
       songEvent,
     }
     const ctx: TestEffectRunnerContext = {

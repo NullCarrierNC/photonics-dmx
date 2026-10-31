@@ -89,6 +89,7 @@ function simulatedRig() {
       ensureHandlers,
       dispatch: (cue, data) => void fanout.handleCue(cue, data),
       stopActiveCue: () => fanout.stopActiveCue(),
+      releaseLookHold: () => fanout.releaseLookHold(),
     },
   )
   const songEvents = jest.spyOn(chain.sequencer, 'handleSongEvent')

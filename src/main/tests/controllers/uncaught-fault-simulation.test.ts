@@ -84,6 +84,7 @@ describe('an uncaught exception while a test effect runs', () => {
             0,
           ),
         stopActiveCue: () => {},
+        releaseLookHold: () => {},
       },
     )
     const graph = restartGraph()

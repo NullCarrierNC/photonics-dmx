@@ -35,6 +35,7 @@ describe('console entry', () => {
           dispatched.count++
         },
         stopActiveCue: () => {},
+        releaseLookHold: () => {},
       },
     )
     const sim = new MotionCueSimulator({ getChainFanout: () => fanout })

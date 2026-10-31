@@ -95,6 +95,12 @@ export class ChainCueRuntime implements CueRuntime {
     )
   }
 
+  public releaseLookHold(): void {
+    forEachRig(this.rigHandlers(), 'releasing the look hold', ({ handler }) =>
+      handler.releaseLookHold(),
+    )
+  }
+
   public stopActiveStrobe(): void {
     forEachRig(this.rigHandlers(), 'stopping the active strobe', ({ handler }) =>
       handler.stopActiveStrobe(),

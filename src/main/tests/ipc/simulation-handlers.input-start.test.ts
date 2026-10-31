@@ -47,6 +47,7 @@ describe('a test effect asked for while an input comes up', () => {
           dispatched.count++
         },
         stopActiveCue: () => {},
+        releaseLookHold: () => {},
       },
     )
     const { manager } = stubbedManager({
