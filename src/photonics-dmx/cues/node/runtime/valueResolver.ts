@@ -272,7 +272,10 @@ export function parseWaitCondition(value: unknown, warnings: UnknownValueWarning
   return 'none'
 }
 
-/** The groups a target names. A light-array variable targets its own lights and names none. */
+/**
+ * The groups a target names. A light-array variable targets its own lights and names none, and the
+ * target's filter still picks among those lights.
+ */
 export function resolveLocationGroups(
   source: ValueSource,
   context: ExecutionContext,

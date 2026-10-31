@@ -73,6 +73,7 @@ describe('EffectExecutionEngine', () => {
         { id: 'light2', group: 'front', location: 'right' },
       ]),
       getStrobeOnlyLightIds: jest.fn(() => new Set<string>()),
+      getArrayLightsByTarget: jest.fn((lights: unknown[]) => [...lights]),
     } as any
   })
 

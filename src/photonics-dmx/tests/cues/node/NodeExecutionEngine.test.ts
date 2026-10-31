@@ -194,6 +194,7 @@ describe('NodeExecutionEngine', () => {
         { id: 'light2', config: {} },
       ]),
       getStrobeOnlyLightIds: () => new Set<string>(),
+      getArrayLightsByTarget: (lights: TrackedLight[]) => [...lights],
     } as unknown as DmxLightManager
 
     cueLevelVarStore = new Map()

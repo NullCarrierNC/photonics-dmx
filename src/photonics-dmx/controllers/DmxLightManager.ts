@@ -293,6 +293,27 @@ export class DmxLightManager {
   }
 
   /**
+   * Filters a light array a cue built, by each light's place in that array rather than its rig
+   * position: even is the 2nd, 4th and so on, odd the 1st, 3rd and so on, linear keeps the array's
+   * order and inverse-linear reverses it. Every other target splits the array in its own order, as
+   * {@link getLightsByTarget} does.
+   */
+  public getArrayLightsByTarget(lights: TrackedLight[], target: LightTarget): TrackedLight[] {
+    switch (target) {
+      case 'even':
+        return lights.filter((_, index) => index % 2 === 1)
+      case 'odd':
+        return lights.filter((_, index) => index % 2 === 0)
+      case 'linear':
+        return [...lights]
+      case 'inverse-linear':
+        return [...lights].reverse()
+      default:
+        return this.getLightsByTarget(lights, target)
+    }
+  }
+
+  /**
    * Retrieves the first half of the lights.
    * @param lights Array of TrackedLight
    * @returns Array of TrackedLight

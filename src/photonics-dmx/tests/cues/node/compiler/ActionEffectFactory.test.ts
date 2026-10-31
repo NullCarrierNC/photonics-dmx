@@ -299,6 +299,41 @@ describe('ActionEffectFactory', () => {
     expect(result).toEqual(customLights)
     expect(variableResolver).toHaveBeenCalledWith('myLights')
   })
+
+  describe('a filter on a light-array variable', () => {
+    // Rig positions out of array order, so a place-in-array pick differs from a position pick.
+    const heldLights = [
+      createMockTrackedLight({ id: 'a', position: 3 }),
+      createMockTrackedLight({ id: 'b', position: 1 }),
+      createMockTrackedLight({ id: 'c', position: 4 }),
+      createMockTrackedLight({ id: 'd', position: 2 }),
+      createMockTrackedLight({ id: 'e', position: 5 }),
+    ]
+    const resolveWith = (filter: ValueSource, vars: Record<string, VariableValue> = {}): string[] =>
+      ActionEffectFactory.resolveLights(
+        lightManager,
+        { groups: { source: 'variable', name: 'held' }, filter },
+        unknownValues,
+        (name) => (name === 'held' ? { type: 'light-array', value: heldLights } : vars[name]),
+      ).map((light) => light.id)
+
+    it.each([
+      ['all', ['a', 'b', 'c', 'd', 'e']],
+      ['even', ['b', 'd']],
+      ['odd', ['a', 'c', 'e']],
+      ['half-1', ['a', 'b']],
+      ['half-2', ['d', 'e']],
+      ['linear', ['a', 'b', 'c', 'd', 'e']],
+      ['inverse-linear', ['e', 'd', 'c', 'b', 'a']],
+    ])('%s picks by place in the array', (filter, expected) => {
+      expect(resolveWith({ source: 'literal', value: filter })).toEqual(expected)
+    })
+
+    it('reads a filter held in a variable', () => {
+      const vars: Record<string, VariableValue> = { pick: { type: 'string', value: 'even' } }
+      expect(resolveWith({ source: 'variable', name: 'pick' }, vars)).toEqual(['b', 'd'])
+    })
+  })
 })
 
 describe('resolvePositionToAbsolutePercent', () => {
