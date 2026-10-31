@@ -131,7 +131,7 @@ export const LIGHT_TARGET_OPTIONS = [
  * Odd: Odd numbered lights
  * Half-*: Divides the number of lights in half.
  *        If there is an odd number of lights, the middle light is
- *        last in Half-1 AND first in Half-2
+ *        in neither half
  * Half-1: The first half of the lights in each group
  * Half-2: The second half of the lights in each group
  * Third-*: Splits the lights of each group, in order, into three runs that hold every light
