@@ -38,7 +38,7 @@ export const TRIGGER_TYPE_TEXT: Readonly<
   },
   'star-power': {
     label: 'Star power',
-    help: "YARG only. On while any player's star power is active, up to the max duration.",
+    help: "YARG only. On while any player's star power is active, up to the max duration. Off while a chart blackout or the Fallback holds the look.",
   },
   'cue-types': {
     label: 'Lighting cues',

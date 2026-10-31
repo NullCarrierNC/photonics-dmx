@@ -42,7 +42,7 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
   private readonly audioFailures = new RigCueFailures()
   /** The strobe slot every chain's cue handlers set and the publisher reads. */
   public readonly strobeState: StrobeStateManager
-  /** Whether any chain's star power overlay shows, which the accessory triggers follow. */
+  /** Whether any chain's star power overlay shows. */
   public readonly starPowerShows = new RigClaimState()
   /**
    * Whether a chart blackout or the Fallback holds any chain's look, which the accessory triggers
