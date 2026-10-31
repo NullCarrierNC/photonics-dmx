@@ -94,6 +94,7 @@ describe('CueHandler look hold', () => {
     ['a song end', (h) => h.notifySongEnd()],
     ['a session reset', (h) => h.resetSessionState()],
     ['a stop of the active cue', (h) => h.stopActiveCue()],
+    ['a release of the look hold', (h) => h.releaseLookHold()],
     ['shutdown', (h) => h.shutdown()],
   ])('lets go of the shared hold on %s', async (_name, letGo) => {
     await handler.handleCue(CueType.Blackout_Fast, frame(CueType.Blackout_Fast))
@@ -106,6 +107,18 @@ describe('CueHandler look hold', () => {
     await handler.handleCue(CueType.Fallback, frame(CueType.Fallback))
     handler.stopActiveCue()
 
+    await handler.handleCue(CueType.Strobe_Fast, {
+      ...frame(CueType.Fallback),
+      strobeState: 'Strobe_Fast',
+    })
+    expect(strobe.execute).toHaveBeenCalledTimes(1)
+  })
+
+  it('plays a strobe tested while the Fallback still runs once the look hold is released', async () => {
+    await handler.handleCue(CueType.Fallback, frame(CueType.Fallback))
+    handler.releaseLookHold()
+
+    expect(fallback.cue.onStop).not.toHaveBeenCalled()
     await handler.handleCue(CueType.Strobe_Fast, {
       ...frame(CueType.Fallback),
       strobeState: 'Strobe_Fast',

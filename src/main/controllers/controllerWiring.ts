@@ -99,6 +99,7 @@ export function buildControllerCollaborators(
       ensureHandlers: () => host.ensureChainsHaveHandlersForSimulation('yarg'),
       dispatch: (cue, data) => void host.getChainFanout().handleCue(cue, data),
       stopActiveCue: () => host.getChainFanout().stopActiveCue(),
+      releaseLookHold: () => host.getChainFanout().releaseLookHold(),
       stopStarPower: () => host.getChainFanout().stopStarPower(),
     })
 
@@ -110,6 +111,7 @@ export function buildControllerCollaborators(
       ensureHandlers: () => host.ensureChainsHaveHandlersForSimulation('rb3'),
       dispatch: (cue, data) => void rb3SimRuntime.handleCue(cue, data),
       stopActiveCue: () => rb3SimRuntime.stopActiveCue(),
+      releaseLookHold: () => rb3SimRuntime.releaseLookHold(),
       songEvent: (condition) => rb3SimRuntime.handleSongEvent(condition),
     })
 

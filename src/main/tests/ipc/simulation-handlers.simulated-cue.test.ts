@@ -100,6 +100,7 @@ function simulatedRig(queue?: Promise<void>) {
       ensureHandlers,
       dispatch: (cue, data) => void fanout.handleCue(cue, data),
       stopActiveCue: () => fanout.stopActiveCue(),
+      releaseLookHold: () => fanout.releaseLookHold(),
     },
   )
   const participants = new SimulationParticipants()

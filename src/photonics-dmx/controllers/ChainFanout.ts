@@ -326,6 +326,14 @@ export class ChainFanout implements CueRuntime, Rb3MenuCueDispatch {
     )
   }
 
+  /** Let go of the look hold for one domain on every chain's handler (no-op for chains without a
+   *  handler attached). Mirrors `CueHandler.releaseLookHold`. */
+  public releaseLookHold(domain: NetCueMode = 'yarg'): void {
+    forEachRig(this.chains, 'releasing the look hold', (c) =>
+      c.cueHandlers[domain]?.releaseLookHold(),
+    )
+  }
+
   /**
    * Shut down and drop every chain's handler for one domain. A chain whose handler throws on
    * shutdown is logged and loses its handler all the same.

@@ -726,6 +726,14 @@ class CueHandler extends EventEmitter {
     this.stopCurrentCue()
   }
 
+  /**
+   * Lets go of the look hold and leaves the cue running. Used when a test starts, so the strobe it
+   * dispatches is not held back by the look the last test left.
+   */
+  public releaseLookHold(): void {
+    this.lookHold.clear()
+  }
+
   public handleKeyframe(): void {
     this._sequencer.onKeyframe()
   }

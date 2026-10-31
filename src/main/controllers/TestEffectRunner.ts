@@ -51,6 +51,8 @@ export interface TestCueDispatcher {
   dispatch: (cue: CueType, data: CueData) => void
   /** Stop this domain's active cue on every chain (the runner handles blackout separately). */
   stopActiveCue: () => void
+  /** Let go of this domain's look hold on every chain, leaving the active cue running. */
+  releaseLookHold: () => void
   /** Dispatch an RB3 LED/fog edge (led-N / led-N-off / fog-on / fog-off) to this domain's
    *  song-event path. Only the RB3 dispatcher provides this; other domains omit it. */
   songEvent?: (condition: SongEventCondition) => void
@@ -158,6 +160,7 @@ export class TestEffectRunner {
     )
 
     this.testCue = null
+    this.dispatcher.releaseLookHold()
     this.syncFrames()
     const generation = ++this.startGeneration
 

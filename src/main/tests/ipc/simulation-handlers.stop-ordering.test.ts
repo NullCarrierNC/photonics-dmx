@@ -79,6 +79,7 @@ describe('a stop that arrives while its start waits on the lifecycle queue', () 
           dispatched.count++
         },
         stopActiveCue: () => {},
+        releaseLookHold: () => {},
       },
     )
     const sim = new MotionCueSimulator({ getChainFanout: () => fanout })
