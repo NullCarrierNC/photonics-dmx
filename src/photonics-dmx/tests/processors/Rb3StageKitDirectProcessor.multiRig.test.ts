@@ -288,8 +288,8 @@ describe('Rb3StageKitDirectProcessor multi-rig fanout', () => {
       strobeEffect: 'medium',
       timestamp: Date.now(),
     })
-    // First strobe tick is at +100ms (medium interval).
-    jest.advanceTimersByTime(100)
+    // One medium half into the strobe, whose first flash comes on the moment it starts.
+    jest.advanceTimersByTime(80)
     await Promise.resolve()
 
     // Both rigs fired setState in this tick (white on their respective strobe light).

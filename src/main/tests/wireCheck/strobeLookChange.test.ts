@@ -163,7 +163,7 @@ describe('a held strobe across a look change', () => {
       )
 
       // RB3's fixed strobe periods.
-      const periodMs = strobe === 'slow' ? 400 : 200
+      const periodMs = strobe === 'slow' ? 220 : 160
       expectSteadyStrobe(whiteSpans(recording.sends, recording.marks.strobe, 2400), {
         periodMs,
         sendMs: SEND_MS,
