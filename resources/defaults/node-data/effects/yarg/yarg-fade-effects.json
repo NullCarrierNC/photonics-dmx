@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 2,
+  "cueVersion": 3,
   "mode": "yarg",
   "group": {
     "id": "yarg-fade-effects",
@@ -676,7 +676,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 180
+                "value": 90
               },
               "waitUntilCondition": {
                 "source": "variable",
@@ -747,7 +747,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 180
+                "value": 90
               },
               "waitUntilCondition": {
                 "source": "variable",
@@ -818,7 +818,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 180
+                "value": 90
               },
               "waitUntilCondition": {
                 "source": "variable",
@@ -1522,7 +1522,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 180
+                "value": 90
               },
               "waitUntilCondition": {
                 "source": "variable",
@@ -1593,7 +1593,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 180
+                "value": 90
               },
               "waitUntilCondition": {
                 "source": "variable",
@@ -1664,7 +1664,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 180
+                "value": 90
               },
               "waitUntilCondition": {
                 "source": "variable",
@@ -2105,6 +2105,228 @@
           "x": 332.6553841274732,
           "y": 26.79775075869759,
           "zoom": 0.5803368725783962
+        }
+      }
+    },
+    {
+      "id": "effect-keyframe-fade",
+      "mode": "yarg",
+      "name": "Keyframe Fade",
+      "description": "Fades the look below it out and back in, switching on each trigger event. Starts visible and fades out on the first trigger.",
+      "parameters": [],
+      "variables": [
+        {
+          "name": "lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "description": "Target lights",
+          "isParameter": true
+        },
+        {
+          "name": "layer",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 10,
+          "description": "DMX layer, above the layers it fades",
+          "isParameter": true
+        },
+        {
+          "name": "duration",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 250,
+          "description": "Fade duration (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "fadeTrigger",
+          "type": "string",
+          "scope": "cue",
+          "initialValue": "keyframe",
+          "description": "Event that switches between visible and dark (keyframe / measure / beat)",
+          "isParameter": true
+        }
+      ],
+      "nodes": {
+        "events": [],
+        "actions": [
+          {
+            "id": "kff-visible",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "black"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "duration"
+              },
+              "waitUntilCondition": {
+                "source": "variable",
+                "name": "fadeTrigger"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "sinInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "kff-dark",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "black"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "duration"
+              },
+              "waitUntilCondition": {
+                "source": "variable",
+                "name": "fadeTrigger"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "sinInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          }
+        ],
+        "logic": [],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectListeners": [
+          {
+            "id": "kff-listener",
+            "type": "effect-listener",
+            "label": "Keyframe Fade Entry",
+            "outputs": []
+          }
+        ]
+      },
+      "connections": [
+        {
+          "from": "kff-listener",
+          "to": "kff-visible"
+        },
+        {
+          "from": "kff-visible",
+          "to": "kff-dark"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "kff-listener": {
+            "x": 0,
+            "y": 0
+          },
+          "kff-visible": {
+            "x": 0,
+            "y": 150
+          },
+          "kff-dark": {
+            "x": 0,
+            "y": 300
+          }
+        },
+        "viewport": {
+          "x": 600,
+          "y": 110,
+          "zoom": 0.75
         }
       }
     }

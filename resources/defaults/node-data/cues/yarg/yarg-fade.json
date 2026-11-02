@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 6,
+  "cueVersion": 7,
   "mode": "yarg",
   "group": {
     "id": "yarg-fade",
@@ -1012,15 +1012,15 @@
               },
               "holdTime": {
                 "source": "literal",
-                "value": 80
+                "value": 40
               },
               "durationIn": {
                 "source": "literal",
-                "value": 120
+                "value": 60
               },
               "durationOut": {
                 "source": "literal",
-                "value": 380
+                "value": 190
               },
               "endWaitCondition": {
                 "source": "literal",
@@ -1178,7 +1178,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 500
+                "value": 250
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -1222,7 +1222,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 500
+                "value": 250
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -1478,7 +1478,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 450
+                "value": 225
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -1522,7 +1522,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 450
+                "value": 225
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -1785,7 +1785,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 400
+                "value": 200
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -1829,7 +1829,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 400
+                "value": 200
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -2065,7 +2065,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 500
+                "value": 250
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -2109,7 +2109,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 500
+                "value": 250
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -2262,7 +2262,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 500
+                "value": 250
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -2306,7 +2306,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 500
+                "value": 250
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -2471,7 +2471,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 400
+                "value": 200
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -2515,7 +2515,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 400
+                "value": 200
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -2558,15 +2558,15 @@
               },
               "holdTime": {
                 "source": "literal",
-                "value": 60
+                "value": 30
               },
               "durationIn": {
                 "source": "literal",
-                "value": 120
+                "value": 60
               },
               "durationOut": {
                 "source": "literal",
-                "value": 320
+                "value": 160
               },
               "endWaitCondition": {
                 "source": "literal",
@@ -4398,15 +4398,15 @@
               },
               "sweepTime": {
                 "source": "literal",
-                "value": 2600
+                "value": 1300
               },
               "fadeInDuration": {
                 "source": "literal",
-                "value": 150
+                "value": 75
               },
               "fadeOutDuration": {
                 "source": "literal",
-                "value": 250
+                "value": 125
               },
               "lightOverlap": {
                 "source": "literal",
@@ -4548,7 +4548,7 @@
     {
       "id": "cue-fade-dischord",
       "name": "Dischord",
-      "description": "The stage breathes between clashing green and red, with red stabs on the beat",
+      "description": "Red and green swap on every beat with a yellow flash on the measure, and the whole look fades out and back in on each keyframe",
       "cueType": "Dischord",
       "style": "primary",
       "kind": "lighting",
@@ -4560,152 +4560,12 @@
             "eventType": "cue-started"
           },
           {
-            "id": "fade-dischord-called",
+            "id": "fade-dischord-measure",
             "type": "event",
-            "eventType": "cue-called"
-          },
-          {
-            "id": "fade-dischord-beat",
-            "type": "event",
-            "eventType": "beat"
+            "eventType": "measure"
           }
         ],
-        "actions": [
-          {
-            "id": "fade-dischord-a",
-            "type": "action",
-            "effectType": "set-color",
-            "target": {
-              "groups": {
-                "source": "literal",
-                "value": "front,back"
-              },
-              "filter": {
-                "source": "literal",
-                "value": "all"
-              }
-            },
-            "color": {
-              "name": {
-                "source": "literal",
-                "value": "green"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "high"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "mix"
-              },
-              "opacity": {
-                "source": "literal",
-                "value": 1
-              }
-            },
-            "timing": {
-              "waitForCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "waitForTime": {
-                "source": "literal",
-                "value": 0
-              },
-              "duration": {
-                "source": "literal",
-                "value": 700
-              },
-              "waitUntilCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "waitUntilTime": {
-                "source": "literal",
-                "value": 0
-              },
-              "easing": {
-                "source": "literal",
-                "value": "sinInOut"
-              },
-              "level": {
-                "source": "literal",
-                "value": 1
-              }
-            },
-            "layer": {
-              "source": "literal",
-              "value": 0
-            }
-          },
-          {
-            "id": "fade-dischord-b",
-            "type": "action",
-            "effectType": "set-color",
-            "target": {
-              "groups": {
-                "source": "literal",
-                "value": "front,back"
-              },
-              "filter": {
-                "source": "literal",
-                "value": "all"
-              }
-            },
-            "color": {
-              "name": {
-                "source": "literal",
-                "value": "red"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "high"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "mix"
-              },
-              "opacity": {
-                "source": "literal",
-                "value": 1
-              }
-            },
-            "timing": {
-              "waitForCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "waitForTime": {
-                "source": "literal",
-                "value": 0
-              },
-              "duration": {
-                "source": "literal",
-                "value": 700
-              },
-              "waitUntilCondition": {
-                "source": "literal",
-                "value": "none"
-              },
-              "waitUntilTime": {
-                "source": "literal",
-                "value": 0
-              },
-              "easing": {
-                "source": "literal",
-                "value": "sinInOut"
-              },
-              "level": {
-                "source": "literal",
-                "value": 1
-              }
-            },
-            "layer": {
-              "source": "literal",
-              "value": 0
-            }
-          }
-        ],
+        "actions": [],
         "logic": [
           {
             "id": "fade-dischord-all",
@@ -4719,7 +4579,51 @@
         "eventListeners": [],
         "effectRaisers": [
           {
-            "id": "fade-dischord-bloom",
+            "id": "fade-dischord-swap",
+            "type": "effect-raiser",
+            "effectId": "effect-cross-fade-colors",
+            "isPersistent": true,
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "allLights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 0
+              },
+              "startColor": {
+                "source": "literal",
+                "value": "red"
+              },
+              "startBrightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "endColor": {
+                "source": "literal",
+                "value": "green"
+              },
+              "endBrightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "duration": {
+                "source": "literal",
+                "value": 120
+              },
+              "crossFadeTrigger": {
+                "source": "literal",
+                "value": "beat"
+              }
+            }
+          },
+          {
+            "id": "fade-dischord-flash",
             "type": "effect-raiser",
             "effectId": "effect-flash-color",
             "parameterValues": {
@@ -4733,7 +4637,7 @@
               },
               "color": {
                 "source": "literal",
-                "value": "red"
+                "value": "yellow"
               },
               "brightness": {
                 "source": "literal",
@@ -4753,11 +4657,11 @@
               },
               "holdTime": {
                 "source": "literal",
-                "value": 30
+                "value": 80
               },
               "durationIn": {
                 "source": "literal",
-                "value": 70
+                "value": 40
               },
               "durationOut": {
                 "source": "literal",
@@ -4772,6 +4676,30 @@
                 "value": 0
               }
             }
+          },
+          {
+            "id": "fade-dischord-keyframe",
+            "type": "effect-raiser",
+            "effectId": "effect-keyframe-fade",
+            "isPersistent": true,
+            "parameterValues": {
+              "lights": {
+                "source": "variable",
+                "name": "allLights"
+              },
+              "layer": {
+                "source": "literal",
+                "value": 10
+              },
+              "duration": {
+                "source": "literal",
+                "value": 250
+              },
+              "fadeTrigger": {
+                "source": "literal",
+                "value": "keyframe"
+              }
+            }
           }
         ],
         "notes": []
@@ -4782,47 +4710,43 @@
           "to": "fade-dischord-all"
         },
         {
-          "from": "fade-dischord-called",
-          "to": "fade-dischord-a"
+          "from": "fade-dischord-all",
+          "to": "fade-dischord-swap"
         },
         {
-          "from": "fade-dischord-a",
-          "to": "fade-dischord-b"
+          "from": "fade-dischord-all",
+          "to": "fade-dischord-keyframe"
         },
         {
-          "from": "fade-dischord-beat",
-          "to": "fade-dischord-bloom"
+          "from": "fade-dischord-measure",
+          "to": "fade-dischord-flash"
         }
       ],
       "layout": {
         "nodePositions": {
           "fade-dischord-start": {
-            "x": -194.62317011194926,
-            "y": 10.666666666666629
-          },
-          "fade-dischord-called": {
-            "x": 236.0000000000001,
-            "y": 7.119109497716067
-          },
-          "fade-dischord-beat": {
             "x": 0,
             "y": 0
           },
-          "fade-dischord-a": {
-            "x": 233.68729699775588,
-            "y": 81.6936692198118
-          },
-          "fade-dischord-b": {
-            "x": 230.37923071905982,
-            "y": 228.90488566209876
-          },
           "fade-dischord-all": {
-            "x": -216,
-            "y": 95.34989076231909
+            "x": 0,
+            "y": 150
           },
-          "fade-dischord-bloom": {
-            "x": -11.70882254652679,
-            "y": 110.5448214225471
+          "fade-dischord-swap": {
+            "x": -200,
+            "y": 300
+          },
+          "fade-dischord-keyframe": {
+            "x": 200,
+            "y": 300
+          },
+          "fade-dischord-measure": {
+            "x": 450,
+            "y": 0
+          },
+          "fade-dischord-flash": {
+            "x": 450,
+            "y": 150
           }
         },
         "viewport": {
@@ -4842,9 +4766,19 @@
       ],
       "effects": [
         {
+          "effectId": "effect-cross-fade-colors",
+          "effectFileId": "yarg-core-effects",
+          "name": "Cross-Fade Colours"
+        },
+        {
           "effectId": "effect-flash-color",
           "effectFileId": "yarg-core-effects",
           "name": "Flash Colour"
+        },
+        {
+          "effectId": "effect-keyframe-fade",
+          "effectFileId": "yarg-fade-effects",
+          "name": "Keyframe Fade"
         }
       ]
     },
@@ -4921,7 +4855,7 @@
               },
               "duration": {
                 "source": "literal",
-                "value": 120
+                "value": 60
               },
               "crossFadeTrigger": {
                 "source": "literal",
@@ -4964,15 +4898,15 @@
               },
               "holdTime": {
                 "source": "literal",
-                "value": 40
+                "value": 20
               },
               "durationIn": {
                 "source": "literal",
-                "value": 60
+                "value": 30
               },
               "durationOut": {
                 "source": "literal",
-                "value": 260
+                "value": 130
               },
               "endWaitCondition": {
                 "source": "literal",
