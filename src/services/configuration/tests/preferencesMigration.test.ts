@@ -308,7 +308,7 @@ describe('healStoredSenderConfigs', () => {
     const out = healStoredSenderConfigs(prefs)
 
     expect(out).not.toBe(prefs)
-    expect(out.enttecProConfig?.dmxSpeed).toBe(40)
+    expect(out.enttecProConfig?.dmxSpeed).toBe(44)
     expect(out.enttecProConfig?.port).toBe('COM3')
   })
 
@@ -338,7 +338,7 @@ describe('healStoredSenderConfigs', () => {
       openDmxConfig: { port: 'COM4' },
     } as AppPreferences
 
-    expect(healStoredSenderConfigs(prefs).openDmxConfig?.dmxSpeed).toBe(40)
+    expect(healStoredSenderConfigs(prefs).openDmxConfig?.dmxSpeed).toBe(44)
   })
 
   it('brings a stored universe below the range up to the lowest sACN defines', () => {

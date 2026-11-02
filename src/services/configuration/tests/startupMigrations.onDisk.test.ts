@@ -9,7 +9,10 @@ jest.mock('electron', () => ({
 
 import { ConfigurationManager } from '../ConfigurationManager'
 import { DEFAULT_PREFERENCES } from '../configurationDefaults'
-import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../../shared/dmxOutputRefresh'
+import {
+  DMX_OUTPUT_REFRESH_RATE_HZ_MAX,
+  OPEN_DMX_DEFAULT_REFRESH_RATE_HZ,
+} from '../../../shared/dmxOutputRefresh'
 
 const createdDirs: string[] = []
 
@@ -120,7 +123,7 @@ describe('a stray flat sender key at launch', () => {
   it('loads a stray Open DMX rate beside the nested block within the Open DMX range', async () => {
     const dir = freshConfigDir()
     const prefs: Record<string, unknown> = Object.fromEntries(Object.entries(DEFAULT_PREFERENCES))
-    prefs.openDmxConfig = { port: '', dmxSpeed: 40 }
+    prefs.openDmxConfig = { port: '', dmxSpeed: OPEN_DMX_DEFAULT_REFRESH_RATE_HZ }
     prefs.openDmxSpeed = 500
     fs.writeFileSync(path.join(dir, 'prefs.json'), JSON.stringify({ version: 7, data: prefs }))
 
