@@ -1857,7 +1857,7 @@ describe('Node cue validation', () => {
     if (result.valid) {
       expect(result.data.group.id).toBe('rb3-motion-default')
       // Every cue is a motion cue and compiles; none depend on beat/measure/keyframe events.
-      expect(result.data.cues.length).toBe(9)
+      expect(result.data.cues.length).toBe(11)
       for (const cue of result.data.cues) {
         expect(cue.kind).toBe('motion')
         expect(() => NodeCueCompiler.compileCue(cue, 'yarg')).not.toThrow()

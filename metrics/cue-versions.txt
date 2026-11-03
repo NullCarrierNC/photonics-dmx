@@ -9,7 +9,7 @@ resources/defaults/node-data/cues/rb3/rb3-bloom.json d2ee80d853a6cb68 2
 resources/defaults/node-data/cues/rb3/rb3-glow.json 5b00c2dac7c133e9 2
 resources/defaults/node-data/cues/rb3/rb3-mirror-blended.json 3b9646d9fae128ae 2
 resources/defaults/node-data/cues/rb3/rb3-mirror.json d298609b82c87d44 3
-resources/defaults/node-data/cues/rb3/rb3-motion-default.json 442443181b0dabc6 2
+resources/defaults/node-data/cues/rb3/rb3-motion-default.json f251a68bc9dbacfb 3
 resources/defaults/node-data/cues/rb3/rb3-stagekit-reversed.json 27a3bd1ecc574ba8 2
 resources/defaults/node-data/cues/rb3/rb3-stagekit-wash.json c36f61351beb0cb1 2
 resources/defaults/node-data/cues/rb3/rb3-stagekit.json 93e29a9e1e7493f1 10

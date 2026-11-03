@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 2,
+  "cueVersion": 3,
   "mode": "rb3",
   "group": {
     "id": "rb3-motion-default",
@@ -126,6 +126,126 @@
           "x": 438.30764847309547,
           "y": 230.97561655708668,
           "zoom": 1.1941631870745895
+        }
+      }
+    },
+    {
+      "id": "rb3-motion-wave-fan",
+      "name": "Wave Fan Spread",
+      "description": "Horizontal linear sweep +/-20 deg from home, fanned 360 deg across the fixtures.",
+      "kind": "motion",
+      "nodes": {
+        "events": [
+          {
+            "id": "rb3-motion-wave-fan-start",
+            "type": "event",
+            "eventType": "cue-started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "rb3-motion-wave-fan-motion",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "linear-sweep"
+              },
+              "linearSweepAxis": {
+                "source": "literal",
+                "value": "horizontal"
+              },
+              "speed": {
+                "source": "literal",
+                "value": 0.5
+              },
+              "size": {
+                "source": "literal",
+                "value": 20
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 360
+              },
+              "reverse": {
+                "source": "literal",
+                "value": false
+              }
+            }
+          }
+        ],
+        "logic": [],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [],
+        "notes": []
+      },
+      "connections": [
+        {
+          "from": "rb3-motion-wave-fan-start",
+          "to": "rb3-motion-wave-fan-motion"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "rb3-motion-wave-fan-start": {
+            "x": 0.34619007259607315,
+            "y": 1.3179869572632015
+          },
+          "rb3-motion-wave-fan-motion": {
+            "x": 6.460179705172777,
+            "y": 81.12152222497389
+          }
+        },
+        "viewport": {
+          "x": 597.4476113333367,
+          "y": 169.0851840566611,
+          "zoom": 0.75
         }
       }
     },
@@ -842,6 +962,122 @@
           "x": 438.30764847309547,
           "y": 230.97561655708668,
           "zoom": 1.1941631870745895
+        }
+      }
+    },
+    {
+      "id": "rb3-motion-pendulum-fan",
+      "name": "Pendulum Fan Spread",
+      "description": "Pendulum swing, 25 deg amplitude, fanned 360 deg across the fixtures.",
+      "kind": "motion",
+      "nodes": {
+        "events": [
+          {
+            "id": "rb3-motion-pendulum-fan-start",
+            "type": "event",
+            "eventType": "cue-started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "rb3-motion-pendulum-fan-motion",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "pendulum"
+              },
+              "size": {
+                "source": "literal",
+                "value": 25
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 360
+              },
+              "reverse": {
+                "source": "literal",
+                "value": false
+              },
+              "speed": {
+                "source": "literal",
+                "value": 0.5
+              }
+            }
+          }
+        ],
+        "logic": [],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [],
+        "notes": []
+      },
+      "connections": [
+        {
+          "from": "rb3-motion-pendulum-fan-start",
+          "to": "rb3-motion-pendulum-fan-motion"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "rb3-motion-pendulum-fan-start": {
+            "x": -1.2596663068979979,
+            "y": 1.8312093196436763
+          },
+          "rb3-motion-pendulum-fan-motion": {
+            "x": 8.863199807703495,
+            "y": 81.41703889193013
+          }
+        },
+        "viewport": {
+          "x": 597.1486749371979,
+          "y": 168.78190692065982,
+          "zoom": 0.75
         }
       }
     },

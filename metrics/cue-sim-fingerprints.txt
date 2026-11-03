@@ -55,8 +55,10 @@ rb3__rb3-motion-default__rb3-motion-cw-sync 2ea870ece352 c1ead1.5bf3c6.ec8640.85
 rb3__rb3-motion-default__rb3-motion-figure8 9072751c039d 6d208f.9541f4.709baf.147ef8.0a2e3c.930935.355d00.533003.d71b32.d71b32 3b87.b102.eb9b.bf8d.8ebb.b0ca.1711.e2a1.8e8e.facd.c618.24d3.f655.2820.9de0.9aac.3beb
 rb3__rb3-motion-default__rb3-motion-nod 9b5b54cf5816 9c3cd9.72f247.f32909.88ecb9.653847.807836.2873fe.bdb5dc.d71b32.d71b32 706c.23e6.e8ce.3931.cd48.f966.0190.331a.5a21.cf71.a878.c1e0.af33.2365.08b5.3eab.3beb
 rb3__rb3-motion-default__rb3-motion-pendulum 5e4839c0bfaa 91f7be.a4381d.bb4bc9.04fee2.da7502.7621a9.94d70b.40242e.d71b32.d71b32 fdcc.4fac.18a1.dc98.8d41.a932.7953.b80d.3dfb.a3d9.4d1d.71e1.fe54.4c7e.2782.de0d.e3b0
+rb3__rb3-motion-default__rb3-motion-pendulum-fan 338fc7463cbe 91f7be.dc7c5e.bdbcc4.66c1b1.692b14.66a0ab.06a625.12315d.d71b32.d71b32 086f.9ced.ee12.1de5.1019.4585.a229.05ca.988e.fedb.3362.8d92.4d58.80fb.1a24.abb6.93ca
 rb3__rb3-motion-default__rb3-motion-still a59430109118 9454cc.ad2bc8.45b0f6.228dca.10c4e6.133814.c1a2b5.a39e84.d71b32.d71b32 285f.e3b0.fcec.5234.e3b0.8530.e3b0.e3b0.fda1.e3b0.e3b0.807e.e3b0.cb7e.e3b0.e3b0.e3b0
 rb3__rb3-motion-default__rb3-motion-wave b75924a131bd 66397a.415471.b0e8bb.14611a.4dbc98.b8a216.bdfac1.9bbe20.d71b32.d71b32 99d9.3458.2392.1e5d.5cca.6f38.c343.5f66.a8b9.0ec1.5f57.ea78.b633.b4dc.386c.0e17.e3b0
+rb3__rb3-motion-default__rb3-motion-wave-fan 935ccc709da1 66397a.73ca16.ee7b6f.b7dc02.34c187.bdc5f1.71ba1b.caa721.d71b32.d71b32 b3f2.9563.b280.6965.1005.9bcb.eeb8.ad6f.454b.8e84.cc94.dbeb.3d53.75a9.3597.e953.e3b0
 rb3__rb3-stagekit-reversed__RB3 4f795f889f40 f5090b.52a734.c5844c.cec662.7d7c15.5e27cc.08cd78.b22dc5.d71b32.d71b32 6490.e3b0.6949.f047.e3b0.3456.e3b0.e3b0.b4b3.e3b0.e3b0.d371.e3b0.24fd.e3b0.e3b0.e3b0
 rb3__rb3-stagekit-wash__RB3 f6f19d96af2d e70b14.696f52.8a1c5f.0fe883.94148e.555e80.623763.a1120f.d71b32.d71b32 f650.e3b0.0259.8efb.e3b0.1b0a.e3b0.e3b0.533a.e3b0.e3b0.bb17.e3b0.271a.e3b0.e3b0.e3b0
 rb3__rb3-stagekit__RB3 6a99c41193be b22dc5.08cd78.5e27cc.7d7c15.cec662.c5844c.52a734.f5090b.d71b32.d71b32 b7c6.e3b0.f3dd.9ef0.e3b0.e88d.e3b0.e3b0.c983.e3b0.e3b0.fc97.e3b0.c035.e3b0.e3b0.e3b0
