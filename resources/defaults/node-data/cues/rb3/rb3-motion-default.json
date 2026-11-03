@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 3,
+  "cueVersion": 4,
   "mode": "rb3",
   "group": {
     "id": "rb3-motion-default",
@@ -610,6 +610,209 @@
       }
     },
     {
+      "id": "rb3-motion-counter-rotating",
+      "name": "Counter Rotating",
+      "description": "Counter rotating orbit, odd lights clockwise and even lights counter-clockwise, 30 deg radius.",
+      "kind": "motion",
+      "nodes": {
+        "events": [
+          {
+            "id": "rb3-motion-counter-rotating-start",
+            "type": "event",
+            "eventType": "cue-started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "rb3-motion-counter-rotating-odd-motion",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "odd"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "circle"
+              },
+              "size": {
+                "source": "literal",
+                "value": 30
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 0
+              },
+              "bearing": {
+                "source": "literal",
+                "value": "downstage"
+              },
+              "reverse": {
+                "source": "literal",
+                "value": false
+              },
+              "speed": {
+                "source": "literal",
+                "value": 0.25
+              }
+            }
+          },
+          {
+            "id": "rb3-motion-counter-rotating-even-motion",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "even"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "circle"
+              },
+              "size": {
+                "source": "literal",
+                "value": 30
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 0
+              },
+              "bearing": {
+                "source": "literal",
+                "value": "downstage"
+              },
+              "reverse": {
+                "source": "literal",
+                "value": true
+              },
+              "speed": {
+                "source": "literal",
+                "value": 0.25
+              }
+            }
+          }
+        ],
+        "logic": [],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [],
+        "notes": []
+      },
+      "connections": [
+        {
+          "from": "rb3-motion-counter-rotating-start",
+          "to": "rb3-motion-counter-rotating-odd-motion"
+        },
+        {
+          "from": "rb3-motion-counter-rotating-start",
+          "to": "rb3-motion-counter-rotating-even-motion"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "rb3-motion-counter-rotating-start": {
+            "x": 140.6832226458937,
+            "y": -2.225007004570216
+          },
+          "rb3-motion-counter-rotating-odd-motion": {
+            "x": 8.236566368490458,
+            "y": 81.47632734943181
+          },
+          "rb3-motion-counter-rotating-even-motion": {
+            "x": 267.98814124800265,
+            "y": 85.34216387802735
+          }
+        },
+        "viewport": {
+          "x": 496.4157346438151,
+          "y": 168.83106617245357,
+          "zoom": 0.75
+        }
+      }
+    },
+    {
       "id": "rb3-motion-cw-fan",
       "name": "Clockwise Fan Spread",
       "description": "Clockwise orbit fanned 360 deg across the fixtures.",
@@ -846,6 +1049,209 @@
           "x": 438.30764847309547,
           "y": 230.97561655708668,
           "zoom": 1.1941631870745895
+        }
+      }
+    },
+    {
+      "id": "rb3-motion-counter-rotating-fan",
+      "name": "Counter Rotating Fan Spread",
+      "description": "Counter rotating orbit fanned 360 deg across the fixtures, odd lights clockwise and even lights counter-clockwise.",
+      "kind": "motion",
+      "nodes": {
+        "events": [
+          {
+            "id": "rb3-motion-counter-rotating-fan-start",
+            "type": "event",
+            "eventType": "cue-started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "rb3-motion-counter-rotating-fan-odd-motion",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "odd"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "circle"
+              },
+              "size": {
+                "source": "literal",
+                "value": 30
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 360
+              },
+              "bearing": {
+                "source": "literal",
+                "value": "downstage"
+              },
+              "reverse": {
+                "source": "literal",
+                "value": false
+              },
+              "speed": {
+                "source": "literal",
+                "value": 0.25
+              }
+            }
+          },
+          {
+            "id": "rb3-motion-counter-rotating-fan-even-motion",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "even"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "circle"
+              },
+              "size": {
+                "source": "literal",
+                "value": 30
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 360
+              },
+              "bearing": {
+                "source": "literal",
+                "value": "downstage"
+              },
+              "reverse": {
+                "source": "literal",
+                "value": true
+              },
+              "speed": {
+                "source": "literal",
+                "value": 0.25
+              }
+            }
+          }
+        ],
+        "logic": [],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [],
+        "notes": []
+      },
+      "connections": [
+        {
+          "from": "rb3-motion-counter-rotating-fan-start",
+          "to": "rb3-motion-counter-rotating-fan-odd-motion"
+        },
+        {
+          "from": "rb3-motion-counter-rotating-fan-start",
+          "to": "rb3-motion-counter-rotating-fan-even-motion"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "rb3-motion-counter-rotating-fan-start": {
+            "x": 146.95559756830335,
+            "y": -1.9945947518572211
+          },
+          "rb3-motion-counter-rotating-fan-odd-motion": {
+            "x": -1.241701578721404,
+            "y": 84.54968232801184
+          },
+          "rb3-motion-counter-rotating-fan-even-motion": {
+            "x": 256.9959507416934,
+            "y": 83.16015476826578
+          }
+        },
+        "viewport": {
+          "x": 504.0921565638855,
+          "y": 169.04184215894202,
+          "zoom": 0.75
         }
       }
     },
