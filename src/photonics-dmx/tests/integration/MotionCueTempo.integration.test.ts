@@ -28,12 +28,20 @@ const BPM_PER_HZ: Array<[string, number]> = [
   ['motion-nod-slow', 120],
   ['motion-cw-sync-slow', 480],
   ['motion-ccw-sync-slow', 480],
+  ['motion-counter-rotating-slow', 480],
   ['motion-cw-fan-slow', 480],
   ['motion-ccw-fan-slow', 480],
+  ['motion-counter-rotating-fan-slow', 480],
   ['motion-pendulum-slow', 240],
   ['motion-pendulum-fan-slow', 240],
   ['motion-figure8-slow', 240],
 ]
+
+/** A counter rotating cue runs one pattern per half of the rig, any other cue runs one. */
+const RUNS_PER_CUE: Record<string, number> = {
+  'motion-counter-rotating-slow': 2,
+  'motion-counter-rotating-fan-slow': 2,
+}
 
 const FALLBACK_BPM = 60000 / DEFAULT_BEAT_MS
 
@@ -130,6 +138,12 @@ describe('the bundled motion cues paced off the song tempo', () => {
     return seen
   }
 
+  /** Asserts the cue submitted one run per half of the rig it drives, each moving at `hz`. */
+  function expectSpeeds(id: string, hz: number): void {
+    expect(speeds).toHaveLength(RUNS_PER_CUE[id] ?? 1)
+    for (const speed of speeds) expect(speed).toBeCloseTo(hz, 10)
+  }
+
   describe('in YARG', () => {
     let handler: CueHandler
 
@@ -154,8 +168,7 @@ describe('the bundled motion cues paced off the song tempo', () => {
         await playYarg(id).handleCue(CueType.Menu, yargFrame(0))
 
         expect(warnings).toEqual([])
-        expect(speeds).toHaveLength(1)
-        expect(speeds[0]).toBeCloseTo(FALLBACK_BPM / bpmPerHz, 10)
+        expectSpeeds(id, FALLBACK_BPM / bpmPerHz)
         expect(positions(40, 50).size).toBeGreaterThan(3)
       },
     )
@@ -166,8 +179,7 @@ describe('the bundled motion cues paced off the song tempo', () => {
         await playYarg(id).handleCue(CueType.Verse, yargFrame(bpm))
 
         expect(warnings).toEqual([])
-        expect(speeds).toHaveLength(1)
-        expect(speeds[0]).toBeCloseTo(bpm / bpmPerHz, 10)
+        expectSpeeds(id, bpm / bpmPerHz)
       },
     )
   })
@@ -179,8 +191,7 @@ describe('the bundled motion cues paced off the song tempo', () => {
         await audioMotionCue(id).execute(audioFrame(0), harness.sequencer, harness.lightManager)
 
         expect(warnings).toEqual([])
-        expect(speeds).toHaveLength(1)
-        expect(speeds[0]).toBeCloseTo(FALLBACK_BPM / bpmPerHz, 10)
+        expectSpeeds(id, FALLBACK_BPM / bpmPerHz)
         expect(positions(40, 50).size).toBeGreaterThan(3)
       },
     )
@@ -191,8 +202,7 @@ describe('the bundled motion cues paced off the song tempo', () => {
         await audioMotionCue(id).execute(audioFrame(bpm), harness.sequencer, harness.lightManager)
 
         expect(warnings).toEqual([])
-        expect(speeds).toHaveLength(1)
-        expect(speeds[0]).toBeCloseTo(bpm / bpmPerHz, 10)
+        expectSpeeds(id, bpm / bpmPerHz)
       },
     )
   })

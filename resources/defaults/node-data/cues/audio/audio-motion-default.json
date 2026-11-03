@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 6,
+  "cueVersion": 7,
   "mode": "audio",
   "group": {
     "id": "audio-motion-default",
@@ -1226,6 +1226,279 @@
       "kind": "motion"
     },
     {
+      "id": "motion-counter-rotating-slow",
+      "name": "Counter Rotating (Slow)",
+      "description": "Slow: Circle pattern, odd lights clockwise and even lights counter-clockwise, one full orbit per two 4/4 bars (speed = BPM / 480).",
+      "variables": [
+        {
+          "name": "crBeatMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500
+        },
+        {
+          "name": "crBarMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
+        },
+        {
+          "name": "crSpeedSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0.5
+        }
+      ],
+      "nodes": {
+        "events": [
+          {
+            "id": "cr-slow-event-start",
+            "type": "event",
+            "eventType": "cue-started",
+            "triggerMode": "edge",
+            "threshold": 0.5,
+            "label": "Cue started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "cr-slow-action-odd",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "odd"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "circle"
+              },
+              "speed": {
+                "source": "variable",
+                "name": "crSpeedSlow"
+              },
+              "size": {
+                "source": "literal",
+                "value": 30
+              },
+              "bearing": {
+                "source": "literal",
+                "value": "downstage"
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 0
+              },
+              "reverse": {
+                "source": "literal",
+                "value": false
+              }
+            }
+          },
+          {
+            "id": "cr-slow-action-even",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "even"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "circle"
+              },
+              "speed": {
+                "source": "variable",
+                "name": "crSpeedSlow"
+              },
+              "size": {
+                "source": "literal",
+                "value": 30
+              },
+              "bearing": {
+                "source": "literal",
+                "value": "downstage"
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 0
+              },
+              "reverse": {
+                "source": "literal",
+                "value": true
+              }
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "cr-slow-logic-tempo",
+            "type": "logic",
+            "logicType": "tempo",
+            "assignBeatMs": "crBeatMsSlow",
+            "assignBarMs": "crBarMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
+          },
+          {
+            "id": "cr-slow-logic-speed",
+            "type": "logic",
+            "logicType": "math",
+            "operator": "divide",
+            "left": {
+              "source": "literal",
+              "value": 500
+            },
+            "right": {
+              "source": "variable",
+              "name": "crBarMsSlow"
+            },
+            "assignTo": "crSpeedSlow"
+          }
+        ],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [],
+        "notes": []
+      },
+      "connections": [
+        {
+          "from": "cr-slow-event-start",
+          "to": "cr-slow-logic-tempo"
+        },
+        {
+          "from": "cr-slow-logic-tempo",
+          "to": "cr-slow-logic-speed"
+        },
+        {
+          "from": "cr-slow-logic-speed",
+          "to": "cr-slow-action-odd"
+        },
+        {
+          "from": "cr-slow-logic-speed",
+          "to": "cr-slow-action-even"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "cr-slow-event-start": {
+            "x": 145.21241449564695,
+            "y": -2.337640935089439
+          },
+          "cr-slow-logic-tempo": {
+            "x": 119.20003626123071,
+            "y": 84.5079261562787
+          },
+          "cr-slow-logic-speed": {
+            "x": 134.41050794534385,
+            "y": 186.291720432695
+          },
+          "cr-slow-action-odd": {
+            "x": 7.846991138532758,
+            "y": 284.2344258907251
+          },
+          "cr-slow-action-even": {
+            "x": 261.5464361291379,
+            "y": 283.826621260494
+          }
+        },
+        "viewport": {
+          "x": 498.9774647746235,
+          "y": 94.28870564163662,
+          "zoom": 0.75
+        }
+      },
+      "kind": "motion"
+    },
+    {
       "id": "motion-cw-fan-slow",
       "name": "Clockwise Fan Spread (Slow)",
       "description": "Slow: Circle with 360° fan spread, one full orbit per two 4/4 bars (speed = BPM / 480).",
@@ -1600,6 +1873,279 @@
         "viewport": {
           "x": 598.146682661958,
           "y": 75.1908211633563,
+          "zoom": 0.75
+        }
+      },
+      "kind": "motion"
+    },
+    {
+      "id": "motion-counter-rotating-fan-slow",
+      "name": "Counter Rotating Fan Spread (Slow)",
+      "description": "Slow: Circle with 360° fan spread, odd lights clockwise and even lights counter-clockwise, one full orbit per two 4/4 bars (speed = BPM / 480).",
+      "variables": [
+        {
+          "name": "crfBeatMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500
+        },
+        {
+          "name": "crfBarMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
+        },
+        {
+          "name": "crfSpeedSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0.5
+        }
+      ],
+      "nodes": {
+        "events": [
+          {
+            "id": "crf-slow-event-start",
+            "type": "event",
+            "eventType": "cue-started",
+            "triggerMode": "edge",
+            "threshold": 0.5,
+            "label": "Cue started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "crf-slow-action-odd",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "odd"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "circle"
+              },
+              "speed": {
+                "source": "variable",
+                "name": "crfSpeedSlow"
+              },
+              "size": {
+                "source": "literal",
+                "value": 30
+              },
+              "bearing": {
+                "source": "literal",
+                "value": "downstage"
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 360
+              },
+              "reverse": {
+                "source": "literal",
+                "value": false
+              }
+            }
+          },
+          {
+            "id": "crf-slow-action-even",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "even"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "circle"
+              },
+              "speed": {
+                "source": "variable",
+                "name": "crfSpeedSlow"
+              },
+              "size": {
+                "source": "literal",
+                "value": 30
+              },
+              "bearing": {
+                "source": "literal",
+                "value": "downstage"
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 360
+              },
+              "reverse": {
+                "source": "literal",
+                "value": true
+              }
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "crf-slow-logic-tempo",
+            "type": "logic",
+            "logicType": "tempo",
+            "assignBeatMs": "crfBeatMsSlow",
+            "assignBarMs": "crfBarMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
+          },
+          {
+            "id": "crf-slow-logic-speed",
+            "type": "logic",
+            "logicType": "math",
+            "operator": "divide",
+            "left": {
+              "source": "literal",
+              "value": 500
+            },
+            "right": {
+              "source": "variable",
+              "name": "crfBarMsSlow"
+            },
+            "assignTo": "crfSpeedSlow"
+          }
+        ],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [],
+        "notes": []
+      },
+      "connections": [
+        {
+          "from": "crf-slow-event-start",
+          "to": "crf-slow-logic-tempo"
+        },
+        {
+          "from": "crf-slow-logic-tempo",
+          "to": "crf-slow-logic-speed"
+        },
+        {
+          "from": "crf-slow-logic-speed",
+          "to": "crf-slow-action-odd"
+        },
+        {
+          "from": "crf-slow-logic-speed",
+          "to": "crf-slow-action-even"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "crf-slow-event-start": {
+            "x": 145.28951148688793,
+            "y": -1.2618096861988306
+          },
+          "crf-slow-logic-tempo": {
+            "x": 138.00776959210634,
+            "y": 85.25140686286613
+          },
+          "crf-slow-logic-speed": {
+            "x": 127.22611182928085,
+            "y": 182.03417578153312
+          },
+          "crf-slow-action-odd": {
+            "x": -2.168133007362485,
+            "y": 285.1734508005902
+          },
+          "crf-slow-action-even": {
+            "x": 264.70165642537177,
+            "y": 284.1283019511029
+          }
+        },
+        "viewport": {
+          "x": 501.5499287182465,
+          "y": 93.53313458210323,
           "zoom": 0.75
         }
       },
