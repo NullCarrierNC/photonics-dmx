@@ -1,5 +1,5 @@
 {
-  "name": "Star power for two players keeps player 2's light when player 1's ends",
+  "name": "Star power for two players flashes each player's share once",
   "rig": {
     "templates": [
       {
@@ -120,8 +120,45 @@
         "toMs": 3000
       },
       {
-        "label": "player 1's quarter fades back to the look when player 1's star power ends",
+        "label": "both quarters fade back to the look before either star power ends",
         "ch": {
+          "1": 100,
+          "2": 0,
+          "3": 255,
+          "4": 0,
+          "5": 100,
+          "6": 0,
+          "7": 255,
+          "8": 0,
+          "25": 100,
+          "26": 0,
+          "27": 255,
+          "28": 0,
+          "29": 100,
+          "30": 0,
+          "31": 255,
+          "32": 0
+        },
+        "atMs": 1650
+      },
+      {
+        "label": "player 2's quarter shows no more white while player 2's star power runs on",
+        "always": {
+          "5": 100,
+          "6": 0,
+          "7": 255,
+          "8": 0,
+          "25": 100,
+          "26": 0,
+          "27": 255,
+          "28": 0
+        },
+        "fromMs": 1700,
+        "toMs": 3000
+      },
+      {
+        "label": "player 1's quarter holds the look after player 1's star power ends",
+        "always": {
           "1": 100,
           "2": 0,
           "3": 255,
@@ -131,35 +168,8 @@
           "31": 255,
           "32": 0
         },
-        "atMs": 2020
-      },
-      {
-        "label": "player 2's light stays white after player 1's ends",
-        "never": {
-          "6": 0
-        },
-        "fromMs": 1500,
+        "fromMs": 1700,
         "toMs": 3000
-      },
-      {
-        "label": "player 2's back mirror stays white after player 1's ends",
-        "never": {
-          "26": 0
-        },
-        "fromMs": 1500,
-        "toMs": 3000
-      },
-      {
-        "label": "player 2's flame flares orange, adding red and no blue over the look",
-        "ch": {
-          "8": 0
-        }
-      },
-      {
-        "label": "player 2's back mirror flares orange too",
-        "ch": {
-          "28": 0
-        }
       }
     ]
   }

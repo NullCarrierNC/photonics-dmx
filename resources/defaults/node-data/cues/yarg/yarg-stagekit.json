@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 25,
+  "cueVersion": 26,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
@@ -8822,7 +8822,7 @@
     {
       "id": "cue-skv2-star-power",
       "name": "Star Power",
-      "description": "Each player's share of the rig flashes white, then flickers as a white and orange flame over the look until their star power ends. The rig splits by player count and mirrors onto the back row when it has a light per player.",
+      "description": "Each player's share of the rig flashes white over the look when their star power starts, then fades back out. The rig splits by player count and mirrors onto the back row when it has a light per player.",
       "cueType": "StarPower",
       "style": "secondary",
       "kind": "lighting",
@@ -9524,22 +9524,10 @@
             "raiserId": "cue-skv2-star-power-burst-1"
           },
           {
-            "id": "cue-skv2-star-power-stop-flame-1",
-            "type": "logic",
-            "logicType": "stop-effect",
-            "raiserId": "cue-skv2-star-power-flame-1"
-          },
-          {
             "id": "cue-skv2-star-power-stop-burst-2",
             "type": "logic",
             "logicType": "stop-effect",
             "raiserId": "cue-skv2-star-power-burst-2"
-          },
-          {
-            "id": "cue-skv2-star-power-stop-flame-2",
-            "type": "logic",
-            "logicType": "stop-effect",
-            "raiserId": "cue-skv2-star-power-flame-2"
           },
           {
             "id": "cue-skv2-star-power-stop-burst-3",
@@ -9548,22 +9536,10 @@
             "raiserId": "cue-skv2-star-power-burst-3"
           },
           {
-            "id": "cue-skv2-star-power-stop-flame-3",
-            "type": "logic",
-            "logicType": "stop-effect",
-            "raiserId": "cue-skv2-star-power-flame-3"
-          },
-          {
             "id": "cue-skv2-star-power-stop-burst-4",
             "type": "logic",
             "logicType": "stop-effect",
             "raiserId": "cue-skv2-star-power-burst-4"
-          },
-          {
-            "id": "cue-skv2-star-power-stop-flame-4",
-            "type": "logic",
-            "logicType": "stop-effect",
-            "raiserId": "cue-skv2-star-power-flame-4"
           }
         ],
         "eventRaisers": [],
@@ -9585,22 +9561,6 @@
             }
           },
           {
-            "id": "cue-skv2-star-power-flame-1",
-            "type": "effect-raiser",
-            "effectId": "effect-star-power-flame",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "player1Lights"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 240
-              }
-            },
-            "isPersistent": true
-          },
-          {
             "id": "cue-skv2-star-power-burst-2",
             "type": "effect-raiser",
             "effectId": "effect-star-power-burst",
@@ -9614,22 +9574,6 @@
                 "value": 241
               }
             }
-          },
-          {
-            "id": "cue-skv2-star-power-flame-2",
-            "type": "effect-raiser",
-            "effectId": "effect-star-power-flame",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "player2Lights"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 241
-              }
-            },
-            "isPersistent": true
           },
           {
             "id": "cue-skv2-star-power-burst-3",
@@ -9647,22 +9591,6 @@
             }
           },
           {
-            "id": "cue-skv2-star-power-flame-3",
-            "type": "effect-raiser",
-            "effectId": "effect-star-power-flame",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "player3Lights"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 242
-              }
-            },
-            "isPersistent": true
-          },
-          {
             "id": "cue-skv2-star-power-burst-4",
             "type": "effect-raiser",
             "effectId": "effect-star-power-burst",
@@ -9676,22 +9604,6 @@
                 "value": 243
               }
             }
-          },
-          {
-            "id": "cue-skv2-star-power-flame-4",
-            "type": "effect-raiser",
-            "effectId": "effect-star-power-flame",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "player4Lights"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 243
-              }
-            },
-            "isPersistent": true
           }
         ],
         "notes": [
@@ -9717,7 +9629,7 @@
             "label": "Notes",
             "title": "Player on",
             "style": "notes",
-            "note": "Star power on: 80 ms flash to full white, held 800 ms, settling to half white, then a persistent flame (even and odd lights flicker apart, white to orange) on add. Players 2-4 repeat the chain."
+            "note": "Star power on: 80 ms flash to full white on add, held 800 ms, then fading out over 600 ms. Nothing runs for the rest of the star power. Players 2-4 repeat the chain."
           },
           {
             "id": "cue-skv2-star-power-note-4",
@@ -9725,7 +9637,7 @@
             "label": "Notes",
             "title": "Player off",
             "style": "notes",
-            "note": "Star power off: stops the burst and flame and fades the white out over 500 ms. Each player has its own layer (240 to 243), so one ending never dims a shared light."
+            "note": "Star power off: stops a burst still running and fades its white out over 500 ms. Each player has its own layer (240 to 243), so one ending never dims a shared light."
           }
         ]
       },
@@ -9929,19 +9841,11 @@
           "to": "cue-skv2-star-power-burst-1"
         },
         {
-          "from": "cue-skv2-star-power-burst-1",
-          "to": "cue-skv2-star-power-flame-1"
-        },
-        {
           "from": "cue-skv2-star-power-off-1",
           "to": "cue-skv2-star-power-stop-burst-1"
         },
         {
           "from": "cue-skv2-star-power-stop-burst-1",
-          "to": "cue-skv2-star-power-stop-flame-1"
-        },
-        {
-          "from": "cue-skv2-star-power-stop-flame-1",
           "to": "cue-skv2-star-power-fade-1"
         },
         {
@@ -9949,19 +9853,11 @@
           "to": "cue-skv2-star-power-burst-2"
         },
         {
-          "from": "cue-skv2-star-power-burst-2",
-          "to": "cue-skv2-star-power-flame-2"
-        },
-        {
           "from": "cue-skv2-star-power-off-2",
           "to": "cue-skv2-star-power-stop-burst-2"
         },
         {
           "from": "cue-skv2-star-power-stop-burst-2",
-          "to": "cue-skv2-star-power-stop-flame-2"
-        },
-        {
-          "from": "cue-skv2-star-power-stop-flame-2",
           "to": "cue-skv2-star-power-fade-2"
         },
         {
@@ -9969,19 +9865,11 @@
           "to": "cue-skv2-star-power-burst-3"
         },
         {
-          "from": "cue-skv2-star-power-burst-3",
-          "to": "cue-skv2-star-power-flame-3"
-        },
-        {
           "from": "cue-skv2-star-power-off-3",
           "to": "cue-skv2-star-power-stop-burst-3"
         },
         {
           "from": "cue-skv2-star-power-stop-burst-3",
-          "to": "cue-skv2-star-power-stop-flame-3"
-        },
-        {
-          "from": "cue-skv2-star-power-stop-flame-3",
           "to": "cue-skv2-star-power-fade-3"
         },
         {
@@ -9989,313 +9877,273 @@
           "to": "cue-skv2-star-power-burst-4"
         },
         {
-          "from": "cue-skv2-star-power-burst-4",
-          "to": "cue-skv2-star-power-flame-4"
-        },
-        {
           "from": "cue-skv2-star-power-off-4",
           "to": "cue-skv2-star-power-stop-burst-4"
         },
         {
           "from": "cue-skv2-star-power-stop-burst-4",
-          "to": "cue-skv2-star-power-stop-flame-4"
-        },
-        {
-          "from": "cue-skv2-star-power-stop-flame-4",
           "to": "cue-skv2-star-power-fade-4"
         }
       ],
       "layout": {
         "nodePositions": {
           "cue-skv2-star-power-start": {
-            "x": 264.52,
-            "y": -0.61
+            "x": 264.5242667160928,
+            "y": -0.6134058418683708
           },
           "cue-skv2-star-power-players": {
-            "x": 251.84,
-            "y": 83.87
+            "x": 251.84496715664864,
+            "y": 83.8703637686558
           },
           "cue-skv2-star-power-front-count": {
-            "x": 247.83,
-            "y": 189.33
+            "x": 247.83165859803557,
+            "y": 189.33222938887775
           },
           "cue-skv2-star-power-back-count": {
-            "x": 249.91,
-            "y": 301.63
+            "x": 249.9059291202575,
+            "y": 301.6336721079424
           },
           "cue-skv2-star-power-front-groups": {
-            "x": 248.45,
-            "y": 410.95
+            "x": 248.4510349109769,
+            "y": 410.94517243048176
           },
           "cue-skv2-star-power-front-1": {
-            "x": 247.49,
-            "y": 505.49
+            "x": 247.48989816382527,
+            "y": 505.4852186823264
           },
           "cue-skv2-star-power-f1-1": {
-            "x": 1.34,
-            "y": 630.63
+            "x": 1.3387203309684992,
+            "y": 630.6271352511831
           },
           "cue-skv2-star-power-f1-share": {
-            "x": 4.11,
-            "y": 738.43
+            "x": 4.1103641502559185,
+            "y": 738.4301510453224
           },
           "cue-skv2-star-power-front-2": {
-            "x": 469.95,
-            "y": 631.64
+            "x": 469.94505749456584,
+            "y": 631.6379363886081
           },
           "cue-skv2-star-power-f2-1": {
-            "x": 279.02,
-            "y": 754.67
+            "x": 279.0180175434798,
+            "y": 754.6691891085356
           },
           "cue-skv2-star-power-f2-2": {
-            "x": 266.17,
-            "y": 857.91
+            "x": 266.1748829036951,
+            "y": 857.9078402291052
           },
           "cue-skv2-star-power-f2-share": {
-            "x": 291.85,
-            "y": 969.2
+            "x": 291.85251609422266,
+            "y": 969.1967654610053
           },
           "cue-skv2-star-power-front-3": {
-            "x": 694.4,
-            "y": 754.06
+            "x": 694.4046578686684,
+            "y": 754.0613200264052
           },
           "cue-skv2-star-power-f3-1": {
-            "x": 561.98,
-            "y": 873.38
+            "x": 561.9805317558348,
+            "y": 873.3816174254753
           },
           "cue-skv2-star-power-f3-2": {
-            "x": 540.79,
-            "y": 981.41
+            "x": 540.7885301038623,
+            "y": 981.4092390318401
           },
           "cue-skv2-star-power-f3-3": {
-            "x": 541.12,
-            "y": 1092.21
+            "x": 541.1222565788776,
+            "y": 1092.2090188399889
           },
           "cue-skv2-star-power-f3-share": {
-            "x": 566.67,
-            "y": 1197.06
+            "x": 566.6666863746941,
+            "y": 1197.0573942949995
           },
           "cue-skv2-star-power-f4-1": {
-            "x": 839.95,
-            "y": 872.11
+            "x": 839.9538115635514,
+            "y": 872.1089098067023
           },
           "cue-skv2-star-power-f4-2": {
-            "x": 829.94,
-            "y": 980.92
+            "x": 829.9393960963935,
+            "y": 980.9183401013725
           },
           "cue-skv2-star-power-f4-3": {
-            "x": 825.54,
-            "y": 1092.08
+            "x": 825.53606967628,
+            "y": 1092.078267457895
           },
           "cue-skv2-star-power-f4-4": {
-            "x": 832.11,
-            "y": 1196.27
+            "x": 832.1149167120457,
+            "y": 1196.2682442050427
           },
           "cue-skv2-star-power-few-back": {
-            "x": 233.37,
-            "y": 1308.07
+            "x": 233.36632115766406,
+            "y": 1308.0734587251209
           },
           "cue-skv2-star-power-back-1": {
-            "x": 369.49,
-            "y": 1426
+            "x": 369.4874775763601,
+            "y": 1426.000016412232
           },
           "cue-skv2-star-power-b1-1": {
-            "x": 244.35,
-            "y": 1552.48
+            "x": 244.3489906769246,
+            "y": 1552.483430750668
           },
           "cue-skv2-star-power-back-2": {
-            "x": 520.43,
-            "y": 1550.61
+            "x": 520.4261114206165,
+            "y": 1550.6096605951898
           },
           "cue-skv2-star-power-b2-1": {
-            "x": 301.86,
-            "y": 1673.55
+            "x": 301.8608650136739,
+            "y": 1673.5488447849639
           },
           "cue-skv2-star-power-b2-2": {
-            "x": 300.97,
-            "y": 1778.75
+            "x": 300.96615487523377,
+            "y": 1778.7460568039678
           },
           "cue-skv2-star-power-back-3": {
-            "x": 718.7,
-            "y": 1674.04
+            "x": 718.7025106847286,
+            "y": 1674.0359858833253
           },
           "cue-skv2-star-power-b3-1": {
-            "x": 584.85,
-            "y": 1793.2
+            "x": 584.8458243813366,
+            "y": 1793.1969902445562
           },
           "cue-skv2-star-power-b3-2": {
-            "x": 590.07,
-            "y": 1904.49
+            "x": 590.066367501393,
+            "y": 1904.4854860338382
           },
           "cue-skv2-star-power-b3-3": {
-            "x": 599.21,
-            "y": 2007.19
+            "x": 599.2078492660075,
+            "y": 2007.1946629034355
           },
           "cue-skv2-star-power-b4-1": {
-            "x": 872.65,
-            "y": 1794.95
+            "x": 872.6452705822885,
+            "y": 1794.9508959255181
           },
           "cue-skv2-star-power-b4-2": {
-            "x": 866.88,
-            "y": 1902.87
+            "x": 866.8789448160678,
+            "y": 1902.8687971327454
           },
           "cue-skv2-star-power-b4-3": {
-            "x": 870.85,
-            "y": 2007.03
+            "x": 870.8498792722821,
+            "y": 2007.0301384655759
           },
           "cue-skv2-star-power-b4-4": {
-            "x": 870.53,
-            "y": 2117.62
+            "x": 870.5266825575382,
+            "y": 2117.6218183846213
           },
           "cue-skv2-star-power-sp1": {
-            "x": 260.08,
-            "y": 2225.57
+            "x": 260.0775015261024,
+            "y": 2225.573390442878
           },
           "cue-skv2-star-power-sp2": {
-            "x": 252.06,
-            "y": 2328.36
+            "x": 252.05969411879778,
+            "y": 2328.356456448324
           },
           "cue-skv2-star-power-sp3": {
-            "x": 258.86,
-            "y": 2426.85
+            "x": 258.8595217894763,
+            "y": 2426.853123897221
           },
           "cue-skv2-star-power-sp4": {
-            "x": 238.24,
-            "y": 2527.53
+            "x": 238.24114336445928,
+            "y": 2527.529060394969
           },
           "cue-skv2-star-power-on-1": {
-            "x": 1301.78,
-            "y": 2.53
+            "x": 1301.7784391250461,
+            "y": 2.5344906742684543
           },
           "cue-skv2-star-power-burst-1": {
-            "x": 1263.33,
-            "y": 86.03
-          },
-          "cue-skv2-star-power-flame-1": {
-            "x": 1267.51,
-            "y": 224.37
+            "x": 1263.3319807238877,
+            "y": 86.02825237484649
           },
           "cue-skv2-star-power-off-1": {
-            "x": 1576.19,
-            "y": 2.78
+            "x": 1576.191734233871,
+            "y": 2.782911378890276
           },
           "cue-skv2-star-power-stop-burst-1": {
-            "x": 1569.45,
-            "y": 82.28
-          },
-          "cue-skv2-star-power-stop-flame-1": {
-            "x": 1579.06,
-            "y": 168.8
+            "x": 1569.451457746327,
+            "y": 82.27986411843449
           },
           "cue-skv2-star-power-fade-1": {
-            "x": 1573.31,
-            "y": 253.82
+            "x": 1573.310279559344,
+            "y": 169.81547756306827
           },
           "cue-skv2-star-power-on-2": {
-            "x": 1988.25,
-            "y": 1.77
+            "x": 1988.2512102555484,
+            "y": 1.7676566625013947
           },
           "cue-skv2-star-power-burst-2": {
-            "x": 1964.99,
-            "y": 86.45
-          },
-          "cue-skv2-star-power-flame-2": {
-            "x": 1963.66,
-            "y": 224.51
+            "x": 1964.9945865329355,
+            "y": 86.45304303383455
           },
           "cue-skv2-star-power-off-2": {
-            "x": 2289.27,
-            "y": 0.01
+            "x": 2289.273872438818,
+            "y": 0.008719227276742458
           },
           "cue-skv2-star-power-stop-burst-2": {
-            "x": 2279.61,
-            "y": 85.86
-          },
-          "cue-skv2-star-power-stop-flame-2": {
-            "x": 2281.19,
-            "y": 169.47
+            "x": 2279.612287549302,
+            "y": 85.86292181024328
           },
           "cue-skv2-star-power-fade-2": {
-            "x": 2270.93,
-            "y": 250.67
+            "x": 2270.9264803230762,
+            "y": 166.66550305578858
           },
           "cue-skv2-star-power-on-3": {
-            "x": 1288.01,
-            "y": 428.38
+            "x": 1288.0122014600784,
+            "y": 344.3821261716075
           },
           "cue-skv2-star-power-burst-3": {
-            "x": 1276.43,
-            "y": 511.86
-          },
-          "cue-skv2-star-power-flame-3": {
-            "x": 1259.29,
-            "y": 651.54
+            "x": 1276.4295321982354,
+            "y": 427.8555832314305
           },
           "cue-skv2-star-power-off-3": {
-            "x": 1583.61,
-            "y": 429.39
+            "x": 1583.6145677175373,
+            "y": 345.3877368546091
           },
           "cue-skv2-star-power-stop-burst-3": {
-            "x": 1569.58,
-            "y": 516.08
-          },
-          "cue-skv2-star-power-stop-flame-3": {
-            "x": 1572.77,
-            "y": 598.02
+            "x": 1569.5804111808538,
+            "y": 432.07595119439065
           },
           "cue-skv2-star-power-fade-3": {
-            "x": 1568.86,
-            "y": 684.62
+            "x": 1568.8632731754333,
+            "y": 516.6195123442449
           },
           "cue-skv2-star-power-on-4": {
-            "x": 1982.79,
-            "y": 432.1
+            "x": 1982.787128413096,
+            "y": 348.1026827362366
           },
           "cue-skv2-star-power-burst-4": {
-            "x": 1963.31,
-            "y": 511.23
-          },
-          "cue-skv2-star-power-flame-4": {
-            "x": 1959.15,
-            "y": 652.63
+            "x": 1963.3131985664368,
+            "y": 427.23203893285245
           },
           "cue-skv2-star-power-off-4": {
-            "x": 2269.77,
-            "y": 428.93
+            "x": 2269.7660224009305,
+            "y": 344.92843022663146
           },
           "cue-skv2-star-power-stop-burst-4": {
-            "x": 2262.29,
-            "y": 514.02
-          },
-          "cue-skv2-star-power-stop-flame-4": {
-            "x": 2261.73,
-            "y": 596.63
+            "x": 2262.2932212930173,
+            "y": 430.0249091917649
           },
           "cue-skv2-star-power-fade-4": {
-            "x": 2281.83,
-            "y": 681.58
+            "x": 2281.828799834475,
+            "y": 513.5760704041459
           },
           "cue-skv2-star-power-note-1": {
-            "x": 234.72,
-            "y": -177.56
+            "x": 234.72426671609284,
+            "y": -177.56340584186836
           },
           "cue-skv2-star-power-note-2": {
-            "x": 289.83,
-            "y": -317.06
+            "x": 289.8342667160928,
+            "y": -317.06340584186836
           },
           "cue-skv2-star-power-note-3": {
-            "x": 1282.33,
-            "y": -208.83
+            "x": 1282.328439125046,
+            "y": -208.82550932573156
           },
           "cue-skv2-star-power-note-4": {
-            "x": 1757.66,
-            "y": -202.19
+            "x": 1757.6617342338711,
+            "y": -202.18708862110972
           }
         },
         "viewport": {
-          "x": -588.418808950797,
-          "y": 64.17441420480668,
-          "zoom": 0.9253044280378528
+          "x": -258.97972228867,
+          "y": -628.9246204574127,
+          "zoom": 0.75
         }
       },
       "variables": [
@@ -10417,11 +10265,6 @@
           "effectId": "effect-star-power-burst",
           "effectFileId": "yarg-stagekit-effects",
           "name": "Star Power Burst"
-        },
-        {
-          "effectId": "effect-star-power-flame",
-          "effectFileId": "yarg-stagekit-effects",
-          "name": "Star Power Flame"
         }
       ]
     }

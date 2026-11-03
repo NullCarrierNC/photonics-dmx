@@ -35,12 +35,11 @@ const PALETTE: Record<string, readonly Color[]> = {
   Strobe_Fastest: [],
 }
 
-/** The drum-red flash, the vocal overlay and the star power flame. */
+/** The drum-red flash and the vocal overlay. */
 const ACCENTS: Record<string, readonly Color[]> = {
   Default: ['red'],
   Dischord: ['red'],
   Silhouettes_Spotlight: ['red', 'blue'],
-  StarPower: ['orange'],
 }
 
 /** The off states, and the white of Flare_Slow, star power and the neutral sweeps. */

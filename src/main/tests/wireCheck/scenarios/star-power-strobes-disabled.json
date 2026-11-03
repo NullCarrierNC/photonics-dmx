@@ -1,5 +1,5 @@
 {
-  "name": "Star power over a look shows with strobes disabled and returns the quarter to the look when it ends",
+  "name": "Star power over a look shows with strobes disabled and the quarter returns to the look when the burst fades",
   "rig": {
     "strobeType": "Dedicated",
     "templates": [
@@ -143,20 +143,7 @@
         "toMs": 1500
       },
       {
-        "label": "the burst settles to a half-white breathe",
-        "ch": {
-          "1": 228,
-          "2": 128,
-          "3": 255,
-          "4": 128,
-          "29": 228,
-          "30": 128,
-          "31": 255,
-          "32": 128
-        }
-      },
-      {
-        "label": "player 1's quarter fades back to the look when star power ends",
+        "label": "the burst fades back to the look while star power runs on",
         "ch": {
           "1": 100,
           "2": 0,
@@ -167,10 +154,10 @@
           "31": 255,
           "32": 0
         },
-        "atMs": 2020
+        "atMs": 1650
       },
       {
-        "label": "no white shows on player 1's quarter after the fade",
+        "label": "no white shows on player 1's quarter after the fade, through the end of star power",
         "always": {
           "1": 100,
           "2": 0,
@@ -181,7 +168,7 @@
           "31": 255,
           "32": 0
         },
-        "fromMs": 2040,
+        "fromMs": 1700,
         "toMs": 3000
       }
     ]
