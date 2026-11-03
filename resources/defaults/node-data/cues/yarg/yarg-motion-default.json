@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 5,
+  "cueVersion": 6,
   "mode": "yarg",
   "group": {
     "id": "yarg-motion-default",
@@ -430,6 +430,193 @@
           "x": 600.6062101258669,
           "y": 164.38928352279805,
           "zoom": 0.7315165961457313
+        }
+      },
+      "kind": "motion"
+    },
+    {
+      "id": "motion-wave-fan-slow",
+      "name": "Wave Fan Spread (Slow)",
+      "description": "Slow: Horizontal linear sweep ±20° from home with 360° fan spread, one full sweep cycle per 4/4 bar (speed = BPM / 240).",
+      "variables": [
+        {
+          "name": "wavefBeatMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500
+        },
+        {
+          "name": "wavefBarMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
+        },
+        {
+          "name": "wavefSpeedSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 1
+        }
+      ],
+      "nodes": {
+        "events": [
+          {
+            "id": "wavef-slow-event-start",
+            "type": "event",
+            "eventType": "cue-started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "wavef-slow-action-motion",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "linear-sweep"
+              },
+              "linearSweepAxis": {
+                "source": "literal",
+                "value": "horizontal"
+              },
+              "speed": {
+                "source": "variable",
+                "name": "wavefSpeedSlow"
+              },
+              "size": {
+                "source": "literal",
+                "value": 20
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 360
+              },
+              "reverse": {
+                "source": "literal",
+                "value": false
+              }
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "wavef-slow-logic-tempo",
+            "type": "logic",
+            "logicType": "tempo",
+            "assignBeatMs": "wavefBeatMsSlow",
+            "assignBarMs": "wavefBarMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
+          },
+          {
+            "id": "wavef-slow-logic-speed",
+            "type": "logic",
+            "logicType": "math",
+            "operator": "divide",
+            "left": {
+              "source": "literal",
+              "value": 1000
+            },
+            "right": {
+              "source": "variable",
+              "name": "wavefBarMsSlow"
+            },
+            "assignTo": "wavefSpeedSlow"
+          }
+        ],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [],
+        "notes": []
+      },
+      "connections": [
+        {
+          "from": "wavef-slow-event-start",
+          "to": "wavef-slow-logic-tempo"
+        },
+        {
+          "from": "wavef-slow-logic-tempo",
+          "to": "wavef-slow-logic-speed"
+        },
+        {
+          "from": "wavef-slow-logic-speed",
+          "to": "wavef-slow-action-motion"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "wavef-slow-event-start": {
+            "x": 21.665974341332912,
+            "y": 1.9370103478431702
+          },
+          "wavef-slow-logic-tempo": {
+            "x": -6.883328832685947,
+            "y": 83.47310524620116
+          },
+          "wavef-slow-logic-speed": {
+            "x": -6.459566988050938,
+            "y": 181.5184913580306
+          },
+          "wavef-slow-action-motion": {
+            "x": 2.418460641056299,
+            "y": 284.28601233055815
+          }
+        },
+        "viewport": {
+          "x": 594.4565079342574,
+          "y": 92.6663664955995,
+          "zoom": 0.75
         }
       },
       "kind": "motion"
@@ -1540,6 +1727,189 @@
         "viewport": {
           "x": 594.1421887020115,
           "y": 82.39612234383821,
+          "zoom": 0.75
+        }
+      },
+      "kind": "motion"
+    },
+    {
+      "id": "motion-pendulum-fan-slow",
+      "name": "Pendulum Fan Spread (Slow)",
+      "description": "Slow: Pan/tilt parabolic back-and-forth with 360° fan spread, one full swing cycle per 4/4 bar (speed = BPM / 240).",
+      "variables": [
+        {
+          "name": "penfBeatMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500
+        },
+        {
+          "name": "penfBarMsSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 2000
+        },
+        {
+          "name": "penfSpeedSlow",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 1
+        }
+      ],
+      "nodes": {
+        "events": [
+          {
+            "id": "penf-slow-event-start",
+            "type": "event",
+            "eventType": "cue-started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "penf-slow-action-motion",
+            "type": "action",
+            "effectType": "motion-pattern",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 800
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "easeInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 120
+            },
+            "motionPattern": {
+              "pattern": {
+                "source": "literal",
+                "value": "pendulum"
+              },
+              "speed": {
+                "source": "variable",
+                "name": "penfSpeedSlow"
+              },
+              "size": {
+                "source": "literal",
+                "value": 25
+              },
+              "fanSpread": {
+                "source": "literal",
+                "value": 360
+              },
+              "reverse": {
+                "source": "literal",
+                "value": false
+              }
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "penf-slow-logic-tempo",
+            "type": "logic",
+            "logicType": "tempo",
+            "assignBeatMs": "penfBeatMsSlow",
+            "assignBarMs": "penfBarMsSlow",
+            "minBeatMs": {
+              "source": "literal",
+              "value": 1
+            },
+            "maxBeatMs": {
+              "source": "literal",
+              "value": 60000
+            }
+          },
+          {
+            "id": "penf-slow-logic-speed",
+            "type": "logic",
+            "logicType": "math",
+            "operator": "divide",
+            "left": {
+              "source": "literal",
+              "value": 1000
+            },
+            "right": {
+              "source": "variable",
+              "name": "penfBarMsSlow"
+            },
+            "assignTo": "penfSpeedSlow"
+          }
+        ],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectRaisers": [],
+        "notes": []
+      },
+      "connections": [
+        {
+          "from": "penf-slow-event-start",
+          "to": "penf-slow-logic-tempo"
+        },
+        {
+          "from": "penf-slow-logic-tempo",
+          "to": "penf-slow-logic-speed"
+        },
+        {
+          "from": "penf-slow-logic-speed",
+          "to": "penf-slow-action-motion"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "penf-slow-event-start": {
+            "x": 1.387094086036086,
+            "y": -0.27287947246804833
+          },
+          "penf-slow-logic-tempo": {
+            "x": -1.8601605109870434,
+            "y": 81.36403366411105
+          },
+          "penf-slow-logic-speed": {
+            "x": 8.738489672541618,
+            "y": 184.6490502511151
+          },
+          "penf-slow-action-motion": {
+            "x": 11.650261502712965,
+            "y": 281.5413862974383
+          }
+        },
+        "viewport": {
+          "x": 596.3287121281028,
+          "y": 94.52430994063616,
           "zoom": 0.75
         }
       },

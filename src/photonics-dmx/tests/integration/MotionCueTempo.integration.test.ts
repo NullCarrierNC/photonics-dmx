@@ -24,12 +24,14 @@ const CUES_DIR = path.join(__dirname, '../../../../resources/defaults/node-data/
 /** Each bundled tempo-paced motion cue and N, where the cue runs at BPM / N Hz. */
 const BPM_PER_HZ: Array<[string, number]> = [
   ['motion-wave-slow', 240],
+  ['motion-wave-fan-slow', 240],
   ['motion-nod-slow', 120],
   ['motion-cw-sync-slow', 480],
   ['motion-ccw-sync-slow', 480],
   ['motion-cw-fan-slow', 480],
   ['motion-ccw-fan-slow', 480],
   ['motion-pendulum-slow', 240],
+  ['motion-pendulum-fan-slow', 240],
   ['motion-figure8-slow', 240],
 ]
 
