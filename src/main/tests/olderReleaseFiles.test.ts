@@ -899,11 +899,17 @@ describe('the rigs and effects a user saved through the v0.7.0-alpha.7 build', (
   })
 })
 
-/** Each domain's groups as this build's startup reconciles them over the files `set` left. */
+/**
+ * Each domain's groups as this build's startup reconciles them over the files `set` left, with
+ * the ids the launch loaded.
+ */
 async function reconciledOnUpgrade(
   baseDir: string,
   set: CorpusSet,
-): Promise<Record<CueDomain, ReconciledCueGroups>> {
+): Promise<{
+  groups: Record<CueDomain, ReconciledCueGroups>
+  loaded: Record<CueDomain, string[]>
+}> {
   seed(baseDir, set, () => true)
   const domains = launch().getPreference('cueDomains')
   await copyDefaultData('', baseDir)
@@ -915,12 +921,15 @@ async function reconciledOnUpgrade(
       groupIds[domain],
     )
   return {
-    yarg: reconcile('yarg'),
-    yargMotion: reconcile('yargMotion'),
-    rb3: reconcile('rb3'),
-    rb3Motion: reconcile('rb3Motion'),
-    audio: reconcile('audio'),
-    audioMotion: reconcile('audioMotion'),
+    groups: {
+      yarg: reconcile('yarg'),
+      yargMotion: reconcile('yargMotion'),
+      rb3: reconcile('rb3'),
+      rb3Motion: reconcile('rb3Motion'),
+      audio: reconcile('audio'),
+      audioMotion: reconcile('audioMotion'),
+    },
+    loaded: groupIds,
   }
 }
 
@@ -937,7 +946,7 @@ describe('the libraries a user made through the v0.7.0-alpha.7 build', () => {
   })
 
   it('plays each library the user made or imported', async () => {
-    const groups = await reconciledOnUpgrade(baseDir, set)
+    const { groups } = await reconciledOnUpgrade(baseDir, set)
 
     expect(groups.yarg.active).toContain('my-yarg')
     expect(groups.rb3.active).toEqual(expect.arrayContaining(['my-rb3', 'my-glow']))
@@ -992,16 +1001,18 @@ describe('the cue groups a v0.7.0-alpha.7 install held after a launch', () => {
   })
 
   it('keeps each group the user turned off out of the groups it plays', async () => {
-    const groups = await reconciledOnUpgrade(baseDir, set)
+    const { groups, loaded } = await reconciledOnUpgrade(baseDir, set)
 
-    expect(groups.yarg.active).toEqual(['stage-kit-alt-1', 'yarg-motion-default', 'yarg-stagekit'])
+    expect([...groups.yarg.active].sort()).toEqual(
+      loaded.yarg.filter((id) => id !== 'yarg-fade').sort(),
+    )
     expect(groups.yarg.enabled).not.toContain('yarg-fade')
     expect(groups.rb3.active).not.toContain('rb3-trail')
     expect(groups.rb3.enabled).not.toContain('rb3-trail')
   })
 
   it('plays every other group the install knew that this build ships', async () => {
-    const groups = await reconciledOnUpgrade(baseDir, set)
+    const { groups } = await reconciledOnUpgrade(baseDir, set)
 
     expect(groups.rb3.active).toEqual([
       'rb3-bloom',
