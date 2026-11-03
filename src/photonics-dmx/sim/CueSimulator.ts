@@ -13,7 +13,10 @@ import { AudioCueRegistry } from '../cues/registries/AudioCueRegistry'
 import type { IAudioCue } from '../cues/interfaces/IAudioCue'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
 import { getCueRegistry } from '../cues/registries/cueRegistries'
-import { CueHandler } from '../cueHandlers/CueHandler'
+import { CueHandler, type CueHandlerOptions } from '../cueHandlers/CueHandler'
+import type { CueRuntime } from '../cueHandlers/CueRuntime'
+import type { SongEventCondition } from '../controllers/sequencer/interfaces'
+import { YargNetworkListener } from '../listeners/YARG/YargNetworkListener'
 import { AudioCueHandler } from '../cueHandlers/AudioCueHandler'
 import { CueStyle, type INetCue } from '../cues/interfaces/INetCue'
 import { noopRuntimeBroadcaster } from '../runtime/broadcaster'
@@ -32,6 +35,7 @@ import { buildSimRig } from './simRig'
 import { FrameDriver, FrameState, FrameTransient, SimDriver } from './FrameDriver'
 import { NO_STAR_POWER, isStarPowerPlayers, type StarPowerPlayers } from './starPowerFrame'
 import { AudioFrameDriver, AudioFrameState } from './AudioFrameDriver'
+import { CaptureReplayer, compactEvents, type CaptureWindow } from './capture/captureReplay'
 import {
   LedBanks,
   ScenarioEntry,
@@ -100,9 +104,28 @@ const BEATS_PER_MEASURE = 4
 const EPSILON = 1e-6
 
 /**
+ * The simulator's YARG or RB3 cue handler. It also takes song events straight to its sequencer, as
+ * the rig fan-out does, so it is the whole runtime a listener drives.
+ */
+class SimCueHandler extends CueHandler implements CueRuntime {
+  constructor(
+    lightManager: DmxLightManager,
+    private readonly songEventSequencer: Sequencer,
+    options: CueHandlerOptions,
+  ) {
+    super(lightManager, songEventSequencer, options)
+  }
+
+  public handleSongEvent(condition: SongEventCondition): void {
+    this.songEventSequencer.handleSongEvent(condition)
+  }
+}
+
+/**
  * Headless, deterministic cue simulator. Loads a bundled cue library through the real
  * loader/registry, runs a chosen cue under virtual time while synthesizing YARG, RB3 or audio
- * frames and scenario events, and records the resulting per-light RGBIO over time.
+ * frames and scenario events, or replays a YARG game capture through the YARG listener (see
+ * {@link CueSimulator.runCapture}), and records the resulting per-light RGBIO over time.
  *
  * Usage:
  * ```ts
@@ -121,6 +144,8 @@ export class CueSimulator {
   private readonly lightOrder: SimLightOrder
 
   private driver!: SimDriver
+  /** The YARG or RB3 cue handler the frame driver dispatches to, which a capture replay drives. */
+  private netHandler: SimCueHandler | null = null
   private groupId = ''
   /** Groups this run registered, per domain, so teardown drops exactly what it loaded. */
   private loadedGroupIdsByDomain: Record<SimDomain, string[]> = { yarg: [], rb3: [], audio: [] }
@@ -142,6 +167,8 @@ export class CueSimulator {
   private samples: SimSample[] = []
   private pendingEvents: string[] = []
   private lastSampleSignature: string | null = null
+  /** How a row's events are written: as they fired, or folded with counts on a capture run. */
+  private formatEvents: (events: string[]) => string[] = (events) => events
   private lastTimeline: SimTimeline | null = null
 
   private constructor(
@@ -271,10 +298,11 @@ export class CueSimulator {
       )
     }
     const registry = getCueRegistry(this.opts.domain)
-    const handler = new CueHandler(this.lightManager, this.sequencer, {
+    const handler = new SimCueHandler(this.lightManager, this.sequencer, {
       registry,
       ...(motion ? MANUAL_MOTION_TIMING : {}),
     })
+    this.netHandler = handler
     if (motion) {
       // Motion runs for live frames only, so the frames go as live input sends them, with the
       // registry held to the library under test.
@@ -374,6 +402,7 @@ export class CueSimulator {
     this.samples = []
     this.pendingEvents = []
     this.lastSampleSignature = null
+    this.formatEvents = (events) => events
 
     const startTime = this.virtualTime.getCurrentTimeMs()
     const endTime = startTime + durationMs
@@ -449,6 +478,93 @@ export class CueSimulator {
       frameRateHz: this.opts.frameRateHz,
       lightOrder: this.lightOrder,
       samples: this.samples,
+    }
+    return this.lastTimeline
+  }
+
+  /**
+   * Replay a window of a YARG game capture through the real YargNetworkListener, built without a
+   * socket, on virtual time, and return the recorded timeline. Each frame is stamped as
+   * {@link FrameDriver} stamps its own, which pins cue resolution to the library under test. Each
+   * row lists the game events since the row before, with repeats folded into a count.
+   */
+  public async runCapture(window: CaptureWindow): Promise<SimTimeline> {
+    const handler = this.netHandler
+    if (this.opts.domain !== 'yarg' || handler === null) {
+      throw new Error('A capture replays through a YARG library only.')
+    }
+    if (this.opts.motion === null) {
+      const registry = getCueRegistry('yarg')
+      holdToLibrary(registry, this.groupId)
+      setManualMotion(handler, registry, null)
+    }
+    const listener = new YargNetworkListener(handler)
+    const replayer = new CaptureReplayer(window, listener, {
+      trackMode: this.opts.motion === null ? 'simulated' : 'tracked',
+      simulationCueGroup: this.groupId,
+    })
+
+    this.samples = []
+    this.pendingEvents = []
+    this.lastSampleSignature = null
+    this.formatEvents = compactEvents
+
+    const startTime = this.virtualTime.getCurrentTimeMs()
+    const durationMs = window.endMs - window.startMs
+    const endTime = startTime + durationMs
+    const pending = window.rows.map((row) => ({ row, absAt: startTime + row.t - window.startMs }))
+    let rowIdx = 0
+
+    const onPublish = (): void => this.recordSample(this.virtualTime.getCurrentTimeMs())
+    const samplePublishes = this.opts.sampling === 'publish'
+    if (samplePublishes) {
+      this.recordSample(startTime)
+      this.lightStateManager.onLightStatesUpdated(onPublish)
+    }
+    let nextSample = samplePublishes ? Infinity : startTime
+
+    for (;;) {
+      const now = this.virtualTime.getCurrentTimeMs()
+      const nextRow = rowIdx < pending.length ? pending[rowIdx].absAt : Infinity
+      const target = Math.min(nextRow, nextSample, endTime)
+      if (target > now + EPSILON) {
+        await this.virtualTime.advance(target - now)
+      }
+      const t = this.virtualTime.getCurrentTimeMs()
+
+      while (rowIdx < pending.length && pending[rowIdx].absAt <= t + EPSILON) {
+        this.pendingEvents.push(...replayer.play(pending[rowIdx].row))
+        rowIdx++
+        // Datagrams arrive one per event-loop turn, so what one dispatched settles before the next.
+        if (rowIdx < pending.length && pending[rowIdx].absAt <= t + EPSILON) {
+          await this.virtualTime.settle()
+        }
+      }
+
+      if (nextSample <= t + EPSILON) {
+        this.recordSample(t)
+        nextSample += this.opts.sampleIntervalMs
+      }
+      if (t >= endTime - EPSILON) break
+    }
+
+    if (samplePublishes) this.lightStateManager.offLightStatesUpdated(onPublish)
+    this.recordSample(this.virtualTime.getCurrentTimeMs(), true)
+    await listener.shutdown()
+
+    const lastFrame = replayer.lastDispatched
+    this.lastTimeline = {
+      cue: 'capture',
+      library: this.groupId,
+      venue: lastFrame?.venueSize ?? this.venue,
+      bpm: lastFrame?.beatsPerMinute ?? 0,
+      durationMs,
+      sampleIntervalMs: this.opts.sampleIntervalMs,
+      sampling: this.opts.sampling,
+      frameRateHz: 0,
+      lightOrder: this.lightOrder,
+      samples: this.samples,
+      capture: replayer.getSummary(),
     }
     return this.lastTimeline
   }
@@ -629,7 +745,7 @@ export class CueSimulator {
     }
 
     const signature = JSON.stringify(lights)
-    const events = this.pendingEvents
+    const events = this.formatEvents(this.pendingEvents)
     this.pendingEvents = []
 
     // Drop rows identical to the previous one unless they carry an event or are forced (final row).

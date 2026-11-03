@@ -3,6 +3,8 @@ import * as path from 'path'
 import { CueSimulator, CueSimulatorOptions } from './CueSimulator'
 import { parseStoredJson } from '../../shared/storedJson'
 import { ScenarioEntry, SimDomain, SimLightSample, SimTimeline, VenueSize } from './types'
+import { captureHeaderLines } from './capture/captureReplay'
+import { checkCaptureFlags, readCaptureWindow } from './capture/captureSource'
 
 /**
  * CLI front-end for {@link CueSimulator}. Runs a cue headlessly under virtual time and prints
@@ -10,6 +12,7 @@ import { ScenarioEntry, SimDomain, SimLightSample, SimTimeline, VenueSize } from
  *
  * Run via the `sim` npm script, e.g.
  *   npm run sim -- --cue Menu --front 4 --back 4 --duration 3000
+ *   npm run sim -- --capture song.ndjson --library yarg-stagekit --from-mark 1 --to-mark 2
  */
 
 interface ParsedArgs {
@@ -95,6 +98,19 @@ Options:
   --json <path>       Write the full timeline to a JSON file
   --no-color          Disable ANSI colour output
   --help              Show this help
+
+Capture replay:
+  --capture <path>    Replay a YARG game capture (from npm run game:capture, plain or .gz)
+                      through the YARG listener on its recorded timing, in place of --cue, --bpm,
+                      --venue, --scenario, --duration, --frame-rate and --level. Frames resolve
+                      their cues from --library alone. Each row lists the game events since the
+                      row before: cue, strobe, scene, pause, venue and BPM changes, beats,
+                      measures, keyframes, note counts per instrument, vocal and star power per
+                      player on and off, and markers.
+  --from <ms>         Start the replay this far into the capture (default: its start)
+  --to <ms>           End the replay this far into the capture (default: its last datagram)
+  --from-mark <n>     Start the replay at a marker
+  --to-mark <n>       End the replay at a marker
 `
 
 /** Foreground brightness threshold to label a light "on" in the transition summary. */
@@ -124,9 +140,13 @@ function renderTimeline(timeline: SimTimeline, useColor: boolean): string {
   const lines: string[] = []
   const { front, back, strobe } = timeline.lightOrder
 
-  lines.push(
-    `Cue '${timeline.cue}' · library '${timeline.library}' · venue ${timeline.venue} · ${timeline.bpm} BPM`,
-  )
+  if (timeline.capture) {
+    lines.push(...captureHeaderLines(timeline.capture), `Library '${timeline.library}'`)
+  } else {
+    lines.push(
+      `Cue '${timeline.cue}' · library '${timeline.library}' · venue ${timeline.venue} · ${timeline.bpm} BPM`,
+    )
+  }
   lines.push(
     `front=${front.length} back=${back.length} strobe=${strobe.length} · ${timeline.durationMs}ms · sample ${timeline.sampleIntervalMs}ms · ${timeline.samples.length} rows`,
   )
@@ -176,8 +196,10 @@ async function main(): Promise<void> {
     return
   }
 
+  checkCaptureFlags(flags, bools)
+  const capture = flags.capture
   const cue = flags.cue
-  if (!cue) {
+  if (!cue && capture === undefined) {
     process.stderr.write('Error: --cue is required.\n\n' + HELP)
     process.exitCode = 1
     return
@@ -209,13 +231,25 @@ async function main(): Promise<void> {
     scenario = parsed as ScenarioEntry[]
   }
 
+  const captureWindow =
+    capture === undefined
+      ? null
+      : readCaptureWindow(capture, fs.readFileSync(path.resolve(capture)), flags)
+
   const sim = await CueSimulator.create(options)
   try {
-    sim.setCue(cue)
-    if (scenario.length > 0) {
-      sim.loadScenario(scenario)
+    let timeline: SimTimeline
+    if (captureWindow) {
+      timeline = await sim.runCapture(captureWindow)
+    } else if (cue) {
+      sim.setCue(cue)
+      if (scenario.length > 0) {
+        sim.loadScenario(scenario)
+      }
+      timeline = await sim.run(duration)
+    } else {
+      throw new Error('--cue is required.')
     }
-    const timeline = await sim.run(duration)
     process.stdout.write(renderTimeline(timeline, useColor) + '\n')
 
     if (flags.json) {
