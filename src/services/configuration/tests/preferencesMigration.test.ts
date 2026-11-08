@@ -6,6 +6,7 @@ import {
   migratePrefsV5ToV6,
   migratePrefsV6ToV7,
   migratePrefsV8ToV9,
+  migratePrefsV9ToV10,
 } from '../preferencesMigration'
 import {
   healStoredAudioGameMode,
@@ -282,6 +283,23 @@ describe('migratePrefsV8ToV9', () => {
   it.each([0, 1500, 9999, 30000])('keeps a window of %i ms', (cueConsistencyWindow) => {
     const out = migratePrefsV8ToV9({ ...DEFAULT_PREFERENCES, cueConsistencyWindow })
     expect(out.cueConsistencyWindow).toBe(cueConsistencyWindow)
+  })
+})
+
+describe('migratePrefsV9ToV10', () => {
+  it('moves a lifetime at the old 0 ms off value onto the current default', () => {
+    const out = migratePrefsV9ToV10({
+      ...DEFAULT_PREFERENCES,
+      yargCueMaxLifetimeMs: 0,
+      yargFallbackCueTimeMs: 45,
+    })
+    expect(out.yargCueMaxLifetimeMs).toBe(15000)
+    expect(out.yargFallbackCueTimeMs).toBe(45)
+  })
+
+  it.each([1000, 15000, 30000, 600000])('keeps a lifetime of %i ms', (yargCueMaxLifetimeMs) => {
+    const out = migratePrefsV9ToV10({ ...DEFAULT_PREFERENCES, yargCueMaxLifetimeMs })
+    expect(out.yargCueMaxLifetimeMs).toBe(yargCueMaxLifetimeMs)
   })
 })
 

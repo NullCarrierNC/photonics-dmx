@@ -545,6 +545,46 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(second.cueConsistencyWindow).toBe(10000)
   })
 
+  it('moves a stored v9 lifetime at the old off value onto the new default', async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 9, {
+      ...DEFAULT_PREFERENCES,
+      yargCueMaxLifetimeMs: 0,
+      yargFallbackCueTimeMs: 67,
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const config = new PreferencesConfigFile({ onCorruptRecovery })
+    await config.settled()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(config.get().yargCueMaxLifetimeMs).toBe(15000)
+    expect(config.get().yargFallbackCueTimeMs).toBe(67)
+    const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
+    const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    expect(stored).toMatchObject({ version: 10, data: { yargCueMaxLifetimeMs: 15000 } })
+  })
+
+  it('keeps a lifetime a stored v9 file sets to something other than off', () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 9, { ...DEFAULT_PREFERENCES, yargCueMaxLifetimeMs: 30000 })
+
+    const prefs = new PreferencesConfigFile().get()
+
+    expect(prefs.yargCueMaxLifetimeMs).toBe(30000)
+  })
+
+  it('keeps a lifetime a user turns off after the move, launch after launch', () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 10, { ...DEFAULT_PREFERENCES, yargCueMaxLifetimeMs: 0 })
+
+    const first = new PreferencesConfigFile().get()
+    const second = new PreferencesConfigFile().get()
+
+    expect(first.yargCueMaxLifetimeMs).toBe(0)
+    expect(second.yargCueMaxLifetimeMs).toBe(0)
+  })
+
   it('drops the two settings nothing reads from a stored v7 file and keeps the rest', async () => {
     const appData = freshAppData()
     seedPrefs(appData, 7, {
@@ -565,7 +605,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
-    expect(stored).toMatchObject({ version: 9, data: { cueConsistencyWindow: 4321 } })
+    expect(stored).toMatchObject({ version: 10, data: { cueConsistencyWindow: 4321 } })
     expect(isPlainObject(stored) && stored.data).not.toHaveProperty('effectDebounce')
     expect(isPlainObject(stored) && stored.data).not.toHaveProperty('complex')
   })

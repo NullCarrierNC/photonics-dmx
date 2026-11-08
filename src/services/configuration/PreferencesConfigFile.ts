@@ -8,6 +8,7 @@ import {
   migratePrefsV6ToV7,
   migratePrefsV7ToV8,
   migratePrefsV8ToV9,
+  migratePrefsV9ToV10,
 } from './preferencesMigration'
 import {
   foldStraySenderFlatKeys,
@@ -28,11 +29,12 @@ import { isPlainObject } from '../../shared/plainObject'
  * App preferences (prefs.json) with v3 → v4 migration into `cueDomains`, a one-time v4 → v5 refresh
  * of the settings whose shipped defaults changed, a v5 → v6 seeding of the `rb3` / `rb3Motion` cue
  * domains for files that predate them, a one-time v6 → v7 move onto RB3 cue mode, a v7 → v8
- * drop of two settings nothing reads, and a one-time v8 → v9 move of a consistency window still at
- * its old default onto the new one. On every load, top-level keys the schema requires are seeded
- * from the defaults and every cue domain is completed, so a file short of one of them keeps the
- * rest of its settings and stays where it is. Every value the settings save bounds loads as
- * the value the save would write. A v2 flat USB sender key a later file carries is
+ * drop of two settings nothing reads, a one-time v8 → v9 move of a consistency window still at
+ * its old default onto the new one, and a one-time v9 → v10 move of a YARG cue max lifetime still
+ * at its old off value onto the new default. On every load, top-level keys the schema requires
+ * are seeded from the defaults and every cue domain is completed, so a file short of one of them
+ * keeps the rest of its settings and stays where it is. Every value the settings save bounds
+ * loads as the value the save would write. A v2 flat USB sender key a later file carries is
  * folded into the nested sender settings. Stored values a driver or the engine cannot use, a
  * sender configuration, the clock rate, an audio game mode duration window or an audio setting,
  * come back into range in the same pass, a notice setting the schema rejects goes back to its
@@ -42,7 +44,7 @@ import { isPlainObject } from '../../shared/plainObject'
  */
 export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
   constructor(hooks: ConfigFileHooks<AppPreferences> = {}) {
-    super('prefs.json', DEFAULT_PREFERENCES, 9, {
+    super('prefs.json', DEFAULT_PREFERENCES, 10, {
       validate: validateAppPreferencesData,
       normalizeLoaded: (data) =>
         repairInvalidPreferenceFields(
@@ -92,6 +94,9 @@ export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
     }
     if (fromVersion === 8 && toVersion === 9) {
       return migratePrefsV8ToV9(data)
+    }
+    if (fromVersion === 9 && toVersion === 10) {
+      return migratePrefsV9ToV10(data)
     }
     return data
   }
