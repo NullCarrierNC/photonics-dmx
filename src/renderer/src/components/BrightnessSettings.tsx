@@ -91,7 +91,8 @@ const BrightnessSettings: React.FC = () => {
     {
       key: 'high' as const,
       label: 'High',
-      description: 'Used for emphasis or when two medium colours blend on one light',
+      description:
+        'Used for emphasis and cue highlights, or when two medium colours blend on one light',
     },
     { key: 'max' as const, label: 'Maximum', description: 'Only used by strobes' },
   ]
