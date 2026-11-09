@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 3,
+  "cueVersion": 4,
   "mode": "audio",
   "group": {
     "id": "audio-disco",
@@ -1103,7 +1103,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
