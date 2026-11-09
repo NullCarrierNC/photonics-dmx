@@ -138,6 +138,11 @@ const v5Defaults = {
   'cueDomains.audioMotion.probabilityPercent': 50,
 }
 
+/** The shipped brightness levels these builds stored, which the v11 upgrade loads at High 200. */
+const v11Brightness = {
+  brightness: { low: 40, medium: 100, high: 200, max: 255 },
+}
+
 /** The shipped Art-Net block these builds stored, which loads without its Sub Universe of 0. */
 const artNetDefaults = {
   artNetConfig: { host: '', universe: 0, net: 0, subnet: 0, port: 6454, refreshRateHz: 40 },
@@ -242,9 +247,14 @@ const NO_FIXTURES: LoadedFixtures = { templates: [], rigs: {}, rigLayouts: {} }
 
 /** What the v0.7.0-alpha.7 build's own files load as. */
 const fromV070: Expected = {
-  // The v7 prefs upgrade moves every install onto RB3 cue mode, and the v9 upgrade moves a
-  // window at the old 10000 ms default onto the new one.
-  settings: { 'rb3Prefs.processingMode': 'cue', 'cueConsistencyWindow': 2500, ...artNetDefaults },
+  // The v7 prefs upgrade moves every install onto RB3 cue mode, the v9 upgrade moves a window at
+  // the old 10000 ms default onto the new one, and the v11 upgrade does the same for High.
+  settings: {
+    'rb3Prefs.processingMode': 'cue',
+    'cueConsistencyWindow': 2500,
+    ...v11Brightness,
+    ...artNetDefaults,
+  },
   fixtures: {
     templates: templatesFromV062,
     rigs: { Stage: lightsFromV062 },
@@ -265,7 +275,7 @@ const EXPECTED: Record<string, Expected> = {
     },
   },
   'v0.0.33-Alpha2': {
-    settings: v5Defaults,
+    settings: { ...v5Defaults, ...v11Brightness },
     fixtures: {
       templates: templatesToV055,
       rigs: { 'Default Rig': [...rigToV042, strobeRowRig] },
@@ -273,7 +283,7 @@ const EXPECTED: Record<string, Expected> = {
     },
   },
   'v0.0.35-Alpha3': {
-    settings: v5Defaults,
+    settings: { ...v5Defaults, ...v11Brightness },
     fixtures: {
       templates: templatesToV055,
       rigs: { 'Default Rig': rigToV042 },
@@ -281,7 +291,7 @@ const EXPECTED: Record<string, Expected> = {
     },
   },
   'v0.4.2': {
-    settings: v5Defaults,
+    settings: { ...v5Defaults, ...v11Brightness },
     fixtures: {
       templates: templatesToV055,
       rigs: { Stage: [...rigToV042, strobeRowRig] },
@@ -306,7 +316,7 @@ const EXPECTED: Record<string, Expected> = {
     retired: ['yarg-alt1.json'],
   },
   'v0.5.5-alpha.5': {
-    settings: { ...v5Defaults, ...artNetDefaults },
+    settings: { ...v5Defaults, ...v11Brightness, ...artNetDefaults },
     fixtures: {
       templates: templatesToV055,
       rigs: {
@@ -340,8 +350,9 @@ const EXPECTED: Record<string, Expected> = {
     retired: ['audio-motion-fast.json', 'tests.json', 'yarg-alt1.json'],
   },
   'v0.6.2-alpha.6': {
-    // The v9 prefs upgrade moves a window at the old 10000 ms default onto the new one.
-    settings: { cueConsistencyWindow: 2500, ...artNetDefaults },
+    // The v9 prefs upgrade moves a window at the old 10000 ms default onto the new one, and the
+    // v11 upgrade does the same for High.
+    settings: { cueConsistencyWindow: 2500, ...v11Brightness, ...artNetDefaults },
     fixtures: {
       templates: templatesFromV062,
       rigs: { Stage: [...lightsFromV062, `${strobeRowRig} strobeChannel=35`] },

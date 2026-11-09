@@ -34,7 +34,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -42,7 +42,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -50,7 +50,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -58,7 +58,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -66,7 +66,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -74,7 +74,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -82,7 +82,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -90,7 +90,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         }
@@ -174,7 +174,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -182,7 +182,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -190,7 +190,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -198,7 +198,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -206,7 +206,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -214,7 +214,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -222,7 +222,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -230,7 +230,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         }
@@ -244,7 +244,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -252,7 +252,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -260,7 +260,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -268,7 +268,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -276,7 +276,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -284,7 +284,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -292,7 +292,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -300,7 +300,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         }
@@ -314,7 +314,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -322,7 +322,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -330,7 +330,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -338,7 +338,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -346,7 +346,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -354,7 +354,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -362,7 +362,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -370,7 +370,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         }
@@ -454,7 +454,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -462,7 +462,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -470,7 +470,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -478,7 +478,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -486,7 +486,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -494,7 +494,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -502,7 +502,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -510,7 +510,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         }
@@ -524,7 +524,7 @@
           "red": 128,
           "green": 128,
           "blue": 128,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -532,7 +532,7 @@
           "red": 128,
           "green": 128,
           "blue": 128,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -540,7 +540,7 @@
           "red": 128,
           "green": 128,
           "blue": 128,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -548,7 +548,7 @@
           "red": 128,
           "green": 128,
           "blue": 128,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -556,7 +556,7 @@
           "red": 128,
           "green": 128,
           "blue": 128,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -564,7 +564,7 @@
           "red": 128,
           "green": 128,
           "blue": 128,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -572,7 +572,7 @@
           "red": 128,
           "green": 128,
           "blue": 128,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -580,7 +580,7 @@
           "red": 128,
           "green": 128,
           "blue": 128,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         }
@@ -594,7 +594,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -602,7 +602,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -610,7 +610,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -618,7 +618,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -626,7 +626,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -634,7 +634,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -642,7 +642,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -650,7 +650,7 @@
           "red": 255,
           "green": 255,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         }
@@ -664,7 +664,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -672,7 +672,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -680,7 +680,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -688,7 +688,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -696,7 +696,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -704,7 +704,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -712,7 +712,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -720,7 +720,7 @@
           "red": 255,
           "green": 0,
           "blue": 0,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         }
@@ -804,7 +804,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -812,7 +812,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -820,7 +820,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -828,7 +828,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -836,7 +836,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -844,7 +844,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -852,7 +852,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -860,7 +860,7 @@
           "red": 0,
           "green": 0,
           "blue": 255,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         }
@@ -874,7 +874,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -882,7 +882,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -890,7 +890,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -898,7 +898,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -906,7 +906,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -914,7 +914,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -922,7 +922,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -930,7 +930,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         }
@@ -944,7 +944,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -952,7 +952,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -960,7 +960,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -968,7 +968,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -976,7 +976,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -984,7 +984,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -992,7 +992,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         },
@@ -1000,7 +1000,7 @@
           "red": 204,
           "green": 204,
           "blue": 51,
-          "intensity": 180,
+          "intensity": 200,
           "opacity": 1,
           "blendMode": "replace"
         }

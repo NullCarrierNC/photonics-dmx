@@ -130,7 +130,7 @@ describe('rig check 6: a fault holds the universe dark', () => {
     const m = manager as Manager
     m.getTestEffectRunner('yarg').startTestEffect('Flare_Slow', 'Large', 120, 'yarg-stagekit')
     await watch(600)
-    expect(lit()).toEqual({ 1: 180, 2: 255, 3: 255, 4: 255, 5: 180, 6: 255, 7: 255, 8: 255 })
+    expect(lit()).toEqual({ 1: 200, 2: 255, 3: 255, 4: 255, 5: 200, 6: 255, 7: 255, 8: 255 })
 
     m.handleUncaughtException(new Error('rig check fault'))
     const during = await watch(1500)

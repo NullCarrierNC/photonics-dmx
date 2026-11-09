@@ -92,7 +92,7 @@ describe('runWireScenario', () => {
       expect: {
         states: [
           {
-            ch: { '1': 180, '2-4': 255, '5': 180, '6-8': 255, '9-12': 0 },
+            ch: { '1': 200, '2-4': 255, '5': 200, '6-8': 255, '9-12': 0 },
             atMs: 0,
             holdMs: 400,
           },
@@ -233,7 +233,7 @@ describe('runWireScenario', () => {
     expect(recording.endMs).toBeGreaterThanOrEqual(150)
     expect(Number.isInteger(recording.sends[0].ms)).toBe(true)
     expect(forwarded).toEqual(recording.sends.map((send) => send.buffer))
-    expect(forwarded.at(-1)).toMatchObject({ 1: 180, 5: 180 })
+    expect(forwarded.at(-1)).toMatchObject({ 1: 200, 5: 200 })
   })
 
   it('raises a keyframe on the first frame at or after its time', async () => {

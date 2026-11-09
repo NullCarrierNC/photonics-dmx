@@ -562,7 +562,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(config.get().yargFallbackCueTimeMs).toBe(67)
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
-    expect(stored).toMatchObject({ version: 10, data: { yargCueMaxLifetimeMs: 15000 } })
+    expect(stored).toMatchObject({ version: 11, data: { yargCueMaxLifetimeMs: 15000 } })
   })
 
   it('keeps a lifetime a stored v9 file sets to something other than off', () => {
@@ -585,6 +585,53 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(second.yargCueMaxLifetimeMs).toBe(0)
   })
 
+  it('moves a stored v10 High brightness at the old default onto the new one', async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 10, {
+      ...DEFAULT_PREFERENCES,
+      brightness: { low: 30, medium: 90, high: 180, max: 240 },
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const config = new PreferencesConfigFile({ onCorruptRecovery })
+    await config.settled()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(config.get().brightness).toEqual({ low: 30, medium: 90, high: 200, max: 240 })
+    const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
+    const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    expect(stored).toMatchObject({
+      version: 11,
+      data: { brightness: { low: 30, medium: 90, high: 200, max: 240 } },
+    })
+  })
+
+  it('keeps a High brightness a stored v10 file sets to something other than 180', () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 10, {
+      ...DEFAULT_PREFERENCES,
+      brightness: { ...DEFAULT_PREFERENCES.brightness!, high: 190 },
+    })
+
+    const prefs = new PreferencesConfigFile().get()
+
+    expect(prefs.brightness?.high).toBe(190)
+  })
+
+  it('keeps a High brightness a user sets back to 180 after the move, launch after launch', () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 11, {
+      ...DEFAULT_PREFERENCES,
+      brightness: { ...DEFAULT_PREFERENCES.brightness!, high: 180 },
+    })
+
+    const first = new PreferencesConfigFile().get()
+    const second = new PreferencesConfigFile().get()
+
+    expect(first.brightness?.high).toBe(180)
+    expect(second.brightness?.high).toBe(180)
+  })
+
   it('drops the two settings nothing reads from a stored v7 file and keeps the rest', async () => {
     const appData = freshAppData()
     seedPrefs(appData, 7, {
@@ -605,7 +652,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
-    expect(stored).toMatchObject({ version: 10, data: { cueConsistencyWindow: 4321 } })
+    expect(stored).toMatchObject({ version: 11, data: { cueConsistencyWindow: 4321 } })
     expect(isPlainObject(stored) && stored.data).not.toHaveProperty('effectDebounce')
     expect(isPlainObject(stored) && stored.data).not.toHaveProperty('complex')
   })
