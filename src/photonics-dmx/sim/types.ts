@@ -1,6 +1,7 @@
 import type { VENUE_SIZES } from '../cues/types/cueTypes'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
 import type { StarPowerPlayers } from './starPowerFrame'
+import type { CaptureSummary } from './capture/captureReplay'
 
 export type VenueSize = (typeof VENUE_SIZES)[number]
 
@@ -82,14 +83,20 @@ export type SimSampling = 'interval' | 'publish'
 
 /** The full result of a simulation run. */
 export interface SimTimeline {
+  /** The cue under test, or `capture` on a capture replay. */
   cue: string
   library: string
+  /** The venue at the end of the run. */
   venue: VenueSize
+  /** The BPM at the end of the run. */
   bpm: number
   durationMs: number
   sampleIntervalMs: number
   sampling: SimSampling
+  /** The cue re-dispatch rate, or 0 on a capture replay, whose own frames keep the cue alive. */
   frameRateHz: number
   lightOrder: SimLightOrder
   samples: SimSample[]
+  /** On a capture replay, what the replayed window held. */
+  capture?: CaptureSummary
 }

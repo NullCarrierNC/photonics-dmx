@@ -114,6 +114,17 @@ export class VirtualTime implements ClockSource {
     }
   }
 
+  /**
+   * Let the promise chains already started run to their next timer wait, without moving time on or
+   * driving a sequencer frame.
+   */
+  public async settle(): Promise<void> {
+    if (!this.clock) {
+      throw new Error('VirtualTime.settle called before install()')
+    }
+    await this.clock.tickAsync(0)
+  }
+
   // ---- ClockSource surface consumed by Sequencer ---------------------------
 
   public getIntervalMs(): number {
