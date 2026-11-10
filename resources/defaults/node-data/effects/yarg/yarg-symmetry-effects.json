@@ -1,0 +1,612 @@
+{
+  "version": 1,
+  "cueVersion": 1,
+  "mode": "yarg",
+  "group": {
+    "id": "yarg-symmetry-effects",
+    "name": "Symmetry Effects",
+    "description": "A quick brightness pop on a black dimming layer, and a vocal hold that bridges short gaps."
+  },
+  "effects": [
+    {
+      "id": "effect-symmetry-pop",
+      "mode": "yarg",
+      "name": "Mirror Pop",
+      "description": "Clears a black mix layer for a moment and settles it back to its resting depth, so the lights below pop to full in their own colour and dark lights stay dark.",
+      "parameters": [],
+      "variables": [
+        {
+          "name": "lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "description": "Target lights",
+          "isParameter": true
+        },
+        {
+          "name": "layer",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 40,
+          "description": "DMX layer",
+          "isParameter": true
+        },
+        {
+          "name": "depth",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0.15,
+          "description": "Opacity of the black the layer rests at, 0 to 1",
+          "isParameter": true
+        },
+        {
+          "name": "snapMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 20,
+          "description": "Time to clear the black on the hit (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "holdMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 50,
+          "description": "Time held clear (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "fallMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 80,
+          "description": "Time to settle back to the depth (ms)",
+          "isParameter": true
+        }
+      ],
+      "nodes": {
+        "events": [],
+        "actions": [
+          {
+            "id": "pop-lift",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "black"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "snapMs"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "holdMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "pop-settle",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "black"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "variable",
+                "name": "depth"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "fallMs"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 3600000
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          }
+        ],
+        "logic": [],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectListeners": [
+          {
+            "id": "pop-listener",
+            "type": "effect-listener",
+            "label": "Mirror Pop Entry",
+            "outputs": []
+          }
+        ]
+      },
+      "connections": [
+        {
+          "from": "pop-listener",
+          "to": "pop-lift"
+        },
+        {
+          "from": "pop-lift",
+          "to": "pop-settle"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "pop-listener": {
+            "x": 9.559255581349134,
+            "y": 2.2385203004814684
+          },
+          "pop-lift": {
+            "x": -2.379894582554698,
+            "y": 83.79213532246649
+          },
+          "pop-settle": {
+            "x": 9.820387518033385,
+            "y": 223.51863563945517
+          }
+        },
+        "viewport": {
+          "x": 597.2098151491955,
+          "y": 115.34106652252376,
+          "zoom": 0.75
+        }
+      }
+    },
+    {
+      "id": "effect-symmetry-sing",
+      "mode": "yarg",
+      "name": "Vocal Hold",
+      "description": "Holds a colour while the singer sings and for a set part of a beat after each note, then fades it out. Raised again on the next note, it holds through the gaps between words.",
+      "parameters": [],
+      "variables": [
+        {
+          "name": "lights",
+          "type": "light-array",
+          "scope": "cue",
+          "initialValue": [],
+          "description": "Target lights",
+          "isParameter": true
+        },
+        {
+          "name": "layer",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 43,
+          "description": "DMX layer",
+          "isParameter": true
+        },
+        {
+          "name": "color",
+          "type": "color",
+          "scope": "cue",
+          "initialValue": "white",
+          "description": "Colour name",
+          "isParameter": true
+        },
+        {
+          "name": "brightness",
+          "type": "string",
+          "scope": "cue",
+          "initialValue": "high",
+          "description": "Brightness level",
+          "isParameter": true
+        },
+        {
+          "name": "bridgeBeats",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 1,
+          "description": "Time the colour stays up after the note ends, in beats of the song",
+          "isParameter": true
+        },
+        {
+          "name": "releaseMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 200,
+          "description": "Time to fade out after that (ms)",
+          "isParameter": true
+        },
+        {
+          "name": "beatMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500,
+          "isParameter": false
+        },
+        {
+          "name": "bridgeMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500,
+          "isParameter": false
+        }
+      ],
+      "nodes": {
+        "events": [],
+        "actions": [
+          {
+            "id": "sing-on",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "color"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "brightness"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "vocal-note-off"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "sing-bridge",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "color"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "brightness"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "delay"
+              },
+              "waitUntilTime": {
+                "source": "variable",
+                "name": "bridgeMs"
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          },
+          {
+            "id": "sing-release",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "lights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "variable",
+                "name": "color"
+              },
+              "brightness": {
+                "source": "variable",
+                "name": "brightness"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "variable",
+                "name": "releaseMs"
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "variable",
+              "name": "layer"
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "sing-tempo",
+            "type": "logic",
+            "logicType": "tempo",
+            "assignBeatMs": "beatMs",
+            "fallbackBeatMs": {
+              "source": "literal",
+              "value": 500
+            }
+          },
+          {
+            "id": "sing-bridge-ms",
+            "type": "logic",
+            "logicType": "expression",
+            "expression": "max(1, beatMs * bridgeBeats)",
+            "assignTo": "bridgeMs"
+          }
+        ],
+        "eventRaisers": [],
+        "eventListeners": [],
+        "effectListeners": [
+          {
+            "id": "sing-listener",
+            "type": "effect-listener",
+            "label": "Vocal Hold Entry",
+            "outputs": []
+          }
+        ]
+      },
+      "connections": [
+        {
+          "from": "sing-listener",
+          "to": "sing-tempo"
+        },
+        {
+          "from": "sing-tempo",
+          "to": "sing-bridge-ms"
+        },
+        {
+          "from": "sing-bridge-ms",
+          "to": "sing-on"
+        },
+        {
+          "from": "sing-on",
+          "to": "sing-bridge"
+        },
+        {
+          "from": "sing-bridge",
+          "to": "sing-release"
+        }
+      ],
+      "layout": {
+        "nodePositions": {
+          "sing-listener": {
+            "x": -0.9549530576914549,
+            "y": -1.7039518388919532
+          },
+          "sing-tempo": {
+            "x": 6.925640540197492,
+            "y": 84.82012029597536
+          },
+          "sing-bridge-ms": {
+            "x": 4.181008005514741,
+            "y": 184.74204183276743
+          },
+          "sing-on": {
+            "x": 6.920806830748916,
+            "y": 286.72716606082395
+          },
+          "sing-bridge": {
+            "x": 0.7014528326690197,
+            "y": 421.4921426149085
+          },
+          "sing-release": {
+            "x": 0.8756335638463497,
+            "y": 561.8937590187415
+          }
+        },
+        "viewport": {
+          "x": 597.7609921940602,
+          "y": -10.071177692443598,
+          "zoom": 0.75
+        }
+      }
+    }
+  ],
+  "bundled": true
+}

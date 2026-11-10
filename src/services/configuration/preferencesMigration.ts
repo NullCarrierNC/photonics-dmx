@@ -339,6 +339,21 @@ export function migratePrefsV8ToV9(prefs: AppPreferences): AppPreferences {
   return { ...prefs, cueConsistencyWindow: DEFAULT_PREFERENCES.cueConsistencyWindow }
 }
 
+/** The YARG cue max lifetime every build shipped as its default until settings version 10. */
+const RETIRED_YARG_CUE_MAX_LIFETIME_MS = 0
+
+/**
+ * Moves a YARG cue max lifetime still at the retired off value onto the current default. A one-time
+ * overwrite, so any other stored lifetime stays, and data that is not an object is left for
+ * validation to reject.
+ */
+export function migratePrefsV9ToV10(prefs: AppPreferences): AppPreferences {
+  if (!isPlainObject(prefs) || prefs.yargCueMaxLifetimeMs !== RETIRED_YARG_CUE_MAX_LIFETIME_MS) {
+    return prefs
+  }
+  return { ...prefs, yargCueMaxLifetimeMs: DEFAULT_PREFERENCES.yargCueMaxLifetimeMs }
+}
+
 function pickNonLegacyTopLevel(src: Record<string, unknown>): Partial<AppPreferences> {
   const o: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(src)) {

@@ -30,6 +30,37 @@ import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcast
 
 const BUNDLED = path.join(__dirname, '../../../../resources/defaults/node-data')
 
+/** A bundled cue library file, as far as the group list reads it. */
+interface LibraryFile {
+  group: { id: string }
+  cues: { effects?: { effectFileId: string }[] }[]
+}
+
+function isLibraryFile(value: unknown): value is LibraryFile {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'group' in value &&
+    'cues' in value &&
+    Array.isArray(value.cues)
+  )
+}
+
+/** The bundled YARG groups with a cue that raises an effect from the effect file `effectFileId`. */
+function groupsRaising(effectFileId: string): string[] {
+  const dir = path.join(BUNDLED, 'cues', 'yarg')
+  return fs
+    .readdirSync(dir)
+    .filter((file) => file.endsWith('.json'))
+    .map((file): unknown => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf-8')))
+    .filter(isLibraryFile)
+    .filter((file) =>
+      file.cues.some((cue) => cue.effects?.some((effect) => effect.effectFileId === effectFileId)),
+    )
+    .map((file) => file.group.id)
+    .sort()
+}
+
 function copyBundled(kind: 'cues' | 'effects', dataDir: string): void {
   const from = path.join(BUNDLED, kind, 'yarg')
   const to = path.join(dataDir, 'node-data', kind, 'yarg')
@@ -97,6 +128,6 @@ describe('RegistryInitializer effect save', () => {
     await cuesReloaded
 
     const rebuilt = [...before].filter(([id, group]) => yarg.getGroup(id) !== group)
-    expect(rebuilt.map(([id]) => id)).toEqual(['yarg-fade'])
+    expect(rebuilt.map(([id]) => id).sort()).toEqual(groupsRaising('yarg-fade-effects'))
   })
 })

@@ -70,9 +70,10 @@ const BURST = {
   atMs: 140,
   holdMs: 800,
 }
-const BREATHE = {
-  label: 'the burst settles to a half-white breathe',
-  ch: { '1': 228, '2': 128, '3': 255, '4': 128, '29': 228, '30': 128, '31': 255, '32': 128 },
+const FADED = {
+  label: 'the burst fades back to the look',
+  ch: QUARTER_AT_LOOK,
+  atMs: 1520,
 }
 
 const started = new Set<YargNetworkListener>()
@@ -106,7 +107,7 @@ describe('star power on the wire through the YARG listener', () => {
     expect(check.ok).toBe(true)
   }
 
-  it('returns the quarter to the look once YARG goes silent', async () => {
+  it('shows nothing more on the quarter once the burst fades, through YARG going silent', async () => {
     await holds({
       name: 'star-power-silence',
       rig,
@@ -122,17 +123,12 @@ describe('star power on the wire through the YARG listener', () => {
       expect: {
         states: [
           BURST,
-          BREATHE,
+          FADED,
           {
-            label: "player 1's quarter stays lit through the watchdog's window",
-            never: { '2': 0 },
-            fromMs: 100,
-            toMs: 3650,
-          },
-          {
-            label: 'the silence watchdog returns the quarter to the look',
-            ch: QUARTER_AT_LOOK,
-            atMs: 3720,
+            label: "player 1's quarter holds the look through the watchdog's window and past it",
+            always: QUARTER_AT_LOOK,
+            fromMs: 1700,
+            toMs: 4400,
           },
         ],
       },
@@ -156,7 +152,6 @@ describe('star power on the wire through the YARG listener', () => {
       expect: {
         states: [
           BURST,
-          BREATHE,
           {
             label: "the chart's no-cue frames take the quarter dark",
             ch: { '1-32': 0 },
