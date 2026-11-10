@@ -8,6 +8,7 @@ import {
   migratePrefsV8ToV9,
   migratePrefsV9ToV10,
   migratePrefsV10ToV11,
+  migratePrefsV11ToV12,
 } from '../preferencesMigration'
 import {
   healStoredAudioGameMode,
@@ -331,6 +332,23 @@ describe('migratePrefsV10ToV11', () => {
   it('returns prefs whose brightness is not an object as they are', () => {
     const prefs = { ...DEFAULT_PREFERENCES, brightness: 180 } as unknown as AppPreferences
     expect(migratePrefsV10ToV11(prefs)).toBe(prefs)
+  })
+})
+
+describe('migratePrefsV11ToV12', () => {
+  it('gives prefs without the two settings v0.7.0-alpha.7 requires their defaults', () => {
+    const { effectDebounce: _effectDebounce, complex: _complex, ...prefs } = DEFAULT_PREFERENCES
+    const out = migratePrefsV11ToV12({ ...prefs, clockRate: 13 })
+    expect(out).toMatchObject({ effectDebounce: 0, complex: true, clockRate: 13 })
+  })
+
+  it('keeps the values a stored file holds for them', () => {
+    const out = migratePrefsV11ToV12({
+      ...DEFAULT_PREFERENCES,
+      effectDebounce: 100,
+      complex: false,
+    })
+    expect(out).toMatchObject({ effectDebounce: 100, complex: false })
   })
 })
 

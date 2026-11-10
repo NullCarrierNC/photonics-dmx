@@ -27,6 +27,7 @@ import { noopRuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster'
 import { shippedLibraries } from '../../photonics-dmx/tests/helpers/shippedLibraries'
 import type { CueDomain } from '../../services/configuration/cueDomainTypes'
 import { reconcileEnabledGroups, type ReconciledCueGroups } from '../controllers/cueGroupReconcile'
+import { alpha7PrefsErrors } from './helpers/previousReleasePrefs'
 
 // The cases boot a release's files, some with the whole bundled library, from disk.
 jest.setTimeout(20_000)
@@ -689,6 +690,16 @@ describe.each(sets.map((set) => [set.id, set] as const))('files the %s build wro
     expect(setAside(baseDir)).toEqual([])
     expect(copies).toEqual(changed)
     expect(fs.readdirSync(baseDir).sort()).toEqual(afterFirst)
+  })
+
+  it('leaves a prefs.json the v0.7.0-alpha.7 build loads', async () => {
+    seed(baseDir, set, (file) => !isNodeData(file))
+
+    launch()
+    await settledWrites()
+
+    const stored: unknown = JSON.parse(fs.readFileSync(path.join(baseDir, 'prefs.json'), 'utf-8'))
+    expect(isPlainObject(stored) && alpha7PrefsErrors(stored.data)).toEqual([])
   })
 
   it('leaves the lightsLayout.json it left as it was, and writes none where it left none', async () => {

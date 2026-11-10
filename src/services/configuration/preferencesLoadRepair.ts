@@ -253,6 +253,27 @@ export function healStoredNotices(prefs: AppPreferences): AppPreferences {
 }
 
 /**
+ * Gives `effectDebounce` and `complex`, which v0.7.0-alpha.7 requires to read the file, their
+ * defaults when a stored file lacks one or holds one of a type that release refuses, keeping a
+ * stored value of the right type.
+ */
+export function healStoredPreviousReleaseFields(prefs: AppPreferences): AppPreferences {
+  if (!isPlainObject(prefs)) {
+    return prefs
+  }
+  const debounceOk = typeof prefs.effectDebounce === 'number'
+  const complexOk = typeof prefs.complex === 'boolean'
+  if (debounceOk && complexOk) {
+    return prefs
+  }
+  return {
+    ...prefs,
+    effectDebounce: debounceOk ? prefs.effectDebounce : DEFAULT_PREFERENCES.effectDebounce,
+    complex: complexOk ? prefs.complex : DEFAULT_PREFERENCES.complex,
+  }
+}
+
+/**
  * Brings a stored audio game mode cue duration window back to the default window when a bound is
  * outside 1-600 s or the window is inverted, with an absent bound read as its default. The window
  * is replaced whole, so it stays ordered.
