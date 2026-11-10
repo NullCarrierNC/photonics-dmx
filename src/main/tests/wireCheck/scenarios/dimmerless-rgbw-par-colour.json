@@ -1,0 +1,127 @@
+{
+  "name": "An RGBW par with no dimmer of its own keeps its red channel out of other colours",
+  "files": {
+    "prefs.json": {},
+    "lights.json": {
+      "lights": [
+        {
+          "id": "tpl-rgbw",
+          "position": 0,
+          "fixture": "rgb",
+          "label": "RGBW PAR",
+          "name": "RGBW PAR",
+          "isStrobeEnabled": false,
+          "channels": {
+            "masterDimmer": 1,
+            "red": 1,
+            "green": 2,
+            "blue": 3
+          },
+          "extraChannels": [
+            {
+              "type": "white",
+              "channel": 4
+            }
+          ]
+        }
+      ]
+    },
+    "dmxRigs.json": {
+      "schemaVersion": 9,
+      "rigs": [
+        {
+          "id": "rig-1",
+          "name": "Rig 1",
+          "active": true,
+          "config": {
+            "numLights": 1,
+            "lightLayout": {
+              "id": "front",
+              "label": "Front only"
+            },
+            "strobeType": "None",
+            "frontLights": [
+              {
+                "id": "P",
+                "fixtureId": "tpl-rgbw",
+                "position": 1,
+                "fixture": "rgb",
+                "label": "RGBW PAR",
+                "name": "RGBW PAR",
+                "isStrobeEnabled": false,
+                "group": "front",
+                "universe": 1,
+                "mount": "floor",
+                "channels": {
+                  "masterDimmer": 1,
+                  "red": 1,
+                  "green": 2,
+                  "blue": 3
+                },
+                "extraChannels": [
+                  {
+                    "type": "white",
+                    "channel": 4
+                  }
+                ]
+              }
+            ],
+            "backLights": [],
+            "strobeLights": []
+          }
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 600,
+      "mark": "blue"
+    },
+    {
+      "type": "yarg",
+      "cue": "Flare_Slow",
+      "durationMs": 600,
+      "mark": "white"
+    },
+    {
+      "type": "yarg",
+      "cue": "Blackout_Fast",
+      "durationMs": 600,
+      "mark": "dark"
+    }
+  ],
+  "channels": "1-4",
+  "t0": "mark:blue",
+  "expect": {
+    "states": [
+      {
+        "label": "blue at medium: the blue at medium and nothing on red",
+        "ch": {
+          "1-2": 0,
+          "3": 100,
+          "4": 0
+        },
+        "holdMs": 500
+      },
+      {
+        "label": "white at high: every colour and the white channel at high",
+        "ch": {
+          "1-4": 200
+        },
+        "atMs": 600,
+        "holdMs": 500
+      },
+      {
+        "label": "chart blackout cue: dark",
+        "ch": {
+          "1-4": 0
+        },
+        "atMs": 1200,
+        "holdMs": 500
+      }
+    ]
+  }
+}

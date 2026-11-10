@@ -15,6 +15,7 @@ import {
   type LogEntry,
 } from '../../../shared/logger'
 import { FixtureTypes, type DmxLight, type ExtraChannel, type RgbLight } from '../../types'
+import { strobeLight } from '../helpers/testFixtures'
 
 function fixture(overrides: Partial<RgbLight> = {}): RgbLight {
   return {
@@ -228,6 +229,52 @@ describe('FixtureChannelWriter strobe channel', () => {
     writerFor(wire).writeLight('l1', chopping(), output(), 'fast', false)
     expect(wire[5]).toBe(192)
   })
+})
+
+describe('FixtureChannelWriter on a master address its strobe channel shares', () => {
+  const lit = output({ red: 255, green: 0, blue: 128, intensity: 200 })
+
+  it.each([
+    ['not strobing', null, 0],
+    ['strobing', 'fast', 192],
+  ] as const)('writes the colour as the cue holds it while %s', (_label, slot, shared) => {
+    const wire: Record<number, number> = {}
+    const ipc: Record<number, number> = {}
+    const light = fixture({
+      channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 1 },
+    })
+
+    writerFor(wire, ipc).writeLight('l1', light, lit, slot, false)
+
+    expect(wire).toEqual({ 1: shared, 2: 255, 3: 0, 4: 128 })
+    expect(ipc).toEqual(wire)
+  })
+
+  it('scales the colour by the intensity when a colour channel shares the address too', () => {
+    const wire: Record<number, number> = {}
+    const light = fixture({
+      channels: { masterDimmer: 1, red: 1, green: 2, blue: 3, strobeChannel: 1 },
+    })
+
+    writerFor(wire).writeLight('l1', light, lit, null, false)
+
+    expect(wire).toEqual({ 1: 0, 2: 0, 3: 100 })
+  })
+
+  it.each([
+    ['not strobing', null, 0],
+    ['strobing', 'fast', 192],
+  ] as const)(
+    'writes the strobe value on a strobe fixture with one channel while %s',
+    (_label, slot, shared) => {
+      const wire: Record<number, number> = {}
+      const light = strobeLight({ channels: { masterDimmer: 1, strobeChannel: 1 } })
+
+      writerFor(wire).writeLight('l1', light, lit, slot, false)
+
+      expect(wire).toEqual({ 1: shared })
+    },
+  )
 })
 
 describe('strobeChannelChops', () => {

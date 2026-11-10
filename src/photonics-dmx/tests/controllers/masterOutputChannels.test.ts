@@ -3,38 +3,65 @@ import {
   applyMasterToFrame,
   buildMasterChannelPlan,
   CONSOLE_CHANNEL_PLAN,
-  hasDimmerChannel,
+  masterDimmerKind,
   MasterOutputPlans,
 } from '../../controllers/masterOutputChannels'
 import { MasterOutputState } from '../../controllers/MasterOutputState'
-import { rgbLight } from '../helpers/testFixtures'
+import { rgbLight, strobeLight } from '../helpers/testFixtures'
 import type { DmxLight, WireSenderId } from '../../types'
 
-describe('hasDimmerChannel', () => {
-  it('holds for a master address of its own', () => {
+describe('masterDimmerKind', () => {
+  it('is own for a master address of its own', () => {
     expect(
-      hasDimmerChannel(rgbLight({ channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 } })),
-    ).toBe(true)
+      masterDimmerKind(rgbLight({ channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 } })),
+    ).toBe('own')
   })
 
-  it('fails for an unassigned master', () => {
+  it.each([0, 513, 1.5])('is invalid for a master address of %s', (masterDimmer) => {
     expect(
-      hasDimmerChannel(rgbLight({ channels: { masterDimmer: 0, red: 2, green: 3, blue: 4 } })),
-    ).toBe(false)
+      masterDimmerKind(rgbLight({ channels: { masterDimmer, red: 2, green: 3, blue: 4 } })),
+    ).toBe('invalid')
   })
 
-  it('fails for a master address shared with a colour channel', () => {
+  it('is shared for a master address shared with a colour channel', () => {
     expect(
-      hasDimmerChannel(rgbLight({ channels: { masterDimmer: 1, red: 1, green: 2, blue: 3 } })),
-    ).toBe(false)
+      masterDimmerKind(rgbLight({ channels: { masterDimmer: 1, red: 1, green: 2, blue: 3 } })),
+    ).toBe('shared')
   })
 
-  it('fails for a master address shared with an added channel', () => {
+  it('is shared for a master address shared with an added channel', () => {
     const light = rgbLight({
       channels: { masterDimmer: 4, red: 1, green: 2, blue: 3 },
       extraChannels: [{ type: 'white', channel: 4 }],
     })
-    expect(hasDimmerChannel(light)).toBe(false)
+    expect(masterDimmerKind(light)).toBe('shared')
+  })
+
+  it('is own for a master address shared with the strobe channel alone', () => {
+    expect(
+      masterDimmerKind(
+        rgbLight({ channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 1 } }),
+      ),
+    ).toBe('own')
+    expect(masterDimmerKind(strobeLight({ channels: { masterDimmer: 1, strobeChannel: 1 } }))).toBe(
+      'own',
+    )
+  })
+
+  it('is shared for a master address shared with the strobe channel and a colour channel', () => {
+    expect(
+      masterDimmerKind(
+        rgbLight({ channels: { masterDimmer: 1, red: 1, green: 2, blue: 3, strobeChannel: 1 } }),
+      ),
+    ).toBe('shared')
+  })
+
+  it('is shared for a master address a fixed channel pins', () => {
+    const light = rgbLight({
+      channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 5 },
+      extraChannels: [{ type: 'fixed', channel: 1, value: 255 }],
+    })
+    expect(masterDimmerKind(light)).toBe('shared')
   })
 })
 
@@ -97,6 +124,29 @@ describe('applyMasterToFrame', () => {
     const dark = applyMasterToFrame({ 1: 200 }, CONSOLE_CHANNEL_PLAN, master(100, true))
     expect(Object.keys(dark)).toHaveLength(512)
     expect(Object.values(dark).every((value) => value === 0)).toBe(true)
+  })
+})
+
+describe('the master level on a master address the strobe channel shares', () => {
+  it('scales the colour of a par and leaves the strobe value', () => {
+    const plan = buildMasterChannelPlan([
+      rgbLight({ channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 1 } }),
+    ])
+
+    expect(applyMasterToFrame({ 1: 192, 2: 255, 3: 0, 4: 128 }, plan, master(50))).toEqual({
+      1: 192,
+      2: 128,
+      3: 0,
+      4: 64,
+    })
+  })
+
+  it('leaves the one channel of a strobe fixture', () => {
+    const plan = buildMasterChannelPlan([
+      strobeLight({ channels: { masterDimmer: 1, strobeChannel: 1 } }),
+    ])
+
+    expect(applyMasterToFrame({ 1: 192 }, plan, master(50))).toEqual({ 1: 192 })
   })
 })
 
