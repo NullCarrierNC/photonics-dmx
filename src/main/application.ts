@@ -1,5 +1,6 @@
-import { app, ipcMain, net, shell } from 'electron'
+import { app, ipcMain, net, powerMonitor, powerSaveBlocker, shell } from 'electron'
 import { WindowManager } from './WindowManager'
+import { PowerAndSession } from './powerAndSession'
 import { setupIpcHandlers } from './ipc/index'
 import { ControllerManager } from './controllers/ControllerManager'
 import { setupMenu, type HelpMenuActions } from './menu'
@@ -66,6 +67,17 @@ export class Application {
 
     // Create main window
     this.windowManager.createMainWindow()
+
+    const controllers = this.controllerManager
+    new PowerAndSession({
+      powerMonitor,
+      powerSaveBlocker,
+      onWireOutputsChanged: (listener) =>
+        controllers.getChainFanout().outputPacing.onWireRateRecorded(listener),
+      hasEnabledWireOutputs: () =>
+        controllers.getSenderManager().getEnabledWireSenders().length > 0,
+      faultHold: controllers.getFaultHold(),
+    })
 
     const notices = this.createNoticeService()
     this.windowManager.getMainWindow()?.once('ready-to-show', () => notices.start())

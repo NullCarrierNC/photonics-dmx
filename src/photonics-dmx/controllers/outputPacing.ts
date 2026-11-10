@@ -14,6 +14,7 @@ function rateOrZero(hz: number): number {
 export class OutputPacing {
   private publisherHz = 0
   private wireHz = 0
+  private readonly wireRateListeners = new Set<() => void>()
 
   /** Records the rate the DMX publisher sends at. 0 or less when it sends every frame. */
   public setPublisherRateHz(hz: number): void {
@@ -23,6 +24,18 @@ export class OutputPacing {
   /** Records the slowest rate among the enabled wire outputs. 0 or less when none paces itself. */
   public setWireRateHz(hz: number): void {
     this.wireHz = rateOrZero(hz)
+    for (const listener of this.wireRateListeners) listener()
+  }
+
+  /**
+   * Calls `listener` after each wire rate record, which a sender manager makes on every change to
+   * its enabled wire outputs. Returns its unsubscribe.
+   */
+  public onWireRateRecorded(listener: () => void): () => void {
+    this.wireRateListeners.add(listener)
+    return () => {
+      this.wireRateListeners.delete(listener)
+    }
   }
 
   /** The slowest rate a frame reaches the wire at, 0 when every frame is sent. */
