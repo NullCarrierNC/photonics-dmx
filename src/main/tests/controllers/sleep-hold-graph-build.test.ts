@@ -83,11 +83,13 @@ describe('a graph build while the machine sleeps', () => {
     ])
     powerMonitor = new EventEmitter()
     new PowerAndSession({
+      app: new EventEmitter(),
       powerMonitor,
       powerSaveBlocker: { start: () => 1, stop: () => {} },
       onWireOutputsChanged: () => {},
       hasEnabledWireOutputs: () => true,
       faultHold: manager.getFaultHold(),
+      shutdown: () => {},
     })
     publisher.publish(new Map([['front-1', LIT]]))
     expect(WIRES.filter(isLit)).toEqual(WIRES)

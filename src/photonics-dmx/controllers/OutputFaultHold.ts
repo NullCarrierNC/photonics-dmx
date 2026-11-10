@@ -1,5 +1,5 @@
-/** What holds the outputs dark: a controller fault or the machine's sleep. */
-type OutputHolder = 'fault' | 'sleep'
+/** What holds the outputs dark: a controller fault, the machine's sleep or a session end. */
+type OutputHolder = 'fault' | 'sleep' | 'sessionEnd'
 
 /**
  * Whether anything holds every DMX output dark. Owned for the life of the process, so a publisher

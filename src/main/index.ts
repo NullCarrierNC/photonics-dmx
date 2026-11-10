@@ -181,6 +181,7 @@ function onReady(): void {
   try {
     applicationInstance = new Application()
     applicationInstance.flushLogs = closeFileLogWithTimeout
+    applicationInstance.shutdownForSessionEnd = shutdownForSessionEnd
   } catch (err) {
     reportStartupFailure(err)
     return
@@ -266,6 +267,15 @@ async function quitWhenWindowsClose(): Promise<void> {
     return
   }
   await shutdownBeforeQuit()
+}
+
+/**
+ * A Windows shutdown, restart or log off skips before-quit and leaves no time for a page to ask
+ * about unsaved changes, so the shutdown starts at once. A Quit asked for meanwhile does nothing.
+ */
+function shutdownForSessionEnd(): void {
+  quitInProgress = true
+  void shutdownBeforeQuit()
 }
 
 app.on('before-quit', (event) => {

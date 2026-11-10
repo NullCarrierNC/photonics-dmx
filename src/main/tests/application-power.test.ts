@@ -29,17 +29,32 @@ function fakeBlocker(): {
   }
 }
 
-let powerMonitor = new EventEmitter()
-let blocker = fakeBlocker()
-let mainWindow = new EventEmitter()
-
-jest.mock('electron', () => ({
-  app: {
+/** Electron's app, announcing each window as it opens. */
+function fakeApp(): EventEmitter {
+  return Object.assign(new EventEmitter(), {
     getPath: jest.fn(() => '/tmp/photonics-test'),
     getVersion: () => '0.8.0',
     isPackaged: false,
     quit: jest.fn(),
     exit: jest.fn(),
+  })
+}
+
+let electronApp = fakeApp()
+let powerMonitor = new EventEmitter()
+let blocker = fakeBlocker()
+let mainWindow = new EventEmitter()
+
+/** Opens a window the way Electron does, announcing it on the app. */
+function openWindow(): EventEmitter {
+  const window = new EventEmitter()
+  electronApp.emit('browser-window-created', {}, window)
+  return window
+}
+
+jest.mock('electron', () => ({
+  get app() {
+    return electronApp
   },
   ipcMain: {},
   net: { fetch: jest.fn() },
@@ -55,7 +70,9 @@ jest.mock('electron', () => ({
 jest.mock('../WindowManager', () => ({
   WindowManager: jest.fn(() => ({
     setControllerManager: jest.fn(),
-    createMainWindow: jest.fn(),
+    createMainWindow: jest.fn(() => {
+      mainWindow = openWindow()
+    }),
     getMainWindow: () => mainWindow,
     closeAllWindows: jest.fn(async () => {}),
   })),
@@ -146,9 +163,9 @@ describe('Application power and session wiring', () => {
   }
 
   beforeEach(async () => {
+    electronApp = fakeApp()
     powerMonitor = new EventEmitter()
     blocker = fakeBlocker()
-    mainWindow = new EventEmitter()
     sacnSends = jest.spyOn(SacnSender.prototype, 'send')
     pacing = new OutputPacing()
     faultHold = new OutputFaultHold()
@@ -203,5 +220,58 @@ describe('Application power and session wiring', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
 
     expect(isDark()).toBe(true)
+  })
+
+  it('holds the wire dark and starts the shutdown when Windows ends the session', async () => {
+    await showLookOnSacn()
+    let darkAtShutdown = false
+    const shutdown = jest.fn(() => {
+      darkAtShutdown = isDark()
+    })
+    application.shutdownForSessionEnd = shutdown
+
+    mainWindow.emit('query-session-end')
+
+    expect(shutdown).toHaveBeenCalledTimes(1)
+    expect(darkAtShutdown).toBe(true)
+  })
+
+  it('ends the session dark from a main window opened later, and only once', async () => {
+    await showLookOnSacn()
+    let darkAtShutdown = false
+    const shutdown = jest.fn(() => {
+      darkAtShutdown = isDark()
+    })
+    application.shutdownForSessionEnd = shutdown
+    const firstMainWindow = mainWindow
+    const popOut = openWindow()
+
+    firstMainWindow.emit('closed')
+    mainWindow = openWindow()
+    mainWindow.emit('query-session-end')
+    popOut.emit('session-end')
+
+    expect(shutdown).toHaveBeenCalledTimes(1)
+    expect(darkAtShutdown).toBe(true)
+    expect(
+      firstMainWindow.listenerCount('query-session-end') +
+        firstMainWindow.listenerCount('session-end'),
+    ).toBe(0)
+  })
+
+  it('ends the session dark from a pop-out left open after the main window closed', async () => {
+    await showLookOnSacn()
+    let darkAtShutdown = false
+    const shutdown = jest.fn(() => {
+      darkAtShutdown = isDark()
+    })
+    application.shutdownForSessionEnd = shutdown
+    const popOut = openWindow()
+
+    mainWindow.emit('closed')
+    popOut.emit('query-session-end')
+
+    expect(shutdown).toHaveBeenCalledTimes(1)
+    expect(darkAtShutdown).toBe(true)
   })
 })

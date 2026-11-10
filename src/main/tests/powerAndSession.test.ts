@@ -92,7 +92,9 @@ describe('PowerAndSession', () => {
   let senders: SenderManager
   let publisher: DmxPublisher
   let powerMonitor: EventEmitter
+  let mainWindow: EventEmitter
   let blocker: ReturnType<typeof fakeBlocker>
+  let shutdown: jest.Mock<() => void>
   let sends: Record<WireName, jest.SpiedFunction<SacnSender['send']>>
 
   /** The universe each wire sender was last handed. */
@@ -163,14 +165,20 @@ describe('PowerAndSession', () => {
     })
     publisher.updateActiveRigs([rig])
     powerMonitor = new EventEmitter()
+    mainWindow = new EventEmitter()
     blocker = fakeBlocker()
+    shutdown = jest.fn()
+    const app = new EventEmitter()
     new PowerAndSession({
+      app,
       powerMonitor,
       powerSaveBlocker: blocker,
       onWireOutputsChanged: (listener) => pacing.onWireRateRecorded(listener),
       hasEnabledWireOutputs: () => senders.getEnabledWireSenders().length > 0,
       faultHold,
+      shutdown,
     })
+    app.emit('browser-window-created', {}, mainWindow)
   })
 
   afterEach(async () => {
@@ -311,6 +319,46 @@ describe('PowerAndSession', () => {
       await settle()
 
       expect(darkOutputs()).toEqual(['sacn', 'artnet', 'enttecpro'])
+    })
+  })
+
+  describe('Windows session end', () => {
+    it.each(['query-session-end', 'session-end'])(
+      'sends every enabled output the zero universe on %s before the shutdown starts',
+      async (event) => {
+        await enableEveryWire()
+        await showLook()
+        let darkAtShutdown: WireName[] = []
+        shutdown.mockImplementation(() => {
+          darkAtShutdown = darkOutputs()
+        })
+
+        mainWindow.emit(event)
+
+        expect(shutdown).toHaveBeenCalledTimes(1)
+        expect(darkAtShutdown).toEqual(['sacn', 'artnet', 'enttecpro'])
+      },
+    )
+
+    it('keeps the outputs dark on a resume after the session ends during sleep', async () => {
+      await enableEveryWire()
+      await showLook()
+
+      powerMonitor.emit('suspend')
+      mainWindow.emit('query-session-end')
+      powerMonitor.emit('resume')
+      await settle()
+
+      expect(darkOutputs()).toEqual(['sacn', 'artnet', 'enttecpro'])
+    })
+
+    it('starts the shutdown once when Windows asks and then ends the session', async () => {
+      await enableEveryWire()
+
+      mainWindow.emit('query-session-end')
+      mainWindow.emit('session-end')
+
+      expect(shutdown).toHaveBeenCalledTimes(1)
     })
   })
 })

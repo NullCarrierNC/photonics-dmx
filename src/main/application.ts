@@ -44,6 +44,9 @@ export class Application {
    */
   public flushLogs: (() => Promise<void>) | null = null
 
+  /** The entry point's shutdown for a Windows session end, handed down like {@link flushLogs}. */
+  public shutdownForSessionEnd: (() => void) | null = null
+
   constructor() {
     this.windowManager = new WindowManager()
     this.controllerManager = new ControllerManager()
@@ -65,11 +68,10 @@ export class Application {
     // Set controller manager in window manager for window state persistence
     this.windowManager.setControllerManager(this.controllerManager)
 
-    // Create main window
-    this.windowManager.createMainWindow()
-
+    // Ahead of the main window, so its session end is watched like every later window's.
     const controllers = this.controllerManager
     new PowerAndSession({
+      app,
       powerMonitor,
       powerSaveBlocker,
       onWireOutputsChanged: (listener) =>
@@ -77,7 +79,11 @@ export class Application {
       hasEnabledWireOutputs: () =>
         controllers.getSenderManager().getEnabledWireSenders().length > 0,
       faultHold: controllers.getFaultHold(),
+      shutdown: () => this.shutdownForSessionEnd?.(),
     })
+
+    // Create main window
+    this.windowManager.createMainWindow()
 
     const notices = this.createNoticeService()
     this.windowManager.getMainWindow()?.once('ready-to-show', () => notices.start())
