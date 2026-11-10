@@ -75,6 +75,15 @@ export class AudioCaptureManager {
   private config: AudioConfig
   private isCapturing = false
 
+  /** Told once, with a message for the user, when capture stops without a stop() asking it to. */
+  private readonly onCaptureLost: ((message: string) => void) | undefined
+  /** The device's name as the browser reports it, for the message when it goes away. */
+  private deviceLabel = ''
+  /** Set once the context has run, so a context still starting up is left to start. */
+  private contextHasRun = false
+  /** True from a pause until the context runs again, so each pause gets one resume. */
+  private contextPaused = false
+
   /** Serialises device opens so two starts cannot hold two devices. */
   private startQueue: Promise<void> = Promise.resolve()
   /** True while a device is being opened, which tells an early stop from an idle one. */
@@ -113,8 +122,9 @@ export class AudioCaptureManager {
   private gatedBuffer: Uint8Array | null = null
   private readonly VALUE_CHANGE_THRESHOLD = 0.01 // Only update if values changed by >1%
 
-  constructor(config?: Partial<AudioConfig>) {
+  constructor(config?: Partial<AudioConfig>, onCaptureLost?: (message: string) => void) {
     this.config = { ...DEFAULT_CONFIG, ...config }
+    this.onCaptureLost = onCaptureLost
     this.beatDetector = new BeatDetector(this.config.beatDetection)
     this.multibandOnset = new MultibandOnsetDetector([])
     this.keyDetector = new KeyDetector()
@@ -180,6 +190,7 @@ export class AudioCaptureManager {
       )
 
       this.isCapturing = true
+      this.watchForCaptureLoss()
       this.frameIndex = 0
       this.beatDetector.reset()
       this.multibandOnset.reset()
@@ -241,9 +252,74 @@ export class AudioCaptureManager {
     this.audioContext = null
   }
 
+  /**
+   * Listens for the device going away (its track ends) and for the system closing or pausing
+   * the context. Every stop path removes these first, so closing the device ourselves is never
+   * reported.
+   */
+  private watchForCaptureLoss(): void {
+    const tracks = this.stream?.getAudioTracks() ?? []
+    this.deviceLabel = tracks[0]?.label ?? ''
+    tracks.forEach((track) => track.addEventListener('ended', this.handleTrackEnded))
+    this.contextHasRun = this.audioContext?.state === 'running'
+    this.contextPaused = false
+    this.audioContext?.addEventListener('statechange', this.handleContextStateChange)
+  }
+
+  private unwatchCaptureLoss(): void {
+    this.stream
+      ?.getAudioTracks()
+      .forEach((track) => track.removeEventListener('ended', this.handleTrackEnded))
+    this.audioContext?.removeEventListener('statechange', this.handleContextStateChange)
+  }
+
+  private readonly handleTrackEnded = (): void => {
+    const device = this.deviceLabel ? `"${this.deviceLabel}"` : 'The audio input'
+    this.reportCaptureLost(
+      `${device} was disconnected or stopped responding, so audio is off. Switch it back on once the device is connected.`,
+    )
+  }
+
+  /**
+   * A closed context is lost. Any other state after running (suspended, or Chromium's interrupted)
+   * is a pause: capture stays on, one resume is tried, and a refused resume waits for the context
+   * to run or close.
+   */
+  private readonly handleContextStateChange = (): void => {
+    const context = this.audioContext
+    if (!context) return
+    if (context.state === 'running') {
+      this.contextHasRun = true
+      this.contextPaused = false
+      return
+    }
+    if (context.state === 'closed') {
+      const device = this.deviceLabel ? `"${this.deviceLabel}"` : 'the audio input'
+      this.reportCaptureLost(
+        `The system stopped processing sound from ${device}, so audio is off. Switch it back on to try again.`,
+      )
+      return
+    }
+    if (!this.contextHasRun || this.contextPaused) return
+    this.contextPaused = true
+    log.warn(`Audio context is ${context.state}, resuming it`)
+    context
+      .resume()
+      .catch((error) => log.warn('Audio context did not resume, waiting for it to run:', error))
+  }
+
+  /** Releases the device and tells the owner, once. */
+  private reportCaptureLost(message: string): void {
+    if (!this.isCapturing) return
+    log.warn(`Audio capture lost: ${message}`)
+    this.stop()
+    this.onCaptureLost?.(message)
+  }
+
   /** Give back whatever a failed start had already taken. */
   private releasePartialStart(): void {
     try {
+      this.unwatchCaptureLoss()
       this.source?.disconnect()
       this.stream?.getTracks().forEach((track) => track.stop())
       this.closeAudioContext()
@@ -274,6 +350,8 @@ export class AudioCaptureManager {
     }
 
     log.info('Stopping audio capture...')
+
+    this.unwatchCaptureLoss()
 
     // Clear audio data atom
     store.set(audioDataAtom, null)
