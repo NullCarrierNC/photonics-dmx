@@ -5,6 +5,7 @@ import {
   type MixableChannelType,
 } from '../../../photonics-dmx/types'
 import { EMITTER_PRIMARIES } from '../../../photonics-dmx/helpers/colorChannelMixer'
+import { masterDimmerKind } from '../../../photonics-dmx/controllers/masterOutputChannels'
 import { EXTRA_CHANNEL_TYPE_LABELS, extraChannelDisplayLabel } from './lightChannelDisplay'
 
 /**
@@ -116,7 +117,10 @@ export function getDmxPreviewLightColor(
     const red = dmxValues[rgbChannels.red] || 0
     const green = dmxValues[rgbChannels.green] || 0
     const blue = dmxValues[rgbChannels.blue] || 0
-    const dimmer = dmxValues[rgbChannels.masterDimmer] ?? 0
+    // A fixture whose master address is shared has no dimmer of its own and shows its colour
+    // channels as they stand.
+    const dimmerless = masterDimmerKind(light) === 'shared'
+    const dimmer = dimmerless ? 255 : dmxValues[rgbChannels.masterDimmer] ?? 0
     const scale = dimmer / 255
 
     const mixed = mixPreviewRgb(light, dmxValues, { red, green, blue })
@@ -127,7 +131,7 @@ export function getDmxPreviewLightColor(
         g: Math.round(mixed.g * scale),
         b: Math.round(mixed.b * scale),
       },
-      dimmer === 0,
+      dimmerless || dimmer === 0,
       use3dOffGrey,
     )
   }

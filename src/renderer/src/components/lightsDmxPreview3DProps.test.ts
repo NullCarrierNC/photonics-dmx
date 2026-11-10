@@ -94,6 +94,32 @@ describe('masterDimmer01', () => {
       }),
     ).toBe(0)
   })
+
+  it('reads a fixture with no dimmer of its own by its brightest colour channel', () => {
+    const dimmerless = fixture({ channels: { masterDimmer: 11, red: 11, green: 12, blue: 13 } })
+    expect(masterDimmer01(dimmerless, { 11: 0, 12: 0, 13: 200 })).toBeCloseTo(200 / 255)
+    expect(masterDimmer01(dimmerless, { 11: 0, 12: 0, 13: 0 })).toBe(0)
+  })
+
+  it('reads a master address its strobe channel shares as the dimmer', () => {
+    const shared = fixture({
+      channels: { masterDimmer: 10, red: 11, green: 12, blue: 13, strobeChannel: 10 },
+    })
+    expect(masterDimmer01(shared, { 10: 0, 11: 255, 12: 0, 13: 128 })).toBe(0)
+    expect(masterDimmer01(shared, { 10: 192, 11: 255, 12: 0, 13: 128 })).toBeCloseTo(192 / 255)
+  })
+
+  it('reads a master address its strobe channel and a colour channel share by the brightest colour', () => {
+    const mixed = fixture({
+      channels: { masterDimmer: 11, red: 11, green: 12, blue: 13, strobeChannel: 11 },
+    })
+    expect(masterDimmer01(mixed, { 11: 0, 12: 0, 13: 100 })).toBeCloseTo(100 / 255)
+  })
+
+  it('reads a fixture with no valid master address as closed', () => {
+    const unassigned = fixture({ channels: { masterDimmer: 0, red: 11, green: 12, blue: 13 } })
+    expect(masterDimmer01(unassigned, { 11: 255, 12: 0, 13: 0 })).toBe(0)
+  })
 })
 
 describe('fixtureMount', () => {
