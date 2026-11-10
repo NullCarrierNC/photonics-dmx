@@ -42,6 +42,7 @@ import { checkHandlerOwnedCueTypes } from './handlerOwnedCueCheck'
 import { checkStrobeGroupOutsideStrobeCues } from './strobeGroupCheck'
 import { checkStrobeCuesSavedPrimary } from './strobeCueStyleCheck'
 import { checkLightArrayAndGroupTexts } from './lightArrayTextCheck'
+import { checkEventForks, eventForkWarnings } from './eventForkCheck'
 import {
   actionLiteralIssues,
   compareOperandIssue,
@@ -120,6 +121,7 @@ export function __resetCueSemanticChecksForTests(): void {
   registerCueSemanticCheck(checkHandlerOwnedCueTypes)
   registerCueSemanticCheck(checkStrobeGroupOutsideStrobeCues)
   registerCueSemanticCheck(checkStrobeCuesSavedPrimary)
+  registerCueSemanticCheck(checkEventForks)
 }
 
 /**
@@ -258,6 +260,7 @@ registerCueSemanticCheck(checkLightArrayAndGroupTexts)
 registerCueSemanticCheck(checkHandlerOwnedCueTypes)
 registerCueSemanticCheck(checkStrobeGroupOutsideStrobeCues)
 registerCueSemanticCheck(checkStrobeCuesSavedPrimary)
+registerCueSemanticCheck(checkEventForks)
 
 function runCueFileValidation<T extends NodeCueFile>(
   spec: CueFileValidationSpec<T>,
@@ -574,6 +577,11 @@ function validateEffectsOneByOne<T extends EffectFile>(
   for (const graph of graphs) actionLiteralWarnings(graph, warnings)
   for (const graph of graphs) logicLiteralWarnings(graph, warnings)
   for (const graph of graphs) arrayCompareWarnings(graph, warnings)
+  for (const effect of file.effects) {
+    warnings.push(
+      ...eventForkWarnings(`effect '${effect.name}'`, effect.nodes ?? {}, effect.connections ?? []),
+    )
+  }
 
   return {
     valid: true,

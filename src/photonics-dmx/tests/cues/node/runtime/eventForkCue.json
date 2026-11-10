@@ -1,0 +1,166 @@
+{
+  "version": 2,
+  "mode": "yarg",
+  "group": {
+    "id": "event-fork",
+    "name": "Event Fork"
+  },
+  "cues": [
+    {
+      "id": "fork-default",
+      "name": "Default",
+      "cueType": "Default",
+      "style": "primary",
+      "kind": "lighting",
+      "nodes": {
+        "events": [
+          {
+            "id": "start",
+            "type": "event",
+            "eventType": "cue-started"
+          }
+        ],
+        "actions": [
+          {
+            "id": "a1",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "blue"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "medium"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 100
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 0
+            }
+          }
+        ],
+        "logic": [
+          {
+            "id": "d1",
+            "type": "logic",
+            "logicType": "delay",
+            "delayTime": {
+              "source": "literal",
+              "value": 50
+            }
+          },
+          {
+            "id": "d2",
+            "type": "logic",
+            "logicType": "delay",
+            "delayTime": {
+              "source": "literal",
+              "value": 50
+            }
+          }
+        ],
+        "eventRaisers": [
+          {
+            "id": "r0",
+            "type": "event-raiser",
+            "eventName": "tick"
+          },
+          {
+            "id": "r1",
+            "type": "event-raiser",
+            "eventName": "tick"
+          },
+          {
+            "id": "r2",
+            "type": "event-raiser",
+            "eventName": "tick"
+          }
+        ],
+        "eventListeners": [
+          {
+            "id": "l1",
+            "type": "event-listener",
+            "eventName": "tick"
+          },
+          {
+            "id": "l2",
+            "type": "event-listener",
+            "eventName": "tick"
+          }
+        ],
+        "effectRaisers": []
+      },
+      "connections": [
+        {
+          "from": "start",
+          "to": "a1"
+        },
+        {
+          "from": "a1",
+          "to": "r0"
+        },
+        {
+          "from": "l1",
+          "to": "d1"
+        },
+        {
+          "from": "d1",
+          "to": "r1"
+        },
+        {
+          "from": "l2",
+          "to": "d2"
+        },
+        {
+          "from": "d2",
+          "to": "r2"
+        }
+      ],
+      "variables": [],
+      "events": [
+        {
+          "name": "tick"
+        }
+      ],
+      "effects": []
+    }
+  ]
+}
