@@ -1,6 +1,7 @@
 import type { AudioCueHandler } from '../cueHandlers/AudioCueHandler'
 import { DEFAULT_AUDIO_CONFIG } from '../listeners/Audio/AudioConfig'
 import type { AudioConfig, AudioLightingData } from '../listeners/Audio/AudioTypes'
+import { hfc } from '../listeners/Audio/SpectralFeatureExtractor'
 import type { FrameTransient, SimDriver } from './FrameDriver'
 
 /** Live audio state shared across dispatched frames. */
@@ -57,13 +58,15 @@ export class AudioFrameDriver implements SimDriver {
 
 /**
  * One audio analysis frame at the state's level and tempo, its spectrum flat at that level so every
- * band and the overall energy read the same value.
+ * band and the overall energy read the same value, and its HFC read from that spectrum as the audio
+ * capture reads it.
  */
 export function audioAnalysisFrame(
   state: Pick<AudioFrameState, 'level' | 'bpm'>,
   beat: boolean,
 ): AudioLightingData {
   const level = Math.max(0, Math.min(1, state.level))
+  const spectrum = new Array<number>(CONFIG.fftSize / 2).fill(Math.round(level * 255))
   return {
     timestamp: Date.now(),
     overallLevel: level,
@@ -71,8 +74,9 @@ export function audioAnalysisFrame(
     beatDetected: beat,
     energy: level,
     amplitude: level,
-    rawFrequencyData: new Array<number>(CONFIG.fftSize / 2).fill(Math.round(level * 255)),
+    rawFrequencyData: spectrum,
     sampleRate: SAMPLE_RATE,
     fftSize: CONFIG.fftSize,
+    hfcOnset: hfc(spectrum),
   }
 }

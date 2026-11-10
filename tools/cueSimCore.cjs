@@ -42,17 +42,41 @@ const SIMULATOR_OPTIONS = {
 const SCENARIOS = {
   yarg: [
     { at: 300, event: 'keyframe-first' },
+    { at: 450, event: 'drum-blue-cymbal' },
     { at: 600, event: 'drum-red' },
+    { at: 700, event: 'drum-yellow' },
     { at: 800, event: 'guitar-blue' },
+    { at: 900, event: 'drum-green-cymbal' },
     { at: 1000, event: 'keyframe-next' },
+    { at: 1100, event: 'drum-blue' },
     { at: 1200, event: 'vocal-note' },
+    { at: 1350, event: 'drum-yellow-cymbal' },
     { at: 1500, event: 'drum-kick' },
+    { at: 1650, event: 'drum-green' },
     { at: 1800, event: 'keyframe-next' },
+    { at: 1900, event: 'guitar-open' },
+    { at: 1950, event: 'guitar-green' },
+    { at: 2000, event: 'guitar-red' },
+    { at: 2050, event: 'guitar-yellow' },
     { at: 2100, event: 'bass-green' },
+    { at: 2150, event: 'guitar-orange' },
+    { at: 2200, event: 'bass-open' },
+    { at: 2250, event: 'bass-red' },
+    { at: 2300, event: 'bass-yellow' },
+    { at: 2350, event: 'bass-blue' },
     { at: 2400, event: 'vocal-note-off' },
+    { at: 2450, event: 'bass-orange' },
     { at: 2600, event: 'keyframe-previous' },
+    { at: 2700, event: 'keys-open' },
+    { at: 2750, event: 'keys-green' },
+    { at: 2800, event: 'keys-red' },
+    { at: 2850, event: 'keys-yellow' },
+    { at: 2900, event: 'keys-blue' },
+    { at: 2950, event: 'keys-orange' },
     { at: 3000, venue: 'Small' },
     { at: 3200, event: 'keyframe-next' },
+    { at: 3400, event: 'drum-blue-cymbal' },
+    { at: 3600, event: 'drum-green-cymbal' },
   ],
   rb3: [
     { at: 0, ledBanks: { red: 0b00001111, green: 0, blue: 0, yellow: 0 } },
@@ -101,6 +125,178 @@ function scenarioFor(domain, cue) {
 }
 
 const DOMAINS = /** @type {const} */ (['yarg', 'rb3', 'audio'])
+
+/**
+ * @param {'yarg' | 'rb3' | 'audio'} domain
+ * @param {Array<{ at: number, event?: string, bpm?: number, level?: number,
+ *   starPower?: boolean[], ledBanks?: { red: number, green: number, blue: number, yellow: number },
+ *   fog?: boolean }>} steps the steps a fixed run plays
+ * @returns {Set<string>} the event types the run raises: the cue lifecycle events, the beats and
+ *   measures its tempo draws, each step's event, and the edges of the vocal, star power, LED and
+ *   fog state its steps set
+ */
+function eventsPlayed(domain, steps) {
+  const played = new Set(['cue-started', 'cue-called'])
+  const ordered = [...steps].sort((a, b) => a.at - b.at)
+  if (SETTINGS.bpm > 0 || ordered.some((step) => (step.bpm ?? 0) > 0)) {
+    played.add('beat')
+    if (domain !== 'audio') played.add('measure')
+  }
+  if (domain === 'audio') {
+    // An audio frame carries a beat and nothing else a step can name.
+    if (ordered.some((step) => step.event !== undefined)) played.add('beat')
+    return played
+  }
+  let vocal = false
+  let starPower = [false, false, false, false]
+  let leds = 0
+  let fog = false
+  for (const step of ordered) {
+    if (step.starPower) {
+      const now = starPower.map((_, player) => step.starPower[player] === true)
+      now.forEach((on, player) => {
+        if (on !== starPower[player]) played.add(`star-power-${player + 1}-${on ? 'on' : 'off'}`)
+      })
+      starPower = now
+    }
+    if (step.ledBanks) {
+      const { red, green, blue, yellow } = step.ledBanks
+      const mask = (red | green | blue | yellow) & 0xff
+      for (let position = 0; position < 8; position++) {
+        const was = (leds & (1 << position)) !== 0
+        const lit = (mask & (1 << position)) !== 0
+        if (lit && !was) played.add(`led-${position + 1}`)
+        if (was && !lit) played.add(`led-${position + 1}-off`)
+      }
+      leds = mask
+    }
+    if (step.fog !== undefined && step.fog !== fog) {
+      played.add(step.fog ? 'fog-on' : 'fog-off')
+      fog = step.fog
+    }
+    if (step.event === 'vocal-note' || step.event === 'vocal-note-off') {
+      const singing = step.event === 'vocal-note'
+      if (singing !== vocal) played.add(step.event)
+      vocal = singing
+    } else if (step.event !== undefined) {
+      played.add(step.event)
+      if (step.event.startsWith('keyframe-')) played.add('keyframe')
+    }
+  }
+  return played
+}
+
+/**
+ * @param {unknown} graph a cue or effect as its library file holds it
+ * @param {ReadonlySet<string>} vocabulary every event name of its domain
+ * @returns {{ nodes: Array<{ id: string, eventType: string }>, literals: string[] }} its event
+ *   nodes, and each literal value that names an event, sorted, as an action's wait and an effect
+ *   parameter passed to a wait name them
+ */
+function eventsListenedFor(graph, vocabulary) {
+  /** @type {Array<{ id: string, eventType: string }>} */
+  const nodes = []
+  /** @type {Set<string>} */
+  const literals = new Set()
+  const visit = (/** @type {unknown} */ node) => {
+    if (Array.isArray(node)) {
+      node.forEach(visit)
+      return
+    }
+    if (!node || typeof node !== 'object') return
+    const record = /** @type {Record<string, unknown>} */ (node)
+    if (record.type === 'event' && typeof record.eventType === 'string') {
+      nodes.push({ id: String(record.id), eventType: record.eventType })
+    }
+    if (
+      record.source === 'literal' &&
+      typeof record.value === 'string' &&
+      vocabulary.has(record.value)
+    ) {
+      literals.add(record.value)
+    }
+    Object.values(record).forEach(visit)
+  }
+  visit(graph)
+  return { nodes, literals: [...literals].sort() }
+}
+
+/**
+ * @param {unknown} graph @param {ReadonlySet<string>} vocabulary
+ * @returns {string[]} every event type it listens for, by node or literal, sorted
+ */
+function eventTypesListenedFor(graph, vocabulary) {
+  const { nodes, literals } = eventsListenedFor(graph, vocabulary)
+  return [...new Set([...nodes.map(({ eventType }) => eventType), ...literals])].sort()
+}
+
+/**
+ * @typedef {{ file: string, library: { group?: { id?: string },
+ *   cues?: Array<Record<string, unknown>>,
+ *   effects?: Array<Record<string, unknown>> } }} LibraryFile
+ */
+
+/**
+ * An audio cue's event nodes count as played once its fixed run starts them, since whether a band
+ * trigger or HFC gate fires depends on the frames it reads.
+ * @param {{
+ *   domain: 'yarg' | 'rb3' | 'audio',
+ *   cues: LibraryFile[],
+ *   effects: LibraryFile[],
+ *   vocabulary: ReadonlySet<string>,
+ *   nodesRun?: Map<string, ReadonlySet<string>>,
+ * }} input `nodesRun` holds the nodes each audio cue's fixed run ran, by cue key
+ * @returns {string[]} one problem per event a cue or effect listens for that the fixed run never
+ *   plays, and per audio event node it never starts
+ */
+function unplayedEventProblems({ domain, cues, effects, vocabulary, nodesRun }) {
+  /** @type {string[]} */
+  const problems = []
+  for (const { file, library } of cues) {
+    const groupId = library.group?.id ?? file.replace(/\.json$/, '')
+    const simulated = [
+      ...cuesInLibrary(domain, file, library),
+      ...motionCuesInLibrary(domain, file, library),
+    ]
+    simulated.forEach(({ key, cue }, index) => {
+      const graph = library.cues?.[index]
+      const played = eventsPlayed(domain, scenarioFor(domain, cue))
+      const unplayed = (/** @type {string} */ event) =>
+        `${key} listens for ${event}, which its fixed run never plays`
+      if (domain !== 'audio') {
+        for (const event of eventTypesListenedFor(graph, vocabulary)) {
+          if (!played.has(event)) problems.push(unplayed(event))
+        }
+        return
+      }
+      const { nodes, literals } = eventsListenedFor(graph, vocabulary)
+      const ran = nodesRun?.get(key)
+      for (const { id, eventType } of nodes) {
+        if (!ran?.has(`${groupId}:${graph?.id}:${id}`)) {
+          problems.push(
+            `${key} listens for ${eventType} at ${id}, which its fixed run never starts`,
+          )
+        }
+      }
+      for (const event of literals) {
+        if (!played.has(event)) problems.push(unplayed(event))
+      }
+    })
+  }
+  const played = eventsPlayed(domain, SCENARIOS[domain])
+  for (const { file, library } of effects) {
+    for (const effect of library.effects ?? []) {
+      for (const event of eventTypesListenedFor(effect, vocabulary)) {
+        if (!played.has(event)) {
+          problems.push(
+            `${file} effect ${effect.id} listens for ${event}, which the ${domain} fixed run never plays`,
+          )
+        }
+      }
+    }
+  }
+  return problems
+}
 
 /** @param {string} text @returns {number} 32-bit FNV-1a */
 function fnv1a(text) {
@@ -642,6 +838,7 @@ module.exports = {
   SCENARIOS,
   scenarioFor,
   DOMAINS,
+  unplayedEventProblems,
   seededRandom,
   cuesInLibrary,
   motionCuesInLibrary,
