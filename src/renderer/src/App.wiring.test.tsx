@@ -13,6 +13,7 @@ import {
   dmxRigsLoadedAtom,
   myDmxLightsAtom,
   senderSacnEnabledAtom,
+  sendersNotReachingNetworkAtom,
 } from './atoms'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { Pages } from './types'
@@ -184,6 +185,7 @@ describe('App', () => {
                 opendmx: false,
                 ipc: false,
               },
+              notReachingNetwork: {},
             })
         }),
     )
@@ -194,6 +196,44 @@ describe('App', () => {
     await act(async () => answerStatus())
 
     expect(store.get(senderSacnEnabledAtom)).toBe(false)
+  })
+
+  it('holds a sender main reports as not reaching the network until it recovers', async () => {
+    const store = getDefaultStore()
+    renderApp(Pages.Status, store)
+
+    act(() =>
+      emitIpc(RENDERER_RECEIVE.SENDER_NETWORK_STATE, {
+        sender: 'artnet',
+        failing: true,
+        error: 'send EHOSTUNREACH 10.0.0.5:6454',
+      }),
+    )
+    expect(store.get(sendersNotReachingNetworkAtom)).toEqual({
+      artnet: 'send EHOSTUNREACH 10.0.0.5:6454',
+    })
+
+    act(() => emitIpc(RENDERER_RECEIVE.SENDER_NETWORK_STATE, { sender: 'artnet', failing: false }))
+    expect(store.get(sendersNotReachingNetworkAtom)).toEqual({})
+  })
+
+  it('shows a sender main reported as not reaching the network before the window opened', async () => {
+    jest.mocked(ipcApi.getSystemStatus).mockResolvedValue({
+      success: true,
+      isYargEnabled: false,
+      isRb3Enabled: false,
+      liveInput: null,
+      rb3Mode: 'none',
+      senderStatus: { sacn: false, artnet: true, enttecpro: false, opendmx: false, ipc: false },
+      notReachingNetwork: { artnet: 'send EHOSTUNREACH 10.0.0.5:6454' },
+    })
+    const { store } = renderApp()
+
+    await waitFor(() =>
+      expect(store.get(sendersNotReachingNetworkAtom)).toEqual({
+        artnet: 'send EHOSTUNREACH 10.0.0.5:6454',
+      }),
+    )
   })
 
   it('routes the current page and follows a page change', async () => {

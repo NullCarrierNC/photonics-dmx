@@ -38,6 +38,8 @@ export type SenderLetGoRecords = Map<string, Promise<void>>
 /** A sender's run of sends that did not reach the network, from the first of them. */
 interface FailingRun {
   since: number
+  /** The message of the failure that opened the run. */
+  error: string
   /** The run has lasted long enough and the sender is being turned off. */
   turningOff: boolean
 }
@@ -631,6 +633,11 @@ export class SenderManager {
     return true
   }
 
+  /** Each sender with an open failing run, with the message of the failure that opened it. */
+  public getFailingRunErrors(): Record<string, string> {
+    return Object.fromEntries([...this.failingRuns].map(([id, run]) => [id, run.error]))
+  }
+
   /** Registers a listener for each failing run of a sender opening and closing. */
   public onNetworkState(listener: (state: SenderNetworkStatePayload) => void): void {
     this.eventEmitter.on('SenderNetworkState', listener)
@@ -645,7 +652,7 @@ export class SenderManager {
     const now = monotonicNowMs()
     const run = this.failingRuns.get(senderId)
     if (!run) {
-      this.failingRuns.set(senderId, { since: now, turningOff: false })
+      this.failingRuns.set(senderId, { since: now, error: error.message, turningOff: false })
       log.warn(`Sender "${senderId}" is not reaching the network and keeps sending:`, error.message)
       this.emitNetworkState({ sender: senderId, failing: true, error: error.message })
       return

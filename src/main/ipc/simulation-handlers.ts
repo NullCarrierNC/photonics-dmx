@@ -87,7 +87,10 @@ export type SimulationHost = Pick<
     domain: NetCueMode,
   ): Pick<TestEffectRunner, 'startTestEffect' | 'setRb3LedState' | 'setStarPower'>
   getListenerLifecycle(): { yargRb3: Pick<ListenerCoordinator, 'getRb3Mode'> }
-  getSenderLifecycle(): Pick<SenderLifecycleController, 'getOutputSenderStatus'>
+  getSenderLifecycle(): Pick<
+    SenderLifecycleController,
+    'getOutputSenderStatus' | 'getSendersNotReachingNetwork'
+  >
 }
 
 /** The simulations the Cue Simulation page starts and stops on their own. */
@@ -679,6 +682,7 @@ export function setupSimulationHandlers(ipcMain: IpcMain, controllerManager: Sim
       liveInput: hostLiveInput(controllerManager),
       rb3Mode: controllerManager.getListenerLifecycle().yargRb3.getRb3Mode(),
       senderStatus: controllerManager.getSenderLifecycle().getOutputSenderStatus(),
+      notReachingNetwork: controllerManager.getSenderLifecycle().getSendersNotReachingNetwork(),
     }
   })
 }

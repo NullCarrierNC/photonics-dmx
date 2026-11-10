@@ -73,6 +73,7 @@ describe('a main window opened while main runs audio and a sender', () => {
       isYargEnabled: false,
       isRb3Enabled: false,
       senderStatus: { sacn: true, artnet: false, enttecpro: false, opendmx: false, ipc: false },
+      notReachingNetwork: {},
     } as never)
 
     render(
@@ -105,6 +106,7 @@ describe('a main window opened while main runs audio and a sender', () => {
       isYargEnabled: false,
       isRb3Enabled: false,
       senderStatus: { sacn, artnet: false, enttecpro: false, opendmx: false, ipc: false },
+      notReachingNetwork: {},
     })
     ipcApiMock.getAudioEnabled.mockResolvedValue(false as never)
     ipcApiMock.getSystemStatus.mockResolvedValue(status(false) as never)

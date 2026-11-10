@@ -162,6 +162,25 @@ describe('sACN through a failed send', () => {
   })
 })
 
+describe('sACN not reaching the network when a window reads the sender status', () => {
+  it('reports the open run until a frame gets through', async () => {
+    const controller = lifecycle()
+    const running = controller.getSenderManager()
+    await running.enableSender('sacn', 'sacn', SACN_CONFIG)
+    const socket = fakeSockets.find((s) => s.bound === 5568)!
+
+    const first = running.send('sacn', { 1: 255 })
+    socket.sends[socket.sends.length - 1].callback?.(netError('ENOBUFS', '239.255.0.1', 5568))
+    await first
+    expect(controller.getSendersNotReachingNetwork()).toEqual({
+      sacn: 'send ENOBUFS 239.255.0.1:5568',
+    })
+
+    await running.send('sacn', { 1: 128 })
+    expect(controller.getSendersNotReachingNetwork()).toEqual({})
+  })
+})
+
 describe('sACN starting a fresh five seconds of failed sends', () => {
   const unreachable = (callback: (err: Error | null) => void): void =>
     callback(netError('ENOBUFS', '239.255.0.1', 5568))

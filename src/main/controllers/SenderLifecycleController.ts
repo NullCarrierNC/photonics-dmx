@@ -148,6 +148,11 @@ export class SenderLifecycleController {
     }
   }
 
+  /** The senders on but not reaching the network, each with the error that opened its run. */
+  public getSendersNotReachingNetwork(): Record<string, string> {
+    return this.getSenderManager().getFailingRunErrors()
+  }
+
   public setSenderErrorTrackingCallback(callback: (senderId: string) => void): void {
     this.senderErrorTrackingCallback = callback
     this.ensureSenderManager()

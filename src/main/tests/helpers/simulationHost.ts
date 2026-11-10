@@ -107,6 +107,7 @@ export function simulationHost(overrides: Partial<SimulationHost> = {}): Simulat
         opendmx: false,
         ipc: false,
       }),
+      getSendersNotReachingNetwork: () => ({}),
     }),
     ...overrides,
   }
