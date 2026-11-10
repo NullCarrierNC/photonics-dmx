@@ -4,6 +4,7 @@ import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import type { WireScenario } from '../../wireCheck/wireScenario'
 import { runWireScenario } from '../../wireCheck/runWireScenario'
+import { firstFlashMs } from '../../../photonics-dmx/controllers/outputPacing'
 
 let mockAppData = ''
 
@@ -102,14 +103,15 @@ const SOURCES = [
 ]
 
 /**
- * Each StageKit speed's half period in a run at 44 Hz output, where it is at least two sends. A
- * flash comes on at odd multiples of it from the strobe's start.
+ * Each StageKit speed's half period in a run at 44 Hz output, where it is at least two sends. The
+ * strobe starts lit, its first half stretched to the first flash, then dark and lit halves
+ * alternate.
  */
 const STAGEKIT_SPEEDS = [
-  { speed: 'slow', halfPeriodMs: 200 },
-  { speed: 'medium', halfPeriodMs: 100 },
-  { speed: 'fast', halfPeriodMs: 50 },
-  { speed: 'fastest', halfPeriodMs: 2000 / 44 },
+  { speed: 'slow', halfPeriodMs: 110 },
+  { speed: 'medium', halfPeriodMs: 80 },
+  { speed: 'fast', halfPeriodMs: 60 },
+  { speed: 'fastest', halfPeriodMs: 50 },
 ] as const
 
 /** Whether U shows any red after `mark`. None of the looks here has red, and a flash does. */
@@ -277,7 +279,9 @@ describe('Strobes Disabled through the end of a strobe', () => {
     'keeps the flash off the strobe light when an RB3 direct $speed strobe ends just after a flash',
     async ({ speed, halfPeriodMs }) => {
       const source = rb3('direct')
-      const flashOnMs = Math.ceil(3 * halfPeriodMs)
+      const secondFlashEndsMs = Math.ceil(
+        Math.max(halfPeriodMs, firstFlashMs(10, 44)) + 2 * halfPeriodMs,
+      )
       // Strobe Off alone, and with a colour bank in the same moment.
       const endings: WireScenario['steps'] = [
         source.strobeOff,
@@ -299,7 +303,7 @@ describe('Strobes Disabled through the end of a strobe', () => {
             {
               type: 'rb3',
               stageKit: [{ atMs: 0, strobe: speed }],
-              durationMs: flashOnMs + afterMs,
+              durationMs: secondFlashEndsMs + afterMs,
             },
             strobeOff,
           ]

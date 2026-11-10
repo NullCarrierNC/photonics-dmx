@@ -15,10 +15,11 @@ import { ILightingController } from '../../controllers/sequencer/interfaces'
 import { Rb3StageKitRigProcessor } from '../../processors/Rb3StageKitRigProcessor'
 import { DEFAULT_STAGEKIT_CONFIG } from '../../listeners/RB3/StageKitTypes'
 import { rgbLight, createMockLightingConfig } from '../helpers/testFixtures'
-import { ConfigStrobeType } from '../../types'
+import { ConfigStrobeType, type RGBIO } from '../../types'
 import { fakeLightingController } from '../helpers/fakeLightingController'
 import { createRb3StreamHarness, type Rb3StreamHarness } from '../helpers/rb3StreamHarness'
 import { Rb3RightChannel } from '../../listeners/RB3/rb3eTypes'
+import { performance } from 'perf_hooks'
 
 function makeFourLightManager(): DmxLightManager {
   return new DmxLightManager(
@@ -167,15 +168,15 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
 
   it('keeps the requested rate when a packet repeats', () => {
     proc.applyStrobeEffect('fast')
-    jest.advanceTimersByTime(200)
+    jest.advanceTimersByTime(240)
     setState.mockClear()
-    jest.advanceTimersByTime(200)
+    jest.advanceTimersByTime(240)
     const alone = setState.mock.calls.length
 
     setState.mockClear()
     proc.applyStrobeEffect('fast')
     proc.applyStrobeEffect('fast')
-    jest.advanceTimersByTime(200)
+    jest.advanceTimersByTime(240)
 
     expect(setState.mock.calls.length).toBe(alone)
   })
@@ -204,14 +205,14 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
         .map(([, color]) => color as { red: number; green: number; blue: number })
 
     proc.applyStrobeEffect('slow')
-    jest.advanceTimersByTime(50)
+    jest.advanceTimersByTime(25)
     setState.mockClear()
     proc.applyLightData([0], 'red')
-    jest.advanceTimersByTime(100)
+    jest.advanceTimersByTime(55)
 
     expect(writesToF0()).toEqual([])
 
-    jest.advanceTimersByTime(100)
+    jest.advanceTimersByTime(55)
 
     const last = writesToF0().at(-1)
     expect(last?.red).toBeGreaterThan(0)
@@ -224,9 +225,9 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
     const strobed = (): number[] => proc.getActiveLightSummary().strobedLights
 
     expect(strobed()).toEqual([0, 1])
-    jest.advanceTimersByTime(250)
+    jest.advanceTimersByTime(165)
     expect(strobed()).toEqual([])
-    jest.advanceTimersByTime(200)
+    jest.advanceTimersByTime(110)
     expect(strobed()).toEqual([0, 1])
   })
 
@@ -276,27 +277,40 @@ describe('Rb3StageKitRigProcessor strobe off from the console', () => {
     h = null
   })
 
-  it.each([0x00, 0x02])(
-    'stops the flashing on a StrobeOff whose LED byte is %i',
-    async (ledByte) => {
+  const isWhite = (state: RGBIO | null | undefined): boolean =>
+    !!state && state.red > 200 && state.green > 200 && state.blue > 200
+
+  it.each([
+    { ledByte: 0x00, half: 'lit', runMs: 325 },
+    { ledByte: 0x00, half: 'dark', runMs: 375 },
+    { ledByte: 0x02, half: 'lit', runMs: 325 },
+    { ledByte: 0x02, half: 'dark', runMs: 375 },
+  ])(
+    'stops the flashing on a StrobeOff whose LED byte is $ledByte, sent in a $half half',
+    async ({ ledByte, half, runMs }) => {
       h = createRb3StreamHarness()
       h.gameState('InGame')
       h.stageKit(0xff, Rb3RightChannel.BlueLeds)
       await h.step(100)
       h.stageKit(0x00, Rb3RightChannel.StrobeFastest)
-      await h.step(300)
+      await h.step(runMs)
+      expect(isWhite(h.lightState(0))).toBe(half === 'lit')
+      const offAt = performance.now()
       h.stageKit(ledByte, Rb3RightChannel.StrobeOff)
 
-      let flips = 0
+      let flashes = 0
       let last: boolean | null = null
-      await h.step(500, () => {
-        const state = h?.lightState(0)
-        const white = !!state && state.red > 200 && state.green > 200 && state.blue > 200
-        if (last !== null && white !== last) flips++
+      let whiteUntilMs = 0
+      await h.step(500, (nowMs) => {
+        const white = isWhite(h?.lightState(0))
+        if (last === false && white) flashes++
+        if (white) whiteUntilMs = nowMs - offAt
         last = white
       })
 
-      expect(flips).toBe(0)
+      expect(flashes).toBe(0)
+      expect(last).toBe(false)
+      expect(whiteUntilMs).toBeLessThanOrEqual(50)
       expect(h.processor?.getStatus().hasActiveStrobeEffects).toBe(false)
     },
   )

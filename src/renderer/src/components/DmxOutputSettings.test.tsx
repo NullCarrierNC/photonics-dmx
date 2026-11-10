@@ -490,22 +490,22 @@ describe('DmxOutputSettings OpenDMX refresh rate', () => {
     expect(field.value).toBe('20')
   })
 
-  it('saves the 40 Hz default when zero is entered', async () => {
+  it('saves the 44 Hz default when zero is entered', async () => {
     await renderPanel(openDmxOpen(20))
 
     commit(screen.getByRole('spinbutton'), '0')
 
-    await waitFor(() => expect(savedOpenDmx().dmxSpeed).toBe(40))
+    await waitFor(() => expect(savedOpenDmx().dmxSpeed).toBe(44))
   })
 
-  it('shows the 40 Hz default once zero is saved over it', async () => {
-    await renderPanel(openDmxOpen(40))
+  it('shows the 44 Hz default once zero is saved over it', async () => {
+    await renderPanel(openDmxOpen(44))
     const field = screen.getByRole('spinbutton') as HTMLInputElement
 
     commit(field, '0')
 
-    await waitFor(() => expect(savedOpenDmx().dmxSpeed).toBe(40))
-    await waitFor(() => expect(field.value).toBe('40'))
+    await waitFor(() => expect(savedOpenDmx().dmxSpeed).toBe(44))
+    await waitFor(() => expect(field.value).toBe('44'))
   })
 
   it('keeps the port when only the rate changes', async () => {

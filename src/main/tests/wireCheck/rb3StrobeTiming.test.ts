@@ -111,7 +111,7 @@ function firstFlashOnWire(sends: { ms: number; white: boolean }[]): number {
 
 /**
  * The game pulsing strobes as single flashes, as RB3 sent them in a live song: slow strobes held
- * for one 200 ms half each and repeated, then fastest and slow back to back.
+ * for 200 ms each and repeated, then fastest and slow back to back.
  */
 const PULSES: { strobe: Speed; fromMs: number; toMs: number }[] = [
   { strobe: 'slow', fromMs: 0, toMs: 97 },
@@ -196,6 +196,23 @@ describe('RB3 cue mode strobes', () => {
     },
   )
 
+  it.each([196, 200, 204])(
+    'show one flash for a slow strobe the game pulses for %i ms, alike in cue and direct mode',
+    async (pulseMs) => {
+      const pulse: StrobeCommand[] = [
+        { atMs: 0, strobe: 'slow' },
+        { atMs: pulseMs, strobe: 'off' },
+      ]
+      const cue = whiteSpans(await whiteSends('cue', pulse, 800))
+      const direct = whiteSpans(await whiteSends('direct', pulse, 800))
+
+      expect(cue).toHaveLength(1)
+      expect(direct).toHaveLength(1)
+      expect(Math.abs(cue[0].on - direct[0].on)).toBeLessThanOrEqual(SEND_MS)
+      expect(Math.abs(cue[0].off - direct[0].off)).toBeLessThanOrEqual(SEND_MS)
+    },
+  )
+
   const stopCases = (['cue', 'direct'] as const).flatMap((mode) =>
     (['slow', 'medium', 'fast', 'fastest'] as const).flatMap((strobe) =>
       [160, 210, 260, 330, 450].map((strobeMs): [Speed, number, Mode] => [strobe, strobeMs, mode]),
@@ -245,7 +262,7 @@ describe('RB3 cue mode strobes', () => {
   it.each(disableAllCases)(
     'show one flash of a %s strobe ended by DisableAll %i ms in, for two sends, in %s mode',
     async (strobe, gapMs, mode) => {
-      // Two slow periods, so a strobe left running lights again inside the window.
+      // Several slow periods, so a strobe left running lights again inside the window.
       const sends = await whiteSends(
         mode,
         [

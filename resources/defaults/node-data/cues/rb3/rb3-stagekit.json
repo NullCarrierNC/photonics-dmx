@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 10,
+  "cueVersion": 11,
   "mode": "rb3",
   "group": {
     "id": "rb3-stagekit",
@@ -13,7 +13,7 @@
     {
       "id": "cue-skv2-strobe-slow",
       "name": "Strobe Slow",
-      "description": "White strobe, lit then dark for 200 ms each, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, lit then dark for 110 ms each, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueType": "Strobe_Slow",
       "style": "secondary",
       "kind": "lighting",
@@ -187,7 +187,7 @@
             "logicType": "clamp",
             "value": {
               "source": "literal",
-              "value": 200
+              "value": 110
             },
             "min": {
               "source": "variable",
@@ -344,7 +344,7 @@
           "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 200,
+          "initialValue": 110,
           "isParameter": false
         },
         {
@@ -358,7 +358,7 @@
           "name": "litMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 200,
+          "initialValue": 110,
           "isParameter": false
         }
       ]
@@ -366,7 +366,7 @@
     {
       "id": "cue-skv2-strobe-medium",
       "name": "Strobe Medium",
-      "description": "White strobe, lit then dark for 100 ms each, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, lit then dark for 80 ms each, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueType": "Strobe_Medium",
       "style": "secondary",
       "kind": "lighting",
@@ -540,7 +540,7 @@
             "logicType": "clamp",
             "value": {
               "source": "literal",
-              "value": 100
+              "value": 80
             },
             "min": {
               "source": "variable",
@@ -697,7 +697,7 @@
           "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 100,
+          "initialValue": 80,
           "isParameter": false
         },
         {
@@ -711,7 +711,7 @@
           "name": "litMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 100,
+          "initialValue": 80,
           "isParameter": false
         }
       ]
@@ -719,7 +719,7 @@
     {
       "id": "cue-skv2-strobe-fast",
       "name": "Strobe Fast",
-      "description": "White strobe, lit then dark for 50 ms each, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, lit then dark for 60 ms each, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueType": "Strobe_Fast",
       "style": "secondary",
       "kind": "lighting",
@@ -893,7 +893,7 @@
             "logicType": "clamp",
             "value": {
               "source": "literal",
-              "value": 50
+              "value": 60
             },
             "min": {
               "source": "variable",
@@ -1050,7 +1050,7 @@
           "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 50,
+          "initialValue": 60,
           "isParameter": false
         },
         {
@@ -1064,7 +1064,7 @@
           "name": "litMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 50,
+          "initialValue": 60,
           "isParameter": false
         }
       ]
@@ -1072,7 +1072,7 @@
     {
       "id": "cue-skv2-strobe-fastest",
       "name": "Strobe Fastest",
-      "description": "White strobe, lit then dark for 25 ms each, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, lit then dark for 50 ms each, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueType": "Strobe_Fastest",
       "style": "secondary",
       "kind": "lighting",
@@ -1246,7 +1246,7 @@
             "logicType": "clamp",
             "value": {
               "source": "literal",
-              "value": 25
+              "value": 50
             },
             "min": {
               "source": "variable",
@@ -1403,7 +1403,7 @@
           "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 25,
+          "initialValue": 50,
           "isParameter": false
         },
         {
@@ -1417,7 +1417,7 @@
           "name": "litMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 25,
+          "initialValue": 50,
           "isParameter": false
         }
       ]

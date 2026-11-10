@@ -322,7 +322,7 @@ function healStoredArtNetAddress<T extends Record<string, unknown>>(artNet: T): 
  * Universe from 1 to 255 is the port address's low byte, so it moves into Subnet and Universe, and
  * any other one is dropped. An Art-Net address field the settings save refuses is brought back
  * after it. A missing USB sender rate takes its default, which moves an Enttec Pro file from a
- * build with no rate setting from 20 Hz to 40 Hz. Returns the preferences it was given when there
+ * build with no rate setting from 20 Hz to 44 Hz. Returns the preferences it was given when there
  * is nothing to bring back, so a load that changes nothing is not written out again.
  */
 export function healStoredSenderConfigs(prefs: AppPreferences): AppPreferences {

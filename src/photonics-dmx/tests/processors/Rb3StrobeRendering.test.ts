@@ -105,10 +105,11 @@ describe('RB3 strobe against the frame it renders in', () => {
     jest.useRealTimers()
   })
 
-  it('flashes the fastest strobe on a clock that ticks slower than it asks', async () => {
+  it('flashes the fastest strobe on the slowest clock', async () => {
     const run = await runStrobe(50, 'fastest')
 
-    expect(run.flashes).toBeGreaterThanOrEqual(6)
+    expect(run.flashes).toBeGreaterThanOrEqual(9)
+    expect(run.flashes).toBeLessThanOrEqual(11)
     expect(run.whiteMs).toBeLessThan(WINDOW_MS * 0.75)
     expect(run.whiteAfterStop).toBe(false)
   })
@@ -124,7 +125,8 @@ describe('RB3 strobe against the frame it renders in', () => {
   it('flashes at the rate it asks for when the frame can show it', async () => {
     const run = await runStrobe(10, 'fastest')
 
-    expect(run.flashes).toBeGreaterThanOrEqual(32)
+    expect(run.flashes).toBeGreaterThanOrEqual(19)
+    expect(run.flashes).toBeLessThanOrEqual(21)
     expect(run.whiteAfterStop).toBe(false)
   })
 })

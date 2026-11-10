@@ -12,13 +12,13 @@ export const DMX_OUTPUT_REFRESH_RATE_HZ_MAX = 44
 export const DMX_OUTPUT_REFRESH_RATE_HZ_DEFAULT = DMX_OUTPUT_REFRESH_RATE_HZ_MAX
 
 /** Default OpenDMX USB send rate (Hz); used as `dmxSpeed` default for OpenDMX serial output. */
-export const OPEN_DMX_DEFAULT_REFRESH_RATE_HZ = 40
+export const OPEN_DMX_DEFAULT_REFRESH_RATE_HZ = DMX_OUTPUT_REFRESH_RATE_HZ_MAX
 
 /** Lowest OpenDMX USB send rate (Hz). The PC times OpenDMX, so it runs below the network floor. */
 export const OPEN_DMX_REFRESH_RATE_HZ_MIN = 1
 
 /** Default Enttec Pro USB send rate (Hz). */
-export const ENTTEC_PRO_DEFAULT_REFRESH_RATE_HZ = 40
+export const ENTTEC_PRO_DEFAULT_REFRESH_RATE_HZ = DMX_OUTPUT_REFRESH_RATE_HZ_MAX
 
 export function clampDmxOutputRefreshRateHz(hz: number): number {
   const rounded = Math.round(hz)
