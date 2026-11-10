@@ -88,6 +88,11 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
 
   // The cue each CueHandler slot is playing, one row per slot
   const [cueNames, setCueNames] = useState(NO_CUE_NAMES)
+  // The group serving the primary look. The star power and strobe slots report their own groups
+  // on every frame, so the title reads this and not the latest update.
+  const [primaryGroup, setPrimaryGroup] = useState<{ name: string; isFallback: boolean } | null>(
+    null,
+  )
 
   // State for beat and measure indicators
   const [beatReceived, setBeatReceived] = useState(false)
@@ -132,10 +137,11 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
   const cueClearTimersRef = useRef<Partial<Record<CueSlot, ReturnType<typeof setTimeout>>>>({})
 
   // Show each update in the row of the slot it plays in, and clear a row 200 ms after its last
-  // update. A new primary cue also clears the secondary row.
+  // update. A new primary cue also clears the secondary row. The secondary and star power rows
+  // name the group their cue came from, since it can differ from the primary's.
   useEffect(() => {
     if (!cueState) return
-    const { cueType, slot } = cueState
+    const { cueType, slot, groupName, isFallback } = cueState
     const timers = cueClearTimersRef.current
     const show = (row: CueSlot, name: string): void =>
       setCueNames((names) => (names[row] === name ? names : { ...names, [row]: name }))
@@ -145,9 +151,18 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
         show('secondary', '')
       }
       primaryCueNameRef.current = cueType
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the title follows the atom's primary updates
+      setPrimaryGroup((group) =>
+        group?.name === groupName && group.isFallback === isFallback
+          ? group
+          : groupName
+            ? { name: groupName, isFallback }
+            : null,
+      )
     }
     clearTimeout(timers[slot])
-    show(slot, cueType)
+    const withGroup = (slot === 'secondary' || slot === 'star-power') && groupName
+    show(slot, withGroup ? `${cueType} - ${groupName}` : cueType)
     timers[slot] = setTimeout(() => {
       if (slot === 'primary') primaryCueNameRef.current = ''
       show(slot, '')
@@ -354,8 +369,8 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
   }, [yargListenerEnabled, simulationMode])
 
   const getTitle = () => {
-    if (cueState?.groupName) {
-      return `Current Cue Group: ${cueState.groupName}${cueState.isFallback ? ' - fallback' : ''}`
+    if (primaryGroup) {
+      return `Current Cue Group: ${primaryGroup.name}${primaryGroup.isFallback ? ' - fallback' : ''}`
     }
     return 'Current Cue Group'
   }

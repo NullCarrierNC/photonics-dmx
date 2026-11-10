@@ -50,11 +50,12 @@ function cueState(
   cueType: CueType,
   cueStyle: CueStateUpdatePayload['cueStyle'],
   slot: CueStateUpdatePayload['slot'],
+  groupName = 'G',
 ): CueStateUpdatePayload {
   return {
     cueType,
-    groupId: 'g',
-    groupName: 'G',
+    groupId: groupName.toLowerCase(),
+    groupName,
     isFallback: false,
     cueStyle,
     slot,
@@ -358,8 +359,31 @@ describe('CuePreviewYarg cue rows', () => {
     })
 
     expect(rowCue('Primary')).toBe('Chorus')
-    expect(rowCue('Secondary')).toBe('Sweep')
-    expect(rowCue('Star Power')).toBe('StarPower')
+    expect(rowCue('Secondary')).toBe('Sweep - G')
+    expect(rowCue('Star Power')).toBe('StarPower - G')
+  })
+
+  it('keeps the title on the primary group while star power plays from another', () => {
+    const { store } = renderWithProviders(<CuePreviewYarg />, {
+      seed: (set) => set(yargListenerEnabledAtom, true),
+    })
+    act(() => {
+      emitIpc(RENDERER_RECEIVE.CUE_HANDLED, cueData())
+    })
+
+    act(() => {
+      store.set(currentCueStateAtom, cueState(CueType.Verse, 'primary', 'primary', 'Wash'))
+    })
+    act(() => {
+      store.set(
+        currentCueStateAtom,
+        cueState(CueType.StarPower, 'secondary', 'star-power', 'Stage Kit'),
+      )
+    })
+
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('Current Cue Group: Wash')
+    expect(rowCue('Primary')).toBe('Verse')
+    expect(rowCue('Star Power')).toBe('StarPower - Stage Kit')
   })
 })
 
