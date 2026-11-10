@@ -4,8 +4,9 @@ import { lightingPrefsAtom } from '../atoms'
 import { persistPrefs } from '../ipc/persistPrefs'
 import { DraftNumberField } from './controls/DraftField'
 import { useCommitOnRelease } from '../hooks/useCommitOnRelease'
+import { DEFAULT_BRIGHTNESS_LEVELS } from '../../../shared/brightnessLevels'
 
-const DEFAULT_BRIGHTNESS = { low: 40, medium: 100, high: 180, max: 255 }
+const DEFAULT_BRIGHTNESS = { ...DEFAULT_BRIGHTNESS_LEVELS }
 
 const BrightnessSettings: React.FC = () => {
   const [prefs, setPrefs] = useAtom(lightingPrefsAtom)
@@ -90,7 +91,8 @@ const BrightnessSettings: React.FC = () => {
     {
       key: 'high' as const,
       label: 'High',
-      description: 'Used for emphasis or when two medium colours blend on one light',
+      description:
+        'Used for emphasis and cue highlights, or when two medium colours blend on one light',
     },
     { key: 'max' as const, label: 'Maximum', description: 'Only used by strobes' },
   ]

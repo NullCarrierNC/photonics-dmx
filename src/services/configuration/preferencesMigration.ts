@@ -1,5 +1,6 @@
 import { DEFAULT_PREFERENCES, type AppPreferences } from './configurationDefaults'
 import { isPlainObject } from '../../shared/plainObject'
+import { DEFAULT_BRIGHTNESS_LEVELS } from '../../shared/brightnessLevels'
 import {
   CUE_DOMAINS,
   type CueDomain,
@@ -352,6 +353,28 @@ export function migratePrefsV9ToV10(prefs: AppPreferences): AppPreferences {
     return prefs
   }
   return { ...prefs, yargCueMaxLifetimeMs: DEFAULT_PREFERENCES.yargCueMaxLifetimeMs }
+}
+
+/** The High brightness every build shipped as its default until settings version 11. */
+const RETIRED_HIGH_BRIGHTNESS = 180
+
+/**
+ * Moves a High brightness still at the retired default onto the current one. A one-time overwrite,
+ * so any other stored High and every other level stay, and data that is not an object, or a
+ * brightness that is not one, is left for the load repair and validation to handle.
+ */
+export function migratePrefsV10ToV11(prefs: AppPreferences): AppPreferences {
+  if (
+    !isPlainObject(prefs) ||
+    !isPlainObject(prefs.brightness) ||
+    prefs.brightness.high !== RETIRED_HIGH_BRIGHTNESS
+  ) {
+    return prefs
+  }
+  return {
+    ...prefs,
+    brightness: { ...prefs.brightness, high: DEFAULT_BRIGHTNESS_LEVELS.high },
+  }
 }
 
 function pickNonLegacyTopLevel(src: Record<string, unknown>): Partial<AppPreferences> {

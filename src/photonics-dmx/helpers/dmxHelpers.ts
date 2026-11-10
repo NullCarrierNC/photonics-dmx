@@ -1,4 +1,5 @@
 import { BlendMode, Brightness, Color, RGBIO } from '../types'
+import { DEFAULT_BRIGHTNESS_LEVELS } from '../../shared/brightnessLevels'
 
 /**
  * A universe buffer holding only addresses that exist, at values a fixture can take.
@@ -206,14 +207,7 @@ export const getColor = (
   brightness: Brightness,
   blendMode: BlendMode = 'replace',
 ): RGBIO => {
-  const defaultBrightnessMap: Record<Exclude<Brightness, 'linear'>, number> = {
-    low: 40,
-    medium: 100,
-    high: 180,
-    max: 255,
-  }
-
-  const brightnessMap = globalBrightnessConfig || defaultBrightnessMap
+  const brightnessMap = globalBrightnessConfig || DEFAULT_BRIGHTNESS_LEVELS
 
   if (color === 'black') {
     return {

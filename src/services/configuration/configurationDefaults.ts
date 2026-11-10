@@ -35,6 +35,7 @@ import { LAG_COMPENSATION_MS_DEFAULT } from '../../shared/lagCompensation'
 import { YARG_CUE_MAX_LIFETIME_MS_DEFAULT } from '../../shared/yargCueLifetime'
 import { CUE_CONSISTENCY_WINDOW_MS_DEFAULT } from '../../shared/cueConsistencyWindow'
 import { isPlainObject } from '../../shared/plainObject'
+import { DEFAULT_BRIGHTNESS_LEVELS } from '../../shared/brightnessLevels'
 
 /** The website notice feed's settings. Main writes these, and the renderer turns them on or off. */
 export interface NoticePrefs {
@@ -307,12 +308,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   activeAudioCueType: '' as AudioCueType,
   audioGameMode: DEFAULT_AUDIO_GAME_MODE,
 
-  brightness: {
-    low: 40,
-    medium: 100,
-    high: 180,
-    max: 255,
-  },
+  brightness: { ...DEFAULT_BRIGHTNESS_LEVELS },
 
   dmxOutputConfig: {
     sacnEnabled: true,

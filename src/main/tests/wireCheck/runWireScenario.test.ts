@@ -83,13 +83,21 @@ describe('runWireScenario', () => {
     fs.rmSync(mockAppData, { recursive: true, force: true })
   })
 
-  it('records Flare Slow as full white on both lights, and holds the expectation', async () => {
+  it('records Flare Slow as white at high on both lights, and holds the expectation', async () => {
     const scenario: WireScenario = {
       name: 'flare',
       rig: twoPars,
       steps: [{ type: 'yarg', cue: 'Flare_Slow', durationMs: 500 }],
       channels: '1-12',
-      expect: { states: [{ ch: { '1-8': 255, '9-12': 0 }, atMs: 0, holdMs: 400 }] },
+      expect: {
+        states: [
+          {
+            ch: { '1': 200, '2-4': 255, '5': 200, '6-8': 255, '9-12': 0 },
+            atMs: 0,
+            holdMs: 400,
+          },
+        ],
+      },
     }
     const recording = await runWireScenario(scenario, mockAppData)
 
@@ -225,7 +233,7 @@ describe('runWireScenario', () => {
     expect(recording.endMs).toBeGreaterThanOrEqual(150)
     expect(Number.isInteger(recording.sends[0].ms)).toBe(true)
     expect(forwarded).toEqual(recording.sends.map((send) => send.buffer))
-    expect(forwarded.at(-1)).toMatchObject({ 1: 255, 5: 255 })
+    expect(forwarded.at(-1)).toMatchObject({ 1: 200, 5: 200 })
   })
 
   it('raises a keyframe on the first frame at or after its time', async () => {

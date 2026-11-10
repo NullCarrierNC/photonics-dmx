@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 26,
+  "cueVersion": 27,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
@@ -652,7 +652,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -3805,7 +3805,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -3872,7 +3872,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -3939,7 +3939,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -4006,7 +4006,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -5743,7 +5743,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -5810,7 +5810,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -5877,7 +5877,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -5944,7 +5944,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -6011,7 +6011,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -6078,7 +6078,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -6145,7 +6145,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -6212,7 +6212,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -8896,7 +8896,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -8963,7 +8963,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -9030,7 +9030,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",
@@ -9097,7 +9097,7 @@
               },
               "brightness": {
                 "source": "literal",
-                "value": "max"
+                "value": "high"
               },
               "blendMode": {
                 "source": "literal",

@@ -7,6 +7,7 @@ import {
   migratePrefsV6ToV7,
   migratePrefsV8ToV9,
   migratePrefsV9ToV10,
+  migratePrefsV10ToV11,
 } from '../preferencesMigration'
 import {
   healStoredAudioGameMode,
@@ -300,6 +301,36 @@ describe('migratePrefsV9ToV10', () => {
   it.each([1000, 15000, 30000, 600000])('keeps a lifetime of %i ms', (yargCueMaxLifetimeMs) => {
     const out = migratePrefsV9ToV10({ ...DEFAULT_PREFERENCES, yargCueMaxLifetimeMs })
     expect(out.yargCueMaxLifetimeMs).toBe(yargCueMaxLifetimeMs)
+  })
+})
+
+describe('migratePrefsV10ToV11', () => {
+  it('moves a High brightness at the old 180 default onto the current one', () => {
+    const out = migratePrefsV10ToV11({
+      ...DEFAULT_PREFERENCES,
+      brightness: { low: 30, medium: 90, high: 180, max: 240 },
+      yargFallbackCueTimeMs: 45,
+    })
+    expect(out.brightness).toEqual({ low: 30, medium: 90, high: 200, max: 240 })
+    expect(out.yargFallbackCueTimeMs).toBe(45)
+  })
+
+  it.each([0, 150, 200, 255])('keeps a High brightness of %i', (high) => {
+    const out = migratePrefsV10ToV11({
+      ...DEFAULT_PREFERENCES,
+      brightness: { ...DEFAULT_PREFERENCES.brightness!, high },
+    })
+    expect(out.brightness?.high).toBe(high)
+  })
+
+  it('returns prefs with no brightness as they are', () => {
+    const prefs = { ...DEFAULT_PREFERENCES, brightness: undefined }
+    expect(migratePrefsV10ToV11(prefs)).toBe(prefs)
+  })
+
+  it('returns prefs whose brightness is not an object as they are', () => {
+    const prefs = { ...DEFAULT_PREFERENCES, brightness: 180 } as unknown as AppPreferences
+    expect(migratePrefsV10ToV11(prefs)).toBe(prefs)
   })
 })
 

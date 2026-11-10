@@ -9,6 +9,7 @@ import {
   migratePrefsV7ToV8,
   migratePrefsV8ToV9,
   migratePrefsV9ToV10,
+  migratePrefsV10ToV11,
 } from './preferencesMigration'
 import {
   foldStraySenderFlatKeys,
@@ -30,21 +31,22 @@ import { isPlainObject } from '../../shared/plainObject'
  * of the settings whose shipped defaults changed, a v5 → v6 seeding of the `rb3` / `rb3Motion` cue
  * domains for files that predate them, a one-time v6 → v7 move onto RB3 cue mode, a v7 → v8
  * drop of two settings nothing reads, a one-time v8 → v9 move of a consistency window still at
- * its old default onto the new one, and a one-time v9 → v10 move of a YARG cue max lifetime still
- * at its old off value onto the new default. On every load, top-level keys the schema requires
- * are seeded from the defaults and every cue domain is completed, so a file short of one of them
- * keeps the rest of its settings and stays where it is. Every value the settings save bounds
- * loads as the value the save would write. A v2 flat USB sender key a later file carries is
- * folded into the nested sender settings. Stored values a driver or the engine cannot use, a
- * sender configuration, the clock rate, an audio game mode duration window or an audio setting,
- * come back into range in the same pass, a notice setting the schema rejects goes back to its
- * default on its own, and a dismissed notice id that is not one is dropped. Last, any value the
- * schema still rejects goes back to its default, and the file is moved aside only when that is not
- * enough. Every repair is silent, and only a file moved aside is reported.
+ * its old default onto the new one, a one-time v9 → v10 move of a YARG cue max lifetime still at
+ * its old off value onto the new default, and a one-time v10 → v11 move of a High brightness still
+ * at its old default onto the new one. On every load, top-level keys the schema requires are
+ * seeded from the defaults and every cue domain is completed, so a file short of one of them keeps
+ * the rest of its settings and stays where it is. Every value the settings save bounds loads as
+ * the value the save would write. A v2 flat USB sender key a later file carries is folded into the
+ * nested sender settings. Stored values a driver or the engine cannot use, a sender configuration,
+ * the clock rate, an audio game mode duration window or an audio setting, come back into range in
+ * the same pass, a notice setting the schema rejects goes back to its default on its own, and a
+ * dismissed notice id that is not one is dropped. Last, any value the schema still rejects goes
+ * back to its default, and the file is moved aside only when that is not enough. Every repair is
+ * silent, and only a file moved aside is reported.
  */
 export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
   constructor(hooks: ConfigFileHooks<AppPreferences> = {}) {
-    super('prefs.json', DEFAULT_PREFERENCES, 10, {
+    super('prefs.json', DEFAULT_PREFERENCES, 11, {
       validate: validateAppPreferencesData,
       normalizeLoaded: (data) =>
         repairInvalidPreferenceFields(
@@ -97,6 +99,9 @@ export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
     }
     if (fromVersion === 9 && toVersion === 10) {
       return migratePrefsV9ToV10(data)
+    }
+    if (fromVersion === 10 && toVersion === 11) {
+      return migratePrefsV10ToV11(data)
     }
     return data
   }
