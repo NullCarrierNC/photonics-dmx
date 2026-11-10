@@ -8,8 +8,13 @@ export type SenderId = 'artnet' | 'sacn' | 'enttecpro' | 'opendmx' | 'ipc'
 export interface SenderErrorOptions {
   /** Which sender raised the error; used instead of port heuristics. */
   senderId?: SenderId
-  /** If true, the sender should be disabled (e.g. network unreachable). */
+  /** If true, the sender should be disabled (e.g. its socket could not be opened). */
   shouldDisable?: boolean
+  /**
+   * A frame that did not reach the network. The sender stays on, and its manager turns it off only
+   * once its sends have gone on failing for NETWORK_SENDER_FAILURE_DISABLE_MS.
+   */
+  failedSend?: boolean
   /** Optional error code (e.g. 'ENETUNREACH'). */
   code?: string
 }
@@ -23,6 +28,8 @@ export class SenderError {
   readonly senderId?: SenderId
   /** If true, the sender should be disabled. */
   readonly shouldDisable: boolean
+  /** A frame that did not reach the network, see {@link SenderErrorOptions.failedSend}. */
+  readonly failedSend: boolean
   /** Error code when available. */
   readonly code?: string
 
@@ -31,6 +38,7 @@ export class SenderError {
     this.message = err instanceof Error ? err.message : String(err)
     this.senderId = options.senderId
     this.shouldDisable = options.shouldDisable === true
+    this.failedSend = options.failedSend === true
     this.code =
       options.code ??
       (err && typeof err === 'object' && 'code' in err
@@ -81,6 +89,11 @@ export abstract class BaseSender {
     return null
   }
 
+  /** The one host this sender sends its frames to, or null for a sender not aimed at one host. */
+  public getConfiguredHost(): string | null {
+    return null
+  }
+
   /** The most frames a second this sender sends, 0 when it sends each frame as it comes. */
   public getOutputRateHz(): number {
     return this.minIntervalMs > 0 ? 1000 / this.minIntervalMs : 0
@@ -112,6 +125,21 @@ export abstract class BaseSender {
   /** Emit a send error to registered listeners. */
   protected emitSenderError(error: SenderError): void {
     this.errorEmitter.emit('SenderError', error)
+  }
+
+  /** Registers a listener called with this sender's id for each frame that reaches the network. */
+  public onSendDelivered(listener: (senderId: SenderId) => void): void {
+    this.errorEmitter.on('SendDelivered', listener)
+  }
+
+  /** Removes a listener registered with {@link onSendDelivered}. */
+  public removeSendDelivered(listener: (senderId: SenderId) => void): void {
+    this.errorEmitter.off('SendDelivered', listener)
+  }
+
+  /** Reports a frame that reached the network. */
+  protected reportSendDelivered(senderId: SenderId): void {
+    this.errorEmitter.emit('SendDelivered', senderId)
   }
 
   /**
@@ -228,22 +256,24 @@ export abstract class BaseSender {
   }
 
   /**
-   * Wraps a failed send as a {@link SenderError}, marking the codes that mean the far end is not
-   * reachable so the manager disables the sender rather than logging every frame.
+   * Wraps a failed send as a {@link SenderError}. A send the network refused, one to a far end it
+   * cannot reach, or one whose destination name did not resolve is marked as a failed send, which
+   * the manager counts against the sender's failing run and logs once for the whole run.
    */
   protected toSenderError(err: unknown, senderId: SenderId): SenderError {
     const errObj =
       err && typeof err === 'object' ? (err as { code?: string; syscall?: string }) : null
-    const unreachable =
+    const failedSend =
       errObj !== null &&
       (errObj.code === 'EHOSTUNREACH' ||
         errObj.code === 'EHOSTDOWN' ||
         errObj.code === 'ENETUNREACH' ||
         errObj.code === 'ETIMEDOUT' ||
-        errObj.syscall === 'send')
+        errObj.syscall === 'send' ||
+        errObj.syscall === 'getaddrinfo')
     return new SenderError(err, {
       senderId,
-      shouldDisable: unreachable,
+      failedSend,
       code: errObj && 'code' in errObj ? String(errObj.code) : undefined,
     })
   }

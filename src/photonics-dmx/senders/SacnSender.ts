@@ -2,12 +2,11 @@
 import { createLogger } from '../../shared/logger'
 import { hzToThrottleIntervalMs } from '../../shared/dmxOutputRefresh'
 import { blackoutUniverse } from '../helpers/dmxHelpers'
-import { BaseSender, SenderError } from './BaseSender'
+import { BaseSender } from './BaseSender'
 import { Sender } from 'sacn'
 import { Socket } from 'dgram'
 import { isIPv4 } from 'net'
 import { sacnSendingAddress } from './sacnInterfaces'
-import { monotonicNowMs } from '../../shared/time'
 
 const log = createLogger('SacnSender')
 
@@ -16,16 +15,6 @@ export const SACN_DEFAULT_MAX_OUTPUT_RATE = 44
 
 /** The UDP port sACN uses. */
 const SACN_PORT = 5568
-
-/** How long a destination may go on failing to resolve before sACN turns itself off. */
-const SACN_LOOKUP_FAILURE_DISABLE_MS = 5000
-
-/** A send whose destination name did not resolve. */
-function isLookupFailure(err: unknown): boolean {
-  return (
-    err !== null && typeof err === 'object' && 'syscall' in err && err.syscall === 'getaddrinfo'
-  )
-}
 
 /** Whether the socket bound, once it has either bound or failed to. */
 function bindSettled(socket: Socket): Promise<boolean> {
@@ -82,8 +71,6 @@ export interface SacnConfig {
 export class SacnSender extends BaseSender {
   private sender: Sender | undefined
   private config: SacnConfig
-  /** The run of sends whose destination has not resolved, cleared by the next good send. */
-  private lookupFailure: { since: number; disableReported: boolean } | null = null
 
   constructor(config: SacnConfig = {}) {
     super()
@@ -209,37 +196,15 @@ export class SacnSender extends BaseSender {
 
       this.scheduleRefresh(universeBuffer)
       await this.sender!.send({ payload: universeBuffer })
-      this.lookupFailure = null
+      this.reportSendDelivered('sacn')
       return true
     } catch (err: unknown) {
       // The resend stays armed, so a look that stops changing is still tried again.
-      if (isLookupFailure(err)) {
-        this.reportLookupFailure(err)
-      } else {
-        log.error('SacnSender error:', err)
-        this.emitSenderError(this.toSenderError(err, 'sacn'))
-      }
+      const error = this.toSenderError(err, 'sacn')
+      // A failed send is logged by the manager, once for the whole run.
+      if (!error.failedSend) log.error('SacnSender error:', err)
+      this.emitSenderError(error)
       return false
-    }
-  }
-
-  /**
-   * A destination that does not resolve fails every send, so the run is reported when it starts,
-   * and again to turn sACN off once it has lasted {@link SACN_LOOKUP_FAILURE_DISABLE_MS}.
-   */
-  private reportLookupFailure(err: unknown): void {
-    const now = monotonicNowMs()
-    if (!this.lookupFailure) {
-      this.lookupFailure = { since: now, disableReported: false }
-      log.error(`sACN destination ${this.config.unicastDestination} does not resolve:`, err)
-      this.emitSenderError(new SenderError(err, { senderId: 'sacn' }))
-    } else if (
-      !this.lookupFailure.disableReported &&
-      now - this.lookupFailure.since >= SACN_LOOKUP_FAILURE_DISABLE_MS
-    ) {
-      this.lookupFailure.disableReported = true
-      log.error(`sACN destination ${this.config.unicastDestination} still does not resolve:`, err)
-      this.emitSenderError(new SenderError(err, { senderId: 'sacn', shouldDisable: true }))
     }
   }
 

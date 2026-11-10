@@ -281,6 +281,11 @@ export const RENDERER_RECEIVE = {
   SENDER_START_FAILED: 'sender-start-failed',
   SENDER_ERROR: 'sender-error',
   SENDER_NETWORK_ERROR: 'sender-network-error',
+  /**
+   * A network sender's frames stopped reaching the network while it stays on, or started reaching
+   * it again, or it went off with the failure still open.
+   */
+  SENDER_NETWORK_STATE: 'sender-network-state',
   YARG_ERROR: 'yarg-error',
   RB3_ERROR: 'rb3-error',
   /** Audio stayed off for a reason no switch press answered, such as a refused restore. */

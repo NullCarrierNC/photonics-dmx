@@ -10,6 +10,8 @@ import type { WireSenderId } from '../../photonics-dmx/types'
 import type { OutputPacing } from '../../photonics-dmx/controllers/outputPacing'
 import { createSenderErrorHandler } from './senderErrorHandler'
 import { sendToAllWindows } from '../utils/windowUtils'
+import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
+import type { SenderNetworkStatePayload } from '../../shared/ipcTypes'
 import {
   isSenderErrorHandled,
   markSenderErrorHandled,
@@ -65,6 +67,10 @@ function storedSerialPort(port: string | undefined, label: string): string | nul
   return checked.value
 }
 
+function pushNetworkState(state: SenderNetworkStatePayload): void {
+  sendToAllWindows(RENDERER_RECEIVE.SENDER_NETWORK_STATE, state)
+}
+
 export type OutputSenderStateSnapshot = {
   sacn: boolean
   artnet: boolean
@@ -93,6 +99,7 @@ export class SenderLifecycleController {
       sendToAllWindows,
     )
     this.senderManager.onSendError(this.senderErrorHandler)
+    this.senderManager.onNetworkState(pushNetworkState)
   }
 
   public ensureSenderManager(): void {
@@ -103,6 +110,7 @@ export class SenderLifecycleController {
         this.lettingGo,
       )
       this.senderManager.onSendError(this.senderErrorHandler)
+      this.senderManager.onNetworkState(pushNetworkState)
       if (this.senderErrorTrackingCallback) {
         this.senderManager.setOnSenderEnabled(this.senderErrorTrackingCallback)
       }
@@ -290,9 +298,11 @@ export class SenderLifecycleController {
   }
 
   /**
-   * Handles uncaught exceptions that are network sender errors.
-   * Resolves senderId, performs emergency removal if needed, and delegates to the same
-   * senderErrorHandler used for normal sender errors so all error handling is unified.
+   * Handles uncaught exceptions that are network sender errors. A running sender's failed send
+   * counts against its failing run, the same as a failed send the sender reports itself. One that
+   * fails while the sender is still starting fails the start, through the senderErrorHandler. A
+   * failed send from a sender's port to an address it does not send its frames to is dropped:
+   * dmxnet broadcasts its ArtPollReply on every interface from the Art-Net port.
    * @returns true if the error was handled as a network sender error, false otherwise
    */
   public handleUncaughtException(error: unknown, getIsInitialized: () => boolean): boolean {
@@ -304,6 +314,10 @@ export class SenderLifecycleController {
     const senderManager = this.senderManager
     if (error.port != null) {
       senderId = senderManager.getSenderIdByPort(error.port)
+      if (senderId && !senderManager.sendsTo(senderId, error.address)) {
+        log.debug(`A ${senderId} send to ${error.address} failed:`, error)
+        return true
+      }
     }
     if (!senderId && error.port == null && error.address) {
       if (senderManager.isSenderEnabled('artnet')) {
@@ -315,6 +329,10 @@ export class SenderLifecycleController {
 
     if (!senderId) {
       return false
+    }
+
+    if (senderManager.reportFailedSend(senderId as SenderId, error)) {
+      return true
     }
 
     const now = Date.now()
@@ -336,14 +354,9 @@ export class SenderLifecycleController {
         shouldDisable: true,
       })
 
-      if (this.senderManager.stopAfterNetworkError(senderId)) {
-        log.error(`Network sender error (${senderId}):`, error)
-        this.senderErrorHandler(senderError)
-      } else {
-        log.error(`Network sender error (${senderId}):`, error)
-        this.senderManager.markInitFailed(senderId)
-        this.senderManager.emitSenderError(senderError)
-      }
+      log.error(`Network sender error (${senderId}) while it starts:`, error)
+      this.senderManager.markInitFailed(senderId)
+      this.senderManager.emitSenderError(senderError)
       return true
     } catch (err) {
       log.error(`Error handling ${senderId} uncaught exception:`, err)

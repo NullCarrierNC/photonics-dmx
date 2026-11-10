@@ -53,6 +53,8 @@ import {
 import { waitFor } from '../../../photonics-dmx/tests/helpers/waitFor'
 import { stubbedManager, stubConfig } from './lifecycleStub'
 import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
+import { sendToAllWindows } from '../../utils/windowUtils'
+import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 
 const ENTTEC_PATH = '/dev/tty.usbserial-EN234567'
 const ARTNET_HOST = '10.0.0.5'
@@ -185,16 +187,42 @@ describe('a library error on one sender', () => {
   })
 
   it.each(['ENETDOWN', 'EADDRNOTAVAIL', 'EHOSTUNREACH'])(
-    'disables Art-Net alone when a transmit fails with %s',
+    'keeps every sender on when an Art-Net transmit fails with %s',
     async (code) => {
       const { manager, senders: running } = await runningWithThreeSenders()
       const transmit = artnetUniverseSocket().sends.find((send) => send.address === ARTNET_HOST)!
 
       raise(manager, () => transmit.callback?.(netError(code, 'send', ARTNET_HOST, 6454)))
+      await new Promise((resolve) => setImmediate(resolve))
 
-      await expectOnlyDisabled(manager, running, 'artnet')
+      expect(manager.getLifecyclePhase()).toBe('running')
+      expect(running.getEnabledSenders().sort()).toEqual(['artnet', 'enttecpro', 'sacn'])
     },
   )
+
+  it('keeps Art-Net sending and not failing when a poll reply broadcast fails', async () => {
+    jest
+      .spyOn(jest.requireActual<typeof import('os')>('os'), 'networkInterfaces')
+      .mockImplementation(fakeNetworkInterfaces)
+    const { manager, senders: running } = await runningWithThreeSenders()
+    jest.mocked(sendToAllWindows).mockClear()
+    const replies = artnetBroadcastSocket().sends.filter((send) => send.port === 6454)
+    expect(replies.length).toBeGreaterThan(0)
+
+    for (const reply of replies) {
+      const address = String(reply.address)
+      raise(manager, () => reply.callback?.(netError('EPERM', 'send', address, 6454)))
+    }
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(manager.getLifecyclePhase()).toBe('running')
+    expect(running.getEnabledSenders().sort()).toEqual(['artnet', 'enttecpro', 'sacn'])
+    expect(
+      jest
+        .mocked(sendToAllWindows)
+        .mock.calls.filter(([channel]) => channel === RENDERER_RECEIVE.SENDER_NETWORK_STATE),
+    ).toEqual([])
+  })
 
   it('disables the Enttec Pro alone when its device is unplugged', async () => {
     const { manager, senders: running } = await runningWithThreeSenders()
@@ -232,51 +260,5 @@ describe('an sACN interface the system refuses for multicast', () => {
     await new Promise((resolve) => setImmediate(resolve))
 
     await expectOnlyDisabled(manager, running, 'sacn')
-  })
-})
-
-describe('Art-Net switched back on straight after a transmit failure', () => {
-  it('opens its sockets again only once the failed sender has closed its own', async () => {
-    const senderLifecycle = new SenderLifecycleController(
-      () => stubConfig(),
-      {
-        broadcaster: noopRuntimeBroadcaster(),
-        hasReceivers: () => true,
-      },
-      new OutputPacing(),
-    )
-    senderLifecycle.setSenderErrorTrackingCallback(clearSenderErrorTracking)
-    const { manager } = stubbedManager({ senderLifecycle })
-    const running = senderLifecycle.getSenderManager()
-    senders = running
-    const enableArtNet = (): Promise<void> =>
-      running.enableSender('artnet', 'artnet', {
-        sender: 'artnet',
-        host: ARTNET_HOST,
-        universe: 0,
-        port: 6454,
-      })
-    await enableArtNet()
-    const failed = [...fakeSockets]
-    const transmit = artnetUniverseSocket().sends.find((send) => send.address === ARTNET_HOST)!
-
-    raise(manager, () => transmit.callback?.(netError('ENETDOWN', 'send', ARTNET_HOST, 6454)))
-    await enableArtNet()
-
-    const reopened = fakeSockets.slice(failed.length)
-    const firstCall = (calls: number[]): number => calls[0] ?? Infinity
-    const lastClose = Math.max(...failed.map((s) => firstCall(s.close.mock.invocationCallOrder)))
-    const firstOpen = Math.min(
-      ...reopened.map((s) =>
-        Math.min(
-          firstCall(s.bind.mock.invocationCallOrder),
-          firstCall(s.send.mock.invocationCallOrder),
-        ),
-      ),
-    )
-    expect(running.isSenderEnabled('artnet')).toBe(true)
-    expect(reopened.length).toBeGreaterThan(0)
-    expect(failed.every((s) => s.closed)).toBe(true)
-    expect(lastClose).toBeLessThan(firstOpen)
   })
 })

@@ -17,6 +17,12 @@ export const OPEN_DMX_DEFAULT_REFRESH_RATE_HZ = DMX_OUTPUT_REFRESH_RATE_HZ_MAX
 /** Lowest OpenDMX USB send rate (Hz). The PC times OpenDMX, so it runs below the network floor. */
 export const OPEN_DMX_REFRESH_RATE_HZ_MIN = 1
 
+/**
+ * How long a network sender (sACN, Art-Net) keeps sending while none of its frames reach the
+ * network before it turns itself off (ms). A frame that gets through starts the count again.
+ */
+export const NETWORK_SENDER_FAILURE_DISABLE_MS = 5000
+
 /** Default Enttec Pro USB send rate (Hz). */
 export const ENTTEC_PRO_DEFAULT_REFRESH_RATE_HZ = DMX_OUTPUT_REFRESH_RATE_HZ_MAX
 

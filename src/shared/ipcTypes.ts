@@ -112,4 +112,5 @@ export type {
   CueStateUpdatePayload,
   NodeExecutionPayload,
   NodeCueRuntimeErrorPayload,
+  SenderNetworkStatePayload,
 } from './ipc/eventTypes'

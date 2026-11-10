@@ -2,10 +2,12 @@
 import { EventEmitter } from 'node:events'
 import { createLogger } from '../../shared/logger'
 import {
+  NETWORK_SENDER_FAILURE_DISABLE_MS,
   normalizeEnttecProDmxSpeedHz,
   normalizeOpenDmxSpeedHz,
 } from '../../shared/dmxOutputRefresh'
-import { BaseSender, SenderError } from '../senders/BaseSender'
+import { monotonicNowMs } from '../../shared/time'
+import { BaseSender, SenderError, type SenderId } from '../senders/BaseSender'
 import type { OutputPacing } from './outputPacing'
 import { IpcSender } from '../senders/IpcSender'
 import { ArtNetSender } from '../senders/ArtNetSender'
@@ -14,7 +16,7 @@ import { EnttecProSender } from '../senders/EnttecProSender'
 import { OpenDmxSender } from '../senders/OpenDmxSender'
 import type { SenderConfig, WireSenderId } from '../types'
 import { WIRE_SENDER_IDS } from '../types'
-import type { DmxValuesPayload } from '../../shared/ipcTypes'
+import type { DmxValuesPayload, SenderNetworkStatePayload } from '../../shared/ipcTypes'
 import type { RuntimeBroadcaster } from '../runtime/broadcaster'
 
 const log = createLogger('SenderManager')
@@ -33,6 +35,13 @@ export type SenderManagerIpcOptions = {
  */
 export type SenderLetGoRecords = Map<string, Promise<void>>
 
+/** A sender's run of sends that did not reach the network, from the first of them. */
+interface FailingRun {
+  since: number
+  /** The run has lasted long enough and the sender is being turned off. */
+  turningOff: boolean
+}
+
 /**
  * Senders are responsible for actually broadcasting the
  * DMX data the light fixtures. The specific method
@@ -48,9 +57,12 @@ export class SenderManager {
   /** Each sender's enable, disable and restart run one at a time, in the order they were asked. */
   private readonly senderOps = new Map<string, Promise<void>>()
   private failedDuringInit: Set<string> = new Set()
-  private initializingSenderPorts: Map<string, number | null> = new Map()
+  /** Each network sender still starting, for telling which sender a failed send belongs to. */
+  private startingSenders: Map<string, BaseSender> = new Map()
   private onSenderEnabledCallback: ((senderId: string) => void) | null = null
   private onWireSenderStartedCallback: ((wireId: WireSenderId) => void) | null = null
+  /** Each running sender's open run of failed sends, cleared by a send that gets through. */
+  private readonly failingRuns = new Map<string, FailingRun>()
 
   /**
    * @param lettingGo The let-go records, held by the owner when a manager that replaces this one
@@ -258,11 +270,12 @@ export class SenderManager {
 
         log.info(`Direct sender created for "${id}"`)
 
-        // Track this sender's port so getSenderIdByPort works during initialization
-        this.initializingSenderPorts.set(id, sender.getConfiguredPort())
+        // Track this sender so getSenderIdByPort and sendsTo work during initialization
+        this.startingSenders.set(id, sender)
 
         // Register error handler before starting
         sender.onSendError(this.handleSenderError)
+        sender.onSendDelivered(this.handleSendDelivered)
 
         // Start the sender and wait for it to complete
         log.info(`Starting sender "${id}"...`)
@@ -271,8 +284,8 @@ export class SenderManager {
         if (this.failedDuringInit.has(id)) {
           this.failedDuringInit.delete(id)
           this.initializingSenders.delete(id)
-          this.initializingSenderPorts.delete(id)
-          sender.removeSendError(this.handleSenderError)
+          this.startingSenders.delete(id)
+          this.detach(id, sender)
           this.recordLetGo(
             id,
             sender
@@ -291,14 +304,14 @@ export class SenderManager {
 
         // Remove from initializing set
         this.initializingSenders.delete(id)
-        this.initializingSenderPorts.delete(id)
+        this.startingSenders.delete(id)
         this.notifyWireSenderStarted(id)
       }
     } catch (err) {
       log.error(`Error starting sender with ID "${id}":`, err)
       // Remove from initializing set on error
       this.initializingSenders.delete(id)
-      this.initializingSenderPorts.delete(id)
+      this.startingSenders.delete(id)
 
       // Re-throw the error so the IPC handler can catch it and send the failure notification
       throw err
@@ -321,7 +334,7 @@ export class SenderManager {
     } finally {
       clearTimeout(timer)
     }
-    sender.removeSendError(this.handleSenderError)
+    this.detach(id, sender)
     const discard = (): Promise<void> =>
       sender
         .stop()
@@ -384,7 +397,7 @@ export class SenderManager {
     // on enabledSenders) or a live cue frame would land after the blackout and hold the last state
     // on the wire. Removing the error handler first also prevents a stop()-time error from
     // re-entering disableSender.
-    sender.removeSendError(this.handleSenderError)
+    this.detach(id, sender)
     this.enabledSenders.delete(id)
     this.initializingSenders.delete(id)
     this.recordWireOutputRate()
@@ -425,8 +438,8 @@ export class SenderManager {
   public async disableAllSenders(): Promise<void> {
     log.info('SenderManager: disabling all senders')
     const detached = [...this.enabledSenders.entries()]
-    for (const [, sender] of detached) {
-      sender.removeSendError(this.handleSenderError)
+    for (const [id, sender] of detached) {
+      this.detach(id, sender)
     }
     this.enabledSenders.clear()
     this.initializingSenders.clear()
@@ -588,8 +601,8 @@ export class SenderManager {
       }
     }
     // Also check senders that are still being initialized
-    for (const [id, senderPort] of this.initializingSenderPorts) {
-      if (senderPort === port) {
+    for (const [id, sender] of this.startingSenders) {
+      if (sender.getConfiguredPort() === port) {
         return id
       }
     }
@@ -597,26 +610,79 @@ export class SenderManager {
   }
 
   /**
-   * Takes an enabled sender off the wire at once after an uncaught network error and stops it, on
-   * its op queue and as a let-go, so a re-enable opens the device only once it has closed. Returns
-   * whether the sender was enabled.
+   * Whether `address` is where the running or starting sender `senderId` sends its frames. True
+   * for a sender that is not aimed at one host.
    */
-  public stopAfterNetworkError(senderId: string): boolean {
-    const sender = this.enabledSenders.get(senderId)
-    if (!sender) {
+  public sendsTo(senderId: string, address: string | undefined): boolean {
+    const sender = this.enabledSenders.get(senderId) ?? this.startingSenders.get(senderId)
+    const host = sender?.getConfiguredHost() ?? null
+    return host === null || host === address
+  }
+
+  /**
+   * Counts a send a running sender's library failed outside the sender, as an uncaught exception,
+   * against that sender's failing run. Returns whether the sender is running.
+   */
+  public reportFailedSend(senderId: SenderId, err: unknown): boolean {
+    if (!this.enabledSenders.has(senderId)) {
       return false
     }
-    sender.removeSendError(this.handleSenderError)
-    this.enabledSenders.delete(senderId)
-    this.recordWireOutputRate()
-    const stopping = sender
-      .stop()
-      .catch((err: unknown) =>
-        log.error(`Error stopping ${senderId} sender after network error:`, err),
-      )
-    this.recordLetGo(senderId, stopping)
-    void this.queueSenderOp(senderId, () => stopping)
+    this.countFailedSend(senderId, new SenderError(err, { senderId, failedSend: true }))
     return true
+  }
+
+  /** Registers a listener for each failing run of a sender opening and closing. */
+  public onNetworkState(listener: (state: SenderNetworkStatePayload) => void): void {
+    this.eventEmitter.on('SenderNetworkState', listener)
+  }
+
+  /**
+   * Counts a send that did not reach the network against its sender's failing run. The run's first
+   * failure is logged and announced, and a run that has lasted
+   * {@link NETWORK_SENDER_FAILURE_DISABLE_MS} turns the sender off through the error listeners.
+   */
+  private countFailedSend(senderId: SenderId, error: SenderError): void {
+    const now = monotonicNowMs()
+    const run = this.failingRuns.get(senderId)
+    if (!run) {
+      this.failingRuns.set(senderId, { since: now, turningOff: false })
+      log.warn(`Sender "${senderId}" is not reaching the network and keeps sending:`, error.message)
+      this.emitNetworkState({ sender: senderId, failing: true, error: error.message })
+      return
+    }
+    if (run.turningOff || now - run.since < NETWORK_SENDER_FAILURE_DISABLE_MS) {
+      return
+    }
+    run.turningOff = true
+    const seconds = NETWORK_SENDER_FAILURE_DISABLE_MS / 1000
+    log.error(`Sender "${senderId}" has not reached the network for ${seconds} s, turning it off`)
+    this.eventEmitter.emit(
+      'SenderError',
+      new SenderError(error.err, { senderId, shouldDisable: true, code: error.code }),
+    )
+  }
+
+  private handleSendDelivered = (senderId: SenderId): void => {
+    const run = this.failingRuns.get(senderId)
+    if (!run || run.turningOff) {
+      return
+    }
+    this.failingRuns.delete(senderId)
+    log.info(`Sender "${senderId}" is reaching the network again`)
+    this.emitNetworkState({ sender: senderId, failing: false })
+  }
+
+  private emitNetworkState(state: SenderNetworkStatePayload): void {
+    this.eventEmitter.emit('SenderNetworkState', state)
+  }
+
+  /** Stops listening to `sender`, closing any failing run it had open. */
+  private detach(id: string, sender: BaseSender): void {
+    sender.removeSendError(this.handleSenderError)
+    sender.removeSendDelivered(this.handleSendDelivered)
+    if (this.failingRuns.delete(id)) {
+      this.emitNetworkState({ sender: id, failing: false })
+    }
   }
 
   /** Records the slowest rate among the enabled wire senders for the flash sizes cues read. */
@@ -642,6 +708,10 @@ export class SenderManager {
 
   // Using an arrow function to ensure correct "this" binding.
   private handleSenderError = (senderErr: SenderError): void => {
+    if (senderErr.failedSend && senderErr.senderId) {
+      this.countFailedSend(senderErr.senderId, senderErr)
+      return
+    }
     this.eventEmitter.emit('SenderError', senderErr)
   }
 
