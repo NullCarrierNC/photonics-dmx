@@ -2,14 +2,14 @@ Auto-generated: each bundled cue and effect file, a digest of its content withou
 A content change needs a higher cueVersion. Rewrite with `npm run cue-version:manifest -- --write` in the commit that makes it.
 resources/defaults/node-data/cues/audio/audio-70s-light-organs.json e6aff6f72be343fb 4
 resources/defaults/node-data/cues/audio/audio-disco.json afee0b18265f2f21 4
-resources/defaults/node-data/cues/audio/audio-motion-default.json a70421c07fbd10cc 5
+resources/defaults/node-data/cues/audio/audio-motion-default.json 8ea530664e9c42b8 7
 resources/defaults/node-data/cues/audio/audio-rock.json 091ac333f97ce9bf 4
 resources/defaults/node-data/cues/audio/audio-stagekit.json feb6c193830ed8f3 7
 resources/defaults/node-data/cues/rb3/rb3-bloom.json d2ee80d853a6cb68 2
 resources/defaults/node-data/cues/rb3/rb3-glow.json 5b00c2dac7c133e9 2
 resources/defaults/node-data/cues/rb3/rb3-mirror-blended.json 3b9646d9fae128ae 2
 resources/defaults/node-data/cues/rb3/rb3-mirror.json d298609b82c87d44 3
-resources/defaults/node-data/cues/rb3/rb3-motion-default.json 442443181b0dabc6 2
+resources/defaults/node-data/cues/rb3/rb3-motion-default.json b0eef9c7b05c9f65 4
 resources/defaults/node-data/cues/rb3/rb3-stagekit-reversed.json 27a3bd1ecc574ba8 2
 resources/defaults/node-data/cues/rb3/rb3-stagekit-wash.json c36f61351beb0cb1 2
 resources/defaults/node-data/cues/rb3/rb3-stagekit.json 93e29a9e1e7493f1 10
@@ -17,7 +17,7 @@ resources/defaults/node-data/cues/rb3/rb3-trail.json 578e99bb2890d0de 2
 resources/defaults/node-data/cues/yarg/stage-kit-alt-1.json 589ae42431b7cf9a 1
 resources/defaults/node-data/cues/yarg/yarg-fade.json c06298dffd3346d0 7
 resources/defaults/node-data/cues/yarg/yarg-interference.json 18bcea773d59e4f3 3
-resources/defaults/node-data/cues/yarg/yarg-motion-default.json 1e09ce78319f9188 5
+resources/defaults/node-data/cues/yarg/yarg-motion-default.json f658410232f8309f 7
 resources/defaults/node-data/cues/yarg/yarg-stagekit.json e61bb16f1163b705 27
 resources/defaults/node-data/cues/yarg/yarg-sweeps.json 490ed4aa64a3ac8b 5
 resources/defaults/node-data/cues/yarg/yarg-symmetry.json 1bbf06a1a7d259c1 4
