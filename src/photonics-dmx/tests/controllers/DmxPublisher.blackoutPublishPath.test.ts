@@ -87,7 +87,7 @@ function setup(master: MasterOutputState) {
 }
 
 describe('DmxPublisher blackout over the whole publish path', () => {
-  it('zeroes every wire, lets nothing out on any path, and sends the look on release', async () => {
+  it('zeroes every wire, sends only zeros on any path, and sends the look on release', async () => {
     const master = new MasterOutputState()
     const { publisher, sender, fault, strobe, timing, chainA, chainB, lastOn } = setup(master)
     for (let i = 0; i < 5; i++) {

@@ -24,10 +24,11 @@ export interface ControllerShutdownContext {
  * Tears down every controller in reverse order of initialization.
  *
  * The publisher goes first, out of that order on purpose. It marks itself shut down before it
- * sends its blackout, so from that point nothing reaches the wire and the rig is already dark for
- * everything below. The listener teardown under it is network and audio work, it is
- * where a hang is most likely, and `Application.shutdown` arms a hard exit over the whole
- * sequence, so leaving the rig lit through it is the failure worth designing out.
+ * sends its blackout, so from that point no look reaches the wire: each sender repeats the zero
+ * universe until it is disabled, and the rig is already dark for everything below. The listener
+ * teardown under it is network and audio work, it is where a hang is most likely, and
+ * `Application.shutdown` arms a hard exit over the whole sequence, so leaving the rig lit through
+ * it is the failure worth designing out.
  *
  * Each listener is disabled in its own try so one failure does not strand the rest, and the phase
  * allows 'shuttingDown' as a starting point so a retry after a failed teardown can run again.
