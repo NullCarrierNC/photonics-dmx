@@ -35,7 +35,13 @@ import { MANUAL_MOTION_TIMING, holdToLibrary, setManualMotion } from './manualMo
 import { buildSimRig } from './simRig'
 import { FrameDriver, FrameState, FrameTransient, SimDriver } from './FrameDriver'
 import { NO_STAR_POWER, isStarPowerPlayers, type StarPowerPlayers } from './starPowerFrame'
-import { AudioFrameDriver, AudioFrameState } from './AudioFrameDriver'
+import {
+  AudioFrameDriver,
+  AudioFrameState,
+  SPECTRUM_SHAPES,
+  type SpectrumShape,
+  isSpectrumShape,
+} from './AudioFrameDriver'
 import { CaptureReplayer, compactEvents, type CaptureWindow } from './capture/captureReplay'
 import {
   LedBanks,
@@ -157,6 +163,7 @@ export class CueSimulator {
   /** Audio only: the strobe cue in the strobe slot, or null for none. */
   private strobeCue: string | null = null
   private level: number
+  private spectrum: SpectrumShape = 'flat'
   private venue: VenueSize
   private bpm: number
   private vocalActive = false
@@ -349,6 +356,7 @@ export class CueSimulator {
       strobe: strobe ? cue : this.strobeCue,
       bpm: this.bpm,
       level: this.level,
+      spectrum: this.spectrum,
     }
   }
 
@@ -635,6 +643,16 @@ export class CueSimulator {
     if (entry.level !== undefined) {
       this.level = entry.level
       this.pendingEvents.push(`level=${entry.level}`)
+    }
+    if (entry.spectrum !== undefined) {
+      if (this.opts.domain !== 'audio') {
+        throw new Error('A spectrum shape applies to audio frames only.')
+      }
+      if (!isSpectrumShape(entry.spectrum)) {
+        throw new Error(`spectrum must be one of ${Object.keys(SPECTRUM_SHAPES).join(', ')}.`)
+      }
+      this.spectrum = entry.spectrum
+      this.pendingEvents.push(`spectrum=${entry.spectrum}`)
     }
     if (entry.bpm !== undefined) {
       this.bpm = entry.bpm

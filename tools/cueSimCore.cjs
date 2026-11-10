@@ -88,10 +88,15 @@ const SCENARIOS = {
   ],
   audio: [
     { at: 0, level: 0.2 },
-    { at: 800, level: 0.95 },
-    { at: 1600, level: 0.0 },
-    { at: 2400, level: 0.6 },
-    { at: 3200, level: 0.4 },
+    { at: 400, level: 0.8, spectrum: 'bass' },
+    { at: 800, level: 0.95, spectrum: 'flat' },
+    { at: 1200, level: 0.8, spectrum: 'treble' },
+    { at: 1600, level: 0.0, spectrum: 'flat' },
+    { at: 2000, level: 0.8, spectrum: 'mid' },
+    { at: 2400, level: 0.6, spectrum: 'flat' },
+    { at: 2800, level: 0.8, spectrum: 'bass' },
+    { at: 3200, level: 0.4, spectrum: 'flat' },
+    { at: 3600, level: 0.8, spectrum: 'treble' },
   ],
 }
 

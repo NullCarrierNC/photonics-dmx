@@ -2,6 +2,7 @@ import type { VENUE_SIZES } from '../cues/types/cueTypes'
 import type { NetCueMode } from '../cues/types/nodeCueTypes'
 import type { StarPowerPlayers } from './starPowerFrame'
 import type { CaptureSummary } from './capture/captureReplay'
+import type { SpectrumShape } from './AudioFrameDriver'
 
 export type VenueSize = (typeof VENUE_SIZES)[number]
 
@@ -32,6 +33,11 @@ export interface ScenarioEntry {
   secondary?: string
   /** Audio only: the input level from 0 to 1 from this point on. */
   level?: number
+  /**
+   * Audio only: where the spectrum holds its sound from this point on, in every band (`flat`) or
+   * in the bass, mid or treble range alone. A run starts flat.
+   */
+  spectrum?: SpectrumShape
   /** RB3 only: set the StageKit LED bank masks the cue mirrors from this point on. */
   ledBanks?: LedBanks
   /** RB3 only: set the fog machine state from this point on. */
