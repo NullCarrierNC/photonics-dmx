@@ -72,6 +72,13 @@ import { createLogger } from '../../../../shared/logger'
 const log = createLogger('NodeExecutionEngine')
 
 /**
+ * Most execution contexts one engine keeps live at once. An event raise finding this many live
+ * starts no listener run, so listeners that each raise their own event again cannot multiply
+ * their runs without bound.
+ */
+const MAX_LIVE_CONTEXTS = 100
+
+/**
  * Narrow structural view over the fields both `CompiledNodeCue` and `CompiledEffect`
  * expose. The base engine depends only on this; subclasses supply their concrete
  * compiled object through the `compiled` getter.
@@ -120,6 +127,8 @@ export abstract class BaseNodeExecutionEngine {
   private readonly dispatchingEvents = new Set<string>()
   /** Events already reported as raised again while their listeners ran, so each warns once. */
   private readonly warnedReentrantEvents = new Set<string>()
+  /** Whether a raise has been turned away at {@link MAX_LIVE_CONTEXTS}, so it warns once. */
+  private warnedContextLimit = false
   /** When .use is true, the next effect submission must use setEffect (then set .use = false). */
   protected firstSubmissionUsesSetEffectRef?: { use: boolean }
   /** Source of the "first submission uses setEffect" decision when set (CueSession supplies it via GraphExecutionEngine); used in place of {@link firstSubmissionUsesSetEffectRef}. */
@@ -730,6 +739,7 @@ export abstract class BaseNodeExecutionEngine {
         this.dispatchingEvents.add(eventName)
         try {
           for (const listener of listeners) {
+            if (!this.admitsListenerRun(raiserNode.id, eventName)) break
             this.startListenerExecution(listener, this.listenerCueData(context))
           }
         } finally {
@@ -745,6 +755,21 @@ export abstract class BaseNodeExecutionEngine {
       log.error(`Error executing event raiser node ${raiserNode.id}:`, error)
       this.emitNodeExecution('deactivated', raiserNode.id)
     }
+  }
+
+  /**
+   * Whether a raise may start another listener run, which it may below {@link MAX_LIVE_CONTEXTS}
+   * live contexts. The first raise this engine turns away logs a warning.
+   */
+  protected admitsListenerRun(raiserId: string, eventName: string): boolean {
+    if (this.activeContexts.size < MAX_LIVE_CONTEXTS) return true
+    if (!this.warnedContextLimit) {
+      this.warnedContextLimit = true
+      log.warn(
+        `'${this.getEmitCueId()}' has ${MAX_LIVE_CONTEXTS} runs live, so event raiser ${raiserId} started no run for '${eventName}'. Raises start runs again as live ones end.`,
+      )
+    }
+    return false
   }
 
   /** Which cue data a fired listener's context should run with (cue: the running context's; effect: the caller's). */
