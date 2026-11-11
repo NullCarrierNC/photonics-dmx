@@ -19,7 +19,7 @@ function isVersionedFormat(parsed: unknown): parsed is { version: unknown; data:
 }
 
 /** A version a build could have stamped: a whole number from 0 up. */
-function isStoredVersion(version: unknown): version is number {
+export function isStoredVersion(version: unknown): version is number {
   return typeof version === 'number' && Number.isSafeInteger(version) && version >= 0
 }
 

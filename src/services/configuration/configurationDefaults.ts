@@ -197,6 +197,18 @@ export interface AppPreferences {
     y?: number
   }
   notices?: NoticePrefs
+  /**
+   * Kept in the file so v0.7.0-alpha.7, which requires it, can still read it. Nothing in this build
+   * reads it.
+   */
+  effectDebounce?: number
+  /** Kept for v0.7.0-alpha.7 like `effectDebounce`, and read by nothing in this build. */
+  complex?: boolean
+  /**
+   * The settings version each save stamps in the data as well as on the file, where a build that
+   * stamps only the file's version leaves it as it was.
+   */
+  prefsVersion?: number
 }
 
 /**
@@ -261,10 +273,14 @@ export function normalizeBlackoutShortcutScope(value: unknown): BlackoutShortcut
 }
 
 /**
- * Preferences main alone writes, through channels of their own. A page's save never carries them.
+ * Preferences main alone writes, through channels of their own or from the defaults, the load and
+ * the file's save. A page's save never carries them.
  */
 export const MAIN_OWNED_PREFERENCE_KEYS = [
   'notices',
+  'effectDebounce',
+  'complex',
+  'prefsVersion',
 ] as const satisfies readonly (keyof AppPreferences)[]
 
 type MainOwnedPreferenceKey = (typeof MAIN_OWNED_PREFERENCE_KEYS)[number]
@@ -363,4 +379,6 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   audioLagCompensationMs: LAG_COMPENSATION_MS_DEFAULT,
   audioConfig: DEFAULT_AUDIO_CONFIG,
   notices: DEFAULT_NOTICE_PREFS,
+  effectDebounce: 0,
+  complex: true,
 }

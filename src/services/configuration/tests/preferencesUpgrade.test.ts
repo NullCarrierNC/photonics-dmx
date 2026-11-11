@@ -17,6 +17,10 @@ import { reconcileEnabledGroups } from '../../../main/controllers/cueGroupReconc
 import { validatePreferencesSave } from '../../../main/ipc/validation/prefsSaveValidation'
 import { validateSenderEnablePayload } from '../../../main/ipc/validation/senderValidation'
 import { DEFAULT_AUDIO_GAME_MODE } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
+import {
+  alpha7PrefsErrors,
+  alpha7SavedPrefs,
+} from '../../../main/tests/helpers/previousReleasePrefs'
 
 const ALPHA7_USER = path.join(
   __dirname,
@@ -49,6 +53,30 @@ function seedPrefs(appData: string, version: number, data: unknown): void {
   const configDir = path.join(appData, 'Photonics.rocks')
   fs.mkdirSync(configDir, { recursive: true })
   fs.writeFileSync(path.join(configDir, 'prefs.json'), JSON.stringify({ version, data }))
+}
+
+/** Settings a user may choose that a one-time migration also moves. */
+const USER_CHOICES = {
+  rb3Prefs: { processingMode: 'direct' as const },
+  cueConsistencyWindow: 10000,
+  yargCueMaxLifetimeMs: 0,
+}
+
+/** Those settings, with a High of 180, as a file stored at `version` loads them. */
+function choicesAfter(version: number): Record<string, unknown> {
+  return {
+    rb3Mode: version < 7 ? 'cue' : 'direct',
+    window: version < 9 ? 2500 : 10000,
+    lifetime: version < 10 ? 15000 : 0,
+    high: version < 11 ? 200 : 180,
+  }
+}
+
+/** The prefs.json the build left in `appData`. */
+function storedPrefs(appData: string): { version?: unknown; data?: unknown } {
+  const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
+  const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
+  return isPlainObject(stored) ? stored : {}
 }
 
 afterAll(() => {
@@ -562,7 +590,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(config.get().yargFallbackCueTimeMs).toBe(67)
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
-    expect(stored).toMatchObject({ version: 11, data: { yargCueMaxLifetimeMs: 15000 } })
+    expect(stored).toMatchObject({ version: 12, data: { yargCueMaxLifetimeMs: 15000 } })
   })
 
   it('keeps a lifetime a stored v9 file sets to something other than off', () => {
@@ -601,7 +629,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
     expect(stored).toMatchObject({
-      version: 11,
+      version: 12,
       data: { brightness: { low: 30, medium: 90, high: 200, max: 240 } },
     })
   })
@@ -632,7 +660,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(second.brightness?.high).toBe(180)
   })
 
-  it('drops the two settings nothing reads from a stored v7 file and keeps the rest', async () => {
+  it('keeps the settings v0.7.0-alpha.7 requires through the upgrade of a stored v7 file', async () => {
     const appData = freshAppData()
     seedPrefs(appData, 7, {
       ...DEFAULT_PREFERENCES,
@@ -645,16 +673,179 @@ describe('PreferencesConfigFile upgrade path', () => {
     const config = new PreferencesConfigFile({ onCorruptRecovery })
     await config.settled()
 
-    expect(Object.keys(config.get())).not.toEqual(
-      expect.arrayContaining([expect.stringMatching(/^(effectDebounce|complex)$/)]),
-    )
     expect(config.get().cueConsistencyWindow).toBe(4321)
     expect(onCorruptRecovery).not.toHaveBeenCalled()
-    const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
-    const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
-    expect(stored).toMatchObject({ version: 11, data: { cueConsistencyWindow: 4321 } })
-    expect(isPlainObject(stored) && stored.data).not.toHaveProperty('effectDebounce')
-    expect(isPlainObject(stored) && stored.data).not.toHaveProperty('complex')
+    const stored = storedPrefs(appData)
+    expect(stored).toMatchObject({
+      version: 12,
+      data: { cueConsistencyWindow: 4321, effectDebounce: 5, complex: false },
+    })
+    expect(alpha7PrefsErrors(stored.data)).toEqual([])
+  })
+
+  it('puts the settings v0.7.0-alpha.7 requires back into a stored v11 file that lacks them', async () => {
+    const appData = freshAppData()
+    const current: Record<string, unknown> = { ...DEFAULT_PREFERENCES, clockRate: 13 }
+    delete current.effectDebounce
+    delete current.complex
+    seedPrefs(appData, 11, current)
+
+    const onCorruptRecovery = jest.fn()
+    const config = new PreferencesConfigFile({ onCorruptRecovery })
+    await config.settled()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(config.get().clockRate).toBe(13)
+    const stored = storedPrefs(appData)
+    expect(stored).toMatchObject({
+      version: 12,
+      data: { clockRate: 13, effectDebounce: 0, complex: true },
+    })
+    expect(alpha7PrefsErrors(stored.data)).toEqual([])
+  })
+
+  it('gives a stored v11 file holding them as types v0.7.0-alpha.7 refuses their defaults', async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 11, { ...DEFAULT_PREFERENCES, effectDebounce: '5', complex: 1 })
+
+    const config = new PreferencesConfigFile()
+    await config.settled()
+
+    const stored = storedPrefs(appData)
+    expect(stored.data).toMatchObject({ effectDebounce: 0, complex: true })
+    expect(alpha7PrefsErrors(stored.data)).toEqual([])
+  })
+
+  it('puts a missing effectDebounce back into a stored v12 file on load', async () => {
+    const appData = freshAppData()
+    const current: Record<string, unknown> = { ...DEFAULT_PREFERENCES, clockRate: 13 }
+    delete current.effectDebounce
+    seedPrefs(appData, 12, current)
+
+    const onCorruptRecovery = jest.fn()
+    const config = new PreferencesConfigFile({ onCorruptRecovery })
+    await config.settled()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    const stored = storedPrefs(appData)
+    expect(stored).toMatchObject({
+      version: 12,
+      data: { clockRate: 13, effectDebounce: 0, complex: true },
+    })
+    expect(alpha7PrefsErrors(stored.data)).toEqual([])
+  })
+
+  it('gives a stored v12 file holding complex as a string its default and keeps effectDebounce', async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 12, { ...DEFAULT_PREFERENCES, effectDebounce: 5, complex: 'yes' })
+
+    const onCorruptRecovery = jest.fn()
+    const config = new PreferencesConfigFile({ onCorruptRecovery })
+    await config.settled()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    const stored = storedPrefs(appData)
+    expect(stored).toMatchObject({ version: 12, data: { effectDebounce: 5, complex: true } })
+    expect(alpha7PrefsErrors(stored.data)).toEqual([])
+  })
+
+  it('writes a file v0.7.0-alpha.7 loads on a fresh install and on each save', async () => {
+    const appData = freshAppData()
+
+    const config = new PreferencesConfigFile()
+    await config.settled()
+    const fresh = storedPrefs(appData)
+    await config.mutate((prefs) => ({ ...prefs, clockRate: 14 }))
+    const saved = storedPrefs(appData)
+
+    expect(alpha7PrefsErrors(fresh.data)).toEqual([])
+    expect(saved.data).toMatchObject({ clockRate: 14 })
+    expect(alpha7PrefsErrors(saved.data)).toEqual([])
+  })
+
+  it('keeps the choices made here through a save by v0.7.0-alpha.7 and back', async () => {
+    const appData = freshAppData()
+    const release = JSON.parse(fs.readFileSync(path.join(ALPHA7_USER, 'prefs.json'), 'utf-8'))
+    seedPrefs(appData, release.version, release.data)
+    const upgraded = new PreferencesConfigFile()
+    await upgraded.settled()
+    await upgraded.mutate((prefs) => ({
+      ...prefs,
+      ...USER_CHOICES,
+      brightness: { ...prefs.brightness!, high: 180 },
+    }))
+    const here = storedPrefs(appData)
+    expect(alpha7PrefsErrors(here.data)).toEqual([])
+    const back = alpha7SavedPrefs(here.data, { clockRate: 12 })
+    seedPrefs(appData, back.version, back.data)
+
+    const onCorruptRecovery = jest.fn()
+    const returned = new PreferencesConfigFile({ onCorruptRecovery })
+    await returned.settled()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(returned.get()).toMatchObject({
+      ...USER_CHOICES,
+      clockRate: 12,
+      brightness: { high: 180 },
+    })
+  })
+
+  it.each<[string, number, unknown, Record<string, unknown>]>([
+    ['no version in its data, stored at 6', 6, undefined, choicesAfter(6)],
+    ['no version in its data, stored at 7', 7, undefined, choicesAfter(7)],
+    ['no version in its data, stored at 8', 8, undefined, choicesAfter(8)],
+    ['no version in its data, stored at 9', 9, undefined, choicesAfter(9)],
+    ['no version in its data, stored at 10', 10, undefined, choicesAfter(10)],
+    ['no version in its data, stored at 11', 11, undefined, choicesAfter(11)],
+    ["this build's version in its data under a file at 6", 6, 12, choicesAfter(12)],
+    ["a data version above the file's", 6, 9, choicesAfter(9)],
+    ["a data version below the file's", 9, 6, choicesAfter(9)],
+    ['a data version as a string', 6, '12', choicesAfter(6)],
+    ['a data version that is not a whole number', 6, 11.5, choicesAfter(6)],
+    ['a negative data version', 6, -1, choicesAfter(6)],
+    ['a null data version', 6, null, choicesAfter(6)],
+  ])('migrates a file with %s from the higher whole version', async (_, version, inData, after) => {
+    const appData = freshAppData()
+    seedPrefs(appData, version, {
+      ...DEFAULT_PREFERENCES,
+      ...USER_CHOICES,
+      brightness: { ...DEFAULT_PREFERENCES.brightness!, high: 180 },
+      ...(inData === undefined ? {} : { prefsVersion: inData }),
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const config = new PreferencesConfigFile({ onCorruptRecovery })
+    await config.settled()
+    await config.mutate((prefs) => ({ ...prefs, clockRate: 14 }))
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    const prefs = config.get()
+    expect({
+      rb3Mode: prefs.rb3Prefs?.processingMode,
+      window: prefs.cueConsistencyWindow,
+      lifetime: prefs.yargCueMaxLifetimeMs,
+      high: prefs.brightness?.high,
+    }).toEqual(after)
+    expect(storedPrefs(appData)).toMatchObject({ version: 12, data: { prefsVersion: 12 } })
+  })
+
+  it("holds a file whose data carries a version above this build's as a newer build's", async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 6, { ...DEFAULT_PREFERENCES, ...USER_CHOICES, prefsVersion: 13 })
+    const before = fs.readFileSync(path.join(appData, 'Photonics.rocks', 'prefs.json'), 'utf-8')
+
+    const onCorruptRecovery = jest.fn()
+    const config = new PreferencesConfigFile({ onCorruptRecovery })
+    await config.settled()
+
+    expect(onCorruptRecovery).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'newerVersion' }),
+    )
+    expect(config.get()).toMatchObject(USER_CHOICES)
+    await expect(config.mutate((prefs) => ({ ...prefs, clockRate: 14 }))).rejects.toThrow()
+    const after = fs.readFileSync(path.join(appData, 'Photonics.rocks', 'prefs.json'), 'utf-8')
+    expect(after).toBe(before)
   })
 
   it('migrates a stored v4 file end-to-end without throwing or recovering', () => {

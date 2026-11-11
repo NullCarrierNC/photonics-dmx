@@ -46,6 +46,12 @@ type DataVersion<T> = {
   of: (data: unknown) => number | undefined
   readsUpTo: number
   stamp?: (data: T) => T
+  /**
+   * True for a copy of the envelope's own version, which a build that stamps only the envelope
+   * leaves in the data as it was. The load migrates from the higher of the two, the copy counted
+   * up to this build's version at most.
+   */
+  copiesEnvelope?: boolean
 }
 
 export type ConfigFileHooks<T> = {
@@ -68,9 +74,10 @@ export type ConfigFileHooks<T> = {
    */
   normalizeLoaded?: (data: T, reportRepair: ConfigRepairReport) => T
   /**
-   * Versions the data carries inside an envelope whose own version stays put while the shape moves
-   * on. Data stamped above any one's `readsUpTo` is held as a file from a newer build. Each
-   * `stamp`, when set, puts this build's version on the data each write stores.
+   * Versions the data carries inside the envelope, for a shape that moves on while the envelope's
+   * version stays put, or as a copy of the envelope's own. Data stamped above any one's
+   * `readsUpTo` is held as a file from a newer build. Each `stamp`, when set, puts this build's
+   * version on the data each write stores.
    */
   dataVersions?: readonly DataVersion<NoInfer<T>>[]
   /** False leaves a missing file unwritten at load, for a migration or a user's save to create. */
@@ -445,8 +452,9 @@ export class ConfigFile<T> {
         // Unchecked like the versioned data above: `validate` below is the check.
         data = envelope.raw as T
       }
-      if (version < this.currentVersion) {
-        data = this.migrateData(data, version, this.currentVersion)
+      const from = this.migrationStart(version, storedData)
+      if (from < this.currentVersion) {
+        data = this.migrateData(data, from, this.currentVersion)
         migratedNeedsPersist = true
       }
       if (this.normalizeLoaded) {
@@ -490,13 +498,26 @@ export class ConfigFile<T> {
     return { ok: true, data, version: storedAt, needsPersist: migratedNeedsPersist, ...newer }
   }
 
-  /** The version a file was stored at: the first its data carries, or else its envelope's. */
+  /**
+   * The version a file was stored at: the first its data carries of its own, or else the one its
+   * migration starts from.
+   */
   private storedVersion(envelopeVersion: number, data: unknown): number {
     for (const inner of this.dataVersions) {
-      const stamped = inner.of(data)
+      const stamped = inner.copiesEnvelope ? undefined : inner.of(data)
       if (stamped !== undefined) return stamped
     }
-    return envelopeVersion
+    return this.migrationStart(envelopeVersion, data)
+  }
+
+  /** The envelope's version, or a higher copy of it the data carries, up to this build's. */
+  private migrationStart(envelopeVersion: number, data: unknown): number {
+    let start = envelopeVersion
+    for (const inner of this.dataVersions) {
+      const copied = inner.copiesEnvelope ? inner.of(data) : undefined
+      if (copied !== undefined) start = Math.max(start, Math.min(copied, this.currentVersion))
+    }
+    return start
   }
 
   /** How a newer build stamped the file, on its envelope or inside its data, if one did. */
