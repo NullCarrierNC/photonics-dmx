@@ -71,7 +71,6 @@ dmg:
 linux:
   target:
     - AppImage
-    - snap
     - deb
   maintainer: Null Carrier
   category: Entertainment
