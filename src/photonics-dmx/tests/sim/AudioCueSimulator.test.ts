@@ -3,6 +3,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { describe, it, expect, jest } from '@jest/globals'
 import { CueSimulator } from '../../sim/CueSimulator'
+import type { SpectrumShape } from '../../sim/AudioFrameDriver'
 import { shortestShownMs } from '../../controllers/outputPacing'
 import type { AudioCueHandler } from '../../cueHandlers/AudioCueHandler'
 import { beatStartChase } from '../helpers/beatStartChase'
@@ -194,6 +195,18 @@ describe('CueSimulator (audio)', () => {
       sim.setCue('audio-sk-silhouettes')
       sim.schedule({ at: 100, event: 'keyframe-next' })
       await expect(sim.run(300)).rejects.toThrow(/beats only/)
+    } finally {
+      sim.dispose()
+    }
+  })
+
+  it('refuses a spectrum step that names no spectrum shape', async () => {
+    const shape: string = 'loud'
+    const sim = await CueSimulator.create({ library: LIBRARY, domain: 'audio' })
+    try {
+      sim.setCue('audio-sk-silhouettes')
+      sim.schedule({ at: 100, spectrum: shape as SpectrumShape })
+      await expect(sim.run(300)).rejects.toThrow(/spectrum must be one of flat, bass, mid, treble/)
     } finally {
       sim.dispose()
     }

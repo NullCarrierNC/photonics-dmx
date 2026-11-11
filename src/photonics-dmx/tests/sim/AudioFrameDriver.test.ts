@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals'
-import { AudioFrameDriver } from '../../sim/AudioFrameDriver'
+import { AudioFrameDriver, audioAnalysisFrame } from '../../sim/AudioFrameDriver'
+import { getBandEnergy } from '../../listeners/Audio/bandEnergy'
 import type { AudioCueHandler } from '../../cueHandlers/AudioCueHandler'
 
 function driver() {
@@ -34,5 +35,22 @@ describe('AudioFrameDriver', () => {
     await frames.dispatch({})
 
     expect(onBeat).not.toHaveBeenCalled()
+  })
+
+  it('holds sound only in the range of a shaped spectrum', () => {
+    const energy = (spectrum: 'flat' | 'bass' | 'mid' | 'treble', minHz: number, maxHz: number) => {
+      const frame = audioAnalysisFrame({ level: 0.8, bpm: 120, spectrum }, false)
+      return getBandEnergy(frame.rawFrequencyData ?? [], 48000, 4096, minHz, maxHz)
+    }
+    const near = (value: number) => Math.round(value * 100) / 100
+
+    expect(near(energy('flat', 20, 200))).toBe(0.8)
+    expect(near(energy('flat', 6000, 16000))).toBe(0.8)
+    expect(near(energy('bass', 20, 200))).toBe(0.8)
+    expect(near(energy('bass', 6000, 16000))).toBe(0)
+    expect(near(energy('treble', 6000, 16000))).toBe(0.8)
+    expect(near(energy('treble', 20, 200))).toBe(0)
+    expect(near(energy('mid', 1000, 2500))).toBe(0.8)
+    expect(near(energy('mid', 20, 200))).toBe(0)
   })
 })

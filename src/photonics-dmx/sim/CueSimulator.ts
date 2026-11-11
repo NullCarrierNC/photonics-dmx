@@ -6,6 +6,7 @@ import { Sequencer } from '../controllers/sequencer/Sequencer'
 import { RGBIO } from '../types'
 import { OutputPacing } from '../controllers/outputPacing'
 import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../shared/dmxOutputRefresh'
+import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import { NodeCueLoader } from '../cues/node/loader/NodeCueLoader'
 import { EffectLoader } from '../cues/node/loader/EffectLoader'
 import { ShippedNodeFiles } from '../cues/node/loader/shippedNodeFiles'
@@ -19,7 +20,7 @@ import type { SongEventCondition } from '../controllers/sequencer/interfaces'
 import { YargNetworkListener } from '../listeners/YARG/YargNetworkListener'
 import { AudioCueHandler } from '../cueHandlers/AudioCueHandler'
 import { CueStyle, type INetCue } from '../cues/interfaces/INetCue'
-import { noopRuntimeBroadcaster } from '../runtime/broadcaster'
+import type { RuntimeBroadcaster } from '../runtime/broadcaster'
 import {
   CueType,
   DRUM_NOTE_MAP,
@@ -34,7 +35,13 @@ import { MANUAL_MOTION_TIMING, holdToLibrary, setManualMotion } from './manualMo
 import { buildSimRig } from './simRig'
 import { FrameDriver, FrameState, FrameTransient, SimDriver } from './FrameDriver'
 import { NO_STAR_POWER, isStarPowerPlayers, type StarPowerPlayers } from './starPowerFrame'
-import { AudioFrameDriver, AudioFrameState } from './AudioFrameDriver'
+import {
+  AudioFrameDriver,
+  AudioFrameState,
+  SPECTRUM_SHAPES,
+  type SpectrumShape,
+  isSpectrumShape,
+} from './AudioFrameDriver'
 import { CaptureReplayer, compactEvents, type CaptureWindow } from './capture/captureReplay'
 import {
   LedBanks,
@@ -156,6 +163,7 @@ export class CueSimulator {
   /** Audio only: the strobe cue in the strobe slot, or null for none. */
   private strobeCue: string | null = null
   private level: number
+  private spectrum: SpectrumShape = 'flat'
   private venue: VenueSize
   private bpm: number
   private vocalActive = false
@@ -170,6 +178,7 @@ export class CueSimulator {
   /** How a row's events are written: as they fired, or folded with counts on a capture run. */
   private formatEvents: (events: string[]) => string[] = (events) => events
   private lastTimeline: SimTimeline | null = null
+  private readonly ranNodes = new Set<string>()
 
   private constructor(
     private readonly virtualTime: VirtualTime,
@@ -247,7 +256,7 @@ export class CueSimulator {
         audio: AudioCueRegistry.getInstance(),
       },
       effectLoader,
-      runtimeBroadcaster: noopRuntimeBroadcaster(),
+      runtimeBroadcaster: this.nodeRunRecorder(),
     })
     await loader.loadAll()
 
@@ -347,6 +356,7 @@ export class CueSimulator {
       strobe: strobe ? cue : this.strobeCue,
       bpm: this.bpm,
       level: this.level,
+      spectrum: this.spectrum,
     }
   }
 
@@ -403,6 +413,7 @@ export class CueSimulator {
     this.pendingEvents = []
     this.lastSampleSignature = null
     this.formatEvents = (events) => events
+    this.ranNodes.clear()
 
     const startTime = this.virtualTime.getCurrentTimeMs()
     const endTime = startTime + durationMs
@@ -573,6 +584,28 @@ export class CueSimulator {
     return this.lastTimeline
   }
 
+  /**
+   * Each graph node an engine ran in the last {@link run}, as `<graph id>:<node id>`, where a cue's
+   * graph id is `<group id>:<cue id>` and an effect's is its definition id. An event node is in it
+   * once its graph has started a run from it.
+   */
+  public get nodesRun(): ReadonlySet<string> {
+    return this.ranNodes
+  }
+
+  /** The runtime broadcaster the engines report to, which keeps each node they activate. */
+  private nodeRunRecorder(): RuntimeBroadcaster {
+    return {
+      emit: (channel, payload) => {
+        if (channel !== RENDERER_RECEIVE.NODE_EXECUTION) return
+        if (typeof payload !== 'object' || payload === null) return
+        if (!('type' in payload) || payload.type !== 'activated') return
+        if (!('cueId' in payload) || !('nodeId' in payload)) return
+        this.ranNodes.add(`${String(payload.cueId)}:${String(payload.nodeId)}`)
+      },
+    }
+  }
+
   /** Tear down the sequencer/handler and restore real timers. Call once only. */
   public dispose(): void {
     try {
@@ -610,6 +643,16 @@ export class CueSimulator {
     if (entry.level !== undefined) {
       this.level = entry.level
       this.pendingEvents.push(`level=${entry.level}`)
+    }
+    if (entry.spectrum !== undefined) {
+      if (this.opts.domain !== 'audio') {
+        throw new Error('A spectrum shape applies to audio frames only.')
+      }
+      if (!isSpectrumShape(entry.spectrum)) {
+        throw new Error(`spectrum must be one of ${Object.keys(SPECTRUM_SHAPES).join(', ')}.`)
+      }
+      this.spectrum = entry.spectrum
+      this.pendingEvents.push(`spectrum=${entry.spectrum}`)
     }
     if (entry.bpm !== undefined) {
       this.bpm = entry.bpm

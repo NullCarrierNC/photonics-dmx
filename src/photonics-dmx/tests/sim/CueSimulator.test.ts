@@ -225,6 +225,17 @@ describe('CueSimulator', () => {
     }
   })
 
+  it('refuses a spectrum step, which only audio frames carry', async () => {
+    const sim = await CueSimulator.create({ library: LIBRARY, bpm: 0 })
+    try {
+      sim.setCue('Intro')
+      sim.schedule({ at: 100, spectrum: 'bass' })
+      await expect(sim.run(300)).rejects.toThrow(/audio frames only/)
+    } finally {
+      sim.dispose()
+    }
+  })
+
   describe('Stomp', () => {
     /** Runs Stomp with keyframes at `keyframesAt` and reads whether the rig is lit at each time. */
     async function stompLit(keyframesAt: number[], timesMs: number[]): Promise<boolean[]> {
