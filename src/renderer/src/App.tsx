@@ -56,6 +56,16 @@ import type { AudioErrorPayload, Rb3ErrorPayload } from '../../shared/ipc/eventT
 import { createLogger } from '../../shared/logger'
 const log = createLogger('App')
 
+/** Switches audio off in main after capture fails or loses its device, and the switch follows. */
+async function turnAudioOffAfterCaptureFailure(): Promise<void> {
+  try {
+    await setAudioEnabled(false)
+    log.info('Audio automatically disabled due to capture failure')
+  } catch (disableError) {
+    log.error('Failed to disable audio after capture failure:', disableError)
+  }
+}
+
 /**
  * Main application component
  * Creates the main app layout, loads configurations from the Node process,
@@ -137,6 +147,14 @@ export const App = (): JSX.Element => {
     [showToast, setAudioListenerEnabled],
   )
 
+  const handleCaptureLost = useCallback(
+    (message: string): void => {
+      handleAudioError({ type: 'capture-lost', message, autoDisabled: true })
+      void turnAudioOffAfterCaptureFailure()
+    },
+    [handleAudioError],
+  )
+
   const handleNodeCueRuntimeError = useCallback(
     (payload: NodeCueRuntimeErrorPayload): void => {
       const text = payload?.nodeId ? `${payload.nodeId}: ${payload.message}` : payload?.message
@@ -216,7 +234,7 @@ export const App = (): JSX.Element => {
       try {
         // Create AudioCaptureManager if it doesn't exist
         if (!audioCaptureManagerRef.current) {
-          audioCaptureManagerRef.current = new AudioCaptureManager(config)
+          audioCaptureManagerRef.current = new AudioCaptureManager(config, handleCaptureLost)
           log.info('Created AudioCaptureManager')
         } else {
           // Update config if manager already exists
@@ -239,16 +257,10 @@ export const App = (): JSX.Element => {
         setSenderError(`Failed to start audio capture: ${errorMessage}`)
         resetErrorTimeout()
 
-        // Automatically disable audio in main process since it failed to start
-        try {
-          await setAudioEnabled(false)
-          log.info('Audio automatically disabled due to capture failure')
-        } catch (disableError) {
-          log.error('Failed to disable audio after capture failure:', disableError)
-        }
+        await turnAudioOffAfterCaptureFailure()
       }
     },
-    [setIsSenderError, setSenderError, resetErrorTimeout],
+    [setIsSenderError, setSenderError, resetErrorTimeout, handleCaptureLost],
   )
 
   // Handler for audio:disable from main process

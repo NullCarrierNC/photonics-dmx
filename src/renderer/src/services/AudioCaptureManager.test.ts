@@ -8,6 +8,13 @@ import { getDefaultStore } from 'jotai'
 import { audioDataAtom } from '../atoms'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../ipcApi'
+import {
+  FakeAnalyser,
+  FakeAudioContext,
+  FakeTrack,
+  fakeStream,
+  type FakeStream,
+} from '@renderer/tests/helpers/fakeAudioCapture'
 
 jest.mock(
   '../ipcApi',
@@ -21,31 +28,13 @@ const sendAudioData = jest.mocked(ipcApi.sendAudioData)
 
 import { AudioCaptureManager } from './AudioCaptureManager'
 
-class FakeAnalyser {
-  fftSize = 2048
-  smoothingTimeConstant = 1
-  minDecibels = -100
-  maxDecibels = -30
-  byteLevel = 0
-  /** The byte each bin reads in place of `byteLevel`. */
-  binByte: ((bin: number) => number) | null = null
-  get frequencyBinCount(): number {
-    return this.fftSize / 2
-  }
-  getByteFrequencyData(target: Uint8Array): void {
-    if (this.binByte) for (let i = 0; i < target.length; i++) target[i] = this.binByte(i)
-    else target.fill(this.byteLevel)
-  }
-  getFloatTimeDomainData(target: Float32Array): void {
-    target.fill(this.byteLevel / 255)
-  }
-}
-
-const track = { stop: jest.fn() }
-const stream = { getTracks: () => [track] }
+let track: FakeTrack
+let stream: FakeStream
 const source = { connect: jest.fn(), disconnect: jest.fn() }
 let analyser: FakeAnalyser
-let contextClose: jest.Mock
+let contextClose: jest.Mock<() => Promise<void>>
+let contextStartState: AudioContextState
+let contexts: FakeAudioContext[]
 let audioContextCalls: number
 
 const getUserMedia = jest.fn(async (_c: MediaStreamConstraints): Promise<unknown> => stream)
@@ -68,8 +57,12 @@ const store = getDefaultStore()
 beforeEach(() => {
   jest.clearAllMocks()
   resetIpcApiMock()
+  track = new FakeTrack()
+  stream = fakeStream(track)
   analyser = new FakeAnalyser()
   contextClose = jest.fn(() => Promise.resolve())
+  contextStartState = 'running'
+  contexts = []
   audioContextCalls = 0
   jest.useFakeTimers()
   store.set(audioDataAtom, null)
@@ -83,12 +76,14 @@ beforeEach(() => {
   })
   ;(globalThis as unknown as { AudioContext: unknown }).AudioContext = function AudioContextStub() {
     audioContextCalls += 1
-    return {
-      sampleRate: 48000,
+    const context = new FakeAudioContext({
+      analyser,
+      source,
       close: contextClose,
-      createAnalyser: () => analyser,
-      createMediaStreamSource: () => source,
-    }
+      state: contextStartState,
+    })
+    contexts.push(context)
+    return context
   }
 })
 
@@ -430,6 +425,117 @@ describe('AudioCaptureManager start and stop overlap', () => {
 
     expect(manager.isActive()).toBe(true)
     expect(pendingFrames()).toBe(1)
+  })
+})
+
+describe('AudioCaptureManager device loss', () => {
+  async function startedWatching(): Promise<{ manager: AudioCaptureManager; lost: jest.Mock }> {
+    const lost = jest.fn()
+    const manager = new AudioCaptureManager(undefined, lost)
+    await manager.start()
+    return { manager, lost }
+  }
+
+  it('releases the device and stops the analysis loop when the track ends', async () => {
+    const { manager, lost } = await startedWatching()
+
+    track.dispatchEvent(new Event('ended'))
+
+    expect(lost).toHaveBeenCalledTimes(1)
+    expect(lost.mock.calls[0][0]).toContain('"USB Audio CODEC"')
+    expect(manager.isActive()).toBe(false)
+    expect(pendingFrames()).toBe(0)
+    expect(contextClose).toHaveBeenCalled()
+  })
+
+  it('reports a context the system closes', async () => {
+    const { manager, lost } = await startedWatching()
+
+    contexts[0].enter('closed')
+
+    expect(lost).toHaveBeenCalledTimes(1)
+    expect(manager.isActive()).toBe(false)
+    expect(pendingFrames()).toBe(0)
+  })
+
+  it('keeps capturing through an interruption the context comes back from', async () => {
+    const { manager, lost } = await startedWatching()
+
+    contexts[0].enter('interrupted')
+    contexts[0].enter('running')
+    jest.advanceTimersByTime(100)
+
+    expect(lost).not.toHaveBeenCalled()
+    expect(manager.isActive()).toBe(true)
+    expect(pendingFrames()).toBe(1)
+  })
+
+  it('tries once to resume a context that is suspended after running', async () => {
+    const { manager, lost } = await startedWatching()
+
+    contexts[0].enter('suspended')
+    contexts[0].enter('interrupted')
+
+    expect(contexts[0].resume).toHaveBeenCalledTimes(1)
+    expect(lost).not.toHaveBeenCalled()
+    expect(manager.isActive()).toBe(true)
+  })
+
+  it('tries again after each return to running', async () => {
+    const { manager } = await startedWatching()
+
+    contexts[0].enter('suspended')
+    contexts[0].enter('running')
+    contexts[0].enter('suspended')
+
+    expect(contexts[0].resume).toHaveBeenCalledTimes(2)
+    expect(manager.isActive()).toBe(true)
+  })
+
+  it('keeps capturing after a refused resume until the context closes', async () => {
+    const { manager, lost } = await startedWatching()
+    contexts[0].resume.mockRejectedValueOnce(
+      new Error('Cannot resume an interrupted AudioContext.'),
+    )
+
+    contexts[0].enter('interrupted')
+    await Promise.resolve()
+
+    expect(lost).not.toHaveBeenCalled()
+    expect(manager.isActive()).toBe(true)
+
+    contexts[0].enter('closed')
+
+    expect(lost).toHaveBeenCalledTimes(1)
+    expect(manager.isActive()).toBe(false)
+  })
+
+  it('leaves a context that has not run yet to start on its own', async () => {
+    contextStartState = 'suspended'
+    const { manager, lost } = await startedWatching()
+
+    contexts[0].enter('interrupted')
+    contexts[0].enter('running')
+
+    expect(contexts[0].resume).not.toHaveBeenCalled()
+    expect(lost).not.toHaveBeenCalled()
+    expect(manager.isActive()).toBe(true)
+  })
+
+  it('hears nothing from the device and context a stop released', async () => {
+    const { manager, lost } = await startedWatching()
+    const firstTrack = track
+    manager.stop()
+    track = new FakeTrack('Second mic')
+    getUserMedia.mockResolvedValue(fakeStream(track))
+    await manager.start()
+
+    firstTrack.dispatchEvent(new Event('ended'))
+    contexts[0].dispatchEvent(new Event('statechange'))
+
+    expect(lost).not.toHaveBeenCalled()
+    expect(manager.isActive()).toBe(true)
+    expect(track.stop).not.toHaveBeenCalled()
   })
 })
 
