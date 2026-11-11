@@ -355,8 +355,8 @@ export function isPostProcessingState(value: unknown): value is PostProcessing {
 }
 
 /**
- * A light the cue holds at intensity 0 that comes out at intensity 0 keeps the cue's colour,
- * because a fixture with no dimmer of its own emits its colour channels.
+ * A light the cue holds at intensity 0 that comes out at intensity 0 keeps the cue's colour, so
+ * the colour channels of a dark light carry what the cue wrote.
  */
 function keepUnlitColour(
   out: VenueColor,
@@ -476,7 +476,7 @@ export class VenuePostProcessor {
     nowMs: number,
     out: VenueColor,
     strobeFlash = false,
-    ownDimmer = true,
+    liftWithIntensity = false,
   ): void {
     const { matrix, lut } = this._compiled
 
@@ -496,9 +496,9 @@ export class VenuePostProcessor {
     let ti = clampByte(intensity)
 
     if (matrix) {
-      // A fixture with no dimmer of its own shows its colour channels, so the light a state lays
-      // over black scales with the light's intensity, as a dimmer would scale it.
-      const lift = ownDimmer ? 1 : clampByte(intensity) / 255
+      // With `liftWithIntensity` the light a state lays over black scales with the light's
+      // intensity, as a dimmer would scale it.
+      const lift = liftWithIntensity ? clampByte(intensity) / 255 : 1
       const mr = matrix[0] * r + matrix[1] * g + matrix[2] * b + matrix[3] * lift
       const mg = matrix[4] * r + matrix[5] * g + matrix[6] * b + matrix[7] * lift
       const mb = matrix[8] * r + matrix[9] * g + matrix[10] * b + matrix[11] * lift

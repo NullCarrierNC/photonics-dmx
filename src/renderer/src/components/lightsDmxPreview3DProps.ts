@@ -7,9 +7,19 @@
  */
 import type { Texture } from 'three'
 import type { DmxFixture } from '../../../photonics-dmx/types'
+import { masterDimmerKind } from '../../../photonics-dmx/controllers/masterOutputChannels'
+import { getDmxPreviewLightColor } from './dmxPreviewLightColor'
 import type { StageVector3 } from './lightsDmxPreview3DMath'
 
+/**
+ * How far open a fixture's dimmer is, 0 to 1. One whose master address is shared has no dimmer of
+ * its own and is as open as its brightest colour.
+ */
 export function masterDimmer01(light: DmxFixture, dmxValues: Record<number, number>): number {
+  if (masterDimmerKind(light) === 'shared') {
+    const { r, g, b } = getDmxPreviewLightColor(light, dmxValues)
+    return Math.max(r, g, b) / 255
+  }
   const d = dmxValues[light.channels.masterDimmer] ?? 0
   return Math.max(0, Math.min(1, d / 255))
 }

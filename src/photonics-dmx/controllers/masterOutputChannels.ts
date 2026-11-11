@@ -14,23 +14,40 @@ import type { AccessoryRow } from './AccessoryOutputState'
 import { accessoryChannels } from './publisherAccessoryOutput'
 
 /**
- * Whether a fixture's master dimmer channel dims it: an address that no other channel of the
- * fixture shares. A master address shared with a colour channel carries that colour as well, so
- * the fixture has no dimmer of its own and the master output has to reach it through its colour.
+ * What a fixture's master dimmer address is to it.
+ * - `own`: a DMX address no other channel of the fixture shares, or the strobe channel alone
+ *   shares. The address reads as the fixture's dimmer, and carries the strobe value when the
+ *   strobe channel is there too.
+ * - `shared`: a DMX address a colour channel, pan, tilt or an added channel of the fixture also
+ *   carries, a pinned `fixed` one included, with or without the strobe channel. The fixture has no
+ *   dimmer of its own and shows its colour channels as they stand.
+ * - `invalid`: absent or outside DMX 1 to 512, a configuration fault the channel writer reports.
  */
-export function hasDimmerChannel(fixture: DmxFixture): boolean {
+export type MasterDimmerKind = 'own' | 'shared' | 'invalid'
+
+export function masterDimmerKind(fixture: DmxFixture): MasterDimmerKind {
   const channels: ChannelView = fixture.channels
   const dimmer = channels.masterDimmer
-  if (dimmer === undefined || !isValidDmxChannel(dimmer)) return false
+  if (dimmer === undefined || !isValidDmxChannel(dimmer)) return 'invalid'
   for (const [name, channel] of Object.entries(channels)) {
-    if (name !== 'masterDimmer' && channel === dimmer) return false
+    if (name !== 'masterDimmer' && name !== 'strobeChannel' && channel === dimmer) return 'shared'
   }
-  return !(fixture.extraChannels ?? []).some((extra) => extra.channel === dimmer)
+  return (fixture.extraChannels ?? []).some((extra) => extra.channel === dimmer) ? 'shared' : 'own'
+}
+
+/**
+ * Whether the master address carries the fixture's intensity to the wire: an own address that is
+ * not also the strobe channel, whose value the channel writer puts there after the intensity.
+ */
+export function masterCarriesIntensity(fixture: DmxFixture): boolean {
+  const channels: ChannelView = fixture.channels
+  return masterDimmerKind(fixture) === 'own' && channels.masterDimmer !== channels.strobeChannel
 }
 
 /**
  * The channels of a frame the master output acts on. A fixture emits colour times dimmer, so the
- * level scales its dimmer channel, or its colour when it has none, and light follows the fader.
+ * level scales the master address that carries its intensity, or its colour when none does, and
+ * light follows the fader.
  * Pan, tilt, the strobe channel and pinned `fixed` channels are not in the set, so the fader
  * leaves aim, rate and fixture mode untouched. Blackout is no channel set: it zeroes the whole
  * frame.
@@ -57,7 +74,7 @@ export function buildMasterChannelPlan(fixtures: Iterable<DmxFixture>): MasterCh
   const level = new Set<number>()
   for (const fixture of fixtures) {
     const channels: ChannelView = fixture.channels
-    const scaled = hasDimmerChannel(fixture)
+    const scaled = masterCarriesIntensity(fixture)
       ? [channels.masterDimmer]
       : [
           ...COLOUR_CHANNELS.map((name) => channels[name]),

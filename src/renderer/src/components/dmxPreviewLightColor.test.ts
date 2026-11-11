@@ -96,6 +96,62 @@ describe('getDmxPreviewLightColor with extra channels', () => {
   })
 })
 
+describe('getDmxPreviewLightColor on a fixture with no dimmer of its own', () => {
+  const DIMMERLESS = { masterDimmer: 1, red: 1, green: 2, blue: 3 }
+
+  it('shows its colour channels as they stand', () => {
+    const f = rgbFixture({ channels: DIMMERLESS })
+    expect(getDmxPreviewLightColor(f, { 1: 40, 2: 0, 3: 0 })).toEqual({ r: 40, g: 0, b: 0 })
+  })
+
+  it('shows blue on a par with a white channel while its red channel is dark', () => {
+    const f = rgbFixture({ channels: DIMMERLESS, extraChannels: [{ type: 'white', channel: 4 }] })
+    expect(getDmxPreviewLightColor(f, { 1: 0, 2: 0, 3: 200, 4: 0 })).toEqual({ r: 0, g: 0, b: 200 })
+  })
+
+  it('keeps the 3D off-state grey when every colour channel is dark', () => {
+    const f = rgbFixture({ channels: DIMMERLESS })
+    expect(getDmxPreviewLightColor(f, { 1: 0, 2: 0, 3: 0 }, true)).toEqual({ r: 48, g: 48, b: 52 })
+  })
+})
+
+describe('getDmxPreviewLightColor on a master address its strobe channel shares', () => {
+  const f = rgbFixture({
+    channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 1 },
+  })
+
+  it('shows it dark while the shared address is 0', () => {
+    expect(getDmxPreviewLightColor(f, { 1: 0, 2: 255, 3: 0, 4: 128 })).toEqual({ r: 0, g: 0, b: 0 })
+    expect(getDmxPreviewLightColor(f, { 1: 0, 2: 255, 3: 0, 4: 128 }, true)).toEqual({
+      r: 48,
+      g: 48,
+      b: 52,
+    })
+  })
+
+  it('shows its colour at the level of the shared address', () => {
+    expect(getDmxPreviewLightColor(f, { 1: 192, 2: 255, 3: 0, 4: 128 })).toEqual({
+      r: 192,
+      g: 0,
+      b: 96,
+    })
+  })
+
+  it('shows the colour channels as they stand when a colour channel shares the address too', () => {
+    const mixed = rgbFixture({
+      channels: { masterDimmer: 1, red: 1, green: 2, blue: 3, strobeChannel: 1 },
+    })
+    expect(getDmxPreviewLightColor(mixed, { 1: 0, 2: 0, 3: 100 })).toEqual({ r: 0, g: 0, b: 100 })
+  })
+})
+
+describe('getDmxPreviewLightColor on a fixture with no valid master address', () => {
+  it('shows it dark while its colour channels are lit', () => {
+    const f = rgbFixture({ channels: { masterDimmer: 0, red: 1, green: 2, blue: 3 } })
+    expect(getDmxPreviewLightColor(f, { 1: 255, 2: 0, 3: 0 })).toEqual({ r: 0, g: 0, b: 0 })
+  })
+})
+
 describe('getLightColorChannelBreakdown', () => {
   it('breaks a plain RGB fixture into its three primaries', () => {
     const breakdown = getLightColorChannelBreakdown(rgbFixture({ channels: RGB }), {

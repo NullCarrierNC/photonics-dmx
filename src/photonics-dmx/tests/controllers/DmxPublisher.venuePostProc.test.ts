@@ -726,4 +726,20 @@ describe('DmxPublisher venue post-processing on unlit lights', () => {
       expect(emitted.filter(({ level, brightest }) => brightest > level)).toEqual([])
     },
   )
+
+  it('lays light over black at its intensity on a par with no valid master address', () => {
+    const ctx = setup([{ id: 'a', channels: { masterDimmer: 0, red: 1, green: 2, blue: 3 } }])
+    ctx.venue.setVenuePostProcessing('PhotoNegative')
+    const buf = ctx.publish({ a: rgbio({ red: 128, intensity: 100 }) })
+    expect([buf[1], buf[2], buf[3]]).toEqual([0, 100, 100])
+  })
+
+  it('lays light over black at its intensity on a par whose master address is its strobe channel', () => {
+    const ctx = setup([
+      { id: 'a', channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 1 } },
+    ])
+    ctx.venue.setVenuePostProcessing('PhotoNegative')
+    const buf = ctx.publish({ a: rgbio({ red: 128, intensity: 100 }) })
+    expect([buf[1], buf[2], buf[3], buf[4]]).toEqual([0, 0, 100, 100])
+  })
 })

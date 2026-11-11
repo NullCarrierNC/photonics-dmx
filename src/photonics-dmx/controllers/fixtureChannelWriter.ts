@@ -8,6 +8,7 @@ import {
 import { buildBrightnessScaleMap, scaleDmxValueByPercent } from '../helpers/brightnessScaling'
 import { hasHardwareStrobeChannel } from '../helpers/strobeChannelRigInspection'
 import { resolveStrobeValues } from '../helpers/rigTemplateSync'
+import { masterDimmerKind, type MasterDimmerKind } from './masterOutputChannels'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('FixtureChannelWriter')
 
@@ -22,6 +23,16 @@ export function strobeChannelChops(
   slot: StrobeSpeedSlot | null,
 ): boolean {
   return slot != null && inStrobeGroup && hasHardwareStrobeChannel(fixture)
+}
+
+/** An intensity as a 0 to 255 level, with anything not finite as dark. */
+function clampLevel(intensity: number): number {
+  return Number.isFinite(intensity) ? Math.max(0, Math.min(255, intensity)) : 0
+}
+
+/** A colour value at `level` out of 255, rounded to a DMX step. Full level returns it as is. */
+function scaleByLevel(value: number, level: number): number {
+  return level === 255 ? value : Math.round((value * level) / 255)
 }
 
 /** Finds the fixture template a rig light names, read on every strobe channel write. */
@@ -62,6 +73,8 @@ export class FixtureChannelWriter {
   private _mixPlans = new WeakMap<DmxFixture, ChannelMixPlan | null>()
   /** Brightness scale maps, keyed on identity like {@link _mixPlans}. */
   private _scaleMaps = new WeakMap<DmxFixture, Map<number, number> | null>()
+  /** What each fixture's master address is to it, keyed on identity like {@link _mixPlans}. */
+  private _masterDimmerKinds = new WeakMap<DmxFixture, MasterDimmerKind>()
 
   // Where writes land, re-pointed per rig and per light.
   private _wireBuffers: ReadonlyArray<Record<number, number>> = []
@@ -70,6 +83,8 @@ export class FixtureChannelWriter {
   /** Brightness trim for the light being written. Cleared before fixed writes, since a pinned
    *  constant reaches the wire verbatim even on a scaled address. */
   private _scaleMap: Map<number, number> | null = null
+  /** The colour of the light being written, once its level is on it. */
+  private readonly _colour = { red: 0, green: 0, blue: 0 }
   /** The mixer's writer, bound once. */
   private readonly _mixWrite = (channel: number, value: number): void =>
     this._write(channel, value, 'mixed channel')
@@ -105,6 +120,17 @@ export class FixtureChannelWriter {
     this._lightId = lightId
     this._scaleMap = this._scaleMapFor(fixture)
 
+    // A fixture emits its colour times its dimmer. One whose master address is shared has no
+    // dimmer of its own and shows its colour channels as they stand, so the intensity scales the
+    // colour and the master address gets no write of its own. An invalid master address is written
+    // like any other channel, which skips and reports it.
+    const dimmerless = this._masterDimmerKindOf(fixture) === 'shared'
+    const level = dimmerless ? clampLevel(output.intensity) : 255
+    const colour = this._colour
+    colour.red = scaleByLevel(output.red, level)
+    colour.green = scaleByLevel(output.green, level)
+    colour.blue = scaleByLevel(output.blue, level)
+
     // With a plan, the mixer owns the colour channels (named red, green, blue and white, plus any
     // extras). It splits the rgb into the fixture's declared emitters and writes what is left back
     // to the rgb channels. Without one, the switch below writes them.
@@ -113,9 +139,9 @@ export class FixtureChannelWriter {
       this._warnInvalidExtras(lightId, mixPlan)
       applyChannelMixPlan(
         mixPlan,
-        output.red,
-        output.green,
-        output.blue,
+        colour.red,
+        colour.green,
+        colour.blue,
         this._mixWrite,
         additiveWhite,
       )
@@ -130,9 +156,10 @@ export class FixtureChannelWriter {
         case 'blue':
           // The mixer owns these when there is a plan.
           if (mixPlan) continue
-          value = output[channelName]
+          value = colour[channelName]
           break
         case 'masterDimmer':
+          if (dimmerless) continue
           value = output.intensity
           break
         case 'pan':
@@ -242,6 +269,15 @@ export class FixtureChannelWriter {
     const plan = buildChannelMixPlan(fixture)
     this._mixPlans.set(fixture, plan)
     return plan
+  }
+
+  private _masterDimmerKindOf(fixture: DmxFixture): MasterDimmerKind {
+    let kind = this._masterDimmerKinds.get(fixture)
+    if (kind === undefined) {
+      kind = masterDimmerKind(fixture)
+      this._masterDimmerKinds.set(fixture, kind)
+    }
+    return kind
   }
 
   private _scaleMapFor(fixture: DmxFixture): Map<number, number> | null {

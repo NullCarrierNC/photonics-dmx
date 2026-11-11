@@ -1,7 +1,7 @@
 import type { PostProcessing } from '../cues/types/cueTypes'
 import type { DmxLight, RGBIO, LightingConfiguration } from '../types'
 import { DmxLightManager } from './DmxLightManager'
-import { hasDimmerChannel } from './masterOutputChannels'
+import { masterCarriesIntensity, masterDimmerKind } from './masterOutputChannels'
 import { VenuePostProcessor, type VenueColor } from '../helpers/venuePostProcessing'
 import {
   applyVenueBleed,
@@ -98,8 +98,8 @@ export class VenueFrameProcessor implements PublisherFrameProcessor {
   private _scratch: VenueColor = { r: 0, g: 0, b: 0, intensity: 0 }
   /** Per-rig neighbour runs, keyed on config object identity like mix plans in DmxPublisher. */
   private _bleedRigs = new WeakMap<LightingConfiguration, VenueBleedRig>()
-  /** Whether each fixture dims through a channel of its own, keyed on fixture object identity. */
-  private _ownDimmers = new WeakMap<DmxLight, boolean>()
+  /** Whether each fixture's lift scales with its intensity, keyed on fixture object identity. */
+  private _liftsWithIntensityCache = new WeakMap<DmxLight, boolean>()
 
   constructor(options: VenueFrameProcessorOptions = {}) {
     this._enabled = options.enabled ?? true
@@ -184,7 +184,7 @@ export class VenueFrameProcessor implements PublisherFrameProcessor {
       nowMs,
       this._scratch,
       strobeFlash,
-      this._hasOwnDimmer(manager.getDmxLight(lightId)),
+      this._liftsWithIntensity(manager.getDmxLight(lightId)),
     )
     out.r = this._scratch.r
     out.g = this._scratch.g
@@ -192,14 +192,20 @@ export class VenueFrameProcessor implements PublisherFrameProcessor {
     out.intensity = this._scratch.intensity
   }
 
-  private _hasOwnDimmer(fixture: DmxLight | undefined): boolean {
-    if (!fixture) return true
-    let ownDimmer = this._ownDimmers.get(fixture)
-    if (ownDimmer === undefined) {
-      ownDimmer = hasDimmerChannel(fixture)
-      this._ownDimmers.set(fixture, ownDimmer)
+  /**
+   * A fixture whose master address carries no intensity (none valid, or its strobe channel there)
+   * shows its colour channels with no dimmer behind them, so its lift scales with its intensity.
+   * The channel writer scales the whole colour of one whose master address is shared, and an own
+   * dimmer scales the light of the rest.
+   */
+  private _liftsWithIntensity(fixture: DmxLight | undefined): boolean {
+    if (!fixture) return false
+    let lifts = this._liftsWithIntensityCache.get(fixture)
+    if (lifts === undefined) {
+      lifts = masterDimmerKind(fixture) !== 'shared' && !masterCarriesIntensity(fixture)
+      this._liftsWithIntensityCache.set(fixture, lifts)
     }
-    return ownDimmer
+    return lifts
   }
 
   private _getBleedRig(config: LightingConfiguration, manager: DmxLightManager): VenueBleedRig {
