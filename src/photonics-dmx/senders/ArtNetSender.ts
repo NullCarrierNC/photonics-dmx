@@ -1,4 +1,5 @@
 import { ArtnetDriver } from 'dmx-ts'
+import type { Socket } from 'dgram'
 import { createLogger } from '../../shared/logger'
 import { hzToThrottleIntervalMs } from '../../shared/dmxOutputRefresh'
 import { SenderError } from './BaseSender'
@@ -78,6 +79,7 @@ export class ArtNetSender extends DmxTsSender {
       clearInterval(driver.universe?.interval)
       if (driver.universe) {
         driver.universe.socket.on('error', (err) => this.reportLibraryError(err, 'artnet'))
+        this.reportDeliveredDatagrams(driver.universe.socket)
       }
     } catch (err) {
       this.releaseDmxnet()
@@ -102,6 +104,26 @@ export class ArtNetSender extends DmxTsSender {
     for (const socket of [dmxnet.listener4, dmxnet.socket]) {
       socket.on('error', (err) => this.reportLibraryError(err, 'artnet'))
     }
+  }
+
+  /**
+   * dmxnet answers each datagram in a callback that throws when the send failed, which reaches the
+   * process as an uncaught exception. A datagram that went out is reported from the same callback.
+   */
+  private reportDeliveredDatagrams(socket: Socket): void {
+    socket.send = new Proxy(socket.send, {
+      apply: (target, thisArg, args: unknown[]) => {
+        const at = args.findIndex((arg) => typeof arg === 'function')
+        const callback = args[at]
+        if (typeof callback === 'function') {
+          args[at] = (err: Error | null, ...rest: unknown[]): unknown => {
+            if (!err) this.reportSendDelivered('artnet')
+            return Reflect.apply(callback, undefined, [err, ...rest])
+          }
+        }
+        return Reflect.apply(target, thisArg, args)
+      },
+    })
   }
 
   /** Closes dmxnet's listener and broadcast sockets and clears the interval it started. */
@@ -156,8 +178,10 @@ export class ArtNetSender extends DmxTsSender {
       return true
     } catch (err: unknown) {
       // The resend stays armed, so a look that stops changing is still tried again.
-      log.error('ArtNetSender error:', err)
-      this.emitSenderError(this.toSenderError(err, 'artnet'))
+      const error = this.toSenderError(err, 'artnet')
+      // A failed send is logged by the manager, once for the whole run.
+      if (!error.failedSend) log.error('ArtNetSender error:', err)
+      this.emitSenderError(error)
       return false
     }
   }
@@ -174,5 +198,9 @@ export class ArtNetSender extends DmxTsSender {
 
   public override getConfiguredPort(): number {
     return this.options.port ?? 6454
+  }
+
+  public override getConfiguredHost(): string {
+    return this.host
   }
 }

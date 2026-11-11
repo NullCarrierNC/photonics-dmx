@@ -71,6 +71,15 @@ export interface NodeCueRuntimeErrorPayload {
   message: string
 }
 
+/** Whether a network sender has an open run of sends that did not reach the network. */
+export interface SenderNetworkStatePayload {
+  sender: string
+  /** True while the run is open. The sender stays on and keeps sending through it. */
+  failing: boolean
+  /** The error that opened the run, while it is open. */
+  error?: string
+}
+
 /** An RB3E problem for every window. A warning leaves the listener running. */
 export interface Rb3ErrorPayload {
   type: string
@@ -91,6 +100,7 @@ export interface IpcEventMap {
   [RENDERER_RECEIVE.SENDER_START_FAILED]: { sender: string; error: string }
   [RENDERER_RECEIVE.SENDER_ERROR]: string
   [RENDERER_RECEIVE.SENDER_NETWORK_ERROR]: { sender: string; error: string; autoDisabled: boolean }
+  [RENDERER_RECEIVE.SENDER_NETWORK_STATE]: SenderNetworkStatePayload
   [RENDERER_RECEIVE.YARG_ERROR]: {
     type: string
     message: string

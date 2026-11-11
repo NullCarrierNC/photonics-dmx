@@ -5,7 +5,7 @@
 import { describe, expect, it, jest, beforeEach, afterEach } from '@jest/globals'
 import { screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { atom } from 'jotai'
-import { lightingPrefsAtom } from '../../atoms'
+import { lightingPrefsAtom, sendersNotReachingNetworkAtom } from '../../atoms'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
 import { resetIpcApiMock } from '@renderer/tests/helpers/ipcApiMock'
 import * as ipcApi from '../../ipcApi'
@@ -31,6 +31,8 @@ const runningAtom = atom(false)
 function renderToggle(
   opts: {
     running?: boolean
+    notReachingNetwork?: string
+    statusBar?: boolean
     sacnEnabled?: boolean
     notReady?: boolean
     enable?: () => unknown
@@ -43,11 +45,15 @@ function renderToggle(
       runningAtom={runningAtom}
       prefsFlag="sacnEnabled"
       notReady={opts.notReady}
+      statusBar={opts.statusBar}
       enable={opts.enable ?? (async () => ({ success: true }))}
     />,
     {
       seed: (set) => {
         set(runningAtom, opts.running ?? false)
+        if (opts.notReachingNetwork !== undefined) {
+          set(sendersNotReachingNetworkAtom, { sacn: opts.notReachingNetwork })
+        }
         set(lightingPrefsAtom, {
           dmxOutputConfig: {
             sacnEnabled: opts.sacnEnabled ?? true,
@@ -136,6 +142,44 @@ describe('SenderToggle', () => {
 
     await waitFor(() => expect(disableSender).toHaveBeenCalledWith({ sender: 'sacn' }))
     expect(store.get(runningAtom)).toBe(false)
+  })
+
+  it('says why a running sender is not reaching the network', () => {
+    renderToggle({ running: true, notReachingNetwork: 'send ENOBUFS 239.255.0.1:5568' })
+
+    const row = screen.getByTitle(/^Not reaching the network: send ENOBUFS 239\.255\.0\.1:5568\./)
+    expect(row.contains(screen.getByRole('switch', { name: 'sACN Out' }))).toBe(true)
+  })
+
+  it.each([
+    ['its row', false],
+    ['the status bar', true],
+  ])('draws the switch amber in %s, with why, while it is not reaching the network', (_, bar) => {
+    renderToggle({
+      running: true,
+      statusBar: bar,
+      notReachingNetwork: 'send ENOBUFS 239.255.0.1:5568',
+    })
+
+    const toggle = screen.getByRole('switch', { name: 'sACN Out' })
+    expect(toggle).toHaveClass('bg-amber-500')
+    expect(screen.getByTitle(/^Not reaching the network: send ENOBUFS/).contains(toggle)).toBe(true)
+  })
+
+  it('turns the status bar label amber while the sender is not reaching the network', () => {
+    renderToggle({
+      running: true,
+      statusBar: true,
+      notReachingNetwork: 'send ENOBUFS 239.255.0.1:5568',
+    })
+
+    expect(screen.getByText('sACN Out')).toHaveClass('text-amber-400')
+  })
+
+  it('says nothing about the network once the sender is off', () => {
+    renderToggle({ running: false, notReachingNetwork: 'send ENOBUFS 239.255.0.1:5568' })
+
+    expect(screen.queryByTitle(/Not reaching the network/)).toBeNull()
   })
 
   it('announces itself as a switch and whether it is on', () => {

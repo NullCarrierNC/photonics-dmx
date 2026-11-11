@@ -122,6 +122,7 @@ describe('simulation IPC handlers fan out to every active rig chain', () => {
       getListenerLifecycle: () => ({ yargRb3: { getRb3Mode: () => 'none' } }),
       getSenderLifecycle: () => ({
         getOutputSenderStatus: jest.fn<() => OutputSenderStateSnapshot>(),
+        getSendersNotReachingNetwork: jest.fn(() => ({})),
       }),
     }
     setupSimulationHandlers(ipc as never, controllerManager)

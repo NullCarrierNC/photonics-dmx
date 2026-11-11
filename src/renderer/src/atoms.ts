@@ -7,6 +7,7 @@ import {
   DmxRig,
   isSavedFixture,
   normalizeFixtureConfig,
+  type WireSenderId,
 } from '../../photonics-dmx/types'
 import type { AudioLightingData } from '../../photonics-dmx/listeners/Audio/AudioTypes'
 import type { Rb3RunningMode } from '../../shared/ipc/listenerTypes'
@@ -219,6 +220,12 @@ export const senderOpenDmxEnabledAtom = atom<boolean>(false)
 export const openDmxComPortAtom = atom<string>('')
 
 export const senderArtNetEnabledAtom = atom<boolean>(false)
+
+/**
+ * The senders main reports as on but not reaching the network, each with the error that started
+ * it. A sender leaves once a frame gets through again or it goes off.
+ */
+export const sendersNotReachingNetworkAtom = atom<Partial<Record<WireSenderId, string>>>({})
 
 // ArtNet config derived from preferences with fallback defaults
 export const artNetConfigAtom = atom((get) => {

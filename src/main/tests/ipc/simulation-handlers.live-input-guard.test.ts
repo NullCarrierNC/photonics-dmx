@@ -78,6 +78,7 @@ describe.each([
           opendmx: false,
           ipc: false,
         }),
+        getSendersNotReachingNetwork: () => ({}),
       }),
     })
     setupSimulationHandlers(

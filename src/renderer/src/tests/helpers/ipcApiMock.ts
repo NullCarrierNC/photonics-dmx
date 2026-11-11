@@ -80,6 +80,7 @@ const ANSWERS: Api = {
     liveInput: null,
     rb3Mode: 'none',
     senderStatus: { sacn: false, artnet: false, enttecpro: false, opendmx: false, ipc: false },
+    notReachingNetwork: {},
   }),
   showItemInFolder: async () => accepted,
   openPath: async () => accepted,

@@ -12,6 +12,8 @@ export interface ToggleSwitchProps {
    * switch is on.
    */
   statusBar?: boolean
+  /** An on switch whose output is not getting through, drawn amber. */
+  warning?: boolean
 }
 
 /**
@@ -28,14 +30,18 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   disabled = false,
   compact = false,
   statusBar = false,
+  warning = false,
 }) => {
   const labelColour = disabled
     ? 'text-gray-500'
     : statusBar
       ? checked
-        ? 'text-green-400'
+        ? warning
+          ? 'text-amber-400'
+          : 'text-green-400'
         : 'text-gray-100'
       : 'text-gray-900 dark:text-gray-100'
+  const onColour = warning ? 'bg-amber-500' : 'bg-green-500'
   const labelElement = (
     <label
       className={`${compact ? 'text-sm font-medium' : 'text-lg font-semibold'} ${labelColour}`}>
@@ -51,7 +57,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
       aria-checked={checked}
       aria-label={label}
       className={`${compact ? 'w-9 h-5' : 'w-12 h-6'} rounded-full transition-colors ${
-        checked ? 'bg-green-500' : 'bg-gray-400'
+        checked ? onColour : 'bg-gray-400'
       } relative focus:outline-hidden ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
       <div
         className={`${compact ? 'w-5 h-5' : 'w-6 h-6'} bg-white rounded-full shadow-md transform transition-transform duration-200 ${

@@ -101,39 +101,23 @@ describe('SacnSender behind the publisher when sends fail', () => {
     ['a static look', () => 255],
     ['a look that changes every tick', (tick: number) => tick % 256],
   ])(
-    'reports a destination that stops resolving once while it keeps failing, on %s',
+    'reports each send to a destination that does not resolve as a failed send, on %s',
     async (_look, red) => {
       await sacnBehindPublisher()
       mockLibrarySend.mockRejectedValue(lookupError('ENOTFOUND'))
 
       await publishFor(1000, red)
 
-      expect(errors).toHaveLength(1)
-      expect(errors[0]).toMatchObject({ senderId: 'sacn', code: 'ENOTFOUND', shouldDisable: false })
+      expect(errors.length).toBeGreaterThan(1)
+      expect(errors).toHaveLength(mockLibrarySend.mock.calls.length)
+      for (const error of errors) {
+        expect(error).toMatchObject({
+          senderId: 'sacn',
+          code: 'ENOTFOUND',
+          failedSend: true,
+          shouldDisable: false,
+        })
+      }
     },
   )
-
-  it('turns sACN off once its destination has failed to resolve for five seconds', async () => {
-    await sacnBehindPublisher()
-    mockLibrarySend.mockRejectedValue(lookupError('ENOTFOUND'))
-
-    await publishFor(4900)
-    expect(errors.filter((error) => error.shouldDisable)).toHaveLength(0)
-
-    await publishFor(2000)
-    expect(errors.filter((error) => error.shouldDisable)).toHaveLength(1)
-  })
-
-  it('starts the five seconds again once the destination resolves', async () => {
-    await sacnBehindPublisher()
-    mockLibrarySend.mockRejectedValue(lookupError('ENOTFOUND'))
-    await publishFor(4000)
-    mockLibrarySend.mockResolvedValue(undefined)
-    await publishFor(100)
-    mockLibrarySend.mockRejectedValue(lookupError('ENOTFOUND'))
-
-    await publishFor(4000)
-
-    expect(errors.map((error) => error.shouldDisable)).toEqual([false, false])
-  })
 })

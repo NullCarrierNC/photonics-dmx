@@ -28,7 +28,7 @@ jest.mock('dmx-ts', () => ({
   })),
   ArtnetDriver: jest.fn().mockImplementation(() => {
     const { EventEmitter } = jest.requireActual<typeof import('events')>('events')
-    const socket = () => Object.assign(new EventEmitter(), { close: jest.fn() })
+    const socket = () => Object.assign(new EventEmitter(), { close: jest.fn(), send: jest.fn() })
     return {
       init: jest.fn().mockResolvedValue(undefined),
       close: jest.fn().mockResolvedValue(undefined),

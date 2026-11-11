@@ -39,6 +39,10 @@ export interface LightingInvokeMap {
             opendmx: boolean
             ipc: boolean
           }
+          /**
+           * The senders on but not reaching the network, each with the error that opened its run.
+           */
+          notReachingNetwork: Record<string, string>
         }
       | IpcErrorResult
   }

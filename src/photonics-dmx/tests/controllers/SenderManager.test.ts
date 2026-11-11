@@ -55,6 +55,8 @@ function controllableEnttec(): {
       send: jest.fn(),
       removeSendError: jest.fn(),
       onSendError: jest.fn(),
+      onSendDelivered: jest.fn(),
+      removeSendDelivered: jest.fn(),
       getConfiguredPort: jest.fn(() => null),
       getUniverse: jest.fn(() => 0),
       getOutputRateHz: jest.fn(() => options.dmxSpeed),
@@ -106,6 +108,8 @@ describe('SenderManager.disableAllSenders ordering', () => {
         send: jest.fn(),
         removeSendError: jest.fn(),
         onSendError: jest.fn(),
+        onSendDelivered: jest.fn(),
+        removeSendDelivered: jest.fn(),
         getUniverse: jest.fn(() => 1),
       } as unknown as BaseSender
       injectSender(mgr, id, fake)
@@ -136,6 +140,8 @@ describe('SenderManager.disableAllSenders ordering', () => {
       send: jest.fn(),
       removeSendError: jest.fn(),
       onSendError: jest.fn(),
+      onSendDelivered: jest.fn(),
+      removeSendDelivered: jest.fn(),
       getUniverse: jest.fn(() => 1),
     } as unknown as BaseSender
     const good = {
@@ -144,6 +150,8 @@ describe('SenderManager.disableAllSenders ordering', () => {
       send: jest.fn(),
       removeSendError: jest.fn(),
       onSendError: jest.fn(),
+      onSendDelivered: jest.fn(),
+      removeSendDelivered: jest.fn(),
       getUniverse: jest.fn(() => 1),
     } as unknown as BaseSender
     injectSender(mgr, 'artnet', bad)
@@ -174,6 +182,8 @@ describe('SenderManager.disableSender ordering', () => {
       send: jest.fn(),
       removeSendError: jest.fn(),
       onSendError: jest.fn(),
+      onSendDelivered: jest.fn(),
+      removeSendDelivered: jest.fn(),
       getUniverse: jest.fn(() => 1),
     } as unknown as BaseSender
     injectSender(mgr, 'artnet', sender)

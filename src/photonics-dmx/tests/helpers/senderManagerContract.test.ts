@@ -11,6 +11,8 @@ jest.mock('../../senders/EnttecProSender', () => ({
     send = async (): Promise<boolean> => true
     onSendError = (): void => {}
     removeSendError = (): void => {}
+    onSendDelivered = (): void => {}
+    removeSendDelivered = (): void => {}
     getConfiguredPort = (): null => null
     getUniverse = (): number => 0
     getOutputRateHz = (): number => 40
