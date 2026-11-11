@@ -16,6 +16,8 @@ const closeWindowsForQuit = jest.fn<() => Promise<boolean>>()
 const handleSecondInstance = jest.fn()
 const handleActivate = jest.fn()
 const applicationCtor = jest.fn()
+/** Each Application the entry point built, holding what it handed over. */
+const builtApplications: { shutdownForSessionEnd: (() => void) | null }[] = []
 let mockIsPackaged = false
 let mockHasInstanceLock = true
 let mockSwitches: string[] = []
@@ -85,11 +87,13 @@ jest.mock('../application', () => ({
   Application: class {
     constructor() {
       applicationCtor()
+      builtApplications.push(this)
     }
     init = applicationInit
     shutdown = applicationShutdown
     closeWindowsForQuit = closeWindowsForQuit
     flushLogs: (() => Promise<void>) | null = null
+    shutdownForSessionEnd: (() => void) | null = null
     handleSecondInstance = handleSecondInstance
     handleAllWindowsClosed = jest.fn()
     handleActivate = handleActivate
@@ -145,6 +149,7 @@ describe('main startup', () => {
     handleActivate.mockReset()
     mockIsPackaged = false
     applicationCtor.mockReset()
+    builtApplications.length = 0
     createFileLogSink.mockReset()
     createFileLogSink.mockReturnValue({ sink: jest.fn(), close: jest.fn(async () => {}) })
     installCsp.mockReset()
@@ -380,6 +385,17 @@ describe('main startup', () => {
       jest.clearAllTimers()
       jest.useRealTimers()
     }
+  })
+
+  it('shuts down at once on a Windows session end, and a Quit meanwhile does nothing', async () => {
+    await startUp()
+
+    builtApplications[0].shutdownForSessionEnd?.()
+    await quit()
+
+    expect(applicationShutdown).toHaveBeenCalledTimes(1)
+    expect(closeWindowsForQuit).not.toHaveBeenCalled()
+    expect(appExit).toHaveBeenCalledWith(0)
   })
 
   it('keeps the app and its controllers running when a window stays open on Quit', async () => {

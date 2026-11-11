@@ -2,7 +2,7 @@ limit 600
 Auto-generated: non-test sources under src/ that exceed the line limit.
 Regenerate after a split with node tools/size-budget.mjs --write, which only lowers or removes entries. Raise or add one by hand, in the commit whose code needs it.
 1255 src/photonics-dmx/cues/node/runtime/BaseNodeExecutionEngine.ts
-1059 src/photonics-dmx/controllers/DmxPublisher.ts
+1063 src/photonics-dmx/controllers/DmxPublisher.ts
 787 src/photonics-dmx/sim/CueSimulator.ts
 784 src/services/configuration/ConfigFile.ts
 779 src/photonics-dmx/cues/node/runtime/NodeExecutionEngine.ts

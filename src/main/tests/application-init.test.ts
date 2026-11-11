@@ -62,6 +62,7 @@ jest.mock('../controllers/ControllerManager', () => ({
   ControllerManager: jest.fn(() => ({
     init: controllerInit,
     shutdown: controllerShutdown,
+    getFaultHold: jest.fn(),
     getConfig: () => ({
       getPreference: jest.fn(),
       setRecoveryQueuedListener: jest.fn(),
@@ -70,6 +71,8 @@ jest.mock('../controllers/ControllerManager', () => ({
     }),
   })),
 }))
+
+jest.mock('../powerAndSession', () => ({ PowerAndSession: jest.fn() }))
 
 jest.mock('../ipc/index', () => ({ setupIpcHandlers }))
 jest.mock('../menu', () => ({ setupMenu }))

@@ -987,8 +987,8 @@ export class DmxPublisher {
 
   /**
    * Taking the hold blackens every enabled wire sender straight at the sender, past the frame path,
-   * for a fault that may have come from that path. Releasing it sends the current look, unless
-   * the master blackout still holds the wire.
+   * for a fault that may have come from that path. Releasing it sends the console buffer while one
+   * holds the output, otherwise the current look, unless the master blackout still holds the wire.
    */
   private readonly _onFaultHoldChange = (held: boolean): void => {
     if (this._isShutDown) {
@@ -999,6 +999,10 @@ export class DmxPublisher {
       return
     }
     this._resetGovernorAllSlots()
+    if (this._manualMode) {
+      this._resendManualBuffer()
+      return
+    }
     this.publishNow(this._lastPublishedLights)
   }
 
