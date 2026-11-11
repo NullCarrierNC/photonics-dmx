@@ -365,7 +365,7 @@ describe('DmxPublisher lag compensation', () => {
       })
     })
 
-    it('silences the wire from the blackout to the release and drops the frames held between', () => {
+    it('sends zeros on blackout and the look on release, dropping the frames held between', () => {
       const { published, atMoves, delivered } = runWithMoves({
         300: () => ctx.masterOutput.setBlackout(true),
         400: () => ctx.masterOutput.setBlackout(false),

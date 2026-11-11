@@ -215,7 +215,7 @@ export class DmxPublisher {
   private _framesStrobeGate = true
   /** The level and accessories switch as the last master change left them. */
   private _exitControls: string
-  /** Whether the master blackout holds the wire silent, as the last master change left it. */
+  /** Whether the master blackout holds every wire at zero, as the last master change left it. */
   private _blackedOut: boolean
   private readonly _accessoryOutput: AccessoryOutputState | null
   private readonly _unsubscribeAccessoryOutput: () => void
@@ -522,12 +522,12 @@ export class DmxPublisher {
    * Re-emit the current output after {@link MasterOutputState} changed, since a rig idle between
    * songs publishes nothing on its own.
    *
-   * Blackout drops every held frame, sends the zero universe to every enabled wire sender and
-   * silences them until it is released, when the current look or console buffer goes out again at
-   * once. The level and accessories switch apply as frames leave the output delay, so held frames
-   * keep their timing and each wire's last frame goes out again under them. Switching strobes off
-   * while held frames may carry a flash drops them and publishes the current look now. Any other
-   * gate change, and every gate change in console mode, leaves held frames to go out on time.
+   * Blackout drops every held frame and sends the zero universe to every enabled wire sender, which
+   * repeats it until the release, when the current look or console buffer goes out at once. The
+   * level and accessories switch apply as frames leave the output delay, so held frames keep their
+   * timing and each wire's last frame goes out again under them. Switching strobes off while held
+   * frames may carry a flash drops them and publishes the current look now. Any other gate change,
+   * and every gate change in console mode, leaves held frames to go out on time.
    */
   private refreshOutput(): void {
     if (this._isShutDown) {

@@ -21,8 +21,8 @@ export type MasterOutputListener = (snapshot: MasterOutputSnapshot) => void
 /**
  * The global output controls: master dimmer, blackout latch, and the strobe output gate.
  * {@link DmxPublisher} applies the level and the gates to every frame it sends. Blackout zeroes
- * every channel on every wire, aim and fixture mode included, and silences the wire until it is
- * released.
+ * every channel on every wire, aim and fixture mode included. While it holds the publisher sends
+ * no look, and each wire sender keeps repeating the zero universe at its own refresh rate.
  *
  * Owned by ControllerManager and injected the way VenueFrameProcessor is, rather than held on the
  * publisher, because a controller restart rebuilds the publisher: state living there would
