@@ -19,6 +19,22 @@ import {
 let scratch: string
 let rendererDir: string
 
+function canMakeLinks(): boolean {
+  const probe = mkdtempSync(join(tmpdir(), 'renderer-scheme-link-'))
+  try {
+    writeFileSync(join(probe, 'target.txt'), '')
+    symlinkSync(join(probe, 'target.txt'), join(probe, 'link.txt'))
+    return true
+  } catch {
+    return false
+  } finally {
+    rmSync(probe, { recursive: true, force: true })
+  }
+}
+
+// Windows refuses a symbolic link to an account without the right to make one.
+const itWithLinks = process.platform === 'win32' && !canMakeLinks() ? it.skip : it
+
 beforeAll(() => {
   scratch = mkdtempSync(join(tmpdir(), 'renderer-scheme-'))
   rendererDir = join(scratch, 'out', 'renderer')
@@ -107,16 +123,16 @@ describe('renderer scheme', () => {
     expect(answer.body).not.toContain('secret')
   })
 
-  it('answers 404 for a link inside the folder that points out of it', async () => {
-    try {
+  itWithLinks(
+    itWithLinks === it
+      ? 'answers 404 for a link inside the folder that points out of it'
+      : 'answers 404 for a link out of the folder (skipped: this host refuses symbolic links)',
+    async () => {
       symlinkSync(join(scratch, 'out', 'secret.txt'), join(rendererDir, 'assets', 'link.txt'))
-    } catch {
-      // Windows refuses a symbolic link to an account without the right to make one.
-      return
-    }
 
-    expect((await get('photonics://renderer/assets/link.txt')).status).toBe(404)
-  })
+      expect((await get('photonics://renderer/assets/link.txt')).status).toBe(404)
+    },
+  )
 
   it('maps no URL to a path outside the folder', () => {
     for (const url of [
