@@ -421,17 +421,17 @@ describe('NodeExecutionEngine', () => {
         { from: 'event1', to: 'action1' },
       ])
 
-    it('should handle missing action nodes gracefully', () => {
+    it('runs past a node the cue does not have', () => {
       const engine = createEngine(
-        testCue({ events: [beatEvent], actions: [], logic: [] }, [
+        testCue({ events: [beatEvent], actions: [setColorAction('action1', 'red')], logic: [] }, [
           { from: 'event1', to: 'nonexistent-action' },
+          { from: 'nonexistent-action', to: 'action1' },
         ]),
       )
 
-      // Should not throw
-      expect(() => {
-        engine.startExecution(beatEvent, createCueData('Strong'))
-      }).not.toThrow()
+      engine.startExecution(beatEvent, createCueData('Strong'))
+
+      expect(mockSequencer.addEffect).toHaveBeenCalledTimes(1)
     })
 
     it('should cleanup on cancelAll', () => {
@@ -518,7 +518,7 @@ describe('NodeExecutionEngine', () => {
       expect(effectRegistry.hasEffect('test-effect')).toBe(true)
     })
 
-    it('should handle missing effect gracefully', () => {
+    it('skips a raiser whose effect is missing and runs the nodes after it', () => {
       const effectRaiserNode = {
         id: 'raiser1',
         type: 'effect-raiser' as const,
@@ -529,12 +529,21 @@ describe('NodeExecutionEngine', () => {
 
       const effectRegistry = new EffectRegistry() // Empty registry
 
-      const engine = createEngine(raiserCue(effectRaiserNode), { effectRegistry })
+      const engine = createEngine(
+        raiserCue(
+          effectRaiserNode,
+          [setColorAction('action1', 'red')],
+          [
+            { from: 'event1', to: 'raiser1' },
+            { from: 'raiser1', to: 'action1' },
+          ],
+        ),
+        { effectRegistry },
+      )
 
-      // Should not throw, just log warning
-      expect(() => {
-        engine.startExecution(beatEvent, createCueData('Strong'))
-      }).not.toThrow()
+      engine.startExecution(beatEvent, createCueData('Strong'))
+
+      expect(mockSequencer.addEffect).toHaveBeenCalledTimes(1)
     })
 
     it('should continue execution after Effect Raiser (non-blocking)', async () => {

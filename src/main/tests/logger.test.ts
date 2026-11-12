@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals'
+import { describe, expect, it, jest } from '@jest/globals'
 import {
   createLogger,
   resetLogConfiguration,
@@ -23,12 +23,16 @@ describe('createLogger', () => {
   })
 
   it('restores default sink after withCapturedLogEntries', () => {
-    expect.assertions(1)
-    withCapturedLogEntries(() => {
-      const log = createLogger('X')
-      log.warn('y')
-    })
-    expect(() => resetLogConfiguration()).not.toThrow()
+    const captured = withCapturedLogEntries((entries) => entries)
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      createLogger('X').error('after capture')
+
+      expect(consoleError).toHaveBeenCalledWith('[X] after capture')
+      expect(captured).toEqual([])
+    } finally {
+      consoleError.mockRestore()
+    }
   })
 })
 
