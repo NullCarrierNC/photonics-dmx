@@ -1,6 +1,7 @@
 /**
  * Main-process only: appends log lines to daily `photonics-YYYY-MM-DD.log` under `logsDir`.
- * Renderer and preload do not use this; they log to the devtools console only.
+ * A page's warnings and errors reach it through main's logger. Its other lines stay on the
+ * devtools console.
  */
 
 import * as fs from 'fs'

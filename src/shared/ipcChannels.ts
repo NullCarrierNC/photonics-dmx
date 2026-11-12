@@ -394,4 +394,6 @@ export const RENDERER_SEND = {
   AUDIO_DATA: 'audio:data',
   /** Whether the page holds unsaved changes, so a Quit can ask about it before closing anything. */
   UNSAVED_CHANGES: 'window:unsaved-changes',
+  /** A page's warning or error, which main writes to the log file under the window it came from. */
+  LOG_ENTRY: 'log:renderer-entry',
 } as const

@@ -117,6 +117,15 @@ describe('preload IPC channel allowlist', () => {
     expect(ipcRenderer.send).toHaveBeenCalledWith(RENDERER_SEND.AUDIO_DATA, {})
   })
 
+  it('forwards sendToMain on the log channel', () => {
+    ipcRenderer.send.mockClear()
+    const entry = { level: 'error', scope: 'App', message: 'boom', details: [] }
+
+    api.sendToMain(RENDERER_SEND.LOG_ENTRY, entry)
+
+    expect(ipcRenderer.send).toHaveBeenCalledWith(RENDERER_SEND.LOG_ENTRY, entry)
+  })
+
   it('subscribes on a known event channel but no-ops (no listener) on an unknown one', () => {
     ipcRenderer.on.mockClear()
     const cleanupBad = api.receive('evil:event', () => {})
