@@ -6,6 +6,8 @@
  * and leaves a process the user cannot see or quit. The file log sink is the first thing in there
  * and it creates its directory up front, which is the throw most likely to happen in the field.
  */
+import * as fs from 'fs'
+import * as os from 'os'
 import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import type { LogEntry } from '../../shared/logger'
@@ -19,6 +21,7 @@ const applicationCtor = jest.fn()
 /** Each Application the entry point built, holding what it handed over. */
 const builtApplications: { shutdownForSessionEnd: (() => void) | null }[] = []
 let mockIsPackaged = false
+let mockAppData = '/tmp/photonics-startup-test'
 let mockHasInstanceLock = true
 let mockSwitches: string[] = []
 const createFileLogSink = jest.fn()
@@ -43,7 +46,7 @@ const whenReady = jest.fn(
 jest.mock('electron', () => ({
   app: {
     whenReady,
-    getPath: jest.fn(() => '/tmp/photonics-startup-test'),
+    getPath: jest.fn(() => mockAppData),
     getVersion: jest.fn(() => '0.0.0'),
     on: appOn,
     exit: appExit,
@@ -148,6 +151,7 @@ describe('main startup', () => {
     handleSecondInstance.mockReset()
     handleActivate.mockReset()
     mockIsPackaged = false
+    mockAppData = '/tmp/photonics-startup-test'
     applicationCtor.mockReset()
     builtApplications.length = 0
     createFileLogSink.mockReset()
@@ -438,6 +442,33 @@ describe('main startup', () => {
     }
 
     expect(entries.map((e) => e.scope)).toEqual(['ConfigFile', 'Main'])
+  })
+
+  it('names the logs folder in the log file with the home folder as ~', async () => {
+    const home = path.join('/Users', 'someone')
+    mockAppData = path.join(home, 'Library', 'Application Support')
+    const entries: LogEntry[] = []
+    createFileLogSink.mockReturnValue({
+      sink: jest.fn((entry: LogEntry) => entries.push(entry)),
+      close: jest.fn(async () => {}),
+    })
+    await startUp()
+
+    const actual =
+      jest.requireActual<typeof import('../logging/fileLogSink')>('../logging/fileLogSink')
+    const logsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'photonics-startup-logs-'))
+    try {
+      const { sink, close } = actual.createFileLogSink({ logsDir, homeDir: home })
+      for (const entry of entries) sink(entry)
+      await close()
+      const text = fs.readFileSync(path.join(logsDir, fs.readdirSync(logsDir)[0]), 'utf-8')
+
+      const logs = path.join('~', 'Library', 'Application Support', 'Photonics.rocks', 'logs')
+      expect(text).toContain(`Writing logs to ${logs}`)
+      expect(text).not.toContain('someone')
+    } finally {
+      fs.rmSync(logsDir, { recursive: true, force: true })
+    }
   })
 
   it('keeps warnings when a packaged build raises the floor', async () => {

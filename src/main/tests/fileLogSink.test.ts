@@ -9,6 +9,11 @@ jest.mock('fs', () => {
   return { ...actual, createWriteStream: jest.fn(actual.createWriteStream) }
 })
 
+jest.mock('os', () => {
+  const actual = jest.requireActual('os')
+  return { ...actual, homedir: jest.fn(actual.homedir) }
+})
+
 import { createFileLogSink } from '../logging/fileLogSink'
 import type { LogEntry } from '../../shared/logger'
 
@@ -115,6 +120,137 @@ describe('createFileLogSink', () => {
     const text = fs.readFileSync(path.join(tmpDir, 'photonics-2025-01-01.log'), 'utf-8')
     expect(text).toContain('"message":"oops"')
     expect(text).toMatch(/"stack":/)
+  })
+
+  describe('the home folder', () => {
+    /** Everything `entries` writes for a sink whose home folder is `homeDir`. */
+    async function written(homeDir: string | undefined, entries: LogEntry[]): Promise<string> {
+      const t = new Date(2025, 3, 29, 10, 0, 0, 0).getTime()
+      const { sink, close } = createFileLogSink({ logsDir: tmpDir, clock: () => t, homeDir })
+      for (const e of entries) sink(e)
+      await close()
+      return fs.readFileSync(path.join(tmpDir, 'photonics-2025-04-29.log'), 'utf-8')
+    }
+
+    function errorAt(message: string, stack: string): Error {
+      const err = new Error(message)
+      err.stack = stack
+      return err
+    }
+
+    it('is written as ~ in the message, data and an error stack on macOS and Linux', async () => {
+      const home = '/Users/someone'
+      const text = await written(home, [
+        entry({ message: `Writing logs to ${home}/Library/Application Support/Photonics.rocks` }),
+        entry({ message: 'Seeded', data: [`${home}/a.json`, { file: `${home}/b.json` }] }),
+        entry({
+          level: 'error',
+          message: 'Load failed:',
+          data: [
+            errorAt(
+              `ENOENT: no such file, open '${home}/c.json'`,
+              `Error: ENOENT\n    at load (${home}/app/main.js:1:2)\n    at file://${home}/d.js:3:4`,
+            ),
+          ],
+        }),
+      ])
+
+      expect(text).not.toContain('someone')
+      expect(text).toContain('Writing logs to ~/Library/Application Support/Photonics.rocks')
+      expect(text).toContain('"~/a.json"')
+      expect(text).toContain('{"file":"~/b.json"}')
+      expect(text).toContain("open '~/c.json'")
+      expect(text).toContain('at load (~/app/main.js:1:2)')
+      expect(text).toContain('at file://~/d.js:3:4')
+    })
+
+    it('is written as ~ in a file URL of a home folder whose name has a space', async () => {
+      const text = await written('/home/some one', [
+        entry({ message: 'Loaded file:///home/some%20one/app/main.js and /home/some one/a.json' }),
+      ])
+
+      expect(text).toContain('Loaded file://~/app/main.js and ~/a.json')
+    })
+
+    it('is written as ~ on Windows, with either slash and either drive letter case', async () => {
+      const text = await written('C:\\Users\\Some One', [
+        entry({
+          message: 'Writing logs to C:\\Users\\Some One\\AppData\\Roaming\\Photonics.rocks',
+        }),
+        entry({ message: 'Seeded', data: ['c:\\Users\\Some One\\a.json', 'C:/Users/Some One/b'] }),
+        entry({
+          level: 'error',
+          message: 'Load failed:',
+          data: [
+            errorAt(
+              "EPERM: open 'c:\\Users\\Some One\\c.json'",
+              'Error: EPERM\n    at load (file:///C:/Users/Some%20One/app/main.js:1:2)',
+            ),
+          ],
+        }),
+      ])
+
+      expect(text).not.toMatch(/some/i)
+      expect(text).toContain('Writing logs to ~\\AppData\\Roaming\\Photonics.rocks')
+      expect(text).toContain('"~\\\\a.json"')
+      expect(text).toContain('"~/b"')
+      expect(text).toContain("open '~\\\\c.json'")
+      expect(text).toContain('at load (file:///~/app/main.js:1:2)')
+    })
+
+    it.each([
+      [
+        '/Users/someone',
+        'Found /Users/someoneelse/a.json, /Users/someone.old and /Users/someone/b in /Users/someone.',
+        'Found /Users/someoneelse/a.json, /Users/someone.old and ~/b in ~.',
+      ],
+      [
+        'C:\\Users\\someone',
+        'Found C:\\Users\\someoneelse\\a.json and c:\\users\\someone\\b',
+        'Found C:\\Users\\someoneelse\\a.json and ~\\b',
+      ],
+    ])('leaves a folder that only begins with the name of %s alone', async (home, said, line) => {
+      const text = await written(home, [entry({ message: said })])
+
+      expect(text).toContain(line)
+    })
+
+    it('takes a home folder given with a trailing separator', async () => {
+      const text = await written('/Users/someone/', [entry({ message: 'Found /Users/someone.' })])
+
+      expect(text).toContain('Found ~.')
+    })
+
+    it.each([
+      ['/', 'Writing logs to /var/log/photonics'],
+      ['C:\\', 'Writing logs to C:\\ProgramData\\photonics'],
+    ])('leaves every path alone when the home folder is the root %s', async (home, said) => {
+      const text = await written(home, [entry({ message: said })])
+
+      expect(text).toContain(said)
+    })
+
+    it('takes the home folder from the OS when none is given', async () => {
+      jest.mocked(os.homedir).mockReturnValueOnce('/Users/someone')
+
+      const text = await written(undefined, [
+        entry({ message: 'Writing logs to /Users/someone/l' }),
+      ])
+
+      expect(text).toContain('Writing logs to ~/l')
+    })
+
+    it('writes lines as they are when the OS cannot name the home folder', async () => {
+      jest.mocked(os.homedir).mockImplementationOnce(() => {
+        throw new Error('ENOENT: no home folder')
+      })
+
+      const text = await written(undefined, [
+        entry({ message: 'Writing logs to /Users/someone/l' }),
+      ])
+
+      expect(text).toContain('Writing logs to /Users/someone/l')
+    })
   })
 
   it('prunes log files older than retention at startup', async () => {
