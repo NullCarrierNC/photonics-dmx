@@ -470,15 +470,22 @@ export class SenderManager {
    *
    * @param slotId Which wire-sender slot to send to.
    * @param universeBuffer Complete DMX universe buffer (channel -> value mapping).
+   * @param options `atOnce` sends the frame past the sender's rate throttle, see
+   *   {@link BaseSender.sendAtOnce}.
    */
-  public send(slotId: WireSenderId, universeBuffer: Record<number, number>): Promise<boolean> {
+  public send(
+    slotId: WireSenderId,
+    universeBuffer: Record<number, number>,
+    options: { atOnce?: boolean } = {},
+  ): Promise<boolean> {
     const sender = this.enabledSenders.get(slotId)
     if (!sender) {
       return Promise.resolve(false)
     }
+    const sent = options.atOnce ? sender.sendAtOnce(universeBuffer) : sender.send(universeBuffer)
     // A sender answers whether the frame reached the wire, and reports the reason separately
     // through its error emitter. The rejection arm is for a sender that throws outright.
-    return Promise.resolve(sender.send(universeBuffer)).then(
+    return Promise.resolve(sent).then(
       (delivered) => delivered,
       (error) => {
         log.error(`Error sending data with ${sender.constructor.name}:`, error)

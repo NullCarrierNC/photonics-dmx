@@ -76,6 +76,16 @@ export abstract class BaseSender {
   public abstract send(universeBuffer: Record<number, number>): Promise<boolean>
 
   /**
+   * Put one frame on the wire now, past the rate throttle. A frame the throttle holds is dropped
+   * and answers true, as one a newer send replaces does. The next frame is rate limited from this
+   * one, and the resend repeats this one.
+   */
+  public sendAtOnce(universeBuffer: Record<number, number>): Promise<boolean> {
+    this.dropHeldFrame(true)
+    return this.send(universeBuffer)
+  }
+
+  /**
    * Gets the universe number this sender is configured for.
    * @returns The universe number, or -1 for senders that handle all universes (e.g., IPC preview)
    */
@@ -212,13 +222,21 @@ export abstract class BaseSender {
 
   /** Drop a queued trailing frame and its timer. Used on stop, so a stopped sender stays quiet. */
   protected cancelThrottledSend(): void {
+    this.dropHeldFrame(false)
+  }
+
+  /**
+   * Drops the held frame with its flush timer and forgets the last send time, so the next frame
+   * goes straight out. Its callers are answered with `delivered`.
+   */
+  private dropHeldFrame(delivered: boolean): void {
     if (this.flushTimer) {
       clearTimeout(this.flushTimer)
       this.flushTimer = null
     }
     this.pendingBuffer = null
     this.lastSendTimeMs = 0
-    answer(this.takeHeldFrameCallers(), false)
+    answer(this.takeHeldFrameCallers(), delivered)
   }
 
   // --- Resending the held look, shared by the network senders ---

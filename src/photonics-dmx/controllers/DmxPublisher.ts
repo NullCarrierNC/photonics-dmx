@@ -1009,14 +1009,15 @@ export class DmxPublisher {
   /**
    * Drops the frames the governor and the output delay hold, then sends a full-universe blackout
    * to every enabled wire sender whatever its routing, mirrored on the IPC preview, for the fault
-   * hold, the master blackout and shutdown. The wires keep no record of a frame to send again.
+   * hold, the master blackout and shutdown. Each sender sends it past its rate throttle, dropping
+   * any frame it holds. The wires keep no record of a frame to send again.
    */
   private _blackoutEveryWire(): void {
     this._resetGovernorAllSlots()
     this._wireDelay.clear()
     this._wireDelay.retain(new Set())
     for (const wireId of this._sender.getEnabledWireSenders()) {
-      void this._sender.send(wireId, this._immediateBlackoutData)
+      void this._sender.send(wireId, this._immediateBlackoutData, { atOnce: true })
     }
     const preview: DmxValuesPayload = { kind: 'manual', buffer: this._immediateBlackoutData }
     this._lastIpcPayload = preview
