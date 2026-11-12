@@ -34,11 +34,13 @@ import { noopRuntimeBroadcaster } from '../../photonics-dmx/runtime/broadcaster'
 import { ArtNetSender } from '../../photonics-dmx/senders/ArtNetSender'
 import { EnttecProSender } from '../../photonics-dmx/senders/EnttecProSender'
 import { SacnSender } from '../../photonics-dmx/senders/SacnSender'
-import { fakeSockets } from '../../photonics-dmx/tests/helpers/fakeUdpSocket'
+import { type FakeUdpSocket, fakeSockets } from '../../photonics-dmx/tests/helpers/fakeUdpSocket'
 import { MockBinding, openedSerialPorts } from '../../photonics-dmx/tests/helpers/fakeSerialPort'
 import { createMockLightingConfig, rgbLight } from '../../photonics-dmx/tests/helpers/testFixtures'
 import { waitFor } from '../../photonics-dmx/tests/helpers/waitFor'
 import type { DmxRig, RGBIO } from '../../photonics-dmx/types'
+import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
+import { createSenderErrorHandler } from '../controllers/senderErrorHandler'
 import { PowerAndSession } from '../powerAndSession'
 
 const ENTTEC_PATH = '/dev/tty.usbserial-FAKE0001'
@@ -175,6 +177,7 @@ describe('PowerAndSession', () => {
       powerSaveBlocker: blocker,
       onWireOutputsChanged: (listener) => pacing.onWireRateRecorded(listener),
       hasEnabledWireOutputs: () => senders.getEnabledWireSenders().length > 0,
+      restartSendFailureCounts: () => senders.restartSendFailureCounts(),
       faultHold,
       shutdown,
     })
@@ -360,5 +363,146 @@ describe('PowerAndSession', () => {
 
       expect(shutdown).toHaveBeenCalledTimes(1)
     })
+  })
+})
+
+describe('PowerAndSession waking with the network down', () => {
+  const FAILURE = 'send EADDRNOTAVAIL 239.255.0.1:5568'
+  let senders: SenderManager
+  let publisher: DmxPublisher
+  let powerMonitor: EventEmitter
+  let socket: FakeUdpSocket
+  let pushed: Array<[string, unknown]>
+  let networkUp: boolean
+  let failedSends: number
+  /** Time the clock counted while the machine slept, on top of the fake timers' clock. */
+  let asleepMs: number
+
+  const advance = (ms: number): Promise<void> => jest.advanceTimersByTimeAsync(ms)
+  const toasts = (): unknown[] =>
+    pushed.filter(([channel]) => channel === RENDERER_RECEIVE.SENDER_NETWORK_ERROR)
+
+  /** Puts the look on sACN, then takes the network away with a failing run open. */
+  async function showLookThenLoseNetwork(): Promise<void> {
+    publisher.publish(new Map([['front-1', LIT]]))
+    await advance(200)
+    networkUp = false
+    await advance(1000)
+    expect(pushed).toEqual([['network-state', { sender: 'sacn', failing: true, error: FAILURE }]])
+  }
+
+  /** Sleeps with the clock running on for `sleptMs`, then wakes. */
+  async function sleepFor(sleptMs: number): Promise<void> {
+    powerMonitor.emit('suspend')
+    await advance(50)
+    asleepMs += sleptMs
+    powerMonitor.emit('resume')
+  }
+
+  beforeEach(async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] })
+    asleepMs = 0
+    const timersNow = performance.now.bind(performance)
+    jest.spyOn(performance, 'now').mockImplementation(() => timersNow() + asleepMs)
+    const pacing = new OutputPacing()
+    const faultHold = new OutputFaultHold()
+    senders = new SenderManager(
+      { broadcaster: noopRuntimeBroadcaster(), hasReceivers: () => false },
+      pacing,
+    )
+    pushed = []
+    senders.onSendError(
+      createSenderErrorHandler(
+        () => senders,
+        (channel, payload) => pushed.push([channel, payload]),
+      ),
+    )
+    senders.onNetworkState((state) => pushed.push(['network-state', state]))
+    await senders.enableSender('sacn', 'sacn', { sender: 'sacn', universe: 1 })
+    socket = fakeSockets.find((candidate) => candidate.bound === 5568)!
+    const deliver = socket.send.getMockImplementation()!
+    networkUp = true
+    failedSends = 0
+    socket.send.mockImplementation((...args: unknown[]) => {
+      if (networkUp) return deliver(...args)
+      const callback = args.find(
+        (arg): arg is (e: Error | null) => void => typeof arg === 'function',
+      )
+      const error = Object.assign(new Error(FAILURE), { code: 'EADDRNOTAVAIL', syscall: 'send' })
+      failedSends++
+      if (callback) setImmediate(() => callback(error))
+    })
+    publisher = new DmxPublisher(senders, null, new StrobeStateManager(), {
+      faultHold,
+      masterOutput: new MasterOutputState(),
+      outputPacing: pacing,
+    })
+    publisher.updateActiveRigs([rig])
+    powerMonitor = new EventEmitter()
+    new PowerAndSession({
+      app: new EventEmitter(),
+      powerMonitor,
+      powerSaveBlocker: fakeBlocker(),
+      onWireOutputsChanged: (listener) => pacing.onWireRateRecorded(listener),
+      hasEnabledWireOutputs: () => senders.getEnabledWireSenders().length > 0,
+      restartSendFailureCounts: () => senders.restartSendFailureCounts(),
+      faultHold,
+      shutdown: jest.fn(),
+    })
+  })
+
+  afterEach(async () => {
+    networkUp = true
+    publisher.shutdown()
+    const disabled = senders.disableAllSenders()
+    await advance(1000)
+    await disabled
+    fakeSockets.length = 0
+    jest.restoreAllMocks()
+    jest.useRealTimers()
+  })
+
+  it('keeps sACN on and sending when the network returns 4 s after the wake', async () => {
+    await showLookThenLoseNetwork()
+    await sleepFor(2000)
+    await advance(4000)
+
+    networkUp = true
+    const sentBeforeNetworkBack = socket.sends.length
+    await advance(2000)
+
+    expect(senders.isSenderEnabled('sacn')).toBe(true)
+    expect(socket.sends.length).toBeGreaterThan(sentBeforeNetworkBack)
+    expect(pushed).toEqual([
+      ['network-state', { sender: 'sacn', failing: true, error: FAILURE }],
+      ['network-state', { sender: 'sacn', failing: false }],
+    ])
+  })
+
+  it('keeps sACN on at the first failed send after a sleep the clock counted', async () => {
+    await showLookThenLoseNetwork()
+    await sleepFor(60_000)
+    const failedBeforeWake = failedSends
+
+    await advance(200)
+
+    expect(failedSends).toBeGreaterThan(failedBeforeWake)
+    expect(senders.isSenderEnabled('sacn')).toBe(true)
+    expect(toasts()).toEqual([])
+  })
+
+  it('turns sACN off with one toast when the network stays down 5 s past the wake', async () => {
+    await showLookThenLoseNetwork()
+    await sleepFor(60_000)
+
+    await advance(6000)
+
+    expect(senders.isSenderEnabled('sacn')).toBe(false)
+    expect(toasts()).toEqual([
+      [
+        RENDERER_RECEIVE.SENDER_NETWORK_ERROR,
+        { sender: 'sacn', error: FAILURE, autoDisabled: true },
+      ],
+    ])
   })
 })

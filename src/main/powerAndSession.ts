@@ -37,6 +37,8 @@ export interface PowerAndSessionDeps {
   /** Runs `listener` after each change to the enabled wire outputs, for the life of the process. */
   onWireOutputsChanged: (listener: () => void) => unknown
   hasEnabledWireOutputs: () => boolean
+  /** Starts the count of each open run of failed network sends again from now. */
+  restartSendFailureCounts: () => void
   /** Holds every wire output on the zero universe. */
   faultHold: Pick<OutputFaultHold, 'setHeld'>
   /** Starts the app's shutdown without asking any page about unsaved changes. */
@@ -105,9 +107,14 @@ export class PowerAndSession {
     this.deps.shutdown()
   }
 
-  /** Lets go of the sleep hold only, so any other hold still keeps the outputs dark. */
+  /**
+   * Restarts the count of each open run of failed network sends, then lets go of the sleep hold
+   * only. A send that fails as the look returns counts from the wake, and any other hold keeps the
+   * outputs dark.
+   */
   private readonly onResume = (): void => {
     log.info('The system woke, letting go of the sleep hold')
+    this.deps.restartSendFailureCounts()
     this.deps.faultHold.setHeld(false, 'sleep')
   }
 }

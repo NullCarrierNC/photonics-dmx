@@ -88,6 +88,7 @@ describe('a graph build while the machine sleeps', () => {
       powerSaveBlocker: { start: () => 1, stop: () => {} },
       onWireOutputsChanged: () => {},
       hasEnabledWireOutputs: () => true,
+      restartSendFailureCounts: () => {},
       faultHold: manager.getFaultHold(),
       shutdown: () => {},
     })
