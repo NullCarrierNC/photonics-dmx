@@ -27,7 +27,7 @@ const Header: React.FC = () => {
 
   return (
     <div className="flex items-center justify-between py-4 pl-4 w-full">
-      <h1 className="text-xl font-semibold text-gray-800 dark:text-gray-200">
+      <h1 className="text-xl font-semibold text-white dark:text-gray-200">
         {pageTitles[currentPage] || currentPage}
       </h1>
       <div className="ml-auto">
