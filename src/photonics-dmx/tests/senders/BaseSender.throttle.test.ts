@@ -133,6 +133,48 @@ describe('BaseSender send throttle', () => {
   })
 })
 
+describe('a frame sent at once', () => {
+  it('goes out while a frame is held, and the held frame never follows it', async () => {
+    const sender = new RecordingSender(INTERVAL_MS)
+    await sender.send({ 1: 10 })
+    now += 10
+    jest.advanceTimersByTime(10)
+    const held = sender.send({ 1: 20 })
+
+    now += 5
+    jest.advanceTimersByTime(5)
+    await sender.sendAtOnce({ 1: 0 })
+    expect(sender.sent).toEqual([{ 1: 10 }, { 1: 0 }])
+    await expect(held).resolves.toBe(true)
+
+    now += 100
+    jest.advanceTimersByTime(100)
+    expect(sender.sent).toEqual([{ 1: 10 }, { 1: 0 }])
+  })
+
+  it('holds the next frame until one interval after it', async () => {
+    const sender = new RecordingSender(INTERVAL_MS)
+    await sender.send({ 1: 10 })
+    now += 10
+    jest.advanceTimersByTime(10)
+    void sender.send({ 1: 20 })
+    now += 5
+    jest.advanceTimersByTime(5)
+    await sender.sendAtOnce({ 1: 0 })
+
+    now += 1
+    jest.advanceTimersByTime(1)
+    void sender.send({ 1: 30 })
+    now += INTERVAL_MS - 2
+    jest.advanceTimersByTime(INTERVAL_MS - 2)
+    expect(sender.sent).toEqual([{ 1: 10 }, { 1: 0 }])
+
+    now += 1
+    jest.advanceTimersByTime(1)
+    expect(sender.sent).toEqual([{ 1: 10 }, { 1: 0 }, { 1: 30 }])
+  })
+})
+
 describe('what a held frame answers', () => {
   it.each([true, false])('answers with its flush, which delivered: %s', async (delivered) => {
     const sender = new RecordingSender(INTERVAL_MS)

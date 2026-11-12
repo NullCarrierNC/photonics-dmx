@@ -108,6 +108,16 @@ class SenderThrottle {
     return this.sendNow(buffer)
   }
 
+  /** Sends this buffer now and drops the one waiting, as a network sender's sendAtOnce does. */
+  public sendAtOnce(buffer: Record<number, number>): Promise<boolean> {
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    this.lastSentMs = null
+    this.held = null
+    this.answerHeld(true)
+    return this.send(buffer)
+  }
+
   /**
    * Sends the buffer waiting at once and holds nothing more, as a network sender's stop puts its
    * blackout on the wire.
@@ -203,7 +213,11 @@ export class WireRun {
       getEnabledWireSenders: () => wireIds,
       isIpcEnabled: () => false,
       sendIpc: () => {},
-      send: (wireId, buffer) => this.throttles.get(wireId)?.send(buffer) ?? sendNow(wireId, buffer),
+      send: (wireId, buffer, options) => {
+        const throttle = this.throttles.get(wireId)
+        if (!throttle) return sendNow(wireId, buffer)
+        return options?.atOnce ? throttle.sendAtOnce(buffer) : throttle.send(buffer)
+      },
     }
     this.publisher = new DmxPublisher(senders, null, this.fanout.strobeState, {
       faultHold: new OutputFaultHold(),
