@@ -10,6 +10,7 @@ import type { WireSenderId } from '../../photonics-dmx/types'
 import type { OutputPacing } from '../../photonics-dmx/controllers/outputPacing'
 import { createSenderErrorHandler } from './senderErrorHandler'
 import { sendToAllWindows } from '../utils/windowUtils'
+import { ipcError } from '../ipc/ipcResult'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import type { SenderNetworkStatePayload } from '../../shared/ipcTypes'
 import {
@@ -51,17 +52,27 @@ export function isNetworkSendError(err: unknown): err is NetworkErrorLike {
   return isNetworkErrorLike(err) && err.syscall === 'send'
 }
 
+/** Tells every window why a sender stayed off, with the push a failed switch press sends. */
+function pushStartFailed(sender: SenderId, reason: unknown): void {
+  sendToAllWindows(RENDERER_RECEIVE.SENDER_START_FAILED, { sender, error: ipcError(reason).error })
+}
+
 /**
  * The serial port a USB sender's stored config names, held to the rule `SENDER_ENABLE` applies,
  * because the file is editable by hand. Null when none is stored or it is not a serial device.
  */
-function storedSerialPort(port: string | undefined, label: string): string | null {
+function storedSerialPort(
+  sender: 'enttecpro' | 'opendmx',
+  port: string | undefined,
+  label: string,
+): string | null {
   if (!port) {
     return null
   }
   const checked = validateSerialDevicePath(port)
   if (!checked.ok) {
     log.error(`Leaving the ${label} sender off, its stored port is invalid: ${checked.error}`)
+    pushStartFailed(sender, checked.error)
     return null
   }
   return checked.value
@@ -190,7 +201,9 @@ export class SenderLifecycleController {
   /**
    * Re-enable the senders that were running before a controller restart, each with the
    * configuration saved for it, so output carries on without the user toggling them again. The
-   * saved `dmxOutputConfig` flags say which outputs the Status page offers, not which run.
+   * saved `dmxOutputConfig` flags say which outputs the Status page offers, not which run. A
+   * sender whose stored configuration is refused, or whose start fails, is announced to every
+   * window with the reason.
    */
   public async restoreRunningSenders(sendersToRestore: OutputSenderStateSnapshot): Promise<void> {
     const prefs = this.getConfig().getAllPreferences()
@@ -204,6 +217,7 @@ export class SenderLifecycleController {
         log.info('Restored IPC sender after restart')
       } catch (err) {
         log.error('Failed to restore IPC sender after restart:', err)
+        pushStartFailed('ipc', err)
       }
     }
 
@@ -215,6 +229,7 @@ export class SenderLifecycleController {
         log.error(
           `Leaving the sACN sender off, its stored configuration is invalid: ${stored.error}`,
         )
+        pushStartFailed('sacn', stored.error)
       } else {
         const sc = stored.value
         const hz = dmxOutputRefreshRateHzFromUnknownPayload({
@@ -233,6 +248,7 @@ export class SenderLifecycleController {
           log.info('Restored sACN sender from preferences')
         } catch (err) {
           log.error('Failed to restore sACN sender after restart:', err)
+          pushStartFailed('sacn', err)
         }
       }
     }
@@ -243,6 +259,7 @@ export class SenderLifecycleController {
         log.error(
           `Leaving the Art-Net sender off, its stored configuration is invalid: ${stored.error}`,
         )
+        pushStartFailed('artnet', stored.error)
       }
       const ac = stored.ok ? stored.value : undefined
       if (ac?.host) {
@@ -263,13 +280,14 @@ export class SenderLifecycleController {
           log.info('Restored Art-Net sender from preferences')
         } catch (err) {
           log.error('Failed to restore Art-Net sender after restart:', err)
+          pushStartFailed('artnet', err)
         }
       }
     }
 
     if (sendersToRestore.enttecpro) {
       const ec = prefs.enttecProConfig
-      const port = storedSerialPort(ec?.port, 'Enttec Pro')
+      const port = storedSerialPort('enttecpro', ec?.port, 'Enttec Pro')
       if (ec && port) {
         try {
           await sm.enableSender('enttecpro', 'enttecpro', {
@@ -280,13 +298,14 @@ export class SenderLifecycleController {
           log.info('Restored Enttec Pro sender from preferences')
         } catch (err) {
           log.error('Failed to restore Enttec Pro sender after restart:', err)
+          pushStartFailed('enttecpro', err)
         }
       }
     }
 
     if (sendersToRestore.opendmx) {
       const oc = prefs.openDmxConfig
-      const port = storedSerialPort(oc?.port, 'OpenDMX')
+      const port = storedSerialPort('opendmx', oc?.port, 'OpenDMX')
       if (oc && port) {
         try {
           await sm.enableSender('opendmx', 'opendmx', {
@@ -297,6 +316,7 @@ export class SenderLifecycleController {
           log.info('Restored OpenDMX sender from preferences')
         } catch (err) {
           log.error('Failed to restore OpenDMX sender after restart:', err)
+          pushStartFailed('opendmx', err)
         }
       }
     }

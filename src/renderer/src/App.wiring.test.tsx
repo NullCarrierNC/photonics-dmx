@@ -12,10 +12,12 @@ import {
   dmxRigsLoadFailedAtom,
   dmxRigsLoadedAtom,
   myDmxLightsAtom,
+  senderEnttecProEnabledAtom,
   senderSacnEnabledAtom,
   sendersNotReachingNetworkAtom,
 } from './atoms'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
+import { toastsAtom } from './hooks/useToast'
 import { Pages } from './types'
 import * as ipcApi from './ipcApi'
 import {
@@ -234,6 +236,36 @@ describe('App', () => {
         artnet: 'send EHOSTUNREACH 10.0.0.5:6454',
       }),
     )
+  })
+
+  it('shows why a sender stayed off after a restart and leaves its switch off', async () => {
+    const status = (enttecpro: boolean) => ({
+      success: true as const,
+      isYargEnabled: false,
+      isRb3Enabled: false,
+      liveInput: null,
+      rb3Mode: 'none' as const,
+      senderStatus: { sacn: false, artnet: false, enttecpro, opendmx: false, ipc: false },
+      notReachingNetwork: {},
+    })
+    jest.mocked(ipcApi.getSystemStatus).mockResolvedValue(status(true))
+    const { store } = renderApp()
+    await waitFor(() => expect(store.get(senderEnttecProEnabledAtom)).toBe(true))
+
+    jest.mocked(ipcApi.getSystemStatus).mockResolvedValue(status(false))
+    act(() =>
+      emitIpc(RENDERER_RECEIVE.SENDER_START_FAILED, {
+        sender: 'enttecpro',
+        error: 'Device not configured',
+      }),
+    )
+    act(() => emitIpc(RENDERER_RECEIVE.CONTROLLERS_RESTARTED, undefined))
+
+    await waitFor(() => expect(ipcApi.getSystemStatus).toHaveBeenCalledTimes(4))
+    expect(store.get(senderEnttecProEnabledAtom)).toBe(false)
+    expect(store.get(toastsAtom).map((toast) => toast.message)).toEqual([
+      'Failed to start ENTTECPRO sender: Device not configured',
+    ])
   })
 
   it('routes the current page and follows a page change', async () => {
