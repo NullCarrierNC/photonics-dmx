@@ -78,7 +78,7 @@ const AudioGameModeToggle = ({ disabled = false, statusBar = false }: AudioGameM
         title={enabled ? 'Game: cues cycle automatically' : 'Manual: pick a cue'}
         className={`w-9 h-5 rounded-full shrink-0 ${
           enabled ? 'bg-blue-500' : 'bg-gray-400 dark:bg-gray-500'
-        } relative focus:outline-hidden ${
+        } relative focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 ${
           disabled || saving ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
         }`}>
         <div

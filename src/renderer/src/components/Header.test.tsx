@@ -33,4 +33,11 @@ describe('Header', () => {
     const title = screen.getByRole('heading', { name: 'DMX Setup' })
     expect(textContrast(title, theme)).toBeGreaterThanOrEqual(4.5)
   })
+
+  it('rings the help button on keyboard focus only', () => {
+    renderOnBar()
+    const help = screen.getByRole('button', { name: 'Help' })
+    expect(help).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-blue-500')
+    expect(help).not.toHaveClass('focus:ring-2')
+  })
 })
