@@ -211,6 +211,34 @@ describe('Application power and session wiring', () => {
     expect(isLit()).toBe(true)
   })
 
+  it('counts a failed send from the wake on a sender manager rebuilt after start-up', async () => {
+    senders = new SenderManager(
+      { broadcaster: noopRuntimeBroadcaster(), hasReceivers: () => false },
+      pacing,
+    )
+    const turnedOff: Array<string | undefined> = []
+    senders.onSendError((error) => {
+      if (error.shouldDisable) turnedOff.push(error.senderId)
+    })
+    await senders.enableSender('sacn', 'sacn', { sender: 'sacn', universe: 1 })
+    let asleepMs = 0
+    const now = performance.now.bind(performance)
+    jest.spyOn(performance, 'now').mockImplementation(() => now() + asleepMs)
+    const failure = new Error('send ENETUNREACH 239.255.0.1:5568')
+    senders.reportFailedSend('sacn', failure)
+    // The returning look's send fails at once as the hold lets go.
+    faultHold.subscribe((held) => {
+      if (!held) senders.reportFailedSend('sacn', failure)
+    })
+
+    powerMonitor.emit('suspend')
+    asleepMs = 60_000
+    powerMonitor.emit('resume')
+
+    expect(turnedOff).toEqual([])
+    expect(senders.getFailingRunErrors()).toEqual({ sacn: failure.message })
+  })
+
   it('keeps the wire dark on resume while a fault holds the outputs', async () => {
     await showLookOnSacn()
 

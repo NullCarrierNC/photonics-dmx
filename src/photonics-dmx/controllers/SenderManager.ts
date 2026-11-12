@@ -638,6 +638,17 @@ export class SenderManager {
     return Object.fromEntries([...this.failingRuns].map(([id, run]) => [id, run.error]))
   }
 
+  /**
+   * Starts the count of each open failing run again from now. Each run stays open, and its sender
+   * is turned off once sends have failed for {@link NETWORK_SENDER_FAILURE_DISABLE_MS} from here.
+   */
+  public restartSendFailureCounts(): void {
+    const now = monotonicNowMs()
+    for (const run of this.failingRuns.values()) {
+      run.since = now
+    }
+  }
+
   /** Registers a listener for each failing run of a sender opening and closing. */
   public onNetworkState(listener: (state: SenderNetworkStatePayload) => void): void {
     this.eventEmitter.on('SenderNetworkState', listener)
