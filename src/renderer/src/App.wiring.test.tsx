@@ -253,18 +253,18 @@ describe('App', () => {
     expect(screen.getByText('header')).toBeInTheDocument()
     expect(screen.getByText('status bar')).toBeInTheDocument()
     expect(screen.getByText('master output')).toBeInTheDocument()
-    expect(await screen.findByText('Photonics 1.2.3')).toBeInTheDocument()
+    expect(await screen.findByText(/^Photonics DMX\s*1\.2\.3$/)).toBeInTheDocument()
   })
 
   it('collapses the left menu and saves that it is collapsed', async () => {
     renderApp()
-    await screen.findByText('Photonics 1.2.3')
+    await screen.findByText(/^Photonics DMX\s*1\.2\.3$/)
 
     fireEvent.click(screen.getByRole('button', { name: 'Collapse menu' }))
 
     await waitFor(() =>
       expect(ipcApiMock.savePrefs).toHaveBeenCalledWith({ leftMenuCollapsed: true }),
     )
-    expect(screen.queryByText('Photonics 1.2.3')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Photonics DMX\s*1\.2\.3$/)).not.toBeInTheDocument()
   })
 })

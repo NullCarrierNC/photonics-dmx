@@ -11,12 +11,12 @@ beforeAll(() => {
   installWindowApi()
 })
 
-function renderLeftMenu(advancedModeEnabled: boolean) {
+function renderLeftMenu(advancedModeEnabled: boolean, isCollapsed = false) {
   return renderWithProviders(
     <LeftMenu
       isDarkMode={false}
       toggleDarkMode={() => {}}
-      isCollapsed={false}
+      isCollapsed={isCollapsed}
       onToggleCollapse={() => {}}
     />,
     {
@@ -35,6 +35,20 @@ describe('LeftMenu', () => {
     expect(screen.queryByText('My Lights')).toBeNull()
     expect(screen.queryByText('Light Layout')).toBeNull()
     expect(screen.queryByText('DMX Console')).toBeNull()
+  })
+
+  it('shows the page icons with no labels and wider spacing while collapsed', () => {
+    renderLeftMenu(false, true)
+    expect(screen.queryByText('Status')).toBeNull()
+    expect(screen.getByTitle('Status').querySelector('svg')).toHaveClass('text-2xl')
+    expect(screen.getByTitle('Status').parentElement).toHaveClass('space-y-4')
+  })
+
+  it('shows the page icons beside their labels while expanded', () => {
+    renderLeftMenu(false)
+    const status = screen.getByText('Status').parentElement
+    expect(status?.querySelector('svg')).toHaveClass('text-2xl')
+    expect(status?.parentElement).toHaveClass('space-y-2')
   })
 
   it('hides Cue Editor when Advanced Mode is off', () => {
