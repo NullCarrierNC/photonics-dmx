@@ -488,6 +488,20 @@ describe('copyDefaultData', () => {
     expect(fs.readFileSync(path.join(rb3, copy), 'utf-8')).toBe(gone)
   })
 
+  it('sets aside a seeded effects file this build does not ship', async () => {
+    seedYargFolder(appData)
+    const effects = path.join(appData, 'node-data', 'effects', 'yarg')
+    fs.mkdirSync(effects, { recursive: true })
+    const gone = JSON.stringify({ cueVersion: 2, bundled: true })
+    fs.writeFileSync(path.join(effects, 'yarg-interference-effects.json'), gone)
+
+    await copyDefaultData(appRoot, appData)
+
+    expect(fs.existsSync(path.join(effects, 'yarg-interference-effects.json'))).toBe(false)
+    const [copy] = retiredCopies(effects, 'yarg-interference-effects.json')
+    expect(fs.readFileSync(path.join(effects, copy), 'utf-8')).toBe(gone)
+  })
+
   itWithLinks('sets aside a retired library kept as a link and keeps its target', async () => {
     const yarg = seedYargFolder(appData)
     const target = path.join(tmp, 'synced', 'yarg-alt1.json')

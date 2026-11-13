@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "cueVersion": 5,
+  "cueVersion": 6,
   "mode": "yarg",
   "group": {
     "id": "yarg-sweeps",
     "name": "Sweeps",
-    "description": "Comets the band fires across the stage: the beat, the measure, the keyframes, the drums and the singer each launch their own, and every comet takes at least a beat to cross. From 110 BPM the library runs in half time, launching on beats 1 and 3 with comets that take twice as long.",
+    "description": "Comets of light that run across the stage in time with the band. Fast songs drop to half time so the comets stay smooth.",
     "isStageKit": false
   },
   "cues": [
     {
       "id": "cue-sweeps-fallback",
       "name": "Fallback",
-      "description": "The stage fades between random colours while a soft white comet crosses it every 2 seconds.",
+      "description": "The stage fades between random colours while a soft white comet crosses every two seconds.",
       "cueType": "Fallback",
       "style": "primary",
       "kind": "lighting",
@@ -250,9 +250,9 @@
             "id": "cue-sweeps-fallback-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Wall clock",
+            "title": "Off the clock",
             "style": "notes",
-            "note": "Fallback runs when the game has gone quiet, so both looks loop on fixed times. The comet adds low white over the colour and hands each light back to it."
+            "note": "Runs off the clock when the game goes quiet. The white comet adds over the colour and hands each light back to it."
           }
         ]
       },
@@ -481,7 +481,7 @@
     {
       "id": "cue-sweeps-intro",
       "name": "Intro",
-      "description": "One bright green comet glides across a dim green stage on every measure, and the kick lifts it.",
+      "description": "A bright green comet glides across a dim green stage every bar, with a pop on each kick.",
       "cueType": "Intro",
       "style": "primary",
       "kind": "lighting",
@@ -894,9 +894,9 @@
             "id": "cue-sweeps-intro-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "One comet a measure",
+            "title": "One comet a bar",
             "style": "notes",
-            "note": "Each measure fires one bright green comet left to right along both rows, taking 2 beats to cross a low green field. The kick lifts the stage."
+            "note": "Each bar a bright green comet runs left to right along both rows over two beats. Each kick pops the lights."
           },
           {
             "id": "cue-sweeps-intro-note-2",
@@ -904,7 +904,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain reads the light sets itself, so a beat or keyframe that arrives with the cue fires on that same frame."
+            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
           }
         ]
       },
@@ -1264,7 +1264,7 @@
     {
       "id": "cue-sweeps-silhouettes",
       "name": "Silhouettes",
-      "description": "One bright green comet glides along a dim green back row on every measure, and the kick lifts the stage.",
+      "description": "A bright green comet glides along a dim green back row every bar, with a pop on each kick.",
       "cueType": "Silhouettes",
       "style": "primary",
       "kind": "lighting",
@@ -1773,9 +1773,9 @@
             "id": "cue-sweeps-silhouettes-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "One comet a measure",
+            "title": "One comet a bar",
             "style": "notes",
-            "note": "Each measure fires one bright green comet left to right along the back row (the front row when the rig has fewer than 2 back lights), taking 2 beats to cross a low green field. The kick lifts the stage."
+            "note": "Each bar a bright green comet runs left to right along the back row over two beats. With under two back lights it uses the front row. Each kick pops the lights."
           },
           {
             "id": "cue-sweeps-silhouettes-note-2",
@@ -1783,7 +1783,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain reads the light sets itself, so a beat or keyframe that arrives with the cue fires on that same frame."
+            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
           }
         ]
       },
@@ -2210,7 +2210,7 @@
     {
       "id": "cue-sweeps-flare-fast",
       "name": "Flare Fast",
-      "description": "Two blue comets race in from both ends of the stage, then blue holds and one comet crosses it on every measure. After a cool cue the colour is cyan.",
+      "description": "Two blue comets race in from both ends, then one crosses every bar. Cyan after a cool cue.",
       "cueType": "Flare_Fast",
       "style": "primary",
       "kind": "lighting",
@@ -2883,17 +2883,17 @@
             "id": "cue-sweeps-flare-fast-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Opening and measure",
+            "title": "Opening and bar",
             "style": "notes",
-            "note": "At cue start one comet runs left to right and one right to left over a beat, crossing in the middle, while the field rises. Each measure then fires one comet left to right over a beat. From 110 BPM every comet takes two beats. After Cool Manual or Cool Automatic every part is cyan, and the measure chain reads the previous cue itself."
+            "note": "The stage fades up blue as two comets cross from both ends. Each bar then sends one comet across. After Cool Manual or Cool Automatic it is all cyan."
           },
           {
             "id": "cue-sweeps-flare-fast-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick",
+            "title": "Kick pop",
             "style": "notes",
-            "note": "A black mix at 0.1 veils the look from cue start. Each kick clears it in 40 ms and it settles back over 0.6 beat, so lit lights brighten in their own colour."
+            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -3397,7 +3397,7 @@
     {
       "id": "cue-sweeps-flare-slow",
       "name": "Flare Slow",
-      "description": "White rises over the stage as two bright comets cross it from both ends, then one bright comet glides across on every measure.",
+      "description": "White fades up as two comets cross from both ends, then one glides across every bar.",
       "cueType": "Flare_Slow",
       "style": "primary",
       "kind": "lighting",
@@ -3915,9 +3915,9 @@
             "id": "cue-sweeps-flare-slow-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Opening and measure",
+            "title": "Opening and bar",
             "style": "notes",
-            "note": "At cue start the field rises over 600 ms while one comet runs left to right and one right to left over a beat (two from 110 BPM), crossing in the middle. Each measure then fires one comet left to right over 2 beats, at any tempo so it lands inside the bar."
+            "note": "At the start the white fades up while two comets cross from both ends and meet in the middle. Then each bar sends one comet left to right over two beats."
           },
           {
             "id": "cue-sweeps-flare-slow-note-2",
@@ -3925,7 +3925,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain reads the light sets itself, so a beat or keyframe that arrives with the cue fires on that same frame."
+            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
           }
         ]
       },
@@ -4280,7 +4280,7 @@
     {
       "id": "cue-sweeps-menu",
       "name": "Menu",
-      "description": "A blue comet glides left to right across the stage every 2 seconds over a dim blue glow.",
+      "description": "A blue comet glides left to right across the stage every two seconds over a dim blue glow.",
       "cueType": "Menu",
       "style": "primary",
       "kind": "lighting",
@@ -4542,9 +4542,9 @@
             "id": "cue-sweeps-menu-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Wall clock",
+            "title": "Off the clock",
             "style": "notes",
-            "note": "Menu runs on fixed times so it keeps moving with no song playing. The comet is persistent and starts again as soon as it lands."
+            "note": "Runs off the clock, so it keeps moving in the menus. The comet starts again as soon as it lands."
           }
         ]
       },
@@ -4773,7 +4773,7 @@
     {
       "id": "cue-sweeps-score",
       "name": "Score",
-      "description": "A red comet crosses the stage left to right, then a yellow one runs back, one every 2 seconds. Smaller venues swap the red for blue.",
+      "description": "A red comet runs across, then a yellow one runs back. Small venues swap red for blue.",
       "cueType": "Score",
       "style": "primary",
       "kind": "lighting",
@@ -5486,9 +5486,9 @@
             "id": "cue-sweeps-score-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Wall clock",
+            "title": "Off the clock",
             "style": "notes",
-            "note": "Score runs on fixed times so it keeps moving on the score screen. Each comet is raised beside a 2 second hold, then the other one runs, and cue-called loops the pair. The stage is dark between them."
+            "note": "Runs off the clock, so it keeps moving on the score screen. Each comet gets two seconds, then the other runs. Nothing else is lit."
           }
         ]
       },
@@ -5792,7 +5792,7 @@
     {
       "id": "cue-sweeps-warm-automatic",
       "name": "Warm Automatic",
-      "description": "A red comet crosses the stage on every beat and a yellow one runs back on every measure, while the snare fires yellow along the back, the kick lifts the stage and the singer turns the front yellow.",
+      "description": "Red comets cross on the beat and yellow runs back each bar, with drums and singer on top.",
       "cueType": "Warm_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -6926,17 +6926,17 @@
             "id": "cue-sweeps-warm-automatic-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Launched by the song",
+            "title": "Beat and bar",
             "style": "notes",
-            "note": "Each beat fires a red comet left to right across both rows, one beat to cross (from 110 BPM beats 1 and 3 fire one that takes two), and each measure a yellow comet back along the back row over 2 beats. The front row rests in low red and the back row in low yellow. The beat comets take turns on two layers (three from 110 BPM) so one still crossing is never cut."
+            "note": "Each beat a red comet crosses both rows. Each bar a yellow one runs back along the back row. The rows rest dim red in front, yellow behind."
           },
           {
             "id": "cue-sweeps-warm-automatic-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums and singer",
             "style": "notes",
-            "note": "The kick clears a light black veil so the stage brightens in its own colours. The snare fires a yellow comet back along the back row (the right half on one row), let go while one crosses. A vocal note holds the front row yellow until a beat after it ends."
+            "note": "Each kick pops the lights. The snare sends a yellow comet back along the back row. The singer holds the front row yellow until a beat after the note."
           }
         ]
       },
@@ -7643,7 +7643,7 @@
     {
       "id": "cue-sweeps-warm-manual",
       "name": "Warm Manual",
-      "description": "Each keyframe sends a bright yellow head across the stage that leaves it red, or a red head back from the right that leaves it yellow when the song steps back.",
+      "description": "Next keyframes wipe red in from the left, previous ones wipe yellow in from the right.",
       "cueType": "Warm_Manual",
       "style": "primary",
       "kind": "lighting",
@@ -8522,9 +8522,9 @@
             "id": "cue-sweeps-warm-manual-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Directional wipes",
+            "title": "Keyframe wipes",
             "style": "notes",
-            "note": "The stage opens with a red wipe from the left. Each keyframe-next and keyframe-first runs a bright yellow head left to right that leaves the stage red, and each keyframe-previous runs a red head back from the right that leaves it yellow. Each wipe takes a beat at any tempo, so one raised on every keyframe still reaches the far light, and the stage holds the colour until the next keyframe."
+            "note": "It opens with a red wipe. Next and first keyframes wipe red from the left, and previous ones wipe yellow from the right. Each takes a beat and stays put."
           },
           {
             "id": "cue-sweeps-warm-manual-note-2",
@@ -8532,7 +8532,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain reads the light sets itself, so a beat or keyframe that arrives with the cue fires on that same frame."
+            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
           }
         ]
       },
@@ -9115,7 +9115,7 @@
     {
       "id": "cue-sweeps-cool-automatic",
       "name": "Cool Automatic",
-      "description": "A blue comet crosses the stage on every beat and a green one runs back on every measure, while the snare fires green along the back, the kick lifts the stage and the singer turns the front green.",
+      "description": "Blue comets cross on the beat and green runs back each bar, with drums and singer on top.",
       "cueType": "Cool_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -10249,17 +10249,17 @@
             "id": "cue-sweeps-cool-automatic-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Launched by the song",
+            "title": "Beat and bar",
             "style": "notes",
-            "note": "Each beat fires a blue comet left to right across both rows, one beat to cross (from 110 BPM beats 1 and 3 fire one that takes two), and each measure a green comet back along the back row over 2 beats. The front row rests in low blue and the back row in low green. The beat comets take turns on two layers (three from 110 BPM) so one still crossing is never cut."
+            "note": "Each beat a blue comet crosses both rows. Each bar a green one runs back along the back row. The rows rest dim blue in front, green behind."
           },
           {
             "id": "cue-sweeps-cool-automatic-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums and singer",
             "style": "notes",
-            "note": "The kick clears a light black veil so the stage brightens in its own colours. The snare fires a green comet back along the back row (the right half on one row), let go while one crosses. A vocal note holds the front row green until a beat after it ends."
+            "note": "Each kick pops the lights. The snare sends a green comet back along the back row. The singer holds the front row green until a beat after the note."
           }
         ]
       },
@@ -10966,7 +10966,7 @@
     {
       "id": "cue-sweeps-cool-manual",
       "name": "Cool Manual",
-      "description": "Each keyframe sends a bright green head across the stage that leaves it blue, or a blue head back from the right that leaves it green when the song steps back.",
+      "description": "Next keyframes wipe blue in from the left, previous ones wipe green in from the right.",
       "cueType": "Cool_Manual",
       "style": "primary",
       "kind": "lighting",
@@ -11845,9 +11845,9 @@
             "id": "cue-sweeps-cool-manual-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Directional wipes",
+            "title": "Keyframe wipes",
             "style": "notes",
-            "note": "The stage opens with a blue wipe from the left. Each keyframe-next and keyframe-first runs a bright green head left to right that leaves the stage blue, and each keyframe-previous runs a blue head back from the right that leaves it green. Each wipe takes a beat at any tempo, so one raised on every keyframe still reaches the far light, and the stage holds the colour until the next keyframe."
+            "note": "It opens with a blue wipe. Next and first keyframes wipe blue from the left, and previous ones wipe green from the right. Each takes a beat and stays put."
           },
           {
             "id": "cue-sweeps-cool-manual-note-2",
@@ -11855,7 +11855,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain reads the light sets itself, so a beat or keyframe that arrives with the cue fires on that same frame."
+            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
           }
         ]
       },
@@ -12438,7 +12438,7 @@
     {
       "id": "cue-sweeps-harmony",
       "name": "Harmony",
-      "description": "A red comet crosses the yellow front on every measure, and on every beat the singer sings a yellow one runs back along the red rear. Smaller venues run the field and both comets in cyan.",
+      "description": "Red comets cross the yellow front and the singer sends yellow back. Cyan at small venues.",
       "cueType": "Harmony",
       "style": "primary",
       "kind": "lighting",
@@ -13510,17 +13510,17 @@
             "id": "cue-sweeps-harmony-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Measure and voice",
+            "title": "Bar comet",
             "style": "notes",
-            "note": "The front row rests in low yellow and the back row in low red (the halves on one row). Each measure fires a red comet left to right along the front over 2 beats, and on every beat while the singer sings a yellow comet runs back along the back row, one beat to cross, taking turns on two layers. From 110 BPM it runs on beats 1 and 3, takes two beats and turns on three layers, and the measure comet keeps its 2 beats. Small and no-venue shows run the field and both comets in cyan, each chain reading the venue itself."
+            "note": "The front rests dim yellow, the back dim red. A red comet crosses the front each bar. Except at large venues it is all cyan."
           },
           {
             "id": "cue-sweeps-harmony-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Vocal gate",
+            "title": "Singer",
             "style": "notes",
-            "note": "Vocal edges reset a count of beats since the singer was heard, so a note that ended within the last beat still counts and the short gaps of a sung line never stop the comets. From 110 BPM the count takes beats 1 and 3 only, so the window is the last two beats."
+            "note": "On each beat the singer sings, a yellow comet runs back along the back row. A note that just ended still counts, so short gaps in a line never stop the comets."
           }
         ]
       },
@@ -14327,7 +14327,7 @@
     {
       "id": "cue-sweeps-searchlights",
       "name": "Searchlights",
-      "description": "A yellow searchlight sweeps left to right across the dark stage on every beat, and each crash cymbal sends a red one back from the right. On larger rigs the yellow runs along the front and the red along the rear.",
+      "description": "A yellow beam sweeps the dark stage each beat, and the ride and crash send a red one back.",
       "cueType": "Searchlights",
       "style": "primary",
       "kind": "lighting",
@@ -15175,9 +15175,9 @@
             "id": "cue-sweeps-searchlights-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Beat and crashes",
+            "title": "Beat and cymbals",
             "style": "notes",
-            "note": "Each beat launches yellow left to right over a beat, on both rows under 8 lights and on the front row from 8, taking turns on two layers. From 110 BPM beats 1 and 3 launch it, it takes two and three layers take turns. The blue and green crash cymbals launch red right to left over a beat (two from 110 BPM), across both rows under 8 lights and along the back row from 8. A crash while one crosses is let go. The stage is dark between beams."
+            "note": "With eight lights or more, yellow runs along the front row and red along the back. Smaller stages sweep both rows. A cymbal hit while red crosses is ignored."
           },
           {
             "id": "cue-sweeps-searchlights-note-2",
@@ -15185,7 +15185,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain reads the light sets itself, so a beat or keyframe that arrives with the cue fires on that same frame."
+            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
           }
         ]
       },
@@ -15812,7 +15812,7 @@
     {
       "id": "cue-sweeps-sweep",
       "name": "Sweep",
-      "description": "One red comet crosses the dark stage on every beat, left to right for a measure and then right to left for the next. Smaller venues step the comet through yellow, blue and green, one colour per measure.",
+      "description": "A red comet crosses each beat, turning back every bar. Small venues cycle colours.",
       "cueType": "Sweep",
       "style": "primary",
       "kind": "lighting",
@@ -16547,7 +16547,7 @@
             "label": "Notes",
             "title": "One comet a beat",
             "style": "notes",
-            "note": "Each beat launches one comet over a beat, taking turns on two layers so one still crossing is never cut. From 110 BPM beats 1 and 3 launch it, it takes two and three layers take turns. A measure beat turns the direction first, so the first beat of the cue runs left to right. Small and no-venue shows pick the colour from a measure counter."
+            "note": "Each beat a comet crosses both rows. It turns back every bar, the first full bar left to right. Large venues use red, otherwise yellow, blue, green, a bar each."
           },
           {
             "id": "cue-sweeps-sweep-note-2",
@@ -16555,7 +16555,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain reads the light sets itself, so a beat or keyframe that arrives with the cue fires on that same frame."
+            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
           }
         ]
       },
@@ -17197,7 +17197,7 @@
     {
       "id": "cue-sweeps-bre",
       "name": "Big Rock Ending",
-      "description": "A train of red, green, yellow and blue comets runs left to right across the whole stage, a new one every half beat, each taking a beat to cross.",
+      "description": "A train of red, green, yellow and blue comets runs across the stage, one every half beat.",
       "cueType": "BigRockEnding",
       "style": "primary",
       "kind": "lighting",
@@ -18099,15 +18099,15 @@
             "label": "Notes",
             "title": "Half-beat train",
             "style": "notes",
-            "note": "Each beat launches one comet across both rows at once and holds to the off-beat to launch the next. Each comet takes a beat to cross and runs on the next of three layers, so two cross together and each light turns to the next colour every half beat. A launch counter steps red, green, yellow, blue. From 110 BPM beats 1 and 3 launch and their off-beat is the next beat, so one comet starts per beat and takes two to cross, turning on four layers."
+            "note": "A new comet starts on every beat and every off-beat, stepping red, green, yellow, blue. Each takes a beat to cross, so two cross together."
           },
           {
             "id": "cue-sweeps-bre-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick",
+            "title": "Kick pop",
             "style": "notes",
-            "note": "The kick clears a light black veil so the stage brightens in its own colours."
+            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -18777,7 +18777,7 @@
     {
       "id": "cue-sweeps-default",
       "name": "Default",
-      "description": "Each keyframe wipes the stage from the left, blue then red, a comet in the other colour crosses it on every measure and the kick lifts it. Smaller venues hold yellow on every other light that blinks off on the red drum.",
+      "description": "Keyframes wipe the stage blue, then red, with a comet in the other colour each bar.",
       "cueType": "Default",
       "style": "primary",
       "kind": "lighting",
@@ -19622,17 +19622,17 @@
             "id": "cue-sweeps-default-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Keyframe wipes and the measure",
+            "title": "Keyframe wipes and the bar",
             "style": "notes",
-            "note": "The stage opens with the blue wipe. Each wipe runs left to right over a beat beside an invisible hold that waits for the next keyframe of any kind, then the other wipe runs, and cue-called loops the pair. Each wipe sets the measure comet to the other colour, so the comet that crosses left to right on every measure always stands out. The wipes take a beat at any tempo and the measure comet one beat, two from 110 BPM."
+            "note": "It opens with a blue wipe, and each keyframe wipes in the other colour. Each bar a comet crosses in whichever colour the stage is not, so it always stands out."
           },
           {
             "id": "cue-sweeps-default-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Small venue and red drum",
+            "title": "Small venues and snare",
             "style": "notes",
-            "note": "Small and no-venue shows hold medium yellow on every other light above the wipes. The red drum blacks those lights out for 150 ms, interruptible so a fill keeps them dark."
+            "note": "Except at large venues, every other light holds yellow over the wipes. The snare blacks those lights out for a moment, and a fill keeps them dark."
           }
         ]
       },
@@ -20150,7 +20150,7 @@
     {
       "id": "cue-sweeps-stomp",
       "name": "Stomp",
-      "description": "Each keyframe sends one wipe across the stage: yellow, red or green fills it from the left, then the next keyframe wipes it dark the same way. While it is lit a bright comet crosses it on every measure.",
+      "description": "Keyframes wipe the stage yellow, red or green, then dark. Bar comets run while it is lit.",
       "cueType": "Stomp",
       "style": "primary",
       "kind": "lighting",
@@ -21707,7 +21707,7 @@
             "label": "Notes",
             "title": "One wipe per keyframe",
             "style": "notes",
-            "note": "Lit states publish stompState 1 and wipe the next of yellow, red and green left to right over one beat. Dark states publish stompState 0, clear the measure comet and wipe black the same way. Each wipe is raised beside a hold that waits for the next keyframe, so the stage stays as the wipe left it, and cue-called loops the six states. A keyframe on the cue's first frame steps the first lit state at once, so the cue opens dark as the Stage Kit's Stomp does. On a measure in a lit state a bright comet of the colour crosses it over one beat, two from 110 BPM. The measure reads the cue's own stompLit flag, which starts at 0 on every activation. The wipes take one beat at any tempo."
+            "note": "Each keyframe runs the next wipe, lit and dark in turn, through yellow, red and green. A bar comet in the lit colour runs only while the stage is lit."
           },
           {
             "id": "cue-sweeps-stomp-note-2",
@@ -21715,7 +21715,7 @@
             "label": "Notes",
             "title": "Shared state",
             "style": "notes",
-            "note": "stompState is shared with the group, so Silhouettes Spotlight can pick up the look Stomp left."
+            "note": "stompState is shared with the group, so Silhouettes Spotlight can pick up where Stomp left off."
           }
         ]
       },
@@ -22243,7 +22243,7 @@
     {
       "id": "cue-sweeps-dischord",
       "name": "Dischord",
-      "description": "A yellow comet crosses the rear on every beat and a green one runs back along it on every measure, blue swaps between alternate front lights on each keyframe, and the red drum flashes the back red.",
+      "description": "Yellow and green comets run the back row. Blue flips across the front on each keyframe.",
       "cueType": "Dischord",
       "style": "primary",
       "kind": "lighting",
@@ -23402,17 +23402,17 @@
             "id": "cue-sweeps-dischord-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Beat, measure and keyframe",
+            "title": "Beat, bar and keyframe",
             "style": "notes",
-            "note": "Each beat fires yellow left to right along the back row, one beat to cross (from 110 BPM beats 1 and 3 fire one that takes two), and each measure fires green right to left along it over 2 beats at any tempo. The back row rests in low green. Blue lights the odd places of the front row, then the even places, one keyframe each, looped by cue-called."
+            "note": "On the back row, yellow comets run left to right on the beat and green ones run back each bar. Blue swaps between odd and even front lights each keyframe."
           },
           {
             "id": "cue-sweeps-dischord-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Red drum and one row",
+            "title": "Snare and one row",
             "style": "notes",
-            "note": "A red flash on the back row (the right half on one row) on each red drum, let go while one runs so a fill flashes at most every 270 ms. On a one-row rig the left half carries the blue and the right half the yellow and green."
+            "note": "The snare flashes the back row red, and a hit during a flash is ignored. With no back row, the left half takes the blue and the right half the yellow and green."
           }
         ]
       },
@@ -24094,7 +24094,7 @@
     {
       "id": "cue-sweeps-frenzy",
       "name": "Frenzy",
-      "description": "Comets race along the front on every beat and back along the rear on every off beat, cycling red, blue and yellow, each taking a beat to cross. Smaller venues cycle red, green and blue.",
+      "description": "Comets race along the front on the beat and back along the back row on the off-beat.",
       "cueType": "Frenzy",
       "style": "primary",
       "kind": "lighting",
@@ -25114,7 +25114,7 @@
             "label": "Notes",
             "title": "Rows in turn",
             "style": "notes",
-            "note": "Each beat launches a comet left to right along the front row and holds to the off-beat to launch one right to left along the back row (the left and right halves on one row). Each takes a beat to cross and the two rows take turns on two layers each. A launch counter steps the colours. From 110 BPM the front launches on beats 1 and 3 and the back on 2 and 4, each taking two beats to cross."
+            "note": "Each beat sends a comet along the front row and each off-beat one back along the back. Large venues step red, blue, yellow, otherwise red, green, blue."
           },
           {
             "id": "cue-sweeps-frenzy-note-2",
@@ -25122,7 +25122,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain reads the light sets itself, so a beat or keyframe that arrives with the cue fires on that same frame."
+            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
           }
         ]
       },
@@ -25910,7 +25910,7 @@
     {
       "id": "cue-sweeps-silspot",
       "name": "Silhouettes Spotlight",
-      "description": "Follows the cue before it. The singer lights the front in a soft spotlight, blue after Dischord and green otherwise, and on each measure they sing a comet runs back along it. After a lit Stomp white comets cross soft white, and after Intro the red drum fires a blue comet.",
+      "description": "A soft spotlight on the front row for the singer. Changes with the cue before it.",
       "cueType": "Silhouettes_Spotlight",
       "style": "primary",
       "kind": "lighting",
@@ -27105,15 +27105,15 @@
             "label": "Notes",
             "title": "Previous cue",
             "style": "notes",
-            "note": "Cue start picks the look from the previous cue: medium green with a blue spot after Dischord, medium white after a lit Stomp (stompState 1), nothing after a dark Stomp, otherwise low green on the back row with a green spot. The kick lifts the stage."
+            "note": "Dischord gives green and a blue spot. A lit Stomp gives white and white comets, a dark one stays dark. Anything else gives a dim green back and a green spot."
           },
           {
             "id": "cue-sweeps-silspot-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Vocals",
+            "title": "Singer and snare",
             "style": "notes",
-            "note": "A vocal note lights the front row in the spot colour and keeps it a beat past the note-off, so the short gaps of a sung line hold steady. A beat counter since the last vocal edge gates the measure comet, which runs right to left over 2 beats. From 110 BPM the counter takes beats 1 and 3 only, so a note that ended within the last two beats still counts."
+            "note": "The singer lights the front in the spot colour until a beat after the note. Each sung bar sends a comet back along it. After Intro the snare sends a blue one."
           }
         ]
       },
@@ -27893,7 +27893,7 @@
     {
       "id": "cue-sweeps-verse",
       "name": "Verse",
-      "description": "A yellow comet crosses the blue front on every measure, and on every beat the singer sings a blue one runs back along the yellow rear.",
+      "description": "Yellow comets cross the blue front each bar and the singer sends blue ones back.",
       "cueType": "Verse",
       "style": "primary",
       "kind": "lighting",
@@ -28871,17 +28871,17 @@
             "id": "cue-sweeps-verse-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Measure and voice",
+            "title": "Bar comet",
             "style": "notes",
-            "note": "The front row rests in low blue and the back row in low yellow (the halves on one row). Each measure fires a yellow comet left to right along the front over 2 beats, and on every beat while the singer sings a blue comet runs back along the back row, one beat to cross, taking turns on two layers. From 110 BPM it runs on beats 1 and 3, takes two beats and turns on three layers, and the measure comet keeps its 2 beats."
+            "note": "The front rests dim blue, the back dim yellow. A yellow comet crosses the front each bar."
           },
           {
             "id": "cue-sweeps-verse-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Vocal gate",
+            "title": "Singer",
             "style": "notes",
-            "note": "Vocal edges reset a count of beats since the singer was heard, so a note that ended within the last beat still counts and the short gaps of a sung line never stop the comets. From 110 BPM the count takes beats 1 and 3 only, so the window is the last two beats."
+            "note": "On each beat the singer sings, a blue comet runs back along the back row. A note that just ended still counts, so short gaps in a line never stop the comets."
           }
         ]
       },
@@ -29615,7 +29615,7 @@
     {
       "id": "cue-sweeps-chorus",
       "name": "Chorus",
-      "description": "A yellow comet crosses the red front on every measure, and on every beat the singer sings a red one runs back along the yellow rear. The snare fires yellow along the rear and the kick lifts the stage.",
+      "description": "Yellow comets cross the red front each bar and the singer sends red ones back. Drums on top.",
       "cueType": "Chorus",
       "style": "primary",
       "kind": "lighting",
@@ -30702,17 +30702,17 @@
             "id": "cue-sweeps-chorus-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Measure and voice",
+            "title": "Bar comet",
             "style": "notes",
-            "note": "The front row rests in low red and the back row in low yellow (the halves on one row). Each measure fires a yellow comet left to right along the front over 2 beats, and on every beat while the singer sings a red comet runs back along the back row, one beat to cross, taking turns on two layers. From 110 BPM it runs on beats 1 and 3, takes two beats and turns on three layers, and the measure comet keeps its 2 beats. The snare fires a yellow comet back along the back row, let go while one crosses, and the kick lifts the stage."
+            "note": "The front rests dim red, the back dim yellow. A yellow comet crosses the front each bar. The snare runs yellow along the back and each kick pops the lights."
           },
           {
             "id": "cue-sweeps-chorus-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Vocal gate",
+            "title": "Singer",
             "style": "notes",
-            "note": "Vocal edges reset a count of beats since the singer was heard, so a note that ended within the last beat still counts and the short gaps of a sung line never stop the comets. From 110 BPM the count takes beats 1 and 3 only, so the window is the last two beats."
+            "note": "On each beat the singer sings, a red comet runs back along the back row. A note that just ended still counts, so short gaps in a line never stop the comets."
           }
         ]
       },

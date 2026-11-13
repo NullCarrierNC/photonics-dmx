@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "cueVersion": 4,
+  "cueVersion": 5,
   "mode": "yarg",
   "group": {
     "id": "yarg-wash",
     "name": "Wash",
-    "description": "Whole-row washes ridden like faders, breathing on the bar, popping on the beat, trading rows, repainting on keyframes and slamming colours on the half beat, with the kick, snare and singer riding on top.",
+    "description": "Big washes of colour across whole rows. They breathe with the bar and pop on the beat, with the drums and singer on top.",
     "isStageKit": false
   },
   "cues": [
     {
       "id": "cue-wash-fallback",
       "name": "Fallback",
-      "description": "The whole rig dissolves from one colour to the next every two seconds.",
+      "description": "All the lights fade from one colour to the next every two seconds.",
       "cueType": "Fallback",
       "style": "primary",
       "kind": "lighting",
@@ -75,9 +75,9 @@
             "id": "cue-wash-fallback-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Self-driven",
+            "title": "Off the clock",
             "style": "notes",
-            "note": "The fallback runs when the game has gone quiet, so it uses the wall clock only: a random colour, a 600 ms dissolve, then a 1.4 s rest."
+            "note": "Runs off the clock when the game goes quiet. Picks a random colour, fades to it, then rests."
           }
         ]
       },
@@ -136,7 +136,7 @@
     {
       "id": "cue-wash-intro",
       "name": "Intro",
-      "description": "A green wash that swells and settles once every bar and lifts with the kick drum.",
+      "description": "Green wash that swells once a bar and pops with the kick.",
       "cueType": "Intro",
       "style": "primary",
       "kind": "lighting",
@@ -477,25 +477,25 @@
             "id": "cue-wash-intro-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Bed",
+            "title": "Wash",
             "style": "notes",
-            "note": "One green bed over the whole rig at high, under the breath and the lift."
+            "note": "One bright green wash over all the lights, under the bar swell and the kick pop."
           },
           {
             "id": "cue-wash-intro-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Measure breath",
+            "title": "Bar swell",
             "style": "notes",
-            "note": "A black mix stands over the bed at 0.35, so the bed rests near 40 percent. Each measure lifts it to full over 30 percent of the bar and eases it back over half the bar, so the bed swells once a bar and rests on the floor for the last beat before the next measure."
+            "note": "The wash rests at about 40 percent and swells up to full once a bar."
           },
           {
             "id": "cue-wash-intro-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick lift",
+            "title": "Kick pop",
             "style": "notes",
-            "note": "A black mix stands over the look at 0.1. Each kick clears it for 80 ms and lets it settle back over 0.6 beat, so lit lights brighten in their own colour and dark lights stay dark."
+            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -814,7 +814,7 @@
     {
       "id": "cue-wash-silhouettes",
       "name": "Silhouettes",
-      "description": "The front glows a dim green while the back swells and settles in green once every bar and lifts with the kick drum.",
+      "description": "Dim green front. The back row swells green once a bar and pops with the kick.",
       "cueType": "Silhouettes",
       "style": "primary",
       "kind": "lighting",
@@ -1265,25 +1265,25 @@
             "id": "cue-wash-silhouettes-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Front low, back breathes",
+            "title": "Dim front, swelling back",
             "style": "notes",
-            "note": "The front holds green at low. The back (the right half on one row) holds green at high under the breath and takes the kick, so the players stand out against it."
+            "note": "Dim green front, bright green back with the swell and kick pop, so the band stands out against it. With no back row, the right half is the back."
           },
           {
             "id": "cue-wash-silhouettes-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Measure breath",
+            "title": "Bar swell",
             "style": "notes",
-            "note": "A black mix stands over the bed at 0.35, so the bed rests near 40 percent. Each measure lifts it to full over 30 percent of the bar and eases it back over half the bar, so the bed swells once a bar and rests on the floor for the last beat before the next measure."
+            "note": "The wash rests at about 40 percent and swells up to full once a bar."
           },
           {
             "id": "cue-wash-silhouettes-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick lift",
+            "title": "Kick pop",
             "style": "notes",
-            "note": "A black mix stands over the look at 0.1. Each kick clears it for 80 ms and lets it settle back over 0.6 beat, so lit lights brighten in their own colour and dark lights stay dark."
+            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -1685,7 +1685,7 @@
     {
       "id": "cue-wash-flare-fast",
       "name": "Flare Fast",
-      "description": "A blue wash snaps up and pops bright on every beat, cyan when it follows a cool cue.",
+      "description": "Blue wash that snaps up and pops on every beat. Cyan after a cool cue.",
       "cueType": "Flare_Fast",
       "style": "primary",
       "kind": "lighting",
@@ -1972,7 +1972,7 @@
             "label": "Notes",
             "title": "Previous cue",
             "style": "notes",
-            "note": "Reads the previous cue once. After Cool Manual or Cool Automatic the bed is cyan, otherwise blue. Either rises over 150 ms."
+            "note": "After Cool Manual or Cool Automatic the wash is cyan, otherwise blue. Either one snaps up in 150 ms."
           },
           {
             "id": "cue-wash-flare-fast-note-2",
@@ -1980,7 +1980,7 @@
             "label": "Notes",
             "title": "Beat pop",
             "style": "notes",
-            "note": "A black mix stands over the bed at 0.2, so the bed rests near two thirds. Every beat clears it in 10 ms, holds it clear for 40 ms and settles it back over 100 ms, so the bed reads full on the beat and steady between beats. The cue start pops too."
+            "note": "The wash rests at about two thirds and pops to full on every beat. The cue's start pops too."
           }
         ]
       },
@@ -2246,7 +2246,7 @@
     {
       "id": "cue-wash-flare-slow",
       "name": "Flare Slow",
-      "description": "A white wash swells up over half a second, then pops bright on every beat.",
+      "description": "White wash that fades up over half a second, then pops on every beat.",
       "cueType": "Flare_Slow",
       "style": "primary",
       "kind": "lighting",
@@ -2442,7 +2442,7 @@
             "label": "Notes",
             "title": "Slow rise",
             "style": "notes",
-            "note": "One held white bed that dissolves up over 600 ms, under the pop."
+            "note": "One bright white wash that fades up over 600 ms, under the beat pop."
           },
           {
             "id": "cue-wash-flare-slow-note-2",
@@ -2450,7 +2450,7 @@
             "label": "Notes",
             "title": "Beat pop",
             "style": "notes",
-            "note": "A black mix stands over the bed at 0.2, so the bed rests near two thirds. Every beat clears it in 10 ms, holds it clear for 40 ms and settles it back over 100 ms, so the bed reads full on the beat and steady between beats. The cue start pops too."
+            "note": "The wash rests at about two thirds and pops to full on every beat. The cue's start pops too."
           }
         ]
       },
@@ -2669,7 +2669,7 @@
     {
       "id": "cue-wash-menu",
       "name": "Menu",
-      "description": "A blue wash where the front and back rows slowly trade bright and dim every two seconds.",
+      "description": "Blue wash. The front and back rows slowly swap bright and dim every two seconds.",
       "cueType": "Menu",
       "style": "primary",
       "kind": "lighting",
@@ -2842,9 +2842,9 @@
             "id": "cue-wash-menu-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Wall clock trade",
+            "title": "Off the clock",
             "style": "notes",
-            "note": "Two timed cross-fades in anti-phase: the front goes high to low while the back goes low to high, a 600 ms dissolve every two seconds. A rig with no back row trades its two halves. Menu runs on the wall clock because no beats arrive there."
+            "note": "Runs off the clock, so it keeps moving in the menus. The rows swap bright and dim every two seconds. With no back row, the halves swap."
           }
         ]
       },
@@ -2986,7 +2986,7 @@
     {
       "id": "cue-wash-score",
       "name": "Score",
-      "description": "Red and yellow washes slowly trade between the front and back rows every two seconds. Small venues use blue and yellow.",
+      "description": "Red and yellow swap between the rows every two seconds. Small venues use blue and yellow.",
       "cueType": "Score",
       "style": "primary",
       "kind": "lighting",
@@ -3268,9 +3268,9 @@
             "id": "cue-wash-score-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Row trade on the clock",
+            "title": "Off the clock",
             "style": "notes",
-            "note": "Two timed cross-fades in anti-phase, a 600 ms dissolve every two seconds. Large venues trade red and yellow, Small and no venue blue and yellow. A rig with no back row trades its two halves."
+            "note": "Runs off the clock, so it keeps moving on the score screen. Every two seconds the rows swap colours. With no back row, the halves swap."
           }
         ]
       },
@@ -3456,7 +3456,7 @@
     {
       "id": "cue-wash-warm-automatic",
       "name": "Warm Automatic",
-      "description": "Red and yellow washes swap between the front and back rows on every beat, lifting with the kick drum.",
+      "description": "Red and yellow swap between the front and back rows every beat, popping with the kick.",
       "cueType": "Warm_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -3849,17 +3849,17 @@
             "id": "cue-wash-warm-automatic-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Beat trade",
+            "title": "Beat swap",
             "style": "notes",
-            "note": "The front (the left half on one row) starts red and the back yellow, both at high. Every beat both dissolve to the other colour over 200 ms, so the colours swap rows once a beat."
+            "note": "The front row starts red and the back yellow. Every beat they fade over to the other colour. With no back row, the halves swap."
           },
           {
             "id": "cue-wash-warm-automatic-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick lift",
+            "title": "Kick pop",
             "style": "notes",
-            "note": "A black mix stands over the look at 0.1. Each kick clears it for 80 ms and lets it settle back over 0.6 beat, so lit lights brighten in their own colour and dark lights stay dark."
+            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -4256,7 +4256,7 @@
     {
       "id": "cue-wash-warm-manual",
       "name": "Warm Manual",
-      "description": "Each keyframe lays a fresh coat of colour over the rig, the front row first and the back half a beat later, alternating red and yellow.",
+      "description": "Each keyframe flips between red and yellow, front row first, back row half a beat after.",
       "cueType": "Warm_Manual",
       "style": "primary",
       "kind": "lighting",
@@ -5105,15 +5105,15 @@
             "label": "Notes",
             "title": "Keyframe coat",
             "style": "notes",
-            "note": "Cue-called loops four steps. The front (the left half on one row) mixes to the new colour over 150 ms, the back follows half a beat later, then both hold until the next keyframe, which brings the other colour. The cue starts with red on the front over yellow on the back."
+            "note": "The front row fades to the new colour and the back follows half a beat later. Both hold until the next keyframe brings the other one. Starts red over yellow."
           },
           {
             "id": "cue-wash-warm-manual-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick lift",
+            "title": "Kick pop",
             "style": "notes",
-            "note": "A black mix stands over the look at 0.1. Each kick clears it for 80 ms and lets it settle back over 0.6 beat, so lit lights brighten in their own colour and dark lights stay dark."
+            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -5557,7 +5557,7 @@
     {
       "id": "cue-wash-cool-automatic",
       "name": "Cool Automatic",
-      "description": "Blue and green washes swap between the front and back rows on every beat, lifting with the kick drum.",
+      "description": "Blue and green swap between the front and back rows every beat, popping with the kick.",
       "cueType": "Cool_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -5950,17 +5950,17 @@
             "id": "cue-wash-cool-automatic-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Beat trade",
+            "title": "Beat swap",
             "style": "notes",
-            "note": "The front (the left half on one row) starts blue and the back green, both at high. Every beat both dissolve to the other colour over 200 ms, so the colours swap rows once a beat."
+            "note": "The front row starts blue and the back green. Every beat they fade over to the other colour. With no back row, the halves swap."
           },
           {
             "id": "cue-wash-cool-automatic-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick lift",
+            "title": "Kick pop",
             "style": "notes",
-            "note": "A black mix stands over the look at 0.1. Each kick clears it for 80 ms and lets it settle back over 0.6 beat, so lit lights brighten in their own colour and dark lights stay dark."
+            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -6357,7 +6357,7 @@
     {
       "id": "cue-wash-cool-manual",
       "name": "Cool Manual",
-      "description": "Each keyframe lays a fresh coat of colour over the rig, the front row first and the back half a beat later, alternating blue and green.",
+      "description": "Each keyframe flips between blue and green, front row first, back row half a beat after.",
       "cueType": "Cool_Manual",
       "style": "primary",
       "kind": "lighting",
@@ -7206,15 +7206,15 @@
             "label": "Notes",
             "title": "Keyframe coat",
             "style": "notes",
-            "note": "Cue-called loops four steps. The front (the left half on one row) mixes to the new colour over 150 ms, the back follows half a beat later, then both hold until the next keyframe, which brings the other colour. The cue starts with blue on the front over green on the back."
+            "note": "The front row fades to the new colour and the back follows half a beat later. Both hold until the next keyframe brings the other one. Starts blue over green."
           },
           {
             "id": "cue-wash-cool-manual-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick lift",
+            "title": "Kick pop",
             "style": "notes",
-            "note": "A black mix stands over the look at 0.1. Each kick clears it for 80 ms and lets it settle back over 0.6 beat, so lit lights brighten in their own colour and dark lights stay dark."
+            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -7658,7 +7658,7 @@
     {
       "id": "cue-wash-harmony",
       "name": "Harmony",
-      "description": "The left half glows yellow and the right half red, swapping every bar and popping on the beat, with red lighting the front while the singers sing. Small venues pop a cyan wash that brightens the front for the vocals.",
+      "description": "Yellow left, red right, swapping each bar and popping on the beat. Cyan at small venues.",
       "cueType": "Harmony",
       "style": "primary",
       "kind": "lighting",
@@ -8218,7 +8218,7 @@
             "label": "Notes",
             "title": "Half against half",
             "style": "notes",
-            "note": "Large: the whole rig carries the left half's colour on layer 0 and the right halves of both rows cover it on layer 3 in the other colour, both at medium and swapping yellow and red on the measure. Small and no venue: one medium cyan bed."
+            "note": "Large venues put the left colour on every light and cover the right half in the other, swapping each bar. Otherwise it is one cyan wash."
           },
           {
             "id": "cue-wash-harmony-note-2",
@@ -8226,15 +8226,15 @@
             "label": "Notes",
             "title": "Beat pop",
             "style": "notes",
-            "note": "A black mix stands over the bed at 0.2, so the bed rests near two thirds. Every beat clears it in 10 ms, holds it clear for 40 ms and settles it back over 100 ms, so the bed reads full on the beat and steady between beats. The cue start pops too."
+            "note": "The wash rests at about two thirds and pops to full on every beat. The cue's start pops too."
           },
           {
             "id": "cue-wash-harmony-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Vocal hold",
+            "title": "Singer hold",
             "style": "notes",
-            "note": "Each vocal note holds red (cyan at a Small venue) at high over the front row (the left half on one row). The hold keeps two beats past the note's end and a new note inside them restarts it, so the singer's gaps never flicker it, then it lets go over 200 ms."
+            "note": "While the singer sings, the front row holds red at large venues, otherwise cyan. It stays two beats past each note, so short gaps don't flicker it."
           }
         ]
       },
@@ -8747,7 +8747,7 @@
     {
       "id": "cue-wash-searchlights",
       "name": "Searchlights",
-      "description": "A yellow wash where one bright zone moves round the rig a step every beat, front left, front right, back right, back left, red on rigs of eight or more lights.",
+      "description": "One bright zone steps round a yellow stage each beat. Red with eight or more lights.",
       "cueType": "Searchlights",
       "style": "primary",
       "kind": "lighting",
@@ -10325,7 +10325,7 @@
             "label": "Notes",
             "title": "Zone chase",
             "style": "notes",
-            "note": "Cue-called loops four steps, one a beat: the lit zone mixes to high over 150 ms while every other light settles to the yellow bed. The zones run front left, front right, back right, back left (left, right on a rig with no back row)."
+            "note": "Each beat the next zone lights up and the rest go back to yellow. It runs front left, front right, back right, back left, or left and right with no back row."
           },
           {
             "id": "cue-wash-searchlights-note-2",
@@ -10333,15 +10333,15 @@
             "label": "Notes",
             "title": "Light count",
             "style": "notes",
-            "note": "On 8 or more lights the lit zone is red over a medium yellow bed. Smaller rigs keep red out, as the Stage Kit does, and chase a high yellow zone over a low yellow bed."
+            "note": "With eight or more lights, a red zone runs over yellow. Smaller stages leave red out, like the Stage Kit, and run a bright yellow zone over dim yellow."
           },
           {
             "id": "cue-wash-searchlights-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick lift",
+            "title": "Kick pop",
             "style": "notes",
-            "note": "A black mix stands over the look at 0.1. Each kick clears it for 80 ms and lets it settle back over 0.6 beat, so lit lights brighten in their own colour and dark lights stay dark."
+            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -11044,7 +11044,7 @@
     {
       "id": "cue-wash-sweep",
       "name": "Sweep",
-      "description": "Red lights one row at a time, swapping rows on every beat with the other row nearly dark. Small venues swap a bright yellow row against blue and green.",
+      "description": "Bright red jumps between the rows each beat. Small venues use yellow, blue and green.",
       "cueType": "Sweep",
       "style": "primary",
       "kind": "lighting",
@@ -11914,15 +11914,15 @@
             "label": "Notes",
             "title": "Row chase",
             "style": "notes",
-            "note": "Cue-called loops two steps, one a beat. Large: the lit row mixes to high red over 150 ms while the other falls to low red. Small and no venue: the lit row goes high yellow while the other row takes medium blue, then medium green. A rig with no back row chases its two halves."
+            "note": "Large venues swap a bright and a dim red row each beat. Otherwise a bright yellow row swaps with blue, then green. With no back row, the halves swap."
           },
           {
             "id": "cue-wash-sweep-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick lift",
+            "title": "Kick pop",
             "style": "notes",
-            "note": "A black mix stands over the look at 0.1. Each kick clears it for 80 ms and lets it settle back over 0.6 beat, so lit lights brighten in their own colour and dark lights stay dark."
+            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -12394,7 +12394,7 @@
     {
       "id": "cue-wash-bre",
       "name": "Big Rock Ending",
-      "description": "The whole rig slams through red, green, yellow and blue, a colour every half beat, lifting with the kick.",
+      "description": "All the lights snap through red, green, yellow and blue, a colour every half beat.",
       "cueType": "BigRockEnding",
       "style": "primary",
       "kind": "lighting",
@@ -12914,15 +12914,15 @@
             "label": "Notes",
             "title": "Half-beat slam",
             "style": "notes",
-            "note": "Cue-called loops four steps, each a 100 ms mix of the whole rig. Red and yellow hold for the rest of half a beat, green and blue until the next beat, so the cycle realigns with the beat every step pair."
+            "note": "Every colour snaps in. Red and yellow hold for half a beat and green and blue wait for the next beat, so it stays locked to the beat."
           },
           {
             "id": "cue-wash-bre-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick lift",
+            "title": "Kick pop",
             "style": "notes",
-            "note": "A black mix stands over the look at 0.1. Each kick clears it for 80 ms and lets it settle back over 0.6 beat, so lit lights brighten in their own colour and dark lights stay dark."
+            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -13244,7 +13244,7 @@
     {
       "id": "cue-wash-default",
       "name": "Default",
-      "description": "The whole rig trades blue and red on every keyframe, ducking on the snare and lifting with the kick. Small venues hold a yellow front over the trading back.",
+      "description": "Blue and red swap each keyframe, ducking on the snare. Small venues hold a yellow front.",
       "cueType": "Default",
       "style": "primary",
       "kind": "lighting",
@@ -13829,7 +13829,7 @@
             "label": "Notes",
             "title": "Keyframe toggle",
             "style": "notes",
-            "note": "Large: the whole rig starts blue and dissolves to the other colour on each keyframe over 200 ms. Small and no venue: the back row (the right half on one row) does the same under a held yellow front."
+            "note": "Large venues start every light blue and fade it to the other colour on each keyframe. Otherwise the back row does this under a steady yellow front."
           },
           {
             "id": "cue-wash-default-note-2",
@@ -13837,15 +13837,15 @@
             "label": "Notes",
             "title": "Snare duck",
             "style": "notes",
-            "note": "Each snare ducks the rig (the yellow front at a Small venue) with a black mix for about 200 ms, at most once a beat."
+            "note": "Each snare briefly darkens the lights, at most once a beat. Except at large venues it darkens only the yellow front."
           },
           {
             "id": "cue-wash-default-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick lift",
+            "title": "Kick pop",
             "style": "notes",
-            "note": "A black mix stands over the look at 0.1. Each kick clears it for 80 ms and lets it settle back over 0.6 beat, so lit lights brighten in their own colour and dark lights stay dark."
+            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -14321,7 +14321,7 @@
     {
       "id": "cue-wash-stomp",
       "name": "Stomp",
-      "description": "Yellow, red and green washes drop low on one keyframe and come back on the next, flashing yellow on the snare and lifting with the kick.",
+      "description": "Yellow, red and green dim on one keyframe and come back on the next. Yellow snare flashes.",
       "cueType": "Stomp",
       "style": "primary",
       "kind": "lighting",
@@ -15152,25 +15152,25 @@
             "id": "cue-wash-stomp-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Held quarters",
+            "title": "Quarters",
             "style": "notes",
-            "note": "Held beds give the Stage Kit's quarter colours at high: the front yellow with its right half red, the back red with its right half yellow, and the inner lights of both rows green on top."
+            "note": "The Stage Kit's quarters. A yellow front row with a red right half, a red back row with a yellow right half, and green inner lights on top."
           },
           {
             "id": "cue-wash-stomp-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Keyframe toggle and shared state",
+            "title": "Keyframe toggle and stompState",
             "style": "notes",
-            "note": "Cue-called loops the toggle: stompState 1 and a black mix layer clears at once and holds the rig lit until a keyframe, then stompState 0 and it darkens the rig to low over 100 ms until the next keyframe. A keyframe on the cue's first frame is the first toggle, as in the Stage Kit. stompState is shared with Silhouettes Spotlight."
+            "note": "Starts lit, then each keyframe flips it dim or lit. It sets stompState (1 lit, 0 dim) for Silhouettes Spotlight to read."
           },
           {
             "id": "cue-wash-stomp-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Band",
+            "title": "Drums",
             "style": "notes",
-            "note": "Each snare mixes yellow over the whole rig for about a quarter of a second, then rests for most of the beat, so a busy part hits at most once a beat. The dark state sits above the snare, so a dark rig stays low. A black mix stands over the look at 0.1. Each kick clears it for 80 ms and lets it settle back over 0.6 beat, so lit lights brighten in their own colour and dark lights stay dark."
+            "note": "Yellow flashes on each snare, at most once a beat, and the kick pops the lights. Both sit under the dim state, so a dim stage stays dim."
           }
         ]
       },
@@ -15728,7 +15728,7 @@
     {
       "id": "cue-wash-dischord",
       "name": "Dischord",
-      "description": "A yellow front and a green back hold while blue jumps between alternate lights on each keyframe, red answers the snare and the kick lifts the rig.",
+      "description": "Yellow front, green back, with blue jumping between every other light on each keyframe.",
       "cueType": "Dischord",
       "style": "primary",
       "kind": "lighting",
@@ -16379,17 +16379,17 @@
             "id": "cue-wash-dischord-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Beds and blue",
+            "title": "Washes and blue",
             "style": "notes",
-            "note": "The front (the left half on one row) holds yellow and the back green at high. Cue-called loops the blue: medium blue on every other light, jumping to the others on each keyframe, odd lights first."
+            "note": "The front row stays yellow and the back green. Blue covers every other light and jumps to the others on each keyframe, odd lights first."
           },
           {
             "id": "cue-wash-dischord-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band",
+            "title": "Drums",
             "style": "notes",
-            "note": "Each snare mixes red over the whole rig for about a quarter of a second, then rests for most of the beat, so a busy part hits at most once a beat. A black mix stands over the look at 0.1. Each kick clears it for 80 ms and lets it settle back over 0.6 beat, so lit lights brighten in their own colour and dark lights stay dark."
+            "note": "Each snare flashes red over all the lights, at most once a beat. Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -16913,7 +16913,7 @@
     {
       "id": "cue-wash-frenzy",
       "name": "Frenzy",
-      "description": "The front and back rows slam through red, blue and yellow every half beat, always one colour apart, lifting with the kick. Small venues use red, green and blue.",
+      "description": "Both rows snap through red, blue and yellow every half beat, one colour apart.",
       "cueType": "Frenzy",
       "style": "primary",
       "kind": "lighting",
@@ -18855,15 +18855,15 @@
             "label": "Notes",
             "title": "Half-beat slam, rows apart",
             "style": "notes",
-            "note": "Cue-called loops six steps. Each step mixes the front (the left half on one row) and the back, one colour ahead, over 100 ms and holds for the rest of half a beat or until the next beat. Large venues cycle red, blue and yellow, Small and no venue red, green and blue."
+            "note": "The back row runs one colour ahead of the front, a new colour every half beat. Large venues use red, blue and yellow, otherwise red, green and blue."
           },
           {
             "id": "cue-wash-frenzy-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick lift",
+            "title": "Kick pop",
             "style": "notes",
-            "note": "A black mix stands over the look at 0.1. Each kick clears it for 80 ms and lets it settle back over 0.6 beat, so lit lights brighten in their own colour and dark lights stay dark."
+            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -19463,7 +19463,7 @@
     {
       "id": "cue-wash-silspot",
       "name": "Silhouettes Spotlight",
-      "description": "Follows the cue before it over a green wash that swells every bar, and lights the front brighter while the singer sings. After Dischord blue joins on every other light for the vocals, after Intro the snare throws blue, and after Stomp the wash is white or dark as Stomp left it.",
+      "description": "Green wash that swells each bar, front lit for the singer. Changes with the cue before it.",
       "cueType": "Silhouettes_Spotlight",
       "style": "primary",
       "kind": "lighting",
@@ -20208,9 +20208,9 @@
             "id": "cue-wash-silspot-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Previous-cue branches",
+            "title": "Previous cue",
             "style": "notes",
-            "note": "The start reads the previous cue. After Stomp: a white bed when Stomp's last state was lit (stompState 1), dark when it was not. After Intro: a medium green bed with blue mixed over the rig on each snare, at most once a beat. Otherwise a high green bed. Every bed breathes on the measure."
+            "note": "After Stomp it's white, or off if Stomp ended dark (stompState). After Intro it's a dimmer green with blue snare flashes. Otherwise bright green."
           },
           {
             "id": "cue-wash-silspot-note-2",
@@ -20218,15 +20218,15 @@
             "label": "Notes",
             "title": "Spotlight",
             "style": "notes",
-            "note": "Each vocal note holds the bed's colour at high over the front row (the left half on one row), and after Dischord blue over every other light as well. Each hold keeps two beats past the note's end and a new note restarts it, so the singer's short gaps never flicker it. Nothing lights after a Stomp that ended dark."
+            "note": "The singer lights the front row in the wash colour, and after Dischord blue on every other light too. Stays dark after a dark Stomp."
           },
           {
             "id": "cue-wash-silspot-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Measure breath",
+            "title": "Bar swell",
             "style": "notes",
-            "note": "A black mix stands over the bed at 0.35, so the bed rests near 40 percent. Each measure lifts it to full over 30 percent of the bar and eases it back over half the bar, so the bed swells once a bar and rests on the floor for the last beat before the next measure."
+            "note": "The wash rests at about 40 percent and swells up to full once a bar."
           }
         ]
       },
@@ -20836,7 +20836,7 @@
     {
       "id": "cue-wash-verse",
       "name": "Verse",
-      "description": "Blue front and yellow back washes trade on every bar and pop on the beat, with yellow lighting the front while the singer sings.",
+      "description": "Blue and yellow rows swap each bar and pop on the beat. The singer turns the front yellow.",
       "cueType": "Verse",
       "style": "primary",
       "kind": "lighting",
@@ -21238,9 +21238,9 @@
             "id": "cue-wash-verse-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Measure trade",
+            "title": "Bar swap",
             "style": "notes",
-            "note": "The front (the left half on one row) starts blue and the back yellow, both at medium. Each measure both dissolve to the other colour over 200 ms."
+            "note": "The front row starts blue and the back yellow. Every bar they fade over to the other colour. With no back row, the halves swap."
           },
           {
             "id": "cue-wash-verse-note-2",
@@ -21248,15 +21248,15 @@
             "label": "Notes",
             "title": "Beat pop",
             "style": "notes",
-            "note": "A black mix stands over the bed at 0.2, so the bed rests near two thirds. Every beat clears it in 10 ms, holds it clear for 40 ms and settles it back over 100 ms, so the bed reads full on the beat and steady between beats. The cue start pops too."
+            "note": "The wash rests at about two thirds and pops to full on every beat. The cue's start pops too."
           },
           {
             "id": "cue-wash-verse-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Vocal hold",
+            "title": "Singer hold",
             "style": "notes",
-            "note": "Each vocal note holds yellow at high over the front row (the left half on one row). The hold keeps two beats past the note's end and a new note inside them restarts it, so the singer's gaps never flicker it, then it lets go over 200 ms."
+            "note": "While the singer sings, the front row holds yellow. It stays two beats past each note, so short gaps don't flicker it."
           }
         ]
       },
@@ -21666,7 +21666,7 @@
     {
       "id": "cue-wash-chorus",
       "name": "Chorus",
-      "description": "Red front and yellow back washes trade on every bar and pop on the beat, with yellow lighting the front while the singer sings.",
+      "description": "Red and yellow rows swap each bar and pop on the beat. The singer turns the front yellow.",
       "cueType": "Chorus",
       "style": "primary",
       "kind": "lighting",
@@ -22068,9 +22068,9 @@
             "id": "cue-wash-chorus-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Measure trade",
+            "title": "Bar swap",
             "style": "notes",
-            "note": "The front (the left half on one row) starts red and the back yellow, both at medium. Each measure both dissolve to the other colour over 200 ms."
+            "note": "The front row starts red and the back yellow. Every bar they fade over to the other colour. With no back row, the halves swap."
           },
           {
             "id": "cue-wash-chorus-note-2",
@@ -22078,15 +22078,15 @@
             "label": "Notes",
             "title": "Beat pop",
             "style": "notes",
-            "note": "A black mix stands over the bed at 0.2, so the bed rests near two thirds. Every beat clears it in 10 ms, holds it clear for 40 ms and settles it back over 100 ms, so the bed reads full on the beat and steady between beats. The cue start pops too."
+            "note": "The wash rests at about two thirds and pops to full on every beat. The cue's start pops too."
           },
           {
             "id": "cue-wash-chorus-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Vocal hold",
+            "title": "Singer hold",
             "style": "notes",
-            "note": "Each vocal note holds yellow at high over the front row (the left half on one row). The hold keeps two beats past the note's end and a new note inside them restarts it, so the singer's gaps never flicker it, then it lets go over 200 ms."
+            "note": "While the singer sings, the front row holds yellow. It stays two beats past each note, so short gaps don't flicker it."
           }
         ]
       },

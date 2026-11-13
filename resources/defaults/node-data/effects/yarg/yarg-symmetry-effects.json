@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "cueVersion": 1,
+  "cueVersion": 2,
   "mode": "yarg",
   "group": {
     "id": "yarg-symmetry-effects",
     "name": "Symmetry Effects",
-    "description": "A quick brightness pop on a black dimming layer, and a vocal hold that bridges short gaps."
+    "description": "A quick pop in brightness, and a hold on the singer that rides over short gaps."
   },
   "effects": [
     {
       "id": "effect-symmetry-pop",
       "mode": "yarg",
       "name": "Mirror Pop",
-      "description": "Clears a black mix layer for a moment and settles it back to its resting depth, so the lights below pop to full in their own colour and dark lights stay dark.",
+      "description": "Pops the lights below to full for a moment in their own colour, and dark lights stay dark.",
       "parameters": [],
       "variables": [
         {
@@ -250,7 +250,7 @@
       "id": "effect-symmetry-sing",
       "mode": "yarg",
       "name": "Vocal Hold",
-      "description": "Holds a colour while the singer sings and for a set part of a beat after each note, then fades it out. Raised again on the next note, it holds through the gaps between words.",
+      "description": "Holds a colour while the singer sings and for a set number of beats after each note, then fades it out.",
       "parameters": [],
       "variables": [
         {
