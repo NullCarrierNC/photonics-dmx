@@ -372,7 +372,7 @@ export const App = (): JSX.Element => {
     }
   }, [])
 
-  const sidebarWidth = isLeftMenuCollapsed ? 80 : 218
+  const sidebarWidth = isLeftMenuCollapsed ? 96 : 218
 
   return (
     <div className="flex h-screen bg-gray-100 dark:bg-gray-900 text-black dark:text-gray-200">
@@ -382,19 +382,25 @@ export const App = (): JSX.Element => {
         style={{ width: `${sidebarWidth}px` }}>
         {/* Sidebar Header */}
         <div
-          className={`h-16 bg-gray-800 dark:bg-gray-950 text-white flex items-center ${isLeftMenuCollapsed ? 'justify-center' : 'px-4 py-3'}`}>
+          className={`h-16 bg-gray-800 dark:bg-gray-950 text-white flex items-center ${isLeftMenuCollapsed ? 'justify-center' : 'px-4 py-2'}`}>
           <img
             src={squareLogo}
             alt="Logo"
             className="h-full"
-            style={{ width: 'auto', height: '100%', padding: isLeftMenuCollapsed ? '4px' : 0 }}
+            style={{ width: 'auto', height: '100%', padding: isLeftMenuCollapsed ? '5px' : 0 }}
             title={isLeftMenuCollapsed ? `Photonics ${appVer}` : undefined}
           />
-          {!isLeftMenuCollapsed && <span className="grow text-left ml-2">Photonics {appVer}</span>}
+          {!isLeftMenuCollapsed && (
+            <span className="grow text-left ml-2">
+              Photonics DMX
+              <br />
+              {appVer}
+            </span>
+          )}
         </div>
 
         {/* Sidebar Content with LeftMenu */}
-        <div className={`grow overflow-y-auto ${isLeftMenuCollapsed ? 'p-2' : 'p-4'}`}>
+        <div className={`grow overflow-y-auto ${isLeftMenuCollapsed ? 'p-1' : 'p-4'}`}>
           <LeftMenu
             isDarkMode={isDarkMode}
             toggleDarkMode={toggleDarkMode}

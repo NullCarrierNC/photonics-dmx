@@ -54,13 +54,13 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
 
   return (
     <div className={`flex flex-col w-full h-full ${isDarkMode ? 'text-white' : 'text-gray-800'}`}>
-      <div className="flex flex-col space-y-2 grow w-full">
+      <div className={`flex flex-col ${isCollapsed ? 'space-y-4' : 'space-y-2'} grow w-full`}>
         {/* Status Button */}
         <button
           onClick={() => void handleMenuClick(Pages.Status)}
           className={buttonClasses(Pages.Status)}
           title={isCollapsed ? 'Status' : undefined}>
-          <FiActivity className="text-xl" />
+          <FiActivity className="text-2xl" />
           {!isCollapsed && <span className="text-[10pt]">Status</span>}
         </button>
 
@@ -69,7 +69,7 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           onClick={() => void handleMenuClick(Pages.DmxSetup)}
           className={buttonClasses(Pages.DmxSetup)}
           title={isCollapsed ? 'DMX Setup' : undefined}>
-          <FaLightbulb className="text-xl" />
+          <FaLightbulb className="text-2xl" />
           {!isCollapsed && <span className="text-[10pt]">DMX Setup</span>}
         </button>
 
@@ -78,7 +78,7 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           onClick={() => void handleMenuClick(Pages.CuePreview)}
           className={buttonClasses(Pages.CuePreview)}
           title={isCollapsed ? 'DMX Preview' : undefined}>
-          <FaPlay className="text-xl" />
+          <FaPlay className="text-2xl" />
           {!isCollapsed && <span className="text-[10pt]">DMX Preview</span>}
         </button>
 
@@ -87,7 +87,7 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           onClick={() => void handleMenuClick(Pages.CueSimulation)}
           className={buttonClasses(Pages.CueSimulation)}
           title={isCollapsed ? 'Cue Simulation' : undefined}>
-          <FaInfinity className="text-xl" />
+          <FaInfinity className="text-2xl" />
           {!isCollapsed && <span className="text-[10pt]">Cue Simulation</span>}
         </button>
 
@@ -98,7 +98,7 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
               onClick={handleCueEditorClick}
               className={buttonClasses(Pages.CueEditor)}
               title={isCollapsed ? 'Cue Editor' : undefined}>
-              <FiPenTool className="text-xl" />
+              <FiPenTool className="text-2xl" />
               {!isCollapsed && (
                 <span className="text-[10pt] flex items-center gap-1">
                   Cue Editor
@@ -114,7 +114,7 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           onClick={() => void handleMenuClick(Pages.NetworkDebug)}
           className={buttonClasses(Pages.NetworkDebug)}
           title={isCollapsed ? 'Network Debug' : undefined}>
-          <FiCpu className="text-xl" />
+          <FiCpu className="text-2xl" />
           {!isCollapsed && <span className="text-[10pt]">Network Debug</span>}
         </button>
 
@@ -123,7 +123,7 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           onClick={() => void handleMenuClick(Pages.About)}
           className={buttonClasses(Pages.About)}
           title={isCollapsed ? 'About' : undefined}>
-          <FiInfo className="text-xl" />
+          <FiInfo className="text-2xl" />
           {!isCollapsed && <span className="text-[10pt]">About</span>}
         </button>
 
@@ -133,7 +133,7 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           className={buttonClasses(Pages.Notifications)}
           title={isCollapsed ? 'Notifications' : undefined}>
           <span className="relative">
-            <FiBell className="text-xl" />
+            <FiBell className="text-2xl" />
             {unread && (
               <span
                 className={`absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full ${SEVERITY_DOT[unread]}`}
@@ -149,7 +149,7 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           onClick={() => void handleMenuClick(Pages.Preferences)}
           className={buttonClasses(Pages.Preferences)}
           title={isCollapsed ? 'Preferences' : undefined}>
-          <FiSettings className="text-xl" />
+          <FiSettings className="text-2xl" />
           {!isCollapsed && <span className="text-[10pt]">Preferences</span>}
         </button>
       </div>
@@ -172,9 +172,9 @@ const LeftMenu: React.FC<LeftMenuProps> = ({
           className="flex items-center justify-center p-2 hover:bg-gray-200 dark:hover:bg-gray-800 rounded-md transition-colors"
           aria-label={isCollapsed ? 'Expand menu' : 'Collapse menu'}>
           {isCollapsed ? (
-            <FiChevronRight className="text-xl" />
+            <FiChevronRight className="text-2xl" />
           ) : (
-            <FiChevronLeft className="text-xl" />
+            <FiChevronLeft className="text-2xl" />
           )}
         </button>
       </div>
