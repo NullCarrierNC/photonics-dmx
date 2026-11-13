@@ -16,9 +16,13 @@ import { createLogger } from '../../../shared/logger'
 
 const log = createLogger('useBlackoutShortcut')
 
-/** Whether a key landed inside a modal dialog that closes on Escape. */
-function isInsideEscapeDialog(target: EventTarget | null): boolean {
+/**
+ * Whether a key landed somewhere that uses Escape itself: a CodeMirror editor, which collapses a
+ * selection and closes its tooltips on it, or a modal dialog that closes on it.
+ */
+function isInsideEscapeOwner(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
+  if (target.closest('.cm-editor') !== null) return true
   return target.closest('[aria-modal="true"]')?.hasAttribute('data-escape-closes') === true
 }
 
@@ -58,8 +62,8 @@ function useBlackoutShortcutBinding(): BlackoutShortcutBinding {
  * the key, which is what the stand-asides below are for.
  *
  * Three of those stand-asides are specific to one key or the other, because the keys are not alike.
- * Nothing yields Escape to a typist, since no field here uses it, while a dialog and a drag in
- * flight both want Escape and neither has any interest in a backtick.
+ * A text field takes a typed backtick but has no use for Escape. A code editor takes both. A dialog
+ * and a drag in flight want Escape and have no interest in a backtick.
  *
  * `system-wide` behaves identically here. Its extra reach is an OS-level hook held by the main
  * process only while no Photonics window has focus, so whenever this listener could run at all, it
@@ -90,14 +94,14 @@ export function useBlackoutShortcut(): void {
       // A composition in progress is the user's text, not a blackout. This matters most for the
       // backquote, which is a dead key for grave accents on several layouts.
       if (event.isComposing) return
-      // A typed key leaves the field alone. Escape is not typed anywhere in this app, so it keeps
-      // working with the focus in a text box, which is where an operator's hands often are.
+      // A typed key leaves the field alone. A plain text field does nothing with Escape, so Escape
+      // keeps working with the focus in one, which is where an operator's hands often are.
       if (key === 'backquote' && isTypingTarget(event.target)) return
-      // Escape pressed inside a dialog that closes on it closes that dialog. Pressed anywhere else
-      // it blacks out: on the page body, in a form that keeps its typed input, and in a dialog
-      // that holds live output, such as calibration. A dialog has no use for a backquote, so it
-      // does not get to swallow it.
-      if (key === 'escape' && isInsideEscapeDialog(event.target)) return
+      // Escape pressed in a CodeMirror editor goes to the editor, and inside a dialog that closes
+      // on it closes that dialog. Pressed anywhere else it blacks out: on the page body, in a text
+      // field, in a form that keeps its typed input, and in a dialog that holds live output, such
+      // as calibration. A dialog has no use for a backquote, so it does not get to swallow it.
+      if (key === 'escape' && isInsideEscapeOwner(event.target)) return
       // A drag in flight keeps Escape, so it can cancel rather than commit. With any other key
       // bound, Escape still reaches the drag and blackout stays available mid-rearrangement.
       if (key === 'escape' && isEscapeClaimed()) return

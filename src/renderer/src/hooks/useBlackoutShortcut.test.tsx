@@ -227,7 +227,7 @@ describe('useBlackoutShortcut', () => {
       await waitFor(() => expect(store.get(masterOutputAtom).blackout).toBe(true))
     })
 
-    it('still fires while typing, since no field here uses Escape', async () => {
+    it('fires with the focus in a text input', async () => {
       const { store } = await mount()
       const input = focusedElement(document.createElement('input'))
 
