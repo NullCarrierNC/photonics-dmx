@@ -151,17 +151,20 @@ describe('ControllerGraph teardown steps', () => {
 
   it('destroyClock tolerates a throwing clock and clears it either way', () => {
     const graph = makeGraph()
-    seed(graph, {
-      clock: {
-        destroy: jest.fn(() => {
-          throw new Error('boom')
-        }),
-      },
+    const throwing = jest.fn(() => {
+      throw new Error('boom')
     })
+    seed(graph, { clock: { destroy: throwing } })
 
     expect(() => graph.destroyClock()).not.toThrow()
-    seed(graph, { clock: { destroy: jest.fn() } })
     graph.destroyClock()
+    expect(throwing).toHaveBeenCalledTimes(1)
+
+    const quiet = jest.fn()
+    seed(graph, { clock: { destroy: quiet } })
+    graph.destroyClock()
+    graph.destroyClock()
+    expect(quiet).toHaveBeenCalledTimes(1)
   })
 
   it('a second build disposes the clock, chains and publisher of the first', () => {

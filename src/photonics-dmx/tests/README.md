@@ -53,15 +53,9 @@ npm run sim
 
 ## Colour Blending
 
-Layer blending is covered at two levels.
-
 `controllers/lightBlending.test.ts` drives the maths directly: `blendWithOpacity` for each blend
 mode, `interpolate` and `interpolateFloat`, and the easing curves. Anything about how two layers
 combine is provable here without running a sequencer.
-
-`controllers/ColorBlendingAnalysis.ts`, with its accompanying test, walks a blend step by step and
-prints the calculation. Reach for it when a result is surprising and the question is which layer or
-which opacity produced it.
 
 Worked examples of each blend mode, with the arithmetic, are in the
 [core README](../README.md#blend-mode-examples).

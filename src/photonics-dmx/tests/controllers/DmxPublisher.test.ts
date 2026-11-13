@@ -55,11 +55,13 @@ describe('DmxPublisher', () => {
     expect(mockSenderManager.send).toHaveBeenCalled()
   })
 
-  it('handles empty light map gracefully', () => {
+  it('sends nothing for an empty light map', () => {
     const config = createMockLightingConfig()
     publisher.updateActiveRigs([{ id: 'r1', name: 'R1', active: true, config }])
     publisher.publish(new Map())
-    expect(() => publisher.publish(new Map())).not.toThrow()
+    publisher.publish(new Map())
+
+    expect(mockSenderManager.send).not.toHaveBeenCalled()
   })
 
   it('skips out-of-range channel numbers instead of writing unbounded buffer keys', () => {

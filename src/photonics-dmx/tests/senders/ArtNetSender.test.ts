@@ -79,13 +79,15 @@ describe('ArtNetSender', () => {
   })
 
   describe('send', () => {
-    it('should handle error when not started', async () => {
-      const universeBuffer: Record<number, number> = {
-        1: 255,
-      }
+    it('reports the error and sends nothing when it was not started', async () => {
+      const errors: string[] = []
+      artNetSender.onSendError((error) => errors.push(error.message))
+      mockUpdate.mockClear()
 
-      // The send method catches errors and emits them, so we expect it to not throw
-      await expect(artNetSender.send(universeBuffer)).resolves.not.toThrow()
+      await expect(artNetSender.send({ 1: 255 })).resolves.toBe(false)
+
+      expect(errors).toEqual(["ArtNetSender isn't started."])
+      expect(mockUpdate).not.toHaveBeenCalled()
     })
 
     it('says the frame did not reach the wire when it was not started', async () => {
