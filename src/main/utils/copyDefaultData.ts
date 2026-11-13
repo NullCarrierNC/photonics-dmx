@@ -67,10 +67,12 @@ export const RETIRED_SEEDED_FILES: Readonly<Record<string, readonly string[]>> =
   'node-data/cues/rb3': ['rb3-comet.json', 'rb3-pulse.json', 'rb3-ripple.json'],
   'node-data/cues/yarg': [
     'yarg-alt1.json',
+    'yarg-interference.json',
     'yarg-motion-fast.json',
     'yarg-stagekit-negative-space.json',
     'yarg-strobes.json',
   ],
+  'node-data/effects/yarg': ['yarg-interference-effects.json'],
 }
 
 /**

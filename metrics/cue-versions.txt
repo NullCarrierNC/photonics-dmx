@@ -16,7 +16,6 @@ resources/defaults/node-data/cues/rb3/rb3-stagekit.json e0b7cd56bebb3a77 11
 resources/defaults/node-data/cues/rb3/rb3-trail.json 578e99bb2890d0de 2
 resources/defaults/node-data/cues/yarg/stage-kit-alt-1.json 589ae42431b7cf9a 1
 resources/defaults/node-data/cues/yarg/yarg-fade.json c06298dffd3346d0 7
-resources/defaults/node-data/cues/yarg/yarg-interference.json 18bcea773d59e4f3 3
 resources/defaults/node-data/cues/yarg/yarg-motion-default.json f658410232f8309f 7
 resources/defaults/node-data/cues/yarg/yarg-stagekit.json e61bb16f1163b705 27
 resources/defaults/node-data/cues/yarg/yarg-sweeps.json 490ed4aa64a3ac8b 5
@@ -26,7 +25,6 @@ resources/defaults/node-data/effects/audio/audio-core-effects.json 9b591f080542b
 resources/defaults/node-data/effects/audio/audio-stagekit-effects.json ccb76ab4f372a2b2 3
 resources/defaults/node-data/effects/yarg/yarg-core-effects.json 096bebd85d2d8782 8
 resources/defaults/node-data/effects/yarg/yarg-fade-effects.json ec64f93d30a67b6b 3
-resources/defaults/node-data/effects/yarg/yarg-interference-effects.json 3a62a6b9d5aade4e 2
 resources/defaults/node-data/effects/yarg/yarg-stagekit-effects.json c1dcbbc2b04bc808 8
 resources/defaults/node-data/effects/yarg/yarg-sweeps-effects.json 0ed766f19769df53 4
 resources/defaults/node-data/effects/yarg/yarg-symmetry-effects.json 615f2a34610a540e 1
