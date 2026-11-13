@@ -14,6 +14,7 @@ import { setupMasterOutputHandlers } from './master-output-handlers'
 import { setupAccessoryHandlers } from './accessory-handlers'
 import { setupLifecycleHandlers } from './lifecycle-handlers'
 import { setupNoticeHandlers, type NoticeChannelTarget } from './notice-handlers'
+import { setupLogHandlers } from './log-handlers'
 
 /**
  * Set up all IPC handlers
@@ -43,6 +44,7 @@ export function setupIpcHandlers(
   setupWindowHandlers(ipcMain, windowManager)
   setupLifecycleHandlers(ipcMain, controllerManager)
   setupNoticeHandlers(ipcMain, notices)
+  setupLogHandlers(ipcMain, windowManager)
 
   const audio = controllerManager.getListenerLifecycle().audio
   audio.setBroadcastAudioMirror((data) => {

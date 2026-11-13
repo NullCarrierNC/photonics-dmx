@@ -1,0 +1,161 @@
+/** @jest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { RENDERER_SEND } from '../../../shared/ipcChannels'
+import { createLogger, resetLogConfiguration } from '../../../shared/logger'
+import { RENDERER_LOG_LIMITS } from '../../../shared/rendererLog'
+import { installWindowApi } from '@renderer/tests/helpers/windowApiStub'
+import { installLogForwarding } from './logForwarding'
+
+const api = installWindowApi()
+const log = createLogger('CueEditor')
+
+/** An error with a short, fixed stack. */
+function errorWithStack(message: string): Error {
+  const error = new Error(message)
+  error.stack = `Error: ${message}\n    at save (CueEditor.tsx:10:5)`
+  return error
+}
+
+/** What the page sent main on the log channel, oldest first. */
+const forwarded = (): unknown[] =>
+  api.sendToMain.mock.calls
+    .filter(([channel]) => channel === RENDERER_SEND.LOG_ENTRY)
+    .map(([, entry]) => entry)
+
+let uninstall: () => void
+
+beforeEach(() => {
+  jest.useFakeTimers()
+  api.sendToMain.mockReset()
+  jest.spyOn(console, 'error').mockImplementation(() => {})
+  jest.spyOn(console, 'warn').mockImplementation(() => {})
+  jest.spyOn(console, 'info').mockImplementation(() => {})
+  uninstall = installLogForwarding()
+})
+
+afterEach(() => {
+  uninstall()
+  resetLogConfiguration()
+  jest.restoreAllMocks()
+  jest.useRealTimers()
+})
+
+describe('renderer log forwarding', () => {
+  it('forwards an error once with its scope, text and the error as message and stack', () => {
+    const error = errorWithStack('save refused')
+
+    log.error('Save failed:', error)
+
+    expect(forwarded()).toEqual([
+      { level: 'error', scope: 'CueEditor', message: 'Save failed:', details: [error.stack] },
+    ])
+  })
+
+  it('forwards a warning with each data argument as text', () => {
+    log.warn('Odd value', { nodeId: 'a' }, 5, undefined)
+
+    expect(forwarded()).toEqual([
+      {
+        level: 'warn',
+        scope: 'CueEditor',
+        message: 'Odd value',
+        details: ['{"nodeId":"a"}', '5', 'undefined'],
+      },
+    ])
+  })
+
+  it('keeps info and debug in the page', () => {
+    log.info('Loaded')
+    log.debug('Frame')
+
+    expect(forwarded()).toEqual([])
+  })
+
+  it('writes each entry to the console', () => {
+    const error = errorWithStack('save refused')
+
+    log.error('Save failed:', error)
+    log.info('Loaded')
+
+    expect(console.error).toHaveBeenCalledWith('[CueEditor] Save failed:', error)
+    expect(console.info).toHaveBeenCalledWith('[CueEditor] Loaded')
+  })
+
+  it('drops entries past the burst and says how many once the window clears', () => {
+    const { burst, windowMs } = RENDERER_LOG_LIMITS
+    for (let i = 0; i < burst + 5; i++) log.error(`Frame ${i} failed`)
+
+    expect(forwarded()).toHaveLength(burst)
+
+    jest.advanceTimersByTime(windowMs)
+
+    expect(forwarded()).toHaveLength(burst + 1)
+    expect(forwarded()[burst]).toEqual({
+      level: 'warn',
+      scope: 'LogForwarding',
+      message: '5 more warnings and errors in the last 60 s were left out of the log file',
+      details: [],
+    })
+
+    log.error('Next window')
+
+    expect(forwarded()).toHaveLength(burst + 2)
+  })
+
+  it('starts a fresh burst once a full window passes', () => {
+    const { burst, windowMs } = RENDERER_LOG_LIMITS
+    for (let i = 0; i < burst; i++) log.error(`Frame ${i} failed`)
+
+    jest.advanceTimersByTime(windowMs)
+    log.error('Next window')
+
+    expect(forwarded()).toHaveLength(burst + 1)
+    expect(forwarded()[burst]).toMatchObject({ message: 'Next window' })
+  })
+
+  it('forwards an uncaught error and an unhandled rejection', () => {
+    const thrown = errorWithStack('render loop')
+    const rejected = errorWithStack('invoke refused')
+
+    window.dispatchEvent(new ErrorEvent('error', { error: thrown, message: thrown.message }))
+    window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: rejected }))
+
+    expect(forwarded()).toEqual([
+      { level: 'error', scope: 'Window', message: 'Uncaught error', details: [thrown.stack] },
+      {
+        level: 'error',
+        scope: 'Window',
+        message: 'Unhandled promise rejection',
+        details: [rejected.stack],
+      },
+    ])
+  })
+
+  it('cuts long text and extra data arguments before they cross', () => {
+    const { messageChars, detailChars, details } = RENDERER_LOG_LIMITS
+
+    log.error(
+      'm'.repeat(messageChars + 1),
+      ...Array.from({ length: details + 1 }, () => 'd'.repeat(detailChars + 1)),
+    )
+
+    expect(forwarded()).toEqual([
+      {
+        level: 'error',
+        scope: 'CueEditor',
+        message: `${'m'.repeat(messageChars)} [truncated]`,
+        details: Array.from({ length: details }, () => `${'d'.repeat(detailChars)} [truncated]`),
+      },
+    ])
+  })
+
+  it('never throws into the caller or logs again when the bridge fails', () => {
+    api.sendToMain.mockImplementation(() => {
+      throw new Error('bridge gone')
+    })
+
+    expect(() => log.error('Save failed')).not.toThrow()
+    expect(api.sendToMain).toHaveBeenCalledTimes(1)
+    expect(console.error).toHaveBeenCalledTimes(1)
+  })
+})

@@ -73,6 +73,19 @@ describe('WindowManager pop-out windows', () => {
     expect(announcements(main)).toEqual([])
   })
 
+  it('names the window a page belongs to, and none for a page it does not hold', () => {
+    manager.openDmxPreviewWindow()
+    const popOut = lastBuilt()
+
+    expect(manager.windowLabelOf(main.webContents.id)).toBe('main')
+    expect(manager.windowLabelOf(popOut.webContents.id)).toBe('DMX preview')
+
+    popOut.destroyed = true
+    popOut.emit('closed')
+
+    expect(manager.windowLabelOf(popOut.webContents.id)).toBeNull()
+  })
+
   it('closes the DMX preview on request', () => {
     manager.openDmxPreviewWindow()
     const popOut = lastBuilt()

@@ -7,6 +7,9 @@ import CueEditorWindow from './windows/CueEditorWindow'
 import AudioPreviewWindow from './windows/AudioPreviewWindow'
 import DmxPreviewWindow from './windows/DmxPreviewWindow'
 import WindowShell from './components/WindowShell'
+import { installLogForwarding } from './utils/logForwarding'
+
+installLogForwarding()
 
 const getRootComponent = () => {
   const params = new URLSearchParams(window.location.search)

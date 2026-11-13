@@ -18,6 +18,7 @@ import type { NoticesSnapshot, PacketFormatWarning } from '../notices'
 import type { Rb3RunningMode } from './listenerTypes'
 import type { LiveInput } from '../liveInput'
 import type { ConsoleState } from './senderTypes'
+import type { RendererLogEntry } from '../rendererLog'
 import type { CueData } from '../../photonics-dmx/cues/types/cueTypes'
 import type { CueStateUpdate } from '../../photonics-dmx/cues/registries/CueSelectionPolicy'
 import type { NodeCueListSummary } from '../../photonics-dmx/cues/node/loader/NodeCueLoader'
@@ -179,6 +180,7 @@ export type IpcEventChannel = keyof IpcEventMap
 export interface IpcRendererSendMap {
   [RENDERER_SEND.AUDIO_DATA]: AudioLightingData
   [RENDERER_SEND.UNSAVED_CHANGES]: boolean
+  [RENDERER_SEND.LOG_ENTRY]: RendererLogEntry
 }
 
 export type IpcRendererSendChannel = keyof IpcRendererSendMap

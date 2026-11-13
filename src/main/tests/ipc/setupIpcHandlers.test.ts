@@ -11,6 +11,7 @@ import {
 } from '../../../shared/ipcChannels'
 import { fakeNoticeService } from '../helpers/noticeFeed'
 import { eventFromPage, rendererEvent } from '../helpers/rendererEvent'
+import { withCapturedLogEntries } from '../captureLogSink'
 
 jest.mock('../../utils/windowUtils', () => ({ sendToAllWindows: jest.fn() }))
 
@@ -150,10 +151,32 @@ describe('setupIpcHandlers', () => {
     expect(sorted(register().handled)).toEqual(sorted(invokeChannels))
   })
 
-  it('listens once on every send channel and on the unsaved-changes report', () => {
+  it('listens once on every send channel and on the unsaved-changes and log reports', () => {
     expect(sorted(register().listened)).toEqual(
-      sorted([...ALL_SEND_CHANNELS, RENDERER_SEND.UNSAVED_CHANGES]),
+      sorted([...ALL_SEND_CHANNELS, RENDERER_SEND.UNSAVED_CHANGES, RENDERER_SEND.LOG_ENTRY]),
     )
+  })
+
+  it('writes a page log entry under the window main finds for the sending page', () => {
+    const windowLabelOf = jest.fn((_webContentsId: number) => 'cue editor')
+    const { listeners } = register(deepStub(), deepStub({ windowLabelOf }))
+    const entries = withCapturedLogEntries((captured) => {
+      listeners.get(RENDERER_SEND.LOG_ENTRY)!(rendererEvent({ sender: { id: 7 } }), {
+        level: 'error',
+        scope: 'CueEditor',
+        message: 'Save failed',
+        details: [],
+      })
+      return [...captured]
+    })
+
+    expect(windowLabelOf).toHaveBeenCalledWith(7)
+    expect(entries).toContainEqual({
+      level: 'error',
+      scope: 'Renderer:cue editor',
+      message: '[CueEditor] Save failed',
+      data: [],
+    })
   })
 
   it.each(FOREIGN_FRAMES)(

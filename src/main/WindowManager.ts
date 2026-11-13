@@ -43,7 +43,7 @@ interface WindowSpec {
     | 'dmxPreviewWindowState'
   width: number
   height: number
-  /** Names the window in a failed-load log line. */
+  /** Names the window in log lines, its own failed load and its page's forwarded entries. */
   label: string
   title?: string
   /** The renderer entry's `window` query. The main window loads the entry without one. */
@@ -483,6 +483,12 @@ export class WindowManager {
     if (!this.quitting && !this.openWindow('main')) {
       this.createMainWindow()
     }
+  }
+
+  /** The label of the open window showing the page with this web contents id, or null for none. */
+  public windowLabelOf(webContentsId: number): string | null {
+    const role = WINDOW_ROLES.find((r) => this.openWindow(r)?.webContents.id === webContentsId)
+    return role ? WINDOW_SPECS[role].label : null
   }
 
   /** Records whether a page holds unsaved changes, as the page reports it. */

@@ -2,6 +2,7 @@
  * App shell calls: lifecycle, windows, app info, system status and the OS shell.
  */
 import { CONFIG, LIFECYCLE, LIGHT, RENDERER_SEND, SHELL, WINDOW } from '../../../shared/ipcChannels'
+import type { RendererLogEntry } from '../../../shared/rendererLog'
 import { orThrow } from './ipcResult'
 
 // ---------------------------------------------------------------------------
@@ -34,6 +35,10 @@ export const getPopOutWindows = () =>
 /** Tells main whether this page holds unsaved changes, so a Quit asks about it first. */
 export const reportUnsavedChanges = (unsaved: boolean) =>
   window.api.sendToMain(RENDERER_SEND.UNSAVED_CHANGES, unsaved)
+
+/** Hands a page warning or error to main for the log file. */
+export const forwardLogEntry = (entry: RendererLogEntry) =>
+  window.api.sendToMain(RENDERER_SEND.LOG_ENTRY, entry)
 
 // ---------------------------------------------------------------------------
 // App information
