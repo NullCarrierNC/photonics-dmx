@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "cueVersion": 4,
+  "cueVersion": 5,
   "mode": "yarg",
   "group": {
     "id": "yarg-sweeps-effects",
     "name": "Sweeps Effects",
-    "description": "A comet launched along one or two rows within a pass, and the kick dip that brightens the look."
+    "description": "Comets that run along one or two rows, and the kick dip that makes the look pop."
   },
   "effects": [
     {
       "id": "effect-sweep-launch",
       "mode": "yarg",
       "name": "Sweep Launch",
-      "description": "Fires one comet along one or two rows within a pass set in beats or ms. Each light fades in, holds its step and fades out to the low colour, and every light ends with the pass.",
+      "description": "Sends one comet along one or two rows over a pass set in beats or ms, fading each light in and out.",
       "parameters": [],
       "variables": [
         {
@@ -875,7 +875,7 @@
             "label": "Notes",
             "title": "Pass and steps",
             "style": "notes",
-            "note": "The pass is sweepMs, or 0.85 of the beats at the song's tempo so a launch per beat lands before the next one. The comet steps no faster than minStepMs, so a long row lights neighbours together."
+            "note": "The pass is sweepMs, or 0.85 of the beats so a comet per beat lands before the next. Steps never go under minStepMs, so long rows light neighbours together."
           },
           {
             "id": "sl-note-2",
@@ -883,7 +883,7 @@
             "label": "Notes",
             "title": "Two rows",
             "style": "notes",
-            "note": "Each row runs its own steps over the same pass, so a front and a back row sweep side by side. A light hands back to the layers below at lowOpacity 0 and keeps lowColor at 1."
+            "note": "Each row runs its own steps over the same pass, so front and back sweep side by side. lowOpacity 0 hands each light back to the layers below, 1 keeps lowColor."
           },
           {
             "id": "sl-note-3",
@@ -891,7 +891,7 @@
             "label": "Notes",
             "title": "Half time",
             "style": "notes",
-            "note": "From 110 BPM the tempo node sets timeScale to 2. With tempoScaled 1 the beats and the fade-out double, so a comet launched on beats 1 and 3 keeps its shape and lands before the next one. tempoScaled 0 keeps the beats as written, for wipes and the long measure comets. A pass in ms never scales."
+            "note": "Fast songs set timeScale to 2, and tempoScaled 1 doubles the beats and fade-out to match. tempoScaled 0 keeps them as written, and a pass in ms never scales."
           }
         ]
       },
@@ -1170,7 +1170,7 @@
       "id": "effect-sweep-kick-dip",
       "mode": "yarg",
       "name": "Kick Dip",
-      "description": "Clears a black veil over the target lights, holds it clear, then lets it settle back, so the lights below read brightest the moment it is raised.",
+      "description": "Clears a black veil over the lights, then lets it settle back, so the lights pop each time it is raised.",
       "parameters": [],
       "variables": [
         {
@@ -1410,7 +1410,7 @@
             "label": "Notes",
             "title": "Held at its depth",
             "style": "notes",
-            "note": "The settled veil holds until the next raise, so the look stays at its depth between kicks. Raised interruptible, each kick starts it again from the veil it leaves."
+            "note": "The veil holds at its depth between kicks. Each kick restarts it from the veil it leaves."
           }
         ]
       },

@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "cueVersion": 4,
+  "cueVersion": 5,
   "mode": "yarg",
   "group": {
     "id": "yarg-symmetry",
     "name": "Symmetry",
-    "description": "Mirrored looks about the centre of each row, with each kind of cue moving its pairs its own way: trading, flapping, gliding, stepping or toggling, popping on the beat and the kick while the drums strike mirrored pairs and the singer holds the centre.",
+    "description": "Each row mirrors around its centre. Pairs of lights swap, step and glide with the music, with a pop on the beat.",
     "isStageKit": false
   },
   "cues": [
     {
       "id": "cue-sym-fallback",
       "name": "Fallback",
-      "description": "The centre and the edges of each row take turns to drift to a new colour, one change every second.",
+      "description": "The centre and the edges of each row take turns fading to a random colour.",
       "cueType": "Fallback",
       "style": "primary",
       "kind": "lighting",
@@ -421,9 +421,9 @@
             "id": "cue-sym-fallback-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Follow",
+            "title": "Off the clock",
             "style": "notes",
-            "note": "The centre pair of each row cross-fades to a random colour every 2 s on the wall clock. The edges run their own random cycle a second behind, so the centre and the edges take turns to change."
+            "note": "Runs off the clock when the game goes quiet. The centre of each row fades to a random colour every two seconds, and the edges follow a second later."
           }
         ]
       },
@@ -796,7 +796,7 @@
     {
       "id": "cue-sym-intro",
       "name": "Intro",
-      "description": "A green stage whose edges and centres trade brightness on every bar, popping on the beat, the cymbals flashing the edges.",
+      "description": "Green stage. The edges and the centre swap brightness every bar, with a pop on the beat.",
       "cueType": "Intro",
       "style": "primary",
       "kind": "lighting",
@@ -1591,15 +1591,15 @@
             "label": "Notes",
             "title": "Wings",
             "style": "notes",
-            "note": "The edge pair and the centre pair of each row take turns at high, the other pair sinking to low, one flap per bar with a 200 ms dissolve."
+            "note": "Every bar the edges and the centre of each row swap brightness. One pair is bright green while the other goes dim."
           },
           {
             "id": "cue-sym-intro-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms, the ride and crash cymbals hit the outer pair green. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights. The ride and crash flash the edges green."
           }
         ]
       },
@@ -2053,7 +2053,7 @@
     {
       "id": "cue-sym-silhouettes",
       "name": "Silhouettes",
-      "description": "A dim green front with the back row's edges and centre trading brightness on every bar, popping on the beat.",
+      "description": "Dim green front row. The back row's edges and centre swap brightness every bar.",
       "cueType": "Silhouettes",
       "style": "primary",
       "kind": "lighting",
@@ -3268,15 +3268,15 @@
             "label": "Notes",
             "title": "Wings",
             "style": "notes",
-            "note": "The back row's edges and centre trade high and medium green on every bar with a 200 ms dissolve while the front row holds a low green. With no back row the front row trades medium and low itself."
+            "note": "The back row's edges and centre swap bright and medium green every bar over a dim green front row. With no back row, the front row does the swap a bit dimmer."
           },
           {
             "id": "cue-sym-silhouettes-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Beat pop",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights."
           }
         ]
       },
@@ -3789,7 +3789,7 @@
     {
       "id": "cue-sym-flare-fast",
       "name": "Flare Fast",
-      "description": "Blue light glides out from the centre of each row to its edges in a beat and holds, popping on the beat, cyan when it follows a cool look.",
+      "description": "Blue glides out from the centre to the edges in a beat and holds. Cyan after a cool cue.",
       "cueType": "Flare_Fast",
       "style": "primary",
       "kind": "lighting",
@@ -4298,15 +4298,15 @@
             "label": "Notes",
             "title": "Glide out",
             "style": "notes",
-            "note": "The centre pair of each row fades up to blue (cyan after a Cool cue) over the first half of a beat, the edge pair over the second half, and the rig holds."
+            "note": "The centre of each row fades up to blue over the first half beat, then the edges over the second half, and it holds. Cyan after Cool Manual or Cool Automatic."
           },
           {
             "id": "cue-sym-flare-fast-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Beat pop",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights."
           }
         ]
       },
@@ -4800,7 +4800,7 @@
     {
       "id": "cue-sym-flare-slow",
       "name": "Flare Slow",
-      "description": "White light glides out from the centre of each row to its edges over two beats and holds, popping on the beat.",
+      "description": "White glides out from the centre to the edges over two beats and holds.",
       "cueType": "Flare_Slow",
       "style": "primary",
       "kind": "lighting",
@@ -5250,15 +5250,15 @@
             "label": "Notes",
             "title": "Glide out",
             "style": "notes",
-            "note": "The centre pair of each row fades up to white over the first half of 2 beats, the edge pair over the second half, and the rig holds."
+            "note": "The centre of each row fades up to white over the first beat, then the edges over the second, and it holds."
           },
           {
             "id": "cue-sym-flare-slow-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Beat pop",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights."
           }
         ]
       },
@@ -5686,7 +5686,7 @@
     {
       "id": "cue-sym-menu",
       "name": "Menu",
-      "description": "Blue light trades between the centre and the edges of each row every two seconds.",
+      "description": "Bright blue swaps between the centre and the edges of each row every two seconds.",
       "cueType": "Menu",
       "style": "primary",
       "kind": "lighting",
@@ -6370,9 +6370,9 @@
             "id": "cue-sym-menu-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Swap",
+            "title": "Off the clock",
             "style": "notes",
-            "note": "Every 2 s on the wall clock the bright blue trades between the centre pair and the edge pair of each row with a 300 ms dissolve."
+            "note": "Runs off the clock, so it keeps moving in the menus. Every two seconds the bright blue swaps between the centre and the edges. The other pair stays dim."
           }
         ]
       },
@@ -6766,7 +6766,7 @@
     {
       "id": "cue-sym-score",
       "name": "Score",
-      "description": "Red at the centre of each row and yellow at the edges, trading places every two seconds. Blue takes the place of red at small venues.",
+      "description": "Red centre and yellow edges, swapping every two seconds. Small venues use blue for red.",
       "cueType": "Score",
       "style": "primary",
       "kind": "lighting",
@@ -7873,9 +7873,9 @@
             "id": "cue-sym-score-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Swap",
+            "title": "Off the clock",
             "style": "notes",
-            "note": "Every 2 s on the wall clock the inner and outer colours trade places with a 300 ms dissolve: red inside yellow, then yellow inside red. Small venues use blue for red."
+            "note": "Runs off the clock, so it keeps moving on the score screen. Every two seconds the centre and the edges swap colours."
           }
         ]
       },
@@ -8347,7 +8347,7 @@
     {
       "id": "cue-sym-warm-automatic",
       "name": "Warm Automatic",
-      "description": "Red pairs step out from the centre of each row on the beat over yellow, the snare flashing the centre red, the cymbals the edges red, and the singer holding the centre yellow.",
+      "description": "Red pairs step out from the centre on the beat over a yellow stage.",
       "cueType": "Warm_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -9072,7 +9072,7 @@
             "label": "Notes",
             "title": "Step out",
             "style": "notes",
-            "note": "A red pair steps from the centre of each row to its edges, one pair per beat, then rests a beat, over a medium yellow stage. On a 4-light row: centre, edges, rest."
+            "note": "Over a yellow stage, a red pair steps out from the centre of each row one beat at a time, then rests a beat. On a four-light row that reads centre, edges, rest."
           },
           {
             "id": "cue-sym-warm-automatic-note-2",
@@ -9080,15 +9080,15 @@
             "label": "Notes",
             "title": "Centre",
             "style": "notes",
-            "note": "Between the steps the centre pair is the yellow stage. The drummer turns it red: each snare hit flashes the centre pair red, the colour of the stepping pair. The singer holds it yellow: a vocal note holds the centre pair a brighter yellow."
+            "note": "Between steps the centre shows the yellow stage. The snare flashes it red to match the steps, and the singer holds it a brighter yellow."
           },
           {
             "id": "cue-sym-warm-automatic-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums and singer",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms, the snare hits the inner pair red, the ride and crash cymbals hit the outer pair red, a vocal note holds the inner pair yellow, bridging gaps of up to a beat. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights. The snare flashes the centre red, the ride and crash flash the edges red and the singer holds the centre yellow."
           }
         ]
       },
@@ -9702,7 +9702,7 @@
     {
       "id": "cue-sym-warm-manual",
       "name": "Warm Manual",
-      "description": "Red and yellow trade the centre and the edges of each row on every keyframe, the snare flashing the centre yellow and the singer holding it.",
+      "description": "Red and yellow swap between the centre and the edges on every keyframe.",
       "cueType": "Warm_Manual",
       "style": "primary",
       "kind": "lighting",
@@ -10487,15 +10487,15 @@
             "label": "Notes",
             "title": "Keyframe swap",
             "style": "notes",
-            "note": "Red inside yellow, then yellow inside red, trading with a 150 ms dissolve on each keyframe and holding still between them."
+            "note": "Each keyframe swaps red and yellow between the centre and the edges with a quick fade. Between keyframes it holds still."
           },
           {
             "id": "cue-sym-warm-manual-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums and singer",
             "style": "notes",
-            "note": "The snare hits the inner pair yellow, a vocal note holds the inner pair yellow, bridging gaps of up to a beat. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The snare flashes the centre yellow and the singer holds the centre yellow."
           }
         ]
       },
@@ -10929,7 +10929,7 @@
     {
       "id": "cue-sym-cool-automatic",
       "name": "Cool Automatic",
-      "description": "Blue pairs step out from the centre of each row on the beat over green, the snare flashing the centre blue, the cymbals the edges blue, and the singer holding the centre green.",
+      "description": "Blue pairs step out from the centre on the beat over a green stage.",
       "cueType": "Cool_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -11654,7 +11654,7 @@
             "label": "Notes",
             "title": "Step out",
             "style": "notes",
-            "note": "A blue pair steps from the centre of each row to its edges, one pair per beat, then rests a beat, over a medium green stage. On a 4-light row: centre, edges, rest."
+            "note": "Over a green stage, a blue pair steps out from the centre of each row one beat at a time, then rests a beat. On a four-light row that reads centre, edges, rest."
           },
           {
             "id": "cue-sym-cool-automatic-note-2",
@@ -11662,15 +11662,15 @@
             "label": "Notes",
             "title": "Centre",
             "style": "notes",
-            "note": "Between the steps the centre pair is the green stage. The drummer turns it blue: each snare hit flashes the centre pair blue, the colour of the stepping pair. The singer holds it green: a vocal note holds the centre pair a brighter green."
+            "note": "Between steps the centre shows the green stage. The snare flashes it blue to match the steps, and the singer holds it a brighter green."
           },
           {
             "id": "cue-sym-cool-automatic-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums and singer",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms, the snare hits the inner pair blue, the ride and crash cymbals hit the outer pair blue, a vocal note holds the inner pair green, bridging gaps of up to a beat. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights. The snare flashes the centre blue, the ride and crash flash the edges blue and the singer holds the centre green."
           }
         ]
       },
@@ -12284,7 +12284,7 @@
     {
       "id": "cue-sym-cool-manual",
       "name": "Cool Manual",
-      "description": "Blue and green trade the centre and the edges of each row on every keyframe, the snare flashing the centre green and the singer holding it.",
+      "description": "Blue and green swap between the centre and the edges on every keyframe.",
       "cueType": "Cool_Manual",
       "style": "primary",
       "kind": "lighting",
@@ -13069,15 +13069,15 @@
             "label": "Notes",
             "title": "Keyframe swap",
             "style": "notes",
-            "note": "Blue inside green, then green inside blue, trading with a 150 ms dissolve on each keyframe and holding still between them."
+            "note": "Each keyframe swaps blue and green between the centre and the edges with a quick fade. Between keyframes it holds still."
           },
           {
             "id": "cue-sym-cool-manual-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums and singer",
             "style": "notes",
-            "note": "The snare hits the inner pair green, a vocal note holds the inner pair green, bridging gaps of up to a beat. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The snare flashes the centre green and the singer holds the centre green."
           }
         ]
       },
@@ -13511,7 +13511,7 @@
     {
       "id": "cue-sym-harmony",
       "name": "Harmony",
-      "description": "Yellow edges and red centres flap in turn on every bar, popping on the beat, and the singer holds the centre red. Small venues glow cyan.",
+      "description": "Yellow edges and a red centre swap brightness every bar. All cyan at small venues.",
       "cueType": "Harmony",
       "style": "primary",
       "kind": "lighting",
@@ -14493,15 +14493,15 @@
             "label": "Notes",
             "title": "Wings",
             "style": "notes",
-            "note": "Yellow stays on the edge pair and red on the centre pair of each row, and the bright pair flaps between them once per bar with a 200 ms dissolve. Small venues use cyan for both."
+            "note": "Yellow sits on the edges and red on the centre, and they swap brightness every bar. Except at large venues it is all cyan, flashes and singer too."
           },
           {
             "id": "cue-sym-harmony-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums and singer",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms, the snare hits the centre red and the ride and crash the edges yellow, and a vocal note holds the centre pair red, bridging gaps of up to a beat (cyan for all three at small venues)."
+            "note": "The beat and the kick pop the lights. The snare flashes the centre red, the ride and crash flash the edges yellow and the singer holds the centre red."
           }
         ]
       },
@@ -15047,7 +15047,7 @@
     {
       "id": "cue-sym-searchlights",
       "name": "Searchlights",
-      "description": "Yellow beams swing from the centre of each row to the edges and back every two beats, with red beams swinging the other way on long rows and the cymbals flashing the edges red.",
+      "description": "Yellow beams swing out and back every two beats, with red ones crossing them on long rows.",
       "cueType": "Searchlights",
       "style": "primary",
       "kind": "lighting",
@@ -17480,17 +17480,17 @@
             "id": "cue-sym-searchlights-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Searchlights",
+            "title": "Beams",
             "style": "notes",
-            "note": "A yellow beam over a low yellow stage. Rows under six lights: on every beat the centre pair and the edge pair hand the beam across with a 0.8 beat dissolve, so it swings out and back every two beats. Rows of six or more: on one beat each half sends a comet from its centre to its edge over a beat and a half, on the next beat one back again. On rows of six or more a red comet runs the other way at the same moment, crossing the yellow one."
+            "note": "Short rows fade the yellow beam between the centre and the edges each beat. Rows of six or more run yellow comets out and back, with red comets the other way."
           },
           {
             "id": "cue-sym-searchlights-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms, the ride and crash cymbals hit the outer pair red. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights. The ride and crash flash the edges red."
           }
         ]
       },
@@ -18520,7 +18520,7 @@
     {
       "id": "cue-sym-sweep",
       "name": "Sweep",
-      "description": "Red pairs chase in from the edges of each row on every beat. At small venues yellow, blue and green flow outward in turn.",
+      "description": "Red pairs chase in from the edges every beat. At small venues the colours flow outward.",
       "cueType": "Sweep",
       "style": "primary",
       "kind": "lighting",
@@ -19210,25 +19210,25 @@
             "id": "cue-sym-sweep-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Large",
+            "title": "Large venues",
             "style": "notes",
-            "note": "A red pair chases in from the edges of each row to the centre, one pair per beat with no rest, over a low red stage that the passing pair leaves behind."
+            "note": "A red pair chases in from the edges of each row to the centre, one pair a beat with no rest, over a dim red stage."
           },
           {
             "id": "cue-sym-sweep-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Small",
+            "title": "Small or no venue",
             "style": "notes",
-            "note": "Yellow, blue and green step through the inner lights on the beat, and the outer lights show the colour the inner lights had a beat before, so the colours flow outward."
+            "note": "Yellow, blue and green step through the centre on the beat. The edges show the colour the centre had a beat before, so the colours flow outward."
           },
           {
             "id": "cue-sym-sweep-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Beat pop",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights."
           }
         ]
       },
@@ -19872,7 +19872,7 @@
     {
       "id": "cue-sym-bre",
       "name": "Big Rock Ending",
-      "description": "Red, green, yellow and blue trade between the centre and the edges of each row every half beat, with the drums hammering the pairs.",
+      "description": "Red, green, yellow and blue swap between the centre and the edges every half beat.",
       "cueType": "BigRockEnding",
       "style": "primary",
       "kind": "lighting",
@@ -21153,17 +21153,17 @@
             "id": "cue-sym-bre-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Inner and outer",
+            "title": "Centre and edges",
             "style": "notes",
-            "note": "Every half beat the centre pair takes the next of red, green, yellow and blue and the edges take the colour two along, with a 100 ms dissolve, both pairs always lit."
+            "note": "Every half beat the centre takes the next of red, green, yellow and blue, and the edges take the colour two along. Both pairs stay lit."
           },
           {
             "id": "cue-sym-bre-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms, the snare hits the inner pair red, the ride and crash cymbals hit the outer pair blue. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights. The snare flashes the centre red and the ride and crash flash the edges blue."
           }
         ]
       },
@@ -21707,7 +21707,7 @@
     {
       "id": "cue-sym-default",
       "name": "Default",
-      "description": "Blue edges and red centres take turns on each keyframe, popping on the beat, the red drum flashing the edges red. Small venues keep the unlit pair a low yellow.",
+      "description": "Blue edges and a red centre take turns on each keyframe. Small venues fill in dim yellow.",
       "cueType": "Default",
       "style": "primary",
       "kind": "lighting",
@@ -22554,15 +22554,15 @@
             "label": "Notes",
             "title": "Keyframe toggle",
             "style": "notes",
-            "note": "Each keyframe toggles which pair of each row is lit: blue on the edges with the centre dark, then red on the centre with the edges dark. Small venues hold the unlit pair a low yellow."
+            "note": "Each keyframe flips between blue edges and a red centre. Large venues leave the other pair dark, otherwise it stays dim yellow."
           },
           {
             "id": "cue-sym-default-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms, the red drum hit the outer pair red. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights. The snare flashes the edges red."
           }
         ]
       },
@@ -23057,7 +23057,7 @@
     {
       "id": "cue-sym-stomp",
       "name": "Stomp",
-      "description": "Yellow front edges, red back edges and a green centre slam on and off together with each keyframe, popping on the beat while lit.",
+      "description": "Yellow front edges, red back edges and a green centre slam on and off with each keyframe.",
       "cueType": "Stomp",
       "style": "primary",
       "kind": "lighting",
@@ -23743,7 +23743,7 @@
             "label": "Notes",
             "title": "Keyframe toggle",
             "style": "notes",
-            "note": "Publishes stompState 1 and lights yellow front edges, red back edges and a green centre together, then publishes stompState 0 and holds the rig dark. One keyframe per state, looped by cue-called."
+            "note": "Starts lit with yellow front edges, red back edges and a green centre. Each keyframe flips it dark or lit, setting stompState to 0 or 1."
           },
           {
             "id": "cue-sym-stomp-note-2",
@@ -23751,15 +23751,15 @@
             "label": "Important",
             "title": "Shared state",
             "style": "important",
-            "note": "stompState is shared across the group so Silhouettes Spotlight can reproduce the last Stomp look."
+            "note": "stompState is shared with the group so Silhouettes Spotlight can pick up where Stomp left off."
           },
           {
             "id": "cue-sym-stomp-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Beat pop",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights."
           }
         ]
       },
@@ -24207,7 +24207,7 @@
     {
       "id": "cue-sym-dischord",
       "name": "Dischord",
-      "description": "Yellow pairs step in from the edges of each row on the beat over green, blue toggles between the centre and the edges on each keyframe, and the red drum flashes everything red.",
+      "description": "Yellow pairs step in from the edges over green, and the snare flashes everything red.",
       "cueType": "Dischord",
       "style": "primary",
       "kind": "lighting",
@@ -25251,7 +25251,7 @@
             "label": "Notes",
             "title": "Layers",
             "style": "notes",
-            "note": "A green stage with blue on the centre pair of each row, toggling to the edges and back on each keyframe. A yellow pair steps in from the edges on every beat, then rests a beat."
+            "note": "Green stage with blue on the centre, moving to the edges and back on each keyframe. A yellow pair steps in from the edges each beat, then rests a beat."
           },
           {
             "id": "cue-sym-dischord-note-2",
@@ -25259,7 +25259,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "Every red drum flashes the whole rig red, interruptible so fast hits each restart it. The beat and the kick pop the rig."
+            "note": "Every snare flashes all the lights red, and fast hits restart the flash. The beat and the kick pop the lights."
           }
         ]
       },
@@ -25914,7 +25914,7 @@
     {
       "id": "cue-sym-frenzy",
       "name": "Frenzy",
-      "description": "Red, blue and yellow flap between the edges and the centre of each row every half beat, one pair dark at a time. Small venues swap in green.",
+      "description": "Colours jump between the edges and the centre every half beat, the other pair dark.",
       "cueType": "Frenzy",
       "style": "primary",
       "kind": "lighting",
@@ -28699,15 +28699,15 @@
             "label": "Notes",
             "title": "Wings",
             "style": "notes",
-            "note": "Every half beat the lit pair flaps between the edges and the centre of each row, the other pair dark, each flap taking the next of red, blue and yellow (red, green and blue at small venues)."
+            "note": "Every half beat the lit pair jumps between the edges and the centre in the next colour. Large venues use red, blue and yellow, otherwise red, green and blue."
           },
           {
             "id": "cue-sym-frenzy-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Beat pop",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights."
           }
         ]
       },
@@ -29436,7 +29436,7 @@
     {
       "id": "cue-sym-silspot",
       "name": "Silhouettes Spotlight",
-      "description": "A dim green stage whose centres and edges trade on the bar while the singer holds the centre blue, picking up the cue before it: a steady green after Dischord, blue drum flashes after Intro, and Stomp's last look after Stomp.",
+      "description": "A dim green swap every bar, with the singer in blue. Changes with the cue before it.",
       "cueType": "Silhouettes_Spotlight",
       "style": "primary",
       "kind": "lighting",
@@ -30587,7 +30587,7 @@
             "label": "Notes",
             "title": "Previous cue",
             "style": "notes",
-            "note": "Branches on the cue before it. After Dischord: a medium green stage and the singer holds the centre pair blue. After Intro: dim green edges and centres trading on the bar, the red drum flashing the centre pair blue. After Stomp: white when Stomp ended lit, dark when it ended dark. Otherwise the dim green trade on the bar with the singer holding the centre pair blue."
+            "note": "After Dischord the stage holds a steady green. After Stomp it copies Stomp's last look, white or dark. Any other cue gets the dim green swap every bar."
           },
           {
             "id": "cue-sym-silspot-note-2",
@@ -30595,15 +30595,15 @@
             "label": "Important",
             "title": "Shared state",
             "style": "important",
-            "note": "Reads stompState, which Stomp publishes for the whole group."
+            "note": "Reads stompState, which Stomp shares with the whole group."
           },
           {
             "id": "cue-sym-silspot-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums and singer",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights. The singer holds the centre blue, but after Intro the snare flashes it blue instead, and after Stomp neither does."
           }
         ]
       },
@@ -31223,7 +31223,7 @@
     {
       "id": "cue-sym-verse",
       "name": "Verse",
-      "description": "Blue edges and yellow centres flap in turn on every bar, popping on the beat, the cymbals flashing the edges blue and the singer holding the centre yellow.",
+      "description": "Blue edges and a yellow centre swap brightness every bar, with a pop on the beat.",
       "cueType": "Verse",
       "style": "primary",
       "kind": "lighting",
@@ -32116,15 +32116,15 @@
             "label": "Notes",
             "title": "Wings",
             "style": "notes",
-            "note": "Blue stays on the edge pair and yellow on the centre pair of each row, and the bright pair flaps between them once per bar with a 200 ms dissolve."
+            "note": "Blue sits on the edges and yellow on the centre of each row, and they swap brightness every bar."
           },
           {
             "id": "cue-sym-verse-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums and singer",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms, the snare hits the inner pair yellow, the ride and crash cymbals hit the outer pair blue, a vocal note holds the inner pair yellow, bridging gaps of up to a beat. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights. The snare flashes the centre yellow, the ride and crash flash the edges blue and the singer holds the centre yellow."
           }
         ]
       },
@@ -32607,7 +32607,7 @@
     {
       "id": "cue-sym-chorus",
       "name": "Chorus",
-      "description": "Red edges and yellow centres flap in turn on every bar, popping on the beat, the snare flashing the centre red and the singer holding it yellow.",
+      "description": "Red edges and a yellow centre swap brightness every bar, with a pop on the beat.",
       "cueType": "Chorus",
       "style": "primary",
       "kind": "lighting",
@@ -33500,15 +33500,15 @@
             "label": "Notes",
             "title": "Wings",
             "style": "notes",
-            "note": "Red stays on the edge pair and yellow on the centre pair of each row, and the bright pair flaps between them once per bar with a 200 ms dissolve."
+            "note": "Red sits on the edges and yellow on the centre of each row, and they swap brightness every bar."
           },
           {
             "id": "cue-sym-chorus-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Band accents",
+            "title": "Drums and singer",
             "style": "notes",
-            "note": "Every beat and every kick pops the rig to full, settling back within 150 ms, the snare hits the inner pair red, the ride and crash cymbals hit the outer pair yellow, a vocal note holds the inner pair yellow, bridging gaps of up to a beat. Each accent is interruptible and sits on its own layer above the look."
+            "note": "The beat and the kick pop the lights. The snare flashes the centre red, the ride and crash flash the edges yellow and the singer holds the centre yellow."
           }
         ]
       },

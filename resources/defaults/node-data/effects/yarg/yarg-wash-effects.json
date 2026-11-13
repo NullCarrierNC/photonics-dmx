@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "cueVersion": 2,
+  "cueVersion": 3,
   "mode": "yarg",
   "group": {
     "id": "yarg-wash-effects",
     "name": "Wash Effects",
-    "description": "A pop with its own opacity, the dip that pops, breathes and lifts the Wash cues, and the vocal hold."
+    "description": "Three helpers for the Wash cues. A colour pop for hits, a dip for the beat and bar swells, and a hold for the singer."
   },
   "effects": [
     {
       "id": "effect-wash-pop",
       "mode": "yarg",
       "name": "Wash Pop",
-      "description": "Lifts a colour over the target lights at a set opacity, holds it, then lets it go.",
+      "description": "Fades a colour in over the lights at a set strength, holds it, then fades it out.",
       "parameters": [],
       "variables": [
         {
@@ -252,7 +252,7 @@
             "label": "Notes",
             "title": "Rest",
             "style": "notes",
-            "note": "The rest after the fade-out keeps the effect busy, so a raiser that is not interruptible drops hits until it ends."
+            "note": "The rest after the fade-out keeps the effect busy. A raiser that can't interrupt skips any hit that lands during it."
           }
         ]
       },
@@ -296,7 +296,7 @@
       "id": "effect-wash-dip",
       "mode": "yarg",
       "name": "Wash Dip",
-      "description": "Moves a black mix layer to a lift opacity, holds it, then settles it to a standing depth and keeps it there. Cleared on a hit, the lights below read brighter in their own colour.",
+      "description": "Holds a layer of black over the lights. A hit clears it so they pop in their own colour, then it settles back.",
       "parameters": [],
       "variables": [
         {
@@ -510,9 +510,9 @@
             "id": "dip-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Standing depth",
+            "title": "Resting level",
             "style": "notes",
-            "note": "The settle holds for an hour, so the depth stands until the effect is raised again. Raised with the lift at the depth it simply sets the standing level."
+            "note": "The black stays at depth until the effect is raised again. Raise it with lift equal to depth to just set how dim the lights rest."
           }
         ]
       },
@@ -556,7 +556,7 @@
       "id": "effect-wash-hold",
       "mode": "yarg",
       "name": "Wash Vocal Hold",
-      "description": "Fades a colour in when a vocal note starts, keeps it through the note and a short gap after it, then fades it out.",
+      "description": "Fades a colour in when the singer starts a note, keeps it a little past the note's end, then fades it out.",
       "parameters": [],
       "variables": [
         {
@@ -855,7 +855,7 @@
             "label": "Notes",
             "title": "Bridge",
             "style": "notes",
-            "note": "Raised interruptible from every vocal note, a note that starts inside the bridge or the fade-out restarts the hold at its colour, so a singer's short breaths never let it go."
+            "note": "Every sung note restarts the hold, so a note that starts during the bridge or the fade-out keeps the colour up through the singer's short breaths."
           }
         ]
       },
