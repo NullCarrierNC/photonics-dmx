@@ -30,6 +30,7 @@ import type {
   AudioLightingData,
 } from '../../photonics-dmx/listeners/Audio/AudioTypes'
 import type { Rb3GameModeSchedulePayload } from '../../photonics-dmx/processors/Rb3GameModeManager'
+import type { CueLifetimeSchedulePayload } from '../../photonics-dmx/listeners/YARG/cueLifetime'
 import type {
   DmxValuesPayload,
   LifecyclePhase,
@@ -146,6 +147,7 @@ export interface IpcEventMap {
   [RENDERER_RECEIVE.AUDIO_GAME_MODE_DEADLINE]: AudioGameModeSchedulePayload
   [RENDERER_RECEIVE.RB3_GAME_MODE_CUE_CHANGE]: { groupId: string | null }
   [RENDERER_RECEIVE.RB3_GAME_MODE_DEADLINE]: Rb3GameModeSchedulePayload
+  [RENDERER_RECEIVE.YARG_CUE_LIFETIME_DEADLINE]: CueLifetimeSchedulePayload
   [RENDERER_RECEIVE.AUDIO_STROBE_STATE]: {
     active: boolean
     /** The name of the strobe cue playing, null when none is. */

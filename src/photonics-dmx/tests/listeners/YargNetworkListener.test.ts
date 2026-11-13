@@ -15,6 +15,7 @@ import {
   type YargPacketFieldValues,
 } from '../helpers/yargPacket'
 import { FRAME_KEEPALIVE_MS } from '../../listeners/YARG/yargFrameDispatch'
+import type { CueLifetimeSchedulePayload } from '../../listeners/YARG/cueLifetime'
 import { DEFAULT_STROBE_WATCHDOG_MS } from '../../processors/strobeWatchdog'
 import { resetLogConfiguration, setLogSink, setMinLogLevel } from '../../../shared/logger'
 
@@ -1133,13 +1134,18 @@ describe('YargNetworkListener', () => {
   describe('cue max lifetime', () => {
     const LIFETIME_MS = 1000
     let lifetimeListener: YargNetworkListener
+    let fallbackMs: number
+    let countdown: CueLifetimeSchedulePayload[]
 
     beforeEach(async () => {
       jest.useFakeTimers()
       jest.setSystemTime(0)
+      fallbackMs = 0
+      countdown = []
       lifetimeListener = new YargNetworkListener(cueHandler, {
-        getFallbackCueTimeMs: () => 0,
+        getFallbackCueTimeMs: () => fallbackMs,
         getCueMaxLifetimeMs: () => LIFETIME_MS,
+        onCueLifetimeChange: (payload) => countdown.push(payload),
       })
       await lifetimeListener.start()
     })
@@ -1213,6 +1219,59 @@ describe('YargNetworkListener', () => {
 
       const expired = cueHandler.expireCueSelection.mock.calls.map((c) => c[0])
       expect(expired).not.toContain(CueType.Keyframe_Next)
+    })
+
+    it('reports the countdown of a held cue, then pending once its lifetime runs out', () => {
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Off'))
+      const deadlineMs = Date.now() + LIFETIME_MS
+      for (let elapsed = 0; elapsed < LIFETIME_MS + 200; elapsed += 50) {
+        jest.advanceTimersByTime(50)
+        lifetimeListener.processCueData(frame(CueType.Verse, 'Off'))
+      }
+
+      expect(countdown).toEqual([
+        { deadlineMs, pending: false },
+        { deadlineMs, pending: true },
+      ])
+    })
+
+    it('clears the countdown when the chart blacks out', () => {
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Off'))
+      lifetimeListener.processCueData(frame(CueType.Blackout_Fast, 'Off'))
+      lifetimeListener.processCueData(frame(CueType.Blackout_Fast, 'Off'))
+
+      expect(countdown.slice(1)).toEqual([{ deadlineMs: null, pending: false }])
+    })
+
+    it('clears the countdown when the Fallback takes over the look', () => {
+      fallbackMs = 2000
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Off'))
+
+      jest.advanceTimersByTime(fallbackMs + 500)
+
+      expect(cueHandler.cues).toHaveBeenCalledWith(CueType.Fallback, expect.anything())
+      expect(countdown.at(-1)).toEqual({ deadlineMs: null, pending: false })
+    })
+
+    it('clears the countdown at song start and times the first cue of the song afresh', () => {
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Off', 'Practice'))
+      jest.advanceTimersByTime(300)
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Off'))
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Off'))
+
+      expect(countdown).toEqual([
+        { deadlineMs: LIFETIME_MS, pending: false },
+        { deadlineMs: null, pending: false },
+        { deadlineMs: Date.now() + LIFETIME_MS, pending: false },
+      ])
+    })
+
+    it('clears the countdown when the listener stops', async () => {
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Off'))
+
+      await lifetimeListener.stop()
+
+      expect(countdown.at(-1)).toEqual({ deadlineMs: null, pending: false })
     })
 
     it('starts a new lifetime when a song opens on the cue Practice held', () => {

@@ -8,6 +8,7 @@ import { addIpcListener, removeIpcListener } from '../utils/ipcHelpers'
 import PostProcessingStatus from './PostProcessingStatus'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import YargNoteGrid, { type ActiveInstrumentNotes } from './CuePreviewYarg/YargNoteGrid'
+import { useCueLifetimeCountdown } from './CuePreviewYarg/useCueLifetimeCountdown'
 import { setListenCueData } from '../ipcApi'
 import { useRunningMotionLabels } from '../hooks/useRunningMotionLabels'
 import { useAtom } from 'jotai'
@@ -108,6 +109,9 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
     groupLabel: motionPlayingGroupLabel,
     cueLabel: motionPlayingLabel,
   } = useRunningMotionLabels('yarg')
+
+  // The time left before the held lighting cue re-rolls its group, for live YARG input only
+  const maxCueTime = useCueLifetimeCountdown(yargListenerEnabled && !simulationMode)
 
   // State for instrument note indicators
   const [activeInstrumentNotes, setActiveInstrumentNotes] = useState(NO_NOTES)
@@ -422,6 +426,14 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
                   <span className="text-sm">{cueNames[slot]}</span>
                 </p>
               ))}
+              {maxCueTime && (
+                <p>
+                  <span className="font-medium">Max Cue Time:</span>{' '}
+                  <span className="text-sm tabular-nums" aria-live="polite">
+                    {maxCueTime}
+                  </span>
+                </p>
+              )}
             </div>
 
             <div>
