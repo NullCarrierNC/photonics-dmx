@@ -4,9 +4,11 @@
  */
 
 import * as fs from 'fs'
+import * as os from 'os'
 import * as path from 'path'
 import * as util from 'util'
 import type { LogEntry, LogSink } from '../../shared/logger'
+import { homeFolderMask } from './homeFolderMask'
 
 const DAILY_LOG_RE = /^photonics-(\d{4})-(\d{2})-(\d{2})\.log$/
 
@@ -20,6 +22,8 @@ export type FileLogSinkOptions = {
   errorReserveBytes?: number
   /** Injected for tests. */
   clock?: () => number
+  /** The folder every line writes as `~` (default `os.homedir()`). */
+  homeDir?: string
 }
 
 /**
@@ -130,6 +134,15 @@ function serializeValue(v: unknown): string {
   }
 }
 
+/** The user's home folder, or an empty string where the OS cannot say. */
+function currentHomeDir(): string {
+  try {
+    return os.homedir()
+  } catch {
+    return ''
+  }
+}
+
 function formatLine(iso: string, entry: LogEntry): string {
   const dataSuffix = entry.data.length > 0 ? safeSerializeData(entry.data) : ''
   return `${iso} [${entry.level}] [${entry.scope}] ${entry.message}${dataSuffix}\n`
@@ -137,7 +150,8 @@ function formatLine(iso: string, entry: LogEntry): string {
 
 /**
  * Create a `LogSink` that appends to a daily log file, rotating at local midnight, capping each
- * day's file and pruning old files at creation and on each rotation.
+ * day's file and pruning old files at creation and on each rotation. Every line writes the home
+ * folder as `~`.
  */
 export function createFileLogSink(options: FileLogSinkOptions): {
   sink: LogSink
@@ -147,6 +161,7 @@ export function createFileLogSink(options: FileLogSinkOptions): {
   const maxBytesPerDay = options.maxBytesPerDay ?? DEFAULT_MAX_BYTES_PER_DAY
   const errorReserveBytes = options.errorReserveBytes ?? ERROR_RESERVE_BYTES
   const clock = options.clock ?? Date.now
+  const maskHome = homeFolderMask(options.homeDir ?? currentHomeDir())
   const { logsDir } = options
 
   fs.mkdirSync(logsDir, { recursive: true })
@@ -229,7 +244,7 @@ export function createFileLogSink(options: FileLogSinkOptions): {
       return
     }
     const iso = new Date(clock()).toISOString()
-    const line = formatLine(iso, entry)
+    const line = maskHome(formatLine(iso, entry))
     // The cap keeps a runaway from filling the disk, and an error is the one thing worth the space
     // past it, since whatever filled the file is usually the thing being diagnosed. Everything
     // below error stops here.
