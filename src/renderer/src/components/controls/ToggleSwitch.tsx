@@ -58,7 +58,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
       aria-label={label}
       className={`${compact ? 'w-9 h-5' : 'w-12 h-6'} rounded-full transition-colors ${
         checked ? onColour : 'bg-gray-400'
-      } relative focus:outline-hidden ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+      } relative focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
       <div
         className={`${compact ? 'w-5 h-5' : 'w-6 h-6'} bg-white rounded-full shadow-md transform transition-transform duration-200 ${
           checked ? (compact ? 'translate-x-4' : 'translate-x-6') : 'translate-x-0'

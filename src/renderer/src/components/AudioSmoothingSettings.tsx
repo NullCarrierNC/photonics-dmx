@@ -42,7 +42,7 @@ const AudioSmoothingSettings: React.FC = () => {
           disabled={isSaving}
           className={`w-12 h-6 rounded-full ${
             enabled ? 'bg-green-500' : 'bg-gray-400'
-          } relative focus:outline-hidden ${
+          } relative focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 ${
             isSaving ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
           }`}>
           <div

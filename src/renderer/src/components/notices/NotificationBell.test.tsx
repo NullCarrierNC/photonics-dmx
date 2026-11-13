@@ -91,6 +91,13 @@ describe('NotificationBell', () => {
     expect(store.get(currentPageAtom)).toBe(Pages.DmxSetup)
   })
 
+  it('rings the bell on keyboard focus only', () => {
+    renderWith([])
+    const bell = screen.getByRole('button', { name: 'Notifications' })
+    expect(bell).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-blue-500')
+    expect(bell).not.toHaveClass('focus:ring-2')
+  })
+
   it('opens the Notifications page', () => {
     const store = renderWith([])
 

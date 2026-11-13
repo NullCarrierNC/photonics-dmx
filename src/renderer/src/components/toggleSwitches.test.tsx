@@ -61,6 +61,15 @@ describe('toggle switches', () => {
     await waitFor(() => expect(switchNamed('Game mode')).toHaveAttribute('aria-checked', 'true'))
   })
 
+  it('rings the listener switch on keyboard focus only', () => {
+    renderWithProviders(<ListenerToggle listener="yarg" />)
+    expect(switchNamed('Enable YARG')).toHaveClass(
+      'focus-visible:ring-2',
+      'focus-visible:ring-blue-500',
+    )
+    expect(switchNamed('Enable YARG')).not.toHaveClass('focus:ring-2')
+  })
+
   it('turns audio on without touching the other listeners', async () => {
     renderWithProviders(<AudioToggle />)
 
@@ -124,6 +133,15 @@ describe('toggle switches', () => {
   it('names the smoothing switch and reports whether it is on', () => {
     renderWithProviders(<AudioSmoothingSettings />)
     expect(switchNamed('Enable Smoothing')).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('rings the smoothing switch on keyboard focus only', () => {
+    renderWithProviders(<AudioSmoothingSettings />)
+    expect(switchNamed('Enable Smoothing')).toHaveClass(
+      'focus-visible:ring-2',
+      'focus-visible:ring-blue-500',
+    )
+    expect(switchNamed('Enable Smoothing')).not.toHaveClass('focus:ring-2')
   })
 
   it.each([

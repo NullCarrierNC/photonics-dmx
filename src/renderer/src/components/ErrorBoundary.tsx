@@ -44,7 +44,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
         return this.props.fallback(this.state.error, this.reset)
       }
       return (
-        <div className="p-6 rounded-lg bg-red-900/20 border border-red-500/50 text-red-200">
+        <div className="p-6 rounded-lg border bg-red-50 border-red-300 text-red-700 dark:bg-red-900/20 dark:border-red-500/50 dark:text-red-200">
           <h3 className="text-lg font-semibold mb-2">Something went wrong</h3>
           <p className="text-sm font-mono mb-4 break-all">{this.state.error.message}</p>
           <button

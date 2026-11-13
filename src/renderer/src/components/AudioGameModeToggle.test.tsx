@@ -47,6 +47,13 @@ describe('AudioGameModeToggle', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'false')
   })
 
+  it('rings the switch on keyboard focus only', () => {
+    renderWithProviders(<AudioGameModeToggle />)
+    const toggle = screen.getByRole('switch', { name: 'Game mode' })
+    expect(toggle).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-blue-500')
+    expect(toggle).not.toHaveClass('focus:ring-2')
+  })
+
   it('keeps a game mode main announces before its read answers', async () => {
     let answerRead!: (config: AudioGameModeConfig) => void
     jest
