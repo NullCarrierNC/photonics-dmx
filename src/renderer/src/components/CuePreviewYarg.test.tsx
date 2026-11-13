@@ -44,7 +44,11 @@ beforeEach(() => {
 })
 
 import CuePreviewYarg from './CuePreviewYarg'
-import { emitIpc, resetIpcListenerStub } from '@renderer/tests/helpers/ipcListenerStub'
+import {
+  emitIpc,
+  ipcSubscribers,
+  resetIpcListenerStub,
+} from '@renderer/tests/helpers/ipcListenerStub'
 
 function cueState(
   cueType: CueType,
@@ -603,5 +607,128 @@ describe('CuePreviewYarg when the cue data stops', () => {
     await send(cueData({ beat: 'Strong' }))
 
     expect(screen.getByText('Strong')).toBeInTheDocument()
+  })
+})
+
+describe('CuePreviewYarg max cue time', () => {
+  beforeEach(() => {
+    resetIpcListenerStub()
+    jest.clearAllMocks()
+    jest.useFakeTimers()
+  })
+
+  afterEach(() => {
+    cleanup()
+    jest.useRealTimers()
+  })
+
+  const schedule = async (deadlineMs: number | null, pending: boolean): Promise<void> => {
+    await act(async () => {
+      emitIpc(RENDERER_RECEIVE.YARG_CUE_LIFETIME_DEADLINE, { deadlineMs, pending })
+    })
+  }
+
+  const tick = async (ms: number): Promise<void> => {
+    await act(async () => {
+      jest.advanceTimersByTime(ms)
+    })
+  }
+
+  /** The value beside the Max Cue Time label, or null when the line is not there. */
+  function maxCueTime(): string | null {
+    const label = screen.queryByText('Max Cue Time:')
+    return label ? label.nextElementSibling?.textContent ?? '' : null
+  }
+
+  it('counts down the seconds left on the held cue', async () => {
+    const send = renderPanelWithSender()
+    await send(cueData())
+    await schedule(Date.now() + 12_000, false)
+
+    expect(maxCueTime()).toBe('12s')
+
+    await tick(1000)
+    expect(maxCueTime()).toBe('11s')
+
+    await tick(3000)
+    expect(maxCueTime()).toBe('8s')
+  })
+
+  it('reads next beat once the time is up', async () => {
+    const send = renderPanelWithSender()
+    await send(cueData())
+    await schedule(Date.now() + 2000, false)
+    await schedule(Date.now(), true)
+
+    expect(maxCueTime()).toBe('next beat')
+
+    await tick(3000)
+    expect(maxCueTime()).toBe('next beat')
+  })
+
+  it('drops the line when the countdown is cleared', async () => {
+    const send = renderPanelWithSender()
+    await send(cueData())
+    await schedule(Date.now() + 12_000, false)
+    expect(maxCueTime()).toBe('12s')
+
+    await schedule(null, false)
+    expect(maxCueTime()).toBeNull()
+
+    await tick(2000)
+    expect(maxCueTime()).toBeNull()
+  })
+
+  it('shows nothing before a countdown arrives', async () => {
+    const send = renderPanelWithSender()
+    await send(cueData())
+
+    expect(maxCueTime()).toBeNull()
+  })
+
+  it('stays hidden in simulation', async () => {
+    renderWithProviders(<CuePreviewYarg simulationMode />, {
+      seed: (set) => set(yargListenerEnabledAtom, true),
+    })
+    await act(async () => {
+      emitIpc(RENDERER_RECEIVE.CUE_HANDLED, cueData())
+    })
+    await schedule(Date.now() + 12_000, false)
+
+    expect(maxCueTime()).toBeNull()
+  })
+
+  it('forgets the countdown when the listener stops', async () => {
+    const { store } = renderWithProviders(<CuePreviewYarg />, {
+      seed: (set) => set(yargListenerEnabledAtom, true),
+    })
+    await act(async () => {
+      emitIpc(RENDERER_RECEIVE.CUE_HANDLED, cueData())
+    })
+    await schedule(Date.now() + 12_000, false)
+    expect(maxCueTime()).toBe('12s')
+
+    await act(async () => {
+      store.set(yargListenerEnabledAtom, false)
+    })
+    await act(async () => {
+      store.set(yargListenerEnabledAtom, true)
+    })
+    await act(async () => {
+      emitIpc(RENDERER_RECEIVE.CUE_HANDLED, cueData())
+    })
+
+    expect(maxCueTime()).toBeNull()
+  })
+
+  it('stops listening for the countdown on unmount', () => {
+    const { unmount } = renderWithProviders(<CuePreviewYarg />, {
+      seed: (set) => set(yargListenerEnabledAtom, true),
+    })
+    expect(ipcSubscribers(RENDERER_RECEIVE.YARG_CUE_LIFETIME_DEADLINE)).toHaveLength(1)
+
+    unmount()
+
+    expect(ipcSubscribers(RENDERER_RECEIVE.YARG_CUE_LIFETIME_DEADLINE)).toHaveLength(0)
   })
 })

@@ -363,6 +363,8 @@ export const RENDERER_RECEIVE = {
   RB3_GAME_MODE_CUE_CHANGE: 'rb3:game-mode-cue-change',
   /** RB3 game-mode primary-cue switch window (deadline + pending Light-1 edge) for countdown UI. */
   RB3_GAME_MODE_DEADLINE: 'rb3:game-mode-deadline',
+  /** YARG max cue time window (deadline + pending beat) for countdown UI. */
+  YARG_CUE_LIFETIME_DEADLINE: 'yarg:cue-lifetime-deadline',
   /** Game Mode primary cue changed (main process → renderer). */
   AUDIO_GAME_MODE_CUE_CHANGE: 'audio:game-mode-cue-change',
   /** Game Mode next-cue switch window (deadline + pending beat) for countdown UI. */

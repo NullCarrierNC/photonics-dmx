@@ -25,7 +25,7 @@ import {
   shouldForwardFrame,
 } from './yargFrameDispatch'
 import { DEFAULT_STROBE_WATCHDOG_MS, StrobeWatchdog } from '../../processors/strobeWatchdog'
-import { CueLifetime } from './cueLifetime'
+import { CueLifetime, type CueLifetimeSchedulePayload } from './cueLifetime'
 
 const log = createLogger('YargNetworkListener')
 
@@ -124,6 +124,8 @@ export class YargNetworkListener extends EventEmitter {
     options?: {
       getFallbackCueTimeMs?: () => number
       getCueMaxLifetimeMs?: () => number
+      /** Receives the Max Cue Time countdown of the held lighting cue, on change only. */
+      onCueLifetimeChange?: (payload: CueLifetimeSchedulePayload) => void
       onVenuePostProcessing?: (state: PostProcessing) => void
       /**
        * Each frame cue dispatch reads, once its scene is settled, for consumers outside it. The
@@ -138,7 +140,10 @@ export class YargNetworkListener extends EventEmitter {
     super() // Initialize EventEmitter
     this.cueHandler = cueHandler
     this.getFallbackCueTimeMs = options?.getFallbackCueTimeMs ?? (() => 20000)
-    this.cueLifetime = new CueLifetime(options?.getCueMaxLifetimeMs ?? (() => 0))
+    this.cueLifetime = new CueLifetime(
+      options?.getCueMaxLifetimeMs ?? (() => 0),
+      options?.onCueLifetimeChange,
+    )
     this.onVenuePostProcessing = options?.onVenuePostProcessing ?? ((): void => {})
     this.onFrame = options?.onFrame ?? ((): void => {})
     this.onQuiet = options?.onQuiet ?? ((): void => {})
@@ -198,6 +203,7 @@ export class YargNetworkListener extends EventEmitter {
     }
     this.stopFallbackPolling()
     this.strobeWatchdog.stop()
+    this.cueLifetime.reset()
     this.publishPostProcessing('Default')
     if (!sock) {
       return Promise.resolve()

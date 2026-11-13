@@ -196,6 +196,8 @@ export class ListenerCoordinator {
     const listener = new YargNetworkListener(this.domainRuntimes.yarg, {
       getFallbackCueTimeMs: this.deps.getFallbackCueTimeMs,
       getCueMaxLifetimeMs: this.deps.getCueMaxLifetimeMs,
+      onCueLifetimeChange: (p) =>
+        this.deps.sendToAllWindows(RENDERER_RECEIVE.YARG_CUE_LIFETIME_DEADLINE, p),
       onVenuePostProcessing: this.deps.setVenuePostProcessing,
       onFrame: this.deps.onYargFrame,
       onQuiet: this.deps.onGameQuiet,

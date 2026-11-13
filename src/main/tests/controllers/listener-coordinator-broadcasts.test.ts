@@ -235,6 +235,34 @@ describe('ListenerCoordinator listener announcements', () => {
   })
 })
 
+describe('ListenerCoordinator YARG Max Cue Time countdown', () => {
+  function countdowns(deps: { sendToAllWindows: jest.Mock }): unknown[] {
+    return deps.sendToAllWindows.mock.calls
+      .filter(([channel]) => channel === RENDERER_RECEIVE.YARG_CUE_LIFETIME_DEADLINE)
+      .map(([, payload]) => payload)
+  }
+
+  it('tells every window the countdown of the held cue, and clears it when YARG stops', async () => {
+    const deps = makeDeps()
+    const lc = new ListenerCoordinator({ ...deps, getCueMaxLifetimeMs: () => 30_000 })
+    coordinators.push(lc)
+    await lc.enableYarg(true, async () => {})
+
+    const heldCue = buildYargPacket({
+      datagramVersion: 5,
+      scene: SceneIndexByte.Gameplay,
+      playerStarPower: [],
+    })
+    mockSockets.at(-1)?.emit('message', heldCue)
+    await lc.disableYarg()
+
+    expect(countdowns(deps)).toEqual([
+      { deadlineMs: expect.any(Number), pending: false },
+      { deadlineMs: null, pending: false },
+    ])
+  })
+})
+
 describe('ListenerCoordinator handled-cue events', () => {
   it('forwards cues from the handlers each enable builds after the subscription', async () => {
     const deps = makeDeps()

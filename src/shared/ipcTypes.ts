@@ -55,6 +55,7 @@ export type {
   AudioLightingData,
 } from '../photonics-dmx/listeners/Audio/AudioTypes'
 export type { Rb3GameModeSchedulePayload } from '../photonics-dmx/processors/Rb3GameModeManager'
+export type { CueLifetimeSchedulePayload } from '../photonics-dmx/listeners/YARG/cueLifetime'
 export type { CueFileLoadReport } from './ipc/configTypes'
 
 // ---------------------------------------------------------------------------
