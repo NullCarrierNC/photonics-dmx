@@ -1,4 +1,11 @@
 import { describe, expect, it, jest } from '@jest/globals'
+
+jest.mock('../../utils/windowUtils', () => ({
+  sendToAllWindows: jest.fn(),
+  hasBrowserWindows: () => false,
+  mainRuntimeBroadcaster: { emit: jest.fn() },
+}))
+
 import {
   SenderLifecycleController,
   type OutputSenderStateSnapshot,
