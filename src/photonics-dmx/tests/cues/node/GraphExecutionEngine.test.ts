@@ -114,7 +114,7 @@ function sustainPatternCueDefinition(): NetNodeCueDefinition {
   }
 }
 
-/** cue-started + cue-called + beat on same tick: beat must consume setEffect before lifecycle submissions. */
+/** cue-started, cue-called and beat on one tick: cue-started submits first and takes setEffect. */
 function firstTickClearPolicyOrderingCueDefinition(): NetNodeCueDefinition {
   const eventStart: NetEventNode = { id: 'ev-start', type: 'event', eventType: 'cue-started' }
   const eventCalled: NetEventNode = { id: 'ev-called', type: 'event', eventType: 'cue-called' }
@@ -1111,7 +1111,7 @@ describe('GraphExecutionEngine', () => {
   describe('first activation clear policy vs non-lifecycle ordering', () => {
     const orderingCueId = 'group1:first-tick-clear-order'
 
-    it('non-lifecycle entry event survives setEffect when triggered alongside cue-started on the first activation tick', () => {
+    it('adds a non-lifecycle entry event over the setEffect cue-started submits on the first activation tick', () => {
       const def = firstTickClearPolicyOrderingCueDefinition()
       const compiled = NodeCueCompiler.compileCue(def, 'yarg')
       session.initializeVariables(def.variables ?? [], [])
@@ -1131,14 +1131,13 @@ describe('GraphExecutionEngine', () => {
       const params: CueData = { beat: 'Strong', strobeState: 'Strobe_Off' } as CueData
       engine.startCueRun(params, { hasCueStartedFired: false })
 
-      expect(sequencer.setEffectUnblockedName).toHaveBeenCalled()
       const setNames = (sequencer.setEffectUnblockedName as jest.Mock).mock.calls.map((c) =>
         String(c[0]),
       )
-      expect(setNames.some((n) => n === `${orderingCueId}:act-beat`)).toBe(true)
+      expect(setNames).toEqual([`${orderingCueId}:act-start`])
 
       const addNames = (sequencer.addEffect as jest.Mock).mock.calls.map((c) => String(c[0]))
-      expect(addNames.some((n) => n === `${orderingCueId}:act-start`)).toBe(true)
+      expect(addNames).toEqual([`${orderingCueId}:act-called`, `${orderingCueId}:act-beat`])
     })
 
     it('subsequent ticks do not re-trigger setEffect after the first activation tick', () => {

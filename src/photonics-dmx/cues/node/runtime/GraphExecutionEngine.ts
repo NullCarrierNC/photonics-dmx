@@ -181,7 +181,8 @@ export class GraphExecutionEngine {
    * Caller must pass entryContext.hasCueStartedFired from session when policy uses queuing.
    *
    * Non-lifecycle entry events (beat, measure, instrument notes, etc.) dispatch immediately so
-   * they are not dropped while a cue-started/cue-called chain is blocking.
+   * they are not dropped while a cue-started/cue-called chain is blocking. On the tick that starts
+   * the cue the lifecycle chains go first, so an event chain reads what cue-started set up.
    */
   startCueRun(
     parameters: ExecutionParameters,
@@ -197,8 +198,10 @@ export class GraphExecutionEngine {
       if (!lifecycleWouldQueue) {
         this.applyActivationSetup(cueStartedNodes, cueCalledNodes)
       }
+      const startsCue = cueStartedNodes.length > 0 && !lifecycleWouldQueue
+      if (startsCue) this.dispatchLifecycleEvents(cueStartedNodes, cueCalledNodes, parameters)
       this.dispatchNonLifecycleEvents(nonLifecycleNodes, parameters)
-      this.dispatchLifecycleEvents(cueStartedNodes, cueCalledNodes, parameters)
+      if (!startsCue) this.dispatchLifecycleEvents(cueStartedNodes, cueCalledNodes, parameters)
     }
     if (!hasCueEvent || !this.expireStuckLifecycleRun(dispatch)) dispatch()
   }
