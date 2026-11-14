@@ -953,6 +953,46 @@ describe('CueHandler cue change during a cue-driven fade', () => {
   })
 })
 
+describe('CueHandler secondary overlay under a primary look', () => {
+  let registry: CueRegistry
+
+  beforeEach(() => {
+    registry = CueRegistry.getInstance()
+    jest.restoreAllMocks()
+    jest.spyOn(registry, 'getRandomMotionCue').mockReturnValue(null)
+  })
+
+  it.each([
+    ['the primary it ran over', false],
+    ['another primary', true],
+  ])('ends when the chart calls %s', async (_name, another) => {
+    const handler = new CueHandler(makeLightManager(), makeSequencer())
+    handler.setMotionEnabled(false)
+    const slotStopped = jest.spyOn(registry, 'slotStopped')
+
+    const primary = makeFakeCue(CueStyle.Primary, 'primary:Verse')
+    const implementation = jest.spyOn(registry, 'getCueImplementation').mockReturnValue(primary)
+    await handler.handleCue(CueType.Verse, gameplayCueData({ lightingCue: CueType.Verse }))
+
+    const secondary = makeFakeCue(CueStyle.Secondary, 'secondary:Sweep')
+    implementation.mockReturnValue(secondary)
+    await handler.handleCue(CueType.Sweep, gameplayCueData({ lightingCue: CueType.Sweep }))
+    await handler.handleCue(CueType.Sweep, gameplayCueData({ lightingCue: CueType.Sweep }))
+    expect(secondary.onStop).not.toHaveBeenCalled()
+
+    const next = another ? CueType.Chorus : CueType.Verse
+    implementation.mockReturnValue(
+      another ? makeFakeCue(CueStyle.Primary, 'primary:Chorus') : primary,
+    )
+    await handler.handleCue(next, gameplayCueData({ lightingCue: next }))
+    await handler.handleCue(next, gameplayCueData({ lightingCue: next }))
+
+    expect(secondary.onStop).toHaveBeenCalledTimes(1)
+    expect(primary.onStop).toHaveBeenCalledTimes(another ? 1 : 0)
+    expect(slotStopped.mock.calls).toEqual([['secondary']])
+  })
+})
+
 describe('CueHandler cue execution failure', () => {
   let registry: CueRegistry
 

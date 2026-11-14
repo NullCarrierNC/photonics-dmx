@@ -1,6 +1,3 @@
-import * as fs from 'fs'
-import * as os from 'os'
-import * as path from 'path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals'
 import { NodeCueLoader } from '../../cues/node/loader/NodeCueLoader'
 import { EffectLoader } from '../../cues/node/loader/EffectLoader'
@@ -13,22 +10,22 @@ import { CueType, defaultCueData, type CueData } from '../../cues/types/cueTypes
 import { noopRuntimeBroadcaster } from '../../runtime/broadcaster'
 import { createSequencerHarness } from '../helpers/sequencerHarness'
 import { shippedLibraries } from '../helpers/shippedLibraries'
+import { secondarySweepDataDir } from '../helpers/secondarySweep'
 
 jest.setTimeout(60_000)
 
-const BUNDLED_NODE_DATA = path.resolve(__dirname, '../../../../resources/defaults/node-data')
 const FRAME_MS = 30
 const FRAMES = Math.ceil(2000 / FRAME_MS)
 
 describe('Consistency Window 0 with a strobe beside a secondary look', () => {
-  let baseDir: string
+  let data: ReturnType<typeof secondarySweepDataDir>
   let effectLoader: EffectLoader
   let loader: NodeCueLoader
   let registry: CueRegistry
 
   beforeAll(async () => {
-    baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'strobe-beside-secondary-'))
-    fs.cpSync(BUNDLED_NODE_DATA, path.join(baseDir, 'node-data'), { recursive: true })
+    data = secondarySweepDataDir()
+    const { baseDir } = data
     registry = CueRegistry.create()
     effectLoader = new EffectLoader({ baseDir, shipped: shippedLibraries() })
     await effectLoader.loadAll()
@@ -49,7 +46,7 @@ describe('Consistency Window 0 with a strobe beside a secondary look', () => {
   afterAll(async () => {
     await loader.dispose()
     await effectLoader.dispose()
-    fs.rmSync(baseDir, { recursive: true, force: true })
+    data.dispose()
   })
 
   afterEach(() => {

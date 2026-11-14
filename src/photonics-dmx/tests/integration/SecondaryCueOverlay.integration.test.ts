@@ -31,6 +31,7 @@ import { createMockLightingConfig, rgbLight } from '../helpers/testFixtures'
 import { buildYargPacket } from '../helpers/yargPacket'
 import { loadCoreEffectRegistry } from '../helpers/effectRegistry'
 import { loadRb3CueFile, createRb3Cue, renderFrames } from '../helpers/rb3CueFile'
+import { withSecondarySweep } from '../helpers/secondarySweep'
 import { OutputPacing } from '../../controllers/outputPacing'
 
 const NODE_DATA = path.join(__dirname, '../../../../resources/defaults/node-data')
@@ -164,6 +165,8 @@ describe('secondary cue over a primary look', () => {
   })
 })
 
+type CueLibrary = Parameters<typeof withSecondarySweep>[0]
+
 type YargRig = {
   /** Sends one wire-format frame to the listener, then lets the clock run for 33 ms. */
   frame: (lightingCue: number, strobe?: number) => Promise<void>
@@ -176,9 +179,13 @@ type YargRig = {
 
 /**
  * Four front, four back and two strobe-enabled strobe lights, driven through the real YARG
- * listener into a cue handler bound to one bundled YARG group.
+ * listener into a cue handler bound to one bundled YARG group. `edit` changes the group's file
+ * before it loads.
  */
-async function createYargRig(groupFile: string): Promise<YargRig> {
+async function createYargRig(
+  groupFile: string,
+  edit: (library: CueLibrary) => CueLibrary = (library) => library,
+): Promise<YargRig> {
   const clock = new ManualTestClock(10)
   const nowSpy = jest.spyOn(performance, 'now').mockImplementation(() => clock.getCurrentTimeMs())
   const light = (group: 'front' | 'back' | 'strobe', position: number) =>
@@ -206,9 +213,10 @@ async function createYargRig(groupFile: string): Promise<YargRig> {
 
   const registry = CueRegistry.getInstance()
   registry.reset()
-  const file = validateYargNodeCueFile(
-    JSON.parse(fs.readFileSync(path.join(NODE_DATA, 'cues/yarg', groupFile), 'utf8')),
+  const library: CueLibrary = JSON.parse(
+    fs.readFileSync(path.join(NODE_DATA, 'cues/yarg', groupFile), 'utf8'),
   )
+  const file = validateYargNodeCueFile(edit(library))
   if (!file.valid) throw new Error(`${groupFile} failed validation`)
   const effects = allBundledYargEffects()
   const group = await buildNetGroup(file.data as never, [], {
@@ -297,12 +305,12 @@ describe('Stage Kit chart strobe through the YARG listener', () => {
   })
 })
 
-describe('Fade Based Sweep over Cool_Automatic', () => {
+describe('a secondary Sweep over Cool_Automatic', () => {
   const COOL_AUTOMATIC = 11
   const SWEEP = 25
 
   it('adds a red beam over the cool cross-fade and leaves the rest of the rig on it', async () => {
-    const rig = await createYargRig('yarg-fade.json')
+    const rig = await createYargRig('yarg-fade.json', withSecondarySweep)
     try {
       for (let f = 0; f < 60; f++) await rig.frame(COOL_AUTOMATIC)
       let mostWithRed = 0
