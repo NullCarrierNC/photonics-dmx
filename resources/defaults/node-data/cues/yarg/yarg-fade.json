@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 8,
+  "cueVersion": 9,
   "mode": "yarg",
   "group": {
     "id": "yarg-fade",
@@ -2838,7 +2838,8 @@
                 "source": "literal",
                 "value": 0
               }
-            }
+            },
+            "interruptible": true
           }
         ],
         "notes": []
@@ -2846,15 +2847,15 @@
       "connections": [
         {
           "from": "fade-stomp-start",
-          "to": "fade-stomp-all"
+          "to": "fade-stomp-field"
         },
         {
           "from": "fade-stomp-trig",
-          "to": "fade-stomp-bloom"
+          "to": "fade-stomp-all"
         },
         {
           "from": "fade-stomp-all",
-          "to": "fade-stomp-field"
+          "to": "fade-stomp-bloom"
         }
       ],
       "layout": {
@@ -2869,15 +2870,15 @@
           },
           "fade-stomp-field": {
             "x": -21.33333333333337,
-            "y": 223.9206180870533
+            "y": 89.25395142038667
           },
           "fade-stomp-all": {
-            "x": 3.628080138315795,
+            "x": 437.9228269432982,
             "y": 89.25395142038667
           },
           "fade-stomp-bloom": {
             "x": 422.58949360996496,
-            "y": 87.9206180870533
+            "y": 223.9206180870533
           }
         },
         "viewport": {
