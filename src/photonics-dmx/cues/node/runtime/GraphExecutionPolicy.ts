@@ -156,7 +156,7 @@ export function motionCueGraphPolicy(groupId: string, cueId: string): GraphExecu
 /**
  * Secondary lighting cue graph policy: never uses the initial setEffect clear. A secondary look,
  * strobes among them, draws over the primary. Its first submission leaves the primary's effects
- * running, and a new primary's clear leaves the secondary's effects running.
+ * running, and a new primary's clear leaves a strobe's or star power's effects running.
  */
 export function secondaryCueGraphPolicy(groupId: string, cueId: string): GraphExecutionPolicy {
   return cueLikeGraphPolicy(groupId, cueId, false, true)

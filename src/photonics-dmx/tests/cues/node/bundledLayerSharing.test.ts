@@ -102,7 +102,6 @@ describe('bundled cue libraries', () => {
       expect.arrayContaining([
         path.join('audio', 'audio-stagekit.json'),
         path.join('rb3', 'rb3-stagekit.json'),
-        path.join('yarg', 'yarg-fade.json'),
         path.join('yarg', 'yarg-stagekit.json'),
       ]),
     )

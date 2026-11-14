@@ -545,7 +545,8 @@ class CueHandler extends EventEmitter {
         this.currentSecondaryCue = cue
         this.currentSecondaryType = cueType
       } else {
-        // Primary: stop previous primary when switching to a different cue instance (e.g. different group); leave secondary untouched.
+        // Primary: stop the previous primary when switching to a different cue instance (e.g. a
+        // different group).
         if (this.currentPrimaryCue && this.currentPrimaryCue !== cue) {
           // Another library's take on the same cue type fades in under the look it replaces.
           if (this.currentPrimaryCue.cueId === cue.cueId) {
@@ -556,6 +557,7 @@ class CueHandler extends EventEmitter {
           this.currentPrimaryCue.onStop?.(this._sequencer)
           this.currentPrimaryCue = null
         }
+        this.endSecondaryForLook()
         this.currentPrimaryCue = cue
       }
 
@@ -682,7 +684,7 @@ class CueHandler extends EventEmitter {
    * Stop all tracked cues (primary, secondary, strobe, star power) and call their onStop lifecycle
    * methods. A step that throws is logged and the rest still run.
    * Used by blackout, NoCue, stopActiveCue(), and shutdown(). Primary-to-primary transitions stop
-   * only the previous primary inline, not via this method.
+   * the previous primary and the secondary inline, not via this method.
    */
   private stopCurrentCue(): void {
     const primary = this.currentPrimaryCue
@@ -710,6 +712,16 @@ class CueHandler extends EventEmitter {
     this.currentSecondaryCue?.onStop?.(this._sequencer)
     this.currentSecondaryCue = null
     this.currentSecondaryType = null
+  }
+
+  /**
+   * A primary look playing ends the secondary overlay, which runs only while the chart calls its
+   * cue type, and ends the selection's hold on that cue type.
+   */
+  private endSecondaryForLook(): void {
+    if (!this.currentSecondaryCue) return
+    this.stopSecondaryCue()
+    this.registry.slotStopped('secondary')
   }
 
   /** The cue type outlived its lifetime, so its next pick avoids the group it holds. */

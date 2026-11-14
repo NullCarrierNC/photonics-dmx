@@ -1,6 +1,7 @@
 import { describe, it, expect, jest } from '@jest/globals'
 import { CueSimulator } from '../../sim/CueSimulator'
 import type { SimTimeline } from '../../sim/types'
+import { secondarySweepDataDir } from '../helpers/secondarySweep'
 
 // Loads a cue library and runs many virtual frames, over the 5s default on a slower CI runner.
 jest.setTimeout(30000)
@@ -49,9 +50,11 @@ describe('CueSimulator secondary step', () => {
     }
   })
 
-  it('keeps the secondary running when the frames return to the primary', async () => {
+  it('ends a secondary look when the frames return to the primary', async () => {
+    const data = secondarySweepDataDir()
     const sim = await CueSimulator.create({
       library: 'yarg-fade',
+      baseDir: data.baseDir,
       frontCount: 4,
       backCount: 4,
       sampleIntervalMs: 50,
@@ -62,13 +65,19 @@ describe('CueSimulator secondary step', () => {
         { at: 800, secondary: 'Sweep' },
         { at: 1500, secondary: '' },
       ])
-      const timeline = await sim.run(2100)
+      const timeline = await sim.run(3200)
 
-      // The comet reaches the back row after the frames went back to the primary.
-      expect(coloursBetween(timeline, timeline.lightOrder.back[0], 1500, 2100)).toContain('ffff00')
-      expect(timeline.samples.some((s) => s.events.includes('secondary=Sweep'))).toBe(true)
+      // Cool_Automatic holds no red, so red on any light is the Sweep's beam.
+      const lights = [...timeline.lightOrder.front, ...timeline.lightOrder.back]
+      const showsRed = (fromMs: number, toMs: number): boolean =>
+        lights.some((id) =>
+          coloursBetween(timeline, id, fromMs, toMs).some((hex) => !hex.startsWith('00')),
+        )
+      expect(showsRed(800, 1500)).toBe(true)
+      expect(showsRed(1600, 3200)).toBe(false)
     } finally {
       sim.dispose()
+      data.dispose()
     }
   })
 

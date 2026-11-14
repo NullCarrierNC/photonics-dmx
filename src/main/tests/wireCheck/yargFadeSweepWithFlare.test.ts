@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import type { WireScenario } from '../../wireCheck/wireScenario'
 import { runWireScenario } from '../../wireCheck/runWireScenario'
 import { capEffectTriggers } from '../../../photonics-dmx/tests/helpers/effectTriggerCap'
+import { withSecondarySweep } from '../../../photonics-dmx/tests/helpers/secondarySweep'
 
 let mockAppData = ''
 
@@ -40,11 +41,20 @@ const SEND_MS = 1000 / 44
 type Step = { cue: string; durationMs: number; keyframeEveryMs?: number }
 type Rgb = [number, number, number]
 
+const YARG_FADE = 'cues/yarg/yarg-fade.json'
+
+/** The bundled yarg-fade library with its Sweep as a secondary look, as a scenario's cue files. */
+function secondarySweep(): WireScenario['cueFiles'] {
+  const bundled = path.join(__dirname, '../../../../resources/defaults/node-data', YARG_FADE)
+  return { [YARG_FADE]: withSecondarySweep(JSON.parse(fs.readFileSync(bundled, 'utf8'))) }
+}
+
 /**
  * Plays each yarg-fade cue in turn, the last one marked, and counts the effect triggers on the
- * way. A step with `keyframeEveryMs` carries a keyframe that often.
+ * way. A step with `keyframeEveryMs` carries a keyframe that often, and `cueFiles` lays its
+ * libraries over the bundled ones.
  */
-async function play(steps: Step[]) {
+async function play(steps: Step[], cueFiles?: WireScenario['cueFiles']) {
   const cap = capEffectTriggers(CAP)
   try {
     const recording = await runWireScenario(
@@ -52,6 +62,7 @@ async function play(steps: Step[]) {
         name: `yarg-fade-${steps.map(({ cue }) => cue).join('-')}`,
         rig,
         yargLibrary: 'yarg-fade',
+        ...(cueFiles ? { cueFiles } : {}),
         outputRateHz: 44,
         steps: steps.map(({ cue, durationMs, keyframeEveryMs }, index) => ({
           type: 'yarg',
@@ -142,46 +153,67 @@ describe('yarg-fade Sweep with a Flare on the wire', () => {
     expect(triggers).toBeLessThan(100)
   })
 
-  it.each([
-    ['Flare_Fast', 'Sweep'],
-    ['Sweep', 'Flare_Fast'],
-  ])(
-    'show the white beam and the red beam on every light when %s plays before %s',
-    async (first, second) => {
-      const { recording } = await play([
-        { cue: first, durationMs: 1230 },
-        { cue: second, durationMs: 3000 },
-      ])
-      const frames = colours(recording, recording.marks.last + 1000)
+  it('show both beams on every light with a secondary Sweep over Flare_Fast', async () => {
+    const { recording } = await play(
+      [
+        { cue: 'Flare_Fast', durationMs: 1230 },
+        { cue: 'Sweep', durationMs: 3000 },
+      ],
+      secondarySweep(),
+    )
+    const frames = colours(recording, recording.marks.last + 1000)
 
-      expect(litCounts(frames, isWhite).every((count) => count > 0)).toBe(true)
-      expect(litCounts(frames, isRed).every((count) => count > 0)).toBe(true)
-      expect(beamHeads(frames)).toBeGreaterThan(0)
-      expect(flips(recording)).toBe(0)
-    },
-  )
+    expect(litCounts(frames, isWhite).every((count) => count > 0)).toBe(true)
+    expect(litCounts(frames, isRed).every((count) => count > 0)).toBe(true)
+    expect(beamHeads(frames)).toBeGreaterThan(0)
+    expect(flips(recording)).toBe(0)
+  })
+
+  it('show the white beam alone once Flare_Fast follows a secondary Sweep', async () => {
+    const { recording } = await play(
+      [
+        { cue: 'Sweep', durationMs: 1230 },
+        { cue: 'Flare_Fast', durationMs: 3000 },
+      ],
+      secondarySweep(),
+    )
+    const frames = colours(recording, recording.marks.last + 1000)
+
+    expect(litCounts(frames, isWhite).every((count) => count > 0)).toBe(true)
+    expect(litCounts(frames, isRed).every((count) => count === 0)).toBe(true)
+    expect(flips(recording)).toBe(0)
+  })
 
   it.each([
     ['Flare_Slow', 'Sweep'],
     ['Sweep', 'Flare_Slow'],
-  ])('move the dark gap over every light when %s plays before %s', async (first, second) => {
-    const { recording } = await play([
-      { cue: first, durationMs: 1230 },
-      { cue: second, durationMs: 4000 },
-    ])
-    const frames = colours(recording, recording.marks.last + 1000)
+  ])(
+    'move the dark gap over every light when %s plays before %s with the Sweep secondary',
+    async (first, second) => {
+      const { recording } = await play(
+        [
+          { cue: first, durationMs: 1230 },
+          { cue: second, durationMs: 4000 },
+        ],
+        secondarySweep(),
+      )
+      const frames = colours(recording, recording.marks.last + 1000)
 
-    expect(litCounts(frames, isDark).every((count) => count > 0)).toBe(true)
-    expect(flips(recording)).toBe(0)
-  })
+      expect(litCounts(frames, isDark).every((count) => count > 0)).toBe(true)
+      expect(flips(recording)).toBe(0)
+    },
+  )
 
-  it('keep the white beam crossing the rig under Stomp blooms on each keyframe', async () => {
+  it('replace the white beam with Stomp blooms on a dark stage', async () => {
     const { recording } = await play([
       { cue: 'Flare_Fast', durationMs: 1230 },
       { cue: 'Stomp', durationMs: 3000, keyframeEveryMs: 500 },
     ])
+    const frames = colours(recording, recording.marks.last + 1000)
 
-    expect(beamHeads(colours(recording, recording.marks.last + 1000))).toBeGreaterThan(0)
+    expect(beamHeads(frames)).toBe(0)
+    expect(frames.some((frame) => frame.every(isWhite))).toBe(true)
+    expect(frames.some((frame) => frame.every(isDark))).toBe(true)
     expect(flips(recording)).toBe(0)
   })
 

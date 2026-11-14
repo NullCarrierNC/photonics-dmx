@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 7,
+  "cueVersion": 9,
   "mode": "yarg",
   "group": {
     "id": "yarg-fade",
@@ -2687,9 +2687,9 @@
     {
       "id": "cue-fade-stomp",
       "name": "Stomp",
-      "description": "A white bloom swells over the running look on every keyframe",
+      "description": "A white bloom swells on a dark stage on every keyframe",
       "cueType": "Stomp",
-      "style": "secondary",
+      "style": "primary",
       "kind": "lighting",
       "nodes": {
         "events": [
@@ -2704,7 +2704,75 @@
             "eventType": "keyframe"
           }
         ],
-        "actions": [],
+        "actions": [
+          {
+            "id": "fade-stomp-field",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "black"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "medium"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 0
+            }
+          }
+        ],
         "logic": [
           {
             "id": "fade-stomp-all",
@@ -2770,7 +2838,8 @@
                 "source": "literal",
                 "value": 0
               }
-            }
+            },
+            "interruptible": true
           }
         ],
         "notes": []
@@ -2778,10 +2847,14 @@
       "connections": [
         {
           "from": "fade-stomp-start",
-          "to": "fade-stomp-all"
+          "to": "fade-stomp-field"
         },
         {
           "from": "fade-stomp-trig",
+          "to": "fade-stomp-all"
+        },
+        {
+          "from": "fade-stomp-all",
           "to": "fade-stomp-bloom"
         }
       ],
@@ -2795,13 +2868,17 @@
             "x": 434.2947468049824,
             "y": 0
           },
+          "fade-stomp-field": {
+            "x": -21.33333333333337,
+            "y": 89.25395142038667
+          },
           "fade-stomp-all": {
-            "x": 3.628080138315795,
+            "x": 437.9228269432982,
             "y": 89.25395142038667
           },
           "fade-stomp-bloom": {
             "x": 422.58949360996496,
-            "y": 87.9206180870533
+            "y": 223.9206180870533
           }
         },
         "viewport": {
@@ -3555,9 +3632,9 @@
     {
       "id": "cue-fade-search",
       "name": "Searchlights",
-      "description": "A yellow beam steps around the lights on the beat over the running look, with a bright red pulse on every measure",
+      "description": "A yellow beam steps around a dark stage on the beat, with a bright red pulse on every measure",
       "cueType": "Searchlights",
-      "style": "secondary",
+      "style": "primary",
       "kind": "lighting",
       "nodes": {
         "events": [
@@ -3771,9 +3848,9 @@
     {
       "id": "cue-fade-sweep",
       "name": "Sweep",
-      "description": "A soft red beam sweeps across the lights over the running look",
+      "description": "A soft red beam sweeps across a dark stage",
       "cueType": "Sweep",
-      "style": "secondary",
+      "style": "primary",
       "kind": "lighting",
       "nodes": {
         "events": [
