@@ -1,9 +1,14 @@
 /**
  * IPC tests for registerLightsRigsConfigHandlers (SAVE_MY_LIGHTS and related config).
  */
-import { beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { dialog } from 'electron'
+import * as fs from 'fs'
 import { writeFile, readFile } from 'fs/promises'
+import * as os from 'os'
+import * as path from 'path'
+import { ConfigurationManager } from '../../../services/configuration/ConfigurationManager'
+import { ConfigStrobeType, type DmxRig } from '../../../photonics-dmx/types'
 import { CONFIG, RIGS } from '../../../shared/ipcChannels'
 import { registerLightsRigsConfigHandlers } from '../../ipc/config/lights-rigs-handlers'
 import { validateDmxFixturesArray, validateDmxRigPayload } from '../../ipc/inputValidation'
@@ -34,19 +39,30 @@ const mockControllerManager = {
   restartControllers: typeof restartControllers
 }
 
+/** The app data folder `app.getPath` hands a real ConfigurationManager, set per test. */
+let mockAppData = ''
+
 // Self-contained factories (no outer-const references): the handler value-imports `dialog` and
 // `fs/promises`, so these factories run at module load, before module-body consts initialize.
+// `app.getPath` reads `mockAppData` only when called, which is after the module body has run.
 // `ipcMain` reaches the handler via its parameter (mockIpcMain), so electron's stub is unused.
 jest.mock('electron', () => ({
+  app: { getPath: () => mockAppData },
   ipcMain: { handle: jest.fn(), on: jest.fn() },
   dialog: { showSaveDialog: jest.fn(), showOpenDialog: jest.fn() },
 }))
 
-jest.mock('fs/promises', () => ({
-  writeFile: jest.fn(),
-  readFile: jest.fn(),
-  stat: jest.fn(() => Promise.resolve({ size: 2048 })),
-}))
+// A real ConfigurationManager writes through the rest of `fs/promises` and through `writeFile`,
+// which reaches the disk unless a test gives it another answer.
+jest.mock('fs/promises', () => {
+  const actual = jest.requireActual<typeof import('fs/promises')>('fs/promises')
+  return {
+    ...actual,
+    writeFile: jest.fn(actual.writeFile),
+    readFile: jest.fn(),
+    stat: jest.fn(() => Promise.resolve({ size: 2048 })),
+  }
+})
 
 type AsyncMock = jest.Mock<(...args: unknown[]) => Promise<unknown>>
 const mockShowSaveDialog = dialog.showSaveDialog as unknown as AsyncMock
@@ -176,6 +192,11 @@ function getHandler(
   throw new Error(`${channel} handler not registered`)
 }
 
+/** Registers the handlers on the mock ipcMain over a stand-in for the controller manager. */
+function registerOver(controllers: object): void {
+  registerLightsRigsConfigHandlers(mockIpcMain as never, controllers as never)
+}
+
 describe('registerLightsRigsConfigHandlers (RIGS export / import)', () => {
   const validateRig = validateDmxRigPayload as jest.MockedFunction<typeof validateDmxRigPayload>
 
@@ -196,7 +217,7 @@ describe('registerLightsRigsConfigHandlers (RIGS export / import)', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     getUserLights.mockReturnValue([])
-    registerLightsRigsConfigHandlers(mockIpcMain as never, mockControllerManager as never)
+    registerOver(mockControllerManager)
   })
 
   it('export: returns an error when the rig is not found', async () => {
@@ -281,5 +302,103 @@ describe('registerLightsRigsConfigHandlers (RIGS export / import)', () => {
     mockReadFile.mockResolvedValue(JSON.stringify({ type: 'not-a-rig' }))
     const r = await getHandler(RIGS.IMPORT_PICK)(null, undefined)
     expect(r).toMatchObject({ success: false })
+  })
+})
+
+describe('registerLightsRigsConfigHandlers (SAVE_DMX_RIG / DELETE_DMX_RIG over a real config)', () => {
+  const rig = (active: boolean): DmxRig => ({
+    id: 'r1',
+    name: 'My Rig',
+    active,
+    config: {
+      numLights: 0,
+      lightLayout: { id: 'front', label: 'Front only' },
+      strobeType: ConfigStrobeType.None,
+      frontLights: [],
+      backLights: [],
+      strobeLights: [],
+    },
+  })
+
+  let config: ConfigurationManager
+  /** The stored rigs each restart starts from, as `id:active`. */
+  let rigsAtRestart: string[][]
+
+  async function configHolding(stored: DmxRig): Promise<void> {
+    mockAppData = fs.mkdtempSync(path.join(os.tmpdir(), 'photonics-rig-writes-'))
+    config = new ConfigurationManager()
+    await config.saveDmxRig(stored)
+    jest.clearAllMocks()
+    rigsAtRestart = []
+    restartControllers.mockImplementation(async () => {
+      rigsAtRestart.push(config.getDmxRigs().map((r) => `${r.id}:${r.active}`))
+    })
+    registerOver({ getConfig: () => config, restartControllers })
+  }
+
+  const save = (payload: DmxRig) => getHandler(CONFIG.SAVE_DMX_RIG)(null, payload)
+  const remove = (id: string) => getHandler(CONFIG.DELETE_DMX_RIG)(null, id)
+
+  beforeEach(() => {
+    jest
+      .mocked(validateDmxRigPayload)
+      .mockImplementation(
+        jest.requireActual<typeof import('../../ipc/inputValidation')>('../../ipc/inputValidation')
+          .validateDmxRigPayload,
+      )
+  })
+
+  afterEach(async () => {
+    restartControllers.mockImplementation(async () => {})
+    await config.settled()
+    fs.rmSync(mockAppData, { recursive: true, force: true })
+  })
+
+  it('restarts for a delete issued while an activation of the same rig is still writing', async () => {
+    await configHolding(rig(false))
+
+    const results = await Promise.all([save(rig(true)), remove('r1')])
+
+    expect(results).toEqual([{ success: true }, { success: true }])
+    expect(config.getDmxRigs()).toEqual([])
+    expect(restartControllers).toHaveBeenCalledTimes(2)
+    expect(rigsAtRestart.at(-1)).toEqual([])
+  })
+
+  it('restarts for a deactivation issued while an activation of the same rig is queued', async () => {
+    await configHolding(rig(false))
+
+    await Promise.all([save(rig(true)), save(rig(false))])
+
+    expect(config.getActiveRigs()).toEqual([])
+    expect(restartControllers).toHaveBeenCalledTimes(2)
+    expect(rigsAtRestart.at(-1)).toEqual(['r1:false'])
+  })
+
+  it('does not restart for an inactive rig saved with nothing else writing', async () => {
+    await configHolding(rig(false))
+
+    expect(await save({ ...rig(false), name: 'Renamed' })).toEqual({ success: true })
+
+    expect(config.getDmxRig('r1')?.name).toBe('Renamed')
+    expect(restartControllers).not.toHaveBeenCalled()
+  })
+
+  it('does not restart for an inactive rig deleted with nothing else writing', async () => {
+    await configHolding(rig(false))
+
+    expect(await remove('r1')).toEqual({ success: true })
+
+    expect(config.getDmxRigs()).toEqual([])
+    expect(restartControllers).not.toHaveBeenCalled()
+  })
+
+  it('restarts for an active rig deleted with nothing else writing', async () => {
+    await configHolding(rig(true))
+
+    await remove('r1')
+
+    expect(restartControllers).toHaveBeenCalledTimes(1)
+    expect(rigsAtRestart).toEqual([[]])
   })
 })

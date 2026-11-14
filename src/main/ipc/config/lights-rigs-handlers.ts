@@ -95,19 +95,17 @@ export function registerLightsRigsConfigHandlers(
     }
     const rig = validation.value
     const config = controllerManager.getConfig()
-    const existingRig = config.getDmxRig(rig.id)
-    const previousActiveState = existingRig?.active ?? false
 
     // With multiple active rigs disallowed, activating one deactivates the rest. New Rig, import,
     // duplicate and the settings screen all save through this handler, so the invariant holds
-    // whichever path created the rig.
-    await config.saveDmxRig(rig, {
+    // whichever path created the rig. The controllers restart when saveDmxRig answers true: the
+    // saved rig is active before or after the write, or the write changed the active rigs.
+    const touchedActiveRig = await config.saveDmxRig(rig, {
       deactivateOthers: config.getPreference('allowMultipleActiveRigs') !== true,
     })
     sendToAllWindows(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
 
-    const isNowOrWasActive = rig.active || previousActiveState
-    if (isNowOrWasActive) {
+    if (touchedActiveRig) {
       return restartAfterSave(() => controllerManager.restartControllers())
     }
     return { success: true }
@@ -119,11 +117,7 @@ export function registerLightsRigsConfigHandlers(
       return { success: false, error: validation.error }
     }
     const id = validation.value
-    const config = controllerManager.getConfig()
-    const rig = config.getDmxRig(id)
-    const wasActive = rig?.active ?? false
-
-    await config.deleteDmxRig(id)
+    const wasActive = await controllerManager.getConfig().deleteDmxRig(id)
     sendToAllWindows(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
 
     if (wasActive) {

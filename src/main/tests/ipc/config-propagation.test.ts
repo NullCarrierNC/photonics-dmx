@@ -19,8 +19,8 @@ const mockIpcMain = {
 // Config object returned by controllerManager.getConfig()
 const mockConfig = {
   getDmxRig: jest.fn(),
-  saveDmxRig: jest.fn().mockImplementation(() => Promise.resolve()),
-  deleteDmxRig: jest.fn().mockImplementation(() => Promise.resolve()),
+  saveDmxRig: jest.fn(async (): Promise<boolean> => false),
+  deleteDmxRig: jest.fn(async (): Promise<boolean> => false),
   getDmxRigs: jest.fn().mockImplementation(() => Promise.resolve([])),
   getLightLibrary: jest.fn().mockReturnValue([]),
   getUserLights: jest.fn().mockReturnValue([]),
@@ -130,30 +130,29 @@ describe('SAVE_DMX_RIG config propagation', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
-    mockConfig.saveDmxRig.mockImplementation(() => Promise.resolve())
+    mockConfig.saveDmxRig.mockImplementation(() => Promise.resolve(false))
     handlers = captureHandlers()
     setupConfigHandlers(mockIpcMain as any, mockControllerManager as any, mockSetBlackoutShortcut)
   })
 
-  it('calls restartControllers when saving an active rig', async () => {
-    mockConfig.getDmxRig.mockReturnValue(null) // new rig, no previous state
+  it('calls restartControllers when saveDmxRig answers that the write touched an active rig', async () => {
+    mockConfig.saveDmxRig.mockResolvedValue(true)
     const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
     const rig = makeRig('rig-1', true)
     await handler({}, rig)
     expect(mockControllerManager.restartControllers).toHaveBeenCalledTimes(1)
   })
 
-  it('calls restartControllers when deactivating a previously active rig', async () => {
-    // Previous state: active. New state: inactive.
-    mockConfig.getDmxRig.mockReturnValue({ active: true })
+  it('calls restartControllers for an inactive rig payload when saveDmxRig answers true', async () => {
+    mockConfig.saveDmxRig.mockResolvedValue(true)
     const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
     const rig = makeRig('rig-1', false)
     await handler({}, rig)
     expect(mockControllerManager.restartControllers).toHaveBeenCalledTimes(1)
   })
 
-  it('does not call restartControllers when saving an inactive rig that was never active', async () => {
-    mockConfig.getDmxRig.mockReturnValue(null) // no previous state → previously inactive
+  it('does not call restartControllers when saveDmxRig answers false', async () => {
+    mockConfig.saveDmxRig.mockResolvedValue(false)
     const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
     const rig = makeRig('rig-1', false)
     await handler({}, rig)
@@ -161,7 +160,7 @@ describe('SAVE_DMX_RIG config propagation', () => {
   })
 
   it('tells every window the rigs changed, before the restart', async () => {
-    mockConfig.getDmxRig.mockReturnValue(null)
+    mockConfig.saveDmxRig.mockResolvedValue(true)
     const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
     await handler({}, makeRig('rig-1', true))
     expect(mockSendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
@@ -171,7 +170,7 @@ describe('SAVE_DMX_RIG config propagation', () => {
   })
 
   it('tells every window the rigs changed when the restart fails', async () => {
-    mockConfig.getDmxRig.mockReturnValue(null)
+    mockConfig.saveDmxRig.mockResolvedValue(true)
     mockControllerManager.restartControllers.mockImplementationOnce(() =>
       Promise.reject(new Error('teardown failed')),
     )
@@ -181,7 +180,6 @@ describe('SAVE_DMX_RIG config propagation', () => {
   })
 
   it('returns { success: true } on a valid save', async () => {
-    mockConfig.getDmxRig.mockReturnValue(null)
     const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
     const result = await handler({}, makeRig('rig-2', false))
     expect(result).toEqual({ success: true })
@@ -235,34 +233,31 @@ describe('DELETE_DMX_RIG propagation', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
-    mockConfig.deleteDmxRig.mockImplementation(() => Promise.resolve())
+    mockConfig.deleteDmxRig.mockImplementation(() => Promise.resolve(false))
     handlers = captureHandlers()
     setupConfigHandlers(mockIpcMain as any, mockControllerManager as any, mockSetBlackoutShortcut)
   })
 
-  it('calls restartControllers when deleting an active rig', async () => {
-    mockConfig.getDmxRig.mockReturnValue({ active: true })
+  it('calls restartControllers when deleteDmxRig answers that the rig was active', async () => {
+    mockConfig.deleteDmxRig.mockResolvedValue(true)
     const handler = handlers.get(CONFIG.DELETE_DMX_RIG)!
     await handler({}, 'rig-1')
     expect(mockControllerManager.restartControllers).toHaveBeenCalledTimes(1)
   })
 
-  it('does not call restartControllers when deleting an inactive rig', async () => {
-    mockConfig.getDmxRig.mockReturnValue({ active: false })
+  it('does not call restartControllers when deleteDmxRig answers false', async () => {
     const handler = handlers.get(CONFIG.DELETE_DMX_RIG)!
     await handler({}, 'rig-1')
     expect(mockControllerManager.restartControllers).not.toHaveBeenCalled()
   })
 
   it('tells every window the rigs changed', async () => {
-    mockConfig.getDmxRig.mockReturnValue({ active: false })
     const handler = handlers.get(CONFIG.DELETE_DMX_RIG)!
     await handler({}, 'rig-1')
     expect(mockSendToAllWindows).toHaveBeenCalledWith(RENDERER_RECEIVE.DMX_RIGS_CHANGED, undefined)
   })
 
   it('returns { success: true } on a valid delete', async () => {
-    mockConfig.getDmxRig.mockReturnValue(null)
     const handler = handlers.get(CONFIG.DELETE_DMX_RIG)!
     const result = await handler({}, 'rig-1')
     expect(result).toEqual({ success: true })
