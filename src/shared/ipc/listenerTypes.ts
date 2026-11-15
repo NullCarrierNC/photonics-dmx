@@ -8,6 +8,7 @@ import { CUE } from '../ipcChannels'
 import type { IpcErrorResult, IpcSuccessResult } from './common'
 import type { PacketFormatWarning } from '../notices'
 import type { ProcessingMode } from '../../photonics-dmx/processors/ProcessorManager'
+import type { CueLifetimeSchedulePayload } from '../../photonics-dmx/listeners/YARG/cueLifetime'
 
 /** The processing mode of the running RB3 session, or 'none' while RB3 is off. */
 export type Rb3RunningMode = ProcessingMode | 'none'
@@ -50,5 +51,10 @@ export interface ListenerInvokeMap {
   [CUE.GET_PACKET_FORMAT_WARNINGS]: {
     request: void
     response: PacketFormatWarning[] | IpcErrorResult
+  }
+  /** The Max Cue Time countdown main last announced on YARG_CUE_LIFETIME_DEADLINE. */
+  [CUE.GET_YARG_CUE_LIFETIME]: {
+    request: void
+    response: CueLifetimeSchedulePayload | IpcErrorResult
   }
 }

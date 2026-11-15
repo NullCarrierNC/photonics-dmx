@@ -621,6 +621,11 @@ export class ListenerCoordinator {
     return this.isYargEnabled
   }
 
+  /** The Max Cue Time countdown YARG last announced, none while no YARG listener runs. */
+  public getCueLifetimeSchedule(): ReturnType<YargNetworkListener['getCueLifetimeSchedule']> {
+    return this.yargListener?.getCueLifetimeSchedule() ?? { deadlineMs: null, pending: false }
+  }
+
   public getIsRb3Enabled(): boolean {
     return this.isRb3Enabled
   }

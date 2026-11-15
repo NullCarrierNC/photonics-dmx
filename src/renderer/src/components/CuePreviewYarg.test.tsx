@@ -713,6 +713,58 @@ describe('CuePreviewYarg max cue time', () => {
     expect(maxCueTime()).toBeNull()
   })
 
+  it('shows the countdown main holds when the panel opens mid-hold', async () => {
+    jest
+      .mocked(ipcApi.getYargCueLifetime)
+      .mockResolvedValue({ deadlineMs: Date.now() + 9000, pending: false })
+    const send = renderPanelWithSender()
+    await send(cueData())
+
+    expect(maxCueTime()).toBe('9s')
+    expect(ipcApi.getYargCueLifetime).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows next beat when the panel opens on a hold waiting for its beat', async () => {
+    jest.mocked(ipcApi.getYargCueLifetime).mockResolvedValue({ deadlineMs: null, pending: true })
+    const send = renderPanelWithSender()
+    await send(cueData())
+
+    expect(maxCueTime()).toBe('next beat')
+  })
+
+  it('keeps a push that arrives before the read answers', async () => {
+    const answers: Array<(payload: { deadlineMs: number | null; pending: boolean }) => void> = []
+    jest
+      .mocked(ipcApi.getYargCueLifetime)
+      .mockReturnValue(new Promise((resolve) => answers.push(resolve)))
+    const send = renderPanelWithSender()
+    await send(cueData())
+    await schedule(Date.now() + 12_000, false)
+
+    await act(async () => {
+      answers[0]?.({ deadlineMs: Date.now() + 3000, pending: false })
+    })
+
+    expect(maxCueTime()).toBe('12s')
+  })
+
+  it('reads the countdown again each time the listener starts', async () => {
+    const { store } = renderWithProviders(<CuePreviewYarg />, {
+      seed: (set) => set(yargListenerEnabledAtom, true),
+    })
+    expect(ipcApi.getYargCueLifetime).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      store.set(yargListenerEnabledAtom, false)
+    })
+    expect(ipcApi.getYargCueLifetime).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      store.set(yargListenerEnabledAtom, true)
+    })
+    expect(ipcApi.getYargCueLifetime).toHaveBeenCalledTimes(2)
+  })
+
   it('stays hidden in simulation', async () => {
     renderWithProviders(<CuePreviewYarg simulationMode />, {
       seed: (set) => set(yargListenerEnabledAtom, true),
@@ -723,6 +775,7 @@ describe('CuePreviewYarg max cue time', () => {
     await schedule(Date.now() + 12_000, false)
 
     expect(maxCueTime()).toBeNull()
+    expect(ipcApi.getYargCueLifetime).not.toHaveBeenCalled()
   })
 
   it('forgets the countdown when the listener stops', async () => {

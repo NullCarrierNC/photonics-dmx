@@ -215,6 +215,20 @@ describe('CueLifetime countdown', () => {
     expect(payloads.at(-1)).toEqual({ deadlineMs: WALL_MS - 59_000, pending: false })
   })
 
+  it('answers the countdown it last reported', () => {
+    const { lifetime, payloads } = recordingLifetime(() => 1000)
+    expect(lifetime.lastSchedule()).toEqual(cleared)
+
+    at(lifetime, CueType.Verse, false, 0)
+    expect(lifetime.lastSchedule()).toEqual(payloads.at(-1))
+
+    at(lifetime, CueType.Verse, false, 1100)
+    expect(lifetime.lastSchedule()).toEqual({ deadlineMs: WALL_MS + 1000, pending: true })
+
+    lifetime.reset()
+    expect(lifetime.lastSchedule()).toEqual(cleared)
+  })
+
   it('answers expires as it does with no listener', () => {
     const frames: Array<[CueType, boolean, number]> = [
       [CueType.Verse, true, 0],

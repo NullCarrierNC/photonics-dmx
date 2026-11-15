@@ -220,6 +220,11 @@ export class YargNetworkListener extends EventEmitter {
     return this.stop()
   }
 
+  /** The Max Cue Time countdown last handed to `onCueLifetimeChange`. */
+  public getCueLifetimeSchedule(): CueLifetimeSchedulePayload {
+    return this.cueLifetime.lastSchedule()
+  }
+
   /** Begin polling for the fallback condition. Idempotent. */
   private startFallbackPolling(): void {
     if (this.fallbackTimer) {

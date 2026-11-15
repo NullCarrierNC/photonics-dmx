@@ -79,6 +79,7 @@ export const CUE = {
   RB3E_GET_MODE: 'rb3e-get-mode',
   RB3E_GET_STATS: 'rb3e-get-stats',
   GET_PACKET_FORMAT_WARNINGS: 'get-packet-format-warnings',
+  GET_YARG_CUE_LIFETIME: 'get-yarg-cue-lifetime',
   YARG_LISTENER_ENABLED: 'yarg-listener-enabled',
   YARG_LISTENER_DISABLED: 'yarg-listener-disabled',
   RB3E_LISTENER_ENABLED: 'rb3e-listener-enabled',

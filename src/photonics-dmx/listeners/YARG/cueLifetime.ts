@@ -51,6 +51,14 @@ export class CueLifetime {
     return true
   }
 
+  /** The countdown last handed to `onChange`, for a window that starts following it mid-hold. */
+  lastSchedule(): CueLifetimeSchedulePayload {
+    const last = this.reported
+    return last === null
+      ? { deadlineMs: null, pending: false }
+      : { deadlineMs: last.deadlineWallMs, pending: last.pending }
+  }
+
   /** Forgets the held cue, so the next one starts a new lifetime. */
   reset(): void {
     this.cueType = null
