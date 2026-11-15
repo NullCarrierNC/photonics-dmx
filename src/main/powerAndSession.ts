@@ -37,7 +37,9 @@ export interface PowerAndSessionDeps {
   /** Runs `listener` after each change to the enabled wire outputs, for the life of the process. */
   onWireOutputsChanged: (listener: () => void) => unknown
   hasEnabledWireOutputs: () => boolean
-  /** Starts the count of each open run of failed network sends again from now. */
+  /** Stops counting failed network sends toward turning a sender off, until the counts restart. */
+  pauseSendFailureCounts: () => void
+  /** Starts the count of each open run of failed network sends again from now and lifts a pause. */
   restartSendFailureCounts: () => void
   /** Holds every wire output on the zero universe. */
   faultHold: Pick<OutputFaultHold, 'setHeld'>
@@ -88,8 +90,13 @@ export class PowerAndSession {
     }
   }
 
+  /**
+   * Pauses the count of failed network sends, then holds every output dark. A resend that fails
+   * between a wake and the resume event counts toward nothing, however long the clock ran asleep.
+   */
   private readonly onSuspend = (): void => {
     log.info('The system is going to sleep, holding every output dark')
+    this.deps.pauseSendFailureCounts()
     this.deps.faultHold.setHeld(true, 'sleep')
   }
 
@@ -108,9 +115,9 @@ export class PowerAndSession {
   }
 
   /**
-   * Restarts the count of each open run of failed network sends, then lets go of the sleep hold
-   * only. A send that fails as the look returns counts from the wake, and any other hold keeps the
-   * outputs dark.
+   * Restarts the count of each open run of failed network sends and lifts its pause, then lets go
+   * of the sleep hold only. A send that fails as the look returns counts from the wake, and any
+   * other hold keeps the outputs dark.
    */
   private readonly onResume = (): void => {
     log.info('The system woke, letting go of the sleep hold')

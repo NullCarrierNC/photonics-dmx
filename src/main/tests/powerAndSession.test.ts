@@ -177,6 +177,7 @@ describe('PowerAndSession', () => {
       powerSaveBlocker: blocker,
       onWireOutputsChanged: (listener) => pacing.onWireRateRecorded(listener),
       hasEnabledWireOutputs: () => senders.getEnabledWireSenders().length > 0,
+      pauseSendFailureCounts: () => senders.pauseSendFailureCounts(),
       restartSendFailureCounts: () => senders.restartSendFailureCounts(),
       faultHold,
       shutdown,
@@ -445,6 +446,7 @@ describe('PowerAndSession waking with the network down', () => {
       powerSaveBlocker: fakeBlocker(),
       onWireOutputsChanged: (listener) => pacing.onWireRateRecorded(listener),
       hasEnabledWireOutputs: () => senders.getEnabledWireSenders().length > 0,
+      pauseSendFailureCounts: () => senders.pauseSendFailureCounts(),
       restartSendFailureCounts: () => senders.restartSendFailureCounts(),
       faultHold,
       shutdown: jest.fn(),
@@ -489,6 +491,45 @@ describe('PowerAndSession waking with the network down', () => {
     expect(failedSends).toBeGreaterThan(failedBeforeWake)
     expect(senders.isSenderEnabled('sacn')).toBe(true)
     expect(toasts()).toEqual([])
+  })
+
+  it('keeps sACN on through a resend that fails after the clock jump and before the resume event', async () => {
+    await showLookThenLoseNetwork()
+    powerMonitor.emit('suspend')
+    await advance(50)
+    asleepMs += 60_000
+    const failedBeforeResume = failedSends
+
+    await advance(200)
+    expect(failedSends).toBeGreaterThan(failedBeforeResume)
+    expect(senders.isSenderEnabled('sacn')).toBe(true)
+
+    powerMonitor.emit('resume')
+    await advance(4000)
+
+    expect(senders.isSenderEnabled('sacn')).toBe(true)
+    expect(toasts()).toEqual([])
+  })
+
+  it('announces a run that opens while asleep and counts it from the resume event', async () => {
+    publisher.publish(new Map([['front-1', LIT]]))
+    await advance(200)
+    powerMonitor.emit('suspend')
+    networkUp = false
+    await advance(1000)
+    expect(pushed).toEqual([['network-state', { sender: 'sacn', failing: true, error: FAILURE }]])
+
+    asleepMs += 60_000
+    await advance(200)
+    powerMonitor.emit('resume')
+    await advance(4000)
+    expect(senders.isSenderEnabled('sacn')).toBe(true)
+    expect(toasts()).toEqual([])
+
+    await advance(2000)
+
+    expect(senders.isSenderEnabled('sacn')).toBe(false)
+    expect(toasts()).toHaveLength(1)
   })
 
   it('turns sACN off with one toast when the network stays down 5 s past the wake', async () => {

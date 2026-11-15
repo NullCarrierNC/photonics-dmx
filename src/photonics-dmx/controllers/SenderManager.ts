@@ -65,6 +65,8 @@ export class SenderManager {
   private onWireSenderStartedCallback: ((wireId: WireSenderId) => void) | null = null
   /** Each running sender's open run of failed sends, cleared by a send that gets through. */
   private readonly failingRuns = new Map<string, FailingRun>()
+  /** While set, no failed send counts toward turning its sender off. */
+  private sendFailureCountPaused = false
 
   /**
    * @param lettingGo The let-go records, held by the owner when a manager that replaces this one
@@ -646,14 +648,24 @@ export class SenderManager {
   }
 
   /**
-   * Starts the count of each open failing run again from now. Each run stays open, and its sender
-   * is turned off once sends have failed for {@link NETWORK_SENDER_FAILURE_DISABLE_MS} from here.
+   * Stops counting failed sends toward turning a sender off until
+   * {@link restartSendFailureCounts}. A failed send still opens, logs and announces a run.
+   */
+  public pauseSendFailureCounts(): void {
+    this.sendFailureCountPaused = true
+  }
+
+  /**
+   * Starts the count of each open failing run again from now and lifts a pause. Each run stays
+   * open, and its sender is turned off once sends have failed for
+   * {@link NETWORK_SENDER_FAILURE_DISABLE_MS} from here.
    */
   public restartSendFailureCounts(): void {
     const now = monotonicNowMs()
     for (const run of this.failingRuns.values()) {
       run.since = now
     }
+    this.sendFailureCountPaused = false
   }
 
   /** Registers a listener for each failing run of a sender opening and closing. */
@@ -663,7 +675,7 @@ export class SenderManager {
 
   /**
    * Counts a send that did not reach the network against its sender's failing run. The run's first
-   * failure is logged and announced, and a run that has lasted
+   * failure is logged and announced, and outside a pause a run that has lasted
    * {@link NETWORK_SENDER_FAILURE_DISABLE_MS} turns the sender off through the error listeners.
    */
   private countFailedSend(senderId: SenderId, error: SenderError): void {
@@ -675,7 +687,11 @@ export class SenderManager {
       this.emitNetworkState({ sender: senderId, failing: true, error: error.message })
       return
     }
-    if (run.turningOff || now - run.since < NETWORK_SENDER_FAILURE_DISABLE_MS) {
+    if (
+      run.turningOff ||
+      this.sendFailureCountPaused ||
+      now - run.since < NETWORK_SENDER_FAILURE_DISABLE_MS
+    ) {
       return
     }
     run.turningOff = true
