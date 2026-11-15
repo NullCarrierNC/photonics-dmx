@@ -5,6 +5,7 @@ import {
   ExtraChannel,
   ExtraChannelType,
   FixtureTypes,
+  isColourlessFixture,
   isExtraChannelType,
 } from '../../../photonics-dmx/types'
 import {
@@ -25,25 +26,28 @@ interface ExtraChannelsEditorProps {
  * Editor for a fixture's user-added channels (beyond its fixture type's fixed channel set). Renders
  * a row per {@link DmxFixture.extraChannels} entry (type picker + DMX channel number, plus a
  * constant value input for `fixed` channels), an "+ Add Channel" button, and a non-blocking warning
- * when a DMX number is assigned more than once. Duplicates of a type are allowed. Dedicated STROBE
- * fixtures (colour-less) only offer the "Dimmer" and "Fixed value" types.
+ * when a DMX number is assigned more than once. Duplicates of a type are allowed. Colour-less
+ * fixtures (dedicated STROBE and SINGLE) only offer the "Dimmer" and "Fixed value" types.
  */
 const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChange }) => {
   const extras = light.extraChannels ?? []
-  const isStrobe = light.fixture === FixtureTypes.STROBE
-  // Colour emitters have no residual home on a colour-less strobe: dimmer and fixed (mode)
-  // channels only.
-  const offeredTypes: readonly ExtraChannelType[] = isStrobe
+  // A colour-less fixture takes dimmer and fixed (mode) channels only.
+  const offeredTypes: readonly ExtraChannelType[] = isColourlessFixture(light)
     ? ['dimmer', 'fixed']
     : EXTRA_CHANNEL_TYPES
 
   const emit = (next: ExtraChannel[]): void => onChange(next.length ? next : undefined)
 
   const handleAdd = (): void => {
-    // White is the most common real-world addition; channel 0 renders invalid-red until assigned.
-    const seed: ExtraChannel = isStrobe
-      ? { type: 'fixed', channel: 0, value: 0 }
-      : { type: 'white', channel: 0 }
+    // The most common real-world addition for each fixture type: white on a colour fixture, a
+    // second dimmer on a single channel light, a mode channel on a strobe. Channel 0 renders
+    // invalid-red until assigned.
+    const seed: ExtraChannel =
+      light.fixture === FixtureTypes.SINGLE
+        ? { type: 'dimmer', channel: 0 }
+        : light.fixture === FixtureTypes.STROBE
+          ? { type: 'fixed', channel: 0, value: 0 }
+          : { type: 'white', channel: 0 }
     emit([...extras, seed])
   }
 

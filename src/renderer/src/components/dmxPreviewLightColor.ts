@@ -1,6 +1,7 @@
 import {
   DmxFixture,
   FixtureTypes,
+  isColourlessFixture,
   isMixableChannelType,
   type MixableChannelType,
 } from '../../../photonics-dmx/types'
@@ -108,7 +109,8 @@ export function getDmxPreviewLightColor(
   dmxValues: Record<number, number>,
   use3dOffGrey = false,
 ): { r: number; g: number; b: number } {
-  if (light.fixture === FixtureTypes.STROBE) {
+  // A colour-less fixture shows grey at its master dimmer's level.
+  if (isColourlessFixture(light)) {
     const dimmer = dmxValues[light.channels.masterDimmer] ?? 0
     const v = Math.round(255 * (dimmer / 255))
     return finalizePreviewRgb({ r: v, g: v, b: v }, dimmer === 0, use3dOffGrey)
@@ -190,8 +192,8 @@ function channelValue(dmxValues: Record<number, number>, channel: number): numbe
  * being invisible in the blend. Plain RGB fixtures get the row too: reading the primaries out of a
  * blended circle by eye is guesswork whether or not extras are involved.
  *
- * Returns `null` only when a fixture has no colour channels at all (a dedicated strobe). `fixed`
- * and `dimmer` extras are not colour channels and never appear.
+ * Returns `null` only when a fixture has no colour channels at all (a dedicated strobe or a single
+ * channel light). `fixed` and `dimmer` extras are not colour channels and never appear.
  *
  * Swatch colours are the raw channel drive against the emitter primary, deliberately NOT scaled by
  * the master dimmer: these mirror the DMX numbers on the channel list and stay readable while the
@@ -201,7 +203,7 @@ export function getLightColorChannelBreakdown(
   light: DmxFixture,
   dmxValues: Record<number, number>,
 ): ChannelBreakdownEntry[] | null {
-  if (light.fixture === FixtureTypes.STROBE) return null
+  if (isColourlessFixture(light)) return null
 
   const extras = light.extraChannels ?? []
   const channels = light.channels

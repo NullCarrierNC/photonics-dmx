@@ -1,4 +1,4 @@
-import { isFixtureType, type DmxFixture, type DmxLight } from '../types'
+import { isFixtureType, type ChannelView, type DmxFixture, type DmxLight } from '../types'
 import type { StrobeSpeedSlot } from '../cues/types/cueTypes'
 import {
   applyChannelMixPlan,
@@ -211,7 +211,8 @@ export class FixtureChannelWriter {
     for (const [lightId, fixture] of fixtures) {
       if (visited.has(lightId) || !this._isKnownType(lightId, fixture)) continue
       this._lightId = lightId
-      const strobeChannel = fixture.channels.strobeChannel
+      const channels: ChannelView = fixture.channels
+      const strobeChannel = channels.strobeChannel
       if (
         strobeSlot &&
         typeof strobeChannel === 'number' &&

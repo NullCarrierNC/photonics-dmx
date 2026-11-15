@@ -15,7 +15,7 @@ import {
   type LogEntry,
 } from '../../../shared/logger'
 import { FixtureTypes, type DmxLight, type ExtraChannel, type RgbLight } from '../../types'
-import { strobeLight } from '../helpers/testFixtures'
+import { singleChannelLight, strobeLight } from '../helpers/testFixtures'
 
 function fixture(overrides: Partial<RgbLight> = {}): RgbLight {
   return {
@@ -316,6 +316,43 @@ describe('FixtureChannelWriter dimmer channel', () => {
     writerFor(wire).writeUnvisited(lights, new Set(), new Set(), null)
 
     expect(wire).toEqual({ 6: 9 })
+  })
+})
+
+describe('FixtureChannelWriter single channel light', () => {
+  const lit = output({ red: 255, green: 64, blue: 0, intensity: 180 })
+
+  it('writes only the intensity on its master dimmer', () => {
+    const wire: Record<number, number> = {}
+    const ipc: Record<number, number> = {}
+
+    writerFor(wire, ipc).writeLight('l1', singleChannelLight(), lit, null, false)
+
+    expect(wire).toEqual({ 1: 180 })
+    expect(ipc).toEqual(wire)
+  })
+
+  it('writes its dimmer and fixed extras', () => {
+    const wire: Record<number, number> = {}
+    const light = singleChannelLight({
+      extraChannels: [{ type: 'dimmer', channel: 2 }, fixed(3, 40)],
+    })
+
+    writerFor(wire).writeLight('l1', light, lit, null, false)
+
+    expect(wire).toEqual({ 1: 180, 2: 180, 3: 40 })
+  })
+
+  it('writes nothing on a colour extra it carries, and reports it once', () => {
+    const wire: Record<number, number> = {}
+    const writer = writerFor(wire)
+    const light = singleChannelLight({ extraChannels: [{ type: 'white', channel: 2 }] })
+
+    writer.writeLight('l1', light, lit, null, false)
+    writer.writeLight('l1', light, lit, null, false)
+
+    expect(wire).toEqual({ 1: 180 })
+    expect(reported('warn')).toHaveLength(1)
   })
 })
 

@@ -1,6 +1,7 @@
 import {
   ConfigStrobeType,
   FixtureTypes,
+  isColourlessFixture,
   isValidDmxChannel,
   type DmxFixture,
   type DmxLight,
@@ -9,11 +10,11 @@ import {
 
 /**
  * Whether an RGB-family fixture has the "Strobe Channel?" option on, with or without a channel
- * number yet. Such a fixture owns per-speed `strobeValues`. Excludes dedicated
- * {@link FixtureTypes.STROBE} fixtures (separate device class).
+ * number yet. Such a fixture owns per-speed `strobeValues`. Excludes the colour-less dedicated
+ * {@link FixtureTypes.STROBE} and {@link FixtureTypes.SINGLE} fixtures.
  */
 export function isRgbFamilyWithStrobeChannel(light: DmxFixture): boolean {
-  if (light.fixture === FixtureTypes.STROBE) {
+  if (isColourlessFixture(light)) {
     return false
   }
   return typeof light.channels.strobeChannel === 'number'
@@ -26,7 +27,7 @@ export function isRgbFamilyWithStrobeChannel(light: DmxFixture): boolean {
  * colour like any other.
  */
 export function hasHardwareStrobeChannel(light: DmxFixture): boolean {
-  if (light.fixture === FixtureTypes.STROBE) {
+  if (isColourlessFixture(light)) {
     return false
   }
   const channel = light.channels.strobeChannel

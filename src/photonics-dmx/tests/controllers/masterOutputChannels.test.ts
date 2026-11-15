@@ -7,7 +7,7 @@ import {
   MasterOutputPlans,
 } from '../../controllers/masterOutputChannels'
 import { MasterOutputState } from '../../controllers/MasterOutputState'
-import { rgbLight, strobeLight } from '../helpers/testFixtures'
+import { rgbLight, singleChannelLight, strobeLight } from '../helpers/testFixtures'
 import type { DmxLight, WireSenderId } from '../../types'
 
 describe('masterDimmerKind', () => {
@@ -142,6 +142,13 @@ describe('buildMasterChannelPlan', () => {
     ])
 
     expect([...plan.level].sort((a, b) => a - b)).toEqual([11, 12, 13, 15])
+  })
+
+  it('levels the one channel of a single channel light', () => {
+    const plan = buildMasterChannelPlan([singleChannelLight({ channels: { masterDimmer: 9 } })])
+
+    expect([...plan.level]).toEqual([9])
+    expect(applyMasterToFrame({ 9: 200 }, plan, master(50))).toEqual({ 9: 100 })
   })
 })
 

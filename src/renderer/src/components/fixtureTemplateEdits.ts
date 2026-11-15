@@ -6,6 +6,7 @@ import {
   DEFAULT_STROBE_CHANNEL_VALUES,
   FixtureTypes,
   LightTypes,
+  isColourlessFixture,
   normalizeFixtureConfig,
   type DmxFixture,
   type FixtureChannelLayout,
@@ -76,12 +77,15 @@ export function withChannelNumber(fixture: DmxFixture, name: string, value: numb
       return { ...fixture, channels: withMovingHeadChannel(fixture.channels, name, value) }
     case FixtureTypes.STROBE:
       return { ...fixture, channels: withStrobeChannel(fixture.channels, name, value) }
+    case FixtureTypes.SINGLE:
+      return name === 'masterDimmer' ? { ...fixture, channels: { masterDimmer: value } } : fixture
   }
 }
 
 /**
  * The template with its "Strobe Channel?" option set. Only the RGB family has the option, since a
- * dedicated strobe always carries its strobe channel. Turning it on seeds the strobe speeds.
+ * dedicated strobe always carries its strobe channel and a single channel light has none. Turning
+ * it on seeds the strobe speeds.
  */
 export function withStrobeChannelOption(fixture: DmxFixture, enabled: boolean): DmxFixture {
   const strobeValues = enabled
@@ -89,6 +93,7 @@ export function withStrobeChannelOption(fixture: DmxFixture, enabled: boolean): 
     : undefined
   switch (fixture.fixture) {
     case FixtureTypes.STROBE:
+    case FixtureTypes.SINGLE:
       return fixture
     case FixtureTypes.RGB: {
       const { strobeChannel, ...channels } = fixture.channels
@@ -116,6 +121,8 @@ function defaultLayout(
   switch (typeDefaults.fixture) {
     case FixtureTypes.STROBE:
       return { fixture: typeDefaults.fixture, channels: { ...typeDefaults.channels } }
+    case FixtureTypes.SINGLE:
+      return { fixture: typeDefaults.fixture, channels: { ...typeDefaults.channels } }
     case FixtureTypes.RGB:
       return {
         fixture: typeDefaults.fixture,
@@ -137,15 +144,16 @@ function defaultLayout(
 
 /**
  * The template switched to another fixture type, with that type's unassigned channels. A strobe
- * channel and its speeds carry across the RGB family. A dedicated strobe is colour-less, so only
- * fixed (mode) channels carry onto it and its brightness trim goes.
+ * channel and its speeds carry across the RGB family. A dedicated strobe and a single channel light
+ * are colour-less, so only dimmer and fixed (mode) channels carry onto one and its brightness trim
+ * goes.
  */
 export function withFixtureType(fixture: DmxFixture, fixtureType: FixtureTypes): DmxFixture {
   const typeDefaults = LightTypes.find((type) => type.fixture === fixtureType)
   if (!typeDefaults) return fixture
-  const toStrobe = fixtureType === FixtureTypes.STROBE
+  const toColourless = isColourlessFixture(typeDefaults)
   const carriedStrobe =
-    toStrobe || fixture.fixture === FixtureTypes.STROBE ? undefined : fixture.channels.strobeChannel
+    toColourless || isColourlessFixture(fixture) ? undefined : fixture.channels.strobeChannel
 
   const next: DmxFixture = {
     ...fixture,
@@ -158,11 +166,13 @@ export function withFixtureType(fixture: DmxFixture, fixtureType: FixtureTypes):
   }
 
   // An empty extra-channel list is stored as no key at all.
-  const extras = toStrobe
-    ? (fixture.extraChannels ?? []).filter((extra) => extra.type === 'fixed')
+  const extras = toColourless
+    ? (fixture.extraChannels ?? []).filter(
+        (extra) => extra.type === 'dimmer' || extra.type === 'fixed',
+      )
     : fixture.extraChannels ?? []
   if (extras.length > 0) next.extraChannels = extras
   else delete next.extraChannels
-  if (toStrobe) delete next.brightnessScaling
+  if (toColourless) delete next.brightnessScaling
   return next
 }

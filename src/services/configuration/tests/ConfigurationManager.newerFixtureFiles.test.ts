@@ -299,7 +299,7 @@ describe('the fixture files this build writes', () => {
   // its own list here.
   const FIXTURE_TYPES_BY_SCHEMA: Record<number, readonly string[]> = {
     1: ['rgb', 'rgb/mh', 'strobe'],
-    2: ['rgb', 'rgb/mh', 'strobe'],
+    2: ['rgb', 'rgb/mh', 'single', 'strobe'],
   }
 
   it('stamp the schema whose recorded fixture types are the ones this build has', () => {

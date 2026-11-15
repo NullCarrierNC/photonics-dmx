@@ -105,6 +105,9 @@ function parseChannels(
 
   let layout: FixtureChannelLayout
   switch (fixture) {
+    case FixtureTypes.SINGLE:
+      layout = { fixture, channels: { masterDimmer: required('masterDimmer') } }
+      break
     case FixtureTypes.STROBE:
       layout = {
         fixture,

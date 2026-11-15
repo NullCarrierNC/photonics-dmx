@@ -12,6 +12,7 @@ import {
   type ExtraChannel,
   type RgbFixture,
 } from '../../../photonics-dmx/types'
+import { singleChannelFixture } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import LightSettings from './LightSettings'
 
 afterEach(() => cleanup())
@@ -82,6 +83,31 @@ describe('LightSettings fixture-type switch with extra channels', () => {
 
   it('renders the Additional Channels section', () => {
     render(<LightSettings currentLight={rgb()} setCurrentLight={jest.fn()} />)
+    expect(screen.getByText('Additional Channels')).toBeInTheDocument()
+  })
+})
+
+describe('LightSettings on a single channel light', () => {
+  it('offers Single Channel Light as a light type', () => {
+    render(<LightSettings currentLight={rgb()} setCurrentLight={jest.fn()} />)
+    const options = Array.from(fixtureTypeSelect().querySelectorAll('option'))
+    expect(options.map((o) => o.textContent)).toContain('Single Channel Light')
+  })
+
+  it('switches an RGB template to its master dimmer alone', () => {
+    const setCurrentLight = jest.fn<(light: DmxFixture | null) => void>()
+    render(<LightSettings currentLight={rgb()} setCurrentLight={setCurrentLight} />)
+    fireEvent.change(fixtureTypeSelect(), { target: { value: FixtureTypes.SINGLE } })
+    const arg = setCurrentLight.mock.calls[0]?.[0]
+    expect(arg?.fixture).toBe(FixtureTypes.SINGLE)
+    expect(arg?.channels).toEqual({ masterDimmer: 0 })
+  })
+
+  it('hides the strobe channel and brightness scaling controls', () => {
+    render(<LightSettings currentLight={singleChannelFixture()} setCurrentLight={jest.fn()} />)
+    expect(screen.queryByLabelText('Use Hardware Strobe Channel?')).toBeNull()
+    expect(screen.queryByLabelText('Use Brightness Scaling')).toBeNull()
+    expect(screen.queryByLabelText('Strobe Slow:')).toBeNull()
     expect(screen.getByText('Additional Channels')).toBeInTheDocument()
   })
 })

@@ -21,7 +21,12 @@ import {
   type MixableChannelType,
   type RgbFixture,
 } from '../../types'
-import { rgbFixture, rgbMovingHeadFixture, strobeFixture } from './testFixtures'
+import {
+  rgbFixture,
+  rgbMovingHeadFixture,
+  singleChannelFixture,
+  strobeFixture,
+} from './testFixtures'
 
 function extra(type: ExtraChannelType, channel: number, value?: number): ExtraChannel {
   return value === undefined ? { type, channel } : { type, channel, value }
@@ -300,6 +305,20 @@ describe('invalid channels and strobe device class', () => {
     expect(plan.redChannels).toHaveLength(0)
     expect(plan.stages).toHaveLength(0)
     expect(plan.invalidChannels).toHaveLength(1) // the red extra
+  })
+
+  it('a single channel light honours fixed extras but never colour extras', () => {
+    const f = singleChannelFixture({
+      extraChannels: [extra('fixed', 3, 200), extra('amber', 4), extra('dimmer', 5)],
+    })
+    const plan = buildChannelMixPlan(f)!
+    expect(plan.fixedWrites).toEqual([{ channel: 3, value: 200 }])
+    expect(plan.stages).toHaveLength(0)
+    expect(plan.invalidChannels).toEqual(['extra channel 2 (amber)'])
+  })
+
+  it('returns null for a single channel light with no extras', () => {
+    expect(buildChannelMixPlan(singleChannelFixture())).toBeNull()
   })
 })
 

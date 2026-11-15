@@ -7,6 +7,7 @@ import {
 import {
   rgbFixture,
   rgbMovingHeadFixture,
+  singleChannelFixture,
   strobeFixture,
 } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import { getDmxPreviewLightColor, getLightColorChannelBreakdown } from './dmxPreviewLightColor'
@@ -148,6 +149,23 @@ describe('getDmxPreviewLightColor on a master address its strobe channel shares'
       channels: { masterDimmer: 1, red: 1, green: 2, blue: 3, strobeChannel: 1 },
     })
     expect(getDmxPreviewLightColor(mixed, { 1: 0, 2: 0, 3: 100 })).toEqual({ r: 0, g: 0, b: 100 })
+  })
+})
+
+describe('getDmxPreviewLightColor on a single channel light', () => {
+  it('shows grey at the level of its master dimmer', () => {
+    const light = singleChannelFixture({ channels: { masterDimmer: 7 } })
+    expect(getDmxPreviewLightColor(light, { 7: 128 })).toEqual({ r: 128, g: 128, b: 128 })
+  })
+
+  it('keeps the 3D off-state grey while its master dimmer is 0', () => {
+    const light = singleChannelFixture({ channels: { masterDimmer: 7 } })
+    expect(getDmxPreviewLightColor(light, { 7: 0 }, true)).not.toEqual({ r: 0, g: 0, b: 0 })
+  })
+
+  it('has no colour channel breakdown', () => {
+    const light = singleChannelFixture({ extraChannels: [{ type: 'dimmer', channel: 2 }] })
+    expect(getLightColorChannelBreakdown(light, { 1: 255, 2: 255 })).toBeNull()
   })
 })
 

@@ -1,7 +1,7 @@
 import {
   EXTRA_CHANNEL_TYPES,
-  FixtureTypes,
   MIXABLE_CHANNEL_TYPES,
+  isColourlessFixture,
   isValidDmxChannel,
   type ChannelView,
   type DmxFixture,
@@ -92,7 +92,7 @@ function clampByte(value: number): number {
 export function buildChannelMixPlan(fixture: DmxFixture): ChannelMixPlan | null {
   const named: ChannelView = fixture.channels
   const extras = fixture.extraChannels ?? []
-  const isStrobe = fixture.fixture === FixtureTypes.STROBE
+  const colourless = isColourlessFixture(fixture)
 
   const invalidChannels: string[] = []
   const fixedWrites: Array<{ channel: number; value: number }> = []
@@ -143,8 +143,8 @@ export function buildChannelMixPlan(fixture: DmxFixture): ChannelMixPlan | null 
       return
     }
 
-    // A colour-less strobe has no residual home for a colour channel.
-    if (isStrobe) {
+    // A colour-less fixture has no residual home for a colour channel.
+    if (colourless) {
       exclude(label, true)
       return
     }

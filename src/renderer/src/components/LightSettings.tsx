@@ -12,6 +12,7 @@ import {
   FixtureConfig,
   FixtureTypes,
   StrobeChannelValues,
+  isColourlessFixture,
   normalizeFixtureConfig,
 } from '../../../photonics-dmx/types'
 import { isStorableBrightnessScale } from '../../../photonics-dmx/helpers/brightnessScaling'
@@ -58,13 +59,13 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
     return null // Hide form if currentLight is null
   }
 
-  const hasStrobeChannel = typeof currentLight.channels.strobeChannel === 'number'
-  const isDedicatedStrobe = currentLight.fixture === FixtureTypes.STROBE
   // The "Strobe Channel?" toggle and the four per-speed DMX values belong to the RGB+S model only.
-  // Dedicated STROBE fixtures are a separate device class (colour-less hardware strobe) — they
-  // intrinsically have a strobe channel and they don't consume `strobeValues`.
-  const showStrobeChannelToggle = !isDedicatedStrobe
-  const showStrobeFields = !isDedicatedStrobe && hasStrobeChannel
+  // Dedicated STROBE fixtures intrinsically have a strobe channel and Single Channel Lights have
+  // none, and neither consumes `strobeValues` or has colour to trim.
+  const isColourless = isColourlessFixture(currentLight)
+  const hasStrobeChannel = !isColourless && typeof currentLight.channels.strobeChannel === 'number'
+  const showStrobeChannelToggle = !isColourless
+  const showStrobeFields = hasStrobeChannel
 
   // A fixture that already carries a trim shows its fields without hunting for the toggle.
   const scalableExtras = (currentLight.extraChannels ?? [])
@@ -74,7 +75,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
     BRIGHTNESS_SCALING_FIELDS.some(({ key }) =>
       isStorableBrightnessScale(currentLight.brightnessScaling?.[key]),
     ) || scalableExtras.some(({ extra }) => isStorableBrightnessScale(extra.scale))
-  const showScalingToggle = !isDedicatedStrobe
+  const showScalingToggle = !isColourless
   const showScalingFields = showScalingToggle && (scalingRevealed || hasBrightnessScaling)
 
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -170,7 +171,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
         />
       </label>
 
-      {/* Strobe channel toggle (hidden for dedicated STROBE fixtures which always have one) */}
+      {/* Strobe channel toggle (hidden for colour-less fixtures) */}
       {showStrobeChannelToggle && (
         <label
           className="flex items-center space-x-2 max-w-[360px]"
@@ -203,7 +204,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
         }}
       />
 
-      {/* Brightness scaling toggle (hidden for colour-less STROBE fixtures) */}
+      {/* Brightness scaling toggle (hidden for colour-less fixtures) */}
       {showScalingToggle && (
         <label
           className="flex items-center space-x-2 max-w-[360px]"

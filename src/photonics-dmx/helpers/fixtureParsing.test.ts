@@ -187,6 +187,34 @@ describe('parseDmxFixture', () => {
     expect(faults).toEqual(['lights[0].config must be a plain object'])
   })
 
+  it('reads a single channel light as it is', () => {
+    const raw = rgb({
+      fixture: 'single',
+      channels: { masterDimmer: 7 },
+      extraChannels: [
+        { type: 'dimmer', channel: 8 },
+        { type: 'fixed', channel: 9, value: 20 },
+      ],
+    })
+
+    expect(parse(raw)).toEqual({ fixture: raw, faults: [] })
+  })
+
+  it('drops the channels a single channel light does not have, and reports each', () => {
+    const reports: Array<[string, string]> = []
+    const fixture = parseDmxFixture(
+      rgb({ fixture: 'single', channels: { masterDimmer: 7, red: 8, strobeChannel: 9 } }),
+      'lights[0]',
+      (message, kind) => reports.push([message, kind]),
+    )
+
+    expect(fixture?.channels).toEqual({ masterDimmer: 7 })
+    expect(reports).toEqual([
+      ['lights[0].channels.red is not a channel of a single fixture', 'dropped'],
+      ['lights[0].channels.strobeChannel is not a channel of a single fixture', 'dropped'],
+    ])
+  })
+
   it('reads a null or empty id as a template with no id, and any other kind as a fault', () => {
     expect(parse(rgb({ id: null }))).toEqual({ fixture: rgb({ id: null }), faults: [] })
     expect(parse(rgb({ id: '' }))).toEqual({ fixture: rgb({ id: null }), faults: [] })

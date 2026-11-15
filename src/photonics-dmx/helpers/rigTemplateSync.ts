@@ -159,6 +159,8 @@ export function deriveChannelLayoutForMaster(
   const at = channelAtOffset(template.channels.masterDimmer, master)
   const masterDimmer = clampDerivedDmxChannel(master)
   switch (template.fixture) {
+    case FixtureTypes.SINGLE:
+      return { fixture: template.fixture, channels: { masterDimmer } }
     case FixtureTypes.STROBE:
       return {
         fixture: template.fixture,

@@ -11,7 +11,10 @@ import {
   type ExtraChannel,
   type RgbFixture,
 } from '../../../photonics-dmx/types'
-import { strobeFixture } from '../../../photonics-dmx/tests/helpers/testFixtures'
+import {
+  singleChannelFixture,
+  strobeFixture,
+} from '../../../photonics-dmx/tests/helpers/testFixtures'
 import LightSettings from './LightSettings'
 
 afterEach(() => cleanup())
@@ -195,8 +198,11 @@ describe('LightSettings brightness scaling', () => {
     expect(screen.queryByLabelText('Green:')).toBeNull()
   })
 
-  it('offers no scaling at all for a colour-less strobe fixture', () => {
-    renderEditor(strobeFixture())
+  it.each([
+    ['strobe fixture', strobeFixture()],
+    ['single channel light', singleChannelFixture()],
+  ])('offers no scaling at all for a colour-less %s', (_label, light) => {
+    renderEditor(light)
     expect(screen.queryByLabelText('Use Brightness Scaling')).toBeNull()
   })
 

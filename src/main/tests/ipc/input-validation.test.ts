@@ -1002,9 +1002,33 @@ describe('inputValidation', () => {
           'a channel the fixture type does not have',
           { channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, tilt: 5 } },
         ],
+        [
+          'a single channel light with a colour channel',
+          { fixture: 'single', channels: { masterDimmer: 1, red: 2 } },
+        ],
+        ['a single channel light missing its master dimmer', { fixture: 'single', channels: {} }],
       ])('rejects %s', (_label, fields) => {
         expect(validateDmxFixturesArray([fixtureWith(fields)]).ok).toBe(false)
         expect(validateLightingConfiguration(layoutWith(fixtureWith(fields))).ok).toBe(false)
+      })
+
+      it('takes a single channel light and its rig light as sent', () => {
+        const single = fixtureWith({
+          fixture: 'single',
+          channels: { masterDimmer: 1 },
+          extraChannels: [{ type: 'dimmer', channel: 2 }],
+        })
+        const templates = validateDmxFixturesArray([single])
+        if (!templates.ok) throw new Error(templates.error)
+        expect(templates.value[0]).toEqual(single)
+
+        const layout = validateLightingConfiguration(layoutWith(single))
+        if (!layout.ok) throw new Error(layout.error)
+        expect(layout.value.frontLights[0]).toEqual({
+          ...single,
+          fixtureId: 'tpl-1',
+          group: 'front',
+        })
       })
 
       it('accepts an RGB fixture with an optional strobe channel', () => {
