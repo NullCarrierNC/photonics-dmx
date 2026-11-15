@@ -538,6 +538,12 @@ class CueHandler extends EventEmitter {
         this.currentStrobeType = cueType
         this.strobeState.setActive(cueTypeToStrobeSlot(cueType), 'net', this)
       } else if (incomingIsSecondary) {
+        // Another library's secondary take on the primary's cue type ends that primary, as a new
+        // primary look would.
+        if (this.currentPrimaryCue?.cueId === cue.cueId) {
+          this.currentPrimaryCue.onStop?.(this._sequencer)
+          this.currentPrimaryCue = null
+        }
         // Non-strobe overlays run concurrently with primary and strobes, but replace the existing secondary overlay.
         if (this.currentSecondaryCue !== cue) {
           this.stopSecondaryCue()
