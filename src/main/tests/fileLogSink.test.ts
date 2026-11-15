@@ -11,7 +11,7 @@ jest.mock('fs', () => {
 
 jest.mock('os', () => {
   const actual = jest.requireActual('os')
-  return { ...actual, homedir: jest.fn(actual.homedir) }
+  return { ...actual, homedir: jest.fn(actual.homedir), tmpdir: jest.fn(actual.tmpdir) }
 })
 
 import { createFileLogSink } from '../logging/fileLogSink'
@@ -196,6 +196,46 @@ describe('createFileLogSink', () => {
       expect(text).toContain('"~/b"')
       expect(text).toContain("open '~\\\\c.json'")
       expect(text).toContain('at load (file:///~/app/main.js:1:2)')
+    })
+
+    it('is written as ~ on Windows in a twice-encoded page object and with mixed slashes', async () => {
+      const pageObject = JSON.stringify({ file: 'C:\\Users\\Some One\\a.json' })
+      const text = await written('C:\\Users\\Some One', [
+        entry({ message: 'Page said', data: [pageObject] }),
+        entry({ message: 'Cache in C:\\Users/Some One/AppData and c:/users\\some one\\b' }),
+      ])
+
+      expect(text).not.toMatch(/some/i)
+      expect(text).toContain('{\\"file\\":\\"~\\\\\\\\a.json\\"}')
+      expect(text).toContain('Cache in ~/AppData and ~\\b')
+    })
+
+    it('is written as ~ on Windows by the short name the temp folder gives the home', async () => {
+      jest.mocked(os.tmpdir).mockReturnValueOnce('C:\\Users\\SOMEON~1\\AppData\\Local\\Temp')
+
+      const text = await written('C:\\Users\\Some One', [
+        entry({
+          message:
+            'Unpacked to C:\\Users\\SOMEON~1\\AppData\\Local\\Temp\\x and C:\\Users\\someon~1',
+        }),
+      ])
+
+      expect(text).toContain('Unpacked to ~\\AppData\\Local\\Temp\\x and ~')
+    })
+
+    it.each([
+      ['C:\\Users\\Some One\\AppData\\Local\\Temp'],
+      ['C:\\Users\\SOMEON~1\\Temp'],
+      ['D:\\Temp\\AppData'],
+      ['C:\\Users\\Other\\AppData\\Local\\Temp'],
+    ])('takes no short name from the temp folder %s', async (tempDir) => {
+      jest.mocked(os.tmpdir).mockReturnValueOnce(tempDir)
+
+      const text = await written('C:\\Users\\Some One', [
+        entry({ message: 'Found C:\\Users\\SOMEON~1\\x and C:\\Users\\Other\\y' }),
+      ])
+
+      expect(text).toContain('Found C:\\Users\\SOMEON~1\\x and C:\\Users\\Other\\y')
     })
 
     it.each([

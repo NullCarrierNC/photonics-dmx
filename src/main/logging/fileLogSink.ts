@@ -144,6 +144,14 @@ function currentHomeDir(): string {
   }
 }
 
+/**
+ * The mask a log file line goes through. It writes `homeDir` as `~`, also by the short name the
+ * temp folder's path gives it on Windows.
+ */
+function logFileHomeMask(homeDir: string): (line: string) => string {
+  return homeFolderMask(homeDir, { tempDir: os.tmpdir() })
+}
+
 function formatLine(iso: string, entry: LogEntry): string {
   const dataSuffix = entry.data.length > 0 ? safeSerializeData(entry.data) : ''
   return `${iso} [${entry.level}] [${entry.scope}] ${entry.message}${dataSuffix}\n`
@@ -162,7 +170,7 @@ export function createFileLogSink(options: FileLogSinkOptions): {
   const maxBytesPerDay = options.maxBytesPerDay ?? DEFAULT_MAX_BYTES_PER_DAY
   const errorReserveBytes = options.errorReserveBytes ?? ERROR_RESERVE_BYTES
   const clock = options.clock ?? Date.now
-  const maskHome = homeFolderMask(options.homeDir ?? currentHomeDir())
+  const maskHome = logFileHomeMask(options.homeDir ?? currentHomeDir())
   const { logsDir } = options
 
   fs.mkdirSync(logsDir, { recursive: true })
