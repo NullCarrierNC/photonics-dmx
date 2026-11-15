@@ -204,10 +204,9 @@ export class Application {
     return this.notices
   }
 
+  /** Closing the last window quits on every platform, with before-quit running the shutdown. */
   public handleAllWindowsClosed(): void {
-    if (process.platform !== 'darwin') {
-      app.quit()
-    }
+    app.quit()
   }
 
   /**
