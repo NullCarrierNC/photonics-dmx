@@ -175,7 +175,9 @@ const DmxAccessories = () => {
       )}
 
       {accessories.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-6">
+        <div
+          className="grid gap-4 mb-6"
+          style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(360px, 100%), 1fr))' }}>
           {accessories.map((accessory) => (
             <AccessoryCard
               key={accessory.id}

@@ -443,7 +443,9 @@ const DmxConsole: React.FC = () => {
   const renderLightsGroup = (lights: DmxLight[], title: string) => (
     <div className="mb-4 last:mb-0" key={title}>
       <h2 className="text-lg font-semibold mb-2 text-gray-800 dark:text-gray-200">{title}</h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div
+        className="grid gap-3"
+        style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(240px, 100%), 1fr))' }}>
         {lights.map((light) => renderFixtureCard(light))}
       </div>
     </div>
