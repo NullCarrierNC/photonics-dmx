@@ -25,6 +25,7 @@ import type { SacnSenderConfig } from '../../../photonics-dmx/types'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import { fakeSockets, type FakeUdpSocket } from '../../../photonics-dmx/tests/helpers/fakeUdpSocket'
 import { OutputPacing } from '../../../photonics-dmx/controllers/outputPacing'
+import { NETWORK_SENDER_RECOVERY_MS } from '../../../shared/dmxOutputRefresh'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
 import { setLogSink, type LogEntry } from '../../../shared/logger'
 import { ArtNetSender } from '../../../photonics-dmx/senders/ArtNetSender'
@@ -103,6 +104,9 @@ async function sendFor(running: SenderManager, id: 'sacn' | 'artnet', ms: number
   }
 }
 
+/** Long enough for frames that get through to end a failing run. */
+const RECOVERED_MS = NETWORK_SENDER_RECOVERY_MS + 200
+
 const pushesOn = (channel: string): unknown[] =>
   pushed.filter((push) => push.channel === channel).map((push) => push.payload)
 
@@ -129,12 +133,13 @@ describe('sACN through a failed send', () => {
   })
 
   it('tells the renderer it is not reaching the network, then that it recovered', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] })
     const { senders: running, socket } = await runningSacn()
 
     const first = running.send('sacn', { 1: 255 })
     socket.sends[socket.sends.length - 1].callback?.(netError('ENOBUFS', '239.255.0.1', 5568))
     await first
-    await running.send('sacn', { 1: 128 })
+    await sendFor(running, 'sacn', RECOVERED_MS)
 
     expect(pushesOn(RENDERER_RECEIVE.SENDER_NETWORK_STATE)).toEqual([
       { sender: 'sacn', failing: true, error: 'send ENOBUFS 239.255.0.1:5568' },
@@ -163,7 +168,8 @@ describe('sACN through a failed send', () => {
 })
 
 describe('sACN not reaching the network when a window reads the sender status', () => {
-  it('reports the open run until a frame gets through', async () => {
+  it('reports the open run until frames have got through for the recovery period', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] })
     const controller = lifecycle()
     const running = controller.getSenderManager()
     await running.enableSender('sacn', 'sacn', SACN_CONFIG)
@@ -176,7 +182,12 @@ describe('sACN not reaching the network when a window reads the sender status', 
       sacn: 'send ENOBUFS 239.255.0.1:5568',
     })
 
-    await running.send('sacn', { 1: 128 })
+    await sendFor(running, 'sacn', 500)
+    expect(controller.getSendersNotReachingNetwork()).toEqual({
+      sacn: 'send ENOBUFS 239.255.0.1:5568',
+    })
+
+    await sendFor(running, 'sacn', RECOVERED_MS)
     expect(controller.getSendersNotReachingNetwork()).toEqual({})
   })
 })
@@ -185,7 +196,7 @@ describe('sACN starting a fresh five seconds of failed sends', () => {
   const unreachable = (callback: (err: Error | null) => void): void =>
     callback(netError('ENOBUFS', '239.255.0.1', 5568))
 
-  it('starts them again once a frame gets through', async () => {
+  it('starts them again once frames have got through for the recovery period', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] })
     jest.advanceTimersByTime(1000)
     const { senders: running, socket } = await runningSacn()
@@ -194,7 +205,7 @@ describe('sACN starting a fresh five seconds of failed sends', () => {
 
     await sendFor(running, 'sacn', 4000)
     reachable = true
-    await sendFor(running, 'sacn', 100)
+    await sendFor(running, 'sacn', RECOVERED_MS)
     reachable = false
     await sendFor(running, 'sacn', 4800)
 
@@ -313,7 +324,7 @@ describe('sACN to a destination that does not resolve', () => {
 
     await sendFor(running, 'sacn', 4000)
     resolves = true
-    await sendFor(running, 'sacn', 100)
+    await sendFor(running, 'sacn', RECOVERED_MS)
     resolves = false
     await sendFor(running, 'sacn', 4000)
 
@@ -353,13 +364,13 @@ function failTransmit(
 }
 
 describe('Art-Net through a failed transmit', () => {
-  it('stays on and tells the renderer it recovered once a datagram goes out again', async () => {
+  it('stays on and tells the renderer it recovered once datagrams go out again', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] })
     const { controller, senders: running, socket } = await runningArtNet()
 
     const failed = socket.sends.find((send) => send.address === ARTNET_HOST)!
     failTransmit(controller, (err) => failed.callback?.(err))
-    await running.send('artnet', { 1: 255 })
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await sendFor(running, 'artnet', RECOVERED_MS)
 
     expect(running.isSenderEnabled('artnet')).toBe(true)
     expect(pushesOn(RENDERER_RECEIVE.SENDER_NETWORK_ERROR)).toEqual([])
@@ -504,6 +515,78 @@ describe('the log through a failing run', () => {
     await sendFor(running, 'artnet', 2000)
 
     expect(linesNaming('EHOSTUNREACH')).toHaveLength(1)
+  })
+})
+
+describe('sACN with sends that fail and get through by turns', () => {
+  const logged: LogEntry[] = []
+  const linesNaming = (text: string): LogEntry[] =>
+    logged.filter((entry) => JSON.stringify([entry.message, String(entry.data)]).includes(text))
+  /** Whether each send fails by turns, gets through, or fails. */
+  let sends: 'by turns' | 'reachable' | 'unreachable'
+
+  async function alternatingSacn(): Promise<SenderManager> {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask'] })
+    jest.advanceTimersByTime(1000)
+    const { senders: running, socket } = await runningSacn()
+    logged.length = 0
+    setLogSink((entry) => logged.push(entry))
+    let failNext = true
+    sends = 'by turns'
+    failEverySend(socket, (callback) => {
+      const fails = sends === 'unreachable' || (sends === 'by turns' && failNext)
+      failNext = !failNext
+      callback(fails ? netError('ENOBUFS', '239.255.0.1', 5568) : null)
+    })
+    return running
+  }
+
+  it('stays on with one failing run open and one log line', async () => {
+    const running = await alternatingSacn()
+
+    await sendFor(running, 'sacn', 8000)
+
+    expect(running.isSenderEnabled('sacn')).toBe(true)
+    expect(pushesOn(RENDERER_RECEIVE.SENDER_NETWORK_STATE)).toEqual([
+      { sender: 'sacn', failing: true, error: 'send ENOBUFS 239.255.0.1:5568' },
+    ])
+    expect(pushesOn(RENDERER_RECEIVE.SENDER_NETWORK_ERROR)).toEqual([])
+    expect(linesNaming('ENOBUFS')).toHaveLength(1)
+    expect(linesNaming('reaching the network again')).toEqual([])
+  })
+
+  it('ends the run once frames have got through for the recovery period', async () => {
+    const running = await alternatingSacn()
+    await sendFor(running, 'sacn', 1000)
+    sends = 'reachable'
+
+    await sendFor(running, 'sacn', NETWORK_SENDER_RECOVERY_MS - 200)
+    expect(pushesOn(RENDERER_RECEIVE.SENDER_NETWORK_STATE)).toHaveLength(1)
+
+    await sendFor(running, 'sacn', 400)
+    expect(pushesOn(RENDERER_RECEIVE.SENDER_NETWORK_STATE)).toEqual([
+      { sender: 'sacn', failing: true, error: 'send ENOBUFS 239.255.0.1:5568' },
+      { sender: 'sacn', failing: false },
+    ])
+    expect(linesNaming('reaching the network again')).toHaveLength(1)
+  })
+
+  it('turns itself off with one toast five seconds after the last frame got through', async () => {
+    const running = await alternatingSacn()
+    await sendFor(running, 'sacn', 2000)
+    sends = 'unreachable'
+
+    await sendFor(running, 'sacn', 4800)
+    expect(running.isSenderEnabled('sacn')).toBe(true)
+    expect(pushesOn(RENDERER_RECEIVE.SENDER_NETWORK_STATE)).toHaveLength(1)
+
+    await sendFor(running, 'sacn', 500)
+    await jest.advanceTimersByTimeAsync(500)
+
+    expect(running.isSenderEnabled('sacn')).toBe(false)
+    expect(pushesOn(RENDERER_RECEIVE.SENDER_NETWORK_ERROR)).toEqual([
+      { sender: 'sacn', error: 'send ENOBUFS 239.255.0.1:5568', autoDisabled: true },
+    ])
   })
 })
 

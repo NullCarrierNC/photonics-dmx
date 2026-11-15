@@ -23,6 +23,12 @@ export const OPEN_DMX_REFRESH_RATE_HZ_MIN = 1
  */
 export const NETWORK_SENDER_FAILURE_DISABLE_MS = 5000
 
+/**
+ * How long a network sender's frames must keep reaching the network, with no send failing, before
+ * its run of failed sends ends (ms).
+ */
+export const NETWORK_SENDER_RECOVERY_MS = 1000
+
 /** Default Enttec Pro USB send rate (Hz). */
 export const ENTTEC_PRO_DEFAULT_REFRESH_RATE_HZ = DMX_OUTPUT_REFRESH_RATE_HZ_MAX
 
