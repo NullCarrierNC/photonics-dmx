@@ -36,6 +36,8 @@ export const LIFECYCLE_RUN_EXPIRY_MS = 30_000
 export interface IGraphExecutionSession {
   getCueLevelVarStore(): Map<string, VariableValue>
   getGroupLevelVarStore(): Map<string, VariableValue>
+  /** The store every cue group on the sequencer shares. Without it the engine keeps its own. */
+  getCrossGroupVarStore?(): Map<string, VariableValue>
   consumeInitialClearPolicy(): boolean
   /** For cue: has cue-started already fired this activation (so we don't re-run cue-started). */
   hasCueStartedFired?(): boolean
@@ -171,6 +173,7 @@ export class GraphExecutionEngine {
         revisitPolicy: this.policy.revisitPolicy,
         debug: this.debug,
         unknownValues: this.unknownValues,
+        crossGroupVarStore: this.session.getCrossGroupVarStore?.(),
       },
     )
     return this.nodeEngine

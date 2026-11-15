@@ -117,7 +117,7 @@ const VariableRegistry: React.FC<VariableRegistryProps> = ({
     const newVar: VariableDefinition = {
       name: formData.name,
       type: formData.type as VariableType,
-      scope: formData.scope as 'cue' | 'cue-group',
+      scope: formData.scope ?? 'cue',
       initialValue: formData.initialValue,
       description: formData.description,
       isParameter: formData.isParameter,
@@ -289,6 +289,7 @@ const VariableRegistry: React.FC<VariableRegistryProps> = ({
         activeMode={activeMode}
         cueKind={cueKind}
         isEffectMode={isEffectMode}
+        showScope={!isEffectMode && showDialog === 'cue'}
         editingVar={editingVar}
       />
 

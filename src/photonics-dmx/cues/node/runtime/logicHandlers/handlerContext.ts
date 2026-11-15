@@ -74,7 +74,7 @@ export interface HandlerCtx {
   variableDefinitions: VariableDefinition[]
   /** Needed directly by `frame-gate`, which keeps its counter in an internal cue-store key. */
   cueLevelVarStore: Map<string, VariableValue>
-  /** Resolves a variable name to the store its declared scope puts it in (cue vs cue-group). */
+  /** Resolves a variable name to the store its declared scope puts it in. */
   getVarStore: (varName: string) => Map<string, VariableValue>
   /** Once-only warning key for a degenerate input, carrying the rig id so a node that is fine on
    *  one rig and degenerate on another warns per rig. */

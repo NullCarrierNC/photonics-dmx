@@ -74,6 +74,14 @@ export abstract class BaseNodeCue implements INetCue {
     sequencer: ILightingController,
   ): Map<string, VariableValue> | undefined
 
+  /**
+   * The cross-group store this cue's session starts from. Lighting cues share one per sequencer so
+   * a cue can hand state to a cue in another group, motion cues start fresh.
+   */
+  protected abstract crossGroupStoreFor(
+    sequencer: ILightingController,
+  ): Map<string, VariableValue> | undefined
+
   /** Whether a stop leaves already-submitted effects on the sequencer. */
   protected abstract get skipEffectRemovalOnStop(): boolean
 
@@ -107,7 +115,10 @@ export abstract class BaseNodeCue implements INetCue {
     if (!state) {
       state = {
         engine: null,
-        session: new CueSession(this.sessionStoreFor(sequencer)),
+        session: new CueSession(
+          this.sessionStoreFor(sequencer),
+          this.crossGroupStoreFor(sequencer),
+        ),
         leftEffects: new Map(),
         leftMotionPatterns: new Set(),
       }

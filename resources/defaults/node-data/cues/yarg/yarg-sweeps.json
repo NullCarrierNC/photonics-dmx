@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 6,
+  "cueVersion": 7,
   "mode": "yarg",
   "group": {
     "id": "yarg-sweeps",
@@ -21069,6 +21069,41 @@
             ]
           },
           {
+            "id": "cue-sweeps-stomp-start-count",
+            "type": "logic",
+            "logicType": "cue-data",
+            "dataProperty": "execution-count",
+            "assignTo": "executionCount"
+          },
+          {
+            "id": "cue-sweeps-stomp-start-repick",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": ">",
+            "left": {
+              "source": "variable",
+              "name": "executionCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "cue-sweeps-stomp-start-dark",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "stompState"
+            },
+            "right": {
+              "source": "literal",
+              "value": 0
+            }
+          },
+          {
             "id": "cue-sweeps-stomp-measure-stage-front",
             "type": "logic",
             "logicType": "config-data",
@@ -21707,7 +21742,7 @@
             "label": "Notes",
             "title": "One wipe per keyframe",
             "style": "notes",
-            "note": "Each keyframe runs the next wipe, lit and dark in turn, through yellow, red and green. A bar comet in the lit colour runs only while the stage is lit."
+            "note": "Each keyframe runs the next wipe, lit and dark in turn, through yellow, red and green, starting dark when it takes over a running section that was dark. A bar comet in the lit colour runs only while the stage is lit."
           },
           {
             "id": "cue-sweeps-stomp-note-2",
@@ -21715,7 +21750,15 @@
             "label": "Notes",
             "title": "Shared state",
             "style": "notes",
-            "note": "stompState is shared with the group, so Silhouettes Spotlight can pick up where Stomp left off."
+            "note": "stompState is shared with every group, so Silhouettes Spotlight and a re-picked Stomp can pick up where Stomp left off."
+          },
+          {
+            "id": "cue-sweeps-stomp-note-3",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Re-pick",
+            "style": "notes",
+            "note": "An execution count above 1 at cue-started means YARG was already sending Stomp, so this Stomp is taking over a running section and keeps its carried phase."
           }
         ]
       },
@@ -21859,6 +21902,24 @@
           "to": "cue-sweeps-stomp-hold-dark-green"
         },
         {
+          "from": "cue-sweeps-stomp-stage-all",
+          "to": "cue-sweeps-stomp-start-count"
+        },
+        {
+          "from": "cue-sweeps-stomp-start-count",
+          "to": "cue-sweeps-stomp-start-repick"
+        },
+        {
+          "from": "cue-sweeps-stomp-start-repick",
+          "to": "cue-sweeps-stomp-start-dark",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-sweeps-stomp-start-dark",
+          "to": "cue-sweeps-stomp-set-off-green",
+          "fromPort": "true"
+        },
+        {
           "from": "cue-sweeps-stomp-on-measure",
           "to": "cue-sweeps-stomp-measure-stage-front"
         },
@@ -21925,217 +21986,233 @@
       "layout": {
         "nodePositions": {
           "cue-sweeps-stomp-start": {
-            "x": 161.43483411893249,
+            "x": 446.4348341189325,
             "y": 0.016725316643714905
           },
           "cue-sweeps-stomp-stage-front": {
-            "x": 122.47940021008253,
+            "x": 407.47940021008253,
             "y": 85.88151689339429
           },
           "cue-sweeps-stomp-stage-back": {
-            "x": 126.4633709564805,
+            "x": 411.4633709564805,
             "y": 189.81326796021312
           },
           "cue-sweeps-stomp-stage-front-rev": {
-            "x": 146.78358488343656,
+            "x": 431.78358488343656,
             "y": 299.98109598923475
           },
           "cue-sweeps-stomp-stage-back-rev": {
-            "x": 137.59753225371242,
+            "x": 422.5975322537124,
             "y": 399.6567294583656
           },
           "cue-sweeps-stomp-stage-back-count": {
-            "x": 132.22377332672477,
+            "x": 417.22377332672477,
             "y": 499.320755709894
           },
           "cue-sweeps-stomp-stage-has-back": {
-            "x": 139.92435367777944,
+            "x": 424.92435367777944,
             "y": 605.7674031262286
           },
           "cue-sweeps-stomp-stage-rows": {
-            "x": 10.65263762511313,
+            "x": 295.65263762511313,
             "y": 728.6696376572363
           },
           "cue-sweeps-stomp-stage-left": {
-            "x": 264.5958953127265,
+            "x": 549.5958953127265,
             "y": 729.3745766310021
           },
           "cue-sweeps-stomp-stage-right": {
-            "x": 265.3192058522254,
+            "x": 550.3192058522254,
             "y": 836.3457035878673
           },
           "cue-sweeps-stomp-stage-answer": {
-            "x": 144.8005730304867,
+            "x": 429.8005730304867,
             "y": 946.0904861553572
           },
           "cue-sweeps-stomp-stage-lead-rev": {
-            "x": 150.3802741523832,
+            "x": 435.3802741523832,
             "y": 1045.574592213612
           },
           "cue-sweeps-stomp-stage-all": {
-            "x": 119.14402664080262,
+            "x": 404.1440266408026,
             "y": 1148.3563649961725
           },
+          "cue-sweeps-stomp-start-count": {
+            "x": 416.1565391626209,
+            "y": 1254.9577271025628
+          },
+          "cue-sweeps-stomp-start-repick": {
+            "x": 404.6276005785912,
+            "y": 1359.7911698129028
+          },
+          "cue-sweeps-stomp-start-dark": {
+            "x": 272.53039429336786,
+            "y": 1483.4626556001604
+          },
+          "cue-sweeps-stomp-set-off-green": {
+            "x": 155.95612165145576,
+            "y": 1605.0781921255402
+          },
+          "cue-sweeps-stomp-clear-comet-green": {
+            "x": 150.24565775506198,
+            "y": 1706.1061956621706
+          },
+          "cue-sweeps-stomp-wipe-dark-green": {
+            "x": 4.016406370326877,
+            "y": 1843.7625556746498
+          },
+          "cue-sweeps-stomp-hold-dark-green": {
+            "x": 290.9456398524344,
+            "y": 1847.5756649291143
+          },
           "cue-sweeps-stomp-called": {
-            "x": 658.2931934297085,
+            "x": 943.2931934297085,
             "y": 2.438907538075
           },
           "cue-sweeps-stomp-set-on-yellow": {
-            "x": 647.993621321395,
+            "x": 932.993621321395,
             "y": 83.61318639758974
           },
           "cue-sweeps-stomp-wipe-yellow": {
-            "x": 516.6845418196172,
+            "x": 801.6845418196172,
             "y": 181.17709070863202
           },
           "cue-sweeps-stomp-hold-yellow": {
-            "x": 796.1549153365195,
+            "x": 1081.1549153365195,
             "y": 182.40987381804734
           },
           "cue-sweeps-stomp-set-off-yellow": {
-            "x": 782.3735434412956,
+            "x": 1067.3735434412956,
             "y": 321.3087365110405
           },
           "cue-sweeps-stomp-clear-comet-yellow": {
-            "x": 784.1210540235043,
+            "x": 1069.1210540235043,
             "y": 425.1674542850815
           },
           "cue-sweeps-stomp-wipe-dark-yellow": {
-            "x": 560.9961831271648,
+            "x": 845.9961831271648,
             "y": 565.1137076430023
           },
           "cue-sweeps-stomp-hold-dark-yellow": {
-            "x": 1002.2568625248969,
+            "x": 1287.2568625248969,
             "y": 564.9721510461532
           },
           "cue-sweeps-stomp-set-on-red": {
-            "x": 1001.6218099612743,
+            "x": 1286.6218099612743,
             "y": 705.5681599965319
           },
           "cue-sweeps-stomp-wipe-red": {
-            "x": 848.4454637281597,
+            "x": 1133.4454637281597,
             "y": 805.2006358481012
           },
           "cue-sweeps-stomp-hold-red": {
-            "x": 1128.756191495806,
+            "x": 1413.756191495806,
             "y": 802.4597884062678
           },
           "cue-sweeps-stomp-set-off-red": {
-            "x": 1125.6087941862643,
+            "x": 1410.6087941862643,
             "y": 943.5788934878074
           },
           "cue-sweeps-stomp-clear-comet-red": {
-            "x": 1131.9243723656982,
+            "x": 1416.9243723656982,
             "y": 1043.5649764789268
           },
           "cue-sweeps-stomp-wipe-dark-red": {
-            "x": 907.1010843589902,
+            "x": 1192.1010843589902,
             "y": 1184.170883263927
           },
           "cue-sweeps-stomp-hold-dark-red": {
-            "x": 1334.588110929355,
+            "x": 1619.588110929355,
             "y": 1185.1830728272907
           },
           "cue-sweeps-stomp-set-on-green": {
-            "x": 1342.0022443216294,
+            "x": 1627.0022443216294,
             "y": 1324.436714222189
           },
           "cue-sweeps-stomp-wipe-green": {
-            "x": 1193.011116212234,
+            "x": 1478.011116212234,
             "y": 1422.1438455847092
           },
           "cue-sweeps-stomp-hold-green": {
-            "x": 1460.8701766002923,
+            "x": 1745.8701766002923,
             "y": 1423.4115353729576
           },
-          "cue-sweeps-stomp-set-off-green": {
-            "x": 1483.4561216514558,
-            "y": 1563.0781921255402
-          },
-          "cue-sweeps-stomp-clear-comet-green": {
-            "x": 1477.745657755062,
-            "y": 1664.1061956621706
-          },
-          "cue-sweeps-stomp-wipe-dark-green": {
-            "x": 1331.5164063703269,
-            "y": 1801.7625556746498
-          },
-          "cue-sweeps-stomp-hold-dark-green": {
-            "x": 1618.4456398524344,
-            "y": 1805.5756649291143
-          },
           "cue-sweeps-stomp-on-measure": {
-            "x": 2146.654521550983,
+            "x": 2296.654521550983,
             "y": 2.2567267077974975
           },
           "cue-sweeps-stomp-measure-stage-front": {
-            "x": 2131.620750129223,
+            "x": 2281.620750129223,
             "y": 84.96753930067644
           },
           "cue-sweeps-stomp-measure-stage-back": {
-            "x": 2133.435299888253,
+            "x": 2283.435299888253,
             "y": 194.8891299557872
           },
           "cue-sweeps-stomp-measure-stage-front-rev": {
-            "x": 2138.3633991423994,
+            "x": 2288.3633991423994,
             "y": 298.6593995830044
           },
           "cue-sweeps-stomp-measure-stage-back-rev": {
-            "x": 2134.9885805658996,
+            "x": 2284.9885805658996,
             "y": 397.12256345292553
           },
           "cue-sweeps-stomp-measure-stage-back-count": {
-            "x": 2127.3572943601757,
+            "x": 2277.3572943601757,
             "y": 502.5620793621056
           },
           "cue-sweeps-stomp-measure-stage-has-back": {
-            "x": 2125.926008615643,
+            "x": 2275.926008615643,
             "y": 609.9418414896354
           },
           "cue-sweeps-stomp-measure-stage-rows": {
-            "x": 1996.1668274439871,
+            "x": 2146.166827443987,
             "y": 731.3662515203469
           },
           "cue-sweeps-stomp-measure-stage-left": {
-            "x": 2260.5270545966923,
+            "x": 2410.5270545966923,
             "y": 727.7383621633053
           },
           "cue-sweeps-stomp-measure-stage-right": {
-            "x": 2275.3253011535853,
+            "x": 2425.3253011535853,
             "y": 839.5626628552563
           },
           "cue-sweeps-stomp-measure-stage-answer": {
-            "x": 2126.0285639707,
+            "x": 2276.0285639707,
             "y": 945.718922176864
           },
           "cue-sweeps-stomp-measure-stage-lead-rev": {
-            "x": 2132.837505284697,
+            "x": 2282.837505284697,
             "y": 1048.6060094349086
           },
           "cue-sweeps-stomp-measure-stage-all": {
-            "x": 2138.8711424898356,
+            "x": 2288.8711424898356,
             "y": 1148.4649310004897
           },
           "cue-sweeps-stomp-measure-lit": {
-            "x": 2135.3179603107274,
+            "x": 2285.3179603107274,
             "y": 1254.7080283686519
           },
           "cue-sweeps-stomp-measure-comet": {
-            "x": 1987.6448170300573,
+            "x": 2137.6448170300573,
             "y": 1376.1511096348986
           },
           "cue-sweeps-stomp-note-1": {
-            "x": 161.43483411893249,
+            "x": 446.4348341189325,
             "y": -159.98327468335629
           },
           "cue-sweeps-stomp-note-2": {
-            "x": 161.43483411893249,
+            "x": 446.4348341189325,
             "y": -299.9832746833563
+          },
+          "cue-sweeps-stomp-note-3": {
+            "x": 446.4348341189325,
+            "y": -159.98327468335629
           }
         },
         "viewport": {
-          "x": -257.2417270420119,
-          "y": -364.59714634215925,
+          "x": -311.0031403214671,
+          "y": -380.34714634215925,
           "zoom": 0.75
         }
       },
@@ -22213,8 +22290,15 @@
         {
           "name": "stompState",
           "type": "number",
-          "scope": "cue-group",
+          "scope": "cross-group",
           "initialValue": 1,
+          "isParameter": false
+        },
+        {
+          "name": "executionCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
           "isParameter": false
         },
         {
@@ -27790,8 +27874,8 @@
         {
           "name": "stompState",
           "type": "number",
-          "scope": "cue-group",
-          "initialValue": 0,
+          "scope": "cross-group",
+          "initialValue": 1,
           "isParameter": false
         },
         {

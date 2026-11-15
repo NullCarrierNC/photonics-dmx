@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 27,
+  "cueVersion": 28,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
@@ -4665,7 +4665,7 @@
     {
       "id": "cue-skv2-stomp",
       "name": "Stomp",
-      "description": "Five groups toggle on and off with each keyframe: front q1 yellow, front q4 red, back q1 red, back q4 yellow, inner green. Records its on/off state in shared group state for Silhouettes Spotlight.",
+      "description": "Five groups toggle on and off with each keyframe: front q1 yellow, front q4 red, back q1 red, back q4 yellow, inner green. Records its on/off state for Silhouettes Spotlight and a re-picked Stomp.",
       "cueType": "Stomp",
       "style": "primary",
       "kind": "lighting",
@@ -4675,6 +4675,11 @@
             "id": "cue-skv2-stomp-called",
             "type": "event",
             "eventType": "cue-called"
+          },
+          {
+            "id": "cue-skv2-stomp-start",
+            "type": "event",
+            "eventType": "cue-started"
           }
         ],
         "actions": [
@@ -5105,6 +5110,41 @@
               "source": "literal",
               "value": 0
             }
+          },
+          {
+            "id": "cue-skv2-stomp-start-dark",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "stompState"
+            },
+            "right": {
+              "source": "literal",
+              "value": 0
+            }
+          },
+          {
+            "id": "cue-skv2-stomp-start-count",
+            "type": "logic",
+            "logicType": "cue-data",
+            "dataProperty": "execution-count",
+            "assignTo": "executionCount"
+          },
+          {
+            "id": "cue-skv2-stomp-start-repick",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": ">",
+            "left": {
+              "source": "variable",
+              "name": "executionCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 1
+            }
           }
         ],
         "eventRaisers": [],
@@ -5117,7 +5157,7 @@
             "label": "Notes",
             "title": "Cue called -> toggle",
             "style": "notes",
-            "note": "Publishes stompState=1 and lights the five groups together, then publishes stompState=0 and holds the rig black. One keyframe per state, looped via cue-called."
+            "note": "Publishes stompState=1 and lights the five groups together, then publishes stompState=0 and holds the rig black. One keyframe per state, looped via cue-called. Taking over a running section that was black, cue-started holds the rig black until the first keyframe."
           },
           {
             "id": "cue-skv2-stomp-note-2",
@@ -5133,7 +5173,15 @@
             "label": "Important",
             "title": "Shared state handoff",
             "style": "important",
-            "note": "stompState (cue-group scope) records the on/off look so Silhouettes Spotlight can reproduce it after Stomp."
+            "note": "stompState (cross-group scope) records the on/off look so Silhouettes Spotlight can reproduce it after Stomp, and a re-picked Stomp starts in it."
+          },
+          {
+            "id": "cue-skv2-stomp-note-4",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Re-pick",
+            "style": "notes",
+            "note": "An execution count above 1 at cue-started means YARG was already sending Stomp, so this Stomp is taking over a running section and keeps its carried phase."
           }
         ]
       },
@@ -5169,6 +5217,24 @@
         {
           "from": "cue-skv2-stomp-setoff",
           "to": "cue-skv2-stomp-off"
+        },
+        {
+          "from": "cue-skv2-stomp-start",
+          "to": "cue-skv2-stomp-start-count"
+        },
+        {
+          "from": "cue-skv2-stomp-start-count",
+          "to": "cue-skv2-stomp-start-repick"
+        },
+        {
+          "from": "cue-skv2-stomp-start-repick",
+          "to": "cue-skv2-stomp-start-dark",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-skv2-stomp-start-dark",
+          "to": "cue-skv2-stomp-setoff",
+          "fromPort": "true"
         }
       ],
       "layout": {
@@ -5220,6 +5286,26 @@
           "cue-skv2-stomp-note-3": {
             "x": 831.2819562255406,
             "y": 147.98564709974698
+          },
+          "cue-skv2-stomp-start": {
+            "x": 20,
+            "y": 4
+          },
+          "cue-skv2-stomp-start-dark": {
+            "x": 20,
+            "y": 860
+          },
+          "cue-skv2-stomp-start-count": {
+            "x": 20,
+            "y": 300
+          },
+          "cue-skv2-stomp-start-repick": {
+            "x": 20,
+            "y": 580
+          },
+          "cue-skv2-stomp-note-4": {
+            "x": -360,
+            "y": 560
           }
         },
         "viewport": {
@@ -5230,9 +5316,16 @@
       },
       "variables": [
         {
+          "name": "executionCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
           "name": "stompState",
           "type": "number",
-          "scope": "cue-group",
+          "scope": "cross-group",
           "initialValue": 1,
           "isParameter": false
         }
@@ -7066,8 +7159,8 @@
         {
           "name": "stompState",
           "type": "number",
-          "scope": "cue-group",
-          "initialValue": 0,
+          "scope": "cross-group",
+          "initialValue": 1,
           "isParameter": false
         }
       ],

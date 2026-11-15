@@ -40,7 +40,7 @@ export const variableHandler: LogicHandler<'variable'> = (logicNode, ctx) => {
 export const indexedVariableHandler: LogicHandler<'indexed-variable'> = (logicNode, ctx) => {
   const { context, variableDefinitions, getVarStore } = ctx
   // Read or write one slot of a `${varName}#${index}` family. The slot lives in the same store the
-  // base `varName` is declared in (cue vs cue-group), so a family of latches clears on activation.
+  // base `varName` is declared in, so a family of cue-scoped latches clears on activation.
   const rawIndex = resolveNumber(logicNode.index, context, variableDefinitions)
   const index = Math.floor(isNaN(rawIndex) ? 0 : rawIndex)
   const slotKey = `${logicNode.varName}#${index}`

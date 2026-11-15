@@ -153,6 +153,12 @@ export class EffectCompiler extends AbstractGraphBuilder {
         `variable '${groupScoped.name}' is scoped to the cue group, which an effect does not have. Scope it to the cue.`,
       )
     }
+    const crossScoped = definition.variables?.find((variable) => variable.scope === 'cross-group')
+    if (crossScoped) {
+      throw new EffectCompilationError(
+        `variable '${crossScoped.name}' is shared across cue groups, which an effect has no part in. Scope it to the cue.`,
+      )
+    }
 
     return {
       definition,

@@ -469,11 +469,11 @@ export abstract class BaseNodeExecutionEngine {
   }
 
   /**
-   * Look up a variable in the context's stores, cue-level then group-level. An effect keeps its
-   * variables in the cue-level store and has an empty group store.
+   * Look up a variable in the context's stores, cue-level, then group-level, then cross-group. An
+   * effect keeps its variables in the cue-level store and has empty shared stores.
    */
   protected lookupVar(varName: string, context: ExecutionContext): VariableValue | undefined {
-    return context.cueLevelVarStore.get(varName) ?? context.groupLevelVarStore.get(varName)
+    return context.readVariable(varName)
   }
 
   /**
@@ -508,13 +508,14 @@ export abstract class BaseNodeExecutionEngine {
     }
   }
 
-  /** Resolve the var store that owns a given variable (cue/group split or effect-local). */
+  /** Resolve the var store that owns a given variable (by declared scope, or effect-local). */
   protected getVarStore(varName: string, context: ExecutionContext): Map<string, VariableValue> {
     return getVariableStore(
       varName,
       this.variableDefinitions,
       context.cueLevelVarStore,
       context.groupLevelVarStore,
+      context.crossGroupVarStore,
     )
   }
 

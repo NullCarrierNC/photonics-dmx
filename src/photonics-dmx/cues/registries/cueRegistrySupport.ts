@@ -50,6 +50,19 @@ export function releaseGroupFrom(group: ReleasableGroup): void {
   }
 }
 
+/** The store `stores` keeps for `sequencer`, made on first use. */
+export function sequencerStore<V>(
+  stores: Map<ILightingController, Map<string, V>>,
+  sequencer: ILightingController,
+): Map<string, V> {
+  let store = stores.get(sequencer)
+  if (!store) {
+    store = new Map()
+    stores.set(sequencer, store)
+  }
+  return store
+}
+
 /**
  * Drop one group's shared variables on every sequencer, and a sequencer's entry once it holds no
  * group's. Idempotent, so every cue in a group can call it for the group.

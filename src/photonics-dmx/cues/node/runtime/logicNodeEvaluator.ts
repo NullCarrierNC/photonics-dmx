@@ -72,7 +72,13 @@ export function evaluateLogicNode(
     variableDefinitions,
     cueLevelVarStore,
     getVarStore: (varName: string) =>
-      getVariableStore(varName, variableDefinitions, cueLevelVarStore, groupLevelVarStore),
+      getVariableStore(
+        varName,
+        variableDefinitions,
+        cueLevelVarStore,
+        groupLevelVarStore,
+        context.crossGroupVarStore,
+      ),
     degenerateKey: (suffix: string) => `${lightManager?.rigId ?? ''}:${cueId}:${nodeId}:${suffix}`,
     rigSuffix: rigLabel ? ` [rig: ${rigLabel}]` : '',
     debugOutput: evaluatorContext.debugOutput,

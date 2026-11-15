@@ -265,4 +265,55 @@ describe('VariableRegistry', () => {
       within(dialog).getByText("'Bleu' is not a known Color and the list plays without it"),
     ).toBeTruthy()
   })
+
+  describe('a variable a cue declares', () => {
+    function renderWithCue() {
+      const onVariablesChange = jest.fn()
+      const doc = cueDoc()
+      ;(doc.file as unknown as { cues: unknown[] }).cues = [
+        { id: 'c1', name: 'Cue', variables: [] },
+      ]
+      renderWithProviders(
+        <VariableRegistry
+          editorDoc={doc}
+          selectedCueId="c1"
+          onVariablesChange={onVariablesChange}
+          getVariableReferences={() => []}
+        />,
+      )
+      return { onVariablesChange }
+    }
+
+    it('saves the scope picked for it', () => {
+      const { onVariablesChange } = renderWithCue()
+      fireEvent.click(screen.getAllByRole('button', { name: '+ Add' })[1])
+      fireEvent.change(screen.getByPlaceholderText('variableName'), { target: { value: 'phase' } })
+      fireEvent.change(screen.getByLabelText('Shared by'), { target: { value: 'cross-group' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      expect(onVariablesChange).toHaveBeenCalledWith(
+        [groupVar],
+        [expect.objectContaining({ name: 'phase', scope: 'cross-group' })],
+      )
+    })
+
+    it('offers each scope by who shares it', () => {
+      renderWithCue()
+      fireEvent.click(screen.getAllByRole('button', { name: '+ Add' })[1])
+
+      const options = within(screen.getByLabelText('Shared by')).getAllByRole('option')
+      expect(options.map((option) => option.textContent)).toEqual([
+        'This cue',
+        'Cues in this group',
+        'Cues in every group',
+      ])
+    })
+
+    it('leaves the scope off a group variable', () => {
+      renderRegistry()
+      fireEvent.click(screen.getAllByRole('button', { name: '+ Add' })[0])
+
+      expect(screen.queryByLabelText('Shared by')).toBeNull()
+    })
+  })
 })

@@ -67,6 +67,8 @@ export interface NodeExecutionEngineOptions {
   onContextLifecycle?: (contextId: string, event: ContextLifecycleEvent) => void
   /** Re-entry policy; defaults to 'strict'. */
   revisitPolicy?: RevisitPolicy
+  /** The store every cue group on the sequencer shares. Without one the engine keeps its own. */
+  crossGroupVarStore?: Map<string, VariableValue>
   /** Turns debug logging on at runtime. */
   debug?: NodeCueDebugSwitch
   /** The loaded cue's warnings. An engine given none keeps its own, with the strobe group empty. */
@@ -78,6 +80,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
   private cueId: string
   private cueLevelVarStore: Map<string, VariableValue>
   private groupLevelVarStore: Map<string, VariableValue>
+  private crossGroupVarStore: Map<string, VariableValue>
   private effectRegistry: EffectRegistry
   private activeEffectEngines: Map<string, RaisedEffect> = new Map()
   /** Node IDs that have emitted 'activated' but not yet 'deactivated', so cancelAll can flush them. */
@@ -117,6 +120,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
     this.cueId = cueId
     this.cueLevelVarStore = cueLevelVarStore
     this.groupLevelVarStore = groupLevelVarStore
+    this.crossGroupVarStore = options.crossGroupVarStore ?? new Map()
     this.effectRegistry = effectRegistry
     this.onContextLifecycle = options.onContextLifecycle
     this.revisitPolicyValue = options.revisitPolicy ?? 'strict'
@@ -301,7 +305,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
   }
 
   private getVariableValue(name: string, context: ExecutionContext): VariableValue | undefined {
-    return context.cueLevelVarStore.get(name) ?? context.groupLevelVarStore.get(name)
+    return context.readVariable(name)
   }
 
   /**
@@ -334,6 +338,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
         this.cueLevelVarStore,
         this.groupLevelVarStore,
         this.unknownValues,
+        this.crossGroupVarStore,
       )
       context.frameHoldMs = options?.frameHoldMs
 
@@ -623,6 +628,7 @@ export class NodeExecutionEngine extends BaseNodeExecutionEngine {
         this.cueLevelVarStore,
         this.groupLevelVarStore,
         this.unknownValues,
+        this.crossGroupVarStore,
       )
 
       // Set up callbacks

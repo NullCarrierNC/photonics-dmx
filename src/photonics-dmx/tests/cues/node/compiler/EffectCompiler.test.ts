@@ -169,6 +169,15 @@ describe('EffectCompiler', () => {
       )
     })
 
+    it('throws when an effect variable is shared across cue groups', () => {
+      expectCompileError(
+        buildYargEffect({
+          variables: [{ name: 'base', type: 'number', scope: 'cross-group', initialValue: 5 }],
+        }),
+        "variable 'base' is shared across cue groups, which an effect has no part in.",
+      )
+    })
+
     it('should compile effect with parameter variables', () => {
       const effect = buildYargEffect({
         variables: [

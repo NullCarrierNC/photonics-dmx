@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 5,
+  "cueVersion": 6,
   "mode": "yarg",
   "group": {
     "id": "yarg-wash",
@@ -14743,6 +14743,41 @@
               "source": "literal",
               "value": 0
             }
+          },
+          {
+            "id": "cue-wash-stomp-start-count",
+            "type": "logic",
+            "logicType": "cue-data",
+            "dataProperty": "execution-count",
+            "assignTo": "executionCount"
+          },
+          {
+            "id": "cue-wash-stomp-start-repick",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": ">",
+            "left": {
+              "source": "variable",
+              "name": "executionCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "cue-wash-stomp-start-dim",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "stompState"
+            },
+            "right": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
         "eventRaisers": [],
@@ -15162,10 +15197,18 @@
             "label": "Notes",
             "title": "Keyframe toggle and stompState",
             "style": "notes",
-            "note": "Starts lit, then each keyframe flips it dim or lit. It sets stompState (1 lit, 0 dim) for Silhouettes Spotlight to read."
+            "note": "Starts lit, or dim when it takes over a running section that was dim, then each keyframe flips it. It sets stompState (1 lit, 0 dim), shared by every group, for Silhouettes Spotlight and a re-picked Stomp to read."
           },
           {
             "id": "cue-wash-stomp-note-3",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Re-pick",
+            "style": "notes",
+            "note": "An execution count above 1 at cue-started means YARG was already sending Stomp, so this Stomp is taking over a running section and keeps its carried phase."
+          },
+          {
+            "id": "cue-wash-stomp-note-4",
             "type": "notes",
             "label": "Notes",
             "title": "Drums",
@@ -15354,96 +15397,114 @@
         {
           "from": "cue-wash-stomp-set-off",
           "to": "cue-wash-stomp-down"
+        },
+        {
+          "from": "cue-wash-stomp-read-all",
+          "to": "cue-wash-stomp-start-count"
+        },
+        {
+          "from": "cue-wash-stomp-start-count",
+          "to": "cue-wash-stomp-start-repick"
+        },
+        {
+          "from": "cue-wash-stomp-start-repick",
+          "to": "cue-wash-stomp-start-dim",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-wash-stomp-start-dim",
+          "to": "cue-wash-stomp-set-off",
+          "fromPort": "true"
         }
       ],
       "layout": {
         "nodePositions": {
           "cue-wash-stomp-start": {
-            "x": 729.3463730569929,
+            "x": 869.3463730569929,
             "y": 2.7940789335407317
           },
           "cue-wash-stomp-read-front": {
-            "x": 688.7812830004841,
+            "x": 828.7812830004841,
             "y": 83.3147776722908
           },
           "cue-wash-stomp-read-back": {
-            "x": 692.218741344288,
+            "x": 832.218741344288,
             "y": 191.29897528421134
           },
           "cue-wash-stomp-read-frontRight": {
-            "x": 701.1317209396511,
+            "x": 841.1317209396511,
             "y": 298.690142209176
           },
           "cue-wash-stomp-read-backRight": {
-            "x": 702.7008955795318,
+            "x": 842.7008955795318,
             "y": 405.37512989575043
           },
           "cue-wash-stomp-tempo-start": {
-            "x": 720.7138034459203,
+            "x": 860.7138034459203,
             "y": 518.6858918834478
           },
           "cue-wash-stomp-half-start": {
-            "x": 701.5785879455507,
+            "x": 841.5785879455507,
             "y": 617.8367563947104
           },
           "cue-wash-stomp-coat-start": {
-            "x": 698.551114955917,
+            "x": 838.551114955917,
             "y": 713.1370903081261
           },
           "cue-wash-stomp-lift-start": {
-            "x": 713.5327797885984,
+            "x": 853.5327797885984,
             "y": 815.1498229647987
           },
           "cue-wash-stomp-rest-start": {
-            "x": 714.8233540933579,
+            "x": 854.8233540933579,
             "y": 913.7929318887182
           },
           "cue-wash-stomp-breath-in-start": {
-            "x": 701.1597514692694,
+            "x": 841.1597514692694,
             "y": 1018.7006926145405
           },
           "cue-wash-stomp-breath-top-start": {
-            "x": 714.0751721281558,
+            "x": 854.0751721281558,
             "y": 1118.3913049092516
           },
           "cue-wash-stomp-breath-out-start": {
-            "x": 713.2360666748136,
+            "x": 853.2360666748136,
             "y": 1214.8380651506595
           },
           "cue-wash-stomp-bridge-start": {
-            "x": 714.455533567816,
+            "x": 854.455533567816,
             "y": 1313.840829494875
           },
           "cue-wash-stomp-front-count": {
-            "x": 700.2374339979142,
+            "x": 840.2374339979142,
             "y": 1418.977577552665
           },
           "cue-wash-stomp-front-has-inner": {
-            "x": 707.3925821725279,
+            "x": 847.3925821725279,
             "y": 1521.8857964761555
           },
           "cue-wash-stomp-read-front-inner": {
-            "x": 559.255672397092,
+            "x": 699.255672397092,
             "y": 1643.1118934382685
           },
           "cue-wash-stomp-back-count": {
-            "x": 696.1799317039549,
+            "x": 836.1799317039549,
             "y": 1754.2336834901944
           },
           "cue-wash-stomp-back-has-inner": {
-            "x": 695.5788530670106,
+            "x": 835.5788530670106,
             "y": 1861.862811693456
           },
           "cue-wash-stomp-read-back-inner": {
-            "x": 569.5802127774805,
+            "x": 709.5802127774805,
             "y": 1984.0148063693196
           },
           "cue-wash-stomp-read-inner": {
-            "x": 715.1865368001163,
+            "x": 855.1865368001163,
             "y": 2091.9026665519923
           },
           "cue-wash-stomp-read-all": {
-            "x": 707.4700361695141,
+            "x": 847.4700361695141,
             "y": 2192.086357831955
           },
           "cue-wash-stomp-front": {
@@ -15470,98 +15531,114 @@
             "x": 1396.4821001570672,
             "y": 2290.981154428795
           },
+          "cue-wash-stomp-start-count": {
+            "x": 1673.1344839967787,
+            "y": 2292.986614084337
+          },
+          "cue-wash-stomp-start-repick": {
+            "x": 1690.408944139257,
+            "y": 2401.394569074735
+          },
+          "cue-wash-stomp-start-dim": {
+            "x": 1548.5423333290964,
+            "y": 2521.3336192308925
+          },
+          "cue-wash-stomp-set-off": {
+            "x": 1400.3370894212276,
+            "y": 2643.1806691954844
+          },
+          "cue-wash-stomp-down": {
+            "x": 1407.380438754335,
+            "y": 2742.7827731636353
+          },
           "cue-wash-stomp-on-cue-called": {
-            "x": 1014.0437737759203,
+            "x": 1154.0437737759203,
             "y": -1.466448103543371
           },
           "cue-wash-stomp-set-on": {
-            "x": 999.3585189078003,
+            "x": 1139.3585189078003,
             "y": 85.41797011066228
           },
           "cue-wash-stomp-up": {
-            "x": 988.1293978430331,
+            "x": 1128.129397843033,
             "y": 182.34362394129857
           },
-          "cue-wash-stomp-set-off": {
-            "x": 990.3370894212276,
-            "y": 323.18066919548437
-          },
-          "cue-wash-stomp-down": {
-            "x": 997.380438754335,
-            "y": 422.7827731636353
-          },
           "cue-wash-stomp-on-beat": {
-            "x": 1807.9369429722428,
+            "x": 2087.936942972243,
             "y": 1.6959986183792353
           },
           "cue-wash-stomp-tempo-beat": {
-            "x": 1792.6193058416247,
+            "x": 2072.6193058416247,
             "y": 83.32143005356193
           },
           "cue-wash-stomp-half-beat": {
-            "x": 1797.4670335873961,
+            "x": 2077.467033587396,
             "y": 185.23503341851756
           },
           "cue-wash-stomp-coat-beat": {
-            "x": 1806.5820830035955,
+            "x": 2086.5820830035955,
             "y": 286.00782405911013
           },
           "cue-wash-stomp-lift-beat": {
-            "x": 1809.8893744591624,
+            "x": 2089.8893744591624,
             "y": 382.18459495017305
           },
           "cue-wash-stomp-rest-beat": {
-            "x": 1788.7624096591026,
+            "x": 2068.7624096591026,
             "y": 482.9123078258708
           },
           "cue-wash-stomp-breath-in-beat": {
-            "x": 1805.327607555315,
+            "x": 2085.327607555315,
             "y": 583.8209858010523
           },
           "cue-wash-stomp-breath-top-beat": {
-            "x": 1806.046851363033,
+            "x": 2086.046851363033,
             "y": 686.7181898974814
           },
           "cue-wash-stomp-breath-out-beat": {
-            "x": 1795.5160784460604,
+            "x": 2075.5160784460604,
             "y": 782.4623004263267
           },
           "cue-wash-stomp-bridge-beat": {
-            "x": 1803.6609722189605,
+            "x": 2083.6609722189605,
             "y": 886.875470014289
           },
           "cue-wash-stomp-on-drum-kick": {
-            "x": 2210.385608660057,
+            "x": 2490.385608660057,
             "y": 2.259131185244769
           },
           "cue-wash-stomp-lift": {
-            "x": 2210.985357025638,
+            "x": 2490.985357025638,
             "y": 84.09754769224674
           },
           "cue-wash-stomp-on-drum-red": {
-            "x": 2635.818684903905,
+            "x": 2915.818684903905,
             "y": 2.563226347323507
           },
           "cue-wash-stomp-hit-yellow": {
-            "x": 2629.3441179115325,
+            "x": 2909.3441179115325,
             "y": 83.76506474800408
           },
           "cue-wash-stomp-note-1": {
-            "x": 729.3463730569929,
+            "x": 869.3463730569929,
             "y": -157.20592106645927
           },
           "cue-wash-stomp-note-2": {
-            "x": 729.3463730569929,
+            "x": 869.3463730569929,
             "y": -297.20592106645927
           },
           "cue-wash-stomp-note-3": {
-            "x": 729.3463730569929,
+            "x": 869.3463730569929,
             "y": -437.20592106645927
+          },
+          "cue-wash-stomp-note-4": {
+            "x": 869.3463730569929,
+            "y": -157.20592106645927
           }
         },
         "viewport": {
-          "x": -389.5777833221946,
-          "y": -496.47230592393316,
+          "x": -494.5777833221946,
+          "y": -664.591319536441,
           "zoom": 0.75
         }
       },
@@ -15700,9 +15777,16 @@
           "isParameter": false
         },
         {
+          "name": "executionCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
           "name": "stompState",
           "type": "number",
-          "scope": "cue-group",
+          "scope": "cross-group",
           "initialValue": 1,
           "isParameter": false
         }
@@ -20805,8 +20889,8 @@
         {
           "name": "stompState",
           "type": "number",
-          "scope": "cue-group",
-          "initialValue": 0,
+          "scope": "cross-group",
+          "initialValue": 1,
           "isParameter": false
         }
       ],
