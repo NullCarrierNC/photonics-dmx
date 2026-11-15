@@ -330,9 +330,10 @@ export class SenderLifecycleController {
   /**
    * Handles uncaught exceptions that are network sender errors. A running sender's failed send
    * counts against its failing run, the same as a failed send the sender reports itself. One that
-   * fails while the sender is still starting fails the start, through the senderErrorHandler. A
-   * failed send from a sender's port to an address it does not send its frames to is dropped:
-   * dmxnet broadcasts its ArtPollReply on every interface from the Art-Net port.
+   * fails while the sender is still starting fails the start, through the senderErrorHandler. One
+   * from a sender switched off whose stop has not settled is logged as a warning and goes no
+   * further. A failed send from a sender's port to an address it does not send its frames to is
+   * dropped: dmxnet broadcasts its ArtPollReply on every interface from the Art-Net port.
    * @returns true if the error was handled as a network sender error, false otherwise
    */
   public handleUncaughtException(error: unknown, getIsInitialized: () => boolean): boolean {
@@ -344,6 +345,11 @@ export class SenderLifecycleController {
     const senderManager = this.senderManager
     if (error.port != null) {
       senderId = senderManager.getSenderIdByPort(error.port)
+      const stopping = senderId ? null : senderManager.getStoppingSenderIdByPort(error.port)
+      if (stopping) {
+        log.warn(`A ${stopping} send failed while it stopped:`, error)
+        return true
+      }
       if (senderId && !senderManager.sendsTo(senderId, error.address)) {
         log.debug(`A ${senderId} send to ${error.address} failed:`, error)
         return true

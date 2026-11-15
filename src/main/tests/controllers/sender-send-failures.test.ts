@@ -340,16 +340,20 @@ async function runningArtNet(): Promise<{
   return { controller, senders: running, socket }
 }
 
-/** dmxnet throws a failed send from its callback, which reaches the process handler. */
+/**
+ * dmxnet throws a failed send from its callback, which reaches the process handler. Answers
+ * whether the handler took the error, or null when the callback threw nothing.
+ */
 function failTransmit(
   controller: SenderLifecycleController,
   callback: (err: Error | null) => void,
-): void {
+): boolean | null {
   try {
     callback(netError('EHOSTUNREACH', ARTNET_HOST, 6454))
   } catch (error) {
-    controller.handleUncaughtException(error, () => true)
+    return controller.handleUncaughtException(error, () => true)
   }
+  return null
 }
 
 describe('Art-Net through a failed transmit', () => {
@@ -423,6 +427,28 @@ describe('Art-Net switched back on straight after it turned itself off', () => {
     expect(reopened.length).toBeGreaterThan(0)
     expect(failed.every((s) => s.closed)).toBe(true)
     expect(lastClose).toBeLessThan(firstOpen)
+  })
+})
+
+describe('Art-Net switched off while its transmits fail', () => {
+  it.each([
+    ['the user switches it off', (running: SenderManager) => running.disableSender('artnet')],
+    ['every sender is switched off', (running: SenderManager) => running.disableAllSenders()],
+  ])('takes the failed blackout as a warning when %s', async (_, off) => {
+    const { controller, senders: running, socket } = await runningArtNet()
+    const answers: Array<boolean | null> = []
+    failEverySend(socket, (callback) => answers.push(failTransmit(controller, callback)))
+    const logged: LogEntry[] = []
+    setLogSink((entry) => logged.push(entry))
+
+    await off(running)
+
+    const naming = logged.filter((entry) => String(entry.data).includes('EHOSTUNREACH'))
+    expect(answers.length).toBeGreaterThan(0)
+    expect(answers.every((answer) => answer === true)).toBe(true)
+    expect(naming.length).toBeGreaterThan(0)
+    expect(naming.every((entry) => entry.level === 'warn')).toBe(true)
+    expect(pushesOn(RENDERER_RECEIVE.SENDER_NETWORK_ERROR)).toEqual([])
   })
 })
 

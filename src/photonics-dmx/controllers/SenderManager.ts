@@ -61,6 +61,8 @@ export class SenderManager {
   private failedDuringInit: Set<string> = new Set()
   /** Each network sender still starting, for telling which sender a failed send belongs to. */
   private startingSenders: Map<string, BaseSender> = new Map()
+  /** Each sender switched off whose stop has not settled, with its id. */
+  private readonly stoppingSenders = new Map<BaseSender, string>()
   private onSenderEnabledCallback: ((senderId: string) => void) | null = null
   private onWireSenderStartedCallback: ((wireId: WireSenderId) => void) | null = null
   /** Each running sender's open run of failed sends, cleared by a send that gets through. */
@@ -404,10 +406,18 @@ export class SenderManager {
     this.initializingSenders.delete(id)
     this.recordWireOutputRate()
 
+    await this.stopSwitchedOff(id, sender)
+  }
+
+  /** Stops a sender switched off, leaving it findable by its port until the stop settles. */
+  private async stopSwitchedOff(id: string, sender: BaseSender): Promise<void> {
+    this.stoppingSenders.set(sender, id)
     try {
       await sender.stop()
     } catch (err) {
       log.error(`Error stopping sender with ID "${id}":`, err)
+    } finally {
+      this.stoppingSenders.delete(sender)
     }
     log.info(`Sender with ID "${id}" disabled.`)
   }
@@ -446,16 +456,7 @@ export class SenderManager {
     this.enabledSenders.clear()
     this.initializingSenders.clear()
     this.recordWireOutputRate()
-    await Promise.all(
-      detached.map(async ([id, sender]) => {
-        try {
-          await sender.stop()
-        } catch (err) {
-          log.error(`Error stopping sender with ID "${id}":`, err)
-        }
-        log.info(`Sender with ID "${id}" disabled.`)
-      }),
-    )
+    await Promise.all(detached.map(([id, sender]) => this.stopSwitchedOff(id, sender)))
     log.info('All senders disabled and removed from manager')
   }
 
@@ -611,6 +612,19 @@ export class SenderManager {
     }
     // Also check senders that are still being initialized
     for (const [id, sender] of this.startingSenders) {
+      if (sender.getConfiguredPort() === port) {
+        return id
+      }
+    }
+    return null
+  }
+
+  /**
+   * The id of a sender switched off whose configured port is `port` and whose stop has not
+   * settled, or null if there is none.
+   */
+  public getStoppingSenderIdByPort(port: number): string | null {
+    for (const [sender, id] of this.stoppingSenders) {
       if (sender.getConfiguredPort() === port) {
         return id
       }
