@@ -113,6 +113,70 @@ describe('renderer log forwarding', () => {
     expect(forwarded()[burst]).toMatchObject({ message: 'Next window' })
   })
 
+  it('keeps forwarding errors once warnings have spent their burst', () => {
+    const { burst } = RENDERER_LOG_LIMITS
+    for (let i = 0; i < burst + 5; i++) log.warn(`Frame ${i} slow`)
+
+    log.error('Save failed')
+
+    expect(forwarded()).toHaveLength(burst + 1)
+    expect(forwarded()[burst]).toMatchObject({ level: 'error', message: 'Save failed' })
+  })
+
+  it('sends repeats of an entry as one count once a different entry arrives', () => {
+    for (let i = 0; i < 50; i++) log.warn('Layout shifted')
+
+    log.error('Save failed')
+
+    expect(forwarded()).toEqual([
+      { level: 'warn', scope: 'CueEditor', message: 'Layout shifted', details: [] },
+      {
+        level: 'warn',
+        scope: 'CueEditor',
+        message: 'Repeated 49 more times: Layout shifted',
+        details: [],
+      },
+      { level: 'error', scope: 'CueEditor', message: 'Save failed', details: [] },
+    ])
+  })
+
+  it('sends the repeat count when the window ends and keeps counting after it', () => {
+    const { windowMs } = RENDERER_LOG_LIMITS
+    for (let i = 0; i < 10; i++) log.warn('Layout shifted')
+
+    jest.advanceTimersByTime(windowMs)
+    for (let i = 0; i < 3; i++) log.warn('Layout shifted')
+    jest.advanceTimersByTime(windowMs)
+
+    expect(forwarded()).toEqual([
+      { level: 'warn', scope: 'CueEditor', message: 'Layout shifted', details: [] },
+      {
+        level: 'warn',
+        scope: 'CueEditor',
+        message: 'Repeated 9 more times: Layout shifted',
+        details: [],
+      },
+      {
+        level: 'warn',
+        scope: 'CueEditor',
+        message: 'Repeated 3 more times: Layout shifted',
+        details: [],
+      },
+    ])
+  })
+
+  it('forwards the same message at another level or under another scope', () => {
+    log.warn('Bad value')
+    log.error('Bad value')
+    createLogger('Header').error('Bad value')
+
+    expect(forwarded()).toEqual([
+      { level: 'warn', scope: 'CueEditor', message: 'Bad value', details: [] },
+      { level: 'error', scope: 'CueEditor', message: 'Bad value', details: [] },
+      { level: 'error', scope: 'Header', message: 'Bad value', details: [] },
+    ])
+  })
+
   it('forwards an uncaught error and an unhandled rejection', () => {
     const thrown = errorWithStack('render loop')
     const rejected = errorWithStack('invoke refused')

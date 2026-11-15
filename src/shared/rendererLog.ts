@@ -18,7 +18,7 @@ export interface RendererLogEntry {
 }
 
 export const RENDERER_LOG_LIMITS = {
-  /** Entries a page forwards in one window before it drops the rest of that window. */
+  /** Warnings, and separately errors, a page forwards in one window before it drops the rest. */
   burst: 20,
   windowMs: 60_000,
   scopeChars: 80,
