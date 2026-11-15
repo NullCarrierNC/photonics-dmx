@@ -15,7 +15,7 @@ import {
   type LogEntry,
 } from '../../../shared/logger'
 import { FixtureTypes, type DmxLight, type ExtraChannel, type RgbLight } from '../../types'
-import { strobeLight } from '../helpers/testFixtures'
+import { singleChannelLight, strobeLight } from '../helpers/testFixtures'
 
 function fixture(overrides: Partial<RgbLight> = {}): RgbLight {
   return {
@@ -228,6 +228,131 @@ describe('FixtureChannelWriter strobe channel', () => {
     const wire: Record<number, number> = {}
     writerFor(wire).writeLight('l1', chopping(), output(), 'fast', false)
     expect(wire[5]).toBe(192)
+  })
+})
+
+describe('FixtureChannelWriter dimmer channel', () => {
+  const dimmer = (channel: number): ExtraChannel => ({ type: 'dimmer', channel })
+  const lit = output({ red: 255, green: 0, blue: 128, intensity: 150 })
+
+  it('carries the intensity on every dimmer channel, as the master dimmer does', () => {
+    const wire: Record<number, number> = {}
+    const ipc: Record<number, number> = {}
+    const light = fixture({ extraChannels: [dimmer(5), dimmer(6)] })
+
+    writerFor(wire, ipc).writeLight('l1', light, lit, null, false)
+
+    expect(wire).toEqual({ 1: 150, 2: 255, 3: 0, 4: 128, 5: 150, 6: 150 })
+    expect(ipc).toEqual(wire)
+  })
+
+  it('writes it beside a colour mix plan', () => {
+    const wire: Record<number, number> = {}
+    const light = fixture({ extraChannels: [{ type: 'white', channel: 5 }, dimmer(6)] })
+
+    writerFor(wire).writeLight(
+      'l1',
+      light,
+      output({ red: 200, green: 200, blue: 200 }),
+      null,
+      false,
+    )
+
+    expect(wire).toEqual({ 1: 255, 2: 0, 3: 0, 4: 0, 5: 200, 6: 255 })
+  })
+
+  it('leaves it unscaled when the colour channels are trimmed', () => {
+    const wire: Record<number, number> = {}
+    const light = fixture({
+      brightnessScaling: { red: 50 },
+      extraChannels: [{ type: 'dimmer', channel: 5, scale: 50 }],
+    })
+
+    writerFor(wire).writeLight('l1', light, lit, null, false)
+
+    expect(wire[2]).toBe(128)
+    expect(wire[5]).toBe(150)
+  })
+
+  it('writes nothing on it for a fixture with no dimmer of its own', () => {
+    const wire: Record<number, number> = {}
+    const light = fixture({
+      channels: { masterDimmer: 1, red: 1, green: 2, blue: 3 },
+      extraChannels: [dimmer(5)],
+    })
+
+    writerFor(wire).writeLight('l1', light, lit, null, false)
+
+    expect(wire).toEqual({ 1: 150, 2: 0, 3: 75 })
+  })
+
+  it('gives way to a fixed channel on the same address', () => {
+    const wire: Record<number, number> = {}
+    const light = fixture({ extraChannels: [dimmer(5), fixed(5, 9)] })
+
+    writerFor(wire).writeLight('l1', light, lit, null, false)
+
+    expect(wire[5]).toBe(9)
+  })
+
+  it('skips an unassigned one and reports it once per light', () => {
+    const wire: Record<number, number> = {}
+    const writer = writerFor(wire)
+    const light = fixture({ extraChannels: [dimmer(0)] })
+
+    writer.writeLight('l1', light, lit, null, false)
+    writer.writeLight('l1', light, lit, null, false)
+
+    expect(Object.keys(wire)).toEqual(['1', '2', '3', '4'])
+    expect(reported('warn')).toHaveLength(1)
+  })
+
+  it('writes nothing on it for a fixture no light state reached', () => {
+    const wire: Record<number, number> = {}
+    const lights = new Map<string, DmxLight>([
+      ['l1', fixture({ extraChannels: [dimmer(5), fixed(6, 9)] })],
+    ])
+
+    writerFor(wire).writeUnvisited(lights, new Set(), new Set(), null)
+
+    expect(wire).toEqual({ 6: 9 })
+  })
+})
+
+describe('FixtureChannelWriter single channel light', () => {
+  const lit = output({ red: 255, green: 64, blue: 0, intensity: 180 })
+
+  it('writes only the intensity on its master dimmer', () => {
+    const wire: Record<number, number> = {}
+    const ipc: Record<number, number> = {}
+
+    writerFor(wire, ipc).writeLight('l1', singleChannelLight(), lit, null, false)
+
+    expect(wire).toEqual({ 1: 180 })
+    expect(ipc).toEqual(wire)
+  })
+
+  it('writes its dimmer and fixed extras', () => {
+    const wire: Record<number, number> = {}
+    const light = singleChannelLight({
+      extraChannels: [{ type: 'dimmer', channel: 2 }, fixed(3, 40)],
+    })
+
+    writerFor(wire).writeLight('l1', light, lit, null, false)
+
+    expect(wire).toEqual({ 1: 180, 2: 180, 3: 40 })
+  })
+
+  it('writes nothing on a colour extra it carries, and reports it once', () => {
+    const wire: Record<number, number> = {}
+    const writer = writerFor(wire)
+    const light = singleChannelLight({ extraChannels: [{ type: 'white', channel: 2 }] })
+
+    writer.writeLight('l1', light, lit, null, false)
+    writer.writeLight('l1', light, lit, null, false)
+
+    expect(wire).toEqual({ 1: 180 })
+    expect(reported('warn')).toHaveLength(1)
   })
 })
 

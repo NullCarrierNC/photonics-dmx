@@ -7,6 +7,7 @@ import {
 import {
   rgbFixture,
   rgbMovingHeadFixture,
+  singleChannelFixture,
   strobeFixture,
 } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import { withChannelNumber, withFixtureType, withStrobeChannelOption } from './fixtureTemplateEdits'
@@ -48,6 +49,15 @@ describe('withChannelNumber', () => {
     })
   })
 
+  it('sets the master dimmer of a single channel light and nothing else', () => {
+    expect(withChannelNumber(singleChannelFixture(), 'masterDimmer', 7).channels).toEqual({
+      masterDimmer: 7,
+    })
+    expect(withChannelNumber(singleChannelFixture(), 'strobeChannel', 7)).toEqual(
+      singleChannelFixture(),
+    )
+  })
+
   it('adds no strobe channel to an RGB fixture without the option', () => {
     expect(withChannelNumber(rgbFixture(), 'strobeChannel', 7)).toEqual(rgbFixture())
   })
@@ -76,6 +86,11 @@ describe('withStrobeChannelOption', () => {
     const fixture = strobeFixture()
     expect(withStrobeChannelOption(fixture, false)).toBe(fixture)
   })
+
+  it('leaves a single channel light as it is', () => {
+    const fixture = singleChannelFixture()
+    expect(withStrobeChannelOption(fixture, true)).toBe(fixture)
+  })
 })
 
 describe('withFixtureType', () => {
@@ -97,22 +112,46 @@ describe('withFixtureType', () => {
     })
   })
 
-  it('keeps only fixed channels and drops the colour trim on a dedicated strobe', () => {
+  it.each([
+    [FixtureTypes.STROBE, { masterDimmer: 0, strobeChannel: 0 }],
+    [FixtureTypes.SINGLE, { masterDimmer: 0 }],
+  ])(
+    'keeps only dimmer and fixed channels and drops the colour trim and strobe on %s',
+    (fixtureType, channels) => {
+      const next = withFixtureType(
+        rgbFixture({
+          channels: { masterDimmer: 4, red: 1, green: 2, blue: 3, strobeChannel: 5 },
+          strobeValues: { slow: 1, medium: 2, fast: 3, fastest: 4 },
+          extraChannels: [
+            { type: 'amber', channel: 8 },
+            { type: 'fixed', channel: 9, value: 20 },
+            { type: 'dimmer', channel: 10 },
+          ],
+          brightnessScaling: { red: 80 },
+        }),
+        fixtureType,
+      )
+
+      expect(next.fixture).toBe(fixtureType)
+      expect(next.channels).toEqual(channels)
+      expect(next.extraChannels).toEqual([
+        { type: 'fixed', channel: 9, value: 20 },
+        { type: 'dimmer', channel: 10 },
+      ])
+      expect(next).not.toHaveProperty('brightnessScaling')
+      expect(next.strobeValues).toBeUndefined()
+    },
+  )
+
+  it('starts an RGB fixture from a single channel light with the RGB layout', () => {
     const next = withFixtureType(
-      rgbFixture({
-        extraChannels: [
-          { type: 'amber', channel: 8 },
-          { type: 'fixed', channel: 9, value: 20 },
-        ],
-        brightnessScaling: { red: 80 },
-      }),
-      FixtureTypes.STROBE,
+      singleChannelFixture({ extraChannels: [{ type: 'dimmer', channel: 2 }] }),
+      FixtureTypes.RGB,
     )
 
-    expect(next.fixture).toBe(FixtureTypes.STROBE)
-    expect(next.channels).toEqual({ masterDimmer: 0, strobeChannel: 0 })
-    expect(next.extraChannels).toEqual([{ type: 'fixed', channel: 9, value: 20 }])
-    expect(next).not.toHaveProperty('brightnessScaling')
+    expect(next.fixture).toBe(FixtureTypes.RGB)
+    expect(next.channels).toEqual({ masterDimmer: 0, red: 0, green: 0, blue: 0 })
+    expect(next.extraChannels).toEqual([{ type: 'dimmer', channel: 2 }])
     expect(next.strobeValues).toBeUndefined()
   })
 

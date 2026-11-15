@@ -1,4 +1,4 @@
-import { isFixtureType, type DmxFixture, type DmxLight } from '../types'
+import { isFixtureType, type ChannelView, type DmxFixture, type DmxLight } from '../types'
 import type { StrobeSpeedSlot } from '../cues/types/cueTypes'
 import {
   applyChannelMixPlan,
@@ -178,6 +178,14 @@ export class FixtureChannelWriter {
       this._write(channelNumber, value, channelName)
     }
 
+    // Added dimmer channels carry the master dimmer's value. A dimmerless fixture has its
+    // intensity in its colour already, and a dimmer channel would apply it a second time.
+    if (!dimmerless) {
+      for (const extra of fixture.extraChannels ?? []) {
+        if (extra.type === 'dimmer') this._write(extra.channel, output.intensity, 'dimmer channel')
+      }
+    }
+
     // Fixed channels go last on every frame, so one that collides with a base channel of the same
     // fixture wins, matching the unvisited pass and the console and calibration seeds. The editor
     // warns about duplicate numbers without blocking them, so this state reaches the wire.
@@ -203,7 +211,8 @@ export class FixtureChannelWriter {
     for (const [lightId, fixture] of fixtures) {
       if (visited.has(lightId) || !this._isKnownType(lightId, fixture)) continue
       this._lightId = lightId
-      const strobeChannel = fixture.channels.strobeChannel
+      const channels: ChannelView = fixture.channels
+      const strobeChannel = channels.strobeChannel
       if (
         strobeSlot &&
         typeof strobeChannel === 'number' &&

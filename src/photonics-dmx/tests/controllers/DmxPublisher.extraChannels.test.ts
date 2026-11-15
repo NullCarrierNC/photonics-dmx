@@ -16,6 +16,8 @@ import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
+import { MasterOutputState } from '../../controllers/MasterOutputState'
+import { VenueFrameProcessor } from '../../controllers/VenueFrameProcessor'
 import {
   ConfigStrobeType,
   FixtureTypes,
@@ -92,9 +94,20 @@ function makeRig(lights: LightSpec[]): DmxRig {
   }
 }
 
-function setup(lights: LightSpec[]): {
+interface SetupOptions {
+  venue?: VenueFrameProcessor
+  master?: MasterOutputState
+  /** The publisher clock, which venue post-processing and the strobe flash gate read. */
+  now?: () => number
+}
+
+function setup(
+  lights: LightSpec[],
+  options: SetupOptions = {},
+): {
   publisher: DmxPublisher
   sender: FakeSenderManager
+  strobe: StrobeStateManager
   lastWire(): Record<number, number>
 } {
   const sender = fakeSenderManager()
@@ -103,11 +116,23 @@ function setup(lights: LightSpec[]): {
   const publisher = new DmxPublisher(sender, lsm, strobe, {
     outputPacing: new OutputPacing(),
     faultHold: new OutputFaultHold(),
+    ...(options.venue ? { frameProcessor: options.venue } : {}),
+    ...(options.master ? { masterOutput: options.master } : {}),
+    ...(options.now
+      ? {
+          timing: {
+            now: options.now,
+            setTimer: (cb: () => void, ms: number) => setTimeout(cb, ms),
+            clearTimer: (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle),
+          },
+        }
+      : {}),
   })
   publisher.updateActiveRigs([makeRig(lights)])
   return {
     publisher,
     sender,
+    strobe,
     lastWire(): Record<number, number> {
       const calls = sender.send.mock.calls
       return calls[calls.length - 1]![1] as Record<number, number>
@@ -324,5 +349,74 @@ describe('DmxPublisher extra channels', () => {
     const buf = ctx.lastWire()
     expect(buf[5]).toBe(0) // amber is released rather than left holding its last value
     expect(buf[2]).toBe(255) // full red again (legacy path)
+  })
+})
+
+describe('DmxPublisher dimmer channels', () => {
+  const PAR: LightSpec = {
+    id: 'l1',
+    fixture: FixtureTypes.RGB,
+    channels: RGB,
+    extraChannels: [{ type: 'dimmer', channel: 5 }],
+  }
+  const WHITE = rgbio({ red: 255, green: 255, blue: 255, intensity: 255 })
+
+  it('carries the master dimmer value through venue post-processing', () => {
+    let nowMs = 0
+    const venue = new VenueFrameProcessor({})
+    const ctx = setup([PAR], { venue, now: () => nowMs })
+    venue.setVenuePostProcessing('Trails')
+    ctx.publisher.publish(new Map([['l1', rgbio({ red: 255, intensity: 255 })]]))
+
+    nowMs = 100
+    ctx.publisher.publish(new Map([['l1', rgbio()]]))
+    const buf = ctx.lastWire()
+    expect(buf[1]).toBeGreaterThan(0)
+    expect(buf[5]).toBe(buf[1])
+  })
+
+  it('flashes with the master dimmer, and goes dark with it under Strobes Disabled', () => {
+    const master = new MasterOutputState()
+    const ctx = setup([{ ...PAR, group: 'strobe', isStrobeEnabled: true }], { master })
+    ctx.strobe.setActive('fast', 'net')
+
+    ctx.publisher.publish(new Map([['l1', WHITE]]))
+    expect([ctx.lastWire()[1], ctx.lastWire()[5]]).toEqual([255, 255])
+
+    master.setStrobeOutputEnabled(false)
+    ctx.publisher.publish(new Map([['l1', WHITE]]))
+    expect([ctx.lastWire()[1], ctx.lastWire()[5]]).toEqual([0, 0])
+  })
+
+  it('holds the latched peak with the master dimmer while the strobe channel chops', () => {
+    const ctx = setup([
+      {
+        ...PAR,
+        channels: { ...RGB, strobeChannel: 6 },
+        group: 'strobe',
+        isStrobeEnabled: true,
+      },
+    ])
+    ctx.strobe.setActive('fast', 'net')
+
+    ctx.publisher.publish(new Map([['l1', rgbio({ red: 255, intensity: 200 })]]))
+    ctx.publisher.publish(new Map([['l1', rgbio()]]))
+    const held = ctx.lastWire()
+    expect(held[1]).toBe(200)
+    expect(held[5]).toBe(200)
+  })
+
+  it('follows the master fader and the blackout latch', () => {
+    const master = new MasterOutputState()
+    const ctx = setup([PAR], { master })
+    const lit = rgbio({ red: 255, intensity: 200 })
+
+    master.setDimmerPercent(50)
+    ctx.publisher.publish(new Map([['l1', lit]]))
+    expect([ctx.lastWire()[1], ctx.lastWire()[5]]).toEqual([100, 100])
+
+    master.setBlackout(true)
+    ctx.publisher.publish(new Map([['l1', lit]]))
+    expect([ctx.lastWire()[1], ctx.lastWire()[5]]).toEqual([0, 0])
   })
 })

@@ -7,7 +7,7 @@ import {
   MasterOutputPlans,
 } from '../../controllers/masterOutputChannels'
 import { MasterOutputState } from '../../controllers/MasterOutputState'
-import { rgbLight, strobeLight } from '../helpers/testFixtures'
+import { rgbLight, singleChannelLight, strobeLight } from '../helpers/testFixtures'
 import type { DmxLight, WireSenderId } from '../../types'
 
 describe('masterDimmerKind', () => {
@@ -63,6 +63,14 @@ describe('masterDimmerKind', () => {
     })
     expect(masterDimmerKind(light)).toBe('shared')
   })
+
+  it('is own for a master address an added dimmer channel shares', () => {
+    const light = rgbLight({
+      channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 },
+      extraChannels: [{ type: 'dimmer', channel: 1 }],
+    })
+    expect(masterDimmerKind(light)).toBe('own')
+  })
 })
 
 const DIMMER_HEAD = rgbLight({
@@ -90,6 +98,57 @@ describe('buildMasterChannelPlan', () => {
 
     expect([...plan.level].sort((a, b) => a - b)).toEqual([1, 11, 12, 13, 14])
     expect(plan.wholeUniverse).toBe(false)
+  })
+
+  it('levels the added dimmer channels beside the master dimmer', () => {
+    const plan = buildMasterChannelPlan([
+      rgbLight({
+        channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 },
+        extraChannels: [
+          { type: 'dimmer', channel: 5 },
+          { type: 'fixed', channel: 6, value: 9 },
+          { type: 'dimmer', channel: 7 },
+        ],
+      }),
+    ])
+
+    expect([...plan.level].sort((a, b) => a - b)).toEqual([1, 5, 7])
+  })
+
+  it('levels the added dimmer channels alone where the master address carries no intensity', () => {
+    const plan = buildMasterChannelPlan([
+      rgbLight({
+        channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 1 },
+        extraChannels: [
+          { type: 'dimmer', channel: 5 },
+          { type: 'white', channel: 6 },
+        ],
+      }),
+      rgbLight({
+        channels: { masterDimmer: 0, red: 12, green: 13, blue: 14 },
+        extraChannels: [{ type: 'dimmer', channel: 15 }],
+      }),
+    ])
+
+    expect([...plan.level].sort((a, b) => a - b)).toEqual([5, 15])
+  })
+
+  it('levels the colour of a fixture whose master address is shared, its dimmer channel unwritten', () => {
+    const plan = buildMasterChannelPlan([
+      rgbLight({
+        channels: { masterDimmer: 11, red: 11, green: 12, blue: 13 },
+        extraChannels: [{ type: 'dimmer', channel: 15 }],
+      }),
+    ])
+
+    expect([...plan.level].sort((a, b) => a - b)).toEqual([11, 12, 13, 15])
+  })
+
+  it('levels the one channel of a single channel light', () => {
+    const plan = buildMasterChannelPlan([singleChannelLight({ channels: { masterDimmer: 9 } })])
+
+    expect([...plan.level]).toEqual([9])
+    expect(applyMasterToFrame({ 9: 200 }, plan, master(50))).toEqual({ 9: 100 })
   })
 })
 

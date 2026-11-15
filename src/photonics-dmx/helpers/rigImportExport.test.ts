@@ -124,12 +124,33 @@ describe('buildRigExportFile', () => {
     const file = buildRigExportFile(rig, [rgbTemplate, rgbwTemplate, strobeTemplate])
 
     expect(file.type).toBe(RIG_EXPORT_TYPE)
-    expect(file.formatVersion).toBe(RIG_EXPORT_FORMAT_VERSION)
+    expect(file.formatVersion).toBe(1)
     expect(file.rigsSchemaVersion).toBe(CURRENT_RIGS_SCHEMA_VERSION)
     expect(file.rig.active).toBe(true)
     expect(file.rig.outputs).toBeUndefined()
     expect(file.templates.map((t) => t.id)).toEqual(['tpl-rgb', 'tpl-rgbw'])
   })
+
+  it.each([
+    ['a light', true, false],
+    ['a bundled template', false, true],
+  ])(
+    'exports at format 2 once %s holds an added dimmer channel, and reads it back',
+    (_where, onLight, onTemplate) => {
+      const dimmer = (tpl: DmxFixture): DmxFixture => ({
+        ...tpl,
+        extraChannels: [{ type: 'dimmer', channel: 9 }],
+      })
+      const rig = makeRig()
+      if (onLight) rig.config.frontLights[0] = lightFrom(dimmer(rgbTemplate), 'l1', 1, 'front')
+      const templates = [onTemplate ? dimmer(rgbTemplate) : rgbTemplate, rgbwTemplate]
+
+      const file = buildRigExportFile(rig, templates)
+
+      expect(file.formatVersion).toBe(2)
+      expect(validateRigExportFile(JSON.parse(JSON.stringify(file)))).toMatchObject({ ok: true })
+    },
+  )
 
   it('produces a file that passes envelope validation (round-trip)', () => {
     const file = buildRigExportFile(makeRig(), [rgbTemplate, rgbwTemplate])

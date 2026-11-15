@@ -1,0 +1,121 @@
+{
+  "name": "The master fader at half halves the dimmer channel of a PAR whose master address is its strobe channel",
+  "files": {
+    "prefs.json": {},
+    "lights.json": {
+      "lights": [
+        {
+          "id": "tpl-par",
+          "position": 0,
+          "fixture": "rgb",
+          "label": "PAR with a strobe channel and a dimmer channel",
+          "name": "PAR with a strobe channel and a dimmer channel",
+          "isStrobeEnabled": false,
+          "channels": {
+            "masterDimmer": 1,
+            "red": 2,
+            "green": 3,
+            "blue": 4,
+            "strobeChannel": 1
+          },
+          "extraChannels": [
+            {
+              "type": "dimmer",
+              "channel": 5
+            }
+          ]
+        }
+      ]
+    },
+    "dmxRigs.json": {
+      "schemaVersion": 9,
+      "rigs": [
+        {
+          "id": "rig-1",
+          "name": "Rig 1",
+          "active": true,
+          "config": {
+            "numLights": 1,
+            "lightLayout": {
+              "id": "front",
+              "label": "Front only"
+            },
+            "strobeType": "None",
+            "frontLights": [
+              {
+                "id": "P",
+                "fixtureId": "tpl-par",
+                "position": 1,
+                "fixture": "rgb",
+                "label": "PAR with a strobe channel and a dimmer channel",
+                "name": "PAR with a strobe channel and a dimmer channel",
+                "isStrobeEnabled": false,
+                "group": "front",
+                "universe": 1,
+                "mount": "floor",
+                "channels": {
+                  "masterDimmer": 1,
+                  "red": 2,
+                  "green": 3,
+                  "blue": 4,
+                  "strobeChannel": 1
+                },
+                "extraChannels": [
+                  {
+                    "type": "dimmer",
+                    "channel": 5
+                  }
+                ]
+              }
+            ],
+            "backLights": [],
+            "strobeLights": []
+          }
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "type": "yarg",
+      "cue": "Flare_Slow",
+      "durationMs": 500,
+      "mark": "full"
+    },
+    {
+      "type": "master",
+      "dimmerPercent": 50,
+      "mark": "half"
+    },
+    {
+      "type": "yarg",
+      "cue": "Flare_Slow",
+      "durationMs": 500
+    }
+  ],
+  "channels": "1-5",
+  "t0": "mark:full",
+  "expect": {
+    "states": [
+      {
+        "label": "lit: the colour at full, the dimmer channel at high",
+        "ch": {
+          "1": 0,
+          "2-4": 255,
+          "5": 200
+        },
+        "holdMs": 400
+      },
+      {
+        "label": "half: the colour still at full, the dimmer channel at half of high",
+        "ch": {
+          "1": 0,
+          "2-4": 255,
+          "5": 100
+        },
+        "atMs": 500,
+        "holdMs": 450
+      }
+    ]
+  }
+}

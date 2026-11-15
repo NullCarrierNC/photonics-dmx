@@ -115,6 +115,12 @@ describe('buildBrightnessScaleMap', () => {
     expect([...map]).toEqual([[5, 40]])
   })
 
+  it('excludes dimmer extras, even one carrying a scale', () => {
+    const scaled = fixture({ extraChannels: [{ type: 'dimmer', channel: 5, scale: 40 }] })
+    expect(buildBrightnessScaleMap(scaled)).toBeNull()
+    expect(fixtureHasBrightnessScaling(scaled)).toBe(false)
+  })
+
   it('lets the later row win when two channels share an address', () => {
     const map = buildBrightnessScaleMap(
       fixture({

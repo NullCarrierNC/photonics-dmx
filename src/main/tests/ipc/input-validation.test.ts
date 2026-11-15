@@ -1002,9 +1002,33 @@ describe('inputValidation', () => {
           'a channel the fixture type does not have',
           { channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, tilt: 5 } },
         ],
+        [
+          'a single channel light with a colour channel',
+          { fixture: 'single', channels: { masterDimmer: 1, red: 2 } },
+        ],
+        ['a single channel light missing its master dimmer', { fixture: 'single', channels: {} }],
       ])('rejects %s', (_label, fields) => {
         expect(validateDmxFixturesArray([fixtureWith(fields)]).ok).toBe(false)
         expect(validateLightingConfiguration(layoutWith(fixtureWith(fields))).ok).toBe(false)
+      })
+
+      it('takes a single channel light and its rig light as sent', () => {
+        const single = fixtureWith({
+          fixture: 'single',
+          channels: { masterDimmer: 1 },
+          extraChannels: [{ type: 'dimmer', channel: 2 }],
+        })
+        const templates = validateDmxFixturesArray([single])
+        if (!templates.ok) throw new Error(templates.error)
+        expect(templates.value[0]).toEqual(single)
+
+        const layout = validateLightingConfiguration(layoutWith(single))
+        if (!layout.ok) throw new Error(layout.error)
+        expect(layout.value.frontLights[0]).toEqual({
+          ...single,
+          fixtureId: 'tpl-1',
+          group: 'front',
+        })
       })
 
       it('accepts an RGB fixture with an optional strobe channel', () => {
@@ -1058,6 +1082,16 @@ describe('inputValidation', () => {
         expect(result.ok).toBe(true)
       })
 
+      it('accepts dimmer extra channels and keeps them as sent', () => {
+        const extras = [
+          { type: 'dimmer', channel: 5 },
+          { type: 'dimmer', channel: 6 },
+        ]
+        const result = validateDmxFixturesArray([fixtureWith(extras)])
+        if (!result.ok) throw new Error(result.error)
+        expect(result.value[0]!.extraChannels).toEqual(extras)
+      })
+
       it('accepts a fixture with no extraChannels key', () => {
         const el: Record<string, unknown> = fixtureWith(undefined)
         delete el.extraChannels
@@ -1078,6 +1112,7 @@ describe('inputValidation', () => {
         ['fixed without value', [{ type: 'fixed', channel: 5 }]],
         ['fixed value out of range', [{ type: 'fixed', channel: 5, value: 300 }]],
         ['value on a non-fixed row', [{ type: 'amber', channel: 5, value: 100 }]],
+        ['value on a dimmer row', [{ type: 'dimmer', channel: 5, value: 100 }]],
         ['null value on a non-fixed row', [{ type: 'amber', channel: 5, value: null }]],
         ['non-object entry', ['nope']],
       ])('rejects %s', (_label, extraChannels) => {
@@ -1155,6 +1190,7 @@ describe('inputValidation', () => {
           'scale on a fixed row',
           { extraChannels: [{ type: 'fixed', channel: 5, value: 10, scale: 50 }] },
         ],
+        ['scale on a dimmer row', { extraChannels: [{ type: 'dimmer', channel: 5, scale: 50 }] }],
       ])('rejects %s', (_label, fields) => {
         expect(validateDmxFixturesArray([fixtureWith(fields)]).ok).toBe(false)
       })

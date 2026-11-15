@@ -8,6 +8,8 @@ import {
   type RgbLight,
   type RgbMovingHeadFixture,
   type RgbMovingHeadLight,
+  type SingleChannelFixture,
+  type SingleChannelLight,
   type StrobeFixture,
   type StrobeLight,
 } from '../../types'
@@ -47,6 +49,15 @@ export const strobeFixture = (overrides: Partial<StrobeFixture> = {}): StrobeFix
   ...overrides,
 })
 
+export const singleChannelFixture = (
+  overrides: Partial<SingleChannelFixture> = {},
+): SingleChannelFixture => ({
+  ...fixtureFields,
+  fixture: FixtureTypes.SINGLE,
+  channels: { masterDimmer: 1 },
+  ...overrides,
+})
+
 export const rgbLight = (overrides: Partial<RgbLight> = {}): RgbLight => ({
   ...rgbFixture(),
   id: fixtureFields.id,
@@ -65,6 +76,15 @@ export const rgbMovingHeadLight = (
 
 export const strobeLight = (overrides: Partial<StrobeLight> = {}): StrobeLight => ({
   ...strobeFixture(),
+  id: fixtureFields.id,
+  fixtureId: 'test-fixture-1',
+  ...overrides,
+})
+
+export const singleChannelLight = (
+  overrides: Partial<SingleChannelLight> = {},
+): SingleChannelLight => ({
+  ...singleChannelFixture(),
   id: fixtureFields.id,
   fixtureId: 'test-fixture-1',
   ...overrides,

@@ -19,10 +19,12 @@ import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { fakeSenderManager, type FakeSenderManager } from '../helpers/fakeSenderManager'
 import { LightStateManager } from '../../controllers/sequencer/LightStateManager'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
+import { MasterOutputState } from '../../controllers/MasterOutputState'
 import {
   ConfigStrobeType,
   FixtureTypes,
   type DmxLight,
+  type SingleChannelLight,
   type DmxRig,
   type RGBIO,
   type RgbDmxChannels,
@@ -353,6 +355,78 @@ describe('DmxPublisher dedicated STROBE fixtures', () => {
     expect(buf[11]).toBe(0)
     // masterDimmer follows the cue normally (no latch override).
     expect(buf[10]).toBe(255)
+  })
+})
+
+describe('DmxPublisher single channel lights in a dedicated strobe row', () => {
+  function setupSingle(): {
+    master: MasterOutputState
+    strobe: StrobeStateManager
+    publish(state: RGBIO): Record<number, number>
+  } {
+    const sender = fakeSenderManager()
+    const strobe = new StrobeStateManager()
+    const master = new MasterOutputState()
+    const publisher = new DmxPublisher(sender, new LightStateManager(), strobe, {
+      outputPacing: new OutputPacing(),
+      faultHold: new OutputFaultHold(),
+      masterOutput: master,
+    })
+    const light: SingleChannelLight = {
+      id: 'single-1',
+      fixtureId: 'tpl-single',
+      position: 1,
+      name: 'D1',
+      label: 'D1',
+      fixture: FixtureTypes.SINGLE,
+      isStrobeEnabled: true,
+      group: 'strobe',
+      universe: 1,
+      mount: 'floor',
+      channels: { masterDimmer: 10 },
+    }
+    publisher.updateActiveRigs([
+      {
+        id: 'rig-single',
+        name: 'Single',
+        active: true,
+        config: {
+          numLights: 0,
+          lightLayout: { id: 'two-rows', label: 'Two Rows (one in front of the other)' },
+          strobeType: ConfigStrobeType.Dedicated,
+          frontLights: [],
+          backLights: [],
+          strobeLights: [light],
+        },
+      },
+    ])
+    return {
+      master,
+      strobe,
+      publish(state) {
+        publisher.publish(new Map<string, RGBIO>([['single-1', state]]))
+        return sender.send.mock.calls[sender.send.mock.calls.length - 1]![1] as Record<
+          number,
+          number
+        >
+      },
+    }
+  }
+
+  it('chops its one channel with the cue', () => {
+    const ctx = setupSingle()
+    ctx.strobe.setActive('fast', 'net')
+
+    expect(ctx.publish(makeBrightRgbio())).toEqual({ 10: 255 })
+    expect(ctx.publish(makeBlackRgbio())).toEqual({ 10: 0 })
+  })
+
+  it('goes dark under Strobes Disabled', () => {
+    const ctx = setupSingle()
+    ctx.strobe.setActive('fast', 'net')
+    ctx.master.setStrobeOutputEnabled(false)
+
+    expect(ctx.publish(makeBrightRgbio())[10]).toBe(0)
   })
 })
 

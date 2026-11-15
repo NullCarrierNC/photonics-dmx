@@ -195,6 +195,22 @@ describe('syncDmxLightWithTemplate', () => {
     expect(light.channels).toMatchObject({ pan: 15, tilt: 16 }) // 11 + (5 - 1)
   })
 
+  it('changes an RGB rig light to a single channel light with only its master dimmer', () => {
+    const singleTemplate: DmxFixture = {
+      ...baseRgbTemplate,
+      fixture: FixtureTypes.SINGLE,
+      label: 'Dimmer pack',
+      name: 'Dimmer pack',
+      channels: { masterDimmer: 1 },
+      extraChannels: [{ type: 'dimmer', channel: 2 }],
+    }
+    const { light, changed } = syncDmxLightWithTemplate(baseRgbLight, singleTemplate)
+    expect(changed).toBe(true)
+    expect(light.fixture).toBe(FixtureTypes.SINGLE)
+    expect(light.channels).toEqual({ masterDimmer: 11 })
+    expect(light.extraChannels).toEqual([{ type: 'dimmer', channel: 12 }])
+  })
+
   it('preserves rig-owned fields: id, fixtureId, position, group, universe, mount, isStrobeEnabled, masterDimmer', () => {
     const rigLight: DmxLight = {
       ...baseRgbLight,
@@ -295,6 +311,15 @@ describe('syncDmxLightWithTemplate', () => {
       { type: 'amber', channel: 15 },
       { type: 'fixed', channel: 16, value: 200 },
     ])
+  })
+
+  it('copies a dimmer extra channel type verbatim at the derived address', () => {
+    const template: DmxFixture = {
+      ...baseRgbTemplate,
+      extraChannels: [{ type: 'dimmer', channel: 5 }],
+    }
+    const { light } = syncDmxLightWithTemplate(baseRgbLight, template)
+    expect(light.extraChannels).toEqual([{ type: 'dimmer', channel: 15 }])
   })
 
   it('preserves duplicate extra-channel order and copies value verbatim', () => {
@@ -643,6 +668,18 @@ describe('deriveChannelLayoutForMaster', () => {
         green: 13,
         blue: 14,
       },
+    })
+  })
+
+  it('gives a single channel light only the given master dimmer', () => {
+    const single: DmxFixture = {
+      ...baseRgbTemplate,
+      fixture: FixtureTypes.SINGLE,
+      channels: { masterDimmer: 1 },
+    }
+    expect(deriveChannelLayoutForMaster(single, 40)).toEqual({
+      fixture: FixtureTypes.SINGLE,
+      channels: { masterDimmer: 40 },
     })
   })
 

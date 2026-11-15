@@ -742,4 +742,20 @@ describe('DmxPublisher venue post-processing on unlit lights', () => {
     const buf = ctx.publish({ a: rgbio({ red: 128, intensity: 100 }) })
     expect([buf[1], buf[2], buf[3], buf[4]]).toEqual([0, 0, 100, 100])
   })
+
+  it('lays light over black as a par with a dimmer does where an added dimmer channel carries the intensity', () => {
+    const ctx = setup([
+      {
+        id: 'a',
+        channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 1 },
+        extraChannels: [{ type: 'dimmer', channel: 5 }],
+      },
+      { id: 'b', channels: { masterDimmer: 11, red: 12, green: 13, blue: 14 } },
+    ])
+    ctx.venue.setVenuePostProcessing('PhotoNegative')
+    const lit = rgbio({ red: 128, intensity: 100 })
+    const buf = ctx.publish({ a: lit, b: lit })
+    expect([buf[2], buf[3], buf[4], buf[5]]).toEqual([buf[12], buf[13], buf[14], buf[11]])
+    expect(buf[5]).toBe(100)
+  })
 })

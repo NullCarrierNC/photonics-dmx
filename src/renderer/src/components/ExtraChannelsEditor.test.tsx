@@ -6,7 +6,11 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { afterEach } from '@jest/globals'
-import { rgbFixture, strobeFixture } from '../../../photonics-dmx/tests/helpers/testFixtures'
+import {
+  rgbFixture,
+  singleChannelFixture,
+  strobeFixture,
+} from '../../../photonics-dmx/tests/helpers/testFixtures'
 import ExtraChannelsEditor from './ExtraChannelsEditor'
 
 afterEach(() => cleanup())
@@ -83,7 +87,7 @@ describe('ExtraChannelsEditor', () => {
     expect(screen.getByText(/assigned more than once/)).toBeInTheDocument()
   })
 
-  it('offers only Fixed value on a dedicated strobe fixture', () => {
+  it('offers only Dimmer and Fixed value on a dedicated strobe fixture', () => {
     render(
       <ExtraChannelsEditor
         light={strobeFixture({ extraChannels: [{ type: 'fixed', channel: 5, value: 10 }] })}
@@ -91,7 +95,60 @@ describe('ExtraChannelsEditor', () => {
       />,
     )
     const options = screen.getByLabelText('Fixed value type').querySelectorAll('option')
-    expect(Array.from(options).map((o) => o.textContent)).toEqual(['Fixed value'])
+    expect(Array.from(options).map((o) => o.textContent)).toEqual(['Dimmer', 'Fixed value'])
+  })
+
+  it('offers only Dimmer and Fixed value on a single channel light', () => {
+    render(
+      <ExtraChannelsEditor
+        light={singleChannelFixture({ extraChannels: [{ type: 'dimmer', channel: 2 }] })}
+        onChange={jest.fn()}
+      />,
+    )
+    const options = screen.getByLabelText('Dimmer type').querySelectorAll('option')
+    expect(Array.from(options).map((o) => o.textContent)).toEqual(['Dimmer', 'Fixed value'])
+  })
+
+  it.each([
+    ['a single channel light', singleChannelFixture(), { type: 'dimmer', channel: 0 }],
+    ['a dedicated strobe', strobeFixture(), { type: 'fixed', channel: 0, value: 0 }],
+  ] as const)('appends its usual channel on Add Channel for %s', (_label, light, seed) => {
+    const onChange = jest.fn()
+    render(<ExtraChannelsEditor light={light} onChange={onChange} />)
+    fireEvent.click(screen.getByText('+ Add Channel'))
+    expect(onChange).toHaveBeenCalledWith([seed])
+  })
+
+  it('offers Dimmer on a colour fixture', () => {
+    render(
+      <ExtraChannelsEditor
+        light={rgbFixture({ extraChannels: [{ type: 'amber', channel: 5 }] })}
+        onChange={jest.fn()}
+      />,
+    )
+    const options = screen.getByLabelText('Amber type').querySelectorAll('option')
+    expect(Array.from(options).map((o) => o.textContent)).toContain('Dimmer')
+  })
+
+  it('shows no held value box on a dimmer row', () => {
+    render(
+      <ExtraChannelsEditor
+        light={rgbFixture({ extraChannels: [{ type: 'dimmer', channel: 5 }] })}
+        onChange={jest.fn()}
+      />,
+    )
+    expect(screen.getByLabelText('Dimmer DMX channel')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Dimmer held value')).toBeNull()
+  })
+
+  it.each([
+    ['a trimmed colour row', { type: 'amber', channel: 5, scale: 40 }, 'Amber type'],
+    ['a fixed row', { type: 'fixed', channel: 5, value: 42 }, 'Fixed value type'],
+  ] as const)('drops the trim and held value when %s switches to Dimmer', (_label, row, select) => {
+    const onChange = jest.fn()
+    render(<ExtraChannelsEditor light={rgbFixture({ extraChannels: [row] })} onChange={onChange} />)
+    fireEvent.change(screen.getByLabelText(select), { target: { value: 'dimmer' } })
+    expect(onChange).toHaveBeenCalledWith([{ type: 'dimmer', channel: 5 }])
   })
 
   it('reports a channel number when the user leaves the field, not per keystroke', () => {

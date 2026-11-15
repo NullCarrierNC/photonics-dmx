@@ -7,6 +7,7 @@ import {
 import {
   rgbFixture,
   rgbMovingHeadFixture,
+  singleChannelFixture,
   strobeFixture,
 } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import { getDmxPreviewLightColor, getLightColorChannelBreakdown } from './dmxPreviewLightColor'
@@ -37,6 +38,12 @@ describe('getDmxPreviewLightColor with extra channels', () => {
       extraChannels: [{ type: 'fixed', channel: 5, value: 200 }],
     })
     const dmx = { 1: 255, 2: 10, 3: 20, 4: 30, 5: 200 }
+    expect(getDmxPreviewLightColor(f, dmx)).toEqual({ r: 10, g: 20, b: 30 })
+  })
+
+  it('ignores dimmer channels in the preview colour', () => {
+    const f = rgbFixture({ channels: RGB, extraChannels: [{ type: 'dimmer', channel: 5 }] })
+    const dmx = { 1: 255, 2: 10, 3: 20, 4: 30, 5: 255 }
     expect(getDmxPreviewLightColor(f, dmx)).toEqual({ r: 10, g: 20, b: 30 })
   })
 
@@ -145,6 +152,23 @@ describe('getDmxPreviewLightColor on a master address its strobe channel shares'
   })
 })
 
+describe('getDmxPreviewLightColor on a single channel light', () => {
+  it('shows grey at the level of its master dimmer', () => {
+    const light = singleChannelFixture({ channels: { masterDimmer: 7 } })
+    expect(getDmxPreviewLightColor(light, { 7: 128 })).toEqual({ r: 128, g: 128, b: 128 })
+  })
+
+  it('keeps the 3D off-state grey while its master dimmer is 0', () => {
+    const light = singleChannelFixture({ channels: { masterDimmer: 7 } })
+    expect(getDmxPreviewLightColor(light, { 7: 0 }, true)).not.toEqual({ r: 0, g: 0, b: 0 })
+  })
+
+  it('has no colour channel breakdown', () => {
+    const light = singleChannelFixture({ extraChannels: [{ type: 'dimmer', channel: 2 }] })
+    expect(getLightColorChannelBreakdown(light, { 1: 255, 2: 255 })).toBeNull()
+  })
+})
+
 describe('getDmxPreviewLightColor on a fixture with no valid master address', () => {
   it('shows it dark while its colour channels are lit', () => {
     const f = rgbFixture({ channels: { masterDimmer: 0, red: 1, green: 2, blue: 3 } })
@@ -177,6 +201,12 @@ describe('getLightColorChannelBreakdown', () => {
       channels: RGB,
       extraChannels: [{ type: 'fixed', channel: 5, value: 200 }],
     })
+    const breakdown = getLightColorChannelBreakdown(f, { 5: 200 })!
+    expect(breakdown.map((e) => e.label)).toEqual(['Red', 'Green', 'Blue'])
+  })
+
+  it('lists no swatch for a dimmer channel', () => {
+    const f = rgbFixture({ channels: RGB, extraChannels: [{ type: 'dimmer', channel: 5 }] })
     const breakdown = getLightColorChannelBreakdown(f, { 5: 200 })!
     expect(breakdown.map((e) => e.label)).toEqual(['Red', 'Green', 'Blue'])
   })

@@ -107,6 +107,28 @@ describe('a lights.json from a newer schema', () => {
   })
 })
 
+describe("a lights.json from this build's schema", () => {
+  it('uses its templates with their dimmer channels and takes a save', async () => {
+    const dir = freshConfigDir()
+    const stored = JSON.parse(fs.readFileSync(path.join(V042, 'lights.json'), 'utf8'))
+    stored.data.lights[0].extraChannels = [{ type: 'dimmer', channel: 5 }]
+    const text = JSON.stringify({
+      version: 1,
+      data: { ...stored.data, schemaVersion: FIXTURE_FILES_SCHEMA_VERSION },
+    })
+    fs.writeFileSync(path.join(dir, 'lights.json'), text)
+
+    const cm = new ConfigurationManager()
+    await settle()
+
+    expect(cm.getUserLights()[0]!.extraChannels).toEqual([{ type: 'dimmer', channel: 5 }])
+    expect(cm.drainConfigCorruptRecovery()).toEqual([])
+    await cm.saveUserLights(cm.getUserLights())
+    const saved = storedData(dir, 'lights.json') as { lights: Array<Record<string, unknown>> }
+    expect(saved.lights[0]!.extraChannels).toEqual([{ type: 'dimmer', channel: 5 }])
+  })
+})
+
 describe('a lightsLayout.json from a newer schema', () => {
   /** Launches on a layout `text` and no rigs file, and what the launch reported about the layout. */
   async function launchOnLayout(dir: string, text: string) {
@@ -277,6 +299,7 @@ describe('the fixture files this build writes', () => {
   // its own list here.
   const FIXTURE_TYPES_BY_SCHEMA: Record<number, readonly string[]> = {
     1: ['rgb', 'rgb/mh', 'strobe'],
+    2: ['rgb', 'rgb/mh', 'single', 'strobe'],
   }
 
   it('stamp the schema whose recorded fixture types are the ones this build has', () => {

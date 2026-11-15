@@ -7,6 +7,7 @@ import { CONFIG } from '../../../shared/ipcChannels'
 import {
   ConfigStrobeType,
   FixtureTypes,
+  type ChannelView,
   type DmxRig,
   type SavedFixture,
 } from '../../../photonics-dmx/types'
@@ -157,7 +158,8 @@ describe('a fixture template strobe value edit after placing the light', () => {
     strobeState.setActive('slow', 'net')
     await jest.advanceTimersByTimeAsync(100)
 
-    const strobeChannel = config.getDmxRigs()[0].config.strobeLights[0].channels.strobeChannel!
+    const channels: ChannelView = config.getDmxRigs()[0].config.strobeLights[0].channels
+    const strobeChannel = channels.strobeChannel!
     expect(wire[strobeChannel]).toBe(30)
   })
 })

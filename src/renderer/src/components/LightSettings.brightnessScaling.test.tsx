@@ -11,7 +11,10 @@ import {
   type ExtraChannel,
   type RgbFixture,
 } from '../../../photonics-dmx/types'
-import { strobeFixture } from '../../../photonics-dmx/tests/helpers/testFixtures'
+import {
+  singleChannelFixture,
+  strobeFixture,
+} from '../../../photonics-dmx/tests/helpers/testFixtures'
 import LightSettings from './LightSettings'
 
 afterEach(() => cleanup())
@@ -140,6 +143,30 @@ describe('LightSettings brightness scaling', () => {
     ])
   })
 
+  it('offers no row for a dimmer channel', () => {
+    renderEditor(
+      fixture({
+        extraChannels: [
+          { type: 'dimmer', channel: 5 },
+          { type: 'amber', channel: 6 },
+        ],
+      }),
+    )
+    fireEvent.click(toggle())
+
+    expect(screen.getByLabelText('Amber:')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Dimmer:')).toBeNull()
+  })
+
+  it('drops an extra channel scale when its type becomes dimmer', () => {
+    const { latest } = renderEditor(
+      fixture({ extraChannels: [{ type: 'amber', channel: 5, scale: 60 }] }),
+    )
+    fireEvent.change(screen.getByLabelText('Amber type'), { target: { value: 'dimmer' } })
+    expect(latest().extraChannels).toEqual([{ type: 'dimmer', channel: 5 }])
+    expect(toggle().checked).toBe(false)
+  })
+
   it('keeps an extra channel scale when its colour type changes', () => {
     const { latest } = renderEditor(
       fixture({ extraChannels: [{ type: 'amber', channel: 5, scale: 60 }] }),
@@ -171,8 +198,11 @@ describe('LightSettings brightness scaling', () => {
     expect(screen.queryByLabelText('Green:')).toBeNull()
   })
 
-  it('offers no scaling at all for a colour-less strobe fixture', () => {
-    renderEditor(strobeFixture())
+  it.each([
+    ['strobe fixture', strobeFixture()],
+    ['single channel light', singleChannelFixture()],
+  ])('offers no scaling at all for a colour-less %s', (_label, light) => {
+    renderEditor(light)
     expect(screen.queryByLabelText('Use Brightness Scaling')).toBeNull()
   })
 

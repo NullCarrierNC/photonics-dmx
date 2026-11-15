@@ -1,6 +1,7 @@
 import {
   DmxFixture,
   FixtureTypes,
+  isColourlessFixture,
   isMixableChannelType,
   type MixableChannelType,
 } from '../../../photonics-dmx/types'
@@ -23,7 +24,8 @@ import { EXTRA_CHANNEL_TYPE_LABELS, extraChannelDisplayLabel } from './lightChan
  * Plain red/green/blue extras take the max against their base channel for the same reason. Under
  * publisher output that is a no-op (every bank of a primary carries the same value), but in DMX
  * Console manual mode each channel moves independently, so an added bank's slider must move the
- * swatch. `fixed` channels are utility/mode channels and never contribute colour.
+ * swatch. `fixed` channels are utility/mode channels and `dimmer` channels carry the master
+ * dimmer's value, so neither contributes colour.
  */
 function mixPreviewRgb(
   light: DmxFixture,
@@ -36,6 +38,7 @@ function mixPreviewRgb(
   const valueByType = new Map<MixableChannelType, number>()
 
   for (const extra of light.extraChannels ?? []) {
+    if (extra.type === 'fixed' || extra.type === 'dimmer') continue
     const value = dmxValues[extra.channel] || 0
     if (value === 0) continue
     if (extra.type === 'red') {
@@ -106,7 +109,8 @@ export function getDmxPreviewLightColor(
   dmxValues: Record<number, number>,
   use3dOffGrey = false,
 ): { r: number; g: number; b: number } {
-  if (light.fixture === FixtureTypes.STROBE) {
+  // A colour-less fixture shows grey at its master dimmer's level.
+  if (isColourlessFixture(light)) {
     const dimmer = dmxValues[light.channels.masterDimmer] ?? 0
     const v = Math.round(255 * (dimmer / 255))
     return finalizePreviewRgb({ r: v, g: v, b: v }, dimmer === 0, use3dOffGrey)
@@ -188,8 +192,8 @@ function channelValue(dmxValues: Record<number, number>, channel: number): numbe
  * being invisible in the blend. Plain RGB fixtures get the row too: reading the primaries out of a
  * blended circle by eye is guesswork whether or not extras are involved.
  *
- * Returns `null` only when a fixture has no colour channels at all (a dedicated strobe). `fixed`
- * extras are utility/mode channels and never appear.
+ * Returns `null` only when a fixture has no colour channels at all (a dedicated strobe or a single
+ * channel light). `fixed` and `dimmer` extras are not colour channels and never appear.
  *
  * Swatch colours are the raw channel drive against the emitter primary, deliberately NOT scaled by
  * the master dimmer: these mirror the DMX numbers on the channel list and stay readable while the
@@ -199,7 +203,7 @@ export function getLightColorChannelBreakdown(
   light: DmxFixture,
   dmxValues: Record<number, number>,
 ): ChannelBreakdownEntry[] | null {
-  if (light.fixture === FixtureTypes.STROBE) return null
+  if (isColourlessFixture(light)) return null
 
   const extras = light.extraChannels ?? []
   const channels = light.channels
@@ -218,7 +222,7 @@ export function getLightColorChannelBreakdown(
   }
 
   extras.forEach((ec, i) => {
-    if (ec.type === 'fixed') return
+    if (ec.type === 'fixed' || ec.type === 'dimmer') return
     const value = channelValue(dmxValues, ec.channel)
     const primary =
       ec.type === 'red' || ec.type === 'green' || ec.type === 'blue'

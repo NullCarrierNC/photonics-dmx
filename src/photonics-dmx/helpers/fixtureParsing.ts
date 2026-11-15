@@ -105,6 +105,9 @@ function parseChannels(
 
   let layout: FixtureChannelLayout
   switch (fixture) {
+    case FixtureTypes.SINGLE:
+      layout = { fixture, channels: { masterDimmer: required('masterDimmer') } }
+      break
     case FixtureTypes.STROBE:
       layout = {
         fixture,
@@ -276,7 +279,9 @@ function parseExtraChannel(
     if (scale !== undefined) report(`${path}.scale is not valid on a fixed channel`, 'dropped')
   } else {
     if (value !== undefined) report(`${path}.value is only valid on a fixed channel`, 'dropped')
-    if (scale !== undefined && !isValidBrightnessScalePercent(scale)) {
+    if (type === 'dimmer') {
+      if (scale !== undefined) report(`${path}.scale is not valid on a dimmer channel`, 'dropped')
+    } else if (scale !== undefined && !isValidBrightnessScalePercent(scale)) {
       report(`${path}.scale must be an integer percent between 0 and 100`, 'reset')
     } else if (isStorableBrightnessScale(scale)) {
       extra.scale = scale

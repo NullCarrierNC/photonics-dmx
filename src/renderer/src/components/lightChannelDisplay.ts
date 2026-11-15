@@ -81,6 +81,7 @@ export const EXTRA_CHANNEL_TYPE_LABELS: Record<ExtraChannelType, string> = {
   orange: 'Orange',
   uv: 'UV',
   lime: 'Lime',
+  dimmer: 'Dimmer',
   fixed: 'Fixed value',
 }
 
