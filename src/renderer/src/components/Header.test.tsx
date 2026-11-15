@@ -34,9 +34,17 @@ describe('Header', () => {
     expect(textContrast(title, theme)).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('rings the help button on keyboard focus only', () => {
+  it('offers help as one focusable link to the docs', () => {
     renderOnBar()
-    const help = screen.getByRole('button', { name: 'Help' })
+    const help = screen.getByRole('link', { name: 'Help' })
+    expect(help).toHaveAttribute('href', 'https://photonics.rocks/docs/')
+    expect(help.closest('button')).toBeNull()
+    expect(help.querySelectorAll('a, button, [tabindex]')).toHaveLength(0)
+  })
+
+  it('rings the help link on keyboard focus only', () => {
+    renderOnBar()
+    const help = screen.getByRole('link', { name: 'Help' })
     expect(help).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-blue-500')
     expect(help).not.toHaveClass('focus:ring-2')
   })
