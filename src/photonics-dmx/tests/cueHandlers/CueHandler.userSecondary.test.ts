@@ -168,3 +168,21 @@ describe('a lifetime re-pick that lands on a user secondary', () => {
     expect(r.colours()).toEqual(['blue', 'blue'])
   })
 })
+
+describe('a user secondary on the layer of the primary it ran over', () => {
+  it('leaves the primary drawn again when the chart returns to it', async () => {
+    const r = await createRig([
+      await userGroup('user-a', [
+        paintCue(CueType.Verse, 'primary', 'blue', 1),
+        paintCue(CueType.Sweep, 'secondary', 'red', 1),
+      ]),
+    ])
+    await r.play(CueType.Verse)
+    await r.play(CueType.Sweep)
+    expect(r.colours()).toEqual(['red', 'red'])
+
+    await r.play(CueType.Verse)
+
+    expect(r.colours()).toEqual(['blue', 'blue'])
+  })
+})

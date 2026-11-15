@@ -96,6 +96,11 @@ class CueHandler extends EventEmitter {
   private currentSecondaryCue: INetCue | null = null
   /** The cue type the secondary overlay serves. Unticking it stops the overlay. */
   private currentSecondaryType: CueType | null = null
+  /**
+   * Set once a secondary runs over the held primary. The secondary can replace the primary's
+   * effects on a layer they share, so the chart's return to that primary starts it afresh.
+   */
+  private primaryDrawnOver = false
   private currentStrobeCue: INetCue | null = null
   private currentStrobeType: CueType | null = null
   /** The star power overlay, in a slot of its own beside the strobe, and its per-frame events. */
@@ -513,9 +518,12 @@ class CueHandler extends EventEmitter {
       // End a running fade before this cue executes (see the field comment). Beyond the chart's
       // Blackout_Slow, a new primary cue also ends a fade the previous cue's own blackout action
       // started, which would refuse the new cue's first submission the same way. Strobes run on top
-      // of whatever is already showing and must not touch it.
+      // of whatever is already showing and must not touch it. A primary a secondary ran over
+      // starts afresh, as a new one does.
       const incomingIsNewPrimary =
-        !incomingIsStrobe && !incomingIsSecondary && this.currentPrimaryCue !== cue
+        !incomingIsStrobe &&
+        !incomingIsSecondary &&
+        (this.currentPrimaryCue !== cue || this.primaryDrawnOver)
       if (
         (this.pendingSlowBlackoutEnd && !incomingIsStrobe) ||
         (incomingIsNewPrimary && this._sequencer.isBlackoutActive())
@@ -550,12 +558,13 @@ class CueHandler extends EventEmitter {
         }
         this.currentSecondaryCue = cue
         this.currentSecondaryType = cueType
+        if (this.currentPrimaryCue) this.primaryDrawnOver = true
       } else {
         // Primary: stop the previous primary when switching to a different cue instance (e.g. a
-        // different group).
-        if (this.currentPrimaryCue && this.currentPrimaryCue !== cue) {
+        // different group), and the held one when a secondary ran over it.
+        if (this.currentPrimaryCue && incomingIsNewPrimary) {
           // Another library's take on the same cue type fades in under the look it replaces.
-          if (this.currentPrimaryCue.cueId === cue.cueId) {
+          if (this.currentPrimaryCue !== cue && this.currentPrimaryCue.cueId === cue.cueId) {
             handOver = this._sequencer.captureLook(
               this._lightManager.getLights(['front', 'back'], 'all'),
             )
@@ -565,6 +574,7 @@ class CueHandler extends EventEmitter {
         }
         this.endSecondaryForLook()
         this.currentPrimaryCue = cue
+        this.primaryDrawnOver = false
       }
 
       // A look carries the frame's star power events. A strobe carries none.
