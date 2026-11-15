@@ -63,6 +63,26 @@ describe('renderer log entries in main', () => {
     expect(entries.map((entry) => entry.scope)).toEqual(['Renderer:unknown'])
   })
 
+  it('writes a scope and message holding line breaks on one line', () => {
+    const entries = captureAtPackagedFloor()
+
+    writeRendererLogEntry('main', {
+      level: 'error',
+      scope: 'Cue\nEditor',
+      message: 'Save failed\r\n[main] Forged line\rend',
+      details: ['Error: boom\n    at save'],
+    })
+
+    expect(entries).toEqual([
+      {
+        level: 'error',
+        scope: 'Renderer:main',
+        message: '[Cue Editor] Save failed  [main] Forged line end',
+        data: ['Error: boom\n    at save'],
+      },
+    ])
+  })
+
   it('cuts oversized text and drops data arguments past the limit', () => {
     const { scopeChars, messageChars, detailChars, details } = RENDERER_LOG_LIMITS
     const entries = captureAtPackagedFloor()
