@@ -153,6 +153,11 @@ interface NumberEntryProps extends DraftFieldBaseProps {
    * that again. A field only focused and left reports nothing.
    */
   commitWhenUnchanged?: boolean
+  /**
+   * Swaps in for `className` while the field shows no usable number, or one outside min and max.
+   * The draft counts while the user types, the committed value otherwise.
+   */
+  classNameWhenInvalid?: string
 }
 
 interface DraftNumberFieldProps extends NumberEntryProps {
@@ -200,6 +205,7 @@ const NumberDraftInput: React.FC<
   onNumber,
   onEmpty,
   className,
+  classNameWhenInvalid,
   ...rest
 }) => {
   const [draft, setDraft] = useState(shownText(value))
@@ -229,6 +235,12 @@ const NumberDraftInput: React.FC<
   // An emptied optional field commits as off, so it is unsaved while the setting is on.
   const clearing = typed && onEmpty !== undefined && draft.trim() === '' && value !== undefined
   useUncommittedDraft(clearing || (pending !== null && pending !== value))
+
+  // The number the field shows right now. The draft clamps into range, so a typed entry is only
+  // invalid while it is empty or unreadable.
+  const shown = typed ? pending : value
+  const invalid =
+    shown === undefined || shown === null || shown < (min ?? -Infinity) || shown > (max ?? Infinity)
 
   const commit = useCommitOnUnmount(commitOnUnmount && typed, () => {
     const typedSinceCommit = typed
@@ -265,7 +277,11 @@ const NumberDraftInput: React.FC<
           e.currentTarget.blur()
         }
       }}
-      className={className ?? FIELD_CLASS}
+      className={
+        invalid && classNameWhenInvalid !== undefined
+          ? classNameWhenInvalid
+          : className ?? FIELD_CLASS
+      }
       {...rest}
     />
   )
