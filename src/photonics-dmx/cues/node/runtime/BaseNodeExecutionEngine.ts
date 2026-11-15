@@ -72,9 +72,9 @@ import { createLogger } from '../../../../shared/logger'
 const log = createLogger('NodeExecutionEngine')
 
 /**
- * Most execution contexts one engine keeps live at once. An event raise finding this many live
- * starts no listener run, so listeners that each raise their own event again cannot multiply
- * their runs without bound.
+ * Most execution contexts one engine keeps live at once. An event raise without room for a run of
+ * every one of its listeners starts none, so listeners that each raise their own event again cannot
+ * multiply their runs without bound.
  */
 const MAX_LIVE_CONTEXTS = 100
 
@@ -129,6 +129,8 @@ export abstract class BaseNodeExecutionEngine {
   private readonly warnedReentrantEvents = new Set<string>()
   /** Whether a raise has been turned away at {@link MAX_LIVE_CONTEXTS}, so it warns once. */
   private warnedContextLimit = false
+  /** Listener runs an admitted raise further up the call stack has yet to start. */
+  private pendingListenerRuns = 0
   /** When .use is true, the next effect submission must use setEffect (then set .use = false). */
   protected firstSubmissionUsesSetEffectRef?: { use: boolean }
   /** Source of the "first submission uses setEffect" decision when set (CueSession supplies it via GraphExecutionEngine); used in place of {@link firstSubmissionUsesSetEffectRef}. */
@@ -738,12 +740,19 @@ export abstract class BaseNodeExecutionEngine {
       } else {
         const listeners = this.eventListeners.get(eventName) ?? []
         this.dispatchingEvents.add(eventName)
+        let unstarted = 0
         try {
-          for (const listener of listeners) {
-            if (!this.admitsListenerRun(raiserNode.id, eventName)) break
-            this.startListenerExecution(listener, this.listenerCueData(context))
+          if (this.admitsListenerRuns(raiserNode.id, eventName, listeners.length)) {
+            unstarted = listeners.length
+            this.pendingListenerRuns += unstarted
+            for (const listener of listeners) {
+              unstarted--
+              this.pendingListenerRuns--
+              this.startListenerExecution(listener, this.listenerCueData(context))
+            }
           }
         } finally {
+          this.pendingListenerRuns -= unstarted
           this.dispatchingEvents.delete(eventName)
         }
       }
@@ -759,11 +768,12 @@ export abstract class BaseNodeExecutionEngine {
   }
 
   /**
-   * Whether a raise may start another listener run, which it may below {@link MAX_LIVE_CONTEXTS}
-   * live contexts. The first raise this engine turns away logs a warning.
+   * Whether a raise may start a run for every one of its listeners, which it may while they fit
+   * within {@link MAX_LIVE_CONTEXTS} beside the live contexts and the runs admitted raises have yet
+   * to start. The first raise this engine turns away logs a warning.
    */
-  protected admitsListenerRun(raiserId: string, eventName: string): boolean {
-    if (this.activeContexts.size < MAX_LIVE_CONTEXTS) return true
+  protected admitsListenerRuns(raiserId: string, eventName: string, runs: number): boolean {
+    if (this.activeContexts.size + this.pendingListenerRuns + runs <= MAX_LIVE_CONTEXTS) return true
     if (!this.warnedContextLimit) {
       this.warnedContextLimit = true
       log.warn(
