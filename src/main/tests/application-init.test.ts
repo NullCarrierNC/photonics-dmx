@@ -205,6 +205,18 @@ describe('Application init', () => {
     expect(order).toEqual(['notices stopped', 'settings settled'])
   })
 
+  it('quits when the last window closes, macOS included', () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    try {
+      new Application().handleAllWindowsClosed()
+    } finally {
+      if (platform) Object.defineProperty(process, 'platform', platform)
+    }
+
+    expect(app.quit).toHaveBeenCalledTimes(1)
+  })
+
   it('reports a packaged smoke launch, then quits through the app quit', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'photonics-smoke-'))
     const resultPath = join(dir, 'result.json')
