@@ -218,4 +218,20 @@ describe('a sender that does not come back after a controller restart', () => {
       expect(currentSenders().getEnabledSenders().sort()).toEqual(others.sort())
     },
   )
+
+  it.each<[WireSender, Record<string, unknown>, string]>([
+    ['artnet', { artNetConfig: { ...STORED_PREFS.artNetConfig, host: '' } }, 'Host is required'],
+    ['enttecpro', { enttecProConfig: { dmxSpeed: 40 } }, 'Device path is required'],
+    ['opendmx', { openDmxConfig: undefined }, 'Device path is required'],
+  ])(
+    'tells the renderer why %s stayed off when its stored config names nothing to open',
+    async (sender, stored, reason) => {
+      const manager = await running({ ...STORED_PREFS, ...stored }, sender, 'sacn')
+
+      await manager.restartControllers()
+
+      expect(startFailuresPushed()).toEqual([{ sender, error: reason }])
+      expect(currentSenders().getEnabledSenders()).toEqual(['sacn'])
+    },
+  )
 })

@@ -300,7 +300,8 @@ const SACN_FIELDS = [
 
 /**
  * Checks a stored Art-Net block, on the way in and again on the way back out, by the rules the
- * enable payload follows. An empty host is how "not configured" is stored, and restore skips on it.
+ * enable payload follows. An empty host is how "not configured" is stored, and restore leaves the
+ * sender off on it.
  */
 export function validateStoredArtNetConfig(value: unknown): ValidationResult<StoredArtNetConfig> {
   if (!isPlainObject(value)) {
