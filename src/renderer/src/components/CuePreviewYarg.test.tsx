@@ -666,6 +666,33 @@ describe('CuePreviewYarg max cue time', () => {
     expect(maxCueTime()).toBe('next beat')
   })
 
+  it('reads next beat once its deadline passes with no newer push', async () => {
+    const send = renderPanelWithSender()
+    await send(cueData())
+    await schedule(Date.now() + 2000, false)
+    expect(maxCueTime()).toBe('2s')
+
+    await tick(2000)
+    expect(maxCueTime()).toBe('next beat')
+
+    await tick(5000)
+    expect(maxCueTime()).toBe('next beat')
+  })
+
+  it('counts down again when a new countdown follows a passed deadline', async () => {
+    const send = renderPanelWithSender()
+    await send(cueData())
+    await schedule(Date.now() + 1000, false)
+    await tick(1000)
+    expect(maxCueTime()).toBe('next beat')
+
+    await schedule(Date.now() + 12_000, false)
+    expect(maxCueTime()).toBe('12s')
+
+    await tick(1000)
+    expect(maxCueTime()).toBe('11s')
+  })
+
   it('drops the line when the countdown is cleared', async () => {
     const send = renderPanelWithSender()
     await send(cueData())
