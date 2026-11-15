@@ -51,8 +51,8 @@ function masterCarriesIntensity(fixture: DmxFixture): boolean {
 
 /**
  * The addresses that carry the fixture's intensity to the wire: the master address when it does,
- * and each added dimmer channel, which the channel writer fills unless the master address is
- * shared. None for a fixture that shows its colour with no dimmer behind it.
+ * and each added dimmer channel, which the channel writer holds open at full instead when the
+ * master address is shared. None for a fixture that shows its colour with no dimmer behind it.
  */
 export function intensityChannels(fixture: DmxFixture): number[] {
   const carrying: number[] = []
@@ -67,10 +67,10 @@ export function intensityChannels(fixture: DmxFixture): number[] {
 /**
  * The channels of a frame the master output acts on. A fixture emits colour times dimmer, so the
  * level scales the addresses that carry its intensity, or its colour when none does, and light
- * follows the fader.
- * Pan, tilt, the strobe channel and pinned `fixed` channels are not in the set, so the fader
- * leaves aim, rate and fixture mode untouched. Blackout is no channel set: it zeroes the whole
- * frame.
+ * follows the fader. Pan, tilt, the strobe channel and pinned `fixed` channels are not in the set,
+ * so the fader leaves aim, rate and fixture mode untouched. Neither is the open dimmer channel of
+ * a fixture whose colour the level scales, so that fixture is dimmed once. Blackout is no channel
+ * set: it zeroes the whole frame.
  */
 export interface MasterChannelPlan {
   readonly level: ReadonlySet<number>
@@ -101,7 +101,7 @@ export function buildMasterChannelPlan(fixtures: Iterable<DmxFixture>): MasterCh
         : [
             ...COLOUR_CHANNELS.map((name) => channels[name]),
             ...(fixture.extraChannels ?? [])
-              .filter((e) => e.type !== 'fixed')
+              .filter((e) => e.type !== 'fixed' && e.type !== 'dimmer')
               .map((e) => e.channel),
           ]
     for (const channel of scaled) {
