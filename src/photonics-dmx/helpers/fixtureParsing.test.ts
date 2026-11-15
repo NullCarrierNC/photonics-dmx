@@ -136,6 +136,27 @@ describe('parseDmxFixture', () => {
     expect(faults).toEqual(['lights[0].extraChannels[0].type must be a valid extra-channel type'])
   })
 
+  it('reads a dimmer extra channel as it is', () => {
+    const raw = rgb({ extraChannels: [{ type: 'dimmer', channel: 5 }] })
+
+    expect(parse(raw)).toEqual({ fixture: raw, faults: [] })
+  })
+
+  it('drops a scale and a value from a dimmer extra channel, and reports each', () => {
+    const reports: Array<[string, string]> = []
+    const fixture = parseDmxFixture(
+      rgb({ extraChannels: [{ type: 'dimmer', channel: 5, value: 9, scale: 40 }] }),
+      'lights[0]',
+      (message, kind) => reports.push([message, kind]),
+    )
+
+    expect(fixture?.extraChannels).toEqual([{ type: 'dimmer', channel: 5 }])
+    expect(reports).toEqual([
+      ['lights[0].extraChannels[0].value is only valid on a fixed channel', 'dropped'],
+      ['lights[0].extraChannels[0].scale is not valid on a dimmer channel', 'dropped'],
+    ])
+  })
+
   it('completes a partial moving-head config and reports a value of the wrong kind', () => {
     const { fixture, faults } = parse(
       rgb({

@@ -1058,6 +1058,16 @@ describe('inputValidation', () => {
         expect(result.ok).toBe(true)
       })
 
+      it('accepts dimmer extra channels and keeps them as sent', () => {
+        const extras = [
+          { type: 'dimmer', channel: 5 },
+          { type: 'dimmer', channel: 6 },
+        ]
+        const result = validateDmxFixturesArray([fixtureWith(extras)])
+        if (!result.ok) throw new Error(result.error)
+        expect(result.value[0]!.extraChannels).toEqual(extras)
+      })
+
       it('accepts a fixture with no extraChannels key', () => {
         const el: Record<string, unknown> = fixtureWith(undefined)
         delete el.extraChannels
@@ -1078,6 +1088,7 @@ describe('inputValidation', () => {
         ['fixed without value', [{ type: 'fixed', channel: 5 }]],
         ['fixed value out of range', [{ type: 'fixed', channel: 5, value: 300 }]],
         ['value on a non-fixed row', [{ type: 'amber', channel: 5, value: 100 }]],
+        ['value on a dimmer row', [{ type: 'dimmer', channel: 5, value: 100 }]],
         ['null value on a non-fixed row', [{ type: 'amber', channel: 5, value: null }]],
         ['non-object entry', ['nope']],
       ])('rejects %s', (_label, extraChannels) => {
@@ -1155,6 +1166,7 @@ describe('inputValidation', () => {
           'scale on a fixed row',
           { extraChannels: [{ type: 'fixed', channel: 5, value: 10, scale: 50 }] },
         ],
+        ['scale on a dimmer row', { extraChannels: [{ type: 'dimmer', channel: 5, scale: 50 }] }],
       ])('rejects %s', (_label, fields) => {
         expect(validateDmxFixturesArray([fixtureWith(fields)]).ok).toBe(false)
       })

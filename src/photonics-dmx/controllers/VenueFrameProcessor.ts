@@ -1,7 +1,7 @@
 import type { PostProcessing } from '../cues/types/cueTypes'
 import type { DmxLight, RGBIO, LightingConfiguration } from '../types'
 import { DmxLightManager } from './DmxLightManager'
-import { masterCarriesIntensity, masterDimmerKind } from './masterOutputChannels'
+import { intensityChannels, masterDimmerKind } from './masterOutputChannels'
 import { VenuePostProcessor, type VenueColor } from '../helpers/venuePostProcessing'
 import {
   applyVenueBleed,
@@ -193,16 +193,16 @@ export class VenueFrameProcessor implements PublisherFrameProcessor {
   }
 
   /**
-   * A fixture whose master address carries no intensity (none valid, or its strobe channel there)
-   * shows its colour channels with no dimmer behind them, so its lift scales with its intensity.
-   * The channel writer scales the whole colour of one whose master address is shared, and an own
-   * dimmer scales the light of the rest.
+   * A fixture with no address carrying its intensity (no valid master address, or its strobe
+   * channel there, and no added dimmer channel) shows its colour channels with no dimmer behind
+   * them, so its lift scales with its intensity. The channel writer scales the whole colour of
+   * one whose master address is shared, and a dimmer scales the light of the rest.
    */
   private _liftsWithIntensity(fixture: DmxLight | undefined): boolean {
     if (!fixture) return false
     let lifts = this._liftsWithIntensityCache.get(fixture)
     if (lifts === undefined) {
-      lifts = masterDimmerKind(fixture) !== 'shared' && !masterCarriesIntensity(fixture)
+      lifts = masterDimmerKind(fixture) !== 'shared' && intensityChannels(fixture).length === 0
       this._liftsWithIntensityCache.set(fixture, lifts)
     }
     return lifts

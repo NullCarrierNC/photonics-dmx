@@ -40,6 +40,12 @@ describe('getDmxPreviewLightColor with extra channels', () => {
     expect(getDmxPreviewLightColor(f, dmx)).toEqual({ r: 10, g: 20, b: 30 })
   })
 
+  it('ignores dimmer channels in the preview colour', () => {
+    const f = rgbFixture({ channels: RGB, extraChannels: [{ type: 'dimmer', channel: 5 }] })
+    const dmx = { 1: 255, 2: 10, 3: 20, 4: 30, 5: 255 }
+    expect(getDmxPreviewLightColor(f, dmx)).toEqual({ r: 10, g: 20, b: 30 })
+  })
+
   it('counts duplicate amber channels once (amber, not over-saturated yellow)', () => {
     // Two amber banks model one emitter (the publisher subtracts amber's triple once). Both at 255
     // must preview as amber (255,191,0), not (510,382,0) → clamped yellow (255,255,0).
@@ -177,6 +183,12 @@ describe('getLightColorChannelBreakdown', () => {
       channels: RGB,
       extraChannels: [{ type: 'fixed', channel: 5, value: 200 }],
     })
+    const breakdown = getLightColorChannelBreakdown(f, { 5: 200 })!
+    expect(breakdown.map((e) => e.label)).toEqual(['Red', 'Green', 'Blue'])
+  })
+
+  it('lists no swatch for a dimmer channel', () => {
+    const f = rgbFixture({ channels: RGB, extraChannels: [{ type: 'dimmer', channel: 5 }] })
     const breakdown = getLightColorChannelBreakdown(f, { 5: 200 })!
     expect(breakdown.map((e) => e.label)).toEqual(['Red', 'Green', 'Blue'])
   })

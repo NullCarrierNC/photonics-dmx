@@ -297,6 +297,15 @@ describe('syncDmxLightWithTemplate', () => {
     ])
   })
 
+  it('copies a dimmer extra channel type verbatim at the derived address', () => {
+    const template: DmxFixture = {
+      ...baseRgbTemplate,
+      extraChannels: [{ type: 'dimmer', channel: 5 }],
+    }
+    const { light } = syncDmxLightWithTemplate(baseRgbLight, template)
+    expect(light.extraChannels).toEqual([{ type: 'dimmer', channel: 15 }])
+  })
+
   it('preserves duplicate extra-channel order and copies value verbatim', () => {
     const template: DmxFixture = {
       ...baseRgbTemplate,

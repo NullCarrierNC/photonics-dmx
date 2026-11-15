@@ -89,14 +89,16 @@ export const DEFAULT_WHITE_CHANNEL_MIX_MODE: WhiteChannelMixMode = 'always-rgbw'
 
 /**
  * Everything the "+ Add Channel" picker offers: the mixable colours, plain red/green/blue (so a
- * fixture with a second red bank is expressible), and `fixed` (a utility channel pinned to a
- * constant, e.g. a mode/macro channel).
+ * fixture with a second red bank is expressible), `dimmer` (a second dimmer channel that carries
+ * the same value as the master dimmer), and `fixed` (a utility channel pinned to a constant, e.g. a
+ * mode/macro channel).
  */
 export const EXTRA_CHANNEL_TYPES = [
   'red',
   'green',
   'blue',
   ...MIXABLE_CHANNEL_TYPES,
+  'dimmer',
   'fixed',
 ] as const
 export type ExtraChannelType = (typeof EXTRA_CHANNEL_TYPES)[number]
@@ -123,7 +125,8 @@ export interface ExtraChannel {
   /**
    * Brightness trim for this emitter, integer percent 0-100 (see
    * {@link DmxFixture.brightnessScaling}). Absent means 100 and 100 is never stored, so dedup sees
-   * an unscaled row and a scale-less one as the same. Not used on `fixed`, whose value is pinned.
+   * an unscaled row and a scale-less one as the same. Not used on `fixed`, whose value is pinned,
+   * or on `dimmer`, which carries the master dimmer's value as it stands.
    */
   scale?: number
 }

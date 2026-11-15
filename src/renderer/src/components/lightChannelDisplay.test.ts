@@ -83,6 +83,19 @@ describe('extraChannelDisplayLabel', () => {
     expect(extraChannelDisplayLabel(f, 0)).toBe('Fixed value')
     expect(extraChannelDisplayLabel(f, 1)).toBe('Fixed value 2')
   })
+
+  it('labels dimmer rows "Dimmer", numbered apart from the master dimmer', () => {
+    const f = rgbFixture({
+      channels: RGB,
+      extraChannels: [
+        { type: 'dimmer', channel: 5 },
+        { type: 'amber', channel: 6 },
+        { type: 'dimmer', channel: 7 },
+      ],
+    })
+    expect(extraChannelDisplayLabel(f, 0)).toBe('Dimmer')
+    expect(extraChannelDisplayLabel(f, 2)).toBe('Dimmer 2')
+  })
 })
 
 describe('fixtureHasZeroChannel', () => {

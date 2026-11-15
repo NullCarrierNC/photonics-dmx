@@ -13,7 +13,7 @@ import {
  *
  * Wire only: the publisher's IPC buffer keeps unscaled intent and the preview re-applies scaling
  * itself, through the shared {@link scaleDmxValueByPercent}. Colour channels only, so master
- * dimmer, pan/tilt, strobe speed and `fixed` never appear in a scale map.
+ * dimmer, added `dimmer` channels, pan/tilt, strobe speed and `fixed` never appear in a scale map.
  */
 
 /** Scales an already-clamped DMX byte. Shared, so wire and preview round identically. */
@@ -56,8 +56,9 @@ export function buildBrightnessScaleMap(fixture: DmxFixture): Map<number, number
   }
 
   for (const extra of fixture.extraChannels ?? []) {
-    // `fixed` channels are pinned constants (mode/macro values, not light), so they never scale.
-    if (extra.type === 'fixed') continue
+    // `fixed` channels are pinned constants (mode/macro values, not light), and `dimmer` channels
+    // carry the master dimmer's value, so neither scales.
+    if (extra.type === 'fixed' || extra.type === 'dimmer') continue
     if (isStorableBrightnessScale(extra.scale) && isValidDmxChannel(extra.channel)) {
       map.set(extra.channel, extra.scale)
     }

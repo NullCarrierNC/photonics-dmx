@@ -30,9 +30,12 @@ const BRIGHTNESS_SCALING_FIELDS: ReadonlyArray<{ key: keyof BrightnessScaling; l
   { key: 'blue', label: 'Blue' },
 ]
 
-/** Colour extras can be trimmed; a `fixed` channel is a pinned constant with nothing to scale. */
+/**
+ * Colour extras can be trimmed. A `fixed` channel is a pinned constant and a `dimmer` channel
+ * carries the master dimmer's value, so neither has anything to scale.
+ */
 function isScalableExtra(extra: ExtraChannel): boolean {
-  return extra.type !== 'fixed'
+  return extra.type !== 'fixed' && extra.type !== 'dimmer'
 }
 
 interface LightSettingsProps {

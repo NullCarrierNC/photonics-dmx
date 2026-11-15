@@ -148,6 +148,12 @@ describe('buildInitialConsoleBuffer extra channels', () => {
     expect(buffer[20]).toBe(0)
   })
 
+  it('opens a dimmer extra with the master dimmer', () => {
+    const buffer = buildInitialConsoleBuffer(extras([{ type: 'dimmer', channel: 20 }]))
+
+    expect(buffer[20]).toBe(255)
+  })
+
   it('skips an extra outside the universe', () => {
     const buffer = buildInitialConsoleBuffer(extras([{ type: 'fixed', channel: 700, value: 10 }]))
 

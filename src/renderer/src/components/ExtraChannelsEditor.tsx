@@ -26,13 +26,16 @@ interface ExtraChannelsEditorProps {
  * a row per {@link DmxFixture.extraChannels} entry (type picker + DMX channel number, plus a
  * constant value input for `fixed` channels), an "+ Add Channel" button, and a non-blocking warning
  * when a DMX number is assigned more than once. Duplicates of a type are allowed. Dedicated STROBE
- * fixtures (colour-less) only offer the "Fixed value" type.
+ * fixtures (colour-less) only offer the "Dimmer" and "Fixed value" types.
  */
 const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChange }) => {
   const extras = light.extraChannels ?? []
   const isStrobe = light.fixture === FixtureTypes.STROBE
-  // Colour emitters have no residual home on a colour-less strobe: fixed (mode) channels only.
-  const offeredTypes: readonly ExtraChannelType[] = isStrobe ? ['fixed'] : EXTRA_CHANNEL_TYPES
+  // Colour emitters have no residual home on a colour-less strobe: dimmer and fixed (mode)
+  // channels only.
+  const offeredTypes: readonly ExtraChannelType[] = isStrobe
+    ? ['dimmer', 'fixed']
+    : EXTRA_CHANNEL_TYPES
 
   const emit = (next: ExtraChannel[]): void => onChange(next.length ? next : undefined)
 
@@ -48,6 +51,8 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
     const next = extras.map((ec, i) => {
       if (i !== index) return ec
       if (type === 'fixed') return { type, channel: ec.channel, value: ec.value ?? 0 }
+      // A dimmer channel carries the master dimmer's value as it stands: no held value, no trim.
+      if (type === 'dimmer') return { type, channel: ec.channel }
       // Drop the fixed value when leaving 'fixed'; keep brightness trim on colour emitters.
       const { value: _value, ...rest } = ec
       return { ...rest, type, channel: ec.channel }

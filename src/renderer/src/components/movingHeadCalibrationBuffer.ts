@@ -2,9 +2,9 @@
  * The DMX buffer the calibration wizard opens with, so the fixture lights up and points at its home
  * position the moment the console takes over.
  *
- * Dimmer and colour go to full so the beam is visible, pan and tilt go to the configured home, and
- * anything else is parked dark. A pinned mode or macro channel keeps its fixed value, since a
- * moving head that needs one stays dark without it.
+ * Dimmer, added dimmer channels and colour go to full so the beam is visible, pan and tilt go to
+ * the configured home, and anything else is parked dark. A pinned mode or macro channel keeps its
+ * fixed value, since a moving head that needs one stays dark without it.
  */
 import {
   mirrorDmxForMovingHeadInvert,
@@ -42,8 +42,8 @@ export function buildInitialConsoleBuffer(light: DmxLight): Record<number, numbe
 
   for (const extra of light.extraChannels ?? []) {
     if (!isAddressable(extra.channel)) continue
-    buffer[extra.channel] =
-      extra.type === 'fixed' ? Math.max(0, Math.min(255, extra.value ?? 0)) : 0
+    if (extra.type === 'fixed') buffer[extra.channel] = Math.max(0, Math.min(255, extra.value ?? 0))
+    else buffer[extra.channel] = extra.type === 'dimmer' ? 255 : 0
   }
 
   return buffer

@@ -87,7 +87,7 @@ function clampByte(value: number): number {
  * excluded for a real misconfiguration still gets a plan, which is how
  * {@link ChannelMixPlan.invalidChannels} reaches the caller's log; that plan has no stages, so it
  * mixes to the same values the per-channel path writes. Called once per fixture object (memoised by
- * the publisher on identity).
+ * the publisher on identity). Added `dimmer` channels are not colour and play no part in the plan.
  */
 export function buildChannelMixPlan(fixture: DmxFixture): ChannelMixPlan | null {
   const named: ChannelView = fixture.channels
@@ -129,6 +129,9 @@ export function buildChannelMixPlan(fixture: DmxFixture): ChannelMixPlan | null 
 
   let hasRgbExtra = false
   extras.forEach((ec, i) => {
+    // A dimmer channel carries the master dimmer's value, which the channel writer puts there.
+    if (ec.type === 'dimmer') return
+
     const label = `extra channel ${i + 1} (${ec.type})`
 
     if (ec.type === 'fixed') {

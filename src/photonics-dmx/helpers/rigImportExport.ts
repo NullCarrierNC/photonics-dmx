@@ -22,7 +22,14 @@ import { CURRENT_RIGS_SCHEMA_VERSION } from './lightingConfigMigration'
  * reusing templates the user already has instead of duplicating them.
  */
 
-export const RIG_EXPORT_FORMAT_VERSION = 1
+/** The format every build reads. A rig exports at it unless it holds what a later format marks. */
+const RIG_EXPORT_BASE_FORMAT_VERSION = 1
+/**
+ * The newest format this build reads and writes. Format 2 marks a rig that holds an added dimmer
+ * channel, so a build that reads format 1 alone refuses the file where it would import the rig
+ * with that channel dropped.
+ */
+export const RIG_EXPORT_FORMAT_VERSION = 2
 export const RIG_EXPORT_TYPE = 'photonics-rig'
 
 /** Self-contained, portable representation of a rig plus the templates its lights reference. */
@@ -138,9 +145,15 @@ export function collectReferencedTemplates(
   return { templates, missingFixtureIds: [...missing] }
 }
 
+/** Whether any of `fixtures` has an added dimmer channel. */
+function holdsDimmerChannel(fixtures: readonly DmxFixture[]): boolean {
+  return fixtures.some((f) => (f.extraChannels ?? []).some((extra) => extra.type === 'dimmer'))
+}
+
 /**
  * Build the portable export file for `rig`, bundling only the templates its lights reference. Strips
- * the machine-specific `outputs` and normalizes `active` to true so the imported rig is usable.
+ * the machine-specific `outputs` and normalizes `active` to true so the imported rig is usable. The
+ * file is at the base format unless a light or a bundled template holds an added dimmer channel.
  */
 export function buildRigExportFile(rig: DmxRig, allTemplates: DmxFixture[]): RigExportFile {
   const { templates } = collectReferencedTemplates(rig, allTemplates)
@@ -148,7 +161,9 @@ export function buildRigExportFile(rig: DmxRig, allTemplates: DmxFixture[]): Rig
   delete rigClone.outputs
   rigClone.active = true
   return {
-    formatVersion: RIG_EXPORT_FORMAT_VERSION,
+    formatVersion: holdsDimmerChannel([...allRigLights(rig), ...templates])
+      ? RIG_EXPORT_FORMAT_VERSION
+      : RIG_EXPORT_BASE_FORMAT_VERSION,
     type: RIG_EXPORT_TYPE,
     rigsSchemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
     rig: rigClone,

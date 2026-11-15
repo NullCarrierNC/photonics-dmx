@@ -140,6 +140,30 @@ describe('LightSettings brightness scaling', () => {
     ])
   })
 
+  it('offers no row for a dimmer channel', () => {
+    renderEditor(
+      fixture({
+        extraChannels: [
+          { type: 'dimmer', channel: 5 },
+          { type: 'amber', channel: 6 },
+        ],
+      }),
+    )
+    fireEvent.click(toggle())
+
+    expect(screen.getByLabelText('Amber:')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Dimmer:')).toBeNull()
+  })
+
+  it('drops an extra channel scale when its type becomes dimmer', () => {
+    const { latest } = renderEditor(
+      fixture({ extraChannels: [{ type: 'amber', channel: 5, scale: 60 }] }),
+    )
+    fireEvent.change(screen.getByLabelText('Amber type'), { target: { value: 'dimmer' } })
+    expect(latest().extraChannels).toEqual([{ type: 'dimmer', channel: 5 }])
+    expect(toggle().checked).toBe(false)
+  })
+
   it('keeps an extra channel scale when its colour type changes', () => {
     const { latest } = renderEditor(
       fixture({ extraChannels: [{ type: 'amber', channel: 5, scale: 60 }] }),
