@@ -136,7 +136,7 @@ function serializeValue(v: unknown): string {
 }
 
 /** The user's home folder, or an empty string where the OS cannot say. */
-function currentHomeDir(): string {
+export function currentHomeDir(): string {
   try {
     return os.homedir()
   } catch {
@@ -148,7 +148,7 @@ function currentHomeDir(): string {
  * The mask a log file line goes through. It writes `homeDir` as `~`, also by the short name the
  * temp folder's path gives it on Windows.
  */
-function logFileHomeMask(homeDir: string): (line: string) => string {
+export function logFileHomeMask(homeDir: string): (line: string) => string {
   return homeFolderMask(homeDir, { tempDir: os.tmpdir() })
 }
 

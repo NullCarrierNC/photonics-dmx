@@ -1,6 +1,7 @@
 import { Worker } from 'worker_threads'
 import { MARKER_BUFFER_BYTES, attachMarkerBuffer, beatHeart } from '../../shared/blockingCallMarker'
 import { createLogger } from '../../shared/logger'
+import { currentHomeDir } from '../logging/fileLogSink'
 
 const log = createLogger('HangWatchdog')
 
@@ -11,6 +12,8 @@ const STALL_MS = 3000
 export interface HangWatchdogWorkerData {
   buffer: SharedArrayBuffer
   logsDir: string
+  /** The folder the worker's log file lines write as `~`. */
+  homeDir: string
   stallMs: number
   pollMs: number
 }
@@ -48,7 +51,13 @@ export function startHangWatchdog(
   const buffer = new SharedArrayBuffer(MARKER_BUFFER_BYTES)
   let worker: WatchdogWorker
   try {
-    worker = createWorker(workerPath, { buffer, logsDir, stallMs: STALL_MS, pollMs: POLL_MS })
+    worker = createWorker(workerPath, {
+      buffer,
+      logsDir,
+      homeDir: currentHomeDir(),
+      stallMs: STALL_MS,
+      pollMs: POLL_MS,
+    })
   } catch (err) {
     log.warn('Hang watchdog could not start:', err)
     return null

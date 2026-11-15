@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events'
+import * as os from 'os'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import {
   startHangWatchdog,
@@ -33,6 +34,7 @@ describe('startHangWatchdog', () => {
     if (!watchdog || !data) throw new Error('watchdog did not start')
     expect(worker.unref).toHaveBeenCalled()
     expect(data.logsDir).toBe('/logs')
+    expect(data.homeDir).toBe(os.homedir())
 
     const views = markerViews(data.buffer)
     jest.advanceTimersByTime(1000)
