@@ -169,6 +169,20 @@ describe('ExtraChannelsEditor', () => {
     expect(onChange).toHaveBeenCalledWith([{ type: 'amber', channel: 12 }])
   })
 
+  it('drops the unassigned red as soon as a usable channel is typed, before the field is left', () => {
+    render(
+      <ExtraChannelsEditor
+        light={rgbFixture({ extraChannels: [{ type: 'amber', channel: 0 }] })}
+        onChange={jest.fn()}
+      />,
+    )
+    const field = screen.getByLabelText('Amber DMX channel')
+    expect(field.className).toContain('text-red-500')
+
+    fireEvent.change(field, { target: { value: '7' } })
+    expect(field.className).not.toContain('text-red-500')
+  })
+
   it('accepts a channel number above 255 (the model allows 1–512)', () => {
     const onChange = jest.fn()
     render(

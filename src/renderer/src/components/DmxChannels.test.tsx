@@ -92,3 +92,40 @@ describe('DmxChannels', () => {
     expect(screen.getByLabelText('panRangeDeg:').getAttribute('max')).toBe('720')
   })
 })
+
+describe('DmxChannels unassigned styling', () => {
+  function unassigned(): RgbFixture {
+    return rgbFixture({ channels: { masterDimmer: 0, red: 2, green: 3, blue: 4 } })
+  }
+
+  it('shows an unassigned channel in red', () => {
+    render(<DmxChannels light={unassigned()} onChannelChange={jest.fn()} />)
+    expect(screen.getByLabelText('Master Dimmer:').className).toContain('text-red-500')
+  })
+
+  it('drops the red as soon as a usable number is typed, before the field is left', () => {
+    const onChannelChange = jest.fn()
+    render(<DmxChannels light={unassigned()} onChannelChange={onChannelChange} />)
+    const field = screen.getByLabelText('Master Dimmer:')
+
+    fireEvent.change(field, { target: { value: '7' } })
+
+    expect(field.className).not.toContain('text-red-500')
+    expect(onChannelChange).not.toHaveBeenCalled()
+  })
+
+  it('keeps an assigned channel in the normal field colour', () => {
+    render(<DmxChannels light={rgbFixture()} onChannelChange={jest.fn()} />)
+    expect(screen.getByLabelText('Master Dimmer:').className).not.toContain('text-red-500')
+  })
+
+  it('leaves a config field at zero out of the red styling', () => {
+    render(
+      <DmxChannels
+        light={rgbFixture({ config: { ...DEFAULT_MOVING_HEAD_FIXTURE_CONFIG, panHome: 0 } })}
+        onChannelChange={jest.fn()}
+      />,
+    )
+    expect(screen.getByLabelText('panHome:').className).not.toContain('text-red-500')
+  })
+})

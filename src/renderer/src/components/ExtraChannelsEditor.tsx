@@ -111,7 +111,8 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
               max={512}
               value={extra.channel}
               onCommit={(channel) => handleChannelChange(i, channel)}
-              className={`${extra.channel === 0 ? FIELD_ERROR_CLASS : FIELD_CLASS} w-[100px]`}
+              className={`${FIELD_CLASS} w-[100px]`}
+              classNameWhenInvalid={`${FIELD_ERROR_CLASS} w-[100px]`}
             />
             {extra.type === 'fixed' && (
               <span

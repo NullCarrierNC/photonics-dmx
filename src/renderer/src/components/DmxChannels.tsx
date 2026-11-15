@@ -84,7 +84,8 @@ const DmxChannels: React.FC<DmxChannelsProps> = ({ light, onChannelChange }) => 
                 max={boundsFor(channelName).max}
                 value={value}
                 onCommit={(newValue) => onChannelChange(channelName, newValue)}
-                className={`${value === 0 && !allowZero ? FIELD_ERROR_CLASS : FIELD_CLASS} w-[100px]`}
+                className={`${FIELD_CLASS} w-[100px]`}
+                classNameWhenInvalid={allowZero ? undefined : `${FIELD_ERROR_CLASS} w-[100px]`}
               />
             ) : typeof value === 'boolean' ? (
               <input

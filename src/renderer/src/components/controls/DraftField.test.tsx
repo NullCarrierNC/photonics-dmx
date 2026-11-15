@@ -119,6 +119,40 @@ describe('DraftNumberField', () => {
   })
 })
 
+describe('DraftNumberField invalid styling', () => {
+  const classes = { className: 'ok', classNameWhenInvalid: 'bad' }
+
+  it('shows the invalid class while the committed value sits outside the range', () => {
+    renderWithProviders(
+      <DraftNumberField value={0} min={1} max={512} onCommit={() => {}} {...classes} />,
+    )
+
+    expect(field().className).toBe('bad')
+  })
+
+  it('clears the invalid class as soon as the typed number is usable, before any commit', () => {
+    const onCommit = jest.fn<(value: number) => void>()
+    renderWithProviders(
+      <DraftNumberField value={0} min={1} max={512} onCommit={onCommit} {...classes} />,
+    )
+
+    fireEvent.change(field(), { target: { value: '7' } })
+
+    expect(field().className).toBe('ok')
+    expect(onCommit).not.toHaveBeenCalled()
+  })
+
+  it('shows the invalid class while the field is emptied', () => {
+    renderWithProviders(
+      <DraftNumberField value={5} min={1} max={512} onCommit={() => {}} {...classes} />,
+    )
+
+    fireEvent.change(field(), { target: { value: '' } })
+
+    expect(field().className).toBe('bad')
+  })
+})
+
 describe('DraftNumberField refused commits', () => {
   it('puts the committed value back when the commit is refused', () => {
     renderWithProviders(<DraftNumberField value={5} onCommit={() => false} />)
