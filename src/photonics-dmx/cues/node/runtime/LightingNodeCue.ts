@@ -11,9 +11,9 @@ import { runsOverLook } from '../../types/cueTypeCatalog'
 /**
  * A lighting node cue: the colour and intensity look for one CueType.
  *
- * Cues in the same group share a variable store per sequencer, so one cue can hand state to another
- * (Stomp recording its on/off state for Silhouettes_Spotlight, for instance). Every cue on a
- * sequencer also shares a cross-group store, for a handoff between cues from different groups.
+ * Cues in the same group share a variable store per sequencer, so one cue can hand state to
+ * another. Every cue on a sequencer also shares a cross-group store, for a handoff between cues
+ * from different groups (Stomp recording its on/off state for Silhouettes_Spotlight, for instance).
  */
 export class LightingNodeCue extends BaseNodeCue {
   /**

@@ -1,8 +1,7 @@
 /**
  * Engine enhancement: YARG cues in the same group share a single group-level variable store
- * per sequencer, so one cue can hand cue-group-scoped state to another (e.g. Stomp recording
- * its on/off state for Silhouettes_Spotlight). Stores are keyed per sequencer so rigs running
- * the same group in parallel stay isolated.
+ * per sequencer, so one cue can hand cue-group-scoped state to another. Stores are keyed per
+ * sequencer so rigs running the same group in parallel stay isolated.
  */
 
 import { beforeEach, describe, expect, it } from '@jest/globals'

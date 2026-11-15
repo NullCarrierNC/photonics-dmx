@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 5,
+  "cueVersion": 6,
   "mode": "yarg",
   "group": {
     "id": "yarg-symmetry",
@@ -23698,6 +23698,41 @@
               "source": "literal",
               "value": 0
             }
+          },
+          {
+            "id": "cue-sym-stomp-start-count",
+            "type": "logic",
+            "logicType": "cue-data",
+            "dataProperty": "execution-count",
+            "assignTo": "executionCount"
+          },
+          {
+            "id": "cue-sym-stomp-start-repick",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": ">",
+            "left": {
+              "source": "variable",
+              "name": "executionCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "cue-sym-stomp-start-dark",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "stompState"
+            },
+            "right": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
         "eventRaisers": [],
@@ -23743,7 +23778,7 @@
             "label": "Notes",
             "title": "Keyframe toggle",
             "style": "notes",
-            "note": "Starts lit with yellow front edges, red back edges and a green centre. Each keyframe flips it dark or lit, setting stompState to 0 or 1."
+            "note": "Starts lit with yellow front edges, red back edges and a green centre, or dark when it takes over a running section that was dark. Each keyframe flips it dark or lit, setting stompState to 0 or 1."
           },
           {
             "id": "cue-sym-stomp-note-2",
@@ -23751,10 +23786,18 @@
             "label": "Important",
             "title": "Shared state",
             "style": "important",
-            "note": "stompState is shared with the group so Silhouettes Spotlight can pick up where Stomp left off."
+            "note": "stompState is shared with every group so Silhouettes Spotlight and a re-picked Stomp can pick up where Stomp left off."
           },
           {
             "id": "cue-sym-stomp-note-3",
+            "type": "notes",
+            "label": "Notes",
+            "title": "Re-pick",
+            "style": "notes",
+            "note": "An execution count above 1 at cue-started means YARG was already sending Stomp, so this Stomp is taking over a running section and keeps its carried phase."
+          },
+          {
+            "id": "cue-sym-stomp-note-4",
             "type": "notes",
             "label": "Notes",
             "title": "Beat pop",
@@ -23930,6 +23973,24 @@
         },
         {
           "from": "cue-sym-stomp-outer-set",
+          "to": "cue-sym-stomp-start-count"
+        },
+        {
+          "from": "cue-sym-stomp-start-count",
+          "to": "cue-sym-stomp-start-repick"
+        },
+        {
+          "from": "cue-sym-stomp-start-repick",
+          "to": "cue-sym-stomp-start-dark",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-sym-stomp-start-dark",
+          "to": "cue-sym-stomp-setoff",
+          "fromPort": "true"
+        },
+        {
+          "from": "cue-sym-stomp-outer-set",
           "to": "cue-sym-stomp-pop"
         },
         {
@@ -23944,169 +24005,185 @@
       "layout": {
         "nodePositions": {
           "cue-sym-stomp-start": {
-            "x": 245.310453414917,
+            "x": 420.310453414917,
             "y": -2.8364782920107245
           },
           "cue-sym-stomp-front": {
-            "x": 235.91434391960502,
+            "x": 410.914343919605,
             "y": 82.807241324801
           },
           "cue-sym-stomp-back": {
-            "x": 244.35172138176858,
+            "x": 419.3517213817686,
             "y": 191.842804138083
           },
           "cue-sym-stomp-front-count": {
-            "x": 235.36884025670588,
+            "x": 410.3688402567059,
             "y": 298.5865949015133
           },
           "cue-sym-stomp-back-count": {
-            "x": 229.04771758243442,
+            "x": 404.0477175824344,
             "y": 410.13125373981893
           },
           "cue-sym-stomp-every-set": {
-            "x": 247.3581235166639,
+            "x": 422.3581235166639,
             "y": 516.9355327449739
           },
           "cue-sym-stomp-front-split-big": {
-            "x": 245.45175286009908,
+            "x": 420.4517528600991,
             "y": 614.7422153442167
           },
           "cue-sym-stomp-front-split-inner": {
-            "x": 5.997867638245225,
+            "x": 180.99786763824522,
             "y": 735.5008595651016
           },
           "cue-sym-stomp-front-split-outer": {
-            "x": -1.8498162534087896,
+            "x": 173.1501837465912,
             "y": 848.1959913452156
           },
           "cue-sym-stomp-front-split-three": {
-            "x": 464.0698934607208,
+            "x": 639.0698934607208,
             "y": 736.9397968319245
           },
           "cue-sym-stomp-front-split-middle": {
-            "x": 273.95072418265045,
+            "x": 448.95072418265045,
             "y": 861.5544839212671
           },
           "cue-sym-stomp-front-split-ends": {
-            "x": 287.00771067105234,
+            "x": 462.00771067105234,
             "y": 958.1866937242448
           },
           "cue-sym-stomp-front-split-two": {
-            "x": 661.9461831599474,
+            "x": 836.9461831599474,
             "y": 860.174818225205
           },
           "cue-sym-stomp-front-split-pair": {
-            "x": 548.9016949217767,
+            "x": 723.9016949217767,
             "y": 982.7162752267905
           },
           "cue-sym-stomp-front-split-single": {
-            "x": 827.6615277845412,
+            "x": 1002.6615277845412,
             "y": 980.0122669800185
           },
           "cue-sym-stomp-back-split-big": {
-            "x": 240.5395273976028,
+            "x": 415.5395273976028,
             "y": 1079.776296645403
           },
           "cue-sym-stomp-back-split-inner": {
-            "x": -11.441317727789283,
+            "x": 163.55868227221072,
             "y": 1205.543989451602
           },
           "cue-sym-stomp-back-split-outer": {
-            "x": 6.592910449951887,
+            "x": 181.5929104499519,
             "y": 1311.3565352451988
           },
           "cue-sym-stomp-back-split-three": {
-            "x": 461.8324841745198,
+            "x": 636.8324841745198,
             "y": 1202.61707133241
           },
           "cue-sym-stomp-back-split-middle": {
-            "x": 280.26424601860344,
+            "x": 455.26424601860344,
             "y": 1324.492365959566
           },
           "cue-sym-stomp-back-split-ends": {
-            "x": 276.9565355964005,
+            "x": 451.9565355964005,
             "y": 1424.3941782671027
           },
           "cue-sym-stomp-back-split-two": {
-            "x": 664.3522857911885,
+            "x": 839.3522857911885,
             "y": 1328.640363378916
           },
           "cue-sym-stomp-back-split-pair": {
-            "x": 547.294046966359,
+            "x": 722.294046966359,
             "y": 1449.9931820882484
           },
           "cue-sym-stomp-back-split-single": {
-            "x": 823.5423048269004,
+            "x": 998.5423048269004,
             "y": 1447.775833975058
           },
           "cue-sym-stomp-inner-set": {
-            "x": 234.68678695708513,
+            "x": 409.68678695708513,
             "y": 1547.6664715055376
           },
           "cue-sym-stomp-outer-set": {
-            "x": 245.1719943843782,
+            "x": 420.1719943843782,
             "y": 1647.0694374931045
           },
+          "cue-sym-stomp-start-count": {
+            "x": 273.275705371052,
+            "y": 1749.1267359284684
+          },
+          "cue-sym-stomp-start-repick": {
+            "x": 267.09590789303184,
+            "y": 1855.9724197709002
+          },
+          "cue-sym-stomp-start-dark": {
+            "x": 121.21088016219437,
+            "y": 1978.9854254103266
+          },
+          "cue-sym-stomp-setoff": {
+            "x": 1.277833018451929,
+            "y": 2097.7769850469194
+          },
+          "cue-sym-stomp-off": {
+            "x": -0.06307749263942242,
+            "y": 2199.251862620935
+          },
           "cue-sym-stomp-pop": {
-            "x": 240.0420939270407,
+            "x": 555.0420939270407,
             "y": 1745.1277211313136
           },
           "cue-sym-stomp-called": {
-            "x": 929.7605358622968,
+            "x": 1104.7605358622968,
             "y": -2.83669527573511
           },
           "cue-sym-stomp-seton": {
-            "x": 916.9952859524637,
+            "x": 1091.9952859524637,
             "y": 86.42836848506704
           },
           "cue-sym-stomp-on-bed": {
-            "x": 532.1939435210079,
+            "x": 707.1939435210079,
             "y": 186.04356650728732
           },
-          "cue-sym-stomp-setoff": {
-            "x": 536.2778330184519,
-            "y": 321.77698504691944
-          },
-          "cue-sym-stomp-off": {
-            "x": 534.9369225073606,
-            "y": 423.25186262093484
-          },
           "cue-sym-stomp-front-edges": {
-            "x": 797.151943506673,
+            "x": 972.151943506673,
             "y": 186.72696955688298
           },
           "cue-sym-stomp-back-edges": {
-            "x": 1062.317650841549,
+            "x": 1237.317650841549,
             "y": 185.25387367233634
           },
           "cue-sym-stomp-inner": {
-            "x": 1307.2831500452012,
+            "x": 1482.2831500452012,
             "y": 181.1892968369648
           },
           "cue-sym-stomp-beat": {
-            "x": 1698.038664456457,
+            "x": 1873.038664456457,
             "y": -0.8545885984785855
           },
           "cue-sym-stomp-drum-kick": {
-            "x": 2069.053520804271,
+            "x": 2244.053520804271,
             "y": 0.04283759789541364
           },
           "cue-sym-stomp-note-1": {
-            "x": 245.310453414917,
+            "x": 420.310453414917,
             "y": -162.83647829201072
           },
           "cue-sym-stomp-note-2": {
-            "x": 245.310453414917,
+            "x": 420.310453414917,
             "y": -302.8364782920107
           },
           "cue-sym-stomp-note-3": {
-            "x": 245.310453414917,
+            "x": 420.310453414917,
             "y": -442.8364782920107
+          },
+          "cue-sym-stomp-note-4": {
+            "x": 420.310453414917,
+            "y": -162.83647829201072
           }
         },
         "viewport": {
-          "x": -171.60457615368068,
-          "y": -288.3592160647386,
+          "x": -241.49641624186188,
+          "y": -458.65576912334654,
           "zoom": 0.75
         }
       },
@@ -24191,8 +24268,15 @@
         {
           "name": "stompState",
           "type": "number",
-          "scope": "cue-group",
+          "scope": "cross-group",
           "initialValue": 1,
+          "isParameter": false
+        },
+        {
+          "name": "executionCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
           "isParameter": false
         }
       ],
@@ -30595,7 +30679,7 @@
             "label": "Important",
             "title": "Shared state",
             "style": "important",
-            "note": "Reads stompState, which Stomp shares with the whole group."
+            "note": "Reads stompState, which Stomp shares with every group."
           },
           {
             "id": "cue-sym-silspot-note-3",
@@ -31183,8 +31267,8 @@
         {
           "name": "stompState",
           "type": "number",
-          "scope": "cue-group",
-          "initialValue": 0,
+          "scope": "cross-group",
+          "initialValue": 1,
           "isParameter": false
         },
         {
