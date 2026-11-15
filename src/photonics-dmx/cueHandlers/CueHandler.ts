@@ -736,7 +736,7 @@ class CueHandler extends EventEmitter {
    */
   private endSecondaryForLook(): void {
     if (!this.currentSecondaryCue) return
-    this.stopSecondaryCue()
+    this.stopStep('stopping the secondary cue', () => this.stopSecondaryCue())
     this.registry.slotStopped('secondary')
   }
 
