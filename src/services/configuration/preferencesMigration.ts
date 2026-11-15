@@ -341,9 +341,11 @@ export function migratePrefsV9ToV10(prefs: AppPreferences): AppPreferences {
 const RETIRED_HIGH_BRIGHTNESS = 180
 
 /**
- * Moves a High brightness still at the retired default onto the current one. A one-time overwrite,
- * so any other stored High and every other level stay, and data that is not an object, or a
- * brightness that is not one, is left for the load repair and validation to handle.
+ * Moves a High brightness still at the retired default onto the current one, or onto the stored Max
+ * when that is lower, so High never lights above the strobes. A Max that is not a number leaves the
+ * current default for the load repair to settle. A one-time overwrite, so any other stored High and
+ * every other level stay, and data that is not an object, or a brightness that is not one, is left
+ * for the load repair and validation to handle.
  */
 export function migratePrefsV10ToV11(prefs: AppPreferences): AppPreferences {
   if (
@@ -353,10 +355,12 @@ export function migratePrefsV10ToV11(prefs: AppPreferences): AppPreferences {
   ) {
     return prefs
   }
-  return {
-    ...prefs,
-    brightness: { ...prefs.brightness, high: DEFAULT_BRIGHTNESS_LEVELS.high },
-  }
+  const storedMax: unknown = prefs.brightness.max
+  const high =
+    typeof storedMax === 'number' && Number.isFinite(storedMax)
+      ? Math.min(DEFAULT_BRIGHTNESS_LEVELS.high, storedMax)
+      : DEFAULT_BRIGHTNESS_LEVELS.high
+  return { ...prefs, brightness: { ...prefs.brightness, high } }
 }
 
 /**

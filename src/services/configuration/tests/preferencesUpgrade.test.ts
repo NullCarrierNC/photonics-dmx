@@ -634,6 +634,57 @@ describe('PreferencesConfigFile upgrade path', () => {
     })
   })
 
+  it('moves a stored v10 High brightness at the old default no higher than its Max', async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 10, {
+      ...DEFAULT_PREFERENCES,
+      brightness: { low: 30, medium: 90, high: 180, max: 190 },
+    })
+
+    const config = new PreferencesConfigFile()
+    await config.settled()
+
+    expect(config.get().brightness).toEqual({ low: 30, medium: 90, high: 190, max: 190 })
+    const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
+    const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    expect(stored).toMatchObject({
+      version: 12,
+      data: { brightness: { low: 30, medium: 90, high: 190, max: 190 } },
+    })
+  })
+
+  it('moves a stored v10 High brightness at the old default to 200 under a Max of 255', () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 10, {
+      ...DEFAULT_PREFERENCES,
+      brightness: { low: 30, medium: 90, high: 180, max: 255 },
+    })
+
+    const prefs = new PreferencesConfigFile().get()
+
+    expect(prefs.brightness).toEqual({ low: 30, medium: 90, high: 200, max: 255 })
+  })
+
+  it('keeps a High brightness a user sets back to 180 after a move capped at Max', async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 10, {
+      ...DEFAULT_PREFERENCES,
+      brightness: { low: 30, medium: 90, high: 180, max: 190 },
+    })
+
+    const first = new PreferencesConfigFile()
+    await first.settled()
+    expect(first.get().brightness?.high).toBe(190)
+    await first.mutate((prefs) => ({ ...prefs, brightness: { ...prefs.brightness!, high: 180 } }))
+    await first.settled()
+
+    const second = new PreferencesConfigFile().get()
+    const third = new PreferencesConfigFile().get()
+
+    expect(second.brightness?.high).toBe(180)
+    expect(third.brightness?.high).toBe(180)
+  })
+
   it('keeps a High brightness a stored v10 file sets to something other than 180', () => {
     const appData = freshAppData()
     seedPrefs(appData, 10, {
