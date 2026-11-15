@@ -79,7 +79,7 @@ rather than branching on the mode itself.
 | File                             | Role                                                                                                                                                                                                                           |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `BaseNodeExecutionEngine`        | Shared node dispatcher both engines extend (action/logic/for-each/delay/cancel); cue-vs-effect differences via template-method hooks                                                                                           |
-| `NodeExecutionEngine`            | Cue execution (extends `BaseNodeExecutionEngine`): strict revisit policy, cue/group variable stores, effect-raiser dispatch. A raiser with downstream nodes keeps its cue context open until the effect goes idle              |
+| `NodeExecutionEngine`            | Cue execution (extends `BaseNodeExecutionEngine`): strict revisit policy, cue/group/cross-group variable stores, effect-raiser dispatch. A raiser with downstream nodes keeps its cue context open until the effect goes idle  |
 | `EffectExecutionEngine`          | Effect execution (extends `BaseNodeExecutionEngine`): relaxed revisit policy, effect-local parameter store, idle tracking. The idle callback runs from the microtask queue, so it lands after the submission that triggered it |
 | `GraphExecutionEngine`           | Unified engine for cue/effect graphs; wraps NodeExecutionEngine/EffectExecutionEngine, queuing, state machine                                                                                                                  |
 | `GraphExecutionPolicy`           | Policy for GraphExecutionEngine (cue vs effect entry events, queuing, revisit)                                                                                                                                                 |
@@ -87,7 +87,7 @@ rather than branching on the mode itself.
 | `CueSession`                     | Per-cue session state: variable stores, first-submission policy, cue-started flag                                                                                                                                              |
 | `ExecutionStateMachine`          | Lifecycle phases (IDLE, RUNNING, BLOCKED, COMPLETED, CANCELLED) per context                                                                                                                                                    |
 | `BaseNodeCue`                    | Shared session and engine lifecycle for net cues, keyed per sequencer so parallel rigs stay isolated                                                                                                                           |
-| `LightingNodeCue`                | Net lighting runtime (extends `BaseNodeCue`): group-level variable sharing, `cueType` identity, style from the definition                                                                                                      |
+| `LightingNodeCue`                | Net lighting runtime (extends `BaseNodeCue`): group and cross-group variable sharing, `cueType` identity, style from the definition                                                                                            |
 | `MotionNodeCue`                  | Net motion runtime (extends `BaseNodeCue`): fresh session per cue, `id` identity, always Primary, clears its effects on stop                                                                                                   |
 | `BaseAudioNodeCue`               | Shared audio graph execution (events, triggers, variables, `NodeExecutionEngine`) for lighting and motion                                                                                                                      |
 | `AudioNodeCue`                   | Audio lighting runtime (`kind: 'lighting'`); primary/secondary/strobe slot semantics via `style`                                                                                                                               |
@@ -172,7 +172,7 @@ to compile, and the rest of its file loads.
 Each effect is checked against its schema and these checks on its own. A load refuses only an effect that fails and
 lists it on its file's summary, while the editor's open and save refuse the whole file. `EffectCompiler` also refuses
 an effect with a loop through an action or event raiser in which no node can wait, as an effect re-enters those nodes
-within one pass, and an effect with a variable scoped to the cue group. Like a cue that fails to compile, that effect
+within one pass, and an effect with a variable scoped to the cue group or across groups. Like a cue that fails to compile, that effect
 is listed on its file's summary and left out of the cues that raise it, and the rest of the file loads, unless it
 compiled in the version serving, which then keeps serving.
 

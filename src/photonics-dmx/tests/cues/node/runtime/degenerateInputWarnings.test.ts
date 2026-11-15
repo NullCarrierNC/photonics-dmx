@@ -8,7 +8,8 @@ import {
   evaluateLogicNode,
   type LogicNodeEvaluatorContext,
 } from '../../../../cues/node/runtime/logicNodeEvaluator'
-import type { ExecutionContext } from '../../../../cues/node/runtime/ExecutionContext'
+import { ExecutionContext } from '../../../../cues/node/runtime/ExecutionContext'
+import { UnknownValueWarnings } from '../../../../cues/node/runtime/valueResolver'
 import type { VariableValue } from '../../../../cues/node/runtime/executionTypes'
 import type { DmxLightManager } from '../../../../controllers/DmxLightManager'
 import { createMockTrackedLight } from '../../../helpers/testFixtures'
@@ -17,7 +18,9 @@ import type {
   CueDataLogicNode,
   LightsFromIndexLogicNode,
   LogicNode,
+  NetEventNode,
 } from '../../../../cues/types/nodeCueTypes'
+import type { CueData } from '../../../../cues/types/cueTypes'
 
 /** Evaluator wired to one cue, with `backLights` declared and left empty. */
 function harness(options: { cueId?: string; rigLabel?: string; rigId?: string } = {}) {
@@ -25,11 +28,14 @@ function harness(options: { cueId?: string; rigLabel?: string; rigId?: string } 
   const groupStore = new Map<string, VariableValue>()
   cueStore.set('backLights', { type: 'light-array', value: [] })
 
-  const context = {
-    cueLevelVarStore: cueStore,
-    groupLevelVarStore: groupStore,
-    cueData: {},
-  } as unknown as ExecutionContext
+  const event: NetEventNode = { id: 'ev', type: 'event', eventType: 'cue-started' }
+  const context = new ExecutionContext(
+    event,
+    {} as CueData,
+    cueStore,
+    groupStore,
+    new UnknownValueWarnings('test', false),
+  )
 
   const evalCtx: LogicNodeEvaluatorContext = {
     cueId: options.cueId ?? 'yarg-fade:cue-fade-frenzy',

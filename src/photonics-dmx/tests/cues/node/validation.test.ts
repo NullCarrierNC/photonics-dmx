@@ -1086,6 +1086,27 @@ describe('Node cue validation', () => {
       )
     })
 
+    it.each(['cue', 'cue-group', 'cross-group'])('accepts a variable scoped %s', (scope) => {
+      const file = withVariable('number', 0)
+      file.cues[0].variables[0].scope = scope
+
+      expect(validateNodeCueFile(file).valid).toBe(true)
+    })
+
+    it('rejects a variable with a scope no build knows', () => {
+      const file = withVariable('number', 0)
+      file.cues[0].variables[0].scope = 'everywhere'
+
+      expect(validateNodeCueFile(file)).toEqual(
+        expect.objectContaining({
+          valid: false,
+          errors: expect.arrayContaining([
+            expect.stringMatching(/^\/cues\/0\/variables\/0\/scope:/),
+          ]),
+        }),
+      )
+    })
+
     it('accepts an event named like a built-in expression name', () => {
       const file = validFile()
       const events = [{ name: 'min' }]

@@ -302,6 +302,7 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
         this.effectVarStore, // Use effect-local variables as "cue-level"
         new Map(), // No group-level variables for effects
         this.unknownValues,
+        new Map(), // nor cross-group ones
       )
 
       context.setOnContextComplete(() => {
@@ -383,6 +384,7 @@ export class EffectExecutionEngine extends BaseNodeExecutionEngine {
       this.effectVarStore,
       new Map(),
       this.unknownValues,
+      new Map(),
     )
 
     context.setOnContextComplete(() => {

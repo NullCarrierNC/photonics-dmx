@@ -18,15 +18,20 @@ import {
   isWaitCondition,
   WaitCondition,
 } from '../../../types'
-import { ColorListValueSource, ValueSource, VariableType } from '../../types/nodeCueTypes'
+import {
+  ColorListValueSource,
+  ValueSource,
+  VariableScope,
+  VariableType,
+} from '../../types/nodeCueTypes'
 import type { ExecutionContext } from './ExecutionContext'
 import type { VariableValue } from './executionTypes'
 import { createLogger } from '../../../../shared/logger'
 
 const log = createLogger('valueResolver')
 
-/** Optional; when provided, variable lookups use scope-aware store (cue vs cue-group). */
-type VariableDefinitionsForScope = { name: string; scope: 'cue' | 'cue-group' }[]
+/** When provided, variable lookups use the store each variable's declared scope names. */
+type VariableDefinitionsForScope = { name: string; scope: VariableScope }[]
 
 /** Thrown when a variable source references a variable that has not been initialized. */
 export class UninitializedVariableError extends Error {
@@ -38,7 +43,7 @@ export class UninitializedVariableError extends Error {
 
 /**
  * The variable a variable source names. With variableDefinitions it is read from the store its
- * declared scope puts it in (cue vs cue-group), and without them from cue-level then group-level.
+ * declared scope puts it in, and without them from cue-level, then group-level, then cross-group.
  */
 function lookupVariable(
   name: string,
@@ -46,11 +51,14 @@ function lookupVariable(
   variableDefinitions?: VariableDefinitionsForScope,
 ): VariableValue {
   const existing = variableDefinitions
-    ? (variableDefinitions.some((v) => v.name === name && v.scope === 'cue')
-        ? context.cueLevelVarStore
-        : context.groupLevelVarStore
+    ? getVariableStore(
+        name,
+        variableDefinitions,
+        context.cueLevelVarStore,
+        context.groupLevelVarStore,
+        context.crossGroupVarStore,
       ).get(name)
-    : context.cueLevelVarStore.get(name) ?? context.groupLevelVarStore.get(name)
+    : context.readVariable(name)
   if (!existing) throw new UninitializedVariableError(name)
   return existing
 }
@@ -310,15 +318,19 @@ export function resolveBlendMode(
 }
 
 /**
- * Get the appropriate variable store for a variable name.
+ * The store a variable name lives in: the cue store for a cue-scoped variable, the cross-group
+ * store for a cross-group one, and the group store for anything else.
  */
 export function getVariableStore(
   varName: string,
-  variableDefinitions: { name: string; scope: 'cue' | 'cue-group' }[],
+  variableDefinitions: VariableDefinitionsForScope,
   cueLevelVarStore: Map<string, VariableValue>,
   groupLevelVarStore: Map<string, VariableValue>,
+  crossGroupVarStore: Map<string, VariableValue>,
 ): Map<string, VariableValue> {
-  // Check if variable is defined in cue-level registry
-  const isCueLevel = variableDefinitions.some((v) => v.name === varName && v.scope === 'cue')
-  return isCueLevel ? cueLevelVarStore : groupLevelVarStore
+  const declared = (scope: VariableScope): boolean =>
+    variableDefinitions.some((v) => v.name === varName && v.scope === scope)
+  if (declared('cue')) return cueLevelVarStore
+  if (declared('cross-group')) return crossGroupVarStore
+  return groupLevelVarStore
 }

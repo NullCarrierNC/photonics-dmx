@@ -19,6 +19,17 @@ export const VARIABLE_TYPES = [
 export type VariableType = (typeof VARIABLE_TYPES)[number]
 
 /**
+ * Where a variable's value lives, and so which cues read and write it:
+ * - `cue`: this cue alone, re-seeded each time the cue starts.
+ * - `cue-group`: every cue in this cue's group on one sequencer, kept through cue stops.
+ * - `cross-group`: every cue in every group on one sequencer, kept through cue stops and group
+ *   rotation. The first cue to declare it seeds it.
+ */
+export const VARIABLE_SCOPES = ['cue', 'cue-group', 'cross-group'] as const
+
+export type VariableScope = (typeof VARIABLE_SCOPES)[number]
+
+/**
  * What a variable or event name may be: letters, digits and underscores, not starting with a digit.
  * The schemas, the variable editor and the load-time rename of older variable names all apply it.
  */
@@ -51,7 +62,7 @@ export type ColorListValueSource =
 export interface VariableDefinition {
   name: string
   type: VariableType
-  scope: 'cue' | 'cue-group'
+  scope: VariableScope
   initialValue: number | boolean | string | string[]
   description?: string
   isParameter?: boolean

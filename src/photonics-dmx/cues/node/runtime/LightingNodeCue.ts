@@ -5,14 +5,15 @@ import type { GraphExecutionPolicy } from './GraphExecutionPolicy'
 import { cueGraphPolicy, secondaryCueGraphPolicy } from './GraphExecutionPolicy'
 import type { NetLightingNodeCueDefinition } from '../../types/nodeCueTypes'
 import { BaseNodeCue } from './BaseNodeCue'
-import { dropGroupStore } from '../../registries/cueRegistrySupport'
+import { dropGroupStore, sequencerStore } from '../../registries/cueRegistrySupport'
 import { runsOverLook } from '../../types/cueTypeCatalog'
 
 /**
  * A lighting node cue: the colour and intensity look for one CueType.
  *
  * Cues in the same group share a variable store per sequencer, so one cue can hand state to another
- * (Stomp recording its on/off state for Silhouettes_Spotlight, for instance).
+ * (Stomp recording its on/off state for Silhouettes_Spotlight, for instance). Every cue on a
+ * sequencer also shares a cross-group store, for a handoff between cues from different groups.
  */
 export class LightingNodeCue extends BaseNodeCue {
   /**
@@ -43,6 +44,12 @@ export class LightingNodeCue extends BaseNodeCue {
   }
 
   /**
+   * Cross-group variable stores, one per sequencer, shared by every cue in every group on it. A
+   * group's release keeps it, so the value carries across group rotation.
+   */
+  private static crossGroupVarStores = new Map<ILightingController, Map<string, VariableValue>>()
+
+  /**
    * Only a primary look clears the sequencer on its first submission. A secondary draws over it.
    */
   protected policyFor(cueId: string): GraphExecutionPolicy {
@@ -55,16 +62,21 @@ export class LightingNodeCue extends BaseNodeCue {
     return LightingNodeCue.getSharedGroupStore(sequencer, this.groupId)
   }
 
+  protected crossGroupStoreFor(sequencer: ILightingController): Map<string, VariableValue> {
+    return sequencerStore(LightingNodeCue.crossGroupVarStores, sequencer)
+  }
+
   /** A primary look owns the output, so its effects stay up until the next cue replaces them. */
   protected get skipEffectRemovalOnStop(): boolean {
     return this.style === CueStyle.Primary
   }
 
   protected override onSequencerReleased(sequencer: ILightingController): void {
-    // The disposed sequencer's shared group stores can be dropped wholesale: other cues that
-    // shared them are releasing the same sequencer in the same teardown. Idempotent, so a later
-    // release for the same sequencer finds no entry and no-ops.
+    // The disposed sequencer's shared group and cross-group stores can be dropped wholesale: other
+    // cues that shared them are releasing the same sequencer in the same teardown. Idempotent, so
+    // a later release for the same sequencer finds no entry and no-ops.
     LightingNodeCue.groupLevelVarStores.delete(sequencer)
+    LightingNodeCue.crossGroupVarStores.delete(sequencer)
   }
 
   releaseGroup(): void {

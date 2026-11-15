@@ -2,11 +2,15 @@ import React, { useId } from 'react'
 import Modal from '../../../Modal'
 import type {
   VariableDefinition,
+  VariableScope,
   VariableType,
   NodeCueKind,
   NodeCueMode,
 } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
-import { VARIABLE_TYPES } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import {
+  VARIABLE_SCOPES,
+  VARIABLE_TYPES,
+} from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import { COLOR_OPTIONS, isColor } from '../../../../../../photonics-dmx/types'
 import {
   initialValueIssue,
@@ -32,7 +36,16 @@ type VariableFormDialogProps = {
   activeMode: NodeCueMode
   cueKind: NodeCueKind
   isEffectMode: boolean
+  /** Offers the scope choice, for a variable a cue declares. */
+  showScope?: boolean
   editingVar: VariableDefinition | null
+}
+
+/** Which cues share the variable's value under each scope. */
+const SCOPE_LABELS: Record<VariableScope, string> = {
+  'cue': 'This cue',
+  'cue-group': 'Cues in this group',
+  'cross-group': 'Cues in every group',
 }
 
 function getInitialValueInput(
@@ -155,6 +168,7 @@ const VariableFormDialog: React.FC<VariableFormDialogProps> = ({
   activeMode,
   cueKind,
   isEffectMode,
+  showScope = false,
   editingVar,
 }) => {
   const titleId = useId()
@@ -219,6 +233,24 @@ const VariableFormDialog: React.FC<VariableFormDialogProps> = ({
             ))}
           </select>
         </label>
+
+        {showScope && (
+          <label className="flex flex-col font-medium text-sm">
+            Shared by
+            <select
+              className="mt-1 rounded-sm border px-2 py-1 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"
+              value={formData.scope ?? 'cue'}
+              onChange={(e) =>
+                onFormDataChange({ ...formData, scope: e.target.value as VariableScope })
+              }>
+              {VARIABLE_SCOPES.map((scope) => (
+                <option key={scope} value={scope}>
+                  {SCOPE_LABELS[scope]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <label className="flex flex-col font-medium text-sm">
           Initial Value

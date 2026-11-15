@@ -141,6 +141,7 @@ export type {
 export {
   RESERVED_VARIABLE_NAMES,
   VARIABLE_NAME_PATTERN,
+  VARIABLE_SCOPES,
   VARIABLE_TYPES,
   isVariableName,
 } from './node/variables'
@@ -149,5 +150,6 @@ export type {
   ValueSource,
   ColorListValueSource,
   VariableDefinition,
+  VariableScope,
   VariableType,
 } from './node/variables'

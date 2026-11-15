@@ -45,9 +45,7 @@ export const conditionalHandler: LogicHandler<'conditional'> = (logicNode, ctx) 
       if (typeof source.value === 'number') return 'number'
       return 'string'
     }
-    const cueVar = context.cueLevelVarStore.get(source.name)
-    const groupVar = context.groupLevelVarStore.get(source.name)
-    const existing = cueVar ?? groupVar
+    const existing = context.readVariable(source.name)
     if (existing) return existing.type as VariableType
     return 'number'
   }

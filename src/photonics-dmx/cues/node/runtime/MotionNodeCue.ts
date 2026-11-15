@@ -25,6 +25,12 @@ export class MotionNodeCue extends BaseNodeCue {
     return undefined
   }
 
+  protected crossGroupStoreFor(
+    _sequencer: ILightingController,
+  ): Map<string, VariableValue> | undefined {
+    return undefined
+  }
+
   /** Motion always clears its own effects, so a stop removes them whatever the style says. */
   protected get skipEffectRemovalOnStop(): boolean {
     return false

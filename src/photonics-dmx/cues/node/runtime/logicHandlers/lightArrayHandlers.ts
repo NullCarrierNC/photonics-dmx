@@ -61,9 +61,7 @@ export const lightsFromIndexHandler: LogicHandler<'lights-from-index'> = (logicN
   } else {
     // Handle variable source
     const varName = logicNode.index.name
-    const cueVar = context.cueLevelVarStore.get(varName)
-    const groupVar = context.groupLevelVarStore.get(varName)
-    const varValue = cueVar ?? groupVar
+    const varValue = context.readVariable(varName)
 
     if (varValue) {
       if (varValue.type === 'number') {

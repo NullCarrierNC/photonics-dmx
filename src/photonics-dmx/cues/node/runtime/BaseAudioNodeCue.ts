@@ -31,7 +31,7 @@ import { evaluateBandTrigger } from '../../audio/bandReactivity'
 import { createLogger } from '../../../../shared/logger'
 import { monotonicNowMs } from '../../../../shared/time'
 import { frameHoldMs } from './audioFrameHold'
-import { dropGroupStore } from '../../registries/cueRegistrySupport'
+import { dropGroupStore, sequencerStore } from '../../registries/cueRegistrySupport'
 import type { RGBIO, TrackedLight } from '../../../types'
 const log = createLogger('BaseAudioNodeCue')
 
@@ -94,6 +94,8 @@ interface AudioCueRunState {
   bandSmoothTime: Map<string, number>
   cueLevelVarStore: Map<string, VariableValue>
   groupLevelVarStore: Map<string, VariableValue>
+  /** Shared by every audio cue group on the sequencer. */
+  crossGroupVarStore: Map<string, VariableValue>
   executionEngine: NodeExecutionEngine | null
   /** The run each cue-called or edge event has in flight, under its execution policy. */
   eventRuns: AudioEventRuns
@@ -134,6 +136,8 @@ export abstract class BaseAudioNodeCue {
     ILightingController,
     Map<string, Map<string, VariableValue>>
   >()
+  /** Cross-group variable stores, one per sequencer, which a group's release keeps. */
+  private static crossGroupVarStores = new Map<ILightingController, Map<string, VariableValue>>()
   protected readonly groupId: string
   private readonly effectRegistry: EffectRegistry
   private readonly states = new Map<ILightingController, AudioCueRunState>()
@@ -192,6 +196,7 @@ export abstract class BaseAudioNodeCue {
       // cue group in lockstep each chain accumulates its own counters/state, so they stay in
       // sync even when cue logic mutates group state during execute().
       groupLevelVarStore: this.getGroupVarStore(sequencer),
+      crossGroupVarStore: sequencerStore(BaseAudioNodeCue.crossGroupVarStores, sequencer),
       executionEngine: null,
       eventRuns: new AudioEventRuns(),
       esmLifecycle: createExecutionStateMachineLifecycle(),
@@ -255,6 +260,7 @@ export abstract class BaseAudioNodeCue {
           overlay: this.drawsOverLook(),
           debug: this.debug,
           unknownValues: this.unknownValues,
+          crossGroupVarStore: state.crossGroupVarStore,
         },
       )
     }
@@ -315,6 +321,7 @@ export abstract class BaseAudioNodeCue {
           state.cueLevelVarStore,
           state.groupLevelVarStore,
           this.unknownValues,
+          state.crossGroupVarStore,
         )
         let actionId: string | null = null
         try {
@@ -334,11 +341,7 @@ export abstract class BaseAudioNodeCue {
           lightManager,
           action.target,
           this.unknownValues,
-          (varName: string) => {
-            const cueVar = state.cueLevelVarStore.get(varName)
-            const groupVar = state.groupLevelVarStore.get(varName)
-            return cueVar ?? groupVar
-          },
+          (varName: string) => execContext.readVariable(varName),
         )
         if (!lights.length) continue
 
@@ -504,6 +507,7 @@ export abstract class BaseAudioNodeCue {
     // only need to drop the outer entry on the first cue's release. Subsequent releases
     // for the same sequencer find no entry and no-op.
     BaseAudioNodeCue.groupLevelVarStores.delete(sequencer)
+    BaseAudioNodeCue.crossGroupVarStores.delete(sequencer)
   }
 
   private initializeVariables(state: AudioCueRunState): void {
@@ -512,7 +516,12 @@ export abstract class BaseAudioNodeCue {
     // A cue variable lives in the store its scope names, where every read looks for it.
     const cueVariables = definition.variables ?? []
     for (const varDef of cueVariables) {
-      const store = varDef.scope === 'cue' ? state.cueLevelVarStore : state.groupLevelVarStore
+      const store =
+        varDef.scope === 'cue'
+          ? state.cueLevelVarStore
+          : varDef.scope === 'cross-group'
+            ? state.crossGroupVarStore
+            : state.groupLevelVarStore
       if (!store.has(varDef.name)) {
         store.set(varDef.name, variableValue(varDef.type, varDef.initialValue))
       }

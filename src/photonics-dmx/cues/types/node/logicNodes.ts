@@ -291,7 +291,7 @@ export interface IndexedVariableLogicNode extends BaseLogicNode {
   logicType: 'indexed-variable'
   // Read or write one slot of a variable family stored as `${varName}#${index}`. Gives a cue a small
   // per-position array (e.g. a `lit#i` latch per StageKit LED) without declaring eight separate variables.
-  // The slot lives in the same scope (cue vs cue-group) as the base `varName`, so it clears on activation.
+  // The slot shares the base `varName`'s scope, so a cue-scoped family clears on activation.
   mode: 'get' | 'set'
   varName: string // base family name
   index: ValueSource // which slot of the family

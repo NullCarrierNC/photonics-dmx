@@ -52,6 +52,8 @@ export class ExecutionContext {
   // Variable store references (shared with cue)
   public readonly cueLevelVarStore: Map<string, VariableValue>
   public readonly groupLevelVarStore: Map<string, VariableValue>
+  /** Shared by every cue group on the sequencer. An effect's chain has an empty one. */
+  public readonly crossGroupVarStore: Map<string, VariableValue>
 
   // Cue data reference for data nodes
   public readonly cueData: CueData | AudioCueData
@@ -75,6 +77,7 @@ export class ExecutionContext {
     cueLevelVarStore: Map<string, VariableValue>,
     groupLevelVarStore: Map<string, VariableValue>,
     unknownValues: UnknownValueWarnings,
+    crossGroupVarStore: Map<string, VariableValue> = new Map(),
   ) {
     this.id = `${eventNode.id}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
     this.eventNode = eventNode
@@ -82,7 +85,17 @@ export class ExecutionContext {
     this.cueData = cueData
     this.cueLevelVarStore = cueLevelVarStore
     this.groupLevelVarStore = groupLevelVarStore
+    this.crossGroupVarStore = crossGroupVarStore
     this.unknownValues = unknownValues
+  }
+
+  /** A variable by name, from the cue store, then the group store, then the cross-group store. */
+  public readVariable(name: string): VariableValue | undefined {
+    return (
+      this.cueLevelVarStore.get(name) ??
+      this.groupLevelVarStore.get(name) ??
+      this.crossGroupVarStore.get(name)
+    )
   }
 
   /**
