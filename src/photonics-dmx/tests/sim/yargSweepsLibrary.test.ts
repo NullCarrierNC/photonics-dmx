@@ -346,7 +346,18 @@ describe('yarg-sweeps library', () => {
     )
 
     it.each(CLOCK_CUES)('%s keeps moving with no song playing', async (cue) => {
-      const changes = changeTimes(await run(cue, 5000, { bpm: 0 }))
+      // Each sample is read against the one 100 ms before, so a lift that eases in over a few
+      // samples counts.
+      const timeline = await run(cue, 5000, { bpm: 0 })
+      const samples = everySample(timeline)
+      const ids = lightIds(timeline)
+      const changes = samples
+        .filter(
+          (sample, i) =>
+            i >= 4 &&
+            ids.some((id) => brightnessMoved(sample.lights[id], samples[i - 4].lights[id])),
+        )
+        .map((sample) => sample.timeMs)
       for (let start = 500; start + 1000 <= 5000; start += 250) {
         expect([start, changes.some((t) => t > start && t <= start + 1000)]).toEqual([start, true])
       }
