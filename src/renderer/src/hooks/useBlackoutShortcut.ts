@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSetAtom } from 'jotai'
+import type { EditorState } from '@codemirror/state'
+import { EditorView, showTooltip } from '@codemirror/view'
 import { toggleBlackoutAtom } from '../state/masterOutput'
 import { isEscapeClaimed } from '../utils/escClaims'
 import { isTypingTarget } from '../utils/isTypingTarget'
@@ -17,12 +19,25 @@ import { createLogger } from '../../../shared/logger'
 const log = createLogger('useBlackoutShortcut')
 
 /**
- * Whether a key landed somewhere that uses Escape itself: a CodeMirror editor, which collapses a
- * selection and closes its tooltips on it, or a modal dialog that closes on it.
+ * Whether a CodeMirror editor has something for Escape to close: a selection that is not empty,
+ * more than one selection range, or an open tooltip or completion list.
+ */
+function editorUsesEscape(state: EditorState): boolean {
+  const { selection } = state
+  if (selection.ranges.length > 1 || !selection.main.empty) return true
+  return state.facet(showTooltip).some((tooltip) => tooltip !== null)
+}
+
+/**
+ * Whether a key landed somewhere that uses Escape itself: a CodeMirror editor that has something
+ * for Escape to close, or a modal dialog that closes on it. An idle editor leaves Escape alone, as a
+ * plain text field does.
  */
 function isInsideEscapeOwner(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
-  if (target.closest('.cm-editor') !== null) return true
+  const editor = target.closest<HTMLElement>('.cm-editor')
+  const view = editor && EditorView.findFromDOM(editor)
+  if (view && editorUsesEscape(view.state)) return true
   return target.closest('[aria-modal="true"]')?.hasAttribute('data-escape-closes') === true
 }
 
@@ -62,7 +77,8 @@ function useBlackoutShortcutBinding(): BlackoutShortcutBinding {
  * the key, which is what the stand-asides below are for.
  *
  * Three of those stand-asides are specific to one key or the other, because the keys are not alike.
- * A text field takes a typed backtick but has no use for Escape. A code editor takes both. A dialog
+ * A text field takes a typed backtick but has no use for Escape. A code editor takes a backtick, and Escape while it has a
+ * selection or a tooltip to close. A dialog
  * and a drag in flight want Escape and have no interest in a backtick.
  *
  * `system-wide` behaves identically here. Its extra reach is an OS-level hook held by the main
@@ -97,10 +113,11 @@ export function useBlackoutShortcut(): void {
       // A typed key leaves the field alone. A plain text field does nothing with Escape, so Escape
       // keeps working with the focus in one, which is where an operator's hands often are.
       if (key === 'backquote' && isTypingTarget(event.target)) return
-      // Escape pressed in a CodeMirror editor goes to the editor, and inside a dialog that closes
-      // on it closes that dialog. Pressed anywhere else it blacks out: on the page body, in a text
-      // field, in a form that keeps its typed input, and in a dialog that holds live output, such
-      // as calibration. A dialog has no use for a backquote, so it does not get to swallow it.
+      // Escape pressed in a CodeMirror editor goes to the editor while it has a selection, several
+      // cursors or a tooltip to close, and inside a dialog that closes on it closes that dialog.
+      // Pressed anywhere else it blacks out: on the page body, in an idle editor, in a text field,
+      // in a form that keeps its typed input, and in a dialog that holds live output, such as
+      // calibration. A dialog has no use for a backquote, so it does not get to swallow it.
       if (key === 'escape' && isInsideEscapeOwner(event.target)) return
       // A drag in flight keeps Escape, so it can cancel rather than commit. With any other key
       // bound, Escape still reaches the drag and blackout stays available mid-rearrangement.

@@ -100,6 +100,19 @@ describe('Escape in a window holding the JSON editor', () => {
     expect(view.state.selection.main.empty).toBe(true)
   })
 
+  it('blacks out from the editor with nothing selected', async () => {
+    const { view, store } = await renderInWindow()
+    act(() => {
+      view.focus()
+      view.dispatch({ selection: EditorSelection.cursor(2) })
+    })
+
+    pressEscape(view.contentDOM)
+
+    await waitFor(() => expect(store.get(masterOutputAtom).blackout).toBe(true))
+    expect(askedToBlackOut()).toBe(true)
+  })
+
   it('blacks out from a plain field beside the editor', async () => {
     const { store } = await renderInWindow()
     const field = screen.getByRole('textbox', { name: 'Cue name' })

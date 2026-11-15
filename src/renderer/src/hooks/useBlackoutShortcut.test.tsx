@@ -3,6 +3,8 @@ import { describe, expect, it, jest, beforeEach, afterEach } from '@jest/globals
 import { useState } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { Provider, createStore } from 'jotai'
+import { EditorSelection, EditorState, StateEffect } from '@codemirror/state'
+import { EditorView, showTooltip, type Tooltip } from '@codemirror/view'
 import { useBlackoutShortcut } from './useBlackoutShortcut'
 import Modal, { type ModalProps } from '../components/Modal'
 import { masterOutputAtom } from '../state/masterOutput'
@@ -126,6 +128,32 @@ function focusedElement<T extends HTMLElement>(el: T): T {
   return el
 }
 
+const views: EditorView[] = []
+
+afterEach(() => {
+  views.splice(0).forEach((view) => view.destroy())
+})
+
+/** A focused CodeMirror editor that can hold several selection ranges. */
+function mountEditor(): EditorView {
+  const parent = focusedElement(document.createElement('div'))
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc: '{ "id": "a", "name": "Alpha" }',
+      extensions: [EditorState.allowMultipleSelections.of(true)],
+    }),
+  })
+  views.push(view)
+  view.focus()
+  return view
+}
+
+const TOOLTIP: Tooltip = {
+  pos: 0,
+  create: () => ({ dom: document.createElement('div') }),
+}
+
 describe('useBlackoutShortcut', () => {
   describe('with Escape bound', () => {
     it('toggles blackout', async () => {
@@ -234,6 +262,42 @@ describe('useBlackoutShortcut', () => {
       press('escape', input)
 
       await waitFor(() => expect(store.get(masterOutputAtom).blackout).toBe(true))
+    })
+
+    describe('with the focus in a CodeMirror editor', () => {
+      it('blacks out when the editor has nothing for Escape to close', async () => {
+        const { store } = await mount()
+        const view = mountEditor()
+
+        press('escape', view.contentDOM)
+
+        await waitFor(() => expect(store.get(masterOutputAtom).blackout).toBe(true))
+      })
+
+      it.each([
+        ['a selection', { selection: EditorSelection.range(2, 9) }],
+        [
+          'two cursors',
+          {
+            selection: EditorSelection.create([
+              EditorSelection.cursor(1),
+              EditorSelection.cursor(5),
+            ]),
+          },
+        ],
+        ['an open tooltip', { effects: StateEffect.appendConfig.of(showTooltip.of(TOOLTIP)) }],
+      ])('leaves Escape to the editor while it has %s', async (_label, spec) => {
+        const seen = watchBubblePhase()
+        const { store } = await mount()
+        const view = mountEditor()
+        view.dispatch(spec)
+
+        press('escape', view.contentDOM)
+        await Promise.resolve()
+
+        expect(store.get(masterOutputAtom).blackout).toBe(false)
+        expect(seen).toHaveBeenCalled()
+      })
     })
 
     it('ignores a chord, which belongs to somebody else', async () => {
