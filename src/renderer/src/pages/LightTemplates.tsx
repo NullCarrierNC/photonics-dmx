@@ -272,7 +272,9 @@ const LightTemplates = () => {
       </h2>
 
       {myLightsSorted.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-6">
+        <div
+          className="grid gap-4 mb-6"
+          style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
           {myLightsSorted.map((light, index) => (
             <LightChannelsPreview
               key={light.id || index}
