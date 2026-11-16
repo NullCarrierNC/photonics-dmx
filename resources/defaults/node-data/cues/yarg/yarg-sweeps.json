@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 7,
+  "cueVersion": 8,
   "mode": "yarg",
   "group": {
     "id": "yarg-sweeps",
@@ -12,7 +12,7 @@
     {
       "id": "cue-sweeps-fallback",
       "name": "Fallback",
-      "description": "The stage fades between random colours while a soft white comet crosses every two seconds.",
+      "description": "The stage fades between random colours while a soft comet brightens them every two seconds.",
       "cueType": "Fallback",
       "style": "primary",
       "kind": "lighting",
@@ -24,7 +24,75 @@
             "eventType": "cue-started"
           }
         ],
-        "actions": [],
+        "actions": [
+          {
+            "id": "cue-sweeps-fallback-dip",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "variable",
+                "name": "allLights"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "black"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "medium"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 0.1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 10
+            }
+          }
+        ],
         "logic": [
           {
             "id": "cue-sweeps-fallback-stage-front",
@@ -173,7 +241,7 @@
             "isPersistent": true
           },
           {
-            "id": "cue-sweeps-fallback-white",
+            "id": "cue-sweeps-fallback-comet",
             "type": "effect-raiser",
             "effectId": "effect-sweep-launch",
             "parameterValues": {
@@ -187,7 +255,7 @@
               },
               "color": {
                 "source": "literal",
-                "value": "white"
+                "value": "transparent"
               },
               "brightness": {
                 "source": "literal",
@@ -195,7 +263,7 @@
               },
               "blendMode": {
                 "source": "literal",
-                "value": "add"
+                "value": "mix"
               },
               "beats": {
                 "source": "literal",
@@ -219,15 +287,15 @@
               },
               "lowColor": {
                 "source": "literal",
-                "value": "white"
+                "value": "black"
               },
               "lowBrightness": {
                 "source": "literal",
-                "value": "low"
+                "value": "medium"
               },
               "lowOpacity": {
                 "source": "literal",
-                "value": 0
+                "value": 0.1
               },
               "holdMs": {
                 "source": "literal",
@@ -252,7 +320,7 @@
             "label": "Notes",
             "title": "Off the clock",
             "style": "notes",
-            "note": "Runs off the clock when the game goes quiet. The white comet adds over the colour and hands each light back to it."
+            "note": "Runs off the clock when the game goes quiet. The stage rests a little dimmed, and the comet lifts each light it crosses to full in its own colour."
           }
         ]
       },
@@ -317,7 +385,11 @@
         },
         {
           "from": "cue-sweeps-fallback-stage-all",
-          "to": "cue-sweeps-fallback-white"
+          "to": "cue-sweeps-fallback-dip"
+        },
+        {
+          "from": "cue-sweeps-fallback-dip",
+          "to": "cue-sweeps-fallback-comet"
         }
       ],
       "layout": {
@@ -378,9 +450,13 @@
             "x": 3.714903339743614,
             "y": 1256.0147324474528
           },
-          "cue-sweeps-fallback-white": {
-            "x": 269.86170159094036,
-            "y": 1251.0886288136244
+          "cue-sweeps-fallback-dip": {
+            "x": 293.6094437595457,
+            "y": 1253.502029119525
+          },
+          "cue-sweeps-fallback-comet": {
+            "x": 291.4807962458581,
+            "y": 1391.9868719396181
           },
           "cue-sweeps-fallback-note-1": {
             "x": 159.92442150227726,
@@ -388,8 +464,8 @@
           }
         },
         "viewport": {
-          "x": 490.88164503593,
-          "y": -210.56568732997403,
+          "x": 488.52717434288934,
+          "y": -261.555239639536,
           "zoom": 0.75
         }
       },

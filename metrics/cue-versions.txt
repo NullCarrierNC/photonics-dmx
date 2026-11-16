@@ -18,7 +18,7 @@ resources/defaults/node-data/cues/yarg/stage-kit-alt-1.json 589ae42431b7cf9a 1
 resources/defaults/node-data/cues/yarg/yarg-fade.json 415646c8db6db9f0 9
 resources/defaults/node-data/cues/yarg/yarg-motion-default.json f658410232f8309f 7
 resources/defaults/node-data/cues/yarg/yarg-stagekit.json 2dda6d2d1358a227 28
-resources/defaults/node-data/cues/yarg/yarg-sweeps.json f3ecfe5d6f8d4dab 7
+resources/defaults/node-data/cues/yarg/yarg-sweeps.json 9c78c53bc980587d 8
 resources/defaults/node-data/cues/yarg/yarg-symmetry.json f1e0ca7fd65b6109 6
 resources/defaults/node-data/cues/yarg/yarg-wash.json 80ce6a886970dc3d 6
 resources/defaults/node-data/effects/audio/audio-core-effects.json 9b591f080542bd81 2
