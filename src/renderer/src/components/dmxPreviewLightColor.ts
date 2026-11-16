@@ -6,7 +6,10 @@ import {
   type MixableChannelType,
 } from '../../../photonics-dmx/types'
 import { EMITTER_PRIMARIES } from '../../../photonics-dmx/helpers/colorChannelMixer'
-import { masterDimmerKind } from '../../../photonics-dmx/controllers/masterOutputChannels'
+import {
+  intensityChannels,
+  masterDimmerKind,
+} from '../../../photonics-dmx/controllers/masterOutputChannels'
 import { EXTRA_CHANNEL_TYPE_LABELS, extraChannelDisplayLabel } from './lightChannelDisplay'
 
 /**
@@ -101,6 +104,16 @@ function finalizePreviewRgb(
 }
 
 /**
+ * The level a fixture's dimmer stands at, 0 to 255: the first address that carries its intensity
+ * to the wire, which is the master address where it does and an added dimmer channel otherwise.
+ * A fixture with neither reads its master address.
+ */
+export function previewDimmerLevel(light: DmxFixture, dmxValues: Record<number, number>): number {
+  const channel = intensityChannels(light)[0] ?? light.channels.masterDimmer
+  return dmxValues[channel] ?? 0
+}
+
+/**
  * RGB 0–255 from DMX for preview.
  * @param use3dOffGrey When true (3D stage), black at MD 0 becomes dark grey for fixture visibility. Omit or false for 2D (black when off).
  */
@@ -109,9 +122,9 @@ export function getDmxPreviewLightColor(
   dmxValues: Record<number, number>,
   use3dOffGrey = false,
 ): { r: number; g: number; b: number } {
-  // A colour-less fixture shows grey at its master dimmer's level.
+  // A colour-less fixture shows grey at its dimmer's level.
   if (isColourlessFixture(light)) {
-    const dimmer = dmxValues[light.channels.masterDimmer] ?? 0
+    const dimmer = previewDimmerLevel(light, dmxValues)
     const v = Math.round(255 * (dimmer / 255))
     return finalizePreviewRgb({ r: v, g: v, b: v }, dimmer === 0, use3dOffGrey)
   }
@@ -124,7 +137,7 @@ export function getDmxPreviewLightColor(
     // A fixture whose master address is shared has no dimmer of its own and shows its colour
     // channels as they stand.
     const dimmerless = masterDimmerKind(light) === 'shared'
-    const dimmer = dimmerless ? 255 : dmxValues[rgbChannels.masterDimmer] ?? 0
+    const dimmer = dimmerless ? 255 : previewDimmerLevel(light, dmxValues)
     const scale = dimmer / 255
 
     const mixed = mixPreviewRgb(light, dmxValues, { red, green, blue })

@@ -109,6 +109,28 @@ describe('masterDimmer01', () => {
     expect(masterDimmer01(shared, { 10: 192, 11: 255, 12: 0, 13: 128 })).toBeCloseTo(192 / 255)
   })
 
+  it('reads the dimmer channel when the strobe channel holds the master address', () => {
+    const dimmed = fixture({
+      channels: { masterDimmer: 10, red: 11, green: 12, blue: 13, strobeChannel: 10 },
+      extraChannels: [{ type: 'dimmer', channel: 14 }],
+    })
+    expect(masterDimmer01(dimmed, { 10: 0, 11: 255, 12: 0, 13: 128, 14: 102 })).toBeCloseTo(0.4)
+    expect(masterDimmer01(dimmed, { 10: 255, 11: 255, 12: 0, 13: 128, 14: 0 })).toBe(0)
+  })
+
+  it('reads the master address over a dimmer channel when the master address carries intensity', () => {
+    const both = fixture({ extraChannels: [{ type: 'dimmer', channel: 14 }] })
+    expect(masterDimmer01(both, { 10: 51, 14: 255 })).toBeCloseTo(0.2)
+  })
+
+  it('reads a fixture with no dimmer of its own by its brightest colour past an unwritten dimmer channel', () => {
+    const dimmerless = fixture({
+      channels: { masterDimmer: 11, red: 11, green: 12, blue: 13 },
+      extraChannels: [{ type: 'dimmer', channel: 14 }],
+    })
+    expect(masterDimmer01(dimmerless, { 11: 0, 12: 0, 13: 200, 14: 0 })).toBeCloseTo(200 / 255)
+  })
+
   it('reads a master address its strobe channel and a colour channel share by the brightest colour', () => {
     const mixed = fixture({
       channels: { masterDimmer: 11, red: 11, green: 12, blue: 13, strobeChannel: 11 },

@@ -8,7 +8,7 @@
 import type { Texture } from 'three'
 import type { DmxFixture } from '../../../photonics-dmx/types'
 import { masterDimmerKind } from '../../../photonics-dmx/controllers/masterOutputChannels'
-import { getDmxPreviewLightColor } from './dmxPreviewLightColor'
+import { getDmxPreviewLightColor, previewDimmerLevel } from './dmxPreviewLightColor'
 import type { StageVector3 } from './lightsDmxPreview3DMath'
 
 /**
@@ -20,8 +20,7 @@ export function masterDimmer01(light: DmxFixture, dmxValues: Record<number, numb
     const { r, g, b } = getDmxPreviewLightColor(light, dmxValues)
     return Math.max(r, g, b) / 255
   }
-  const d = dmxValues[light.channels.masterDimmer] ?? 0
-  return Math.max(0, Math.min(1, d / 255))
+  return Math.max(0, Math.min(1, previewDimmerLevel(light, dmxValues) / 255))
 }
 
 export function fixtureMount(light: DmxFixture): 'floor' | 'ceiling' {
