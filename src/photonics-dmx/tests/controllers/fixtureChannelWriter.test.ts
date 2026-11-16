@@ -8,6 +8,8 @@ import {
   strobeChannelChops,
   type LightOutput,
 } from '../../controllers/fixtureChannelWriter'
+import { applyMasterToFrame, buildMasterChannelPlan } from '../../controllers/masterOutputChannels'
+import { MasterOutputState } from '../../controllers/MasterOutputState'
 import {
   resetLogConfiguration,
   setLogSink,
@@ -274,16 +276,74 @@ describe('FixtureChannelWriter dimmer channel', () => {
     expect(wire[5]).toBe(150)
   })
 
-  it('writes nothing on it for a fixture with no dimmer of its own', () => {
-    const wire: Record<number, number> = {}
-    const light = fixture({
-      channels: { masterDimmer: 1, red: 1, green: 2, blue: 3 },
-      extraChannels: [dimmer(5)],
+  describe('on a fixture with no dimmer of its own', () => {
+    const folded = (extraChannels: ExtraChannel[]): RgbLight =>
+      fixture({ channels: { masterDimmer: 1, red: 1, green: 2, blue: 3 }, extraChannels })
+
+    it('holds it open at full while lit, with the intensity on the colour alone', () => {
+      const wire: Record<number, number> = {}
+      const ipc: Record<number, number> = {}
+
+      writerFor(wire, ipc).writeLight('l1', folded([dimmer(5), dimmer(6)]), lit, null, false)
+
+      expect(wire).toEqual({ 1: 150, 2: 0, 3: 75, 5: 255, 6: 255 })
+      expect(ipc).toEqual(wire)
     })
 
-    writerFor(wire).writeLight('l1', light, lit, null, false)
+    it('holds it open at full while dark', () => {
+      const wire: Record<number, number> = {}
 
-    expect(wire).toEqual({ 1: 150, 2: 0, 3: 75 })
+      writerFor(wire).writeLight('l1', folded([dimmer(5)]), output({ intensity: 0 }), null, false)
+
+      expect(wire).toEqual({ 1: 0, 2: 0, 3: 0, 5: 255 })
+    })
+
+    it('stays open under the master fader at half, which scales the colour once', () => {
+      const wire: Record<number, number> = {}
+      const light = folded([dimmer(5)])
+      const master = new MasterOutputState()
+      master.setDimmerPercent(50)
+
+      writerFor(wire).writeLight('l1', light, lit, null, false)
+
+      expect(applyMasterToFrame(wire, buildMasterChannelPlan([light]), master)).toEqual({
+        1: 75,
+        2: 0,
+        3: 38,
+        5: 255,
+      })
+    })
+
+    it('holds it open beside a colour mix plan', () => {
+      const wire: Record<number, number> = {}
+      const light = folded([{ type: 'white', channel: 4 }, dimmer(5)])
+
+      writerFor(wire).writeLight(
+        'l1',
+        light,
+        output({ red: 200, green: 200, blue: 200, intensity: 128 }),
+        null,
+        false,
+      )
+
+      expect(wire).toEqual({ 1: 0, 2: 0, 3: 0, 4: 100, 5: 255 })
+    })
+
+    it('gives way to a fixed channel on the same address', () => {
+      const wire: Record<number, number> = {}
+
+      writerFor(wire).writeLight('l1', folded([dimmer(5), fixed(5, 9)]), lit, null, false)
+
+      expect(wire[5]).toBe(9)
+    })
+
+    it('gives way to a colour channel on the same address', () => {
+      const wire: Record<number, number> = {}
+
+      writerFor(wire).writeLight('l1', folded([dimmer(1), dimmer(3)]), lit, null, false)
+
+      expect(wire).toEqual({ 1: 150, 2: 0, 3: 75 })
+    })
   })
 
   it('gives way to a fixed channel on the same address', () => {

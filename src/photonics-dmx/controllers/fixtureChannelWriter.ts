@@ -131,6 +131,15 @@ export class FixtureChannelWriter {
     colour.green = scaleByLevel(output.green, level)
     colour.blue = scaleByLevel(output.blue, level)
 
+    // A dimmerless fixture's added dimmer channels stay open, so a dimmer wired there shows the
+    // colour the intensity is already folded into. They go first, so any other channel of the
+    // fixture on the same address keeps its own value.
+    if (dimmerless) {
+      for (const extra of fixture.extraChannels ?? []) {
+        if (extra.type === 'dimmer') this._write(extra.channel, 255, 'dimmer channel')
+      }
+    }
+
     // With a plan, the mixer owns the colour channels (named red, green, blue and white, plus any
     // extras). It splits the rgb into the fixture's declared emitters and writes what is left back
     // to the rgb channels. Without one, the switch below writes them.
@@ -178,8 +187,7 @@ export class FixtureChannelWriter {
       this._write(channelNumber, value, channelName)
     }
 
-    // Added dimmer channels carry the master dimmer's value. A dimmerless fixture has its
-    // intensity in its colour already, and a dimmer channel would apply it a second time.
+    // Added dimmer channels carry the master dimmer's value on a fixture with a dimmer of its own.
     if (!dimmerless) {
       for (const extra of fixture.extraChannels ?? []) {
         if (extra.type === 'dimmer') this._write(extra.channel, output.intensity, 'dimmer channel')

@@ -133,15 +133,21 @@ describe('buildMasterChannelPlan', () => {
     expect([...plan.level].sort((a, b) => a - b)).toEqual([5, 15])
   })
 
-  it('levels the colour of a fixture whose master address is shared, its dimmer channel unwritten', () => {
+  it('levels the colour of a fixture whose master address is shared, not its dimmer channel', () => {
     const plan = buildMasterChannelPlan([
       rgbLight({
         channels: { masterDimmer: 11, red: 11, green: 12, blue: 13 },
-        extraChannels: [{ type: 'dimmer', channel: 15 }],
+        extraChannels: [
+          { type: 'dimmer', channel: 15 },
+          { type: 'white', channel: 16 },
+        ],
       }),
     ])
 
-    expect([...plan.level].sort((a, b) => a - b)).toEqual([11, 12, 13, 15])
+    expect([...plan.level].sort((a, b) => a - b)).toEqual([11, 12, 13, 16])
+    expect(
+      applyMasterToFrame({ 11: 200, 12: 0, 13: 100, 15: 255, 16: 80 }, plan, master(50)),
+    ).toEqual({ 11: 100, 12: 0, 13: 50, 15: 255, 16: 40 })
   })
 
   it('levels the one channel of a single channel light', () => {
