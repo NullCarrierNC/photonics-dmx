@@ -988,7 +988,7 @@ describe('CueHandler secondary overlay under a primary look', () => {
     await handler.handleCue(next, gameplayCueData({ lightingCue: next }))
 
     expect(secondary.onStop).toHaveBeenCalledTimes(1)
-    expect(primary.onStop).toHaveBeenCalledTimes(another ? 1 : 0)
+    expect(primary.onStop).toHaveBeenCalledTimes(1)
     expect(slotStopped.mock.calls).toEqual([['secondary']])
   })
 })
