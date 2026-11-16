@@ -1,5 +1,5 @@
 import equal from 'fast-deep-equal'
-import { isSavedFixture, type DmxFixture, type DmxLight, type DmxRig } from '../types'
+import { FixtureTypes, isSavedFixture, type DmxFixture, type DmxLight, type DmxRig } from '../types'
 import { isStorableBrightnessScale } from './brightnessScaling'
 import {
   loadDmxFixture,
@@ -26,8 +26,8 @@ import { CURRENT_RIGS_SCHEMA_VERSION } from './lightingConfigMigration'
 const RIG_EXPORT_BASE_FORMAT_VERSION = 1
 /**
  * The newest format this build reads and writes. Format 2 marks a rig that holds an added dimmer
- * channel, so a build that reads format 1 alone refuses the file where it would import the rig
- * with that channel dropped.
+ * channel or a single channel light, so a build that reads format 1 alone refuses the file where it
+ * would import the rig with that channel or light dropped.
  */
 export const RIG_EXPORT_FORMAT_VERSION = 2
 export const RIG_EXPORT_TYPE = 'photonics-rig'
@@ -145,15 +145,23 @@ export function collectReferencedTemplates(
   return { templates, missingFixtureIds: [...missing] }
 }
 
-/** Whether any of `fixtures` has an added dimmer channel. */
-function holdsDimmerChannel(fixtures: readonly DmxFixture[]): boolean {
-  return fixtures.some((f) => (f.extraChannels ?? []).some((extra) => extra.type === 'dimmer'))
+/**
+ * Whether any of `fixtures` holds what format 2 marks: an added dimmer channel or the single
+ * channel fixture type.
+ */
+function needsFormat2(fixtures: readonly DmxFixture[]): boolean {
+  return fixtures.some(
+    (f) =>
+      f.fixture === FixtureTypes.SINGLE ||
+      (f.extraChannels ?? []).some((extra) => extra.type === 'dimmer'),
+  )
 }
 
 /**
  * Build the portable export file for `rig`, bundling only the templates its lights reference. Strips
  * the machine-specific `outputs` and normalizes `active` to true so the imported rig is usable. The
- * file is at the base format unless a light or a bundled template holds an added dimmer channel.
+ * file is at the base format unless a light or a bundled template holds an added dimmer channel or
+ * is a single channel light.
  */
 export function buildRigExportFile(rig: DmxRig, allTemplates: DmxFixture[]): RigExportFile {
   const { templates } = collectReferencedTemplates(rig, allTemplates)
@@ -161,7 +169,7 @@ export function buildRigExportFile(rig: DmxRig, allTemplates: DmxFixture[]): Rig
   delete rigClone.outputs
   rigClone.active = true
   return {
-    formatVersion: holdsDimmerChannel([...allRigLights(rig), ...templates])
+    formatVersion: needsFormat2([...allRigLights(rig), ...templates])
       ? RIG_EXPORT_FORMAT_VERSION
       : RIG_EXPORT_BASE_FORMAT_VERSION,
     type: RIG_EXPORT_TYPE,

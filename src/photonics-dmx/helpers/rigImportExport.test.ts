@@ -152,6 +152,28 @@ describe('buildRigExportFile', () => {
     },
   )
 
+  it.each([
+    ['a light', true, false],
+    ['a bundled template', false, true],
+  ])(
+    'exports at format 2 once %s is a single channel light, and reads it back',
+    (_where, onLight, onTemplate) => {
+      const single = (tpl: DmxFixture): DmxFixture => ({
+        ...tpl,
+        fixture: FixtureTypes.SINGLE,
+        channels: { masterDimmer: 0 },
+      })
+      const rig = makeRig()
+      if (onLight) rig.config.frontLights[0] = lightFrom(single(rgbTemplate), 'l1', 1, 'front')
+      const templates = [onTemplate ? single(rgbTemplate) : rgbTemplate, rgbwTemplate]
+
+      const file = buildRigExportFile(rig, templates)
+
+      expect(file.formatVersion).toBe(2)
+      expect(validateRigExportFile(JSON.parse(JSON.stringify(file)))).toMatchObject({ ok: true })
+    },
+  )
+
   it('produces a file that passes envelope validation (round-trip)', () => {
     const file = buildRigExportFile(makeRig(), [rgbTemplate, rgbwTemplate])
     const parsed = JSON.parse(JSON.stringify(file))
