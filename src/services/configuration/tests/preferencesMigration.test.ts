@@ -316,6 +316,30 @@ describe('migratePrefsV10ToV11', () => {
     expect(out.yargFallbackCueTimeMs).toBe(45)
   })
 
+  it.each([
+    [190, 190],
+    [0, 0],
+    [200, 200],
+    [255, 200],
+  ])('moves a High brightness at 180 under a Max of %i onto %i', (max, high) => {
+    const out = migratePrefsV10ToV11({
+      ...DEFAULT_PREFERENCES,
+      brightness: { low: 30, medium: 90, high: 180, max },
+    })
+    expect(out.brightness).toEqual({ low: 30, medium: 90, high, max })
+  })
+
+  it.each([undefined, null, '190'])(
+    'moves a High brightness at 180 onto the current default when Max is %p',
+    (max) => {
+      const out = migratePrefsV10ToV11({
+        ...DEFAULT_PREFERENCES,
+        brightness: { low: 30, medium: 90, high: 180, max },
+      } as unknown as AppPreferences)
+      expect(out.brightness?.high).toBe(200)
+    },
+  )
+
   it.each([0, 150, 200, 255])('keeps a High brightness of %i', (high) => {
     const out = migratePrefsV10ToV11({
       ...DEFAULT_PREFERENCES,
