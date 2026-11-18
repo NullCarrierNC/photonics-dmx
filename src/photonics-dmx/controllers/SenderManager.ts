@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import { createLogger } from '../../shared/logger'
 import {
   NETWORK_SENDER_FAILURE_DISABLE_MS,
+  NETWORK_SENDER_RECOVERY_MS,
   normalizeEnttecProDmxSpeedHz,
   normalizeOpenDmxSpeedHz,
 } from '../../shared/dmxOutputRefresh'
@@ -37,11 +38,17 @@ export type SenderLetGoRecords = Map<string, Promise<void>>
 
 /** A sender's run of sends that did not reach the network, from the first of them. */
 interface FailingRun {
+  /**
+   * Start of the count toward turning the sender off: the last send delivered, else the run's
+   * first failure.
+   */
   since: number
   /** The message of the failure that opened the run. */
   error: string
   /** The run has lasted long enough and the sender is being turned off. */
   turningOff: boolean
+  /** When sends began reaching the network with none failing since, or null while one fails. */
+  deliveringSince: number | null
 }
 
 /**
@@ -63,8 +70,13 @@ export class SenderManager {
   private startingSenders: Map<string, BaseSender> = new Map()
   private onSenderEnabledCallback: ((senderId: string) => void) | null = null
   private onWireSenderStartedCallback: ((wireId: WireSenderId) => void) | null = null
-  /** Each running sender's open run of failed sends, cleared by a send that gets through. */
+  /**
+   * Each running sender's open run of failed sends, ended once its sends have reached the network
+   * for {@link NETWORK_SENDER_RECOVERY_MS} with none failing.
+   */
   private readonly failingRuns = new Map<string, FailingRun>()
+  /** While set, no failed send counts toward turning its sender off. */
+  private sendFailureCountPaused = false
 
   /**
    * @param lettingGo The let-go records, held by the owner when a manager that replaces this one
@@ -646,14 +658,24 @@ export class SenderManager {
   }
 
   /**
-   * Starts the count of each open failing run again from now. Each run stays open, and its sender
-   * is turned off once sends have failed for {@link NETWORK_SENDER_FAILURE_DISABLE_MS} from here.
+   * Stops counting failed sends toward turning a sender off until
+   * {@link restartSendFailureCounts}. A failed send still opens, logs and announces a run.
+   */
+  public pauseSendFailureCounts(): void {
+    this.sendFailureCountPaused = true
+  }
+
+  /**
+   * Starts the count of each open failing run again from now and lifts a pause. Each run stays
+   * open, and its sender is turned off once sends have failed for
+   * {@link NETWORK_SENDER_FAILURE_DISABLE_MS} from here.
    */
   public restartSendFailureCounts(): void {
     const now = monotonicNowMs()
     for (const run of this.failingRuns.values()) {
       run.since = now
     }
+    this.sendFailureCountPaused = false
   }
 
   /** Registers a listener for each failing run of a sender opening and closing. */
@@ -663,19 +685,30 @@ export class SenderManager {
 
   /**
    * Counts a send that did not reach the network against its sender's failing run. The run's first
-   * failure is logged and announced, and a run that has lasted
-   * {@link NETWORK_SENDER_FAILURE_DISABLE_MS} turns the sender off through the error listeners.
+   * failure is logged and announced, and a later one keeps the run open with neither. Outside a
+   * pause, {@link NETWORK_SENDER_FAILURE_DISABLE_MS} with no send delivered turns the sender off
+   * through the error listeners.
    */
   private countFailedSend(senderId: SenderId, error: SenderError): void {
     const now = monotonicNowMs()
     const run = this.failingRuns.get(senderId)
     if (!run) {
-      this.failingRuns.set(senderId, { since: now, error: error.message, turningOff: false })
+      this.failingRuns.set(senderId, {
+        since: now,
+        error: error.message,
+        turningOff: false,
+        deliveringSince: null,
+      })
       log.warn(`Sender "${senderId}" is not reaching the network and keeps sending:`, error.message)
       this.emitNetworkState({ sender: senderId, failing: true, error: error.message })
       return
     }
-    if (run.turningOff || now - run.since < NETWORK_SENDER_FAILURE_DISABLE_MS) {
+    run.deliveringSince = null
+    if (
+      run.turningOff ||
+      this.sendFailureCountPaused ||
+      now - run.since < NETWORK_SENDER_FAILURE_DISABLE_MS
+    ) {
       return
     }
     run.turningOff = true
@@ -687,9 +720,19 @@ export class SenderManager {
     )
   }
 
+  /**
+   * Starts a failing run's count toward turning its sender off again, and ends the run once its
+   * sends have reached the network for the recovery period.
+   */
   private handleSendDelivered = (senderId: SenderId): void => {
     const run = this.failingRuns.get(senderId)
     if (!run || run.turningOff) {
+      return
+    }
+    const now = monotonicNowMs()
+    run.since = now
+    run.deliveringSince ??= now
+    if (now - run.deliveringSince < NETWORK_SENDER_RECOVERY_MS) {
       return
     }
     this.failingRuns.delete(senderId)

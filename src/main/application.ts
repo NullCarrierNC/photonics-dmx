@@ -78,6 +78,7 @@ export class Application {
         controllers.getChainFanout().outputPacing.onWireRateRecorded(listener),
       hasEnabledWireOutputs: () =>
         controllers.getSenderManager().getEnabledWireSenders().length > 0,
+      pauseSendFailureCounts: () => controllers.getSenderManager().pauseSendFailureCounts(),
       restartSendFailureCounts: () => controllers.getSenderManager().restartSendFailureCounts(),
       faultHold: controllers.getFaultHold(),
       shutdown: () => this.shutdownForSessionEnd?.(),
