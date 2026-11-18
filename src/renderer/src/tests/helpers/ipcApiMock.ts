@@ -287,6 +287,7 @@ const ANSWERS: Api = {
   getPacketFormatWarnings: async () => [],
   getRb3Mode: async () => 'cue',
   getRb3Stats: async () => null,
+  getYargCueLifetime: async () => ({ deadlineMs: null, pending: false }),
   enableYarg: async () => accepted,
   disableYarg: async () => accepted,
   enableRb3: async () => accepted,

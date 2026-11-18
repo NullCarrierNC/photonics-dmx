@@ -15,6 +15,9 @@ export const getRb3Stats = () => window.api.invoke(CUE.RB3E_GET_STATS, undefined
 export const getPacketFormatWarnings = () =>
   window.api.invoke(CUE.GET_PACKET_FORMAT_WARNINGS, undefined).then(orThrow)
 
+export const getYargCueLifetime = () =>
+  window.api.invoke(CUE.GET_YARG_CUE_LIFETIME, undefined).then(orThrow)
+
 // ---------------------------------------------------------------------------
 // Listener management
 // ---------------------------------------------------------------------------

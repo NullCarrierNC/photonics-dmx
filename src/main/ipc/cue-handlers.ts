@@ -76,6 +76,10 @@ export function setupCueHandlers(ipcMain: IpcMain, controllerManager: Controller
     controllerManager.getListenerLifecycle().yargRb3.getPacketFormatWarnings(),
   )
 
+  handleInvoke(ipcMain, CUE.GET_YARG_CUE_LIFETIME, log, () =>
+    controllerManager.getListenerLifecycle().yargRb3.getCueLifetimeSchedule(),
+  )
+
   // Send handled cue data to renderer
   const sendCueHandledData = (cueData: CueData) => {
     sendToAllWindows(RENDERER_RECEIVE.CUE_HANDLED, cueData)

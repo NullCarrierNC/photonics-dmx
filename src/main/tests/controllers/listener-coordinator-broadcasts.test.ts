@@ -261,6 +261,27 @@ describe('ListenerCoordinator YARG Max Cue Time countdown', () => {
       { deadlineMs: null, pending: false },
     ])
   })
+
+  it('answers the countdown it last told the windows, and none once YARG stops', async () => {
+    const deps = makeDeps()
+    const lc = new ListenerCoordinator({ ...deps, getCueMaxLifetimeMs: () => 30_000 })
+    coordinators.push(lc)
+    expect(lc.getCueLifetimeSchedule()).toEqual({ deadlineMs: null, pending: false })
+    await lc.enableYarg(true, async () => {})
+
+    const heldCue = buildYargPacket({
+      datagramVersion: 5,
+      scene: SceneIndexByte.Gameplay,
+      playerStarPower: [],
+    })
+    mockSockets.at(-1)?.emit('message', heldCue)
+
+    expect(lc.getCueLifetimeSchedule()).toEqual(countdowns(deps).at(-1))
+    expect(lc.getCueLifetimeSchedule().deadlineMs).toEqual(expect.any(Number))
+
+    await lc.disableYarg()
+    expect(lc.getCueLifetimeSchedule()).toEqual({ deadlineMs: null, pending: false })
+  })
 })
 
 describe('ListenerCoordinator handled-cue events', () => {
