@@ -59,7 +59,8 @@ function pushStartFailed(sender: SenderId, reason: unknown): void {
 
 /**
  * The serial port a USB sender's stored config names, held to the rule `SENDER_ENABLE` applies,
- * because the file is editable by hand. Null when none is stored or it is not a serial device.
+ * because the file is editable by hand. Null when none is stored or it is not a serial device,
+ * and every window is told why.
  */
 function storedSerialPort(
   sender: 'enttecpro' | 'opendmx',
@@ -67,6 +68,8 @@ function storedSerialPort(
   label: string,
 ): string | null {
   if (!port) {
+    log.error(`Leaving the ${label} sender off, it has no stored port`)
+    pushStartFailed(sender, 'Device path is required')
     return null
   }
   const checked = validateSerialDevicePath(port)
@@ -202,8 +205,8 @@ export class SenderLifecycleController {
    * Re-enable the senders that were running before a controller restart, each with the
    * configuration saved for it, so output carries on without the user toggling them again. The
    * saved `dmxOutputConfig` flags say which outputs the Status page offers, not which run. A
-   * sender whose stored configuration is refused, or whose start fails, is announced to every
-   * window with the reason.
+   * sender whose stored configuration is refused or names no host or port, or whose start fails,
+   * is announced to every window with the reason.
    */
   public async restoreRunningSenders(sendersToRestore: OutputSenderStateSnapshot): Promise<void> {
     const prefs = this.getConfig().getAllPreferences()
@@ -260,9 +263,11 @@ export class SenderLifecycleController {
           `Leaving the Art-Net sender off, its stored configuration is invalid: ${stored.error}`,
         )
         pushStartFailed('artnet', stored.error)
-      }
-      const ac = stored.ok ? stored.value : undefined
-      if (ac?.host) {
+      } else if (!stored.value.host) {
+        log.error('Leaving the Art-Net sender off, it has no stored host')
+        pushStartFailed('artnet', 'Host is required')
+      } else {
+        const ac = stored.value
         const hz = dmxOutputRefreshRateHzFromUnknownPayload({
           refreshRateHz: ac.refreshRateHz,
         })
@@ -325,9 +330,10 @@ export class SenderLifecycleController {
   /**
    * Handles uncaught exceptions that are network sender errors. A running sender's failed send
    * counts against its failing run, the same as a failed send the sender reports itself. One that
-   * fails while the sender is still starting fails the start, through the senderErrorHandler. A
-   * failed send from a sender's port to an address it does not send its frames to is dropped:
-   * dmxnet broadcasts its ArtPollReply on every interface from the Art-Net port.
+   * fails while the sender is still starting fails the start, through the senderErrorHandler. One
+   * from a sender switched off whose stop has not settled is logged as a warning and goes no
+   * further. A failed send from a sender's port to an address it does not send its frames to is
+   * dropped: dmxnet broadcasts its ArtPollReply on every interface from the Art-Net port.
    * @returns true if the error was handled as a network sender error, false otherwise
    */
   public handleUncaughtException(error: unknown, getIsInitialized: () => boolean): boolean {
@@ -339,6 +345,11 @@ export class SenderLifecycleController {
     const senderManager = this.senderManager
     if (error.port != null) {
       senderId = senderManager.getSenderIdByPort(error.port)
+      const stopping = senderId ? null : senderManager.getStoppingSenderIdByPort(error.port)
+      if (stopping) {
+        log.warn(`A ${stopping} send failed while it stopped:`, error)
+        return true
+      }
       if (senderId && !senderManager.sendsTo(senderId, error.address)) {
         log.debug(`A ${senderId} send to ${error.address} failed:`, error)
         return true
