@@ -19,14 +19,17 @@ const groupVar: VariableDefinition = {
   initialValue: 1,
 }
 
-const cueDoc = (variables: VariableDefinition[] = [groupVar]): EditorDocument =>
+const cueDoc = (
+  variables: VariableDefinition[] = [groupVar],
+  cues: { id: string; name: string; variables: VariableDefinition[] }[] = [],
+): EditorDocument =>
   ({
     mode: 'cue',
     path: '/cues/file.json',
     file: {
       mode: 'yarg',
       group: { id: 'g', name: 'Group', variables },
-      cues: [],
+      cues,
     },
   }) as unknown as EditorDocument
 
@@ -269,10 +272,7 @@ describe('VariableRegistry', () => {
   describe('a variable a cue declares', () => {
     function renderWithCue() {
       const onVariablesChange = jest.fn()
-      const doc = cueDoc()
-      ;(doc.file as unknown as { cues: unknown[] }).cues = [
-        { id: 'c1', name: 'Cue', variables: [] },
-      ]
+      const doc = cueDoc([groupVar], [{ id: 'c1', name: 'Cue', variables: [] }])
       renderWithProviders(
         <VariableRegistry
           editorDoc={doc}

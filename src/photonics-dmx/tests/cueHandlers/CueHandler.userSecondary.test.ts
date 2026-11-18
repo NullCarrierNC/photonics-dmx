@@ -47,7 +47,7 @@ function paintCue(
     id,
     name: id,
     kind: 'lighting',
-    cueType: cueType as never,
+    cueType,
     style,
     nodes: { events: [started], actions: [paint], logic: [] },
     connections: [{ from: started.id, to: paint.id }],
