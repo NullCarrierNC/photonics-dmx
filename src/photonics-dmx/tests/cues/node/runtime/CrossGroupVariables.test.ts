@@ -34,6 +34,7 @@ import type { ILightingController } from '../../../../controllers/sequencer/inte
 import { DEFAULT_AUDIO_CONFIG } from '../../../../listeners/Audio/AudioConfig'
 import { createMockLightingConfig } from '../../../helpers/testFixtures'
 import { fakeLightingController } from '../../../helpers/fakeLightingController'
+import { sessionOf } from '../../../helpers/nodeCueSession'
 import { createSequencerHarness } from '../../../helpers/sequencerHarness'
 
 const started: NetEventNode = { id: 'ev-start', type: 'event', eventType: 'cue-started' }
@@ -78,7 +79,7 @@ function colourAction(id: string, group: string): ActionNode {
       waitUntilTime: { source: 'literal', value: 0 },
     },
     layer: { source: 'literal', value: 0 },
-  } as unknown as ActionNode
+  }
 }
 
 /** A cue that writes `value` into `phase` when it starts. */
@@ -150,14 +151,6 @@ function lightingCue(groupId: string, definition: NetNodeCueDefinition): Lightin
     connections: [...definition.connections, { from: 'ev-start', to: 'look' }],
   }
   return new LightingNodeCue(groupId, NodeCueCompiler.compileCue(withLook, 'yarg'))
-}
-
-type Internals = { states: Map<ILightingController, { session: CueSession }> }
-
-function sessionOf(cue: LightingNodeCue, sequencer: ILightingController): CueSession {
-  const state = (cue as unknown as Internals).states.get(sequencer)
-  if (!state) throw new Error('expected run state for sequencer')
-  return state.session
 }
 
 const seen = (cue: LightingNodeCue, sequencer: ILightingController) =>
@@ -369,7 +362,6 @@ describe('declared-scope routing', () => {
     const evaluatorContext: LogicNodeEvaluatorContext = {
       cueId: 'g:c',
       mode: 'yarg',
-      lightManager: {} as never,
       cueLevelVarStore: s.cue,
       groupLevelVarStore: s.group,
       variableDefinitions,

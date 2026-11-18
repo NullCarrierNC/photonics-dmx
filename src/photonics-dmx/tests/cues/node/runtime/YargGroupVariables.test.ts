@@ -14,11 +14,11 @@ import type {
 import { CueType } from '../../../../cues/types/cueTypes'
 import type { CueData } from '../../../../cues/types/cueTypes'
 import { LightingNodeCue } from '../../../../cues/node/runtime/LightingNodeCue'
-import type { CueSession } from '../../../../cues/node/runtime/CueSession'
 import { DmxLightManager } from '../../../../controllers/DmxLightManager'
 import { createMockLightingConfig } from '../../../helpers/testFixtures'
 import type { ILightingController } from '../../../../controllers/sequencer/interfaces'
 import { fakeLightingController } from '../../../helpers/fakeLightingController'
+import { sessionOf } from '../../../helpers/nodeCueSession'
 
 function cueWithSharedGroupVar(id: string, cueType: CueType): NetNodeCueDefinition {
   const event: NetEventNode = { id: 'ev-start', type: 'event', eventType: 'cue-started' }
@@ -61,12 +61,8 @@ function makeSequencer(): ILightingController {
   return fakeLightingController()
 }
 
-type Internals = { states: Map<ILightingController, { session: CueSession }> }
-
 function groupStoreFor(cue: LightingNodeCue, sequencer: ILightingController) {
-  const state = (cue as unknown as Internals).states.get(sequencer)
-  if (!state) throw new Error('expected run state for sequencer')
-  return state.session.getGroupLevelVarStore()
+  return sessionOf(cue, sequencer).getGroupLevelVarStore()
 }
 
 describe('YARG group-level variable sharing', () => {
