@@ -6,6 +6,7 @@ import {
   markBlockingCall,
 } from '../../../shared/blockingCallMarker'
 import type { HangWatchdogWorkerData } from '../../diagnostics/hangWatchdog'
+import type { MainThreadProbe } from '../../diagnostics/hangMonitor'
 
 const HOUR_MS = 60 * 60 * 1000
 
@@ -19,8 +20,9 @@ jest.mock('fs', () => ({
   appendFileSync: mockAppendFileSync,
   readFileSync: (...args: unknown[]) => mockReadFileSync(...args),
 }))
+const mockProbeMainThread = jest.fn<() => Promise<MainThreadProbe>>()
 jest.mock('../../diagnostics/mainThreadProbe', () => ({
-  probeMainThread: () => Promise.resolve({ kind: 'native' }),
+  probeMainThread: () => mockProbeMainThread(),
 }))
 
 /** The lines the worker wrote to the log file, without their timestamps. */
@@ -41,9 +43,17 @@ describe('hang watchdog worker', () => {
     jest.useFakeTimers()
     jest.resetModules()
     mockAppendFileSync.mockReset()
+    mockProbeMainThread.mockReset()
+    mockProbeMainThread.mockResolvedValue({ kind: 'native' })
     jest.spyOn(process.stderr, 'write').mockImplementation(() => true)
     const buffer = new SharedArrayBuffer(MARKER_BUFFER_BYTES)
-    mockWorkerData = { buffer, logsDir: '/logs', stallMs: 3000, pollMs: 500 }
+    mockWorkerData = {
+      buffer,
+      logsDir: '/logs',
+      homeDir: '/Users/someone',
+      stallMs: 3000,
+      pollMs: 500,
+    }
     attachMarkerBuffer(buffer)
     await import('../../diagnostics/hangWatchdogWorker')
   })
@@ -72,6 +82,19 @@ describe('hang watchdog worker', () => {
 
     expect(loggedLines()).toEqual([
       '[warn] [HangWatchdog] Main thread blocked for 3.0 s inside driver open (entered 3.0 s ago). It did not answer the inspector, so it is inside native code.',
+    ])
+  })
+
+  it('writes the home folder as ~ in the stack of a stall', async () => {
+    mockProbeMainThread.mockResolvedValue({
+      kind: 'javascript',
+      frames: ['load (/Users/someone/app/main.js:1:2)'],
+    })
+    for (let i = 0; i < 4; i++) await poll(true)
+    for (let i = 0; i < 6; i++) await poll(false)
+
+    expect(loggedLines()).toEqual([
+      '[warn] [HangWatchdog] Main thread blocked for 3.0 s. JavaScript stack: load (~/app/main.js:1:2)',
     ])
   })
 
