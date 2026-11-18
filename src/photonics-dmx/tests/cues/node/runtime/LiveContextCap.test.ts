@@ -52,6 +52,53 @@ const loopCue = (): NetNodeCueDefinition => {
   }
 }
 
+/**
+ * A cue whose start chain raises `hold` the given number of times, then `tick` for its two
+ * listeners. Every listener run waits a period, so each stays live through the start chain. With
+ * `nested`, the first `tick` listener raises `nest` for two listeners of its own before it waits.
+ */
+const holdThenPairCue = (holds: number, nested = false): NetNodeCueDefinition => {
+  const fork = forkCue()
+  const holdIds = Array.from({ length: holds }, (_, index) => `h${index}`)
+  const chain = ['start', ...holdIds, 'r0']
+  const raiser = (id: string, eventName: string) => ({
+    id,
+    type: 'event-raiser' as const,
+    eventName,
+  })
+  const listener = (id: string, eventName: string) => ({
+    id,
+    type: 'event-listener' as const,
+    eventName,
+  })
+  return {
+    ...fork,
+    nodes: {
+      ...fork.nodes,
+      actions: [],
+      logic: [fork.nodes.logic![0]],
+      eventRaisers: [
+        ...holdIds.map((id) => raiser(id, 'hold')),
+        raiser('r0', 'tick'),
+        raiser('rn', 'nest'),
+      ],
+      eventListeners: [
+        listener('l1', 'tick'),
+        listener('l2', 'tick'),
+        listener('lh', 'hold'),
+        listener('n1', 'nest'),
+        listener('n2', 'nest'),
+      ],
+    },
+    connections: [
+      ...chain.slice(1).map((to, index) => ({ from: chain[index], to })),
+      ...(nested ? [{ from: 'l1', to: 'rn' }] : []),
+      ...[nested ? 'rn' : 'l1', 'l2', 'lh', 'n1', 'n2'].map((from) => ({ from, to: 'd1' })),
+    ],
+    events: [{ name: 'tick' }, { name: 'hold' }, { name: 'nest' }],
+  }
+}
+
 describe('live contexts of one cue run', () => {
   let h: SequencerHarness | null = null
   let stop: (() => void) | null = null
@@ -97,8 +144,8 @@ describe('live contexts of one cue run', () => {
       { runtimeCallbacks: callbacks },
     )
     stop = () => engine.cancelAll()
-    engine.startExecution(compiled.eventMap.get('start')!, cueData())
     liveContexts = () => engine.getExecutionState().activeContexts.length
+    engine.startExecution(compiled.eventMap.get('start')!, cueData())
     return { liveContexts, listenerRuns }
   }
 
@@ -127,5 +174,29 @@ describe('live contexts of one cue run', () => {
     expect(run.listenerRuns.count).toBe(periods + 1)
     expect(run.liveContexts()).toBe(1)
     expect(limitWarnings()).toEqual([])
+  })
+
+  it('starts neither listener of a raise made one run below the limit', () => {
+    const run = start(holdThenPairCue(LIVE_RUN_LIMIT - 2))
+
+    expect(run.liveContexts()).toBe(LIVE_RUN_LIMIT - 2)
+    expect(run.listenerRuns.count).toBe(0)
+    expect(limitWarnings()).toHaveLength(1)
+  })
+
+  it('starts both listeners of a raise made two runs below the limit', () => {
+    const run = start(holdThenPairCue(LIVE_RUN_LIMIT - 3))
+
+    expect(run.listenerRuns.count).toBe(2)
+    expect(run.listenerRuns.mostLive).toBe(LIVE_RUN_LIMIT)
+    expect(limitWarnings()).toEqual([])
+  })
+
+  it('keeps room for the rest of a raise while its first listener raises again', () => {
+    const run = start(holdThenPairCue(LIVE_RUN_LIMIT - 4, true))
+
+    expect(run.listenerRuns.count).toBe(2)
+    expect(run.listenerRuns.mostLive).toBeLessThanOrEqual(LIVE_RUN_LIMIT)
+    expect(limitWarnings()).toHaveLength(1)
   })
 })
