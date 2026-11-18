@@ -1025,6 +1025,35 @@ describe('CueHandler secondary overlay under a primary look', () => {
     expect(handled).toHaveBeenCalledTimes(3)
     expect(entries.some((e) => e.message.includes('Failed stopping the secondary cue'))).toBe(true)
   })
+
+  it("plays a secondary take on the primary's cue type and logs the failure when that primary fails to stop", async () => {
+    const handler = new CueHandler(makeLightManager(), makeSequencer())
+    handler.setMotionEnabled(false)
+    const handled = jest.fn()
+    handler.on('cueHandled', handled)
+
+    const primary = makeFakeCue(CueStyle.Primary, 'Verse')
+    primary.onStop.mockImplementation(() => {
+      throw new Error('stop failed')
+    })
+    const implementation = jest.spyOn(registry, 'getCueImplementation').mockReturnValue(primary)
+    await handler.handleCue(CueType.Verse, gameplayCueData({ lightingCue: CueType.Verse }))
+
+    const secondary = makeFakeCue(CueStyle.Secondary, 'Verse')
+    implementation.mockReturnValue(secondary)
+    const entries: LogEntry[] = []
+    setLogSink((entry) => entries.push(entry))
+    try {
+      await handler.handleCue(CueType.Verse, gameplayCueData({ lightingCue: CueType.Verse }))
+    } finally {
+      resetLogConfiguration()
+    }
+
+    expect(primary.onStop).toHaveBeenCalledTimes(1)
+    expect(secondary.execute).toHaveBeenCalledTimes(1)
+    expect(handled).toHaveBeenCalledTimes(2)
+    expect(entries.some((e) => e.message.includes('Failed stopping the primary cue'))).toBe(true)
+  })
 })
 
 describe('CueHandler cue execution failure', () => {
