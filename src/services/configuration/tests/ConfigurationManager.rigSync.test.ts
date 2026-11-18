@@ -115,6 +115,40 @@ describe('ConfigurationManager rig alignment on write', () => {
     expect(firstLight(storedRigs()[0]).name).toBe('Wash PAR')
     expect(firstLight(config.getDmxRigs()[0]).name).toBe('Wash PAR')
   })
+
+  it('answers a save of an inactive rig that realigns an active one as touching an active rig', async () => {
+    const config = managerOver([STALE_RIG])
+    // The templates land while the rigs realignment that follows them has not run yet.
+    jest.spyOn(config, 'syncRigsWithUserLights').mockResolvedValueOnce(false)
+    await config.saveUserLights([{ ...TEMPLATE, name: 'Wash PAR' }])
+    expect(firstLight(config.getDmxRigs()[0]).name).toBe('PAR 1')
+
+    const other: DmxRig = {
+      ...STALE_RIG,
+      id: 'rig-2',
+      name: 'Rig 2',
+      active: false,
+      config: { ...STALE_RIG.config, numLights: 0, frontLights: [] },
+    }
+
+    const touchedActiveRig = await config.saveDmxRig(other)
+
+    expect(firstLight(config.getDmxRigs()[0]).name).toBe('Wash PAR')
+    expect(touchedActiveRig).toBe(true)
+  })
+
+  it('answers a save of an inactive rig that leaves the active ones as they are as touching none', async () => {
+    const config = managerOver([STALE_RIG])
+    const other: DmxRig = {
+      ...STALE_RIG,
+      id: 'rig-2',
+      name: 'Rig 2',
+      active: false,
+      config: { ...STALE_RIG.config, numLights: 0, frontLights: [] },
+    }
+
+    expect(await config.saveDmxRig(other)).toBe(false)
+  })
 })
 
 describe('ConfigurationManager template writes whose rig realignment fails', () => {

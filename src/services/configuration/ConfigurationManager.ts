@@ -86,6 +86,18 @@ function storedVersion(key: 'schemaVersion' | 'fixtureSchemaVersion') {
   }
 }
 
+/** Whether `config` holds the rig `id` and has it active. */
+function isActiveIn(config: DmxRigsConfig, id: string): boolean {
+  return config.rigs.some((rig) => rig.id === id && rig.active === true)
+}
+
+/** Whether the active rigs of `a` and `b` differ in which rigs they are or in what they hold. */
+function activeRigsDiffer(a: DmxRigsConfig, b: DmxRigsConfig): boolean {
+  const active = (config: DmxRigsConfig): string =>
+    JSON.stringify(config.rigs.filter((rig) => rig.active === true))
+  return active(a) !== active(b)
+}
+
 /**
  * Simplified configuration manager using file-based organization
  */
@@ -579,16 +591,18 @@ export class ConfigurationManager {
   }
 
   /**
-   * Saves or updates a DMX rig
-   */
-  /**
+   * Saves or updates a DMX rig. Returns true when the rig is active before or after the write, or
+   * when the write changes which rigs are active or what they hold, all read in the write's own
+   * serialised turn.
+   *
    * @param opts.deactivateOthers Clear `active` on every other rig when the saved one is active,
    *   enforcing the single-active-rig invariant in the same write. Callers that are editing an
    *   already-selected rig (console-mode channel and fixture edits) leave this off, so a routine
    *   edit never changes which rigs are active as a side effect.
    */
-  async saveDmxRig(rig: DmxRig, opts: { deactivateOthers?: boolean } = {}): Promise<void> {
+  async saveDmxRig(rig: DmxRig, opts: { deactivateOthers?: boolean } = {}): Promise<boolean> {
     const exclusive = opts.deactivateOthers === true && rig.active === true
+    let touchedActiveRig = false
     await this.dmxRigs.mutate((current) => {
       assertOwnLightIds(
         rig,
@@ -605,18 +619,26 @@ export class ConfigurationManager {
         rigs.push(rig)
       }
 
-      return this.reconcileRigs({ ...current, rigs }).config
+      const next = this.reconcileRigs({ ...current, rigs }).config
+      touchedActiveRig =
+        isActiveIn(current, rig.id) || isActiveIn(next, rig.id) || activeRigsDiffer(current, next)
+      return next
     })
+    return touchedActiveRig
   }
 
   /**
-   * Deletes a DMX rig by ID
+   * Deletes a DMX rig by ID. Returns true when the rig is active in the rigs the delete starts
+   * from, read in the delete's own serialised turn, so a rig write still queued ahead of it is
+   * counted.
    */
-  async deleteDmxRig(id: string): Promise<void> {
-    await this.dmxRigs.mutate((current) => ({
-      ...current,
-      rigs: current.rigs.filter((rig) => rig.id !== id),
-    }))
+  async deleteDmxRig(id: string): Promise<boolean> {
+    let wasActive = false
+    await this.dmxRigs.mutate((current) => {
+      wasActive = isActiveIn(current, id)
+      return { ...current, rigs: current.rigs.filter((rig) => rig.id !== id) }
+    })
+    return wasActive
   }
 
   /**

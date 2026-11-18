@@ -25,6 +25,7 @@ jest.mock('fs/promises', () => {
 import * as fsPromises from 'fs/promises'
 import { ConfigurationManager } from '../ConfigurationManager'
 import { CURRENT_RIGS_SCHEMA_VERSION } from '../../../photonics-dmx/helpers/lightingConfigMigration'
+import { ConfigStrobeType, type DmxRig } from '../../../photonics-dmx/types'
 
 const HISTORICAL = path.join(__dirname, '../../../photonics-dmx/tests/historical')
 const V042 = path.join(HISTORICAL, 'v0.4.2')
@@ -390,6 +391,78 @@ describe('a light id two rigs hold', () => {
 
     expect(cm.getDmxRigs().map((rig) => rig.name)).toEqual(['Stage'])
     expect(fs.readFileSync(rigsPath(dir), 'utf8')).toBe(text)
+  })
+})
+
+describe('rig writes issued back to back', () => {
+  const rig = (active: boolean): DmxRig => ({
+    id: 'r1',
+    name: 'Rig',
+    active,
+    config: {
+      numLights: 0,
+      lightLayout: { id: 'front', label: 'Front only' },
+      strobeType: ConfigStrobeType.None,
+      frontLights: [],
+      backLights: [],
+      strobeLights: [],
+    },
+  })
+
+  async function managerHolding(stored: DmxRig): Promise<ConfigurationManager> {
+    freshConfigDir()
+    const cm = new ConfigurationManager()
+    await cm.saveDmxRig(stored)
+    return cm
+  }
+
+  it('answers a delete queued behind an activation as touching an active rig', async () => {
+    const cm = await managerHolding(rig(false))
+
+    const activation = cm.saveDmxRig(rig(true), { deactivateOthers: true })
+    const deletion = cm.deleteDmxRig('r1')
+
+    expect(await activation).toBe(true)
+    expect(await deletion).toBe(true)
+    expect(cm.getDmxRigs()).toEqual([])
+  })
+
+  it('answers a deactivation queued behind an activation as touching an active rig', async () => {
+    const cm = await managerHolding(rig(false))
+
+    const activation = cm.saveDmxRig(rig(true), { deactivateOthers: true })
+    const deactivation = cm.saveDmxRig(rig(false), { deactivateOthers: true })
+
+    expect(await activation).toBe(true)
+    expect(await deactivation).toBe(true)
+    expect(cm.getActiveRigs()).toEqual([])
+  })
+
+  it('answers a deactivation queued behind another as touching no active rig', async () => {
+    const cm = await managerHolding(rig(true))
+
+    const first = cm.saveDmxRig(rig(false))
+    const second = cm.saveDmxRig(rig(false))
+
+    expect(await first).toBe(true)
+    expect(await second).toBe(false)
+  })
+
+  it('answers a delete queued behind another delete as touching no active rig', async () => {
+    const cm = await managerHolding(rig(true))
+
+    const first = cm.deleteDmxRig('r1')
+    const second = cm.deleteDmxRig('r1')
+
+    expect(await first).toBe(true)
+    expect(await second).toBe(false)
+  })
+
+  it('answers a save of a rig that stays inactive as touching no active rig', async () => {
+    const cm = await managerHolding(rig(false))
+
+    expect(await cm.saveDmxRig({ ...rig(false), name: 'Renamed' })).toBe(false)
+    expect(await cm.deleteDmxRig('r1')).toBe(false)
   })
 })
 

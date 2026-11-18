@@ -47,10 +47,10 @@ const mockConfig = {
   >,
   getDmxRig: jest.fn(),
   drainConfigCorruptRecovery: jest.fn().mockReturnValue([]),
-  saveDmxRig: jest.fn(async () => {}) as jest.MockedFunction<
-    (rig: object, opts?: { deactivateOthers?: boolean }) => Promise<void>
+  saveDmxRig: jest.fn(async () => true) as jest.MockedFunction<
+    (rig: object, opts?: { deactivateOthers?: boolean }) => Promise<boolean>
   >,
-  deleteDmxRig: jest.fn(async () => {}),
+  deleteDmxRig: jest.fn(async () => false),
   getDmxRigs: jest.fn(async () => []),
   getLightLibrary: jest.fn().mockReturnValue([]),
   getUserLights: jest.fn().mockReturnValue([]),
@@ -330,7 +330,6 @@ describe('CONFIG motion IPC (config-handlers)', () => {
     })
 
     it('persists validated rig', async () => {
-      mockConfig.getDmxRig.mockReturnValue(null)
       const handler = handlers.get(CONFIG.SAVE_DMX_RIG)!
       const result = await handler(
         {},
@@ -345,7 +344,6 @@ describe('CONFIG motion IPC (config-handlers)', () => {
     })
 
     it('reports a saved rig as saved when the restart after it fails', async () => {
-      mockConfig.getDmxRig.mockReturnValue(null)
       jest
         .mocked(mockControllerManager.restartControllers)
         .mockRejectedValueOnce(new Error('rig chain failed'))
@@ -361,7 +359,6 @@ describe('CONFIG motion IPC (config-handlers)', () => {
     })
 
     it('leaves the other rigs active when multiple active rigs are allowed', async () => {
-      mockConfig.getDmxRig.mockReturnValue(null)
       mockConfig.getPreference.mockImplementation((key: unknown) =>
         key === 'allowMultipleActiveRigs' ? true : undefined,
       )
