@@ -548,8 +548,9 @@ class CueHandler extends EventEmitter {
       } else if (incomingIsSecondary) {
         // Another library's secondary take on the primary's cue type ends that primary, as a new
         // primary look would.
-        if (this.currentPrimaryCue?.cueId === cue.cueId) {
-          this.currentPrimaryCue.onStop?.(this._sequencer)
+        const primary = this.currentPrimaryCue
+        if (primary?.cueId === cue.cueId) {
+          this.stopStep('stopping the primary cue', () => primary.onStop?.(this._sequencer))
           this.currentPrimaryCue = null
         }
         // Non-strobe overlays run concurrently with primary and strobes, but replace the existing secondary overlay.
