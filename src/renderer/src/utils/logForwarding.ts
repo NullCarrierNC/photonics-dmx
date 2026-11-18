@@ -1,6 +1,7 @@
 /**
  * Sends a page's warnings and errors, its uncaught errors and its unhandled rejections to main for
- * the log file, up to a burst per window. Every logger entry reaches the console as well.
+ * the log file, up to a burst of each level per window, with repeats collapsed into a count. Every
+ * logger entry reaches the console as well.
  */
 import { consoleLogSink, setLogSink } from '../../../shared/logger'
 import {
@@ -42,14 +43,25 @@ function toEntry(
   }
 }
 
+/** The last forwarded entry's level, scope and message, and how many repeats of it followed. */
+interface Run {
+  level: ForwardedLogLevel
+  scope: string
+  message: string
+  repeats: number
+}
+
 /**
- * Forwards up to `burst` entries in each window and counts the rest, then sends one line with that
- * count when the window ends.
+ * Forwards up to `burst` warnings and `burst` errors in each window and counts the rest, then
+ * sends one line with that count when the window ends. An entry with the same level, scope and
+ * message as the one forwarded just before it is counted instead, and that count goes out as one
+ * entry when a different entry arrives or the window ends.
  */
 function createRateLimitedForwarder() {
   let windowEndsAt = 0
-  let sent = 0
+  const sent: Record<ForwardedLogLevel, number> = { warn: 0, error: 0 }
   let dropped = 0
+  let run: Run | null = null
   let reportTimer: ReturnType<typeof setTimeout> | null = null
 
   // A failed send stays silent. The entry is on the console already, and a logged failure comes
@@ -62,12 +74,21 @@ function createRateLimitedForwarder() {
     }
   }
 
+  const sendRepeats = (): void => {
+    if (run === null || run.repeats === 0) return
+    const { level, scope, message, repeats } = run
+    run.repeats = 0
+    trySend(() => toEntry(level, scope, `Repeated ${repeats} more times: ${message}`, []))
+  }
+
   const endWindow = (): void => {
     if (reportTimer !== null) clearTimeout(reportTimer)
     reportTimer = null
+    sendRepeats()
     const count = dropped
     dropped = 0
-    sent = 0
+    sent.warn = 0
+    sent.error = 0
     windowEndsAt = 0
     if (count === 0) return
     const message = `${count} more warnings and errors in the last ${windowMs / 1000} s`
@@ -90,12 +111,19 @@ function createRateLimitedForwarder() {
       endWindow()
       windowEndsAt = now + windowMs
     }
-    if (sent < burst) {
-      sent += 1
-      trySend(() => toEntry(level, scope, message, data))
-      return
+    if (run?.level === level && run.scope === scope && run.message === message) {
+      run.repeats += 1
+    } else {
+      sendRepeats()
+      if (sent[level] < burst) {
+        sent[level] += 1
+        run = { level, scope, message, repeats: 0 }
+        trySend(() => toEntry(level, scope, message, data))
+        return
+      }
+      run = null
+      dropped += 1
     }
-    dropped += 1
     reportTimer ??= setTimeout(endWindow, windowEndsAt - now)
   }
 

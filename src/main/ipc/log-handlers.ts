@@ -14,7 +14,13 @@ const log = createLogger('log-handlers')
 
 const { scopeChars, messageChars, detailChars, details } = RENDERER_LOG_LIMITS
 
-/** A page's log entry with its text cut to the limits, or null when it is not one. */
+/** `text` on one line, each carriage return and line feed a space. */
+const oneLine = (text: string): string => text.replace(/[\r\n]/g, ' ')
+
+/**
+ * A page's log entry with its text cut to the limits and its scope and message on one line, or
+ * null when it is not one.
+ */
 function parseRendererLogEntry(payload: unknown): RendererLogEntry | null {
   if (!isPlainObject(payload)) return null
   const level = validateStringUnion(payload.level, FORWARDED_LOG_LEVELS, 'level')
@@ -23,8 +29,8 @@ function parseRendererLogEntry(payload: unknown): RendererLogEntry | null {
   if (!isStringArray(payload.details)) return null
   return {
     level: level.value,
-    scope: clipLogText(scope, scopeChars),
-    message: clipLogText(message, messageChars),
+    scope: clipLogText(oneLine(scope), scopeChars),
+    message: clipLogText(oneLine(message), messageChars),
     details: payload.details.slice(0, details).map((detail) => clipLogText(detail, detailChars)),
   }
 }
