@@ -7,7 +7,7 @@
  */
 import type { Texture } from 'three'
 import type { DmxFixture } from '../../../photonics-dmx/types'
-import { masterDimmerKind } from '../../../photonics-dmx/controllers/masterOutputChannels'
+import { foldsIntensityIntoColour } from '../../../photonics-dmx/controllers/masterOutputChannels'
 import { getDmxPreviewLightColor, previewDimmerLevel } from './dmxPreviewLightColor'
 import type { StageVector3 } from './lightsDmxPreview3DMath'
 
@@ -16,7 +16,7 @@ import type { StageVector3 } from './lightsDmxPreview3DMath'
  * its own and is as open as its brightest colour.
  */
 export function masterDimmer01(light: DmxFixture, dmxValues: Record<number, number>): number {
-  if (masterDimmerKind(light) === 'shared') {
+  if (foldsIntensityIntoColour(light)) {
     const { r, g, b } = getDmxPreviewLightColor(light, dmxValues)
     return Math.max(r, g, b) / 255
   }

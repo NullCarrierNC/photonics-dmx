@@ -1,5 +1,6 @@
 import equal from 'fast-deep-equal'
 import {
+  anchorChannel,
   clampDerivedDmxChannel,
   DEFAULT_STROBE_CHANNEL_VALUES,
   DMX_CHANNEL_MAX,
@@ -84,7 +85,7 @@ function channelAtOffset(templateMaster: number, master: number): (channel: numb
  * `unplaced`, and nothing is written for it.
  */
 export function templatePlacesRigLights(template: DmxFixture): boolean {
-  return isValidDmxChannel(template.channels.masterDimmer)
+  return isValidDmxChannel(anchorChannel(template))
 }
 
 /**
@@ -110,7 +111,7 @@ export function deriveExtraChannelsForMaster(
  */
 export function templateChannelSpan(template: DmxFixture): number {
   const templateChannels = template.channels
-  const templateMaster = templateChannels.masterDimmer
+  const templateMaster = anchorChannel(template)
   if (!isValidDmxChannel(templateMaster)) return 0
   let span = 0
   for (const [channelName, value] of Object.entries(templateChannels)) {
@@ -145,10 +146,7 @@ export function highestChannelUsed(fixture: DmxFixture): number {
 export function channelsOutsideUniverse(light: DmxFixture, template: DmxFixture): string[] {
   const lightChannels: ChannelView = light.channels
   const templateChannels: ChannelView = template.channels
-  if (
-    !isValidDmxChannel(lightChannels.masterDimmer ?? 0) ||
-    !isValidDmxChannel(templateChannels.masterDimmer ?? 0)
-  ) {
+  if (!isValidDmxChannel(anchorChannel(light)) || !isValidDmxChannel(anchorChannel(template))) {
     return []
   }
   const outside: string[] = []
@@ -185,7 +183,7 @@ export function deriveChannelLayoutForMaster(
   template: DmxFixture,
   master: number,
 ): FixtureChannelLayout {
-  const at = channelAtOffset(template.channels.masterDimmer, master)
+  const at = channelAtOffset(anchorChannel(template), master)
   const masterDimmer = clampDerivedDmxChannel(master)
   switch (template.fixture) {
     case FixtureTypes.SINGLE:
@@ -227,7 +225,7 @@ export function deriveChannelLayoutForMaster(
  * flag, and with none it has no place in the universe, so every channel, added ones included, is 0.
  */
 function syncOrphanedLight(light: DmxLight): { light: DmxLight; changed: boolean } {
-  if (isValidDmxChannel(light.channels.masterDimmer)) {
+  if (isValidDmxChannel(anchorChannel(light))) {
     return { light, changed: false }
   }
   const synced: DmxLight = { ...light, ...deriveChannelLayoutForMaster(light, 0) }
@@ -262,10 +260,8 @@ export function syncDmxLightWithTemplate(
     return syncOrphanedLight(light)
   }
 
-  const rigChannels = light.channels
-  const templateChannels = template.channels
-  const templateMaster = templateChannels.masterDimmer
-  const rigMaster = rigChannels.masterDimmer
+  const templateMaster = anchorChannel(template)
+  const rigMaster = anchorChannel(light)
 
   // Channel layout is template-owned. Every channel except masterDimmer is derived from the
   // template's offset relative to its own master dimmer, applied to this rig light's master

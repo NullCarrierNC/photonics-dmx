@@ -5,6 +5,7 @@ import {
   ExtraChannel,
   StrobeChannelValues,
   FIXTURE_CONFIG_FIELDS,
+  anchorChannel,
   FixtureConfig,
   FixtureConfigFlagField,
   FixtureConfigNumberField,
@@ -133,13 +134,12 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
       }
 
       // Handle Main Channels
-      const templateChannels = fixtureTemplate.channels
-      const existingMasterDimmer = light.channels.masterDimmer
+      const existingMasterDimmer = anchorChannel(light)
       setLocalChannels(deriveChannelLayoutForMaster(fixtureTemplate, existingMasterDimmer).channels)
       setLocalExtraChannels(
         deriveExtraChannelsForMaster(
           fixtureTemplate.extraChannels,
-          templateChannels.masterDimmer,
+          anchorChannel(fixtureTemplate),
           existingMasterDimmer,
         ) ?? null,
       )
@@ -235,10 +235,9 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
     const selectedFixture = myLights.find((fixture) => fixture.id === selectedFixtureId)
     if (!selectedFixture || !light) return
 
-    const templateChannels = selectedFixture.channels
     // Switching to a wider template can push the existing address past the universe, so re-cap it.
     const existingMasterDimmer = Math.min(
-      light.channels.masterDimmer,
+      anchorChannel(light),
       maxMasterDimmerForTemplate(selectedFixture),
     )
     const layout = deriveChannelLayoutForMaster(selectedFixture, existingMasterDimmer)
@@ -246,7 +245,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
 
     const extras = deriveExtraChannelsForMaster(
       selectedFixture.extraChannels,
-      templateChannels.masterDimmer,
+      anchorChannel(selectedFixture),
       existingMasterDimmer,
     )
     setLocalExtraChannels(extras ?? null)

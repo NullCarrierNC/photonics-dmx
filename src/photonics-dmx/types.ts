@@ -64,6 +64,7 @@ export {
   DEFAULT_WHITE_CHANNEL_MIX_MODE,
   EXTRA_CHANNEL_TYPES,
   FixtureTypes,
+  anchorChannel,
   isColourlessFixture,
   isExtraChannelType,
   isFixtureType,

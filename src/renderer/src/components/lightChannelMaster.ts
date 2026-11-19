@@ -13,6 +13,7 @@ import {
   templateChannelSpan,
 } from '../../../photonics-dmx/helpers/rigTemplateSync'
 import {
+  anchorChannel,
   DMX_CHANNEL_MAX,
   type DmxFixture,
   type ExtraChannel,
@@ -48,10 +49,6 @@ export function resolveMasterDimmer(template: DmxFixture, asked: number): Master
     cappedMessage,
     layout: deriveChannelLayoutForMaster(template, master),
     extraChannels:
-      deriveExtraChannelsForMaster(
-        template.extraChannels,
-        template.channels.masterDimmer,
-        master,
-      ) ?? null,
+      deriveExtraChannelsForMaster(template.extraChannels, anchorChannel(template), master) ?? null,
   }
 }

@@ -265,6 +265,14 @@ export function isMovingHead(fixture: DmxFixture): fixture is RgbMovingHeadFixtu
   return fixture.fixture === FixtureTypes.RGBMH
 }
 
+/**
+ * The channel a fixture is addressed by: its master dimmer, which its other channels are offsets
+ * from. On a rig light it is the address the rig owns. 0 when the fixture has none.
+ */
+export function anchorChannel(fixture: DmxFixture): number {
+  return fixture.channels.masterDimmer
+}
+
 /** Whether a fixture has no colour channels: a dedicated strobe or a single channel light. */
 export function isColourlessFixture(
   fixture: DmxFixture,

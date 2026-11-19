@@ -41,6 +41,14 @@ export function masterDimmerKind(fixture: DmxFixture): MasterDimmerKind {
 }
 
 /**
+ * Whether the channel writer scales a fixture's colour by its intensity, the fixture having no
+ * dimmer of its own to carry it: one whose master address is shared.
+ */
+export function foldsIntensityIntoColour(fixture: DmxFixture): boolean {
+  return masterDimmerKind(fixture) === 'shared'
+}
+
+/**
  * Whether the master address carries the fixture's intensity to the wire: an own address that is
  * not also the strobe channel, whose value the channel writer puts there after the intensity.
  */

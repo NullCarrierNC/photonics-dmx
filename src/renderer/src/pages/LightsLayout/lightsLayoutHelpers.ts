@@ -1,5 +1,6 @@
 import equal from 'fast-deep-equal'
 import {
+  anchorChannel,
   ConfigLightLayoutType,
   ConfigStrobeType,
   DmxFixture,
@@ -155,10 +156,9 @@ export function createDmxLightInstance(
     [...existingLights, ...otherLights],
     selectedFixture,
   )
-  const templateChannels = selectedFixture.channels
   const extraChannels = deriveExtraChannelsForMaster(
     selectedFixture.extraChannels,
-    templateChannels.masterDimmer,
+    anchorChannel(selectedFixture),
     newMasterDimmer,
   )
 

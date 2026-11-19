@@ -8,7 +8,7 @@ import {
 import { EMITTER_PRIMARIES } from '../../../photonics-dmx/helpers/colorChannelMixer'
 import {
   intensityChannels,
-  masterDimmerKind,
+  foldsIntensityIntoColour,
 } from '../../../photonics-dmx/controllers/masterOutputChannels'
 import { EXTRA_CHANNEL_TYPE_LABELS, extraChannelDisplayLabel } from './lightChannelDisplay'
 
@@ -136,7 +136,7 @@ export function getDmxPreviewLightColor(
     const blue = dmxValues[rgbChannels.blue] || 0
     // A fixture whose master address is shared has no dimmer of its own and shows its colour
     // channels as they stand.
-    const dimmerless = masterDimmerKind(light) === 'shared'
+    const dimmerless = foldsIntensityIntoColour(light)
     const dimmer = dimmerless ? 255 : previewDimmerLevel(light, dmxValues)
     const scale = dimmer / 255
 

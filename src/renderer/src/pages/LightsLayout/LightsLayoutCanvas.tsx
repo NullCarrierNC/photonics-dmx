@@ -14,7 +14,7 @@ import {
 import type { LightsLayoutDrag } from './useLightsLayoutDrag'
 import { RigAccessoryConflictList } from '../../components/accessories/AccessoryConflictList'
 import type { AccessoryConflict } from '../../components/accessories/accessoryChannelConflicts'
-import { ConfigStrobeType } from '../../../../photonics-dmx/types'
+import { anchorChannel, ConfigStrobeType } from '../../../../photonics-dmx/types'
 import type {
   DmxFixture,
   DmxLight,
@@ -87,7 +87,7 @@ const LightsLayoutCanvas: React.FC<LightsLayoutCanvasProps> = ({
   const unaddressedPositions = useMemo(
     () =>
       allPrimaryLights
-        .filter((l) => l.channels.masterDimmer === 0)
+        .filter((l) => anchorChannel(l) === 0)
         .map((l) => l.position)
         .sort((a, b) => a - b),
     [allPrimaryLights],

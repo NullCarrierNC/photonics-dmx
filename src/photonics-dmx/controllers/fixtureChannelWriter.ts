@@ -8,7 +8,7 @@ import {
 import { buildBrightnessScaleMap, scaleDmxValueByPercent } from '../helpers/brightnessScaling'
 import { hasHardwareStrobeChannel } from '../helpers/strobeChannelRigInspection'
 import { channelsOutsideUniverse, resolveStrobeValues } from '../helpers/rigTemplateSync'
-import { masterDimmerKind, type MasterDimmerKind } from './masterOutputChannels'
+import { foldsIntensityIntoColour } from './masterOutputChannels'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('FixtureChannelWriter')
 
@@ -75,8 +75,8 @@ export class FixtureChannelWriter {
   private _mixPlans = new WeakMap<DmxFixture, ChannelMixPlan | null>()
   /** Brightness scale maps, keyed on identity like {@link _mixPlans}. */
   private _scaleMaps = new WeakMap<DmxFixture, Map<number, number> | null>()
-  /** What each fixture's master address is to it, keyed on identity like {@link _mixPlans}. */
-  private _masterDimmerKinds = new WeakMap<DmxFixture, MasterDimmerKind>()
+  /** Whether a fixture's colour takes its intensity, keyed on identity like {@link _mixPlans}. */
+  private _foldsIntensity = new WeakMap<DmxFixture, boolean>()
 
   // Where writes land, re-pointed per rig and per light.
   private _wireBuffers: ReadonlyArray<Record<number, number>> = []
@@ -128,7 +128,7 @@ export class FixtureChannelWriter {
     // dimmer of its own and shows its colour channels as they stand, so the intensity scales the
     // colour and the master address gets no write of its own. An invalid master address is written
     // like any other channel, which skips and reports it.
-    const dimmerless = this._masterDimmerKindOf(fixture) === 'shared'
+    const dimmerless = this._foldsIntensityOf(fixture)
     const level = dimmerless ? clampLevel(output.intensity) : 255
     const colour = this._colour
     colour.red = scaleByLevel(output.red, level)
@@ -317,13 +317,13 @@ export class FixtureChannelWriter {
     return plan
   }
 
-  private _masterDimmerKindOf(fixture: DmxFixture): MasterDimmerKind {
-    let kind = this._masterDimmerKinds.get(fixture)
-    if (kind === undefined) {
-      kind = masterDimmerKind(fixture)
-      this._masterDimmerKinds.set(fixture, kind)
+  private _foldsIntensityOf(fixture: DmxFixture): boolean {
+    let folds = this._foldsIntensity.get(fixture)
+    if (folds === undefined) {
+      folds = foldsIntensityIntoColour(fixture)
+      this._foldsIntensity.set(fixture, folds)
     }
-    return kind
+    return folds
   }
 
   private _scaleMapFor(fixture: DmxFixture): Map<number, number> | null {
