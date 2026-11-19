@@ -1,5 +1,6 @@
 import React from 'react'
 import {
+  DMX_CHANNEL_MAX,
   DmxFixture,
   EXTRA_CHANNEL_TYPES,
   ExtraChannel,
@@ -8,10 +9,13 @@ import {
   isColourlessFixture,
   isExtraChannelType,
 } from '../../../photonics-dmx/types'
+import { highestChannelUsed } from '../../../photonics-dmx/helpers/rigTemplateSync'
 import {
   EXTRA_CHANNEL_TYPE_LABELS,
   extraChannelDisplayLabel,
   findDuplicateChannelNumbers,
+  UNUSED_CHANNEL_HINT_CLASS,
+  UNUSED_CHANNEL_LABEL,
 } from './lightChannelDisplay'
 import { DraftNumberField } from './controls/DraftField'
 import { FIELD_CLASS, FIELD_ERROR_CLASS } from './controls/fieldClasses'
@@ -40,14 +44,17 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
 
   const handleAdd = (): void => {
     // The most common real-world addition for each fixture type: white on a colour fixture, a
-    // second dimmer on a single channel light, a mode channel on a strobe. Channel 0 renders
-    // invalid-red until assigned.
+    // second dimmer on a single channel light, a mode channel on a strobe. It starts on the first
+    // channel past the fixture's highest, or at 0 (not used) when the fixture already reaches the
+    // end of the universe.
+    const highest = highestChannelUsed(light)
+    const channel = highest < DMX_CHANNEL_MAX ? highest + 1 : 0
     const seed: ExtraChannel =
       light.fixture === FixtureTypes.SINGLE
-        ? { type: 'dimmer', channel: 0 }
+        ? { type: 'dimmer', channel }
         : light.fixture === FixtureTypes.STROBE
-          ? { type: 'fixed', channel: 0, value: 0 }
-          : { type: 'white', channel: 0 }
+          ? { type: 'fixed', channel, value: 0 }
+          : { type: 'white', channel }
     emit([...extras, seed])
   }
 
@@ -107,14 +114,17 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
             </select>
             <DraftNumberField
               aria-label={`${label} DMX channel`}
-              min={1}
-              max={512}
+              min={0}
+              max={DMX_CHANNEL_MAX}
               value={extra.channel}
               onCommit={(channel) => handleChannelChange(i, channel)}
               className={`${FIELD_CLASS} w-[100px]`}
               classNameWhenInvalid={`${FIELD_ERROR_CLASS} w-[100px]`}
             />
-            {extra.type === 'fixed' && (
+            {extra.channel === 0 && (
+              <span className={UNUSED_CHANNEL_HINT_CLASS}>{UNUSED_CHANNEL_LABEL}</span>
+            )}
+            {extra.type === 'fixed' && extra.channel !== 0 && (
               <span
                 className="flex items-center space-x-1"
                 title="DMX value 0 to 255 held on this channel whenever DMX output is running">

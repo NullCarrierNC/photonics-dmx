@@ -26,6 +26,7 @@ import {
 } from '../../../photonics-dmx/helpers/rigTemplateSync'
 import {
   STROBE_VALUE_FIELDS,
+  channelNumberText,
   extraChannelDisplayLabel,
   sortBaseChannelEntries,
 } from './lightChannelDisplay'
@@ -416,7 +417,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
                     className="w-16 p-1 border border-gray-300 dark:border-gray-700 rounded-sm text-black dark:text-white dark:bg-gray-700 text-right"
                   />
                 ) : (
-                  <span>{value}</span>
+                  <span>{channelNumberText(value)}</span>
                 )}
               </li>
             ))}
@@ -437,9 +438,9 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
                     :
                   </span>
                   <span>
-                    {extra.type === 'fixed'
+                    {extra.type === 'fixed' && extra.channel !== 0
                       ? `${extra.channel} = ${extra.value ?? 0}`
-                      : extra.channel}
+                      : channelNumberText(extra.channel)}
                   </span>
                 </li>
               ))}

@@ -111,7 +111,7 @@ export function withStrobeChannelOption(fixture: DmxFixture, enabled: boolean): 
 }
 
 /**
- * The unassigned channel map of a fixture type's entry in {@link LightTypes}, carrying a strobe
+ * The channel map of a fixture type's entry in {@link LightTypes}, all at 0, carrying a strobe
  * channel number onto an RGB-family type. A dedicated strobe keeps its default strobe channel.
  */
 function defaultLayout(
@@ -143,7 +143,7 @@ function defaultLayout(
 }
 
 /**
- * The template switched to another fixture type, with that type's unassigned channels. A strobe
+ * The template switched to another fixture type, with that type's channels at 0. A strobe
  * channel and its speeds carry across the RGB family. A dedicated strobe and a single channel light
  * are colour-less, so only dimmer and fixed (mode) channels carry onto one and its brightness trim
  * goes.

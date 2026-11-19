@@ -9,6 +9,7 @@ import {
   SavedFixture,
 } from '../../../../photonics-dmx/types'
 import {
+  channelsOutsideUniverse,
   deriveChannelLayoutForMaster,
   deriveExtraChannelsForMaster,
   highestChannelUsed,
@@ -16,6 +17,20 @@ import {
   templatePlacesRigLights,
 } from '../../../../photonics-dmx/helpers/rigTemplateSync'
 import { strobesOnStrobeCues } from '../../../../photonics-dmx/helpers/strobeChannelRigInspection'
+
+/**
+ * Positions of the lights whose address leaves channels their template routes outside the
+ * universe, ascending. Nothing is written for those channels.
+ */
+export function positionsOutsideUniverse(lights: DmxLight[], templates: DmxFixture[]): number[] {
+  return lights
+    .filter((light) => {
+      const template = templates.find((t) => t.id === light.fixtureId)
+      return template !== undefined && channelsOutsideUniverse(light, template).length > 0
+    })
+    .map((light) => light.position)
+    .sort((a, b) => a - b)
+}
 
 export const LIGHT_LAYOUTS: ConfigLightLayoutType[] = [
   { id: 'front', label: 'Front only' },

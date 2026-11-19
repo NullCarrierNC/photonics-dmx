@@ -1,11 +1,16 @@
 /**
- * The layout canvas: the rows of lights, the shared-channel, accessory-channel, missing-address and
- * template-master warnings above them, and the overlay that follows a light while it is dragged.
+ * The layout canvas: the rows of lights, the shared-channel, accessory-channel, missing-address,
+ * outside-universe and template-master warnings above them, and the overlay that follows a light
+ * while it is dragged.
  */
 import React, { useMemo } from 'react'
 import { DndContext, DragOverlay, closestCenter } from '@dnd-kit/core'
 import LightChannelAssignmentSection from './LightChannelAssignmentSection'
-import { isTwoRowPrimaryLayout, lightsOfTemplatesWithoutMaster } from './lightsLayoutHelpers'
+import {
+  isTwoRowPrimaryLayout,
+  lightsOfTemplatesWithoutMaster,
+  positionsOutsideUniverse,
+} from './lightsLayoutHelpers'
 import type { LightsLayoutDrag } from './useLightsLayoutDrag'
 import { RigAccessoryConflictList } from '../../components/accessories/AccessoryConflictList'
 import type { AccessoryConflict } from '../../components/accessories/accessoryChannelConflicts'
@@ -93,6 +98,11 @@ const LightsLayoutCanvas: React.FC<LightsLayoutCanvasProps> = ({
     [allPrimaryLights, fixtureLibrary],
   )
 
+  const outsideUniverse = useMemo(
+    () => positionsOutsideUniverse(allPrimaryLights, fixtureLibrary),
+    [allPrimaryLights, fixtureLibrary],
+  )
+
   return (
     <DndContext
       sensors={sensors}
@@ -120,6 +130,15 @@ const LightsLayoutCanvas: React.FC<LightsLayoutCanvasProps> = ({
             {unaddressedPositions.length === 1
               ? `The light at position ${unaddressedPositions[0]} has no DMX address and stays dark. Set its Master Dimmer channel to use it.`
               : `The lights at positions ${joinPositions(unaddressedPositions)} have no DMX address and stay dark. Set each one's Master Dimmer channel to use them.`}
+          </div>
+        )}
+        {outsideUniverse.length > 0 && (
+          <div
+            role="status"
+            className="rounded-sm border border-amber-500 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+            {outsideUniverse.length === 1
+              ? `The light at position ${outsideUniverse[0]} does not fit in DMX channels 1 to 512 at its address, so some of its channels are not driven. Move its Master Dimmer channel to use them.`
+              : `The lights at positions ${joinPositions(outsideUniverse)} do not fit in DMX channels 1 to 512 at their addresses, so some of their channels are not driven. Move each one's Master Dimmer channel to use them.`}
           </div>
         )}
         {withoutTemplateMaster.map(({ templateId, name, positions }) => (

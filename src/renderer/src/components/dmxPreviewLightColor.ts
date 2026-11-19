@@ -190,8 +190,8 @@ function swatchCss(value: number, [er, eg, eb]: readonly [number, number, number
 }
 
 /**
- * Drive on a channel, or 0 when the channel number is outside DMX 1–512. An unassigned channel is
- * stored as 0, which would otherwise index a `0` key rather than reading as dark.
+ * Drive on a channel, or 0 when the channel number is outside DMX 1 to 512. A channel the
+ * fixture does not use is stored as 0 and reads as dark.
  */
 function channelValue(dmxValues: Record<number, number>, channel: number): number {
   if (!Number.isInteger(channel) || channel < 1 || channel > 512) return 0
@@ -255,6 +255,6 @@ export function getLightColorChannelBreakdown(
     })
   })
 
-  // A fixture with every colour channel unassigned has nothing to show, so no empty row renders.
+  // A fixture with every colour channel at 0 has nothing to show, so no empty row renders.
   return entries.length > 0 ? entries : null
 }

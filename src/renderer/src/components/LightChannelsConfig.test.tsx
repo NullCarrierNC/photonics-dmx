@@ -138,6 +138,25 @@ describe('LightChannelsConfig rendering', () => {
     expect(screen.getByText('13')).toBeInTheDocument()
   })
 
+  it('shows the channels its template has at 0 as not used', () => {
+    const fixedOff: ExtraChannel[] = [{ type: 'fixed', channel: 0, value: 40 }]
+    renderCard({
+      templates: [
+        template({
+          channels: { masterDimmer: 1, red: 2, green: 0, blue: 4 },
+          extraChannels: fixedOff,
+        }),
+      ],
+      light: light({
+        channels: { masterDimmer: 10, red: 11, green: 0, blue: 13 },
+        extraChannels: fixedOff,
+      }),
+    })
+
+    expect(screen.getAllByText('Not used')).toHaveLength(2)
+    expect(screen.queryByText('0')).toBeNull()
+  })
+
   it('renders no channel list when the light names a template that is gone', () => {
     renderCard({ light: light({ fixtureId: 'missing' }) })
 
