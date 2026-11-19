@@ -117,7 +117,7 @@ export function buildMasterChannelPlan(fixtures: Iterable<DmxFixture>): MasterCh
         : [
             ...COLOUR_CHANNELS.map((name) => channels[name]),
             ...(fixture.extraChannels ?? [])
-              .filter((e) => e.type !== 'fixed' && e.type !== 'dimmer')
+              .filter((e) => e.type !== 'fixed' && e.type !== 'dimmer' && e.type !== 'strobe')
               .map((e) => e.channel),
           ]
     for (const channel of scaled) {

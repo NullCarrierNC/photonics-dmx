@@ -593,6 +593,40 @@ describe('FixtureChannelWriter custom light', () => {
 
     expect(reported('warn')).toEqual([])
   })
+
+  describe('with a strobe speed channel', () => {
+    const chopping = customLight({
+      extraChannels: [
+        { type: 'red', channel: 1 },
+        { type: 'strobe', channel: 2 },
+      ],
+      strobeValues: { slow: 10, medium: 20, fast: 30, fastest: 40 },
+    })
+
+    it('writes the speed for the active strobe, and 0 with none', () => {
+      const wire: Record<number, number> = {}
+      const writer = writerFor(wire)
+
+      writer.writeLight('l1', chopping, halfRed, 'fast', false)
+      expect(wire[2]).toBe(30)
+
+      writer.writeLight('l1', chopping, halfRed, null, false)
+      expect(wire[2]).toBe(0)
+    })
+
+    it('writes the speed for a chopping light no light state reached', () => {
+      const wire: Record<number, number> = {}
+      const lights = new Map<string, DmxLight>([['l1', chopping]])
+
+      writerFor(wire).writeUnvisited(lights, new Set(), new Set(['l1']), 'slow')
+
+      expect(wire).toEqual({ 2: 10 })
+    })
+
+    it('chops by it as a member of the strobe group', () => {
+      expect(strobeChannelChops(chopping, true, 'fast')).toBe(true)
+    })
+  })
 })
 
 describe('strobeChannelChops', () => {

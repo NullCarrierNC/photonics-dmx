@@ -273,6 +273,7 @@ function parseExtraChannel(
     return undefined
   }
   const extra: ExtraChannel = { type, channel }
+  const carriesAValue = type === 'dimmer' || type === 'strobe'
   if (type === 'fixed') {
     if (!isDmxValue(value)) {
       report(`${path}.value must be an integer between 0 and 255 for a fixed channel`, 'reset')
@@ -282,8 +283,8 @@ function parseExtraChannel(
     if (scale !== undefined) report(`${path}.scale is not valid on a fixed channel`, 'dropped')
   } else {
     if (value !== undefined) report(`${path}.value is only valid on a fixed channel`, 'dropped')
-    if (type === 'dimmer') {
-      if (scale !== undefined) report(`${path}.scale is not valid on a dimmer channel`, 'dropped')
+    if (carriesAValue) {
+      if (scale !== undefined) report(`${path}.scale is not valid on a ${type} channel`, 'dropped')
     } else if (scale !== undefined && !isValidBrightnessScalePercent(scale)) {
       report(`${path}.scale must be an integer percent between 0 and 100`, 'reset')
     } else if (isStorableBrightnessScale(scale)) {
@@ -395,6 +396,13 @@ export function parseDmxFixture(
   if (Array.isArray(raw.extraChannels)) {
     const extras = raw.extraChannels.flatMap((entry, i) => {
       const extra = parseExtraChannel(entry, `${path}.extraChannels[${i}]`, report)
+      if (extra?.type === 'strobe' && fixtureType !== FixtureTypes.CUSTOM) {
+        report(
+          `${path}.extraChannels[${i}] is a strobe channel, which only a custom fixture adds`,
+          'reset',
+        )
+        return []
+      }
       return extra ? [extra] : []
     })
     if (extras.length > 0) fixture.extraChannels = extras

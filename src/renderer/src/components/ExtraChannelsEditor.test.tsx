@@ -276,3 +276,56 @@ describe('ExtraChannelsEditor on a custom light', () => {
     expect(screen.getByRole('heading', { name: 'Channels' })).toBeTruthy()
   })
 })
+
+describe('ExtraChannelsEditor strobe speed channel', () => {
+  const typesOffered = (label: string): Array<string | null> =>
+    Array.from(screen.getByLabelText(label).querySelectorAll('option')).map((o) => o.textContent)
+
+  it('is offered on a custom light', () => {
+    render(
+      <ExtraChannelsEditor
+        light={customFixture({ extraChannels: [{ type: 'dimmer', channel: 1 }] })}
+        onChange={jest.fn()}
+      />,
+    )
+    expect(typesOffered('Dimmer type')).toContain('Strobe Speed')
+  })
+
+  it('is offered once, on the channel that holds it', () => {
+    render(
+      <ExtraChannelsEditor
+        light={customFixture({
+          extraChannels: [
+            { type: 'dimmer', channel: 1 },
+            { type: 'strobe', channel: 2 },
+          ],
+        })}
+        onChange={jest.fn()}
+      />,
+    )
+    expect(typesOffered('Dimmer type')).not.toContain('Strobe Speed')
+    expect(typesOffered('Strobe Speed type')).toContain('Strobe Speed')
+  })
+
+  it('is not offered on an RGB fixture, which has the hardware strobe option', () => {
+    render(
+      <ExtraChannelsEditor
+        light={rgbFixture({ extraChannels: [{ type: 'amber', channel: 5 }] })}
+        onChange={jest.fn()}
+      />,
+    )
+    expect(typesOffered('Amber type')).not.toContain('Strobe Speed')
+  })
+
+  it('holds no value and no trim', () => {
+    const onChange = jest.fn()
+    render(
+      <ExtraChannelsEditor
+        light={customFixture({ extraChannels: [{ type: 'red', channel: 3, scale: 80 }] })}
+        onChange={onChange}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Red type'), { target: { value: 'strobe' } })
+    expect(onChange).toHaveBeenCalledWith([{ type: 'strobe', channel: 3 }])
+  })
+})

@@ -214,3 +214,41 @@ describe('withFixtureType to a custom light', () => {
     expect(next.extraChannels).toEqual([{ type: 'red', channel: 1 }])
   })
 })
+
+describe('withFixtureType and the strobe speed channel of a custom light', () => {
+  it('takes the hardware strobe channel and its speeds as an added channel', () => {
+    const speeds = { slow: 1, medium: 2, fast: 3, fastest: 4 }
+    const next = withFixtureType(
+      rgbFixture({
+        channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 5 },
+        strobeValues: speeds,
+      }),
+      FixtureTypes.CUSTOM,
+    )
+
+    expect(next.extraChannels?.at(-1)).toEqual({ type: 'strobe', channel: 5 })
+    expect(next.strobeValues).toEqual(speeds)
+  })
+
+  it('takes the strobe channel of a dedicated strobe', () => {
+    const next = withFixtureType(strobeFixture(), FixtureTypes.CUSTOM)
+
+    expect(next.extraChannels).toEqual([
+      { type: 'dimmer', channel: 1 },
+      { type: 'strobe', channel: 2 },
+    ])
+  })
+
+  it('leaves it behind on the way to another fixture type', () => {
+    const custom = customFixture({
+      extraChannels: [
+        { type: 'red', channel: 1 },
+        { type: 'strobe', channel: 2 },
+      ],
+    })
+
+    expect(withFixtureType(custom, FixtureTypes.RGB).extraChannels).toEqual([
+      { type: 'red', channel: 1 },
+    ])
+  })
+})

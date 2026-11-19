@@ -244,6 +244,29 @@ describe('parseDmxFixture for a custom light', () => {
     expect(parse(raw)).toEqual({ fixture: raw, faults: [] })
   })
 
+  it('reads a strobe speed channel', () => {
+    const raw = rgb({
+      fixture: 'custom',
+      channels: {},
+      extraChannels: [
+        { type: 'red', channel: 1 },
+        { type: 'strobe', channel: 2 },
+      ],
+      strobeValues: { ...DEFAULT_STROBE_CHANNEL_VALUES },
+    })
+
+    expect(parse(raw)).toEqual({ fixture: raw, faults: [] })
+  })
+
+  it('drops a strobe speed channel added to any other fixture type', () => {
+    const { fixture, faults } = parse(rgb({ extraChannels: [{ type: 'strobe', channel: 5 }] }))
+
+    expect(fixture && 'extraChannels' in fixture).toBe(false)
+    expect(faults).toEqual([
+      'lights[0].extraChannels[0] is a strobe channel, which only a custom fixture adds',
+    ])
+  })
+
   it('drops a base channel, which it has none of', () => {
     const { fixture, faults } = parse(rgb({ fixture: 'custom' }))
 

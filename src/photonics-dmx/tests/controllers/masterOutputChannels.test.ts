@@ -99,6 +99,7 @@ describe('a custom light', () => {
       { type: 'red', channel: 1 },
       { type: 'white', channel: 2 },
       { type: 'fixed', channel: 3, value: 9 },
+      { type: 'strobe', channel: 6 },
     ],
   })
   const withDimmers = customLight({

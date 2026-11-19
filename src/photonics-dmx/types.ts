@@ -68,6 +68,7 @@ export {
   hasColourChannel,
   isColourlessFixture,
   isCustomFixture,
+  strobeSpeedChannel,
   isExtraChannelType,
   isFixtureType,
   isMixableChannelType,

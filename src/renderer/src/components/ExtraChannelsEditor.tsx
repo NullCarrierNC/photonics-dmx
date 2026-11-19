@@ -39,10 +39,14 @@ interface ExtraChannelsEditorProps {
 const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChange }) => {
   const extras = light.extraChannels ?? []
   const custom = isCustomFixture(light)
-  // A colour-less fixture takes dimmer and fixed (mode) channels only.
-  const offeredTypes: readonly ExtraChannelType[] = isColourlessFixture(light)
-    ? ['dimmer', 'fixed']
-    : EXTRA_CHANNEL_TYPES
+  // A colour-less fixture takes dimmer and fixed (mode) channels only. A strobe speed channel is
+  // added to a custom light alone, which has one at most.
+  const hasStrobeRow = extras.some((extra) => extra.type === 'strobe')
+  const offeredTypesFor = (row: ExtraChannel): readonly ExtraChannelType[] => {
+    if (isColourlessFixture(light)) return ['dimmer', 'fixed']
+    const strobeOffered = custom && (row.type === 'strobe' || !hasStrobeRow)
+    return strobeOffered ? EXTRA_CHANNEL_TYPES : EXTRA_CHANNEL_TYPES.filter((t) => t !== 'strobe')
+  }
 
   const emit = (next: ExtraChannel[]): void => onChange(next.length ? next : undefined)
 
@@ -67,8 +71,9 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
     const next = extras.map((ec, i) => {
       if (i !== index) return ec
       if (type === 'fixed') return { type, channel: ec.channel, value: ec.value ?? 0 }
-      // A dimmer channel carries the master dimmer's value as it stands: no held value, no trim.
-      if (type === 'dimmer') return { type, channel: ec.channel }
+      // A dimmer channel carries the master dimmer's value as it stands and a strobe channel a
+      // strobe speed: no held value, no trim.
+      if (type === 'dimmer' || type === 'strobe') return { type, channel: ec.channel }
       // Drop the fixed value when leaving 'fixed'; keep brightness trim on colour emitters.
       const { value: _value, ...rest } = ec
       return { ...rest, type, channel: ec.channel }
@@ -117,7 +122,7 @@ const ExtraChannelsEditor: React.FC<ExtraChannelsEditorProps> = ({ light, onChan
                     if (isExtraChannelType(e.target.value)) handleTypeChange(i, e.target.value)
                   }}
                   className={`${FIELD_CLASS} w-full min-w-0`}>
-                  {offeredTypes.map((type) => (
+                  {offeredTypesFor(extra).map((type) => (
                     <option key={type} value={type}>
                       {EXTRA_CHANNEL_TYPE_LABELS[type]}
                     </option>

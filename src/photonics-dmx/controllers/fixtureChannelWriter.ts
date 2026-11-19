@@ -1,4 +1,10 @@
-import { isFixtureType, type ChannelView, type DmxFixture, type DmxLight } from '../types'
+import {
+  isCustomFixture,
+  isFixtureType,
+  strobeSpeedChannel,
+  type DmxFixture,
+  type DmxLight,
+} from '../types'
 import type { StrobeSpeedSlot } from '../cues/types/cueTypes'
 import {
   applyChannelMixPlan,
@@ -201,6 +207,15 @@ export class FixtureChannelWriter {
       }
     }
 
+    // A custom light holds its strobe speed channel among its added channels.
+    if (isCustomFixture(fixture)) {
+      const strobeChannel = strobeSpeedChannel(fixture)
+      if (strobeChannel !== undefined) {
+        const speed = strobeSlot ? this._strobeChannelValue(fixture, strobeSlot) : 0
+        this._writeUsed(strobeChannel, speed, 'strobe speed channel')
+      }
+    }
+
     // Fixed channels go last on every frame, so one that collides with a base channel of the same
     // fixture wins, matching the unvisited pass and the console and calibration seeds. The editor
     // warns about duplicate numbers without blocking them, so this state reaches the wire.
@@ -227,8 +242,7 @@ export class FixtureChannelWriter {
       if (visited.has(lightId) || !this._isKnownType(lightId, fixture)) continue
       this._lightId = lightId
       this._reportOutsideUniverse(lightId, fixture)
-      const channels: ChannelView = fixture.channels
-      const strobeChannel = channels.strobeChannel
+      const strobeChannel = strobeSpeedChannel(fixture)
       if (
         strobeSlot &&
         typeof strobeChannel === 'number' &&

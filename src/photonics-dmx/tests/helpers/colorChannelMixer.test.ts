@@ -22,6 +22,7 @@ import {
   type RgbFixture,
 } from '../../types'
 import {
+  customFixture,
   rgbFixture,
   rgbMovingHeadFixture,
   singleChannelFixture,
@@ -295,6 +296,17 @@ describe('invalid channels and strobe device class', () => {
     expect(plan.stages.map((stage) => stage.channels)).toEqual([[5]])
     expect(plan.redChannels).toEqual([2])
     expect(plan.fixedWrites).toEqual([])
+  })
+
+  it('leaves a strobe speed channel out of the colour', () => {
+    const f = customFixture({
+      extraChannels: [extra('red', 1), extra('strobe', 2), extra('white', 3)],
+    })
+    const plan = buildChannelMixPlan(f)!
+
+    expect(plan.invalidChannels).toEqual([])
+    expect(plan.redChannels).toEqual([1])
+    expect(plan.stages.map((stage) => stage.channels)).toEqual([[3]])
   })
 
   it('builds no plan for a fixture whose added channels are all at 0', () => {

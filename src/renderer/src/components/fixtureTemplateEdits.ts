@@ -152,9 +152,10 @@ function defaultLayout(
 }
 
 /**
- * The template as a custom light. Its master dimmer and colour channels in use become added
- * channels ahead of the ones it has, the master dimmer first, so lights placed from it keep their
- * address. A colour's brightness trim goes with its channel.
+ * The template as a custom light. Its master dimmer, colour and strobe speed channels in use
+ * become added channels ahead of the ones it has, the master dimmer first, so lights placed from
+ * it keep their address. A colour's brightness trim goes with its channel, and the strobe speeds
+ * with the strobe speed channel.
  */
 function asCustomFixture(fixture: DmxFixture): DmxFixture {
   if (isCustomFixture(fixture)) return fixture
@@ -168,13 +169,14 @@ function asCustomFixture(fixture: DmxFixture): DmxFixture {
   add('red', channels.red, fixture.brightnessScaling?.red)
   add('green', channels.green, fixture.brightnessScaling?.green)
   add('blue', channels.blue, fixture.brightnessScaling?.blue)
+  add('strobe', channels.strobeChannel)
 
   const next: DmxFixture = {
     ...fixture,
     fixture: FixtureTypes.CUSTOM,
     channels: {},
     config: undefined,
-    strobeValues: undefined,
+    strobeValues: rows.some((row) => row.type === 'strobe') ? fixture.strobeValues : undefined,
   }
   const extras = [...rows, ...(fixture.extraChannels ?? [])]
   if (extras.length > 0) next.extraChannels = extras
@@ -209,12 +211,11 @@ export function withFixtureType(fixture: DmxFixture, fixtureType: FixtureTypes):
         : fixture.strobeValues ?? { ...DEFAULT_STROBE_CHANNEL_VALUES },
   }
 
-  // An empty extra-channel list is stored as no key at all.
-  const extras = toColourless
-    ? (fixture.extraChannels ?? []).filter(
-        (extra) => extra.type === 'dimmer' || extra.type === 'fixed',
-      )
-    : fixture.extraChannels ?? []
+  // An empty extra-channel list is stored as no key at all. A strobe speed channel is an added
+  // channel on a custom light alone.
+  const extras = (fixture.extraChannels ?? []).filter((extra) =>
+    toColourless ? extra.type === 'dimmer' || extra.type === 'fixed' : extra.type !== 'strobe',
+  )
   if (extras.length > 0) next.extraChannels = extras
   else delete next.extraChannels
   if (toColourless) delete next.brightnessScaling

@@ -14,7 +14,7 @@ import {
   StrobeChannelValues,
   isColourlessFixture,
   isCustomFixture,
-  type ChannelView,
+  strobeSpeedChannel,
   normalizeFixtureConfig,
 } from '../../../photonics-dmx/types'
 import { isStorableBrightnessScale } from '../../../photonics-dmx/helpers/brightnessScaling'
@@ -38,7 +38,7 @@ const BRIGHTNESS_SCALING_FIELDS: ReadonlyArray<{ key: keyof BrightnessScaling; l
  * carries the master dimmer's value, so neither has anything to scale.
  */
 function isScalableExtra(extra: ExtraChannel): boolean {
-  return extra.type !== 'fixed' && extra.type !== 'dimmer'
+  return extra.type !== 'fixed' && extra.type !== 'dimmer' && extra.type !== 'strobe'
 }
 
 interface LightSettingsProps {
@@ -64,11 +64,10 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
   // The "Strobe Channel?" toggle and the four per-speed DMX values belong to the RGB+S model only.
   // Dedicated STROBE fixtures intrinsically have a strobe channel and Single Channel Lights have
   // none, and neither consumes `strobeValues` or has colour to trim. A custom light has only the
-  // channels added to it.
+  // channels added to it, a strobe speed channel among them.
   const isColourless = isColourlessFixture(currentLight)
   const isCustom = isCustomFixture(currentLight)
-  const baseChannels: ChannelView = currentLight.channels
-  const hasStrobeChannel = !isColourless && typeof baseChannels.strobeChannel === 'number'
+  const hasStrobeChannel = !isColourless && typeof strobeSpeedChannel(currentLight) === 'number'
   const showStrobeChannelToggle = !isColourless && !isCustom
   const showStrobeFields = hasStrobeChannel
 
@@ -207,6 +206,8 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
           const next: DmxFixture = { ...currentLight }
           if (extraChannels && extraChannels.length > 0) next.extraChannels = extraChannels
           else delete next.extraChannels
+          // The strobe speeds go with a custom light's strobe speed channel.
+          if (isCustom && strobeSpeedChannel(next) === undefined) delete next.strobeValues
           setCurrentLight(next)
         }}
       />

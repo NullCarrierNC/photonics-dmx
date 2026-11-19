@@ -99,8 +99,9 @@ export const DEFAULT_WHITE_CHANNEL_MIX_MODE: WhiteChannelMixMode = 'always-rgbw'
 /**
  * Everything the "+ Add Channel" picker offers: the mixable colours, plain red/green/blue (so a
  * fixture with a second red bank is expressible), `dimmer` (a second dimmer channel that carries
- * the same value as the master dimmer), and `fixed` (a utility channel pinned to a constant, e.g. a
- * mode/macro channel).
+ * the same value as the master dimmer), `fixed` (a utility channel pinned to a constant, e.g. a
+ * mode/macro channel), and `strobe` (the hardware strobe speed channel of a custom light, which
+ * the other fixture types hold as a base channel).
  */
 export const EXTRA_CHANNEL_TYPES = [
   'red',
@@ -109,6 +110,7 @@ export const EXTRA_CHANNEL_TYPES = [
   ...MIXABLE_CHANNEL_TYPES,
   'dimmer',
   'fixed',
+  'strobe',
 ] as const
 export type ExtraChannelType = (typeof EXTRA_CHANNEL_TYPES)[number]
 
@@ -135,7 +137,8 @@ export interface ExtraChannel {
    * Brightness trim for this emitter, integer percent 0-100 (see
    * {@link DmxFixture.brightnessScaling}). Absent means 100 and 100 is never stored, so dedup sees
    * an unscaled row and a scale-less one as the same. Not used on `fixed`, whose value is pinned,
-   * or on `dimmer`, which carries the master dimmer's value as it stands.
+   * on `dimmer`, which carries the master dimmer's value as it stands, or on `strobe`, which
+   * carries a strobe speed.
    */
   scale?: number
 }
@@ -307,6 +310,19 @@ export function isCustomFixture(fixture: DmxFixture): fixture is CustomFixture {
 export function anchorChannel(fixture: DmxFixture): number {
   if (isCustomFixture(fixture)) return fixture.extraChannels?.[0]?.channel ?? 0
   return fixture.channels.masterDimmer
+}
+
+/**
+ * A fixture's hardware strobe speed channel: the strobe channel of an RGB-family fixture or a
+ * dedicated strobe, or the first strobe speed channel added to a custom light. Undefined when it
+ * has none.
+ */
+export function strobeSpeedChannel(fixture: DmxFixture): number | undefined {
+  if (isCustomFixture(fixture)) {
+    return fixture.extraChannels?.find((extra) => extra.type === 'strobe')?.channel
+  }
+  const channels: ChannelView = fixture.channels
+  return channels.strobeChannel
 }
 
 /**
