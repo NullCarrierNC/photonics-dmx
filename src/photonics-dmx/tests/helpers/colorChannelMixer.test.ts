@@ -281,11 +281,25 @@ describe('dimmer channels', () => {
 
 describe('invalid channels and strobe device class', () => {
   it('excludes out-of-range extra channel numbers and records them', () => {
-    const f = withExtras([extra('amber', 600), extra('white', 5), extra('uv', 0)])
+    const f = withExtras([extra('amber', 600), extra('white', 5)])
     const plan = buildChannelMixPlan(f)!
-    expect(plan.invalidChannels).toHaveLength(2) // amber@600 and uv@0
+    expect(plan.invalidChannels).toEqual(['extra channel 1 (amber)'])
     // Only the valid white extra produced a stage.
     expect(plan.stages.every((s) => s.channels.every((c) => c === 5))).toBe(true)
+  })
+
+  it('leaves a channel at 0 out of the plan and records nothing for it', () => {
+    const f = withExtras([extra('uv', 0), extra('white', 5), extra('red', 0), extra('fixed', 0, 9)])
+    const plan = buildChannelMixPlan(f)!
+    expect(plan.invalidChannels).toEqual([])
+    expect(plan.stages.map((stage) => stage.channels)).toEqual([[5]])
+    expect(plan.redChannels).toEqual([2])
+    expect(plan.fixedWrites).toEqual([])
+  })
+
+  it('builds no plan for a fixture whose added channels are all at 0', () => {
+    expect(buildChannelMixPlan(withExtras([extra('amber', 0), extra('fixed', 0, 9)]))).toBeNull()
+    expect(buildChannelMixPlan(strobeFixture({ extraChannels: [extra('red', 0)] }))).toBeNull()
   })
 
   it('still returns a plan when every extra is excluded, so the caller can report it', () => {

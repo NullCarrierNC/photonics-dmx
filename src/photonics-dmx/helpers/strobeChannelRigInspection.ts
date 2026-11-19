@@ -23,7 +23,7 @@ export function isRgbFamilyWithStrobeChannel(light: DmxFixture): boolean {
 /**
  * Whether an RGB-family fixture's strobe channel is a DMX address, so its hardware can do the
  * chopping. These are the lights {@link DmxPublisher} latches to a steady colour during a strobe.
- * An unassigned (0) or out-of-range channel reaches no hardware, so its light flashes from the cue
+ * A channel at 0 or out of range reaches no hardware, so its light flashes from the cue
  * colour like any other.
  */
 export function hasHardwareStrobeChannel(light: DmxFixture): boolean {

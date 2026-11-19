@@ -16,7 +16,13 @@ import {
   setMinLogLevel,
   type LogEntry,
 } from '../../../shared/logger'
-import { FixtureTypes, type DmxLight, type ExtraChannel, type RgbLight } from '../../types'
+import {
+  FixtureTypes,
+  type DmxFixture,
+  type DmxLight,
+  type ExtraChannel,
+  type RgbLight,
+} from '../../types'
 import { singleChannelLight, strobeLight } from '../helpers/testFixtures'
 
 function fixture(overrides: Partial<RgbLight> = {}): RgbLight {
@@ -140,6 +146,69 @@ describe('FixtureChannelWriter', () => {
       'Light l1',
       'Light l2',
     ])
+  })
+
+  it('writes nothing and reports nothing for a channel at 0', () => {
+    const wire: Record<number, number> = {}
+    const partial = fixture({
+      channels: { masterDimmer: 1, red: 2, green: 0, blue: 4, strobeChannel: 0 },
+      extraChannels: [{ type: 'dimmer', channel: 0 }, { type: 'white', channel: 0 }, fixed(0, 9)],
+    })
+
+    writerFor(wire).writeLight(
+      'l1',
+      partial,
+      output({ red: 10, green: 20, blue: 30 }),
+      'fast',
+      false,
+    )
+
+    expect(wire).toEqual({ 1: 255, 2: 10, 4: 30 })
+    expect(reported('warn')).toEqual([])
+  })
+
+  describe("a light whose address leaves its template's channels outside the universe", () => {
+    const template = fixture({
+      id: 'template-1',
+      extraChannels: [{ type: 'white', channel: 5 }],
+    })
+    const atTheTop = fixture({
+      channels: { masterDimmer: 510, red: 511, green: 512, blue: 0 },
+      extraChannels: [{ type: 'white', channel: 0 }],
+    })
+    const writerWith = (found: DmxFixture): FixtureChannelWriter => {
+      const writer = new FixtureChannelWriter(() => found)
+      writer.beginRig([{}], null)
+      return writer
+    }
+
+    it('reports the channels once', () => {
+      const writer = writerWith(template)
+      writer.writeLight('l1', atTheTop, output(), null, false)
+      writer.writeLight('l1', atTheTop, output(), null, false)
+
+      expect(reported('warn')).toEqual([
+        'Light l1: blue, extra channel 1 (white) fall outside DMX 1-512 at this address; skipping',
+      ])
+    })
+
+    it('reports them for a light no light state reached', () => {
+      const lights = new Map<string, DmxLight>([['l1', atTheTop]])
+      writerWith(template).writeUnvisited(lights, new Set(), new Set(), null)
+
+      expect(reported('warn')).toHaveLength(1)
+    })
+
+    it('reports nothing for channels the template leaves at 0', () => {
+      const unused = fixture({
+        id: 'template-1',
+        channels: { masterDimmer: 1, red: 2, green: 3, blue: 0 },
+        extraChannels: [{ type: 'white', channel: 0 }],
+      })
+      writerWith(unused).writeLight('l1', atTheTop, output(), null, false)
+
+      expect(reported('warn')).toEqual([])
+    })
   })
 
   it('reports a fault again after resetFaultReports', () => {
@@ -355,10 +424,18 @@ describe('FixtureChannelWriter dimmer channel', () => {
     expect(wire[5]).toBe(9)
   })
 
-  it('skips an unassigned one and reports it once per light', () => {
+  it('skips one at 0 with nothing to report', () => {
+    const wire: Record<number, number> = {}
+    writerFor(wire).writeLight('l1', fixture({ extraChannels: [dimmer(0)] }), lit, null, false)
+
+    expect(Object.keys(wire)).toEqual(['1', '2', '3', '4'])
+    expect(reported('warn')).toEqual([])
+  })
+
+  it('skips one outside the universe and reports it once per light', () => {
     const wire: Record<number, number> = {}
     const writer = writerFor(wire)
-    const light = fixture({ extraChannels: [dimmer(0)] })
+    const light = fixture({ extraChannels: [dimmer(600)] })
 
     writer.writeLight('l1', light, lit, null, false)
     writer.writeLight('l1', light, lit, null, false)

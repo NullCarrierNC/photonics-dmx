@@ -84,7 +84,7 @@ function clampByte(value: number): number {
  * Precomputes a fixture's mixing plan from its named channels + `extraChannels`. Returns `null` when
  * no mixing is needed (no mixable emitters, no red/green/blue extras, no fixed channels) and nothing
  * needs reporting — the caller then takes the per-channel path. A fixture whose extras are *all*
- * excluded for a real misconfiguration still gets a plan, which is how
+ * excluded for a misconfiguration still gets a plan, which is how
  * {@link ChannelMixPlan.invalidChannels} reaches the caller's log; that plan has no stages, so it
  * mixes to the same values the per-channel path writes. Called once per fixture object (memoised by
  * the publisher on identity). Added `dimmer` channels are not colour and play no part in the plan.
@@ -96,16 +96,6 @@ export function buildChannelMixPlan(fixture: DmxFixture): ChannelMixPlan | null 
 
   const invalidChannels: string[] = []
   const fixedWrites: Array<{ channel: number; value: number }> = []
-
-  // Excluded extras. An unassigned channel (0) is an ordinary in-progress template state — the
-  // fixture can't be placed in a rig at all until it's assigned (see `myValidDmxLightsAtom`) — so it
-  // is reported but never forces a plan into existence on its own. Anything else is a real
-  // misconfiguration the caller must be able to log.
-  let reportableProblems = 0
-  const exclude = (label: string, reportable: boolean): void => {
-    invalidChannels.push(label)
-    if (reportable) reportableProblems += 1
-  }
 
   // Named red/green/blue are owned by the mixer when a plan exists (the publisher skips its own
   // red/green/blue cases), so they must receive the residual too.
@@ -129,8 +119,9 @@ export function buildChannelMixPlan(fixture: DmxFixture): ChannelMixPlan | null 
 
   let hasRgbExtra = false
   extras.forEach((ec, i) => {
-    // A dimmer channel carries the master dimmer's value, which the channel writer puts there.
-    if (ec.type === 'dimmer') return
+    // A dimmer channel carries the master dimmer's value, which the channel writer puts there. A
+    // channel at 0 is one the fixture does not use, so it takes no part in the plan.
+    if (ec.type === 'dimmer' || ec.channel === 0) return
 
     const label = `extra channel ${i + 1} (${ec.type})`
 
@@ -138,19 +129,15 @@ export function buildChannelMixPlan(fixture: DmxFixture): ChannelMixPlan | null 
       if (isValidDmxChannel(ec.channel)) {
         fixedWrites.push({ channel: ec.channel, value: clampByte(ec.value ?? 0) })
       } else {
-        exclude(label, ec.channel !== 0)
+        invalidChannels.push(label)
       }
       return
     }
 
-    // A colour-less fixture has no residual home for a colour channel.
-    if (colourless) {
-      exclude(label, true)
-      return
-    }
-
-    if (!isValidDmxChannel(ec.channel)) {
-      exclude(label, ec.channel !== 0)
+    // A colour-less fixture has no residual home for a colour channel, and a number outside the
+    // universe reaches no hardware.
+    if (colourless || !isValidDmxChannel(ec.channel)) {
+      invalidChannels.push(label)
       return
     }
 
@@ -176,7 +163,12 @@ export function buildChannelMixPlan(fixture: DmxFixture): ChannelMixPlan | null 
     stages.push({ type, er, eg, eb, channels })
   }
 
-  if (stages.length === 0 && !hasRgbExtra && fixedWrites.length === 0 && reportableProblems === 0) {
+  if (
+    stages.length === 0 &&
+    !hasRgbExtra &&
+    fixedWrites.length === 0 &&
+    invalidChannels.length === 0
+  ) {
     return null
   }
 

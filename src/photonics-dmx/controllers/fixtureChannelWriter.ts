@@ -7,7 +7,7 @@ import {
 } from '../helpers/colorChannelMixer'
 import { buildBrightnessScaleMap, scaleDmxValueByPercent } from '../helpers/brightnessScaling'
 import { hasHardwareStrobeChannel } from '../helpers/strobeChannelRigInspection'
-import { resolveStrobeValues } from '../helpers/rigTemplateSync'
+import { channelsOutsideUniverse, resolveStrobeValues } from '../helpers/rigTemplateSync'
 import { masterDimmerKind, type MasterDimmerKind } from './masterOutputChannels'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('FixtureChannelWriter')
@@ -64,6 +64,8 @@ export class FixtureChannelWriter {
   private _reportedInvalidExtraLights = new Set<string>()
   /** Light ids already reported for a fixture type this build does not know. */
   private _reportedUnknownTypeLights = new Set<string>()
+  /** Light ids already checked for channels their address leaves outside the universe. */
+  private _universeCheckedLights = new Set<string>()
   /**
    * Colour-mixing plans keyed by fixture object identity. `syncDmxLightWithTemplate` replaces a
    * fixture object whenever its channels or extras change and returns the same reference
@@ -103,6 +105,7 @@ export class FixtureChannelWriter {
     this._reportedBadChannelLights.clear()
     this._reportedInvalidExtraLights.clear()
     this._reportedUnknownTypeLights.clear()
+    this._universeCheckedLights.clear()
   }
 
   /**
@@ -119,6 +122,7 @@ export class FixtureChannelWriter {
     if (!this._isKnownType(lightId, fixture)) return
     this._lightId = lightId
     this._scaleMap = this._scaleMapFor(fixture)
+    this._reportOutsideUniverse(lightId, fixture)
 
     // A fixture emits its colour times its dimmer. One whose master address is shared has no
     // dimmer of its own and shows its colour channels as they stand, so the intensity scales the
@@ -136,7 +140,7 @@ export class FixtureChannelWriter {
     // fixture on the same address keeps its own value.
     if (dimmerless) {
       for (const extra of fixture.extraChannels ?? []) {
-        if (extra.type === 'dimmer') this._write(extra.channel, 255, 'dimmer channel')
+        if (extra.type === 'dimmer') this._writeUsed(extra.channel, 255, 'dimmer channel')
       }
     }
 
@@ -169,8 +173,9 @@ export class FixtureChannelWriter {
           break
         case 'masterDimmer':
           if (dimmerless) continue
-          value = output.intensity
-          break
+          // The master is the light's address, so one that is not an address is a fault.
+          this._write(channelNumber, output.intensity, channelName)
+          continue
         case 'pan':
           value = output.pan
           break
@@ -184,13 +189,15 @@ export class FixtureChannelWriter {
           continue
       }
 
-      this._write(channelNumber, value, channelName)
+      this._writeUsed(channelNumber, value, channelName)
     }
 
     // Added dimmer channels carry the master dimmer's value on a fixture with a dimmer of its own.
     if (!dimmerless) {
       for (const extra of fixture.extraChannels ?? []) {
-        if (extra.type === 'dimmer') this._write(extra.channel, output.intensity, 'dimmer channel')
+        if (extra.type === 'dimmer') {
+          this._writeUsed(extra.channel, output.intensity, 'dimmer channel')
+        }
       }
     }
 
@@ -219,6 +226,7 @@ export class FixtureChannelWriter {
     for (const [lightId, fixture] of fixtures) {
       if (visited.has(lightId) || !this._isKnownType(lightId, fixture)) continue
       this._lightId = lightId
+      this._reportOutsideUniverse(lightId, fixture)
       const channels: ChannelView = fixture.channels
       const strobeChannel = channels.strobeChannel
       if (
@@ -239,11 +247,16 @@ export class FixtureChannelWriter {
     return resolveStrobeValues(light, this.templateFor(light.fixtureId))[slot]
   }
 
+  /** Writes a channel the fixture uses. One at 0 is not used, and nothing goes out for it. */
+  private _writeUsed(channelNumber: number, value: number, channelLabel: string): void {
+    if (channelNumber !== 0) this._write(channelNumber, value, channelLabel)
+  }
+
   private _write(channelNumber: number, value: number, channelLabel: string): void {
-    // DMX addresses run 1 to 512. Anything else (0 for an unassigned template slot, or NaN,
-    // negative or huge from a bad config already on disk) must not become a buffer key the wire
-    // senders index with, so it is skipped and reported once per light. Mixer channels are
-    // validated when the plan is built, so only the switch reaches this branch.
+    // DMX addresses run 1 to 512. Anything else (a master at 0, or NaN, negative or huge from a
+    // bad config already on disk) must not become a buffer key the wire senders index with, so it
+    // is skipped and reported once per light. Mixer channels are validated when the plan is built,
+    // so only the switch and the dimmer channels reach this branch.
     if (!Number.isInteger(channelNumber) || channelNumber < 1 || channelNumber > 512) {
       if (!this._reportedBadChannelLights.has(this._lightId)) {
         this._reportedBadChannelLights.add(this._lightId)
@@ -265,6 +278,22 @@ export class FixtureChannelWriter {
     if (this._ipcBuffer !== null) {
       this._ipcBuffer[channelNumber] = clamped
     }
+  }
+
+  /**
+   * Reports, once per light, the channels its template routes that its address leaves outside the
+   * universe. They read 0 on the light, the same as a channel the template does not use.
+   */
+  private _reportOutsideUniverse(lightId: string, light: DmxLight): void {
+    if (this._universeCheckedLights.has(lightId)) return
+    this._universeCheckedLights.add(lightId)
+    const template = this.templateFor(light.fixtureId)
+    if (!template) return
+    const outside = channelsOutsideUniverse(light, template)
+    if (outside.length === 0) return
+    log.warn(
+      `Light ${lightId}: ${outside.join(', ')} fall outside DMX 1-512 at this address; skipping`,
+    )
   }
 
   /**

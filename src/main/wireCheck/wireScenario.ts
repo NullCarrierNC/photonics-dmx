@@ -193,8 +193,8 @@ const LAYOUTS = {
 
 /**
  * The `lights.json` and `dmxRigs.json` bodies for a {@link RigSpec}. Each light's channels sit at
- * its address plus the template channel's offset from the template's master, and an unassigned (0)
- * template channel stays 0. The app re-derives these on load from the master address.
+ * its address plus the template channel's offset from the template's master, and a template
+ * channel at 0 stays 0. The app re-derives these on load from the master address.
  */
 export function rigFiles(spec: RigSpec): Record<string, unknown> {
   const templates = new Map(spec.templates.map((t) => [t.id, t]))
