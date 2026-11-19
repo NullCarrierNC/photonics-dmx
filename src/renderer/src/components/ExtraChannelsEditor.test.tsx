@@ -7,6 +7,7 @@ import { describe, expect, it, jest } from '@jest/globals'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { afterEach } from '@jest/globals'
 import {
+  customFixture,
   rgbFixture,
   singleChannelFixture,
   strobeFixture,
@@ -226,5 +227,52 @@ describe('ExtraChannelsEditor', () => {
     fireEvent.change(screen.getByLabelText('Amber DMX channel'), { target: { value: '600' } })
     fireEvent.blur(screen.getByLabelText('Amber DMX channel'))
     expect(onChange).toHaveBeenCalledWith([{ type: 'amber', channel: 512 }])
+  })
+})
+
+describe('ExtraChannelsEditor on a custom light', () => {
+  it('starts with a dimmer channel on 1', () => {
+    const onChange = jest.fn()
+    render(<ExtraChannelsEditor light={customFixture()} onChange={onChange} />)
+    fireEvent.click(screen.getByText('+ Add Channel'))
+    expect(onChange).toHaveBeenCalledWith([{ type: 'dimmer', channel: 1 }])
+  })
+
+  it('offers every channel type', () => {
+    render(
+      <ExtraChannelsEditor
+        light={customFixture({ extraChannels: [{ type: 'dimmer', channel: 1 }] })}
+        onChange={jest.fn()}
+      />,
+    )
+    const options = screen.getByLabelText('Dimmer type').querySelectorAll('option')
+    expect(Array.from(options).map((o) => o.textContent)).toEqual(
+      expect.arrayContaining(['Red', 'Green', 'Blue', 'White', 'Dimmer', 'Fixed value']),
+    )
+  })
+
+  it('marks its first channel as the address, which needs a channel number', () => {
+    render(
+      <ExtraChannelsEditor
+        light={customFixture({
+          extraChannels: [
+            { type: 'red', channel: 0 },
+            { type: 'green', channel: 0 },
+          ],
+        })}
+        onChange={jest.fn()}
+      />,
+    )
+    const first = screen.getByLabelText('Red DMX channel')
+    expect(first.getAttribute('min')).toBe('1')
+    expect(first.className).toContain('text-red-500')
+    expect(screen.getByText('Address')).toBeTruthy()
+    expect(screen.getByLabelText('Green DMX channel').getAttribute('min')).toBe('0')
+    expect(screen.getAllByText('Not used')).toHaveLength(1)
+  })
+
+  it('heads the list as the channels of the light', () => {
+    render(<ExtraChannelsEditor light={customFixture()} onChange={jest.fn()} />)
+    expect(screen.getByRole('heading', { name: 'Channels' })).toBeTruthy()
   })
 })

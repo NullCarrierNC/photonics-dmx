@@ -4,6 +4,8 @@ import { render, screen, cleanup } from '@testing-library/react'
 import { ConfigStrobeType, type DmxFixture, type DmxLight } from '../../../../photonics-dmx/types'
 import {
   createMockLightingConfig,
+  customFixture,
+  customLight,
   rgbFixture,
   rgbLight,
 } from '../../../../photonics-dmx/tests/helpers/testFixtures'
@@ -152,5 +154,31 @@ describe('LightsLayoutCanvas template master warning', () => {
     renderCanvas([parAt('B', 2, 5)], [withMaster])
 
     expect(screen.queryByText(/Master Dimmer channel in Light Templates/)).toBeNull()
+  })
+})
+
+describe('LightsLayoutCanvas warnings for a custom light', () => {
+  it('asks for an address, as it has no master dimmer', () => {
+    renderCanvas([addressed, customLight({ id: 'B', position: 2 })])
+
+    expect(screen.getByText(/has no DMX address/)).toHaveTextContent(
+      'The light at position 2 has no DMX address and stays dark. Set its address to use it.',
+    )
+  })
+
+  it('says a light stays dark until its template has a first channel', () => {
+    const noRows = customFixture({ id: 'tpl-custom', name: 'Bar' })
+    const light = customLight({
+      id: 'B',
+      position: 2,
+      fixtureId: 'tpl-custom',
+      extraChannels: [{ type: 'dimmer', channel: 5 }],
+    })
+
+    renderCanvas([addressed, light], [noRows])
+
+    expect(screen.getByText(/until Bar has/)).toHaveTextContent(
+      'The light at position 2 stays dark until Bar has a first channel in Light Templates.',
+    )
   })
 })

@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import { afterEach, describe, expect, it } from '@jest/globals'
 import { cleanup, render, screen } from '@testing-library/react'
-import { rgbFixture } from '../../../photonics-dmx/tests/helpers/testFixtures'
+import { customFixture, rgbFixture } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import type { DmxFixture } from '../../../photonics-dmx/types'
 import LightChannelsPreview from './LightChannelsPreview'
 
@@ -42,5 +42,28 @@ describe('LightChannelsPreview', () => {
     )
 
     expect(screen.getByText('5 = 40')).toBeTruthy()
+  })
+})
+
+describe('LightChannelsPreview on a custom light', () => {
+  it('is usable with a first channel', () => {
+    const card = renderCard(
+      customFixture({
+        extraChannels: [
+          { type: 'red', channel: 1 },
+          { type: 'green', channel: 0 },
+        ],
+      }),
+    )
+
+    expect(card.className).not.toContain('bg-red-500')
+    expect(screen.getAllByText('Not used')).toHaveLength(1)
+  })
+
+  it('is unusable while its first channel has no number', () => {
+    const card = renderCard(customFixture({ extraChannels: [{ type: 'red', channel: 0 }] }))
+
+    expect(card.className).toContain('bg-red-500')
+    expect(screen.queryByText('Not used')).toBeNull()
   })
 })

@@ -4,7 +4,14 @@ import {
   DEFAULT_STROBE_CHANNEL_VALUES,
   FixtureTypes,
 } from '../types'
-import { loadDmxFixture, loadDmxLight, parseDmxFixture, parseDmxLight } from './fixtureParsing'
+import {
+  loadDmxFixture,
+  loadDmxLight,
+  parseDmxFixture,
+  parseDmxLight,
+  rigLightLoader,
+} from './fixtureParsing'
+import { customFixture, rgbFixture } from '../tests/helpers/testFixtures'
 
 const rgb = (fields: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: 'tpl-1',
@@ -219,6 +226,74 @@ describe('parseDmxFixture', () => {
     expect(parse(rgb({ id: null }))).toEqual({ fixture: rgb({ id: null }), faults: [] })
     expect(parse(rgb({ id: '' }))).toEqual({ fixture: rgb({ id: null }), faults: [] })
     expect(parse(rgb({ id: 7 })).faults).toEqual(['lights[0].id must be a string or null'])
+  })
+})
+
+describe('parseDmxFixture for a custom light', () => {
+  it('reads one whose channels are all added channels', () => {
+    const raw = rgb({
+      fixture: 'custom',
+      channels: {},
+      extraChannels: [
+        { type: 'dimmer', channel: 1 },
+        { type: 'red', channel: 2, scale: 80 },
+        { type: 'uv', channel: 0 },
+      ],
+    })
+
+    expect(parse(raw)).toEqual({ fixture: raw, faults: [] })
+  })
+
+  it('drops a base channel, which it has none of', () => {
+    const { fixture, faults } = parse(rgb({ fixture: 'custom' }))
+
+    expect(fixture?.channels).toEqual({})
+    expect(faults).toContain('lights[0].channels.masterDimmer is not a channel of a custom fixture')
+  })
+})
+
+describe('rigLightLoader across a change of fixture type', () => {
+  const load = (raw: unknown, template: Parameters<typeof rigLightLoader>[0][number]) =>
+    rigLightLoader([template])(raw, 'frontLights[0]', () => undefined)
+
+  it('holds the master dimmer of a light whose template is now custom as its first channel', () => {
+    const stored = rgb({
+      id: 'l-1',
+      fixtureId: 'tpl-1',
+      channels: { masterDimmer: 20, red: 21, green: 22, blue: 23 },
+      extraChannels: [{ type: 'white', channel: 24 }],
+    })
+    const template = customFixture({
+      id: 'tpl-1',
+      extraChannels: [
+        { type: 'dimmer', channel: 1 },
+        { type: 'red', channel: 2 },
+      ],
+    })
+
+    expect(load(stored, template)).toMatchObject({
+      fixture: FixtureTypes.CUSTOM,
+      channels: {},
+      extraChannels: [{ type: 'dimmer', channel: 20 }],
+    })
+  })
+
+  it('holds the first channel of a custom light whose template is now RGB as its master', () => {
+    const stored = rgb({
+      id: 'l-1',
+      fixtureId: 'tpl-1',
+      fixture: 'custom',
+      channels: {},
+      extraChannels: [
+        { type: 'red', channel: 30 },
+        { type: 'green', channel: 31 },
+      ],
+    })
+
+    const light = load(stored, rgbFixture({ id: 'tpl-1' }))
+
+    expect(light?.fixture).toBe(FixtureTypes.RGB)
+    expect(light?.channels.masterDimmer).toBe(30)
   })
 })
 

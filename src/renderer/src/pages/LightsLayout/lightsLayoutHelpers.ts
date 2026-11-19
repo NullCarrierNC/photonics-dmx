@@ -1,6 +1,7 @@
 import equal from 'fast-deep-equal'
 import {
   anchorChannel,
+  isCustomFixture,
   ConfigLightLayoutType,
   ConfigStrobeType,
   DmxFixture,
@@ -20,17 +21,24 @@ import {
 import { strobesOnStrobeCues } from '../../../../photonics-dmx/helpers/strobeChannelRigInspection'
 
 /**
- * Positions of the lights whose address leaves channels their template routes outside the
- * universe, ascending. Nothing is written for those channels.
+ * The lights whose address leaves channels their template routes outside the universe, by
+ * position. Nothing is written for those channels.
  */
-export function positionsOutsideUniverse(lights: DmxLight[], templates: DmxFixture[]): number[] {
+export function lightsOutsideUniverse(lights: DmxLight[], templates: DmxFixture[]): DmxLight[] {
   return lights
     .filter((light) => {
       const template = templates.find((t) => t.id === light.fixtureId)
       return template !== undefined && channelsOutsideUniverse(light, template).length > 0
     })
-    .map((light) => light.position)
-    .sort((a, b) => a - b)
+    .sort((a, b) => a.position - b.position)
+}
+
+/**
+ * What the field a light's address is typed into is called. A custom light has no master dimmer,
+ * so a list with one in it speaks of the address.
+ */
+export function addressFieldName(lights: readonly DmxFixture[]): string {
+  return lights.some(isCustomFixture) ? 'address' : 'Master Dimmer channel'
 }
 
 export const LIGHT_LAYOUTS: ConfigLightLayoutType[] = [

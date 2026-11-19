@@ -1,4 +1,5 @@
 import {
+  isCustomFixture,
   isValidDmxChannel,
   WIRE_SENDER_IDS,
   type ChannelView,
@@ -23,10 +24,13 @@ import { accessoryChannels } from './publisherAccessoryOutput'
  *   dimmer of its own and shows its colour channels as they stand. An added `dimmer` channel
  *   carries the master dimmer's value, so one on the master address leaves it `own`.
  * - `invalid`: absent or outside DMX 1 to 512, a configuration fault the channel writer reports.
+ * - `none`: a custom fixture, which has no master dimmer. Its added dimmer channels are its
+ *   dimmers.
  */
-export type MasterDimmerKind = 'own' | 'shared' | 'invalid'
+export type MasterDimmerKind = 'own' | 'shared' | 'invalid' | 'none'
 
 export function masterDimmerKind(fixture: DmxFixture): MasterDimmerKind {
+  if (isCustomFixture(fixture)) return 'none'
   const channels: ChannelView = fixture.channels
   const dimmer = channels.masterDimmer
   if (dimmer === undefined || !isValidDmxChannel(dimmer)) return 'invalid'
@@ -42,10 +46,12 @@ export function masterDimmerKind(fixture: DmxFixture): MasterDimmerKind {
 
 /**
  * Whether the channel writer scales a fixture's colour by its intensity, the fixture having no
- * dimmer of its own to carry it: one whose master address is shared.
+ * dimmer of its own to carry it: one whose master address is shared, or a custom fixture with no
+ * dimmer channel in use.
  */
 export function foldsIntensityIntoColour(fixture: DmxFixture): boolean {
-  return masterDimmerKind(fixture) === 'shared'
+  const kind = masterDimmerKind(fixture)
+  return kind === 'shared' || (kind === 'none' && intensityChannels(fixture).length === 0)
 }
 
 /**
@@ -64,7 +70,9 @@ function masterCarriesIntensity(fixture: DmxFixture): boolean {
  */
 export function intensityChannels(fixture: DmxFixture): number[] {
   const carrying: number[] = []
-  if (masterCarriesIntensity(fixture)) carrying.push(fixture.channels.masterDimmer)
+  const channels: ChannelView = fixture.channels
+  const master = channels.masterDimmer
+  if (master !== undefined && masterCarriesIntensity(fixture)) carrying.push(master)
   if (masterDimmerKind(fixture) === 'shared') return carrying
   for (const extra of fixture.extraChannels ?? []) {
     if (extra.type === 'dimmer' && isValidDmxChannel(extra.channel)) carrying.push(extra.channel)

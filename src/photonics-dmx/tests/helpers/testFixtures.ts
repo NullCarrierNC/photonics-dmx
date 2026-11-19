@@ -4,6 +4,8 @@ import {
   RGBIO,
   FixtureTypes,
   DEFAULT_MOVING_HEAD_FIXTURE_CONFIG,
+  type CustomFixture,
+  type CustomLight,
   type RgbFixture,
   type RgbLight,
   type RgbMovingHeadFixture,
@@ -55,6 +57,20 @@ export const singleChannelFixture = (
   ...fixtureFields,
   fixture: FixtureTypes.SINGLE,
   channels: { masterDimmer: 1 },
+  ...overrides,
+})
+
+export const customFixture = (overrides: Partial<CustomFixture> = {}): CustomFixture => ({
+  ...fixtureFields,
+  fixture: FixtureTypes.CUSTOM,
+  channels: {},
+  ...overrides,
+})
+
+export const customLight = (overrides: Partial<CustomLight> = {}): CustomLight => ({
+  ...customFixture(),
+  id: fixtureFields.id,
+  fixtureId: 'test-fixture-1',
   ...overrides,
 })
 

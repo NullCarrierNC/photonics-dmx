@@ -3,6 +3,7 @@ import { createStore } from 'jotai'
 import { myDmxLightsAtom, myValidDmxLightsAtom } from './atoms'
 import {
   FixtureTypes,
+  type DmxFixture,
   type ExtraChannel,
   type RgbDmxChannels,
   type RgbFixture,
@@ -66,5 +67,30 @@ describe('myValidDmxLightsAtom', () => {
     const store = createStore()
     store.set(myDmxLightsAtom, [{ ...fixture('unsaved', RGB), id: null }, fixture('saved', RGB)])
     expect(store.get(myValidDmxLightsAtom).map((l) => l.name)).toEqual(['saved'])
+  })
+})
+
+describe('myValidDmxLightsAtom with a custom light', () => {
+  const custom = (name: string, extraChannels?: ExtraChannel[]): DmxFixture => ({
+    id: name,
+    position: 0,
+    fixture: FixtureTypes.CUSTOM,
+    label: name,
+    name,
+    isStrobeEnabled: false,
+    channels: {},
+    ...(extraChannels ? { extraChannels } : {}),
+  })
+
+  it('includes one whose first channel has a number', () => {
+    const store = createStore()
+    store.set(myDmxLightsAtom, [custom('placed', [{ type: 'red', channel: 1 }])])
+    expect(store.get(myValidDmxLightsAtom).map((l) => l.name)).toEqual(['placed'])
+  })
+
+  it('excludes one with no channels, or whose first channel is at 0', () => {
+    const store = createStore()
+    store.set(myDmxLightsAtom, [custom('empty'), custom('no-first', [{ type: 'red', channel: 0 }])])
+    expect(store.get(myValidDmxLightsAtom)).toHaveLength(0)
   })
 })

@@ -27,7 +27,7 @@ import type { UserLightsConfig } from './startupMigrations'
  * `fixtureSchemaVersion` it stamps on the rigs file, and the highest it reads in them. A build that
  * adds a fixture type or a fixture field moves it up.
  */
-export const FIXTURE_FILES_SCHEMA_VERSION = 2
+export const FIXTURE_FILES_SCHEMA_VERSION = 3
 
 /** A lights or layout file's data as this build stores it. */
 export function stampFixtureFile<T extends object>(data: T): T {

@@ -105,6 +105,9 @@ function parseChannels(
 
   let layout: FixtureChannelLayout
   switch (fixture) {
+    case FixtureTypes.CUSTOM:
+      layout = { fixture, channels: {} }
+      break
     case FixtureTypes.SINGLE:
       layout = { fixture, channels: { masterDimmer: required('masterDimmer') } }
       break
@@ -499,6 +502,41 @@ export function loadDmxLight(
 export type DmxLightLoader = typeof loadDmxLight
 
 /**
+ * The address a stored rig light holds: its first added channel as a custom light, its master
+ * dimmer as any other. 0 when it holds none.
+ */
+function storedAddress(stored: Record<string, unknown>): number {
+  if (stored.fixture === FixtureTypes.CUSTOM) {
+    const first: unknown = Array.isArray(stored.extraChannels) ? stored.extraChannels[0] : undefined
+    return isPlainObject(first) && isStoredChannel(first.channel) ? first.channel : 0
+  }
+  const { channels } = stored
+  return isPlainObject(channels) && isStoredChannel(channels.masterDimmer)
+    ? channels.masterDimmer
+    : 0
+}
+
+/**
+ * A stored rig light as its template's fixture type, holding its address where that type keeps
+ * it. Template sync places its other channels.
+ */
+function asTemplateType(
+  stored: Record<string, unknown>,
+  template: DmxFixture,
+): Record<string, unknown> {
+  const address = storedAddress(stored)
+  if (template.fixture === FixtureTypes.CUSTOM) {
+    const { extraChannels: _extraChannels, ...rest } = stored
+    const held = address === 0 ? {} : { extraChannels: [{ type: 'dimmer', channel: address }] }
+    return { ...rest, ...held, fixture: template.fixture, channels: {} }
+  }
+  if (stored.fixture === FixtureTypes.CUSTOM) {
+    return { ...stored, fixture: template.fixture, channels: { masterDimmer: address } }
+  }
+  return { ...stored, fixture: template.fixture }
+}
+
+/**
  * {@link loadDmxLight} for a rig light whose template, found by its `fixtureId` in `templates`,
  * owns its fixture type and channel layout. A light stored as another fixture type is read as the
  * template's type, so its faults name the channels that type keeps and drops.
@@ -517,7 +555,7 @@ export function rigLightLoader(templates: readonly DmxFixture[]): DmxLightLoader
       `${path}.fixture '${stored.fixture}' is now its template's '${template.fixture}'`,
       'reset',
     )
-    return parseDmxLight({ ...stored, fixture: template.fixture }, path, report, mintId)
+    return parseDmxLight(asTemplateType(stored, template), path, report, mintId)
   }
 }
 

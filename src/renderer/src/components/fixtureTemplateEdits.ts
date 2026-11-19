@@ -7,8 +7,12 @@ import {
   FixtureTypes,
   LightTypes,
   isColourlessFixture,
+  isCustomFixture,
   normalizeFixtureConfig,
+  type ChannelView,
   type DmxFixture,
+  type ExtraChannel,
+  type ExtraChannelType,
   type FixtureChannelLayout,
   type RgbDmxChannels,
   type RgbMovingHeadDmxChannels,
@@ -79,13 +83,15 @@ export function withChannelNumber(fixture: DmxFixture, name: string, value: numb
       return { ...fixture, channels: withStrobeChannel(fixture.channels, name, value) }
     case FixtureTypes.SINGLE:
       return name === 'masterDimmer' ? { ...fixture, channels: { masterDimmer: value } } : fixture
+    case FixtureTypes.CUSTOM:
+      return fixture
   }
 }
 
 /**
  * The template with its "Strobe Channel?" option set. Only the RGB family has the option, since a
- * dedicated strobe always carries its strobe channel and a single channel light has none. Turning
- * it on seeds the strobe speeds.
+ * dedicated strobe always carries its strobe channel and a single channel light and a custom light
+ * have none. Turning it on seeds the strobe speeds.
  */
 export function withStrobeChannelOption(fixture: DmxFixture, enabled: boolean): DmxFixture {
   const strobeValues = enabled
@@ -94,6 +100,7 @@ export function withStrobeChannelOption(fixture: DmxFixture, enabled: boolean): 
   switch (fixture.fixture) {
     case FixtureTypes.STROBE:
     case FixtureTypes.SINGLE:
+    case FixtureTypes.CUSTOM:
       return fixture
     case FixtureTypes.RGB: {
       const { strobeChannel, ...channels } = fixture.channels
@@ -123,6 +130,8 @@ function defaultLayout(
       return { fixture: typeDefaults.fixture, channels: { ...typeDefaults.channels } }
     case FixtureTypes.SINGLE:
       return { fixture: typeDefaults.fixture, channels: { ...typeDefaults.channels } }
+    case FixtureTypes.CUSTOM:
+      return { fixture: typeDefaults.fixture, channels: {} }
     case FixtureTypes.RGB:
       return {
         fixture: typeDefaults.fixture,
@@ -143,17 +152,52 @@ function defaultLayout(
 }
 
 /**
+ * The template as a custom light. Its master dimmer and colour channels in use become added
+ * channels ahead of the ones it has, the master dimmer first, so lights placed from it keep their
+ * address. A colour's brightness trim goes with its channel.
+ */
+function asCustomFixture(fixture: DmxFixture): DmxFixture {
+  if (isCustomFixture(fixture)) return fixture
+  const channels: ChannelView = fixture.channels
+  const rows: ExtraChannel[] = []
+  const add = (type: ExtraChannelType, channel: number | undefined, scale?: number): void => {
+    if (channel === undefined || channel === 0) return
+    rows.push(scale === undefined ? { type, channel } : { type, channel, scale })
+  }
+  add('dimmer', channels.masterDimmer)
+  add('red', channels.red, fixture.brightnessScaling?.red)
+  add('green', channels.green, fixture.brightnessScaling?.green)
+  add('blue', channels.blue, fixture.brightnessScaling?.blue)
+
+  const next: DmxFixture = {
+    ...fixture,
+    fixture: FixtureTypes.CUSTOM,
+    channels: {},
+    config: undefined,
+    strobeValues: undefined,
+  }
+  const extras = [...rows, ...(fixture.extraChannels ?? [])]
+  if (extras.length > 0) next.extraChannels = extras
+  else delete next.extraChannels
+  delete next.brightnessScaling
+  return next
+}
+
+/**
  * The template switched to another fixture type, with that type's channels at 0. A strobe
  * channel and its speeds carry across the RGB family. A dedicated strobe and a single channel light
  * are colour-less, so only dimmer and fixed (mode) channels carry onto one and its brightness trim
- * goes.
+ * goes. A custom light takes the template's channels as added ones ({@link asCustomFixture}).
  */
 export function withFixtureType(fixture: DmxFixture, fixtureType: FixtureTypes): DmxFixture {
   const typeDefaults = LightTypes.find((type) => type.fixture === fixtureType)
   if (!typeDefaults) return fixture
+  if (isCustomFixture(typeDefaults)) return asCustomFixture(fixture)
   const toColourless = isColourlessFixture(typeDefaults)
   const carriedStrobe =
-    toColourless || isColourlessFixture(fixture) ? undefined : fixture.channels.strobeChannel
+    toColourless || isColourlessFixture(fixture) || isCustomFixture(fixture)
+      ? undefined
+      : fixture.channels.strobeChannel
 
   const next: DmxFixture = {
     ...fixture,

@@ -1,8 +1,9 @@
 import {
   DmxFixture,
-  FixtureTypes,
+  hasColourChannel,
   isColourlessFixture,
   isMixableChannelType,
+  type ChannelView,
   type MixableChannelType,
 } from '../../../photonics-dmx/types'
 import { EMITTER_PRIMARIES } from '../../../photonics-dmx/helpers/colorChannelMixer'
@@ -109,8 +110,9 @@ function finalizePreviewRgb(
  * A fixture with neither reads its master address.
  */
 export function previewDimmerLevel(light: DmxFixture, dmxValues: Record<number, number>): number {
-  const channel = intensityChannels(light)[0] ?? light.channels.masterDimmer
-  return dmxValues[channel] ?? 0
+  const channels: ChannelView = light.channels
+  const channel = intensityChannels(light)[0] ?? channels.masterDimmer
+  return channel === undefined ? 0 : dmxValues[channel] ?? 0
 }
 
 /**
@@ -122,38 +124,33 @@ export function getDmxPreviewLightColor(
   dmxValues: Record<number, number>,
   use3dOffGrey = false,
 ): { r: number; g: number; b: number } {
-  // A colour-less fixture shows grey at its dimmer's level.
-  if (isColourlessFixture(light)) {
+  // A fixture with no colour channel shows grey at its dimmer's level.
+  if (!hasColourChannel(light)) {
     const dimmer = previewDimmerLevel(light, dmxValues)
     const v = Math.round(255 * (dimmer / 255))
     return finalizePreviewRgb({ r: v, g: v, b: v }, dimmer === 0, use3dOffGrey)
   }
 
-  if (light.fixture === FixtureTypes.RGB || light.fixture === FixtureTypes.RGBMH) {
-    const rgbChannels = light.channels
-    const red = dmxValues[rgbChannels.red] || 0
-    const green = dmxValues[rgbChannels.green] || 0
-    const blue = dmxValues[rgbChannels.blue] || 0
-    // A fixture whose master address is shared has no dimmer of its own and shows its colour
-    // channels as they stand.
-    const dimmerless = foldsIntensityIntoColour(light)
-    const dimmer = dimmerless ? 255 : previewDimmerLevel(light, dmxValues)
-    const scale = dimmer / 255
+  const channels: ChannelView = light.channels
+  const red = channelValue(dmxValues, channels.red ?? 0)
+  const green = channelValue(dmxValues, channels.green ?? 0)
+  const blue = channelValue(dmxValues, channels.blue ?? 0)
+  // A fixture with no dimmer of its own shows its colour channels as they stand.
+  const dimmerless = foldsIntensityIntoColour(light)
+  const dimmer = dimmerless ? 255 : previewDimmerLevel(light, dmxValues)
+  const scale = dimmer / 255
 
-    const mixed = mixPreviewRgb(light, dmxValues, { red, green, blue })
+  const mixed = mixPreviewRgb(light, dmxValues, { red, green, blue })
 
-    return finalizePreviewRgb(
-      {
-        r: Math.round(mixed.r * scale),
-        g: Math.round(mixed.g * scale),
-        b: Math.round(mixed.b * scale),
-      },
-      dimmerless || dimmer === 0,
-      use3dOffGrey,
-    )
-  }
-
-  return finalizePreviewRgb({ r: 0, g: 0, b: 0 }, true, use3dOffGrey)
+  return finalizePreviewRgb(
+    {
+      r: Math.round(mixed.r * scale),
+      g: Math.round(mixed.g * scale),
+      b: Math.round(mixed.b * scale),
+    },
+    dimmerless || dimmer === 0,
+    use3dOffGrey,
+  )
 }
 
 export function getDmxPreviewLightColorCss(
@@ -219,7 +216,7 @@ export function getLightColorChannelBreakdown(
   if (isColourlessFixture(light)) return null
 
   const extras = light.extraChannels ?? []
-  const channels = light.channels
+  const channels: ChannelView = light.channels
   const entries: ChannelBreakdownEntry[] = []
   for (const base of ['red', 'green', 'blue'] as const) {
     const channel = channels[base]

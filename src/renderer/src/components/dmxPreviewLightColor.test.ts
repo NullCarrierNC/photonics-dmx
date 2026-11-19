@@ -5,6 +5,7 @@ import {
   buildChannelMixPlan,
 } from '../../../photonics-dmx/helpers/colorChannelMixer'
 import {
+  customFixture,
   rgbFixture,
   rgbMovingHeadFixture,
   singleChannelFixture,
@@ -175,6 +176,49 @@ describe('getDmxPreviewLightColor on a master address its strobe channel shares'
       channels: { masterDimmer: 1, red: 1, green: 2, blue: 3, strobeChannel: 1 },
     })
     expect(getDmxPreviewLightColor(mixed, { 1: 0, 2: 0, 3: 100 })).toEqual({ r: 0, g: 0, b: 100 })
+  })
+})
+
+describe('getDmxPreviewLightColor on a custom light', () => {
+  it('shows its colour channels as they stand when it has no dimmer channel', () => {
+    const light = customFixture({
+      extraChannels: [
+        { type: 'red', channel: 1 },
+        { type: 'blue', channel: 2 },
+      ],
+    })
+
+    expect(getDmxPreviewLightColor(light, { 1: 128, 2: 0 })).toEqual({ r: 128, g: 0, b: 0 })
+  })
+
+  it('shows its colour at the level of its dimmer channel', () => {
+    const light = customFixture({
+      extraChannels: [
+        { type: 'red', channel: 1 },
+        { type: 'dimmer', channel: 4 },
+      ],
+    })
+
+    expect(getDmxPreviewLightColor(light, { 1: 255, 4: 128 })).toEqual({ r: 128, g: 0, b: 0 })
+  })
+
+  it('shows grey at its dimmer level when it has no colour channel', () => {
+    const light = customFixture({ extraChannels: [{ type: 'dimmer', channel: 1 }] })
+
+    expect(getDmxPreviewLightColor(light, { 1: 100 })).toEqual({ r: 100, g: 100, b: 100 })
+  })
+
+  it('lists its colour channels in the breakdown', () => {
+    const light = customFixture({
+      extraChannels: [
+        { type: 'dimmer', channel: 1 },
+        { type: 'amber', channel: 2 },
+      ],
+    })
+
+    expect(getLightColorChannelBreakdown(light, { 2: 40 })?.map((entry) => entry.label)).toEqual([
+      'Amber',
+    ])
   })
 })
 

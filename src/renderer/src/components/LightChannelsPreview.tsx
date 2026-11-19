@@ -1,5 +1,5 @@
 import React from 'react'
-import { DmxFixture } from '../../../photonics-dmx/types'
+import { DmxFixture, isCustomFixture } from '../../../photonics-dmx/types'
 import { LightIcon } from './LightIcon'
 import { templatePlacesRigLights } from '../../../photonics-dmx/helpers/rigTemplateSync'
 import {
@@ -26,7 +26,8 @@ interface LightPreviewProps {
  * @returns {JSX.Element} A card displaying the light's properties
  */
 const LightChannelsPreview: React.FC<LightPreviewProps> = ({ light, onSelect, isHighlighted }) => {
-  // The master dimmer is the address a rig light is placed by, so a light without one is unusable.
+  // A rig light is placed by its master dimmer, or its first channel as a custom light, so a light
+  // without one is unusable.
   const hasNoMaster = !templatePlacesRigLights(light)
   const extraChannels = light.extraChannels ?? []
 
@@ -63,18 +64,28 @@ const LightChannelsPreview: React.FC<LightPreviewProps> = ({ light, onSelect, is
             )
           })}
           {/* Added channels, after the base channels in array order. */}
-          {extraChannels.map((extra, i) => (
-            <li
-              key={`extra-${i}`}
-              className={`flex justify-between ${extra.channel === 0 ? UNUSED_ROW_CLASS : ''}`}>
-              <span>{extraChannelDisplayLabel(light, i)}:</span>
-              <span>
-                {extra.type === 'fixed' && extra.channel !== 0
-                  ? `${extra.channel} = ${extra.value ?? 0}`
-                  : channelNumberText(extra.channel)}
-              </span>
-            </li>
-          ))}
+          {extraChannels.map((extra, i) => {
+            // A custom light is addressed by its first channel, which it cannot do without.
+            const isAddress = isCustomFixture(light) && i === 0
+            const rowClass =
+              extra.channel !== 0
+                ? ''
+                : isAddress
+                  ? 'text-yellow-400 font-bold italic'
+                  : UNUSED_ROW_CLASS
+            return (
+              <li key={`extra-${i}`} className={`flex justify-between ${rowClass}`}>
+                <span>{extraChannelDisplayLabel(light, i)}:</span>
+                <span>
+                  {extra.type === 'fixed' && extra.channel !== 0
+                    ? `${extra.channel} = ${extra.value ?? 0}`
+                    : isAddress
+                      ? extra.channel
+                      : channelNumberText(extra.channel)}
+                </span>
+              </li>
+            )
+          })}
         </ul>
       </div>
     </div>

@@ -11,6 +11,7 @@ import {
   FixtureTypes,
   type RgbFixture,
 } from '../../../photonics-dmx/types'
+import { customFixture } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import DmxChannels from './DmxChannels'
 
 afterEach(() => cleanup())
@@ -63,6 +64,11 @@ describe('DmxChannels', () => {
     const input = screen.getByLabelText('red:')
     expect(input.getAttribute('min')).toBe('0')
     expect(input.getAttribute('max')).toBe('512')
+  })
+
+  it('shows no channel list for a custom light, which has none of its own', () => {
+    render(<DmxChannels light={customFixture()} onChannelChange={jest.fn()} />)
+    expect(screen.queryByText('Channels')).toBeNull()
   })
 
   it('needs a channel for the master dimmer', () => {

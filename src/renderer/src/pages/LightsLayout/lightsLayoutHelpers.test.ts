@@ -1,5 +1,6 @@
 import { describe, it, expect } from '@jest/globals'
 import {
+  anchorChannel,
   ConfigStrobeType,
   DEFAULT_STROBE_CHANNEL_VALUES,
   FixtureTypes,
@@ -131,7 +132,7 @@ describe('createDmxLightInstance', () => {
     return light
   }
 
-  const masterOf = (light: DmxLight): number => light.channels.masterDimmer
+  const masterOf = (light: DmxLight): number => anchorChannel(light)
 
   it('addresses the first light at 1', () => {
     expect(masterOf(place([], rgbTemplate))).toBe(1)

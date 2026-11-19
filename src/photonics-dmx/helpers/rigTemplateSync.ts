@@ -2,6 +2,7 @@ import equal from 'fast-deep-equal'
 import {
   anchorChannel,
   clampDerivedDmxChannel,
+  isCustomFixture,
   DEFAULT_STROBE_CHANNEL_VALUES,
   DMX_CHANNEL_MAX,
   FixtureTypes,
@@ -105,6 +106,22 @@ export function deriveExtraChannelsForMaster(
 }
 
 /**
+ * A custom light's channels placed from its template. Its first channel is its address, which the
+ * rig owns, so it holds the address whatever the template's first channel is. A light whose
+ * template has no channels keeps one dimmer channel to hold it.
+ */
+function deriveCustomChannels(template: DmxFixture, address: number): ExtraChannel[] | undefined {
+  const held = clampDerivedDmxChannel(address)
+  const derived = deriveExtraChannelsForMaster(
+    template.extraChannels,
+    anchorChannel(template),
+    address,
+  )
+  if (derived) return derived.map((extra, i) => (i === 0 ? { ...extra, channel: held } : extra))
+  return held === 0 ? undefined : [{ type: 'dimmer', channel: held }]
+}
+
+/**
  * Widest offset above the master dimmer that a template occupies, counting base channels and added
  * channels alike. An unused (0) extra occupies nothing, and a template with no master places
  * nothing above it ({@link channelAtOffset}).
@@ -186,6 +203,8 @@ export function deriveChannelLayoutForMaster(
   const at = channelAtOffset(anchorChannel(template), master)
   const masterDimmer = clampDerivedDmxChannel(master)
   switch (template.fixture) {
+    case FixtureTypes.CUSTOM:
+      return { fixture: template.fixture, channels: {} }
     case FixtureTypes.SINGLE:
       return { fixture: template.fixture, channels: { masterDimmer } }
     case FixtureTypes.STROBE:
@@ -291,11 +310,9 @@ export function syncDmxLightWithTemplate(
 
   // extraChannels: template-owned. Re-derive the channel numbers from this rig light's master
   // dimmer every sync, so template edits (add/remove/renumber an extra) propagate to rig snapshots.
-  const nextExtraChannels = deriveExtraChannelsForMaster(
-    template.extraChannels,
-    templateMaster,
-    rigMaster,
-  )
+  const nextExtraChannels = isCustomFixture(template)
+    ? deriveCustomChannels(template, rigMaster)
+    : deriveExtraChannelsForMaster(template.extraChannels, templateMaster, rigMaster)
 
   // brightnessScaling: template-owned outright. It describes the emitters, which every rig using
   // the template shares, so there is no per-light override to preserve.

@@ -3,6 +3,7 @@ import {
   FixtureTypes,
   isColourlessFixture,
   isValidDmxChannel,
+  type ChannelView,
   type DmxFixture,
   type DmxLight,
   type LightingConfiguration,
@@ -17,7 +18,8 @@ export function isRgbFamilyWithStrobeChannel(light: DmxFixture): boolean {
   if (isColourlessFixture(light)) {
     return false
   }
-  return typeof light.channels.strobeChannel === 'number'
+  const channels: ChannelView = light.channels
+  return typeof channels.strobeChannel === 'number'
 }
 
 /**
@@ -30,7 +32,8 @@ export function hasHardwareStrobeChannel(light: DmxFixture): boolean {
   if (isColourlessFixture(light)) {
     return false
   }
-  const channel = light.channels.strobeChannel
+  const channels: ChannelView = light.channels
+  const channel = channels.strobeChannel
   return channel !== undefined && isValidDmxChannel(channel)
 }
 

@@ -23,7 +23,7 @@ import {
   type ExtraChannel,
   type RgbLight,
 } from '../../types'
-import { singleChannelLight, strobeLight } from '../helpers/testFixtures'
+import { customLight, singleChannelLight, strobeLight } from '../helpers/testFixtures'
 
 function fixture(overrides: Partial<RgbLight> = {}): RgbLight {
   return {
@@ -537,6 +537,62 @@ describe('FixtureChannelWriter on a master address its strobe channel shares', (
       expect(wire).toEqual({ 1: shared })
     },
   )
+})
+
+describe('FixtureChannelWriter custom light', () => {
+  const halfRed = output({ red: 255, green: 0, blue: 0, intensity: 128 })
+  const write = (extraChannels: ExtraChannel[]): Record<number, number> => {
+    const wire: Record<number, number> = {}
+    writerFor(wire).writeLight('l1', customLight({ extraChannels }), halfRed, null, false)
+    return wire
+  }
+
+  it('carries its intensity on every dimmer channel and its colour as the cue has it', () => {
+    const wire = write([
+      { type: 'red', channel: 1 },
+      { type: 'green', channel: 2 },
+      { type: 'dimmer', channel: 4 },
+      { type: 'dimmer', channel: 5 },
+    ])
+
+    expect(wire).toEqual({ 1: 255, 2: 0, 4: 128, 5: 128 })
+  })
+
+  it('scales its colour by its intensity when it has no dimmer channel', () => {
+    const wire = write([
+      { type: 'red', channel: 1 },
+      { type: 'green', channel: 2 },
+    ])
+
+    expect(wire).toEqual({ 1: 128, 2: 0 })
+  })
+
+  it('scales its colour when its dimmer channel is at 0', () => {
+    const wire = write([
+      { type: 'red', channel: 1 },
+      { type: 'dimmer', channel: 0 },
+    ])
+
+    expect(wire).toEqual({ 1: 128 })
+  })
+
+  it('drives a white channel alone from the white in the cue colour', () => {
+    const wire: Record<number, number> = {}
+    const white = customLight({ extraChannels: [{ type: 'white', channel: 1 }] })
+    const writer = writerFor(wire)
+
+    writer.writeLight('l1', white, output({ red: 255, green: 255, blue: 255 }), null, false)
+    expect(wire).toEqual({ 1: 255 })
+
+    writer.writeLight('l1', white, output({ red: 255, green: 0, blue: 0 }), null, false)
+    expect(wire).toEqual({ 1: 0 })
+  })
+
+  it('reports nothing for having no master dimmer', () => {
+    write([{ type: 'red', channel: 1 }])
+
+    expect(reported('warn')).toEqual([])
+  })
 })
 
 describe('strobeChannelChops', () => {

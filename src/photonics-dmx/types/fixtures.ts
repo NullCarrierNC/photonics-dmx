@@ -16,6 +16,7 @@ export enum FixtureTypes {
   STROBE = 'strobe',
   RGBMH = 'rgb/mh',
   SINGLE = 'single',
+  CUSTOM = 'custom',
 }
 
 const FIXTURE_TYPE_VALUES: readonly string[] = Object.values(FixtureTypes)
@@ -73,6 +74,13 @@ const MIXABLE_CHANNEL_TYPE_SET: ReadonlySet<string> = new Set(MIXABLE_CHANNEL_TY
 export function isMixableChannelType(value: unknown): value is MixableChannelType {
   return typeof value === 'string' && MIXABLE_CHANNEL_TYPE_SET.has(value)
 }
+
+const COLOUR_CHANNEL_TYPE_SET: ReadonlySet<string> = new Set([
+  'red',
+  'green',
+  'blue',
+  ...MIXABLE_CHANNEL_TYPES,
+])
 
 /**
  * How a fixture's `white` emitter is driven, chosen by the White Channel Mix Mode preference.
@@ -242,15 +250,36 @@ export type SingleChannelFixture = FixtureBase & {
   channels: BaseDmxFixture
 }
 
+/**
+ * The channel map of a custom fixture, which is empty: every channel it has is one the user added
+ * ({@link FixtureBase.extraChannels}), a master dimmer included.
+ */
+type CustomDmxChannels = { masterDimmer?: never }
+
+/**
+ * A light with no channels of its own. Its channels are its {@link FixtureBase.extraChannels}, in
+ * the order the user added them, and the first is the one it is addressed by.
+ */
+export type CustomFixture = FixtureBase & {
+  fixture: FixtureTypes.CUSTOM
+  channels: CustomDmxChannels
+}
+
 /** A fixture type together with the channel map that goes with it. */
 export type FixtureChannelLayout =
   | Pick<RgbFixture, 'fixture' | 'channels'>
   | Pick<RgbMovingHeadFixture, 'fixture' | 'channels'>
   | Pick<StrobeFixture, 'fixture' | 'channels'>
   | Pick<SingleChannelFixture, 'fixture' | 'channels'>
+  | Pick<CustomFixture, 'fixture' | 'channels'>
 
 /** A fixture template, its channel map tied to its fixture type. */
-export type DmxFixture = RgbFixture | RgbMovingHeadFixture | StrobeFixture | SingleChannelFixture
+export type DmxFixture =
+  | RgbFixture
+  | RgbMovingHeadFixture
+  | StrobeFixture
+  | SingleChannelFixture
+  | CustomFixture
 
 /** A template saved to the user's library, which always has an id for rig lights to reference. */
 export type SavedFixture = DmxFixture & { id: string }
@@ -265,12 +294,38 @@ export function isMovingHead(fixture: DmxFixture): fixture is RgbMovingHeadFixtu
   return fixture.fixture === FixtureTypes.RGBMH
 }
 
+/** Whether a fixture is a custom one, whose channels are all ones the user added. */
+export function isCustomFixture(fixture: DmxFixture): fixture is CustomFixture {
+  return fixture.fixture === FixtureTypes.CUSTOM
+}
+
 /**
- * The channel a fixture is addressed by: its master dimmer, which its other channels are offsets
- * from. On a rig light it is the address the rig owns. 0 when the fixture has none.
+ * The channel a fixture is addressed by, which its other channels are offsets from: its master
+ * dimmer, or the first channel of a custom fixture. On a rig light it is the address the rig owns.
+ * 0 when the fixture has none.
  */
 export function anchorChannel(fixture: DmxFixture): number {
+  if (isCustomFixture(fixture)) return fixture.extraChannels?.[0]?.channel ?? 0
   return fixture.channels.masterDimmer
+}
+
+/**
+ * Whether a fixture makes colour: an RGB-family fixture, or a custom one with a colour channel in
+ * use. One that does not shows white at its dimmer's level.
+ */
+export function hasColourChannel(fixture: DmxFixture): boolean {
+  switch (fixture.fixture) {
+    case FixtureTypes.RGB:
+    case FixtureTypes.RGBMH:
+      return true
+    case FixtureTypes.STROBE:
+    case FixtureTypes.SINGLE:
+      return false
+    case FixtureTypes.CUSTOM:
+      return (fixture.extraChannels ?? []).some(
+        (extra) => extra.channel !== 0 && COLOUR_CHANNEL_TYPE_SET.has(extra.type),
+      )
+  }
 }
 
 /** Whether a fixture has no colour channels: a dedicated strobe or a single channel light. */
@@ -302,6 +357,8 @@ export type RgbMovingHeadLight = RgbMovingHeadFixture & RigLightFields
 export type StrobeLight = StrobeFixture & RigLightFields
 
 export type SingleChannelLight = SingleChannelFixture & RigLightFields
+
+export type CustomLight = CustomFixture & RigLightFields
 
 /**
  * A fixture's channels by name. Each fixture type declares its own closed channel map, so code
@@ -375,6 +432,17 @@ export const LightTypes: DmxFixture[] = [
     channels: {
       masterDimmer: 0,
     },
+    universe: 1,
+  },
+  {
+    id: null,
+    position: 0,
+    fixture: FixtureTypes.CUSTOM,
+    label: 'Custom',
+    name: 'Custom',
+    isStrobeEnabled: false,
+    group: '',
+    channels: {},
     universe: 1,
   },
 ]

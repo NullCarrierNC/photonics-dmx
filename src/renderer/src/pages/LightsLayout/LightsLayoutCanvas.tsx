@@ -7,14 +7,15 @@ import React, { useMemo } from 'react'
 import { DndContext, DragOverlay, closestCenter } from '@dnd-kit/core'
 import LightChannelAssignmentSection from './LightChannelAssignmentSection'
 import {
+  addressFieldName,
   isTwoRowPrimaryLayout,
   lightsOfTemplatesWithoutMaster,
-  positionsOutsideUniverse,
+  lightsOutsideUniverse,
 } from './lightsLayoutHelpers'
 import type { LightsLayoutDrag } from './useLightsLayoutDrag'
 import { RigAccessoryConflictList } from '../../components/accessories/AccessoryConflictList'
 import type { AccessoryConflict } from '../../components/accessories/accessoryChannelConflicts'
-import { anchorChannel, ConfigStrobeType } from '../../../../photonics-dmx/types'
+import { anchorChannel, ConfigStrobeType, isCustomFixture } from '../../../../photonics-dmx/types'
 import type {
   DmxFixture,
   DmxLight,
@@ -83,25 +84,26 @@ const LightsLayoutCanvas: React.FC<LightsLayoutCanvasProps> = ({
     [allPrimaryLights],
   )
 
-  // A light with no master dimmer address derives every channel as 0, so it outputs nothing.
-  const unaddressedPositions = useMemo(
+  // A light with no address derives every channel as 0, so it outputs nothing.
+  const unaddressed = useMemo(
     () =>
       allPrimaryLights
         .filter((l) => anchorChannel(l) === 0)
-        .map((l) => l.position)
-        .sort((a, b) => a - b),
+        .sort((a, b) => a.position - b.position),
     [allPrimaryLights],
   )
+  const unaddressedPositions = unaddressed.map((l) => l.position)
 
   const withoutTemplateMaster = useMemo(
     () => lightsOfTemplatesWithoutMaster(allPrimaryLights, fixtureLibrary),
     [allPrimaryLights, fixtureLibrary],
   )
 
-  const outsideUniverse = useMemo(
-    () => positionsOutsideUniverse(allPrimaryLights, fixtureLibrary),
+  const outside = useMemo(
+    () => lightsOutsideUniverse(allPrimaryLights, fixtureLibrary),
     [allPrimaryLights, fixtureLibrary],
   )
+  const outsideUniverse = outside.map((l) => l.position)
 
   return (
     <DndContext
@@ -128,8 +130,8 @@ const LightsLayoutCanvas: React.FC<LightsLayoutCanvasProps> = ({
             role="status"
             className="rounded-sm border border-amber-500 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
             {unaddressedPositions.length === 1
-              ? `The light at position ${unaddressedPositions[0]} has no DMX address and stays dark. Set its Master Dimmer channel to use it.`
-              : `The lights at positions ${joinPositions(unaddressedPositions)} have no DMX address and stay dark. Set each one's Master Dimmer channel to use them.`}
+              ? `The light at position ${unaddressedPositions[0]} has no DMX address and stays dark. Set its ${addressFieldName(unaddressed)} to use it.`
+              : `The lights at positions ${joinPositions(unaddressedPositions)} have no DMX address and stay dark. Set each one's ${addressFieldName(unaddressed)} to use them.`}
           </div>
         )}
         {outsideUniverse.length > 0 && (
@@ -137,20 +139,25 @@ const LightsLayoutCanvas: React.FC<LightsLayoutCanvasProps> = ({
             role="status"
             className="rounded-sm border border-amber-500 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
             {outsideUniverse.length === 1
-              ? `The light at position ${outsideUniverse[0]} does not fit in DMX channels 1 to 512 at its address, so some of its channels are not driven. Move its Master Dimmer channel to use them.`
-              : `The lights at positions ${joinPositions(outsideUniverse)} do not fit in DMX channels 1 to 512 at their addresses, so some of their channels are not driven. Move each one's Master Dimmer channel to use them.`}
+              ? `The light at position ${outsideUniverse[0]} does not fit in DMX channels 1 to 512 at its address, so some of its channels are not driven. Move its ${addressFieldName(outside)} to use them.`
+              : `The lights at positions ${joinPositions(outsideUniverse)} do not fit in DMX channels 1 to 512 at their addresses, so some of their channels are not driven. Move each one's ${addressFieldName(outside)} to use them.`}
           </div>
         )}
-        {withoutTemplateMaster.map(({ templateId, name, positions }) => (
-          <div
-            key={templateId}
-            role="status"
-            className="rounded-sm border border-amber-500 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
-            {positions.length === 1
-              ? `The light at position ${positions[0]} stays dark until ${name} has a Master Dimmer channel in Light Templates.`
-              : `The lights at positions ${joinPositions(positions)} stay dark until ${name} has a Master Dimmer channel in Light Templates.`}
-          </div>
-        ))}
+        {withoutTemplateMaster.map(({ templateId, name, positions }) => {
+          const template = fixtureLibrary.find((t) => t.id === templateId)
+          const missing =
+            template && isCustomFixture(template) ? 'a first channel' : 'a Master Dimmer channel'
+          return (
+            <div
+              key={templateId}
+              role="status"
+              className="rounded-sm border border-amber-500 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+              {positions.length === 1
+                ? `The light at position ${positions[0]} stays dark until ${name} has ${missing} in Light Templates.`
+                : `The lights at positions ${joinPositions(positions)} stay dark until ${name} has ${missing} in Light Templates.`}
+            </div>
+          )
+        })}
         <LightChannelAssignmentSection
           title={
             selectedLayout === 'stacked'

@@ -13,6 +13,8 @@ import {
   FixtureTypes,
   StrobeChannelValues,
   isColourlessFixture,
+  isCustomFixture,
+  type ChannelView,
   normalizeFixtureConfig,
 } from '../../../photonics-dmx/types'
 import { isStorableBrightnessScale } from '../../../photonics-dmx/helpers/brightnessScaling'
@@ -61,10 +63,13 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
 
   // The "Strobe Channel?" toggle and the four per-speed DMX values belong to the RGB+S model only.
   // Dedicated STROBE fixtures intrinsically have a strobe channel and Single Channel Lights have
-  // none, and neither consumes `strobeValues` or has colour to trim.
+  // none, and neither consumes `strobeValues` or has colour to trim. A custom light has only the
+  // channels added to it.
   const isColourless = isColourlessFixture(currentLight)
-  const hasStrobeChannel = !isColourless && typeof currentLight.channels.strobeChannel === 'number'
-  const showStrobeChannelToggle = !isColourless
+  const isCustom = isCustomFixture(currentLight)
+  const baseChannels: ChannelView = currentLight.channels
+  const hasStrobeChannel = !isColourless && typeof baseChannels.strobeChannel === 'number'
+  const showStrobeChannelToggle = !isColourless && !isCustom
   const showStrobeFields = hasStrobeChannel
 
   // A fixture that already carries a trim shows its fields without hunting for the toggle.
@@ -75,7 +80,9 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
     BRIGHTNESS_SCALING_FIELDS.some(({ key }) =>
       isStorableBrightnessScale(currentLight.brightnessScaling?.[key]),
     ) || scalableExtras.some(({ extra }) => isStorableBrightnessScale(extra.scale))
-  const showScalingToggle = !isColourless
+  // A custom light trims the colour channels added to it, and has no base colour to trim.
+  const baseScalingFields = isCustom ? [] : BRIGHTNESS_SCALING_FIELDS
+  const showScalingToggle = !isColourless && (!isCustom || scalableExtras.length > 0)
   const showScalingFields = showScalingToggle && (scalingRevealed || hasBrightnessScaling)
 
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -231,7 +238,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
             colours. Setting a colour to 80% means it will be 20% dimmer at full power than the
             other channels.
           </p>
-          {BRIGHTNESS_SCALING_FIELDS.map(({ key, label }) => (
+          {baseScalingFields.map(({ key, label }) => (
             <div key={key} className="flex items-center space-x-4">
               <label
                 htmlFor={`brightness-scale-${key}`}
