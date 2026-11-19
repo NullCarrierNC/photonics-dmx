@@ -1,0 +1,202 @@
+{
+  "name": "A custom light with a strobe speed channel chops by it on a strobe cue",
+  "files": {
+    "prefs.json": {},
+    "lights.json": {
+      "lights": [
+        {
+          "id": "tpl-custom",
+          "position": 0,
+          "fixture": "custom",
+          "label": "Custom strobe",
+          "name": "Custom strobe",
+          "isStrobeEnabled": false,
+          "channels": {},
+          "extraChannels": [
+            {
+              "type": "dimmer",
+              "channel": 1
+            },
+            {
+              "type": "red",
+              "channel": 2
+            },
+            {
+              "type": "green",
+              "channel": 3
+            },
+            {
+              "type": "blue",
+              "channel": 4
+            },
+            {
+              "type": "strobe",
+              "channel": 5
+            }
+          ],
+          "strobeValues": {
+            "slow": 64,
+            "medium": 128,
+            "fast": 192,
+            "fastest": 255
+          }
+        }
+      ]
+    },
+    "dmxRigs.json": {
+      "schemaVersion": 9,
+      "rigs": [
+        {
+          "id": "rig-1",
+          "name": "Rig 1",
+          "active": true,
+          "config": {
+            "numLights": 1,
+            "lightLayout": {
+              "id": "front",
+              "label": "Front only"
+            },
+            "strobeType": "AllCapable",
+            "frontLights": [
+              {
+                "id": "C",
+                "fixtureId": "tpl-custom",
+                "position": 1,
+                "fixture": "custom",
+                "label": "Custom strobe",
+                "name": "Custom strobe",
+                "isStrobeEnabled": true,
+                "group": "front",
+                "universe": 1,
+                "mount": "floor",
+                "channels": {},
+                "extraChannels": [
+                  {
+                    "type": "dimmer",
+                    "channel": 21
+                  },
+                  {
+                    "type": "red",
+                    "channel": 22
+                  },
+                  {
+                    "type": "green",
+                    "channel": 23
+                  },
+                  {
+                    "type": "blue",
+                    "channel": 24
+                  },
+                  {
+                    "type": "strobe",
+                    "channel": 25
+                  }
+                ]
+              }
+            ],
+            "backLights": [],
+            "strobeLights": [
+              {
+                "id": "C",
+                "fixtureId": "tpl-custom",
+                "position": 1,
+                "fixture": "custom",
+                "label": "Custom strobe",
+                "name": "Custom strobe",
+                "isStrobeEnabled": true,
+                "group": "front",
+                "universe": 1,
+                "mount": "floor",
+                "channels": {},
+                "extraChannels": [
+                  {
+                    "type": "dimmer",
+                    "channel": 21
+                  },
+                  {
+                    "type": "red",
+                    "channel": 22
+                  },
+                  {
+                    "type": "green",
+                    "channel": 23
+                  },
+                  {
+                    "type": "blue",
+                    "channel": 24
+                  },
+                  {
+                    "type": "strobe",
+                    "channel": 25
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 300,
+      "mark": "lead"
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "strobe": "Strobe_Fast",
+      "durationMs": 1000,
+      "mark": "strobe"
+    },
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 300,
+      "mark": "off"
+    }
+  ],
+  "channels": "21-25",
+  "t0": "mark:strobe",
+  "expect": {
+    "states": [
+      {
+        "label": "Default look",
+        "ch": {
+          "21": 100,
+          "22-23": 0,
+          "24": 255,
+          "25": 0
+        }
+      },
+      {
+        "label": "strobe speed channel at fast",
+        "ch": {
+          "25": 192
+        },
+        "atMs": 10
+      },
+      {
+        "label": "holds white while its strobe speed channel chops",
+        "always": {
+          "21-24": 255,
+          "25": 192
+        },
+        "fromMs": 30,
+        "toMs": 990
+      },
+      {
+        "label": "Strobe Off",
+        "ch": {
+          "21": 100,
+          "22-23": 0,
+          "24": 255,
+          "25": 0
+        },
+        "atMs": 1000
+      }
+    ]
+  }
+}
