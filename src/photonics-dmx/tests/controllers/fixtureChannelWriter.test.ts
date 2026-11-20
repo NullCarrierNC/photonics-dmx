@@ -627,6 +627,112 @@ describe('FixtureChannelWriter custom light', () => {
       expect(strobeChannelChops(chopping, true, 'fast')).toBe(true)
     })
   })
+
+  describe('with a dimmer channel on the address of another of its channels', () => {
+    const amber = { red: 255, green: 128, blue: 0 }
+    const par = fixture({ channels: { masterDimmer: 1, red: 1, green: 2, blue: 3 } })
+    const onRed = customLight({
+      extraChannels: [
+        { type: 'dimmer', channel: 1 },
+        { type: 'red', channel: 1 },
+        { type: 'green', channel: 2 },
+        { type: 'blue', channel: 3 },
+      ],
+    })
+    const wireOf = (light: DmxLight, intensity: number): Record<number, number> => {
+      const wire: Record<number, number> = {}
+      writerFor(wire).writeLight('l1', light, output({ ...amber, intensity }), null, false)
+      return wire
+    }
+
+    it('goes dark at intensity 0', () => {
+      expect(wireOf(onRed, 0)).toEqual({ 1: 0, 2: 0, 3: 0 })
+    })
+
+    it.each([0, 128, 255])(
+      'puts out what the par with its master on its red channel does at intensity %s',
+      (intensity) => {
+        expect(wireOf(onRed, intensity)).toEqual(wireOf(par, intensity))
+      },
+    )
+
+    it.each([50, 100])('matches the par under the master fader at %s percent', (percent) => {
+      const master = new MasterOutputState()
+      master.setDimmerPercent(percent)
+      const faded = (light: DmxLight): Record<number, number> =>
+        applyMasterToFrame(wireOf(light, 128), buildMasterChannelPlan([light]), master)
+
+      expect(faded(onRed)).toEqual(faded(par))
+      expect(faded(onRed)).toEqual(
+        percent === 50 ? { 1: 64, 2: 32, 3: 0 } : { 1: 128, 2: 64, 3: 0 },
+      )
+    })
+
+    it('keeps a fixed value on that address and folds its intensity into its colour', () => {
+      const light = customLight({
+        extraChannels: [{ type: 'dimmer', channel: 1 }, fixed(1, 200), { type: 'red', channel: 2 }],
+      })
+
+      expect(wireOf(light, 128)).toEqual({ 1: 200, 2: 128 })
+    })
+
+    it('keeps the strobe speed on that address and folds its intensity into its colour', () => {
+      const light = customLight({
+        extraChannels: [
+          { type: 'dimmer', channel: 1 },
+          { type: 'strobe', channel: 1 },
+          { type: 'red', channel: 2 },
+          { type: 'green', channel: 3 },
+          { type: 'blue', channel: 4 },
+        ],
+        strobeValues: { slow: 10, medium: 20, fast: 30, fastest: 40 },
+      })
+      const wire: Record<number, number> = {}
+      const writer = writerFor(wire)
+      const lit = output({ ...amber, intensity: 128 })
+
+      writer.writeLight('l1', light, lit, 'fast', false)
+      expect(wire).toEqual({ 1: 30, 2: 128, 3: 64, 4: 0 })
+
+      writer.writeLight('l1', light, lit, null, false)
+      expect(wire).toEqual({ 1: 0, 2: 128, 3: 64, 4: 0 })
+    })
+
+    it('holds it open beside a dimmer channel with its address to itself', () => {
+      const light = customLight({
+        extraChannels: [
+          { type: 'dimmer', channel: 1 },
+          { type: 'red', channel: 1 },
+          { type: 'green', channel: 2 },
+          { type: 'dimmer', channel: 5 },
+        ],
+      })
+
+      expect(wireOf(light, 128)).toEqual({ 1: 255, 2: 128, 5: 128 })
+    })
+  })
+
+  it('carries its intensity on a dimmer channel with its address to itself', () => {
+    const light = customLight({
+      extraChannels: [
+        { type: 'dimmer', channel: 1 },
+        { type: 'red', channel: 2 },
+        { type: 'green', channel: 3 },
+        { type: 'blue', channel: 4 },
+      ],
+    })
+    const wire: Record<number, number> = {}
+
+    writerFor(wire).writeLight(
+      'l1',
+      light,
+      output({ red: 255, green: 128, intensity: 0 }),
+      null,
+      false,
+    )
+
+    expect(wire).toEqual({ 1: 0, 2: 255, 3: 128, 4: 0 })
+  })
 })
 
 describe('strobeChannelChops', () => {

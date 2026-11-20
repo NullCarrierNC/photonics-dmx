@@ -1,12 +1,20 @@
 import { describe, expect, it } from '@jest/globals'
-import { type RgbFixture } from '../../../photonics-dmx/types'
+import { type DmxLight, type RgbFixture } from '../../../photonics-dmx/types'
 import {
   applyChannelMixPlan,
   buildChannelMixPlan,
 } from '../../../photonics-dmx/helpers/colorChannelMixer'
+import { FixtureChannelWriter } from '../../../photonics-dmx/controllers/fixtureChannelWriter'
+import {
+  applyMasterToFrame,
+  buildMasterChannelPlan,
+} from '../../../photonics-dmx/controllers/masterOutputChannels'
+import { MasterOutputState } from '../../../photonics-dmx/controllers/MasterOutputState'
 import {
   customFixture,
+  customLight,
   rgbFixture,
+  rgbLight,
   rgbMovingHeadFixture,
   singleChannelFixture,
   strobeFixture,
@@ -206,6 +214,55 @@ describe('getDmxPreviewLightColor on a custom light', () => {
     const light = customFixture({ extraChannels: [{ type: 'dimmer', channel: 1 }] })
 
     expect(getDmxPreviewLightColor(light, { 1: 100 })).toEqual({ r: 100, g: 100, b: 100 })
+  })
+
+  describe('with a dimmer channel on the address of another of its channels', () => {
+    const amber = { red: 255, green: 128, blue: 0, pan: 0, tilt: 0 }
+    const wireOf = (light: DmxLight, intensity: number, percent = 100) => {
+      const wire: Record<number, number> = {}
+      const writer = new FixtureChannelWriter()
+      writer.beginRig([wire], null)
+      writer.writeLight('l1', light, { ...amber, intensity }, null, false)
+      const master = new MasterOutputState()
+      master.setDimmerPercent(percent)
+      return applyMasterToFrame(wire, buildMasterChannelPlan([light]), master)
+    }
+
+    it.each([
+      [0, 100],
+      [128, 100],
+      [255, 100],
+      [128, 50],
+    ])(
+      'shows what the par with its master on its red channel shows at intensity %s, fader %s',
+      (intensity, percent) => {
+        const onRed = customLight({
+          extraChannels: [
+            { type: 'dimmer', channel: 1 },
+            { type: 'red', channel: 1 },
+            { type: 'green', channel: 2 },
+            { type: 'blue', channel: 3 },
+          ],
+        })
+        const par = rgbLight({ channels: { masterDimmer: 1, red: 1, green: 2, blue: 3 } })
+
+        expect(getDmxPreviewLightColor(onRed, wireOf(onRed, intensity, percent))).toEqual(
+          getDmxPreviewLightColor(par, wireOf(par, intensity, percent)),
+        )
+      },
+    )
+
+    it('shows its colour as it stands past a fixed value on that address', () => {
+      const onFixed = customLight({
+        extraChannels: [
+          { type: 'dimmer', channel: 1 },
+          { type: 'fixed', channel: 1, value: 200 },
+          { type: 'red', channel: 2 },
+        ],
+      })
+
+      expect(getDmxPreviewLightColor(onFixed, wireOf(onFixed, 128))).toEqual({ r: 128, g: 0, b: 0 })
+    })
   })
 
   it('lists its colour channels in the breakdown', () => {
