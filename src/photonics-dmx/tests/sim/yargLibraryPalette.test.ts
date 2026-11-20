@@ -77,9 +77,12 @@ const COLOUR_KEYS = new Set([
   'colorName',
 ])
 
+const COLOUR_TYPES = new Set(['color', 'color-array'])
+
 interface VariableJson {
   name: string
   type: string
+  scope?: string
   initialValue?: unknown
 }
 interface CueJson {
@@ -117,10 +120,41 @@ function variableColourLiterals(variables: VariableJson[]): unknown[] {
   })
 }
 
-function cueColours(cue: CueJson): Color[] {
+/** Every literal a variable logic node sets or inits into one of the named colour variables. */
+function assignedColourLiterals(value: unknown, names: ReadonlySet<string>): unknown[] {
+  if (Array.isArray(value)) return value.flatMap((child) => assignedColourLiterals(child, names))
+  if (!isRecord(value)) return []
+  const nested = Object.values(value).flatMap((child) => assignedColourLiterals(child, names))
+  const setsVariables =
+    value.type === 'logic' && value.logicType === 'variable' && value.mode !== 'get'
+  if (!setsVariables) return nested
+  const targets =
+    Array.isArray(value.assignments) && value.assignments.length > 0 ? value.assignments : [value]
+  const assigned = targets.flatMap((target) =>
+    isRecord(target) &&
+    typeof target.varName === 'string' &&
+    names.has(target.varName) &&
+    isRecord(target.value) &&
+    target.value.source === 'literal'
+      ? [target.value.value].flat()
+      : [],
+  )
+  return [...assigned, ...nested]
+}
+
+/** The colour variables a cue can write: its own, and the shared ones its library declares. */
+function colourVariableNames(cue: CueJson, groupVariables: readonly VariableJson[]): Set<string> {
+  const types = new Map(
+    [...groupVariables, ...(cue.variables ?? [])].map(({ name, type }) => [name, type]),
+  )
+  return new Set([...types].filter(([, type]) => COLOUR_TYPES.has(type)).map(([name]) => name))
+}
+
+function cueColours(cue: CueJson, groupVariables: readonly VariableJson[]): Color[] {
   const literals = [
     ...nodeColourLiterals(cue.nodes),
     ...variableColourLiterals(cue.variables ?? []),
+    ...assignedColourLiterals(cue.nodes, colourVariableNames(cue, groupVariables)),
   ]
   return [...new Set(literals.filter(isColor))].sort()
 }
@@ -133,9 +167,18 @@ const auditedCues = fs
     const parsed: { cues: CueJson[] } = JSON.parse(
       fs.readFileSync(path.join(YARG_CUES, file), 'utf8'),
     )
+    const groupVariables = parsed.cues
+      .flatMap((cue) => cue.variables ?? [])
+      .filter(({ scope }) => scope === 'cue-group' || scope === 'cross-group')
     return parsed.cues
       .filter((cue) => cue.kind === 'lighting')
-      .map((cue): [string, string, string, CueJson] => [file, cue.id, cue.cueType ?? '', cue])
+      .map((cue): [string, string, string, CueJson, VariableJson[]] => [
+        file,
+        cue.id,
+        cue.cueType ?? '',
+        cue,
+        groupVariables,
+      ])
   })
 
 describe('bundled YARG lighting libraries', () => {
@@ -147,11 +190,11 @@ describe('bundled YARG lighting libraries', () => {
 
   it.each(auditedCues.filter(([, , cueType]) => !UNAUDITED.has(cueType)))(
     '%s %s draws only from the %s palette',
-    (file, cueId, cueType, cue) => {
+    (file, cueId, cueType, cue, groupVariables) => {
       const palette = PALETTE[cueType]
       if (!palette) throw new Error(`${file} ${cueId} has cue type ${cueType}, which has no row`)
       const allowed = new Set([...palette, ...(ACCENTS[cueType] ?? []), ...EVERYWHERE])
-      const outside = cueColours(cue).filter(
+      const outside = cueColours(cue, groupVariables).filter(
         (colour) => !allowed.has(colour) && !KNOWN_EXCEPTIONS.has(`${file}/${cueId}/${colour}`),
       )
       expect(outside).toEqual([])
