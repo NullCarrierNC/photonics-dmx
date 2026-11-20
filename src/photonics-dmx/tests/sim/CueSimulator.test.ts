@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, it, expect, jest } from '@jest/globals'
 import { CueSimulator } from '../../sim/CueSimulator'
-import type { SimSample, SimTimeline } from '../../sim/types'
+import type { SimLightSample, SimSample, SimTimeline } from '../../sim/types'
 import { starPowerPlayers, type StarPowerPlayers } from '../../sim/starPowerFrame'
 import { STAR_POWER_PLAYERS, type StarPowerPlayer } from '../../cues/types/cueTypes'
 import { alt1DataDir } from '../helpers/retiredLibraries'
@@ -270,6 +270,73 @@ describe('CueSimulator', () => {
 
     it('turns off on a keyframe that arrives in its first frame', async () => {
       expect(await stompLit([0, 400], [200, 600])).toEqual([false, true])
+    })
+
+    /** Runs Stomp with keyframes at 400, 800 and 1200 ms and reads every light at `timesMs`. */
+    async function stompRows(
+      frontCount: number,
+      backCount: number,
+      timesMs: number[],
+    ): Promise<(SimLightSample | null)[][]> {
+      const sim = await CueSimulator.create({
+        library: LIBRARY,
+        frontCount,
+        backCount,
+        venue: 'Large',
+        bpm: 0,
+      })
+      try {
+        sim.setCue('Stomp')
+        sim.loadScenario([400, 800, 1200].map((at) => ({ at, event: 'keyframe-next' })))
+        const timeline = await sim.run(Math.max(...timesMs) + 100)
+        const ids = [...timeline.lightOrder.front, ...timeline.lightOrder.back]
+        return timesMs.map((t) => {
+          const sample = sampleNearest(timeline, t)
+          return ids.map((id) => sample.lights[id] ?? null)
+        })
+      } finally {
+        sim.dispose()
+      }
+    }
+
+    const shown = (light: SimLightSample | null): number =>
+      light
+        ? Math.max(light.red, light.green, light.blue) * (light.intensity / 255) * light.opacity
+        : 0
+
+    it.each([
+      [3, 0],
+      [5, 0],
+      [3, 3],
+      [6, 0],
+      [7, 0],
+    ])(
+      'lights every light in a lit step and none in a dark step on %i front and %i back lights',
+      async (frontCount, backCount) => {
+        const [lit, dark, litAgain, darkAgain] = await stompRows(
+          frontCount,
+          backCount,
+          [200, 600, 1000, 1400],
+        )
+
+        for (const step of [lit, litAgain]) {
+          expect(step.map((light) => shown(light) > 0)).toEqual(step.map(() => true))
+        }
+        for (const step of [dark, darkAgain]) {
+          expect(step.map(shown)).toEqual(step.map(() => 0))
+        }
+      },
+    )
+
+    it('lights a row of four yellow, green, green, red', async () => {
+      const [lit] = await stompRows(4, 0, [200])
+      const colour = (light: SimLightSample | null): string => {
+        if (!light || shown(light) === 0) return 'black'
+        if (light.red > 0 && light.green > 0) return 'yellow'
+        return light.red > 0 ? 'red' : 'green'
+      }
+
+      expect(lit.map(colour)).toEqual(['yellow', 'green', 'green', 'red'])
     })
   })
 
