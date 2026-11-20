@@ -17,6 +17,9 @@ const {
   compareFingerprints,
   describeMove,
   darkNewCueProblems,
+  ODD_ROW_RIGS,
+  oddRowRuns,
+  oddRowProblems,
   cueVersionProblems,
   cueVersionBases,
   priorCopy,
@@ -234,6 +237,114 @@ describe('new cues that light nothing', () => {
         ],
       }),
     ).toEqual(['yarg__yarg-test__StarPower: new since v0.8.0, and its fixed run lights nothing'])
+  })
+})
+
+describe('odd-row rigs', () => {
+  type SimCue = { key: string; cue: string; motion?: object }
+  type Rig = { frontCount: number; backCount: number; strobeCount: number }
+  type Run = SimCue & { rig: Rig; seed: string }
+  const stomp: SimCue = { key: 'yarg__yarg-test__Stomp', cue: 'Stomp' }
+  const lit = colour(0, 255, 0)
+  const lightIds = (rig: Rig): string[] => [
+    ...Array.from({ length: rig.frontCount }, (_, i) => `front-${i + 1}`),
+    ...Array.from({ length: rig.backCount }, (_, i) => `back-${rig.frontCount + i + 1}`),
+    ...Array.from(
+      { length: rig.strobeCount },
+      (_, i) => `strobe-${rig.frontCount + rig.backCount + i + 1}`,
+    ),
+  ]
+  const samples = (lights: string[], shown: string[]): Sample[] =>
+    [0, 4000].map((timeMs) => ({
+      timeMs,
+      lights: Object.fromEntries(lights.map((id) => [id, shown.includes(id) ? lit : null])),
+      events: [],
+    }))
+  const fixedRig = { frontCount: 4, backCount: 4, strobeCount: 2 }
+
+  /** Timelines of `cue`'s fixed run, lighting `fixedShown`, and of its odd-row runs. */
+  const timelines = (cue: SimCue, fixedShown: string[], oddShown: (lights: string[]) => string[]) =>
+    new Map([
+      [cue.key, reduceTimeline(samples(lightIds(fixedRig), fixedShown))],
+      ...oddRowRuns([cue]).map((run: Run): [string, unknown] => {
+        const lights = lightIds(run.rig)
+        return [run.key, reduceTimeline(samples(lights, oddShown(lights)))]
+      }),
+    ])
+
+  it('runs each lighting cue on each odd-row rig, seeded as its fixed run', () => {
+    const motion = { key: 'yarg__yarg-motion-test__nod', cue: 'Cool_Automatic', motion: {} }
+    const runs: Run[] = oddRowRuns([stomp, motion])
+
+    expect(runs.map(({ rig }) => rig)).toEqual(ODD_ROW_RIGS)
+    expect(runs.every(({ cue, seed }) => cue === 'Stomp' && seed === stomp.key)).toBe(true)
+    expect(new Set([stomp.key, ...runs.map(({ key }) => key)]).size).toBe(runs.length + 1)
+  })
+
+  it('names a cue that lights its fixed rig and nothing on an odd-row rig, once per rig', () => {
+    expect(
+      oddRowProblems({ cues: [stomp], reduced: timelines(stomp, ['front-1'], () => []) }),
+    ).toEqual([
+      'yarg__yarg-test__Stomp: its fixed run lights the front row, but none of it on 3 front, 3 back and 0 strobe lights',
+      'yarg__yarg-test__Stomp: its fixed run lights the front row, but none of it on 5 front, 0 back and 0 strobe lights',
+    ])
+  })
+
+  it('names both rows of a rig that has both when the fixed run lights both', () => {
+    expect(
+      oddRowProblems({
+        cues: [stomp],
+        reduced: timelines(stomp, ['front-1', 'back-5'], () => []),
+      }),
+    ).toEqual([
+      'yarg__yarg-test__Stomp: its fixed run lights the front and back rows, but none of them on 3 front, 3 back and 0 strobe lights',
+      'yarg__yarg-test__Stomp: its fixed run lights the front row, but none of it on 5 front, 0 back and 0 strobe lights',
+    ])
+  })
+
+  it('accepts light in one of the rows a cue is held to', () => {
+    const backOnly = (lights: string[]) => lights.filter((id) => id.startsWith('back-'))
+    expect(
+      oddRowProblems({
+        cues: [stomp],
+        reduced: timelines(stomp, ['front-1', 'back-5'], backOnly),
+      }),
+    ).toEqual([
+      'yarg__yarg-test__Stomp: its fixed run lights the front row, but none of it on 5 front, 0 back and 0 strobe lights',
+    ])
+  })
+
+  it('holds a cue that lights the back row alone to the rig with a back row', () => {
+    expect(
+      oddRowProblems({ cues: [stomp], reduced: timelines(stomp, ['back-5'], () => []) }),
+    ).toEqual([
+      'yarg__yarg-test__Stomp: its fixed run lights the back row, but none of it on 3 front, 3 back and 0 strobe lights',
+    ])
+  })
+
+  it('accepts a cue that lights any one light of a row', () => {
+    const first = (lights: string[]) => lights.slice(0, 1)
+    expect(
+      oddRowProblems({ cues: [stomp], reduced: timelines(stomp, ['front-4'], first) }),
+    ).toEqual([])
+  })
+
+  it('leaves a cue dark on its fixed rig to the rule for new dark cues', () => {
+    expect(oddRowProblems({ cues: [stomp], reduced: timelines(stomp, [], () => []) })).toEqual([])
+  })
+
+  it('holds no cue whose fixed run lights only strobe lights, as the odd-row rigs have none', () => {
+    const strobe = { key: 'yarg__yarg-test__Strobe_Fast', cue: 'Strobe_Fast' }
+    expect(
+      oddRowProblems({ cues: [strobe], reduced: timelines(strobe, ['strobe-9'], () => []) }),
+    ).toEqual([])
+  })
+
+  it('holds no cue whose type lights nothing by design', () => {
+    const cue = { key: 'yarg__yarg-test__Silhouettes_Spotlight', cue: 'Silhouettes_Spotlight' }
+    expect(oddRowProblems({ cues: [cue], reduced: timelines(cue, ['front-1'], () => []) })).toEqual(
+      [],
+    )
   })
 })
 

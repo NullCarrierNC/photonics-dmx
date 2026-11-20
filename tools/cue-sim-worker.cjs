@@ -1,6 +1,6 @@
 /**
  * The cue-sim check's worker: runs the cues cueSimWatchdog.cjs sends it through the real
- * CueSimulator, each with Math.random seeded from its key, and sends back the recorded rows.
+ * CueSimulator, each on its rig with Math.random seeded from its seed, and sends back the rows.
  */
 /* eslint-disable @typescript-eslint/no-require-imports -- ts-node's hook loads the engine */
 const { join } = require('node:path')
@@ -14,16 +14,19 @@ const { SETTINGS, SIMULATOR_OPTIONS, scenarioFor, seededRandom } = require('./cu
 
 /**
  * @param {{ key: string, domain: 'yarg' | 'rb3' | 'audio', library: string, cue: string,
- *   motion?: { groupId: string, cueId: string } }} cue
+ *   motion?: { groupId: string, cueId: string },
+ *   rig?: { frontCount: number, backCount: number, strobeCount: number }, seed?: string }} cue
+ *   `rig` replaces the fixed rig's light counts, and `seed` defaults to the key
  */
-async function simulate({ key, domain, library, cue, motion }) {
+async function simulate({ key, domain, library, cue, motion, rig, seed }) {
   const realRandom = Math.random
-  Math.random = seededRandom(key)
+  Math.random = seededRandom(seed ?? key)
   try {
     const sim = await CueSimulator.create({
       library,
       domain,
       ...SIMULATOR_OPTIONS,
+      ...rig,
       ...(motion ? { motion } : {}),
     })
     try {
