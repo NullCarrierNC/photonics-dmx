@@ -3,8 +3,11 @@ import { describe, expect, it, jest, beforeEach, afterEach } from '@jest/globals
 import { useState } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { Provider, createStore } from 'jotai'
-import { EditorSelection, EditorState, StateEffect } from '@codemirror/state'
-import { EditorView, showTooltip, type Tooltip } from '@codemirror/view'
+import { EditorSelection, EditorState, StateEffect, type Extension } from '@codemirror/state'
+import { EditorView, keymap, showTooltip, type Tooltip } from '@codemirror/view'
+import { defaultKeymap } from '@codemirror/commands'
+import { jsonParseLinter } from '@codemirror/lang-json'
+import { forceLinting, linter, lintGutter } from '@codemirror/lint'
 import { useBlackoutShortcut } from './useBlackoutShortcut'
 import Modal, { type ModalProps } from '../components/Modal'
 import { masterOutputAtom } from '../state/masterOutput'
@@ -135,18 +138,51 @@ afterEach(() => {
 })
 
 /** A focused CodeMirror editor that can hold several selection ranges. */
-function mountEditor(): EditorView {
+function mountEditor(
+  doc = '{ "id": "a", "name": "Alpha" }',
+  extensions: Extension = [],
+): EditorView {
   const parent = focusedElement(document.createElement('div'))
   const view = new EditorView({
     parent,
     state: EditorState.create({
-      doc: '{ "id": "a", "name": "Alpha" }',
-      extensions: [EditorState.allowMultipleSelections.of(true)],
+      doc,
+      extensions: [EditorState.allowMultipleSelections.of(true), extensions],
     }),
   })
   views.push(view)
   view.focus()
   return view
+}
+
+/** The key bindings and linting the JSON editor loads. */
+const JSON_EDITOR_LINTING: Extension = [
+  keymap.of(defaultKeymap),
+  lintGutter(),
+  linter(jsonParseLinter()),
+]
+
+/**
+ * jsdom has no `Range.getClientRects`. This gives every text range one empty box, so CodeMirror
+ * can place a tooltip at a document position.
+ */
+function measureTextRanges(): void {
+  const rect = document.body.getBoundingClientRect()
+  const rects: DOMRectList = Object.assign([rect], {
+    item: (index: number) => [rect][index] ?? null,
+  })
+  Object.defineProperty(Range.prototype, 'getClientRects', {
+    configurable: true,
+    value: () => rects,
+  })
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(Range.prototype, 'getClientRects')
+})
+
+function tooltipShowing(view: EditorView): boolean {
+  return view.state.facet(showTooltip).some((tooltip) => tooltip !== null)
 }
 
 const TOOLTIP: Tooltip = {
@@ -285,7 +321,6 @@ describe('useBlackoutShortcut', () => {
             ]),
           },
         ],
-        ['an open tooltip', { effects: StateEffect.appendConfig.of(showTooltip.of(TOOLTIP)) }],
       ])('leaves Escape to the editor while it has %s', async (_label, spec) => {
         const seen = watchBubblePhase()
         const { store } = await mount()
@@ -297,6 +332,38 @@ describe('useBlackoutShortcut', () => {
 
         expect(store.get(masterOutputAtom).blackout).toBe(false)
         expect(seen).toHaveBeenCalled()
+      })
+
+      it('blacks out with a tooltip showing and nothing selected', async () => {
+        const { store } = await mount()
+        const view = mountEditor()
+        view.dispatch({ effects: StateEffect.appendConfig.of(showTooltip.of(TOOLTIP)) })
+        expect(tooltipShowing(view)).toBe(true)
+
+        press('escape', view.contentDOM)
+
+        await waitFor(() => expect(store.get(masterOutputAtom).blackout).toBe(true))
+      })
+
+      it('blacks out with the pointer resting on a lint gutter marker', async () => {
+        measureTextRanges()
+        const { store } = await mount()
+        const view = mountEditor('{ "id": "a", }', JSON_EDITOR_LINTING)
+        forceLinting(view)
+        const marker = await waitFor(() => {
+          const found = view.dom.querySelector('.cm-lint-marker')
+          if (!found) throw new Error('the linter has not marked the gutter')
+          return found
+        })
+
+        expect(tooltipShowing(view)).toBe(false)
+
+        marker.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+        await waitFor(() => expect(tooltipShowing(view)).toBe(true))
+
+        press('escape', view.contentDOM)
+
+        await waitFor(() => expect(store.get(masterOutputAtom).blackout).toBe(true))
       })
     })
 
