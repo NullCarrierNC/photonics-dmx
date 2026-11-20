@@ -3,11 +3,12 @@ import {
   applyMasterToFrame,
   buildMasterChannelPlan,
   CONSOLE_CHANNEL_PLAN,
+  foldsIntensityIntoColour,
   masterDimmerKind,
   MasterOutputPlans,
 } from '../../controllers/masterOutputChannels'
 import { MasterOutputState } from '../../controllers/MasterOutputState'
-import { rgbLight, singleChannelLight, strobeLight } from '../helpers/testFixtures'
+import { customLight, rgbLight, singleChannelLight, strobeLight } from '../helpers/testFixtures'
 import type { DmxLight, WireSenderId } from '../../types'
 
 describe('masterDimmerKind', () => {
@@ -91,6 +92,38 @@ function master(percent: number, blackout = false): MasterOutputState {
   state.setBlackout(blackout)
   return state
 }
+
+describe('a custom light', () => {
+  const colourOnly = customLight({
+    extraChannels: [
+      { type: 'red', channel: 1 },
+      { type: 'white', channel: 2 },
+      { type: 'fixed', channel: 3, value: 9 },
+      { type: 'strobe', channel: 6 },
+    ],
+  })
+  const withDimmers = customLight({
+    extraChannels: [
+      { type: 'red', channel: 1 },
+      { type: 'dimmer', channel: 4 },
+      { type: 'dimmer', channel: 5 },
+    ],
+  })
+
+  it('has no master dimmer', () => {
+    expect(masterDimmerKind(withDimmers)).toBe('none')
+  })
+
+  it('folds its intensity into its colour only without a dimmer channel in use', () => {
+    expect(foldsIntensityIntoColour(colourOnly)).toBe(true)
+    expect(foldsIntensityIntoColour(withDimmers)).toBe(false)
+  })
+
+  it('takes the master level on its dimmer channels, or on its colour without one', () => {
+    expect([...buildMasterChannelPlan([withDimmers]).level]).toEqual([4, 5])
+    expect([...buildMasterChannelPlan([colourOnly]).level]).toEqual([1, 2])
+  })
+})
 
 describe('buildMasterChannelPlan', () => {
   it('levels the dimmer of a fixture that has one and the colour of one that has none', () => {

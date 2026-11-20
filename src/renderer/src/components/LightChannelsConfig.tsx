@@ -5,6 +5,7 @@ import {
   ExtraChannel,
   StrobeChannelValues,
   FIXTURE_CONFIG_FIELDS,
+  anchorChannel,
   FixtureConfig,
   FixtureConfigFlagField,
   FixtureConfigNumberField,
@@ -24,13 +25,9 @@ import {
   maxMasterDimmerForTemplate,
   resolveStrobeValues,
 } from '../../../photonics-dmx/helpers/rigTemplateSync'
-import {
-  STROBE_VALUE_FIELDS,
-  channelNumberText,
-  extraChannelDisplayLabel,
-  sortBaseChannelEntries,
-} from './lightChannelDisplay'
+import { STROBE_VALUE_FIELDS } from './lightChannelDisplay'
 import { resolveMasterDimmer } from './lightChannelMaster'
+import RigLightChannelList from './RigLightChannelList'
 import {
   chopsOnStrobeCues,
   offersUseAsStrobe,
@@ -133,13 +130,12 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
       }
 
       // Handle Main Channels
-      const templateChannels = fixtureTemplate.channels
-      const existingMasterDimmer = light.channels.masterDimmer
+      const existingMasterDimmer = anchorChannel(light)
       setLocalChannels(deriveChannelLayoutForMaster(fixtureTemplate, existingMasterDimmer).channels)
       setLocalExtraChannels(
         deriveExtraChannelsForMaster(
           fixtureTemplate.extraChannels,
-          templateChannels.masterDimmer,
+          anchorChannel(fixtureTemplate),
           existingMasterDimmer,
         ) ?? null,
       )
@@ -235,10 +231,9 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
     const selectedFixture = myLights.find((fixture) => fixture.id === selectedFixtureId)
     if (!selectedFixture || !light) return
 
-    const templateChannels = selectedFixture.channels
     // Switching to a wider template can push the existing address past the universe, so re-cap it.
     const existingMasterDimmer = Math.min(
-      light.channels.masterDimmer,
+      anchorChannel(light),
       maxMasterDimmerForTemplate(selectedFixture),
     )
     const layout = deriveChannelLayoutForMaster(selectedFixture, existingMasterDimmer)
@@ -246,7 +241,7 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
 
     const extras = deriveExtraChannelsForMaster(
       selectedFixture.extraChannels,
-      templateChannels.masterDimmer,
+      anchorChannel(selectedFixture),
       existingMasterDimmer,
     )
     setLocalExtraChannels(extras ?? null)
@@ -403,49 +398,14 @@ const LightChannelsConfig: React.FC<LightChannelsConfigProps> = ({
 
       {/* Main Channels Configuration */}
       {light && localChannels && (
-        <div className="mt-2 w-full">
-          <ul className="text-sm space-y-1">
-            {sortBaseChannelEntries(Object.entries(localChannels)).map(([channelName, value]) => (
-              <li key={channelName} className="flex justify-between items-center">
-                <span className="capitalize">{getDisplayName(channelName)}:</span>
-                {channelName === 'masterDimmer' ? (
-                  // No max here: the resolver holds an entry past the universe and says why.
-                  <DraftNumberField
-                    min={1}
-                    value={value || 1}
-                    onCommit={handleMasterDimmerChange}
-                    className="w-16 p-1 border border-gray-300 dark:border-gray-700 rounded-sm text-black dark:text-white dark:bg-gray-700 text-right"
-                  />
-                ) : (
-                  <span>{channelNumberText(value)}</span>
-                )}
-              </li>
-            ))}
-            {masterDimmerNotice?.lightId === light.id && (
-              <li className="text-xs text-amber-600 dark:text-amber-400">
-                {masterDimmerNotice.message}
-              </li>
-            )}
-            {/* Added channels — read-only here (template-owned, offset-derived from masterDimmer). */}
-            {light &&
-              (localExtraChannels ?? []).map((extra, i) => (
-                <li key={`extra-${i}`} className="flex justify-between items-center">
-                  <span>
-                    {extraChannelDisplayLabel(
-                      { ...light, extraChannels: localExtraChannels ?? [] },
-                      i,
-                    )}
-                    :
-                  </span>
-                  <span>
-                    {extra.type === 'fixed' && extra.channel !== 0
-                      ? `${extra.channel} = ${extra.value ?? 0}`
-                      : channelNumberText(extra.channel)}
-                  </span>
-                </li>
-              ))}
-          </ul>
-        </div>
+        <RigLightChannelList
+          light={light}
+          channels={localChannels}
+          extraChannels={localExtraChannels ?? []}
+          notice={masterDimmerNotice?.lightId === light.id ? masterDimmerNotice.message : null}
+          labelFor={getDisplayName}
+          onAddressCommit={handleMasterDimmerChange}
+        />
       )}
 
       {/* Config Section */}

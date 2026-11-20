@@ -115,8 +115,8 @@ const DmxChannels: React.FC<DmxChannelsProps> = ({ light, onChannelChange }) => 
 
   return (
     <div className="space-y-6">
-      {/* Regular channels: DMX channel numbers */}
-      {renderChannels(light.channels, 'Channels', false)}
+      {/* Regular channels: DMX channel numbers. A custom light has none of its own. */}
+      {Object.keys(light.channels).length > 0 && renderChannels(light.channels, 'Channels', false)}
 
       {/* Config Channels - Allow zero if they exist */}
       {light.config &&

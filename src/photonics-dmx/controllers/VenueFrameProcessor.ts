@@ -1,7 +1,7 @@
 import type { PostProcessing } from '../cues/types/cueTypes'
 import type { DmxLight, RGBIO, LightingConfiguration } from '../types'
 import { DmxLightManager } from './DmxLightManager'
-import { intensityChannels, masterDimmerKind } from './masterOutputChannels'
+import { foldsIntensityIntoColour, intensityChannels } from './masterOutputChannels'
 import { VenuePostProcessor, type VenueColor } from '../helpers/venuePostProcessing'
 import {
   applyVenueBleed,
@@ -202,7 +202,7 @@ export class VenueFrameProcessor implements PublisherFrameProcessor {
     if (!fixture) return false
     let lifts = this._liftsWithIntensityCache.get(fixture)
     if (lifts === undefined) {
-      lifts = masterDimmerKind(fixture) !== 'shared' && intensityChannels(fixture).length === 0
+      lifts = !foldsIntensityIntoColour(fixture) && intensityChannels(fixture).length === 0
       this._liftsWithIntensityCache.set(fixture, lifts)
     }
     return lifts

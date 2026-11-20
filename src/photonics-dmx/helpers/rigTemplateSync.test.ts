@@ -729,6 +729,94 @@ describe('deriveChannelLayoutForMaster', () => {
   )
 })
 
+describe('syncDmxLightWithTemplate for a custom light', () => {
+  const template: DmxFixture = {
+    ...baseRgbTemplate,
+    id: 'tpl-custom',
+    fixture: FixtureTypes.CUSTOM,
+    channels: {},
+    extraChannels: [
+      { type: 'red', channel: 1 },
+      { type: 'green', channel: 2 },
+      { type: 'dimmer', channel: 4 },
+      { type: 'uv', channel: 0 },
+    ],
+  }
+  const lightAt = (address: number): DmxLight => ({
+    ...baseRgbLight,
+    fixtureId: 'tpl-custom',
+    fixture: FixtureTypes.CUSTOM,
+    channels: {},
+    extraChannels: [{ type: 'red', channel: address }],
+  })
+
+  it('places every channel from the address its first channel holds', () => {
+    const { light } = syncDmxLightWithTemplate(lightAt(17), template)
+
+    expect(light.extraChannels).toEqual([
+      { type: 'red', channel: 17 },
+      { type: 'green', channel: 18 },
+      { type: 'dimmer', channel: 20 },
+      { type: 'uv', channel: 0 },
+    ])
+    expect(light.unplaced).toBeUndefined()
+  })
+
+  it('is settled once placed', () => {
+    const { light } = syncDmxLightWithTemplate(lightAt(17), template)
+
+    expect(syncDmxLightWithTemplate(light, template)).toEqual({ light, changed: false })
+  })
+
+  it('takes the master dimmer of a light that was not custom as its address', () => {
+    const { light } = syncDmxLightWithTemplate(
+      { ...baseRgbLight, fixtureId: 'tpl-custom' },
+      template,
+    )
+
+    expect(light.fixture).toBe(FixtureTypes.CUSTOM)
+    expect(light.channels).toEqual({})
+    expect(light.extraChannels?.[0]).toEqual({ type: 'red', channel: 11 })
+  })
+
+  it('keeps the address of an unplaced light whose template has no first channel', () => {
+    const noFirst: DmxFixture = {
+      ...template,
+      extraChannels: [
+        { type: 'red', channel: 0 },
+        { type: 'green', channel: 2 },
+      ],
+    }
+
+    const { light } = syncDmxLightWithTemplate(lightAt(17), noFirst)
+
+    expect(light.unplaced).toBe(true)
+    expect(light.extraChannels).toEqual([
+      { type: 'red', channel: 17 },
+      { type: 'green', channel: 0 },
+    ])
+  })
+
+  it('keeps the address of an unplaced light whose template has no channels', () => {
+    const { extraChannels: _extraChannels, ...empty } = template
+
+    const { light } = syncDmxLightWithTemplate(lightAt(17), empty)
+
+    expect(light.unplaced).toBe(true)
+    expect(light.extraChannels).toEqual([{ type: 'dimmer', channel: 17 }])
+  })
+
+  it('hands its address to the master dimmer once its template is not custom', () => {
+    const { light } = syncDmxLightWithTemplate(lightAt(17), {
+      ...baseRgbTemplate,
+      id: 'tpl-custom',
+    })
+
+    expect(light.channels).toEqual({ masterDimmer: 17, red: 18, green: 19, blue: 20 })
+    expect(light.extraChannels).toBeUndefined()
+  })
+})
+
 describe('channelsOutsideUniverse', () => {
   const template: RgbFixture = {
     ...baseRgbTemplate,

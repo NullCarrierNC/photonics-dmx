@@ -8,6 +8,7 @@ import {
 } from './strobeChannelRigInspection'
 import { strobeChannelChops } from '../controllers/fixtureChannelWriter'
 import { DmxLightManager } from '../controllers/DmxLightManager'
+import { customLight } from '../tests/helpers/testFixtures'
 
 function makeRgbLight(overrides: Partial<RgbLight> = {}): RgbLight {
   return {
@@ -164,5 +165,26 @@ describe('getStrobeChannelLightsInConfig', () => {
       expect(getStrobeChannelLightsInConfig(config).map((l) => l.id)).toEqual(chopping)
       expect(chopping).toEqual(named[strobeType])
     }
+  })
+})
+
+describe('a custom light with a strobe speed channel', () => {
+  const withStrobe = (channel: number): DmxLight =>
+    customLight({
+      extraChannels: [
+        { type: 'red', channel: 1 },
+        { type: 'strobe', channel },
+      ],
+    })
+
+  it('owns strobe speeds, with or without a channel number', () => {
+    expect(isRgbFamilyWithStrobeChannel(withStrobe(2))).toBe(true)
+    expect(isRgbFamilyWithStrobeChannel(withStrobe(0))).toBe(true)
+    expect(isRgbFamilyWithStrobeChannel(customLight())).toBe(false)
+  })
+
+  it('has a hardware strobe once the channel has an address', () => {
+    expect(hasHardwareStrobeChannel(withStrobe(2))).toBe(true)
+    expect(hasHardwareStrobeChannel(withStrobe(0))).toBe(false)
   })
 })

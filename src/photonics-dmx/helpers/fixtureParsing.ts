@@ -105,6 +105,9 @@ function parseChannels(
 
   let layout: FixtureChannelLayout
   switch (fixture) {
+    case FixtureTypes.CUSTOM:
+      layout = { fixture, channels: {} }
+      break
     case FixtureTypes.SINGLE:
       layout = { fixture, channels: { masterDimmer: required('masterDimmer') } }
       break
@@ -270,6 +273,7 @@ function parseExtraChannel(
     return undefined
   }
   const extra: ExtraChannel = { type, channel }
+  const carriesAValue = type === 'dimmer' || type === 'strobe'
   if (type === 'fixed') {
     if (!isDmxValue(value)) {
       report(`${path}.value must be an integer between 0 and 255 for a fixed channel`, 'reset')
@@ -279,8 +283,8 @@ function parseExtraChannel(
     if (scale !== undefined) report(`${path}.scale is not valid on a fixed channel`, 'dropped')
   } else {
     if (value !== undefined) report(`${path}.value is only valid on a fixed channel`, 'dropped')
-    if (type === 'dimmer') {
-      if (scale !== undefined) report(`${path}.scale is not valid on a dimmer channel`, 'dropped')
+    if (carriesAValue) {
+      if (scale !== undefined) report(`${path}.scale is not valid on a ${type} channel`, 'dropped')
     } else if (scale !== undefined && !isValidBrightnessScalePercent(scale)) {
       report(`${path}.scale must be an integer percent between 0 and 100`, 'reset')
     } else if (isStorableBrightnessScale(scale)) {
@@ -392,6 +396,13 @@ export function parseDmxFixture(
   if (Array.isArray(raw.extraChannels)) {
     const extras = raw.extraChannels.flatMap((entry, i) => {
       const extra = parseExtraChannel(entry, `${path}.extraChannels[${i}]`, report)
+      if (extra?.type === 'strobe' && fixtureType !== FixtureTypes.CUSTOM) {
+        report(
+          `${path}.extraChannels[${i}] is a strobe channel, which only a custom fixture adds`,
+          'reset',
+        )
+        return []
+      }
       return extra ? [extra] : []
     })
     if (extras.length > 0) fixture.extraChannels = extras
@@ -499,6 +510,41 @@ export function loadDmxLight(
 export type DmxLightLoader = typeof loadDmxLight
 
 /**
+ * The address a stored rig light holds: its first added channel as a custom light, its master
+ * dimmer as any other. 0 when it holds none.
+ */
+function storedAddress(stored: Record<string, unknown>): number {
+  if (stored.fixture === FixtureTypes.CUSTOM) {
+    const first: unknown = Array.isArray(stored.extraChannels) ? stored.extraChannels[0] : undefined
+    return isPlainObject(first) && isStoredChannel(first.channel) ? first.channel : 0
+  }
+  const { channels } = stored
+  return isPlainObject(channels) && isStoredChannel(channels.masterDimmer)
+    ? channels.masterDimmer
+    : 0
+}
+
+/**
+ * A stored rig light as its template's fixture type, holding its address where that type keeps
+ * it. Template sync places its other channels.
+ */
+function asTemplateType(
+  stored: Record<string, unknown>,
+  template: DmxFixture,
+): Record<string, unknown> {
+  const address = storedAddress(stored)
+  if (template.fixture === FixtureTypes.CUSTOM) {
+    const { extraChannels: _extraChannels, ...rest } = stored
+    const held = address === 0 ? {} : { extraChannels: [{ type: 'dimmer', channel: address }] }
+    return { ...rest, ...held, fixture: template.fixture, channels: {} }
+  }
+  if (stored.fixture === FixtureTypes.CUSTOM) {
+    return { ...stored, fixture: template.fixture, channels: { masterDimmer: address } }
+  }
+  return { ...stored, fixture: template.fixture }
+}
+
+/**
  * {@link loadDmxLight} for a rig light whose template, found by its `fixtureId` in `templates`,
  * owns its fixture type and channel layout. A light stored as another fixture type is read as the
  * template's type, so its faults name the channels that type keeps and drops.
@@ -517,7 +563,7 @@ export function rigLightLoader(templates: readonly DmxFixture[]): DmxLightLoader
       `${path}.fixture '${stored.fixture}' is now its template's '${template.fixture}'`,
       'reset',
     )
-    return parseDmxLight({ ...stored, fixture: template.fixture }, path, report, mintId)
+    return parseDmxLight(asTemplateType(stored, template), path, report, mintId)
   }
 }
 

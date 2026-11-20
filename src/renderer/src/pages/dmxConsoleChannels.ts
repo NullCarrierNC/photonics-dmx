@@ -6,6 +6,7 @@
  * here without the light being re-picked. The numbers come from the derivation template sync uses.
  */
 import {
+  anchorChannel,
   type ChannelView,
   type DmxFixture,
   type DmxLight,
@@ -39,7 +40,7 @@ function numberedChannels(view: ChannelView): Record<string, number> {
  * unplaced and drives nothing.
  */
 function orphanMaster(light: DmxLight): number {
-  return light.unplaced === true ? 0 : light.channels.masterDimmer
+  return light.unplaced === true ? 0 : anchorChannel(light)
 }
 
 /**
@@ -61,7 +62,7 @@ export function getTemplateAlignedChannels(
   if (!template) {
     return numberedChannels(deriveChannelLayoutForMaster(light, orphanMaster(light)).channels)
   }
-  const master = templatePlacesRigLights(template) ? light.channels.masterDimmer : 0
+  const master = templatePlacesRigLights(template) ? anchorChannel(light) : 0
   return numberedChannels(deriveChannelLayoutForMaster(template, master).channels)
 }
 
@@ -79,7 +80,7 @@ export function getTemplateAlignedExtraChannels(
     return (
       deriveExtraChannelsForMaster(
         light.extraChannels,
-        light.channels.masterDimmer,
+        anchorChannel(light),
         orphanMaster(light),
       ) ?? []
     )
@@ -87,8 +88,8 @@ export function getTemplateAlignedExtraChannels(
   return (
     deriveExtraChannelsForMaster(
       template.extraChannels,
-      template.channels.masterDimmer,
-      light.channels.masterDimmer,
+      anchorChannel(template),
+      anchorChannel(light),
     ) ?? []
   )
 }

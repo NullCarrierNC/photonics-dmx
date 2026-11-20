@@ -7,6 +7,7 @@ import * as ipcApi from '../ipcApi'
 import type { DmxFixture, DmxRig } from '../../../photonics-dmx/types'
 import {
   createMockLightingConfig,
+  customFixture,
   rgbFixture,
   rgbLight,
 } from '../../../photonics-dmx/tests/helpers/testFixtures'
@@ -138,5 +139,55 @@ describe('saving a light a rig uses with another channel at 0', () => {
         channels: expect.objectContaining({ strobeChannel: 0 }),
       }),
     ])
+  })
+})
+
+describe('saving a custom light a rig uses', () => {
+  const BAR = customFixture({
+    id: 'bar',
+    name: 'Bar',
+    extraChannels: [
+      { type: 'red', channel: 1 },
+      { type: 'green', channel: 2 },
+    ],
+  })
+
+  it('says the rig lights stay dark while it has no first channel', async () => {
+    const { extraChannels: _extraChannels, ...noRows } = BAR
+    renderPage([noRows], [rigUsing('bar')])
+
+    fireEvent.click(screen.getByText('Bar'))
+    fireEvent.click(screen.getByText('Save'))
+
+    const prompt = await screen.findByRole('alertdialog')
+    expect(prompt).toHaveTextContent(
+      'Bar has no first channel yet. Lights in your rigs that use Bar stay dark until it has one.',
+    )
+  })
+
+  it('says its rig lights move once its first channel is removed', async () => {
+    renderPage([BAR], [rigUsing('bar')])
+
+    fireEvent.click(screen.getByText('Bar'))
+    fireEvent.click(screen.getByLabelText('Remove Red'))
+    fireEvent.click(screen.getByText('Save'))
+
+    const prompt = await screen.findByRole('alertdialog')
+    expect(prompt).toHaveTextContent(
+      'Lights in your rigs that use Bar are addressed by its first channel, which moved from channel 1 to channel 2. They keep their address, so their other channels move to different DMX channels.',
+    )
+    expect(saveMyLights).not.toHaveBeenCalled()
+  })
+
+  it('saves without asking when its first channel stays where it is', async () => {
+    renderPage([BAR], [rigUsing('bar')])
+
+    fireEvent.click(screen.getByText('Bar'))
+    fireEvent.click(screen.getByLabelText('Remove Green'))
+    fireEvent.click(screen.getByText('Save'))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(saveMyLights).toHaveBeenCalledTimes(1)
   })
 })

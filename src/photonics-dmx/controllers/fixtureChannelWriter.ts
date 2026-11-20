@@ -1,4 +1,10 @@
-import { isFixtureType, type ChannelView, type DmxFixture, type DmxLight } from '../types'
+import {
+  isCustomFixture,
+  isFixtureType,
+  strobeSpeedChannel,
+  type DmxFixture,
+  type DmxLight,
+} from '../types'
 import type { StrobeSpeedSlot } from '../cues/types/cueTypes'
 import {
   applyChannelMixPlan,
@@ -8,7 +14,7 @@ import {
 import { buildBrightnessScaleMap, scaleDmxValueByPercent } from '../helpers/brightnessScaling'
 import { hasHardwareStrobeChannel } from '../helpers/strobeChannelRigInspection'
 import { channelsOutsideUniverse, resolveStrobeValues } from '../helpers/rigTemplateSync'
-import { masterDimmerKind, type MasterDimmerKind } from './masterOutputChannels'
+import { foldsIntensityIntoColour } from './masterOutputChannels'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('FixtureChannelWriter')
 
@@ -75,8 +81,8 @@ export class FixtureChannelWriter {
   private _mixPlans = new WeakMap<DmxFixture, ChannelMixPlan | null>()
   /** Brightness scale maps, keyed on identity like {@link _mixPlans}. */
   private _scaleMaps = new WeakMap<DmxFixture, Map<number, number> | null>()
-  /** What each fixture's master address is to it, keyed on identity like {@link _mixPlans}. */
-  private _masterDimmerKinds = new WeakMap<DmxFixture, MasterDimmerKind>()
+  /** Whether a fixture's colour takes its intensity, keyed on identity like {@link _mixPlans}. */
+  private _foldsIntensity = new WeakMap<DmxFixture, boolean>()
 
   // Where writes land, re-pointed per rig and per light.
   private _wireBuffers: ReadonlyArray<Record<number, number>> = []
@@ -128,7 +134,7 @@ export class FixtureChannelWriter {
     // dimmer of its own and shows its colour channels as they stand, so the intensity scales the
     // colour and the master address gets no write of its own. An invalid master address is written
     // like any other channel, which skips and reports it.
-    const dimmerless = this._masterDimmerKindOf(fixture) === 'shared'
+    const dimmerless = this._foldsIntensityOf(fixture)
     const level = dimmerless ? clampLevel(output.intensity) : 255
     const colour = this._colour
     colour.red = scaleByLevel(output.red, level)
@@ -201,6 +207,15 @@ export class FixtureChannelWriter {
       }
     }
 
+    // A custom light holds its strobe speed channel among its added channels.
+    if (isCustomFixture(fixture)) {
+      const strobeChannel = strobeSpeedChannel(fixture)
+      if (strobeChannel !== undefined) {
+        const speed = strobeSlot ? this._strobeChannelValue(fixture, strobeSlot) : 0
+        this._writeUsed(strobeChannel, speed, 'strobe speed channel')
+      }
+    }
+
     // Fixed channels go last on every frame, so one that collides with a base channel of the same
     // fixture wins, matching the unvisited pass and the console and calibration seeds. The editor
     // warns about duplicate numbers without blocking them, so this state reaches the wire.
@@ -227,8 +242,7 @@ export class FixtureChannelWriter {
       if (visited.has(lightId) || !this._isKnownType(lightId, fixture)) continue
       this._lightId = lightId
       this._reportOutsideUniverse(lightId, fixture)
-      const channels: ChannelView = fixture.channels
-      const strobeChannel = channels.strobeChannel
+      const strobeChannel = strobeSpeedChannel(fixture)
       if (
         strobeSlot &&
         typeof strobeChannel === 'number' &&
@@ -317,13 +331,13 @@ export class FixtureChannelWriter {
     return plan
   }
 
-  private _masterDimmerKindOf(fixture: DmxFixture): MasterDimmerKind {
-    let kind = this._masterDimmerKinds.get(fixture)
-    if (kind === undefined) {
-      kind = masterDimmerKind(fixture)
-      this._masterDimmerKinds.set(fixture, kind)
+  private _foldsIntensityOf(fixture: DmxFixture): boolean {
+    let folds = this._foldsIntensity.get(fixture)
+    if (folds === undefined) {
+      folds = foldsIntensityIntoColour(fixture)
+      this._foldsIntensity.set(fixture, folds)
     }
-    return kind
+    return folds
   }
 
   private _scaleMapFor(fixture: DmxFixture): Map<number, number> | null {

@@ -71,6 +71,7 @@ export const EXTRA_CHANNEL_TYPE_LABELS: Record<ExtraChannelType, string> = {
   lime: 'Lime',
   dimmer: 'Dimmer',
   fixed: 'Fixed value',
+  strobe: 'Strobe Speed',
 }
 
 /** The base channel key names that share a type with an extra channel (for numbering). */

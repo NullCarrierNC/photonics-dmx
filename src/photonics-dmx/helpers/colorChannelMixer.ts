@@ -119,9 +119,10 @@ export function buildChannelMixPlan(fixture: DmxFixture): ChannelMixPlan | null 
 
   let hasRgbExtra = false
   extras.forEach((ec, i) => {
-    // A dimmer channel carries the master dimmer's value, which the channel writer puts there. A
-    // channel at 0 is one the fixture does not use, so it takes no part in the plan.
-    if (ec.type === 'dimmer' || ec.channel === 0) return
+    // A dimmer channel carries the master dimmer's value and a strobe channel a strobe speed, both
+    // of which the channel writer puts there. A channel at 0 is one the fixture does not use, so it
+    // takes no part in the plan.
+    if (ec.type === 'dimmer' || ec.type === 'strobe' || ec.channel === 0) return
 
     const label = `extra channel ${i + 1} (${ec.type})`
 

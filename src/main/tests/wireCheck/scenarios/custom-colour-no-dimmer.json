@@ -1,0 +1,151 @@
+{
+  "name": "A custom light with colour and no dimmer channel carries its brightness on its colour",
+  "files": {
+    "prefs.json": {},
+    "lights.json": {
+      "lights": [
+        {
+          "id": "tpl-custom",
+          "position": 0,
+          "fixture": "custom",
+          "label": "Custom RGB",
+          "name": "Custom RGB",
+          "isStrobeEnabled": false,
+          "channels": {},
+          "extraChannels": [
+            {
+              "type": "red",
+              "channel": 1
+            },
+            {
+              "type": "green",
+              "channel": 2
+            },
+            {
+              "type": "blue",
+              "channel": 3
+            }
+          ]
+        }
+      ]
+    },
+    "dmxRigs.json": {
+      "schemaVersion": 9,
+      "rigs": [
+        {
+          "id": "rig-1",
+          "name": "Rig 1",
+          "active": true,
+          "config": {
+            "numLights": 1,
+            "lightLayout": {
+              "id": "front",
+              "label": "Front only"
+            },
+            "strobeType": "None",
+            "frontLights": [
+              {
+                "id": "C",
+                "fixtureId": "tpl-custom",
+                "position": 1,
+                "fixture": "custom",
+                "label": "Custom RGB",
+                "name": "Custom RGB",
+                "isStrobeEnabled": false,
+                "group": "front",
+                "universe": 1,
+                "mount": "floor",
+                "channels": {},
+                "extraChannels": [
+                  {
+                    "type": "red",
+                    "channel": 11
+                  },
+                  {
+                    "type": "green",
+                    "channel": 12
+                  },
+                  {
+                    "type": "blue",
+                    "channel": 13
+                  }
+                ]
+              }
+            ],
+            "backLights": [],
+            "strobeLights": []
+          }
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "type": "yarg",
+      "cue": "Default",
+      "durationMs": 600,
+      "mark": "blue"
+    },
+    {
+      "type": "yarg",
+      "cue": "Flare_Slow",
+      "durationMs": 600,
+      "mark": "white"
+    },
+    {
+      "type": "master",
+      "dimmerPercent": 50,
+      "mark": "half"
+    },
+    {
+      "type": "yarg",
+      "cue": "Flare_Slow",
+      "durationMs": 600
+    },
+    {
+      "type": "yarg",
+      "cue": "Blackout_Fast",
+      "durationMs": 600,
+      "mark": "dark"
+    }
+  ],
+  "channels": "10-14",
+  "t0": "mark:blue",
+  "expect": {
+    "states": [
+      {
+        "label": "blue at medium: the blue at the medium level",
+        "ch": {
+          "10-12": 0,
+          "13": 100,
+          "14": 0
+        },
+        "holdMs": 500
+      },
+      {
+        "label": "white at high: every colour at the high level",
+        "ch": {
+          "11-13": 200
+        },
+        "atMs": 600,
+        "holdMs": 500
+      },
+      {
+        "label": "master fader at half: every colour at half of high",
+        "ch": {
+          "11-13": 100
+        },
+        "atMs": 1200,
+        "holdMs": 500
+      },
+      {
+        "label": "chart blackout cue: dark",
+        "ch": {
+          "11-13": 0
+        },
+        "atMs": 1800,
+        "holdMs": 500
+      }
+    ]
+  }
+}

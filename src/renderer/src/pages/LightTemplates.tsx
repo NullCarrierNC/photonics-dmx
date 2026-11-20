@@ -5,7 +5,14 @@ import { FaChevronCircleDown, FaChevronCircleRight } from 'react-icons/fa'
 
 import LightSettingsModal from '../components/LightSettingsModal'
 import LightChannelsPreview from '../components/LightChannelsPreview'
-import { DmxFixture, DmxRig, FixtureTypes, isSavedFixture } from '../../../photonics-dmx/types'
+import {
+  anchorChannel,
+  DmxFixture,
+  DmxRig,
+  FixtureTypes,
+  isCustomFixture,
+  isSavedFixture,
+} from '../../../photonics-dmx/types'
 import { dmxRigsAtom, myDmxLightsAtom, sortedMyDmxLightsAtom } from '@renderer/atoms'
 import { templatePlacesRigLights } from '../../../photonics-dmx/helpers/rigTemplateSync'
 import { saveMyLights } from '../ipcApi'
@@ -95,17 +102,41 @@ const LightTemplates = () => {
   }
 
   /**
-   * Asks before saving a light that rigs use while it has no master dimmer channel. The rig lights
-   * built from it are placed by that channel, so they stay dark without one. The user can still
-   * save it.
+   * Asks before saving a light that rigs use while it has no channel to address them by: a master
+   * dimmer, or a first channel on a custom light. The rig lights built from it are placed by that
+   * channel, so they stay dark without one. The user can still save it.
    */
-  const confirmNoMasterDimmer = async (light: DmxFixture): Promise<boolean> => {
+  const confirmNoAddressChannel = async (light: DmxFixture): Promise<boolean> => {
     if (templatePlacesRigLights(light) || !light.id || !placedInARig(rigs, light.id)) return true
     return confirm({
       title: 'Channel not set',
+      message: isCustomFixture(light)
+        ? `${light.name} has no first channel yet. Lights in your rigs that use ${light.name} ` +
+          `stay dark until it has one.`
+        : `Master Dimmer has no DMX channel yet. Lights in your rigs that use ${light.name} stay ` +
+          `dark until ${light.name} has a Master Dimmer.`,
+      confirmLabel: 'Save anyway',
+      cancelLabel: 'Keep editing',
+    })
+  }
+
+  /**
+   * Asks before saving a custom light that rigs use once its first channel is on another channel
+   * number. The rig lights built from it keep their address, which is that channel's, so each of
+   * their other channels lands on a different DMX channel.
+   */
+  const confirmAddressChannelMoved = async (light: DmxFixture): Promise<boolean> => {
+    if (!isCustomFixture(light) || !light.id || !placedInARig(rigs, light.id)) return true
+    const saved = myLights.find((l) => l.id === light.id)
+    const before = saved ? anchorChannel(saved) : 0
+    const after = anchorChannel(light)
+    if (before === 0 || after === 0 || before === after) return true
+    return confirm({
+      title: 'First channel moved',
       message:
-        `Master Dimmer has no DMX channel yet. Lights in your rigs that use ${light.name} stay ` +
-        `dark until ${light.name} has a Master Dimmer.`,
+        `Lights in your rigs that use ${light.name} are addressed by its first channel, which ` +
+        `moved from channel ${before} to channel ${after}. They keep their address, so their ` +
+        `other channels move to different DMX channels.`,
       confirmLabel: 'Save anyway',
       cancelLabel: 'Keep editing',
     })
@@ -113,7 +144,8 @@ const LightTemplates = () => {
 
   const handleSave = async () => {
     if (!currentLight || saving) return
-    if (!(await confirmNoMasterDimmer(currentLight))) return
+    if (!(await confirmNoAddressChannel(currentLight))) return
+    if (!(await confirmAddressChannelMoved(currentLight))) return
     const lightToSave: DmxFixture = {
       ...currentLight,
       id: isSavedFixture(currentLight) ? currentLight.id : crypto.randomUUID(),

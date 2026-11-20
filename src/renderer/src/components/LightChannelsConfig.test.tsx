@@ -23,6 +23,8 @@ import {
   type SavedFixture,
 } from '../../../photonics-dmx/types'
 import {
+  customFixture,
+  customLight,
   rgbMovingHeadFixture,
   rgbMovingHeadLight,
 } from '../../../photonics-dmx/tests/helpers/testFixtures'
@@ -616,5 +618,48 @@ describe('LightChannelsConfig "Use as strobe"', () => {
       expect(screen.getByRole('img', { name: 'Light' })).toBeInTheDocument()
       expect(screen.queryByRole('img', { name: 'Strobe' })).toBeNull()
     })
+  })
+})
+
+describe('LightChannelsConfig on a custom light', () => {
+  const rows: ExtraChannel[] = [
+    { type: 'red', channel: 1 },
+    { type: 'green', channel: 2 },
+    { type: 'dimmer', channel: 4 },
+  ]
+  const customTemplate: SavedFixture = {
+    ...customFixture({ name: 'PAR', label: 'PAR', extraChannels: rows }),
+    id: 't1',
+  }
+  const placed = customLight({
+    id: 'l1',
+    fixtureId: 't1',
+    extraChannels: [
+      { type: 'red', channel: 10 },
+      { type: 'green', channel: 11 },
+      { type: 'dimmer', channel: 13 },
+    ],
+  })
+
+  it('offers its first channel as the address', () => {
+    renderCard({ light: placed, templates: [customTemplate] })
+
+    expect(masterDimmerInput().value).toBe('10')
+    expect(screen.getByText('Red (address):')).toBeInTheDocument()
+    expect(screen.getByText('11')).toBeInTheDocument()
+    expect(screen.getByText('13')).toBeInTheDocument()
+  })
+
+  it('re-derives every channel from a new address', () => {
+    const { onChange } = renderCard({ light: placed, templates: [customTemplate] })
+
+    commitMasterDimmer('100')
+
+    expect(lastLight(onChange).extraChannels).toEqual([
+      { type: 'red', channel: 100 },
+      { type: 'green', channel: 101 },
+      { type: 'dimmer', channel: 103 },
+    ])
+    expect(lastLight(onChange).channels).toEqual({})
   })
 })

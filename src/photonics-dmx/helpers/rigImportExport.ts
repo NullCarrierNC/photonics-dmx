@@ -1,5 +1,12 @@
 import equal from 'fast-deep-equal'
-import { FixtureTypes, isSavedFixture, type DmxFixture, type DmxLight, type DmxRig } from '../types'
+import {
+  FixtureTypes,
+  isCustomFixture,
+  isSavedFixture,
+  type DmxFixture,
+  type DmxLight,
+  type DmxRig,
+} from '../types'
 import { isStorableBrightnessScale } from './brightnessScaling'
 import {
   loadDmxFixture,
@@ -25,11 +32,15 @@ import { CURRENT_RIGS_SCHEMA_VERSION } from './lightingConfigMigration'
 /** The format every build reads. A rig exports at it unless it holds what a later format marks. */
 const RIG_EXPORT_BASE_FORMAT_VERSION = 1
 /**
- * The newest format this build reads and writes. Format 2 marks a rig that holds an added dimmer
- * channel or a single channel light, so a build that reads format 1 alone refuses the file where it
- * would import the rig with that channel or light dropped.
+ * Marks a rig that holds an added dimmer channel or a single channel light. A build that reads
+ * format 1 alone refuses the file.
  */
-export const RIG_EXPORT_FORMAT_VERSION = 2
+const RIG_EXPORT_DIMMER_FORMAT_VERSION = 2
+/**
+ * The newest format this build reads and writes. Format 3 marks a rig that holds a custom light,
+ * which a build that reads up to format 2 refuses in the same way.
+ */
+export const RIG_EXPORT_FORMAT_VERSION = 3
 export const RIG_EXPORT_TYPE = 'photonics-rig'
 
 /** Self-contained, portable representation of a rig plus the templates its lights reference. */
@@ -146,22 +157,24 @@ export function collectReferencedTemplates(
 }
 
 /**
- * Whether any of `fixtures` holds what format 2 marks: an added dimmer channel or the single
- * channel fixture type.
+ * The lowest format that marks everything `fixtures` hold: 3 for a custom light, 2 for an added
+ * dimmer channel or a single channel light, and the base format otherwise.
  */
-function needsFormat2(fixtures: readonly DmxFixture[]): boolean {
-  return fixtures.some(
+function exportFormatFor(fixtures: readonly DmxFixture[]): number {
+  if (fixtures.some(isCustomFixture)) return RIG_EXPORT_FORMAT_VERSION
+  const holdsDimmerFormat = fixtures.some(
     (f) =>
       f.fixture === FixtureTypes.SINGLE ||
       (f.extraChannels ?? []).some((extra) => extra.type === 'dimmer'),
   )
+  return holdsDimmerFormat ? RIG_EXPORT_DIMMER_FORMAT_VERSION : RIG_EXPORT_BASE_FORMAT_VERSION
 }
 
 /**
  * Build the portable export file for `rig`, bundling only the templates its lights reference. Strips
  * the machine-specific `outputs` and normalizes `active` to true so the imported rig is usable. The
- * file is at the base format unless a light or a bundled template holds an added dimmer channel or
- * is a single channel light.
+ * file is at the lowest format that marks what its lights and bundled templates hold
+ * ({@link exportFormatFor}).
  */
 export function buildRigExportFile(rig: DmxRig, allTemplates: DmxFixture[]): RigExportFile {
   const { templates } = collectReferencedTemplates(rig, allTemplates)
@@ -169,9 +182,7 @@ export function buildRigExportFile(rig: DmxRig, allTemplates: DmxFixture[]): Rig
   delete rigClone.outputs
   rigClone.active = true
   return {
-    formatVersion: needsFormat2([...allRigLights(rig), ...templates])
-      ? RIG_EXPORT_FORMAT_VERSION
-      : RIG_EXPORT_BASE_FORMAT_VERSION,
+    formatVersion: exportFormatFor([...allRigLights(rig), ...templates]),
     type: RIG_EXPORT_TYPE,
     rigsSchemaVersion: CURRENT_RIGS_SCHEMA_VERSION,
     rig: rigClone,
