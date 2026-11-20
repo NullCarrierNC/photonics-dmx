@@ -8,6 +8,7 @@ import {
   LightTypes,
   isColourlessFixture,
   isCustomFixture,
+  isValidDmxChannel,
   normalizeFixtureConfig,
   type ChannelView,
   type DmxFixture,
@@ -18,6 +19,7 @@ import {
   type RgbMovingHeadDmxChannels,
   type StrobeFixture,
 } from '../../../photonics-dmx/types'
+import { masterDimmerKind } from '../../../photonics-dmx/controllers/masterOutputChannels'
 
 /**
  * The RGB channel map with one of its own channels set. A name it does not have, including a
@@ -152,10 +154,12 @@ function defaultLayout(
 }
 
 /**
- * The template as a custom light. Its master dimmer, colour and strobe speed channels in use
- * become added channels ahead of the ones it has, the master dimmer first, so lights placed from
- * it keep their address. A colour's brightness trim goes with its channel, and the strobe speeds
- * with the strobe speed channel.
+ * The template as a custom light. Its colour and strobe speed channels in use become added
+ * channels ahead of the ones it has, and its master address leads, so lights placed from it keep
+ * their address. A master dimmer of its own leads as a dimmer channel. A master address that a
+ * carried channel holds is no dimmer, so that channel leads instead, and one that no carried
+ * channel holds stays a dimmer channel. A colour's brightness trim goes with its channel, and the
+ * strobe speeds with the strobe speed channel.
  */
 function asCustomFixture(fixture: DmxFixture): DmxFixture {
   if (isCustomFixture(fixture)) return fixture
@@ -165,11 +169,23 @@ function asCustomFixture(fixture: DmxFixture): DmxFixture {
     if (channel === undefined || channel === 0) return
     rows.push(scale === undefined ? { type, channel } : { type, channel, scale })
   }
-  add('dimmer', channels.masterDimmer)
   add('red', channels.red, fixture.brightnessScaling?.red)
   add('green', channels.green, fixture.brightnessScaling?.green)
   add('blue', channels.blue, fixture.brightnessScaling?.blue)
   add('strobe', channels.strobeChannel)
+
+  const master = channels.masterDimmer
+  const carried = [...rows, ...(fixture.extraChannels ?? [])]
+  const ownDimmer = masterDimmerKind(fixture) === 'own' && master !== channels.strobeChannel
+  const holder =
+    ownDimmer || master === undefined || !isValidDmxChannel(master)
+      ? -1
+      : carried.findIndex((row) => row.channel === master)
+  const lead: ExtraChannel[] = holder === -1 ? [] : carried.splice(holder, 1)
+  if (lead.length === 0 && master !== undefined && master !== 0) {
+    lead.push({ type: 'dimmer', channel: master })
+  }
+  const extras = [...lead, ...carried]
 
   const next: DmxFixture = {
     ...fixture,
@@ -178,7 +194,6 @@ function asCustomFixture(fixture: DmxFixture): DmxFixture {
     config: undefined,
     strobeValues: rows.some((row) => row.type === 'strobe') ? fixture.strobeValues : undefined,
   }
-  const extras = [...rows, ...(fixture.extraChannels ?? [])]
   if (extras.length > 0) next.extraChannels = extras
   else delete next.extraChannels
   delete next.brightnessScaling
