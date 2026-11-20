@@ -57,10 +57,11 @@ function renderPage(lights: DmxFixture[], rigs: DmxRig[]) {
   )
 }
 
-/** Opens the PAR, ticks its hardware strobe channel without giving it a number, and saves. */
-function saveWithStrobeUnset(): void {
+const NO_MASTER = { ...PAR, channels: { ...PAR.channels, masterDimmer: 0 } }
+
+/** Opens the PAR and saves it as it stands. */
+function openAndSave(): void {
   fireEvent.click(screen.getByText('Front PAR'))
-  fireEvent.click(screen.getByLabelText('Use Hardware Strobe Channel?'))
   fireEvent.click(screen.getByText('Save'))
 }
 
@@ -69,47 +70,23 @@ beforeEach(() => {
 })
 afterEach(() => cleanup())
 
-describe('saving a light a rig uses with a channel still at 0', () => {
-  it('names the channel and says the rig lights will not drive it', async () => {
-    renderPage([PAR], [rigUsing('par')])
-
-    saveWithStrobeUnset()
-
-    const prompt = await screen.findByRole('alertdialog')
-    expect(prompt).toHaveTextContent('Strobe Speed')
-    expect(prompt).toHaveTextContent(/lights in your rigs that use Front PAR won't drive it/i)
-    expect(saveMyLights).not.toHaveBeenCalled()
-  })
-
+describe('saving a light a rig uses with no master dimmer channel', () => {
   it('says the rig lights stay dark while the master is unset', async () => {
-    const noMaster = { ...PAR, channels: { ...PAR.channels, masterDimmer: 0 } }
-    renderPage([noMaster], [rigUsing('par')])
+    renderPage([NO_MASTER], [rigUsing('par')])
 
-    fireEvent.click(screen.getByText('Front PAR'))
-    fireEvent.click(screen.getByText('Save'))
+    openAndSave()
 
     const prompt = await screen.findByRole('alertdialog')
     expect(prompt).toHaveTextContent(
       'Master Dimmer has no DMX channel yet. Lights in your rigs that use Front PAR stay dark until Front PAR has a Master Dimmer.',
     )
-  })
-
-  it('names every unset channel and says an unset master leaves the rig lights dark', async () => {
-    const noMaster = { ...PAR, channels: { ...PAR.channels, masterDimmer: 0 } }
-    renderPage([noMaster], [rigUsing('par')])
-
-    saveWithStrobeUnset()
-
-    const prompt = await screen.findByRole('alertdialog')
-    expect(prompt).toHaveTextContent(
-      'Master Dimmer and Strobe Speed have no DMX channel yet. Lights in your rigs that use Front PAR stay dark until Front PAR has a Master Dimmer.',
-    )
+    expect(saveMyLights).not.toHaveBeenCalled()
   })
 
   it('saves the light as it stands when the user saves anyway', async () => {
-    renderPage([PAR], [rigUsing('par')])
+    renderPage([NO_MASTER], [rigUsing('par')])
 
-    saveWithStrobeUnset()
+    openAndSave()
     const prompt = await screen.findByRole('alertdialog')
     fireEvent.click(within(prompt).getByRole('button', { name: 'Save anyway' }))
 
@@ -117,33 +94,49 @@ describe('saving a light a rig uses with a channel still at 0', () => {
     expect(saveMyLights).toHaveBeenCalledWith([
       expect.objectContaining({
         id: 'par',
-        channels: expect.objectContaining({ strobeChannel: 0 }),
+        channels: expect.objectContaining({ masterDimmer: 0 }),
       }),
     ])
   })
 
-  it('keeps the editor open with the edit when the user goes back to it', async () => {
-    renderPage([PAR], [rigUsing('par')])
+  it('keeps the editor open when the user goes back to it', async () => {
+    renderPage([NO_MASTER], [rigUsing('par')])
 
-    saveWithStrobeUnset()
+    openAndSave()
     const prompt = await screen.findByRole('alertdialog')
     fireEvent.click(within(prompt).getByRole('button', { name: 'Keep editing' }))
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(screen.getByLabelText<HTMLInputElement>('Use Hardware Strobe Channel?').checked).toBe(
-      true,
-    )
     expect(saveMyLights).not.toHaveBeenCalled()
   })
 
   it('saves without asking when no rig uses the light', async () => {
-    renderPage([PAR], [rigUsing('another-template')])
+    renderPage([NO_MASTER], [rigUsing('another-template')])
 
-    saveWithStrobeUnset()
+    openAndSave()
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(saveMyLights).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('saving a light a rig uses with another channel at 0', () => {
+  it('saves without asking', async () => {
+    renderPage([PAR], [rigUsing('par')])
+
+    fireEvent.click(screen.getByText('Front PAR'))
+    fireEvent.click(screen.getByLabelText('Use Hardware Strobe Channel?'))
+    fireEvent.click(screen.getByText('Save'))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(saveMyLights).toHaveBeenCalledWith([
+      expect.objectContaining({
+        id: 'par',
+        channels: expect.objectContaining({ strobeChannel: 0 }),
+      }),
+    ])
   })
 })

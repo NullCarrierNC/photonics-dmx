@@ -48,27 +48,15 @@ export function sortBaseChannelEntries<T>(entries: Array<[string, T]>): Array<[s
   })
 }
 
-const BASE_CHANNEL_LABELS: Readonly<Record<string, string>> = {
-  masterDimmer: 'Master Dimmer',
-  red: 'Red',
-  green: 'Green',
-  blue: 'Blue',
-  white: 'White',
-  strobeChannel: 'Strobe Speed',
-  pan: 'Pan',
-  tilt: 'Tilt',
-}
+/** What a channel at 0 reads as: one the fixture does not use, which nothing is written for. */
+export const UNUSED_CHANNEL_LABEL = 'Not used'
 
-/**
- * Display names of the base channels a fixture carries with no DMX number (0), in display order.
- * Rig lights built from the fixture leave these channels undriven, and with the master dimmer
- * among them they drive nothing at all.
- */
-export function unassignedBaseChannelLabels(fixture: DmxFixture): string[] {
-  const entries: Array<[string, number]> = Object.entries(fixture.channels)
-  return sortBaseChannelEntries(entries)
-    .filter(([, value]) => value === 0)
-    .map(([name]) => BASE_CHANNEL_LABELS[name] ?? name)
+/** The muted text {@link UNUSED_CHANNEL_LABEL} is shown in. */
+export const UNUSED_CHANNEL_HINT_CLASS = 'text-xs italic text-gray-500 dark:text-gray-400'
+
+/** A channel number as a channel list shows it, with {@link UNUSED_CHANNEL_LABEL} for 0. */
+export function channelNumberText(channel: number): string {
+  return channel === 0 ? UNUSED_CHANNEL_LABEL : String(channel)
 }
 
 /** User-facing labels for each extra-channel type, the single source for these strings. */
@@ -120,19 +108,9 @@ export function extraChannelDisplayLabel(fixture: DmxFixture, index: number): st
 }
 
 /**
- * A fixture is invalid (rendered red) when any base channel number is 0, or any extra channel
- * number is 0 (unassigned). A fixed channel's *value* of 0 is valid, only its channel number
- * counts here.
- */
-export function fixtureHasZeroChannel(fixture: DmxFixture): boolean {
-  const baseZero = Object.values(fixture.channels).some((v) => v === 0)
-  const extraZero = (fixture.extraChannels ?? []).some((ec) => ec.channel === 0)
-  return baseZero || extraZero
-}
-
-/**
  * DMX channel numbers ( >0 ) assigned more than once across the base channels and extra channels,
- * ascending. Powers a non-blocking "assigned more than once" warning; 0 (unassigned) is ignored.
+ * ascending. Powers a non-blocking "assigned more than once" warning, and 0 (not used) is
+ * ignored.
  */
 export function findDuplicateChannelNumbers(fixture: DmxFixture): number[] {
   return findSharedChannelNumbers([fixture])

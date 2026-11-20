@@ -133,9 +133,9 @@ export function migrateFixtureToStrobeChannelSchema(fixture: LegacyDmxFixture): 
  * anything the user added. The publisher's substitution mixer feeds a white extra into the same
  * white stage the named channel used to seed, so the DMX a migrated fixture publishes is unchanged.
  *
- * A white channel of 0 (unassigned) migrates to an extra of 0, which the validity rules already
- * flag exactly as the unassigned base channel did. Returns the input unchanged when no migration
- * is needed, so this is idempotent and cheap to run on every load.
+ * A white channel of 0 migrates to an extra of 0, a channel the fixture does not use. Returns the
+ * input unchanged when no migration is needed, so this is idempotent and cheap to run on every
+ * load.
  */
 export function migrateFixtureWhiteToExtraChannel(fixture: LegacyDmxFixture): {
   fixture: LegacyDmxFixture
@@ -156,8 +156,8 @@ export function migrateFixtureWhiteToExtraChannel(fixture: LegacyDmxFixture): {
     fixture: isLegacyRgbw ? FixtureTypes.RGB : FixtureTypes.RGBMH,
     channels: nextChannels,
   }
-  // A template without a white key keeps its extras untouched. There is no channel number to
-  // carry over, and inventing an unassigned row would fail the fixture's validity check.
+  // A template without a white key keeps its extras untouched, with no channel number to carry
+  // over.
   if (typeof whiteChannel === 'number') {
     const extras = Array.isArray(fixture.extraChannels) ? fixture.extraChannels : []
     next.extraChannels = [{ type: 'white', channel: whiteChannel }, ...extras]

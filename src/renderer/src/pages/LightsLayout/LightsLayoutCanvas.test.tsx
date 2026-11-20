@@ -79,6 +79,44 @@ describe('LightsLayoutCanvas address warning', () => {
   })
 })
 
+describe('LightsLayoutCanvas outside-universe warning', () => {
+  const par = rgbFixture({
+    id: 'tpl-par',
+    name: 'PAR',
+    channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 },
+  })
+  const atTheTop = (id: string, position: number): DmxLight =>
+    rgbLight({
+      id,
+      position,
+      fixtureId: 'tpl-par',
+      channels: { masterDimmer: 510, red: 511, green: 512, blue: 0 },
+    })
+
+  it('says which light does not fit in the universe at its address', () => {
+    renderCanvas([addressed, atTheTop('B', 2)], [par])
+
+    expect(screen.getByText(/does not fit/)).toHaveTextContent(
+      'The light at position 2 does not fit in DMX channels 1 to 512 at its address, so some of its channels are not driven. Move its Master Dimmer channel to use them.',
+    )
+  })
+
+  it('lists every light that does not fit', () => {
+    renderCanvas([atTheTop('C', 4), atTheTop('B', 2)], [par])
+
+    expect(screen.getByText(/do not fit/)).toHaveTextContent(
+      'The lights at positions 2 and 4 do not fit in DMX channels 1 to 512 at their addresses',
+    )
+  })
+
+  it('shows no warning for a channel the template has at 0', () => {
+    const noBlue = { ...par, channels: { ...par.channels, blue: 0 } }
+    renderCanvas([atTheTop('B', 2)], [noBlue])
+
+    expect(screen.queryByText(/not fit/)).toBeNull()
+  })
+})
+
 describe('LightsLayoutCanvas template master warning', () => {
   const noMaster = rgbFixture({
     id: 'tpl-par',

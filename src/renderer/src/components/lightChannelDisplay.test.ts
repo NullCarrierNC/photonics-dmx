@@ -11,12 +11,12 @@ import {
 } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import {
   BASE_CHANNEL_ORDER,
+  channelNumberText,
   extraChannelDisplayLabel,
   findDuplicateChannelNumbers,
   findSharedChannelNumbers,
   findSharedChannelNumbersInConfig,
   fixturesForChannelOccupancyCheck,
-  fixtureHasZeroChannel,
   sortBaseChannelEntries,
 } from './lightChannelDisplay'
 
@@ -98,27 +98,10 @@ describe('extraChannelDisplayLabel', () => {
   })
 })
 
-describe('fixtureHasZeroChannel', () => {
-  const RGB = { masterDimmer: 1, red: 2, green: 3, blue: 4 }
-
-  it('is true when a base channel is 0', () => {
-    expect(fixtureHasZeroChannel(rgbFixture({ channels: { ...RGB, blue: 0 } }))).toBe(true)
-  })
-
-  it('is true when an extra channel is 0', () => {
-    expect(
-      fixtureHasZeroChannel(
-        rgbFixture({ channels: RGB, extraChannels: [{ type: 'amber', channel: 0 }] }),
-      ),
-    ).toBe(true)
-  })
-
-  it('is false for a fixed value of 0 with a valid channel number', () => {
-    expect(
-      fixtureHasZeroChannel(
-        rgbFixture({ channels: RGB, extraChannels: [{ type: 'fixed', channel: 5, value: 0 }] }),
-      ),
-    ).toBe(false)
+describe('channelNumberText', () => {
+  it('shows a channel by its number and one at 0 as not used', () => {
+    expect(channelNumberText(7)).toBe('7')
+    expect(channelNumberText(0)).toBe('Not used')
   })
 })
 

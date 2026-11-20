@@ -16,11 +16,22 @@ import ExtraChannelsEditor from './ExtraChannelsEditor'
 afterEach(() => cleanup())
 
 describe('ExtraChannelsEditor', () => {
-  it('appends a white channel at 0 (invalid-red) on Add Channel', () => {
+  it("appends a white channel past the fixture's highest on Add Channel", () => {
     const onChange = jest.fn()
     render(<ExtraChannelsEditor light={rgbFixture()} onChange={onChange} />)
     fireEvent.click(screen.getByText('+ Add Channel'))
-    expect(onChange).toHaveBeenCalledWith([{ type: 'white', channel: 0 }])
+    expect(onChange).toHaveBeenCalledWith([{ type: 'white', channel: 5 }])
+  })
+
+  it('appends a channel at 0 when the fixture reaches the end of the universe', () => {
+    const onChange = jest.fn()
+    const full = rgbFixture({ extraChannels: [{ type: 'amber', channel: 512 }] })
+    render(<ExtraChannelsEditor light={full} onChange={onChange} />)
+    fireEvent.click(screen.getByText('+ Add Channel'))
+    expect(onChange).toHaveBeenCalledWith([
+      { type: 'amber', channel: 512 },
+      { type: 'white', channel: 0 },
+    ])
   })
 
   it('emits undefined (not []) when the last row is removed', () => {
@@ -110,8 +121,8 @@ describe('ExtraChannelsEditor', () => {
   })
 
   it.each([
-    ['a single channel light', singleChannelFixture(), { type: 'dimmer', channel: 0 }],
-    ['a dedicated strobe', strobeFixture(), { type: 'fixed', channel: 0, value: 0 }],
+    ['a single channel light', singleChannelFixture(), { type: 'dimmer', channel: 2 }],
+    ['a dedicated strobe', strobeFixture(), { type: 'fixed', channel: 3, value: 0 }],
   ] as const)('appends its usual channel on Add Channel for %s', (_label, light, seed) => {
     const onChange = jest.fn()
     render(<ExtraChannelsEditor light={light} onChange={onChange} />)
@@ -169,18 +180,26 @@ describe('ExtraChannelsEditor', () => {
     expect(onChange).toHaveBeenCalledWith([{ type: 'amber', channel: 12 }])
   })
 
-  it('drops the unassigned red as soon as a usable channel is typed, before the field is left', () => {
+  it('marks a channel at 0 as not used, with no error state', () => {
     render(
       <ExtraChannelsEditor
         light={rgbFixture({ extraChannels: [{ type: 'amber', channel: 0 }] })}
         onChange={jest.fn()}
       />,
     )
-    const field = screen.getByLabelText('Amber DMX channel')
-    expect(field.className).toContain('text-red-500')
+    expect(screen.getByLabelText('Amber DMX channel').className).not.toContain('text-red-500')
+    expect(screen.getByText('Not used')).toBeTruthy()
+  })
 
-    fireEvent.change(field, { target: { value: '7' } })
-    expect(field.className).not.toContain('text-red-500')
+  it('shows no held value for a fixed channel at 0', () => {
+    render(
+      <ExtraChannelsEditor
+        light={rgbFixture({ extraChannels: [{ type: 'fixed', channel: 0, value: 40 }] })}
+        onChange={jest.fn()}
+      />,
+    )
+    expect(screen.queryByLabelText('Fixed value held value')).toBeNull()
+    expect(screen.getByText('Not used')).toBeTruthy()
   })
 
   it('accepts a channel number above 255 (the model allows 1–512)', () => {

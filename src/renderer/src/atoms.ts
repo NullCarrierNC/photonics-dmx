@@ -9,6 +9,7 @@ import {
   normalizeFixtureConfig,
   type WireSenderId,
 } from '../../photonics-dmx/types'
+import { templatePlacesRigLights } from '../../photonics-dmx/helpers/rigTemplateSync'
 import type { AudioLightingData } from '../../photonics-dmx/listeners/Audio/AudioTypes'
 import type { Rb3RunningMode } from '../../shared/ipc/listenerTypes'
 import type { CueStateUpdatePayload } from '../../shared/ipc/eventTypes'
@@ -47,30 +48,20 @@ export const myValidDmxLightsAtom = atom((get) => {
   // Get the list of DmxLights from myDmxLightsAtom
   const myDmxLights = get(myDmxLightsAtom)
 
-  // Saved templates whose channel values are all greater than 0
+  // Saved templates with a master dimmer, which is the address their rig lights are placed by.
+  // Any other channel may be at 0, which marks one the fixture does not use.
   const validDmxLights = myDmxLights.filter(isSavedFixture).filter((DmxLight: DmxFixture) => {
-    const { channels } = DmxLight
-
-    // Check if all channel values in the channels object are greater than 0
-    const areChannelsValid = Object.values(channels).every((value) => value > 0)
-
-    // Added channels count too: an unassigned (channel 0) extra makes the light unusable in a rig,
-    // matching the base-channel rule (a fixed channel's *value* of 0 is fine — only the number).
-    const areExtraChannelsValid = (DmxLight.extraChannels ?? []).every((ec) => ec.channel > 0)
-    if (!areExtraChannelsValid) {
+    if (!templatePlacesRigLights(DmxLight)) {
       return false
     }
 
-    // Include configChannels if they exist and ensure their values are valid
+    // A moving head's home position has to be in range too.
     if (DmxLight.config) {
       const cfg = normalizeFixtureConfig(DmxLight.config)
-      const areConfigChannelsValid =
-        cfg.panHome >= 0 && cfg.panHome <= 100 && cfg.tiltHome >= 0 && cfg.tiltHome <= 100
-
-      return areChannelsValid && areConfigChannelsValid
+      return cfg.panHome >= 0 && cfg.panHome <= 100 && cfg.tiltHome >= 0 && cfg.tiltHome <= 100
     }
 
-    return areChannelsValid
+    return true
   })
 
   // Sort the filtered list alphabetically by DmxLight name

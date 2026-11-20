@@ -32,7 +32,7 @@ export function isStorableBrightnessScale(percent: unknown): percent is number {
 }
 
 /**
- * A fixture's DMX channel → scale percent map, or `null` when nothing is scaled. Unassigned and
+ * A fixture's DMX channel → scale percent map, or `null` when nothing is scaled. Unused and
  * unscaled channels are omitted, and the later entry wins on a shared address. The publisher
  * memoises this per fixture object.
  */

@@ -8,6 +8,7 @@ import {
 } from '../types'
 import { isRgbFamilyWithStrobeChannel } from './strobeChannelRigInspection'
 import type {
+  ChannelView,
   DmxFixture,
   DmxLight,
   DmxRig,
@@ -35,8 +36,8 @@ import type {
  *  - The entire channel layout. Every channel except `masterDimmer` is derived as
  *    `rigMasterDimmer + (templateChannel - templateMasterDimmer)`, the same offset model
  *    {@link createDmxLightInstance} and LightChannelsConfig use. Re-laying-out channel offsets in
- *    a template therefore propagates to every rig light using it. An unassigned (0) template
- *    channel stays 0. A template with no master (0) gives its channels no offset, so its rig
+ *    a template therefore propagates to every rig light using it. A template channel at 0 is
+ *    not used and stays 0. A template with no master (0) gives its channels no offset, so its rig
  *    lights keep their own master, derive every other channel as 0 and are `unplaced` until it
  *    has one. A rig light with no usable master address derives every channel as 0.
  *  - `extraChannels`: user-added channels beyond the fixture type's map. `type`/`value`/`scale` are
@@ -65,7 +66,7 @@ import type {
 
 /**
  * Places a template channel on a rig light addressed at `master`, by its offset from the template's
- * own master. A template channel of 0 is unassigned and stays 0. Every channel is 0 when either
+ * own master. A template channel of 0 is not used and stays 0. Every channel is 0 when either
  * master is not an address (0, or outside 1-512): a template with no master gives its channels no
  * offset, and a light with no master has no place in the universe. A result outside 1-512
  * collapses to 0 through {@link clampDerivedDmxChannel}.
@@ -104,7 +105,7 @@ export function deriveExtraChannelsForMaster(
 
 /**
  * Widest offset above the master dimmer that a template occupies, counting base channels and added
- * channels alike. An unassigned (0) extra occupies nothing, and a template with no master places
+ * channels alike. An unused (0) extra occupies nothing, and a template with no master places
  * nothing above it ({@link channelAtOffset}).
  */
 export function templateChannelSpan(template: DmxFixture): number {
@@ -125,7 +126,7 @@ export function templateChannelSpan(template: DmxFixture): number {
 
 /**
  * Highest DMX address a fixture actually occupies, across its base channels and its added channels.
- * Unassigned (0) channels occupy nothing, so a fixture with none returns 0.
+ * Unused (0) channels occupy nothing, so a fixture with none returns 0.
  */
 export function highestChannelUsed(fixture: DmxFixture): number {
   const channels = fixture.channels
@@ -133,6 +134,34 @@ export function highestChannelUsed(fixture: DmxFixture): number {
   for (const value of Object.values(channels)) highest = Math.max(highest, value)
   for (const extra of fixture.extraChannels ?? []) highest = Math.max(highest, extra.channel)
   return Math.max(0, highest)
+}
+
+/**
+ * Labels of the channels a template routes that a rig light placed from it has no address for,
+ * its offset from the light's master landing outside 1 to 512. A channel the template leaves at 0
+ * is one the fixture does not use and is never among them. Empty when either master is not an
+ * address, where the light has no place in the universe at all.
+ */
+export function channelsOutsideUniverse(light: DmxFixture, template: DmxFixture): string[] {
+  const lightChannels: ChannelView = light.channels
+  const templateChannels: ChannelView = template.channels
+  if (
+    !isValidDmxChannel(lightChannels.masterDimmer ?? 0) ||
+    !isValidDmxChannel(templateChannels.masterDimmer ?? 0)
+  ) {
+    return []
+  }
+  const outside: string[] = []
+  for (const [name, channel] of Object.entries(templateChannels)) {
+    if (name !== 'masterDimmer' && channel !== 0 && lightChannels[name] === 0) outside.push(name)
+  }
+  const lightExtras = light.extraChannels ?? []
+  ;(template.extraChannels ?? []).forEach((extra, i) => {
+    if (extra.channel !== 0 && lightExtras[i]?.channel === 0) {
+      outside.push(`extra channel ${i + 1} (${extra.type})`)
+    }
+  })
+  return outside
 }
 
 /**
@@ -149,7 +178,7 @@ export function maxMasterDimmerForTemplate(template: DmxFixture): number {
 /**
  * The template's fixture type with every base channel derived from a master dimmer using the
  * template's own offsets ({@link channelAtOffset}). Results land in the persisted 0/1-512 domain,
- * with an unassigned template channel at 0, every channel but the master at 0 for a template with
+ * with an unused template channel at 0, every channel but the master at 0 for a template with
  * no master, and every channel at 0 for a master that is not an address.
  */
 export function deriveChannelLayoutForMaster(
@@ -244,8 +273,8 @@ export function syncDmxLightWithTemplate(
   // UI that persists an independent per-light channel number (LightChannelsConfig only edits
   // masterDimmer and recomputes the rest), so nothing legitimate is lost by always deriving.
   // Results land in the persisted 0/1-512 domain, so a fixture addressed near the top of the
-  // universe stays saveable; out-of-range channels read as unassigned rather than saturating onto
-  // one address (see {@link clampDerivedDmxChannel}).
+  // universe stays saveable, and an out-of-range channel reads 0 and does not saturate onto one
+  // address (see {@link clampDerivedDmxChannel}).
   const layout = deriveChannelLayoutForMaster(template, rigMaster)
 
   // Strobe speed values belong to an RGB-family fixture with its own strobe channel. A template

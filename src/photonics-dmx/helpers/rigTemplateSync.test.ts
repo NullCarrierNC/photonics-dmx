@@ -15,6 +15,7 @@ import type {
   RgbLight,
 } from '../types'
 import {
+  channelsOutsideUniverse,
   deriveChannelLayoutForMaster,
   deriveExtraChannelsForMaster,
   maxMasterDimmerForTemplate,
@@ -726,6 +727,50 @@ describe('deriveChannelLayoutForMaster', () => {
       })
     },
   )
+})
+
+describe('channelsOutsideUniverse', () => {
+  const template: RgbFixture = {
+    ...baseRgbTemplate,
+    extraChannels: [
+      { type: 'white', channel: 5 },
+      { type: 'amber', channel: 0 },
+    ],
+  }
+  const lightAt = (master: number): DmxLight =>
+    syncDmxLightWithTemplate(
+      { ...baseRgbLight, channels: { ...baseRgbLight.channels, masterDimmer: master } },
+      template,
+    ).light
+
+  it('is empty for a light whose channels all fit', () => {
+    expect(channelsOutsideUniverse(lightAt(508), template)).toEqual([])
+  })
+
+  it('names the base and added channels the address leaves no room for', () => {
+    expect(channelsOutsideUniverse(lightAt(510), template)).toEqual([
+      'blue',
+      'extra channel 1 (white)',
+    ])
+  })
+
+  it('leaves out a channel the template has at 0', () => {
+    const noGreen: RgbFixture = {
+      ...template,
+      channels: { ...template.channels, green: 0 },
+    }
+    const light = syncDmxLightWithTemplate(lightAt(11), noGreen).light
+    expect(channelsOutsideUniverse(light, noGreen)).toEqual([])
+  })
+
+  it('is empty when the light or the template has no master', () => {
+    const noMaster: RgbFixture = {
+      ...template,
+      channels: { ...template.channels, masterDimmer: 0 },
+    }
+    expect(channelsOutsideUniverse(lightAt(0), template)).toEqual([])
+    expect(channelsOutsideUniverse(lightAt(11), noMaster)).toEqual([])
+  })
 })
 
 describe('deriveExtraChannelsForMaster', () => {

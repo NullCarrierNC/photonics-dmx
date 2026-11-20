@@ -6,7 +6,11 @@ import {
   fixtureConfigFieldBounds,
   normalizeFixtureConfig,
 } from '../../../photonics-dmx/types'
-import { sortBaseChannelEntries } from './lightChannelDisplay'
+import {
+  sortBaseChannelEntries,
+  UNUSED_CHANNEL_HINT_CLASS,
+  UNUSED_CHANNEL_LABEL,
+} from './lightChannelDisplay'
 import { DraftNumberField } from './controls/DraftField'
 import { FIELD_CLASS, FIELD_ERROR_CLASS } from './controls/fieldClasses'
 
@@ -54,8 +58,9 @@ const DmxChannels: React.FC<DmxChannelsProps> = ({ light, onChannelChange }) => 
 
     /**
      * The two callers below edit different quantities, so each gets its own bound: DMX channel
-     * *numbers* run 1–512, while config fields are degrees/percent/raw-DMX with their own per-field
-     * ranges.
+     * *numbers* run 1 to 512, with 0 for a channel the fixture does not use, while config fields
+     * are degrees/percent/raw-DMX with their own per-field ranges. The master dimmer is the
+     * address a rig light is placed by, so it has to be a channel.
      */
     const boundsFor = (channelName: string): { min: number; max: number } =>
       allowZero
@@ -63,7 +68,7 @@ const DmxChannels: React.FC<DmxChannelsProps> = ({ light, onChannelChange }) => 
             channelName as keyof FixtureConfig,
             normalizeFixtureConfig(light.config),
           )
-        : { min: 1, max: DMX_CHANNEL_MAX }
+        : { min: channelName === 'masterDimmer' ? 1 : 0, max: DMX_CHANNEL_MAX }
 
     return (
       <div>
@@ -99,6 +104,9 @@ const DmxChannels: React.FC<DmxChannelsProps> = ({ light, onChannelChange }) => 
                 className="h-4 w-4 text-blue-600 border-gray-300 rounded-sm"
               />
             ) : null}
+            {!allowZero && value === 0 && channelName !== 'masterDimmer' && (
+              <span className={UNUSED_CHANNEL_HINT_CLASS}>{UNUSED_CHANNEL_LABEL}</span>
+            )}
           </div>
         ))}
       </div>
@@ -107,7 +115,7 @@ const DmxChannels: React.FC<DmxChannelsProps> = ({ light, onChannelChange }) => 
 
   return (
     <div className="space-y-6">
-      {/* Regular Channels - Do not allow zero */}
+      {/* Regular channels: DMX channel numbers */}
       {renderChannels(light.channels, 'Channels', false)}
 
       {/* Config Channels - Allow zero if they exist */}

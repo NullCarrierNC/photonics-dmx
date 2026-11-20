@@ -119,7 +119,7 @@ export function isExtraChannelType(value: unknown): value is ExtraChannelType {
  */
 export interface ExtraChannel {
   type: ExtraChannelType
-  /** DMX channel number 1-512. 0 means unassigned (same "invalid until set" rule as `channels`). */
+  /** DMX channel number 1-512, or 0 for a channel the fixture does not use. */
   channel: number
   /** Constant DMX output 0-255. Only meaningful when `type === 'fixed'`. */
   value?: number

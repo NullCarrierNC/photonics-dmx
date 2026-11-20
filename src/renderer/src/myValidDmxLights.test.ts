@@ -28,10 +28,10 @@ function fixture(
 const RGB = { masterDimmer: 1, red: 2, green: 3, blue: 4 }
 
 describe('myValidDmxLightsAtom with extra channels', () => {
-  it('excludes a light with an unassigned (channel 0) extra channel', () => {
+  it('includes a light with an extra channel at 0', () => {
     const store = createStore()
-    store.set(myDmxLightsAtom, [fixture('with-unassigned', RGB, [{ type: 'amber', channel: 0 }])])
-    expect(store.get(myValidDmxLightsAtom)).toHaveLength(0)
+    store.set(myDmxLightsAtom, [fixture('with-unused', RGB, [{ type: 'amber', channel: 0 }])])
+    expect(store.get(myValidDmxLightsAtom).map((l) => l.name)).toEqual(['with-unused'])
   })
 
   it('includes a light whose fixed extra has a value of 0 but a valid channel number', () => {
@@ -50,6 +50,18 @@ describe('myValidDmxLightsAtom with extra channels', () => {
 })
 
 describe('myValidDmxLightsAtom', () => {
+  it('includes a light with a base channel at 0', () => {
+    const store = createStore()
+    store.set(myDmxLightsAtom, [fixture('no-green', { ...RGB, green: 0 })])
+    expect(store.get(myValidDmxLightsAtom).map((l) => l.name)).toEqual(['no-green'])
+  })
+
+  it('excludes a light with no master dimmer', () => {
+    const store = createStore()
+    store.set(myDmxLightsAtom, [fixture('no-master', { ...RGB, masterDimmer: 0 })])
+    expect(store.get(myValidDmxLightsAtom)).toHaveLength(0)
+  })
+
   it('excludes a template without an id', () => {
     const store = createStore()
     store.set(myDmxLightsAtom, [{ ...fixture('unsaved', RGB), id: null }, fixture('saved', RGB)])

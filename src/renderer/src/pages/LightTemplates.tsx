@@ -7,7 +7,7 @@ import LightSettingsModal from '../components/LightSettingsModal'
 import LightChannelsPreview from '../components/LightChannelsPreview'
 import { DmxFixture, DmxRig, FixtureTypes, isSavedFixture } from '../../../photonics-dmx/types'
 import { dmxRigsAtom, myDmxLightsAtom, sortedMyDmxLightsAtom } from '@renderer/atoms'
-import { unassignedBaseChannelLabels } from '../components/lightChannelDisplay'
+import { templatePlacesRigLights } from '../../../photonics-dmx/helpers/rigTemplateSync'
 import { saveMyLights } from '../ipcApi'
 import { restartErrorOf, restartFailureMessage } from '../ipc/ipcResult'
 import { useToast } from '../hooks/useToast'
@@ -24,13 +24,6 @@ function placedInARig(rigs: DmxRig[], templateId: string): boolean {
       (light) => light.fixtureId === templateId,
     ),
   )
-}
-
-/** "Red", "Red and Blue", "Red, Green and Blue". */
-function joinNames(names: string[]): string {
-  return names.length === 1
-    ? names[0]
-    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
 /** The DMX Setup tab where each kind of fixture gets its channel template. */
@@ -102,23 +95,17 @@ const LightTemplates = () => {
   }
 
   /**
-   * Asks before saving a light that rigs use while one of its base channels is still at 0. The rig
-   * lights built from it leave that channel undriven, and with no master they stay dark. The user
-   * can still save it.
+   * Asks before saving a light that rigs use while it has no master dimmer channel. The rig lights
+   * built from it are placed by that channel, so they stay dark without one. The user can still
+   * save it.
    */
-  const confirmUnassignedChannels = async (light: DmxFixture): Promise<boolean> => {
-    const unassigned = unassignedBaseChannelLabels(light)
-    if (unassigned.length === 0 || !light.id || !placedInARig(rigs, light.id)) return true
-    const one = unassigned.length === 1
-    const effect =
-      light.channels.masterDimmer === 0
-        ? `Lights in your rigs that use ${light.name} stay dark until ${light.name} has a ` +
-          `Master Dimmer.`
-        : `Lights in your rigs that use ${light.name} won't drive ${one ? 'it' : 'them'} until ` +
-          `you set ${one ? 'it' : 'them'}.`
+  const confirmNoMasterDimmer = async (light: DmxFixture): Promise<boolean> => {
+    if (templatePlacesRigLights(light) || !light.id || !placedInARig(rigs, light.id)) return true
     return confirm({
-      title: one ? 'Channel not set' : 'Channels not set',
-      message: `${joinNames(unassigned)} ${one ? 'has' : 'have'} no DMX channel yet. ${effect}`,
+      title: 'Channel not set',
+      message:
+        `Master Dimmer has no DMX channel yet. Lights in your rigs that use ${light.name} stay ` +
+        `dark until ${light.name} has a Master Dimmer.`,
       confirmLabel: 'Save anyway',
       cancelLabel: 'Keep editing',
     })
@@ -126,7 +113,7 @@ const LightTemplates = () => {
 
   const handleSave = async () => {
     if (!currentLight || saving) return
-    if (!(await confirmUnassignedChannels(currentLight))) return
+    if (!(await confirmNoMasterDimmer(currentLight))) return
     const lightToSave: DmxFixture = {
       ...currentLight,
       id: isSavedFixture(currentLight) ? currentLight.id : crypto.randomUUID(),

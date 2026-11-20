@@ -58,11 +58,32 @@ describe('DmxChannels', () => {
     expect(onChannelChange).toHaveBeenCalledWith('red', 512)
   })
 
-  it('bounds the channel inputs to the whole universe', () => {
+  it('bounds the channel inputs to the whole universe, with 0 for a channel not used', () => {
     render(<DmxChannels light={rgbFixture()} onChannelChange={jest.fn()} />)
     const input = screen.getByLabelText('red:')
-    expect(input.getAttribute('min')).toBe('1')
+    expect(input.getAttribute('min')).toBe('0')
     expect(input.getAttribute('max')).toBe('512')
+  })
+
+  it('needs a channel for the master dimmer', () => {
+    render(<DmxChannels light={rgbFixture()} onChannelChange={jest.fn()} />)
+    expect(screen.getByLabelText('Master Dimmer:').getAttribute('min')).toBe('1')
+  })
+
+  it('marks a channel at 0 as not used, with no error state', () => {
+    const light = rgbFixture({ channels: { masterDimmer: 1, red: 2, green: 0, blue: 4 } })
+    render(<DmxChannels light={light} onChannelChange={jest.fn()} />)
+
+    expect(screen.getAllByText('Not used')).toHaveLength(1)
+    expect(screen.getByLabelText('green:').className).not.toContain('text-red-500')
+  })
+
+  it('shows a master dimmer at 0 as an error and not as unused', () => {
+    const light = rgbFixture({ channels: { masterDimmer: 0, red: 2, green: 3, blue: 4 } })
+    render(<DmxChannels light={light} onChannelChange={jest.fn()} />)
+
+    expect(screen.queryByText('Not used')).toBeNull()
+    expect(screen.getByLabelText('Master Dimmer:').className).toContain('text-red-500')
   })
 
   it('bounds a config field by its own range rather than the channel range', () => {

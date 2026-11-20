@@ -46,7 +46,7 @@ export interface FixtureFault {
   kind: FixtureFaultKind
 }
 
-/** A channel number as stored: 1-512, or 0 for unassigned. */
+/** A channel number as stored: 1-512, or 0 for a channel the fixture does not use. */
 function isStoredChannel(value: unknown): value is number {
   return (
     typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= DMX_CHANNEL_MAX

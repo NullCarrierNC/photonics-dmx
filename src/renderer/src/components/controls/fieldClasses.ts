@@ -5,5 +5,5 @@ const FIELD_FRAME =
 /** A text, number or select field, readable in light and dark mode. */
 export const FIELD_CLASS = `${FIELD_FRAME} text-gray-900 dark:text-white`
 
-/** A field holding a value that needs fixing, such as an unassigned DMX channel. */
+/** A field holding a value that needs fixing, such as a master dimmer with no DMX channel. */
 export const FIELD_ERROR_CLASS = `${FIELD_FRAME} text-red-500 font-bold`

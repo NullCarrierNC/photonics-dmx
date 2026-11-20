@@ -66,6 +66,15 @@ describe('LightsDmxChannelsPreview extra channels', () => {
     expect(within(row).getByText('42')).toBeInTheDocument()
   })
 
+  it('shows a channel at 0 as not used, with no live value', () => {
+    const l = light({ ...RGB, green: 0 }, [{ type: 'white', channel: 0 }])
+    render(<LightsDmxChannelsPreview lightingConfig={config(l)} dmxValues={{ 2: 100 }} />)
+
+    expect(screen.getAllByText('(not used)')).toHaveLength(2)
+    const greenRow = screen.getByText(/^green/).closest('li') as HTMLElement
+    expect(greenRow).toHaveTextContent(/^green \(not used\):$/)
+  })
+
   it('renders only base channels for a fixture with no extras', () => {
     const l = light(RGB)
     render(<LightsDmxChannelsPreview lightingConfig={config(l)} dmxValues={{}} />)
