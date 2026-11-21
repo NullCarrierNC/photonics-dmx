@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 9,
+  "cueVersion": 10,
   "mode": "yarg",
   "group": {
     "id": "yarg-fade",
@@ -615,7 +615,7 @@
     {
       "id": "cue-fade-sil",
       "name": "Silhouettes",
-      "description": "Front stays dark while the back glows and breathes green",
+      "description": "Front stays dark while the back glows and breathes green. With no back row, the front breathes green",
       "cueType": "Silhouettes",
       "style": "primary",
       "kind": "lighting",
@@ -828,9 +828,165 @@
               "source": "literal",
               "value": 0
             }
+          },
+          {
+            "id": "fade-sil-front-a",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "green"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "low"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 1200
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "sinInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 0
+            }
+          },
+          {
+            "id": "fade-sil-front-b",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "green"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "mix"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 1200
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "sinInOut"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
-        "logic": [],
+        "logic": [
+          {
+            "id": "fade-sil-back-count",
+            "type": "logic",
+            "logicType": "config-data",
+            "dataProperty": "back-lights-count",
+            "assignTo": "backLightCount"
+          },
+          {
+            "id": "fade-sil-has-back",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": ">",
+            "left": {
+              "source": "variable",
+              "name": "backLightCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 0
+            }
+          }
+        ],
         "eventRaisers": [],
         "eventListeners": [],
         "effectRaisers": [],
@@ -839,7 +995,16 @@
       "connections": [
         {
           "from": "fade-sil-called",
-          "to": "fade-sil-front"
+          "to": "fade-sil-back-count"
+        },
+        {
+          "from": "fade-sil-back-count",
+          "to": "fade-sil-has-back"
+        },
+        {
+          "from": "fade-sil-has-back",
+          "to": "fade-sil-front",
+          "fromPort": "true"
         },
         {
           "from": "fade-sil-front",
@@ -848,25 +1013,50 @@
         {
           "from": "fade-sil-a",
           "to": "fade-sil-b"
+        },
+        {
+          "from": "fade-sil-has-back",
+          "to": "fade-sil-front-a",
+          "fromPort": "false"
+        },
+        {
+          "from": "fade-sil-front-a",
+          "to": "fade-sil-front-b"
         }
       ],
       "layout": {
         "nodePositions": {
           "fade-sil-called": {
-            "x": -7.9175300393253565,
-            "y": -3.456059791147709
+            "x": 0,
+            "y": 0
+          },
+          "fade-sil-back-count": {
+            "x": 0,
+            "y": 110
+          },
+          "fade-sil-has-back": {
+            "x": 0,
+            "y": 250
           },
           "fade-sil-front": {
-            "x": 5.242475291714072,
-            "y": 105.07612666487694
+            "x": -180,
+            "y": 400
           },
           "fade-sil-a": {
-            "x": 6.816255658864975,
-            "y": 252.57823166251183
+            "x": -180,
+            "y": 545
           },
           "fade-sil-b": {
-            "x": 0.4238902051001787,
-            "y": 392.91709968075156
+            "x": -180,
+            "y": 690
+          },
+          "fade-sil-front-a": {
+            "x": 180,
+            "y": 400
+          },
+          "fade-sil-front-b": {
+            "x": 180,
+            "y": 545
           }
         },
         "viewport": {
@@ -874,7 +1064,16 @@
           "y": 97.95211004139856,
           "zoom": 0.75
         }
-      }
+      },
+      "variables": [
+        {
+          "name": "backLightCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        }
+      ]
     },
     {
       "id": "cue-fade-silsp",
