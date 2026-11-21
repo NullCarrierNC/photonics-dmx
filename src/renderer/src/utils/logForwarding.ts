@@ -43,19 +43,40 @@ function toEntry(
   }
 }
 
-/** The last forwarded entry's level, scope and message, and how many repeats of it followed. */
+/** Characters of an entry's first data argument that tell one repeated entry from another. */
+const RUN_DETAIL_CHARS = 200
+
+/**
+ * The first data argument as a short key: an error as its name and message, a string as its first
+ * line, anything else as the empty string.
+ */
+function runDetail(data: unknown[]): string {
+  const first = data[0]
+  if (first instanceof Error) return `${first.name}: ${first.message}`.slice(0, RUN_DETAIL_CHARS)
+  if (typeof first !== 'string') return ''
+  const head = first.slice(0, RUN_DETAIL_CHARS)
+  const lineEnd = head.indexOf('\n')
+  return lineEnd === -1 ? head : head.slice(0, lineEnd)
+}
+
+/**
+ * The last forwarded entry's level, scope, message and detail, and how many repeats of it
+ * followed. The detail keeps two different errors logged under one message apart.
+ */
 interface Run {
   level: ForwardedLogLevel
   scope: string
   message: string
+  detail: string
   repeats: number
 }
 
 /**
  * Forwards up to `burst` warnings and `burst` errors in each window and counts the rest, then
- * sends one line with that count when the window ends. An entry with the same level, scope and
- * message as the one forwarded just before it is counted instead, and that count goes out as one
- * entry when a different entry arrives or the window ends.
+ * sends one line with that count when the window ends. An entry with the same level, scope,
+ * message and detail as the one forwarded just before it in the same window is counted instead,
+ * and that count goes out as one entry when a different entry arrives or the window ends. The
+ * first entry of each window is forwarded in full.
  */
 function createRateLimitedForwarder() {
   let windowEndsAt = 0
@@ -85,6 +106,7 @@ function createRateLimitedForwarder() {
     if (reportTimer !== null) clearTimeout(reportTimer)
     reportTimer = null
     sendRepeats()
+    run = null
     const count = dropped
     dropped = 0
     sent.warn = 0
@@ -111,13 +133,19 @@ function createRateLimitedForwarder() {
       endWindow()
       windowEndsAt = now + windowMs
     }
-    if (run?.level === level && run.scope === scope && run.message === message) {
+    const detail = runDetail(data)
+    if (
+      run?.level === level &&
+      run.scope === scope &&
+      run.message === message &&
+      run.detail === detail
+    ) {
       run.repeats += 1
     } else {
       sendRepeats()
       if (sent[level] < burst) {
         sent[level] += 1
-        run = { level, scope, message, repeats: 0 }
+        run = { level, scope, message, detail, repeats: 0 }
         trySend(() => toEntry(level, scope, message, data))
         return
       }

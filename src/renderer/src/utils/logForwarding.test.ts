@@ -140,7 +140,7 @@ describe('renderer log forwarding', () => {
     ])
   })
 
-  it('sends the repeat count when the window ends and keeps counting after it', () => {
+  it('sends the repeat count when the window ends and starts the next window in full', () => {
     const { windowMs } = RENDERER_LOG_LIMITS
     for (let i = 0; i < 10; i++) log.warn('Layout shifted')
 
@@ -156,12 +156,103 @@ describe('renderer log forwarding', () => {
         message: 'Repeated 9 more times: Layout shifted',
         details: [],
       },
+      { level: 'warn', scope: 'CueEditor', message: 'Layout shifted', details: [] },
       {
         level: 'warn',
         scope: 'CueEditor',
-        message: 'Repeated 3 more times: Layout shifted',
+        message: 'Repeated 2 more times: Layout shifted',
         details: [],
       },
+    ])
+  })
+
+  it('forwards two different uncaught errors each with its own stack', () => {
+    const first = errorWithStack('render loop')
+    const second = errorWithStack('invoke refused')
+
+    window.dispatchEvent(new ErrorEvent('error', { error: first, message: first.message }))
+    window.dispatchEvent(new ErrorEvent('error', { error: second, message: second.message }))
+
+    expect(forwarded()).toEqual([
+      { level: 'error', scope: 'Window', message: 'Uncaught error', details: [first.stack] },
+      { level: 'error', scope: 'Window', message: 'Uncaught error', details: [second.stack] },
+    ])
+  })
+
+  it('counts the same uncaught error thrown three times in one window as two repeats', () => {
+    const { windowMs } = RENDERER_LOG_LIMITS
+    const thrown = errorWithStack('render loop')
+
+    for (let i = 0; i < 3; i++) {
+      window.dispatchEvent(new ErrorEvent('error', { error: thrown, message: thrown.message }))
+    }
+
+    expect(forwarded()).toHaveLength(1)
+
+    jest.advanceTimersByTime(windowMs)
+
+    expect(forwarded()).toEqual([
+      { level: 'error', scope: 'Window', message: 'Uncaught error', details: [thrown.stack] },
+      {
+        level: 'error',
+        scope: 'Window',
+        message: 'Repeated 2 more times: Uncaught error',
+        details: [],
+      },
+    ])
+  })
+
+  it('forwards the same uncaught error in full again once its window has ended', () => {
+    const { windowMs } = RENDERER_LOG_LIMITS
+    const thrown = errorWithStack('render loop')
+    const uncaught = { level: 'error', scope: 'Window', message: 'Uncaught error' }
+
+    window.dispatchEvent(new ErrorEvent('error', { error: thrown, message: thrown.message }))
+    jest.advanceTimersByTime(windowMs)
+    window.dispatchEvent(new ErrorEvent('error', { error: thrown, message: thrown.message }))
+
+    expect(forwarded()).toEqual([
+      { ...uncaught, details: [thrown.stack] },
+      { ...uncaught, details: [thrown.stack] },
+    ])
+  })
+
+  it('forwards one message with two different text details as two entries', () => {
+    const panel = createLogger('ErrorBoundary')
+
+    panel.error('[Panel] Caught error:', 'TypeError: rig is undefined\n    at Panel')
+    panel.error('[Panel] Caught error:', 'RangeError: index out of range\n    at Panel')
+
+    expect(forwarded()).toEqual([
+      {
+        level: 'error',
+        scope: 'ErrorBoundary',
+        message: '[Panel] Caught error:',
+        details: ['TypeError: rig is undefined\n    at Panel'],
+      },
+      {
+        level: 'error',
+        scope: 'ErrorBoundary',
+        message: '[Panel] Caught error:',
+        details: ['RangeError: index out of range\n    at Panel'],
+      },
+    ])
+  })
+
+  it('counts an entry with no data after the same entry as a repeat', () => {
+    log.warn('Layout shifted')
+    log.warn('Layout shifted')
+    log.error('Save failed')
+
+    expect(forwarded()).toEqual([
+      { level: 'warn', scope: 'CueEditor', message: 'Layout shifted', details: [] },
+      {
+        level: 'warn',
+        scope: 'CueEditor',
+        message: 'Repeated 1 more times: Layout shifted',
+        details: [],
+      },
+      { level: 'error', scope: 'CueEditor', message: 'Save failed', details: [] },
     ])
   })
 
