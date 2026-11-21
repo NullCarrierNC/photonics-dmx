@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 6,
+  "cueVersion": 7,
   "mode": "yarg",
   "group": {
     "id": "yarg-symmetry",
@@ -175,14 +175,14 @@
             "id": "cue-sym-fallback-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-fallback-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -277,14 +277,14 @@
             "id": "cue-sym-fallback-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-fallback-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -1319,14 +1319,14 @@
             "id": "cue-sym-intro-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-intro-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -1421,14 +1421,14 @@
             "id": "cue-sym-intro-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-intro-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -2968,14 +2968,14 @@
             "id": "cue-sym-silhouettes-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-silhouettes-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -3070,14 +3070,14 @@
             "id": "cue-sym-silhouettes-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-silhouettes-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -3894,14 +3894,14 @@
             "id": "cue-sym-flare-fast-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-flare-fast-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -3996,14 +3996,14 @@
             "id": "cue-sym-flare-fast-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-flare-fast-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -4905,14 +4905,14 @@
             "id": "cue-sym-flare-slow-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-flare-slow-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -5007,14 +5007,14 @@
             "id": "cue-sym-flare-slow-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-flare-slow-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -6189,14 +6189,14 @@
             "id": "cue-sym-menu-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-menu-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -6291,14 +6291,14 @@
             "id": "cue-sym-menu-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-menu-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -7671,14 +7671,14 @@
             "id": "cue-sym-score-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-score-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -7773,14 +7773,14 @@
             "id": "cue-sym-score-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-score-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -8544,14 +8544,14 @@
             "id": "cue-sym-warm-automatic-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-warm-automatic-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -8646,14 +8646,14 @@
             "id": "cue-sym-warm-automatic-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-warm-automatic-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -10215,14 +10215,14 @@
             "id": "cue-sym-warm-manual-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-warm-manual-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -10317,14 +10317,14 @@
             "id": "cue-sym-warm-manual-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-warm-manual-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -11126,14 +11126,14 @@
             "id": "cue-sym-cool-automatic-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-cool-automatic-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -11228,14 +11228,14 @@
             "id": "cue-sym-cool-automatic-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-cool-automatic-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -12797,14 +12797,14 @@
             "id": "cue-sym-cool-manual-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-cool-manual-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -12899,14 +12899,14 @@
             "id": "cue-sym-cool-manual-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-cool-manual-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -14044,14 +14044,14 @@
             "id": "cue-sym-harmony-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-harmony-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -14146,14 +14146,14 @@
             "id": "cue-sym-harmony-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-harmony-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -16058,14 +16058,14 @@
             "id": "cue-sym-searchlights-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-searchlights-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -16160,14 +16160,14 @@
             "id": "cue-sym-searchlights-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-searchlights-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -18697,14 +18697,14 @@
             "id": "cue-sym-sweep-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-sweep-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -18799,14 +18799,14 @@
             "id": "cue-sym-sweep-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-sweep-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -20802,14 +20802,14 @@
             "id": "cue-sym-bre-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-bre-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -20904,14 +20904,14 @@
             "id": "cue-sym-bre-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-bre-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -22225,14 +22225,14 @@
             "id": "cue-sym-default-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-default-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -22327,14 +22327,14 @@
             "id": "cue-sym-default-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-default-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -23503,14 +23503,14 @@
             "id": "cue-sym-stomp-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-stomp-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -23605,14 +23605,14 @@
             "id": "cue-sym-stomp-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-stomp-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -24178,12 +24178,12 @@
           },
           "cue-sym-stomp-note-4": {
             "x": 420.310453414917,
-            "y": -162.83647829201072
+            "y": -582.8364782920107
           }
         },
         "viewport": {
           "x": -241.49641624186188,
-          "y": -458.65576912334654,
+          "y": -406.15576912334654,
           "zoom": 0.75
         }
       },
@@ -24881,14 +24881,14 @@
             "id": "cue-sym-dischord-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-dischord-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -24983,14 +24983,14 @@
             "id": "cue-sym-dischord-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-dischord-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -28521,14 +28521,14 @@
             "id": "cue-sym-frenzy-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-frenzy-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -28623,14 +28623,14 @@
             "id": "cue-sym-frenzy-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-frenzy-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -30177,14 +30177,14 @@
             "id": "cue-sym-silspot-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-silspot-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -30279,14 +30279,14 @@
             "id": "cue-sym-silspot-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-silspot-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -31840,14 +31840,14 @@
             "id": "cue-sym-verse-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-verse-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -31942,14 +31942,14 @@
             "id": "cue-sym-verse-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-verse-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
@@ -33224,14 +33224,14 @@
             "id": "cue-sym-chorus-front-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-inner-half-major",
+            "dataProperty": "front-lights-inner-half-minor",
             "assignTo": "frontInner"
           },
           {
             "id": "cue-sym-chorus-front-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "front-lights-outter-half-minor",
+            "dataProperty": "front-lights-outter-half-major",
             "assignTo": "frontOuter"
           },
           {
@@ -33326,14 +33326,14 @@
             "id": "cue-sym-chorus-back-split-inner",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-inner-half-major",
+            "dataProperty": "back-lights-inner-half-minor",
             "assignTo": "backInner"
           },
           {
             "id": "cue-sym-chorus-back-split-outer",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "back-lights-outter-half-minor",
+            "dataProperty": "back-lights-outter-half-major",
             "assignTo": "backOuter"
           },
           {
