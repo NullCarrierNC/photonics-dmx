@@ -3,6 +3,7 @@
  * motion domain for each.
  */
 import type { PreferredCueEntry } from '../../photonics-dmx/cues/registries/preferredCueRoll'
+import { CueType } from '../../photonics-dmx/cues/types/cueTypeCatalog'
 import type { CueGroupWeights } from '../../shared/cueGroupWeights'
 
 export const CUE_DOMAINS = [
@@ -52,6 +53,25 @@ export interface CueDomainPrefs {
   groupWeights?: CueGroupWeights
 }
 
+/** The cue types each bundled YARG lighting library ships turned off, by group id. */
+export const YARG_CUES_SHIPPED_OFF: Readonly<Record<string, readonly CueType[]>> = {
+  'yarg-fade': [CueType.Verse, CueType.Chorus],
+  'yarg-sweeps': [CueType.Verse, CueType.Chorus],
+  'yarg-symmetry': [CueType.Verse, CueType.Chorus],
+  'yarg-wash': [CueType.Verse, CueType.Chorus],
+}
+
+/** The cues shipped off as a disabled-cue map, freshly allocated so no caller shares the table. */
+function yargCuesShippedOff(): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(YARG_CUES_SHIPPED_OFF).map(([groupId, cueTypes]) => [groupId, [...cueTypes]]),
+  )
+}
+
+/**
+ * A domain's defaults with `overrides` laid over them. A `disabledCues` override replaces the
+ * default map whole, so a cue the stored map leaves on stays on.
+ */
 export function createDefaultCueDomainPrefs(
   domain: CueDomain,
   overrides: Partial<CueDomainPrefs> = {},
@@ -59,7 +79,7 @@ export function createDefaultCueDomainPrefs(
   const base: CueDomainPrefs = {
     enabledGroups: domain === 'yarg' ? ['yarg-stagekit'] : [],
     knownGroups: [],
-    disabledCues: {},
+    disabledCues: domain === 'yarg' ? yargCuesShippedOff() : {},
   }
   if (domain === 'yarg' || domain === 'rb3') {
     base.selectionMode = 'withinSong'
@@ -74,7 +94,7 @@ export function createDefaultCueDomainPrefs(
   return {
     ...base,
     ...overrides,
-    disabledCues: { ...base.disabledCues, ...overrides.disabledCues },
+    disabledCues: overrides.disabledCues ? { ...overrides.disabledCues } : base.disabledCues,
   }
 }
 
