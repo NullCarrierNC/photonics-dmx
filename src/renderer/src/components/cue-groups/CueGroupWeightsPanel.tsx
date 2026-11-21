@@ -6,9 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createLogger } from '../../../../shared/logger'
 import type { IpcEventChannel } from '../../../../shared/ipcTypes'
 import {
-  CUE_GROUP_WEIGHT_DEFAULT,
   CUE_GROUP_WEIGHT_MAX,
   cueGroupWeightOf,
+  defaultCueGroupWeight,
   type CueGroupWeights,
 } from '../../../../shared/cueGroupWeights'
 import type { CueDomain } from '../../../../services/configuration/cueDomainTypes'
@@ -176,7 +176,7 @@ export function CueGroupWeightsPanel<G extends CueGroupRowData>({
     )
   }
   const allDefault = enabledGroups.every(
-    (g) => cueGroupWeightOf(state.weights, g.id) === CUE_GROUP_WEIGHT_DEFAULT,
+    (g) => cueGroupWeightOf(state.weights, g.id) === defaultCueGroupWeight(g.id),
   )
 
   return (
@@ -220,7 +220,7 @@ export function CueGroupWeightsPanel<G extends CueGroupRowData>({
             className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50"
             onClick={resetShown}
             disabled={busy || allDefault}>
-            Reset to equal weights
+            Reset to default weights
           </button>
         </>
       )}
