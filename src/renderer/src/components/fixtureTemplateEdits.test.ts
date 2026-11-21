@@ -206,6 +206,102 @@ describe('withFixtureType to a custom light', () => {
     expect(withFixtureType(rgbMovingHeadFixture(), FixtureTypes.CUSTOM).config).toBeUndefined()
   })
 
+  it('leads with the dimmer channel of an ordinary RGB fixture', () => {
+    const next = withFixtureType(
+      rgbFixture({ channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 } }),
+      FixtureTypes.CUSTOM,
+    )
+
+    expect(next.extraChannels).toEqual([
+      { type: 'dimmer', channel: 1 },
+      { type: 'red', channel: 2 },
+      { type: 'green', channel: 3 },
+      { type: 'blue', channel: 4 },
+    ])
+  })
+
+  describe('from a fixture with no dimmer of its own', () => {
+    it('adds no dimmer channel and leads with the colour on the master address', () => {
+      const next = withFixtureType(
+        rgbFixture({
+          channels: { masterDimmer: 1, red: 1, green: 2, blue: 3 },
+          brightnessScaling: { red: 80, blue: 60 },
+        }),
+        FixtureTypes.CUSTOM,
+      )
+
+      expect(next.extraChannels).toEqual([
+        { type: 'red', channel: 1, scale: 80 },
+        { type: 'green', channel: 2 },
+        { type: 'blue', channel: 3, scale: 60 },
+      ])
+      expect(anchorChannel(next)).toBe(1)
+    })
+
+    it('leads with the colour on the master address ahead of the others', () => {
+      const next = withFixtureType(
+        rgbFixture({ channels: { masterDimmer: 3, red: 1, green: 2, blue: 3 } }),
+        FixtureTypes.CUSTOM,
+      )
+
+      expect(next.extraChannels?.map((row) => row.type)).toEqual(['blue', 'red', 'green'])
+      expect(anchorChannel(next)).toBe(3)
+    })
+
+    it('leads with an added fixed channel on the master address', () => {
+      const next = withFixtureType(
+        rgbFixture({
+          channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 },
+          extraChannels: [
+            { type: 'white', channel: 5 },
+            { type: 'fixed', channel: 1, value: 200 },
+          ],
+        }),
+        FixtureTypes.CUSTOM,
+      )
+
+      expect(next.extraChannels).toEqual([
+        { type: 'fixed', channel: 1, value: 200 },
+        { type: 'red', channel: 2 },
+        { type: 'green', channel: 3 },
+        { type: 'blue', channel: 4 },
+        { type: 'white', channel: 5 },
+      ])
+      expect(anchorChannel(next)).toBe(1)
+    })
+
+    it('leads with the strobe speed channel on the master address and keeps its speeds', () => {
+      const speeds = { slow: 1, medium: 2, fast: 3, fastest: 4 }
+      const next = withFixtureType(
+        rgbFixture({
+          channels: { masterDimmer: 1, red: 2, green: 3, blue: 4, strobeChannel: 1 },
+          strobeValues: speeds,
+        }),
+        FixtureTypes.CUSTOM,
+      )
+
+      expect(next.extraChannels).toEqual([
+        { type: 'strobe', channel: 1 },
+        { type: 'red', channel: 2 },
+        { type: 'green', channel: 3 },
+        { type: 'blue', channel: 4 },
+      ])
+      expect(anchorChannel(next)).toBe(1)
+      expect(next.strobeValues).toEqual(speeds)
+    })
+
+    it('keeps the dimmer channel when no channel it carries holds the master address', () => {
+      const next = withFixtureType(
+        rgbMovingHeadFixture({
+          channels: { masterDimmer: 5, red: 1, green: 2, blue: 3, pan: 5, tilt: 6 },
+        }),
+        FixtureTypes.CUSTOM,
+      )
+
+      expect(next.extraChannels?.[0]).toEqual({ type: 'dimmer', channel: 5 })
+    })
+  })
+
   it('goes back to an RGB fixture with its channels at 0 and its added channels kept', () => {
     const custom = customFixture({ extraChannels: [{ type: 'red', channel: 1 }] })
     const next = withFixtureType(custom, FixtureTypes.RGB)

@@ -4,6 +4,7 @@ import {
   buildMasterChannelPlan,
   CONSOLE_CHANNEL_PLAN,
   foldsIntensityIntoColour,
+  intensityChannels,
   masterDimmerKind,
   MasterOutputPlans,
 } from '../../controllers/masterOutputChannels'
@@ -122,6 +123,89 @@ describe('a custom light', () => {
   it('takes the master level on its dimmer channels, or on its colour without one', () => {
     expect([...buildMasterChannelPlan([withDimmers]).level]).toEqual([4, 5])
     expect([...buildMasterChannelPlan([colourOnly]).level]).toEqual([1, 2])
+  })
+
+  describe('with a dimmer channel on the address of another of its channels', () => {
+    const onRed = customLight({
+      extraChannels: [
+        { type: 'dimmer', channel: 1 },
+        { type: 'red', channel: 1 },
+        { type: 'green', channel: 2 },
+        { type: 'blue', channel: 3 },
+      ],
+    })
+    const onFixed = customLight({
+      extraChannels: [
+        { type: 'dimmer', channel: 1 },
+        { type: 'fixed', channel: 1, value: 200 },
+        { type: 'red', channel: 2 },
+      ],
+    })
+    const onStrobe = customLight({
+      extraChannels: [
+        { type: 'dimmer', channel: 1 },
+        { type: 'strobe', channel: 1 },
+        { type: 'red', channel: 2 },
+        { type: 'green', channel: 3 },
+        { type: 'blue', channel: 4 },
+      ],
+    })
+
+    it.each([
+      ['a colour', onRed],
+      ['a fixed', onFixed],
+      ['a strobe speed', onStrobe],
+    ])('folds its intensity into its colour on %s channel address', (_label, light) => {
+      expect(intensityChannels(light)).toEqual([])
+      expect(foldsIntensityIntoColour(light)).toBe(true)
+    })
+
+    it('takes the master level on its colour channels', () => {
+      expect([...buildMasterChannelPlan([onRed]).level]).toEqual([1, 2, 3])
+      expect([...buildMasterChannelPlan([onFixed]).level]).toEqual([2])
+      expect([...buildMasterChannelPlan([onStrobe]).level]).toEqual([2, 3, 4])
+    })
+
+    it('carries its intensity on another dimmer channel with its address to itself', () => {
+      const light = customLight({
+        extraChannels: [
+          { type: 'dimmer', channel: 1 },
+          { type: 'red', channel: 1 },
+          { type: 'dimmer', channel: 5 },
+        ],
+      })
+
+      expect(intensityChannels(light)).toEqual([5])
+      expect(foldsIntensityIntoColour(light)).toBe(false)
+      expect([...buildMasterChannelPlan([light]).level]).toEqual([5])
+    })
+  })
+
+  it('carries its intensity on a dimmer channel with its address to itself', () => {
+    const light = customLight({
+      extraChannels: [
+        { type: 'dimmer', channel: 1 },
+        { type: 'red', channel: 2 },
+        { type: 'green', channel: 3 },
+        { type: 'blue', channel: 4 },
+      ],
+    })
+
+    expect(intensityChannels(light)).toEqual([1])
+    expect(foldsIntensityIntoColour(light)).toBe(false)
+    expect([...buildMasterChannelPlan([light]).level]).toEqual([1])
+  })
+
+  it('counts a dimmer channel beside another channel left at 0', () => {
+    const light = customLight({
+      extraChannels: [
+        { type: 'dimmer', channel: 1 },
+        { type: 'red', channel: 0 },
+        { type: 'green', channel: 2 },
+      ],
+    })
+
+    expect(intensityChannels(light)).toEqual([1])
   })
 })
 

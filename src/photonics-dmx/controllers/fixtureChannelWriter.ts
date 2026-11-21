@@ -14,9 +14,35 @@ import {
 import { buildBrightnessScaleMap, scaleDmxValueByPercent } from '../helpers/brightnessScaling'
 import { hasHardwareStrobeChannel } from '../helpers/strobeChannelRigInspection'
 import { channelsOutsideUniverse, resolveStrobeValues } from '../helpers/rigTemplateSync'
-import { foldsIntensityIntoColour } from './masterOutputChannels'
+import { foldsIntensityIntoColour, intensityDimmerRows } from './masterOutputChannels'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('FixtureChannelWriter')
+
+/** A fixture's added dimmer channels, by what the writer puts on them. */
+interface DimmerChannelWrites {
+  /** Held open at full, ahead of the other channels. */
+  readonly open: readonly number[]
+  /** Given the intensity, after the other channels. */
+  readonly driven: readonly number[]
+}
+
+/**
+ * Splits a fixture's added dimmer channels. One with a master dimmer of its own drives every one.
+ * A dimmerless fixture and a custom light drive the ones that carry the intensity
+ * ({@link intensityDimmerRows}) and hold the rest open.
+ */
+function dimmerChannelWrites(fixture: DmxFixture, dimmerless: boolean): DimmerChannelWrites {
+  const drivesAll = !isCustomFixture(fixture) && !dimmerless
+  const carrying = drivesAll ? [] : intensityDimmerRows(fixture)
+  const open: number[] = []
+  const driven: number[] = []
+  for (const extra of fixture.extraChannels ?? []) {
+    if (extra.type !== 'dimmer') continue
+    if (drivesAll || carrying.includes(extra)) driven.push(extra.channel)
+    else open.push(extra.channel)
+  }
+  return { open, driven }
+}
 
 /**
  * Whether a fixture's own strobe-speed channel chops while `slot` is active: a light in its rig's
@@ -83,6 +109,8 @@ export class FixtureChannelWriter {
   private _scaleMaps = new WeakMap<DmxFixture, Map<number, number> | null>()
   /** Whether a fixture's colour takes its intensity, keyed on identity like {@link _mixPlans}. */
   private _foldsIntensity = new WeakMap<DmxFixture, boolean>()
+  /** Each fixture's added dimmer channels, keyed on identity like {@link _mixPlans}. */
+  private _dimmerChannels = new WeakMap<DmxFixture, DimmerChannelWrites>()
 
   // Where writes land, re-pointed per rig and per light.
   private _wireBuffers: ReadonlyArray<Record<number, number>> = []
@@ -141,14 +169,12 @@ export class FixtureChannelWriter {
     colour.green = scaleByLevel(output.green, level)
     colour.blue = scaleByLevel(output.blue, level)
 
-    // A dimmerless fixture's added dimmer channels stay open, so a dimmer wired there shows the
-    // colour the intensity is already folded into. They go first, so any other channel of the
-    // fixture on the same address keeps its own value.
-    if (dimmerless) {
-      for (const extra of fixture.extraChannels ?? []) {
-        if (extra.type === 'dimmer') this._writeUsed(extra.channel, 255, 'dimmer channel')
-      }
-    }
+    // The added dimmer channels that carry no intensity stay open: every one of a dimmerless
+    // fixture, and one of a custom light on the address of another of its channels. A dimmer
+    // wired there shows the colour as the writer puts it out. They go first, so any other channel
+    // of the fixture on the same address keeps its own value.
+    const dimmerChannels = this._dimmerChannelsOf(fixture, dimmerless)
+    for (const channel of dimmerChannels.open) this._writeUsed(channel, 255, 'dimmer channel')
 
     // With a plan, the mixer owns the colour channels (named red, green, blue and white, plus any
     // extras). It splits the rgb into the fixture's declared emitters and writes what is left back
@@ -198,13 +224,9 @@ export class FixtureChannelWriter {
       this._writeUsed(channelNumber, value, channelName)
     }
 
-    // Added dimmer channels carry the master dimmer's value on a fixture with a dimmer of its own.
-    if (!dimmerless) {
-      for (const extra of fixture.extraChannels ?? []) {
-        if (extra.type === 'dimmer') {
-          this._writeUsed(extra.channel, output.intensity, 'dimmer channel')
-        }
-      }
+    // The other added dimmer channels carry the intensity, as a master dimmer of its own does.
+    for (const channel of dimmerChannels.driven) {
+      this._writeUsed(channel, output.intensity, 'dimmer channel')
     }
 
     // A custom light holds its strobe speed channel among its added channels.
@@ -338,6 +360,15 @@ export class FixtureChannelWriter {
       this._foldsIntensity.set(fixture, folds)
     }
     return folds
+  }
+
+  private _dimmerChannelsOf(fixture: DmxFixture, dimmerless: boolean): DimmerChannelWrites {
+    let writes = this._dimmerChannels.get(fixture)
+    if (writes === undefined) {
+      writes = dimmerChannelWrites(fixture, dimmerless)
+      this._dimmerChannels.set(fixture, writes)
+    }
+    return writes
   }
 
   private _scaleMapFor(fixture: DmxFixture): Map<number, number> | null {

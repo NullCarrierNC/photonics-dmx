@@ -5,6 +5,7 @@ import {
   type ChannelView,
   type DmxFixture,
   type DmxRig,
+  type ExtraChannel,
   type WireSenderId,
 } from '../types'
 import type { AccessoryPreviewValues, DmxValuesPayload } from '../../shared/ipcTypes'
@@ -24,8 +25,8 @@ import { accessoryChannels } from './publisherAccessoryOutput'
  *   dimmer of its own and shows its colour channels as they stand. An added `dimmer` channel
  *   carries the master dimmer's value, so one on the master address leaves it `own`.
  * - `invalid`: absent or outside DMX 1 to 512, a configuration fault the channel writer reports.
- * - `none`: a custom fixture, which has no master dimmer. Its added dimmer channels are its
- *   dimmers.
+ * - `none`: a custom fixture, which has no master dimmer. Its added dimmer channels that have
+ *   their address to themselves are its dimmers.
  */
 export type MasterDimmerKind = 'own' | 'shared' | 'invalid' | 'none'
 
@@ -47,11 +48,32 @@ export function masterDimmerKind(fixture: DmxFixture): MasterDimmerKind {
 /**
  * Whether the channel writer scales a fixture's colour by its intensity, the fixture having no
  * dimmer of its own to carry it: one whose master address is shared, or a custom fixture with no
- * dimmer channel in use.
+ * dimmer channel that carries its intensity ({@link intensityDimmerRows}).
  */
 export function foldsIntensityIntoColour(fixture: DmxFixture): boolean {
   const kind = masterDimmerKind(fixture)
   return kind === 'shared' || (kind === 'none' && intensityChannels(fixture).length === 0)
+}
+
+/**
+ * The added dimmer channels of a fixture that carry its intensity, each in use at a DMX address.
+ * None on a fixture whose master address is shared. On a custom light, only the ones whose
+ * address no other channel of the light in use holds: a dimmer channel on a colour, `fixed` or
+ * `strobe` channel's address is part of a light with no dimmer there, and that channel keeps the
+ * address.
+ */
+export function intensityDimmerRows(fixture: DmxFixture): ExtraChannel[] {
+  const extras = fixture.extraChannels ?? []
+  const inUse = (extra: ExtraChannel): boolean =>
+    extra.type === 'dimmer' && isValidDmxChannel(extra.channel)
+  if (isCustomFixture(fixture)) {
+    const held = new Set<number>()
+    for (const extra of extras) {
+      if (extra.type !== 'dimmer' && extra.channel !== 0) held.add(extra.channel)
+    }
+    return extras.filter((extra) => inUse(extra) && !held.has(extra.channel))
+  }
+  return masterDimmerKind(fixture) === 'shared' ? [] : extras.filter(inUse)
 }
 
 /**
@@ -65,18 +87,16 @@ function masterCarriesIntensity(fixture: DmxFixture): boolean {
 
 /**
  * The addresses that carry the fixture's intensity to the wire: the master address when it does,
- * and each added dimmer channel, which the channel writer holds open at full instead when the
- * master address is shared. None for a fixture that shows its colour with no dimmer behind it.
+ * and each added dimmer channel that carries it ({@link intensityDimmerRows}). The channel writer
+ * holds the other added dimmer channels open at full. None for a fixture that shows its colour
+ * with no dimmer behind it.
  */
 export function intensityChannels(fixture: DmxFixture): number[] {
   const carrying: number[] = []
   const channels: ChannelView = fixture.channels
   const master = channels.masterDimmer
   if (master !== undefined && masterCarriesIntensity(fixture)) carrying.push(master)
-  if (masterDimmerKind(fixture) === 'shared') return carrying
-  for (const extra of fixture.extraChannels ?? []) {
-    if (extra.type === 'dimmer' && isValidDmxChannel(extra.channel)) carrying.push(extra.channel)
-  }
+  for (const extra of intensityDimmerRows(fixture)) carrying.push(extra.channel)
   return carrying
 }
 
