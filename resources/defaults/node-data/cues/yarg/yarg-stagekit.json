@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 28,
+  "cueVersion": 29,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
@@ -4665,7 +4665,7 @@
     {
       "id": "cue-skv2-stomp",
       "name": "Stomp",
-      "description": "Five groups toggle on and off with each keyframe: front q1 yellow, front q4 red, back q1 red, back q4 yellow, inner green. Records its on/off state for Silhouettes Spotlight and a re-picked Stomp.",
+      "description": "The rig toggles on and off with each keyframe: front q1 yellow, front q4 red, back q1 red, back q4 yellow, every other light green. Records its on/off state for Silhouettes Spotlight and a re-picked Stomp.",
       "cueType": "Stomp",
       "style": "primary",
       "kind": "lighting",
@@ -5019,6 +5019,73 @@
             }
           },
           {
+            "id": "cue-skv2-stomp-fill",
+            "type": "action",
+            "effectType": "set-color",
+            "target": {
+              "groups": {
+                "source": "literal",
+                "value": "front,back"
+              },
+              "filter": {
+                "source": "literal",
+                "value": "all"
+              }
+            },
+            "color": {
+              "name": {
+                "source": "literal",
+                "value": "green"
+              },
+              "brightness": {
+                "source": "literal",
+                "value": "high"
+              },
+              "blendMode": {
+                "source": "literal",
+                "value": "replace"
+              },
+              "opacity": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "timing": {
+              "waitForCondition": {
+                "source": "literal",
+                "value": "none"
+              },
+              "waitForTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "duration": {
+                "source": "literal",
+                "value": 0
+              },
+              "waitUntilCondition": {
+                "source": "literal",
+                "value": "keyframe"
+              },
+              "waitUntilTime": {
+                "source": "literal",
+                "value": 0
+              },
+              "easing": {
+                "source": "literal",
+                "value": "linear"
+              },
+              "level": {
+                "source": "literal",
+                "value": 1
+              }
+            },
+            "layer": {
+              "source": "literal",
+              "value": 0
+            }
+          },
+          {
             "id": "cue-skv2-stomp-off",
             "type": "action",
             "effectType": "set-color",
@@ -5157,15 +5224,15 @@
             "label": "Notes",
             "title": "Cue called -> toggle",
             "style": "notes",
-            "note": "Publishes stompState=1 and lights the five groups together, then publishes stompState=0 and holds the rig black. One keyframe per state, looped via cue-called. Taking over a running section that was black, cue-started holds the rig black until the first keyframe."
+            "note": "Publishes stompState=1 and lights the whole rig, then publishes stompState=0 and holds the rig black. One keyframe per state, looped via cue-called. Taking over a running section that was black, cue-started holds the rig black until the first keyframe."
           },
           {
             "id": "cue-skv2-stomp-note-2",
             "type": "notes",
             "label": "Important",
-            "title": "5-group parallel hold",
+            "title": "Layered parallel hold",
             "style": "important",
-            "note": "The five groups (front q1 yellow / q4 red, back q1 red / q4 yellow, inner green) are BLOCKING set-colors raised in PARALLEL from one node, so they all hold together until the next keyframe. A non-blocking set-color above layer 0 would be cleared before it showed."
+            "note": "Six BLOCKING set-colors raised in PARALLEL from one node hold together until the next keyframe. The four quarter colours (front q1 yellow / q4 red, back q1 red / q4 yellow) and inner green sit on layer 1, over green on every light on layer 0, so every light outside the quarters shows green. On a row of two the inner half is the whole row, which shows green. The layer 0 green is never empty and nothing on its layer takes its lights, so it carries the chain on to the black step. A non-blocking set-color above layer 0 would be cleared before it showed."
           },
           {
             "id": "cue-skv2-stomp-note-3",
@@ -5211,7 +5278,11 @@
           "to": "cue-skv2-stomp-inner"
         },
         {
-          "from": "cue-skv2-stomp-inner",
+          "from": "cue-skv2-stomp-seton",
+          "to": "cue-skv2-stomp-fill"
+        },
+        {
+          "from": "cue-skv2-stomp-fill",
           "to": "cue-skv2-stomp-setoff"
         },
         {
@@ -5306,6 +5377,10 @@
           "cue-skv2-stomp-note-4": {
             "x": -360,
             "y": 560
+          },
+          "cue-skv2-stomp-fill": {
+            "x": 720,
+            "y": 760
           }
         },
         "viewport": {
