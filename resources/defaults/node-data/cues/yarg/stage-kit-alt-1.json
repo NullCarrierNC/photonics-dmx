@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 1,
+  "cueVersion": 2,
   "mode": "yarg",
   "group": {
     "id": "stage-kit-alt-1",
@@ -88,7 +88,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 3
+                "value": 21
               },
               "color": {
                 "source": "literal",
@@ -144,7 +144,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 4
+                "value": 31
               },
               "color": {
                 "source": "literal",
@@ -200,7 +200,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 2
+                "value": 11
               },
               "color": {
                 "source": "literal",
@@ -550,7 +550,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 3
+                "value": 11
               },
               "color": {
                 "source": "literal",
@@ -660,7 +660,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 4
+                "value": 21
               },
               "color": {
                 "source": "literal",

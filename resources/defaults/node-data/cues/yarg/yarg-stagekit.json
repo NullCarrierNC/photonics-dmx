@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 29,
+  "cueVersion": 30,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
@@ -1099,7 +1099,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 4
+                "value": 21
               },
               "color": {
                 "source": "literal",
@@ -1211,7 +1211,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 3
+                "value": 11
               },
               "color": {
                 "source": "literal",
@@ -1481,7 +1481,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 4
+                "value": 13
               },
               "color": {
                 "source": "literal",
@@ -1767,7 +1767,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 4
+                "value": 13
               },
               "color": {
                 "source": "literal",
@@ -2109,7 +2109,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 2
+                "value": 11
               },
               "color": {
                 "source": "literal",
@@ -2419,7 +2419,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 2
+                "value": 11
               },
               "color": {
                 "source": "literal",
@@ -3366,7 +3366,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 4
+                "value": 31
               },
               "color": {
                 "source": "literal",
@@ -3422,7 +3422,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 3
+                "value": 21
               },
               "color": {
                 "source": "literal",
@@ -3532,7 +3532,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 2
+                "value": 11
               },
               "color": {
                 "source": "literal",
@@ -5492,7 +5492,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 3
+                "value": 21
               },
               "color": {
                 "source": "literal",
@@ -5548,7 +5548,7 @@
               },
               "layer": {
                 "source": "literal",
-                "value": 2
+                "value": 11
               },
               "color": {
                 "source": "literal",
