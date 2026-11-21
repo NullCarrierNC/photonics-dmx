@@ -1,8 +1,8 @@
 /**
  * The cue-sim check's rules: the fixed run each bundled cue gets, reducing a simulated timeline to
  * a fingerprint, the committed fingerprint list, describing a cue whose fingerprint moved, a new
- * cue that lights nothing, and the cueVersion guard. cue-sim-check.mjs owns git, the filesystem
- * and the exit code.
+ * cue that lights nothing, a cue dark on odd row counts, and the cueVersion guard.
+ * cue-sim-check.mjs owns git, the filesystem and the exit code.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
 const { createHash } = require('node:crypto')
@@ -332,8 +332,13 @@ function seededRandom(key) {
  *   library: string,
  *   cue: string,
  *   motion?: { groupId: string, cueId: string },
+ *   rig?: Rig,
+ *   seed?: string,
  * }} SimCue
- *   `motion` is a manual motion cue played beside the lighting cue, on moving heads
+ *   `motion` is a manual motion cue played beside the lighting cue, on moving heads. `rig` replaces
+ *   the fixed rig's light counts, and `seed` is the key Math.random is seeded from, the run's own
+ *   key when it has none.
+ * @typedef {{ frontCount: number, backCount: number, strobeCount: number }} Rig
  */
 
 /**
@@ -543,6 +548,17 @@ function showsLight(code) {
 }
 
 /**
+ * @param {Reduced} timeline
+ * @param {(light: string) => boolean} [counts] which lights count, every light by default
+ * @returns {boolean} whether a light that counts shows light at some row
+ */
+function lightsSomething(timeline, counts = () => true) {
+  return timeline.lights.some(
+    (light) => counts(light) && timeline.changes[light].some(([, code]) => showsLight(code)),
+  )
+}
+
+/**
  * @param {{
  *   cues: SimCue[],
  *   reduced: Map<string, Reduced>,
@@ -559,11 +575,92 @@ function darkNewCueProblems({ cues, reduced, bases }) {
     const newSince = bases.find(({ keys }) => !keys.has(key))
     const timeline = reduced.get(key)
     if (!newSince || !timeline) continue
-    const lit = timeline.lights.some((light) =>
-      timeline.changes[light].some(([, code]) => showsLight(code)),
-    )
-    if (!lit) {
+    if (!lightsSomething(timeline)) {
       problems.push(`${key}: new since ${newSince.against}, and its fixed run lights nothing`)
+    }
+  }
+  return problems
+}
+
+/**
+ * The rigs of odd row counts each lighting cue also runs on, with its fixed run's scenario, tempo,
+ * level, length and seed. Their runs record no fingerprint.
+ */
+const ODD_ROW_RIGS = [
+  { frontCount: 3, backCount: 3, strobeCount: 0 },
+  { frontCount: 5, backCount: 0, strobeCount: 0 },
+]
+
+/** @param {Rig} rig @returns {string} */
+function rigName({ frontCount, backCount, strobeCount }) {
+  return `${frontCount} front, ${backCount} back and ${strobeCount} strobe lights`
+}
+
+/** @param {string} key a cue key @param {Rig} rig @returns {string} the key of its run on `rig` */
+function oddRowKey(key, rig) {
+  return `${key} on ${rigName(rig)}`
+}
+
+/**
+ * @param {SimCue} cue
+ * @returns {boolean} whether the odd-row rigs run it: a lighting cue, not a motion cue
+ */
+function runsOnOddRows({ motion }) {
+  return !motion
+}
+
+/**
+ * @param {SimCue[]} cues the cues the fixed run simulates
+ * @returns {SimCue[]} a run of each lighting cue on each odd-row rig
+ */
+function oddRowRuns(cues) {
+  return cues
+    .filter(runsOnOddRows)
+    .flatMap((cue) =>
+      ODD_ROW_RIGS.map((rig) => ({ ...cue, key: oddRowKey(cue.key, rig), rig, seed: cue.key })),
+    )
+}
+
+/** The rows a cue is held to, each with its light count in a rig. */
+const ROWS = /** @type {const} */ ([
+  ['front', 'frontCount'],
+  ['back', 'backCount'],
+])
+
+/** @param {string} row @returns {(light: string) => boolean} whether a light id is in `row` */
+function inRow(row) {
+  return (light) => light.startsWith(`${row}-`)
+}
+
+/**
+ * A cue is held, on each odd-row rig, to the rows of that rig its fixed run lights: it must show
+ * light somewhere in them. The odd-row rigs have no strobe lights and one has no back row, so a
+ * cue that draws on the strobe group alone is held to nothing, and one that lights the back row
+ * alone is held to the rig with a back row.
+ * @param {{ cues: SimCue[], reduced: Map<string, Reduced> }} run the cues the fixed run simulates,
+ *   and the timelines of their fixed runs and their odd-row runs by key
+ * @returns {string[]} one problem per odd-row rig a lighting cue leaves dark in every row it is
+ *   held to there, unless its cue type is dark by design
+ */
+function oddRowProblems({ cues, reduced }) {
+  /** @type {string[]} */
+  const problems = []
+  for (const cue of cues.filter(runsOnOddRows)) {
+    const fixed = reduced.get(cue.key)
+    if (DARK_BY_DESIGN.has(cue.cue) || !fixed) continue
+    for (const rig of ODD_ROW_RIGS) {
+      const timeline = reduced.get(oddRowKey(cue.key, rig))
+      const held = ROWS.filter(
+        ([row, count]) => rig[count] > 0 && lightsSomething(fixed, inRow(row)),
+      ).map(([row]) => row)
+      if (!timeline || held.length === 0) continue
+      if (!held.some((row) => lightsSomething(timeline, inRow(row)))) {
+        const rows = held.length > 1 ? `${held.join(' and ')} rows` : `${held[0]} row`
+        const them = held.length > 1 ? 'them' : 'it'
+        problems.push(
+          `${cue.key}: its fixed run lights the ${rows}, but none of ${them} on ${rigName(rig)}`,
+        )
+      }
     }
   }
   return problems
@@ -855,6 +952,9 @@ module.exports = {
   compareFingerprints,
   describeMove,
   darkNewCueProblems,
+  ODD_ROW_RIGS,
+  oddRowRuns,
+  oddRowProblems,
   cueVersionProblems,
   cueVersionBases,
   priorCopy,

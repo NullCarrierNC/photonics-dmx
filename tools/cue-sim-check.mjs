@@ -1,9 +1,10 @@
 /**
  * Holds every bundled cue's simulated timeline to metrics/cue-sim-fingerprints.txt, a cue new
- * since the base to lighting something, and every changed bundled file to a higher cueVersion,
- * with the rules in cueSimCore.cjs. `--pushed` reads the refs of a push from stdin, CI names its
- * base in `CUE_VERSION_BASE_REF`, and `--write` rewrites the fingerprint list. `--staged` checks
- * only the cueVersion of the staged bundled files.
+ * since the base to lighting something, a lighting cue to lighting each odd-row rig in the rows
+ * its fixed run lights, and every changed bundled file to a higher cueVersion, with the rules in
+ * cueSimCore.cjs. `--pushed` reads the refs of a push from stdin, CI names its base in
+ * `CUE_VERSION_BASE_REF`, and `--write` rewrites the fingerprint list from the fixed runs alone.
+ * `--staged` checks only the cueVersion of the staged bundled files.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -23,6 +24,8 @@ const {
   compareFingerprints,
   describeMove,
   darkNewCueProblems,
+  oddRowRuns,
+  oddRowProblems,
   cueVersionProblems,
   cueVersionBases,
   priorCopy,
@@ -36,6 +39,7 @@ const LIST = 'metrics/cue-sim-fingerprints.txt'
 const NODE_DATA = 'resources/defaults/node-data'
 const WRITE = 'npm run cue-sim:check -- --write'
 const STAGED = process.argv.includes('--staged')
+const WRITING = process.argv.includes('--write')
 /** A cue runs in well under a second, so one past this is stuck. */
 const CUE_TIMEOUT_MS = 30_000
 /** Loading the simulator compiles the engine through ts-node. */
@@ -218,9 +222,11 @@ console.log(`Cue versions: no bundled file changed without a bump against ${held
 if (STAGED) process.exit(0)
 
 const cues = bundledCues()
+// The odd-row runs record nothing, so `--write` skips them.
+const oddRuns = WRITING ? [] : oddRowRuns(cues)
 const results = await runCues({
   workerPath: require.resolve('./cue-sim-worker.cjs'),
-  cues,
+  cues: [...cues, ...oddRuns],
   cueTimeoutMs: CUE_TIMEOUT_MS,
   startTimeoutMs: START_TIMEOUT_MS,
 })
@@ -234,9 +240,9 @@ if (failed.length > 0) {
 
 /** @type {Map<string, ReturnType<typeof reduceTimeline>>} */
 const reduced = new Map(results.map(({ key, value }) => [key, reduceTimeline(value)]))
-const actual = new Map([...reduced].map(([key, timeline]) => [key, fingerprintOf(timeline)]))
+const actual = new Map(cues.map(({ key }) => [key, fingerprintOf(reduced.get(key))]))
 
-if (process.argv.includes('--write')) {
+if (WRITING) {
   writeFileSync(join(root, LIST), renderList(actual), 'utf8')
   console.log(`Wrote ${LIST} with ${actual.size} cues`)
   process.exit(0)
@@ -292,4 +298,15 @@ if (darkProblems.length > 0) {
   process.exit(1)
 }
 
-console.log(`Cue sim: ${actual.size} bundled cue timelines match ${LIST}`)
+const oddProblems = oddRowProblems({ cues, reduced })
+if (oddProblems.length > 0) {
+  for (const problem of oddProblems) console.error(problem)
+  console.error(
+    'A lighting cue must show light on each rig in ODD_ROW_RIGS, in the rows of that rig its fixed run lights. Fix the cue, or add its cue type to DARK_BY_DESIGN in tools/cueSimCore.cjs when it lights nothing there by design.',
+  )
+  process.exit(1)
+}
+
+console.log(
+  `Cue sim: ${actual.size} bundled cue timelines match ${LIST}, and every lighting cue lights the odd-row rigs`,
+)
