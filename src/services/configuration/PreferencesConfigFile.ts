@@ -10,6 +10,7 @@ import {
   migratePrefsV9ToV10,
   migratePrefsV10ToV11,
   migratePrefsV11ToV12,
+  migratePrefsV12ToV13,
 } from './preferencesMigration'
 import {
   foldStraySenderFlatKeys,
@@ -29,7 +30,7 @@ import { isPlainObject } from '../../shared/plainObject'
 import { isStoredVersion } from './configFileEnvelope'
 
 /** The settings version this build reads and writes. */
-const PREFS_VERSION = 12
+const PREFS_VERSION = 13
 
 /**
  * The settings version a file's data carries, when it is a whole number from 0 up. Any other value
@@ -116,6 +117,9 @@ export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
     }
     if (fromVersion === 11 && toVersion === 12) {
       return migratePrefsV11ToV12(data)
+    }
+    if (fromVersion === 12 && toVersion === 13) {
+      return migratePrefsV12ToV13(data)
     }
     return data
   }

@@ -590,7 +590,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(config.get().yargFallbackCueTimeMs).toBe(67)
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
-    expect(stored).toMatchObject({ version: 12, data: { yargCueMaxLifetimeMs: 15000 } })
+    expect(stored).toMatchObject({ version: 13, data: { yargCueMaxLifetimeMs: 15000 } })
   })
 
   it('keeps a lifetime a stored v9 file sets to something other than off', () => {
@@ -629,7 +629,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
     expect(stored).toMatchObject({
-      version: 12,
+      version: 13,
       data: { brightness: { low: 30, medium: 90, high: 200, max: 240 } },
     })
   })
@@ -648,7 +648,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
     expect(stored).toMatchObject({
-      version: 12,
+      version: 13,
       data: { brightness: { low: 30, medium: 90, high: 190, max: 190 } },
     })
   })
@@ -728,7 +728,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     const stored = storedPrefs(appData)
     expect(stored).toMatchObject({
-      version: 12,
+      version: 13,
       data: { cueConsistencyWindow: 4321, effectDebounce: 5, complex: false },
     })
     expect(alpha7PrefsErrors(stored.data)).toEqual([])
@@ -749,7 +749,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(config.get().clockRate).toBe(13)
     const stored = storedPrefs(appData)
     expect(stored).toMatchObject({
-      version: 12,
+      version: 13,
       data: { clockRate: 13, effectDebounce: 0, complex: true },
     })
     expect(alpha7PrefsErrors(stored.data)).toEqual([])
@@ -780,7 +780,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     const stored = storedPrefs(appData)
     expect(stored).toMatchObject({
-      version: 12,
+      version: 13,
       data: { clockRate: 13, effectDebounce: 0, complex: true },
     })
     expect(alpha7PrefsErrors(stored.data)).toEqual([])
@@ -796,9 +796,102 @@ describe('PreferencesConfigFile upgrade path', () => {
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     const stored = storedPrefs(appData)
-    expect(stored).toMatchObject({ version: 12, data: { effectDebounce: 5, complex: true } })
+    expect(stored).toMatchObject({ version: 13, data: { effectDebounce: 5, complex: true } })
     expect(alpha7PrefsErrors(stored.data)).toEqual([])
   })
+
+  it('turns off Verse and Chorus in a stored v12 file and keeps the cues it lists', async () => {
+    const appData = freshAppData()
+    const all = createDefaultCueDomains()
+    seedPrefs(appData, 12, {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: {
+        ...all,
+        yarg: { ...all.yarg, disabledCues: { 'yarg-wash': ['Intro'], 'mine': ['Verse'] } },
+        audio: { ...all.audio, disabledCues: { mine: ['Verse'] } },
+      },
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const config = new PreferencesConfigFile({ onCorruptRecovery })
+    await config.settled()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    const { yarg, audio } = config.get().cueDomains
+    expect(yarg.disabledCues).toEqual({
+      'yarg-fade': ['Verse', 'Chorus'],
+      'yarg-sweeps': ['Verse', 'Chorus'],
+      'yarg-symmetry': ['Verse', 'Chorus'],
+      'yarg-wash': ['Intro', 'Verse', 'Chorus'],
+      'mine': ['Verse'],
+    })
+    expect(audio.disabledCues).toEqual({ mine: ['Verse'] })
+    expect(storedPrefs(appData)).toMatchObject({
+      version: 13,
+      data: { cueDomains: { yarg: { disabledCues: yarg.disabledCues } } },
+    })
+  })
+
+  const verseBackOn: Array<[string, Record<string, string[]>]> = [
+    [
+      'with only Chorus listed for Fade Based',
+      {
+        'yarg-fade': ['Chorus'],
+        'yarg-sweeps': ['Verse', 'Chorus'],
+        'yarg-symmetry': ['Verse', 'Chorus'],
+        'yarg-wash': ['Verse', 'Chorus'],
+      },
+    ],
+    [
+      'with no Fade Based entry',
+      {
+        'yarg-sweeps': ['Verse', 'Chorus'],
+        'yarg-symmetry': ['Verse', 'Chorus'],
+        'yarg-wash': ['Verse', 'Chorus'],
+      },
+    ],
+  ]
+
+  it.each(verseBackOn)(
+    'keeps Verse on in Fade Based in a stored v13 file %s, launch after launch',
+    (_, disabledCues) => {
+      const appData = freshAppData()
+      const all = createDefaultCueDomains()
+      seedPrefs(appData, 13, {
+        ...DEFAULT_PREFERENCES,
+        cueDomains: { ...all, yarg: { ...all.yarg, disabledCues } },
+      })
+
+      const first = new PreferencesConfigFile().get()
+      const second = new PreferencesConfigFile().get()
+
+      expect(first.cueDomains.yarg.disabledCues).toEqual(disabledCues)
+      expect(second.cueDomains.yarg.disabledCues).toEqual(disabledCues)
+    },
+  )
+
+  it.each(verseBackOn)(
+    'keeps Verse on in Fade Based in a stored v13 file %s when its YARG domain is repaired',
+    async (_, disabledCues) => {
+      const appData = freshAppData()
+      const all = createDefaultCueDomains()
+      seedPrefs(appData, 13, {
+        ...DEFAULT_PREFERENCES,
+        cueDomains: { ...all, yarg: { ...all.yarg, disabledCues, groupWeights: 'heavy' } },
+      })
+
+      const onCorruptRecovery = jest.fn()
+      const config = new PreferencesConfigFile({ onCorruptRecovery })
+      await config.settled()
+
+      expect(onCorruptRecovery).not.toHaveBeenCalled()
+      const { yarg } = config.get().cueDomains
+      expect(yarg.groupWeights).toBeUndefined()
+      expect(yarg.disabledCues).toEqual(disabledCues)
+      const stored = storedPrefs(appData)
+      expect(stored).toMatchObject({ data: { cueDomains: { yarg: { disabledCues } } } })
+    },
+  )
 
   it('writes a file v0.7.0-alpha.7 loads on a fresh install and on each save', async () => {
     const appData = freshAppData()
@@ -849,10 +942,11 @@ describe('PreferencesConfigFile upgrade path', () => {
     ['no version in its data, stored at 9', 9, undefined, choicesAfter(9)],
     ['no version in its data, stored at 10', 10, undefined, choicesAfter(10)],
     ['no version in its data, stored at 11', 11, undefined, choicesAfter(11)],
-    ["this build's version in its data under a file at 6", 6, 12, choicesAfter(12)],
+    ['no version in its data, stored at 12', 12, undefined, choicesAfter(12)],
+    ["this build's version in its data under a file at 6", 6, 13, choicesAfter(13)],
     ["a data version above the file's", 6, 9, choicesAfter(9)],
     ["a data version below the file's", 9, 6, choicesAfter(9)],
-    ['a data version as a string', 6, '12', choicesAfter(6)],
+    ['a data version as a string', 6, '13', choicesAfter(6)],
     ['a data version that is not a whole number', 6, 11.5, choicesAfter(6)],
     ['a negative data version', 6, -1, choicesAfter(6)],
     ['a null data version', 6, null, choicesAfter(6)],
@@ -878,12 +972,12 @@ describe('PreferencesConfigFile upgrade path', () => {
       lifetime: prefs.yargCueMaxLifetimeMs,
       high: prefs.brightness?.high,
     }).toEqual(after)
-    expect(storedPrefs(appData)).toMatchObject({ version: 12, data: { prefsVersion: 12 } })
+    expect(storedPrefs(appData)).toMatchObject({ version: 13, data: { prefsVersion: 13 } })
   })
 
   it("holds a file whose data carries a version above this build's as a newer build's", async () => {
     const appData = freshAppData()
-    seedPrefs(appData, 6, { ...DEFAULT_PREFERENCES, ...USER_CHOICES, prefsVersion: 13 })
+    seedPrefs(appData, 6, { ...DEFAULT_PREFERENCES, ...USER_CHOICES, prefsVersion: 14 })
     const before = fs.readFileSync(path.join(appData, 'Photonics.rocks', 'prefs.json'), 'utf-8')
 
     const onCorruptRecovery = jest.fn()

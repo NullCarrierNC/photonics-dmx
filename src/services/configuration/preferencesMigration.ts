@@ -9,6 +9,7 @@ import {
   createDefaultCueDomainPrefs,
   createDefaultCueDomains,
   mergePartialCueDomains,
+  YARG_CUES_SHIPPED_OFF,
 } from './cueDomainTypes'
 
 /** Top-level keys from v3 and earlier that moved into `cueDomains` (do not copy through as top-level). */
@@ -176,7 +177,7 @@ function mergeOneDomain(def: CueDomainPrefs, raw: unknown): CueDomainPrefs {
     next = { ...next, knownGroups: known }
   }
   if (isRecordStringArrays(disabled)) {
-    next = { ...next, disabledCues: { ...def.disabledCues, ...disabled } }
+    next = { ...next, disabledCues: { ...disabled } }
   }
   if (sm === 'oncePerSong' || sm === 'perCueChange' || sm === 'withinSong' || sm === 'none') {
     next = { ...next, selectionMode: sm }
@@ -379,6 +380,34 @@ export function migratePrefsV11ToV12(prefs: AppPreferences): AppPreferences {
         ? prefs.effectDebounce
         : DEFAULT_PREFERENCES.effectDebounce,
     complex: typeof prefs.complex === 'boolean' ? prefs.complex : DEFAULT_PREFERENCES.complex,
+  }
+}
+
+/**
+ * Turns off the cues each bundled YARG library ships off, adding them to the group's stored list
+ * once and keeping every cue already listed. A one-time step, so a cue ticked back on later stays
+ * on. Every other domain stays, and data that is not an object, down to the YARG disabled-cue map,
+ * is left for the load repair and validation to handle.
+ */
+export function migratePrefsV12ToV13(prefs: AppPreferences): AppPreferences {
+  if (
+    !isPlainObject(prefs) ||
+    !isPlainObject(prefs.cueDomains) ||
+    !isPlainObject(prefs.cueDomains.yarg) ||
+    !isPlainObject(prefs.cueDomains.yarg.disabledCues)
+  ) {
+    return prefs
+  }
+  const stored = prefs.cueDomains.yarg.disabledCues
+  const disabledCues: Record<string, string[]> = { ...stored }
+  for (const [groupId, cueTypes] of Object.entries(YARG_CUES_SHIPPED_OFF)) {
+    const listed: unknown = stored[groupId]
+    const kept = Array.isArray(listed) ? listed : []
+    disabledCues[groupId] = [...kept, ...cueTypes.filter((cueType) => !kept.includes(cueType))]
+  }
+  return {
+    ...prefs,
+    cueDomains: { ...prefs.cueDomains, yarg: { ...prefs.cueDomains.yarg, disabledCues } },
   }
 }
 

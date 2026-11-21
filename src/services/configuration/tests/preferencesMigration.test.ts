@@ -9,6 +9,7 @@ import {
   migratePrefsV9ToV10,
   migratePrefsV10ToV11,
   migratePrefsV11ToV12,
+  migratePrefsV12ToV13,
 } from '../preferencesMigration'
 import {
   healStoredAudioGameMode,
@@ -95,6 +96,14 @@ describe('migratePrefsV3ToV4', () => {
     const once = migratePrefsV3ToV4(flatV3, DEFAULT_PREFERENCES)
     const again = migratePrefsV3ToV4(once, DEFAULT_PREFERENCES)
     expect(again).toEqual(once)
+  })
+
+  it('keeps a nested disabled-cue map whole, with no default laid under it', () => {
+    const out = migratePrefsV3ToV4(
+      { cueDomains: { yarg: { disabledCues: { mine: ['Verse'] } } } },
+      DEFAULT_PREFERENCES,
+    )
+    expect(out.cueDomains.yarg.disabledCues).toEqual({ mine: ['Verse'] })
   })
 })
 
@@ -373,6 +382,102 @@ describe('migratePrefsV11ToV12', () => {
       complex: false,
     })
     expect(out).toMatchObject({ effectDebounce: 100, complex: false })
+  })
+})
+
+describe('migratePrefsV12ToV13', () => {
+  const SHIPPED_OFF = {
+    'yarg-fade': ['Verse', 'Chorus'],
+    'yarg-sweeps': ['Verse', 'Chorus'],
+    'yarg-symmetry': ['Verse', 'Chorus'],
+    'yarg-wash': ['Verse', 'Chorus'],
+  }
+
+  /** Stored data in any shape, as the load hands it to a migration. */
+  function stored(value: unknown): AppPreferences {
+    return JSON.parse(JSON.stringify(value))
+  }
+
+  function withYargDisabled(disabledCues: Record<string, string[]>): AppPreferences {
+    const domains = createDefaultCueDomains()
+    return {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: { ...domains, yarg: { ...domains.yarg, disabledCues } },
+    }
+  }
+
+  it('turns off Verse and Chorus in the four libraries when nothing is off', () => {
+    const out = migratePrefsV12ToV13(withYargDisabled({}))
+    expect(out.cueDomains.yarg.disabledCues).toEqual(SHIPPED_OFF)
+  })
+
+  it('keeps the cues a group already lists and every other group', () => {
+    const out = migratePrefsV12ToV13(
+      withYargDisabled({ 'yarg-wash': ['Intro', 'Solo'], 'mine': ['Verse'] }),
+    )
+    expect(out.cueDomains.yarg.disabledCues).toEqual({
+      ...SHIPPED_OFF,
+      'yarg-wash': ['Intro', 'Solo', 'Verse', 'Chorus'],
+      'mine': ['Verse'],
+    })
+  })
+
+  it('adds nothing twice to a group that already lists Verse', () => {
+    const out = migratePrefsV12ToV13(withYargDisabled({ 'yarg-fade': ['Verse'] }))
+    expect(out.cueDomains.yarg.disabledCues['yarg-fade']).toEqual(['Verse', 'Chorus'])
+  })
+
+  it('leaves a map that already lists both as it was', () => {
+    const out = migratePrefsV12ToV13(withYargDisabled(SHIPPED_OFF))
+    expect(out.cueDomains.yarg.disabledCues).toEqual(SHIPPED_OFF)
+  })
+
+  it('creates the list for a group whose stored value is not one', () => {
+    const prefs = stored(withYargDisabled({}))
+    const disabledCues: Record<string, unknown> = prefs.cueDomains.yarg.disabledCues
+    disabledCues['yarg-fade'] = 'Verse'
+    const out = migratePrefsV12ToV13(prefs)
+    expect(out.cueDomains.yarg.disabledCues['yarg-fade']).toEqual(['Verse', 'Chorus'])
+  })
+
+  it('does not change the stored map it reads', () => {
+    const prefs = withYargDisabled({ 'yarg-fade': ['Intro'] })
+    migratePrefsV12ToV13(prefs)
+    expect(prefs.cueDomains.yarg.disabledCues).toEqual({ 'yarg-fade': ['Intro'] })
+  })
+
+  it('leaves every other domain and setting as stored', () => {
+    const input = { ...withYargDisabled({}), clockRate: 13 }
+    const out = migratePrefsV12ToV13(input)
+    expect(out.clockRate).toBe(13)
+    for (const d of CUE_DOMAINS.filter((domain) => domain !== 'yarg')) {
+      expect(out.cueDomains[d]).toBe(input.cueDomains[d])
+    }
+  })
+
+  const yargDomain = createDefaultCueDomainPrefs('yarg')
+  it.each<[string, unknown]>([
+    ['prefs that are null', null],
+    ['prefs that are a list', []],
+    ['cue domains that are a string', { ...DEFAULT_PREFERENCES, cueDomains: 'all' }],
+    ['cue domains that are a list', { ...DEFAULT_PREFERENCES, cueDomains: [] }],
+    ['no YARG domain', { ...DEFAULT_PREFERENCES, cueDomains: { audio: yargDomain } }],
+    ['a YARG domain that is null', { ...DEFAULT_PREFERENCES, cueDomains: { yarg: null } }],
+    [
+      'a YARG domain with no disabled-cue map',
+      { ...DEFAULT_PREFERENCES, cueDomains: { yarg: { enabledGroups: [], knownGroups: [] } } },
+    ],
+    [
+      'a disabled-cue map that is a list',
+      { ...DEFAULT_PREFERENCES, cueDomains: { yarg: { ...yargDomain, disabledCues: [] } } },
+    ],
+    [
+      'a disabled-cue map that is a string',
+      { ...DEFAULT_PREFERENCES, cueDomains: { yarg: { ...yargDomain, disabledCues: 'Verse' } } },
+    ],
+  ])('returns %s as they are', (_, value) => {
+    const prefs = stored(value)
+    expect(migratePrefsV12ToV13(prefs)).toBe(prefs)
   })
 })
 

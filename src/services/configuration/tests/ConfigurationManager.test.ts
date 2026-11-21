@@ -315,7 +315,7 @@ describe('ConfigurationManager', () => {
       const lastWriteCall = writeCalls[writeCalls.length - 1]
       const content = lastWriteCall[1]
       const savedData = JSON.parse(content)
-      expect(savedData).toHaveProperty('version', 12)
+      expect(savedData).toHaveProperty('version', 13)
       expect(savedData).toHaveProperty('data')
       expect(savedData.data).toHaveProperty('yargFallbackCueTimeMs', 100)
     })
