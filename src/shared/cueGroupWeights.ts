@@ -7,8 +7,19 @@ import { isPlainObject } from './plainObject'
 /** The highest weight a group can take. */
 export const CUE_GROUP_WEIGHT_MAX = 100
 
-/** The weight of a group with none stored, so groups left alone have an equal chance. */
-export const CUE_GROUP_WEIGHT_DEFAULT = 50
+/** The weight of a group with none stored, unless the group has its own default below. */
+const CUE_GROUP_WEIGHT_DEFAULT = 50
+
+/** Groups whose weight with none stored differs from the shared default, keyed by group id. */
+const GROUP_WEIGHT_DEFAULTS: ReadonlyMap<string, number> = new Map([
+  ['yarg-stagekit', 60],
+  ['stage-kit-alt-1', 60],
+])
+
+/** A group's weight when none is stored. */
+export function defaultCueGroupWeight(groupId: string): number {
+  return GROUP_WEIGHT_DEFAULTS.get(groupId) ?? CUE_GROUP_WEIGHT_DEFAULT
+}
 
 /** Each group's weight in a domain's random picks, keyed by group id. */
 export type CueGroupWeights = Record<string, number>
@@ -41,7 +52,7 @@ export function keptCueGroupWeights(value: unknown): CueGroupWeights | null {
   )
 }
 
-/** A group's weight, the default when none is stored. Only an own entry of `weights` counts. */
+/** A group's weight, its default when none is stored. Only an own entry of `weights` counts. */
 export function cueGroupWeightOf(weights: Readonly<CueGroupWeights>, groupId: string): number {
-  return Object.hasOwn(weights, groupId) ? weights[groupId] : CUE_GROUP_WEIGHT_DEFAULT
+  return Object.hasOwn(weights, groupId) ? weights[groupId] : defaultCueGroupWeight(groupId)
 }

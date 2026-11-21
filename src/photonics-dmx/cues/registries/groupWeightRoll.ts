@@ -1,4 +1,4 @@
-import { CUE_GROUP_WEIGHT_DEFAULT, type CueGroupWeights } from '../../../shared/cueGroupWeights'
+import { defaultCueGroupWeight, type CueGroupWeights } from '../../../shared/cueGroupWeights'
 
 /**
  * The winner of a weighted pick. `lastResort` is set when every candidate is weighted 0 while a
@@ -13,8 +13,7 @@ export interface GroupPick {
 /**
  * A domain's group weights, used wherever the domain picks a group at random. A candidate wins in
  * proportion to its weight among the candidates for that pick, and a group with no weight stored
- * takes the default, so groups left alone have an equal chance. A group weighted 0 wins only when
- * every candidate is weighted 0.
+ * takes its default. A group weighted 0 wins only when every candidate is weighted 0.
  */
 export class GroupWeights {
   private weights = new Map<string, number>()
@@ -24,9 +23,9 @@ export class GroupWeights {
     this.weights = new Map(Object.entries(weights))
   }
 
-  /** A group's weight, the default when none is stored. */
+  /** A group's weight, its default when none is stored. */
   weightOf(groupId: string): number {
-    return this.weights.get(groupId) ?? CUE_GROUP_WEIGHT_DEFAULT
+    return this.weights.get(groupId) ?? defaultCueGroupWeight(groupId)
   }
 
   /**

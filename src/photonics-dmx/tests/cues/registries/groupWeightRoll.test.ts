@@ -74,6 +74,45 @@ describe('GroupWeights', () => {
     })
   })
 
+  it('weighs a Stage Kit group with no weight stored at 60 and lets a stored weight win', () => {
+    for (const id of ['yarg-stagekit', 'stage-kit-alt-1']) {
+      expect(new GroupWeights().weightOf(id)).toBe(60)
+      expect(weighted({ [id]: 50 }).weightOf(id)).toBe(50)
+      expect(weighted({ [id]: 0 }).weightOf(id)).toBe(0)
+      expect(weighted({ [id]: 100 }).weightOf(id)).toBe(100)
+    }
+    expect(new GroupWeights().weightOf('rb3-stagekit')).toBe(50)
+  })
+
+  it('bands the roll at 60, 120, 170, 220 and 270 of 270 with the Stage Kit defaults', () => {
+    const candidates = ['yarg-stagekit', 'stage-kit-alt-1', 'yarg-fade', 'yarg-sweeps', 'yarg-wash']
+    const roll = new GroupWeights()
+    const at = (point: number) => roll.pick(candidates, () => point / 270)?.groupId
+    const bands: [number, string][] = [
+      [60, 'yarg-stagekit'],
+      [120, 'stage-kit-alt-1'],
+      [170, 'yarg-fade'],
+      [220, 'yarg-sweeps'],
+      [270, 'yarg-wash'],
+    ]
+    let lower = 0
+    for (const [upper, id] of bands) {
+      expect(at(lower + 0.001)).toBe(id)
+      expect(at(upper - 0.001)).toBe(id)
+      lower = upper
+    }
+  })
+
+  it('never marks a pick won by an unset Stage Kit group a last resort', () => {
+    const roll = weighted({ a: 0, b: 0 })
+    for (const random of [0, 0.5, 0.999]) {
+      expect(roll.pick(['a', 'b', 'yarg-stagekit'], () => random)).toEqual({
+        groupId: 'yarg-stagekit',
+        lastResort: false,
+      })
+    }
+  })
+
   it('skips the roll when there are no candidates', () => {
     const random = jest.fn(() => 0)
     expect(weighted({ a: 50 }).pick([], random)).toBeUndefined()
