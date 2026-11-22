@@ -326,6 +326,13 @@ describe('dataExtractors', () => {
       expect(extractConfigDataValue('shortest-flash-ms', lightManager, warnings, timing)).toBe(100)
     })
 
+    it('gives a running strobe half the fewest whole frames longer than one send', () => {
+      const lightManager = new DmxLightManager(createMockLightingConfig())
+      expect(
+        extractConfigDataValue('shortest-strobe-half-ms', lightManager, warnings, timing),
+      ).toBe(60)
+    })
+
     it('gives the first strobe flash a frame and a send on top of the shortest flash', () => {
       const lightManager = new DmxLightManager(createMockLightingConfig())
       expect(extractConfigDataValue('first-flash-ms', lightManager, warnings, timing)).toBe(160)

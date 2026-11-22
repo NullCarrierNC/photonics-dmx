@@ -11,7 +11,7 @@
  */
 import { DmxLightManager } from '../controllers/DmxLightManager'
 import { strobeChannelChops } from '../controllers/fixtureChannelWriter'
-import { firstFlashMs, shortestShownMs } from '../controllers/outputPacing'
+import { firstFlashMs, shortestStrobeHalfMs } from '../controllers/outputPacing'
 import { ILightingController } from '../controllers/sequencer/interfaces'
 import {
   STAGEKIT_MIN_RIG_LIGHTS,
@@ -176,7 +176,11 @@ export class Rb3StageKitRigProcessor {
 
     // Asked to go faster than the frames and the wire can show, the frames or the sends sample
     // the same half and the lights hold it, so the run slows to what they can show.
-    const strobeInterval = Math.max(nominalInterval, this.shortestFlashMs())
+    const shortestHalfMs = shortestStrobeHalfMs(
+      this.sequencer.getFrameIntervalMs(),
+      this.sequencer.getOutputRateHz(),
+    )
+    const strobeInterval = Math.max(nominalInterval, shortestHalfMs)
     if (strobeInterval !== nominalInterval) {
       log.info(
         `Rig ${this.rigId}: ${strobeType} strobe runs at ${strobeInterval}ms, the fastest this clock and output rate show`,
@@ -212,11 +216,6 @@ export class Rb3StageKitRigProcessor {
       dmxLightIndices,
       startedAt,
     )
-  }
-
-  /** The shortest a flash can be and still reach this rig's lights, at its clock and output rate. */
-  private shortestFlashMs(): number {
-    return shortestShownMs(this.sequencer.getFrameIntervalMs(), this.sequencer.getOutputRateHz())
   }
 
   /** When the flash this rig shows now turned white, for a stop to hold until it has shown. */

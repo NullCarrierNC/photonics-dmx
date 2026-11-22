@@ -3,7 +3,12 @@ import { SenderManager } from '../../controllers/SenderManager'
 import { DmxPublisher } from '../../controllers/DmxPublisher'
 import { OutputFaultHold } from '../../controllers/OutputFaultHold'
 import { StrobeStateManager } from '../../controllers/StrobeStateManager'
-import { OutputPacing, firstFlashMs, shortestShownMs } from '../../controllers/outputPacing'
+import {
+  OutputPacing,
+  firstFlashMs,
+  shortestShownMs,
+  shortestStrobeHalfMs,
+} from '../../controllers/outputPacing'
 import type { DmxRig, RGBIO, SenderConfig } from '../../types'
 import { createMockLightingConfig, rgbLight } from '../helpers/testFixtures'
 
@@ -138,6 +143,24 @@ describe('Output pacing with a slow sACN output', () => {
     expect(spans).toHaveLength(commanded)
     expect(Math.min(...spans)).toBeGreaterThanOrEqual(2 * (1000 / outputHz))
   })
+
+  it.each([44, 25, 20, 10])(
+    'puts every half of a strobe running at its shortest half on a %i Hz output',
+    async (outputHz) => {
+      await mgr.enableSender('sacn', 'sacn', sacnAt(outputHz))
+      const halfMs = shortestStrobeHalfMs(FRAME_MS, pacing.outputRateHz())
+      const isLitHalf = (ms: number): boolean => Math.floor(ms / halfMs) % 2 === 0
+      const runMs = 3000
+
+      await drawFrames(400, () => false)
+      const sentBefore = mockSacnPackets.length
+      await drawFrames(runMs, isLitHalf)
+      await drawFrames(400, () => false)
+
+      const spans = flashSpansMs(mockSacnPackets.slice(sentBefore))
+      expect(spans).toHaveLength(Math.ceil(runMs / (2 * halfMs)))
+    },
+  )
 
   it('paces to the slowest enabled output and back to the publisher once it is off', async () => {
     expect(pacing.outputRateHz()).toBe(44)
