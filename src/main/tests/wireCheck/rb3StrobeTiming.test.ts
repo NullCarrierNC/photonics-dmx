@@ -197,7 +197,7 @@ describe('RB3 cue mode strobes', () => {
   )
 
   it.each([196, 200, 204])(
-    'show one flash for a slow strobe the game pulses for %i ms, alike in cue and direct mode',
+    'show two flashes for a slow strobe the game pulses for %i ms, alike in cue and direct mode',
     async (pulseMs) => {
       const pulse: StrobeCommand[] = [
         { atMs: 0, strobe: 'slow' },
@@ -206,10 +206,12 @@ describe('RB3 cue mode strobes', () => {
       const cue = whiteSpans(await whiteSends('cue', pulse, 800))
       const direct = whiteSpans(await whiteSends('direct', pulse, 800))
 
-      expect(cue).toHaveLength(1)
-      expect(direct).toHaveLength(1)
-      expect(Math.abs(cue[0].on - direct[0].on)).toBeLessThanOrEqual(SEND_MS)
-      expect(Math.abs(cue[0].off - direct[0].off)).toBeLessThanOrEqual(SEND_MS)
+      expect(cue).toHaveLength(2)
+      expect(direct).toHaveLength(2)
+      cue.forEach((span, i) => {
+        expect(Math.abs(span.on - direct[i].on)).toBeLessThanOrEqual(SEND_MS)
+        expect(Math.abs(span.off - direct[i].off)).toBeLessThanOrEqual(SEND_MS)
+      })
     },
   )
 
@@ -235,16 +237,19 @@ describe('RB3 cue mode strobes', () => {
   )
 
   it.each(stopCases)(
-    'show every flash of a %s strobe held for %i ms for two sends in %s mode',
+    'show the first flash of a %s strobe held for %i ms for two sends and each later one for one, in %s mode',
     async (strobe, strobeMs, mode) => {
       const commands: StrobeCommand[] = [
         { atMs: 0, strobe },
         { atMs: strobeMs, strobe: 'off' },
       ]
+      const spans = whiteSpans(await whiteSends(mode, commands, strobeMs + 500))
       // Sends on the 10 ms clock fall up to a frame apart from the 44 Hz grid.
-      for (const { on, off } of whiteSpans(await whiteSends(mode, commands, strobeMs + 500))) {
-        expect(off - on).toBeGreaterThanOrEqual(2 * SEND_MS - FRAME_MS)
-      }
+      expect(spans[0].off - spans[0].on).toBeGreaterThanOrEqual(2 * SEND_MS - FRAME_MS)
+      spans.slice(1).forEach(({ on, off }, i) => {
+        expect(off - on).toBeGreaterThanOrEqual(SEND_MS - FRAME_MS)
+        expect(on - spans[i].off).toBeGreaterThanOrEqual(SEND_MS - FRAME_MS)
+      })
     },
   )
 

@@ -162,12 +162,16 @@ describe('a held strobe across a look change', () => {
         mockAppData,
       )
 
-      // RB3's fixed strobe periods.
-      const periodMs = strobe === 'slow' ? 220 : 160
+      // RB3's fixed strobe halves, each drawn on whole frames, the first lit half held for the
+      // first flash.
+      const halfMs = strobe === 'slow' ? 60 : 45
+      const inFrames = (ms: number): number => Math.ceil(ms / FRAME_MS) * FRAME_MS
       expectSteadyStrobe(whiteSpans(recording.sends, recording.marks.strobe, 2400), {
-        periodMs,
+        periodMs: 2 * halfMs,
+        firstIntervalMs: inFrames(Math.max(halfMs, firstFlashMs(FRAME_MS, 44))) + inFrames(halfMs),
         sendMs: SEND_MS,
         windowMs: 2400,
+        shortestDarkMs: SEND_MS - FRAME_MS,
       })
     },
   )

@@ -1,5 +1,5 @@
 {
-  "name": "An RB3 strobe pulse on a 10 Hz output flashes for two of its sends",
+  "name": "An RB3 strobe on a 10 Hz output shows its first flash for two sends and each half after it for one",
   "outputRateHz": 44,
   "senderRatesHz": {
     "sacn": 10
@@ -55,11 +55,11 @@
           "strobe": "fastest"
         },
         {
-          "atMs": 20,
+          "atMs": 700,
           "strobe": "off"
         }
       ],
-      "durationMs": 800,
+      "durationMs": 1100,
       "mark": "strobe"
     }
   ],
@@ -75,11 +75,47 @@
         "holdMs": 200
       },
       {
-        "label": "the strobe light goes back to blue",
+        "label": "the first dark half lasts one send",
         "ch": {
           "2-3": 0,
           "4": 255
-        }
+        },
+        "atMs": 320,
+        "holdMs": 100
+      },
+      {
+        "label": "the second flash lasts one send",
+        "ch": {
+          "2-4": 255
+        },
+        "atMs": 430,
+        "holdMs": 100
+      },
+      {
+        "label": "the second dark half lasts one send",
+        "ch": {
+          "2-3": 0,
+          "4": 255
+        },
+        "atMs": 540,
+        "holdMs": 100
+      },
+      {
+        "label": "the third flash lasts one send",
+        "ch": {
+          "2-4": 255
+        },
+        "atMs": 650,
+        "holdMs": 100
+      },
+      {
+        "label": "the third dark half lasts one send",
+        "ch": {
+          "2-3": 0,
+          "4": 255
+        },
+        "atMs": 760,
+        "holdMs": 100
       }
     ]
   }
