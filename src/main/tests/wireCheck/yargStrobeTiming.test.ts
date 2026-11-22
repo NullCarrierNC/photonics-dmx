@@ -2,6 +2,7 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { shortestStrobeHalfMs } from '../../../photonics-dmx/controllers/outputPacing'
 import type { StrobeState } from '../../../photonics-dmx/cues/types/cueTypes'
 import type { WireScenario } from '../../wireCheck/wireScenario'
 import { runWireScenario } from '../../wireCheck/runWireScenario'
@@ -31,7 +32,7 @@ const rig: WireScenario['rig'] = {
 const SEND_MS = 1000 / 44
 /** One 10 ms frame of the scenario clock. */
 const FRAME_MS = 10
-/** A tempo where Fast and Fastest notes are shorter than the shortest flash. */
+/** A tempo where Fast and Fastest halves are shorter than the shortest strobe half. */
 const BPM = 200
 
 const STROBES: StrobeState[] = ['Strobe_Slow', 'Strobe_Medium', 'Strobe_Fast', 'Strobe_Fastest']
@@ -212,21 +213,27 @@ describe('YARG Stage Kit strobe first flash', () => {
     ]),
   )
 
-  it.each(stopCases)('show every flash of %s held for %i ms for two sends', async (strobe, ms) => {
-    // Sends on the 10 ms clock fall up to a frame apart from the 44 Hz grid.
-    for (const { on, off } of whiteSpans(await whiteSends(strobe, ms, 0))) {
-      expect(off - on).toBeGreaterThanOrEqual(2 * SEND_MS - FRAME_MS)
-    }
-  })
+  it.each(stopCases)(
+    'show the first flash of %s held for %i ms for two sends and each later one for one',
+    async (strobe, ms) => {
+      const spans = whiteSpans(await whiteSends(strobe, ms, 0))
+      // Sends on the 10 ms clock fall up to a frame apart from the 44 Hz grid.
+      expect(spans[0].off - spans[0].on).toBeGreaterThanOrEqual(2 * SEND_MS - FRAME_MS)
+      spans.slice(1).forEach(({ on, off }, i) => {
+        expect(off - on).toBeGreaterThanOrEqual(SEND_MS - FRAME_MS)
+        expect(on - spans[i].off).toBeGreaterThanOrEqual(SEND_MS - FRAME_MS)
+      })
+    },
+  )
 
   it.each<StrobeState>(['Strobe_Fast', 'Strobe_Fastest'])(
-    'flash %s for the shortest flash after the first',
+    'flash %s for the shortest strobe half after the first',
     async (strobe) => {
       const spans = whiteSpans(await whiteSends(strobe, 500, 0)).filter(({ on }) => on < 400)
 
       expect(spans.length).toBeGreaterThan(2)
       for (const { on, off } of spans.slice(1)) {
-        expect(off - on).toBeLessThanOrEqual(2 * SEND_MS + FRAME_MS)
+        expect(off - on).toBeLessThanOrEqual(shortestStrobeHalfMs(FRAME_MS, 44) + FRAME_MS)
       }
     },
   )

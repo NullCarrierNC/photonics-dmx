@@ -149,7 +149,8 @@ describe('runWireScenario', () => {
       expect: {
         states: [
           { ch: { '5': 192 }, atMs: 10 },
-          { ch: { '5': 0 }, atMs: 500 },
+          // A flash lights as the strobe ends, and the stop lands once it turns dark.
+          { ch: { '5': 0 }, atMs: 531 },
         ],
       },
     }
