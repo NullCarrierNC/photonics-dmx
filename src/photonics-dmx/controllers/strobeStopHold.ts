@@ -1,7 +1,7 @@
 import { monotonicNowMs } from '../../shared/time'
 import type { Effect } from '../types'
 import type { WaitCondition } from '../types/songEvents'
-import { eventsBeforeStart, waitForDelayMs } from './sequencer/waitUntil'
+import { eventsBeforeStart, holdDelayMs, waitForDelayMs } from './sequencer/waitUntil'
 import { reholdsFor, stopHoldUntil, type StrobeFlash } from './strobeStopPolicy'
 
 /**
@@ -107,7 +107,8 @@ function showsLight(effect: Effect): boolean {
  * When the flash a strobe shows started: its latest submission that lights the lights, from when
  * that submission's first step draws, and how long until the flash reaches its level. A step
  * waiting on song events draws on the last of them. A flash drawn while an earlier one still fades
- * in reaches its level no sooner than that one.
+ * in reaches its level no sooner than that one. Where the lit step holds for a delay, it also
+ * knows when the flash is due to turn dark: its own fade-in and that hold after it draws.
  */
 export class StrobeFlashStart {
   private litAt: number | null = null
@@ -118,32 +119,47 @@ export class StrobeFlashStart {
   private fadeMs = 0
   /** How long the waiting lit step fades in once it draws. */
   private waitingFadeMs = 0
+  /** When the flash is due to turn dark, or null where its lit step holds for no known time. */
+  private darkAt: number | null = null
+  /** How long the waiting lit step holds once it reaches its level, or null for no known time. */
+  private waitingHoldMs: number | null = null
 
   /** When the flash started (monotonic ms), or null while the strobe has lit nothing. */
   public get startedAt(): number | null {
     return this.litAt
   }
 
+  /**
+   * When the flash is due to turn dark (monotonic ms), or null where its lit step holds until an
+   * event or for no time, so nothing says when it ends.
+   */
+  public get litUntil(): number | null {
+    return this.darkAt
+  }
+
   /** Notes an effect the strobe's cue put on the sequencer. */
   public submittedWithFade(effect: Effect): void {
     if (!showsLight(effect)) return
     const first = effect.transitions[0]
+    const fadeMs = first.transform.duration
+    const holdMs = holdDelayMs(first) > 0 ? holdDelayMs(first) : null
     this.waitingOn = null
     this.eventsLeft = 0
     switch (first.waitForCondition) {
       case 'none':
-        this.lit(monotonicNowMs(), first.transform.duration)
+        this.lit(monotonicNowMs(), fadeMs, holdMs)
         return
       case 'delay':
-        this.lit(monotonicNowMs() + waitForDelayMs(first), first.transform.duration)
+        this.lit(monotonicNowMs() + waitForDelayMs(first), fadeMs, holdMs)
         return
       default:
         this.eventsLeft = eventsBeforeStart(first)
         if (this.eventsLeft === 0) {
-          this.lit(monotonicNowMs(), first.transform.duration)
+          this.lit(monotonicNowMs(), fadeMs, holdMs)
         } else {
           this.waitingOn = first.waitForCondition
-          this.waitingFadeMs = first.transform.duration
+          this.waitingFadeMs = fadeMs
+          this.waitingHoldMs = holdMs
         }
     }
   }
@@ -154,7 +170,7 @@ export class StrobeFlashStart {
     this.eventsLeft -= 1
     if (this.eventsLeft > 0) return
     this.waitingOn = null
-    this.lit(monotonicNowMs(), this.waitingFadeMs)
+    this.lit(monotonicNowMs(), this.waitingFadeMs, this.waitingHoldMs)
   }
 
   /** How long after {@link startedAt} the flash reaches its level. */
@@ -162,18 +178,43 @@ export class StrobeFlashStart {
     return this.fadeMs
   }
 
-  /** Starts over from a flash at `startedAt` fading in for `fadeInMs`, with no step waiting. */
+  /** The flash the strobe shows, or null while it has lit nothing. */
+  public shown(): StrobeFlash | null {
+    if (this.litAt === null) return null
+    return { litAt: this.litAt, fadeInMs: this.fadeMs, litUntil: this.darkAt }
+  }
+
+  /**
+   * Starts over from a flash at `startedAt` fading in for `fadeInMs`, not knowing when it turns
+   * dark, with no step waiting.
+   */
   public resetWithFade(startedAt: number | null, fadeInMs: number): void {
     this.litAt = startedAt
     this.fadeMs = fadeInMs
+    this.darkAt = null
     this.waitingOn = null
     this.eventsLeft = 0
   }
 
-  /** A flash drawing from `at` and fading in for `fadeMs`. */
-  private lit(at: number, fadeMs: number): void {
+  /** Starts over from `flash`, and when it turns dark where it says, or from no flash. */
+  public resumeFrom(flash: StrobeFlash | null): void {
+    this.resetWithFade(flash?.litAt ?? null, flash?.fadeInMs ?? 0)
+    this.darkAt = flash?.litUntil ?? null
+  }
+
+  /**
+   * A flash drawing from `at`, fading in for `fadeMs` and then holding for `holdMs`, null where
+   * the hold is not a known time. Drawn while an earlier flash may still be lit, it turns dark no
+   * sooner than that one, and where that one's end is not known, neither is this one's.
+   */
+  private lit(at: number, fadeMs: number, holdMs: number | null): void {
     const earlierLevelAt = this.litAt === null ? at : this.litAt + this.fadeMs
+    const earlierLit = this.litAt !== null && (this.darkAt === null || this.darkAt > at)
+    const darkAt = holdMs === null ? null : at + fadeMs + holdMs
     this.litAt = at
     this.fadeMs = Math.max(fadeMs, earlierLevelAt - at)
+    if (!earlierLit) this.darkAt = darkAt
+    else if (darkAt === null || this.darkAt === null) this.darkAt = null
+    else this.darkAt = Math.max(this.darkAt, darkAt)
   }
 }

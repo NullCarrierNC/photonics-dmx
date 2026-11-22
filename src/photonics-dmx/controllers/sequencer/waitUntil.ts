@@ -28,6 +28,13 @@ export function waitForDelayMs(transition: EffectTransition): number {
   return delayMs(transition.waitForTime, transition.waitForConditionCount)
 }
 
+/** How long a transition held until a delay holds its end colour, or 0 when it holds for none. */
+export function holdDelayMs(transition: EffectTransition): number {
+  return transition.waitUntilCondition === 'delay'
+    ? delayMs(transition.waitUntilTime, transition.waitUntilConditionCount)
+    : 0
+}
+
 /** How many events a transition waiting on an event waits for before it starts. */
 export function eventsBeforeStart(transition: EffectTransition): number {
   return eventsToWait(transition.waitForConditionCount)

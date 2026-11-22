@@ -213,6 +213,21 @@ describe('RB3 cue mode strobes', () => {
     },
   )
 
+  it('show a fastest strobe the game pulses for 133 ms alike in cue and direct mode', async () => {
+    const pulse: StrobeCommand[] = [
+      { atMs: 0, strobe: 'fastest' },
+      { atMs: 133, strobe: 'off' },
+    ]
+    const cue = whiteSpans(await whiteSends('cue', pulse, 800))
+    const direct = whiteSpans(await whiteSends('direct', pulse, 800))
+
+    expect(cue).toHaveLength(direct.length)
+    cue.forEach((span, i) => {
+      expect(Math.abs(span.on - direct[i].on)).toBeLessThanOrEqual(SEND_MS)
+      expect(Math.abs(span.off - direct[i].off)).toBeLessThanOrEqual(SEND_MS)
+    })
+  })
+
   const stopCases = (['cue', 'direct'] as const).flatMap((mode) =>
     (['slow', 'medium', 'fast', 'fastest'] as const).flatMap((strobe) =>
       [160, 210, 260, 330, 450].map((strobeMs): [Speed, number, Mode] => [strobe, strobeMs, mode]),
