@@ -5,7 +5,7 @@ import { CueSimulator } from '../../sim/CueSimulator'
 jest.setTimeout(60000)
 
 /** The note value each yarg-stagekit strobe holds lit, then dark. */
-const NOTE_VALUE = { Strobe_Fast: 32, Strobe_Fastest: 64 } as const
+const NOTE_VALUE = { Strobe_Fast: 64, Strobe_Fastest: 128 } as const
 
 type FastStrobe = keyof typeof NOTE_VALUE
 

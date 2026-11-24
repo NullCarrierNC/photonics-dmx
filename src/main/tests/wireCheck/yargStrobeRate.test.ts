@@ -2,6 +2,7 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { shortestStrobeHalfMs } from '../../../photonics-dmx/controllers/outputPacing'
 import type { StrobeState } from '../../../photonics-dmx/cues/types/cueTypes'
 import type { WireScenario } from '../../wireCheck/wireScenario'
 import { runWireScenario } from '../../wireCheck/runWireScenario'
@@ -74,17 +75,18 @@ describe('YARG Stage Kit strobes on the wire', () => {
     ['Strobe_Slow', 16],
     ['Strobe_Medium', 24],
     ['Strobe_Fast', 32],
-  ])('flash %s lit for a 1/%i note then dark for one at 60 BPM', async (strobe, noteValue) => {
+  ])('flash %s once every 1/%i note at 60 BPM', async (strobe, noteValue) => {
     const starts = await flashStarts(strobe, 60)
 
     expect(starts[0]).toBeLessThanOrEqual(SEND_MS)
-    expect(Math.abs(meanPeriod(starts) - 8000 / noteValue)).toBeLessThanOrEqual(FRAME_MS)
+    expect(Math.abs(meanPeriod(starts) - 4000 / noteValue)).toBeLessThanOrEqual(FRAME_MS)
   })
 
-  it('flashes Strobe_Fastest no faster than two sends lit and two dark', async () => {
+  it('flashes Strobe_Fastest no faster than the shortest strobe half lit and one dark', async () => {
     const starts = await flashStarts('Strobe_Fastest', 160)
+    const periodMs = 2 * shortestStrobeHalfMs(FRAME_MS, 44)
 
-    expect(meanPeriod(starts)).toBeGreaterThanOrEqual(4 * SEND_MS - FRAME_MS)
-    expect(meanPeriod(starts)).toBeLessThanOrEqual(4 * SEND_MS + FRAME_MS)
+    expect(meanPeriod(starts)).toBeGreaterThanOrEqual(periodMs - FRAME_MS)
+    expect(meanPeriod(starts)).toBeLessThanOrEqual(periodMs + FRAME_MS)
   })
 })

@@ -288,8 +288,7 @@ class CueHandler extends EventEmitter {
 
   /** The flash the running strobe shows, or null while it has lit nothing. */
   private shownFlash(): StrobeFlash | null {
-    const litAt = this.strobeFlash.startedAt
-    return litAt === null ? null : { litAt, fadeInMs: this.strobeFlash.fadeInMs() }
+    return this.strobeFlash.shown()
   }
 
   /** Stops the running strobe as a Strobe_Off does, and keeps it off. */
@@ -540,7 +539,7 @@ class CueHandler extends EventEmitter {
           this.retireStrobe(this.currentStrobeCue)
           const resumed = this.retiringStrobes.resume(cue)
           this.strobeStartedAt = monotonicNowMs()
-          this.strobeFlash.resetWithFade(resumed?.litAt ?? null, resumed?.fadeInMs ?? 0)
+          this.strobeFlash.resumeFrom(resumed)
         }
         this.currentStrobeCue = cue
         this.currentStrobeType = cueType

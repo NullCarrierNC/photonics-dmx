@@ -57,6 +57,21 @@ export function shortestShownMs(frameIntervalMs: number, outputRateHz: number): 
 }
 
 /**
+ * The shortest half a running strobe holds: the fewest whole frames that last longer than one
+ * send, and never under two frames, so each half after the first flash reaches the wire in a send
+ * of its own. With every frame sent it is two frames.
+ */
+export function shortestStrobeHalfMs(frameIntervalMs: number, outputRateHz: number): number {
+  if (!(outputRateHz > 0)) return frameIntervalMs * 2
+  const sendIntervalMs = 1000 / outputRateHz
+  const longerThanSendMs =
+    frameIntervalMs > 0
+      ? (Math.floor(sendIntervalMs / frameIntervalMs) + 1) * frameIntervalMs
+      : sendIntervalMs
+  return Math.max(frameIntervalMs * 2, longerThanSendMs)
+}
+
+/**
  * How long a strobe's first flash stays lit, counted from the strobe command: the frame it is drawn
  * in, a send the frame before can hold it back for, then the shortest flash. Each speed's first
  * lit half and a stop's hold last at least this long, so the flash reaches the wire whole.

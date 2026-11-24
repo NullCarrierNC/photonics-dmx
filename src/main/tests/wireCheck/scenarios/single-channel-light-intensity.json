@@ -88,7 +88,7 @@
           "6": 255
         },
         "atMs": 610,
-        "holdMs": 100
+        "holdMs": 60
       },
       {
         "label": "slow strobe: the strobe-row lamp goes dark between flashes",
@@ -98,8 +98,8 @@
           "5": 200,
           "6": 0
         },
-        "atMs": 740,
-        "holdMs": 100
+        "atMs": 690,
+        "holdMs": 60
       },
       {
         "label": "slow strobe: the strobe-row lamp flashes again",
@@ -109,8 +109,8 @@
           "5": 200,
           "6": 255
         },
-        "atMs": 860,
-        "holdMs": 100
+        "atMs": 760,
+        "holdMs": 60
       },
       {
         "label": "strobe over: the strobe-row lamp stays dark and the lamp at high",
@@ -120,8 +120,8 @@
           "5": 200,
           "6": 0
         },
-        "atMs": 1740,
-        "holdMs": 600
+        "atMs": 1820,
+        "holdMs": 550
       }
     ]
   }

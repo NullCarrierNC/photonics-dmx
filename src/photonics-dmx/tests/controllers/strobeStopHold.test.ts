@@ -246,4 +246,122 @@ describe('StrobeFlashStart', () => {
 
     expect(start.startedAt).toBe(5)
   })
+  it('knows when a flash held for a delay turns dark, from its fade-in and that hold', () => {
+    const start = new StrobeFlashStart()
+    start.submittedWithFade(fading(255, 10, { waitUntilCondition: 'delay', waitUntilTime: 30 }))
+
+    expect(start.litUntil).toBe(monotonicNowMs() + 40)
+  })
+
+  it('counts each repeat of a delay hold and a delay before the flash draws', () => {
+    const start = new StrobeFlashStart()
+    start.submittedWithFade(
+      flash(255, {
+        waitForCondition: 'delay',
+        waitForTime: 20,
+        waitUntilCondition: 'delay',
+        waitUntilTime: 30,
+        waitUntilConditionCount: 2,
+      }),
+    )
+
+    expect(start.litUntil).toBe(monotonicNowMs() + 80)
+  })
+
+  it.each([
+    ['until a beat', { waitUntilCondition: 'beat' as const }],
+    ['for no time', {}],
+    ['for a delay of 0', { waitUntilCondition: 'delay' as const, waitUntilTime: 0 }],
+  ])('does not know when a flash held %s turns dark', (_label, hold) => {
+    const start = new StrobeFlashStart()
+    start.submittedWithFade(flash(255, { waitUntilCondition: 'delay', waitUntilTime: 30 }))
+    start.submittedWithFade(flash(255, hold))
+
+    expect(start.litUntil).toBeNull()
+  })
+
+  it('turns dark no sooner than a flash still lit beside it', () => {
+    const start = new StrobeFlashStart()
+    start.submittedWithFade(fading(255, 200, { waitUntilCondition: 'delay', waitUntilTime: 80 }))
+    const darkAt = monotonicNowMs() + 280
+    jest.advanceTimersByTime(20)
+    start.submittedWithFade(flash(255, { waitUntilCondition: 'delay', waitUntilTime: 30 }))
+
+    expect(start.litUntil).toBe(darkAt)
+  })
+
+  it('takes the hold of a flash drawn once the one before it turned dark', () => {
+    const start = new StrobeFlashStart()
+    start.submittedWithFade(flash(255, { waitUntilCondition: 'delay', waitUntilTime: 30 }))
+    jest.advanceTimersByTime(60)
+    start.submittedWithFade(flash(255, { waitUntilCondition: 'delay', waitUntilTime: 30 }))
+
+    expect(start.litUntil).toBe(monotonicNowMs() + 30)
+  })
+
+  it('does not know when a flash drawn beside one of unknown end turns dark', () => {
+    const start = new StrobeFlashStart()
+    start.submittedWithFade(flash(255, { waitUntilCondition: 'beat' }))
+    jest.advanceTimersByTime(60)
+    start.submittedWithFade(flash(255, { waitUntilCondition: 'delay', waitUntilTime: 30 }))
+
+    expect(start.litUntil).toBeNull()
+  })
+
+  it('keeps when the flash showing turns dark through a dark submission', () => {
+    const start = new StrobeFlashStart()
+    start.submittedWithFade(flash(255, { waitUntilCondition: 'delay', waitUntilTime: 30 }))
+    const darkAt = monotonicNowMs() + 30
+    jest.advanceTimersByTime(30)
+    start.submittedWithFade(flash(0, { waitUntilCondition: 'delay', waitUntilTime: 30 }))
+
+    expect(start.litUntil).toBe(darkAt)
+  })
+
+  it('keeps when the flash showing turns dark while a lit step waits on a beat, then takes its own', () => {
+    const start = new StrobeFlashStart()
+    start.submittedWithFade(flash(255, { waitUntilCondition: 'delay', waitUntilTime: 30 }))
+    const darkAt = monotonicNowMs() + 30
+    start.submittedWithFade(
+      flash(255, { waitForCondition: 'beat', waitUntilCondition: 'delay', waitUntilTime: 50 }),
+    )
+    expect(start.litUntil).toBe(darkAt)
+
+    jest.advanceTimersByTime(20)
+    start.event('beat')
+    expect(start.litUntil).toBe(monotonicNowMs() + 50)
+  })
+
+  it('shows the flash with when it turns dark', () => {
+    const start = new StrobeFlashStart()
+    expect(start.shown()).toBeNull()
+
+    start.submittedWithFade(fading(255, 10, { waitUntilCondition: 'delay', waitUntilTime: 30 }))
+
+    const now = monotonicNowMs()
+    expect(start.shown()).toEqual({ litAt: now, fadeInMs: 10, litUntil: now + 40 })
+  })
+
+  it('starts over not knowing when the given flash turns dark', () => {
+    const start = new StrobeFlashStart()
+    start.submittedWithFade(flash(255, { waitUntilCondition: 'delay', waitUntilTime: 30 }))
+    start.resetWithFade(5, 0)
+
+    expect(start.litUntil).toBeNull()
+  })
+
+  it('resumes a flash with when it turns dark, and from no flash with nothing shown', () => {
+    const start = new StrobeFlashStart()
+    start.submittedWithFade(flash(255, { waitForCondition: 'beat' }))
+
+    start.resumeFrom({ litAt: 5, fadeInMs: 10, litUntil: 35 })
+    start.event('beat')
+    expect(start.shown()).toEqual({ litAt: 5, fadeInMs: 10, litUntil: 35 })
+
+    start.resumeFrom({ litAt: 5, fadeInMs: 0 })
+    expect(start.litUntil).toBeNull()
+
+    start.resumeFrom(null)
+    expect(start.shown()).toBeNull()
+  })
 })

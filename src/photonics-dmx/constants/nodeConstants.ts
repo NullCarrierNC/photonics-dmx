@@ -76,6 +76,7 @@ export const BASE_CONFIG_DATA_PROPERTIES = [
   'front-lights-count',
   'back-lights-count',
   'shortest-flash-ms',
+  'shortest-strobe-half-ms',
   'first-flash-ms',
   'all-lights-array',
   'front-lights-array',

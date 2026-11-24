@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 30,
+  "cueVersion": 31,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
@@ -7250,7 +7250,7 @@
     {
       "id": "cue-skv2-strobe-slow",
       "name": "Strobe Slow",
-      "description": "White strobe, lit for a sixteenth note then dark for one, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, one flash every sixteenth note, lit for half of it then dark for half, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueType": "Strobe_Slow",
       "style": "secondary",
       "kind": "lighting",
@@ -7415,7 +7415,7 @@
             "id": "cue-skv2-strobe-slow-floor",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "shortest-flash-ms",
+            "dataProperty": "shortest-strobe-half-ms",
             "assignTo": "floorMs"
           },
           {
@@ -7451,7 +7451,7 @@
             },
             "right": {
               "source": "literal",
-              "value": 16
+              "value": 32
             },
             "assignTo": "noteMs"
           },
@@ -7656,14 +7656,14 @@
           "name": "noteMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 62.5,
           "isParameter": false
         },
         {
           "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 62.5,
           "isParameter": false
         },
         {
@@ -7677,7 +7677,7 @@
           "name": "litMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 62.5,
           "isParameter": false
         }
       ]
@@ -7685,7 +7685,7 @@
     {
       "id": "cue-skv2-strobe-medium",
       "name": "Strobe Medium",
-      "description": "White strobe, lit for a 24th note then dark for one, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, one flash every 24th note, lit for half of it then dark for half, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueType": "Strobe_Medium",
       "style": "secondary",
       "kind": "lighting",
@@ -7850,7 +7850,7 @@
             "id": "cue-skv2-strobe-medium-floor",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "shortest-flash-ms",
+            "dataProperty": "shortest-strobe-half-ms",
             "assignTo": "floorMs"
           },
           {
@@ -7886,7 +7886,7 @@
             },
             "right": {
               "source": "literal",
-              "value": 24
+              "value": 48
             },
             "assignTo": "noteMs"
           },
@@ -8091,14 +8091,14 @@
           "name": "noteMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 41.67,
           "isParameter": false
         },
         {
           "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 41.67,
           "isParameter": false
         },
         {
@@ -8112,7 +8112,7 @@
           "name": "litMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 41.67,
           "isParameter": false
         }
       ]
@@ -8120,7 +8120,7 @@
     {
       "id": "cue-skv2-strobe-fast",
       "name": "Strobe Fast",
-      "description": "White strobe, lit for a 32nd note then dark for one, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, one flash every 32nd note, lit for half of it then dark for half, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueType": "Strobe_Fast",
       "style": "secondary",
       "kind": "lighting",
@@ -8285,7 +8285,7 @@
             "id": "cue-skv2-strobe-fast-floor",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "shortest-flash-ms",
+            "dataProperty": "shortest-strobe-half-ms",
             "assignTo": "floorMs"
           },
           {
@@ -8321,7 +8321,7 @@
             },
             "right": {
               "source": "literal",
-              "value": 32
+              "value": 64
             },
             "assignTo": "noteMs"
           },
@@ -8526,14 +8526,14 @@
           "name": "noteMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 31.25,
           "isParameter": false
         },
         {
           "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 31.25,
           "isParameter": false
         },
         {
@@ -8547,7 +8547,7 @@
           "name": "litMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 31.25,
           "isParameter": false
         }
       ]
@@ -8555,7 +8555,7 @@
     {
       "id": "cue-skv2-strobe-fastest",
       "name": "Strobe Fastest",
-      "description": "White strobe, lit for a 64th note then dark for one, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, one flash every 64th note, lit for half of it then dark for half, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
       "cueType": "Strobe_Fastest",
       "style": "secondary",
       "kind": "lighting",
@@ -8720,7 +8720,7 @@
             "id": "cue-skv2-strobe-fastest-floor",
             "type": "logic",
             "logicType": "config-data",
-            "dataProperty": "shortest-flash-ms",
+            "dataProperty": "shortest-strobe-half-ms",
             "assignTo": "floorMs"
           },
           {
@@ -8756,7 +8756,7 @@
             },
             "right": {
               "source": "literal",
-              "value": 64
+              "value": 128
             },
             "assignTo": "noteMs"
           },
@@ -8961,14 +8961,14 @@
           "name": "noteMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 15.625,
           "isParameter": false
         },
         {
           "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 20,
           "isParameter": false
         },
         {
@@ -8982,7 +8982,7 @@
           "name": "litMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 125,
+          "initialValue": 20,
           "isParameter": false
         }
       ]

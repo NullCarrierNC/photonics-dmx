@@ -125,8 +125,8 @@ describe('RB3 strobe against the frame it renders in', () => {
   it('flashes at the rate it asks for when the frame can show it', async () => {
     const run = await runStrobe(10, 'fastest')
 
-    expect(run.flashes).toBeGreaterThanOrEqual(19)
-    expect(run.flashes).toBeLessThanOrEqual(21)
+    // Fastest asks for 30 ms halves.
+    expect(Math.abs(run.flashes - WINDOW_MS / 60)).toBeLessThanOrEqual(1)
     expect(run.whiteAfterStop).toBe(false)
   })
 })

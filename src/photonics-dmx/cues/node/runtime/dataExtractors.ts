@@ -11,7 +11,11 @@ import { NodeCueMode } from '../../types/nodeCueTypes'
 import { parsePatternPropertyId, configLightGroupToLocationGroups } from '../utils/patternUtils'
 import { getCueDomain } from '../../domains'
 import { CONFIG_LIGHT_ARRAY_GROUPS } from '../../../constants/nodeConstants'
-import { firstFlashMs, shortestShownMs } from '../../../controllers/outputPacing'
+import {
+  firstFlashMs,
+  shortestShownMs,
+  shortestStrobeHalfMs,
+} from '../../../controllers/outputPacing'
 import type { ILightingController } from '../../../controllers/sequencer/interfaces'
 import { CLOCK_RATE_MS_DEFAULT } from '../../../../shared/clockRate'
 import type { UnknownValueWarnings } from './valueResolver'
@@ -42,8 +46,8 @@ export function extractCueDataValue(
  *
  * @param unknownValues The running cue's, which says whether it draws on the strobe group.
  * @param sequencer The running sequencer, whose frame interval and output rate size
- *   `shortest-flash-ms` and `first-flash-ms`. A graph run without one takes the default clock rate
- *   with every frame sent.
+ *   `shortest-flash-ms`, `shortest-strobe-half-ms` and `first-flash-ms`. A graph run without one
+ *   takes the default clock rate with every frame sent.
  */
 export function extractConfigDataValue(
   property: string,
@@ -56,6 +60,8 @@ export function extractConfigDataValue(
   switch (property) {
     case 'shortest-flash-ms':
       return shortestShownMs(frameMs(), sequencer?.getOutputRateHz() ?? 0)
+    case 'shortest-strobe-half-ms':
+      return shortestStrobeHalfMs(frameMs(), sequencer?.getOutputRateHz() ?? 0)
     case 'first-flash-ms':
       return firstFlashMs(frameMs(), sequencer?.getOutputRateHz() ?? 0)
     case 'total-lights':

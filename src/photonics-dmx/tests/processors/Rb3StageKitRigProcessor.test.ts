@@ -168,15 +168,15 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
 
   it('keeps the requested rate when a packet repeats', () => {
     proc.applyStrobeEffect('fast')
-    jest.advanceTimersByTime(240)
+    jest.advanceTimersByTime(280)
     setState.mockClear()
-    jest.advanceTimersByTime(240)
+    jest.advanceTimersByTime(280)
     const alone = setState.mock.calls.length
 
     setState.mockClear()
     proc.applyStrobeEffect('fast')
     proc.applyStrobeEffect('fast')
-    jest.advanceTimersByTime(240)
+    jest.advanceTimersByTime(280)
 
     expect(setState.mock.calls.length).toBe(alone)
   })
@@ -205,14 +205,14 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
         .map(([, color]) => color as { red: number; green: number; blue: number })
 
     proc.applyStrobeEffect('slow')
-    jest.advanceTimersByTime(25)
+    jest.advanceTimersByTime(10)
     setState.mockClear()
     proc.applyLightData([0], 'red')
-    jest.advanceTimersByTime(55)
+    jest.advanceTimersByTime(40)
 
     expect(writesToF0()).toEqual([])
 
-    jest.advanceTimersByTime(55)
+    jest.advanceTimersByTime(40)
 
     const last = writesToF0().at(-1)
     expect(last?.red).toBeGreaterThan(0)
@@ -225,9 +225,9 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
     const strobed = (): number[] => proc.getActiveLightSummary().strobedLights
 
     expect(strobed()).toEqual([0, 1])
-    jest.advanceTimersByTime(165)
+    jest.advanceTimersByTime(90)
     expect(strobed()).toEqual([])
-    jest.advanceTimersByTime(110)
+    jest.advanceTimersByTime(60)
     expect(strobed()).toEqual([0, 1])
   })
 
@@ -281,10 +281,10 @@ describe('Rb3StageKitRigProcessor strobe off from the console', () => {
     !!state && state.red > 200 && state.green > 200 && state.blue > 200
 
   it.each([
-    { ledByte: 0x00, half: 'lit', runMs: 325 },
-    { ledByte: 0x00, half: 'dark', runMs: 375 },
-    { ledByte: 0x02, half: 'lit', runMs: 325 },
-    { ledByte: 0x02, half: 'dark', runMs: 375 },
+    { ledByte: 0x00, half: 'lit', runMs: 315 },
+    { ledByte: 0x00, half: 'dark', runMs: 345 },
+    { ledByte: 0x02, half: 'lit', runMs: 315 },
+    { ledByte: 0x02, half: 'dark', runMs: 345 },
   ])(
     'stops the flashing on a StrobeOff whose LED byte is $ledByte, sent in a $half half',
     async ({ ledByte, half, runMs }) => {

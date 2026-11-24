@@ -103,15 +103,15 @@ const SOURCES = [
 ]
 
 /**
- * Each StageKit speed's half period in a run at 44 Hz output, where it is at least two sends. The
+ * Each StageKit speed's half period in a run at 44 Hz output, where it is at least one send. The
  * strobe starts lit, its first half stretched to the first flash, then dark and lit halves
  * alternate.
  */
 const STAGEKIT_SPEEDS = [
-  { speed: 'slow', halfPeriodMs: 110 },
-  { speed: 'medium', halfPeriodMs: 80 },
-  { speed: 'fast', halfPeriodMs: 60 },
-  { speed: 'fastest', halfPeriodMs: 50 },
+  { speed: 'slow', halfPeriodMs: 60 },
+  { speed: 'medium', halfPeriodMs: 45 },
+  { speed: 'fast', halfPeriodMs: 35 },
+  { speed: 'fastest', halfPeriodMs: 30 },
 ] as const
 
 /** Whether U shows any red after `mark`. None of the looks here has red, and a flash does. */

@@ -12,12 +12,12 @@ resources/defaults/node-data/cues/rb3/rb3-mirror.json d298609b82c87d44 3
 resources/defaults/node-data/cues/rb3/rb3-motion-default.json b0eef9c7b05c9f65 4
 resources/defaults/node-data/cues/rb3/rb3-stagekit-reversed.json 27a3bd1ecc574ba8 2
 resources/defaults/node-data/cues/rb3/rb3-stagekit-wash.json c36f61351beb0cb1 2
-resources/defaults/node-data/cues/rb3/rb3-stagekit.json e0b7cd56bebb3a77 11
+resources/defaults/node-data/cues/rb3/rb3-stagekit.json c16e2f24a6369b0b 12
 resources/defaults/node-data/cues/rb3/rb3-trail.json 578e99bb2890d0de 2
 resources/defaults/node-data/cues/yarg/stage-kit-alt-1.json 2b899a972e32edcc 2
 resources/defaults/node-data/cues/yarg/yarg-fade.json 8f4146a31b19ba89 11
 resources/defaults/node-data/cues/yarg/yarg-motion-default.json f658410232f8309f 7
-resources/defaults/node-data/cues/yarg/yarg-stagekit.json 78359be25a4c9788 30
+resources/defaults/node-data/cues/yarg/yarg-stagekit.json d9172ffdc98caa47 31
 resources/defaults/node-data/cues/yarg/yarg-sweeps.json 9c78c53bc980587d 8
 resources/defaults/node-data/cues/yarg/yarg-symmetry.json c8e00b94c28c527c 7
 resources/defaults/node-data/cues/yarg/yarg-wash.json 80ce6a886970dc3d 6
