@@ -96,20 +96,20 @@ function nextFreeChannel(rigs: readonly DmxRig[], accessories: readonly DmxAcces
   return highest < DMX_CHANNEL_MAX ? highest + 1 : 1
 }
 
-/** A new triggered accessory on the first free channel, fired by fog. */
+/** A new triggered accessory on the first free channel, with no name or triggers yet. */
 export function newAccessory(
   rigs: readonly DmxRig[],
   accessories: readonly DmxAccessory[],
 ): TriggeredAccessory {
   return {
     id: crypto.randomUUID(),
-    name: 'Smoke machine',
+    name: '',
     type: 'triggered',
     enabled: true,
     channels: [{ channel: nextFreeChannel(rigs, accessories), onValue: 255, offValue: 0 }],
     maxDurationMs: ACCESSORY_MAX_DURATION_MS_DEFAULT,
     cooldownMs: 0,
-    triggers: [{ type: 'fog' }],
+    triggers: [],
   }
 }
 
