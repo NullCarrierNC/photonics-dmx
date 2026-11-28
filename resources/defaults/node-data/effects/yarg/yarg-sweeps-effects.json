@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 5,
+  "cueVersion": 6,
   "mode": "yarg",
   "group": {
     "id": "yarg-sweeps-effects",
@@ -12,7 +12,7 @@
       "id": "effect-sweep-launch",
       "mode": "yarg",
       "name": "Sweep Launch",
-      "description": "Sends one comet along one or two rows over a pass set in beats or ms, fading each light in and out.",
+      "description": "Sends one comet along one or two rows over a time set in beats or milliseconds, fading each light in and out.",
       "parameters": [],
       "variables": [
         {
@@ -127,7 +127,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
-          "description": "Opacity each light fades to: 0 hands it back to the layers below, 1 keeps lowColor",
+          "description": "Opacity each light fades to, 0 hands it back to the layers below and 1 keeps lowColor",
           "isParameter": true
         },
         {
@@ -883,7 +883,7 @@
             "label": "Notes",
             "title": "Two rows",
             "style": "notes",
-            "note": "Each row runs its own steps over the same pass, so front and back sweep side by side. lowOpacity 0 hands each light back to the layers below, 1 keeps lowColor."
+            "note": "Each row runs its own steps over the same pass, so front and back sweep side by side. A lowOpacity of 0 hands each light back to the layers below, and 1 keeps lowColor."
           },
           {
             "id": "sl-note-3",
@@ -891,7 +891,7 @@
             "label": "Notes",
             "title": "Half time",
             "style": "notes",
-            "note": "Fast songs set timeScale to 2, and tempoScaled 1 doubles the beats and fade-out to match. tempoScaled 0 keeps them as written, and a pass in ms never scales."
+            "note": "Fast songs set timeScale to 2, and a tempoScaled of 1 doubles the beats and fade-out to match. A tempoScaled of 0, or a pass in milliseconds, keeps them as written."
           }
         ]
       },
@@ -1170,7 +1170,7 @@
       "id": "effect-sweep-kick-dip",
       "mode": "yarg",
       "name": "Kick Dip",
-      "description": "Clears a black veil over the lights, then lets it settle back, so the lights pop each time it is raised.",
+      "description": "Keeps the lights a little dim, and each kick clears it so they pop in their own colour before settling back.",
       "parameters": [],
       "variables": [
         {

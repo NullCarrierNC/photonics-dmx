@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 7,
+  "cueVersion": 8,
   "mode": "yarg",
   "group": {
     "id": "yarg-symmetry",
@@ -1589,7 +1589,7 @@
             "id": "cue-sym-intro-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Wings",
+            "title": "Edges and centre",
             "style": "notes",
             "note": "Every bar the edges and the centre of each row swap brightness. One pair is bright green while the other goes dim."
           },
@@ -1599,7 +1599,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The ride and crash flash the edges green."
+            "note": "The beat and the kick pop the lights. The blue and green cymbals flash the edges green."
           }
         ]
       },
@@ -3266,7 +3266,7 @@
             "id": "cue-sym-silhouettes-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Wings",
+            "title": "Edges and centre",
             "style": "notes",
             "note": "The back row's edges and centre swap bright and medium green every bar over a dim green front row. With no back row, the front row does the swap a bit dimmer."
           },
@@ -6372,7 +6372,7 @@
             "label": "Notes",
             "title": "Off the clock",
             "style": "notes",
-            "note": "Runs off the clock, so it keeps moving in the menus. Every two seconds the bright blue swaps between the centre and the edges. The other pair stays dim."
+            "note": "Runs off the clock, so it keeps moving in the menus. Every two seconds bright blue swaps between the centre and the edges, and the other pair stays dim."
           }
         ]
       },
@@ -9080,7 +9080,7 @@
             "label": "Notes",
             "title": "Centre",
             "style": "notes",
-            "note": "Between steps the centre shows the yellow stage. The snare flashes it red to match the steps, and the singer holds it a brighter yellow."
+            "note": "Between steps the centre shows the yellow stage, so the red drum's red flash matches the steps."
           },
           {
             "id": "cue-sym-warm-automatic-note-3",
@@ -9088,7 +9088,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The snare flashes the centre red, the ride and crash flash the edges red and the singer holds the centre yellow."
+            "note": "The beat and the kick pop the lights. The red drum flashes the centre red, the blue and green cymbals flash the edges red and the singer holds the centre yellow."
           }
         ]
       },
@@ -9685,7 +9685,7 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-symmetry-pop",
@@ -10495,7 +10495,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The snare flashes the centre yellow and the singer holds the centre yellow."
+            "note": "The red drum flashes the centre yellow and the singer holds the centre yellow."
           }
         ]
       },
@@ -11662,7 +11662,7 @@
             "label": "Notes",
             "title": "Centre",
             "style": "notes",
-            "note": "Between steps the centre shows the green stage. The snare flashes it blue to match the steps, and the singer holds it a brighter green."
+            "note": "Between steps the centre shows the green stage, so the red drum's blue flash matches the steps."
           },
           {
             "id": "cue-sym-cool-automatic-note-3",
@@ -11670,7 +11670,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The snare flashes the centre blue, the ride and crash flash the edges blue and the singer holds the centre green."
+            "note": "The beat and the kick pop the lights. The red drum flashes the centre blue, the blue and green cymbals flash the edges blue and the singer holds the centre green."
           }
         ]
       },
@@ -12267,7 +12267,7 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-symmetry-pop",
@@ -13077,7 +13077,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The snare flashes the centre green and the singer holds the centre green."
+            "note": "The red drum flashes the centre green and the singer holds the centre green."
           }
         ]
       },
@@ -14491,7 +14491,7 @@
             "id": "cue-sym-harmony-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Wings",
+            "title": "Edges and centre",
             "style": "notes",
             "note": "Yellow sits on the edges and red on the centre, and they swap brightness every bar. Except at large venues it is all cyan, flashes and singer too."
           },
@@ -14501,7 +14501,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The snare flashes the centre red, the ride and crash flash the edges yellow and the singer holds the centre red."
+            "note": "The beat and the kick pop the lights. The red drum flashes the centre red, the blue and green cymbals flash the edges yellow and the singer holds the centre red."
           }
         ]
       },
@@ -17490,7 +17490,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The ride and crash flash the edges red."
+            "note": "The beat and the kick pop the lights. The blue and green cymbals flash the edges red."
           }
         ]
       },
@@ -19855,7 +19855,7 @@
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         },
         {
           "effectId": "effect-color-cycle",
@@ -21163,7 +21163,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The snare flashes the centre red and the ride and crash flash the edges blue."
+            "note": "The beat and the kick pop the lights. The red drum flashes the centre red and the blue and green cymbals flash the edges blue."
           }
         ]
       },
@@ -22562,7 +22562,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The snare flashes the edges red."
+            "note": "The beat and the kick pop the lights. The red drum flashes the edges red."
           }
         ]
       },
@@ -23778,7 +23778,7 @@
             "label": "Notes",
             "title": "Keyframe toggle",
             "style": "notes",
-            "note": "Starts lit with yellow front edges, red back edges and a green centre, or dark when it takes over a running section that was dark. Each keyframe flips it dark or lit, setting stompState to 0 or 1."
+            "note": "Starts lit with yellow front edges, red back edges and a green centre. Each keyframe flips it dark or lit and saves that in stompState."
           },
           {
             "id": "cue-sym-stomp-note-2",
@@ -23786,15 +23786,15 @@
             "label": "Important",
             "title": "Shared state",
             "style": "important",
-            "note": "stompState is shared with every group so Silhouettes Spotlight and a re-picked Stomp can pick up where Stomp left off."
+            "note": "Every group shares stompState, so Silhouettes Spotlight and the next Stomp can pick up where this one left off."
           },
           {
             "id": "cue-sym-stomp-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Re-pick",
+            "title": "Taking over",
             "style": "notes",
-            "note": "An execution count above 1 at cue-started means YARG was already sending Stomp, so this Stomp is taking over a running section and keeps its carried phase."
+            "note": "When YARG was already sending Stomp, this one takes over and starts lit or dark, where the last Stomp left off."
           },
           {
             "id": "cue-sym-stomp-note-4",
@@ -24291,7 +24291,7 @@
     {
       "id": "cue-sym-dischord",
       "name": "Dischord",
-      "description": "Yellow pairs step in from the edges over green, and the snare flashes everything red.",
+      "description": "Yellow pairs step in from the edges over green, and the red drum flashes everything red.",
       "cueType": "Dischord",
       "style": "primary",
       "kind": "lighting",
@@ -25333,7 +25333,7 @@
             "id": "cue-sym-dischord-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Layers",
+            "title": "Colours",
             "style": "notes",
             "note": "Green stage with blue on the centre, moving to the edges and back on each keyframe. A yellow pair steps in from the edges each beat, then rests a beat."
           },
@@ -25343,7 +25343,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "Every snare flashes all the lights red, and fast hits restart the flash. The beat and the kick pop the lights."
+            "note": "Every red drum flashes all the lights red, and fast hits restart the flash. The beat and the kick pop the lights."
           }
         ]
       },
@@ -25986,7 +25986,7 @@
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         },
         {
           "effectId": "effect-symmetry-pop",
@@ -28781,7 +28781,7 @@
             "id": "cue-sym-frenzy-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Wings",
+            "title": "Edges and centre",
             "style": "notes",
             "note": "Every half beat the lit pair jumps between the edges and the centre in the next colour. Large venues use red, blue and yellow, otherwise red, green and blue."
           },
@@ -30671,7 +30671,7 @@
             "label": "Notes",
             "title": "Previous cue",
             "style": "notes",
-            "note": "After Dischord the stage holds a steady green. After Stomp it copies Stomp's last look, white or dark. Any other cue gets the dim green swap every bar."
+            "note": "After Dischord the stage holds a steady green, and after Stomp it copies Stomp's last look, white or dark. Any other cue gets the dim green swap every bar."
           },
           {
             "id": "cue-sym-silspot-note-2",
@@ -30687,7 +30687,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The singer holds the centre blue, but after Intro the snare flashes it blue instead, and after Stomp neither does."
+            "note": "The beat and the kick pop the lights. After Intro the red drum flashes the centre blue, after Stomp nothing does, and after other cues the singer holds it blue."
           }
         ]
       },
@@ -32198,7 +32198,7 @@
             "id": "cue-sym-verse-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Wings",
+            "title": "Edges and centre",
             "style": "notes",
             "note": "Blue sits on the edges and yellow on the centre of each row, and they swap brightness every bar."
           },
@@ -32208,7 +32208,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The snare flashes the centre yellow, the ride and crash flash the edges blue and the singer holds the centre yellow."
+            "note": "The beat and the kick pop the lights. The red drum flashes the centre yellow, the blue and green cymbals flash the edges blue and the singer holds the centre yellow."
           }
         ]
       },
@@ -33582,7 +33582,7 @@
             "id": "cue-sym-chorus-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Wings",
+            "title": "Edges and centre",
             "style": "notes",
             "note": "Red sits on the edges and yellow on the centre of each row, and they swap brightness every bar."
           },
@@ -33592,7 +33592,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The snare flashes the centre red, the ride and crash flash the edges yellow and the singer holds the centre yellow."
+            "note": "The beat and the kick pop the lights. The red drum flashes the centre red, the blue and green cymbals flash the edges yellow and the singer holds the centre yellow."
           }
         ]
       },

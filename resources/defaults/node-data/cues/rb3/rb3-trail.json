@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "cueVersion": 2,
+  "cueVersion": 3,
   "mode": "rb3",
   "group": {
     "id": "rb3-trail",
     "name": "RB3 Trail",
-    "description": "Stage Kit rendering with a timed fade-out on every LED, tail chases instead of immediate black."
+    "description": "Stage Kit where each LED fades out when it turns off, so chases leave a short trail."
   },
   "cues": [
     {
       "id": "cue-rb3-trail",
       "name": "Trail",
-      "description": "Stage Kit rendering with a timed fade-out on every LED, tail chases instead of immediate black.",
+      "description": "Stage Kit where each LED fades out when it turns off, so chases leave a short trail.",
       "cueType": "RB3",
       "style": "primary",
       "kind": "lighting",
@@ -691,7 +691,7 @@
             "label": "Notes",
             "title": "Stage Kit with a tail",
             "style": "notes",
-            "note": "Stage Kit, but lights fade out rather than turning off immediately.\nChases leave a trail."
+            "note": "Stage Kit, but each light fades out when its LED turns off. Chases leave a trail."
           },
           {
             "id": "rb3-trail-note-2",
@@ -699,15 +699,15 @@
             "label": "Notes",
             "title": "How the tail is timed",
             "style": "notes",
-            "note": "Each bank keeps one indexed-variable slot per light, holding the time that light was last seen lit, stamped from time-since-cue-start (plus 1, so a stored 0 means the cell has never been lit and must stay dark). The opacity is 1 while lit, otherwise the square root of the remaining tail fraction, which evens out the fall because blend 'add' scales the DMX value linearly with opacity."
+            "note": "Each LED position remembers when it was last lit and fades out over a short tail, off the clock. The fade follows a curve so the fall looks even."
           },
           {
             "id": "rb3-trail-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Layers",
+            "title": "How colours mix",
             "style": "notes",
-            "note": "Black floor on layer 0 and per-bank cells on the 10/20/30/40 bands plus the ring cell, all blending with 'add'. An opacity of 0 under 'add' contributes nothing, so a faded cell passes straight through to the floor."
+            "note": "Each colour paints on its own layers and they add together over a black base. A fully faded LED adds nothing, so the base shows through."
           }
         ]
       },

@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "cueVersion": 4,
+  "cueVersion": 5,
   "mode": "audio",
   "group": {
     "id": "audio-disco",
     "name": "Disco",
-    "description": "Audio-reactive disco lighting: mirror-ball flashes, saturated washes, quarter chases, and funky bass with HFC accents"
+    "description": "Disco looks that follow the music, with bright washes, colour chases on the beat and a funky bassline."
   },
   "cues": [
     {
       "id": "cue-disco-hustle-wash",
       "name": "Hustle Wash",
-      "description": "Amber wash on bass and kick (front); magenta wash on mid and treble (back). Additive blending with amplitude-driven opacity.",
+      "description": "Amber on the front row with the bass, and magenta on the back row with the treble.",
       "cueTypeId": "audio-disco-hustle-wash",
       "variables": [
         {
@@ -19,7 +19,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
-          "description": "Current audio-trigger band amplitude (0–1) for opacity"
+          "description": "Current audio-trigger band amplitude (0-1) for opacity"
         }
       ],
       "nodes": {
@@ -40,7 +40,7 @@
             "color": "#ffaa00",
             "nodeLabel": "Bass / kick",
             "outputs": ["enter", "during", "exit"],
-            "label": "Bass / kick"
+            "label": "Bass and kick"
           },
           {
             "id": "ev-disco-hw-mid",
@@ -58,7 +58,7 @@
             "color": "#ff00ff",
             "nodeLabel": "Mid / treble",
             "outputs": ["enter", "during", "exit"],
-            "label": "Mid / treble"
+            "label": "Mids and treble"
           }
         ],
         "actions": [
@@ -276,7 +276,7 @@
     {
       "id": "cue-disco-color-chase",
       "name": "Colour Chase",
-      "description": "Each beat advances a lit quarter on the front with a random saturated disco colour (magenta, cyan, amber, or green).",
+      "description": "Each beat lights the next quarter of the front row in a random disco colour.",
       "cueTypeId": "audio-disco-color-chase",
       "variables": [
         {
@@ -859,7 +859,7 @@
     {
       "id": "cue-disco-funky-bass",
       "name": "Funky Bassline",
-      "description": "Sub-bass on front half-1 (purple), bass guitar on front half-2 (orange). HFC accents trigger a white flash on the back.",
+      "description": "Sub and bass guitar light the front row in purple and orange. Cymbal hits flash white on the back.",
       "cueTypeId": "audio-disco-funky-bass",
       "variables": [
         {
@@ -867,7 +867,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
-          "description": "Current audio-trigger band amplitude (0–1) for opacity"
+          "description": "Current audio-trigger band amplitude (0-1) for opacity"
         }
       ],
       "effects": [
@@ -920,7 +920,7 @@
             "type": "event",
             "eventType": "audio-hfc",
             "triggerMode": "edge",
-            "label": "HFC accent",
+            "label": "Cymbal hits",
             "threshold": 0.05,
             "cooldownMs": 120
           }

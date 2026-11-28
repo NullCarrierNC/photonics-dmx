@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 2,
+  "cueVersion": 3,
   "mode": "yarg",
   "group": {
     "id": "yarg-symmetry-effects",
@@ -12,7 +12,7 @@
       "id": "effect-symmetry-pop",
       "mode": "yarg",
       "name": "Mirror Pop",
-      "description": "Pops the lights below to full for a moment in their own colour, and dark lights stay dark.",
+      "description": "Keeps the lights a little dim, and each hit clears it so they pop in their own colour before settling back.",
       "parameters": [],
       "variables": [
         {
@@ -250,7 +250,7 @@
       "id": "effect-symmetry-sing",
       "mode": "yarg",
       "name": "Vocal Hold",
-      "description": "Holds a colour while the singer sings and for a set number of beats after each note, then fades it out.",
+      "description": "Holds a colour while the singer sings and a set number of beats past each note, then fades it out.",
       "parameters": [],
       "variables": [
         {

@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "cueVersion": 11,
+  "cueVersion": 12,
   "mode": "yarg",
   "group": {
     "id": "yarg-fade",
     "name": "Fade Based",
-    "description": "Fading and crossfades as the main animation, with breathing washes, soft beams and colour dissolves instead of hard on and off",
+    "description": "Everything fades here, with breathing washes, soft beams and colours that melt into each other.",
     "isStageKit": false
   },
   "cues": [
@@ -1297,7 +1297,7 @@
     {
       "id": "cue-fade-verse",
       "name": "Verse",
-      "description": "Blue and yellow dissolve across the stage on each measure while a light fades dark and steps around the ring on the beat",
+      "description": "Blue and yellow fade across the stage each bar, with a dark gap stepping round on the beat",
       "cueType": "Verse",
       "style": "primary",
       "kind": "lighting",
@@ -1589,7 +1589,7 @@
     {
       "id": "cue-fade-chorus",
       "name": "Chorus",
-      "description": "Yellow and red dissolve across the stage on each measure while two lights fade dark at opposite poles and step around on the beat",
+      "description": "Yellow and red fade across the stage each bar, with two dark gaps stepping round on the beat",
       "cueType": "Chorus",
       "style": "primary",
       "kind": "lighting",
@@ -1904,7 +1904,7 @@
     {
       "id": "cue-fade-default",
       "name": "Default",
-      "description": "Red and blue trade places across front and back on each keyframe while a light fades dark and steps counter-clockwise on the beat",
+      "description": "Front and back rows swap red and blue each keyframe, with a dark gap stepping round on the beat",
       "cueType": "Default",
       "style": "primary",
       "kind": "lighting",
@@ -2196,7 +2196,7 @@
     {
       "id": "cue-fade-cool-auto",
       "name": "Cool Automatic",
-      "description": "Blue and green dissolve gently across the stage on each measure",
+      "description": "Blue and green fade gently across the stage each bar",
       "cueType": "Cool_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -2393,7 +2393,7 @@
     {
       "id": "cue-fade-warm-auto",
       "name": "Warm Automatic",
-      "description": "Red and yellow dissolve gently across the stage on each measure",
+      "description": "Red and yellow fade gently across the stage each bar",
       "cueType": "Warm_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -2590,7 +2590,7 @@
     {
       "id": "cue-fade-harmony",
       "name": "Harmony",
-      "description": "Cool blues at the front and warm reds at the back, with a white bloom on the red drum",
+      "description": "Blue and green at the front, red and yellow at the back, with a white bloom on the red drum",
       "cueType": "Harmony",
       "style": "primary",
       "kind": "lighting",
@@ -3295,7 +3295,7 @@
     {
       "id": "cue-fade-frenzy",
       "name": "Frenzy",
-      "description": "Each light glows a colour from green, red, yellow, blue, orange and steps to the next colour on every beat, scrolling a rainbow across both rows",
+      "description": "Each light steps through a rainbow of colours on the beat, scrolling it across both rows",
       "cueType": "Frenzy",
       "style": "primary",
       "kind": "lighting",
@@ -3831,7 +3831,7 @@
     {
       "id": "cue-fade-search",
       "name": "Searchlights",
-      "description": "A yellow beam steps around a dark stage on the beat, with a bright red pulse on every measure",
+      "description": "A yellow beam steps round a dark stage on the beat, with a bright red pulse each bar",
       "cueType": "Searchlights",
       "style": "primary",
       "kind": "lighting",
@@ -4035,7 +4035,7 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-flash-color",
@@ -4824,7 +4824,7 @@
     {
       "id": "cue-fade-dischord",
       "name": "Dischord",
-      "description": "Red and green swap on every beat with a yellow flash on the measure, and the whole look fades out and back in on each keyframe",
+      "description": "Red and green swap each beat with a yellow flash each bar, fading out and back on keyframes",
       "cueType": "Dischord",
       "style": "primary",
       "kind": "lighting",

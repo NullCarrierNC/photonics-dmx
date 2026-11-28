@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 8,
+  "cueVersion": 9,
   "mode": "yarg",
   "group": {
     "id": "yarg-sweeps",
@@ -12,7 +12,7 @@
     {
       "id": "cue-sweeps-fallback",
       "name": "Fallback",
-      "description": "The stage fades between random colours while a soft comet brightens them every two seconds.",
+      "description": "The stage fades between random colours while a soft comet brightens it every two seconds.",
       "cueType": "Fallback",
       "style": "primary",
       "kind": "lighting",
@@ -972,7 +972,7 @@
             "label": "Notes",
             "title": "One comet a bar",
             "style": "notes",
-            "note": "Each bar a bright green comet runs left to right along both rows over two beats. Each kick pops the lights."
+            "note": "Each bar a bright green comet runs along both rows over two beats, and each kick pops the lights."
           },
           {
             "id": "cue-sweeps-intro-note-2",
@@ -980,7 +980,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
+            "note": "Each chain looks up its own lights, so it still works on the cue's very first frame."
           }
         ]
       },
@@ -1851,7 +1851,7 @@
             "label": "Notes",
             "title": "One comet a bar",
             "style": "notes",
-            "note": "Each bar a bright green comet runs left to right along the back row over two beats. With under two back lights it uses the front row. Each kick pops the lights."
+            "note": "Each bar a bright green comet runs along the back row over two beats, and each kick pops the lights. With fewer than two back lights it uses the front row."
           },
           {
             "id": "cue-sweeps-silhouettes-note-2",
@@ -1859,7 +1859,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
+            "note": "Each chain looks up its own lights, so it still works on the cue's very first frame."
           }
         ]
       },
@@ -2961,7 +2961,7 @@
             "label": "Notes",
             "title": "Opening and bar",
             "style": "notes",
-            "note": "The stage fades up blue as two comets cross from both ends. Each bar then sends one comet across. After Cool Manual or Cool Automatic it is all cyan."
+            "note": "The stage fades up blue as two comets cross from both ends, then each bar sends one across. After Cool Manual or Cool Automatic it is all cyan."
           },
           {
             "id": "cue-sweeps-flare-fast-note-2",
@@ -4001,7 +4001,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
+            "note": "Each chain looks up its own lights, so it still works on the cue's very first frame."
           }
         ]
       },
@@ -4849,7 +4849,7 @@
     {
       "id": "cue-sweeps-score",
       "name": "Score",
-      "description": "A red comet runs across, then a yellow one runs back. Small venues swap red for blue.",
+      "description": "A red comet runs across, then a yellow one runs back. Small venues use blue for red.",
       "cueType": "Score",
       "style": "primary",
       "kind": "lighting",
@@ -5564,7 +5564,7 @@
             "label": "Notes",
             "title": "Off the clock",
             "style": "notes",
-            "note": "Runs off the clock, so it keeps moving on the score screen. Each comet gets two seconds, then the other runs. Nothing else is lit."
+            "note": "Runs off the clock, so it keeps moving on the score screen. Each comet gets two seconds before the other runs, with nothing else lit."
           }
         ]
       },
@@ -7004,7 +7004,7 @@
             "label": "Notes",
             "title": "Beat and bar",
             "style": "notes",
-            "note": "Each beat a red comet crosses both rows. Each bar a yellow one runs back along the back row. The rows rest dim red in front, yellow behind."
+            "note": "The front rests dim red and the back dim yellow. Each beat a red comet crosses both rows, and each bar a yellow one runs back along the back row."
           },
           {
             "id": "cue-sweeps-warm-automatic-note-2",
@@ -7012,7 +7012,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "Each kick pops the lights. The snare sends a yellow comet back along the back row. The singer holds the front row yellow until a beat after the note."
+            "note": "Each kick pops the lights and each red drum sends a yellow comet back along the back row. The singer holds the front row yellow until a beat after the note."
           }
         ]
       },
@@ -8600,7 +8600,7 @@
             "label": "Notes",
             "title": "Keyframe wipes",
             "style": "notes",
-            "note": "It opens with a red wipe. Next and first keyframes wipe red from the left, and previous ones wipe yellow from the right. Each takes a beat and stays put."
+            "note": "It opens with a red wipe, and each wipe takes a beat and stays. Next and first keyframes wipe red from the left, and previous ones wipe yellow from the right."
           },
           {
             "id": "cue-sweeps-warm-manual-note-2",
@@ -8608,7 +8608,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
+            "note": "Each chain looks up its own lights, so it still works on the cue's very first frame."
           }
         ]
       },
@@ -10327,7 +10327,7 @@
             "label": "Notes",
             "title": "Beat and bar",
             "style": "notes",
-            "note": "Each beat a blue comet crosses both rows. Each bar a green one runs back along the back row. The rows rest dim blue in front, green behind."
+            "note": "The front rests dim blue and the back dim green. Each beat a blue comet crosses both rows, and each bar a green one runs back along the back row."
           },
           {
             "id": "cue-sweeps-cool-automatic-note-2",
@@ -10335,7 +10335,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "Each kick pops the lights. The snare sends a green comet back along the back row. The singer holds the front row green until a beat after the note."
+            "note": "Each kick pops the lights and each red drum sends a green comet back along the back row. The singer holds the front row green until a beat after the note."
           }
         ]
       },
@@ -11923,7 +11923,7 @@
             "label": "Notes",
             "title": "Keyframe wipes",
             "style": "notes",
-            "note": "It opens with a blue wipe. Next and first keyframes wipe blue from the left, and previous ones wipe green from the right. Each takes a beat and stays put."
+            "note": "It opens with a blue wipe, and each wipe takes a beat and stays. Next and first keyframes wipe blue from the left, and previous ones wipe green from the right."
           },
           {
             "id": "cue-sweeps-cool-manual-note-2",
@@ -11931,7 +11931,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
+            "note": "Each chain looks up its own lights, so it still works on the cue's very first frame."
           }
         ]
       },
@@ -13588,7 +13588,7 @@
             "label": "Notes",
             "title": "Bar comet",
             "style": "notes",
-            "note": "The front rests dim yellow, the back dim red. A red comet crosses the front each bar. Except at large venues it is all cyan."
+            "note": "The front rests dim yellow and the back dim red, and a red comet crosses the front each bar. Outside large venues it is all cyan."
           },
           {
             "id": "cue-sweeps-harmony-note-2",
@@ -14403,7 +14403,7 @@
     {
       "id": "cue-sweeps-searchlights",
       "name": "Searchlights",
-      "description": "A yellow beam sweeps the dark stage each beat, and the ride and crash send a red one back.",
+      "description": "A yellow beam sweeps the dark stage each beat, and the blue and green cymbals send a red one back.",
       "cueType": "Searchlights",
       "style": "primary",
       "kind": "lighting",
@@ -15251,9 +15251,9 @@
             "id": "cue-sweeps-searchlights-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Beat and cymbals",
+            "title": "Beat and the blue and green cymbals",
             "style": "notes",
-            "note": "With eight lights or more, yellow runs along the front row and red along the back. Smaller stages sweep both rows. A cymbal hit while red crosses is ignored."
+            "note": "With eight lights or more, the beat runs yellow along the front and the blue and green cymbals send red along the back. Smaller stages sweep both rows. A hit during a red pass is ignored."
           },
           {
             "id": "cue-sweeps-searchlights-note-2",
@@ -15261,7 +15261,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
+            "note": "Each chain looks up its own lights, so it still works on the cue's very first frame."
           }
         ]
       },
@@ -16623,7 +16623,7 @@
             "label": "Notes",
             "title": "One comet a beat",
             "style": "notes",
-            "note": "Each beat a comet crosses both rows. It turns back every bar, the first full bar left to right. Large venues use red, otherwise yellow, blue, green, a bar each."
+            "note": "Each beat a comet crosses both rows, and it turns back every bar, starting left to right. Large venues use red, otherwise a bar each of yellow, blue and green."
           },
           {
             "id": "cue-sweeps-sweep-note-2",
@@ -16631,7 +16631,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
+            "note": "Each chain looks up its own lights, so it still works on the cue's very first frame."
           }
         ]
       },
@@ -19706,9 +19706,9 @@
             "id": "cue-sweeps-default-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Small venues and snare",
+            "title": "Small venues and red drum",
             "style": "notes",
-            "note": "Except at large venues, every other light holds yellow over the wipes. The snare blacks those lights out for a moment, and a fill keeps them dark."
+            "note": "Except at large venues, every other light holds yellow over the wipes. The red drum blacks those lights out for a moment, and a fill keeps them dark."
           }
         ]
       },
@@ -21818,7 +21818,7 @@
             "label": "Notes",
             "title": "One wipe per keyframe",
             "style": "notes",
-            "note": "Each keyframe runs the next wipe, lit and dark in turn, through yellow, red and green, starting dark when it takes over a running section that was dark. A bar comet in the lit colour runs only while the stage is lit."
+            "note": "Each keyframe runs the next wipe, with yellow, red and green taking turns and a dark wipe after each. A bar comet in the lit colour runs only while the stage is lit."
           },
           {
             "id": "cue-sweeps-stomp-note-2",
@@ -21826,15 +21826,15 @@
             "label": "Notes",
             "title": "Shared state",
             "style": "notes",
-            "note": "stompState is shared with every group, so Silhouettes Spotlight and a re-picked Stomp can pick up where Stomp left off."
+            "note": "Every group shares stompState, so Silhouettes Spotlight and the next Stomp can pick up where this one left off."
           },
           {
             "id": "cue-sweeps-stomp-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Re-pick",
+            "title": "Taking over",
             "style": "notes",
-            "note": "An execution count above 1 at cue-started means YARG was already sending Stomp, so this Stomp is taking over a running section and keeps its carried phase."
+            "note": "When YARG was already sending Stomp, this one takes over and starts lit or dark, where the last Stomp left off."
           }
         ]
       },
@@ -23570,9 +23570,9 @@
             "id": "cue-sweeps-dischord-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Snare and one row",
+            "title": "Red drum and one row",
             "style": "notes",
-            "note": "The snare flashes the back row red, and a hit during a flash is ignored. With no back row, the left half takes the blue and the right half the yellow and green."
+            "note": "The red drum flashes the back row red, and a hit during a flash is ignored. With no back row, the left half takes the blue and the right half the yellow and green."
           }
         ]
       },
@@ -25282,7 +25282,7 @@
             "label": "Notes",
             "title": "First frame",
             "style": "notes",
-            "note": "Each event chain looks up the lights itself, so a beat or keyframe on the cue's first frame still works."
+            "note": "Each chain looks up its own lights, so it still works on the cue's very first frame."
           }
         ]
       },
@@ -27271,9 +27271,9 @@
             "id": "cue-sweeps-silspot-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Singer and snare",
+            "title": "Singer and red drum",
             "style": "notes",
-            "note": "The singer lights the front in the spot colour until a beat after the note. Each sung bar sends a comet back along it. After Intro the snare sends a blue one."
+            "note": "The singer lights the front in the spot colour until a beat after the note. Each sung bar sends a comet back along it. After Intro the red drum sends a blue one."
           }
         ]
       },
@@ -29033,7 +29033,7 @@
             "label": "Notes",
             "title": "Bar comet",
             "style": "notes",
-            "note": "The front rests dim blue, the back dim yellow. A yellow comet crosses the front each bar."
+            "note": "The front rests dim blue and the back dim yellow, and a yellow comet crosses the front each bar."
           },
           {
             "id": "cue-sweeps-verse-note-2",
@@ -29775,7 +29775,7 @@
     {
       "id": "cue-sweeps-chorus",
       "name": "Chorus",
-      "description": "Yellow comets cross the red front each bar and the singer sends red ones back. Drums on top.",
+      "description": "Yellow comets cross the red front each bar and the singer sends red ones back.",
       "cueType": "Chorus",
       "style": "primary",
       "kind": "lighting",
@@ -30864,7 +30864,7 @@
             "label": "Notes",
             "title": "Bar comet",
             "style": "notes",
-            "note": "The front rests dim red, the back dim yellow. A yellow comet crosses the front each bar. The snare runs yellow along the back and each kick pops the lights."
+            "note": "The front rests dim red and the back dim yellow, and a yellow comet crosses the front each bar. The red drum runs yellow along the back and each kick pops the lights."
           },
           {
             "id": "cue-sweeps-chorus-note-2",
