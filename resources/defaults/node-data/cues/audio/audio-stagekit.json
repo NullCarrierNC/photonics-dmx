@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 8,
+  "cueVersion": 11,
   "mode": "audio",
   "group": {
     "id": "audio-stagekit",
@@ -1401,12 +1401,6 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0
-        },
-        {
-          "name": "isLargeVenue",
-          "type": "boolean",
-          "scope": "cue",
-          "initialValue": false
         }
       ],
       "nodes": {
@@ -1473,44 +1467,6 @@
               "name": "numLights"
             },
             "assignTo": "redOffset"
-          },
-          {
-            "id": "sk_audio_harmony-is-large",
-            "type": "logic",
-            "logicType": "conditional",
-            "comparator": ">=",
-            "left": {
-              "source": "variable",
-              "name": "numLights"
-            },
-            "right": {
-              "source": "literal",
-              "value": 6
-            }
-          },
-          {
-            "id": "sk_audio_harmony-set-large-true",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "isLargeVenue",
-            "valueType": "boolean",
-            "value": {
-              "source": "literal",
-              "value": true
-            }
-          },
-          {
-            "id": "sk_audio_harmony-set-large-false",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "isLargeVenue",
-            "valueType": "boolean",
-            "value": {
-              "source": "literal",
-              "value": false
-            }
           }
         ],
         "eventRaisers": [],
@@ -1641,20 +1597,6 @@
           "to": "sk_audio_harmony-red-off"
         },
         {
-          "from": "sk_audio_harmony-red-off",
-          "to": "sk_audio_harmony-is-large"
-        },
-        {
-          "from": "sk_audio_harmony-is-large",
-          "to": "sk_audio_harmony-set-large-true",
-          "fromPort": "true"
-        },
-        {
-          "from": "sk_audio_harmony-is-large",
-          "to": "sk_audio_harmony-set-large-false",
-          "fromPort": "false"
-        },
-        {
           "from": "ev-sk_audio_harmony-beat",
           "to": "sk_audio_harmony-yellow"
         },
@@ -1696,18 +1638,6 @@
             "x": 260.51651660725474,
             "y": 442.6101787760854
           },
-          "sk_audio_harmony-is-large": {
-            "x": 243.07223806157708,
-            "y": 558.487892087549
-          },
-          "sk_audio_harmony-set-large-true": {
-            "x": 136.99153041057082,
-            "y": 700.487892087549
-          },
-          "sk_audio_harmony-set-large-false": {
-            "x": 370.91887988154383,
-            "y": 698.6589143694282
-          },
           "sk_audio_harmony-yellow": {
             "x": 587.2712887896716,
             "y": 75.20708613929582
@@ -1728,7 +1658,7 @@
     {
       "id": "cue-sk-audio-searchlights",
       "name": "Searchlights",
-      "description": "A yellow chase steps counter-clockwise twice a beat. On 8 or more lights a red chase runs beside it.",
+      "description": "A yellow chase steps counter-clockwise twice a beat, with a red chase following behind.",
       "cueTypeId": "audio-sk-searchlights",
       "variables": [
         {
@@ -1736,12 +1666,6 @@
           "type": "light-array",
           "scope": "cue",
           "initialValue": []
-        },
-        {
-          "name": "numLights",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 0
         },
         {
           "name": "beatMs",
@@ -1778,13 +1702,6 @@
         "actions": [],
         "logic": [
           {
-            "id": "sk_audio_search-num",
-            "type": "logic",
-            "logicType": "config-data",
-            "dataProperty": "total-lights",
-            "assignTo": "numLights"
-          },
-          {
             "id": "sk_audio_search-all",
             "type": "logic",
             "logicType": "config-data",
@@ -1819,79 +1736,13 @@
               "value": 2
             },
             "assignTo": "stepDurationMs"
-          },
-          {
-            "id": "sk_audio_search-has-red",
-            "type": "logic",
-            "logicType": "conditional",
-            "comparator": ">=",
-            "left": {
-              "source": "variable",
-              "name": "numLights"
-            },
-            "right": {
-              "source": "literal",
-              "value": 8
-            }
           }
         ],
         "eventRaisers": [],
         "eventListeners": [],
         "effectRaisers": [
           {
-            "id": "sk_audio_search-yellow-lo",
-            "type": "effect-raiser",
-            "isPersistent": true,
-            "effectId": "effect-audio-rotation-ccw",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "allLights"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 1
-              },
-              "color": {
-                "source": "literal",
-                "value": "yellow"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "medium"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "add"
-              },
-              "waitUntilCondition": {
-                "source": "literal",
-                "value": "delay"
-              },
-              "waitUntilConditionCount": {
-                "source": "literal",
-                "value": 0
-              },
-              "beatsPerCycle": {
-                "source": "literal",
-                "value": 1
-              },
-              "waitUntilTime": {
-                "source": "variable",
-                "name": "stepDurationMs"
-              },
-              "groupSize": {
-                "source": "literal",
-                "value": 1
-              },
-              "startOffset": {
-                "source": "literal",
-                "value": 0
-              }
-            }
-          },
-          {
-            "id": "sk_audio_search-yellow-hi",
+            "id": "sk_audio_search-yellow",
             "type": "effect-raiser",
             "isPersistent": true,
             "effectId": "effect-audio-rotation-ccw",
@@ -2000,10 +1851,6 @@
       "connections": [
         {
           "from": "ev-sk_audio_search-start",
-          "to": "sk_audio_search-num"
-        },
-        {
-          "from": "sk_audio_search-num",
           "to": "sk_audio_search-all"
         },
         {
@@ -2011,17 +1858,7 @@
           "to": "sk_audio_search-step"
         },
         {
-          "from": "sk_audio_search-has-red",
-          "to": "sk_audio_search-yellow-lo",
-          "fromPort": "false"
-        },
-        {
-          "from": "sk_audio_search-has-red",
-          "to": "sk_audio_search-yellow-hi",
-          "fromPort": "true"
-        },
-        {
-          "from": "sk_audio_search-yellow-hi",
+          "from": "sk_audio_search-yellow",
           "to": "sk_audio_search-red"
         },
         {
@@ -2030,7 +1867,7 @@
         },
         {
           "from": "sk_audio_search-step",
-          "to": "sk_audio_search-has-red"
+          "to": "sk_audio_search-yellow"
         }
       ],
       "effects": [
@@ -2050,10 +1887,6 @@
             "x": 6.400165049359202,
             "y": 0
           },
-          "sk_audio_search-num": {
-            "x": 256.2642977796495,
-            "y": 96.92081585153937
-          },
           "sk_audio_search-all": {
             "x": 252.62435857765377,
             "y": 203.6948039419949
@@ -2066,15 +1899,7 @@
             "x": 3.5688283760100603,
             "y": 336.8904885724187
           },
-          "sk_audio_search-has-red": {
-            "x": 0,
-            "y": 445.65753223374486
-          },
-          "sk_audio_search-yellow-lo": {
-            "x": 0,
-            "y": 587.6575322337449
-          },
-          "sk_audio_search-yellow-hi": {
+          "sk_audio_search-yellow": {
             "x": -253.65997738825774,
             "y": 635.6575322337449
           },
@@ -3631,7 +3456,7 @@
     {
       "id": "cue-sk-audio-sweep",
       "name": "Sweep",
-      "description": "On 6 or more lights a red sweep crosses the stage diagonally. Smaller setups get layered colour sweeps.",
+      "description": "A red sweep crosses the stage diagonally, a step each beat.",
       "cueTypeId": "audio-sk-sweep",
       "variables": [
         {
@@ -3639,12 +3464,6 @@
           "type": "light-array",
           "scope": "cue",
           "initialValue": []
-        },
-        {
-          "name": "numLights",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 0
         }
       ],
       "effects": [
@@ -3652,11 +3471,6 @@
           "effectId": "effect-audio-diagonal-sweep",
           "effectFileId": "audio-stagekit-effects",
           "name": "Diagonal Sweep"
-        },
-        {
-          "effectId": "effect-audio-sweep-color",
-          "effectFileId": "audio-stagekit-effects",
-          "name": "Sweep Colour"
         }
       ],
       "nodes": {
@@ -3686,27 +3500,6 @@
             "logicType": "config-data",
             "dataProperty": "all-lights-array",
             "assignTo": "allLights"
-          },
-          {
-            "id": "sk_audio_sweep-len",
-            "type": "logic",
-            "logicType": "array-length",
-            "sourceVariable": "allLights",
-            "assignTo": "numLights"
-          },
-          {
-            "id": "sk_audio_sweep-is-large",
-            "type": "logic",
-            "logicType": "conditional",
-            "comparator": ">=",
-            "left": {
-              "source": "variable",
-              "name": "numLights"
-            },
-            "right": {
-              "source": "literal",
-              "value": 6
-            }
           }
         ],
         "eventRaisers": [],
@@ -3735,230 +3528,6 @@
                 "value": 0
               }
             }
-          },
-          {
-            "id": "sk_audio_sweep-ya",
-            "type": "effect-raiser",
-            "isPersistent": true,
-            "effectId": "effect-audio-sweep-color",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "allLights"
-              },
-              "sweepTime": {
-                "source": "literal",
-                "value": 2000
-              },
-              "fadeInDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "fadeOutDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "lightOverlap": {
-                "source": "literal",
-                "value": 0
-              },
-              "betweenDelay": {
-                "source": "literal",
-                "value": 0
-              },
-              "lowBrightness": {
-                "source": "literal",
-                "value": "low"
-              },
-              "lowColor": {
-                "source": "literal",
-                "value": "transparent"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 5
-              },
-              "color": {
-                "source": "literal",
-                "value": "yellow"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "medium"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "add"
-              }
-            }
-          },
-          {
-            "id": "sk_audio_sweep-yb",
-            "type": "effect-raiser",
-            "isPersistent": true,
-            "effectId": "effect-audio-sweep-color",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "allLights"
-              },
-              "sweepTime": {
-                "source": "literal",
-                "value": 2000
-              },
-              "fadeInDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "fadeOutDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "lightOverlap": {
-                "source": "literal",
-                "value": 0
-              },
-              "betweenDelay": {
-                "source": "literal",
-                "value": 0
-              },
-              "lowBrightness": {
-                "source": "literal",
-                "value": "low"
-              },
-              "lowColor": {
-                "source": "literal",
-                "value": "transparent"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 6
-              },
-              "color": {
-                "source": "literal",
-                "value": "yellow"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "medium"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "add"
-              }
-            }
-          },
-          {
-            "id": "sk_audio_sweep-blue",
-            "type": "effect-raiser",
-            "isPersistent": true,
-            "effectId": "effect-audio-sweep-color",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "allLights"
-              },
-              "sweepTime": {
-                "source": "literal",
-                "value": 2000
-              },
-              "fadeInDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "fadeOutDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "lightOverlap": {
-                "source": "literal",
-                "value": 0
-              },
-              "betweenDelay": {
-                "source": "literal",
-                "value": 0
-              },
-              "lowBrightness": {
-                "source": "literal",
-                "value": "low"
-              },
-              "lowColor": {
-                "source": "literal",
-                "value": "transparent"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 10
-              },
-              "color": {
-                "source": "literal",
-                "value": "blue"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "medium"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "add"
-              }
-            }
-          },
-          {
-            "id": "sk_audio_sweep-green",
-            "type": "effect-raiser",
-            "isPersistent": true,
-            "effectId": "effect-audio-sweep-color",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "allLights"
-              },
-              "sweepTime": {
-                "source": "literal",
-                "value": 2000
-              },
-              "fadeInDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "fadeOutDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "lightOverlap": {
-                "source": "literal",
-                "value": 0
-              },
-              "betweenDelay": {
-                "source": "literal",
-                "value": 0
-              },
-              "lowBrightness": {
-                "source": "literal",
-                "value": "low"
-              },
-              "lowColor": {
-                "source": "literal",
-                "value": "transparent"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 15
-              },
-              "color": {
-                "source": "literal",
-                "value": "green"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "medium"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "add"
-              }
-            }
           }
         ],
         "notes": []
@@ -3969,34 +3538,8 @@
           "to": "sk_audio_sweep-all"
         },
         {
-          "from": "sk_audio_sweep-all",
-          "to": "sk_audio_sweep-len"
-        },
-        {
           "from": "ev-sk_audio_sweep-beat",
-          "to": "sk_audio_sweep-is-large"
-        },
-        {
-          "from": "sk_audio_sweep-is-large",
-          "to": "sk_audio_sweep-diag",
-          "fromPort": "true"
-        },
-        {
-          "from": "sk_audio_sweep-is-large",
-          "to": "sk_audio_sweep-ya",
-          "fromPort": "false"
-        },
-        {
-          "from": "sk_audio_sweep-ya",
-          "to": "sk_audio_sweep-yb"
-        },
-        {
-          "from": "sk_audio_sweep-yb",
-          "to": "sk_audio_sweep-blue"
-        },
-        {
-          "from": "sk_audio_sweep-blue",
-          "to": "sk_audio_sweep-green"
+          "to": "sk_audio_sweep-diag"
         }
       ],
       "layout": {
@@ -4013,33 +3556,9 @@
             "x": 445.88487697739276,
             "y": 93.62683475797041
           },
-          "sk_audio_sweep-len": {
-            "x": 439.64866119410965,
-            "y": 230.58275137876137
-          },
-          "sk_audio_sweep-is-large": {
-            "x": 17.30993092060089,
-            "y": 94.83435932919383
-          },
           "sk_audio_sweep-diag": {
             "x": -128.25501074737383,
             "y": 224.39431503249386
-          },
-          "sk_audio_sweep-ya": {
-            "x": 127.65480618642141,
-            "y": 208.09917707439467
-          },
-          "sk_audio_sweep-yb": {
-            "x": -41.38816972102245,
-            "y": 542.8240898947145
-          },
-          "sk_audio_sweep-blue": {
-            "x": 215.7674495294508,
-            "y": 855.1767509741796
-          },
-          "sk_audio_sweep-green": {
-            "x": -42.84406243892431,
-            "y": 1147.7766438348158
           }
         },
         "viewport": {

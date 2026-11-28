@@ -4,7 +4,7 @@ resources/defaults/node-data/cues/audio/audio-70s-light-organs.json fc8dd128f301
 resources/defaults/node-data/cues/audio/audio-disco.json a1d720f482b1839e 5
 resources/defaults/node-data/cues/audio/audio-motion-default.json ce0dfe8cb11e2c2e 8
 resources/defaults/node-data/cues/audio/audio-rock.json 070d26bc1ec62b04 5
-resources/defaults/node-data/cues/audio/audio-stagekit.json 4f2453b34a37bad1 8
+resources/defaults/node-data/cues/audio/audio-stagekit.json f52779cb93ceaf7a 11
 resources/defaults/node-data/cues/rb3/rb3-bloom.json 941b821052c9aeba 3
 resources/defaults/node-data/cues/rb3/rb3-glow.json f9fd5ca1785d5172 3
 resources/defaults/node-data/cues/rb3/rb3-mirror-blended.json ef94c115c26c2119 3
