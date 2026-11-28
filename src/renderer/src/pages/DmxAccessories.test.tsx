@@ -103,16 +103,19 @@ describe('DmxAccessories', () => {
     expect(screen.getByText('No accessories configured')).toBeInTheDocument()
   })
 
-  it('adds a smoke machine on the first channel after the rig', async () => {
+  it('adds an unnamed accessory with no triggers on the first channel after the rig', async () => {
     renderPage([])
 
     fireEvent.click(screen.getByRole('button', { name: '+ Accessory' }))
     expect(screen.getByLabelText('DMX Output Channels 1 Channel')).toHaveValue(5)
+    expect(screen.getByLabelText('Name')).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Hazer' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(saveAccessories).toHaveBeenCalledTimes(1))
     const [saved] = saveAccessories.mock.calls[0]![0]
-    expect(saved).toMatchObject({ name: 'Smoke machine', triggers: [{ type: 'fog' }] })
+    expect(saved).toMatchObject({ name: 'Hazer', triggers: [] })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
@@ -287,6 +290,7 @@ describe('DmxAccessories', () => {
     expect(screen.queryByText('Triggers')).toBeNull()
     expect(screen.queryByLabelText('Max duration (seconds)')).toBeNull()
     expect(screen.getByLabelText('DMX Output Channels 1 Value')).toHaveValue(0)
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Haze' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(saveAccessories).toHaveBeenCalledTimes(1))
