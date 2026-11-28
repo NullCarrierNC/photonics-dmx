@@ -1,11 +1,11 @@
 {
   "version": 2,
-  "cueVersion": 31,
+  "cueVersion": 32,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
     "name": "Stage Kit",
-    "description": "The RockBand Stage Kit styled effects, rendering on a DMX light array: the same colours, step sequences and Large/Small venue branches, mapped onto a virtual 8-LED ring so chases keep their shape across 4 - 16+ light rigs, with live BPM. 8 is most common.",
+    "description": "The Rock Band Stage Kit looks on your DMX lights. Chases run round an 8 LED ring, so they keep their shape on 4 to 16 or more lights.",
     "isDefault": true,
     "isStageKit": true
   },
@@ -13,7 +13,7 @@
     {
       "id": "cue-skv2-fallback",
       "name": "Fallback",
-      "description": "If the YARG fallback timer is exceeded, this cue is triggered to ensure the lights are on.",
+      "description": "Runs off the clock when the game goes quiet, fading to a new random colour every few seconds.",
       "cueType": "Fallback",
       "style": "primary",
       "kind": "lighting",
@@ -352,7 +352,7 @@
     {
       "id": "cue-skv2-flare-fast",
       "name": "Flare Fast",
-      "description": "Blue wash; after a Cool cue it becomes cyan.",
+      "description": "Blue wash, or cyan when it follows a Cool cue.",
       "cueType": "Flare_Fast",
       "style": "primary",
       "kind": "lighting",
@@ -732,7 +732,7 @@
     {
       "id": "cue-skv2-menu",
       "name": "Menu",
-      "description": "Blue single-LED chase around the ring, 8 steps over 2s (250 ms/step).",
+      "description": "One bright blue light steps round the ring over a dim blue stage, off the clock.",
       "cueType": "Menu",
       "style": "primary",
       "kind": "lighting",
@@ -909,7 +909,7 @@
             "label": "Notes",
             "title": "Cue start",
             "style": "notes",
-            "note": "Sets all lights to a dim blue, the cue-called steps a bright blue above this. This is an intentional deviation from YALCY's menu handling which turns all other non-stepping lights off."
+            "note": "Sets every light to a dim blue. The rest of the ring stays dim blue while the chase runs."
           },
           {
             "id": "cue-skv2-menu-note-3",
@@ -917,7 +917,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Persistent blue CW chase: one bright LED steps the ring every 250 ms (wall-clock \u2014 8 steps / 2 s, independent of BPM)."
+            "note": "One bright blue light steps clockwise round the ring four times a second, off the clock."
           }
         ]
       },
@@ -1007,14 +1007,14 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         }
       ]
     },
     {
       "id": "cue-skv2-score",
       "name": "Score",
-      "description": "Large: red opposite-pair chase (1s) plus a yellow pair chase (2s). Small: blue reverse single chase (1s) plus the yellow pair chase.",
+      "description": "Yellow pairs chase round, with red pairs in big venues or a fast blue chase in small ones.",
       "cueType": "Score",
       "style": "primary",
       "kind": "lighting",
@@ -1264,7 +1264,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Branches on venue. Large: red opposite-pair chase (250 ms/step) + yellow pair chase (500 ms). Small: blue reverse single chase (125 ms) + the same yellow pairs."
+            "note": "Picks the look by venue size, with yellow pairs in both and red pairs or a fast blue chase on top. All three run off the clock."
           }
         ]
       },
@@ -1405,19 +1405,19 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
     {
       "id": "cue-skv2-warm-automatic",
       "name": "Warm Automatic",
-      "description": "Red opposite-pair chase (4-beat cycle) plus a reverse yellow single chase (8-beat cycle) on beat.",
+      "description": "Red pairs chase clockwise and one yellow light chases the other way, a step per beat.",
       "cueType": "Warm_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -1590,7 +1590,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Two beat-synced chases: red opposite-pair CW (1 step/beat -> 4-beat cycle) and a reverse yellow single CCW (8-beat cycle)."
+            "note": "Two chases step on the beat. Red pairs go clockwise round the ring in 4 beats and one yellow light goes the other way in 8."
           }
         ]
       },
@@ -1691,19 +1691,19 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
     {
       "id": "cue-skv2-warm-manual",
       "name": "Warm Manual",
-      "description": "Red opposite-pair chase (4-keyframe cycle) plus a reverse yellow single chase (8-keyframe cycle) on keyframe.",
+      "description": "Red pairs chase clockwise and one yellow light chases the other way, a step per keyframe.",
       "cueType": "Warm_Manual",
       "style": "primary",
       "kind": "lighting",
@@ -1876,7 +1876,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Same red/yellow chases as Warm Automatic, but each step advances on a KEYFRAME instead of the beat (waitUntil \"keyframe\")."
+            "note": "Same chases as Warm Automatic, but each step waits for a keyframe."
           }
         ]
       },
@@ -1977,19 +1977,19 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
     {
       "id": "cue-skv2-cool-automatic",
       "name": "Cool Automatic",
-      "description": "Blue opposite-pair chase (4-beat cycle) plus a reverse green single chase (8-beat cycle) on beat.",
+      "description": "Blue pairs chase clockwise and one green light chases the other way, a step per beat.",
       "cueType": "Cool_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -2162,7 +2162,7 @@
             "label": "Notes",
             "title": "Cue start",
             "style": "notes",
-            "note": "Builds the ring + opposite-pairs."
+            "note": "Builds the ring of lights the chases step round."
           },
           {
             "id": "cue-skv2-cool-automatic-note-2",
@@ -2170,7 +2170,7 @@
             "label": "Important",
             "title": "Ring build",
             "style": "important",
-            "note": "Builds a virtual 8-step ring scaled to the rig: counts dividing 8 repeat (4 doubled, 8 one-to-one), multiples of 8 interleave (16 front/back), other counts resample to 8 steps . Every chase keeps its 8-step shape and timing on any sized rig."
+            "note": "Maps the lights onto an 8 step ring, so every chase keeps its shape and timing on any number of lights. With 4 lights each one takes two steps."
           },
           {
             "id": "cue-skv2-cool-automatic-note-3",
@@ -2178,7 +2178,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Two beat-synced chases: blue opposite-pair CW (4-beat cycle) and a reverse green single CCW (8-beat cycle)."
+            "note": "Two chases step on the beat. Blue pairs go clockwise round the ring in 4 beats and one green light goes the other way in 8."
           }
         ]
       },
@@ -2287,19 +2287,19 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
     {
       "id": "cue-skv2-cool-manual",
       "name": "Cool Manual",
-      "description": "Blue opposite-pair chase (4-beat cycle) plus a reverse green single chase (8-beat cycle) on keyframe.",
+      "description": "Blue pairs chase clockwise and one green light chases the other way, a step per keyframe.",
       "cueType": "Cool_Manual",
       "style": "primary",
       "kind": "lighting",
@@ -2472,7 +2472,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Same blue/green chases as Cool Automatic, but each step advances on a KEYFRAME instead of the beat."
+            "note": "Same chases as Cool Automatic, but each step waits for a keyframe."
           }
         ]
       },
@@ -2573,19 +2573,19 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
     {
       "id": "cue-sk-harmony",
       "name": "Harmony",
-      "description": "Large: yellow+red CW; Small: cyan CW",
+      "description": "Yellow and red chase clockwise on the beat, or cyan alone in a small venue.",
       "cueType": "Harmony",
       "style": "primary",
       "nodes": {
@@ -2964,7 +2964,7 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         }
       ],
       "kind": "lighting"
@@ -2972,7 +2972,7 @@
     {
       "id": "cue-sk-searchlights",
       "name": "Searchlights",
-      "description": "CCW yellow; 8+ lights also CCW red offset 1",
+      "description": "A fast yellow chase runs counter-clockwise, with a red one beside it on 8 or more lights.",
       "cueType": "Searchlights",
       "style": "primary",
       "nodes": {
@@ -3251,7 +3251,7 @@
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ],
       "kind": "lighting"
@@ -3259,7 +3259,7 @@
     {
       "id": "cue-skv2-sweep",
       "name": "Sweep",
-      "description": "Large: red opposite-pair chase on the beat. Small: a yellow pair chase with a blue chase (two trailing dark steps) and a reverse green chase (four leading dark steps).",
+      "description": "Red pairs chase on the beat in big venues. Small venues get fast yellow, blue and green chases.",
       "cueType": "Sweep",
       "style": "primary",
       "kind": "lighting",
@@ -3584,7 +3584,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Branches on venue. Large: red opposite-pair CW chase on the beat. Small: a yellow pair chase, a blue CW chase (2 trailing dark steps) and a reverse green chase (4 leading dark steps), all on the quarter-beat."
+            "note": "Red pairs chase on the beat in a big venue. A small venue runs yellow pairs, a blue chase and a reverse green chase at four steps a beat."
           }
         ]
       },
@@ -3759,19 +3759,19 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         }
       ]
     },
     {
       "id": "cue-skv2-bre",
       "name": "Big Rock Ending",
-      "description": "Frantic full-rig colour cycle (red, green, yellow, blue) an eighth of a beat per step.",
+      "description": "The whole stage cycles red, green, yellow and blue, eight steps to the beat.",
       "cueType": "BigRockEnding",
       "style": "primary",
       "kind": "lighting",
@@ -4087,7 +4087,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Full-rig colour cycle red -> green -> yellow -> blue, one step per eighth-beat (BPM-derived). Set on layer 0."
+            "note": "The whole stage cycles red, green, yellow and blue at eight steps a beat, following the live tempo."
           },
           {
             "id": "cue-skv2-bre-note-2",
@@ -4095,7 +4095,7 @@
             "label": "Important",
             "title": "Live BPM",
             "style": "important",
-            "note": "Each cue-called reads beat-duration-ms and divides it (a quarter-beat) into the per-step delay, so the sub-beat chases re-time to the current tempo within one cycle."
+            "note": "Each pass reads the current beat length, so the cycle keeps up when the tempo changes."
           }
         ]
       },
@@ -4190,7 +4190,7 @@
     {
       "id": "cue-skv2-default",
       "name": "Default",
-      "description": "Toggles a full blue wash and a full red wash on each keyframe. In small venues a yellow wash is added that blinks off for 200 ms on the red drum.",
+      "description": "Blue and red swap each keyframe, or solid yellow in small venues. Each red drum blinks the lights off.",
       "cueType": "Default",
       "style": "primary",
       "kind": "lighting",
@@ -4501,15 +4501,15 @@
             "label": "Notes",
             "title": "Cue start",
             "style": "notes",
-            "note": "Loads the all-lights array (used by the small-venue yellow wash)."
+            "note": "Looks up every light for the yellow wash and the red drum blink."
           },
           {
             "id": "cue-skv2-default-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Cue called -> toggle",
+            "title": "Blue and red swap",
             "style": "notes",
-            "note": "Holds a full BLUE wash, then a full RED wash on layer 1, swapping on each keyframe. Cue-called re-raises the finished chain so it loops."
+            "note": "Holds blue, then red, on every light, swapping on each keyframe. The chain starts again when it ends, so the swap keeps going."
           },
           {
             "id": "cue-skv2-default-note-3",
@@ -4517,7 +4517,7 @@
             "label": "Important",
             "title": "Keyframe toggle",
             "style": "important",
-            "note": "Each colour is a BLOCKING set-color that waits on the keyframe event (so it advances on First/Next/Previous, not only Next). The chain loops via cue-called - that is what makes blue<->red alternate."
+            "note": "Each colour holds until any keyframe arrives, so First, Next and Previous all move it on. The loop back to the start keeps blue and red swapping."
           },
           {
             "id": "cue-skv2-default-note-4",
@@ -4525,15 +4525,15 @@
             "label": "Notes",
             "title": "Small venue",
             "style": "notes",
-            "note": "venue != Large raises a persistent YELLOW wash on layer 3 with REPLACE blend, so it reads solid yellow rather than blending to white over the blue/red."
+            "note": "In a small venue a yellow wash sits over the blue and red, so the stage reads solid yellow."
           },
           {
             "id": "cue-skv2-default-note-5",
             "type": "notes",
             "label": "Important",
-            "title": "Red-drum blink",
+            "title": "Red drum blink",
             "style": "important",
-            "note": "On every red drum the yellow wash blinks off for 200 ms. The raiser is interruptible, so rapid red drums each restart the blink instead of being dropping it."
+            "note": "Every red drum blinks all the lights off for a moment. A new red drum restarts the blink, so fast hits each get one."
           }
         ]
       },
@@ -4665,7 +4665,7 @@
     {
       "id": "cue-skv2-stomp",
       "name": "Stomp",
-      "description": "The rig toggles on and off with each keyframe: front q1 yellow, front q4 red, back q1 red, back q4 yellow, every other light green. Records its on/off state for Silhouettes Spotlight and a re-picked Stomp.",
+      "description": "Green across the stage with yellow and red at the ends, switching on and off each keyframe.",
       "cueType": "Stomp",
       "style": "primary",
       "kind": "lighting",
@@ -5222,9 +5222,9 @@
             "id": "cue-skv2-stomp-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Cue called -> toggle",
+            "title": "On and off",
             "style": "notes",
-            "note": "Publishes stompState=1 and lights the whole rig, then publishes stompState=0 and holds the rig black. One keyframe per state, looped via cue-called. Taking over a running section that was black, cue-started holds the rig black until the first keyframe."
+            "note": "Lights the stage for one keyframe, then holds it dark for the next. Each step records whether the stage is lit."
           },
           {
             "id": "cue-skv2-stomp-note-2",
@@ -5232,7 +5232,7 @@
             "label": "Important",
             "title": "Layered parallel hold",
             "style": "important",
-            "note": "Six BLOCKING set-colors raised in PARALLEL from one node hold together until the next keyframe. The four quarter colours (front q1 yellow / q4 red, back q1 red / q4 yellow) and inner green sit on layer 1, over green on every light on layer 0, so every light outside the quarters shows green. On a row of two the inner half is the whole row, which shows green. The layer 0 green is never empty and nothing on its layer takes its lights, so it carries the chain on to the black step. A non-blocking set-color above layer 0 would be cleared before it showed."
+            "note": "Six colour steps hold together until the next keyframe, or they would clear before they show. Green underneath fills every light outside the end quarters."
           },
           {
             "id": "cue-skv2-stomp-note-3",
@@ -5240,15 +5240,15 @@
             "label": "Important",
             "title": "Shared state handoff",
             "style": "important",
-            "note": "stompState (cross-group scope) records the on/off look so Silhouettes Spotlight can reproduce it after Stomp, and a re-picked Stomp starts in it."
+            "note": "The on or off state is shared with other cue groups. Silhouettes Spotlight reads it after Stomp, and a Stomp that takes over starts from it."
           },
           {
             "id": "cue-skv2-stomp-note-4",
             "type": "notes",
             "label": "Notes",
-            "title": "Re-pick",
+            "title": "Taking over",
             "style": "notes",
-            "note": "An execution count above 1 at cue-started means YARG was already sending Stomp, so this Stomp is taking over a running section and keeps its carried phase."
+            "note": "When YARG was already sending Stomp, this one takes over and starts lit or dark, where the last Stomp left off."
           }
         ]
       },
@@ -5409,7 +5409,7 @@
     {
       "id": "cue-skv2-dischord",
       "name": "Dischord",
-      "description": "Yellow chase on the beat, a faster reverse green chase, an alternating blue pattern, and a red full flash on the red drum.",
+      "description": "Yellow and green chase opposite ways over swapping blue. Red flashes on the red drum.",
       "cueType": "Dischord",
       "style": "primary",
       "kind": "lighting",
@@ -5695,7 +5695,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Three overlaid looks: a yellow CW chase on the beat, a faster reverse green CCW chase (quarter-beat), and an alternating blue pattern."
+            "note": "Three looks stack up. Yellow chases clockwise on the beat, green goes the other way four times as fast, and blue swaps between two sets of lights."
           },
           {
             "id": "cue-skv2-dischord-note-5",
@@ -5703,15 +5703,15 @@
             "label": "Important",
             "title": "Blue swaps on keyframe",
             "style": "important",
-            "note": "Blue uses the KEYFRAME variant of the alternating-pattern effect, so its two light sets swap on EVERY keyframe \u2014 not gated by the beat as the plain alternating pattern is."
+            "note": "Blue uses the keyframe version of Alternating Pattern, so its two sets of lights swap on every keyframe."
           },
           {
             "id": "cue-skv2-dischord-note-6",
             "type": "notes",
             "label": "Important",
-            "title": "Red-drum flash",
+            "title": "Red drum flash",
             "style": "important",
-            "note": "A full-rig red flash fires on each red drum (~120 ms). "
+            "note": "Each red drum flashes the lights red for a moment."
           }
         ]
       },
@@ -5855,12 +5855,12 @@
         {
           "effectId": "effect-rotation-cw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CW"
+          "name": "Rotation Clockwise"
         },
         {
           "effectId": "effect-rotation-ccw",
           "effectFileId": "yarg-core-effects",
-          "name": "Rotation CCW"
+          "name": "Rotation Counter-Clockwise"
         },
         {
           "effectId": "effect-alternating-keyframe",
@@ -5877,7 +5877,7 @@
     {
       "id": "cue-skv2-frenzy",
       "name": "Frenzy",
-      "description": "Large: full-rig cycle red / off / blue / yellow a quarter beat per step. Small: a busier red / green / blue cycle.",
+      "description": "The whole stage cycles red, dark, blue and yellow, or red, green and blue in small venues.",
       "cueType": "Frenzy",
       "style": "primary",
       "kind": "lighting",
@@ -6482,7 +6482,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Branches on venue; full-rig colour cycle, one step per quarter-beat. Large: red -> off -> blue -> yellow. Small: red -> green -> blue -> red."
+            "note": "Picks the colours by venue size and steps the whole stage four times a beat. A big venue gets red, dark, blue and yellow, a small one red, green and blue."
           }
         ]
       },
@@ -6631,7 +6631,7 @@
     {
       "id": "cue-skv2-silspot",
       "name": "Silhouettes Spotlight",
-      "description": "Reacts to the previous cue: after Dischord, green wash with blue on odd lights that drops on a vocal note-off; after Intro, a blue flash on the red drum; after Stomp, reproduces Stomp's last look; otherwise dark.",
+      "description": "Lights up after Dischord, Intro or a lit Stomp, and stays dark after anything else.",
       "cueType": "Silhouettes_Spotlight",
       "style": "primary",
       "kind": "lighting",
@@ -7051,9 +7051,9 @@
             "id": "cue-skv2-silspot-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Cue called -> branch on previous cue",
+            "title": "Follow the previous cue",
             "style": "notes",
-            "note": "Reads the previous cue and reproduces a matching look so the Stage Kit is not left dark during the transition."
+            "note": "Reads the previous cue and lights a matching look after Dischord, Intro or a lit Stomp. After any other cue the stage stays dark."
           },
           {
             "id": "cue-skv2-silspot-note-3",
@@ -7061,15 +7061,15 @@
             "label": "Important",
             "title": "Previous-cue branch",
             "style": "important",
-            "note": "Branches on prevCue: after Dischord -> blue on the odd LEDs over a green wash. After Intro -> blue flash on the red drum. After Stomp -> reproduce Stomp's last look from the shared stompState. Else all off."
+            "note": "After Dischord it shows blue on the odd LEDs over green, and after Intro a blue flash on each red drum. After a lit Stomp it shows a white wash."
           },
           {
             "id": "cue-skv2-silspot-note-4",
             "type": "notes",
             "label": "Important",
-            "title": "Vocal-gated blue",
+            "title": "Blue follows the singer",
             "style": "important",
-            "note": "The Dischord branch toggles the odd-LED blue on each vocal note-off (held blue -> held black, looped via cue-called)."
+            "note": "After Dischord the blue on the odd LEDs switches on and off each time the singer ends a note."
           }
         ]
       },
@@ -7250,7 +7250,7 @@
     {
       "id": "cue-skv2-strobe-slow",
       "name": "Strobe Slow",
-      "description": "White strobe, one flash every sixteenth note, lit for half of it then dark for half, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, one flash every 16th note. The first flash holds until it reaches the lights.",
       "cueType": "Strobe_Slow",
       "style": "secondary",
       "kind": "lighting",
@@ -7685,7 +7685,7 @@
     {
       "id": "cue-skv2-strobe-medium",
       "name": "Strobe Medium",
-      "description": "White strobe, one flash every 24th note, lit for half of it then dark for half, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, one flash every 24th note. The first flash holds until it reaches the lights.",
       "cueType": "Strobe_Medium",
       "style": "secondary",
       "kind": "lighting",
@@ -8120,7 +8120,7 @@
     {
       "id": "cue-skv2-strobe-fast",
       "name": "Strobe Fast",
-      "description": "White strobe, one flash every 32nd note, lit for half of it then dark for half, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, one flash every 32nd note. The first flash holds until it reaches the lights.",
       "cueType": "Strobe_Fast",
       "style": "secondary",
       "kind": "lighting",
@@ -8555,7 +8555,7 @@
     {
       "id": "cue-skv2-strobe-fastest",
       "name": "Strobe Fastest",
-      "description": "White strobe, one flash every 64th note, lit for half of it then dark for half, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, one flash every 64th note. The first flash holds until it reaches the lights.",
       "cueType": "Strobe_Fastest",
       "style": "secondary",
       "kind": "lighting",
@@ -8990,7 +8990,7 @@
     {
       "id": "cue-skv2-star-power",
       "name": "Star Power",
-      "description": "Each player's share of the rig flashes white over the look when their star power starts, then fades back out. The rig splits by player count and mirrors onto the back row when it has a light per player.",
+      "description": "Each player's part of the stage flashes white when their star power starts, then fades back.",
       "cueType": "StarPower",
       "style": "secondary",
       "kind": "lighting",
@@ -9781,7 +9781,7 @@
             "label": "Notes",
             "title": "Cue start",
             "style": "notes",
-            "note": "Splits the front row by player count: whole row, halves, thirds or quarters (odd rows in halves skip the middle light). The back row mirrors from the far end when it has a light per player. A short front row gives player 1's lights to the players it can't cover (player 2's for player 4)."
+            "note": "Splits the front row between the players, and mirrors the back row when it has a light for each. Players a short row can't cover share another player's lights."
           },
           {
             "id": "cue-skv2-star-power-note-2",
@@ -9789,7 +9789,7 @@
             "label": "Important",
             "title": "First frame",
             "style": "important",
-            "note": "Star power events start the frame after cue-started, so the light sets are ready first."
+            "note": "Star power events wait a frame after the cue starts, so the lights are split up first."
           },
           {
             "id": "cue-skv2-star-power-note-3",
@@ -9797,7 +9797,7 @@
             "label": "Notes",
             "title": "Player on",
             "style": "notes",
-            "note": "Star power on: 80 ms flash to full white on add, held 800 ms, then fading out over 600 ms. Nothing runs for the rest of the star power. Players 2-4 repeat the chain."
+            "note": "Flashes the player's lights white, holds, then fades out. Players 2 to 4 have the same chain."
           },
           {
             "id": "cue-skv2-star-power-note-4",
@@ -9805,7 +9805,7 @@
             "label": "Notes",
             "title": "Player off",
             "style": "notes",
-            "note": "Star power off: stops a burst still running and fades its white out over 500 ms. Each player has its own layer (240 to 243), so one ending never dims a shared light."
+            "note": "Stops a flash still running and fades its white out. Each player draws on their own layer, so one ending never dims a light another player shares."
           }
         ]
       },

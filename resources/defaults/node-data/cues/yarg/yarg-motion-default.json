@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "cueVersion": 7,
+  "cueVersion": 8,
   "mode": "yarg",
   "group": {
     "id": "yarg-motion-default",
-    "name": "Default motion",
-    "description": "Photonics' Default YARG motion library",
+    "name": "Default Motion",
+    "description": "Moving head patterns that keep time with the beat and the bar.",
     "isDefault": true
   },
   "cues": [
     {
       "id": "motion-vogue-slow",
       "name": "Vogue (Slow)",
-      "description": "On each measure, every light moves to its own random stage bearing over 600ms.",
+      "description": "Once a bar, each light swings to point in its own random direction.",
       "variables": [
         {
           "name": "vogueSlowLights",
@@ -250,7 +250,7 @@
     {
       "id": "motion-wave-slow",
       "name": "Wave (Slow)",
-      "description": "Slow: Horizontal linear sweep ±20° from home, one full sweep cycle per 4/4 bar (speed = BPM / 240).",
+      "description": "The lights sweep side to side, once a bar.",
       "variables": [
         {
           "name": "waveBeatMsSlow",
@@ -437,7 +437,7 @@
     {
       "id": "motion-wave-fan-slow",
       "name": "Wave Fan Spread (Slow)",
-      "description": "Slow: Horizontal linear sweep ±20° from home with 360° fan spread, one full sweep cycle per 4/4 bar (speed = BPM / 240).",
+      "description": "Same as Wave, with each light at a different point in the sweep.",
       "variables": [
         {
           "name": "wavefBeatMsSlow",
@@ -624,7 +624,7 @@
     {
       "id": "motion-nod-slow",
       "name": "Nod (Slow)",
-      "description": "Slow: Vertical linear sweep toward downstage and back, one full cycle per two beats (speed = BPM / 120).",
+      "description": "The lights nod up and down, once every two beats.",
       "variables": [
         {
           "name": "nodBeatMsSlow",
@@ -804,7 +804,7 @@
     {
       "id": "motion-cw-sync-slow",
       "name": "Clockwise Sync (Slow)",
-      "description": "Slow: Circle pattern, one full orbit per two 4/4 bars (speed = BPM / 480).",
+      "description": "All the lights circle clockwise together, once every two bars.",
       "variables": [
         {
           "name": "cwBeatMsSlow",
@@ -991,7 +991,7 @@
     {
       "id": "motion-ccw-sync-slow",
       "name": "Counter-Clockwise Sync (Slow)",
-      "description": "Slow: Same as Clockwise Sync with reverse direction, one full orbit per two 4/4 bars (speed = BPM / 480).",
+      "description": "All the lights circle counter-clockwise together, once every two bars.",
       "variables": [
         {
           "name": "ccwBeatMsSlow",
@@ -1178,7 +1178,7 @@
     {
       "id": "motion-counter-rotating-slow",
       "name": "Counter Rotating (Slow)",
-      "description": "Slow: Circle pattern, odd lights clockwise and even lights counter-clockwise, one full orbit per two 4/4 bars (speed = BPM / 480).",
+      "description": "Odd lights circle clockwise and even lights counter-clockwise, once every two bars.",
       "variables": [
         {
           "name": "crBeatMsSlow",
@@ -1448,7 +1448,7 @@
     {
       "id": "motion-cw-fan-slow",
       "name": "Clockwise Fan Spread (Slow)",
-      "description": "Slow: Circle with 360° fan spread, one full orbit per two 4/4 bars (speed = BPM / 480).",
+      "description": "Same as Clockwise Sync, with each light at a different point on the circle.",
       "variables": [
         {
           "name": "cwfBeatMsSlow",
@@ -1635,7 +1635,7 @@
     {
       "id": "motion-ccw-fan-slow",
       "name": "Counter-Clockwise Fan Spread (Slow)",
-      "description": "Slow: Same as Clockwise Fan Spread with reverse direction, one full orbit per two 4/4 bars (speed = BPM / 480).",
+      "description": "Same as Counter-Clockwise Sync, with each light at a different point on the circle.",
       "variables": [
         {
           "name": "ccwfBeatMsSlow",
@@ -1822,7 +1822,7 @@
     {
       "id": "motion-counter-rotating-fan-slow",
       "name": "Counter Rotating Fan Spread (Slow)",
-      "description": "Slow: Circle with 360° fan spread, odd lights clockwise and even lights counter-clockwise, one full orbit per two 4/4 bars (speed = BPM / 480).",
+      "description": "Same as Counter Rotating, with each light at a different point on the circle.",
       "variables": [
         {
           "name": "crfBeatMsSlow",
@@ -2092,7 +2092,7 @@
     {
       "id": "motion-pendulum-slow",
       "name": "Pendulum (Slow)",
-      "description": "Slow: Pan/tilt parabolic back-and-forth, one full swing cycle per 4/4 bar (speed = BPM / 240).",
+      "description": "The lights swing like a pendulum, once a bar.",
       "variables": [
         {
           "name": "penBeatMsSlow",
@@ -2275,7 +2275,7 @@
     {
       "id": "motion-pendulum-fan-slow",
       "name": "Pendulum Fan Spread (Slow)",
-      "description": "Slow: Pan/tilt parabolic back-and-forth with 360° fan spread, one full swing cycle per 4/4 bar (speed = BPM / 240).",
+      "description": "Same as Pendulum, with each light at a different point in the swing.",
       "variables": [
         {
           "name": "penfBeatMsSlow",
@@ -2458,7 +2458,7 @@
     {
       "id": "motion-figure8-slow",
       "name": "Figure-8 (Slow)",
-      "description": "Slow: Figure-8 Lissajous in pan/tilt, one full figure per 4/4 bar (speed = BPM / 240).",
+      "description": "The lights trace a figure of eight, once a bar.",
       "variables": [
         {
           "name": "fig8BeatMsSlow",
@@ -2641,7 +2641,7 @@
     {
       "id": "motion-still",
       "name": "Still",
-      "description": "No motion: returns all lights to their home position.",
+      "description": "Holds every light still at its home position.",
       "nodes": {
         "events": [
           {
@@ -2746,7 +2746,7 @@
     {
       "id": "motion-searchlights",
       "name": "Searchlights",
-      "description": "Every 4 beats, each light wanders to random pan/tilt offsets within ±30° from home; movement duration spans 4 beats.",
+      "description": "Each light drifts to a random spot near home, taking four beats, then picks another.",
       "variables": [
         {
           "name": "srchBeatCount",
@@ -3140,7 +3140,7 @@
     {
       "id": "motion-crossbeat-half",
       "name": "Cross Beat Half",
-      "description": "Same alternating even/odd tilt toward stage bearings as Cross Beat, but only on every second beat; movement duration spans two beats.",
+      "description": "Every second beat, odd and even lights swap between pointing stage left and stage right.",
       "variables": [
         {
           "name": "cbhBeatMs",

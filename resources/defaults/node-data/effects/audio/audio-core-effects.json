@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "cueVersion": 2,
+  "cueVersion": 3,
   "mode": "audio",
   "group": {
     "id": "audio-core-effects",
     "name": "Audio Core Effects",
-    "description": "Reusable audio-reactive effects composed from set-color primitives"
+    "description": "Simple flashes and colour changes for audio cues to share."
   },
   "effects": [
     {
       "id": "effect-audio-flash",
       "mode": "audio",
       "name": "Audio Flash",
-      "description": "Flashes a colour on target groups with fade-in, hold, and fade-out.",
+      "description": "Flashes a colour on the chosen groups, holds it, then fades it out.",
       "parameters": [],
       "variables": [
         {
@@ -274,8 +274,8 @@
     {
       "id": "effect-audio-color-set",
       "mode": "audio",
-      "name": "Audio Color Set",
-      "description": "Single colour transition on target groups (enter/exit style).",
+      "name": "Audio Colour Set",
+      "description": "Fades the chosen groups to one colour.",
       "parameters": [],
       "variables": [
         {
@@ -421,7 +421,7 @@
           {
             "id": "audio-color-set-listener",
             "type": "effect-listener",
-            "label": "Color set entry",
+            "label": "Colour set entry",
             "outputs": []
           }
         ],

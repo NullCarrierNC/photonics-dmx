@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "cueVersion": 12,
+  "cueVersion": 13,
   "mode": "rb3",
   "group": {
     "id": "rb3-stagekit",
     "name": "RB3 Stage Kit",
-    "description": "Replicates the traditional Stage Kit look. Includes the strobes cues.",
+    "description": "The classic Stage Kit look, LED for LED. It also holds the strobe cues every RB3 group uses.",
     "isDefault": true,
     "isStageKit": true
   },
@@ -13,7 +13,7 @@
     {
       "id": "cue-skv2-strobe-slow",
       "name": "Strobe Slow",
-      "description": "White strobe, lit then dark for 60 ms each, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, 60 ms on and 60 ms off. The first flash holds until it reaches the lights.",
       "cueType": "Strobe_Slow",
       "style": "secondary",
       "kind": "lighting",
@@ -366,7 +366,7 @@
     {
       "id": "cue-skv2-strobe-medium",
       "name": "Strobe Medium",
-      "description": "White strobe, lit then dark for 45 ms each, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, 45 ms on and 45 ms off. The first flash holds until it reaches the lights.",
       "cueType": "Strobe_Medium",
       "style": "secondary",
       "kind": "lighting",
@@ -719,7 +719,7 @@
     {
       "id": "cue-skv2-strobe-fast",
       "name": "Strobe Fast",
-      "description": "White strobe, lit then dark for 35 ms each, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, 35 ms on and 35 ms off. The first flash holds until it reaches the lights.",
       "cueType": "Strobe_Fast",
       "style": "secondary",
       "kind": "lighting",
@@ -1072,7 +1072,7 @@
     {
       "id": "cue-skv2-strobe-fastest",
       "name": "Strobe Fastest",
-      "description": "White strobe, lit then dark for 30 ms each, never shorter than the rig can show. The first flash stays lit until it has reached the lights.",
+      "description": "White strobe, 30 ms on and 30 ms off. The first flash holds until it reaches the lights.",
       "cueType": "Strobe_Fastest",
       "style": "secondary",
       "kind": "lighting",
@@ -1424,8 +1424,8 @@
     },
     {
       "id": "cue-rb3-base",
-      "name": "StageKit",
-      "description": "Replicates the traditional Stage Kit look. Includes the strobes cues.",
+      "name": "Stage Kit",
+      "description": "The game's Stage Kit LEDs on your lights, colour for colour.",
       "cueType": "RB3",
       "style": "primary",
       "kind": "lighting",
@@ -2105,17 +2105,17 @@
             "id": "rb3-base-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "StageKit mirror",
+            "title": "Stage Kit on your lights",
             "style": "notes",
-            "note": "Re-renders the four RB3 LED bank masks (red/green/blue/yellow) onto the rig every cue-called keepalive. build-ring folds the rig to a virtual 8-step ring (4 lights -> LED i on light i&3, 8 -> 1:1, 16 -> interleaved), matching the direct StageKit processor."
+            "note": "Redraws the game's four LED colours on every update. Lights fold onto the 8 LED ring, so 4 lights take two LEDs each and 16 lights share one LED per pair."
           },
           {
             "id": "rb3-base-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Per-bank additive layers",
+            "title": "How colours mix",
             "style": "notes",
-            "note": "Each bank paints on its own low layer band (red 10+, green 20+, blue 30+, yellow 40+; +ring index) with blend 'add', so overlapping banks composite additively like the direct processor. An unlit cell paints 'transparent' (passes through). The set-colors are non-blocking with a 50ms hold so a layer>0 cell survives between cue-called."
+            "note": "Each colour paints on its own layers and they add together. Each light holds its colour briefly so it stays lit between game updates."
           }
         ]
       },

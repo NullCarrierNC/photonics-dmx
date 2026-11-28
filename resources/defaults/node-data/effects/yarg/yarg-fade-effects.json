@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "cueVersion": 3,
+  "cueVersion": 4,
   "mode": "yarg",
   "group": {
     "id": "yarg-fade-effects",
     "name": "Fade Effects",
-    "description": "Reusable fade effects: a multi-colour dissolve and fading stepping rotations."
+    "description": "Fading effects, including a colour cycle, fading chases and a keyframe fade."
   },
   "effects": [
     {
       "id": "effect-color-cycle",
       "mode": "yarg",
       "name": "Colour Cycle",
-      "description": "Dissolves through up to four colours, advancing one colour per beat or measure.",
+      "description": "Fades through up to four colours, one step per beat or bar.",
       "parameters": [],
       "variables": [
         {
@@ -433,7 +433,7 @@
       "id": "effect-rotation-fade-cw",
       "mode": "yarg",
       "name": "Rotation CW (fade)",
-      "description": "A stepping rotation whose lit/dark gap fades in and out quickly instead of snapping on and off.",
+      "description": "Steps a colour clockwise round the lights, on the beat, a keyframe or a set time. Each step fades in and out.",
       "parameters": [],
       "variables": [
         {
@@ -481,7 +481,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 1,
-          "description": "Beats per full rotation cycle",
+          "description": "Beats each light stays lit (one step of the rotation)",
           "isParameter": true
         },
         {
@@ -497,7 +497,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "beat",
-          "description": "Event type to count per phase (beat, keyframe)",
+          "description": "Event type to count per phase (beat, keyframe or delay)",
           "isParameter": true
         },
         {
@@ -1098,9 +1098,9 @@
             "id": "notes-602af270-549c-43e5-939b-b9dae67901ed",
             "type": "notes",
             "label": "Notes",
-            "note": "For each normally increments by 1.\nGroup Size lets us increment by X, while also reducing\nthe number of iterations / X.\n\nE.g. groupSize 2 means for each step we iterate two\nlights instead of one, and halve the total number\nof iterations. \n\nThis is used by cues like Score to move groups of two\ndefined lights in a clockwise pattern.",
+            "note": "Group Size steps through the lights that many at a time. Set it to 2 to move the lights in pairs.",
             "style": "notes",
-            "title": "For Each Light & Group Size"
+            "title": "Group size"
           }
         ]
       },
@@ -1279,7 +1279,7 @@
       "id": "effect-rotation-fade-ccw",
       "mode": "yarg",
       "name": "Rotation CCW (fade)",
-      "description": "A stepping rotation whose lit/dark gap fades in and out quickly instead of snapping on and off.",
+      "description": "Steps a colour counter-clockwise round the lights, on the beat, a keyframe or a set time. Each step fades in and out.",
       "parameters": [],
       "variables": [
         {
@@ -1327,7 +1327,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 1,
-          "description": "Beats per full rotation cycle",
+          "description": "Beats each light stays lit (one step of the rotation)",
           "isParameter": true
         },
         {
@@ -1343,7 +1343,7 @@
           "type": "string",
           "scope": "cue",
           "initialValue": "beat",
-          "description": "Event type to count per phase (beat, keyframe)",
+          "description": "Event type to count per phase (beat, keyframe or delay)",
           "isParameter": true
         },
         {
@@ -2112,7 +2112,7 @@
       "id": "effect-keyframe-fade",
       "mode": "yarg",
       "name": "Keyframe Fade",
-      "description": "Fades the look below it out and back in, switching on each trigger event. Starts visible and fades out on the first trigger.",
+      "description": "Fades the look underneath out and back in, switching each time the trigger event arrives.",
       "parameters": [],
       "variables": [
         {

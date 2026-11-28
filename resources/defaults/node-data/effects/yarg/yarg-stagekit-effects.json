@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "cueVersion": 8,
+  "cueVersion": 9,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit-effects",
-    "name": "StageKit Effects",
-    "description": "Reusable effects for StageKit node cues"
+    "name": "Stage Kit Effects",
+    "description": "Effects made for the Stage Kit cues."
   },
   "effects": [
     {
       "id": "effect-diagonal-sweep",
       "name": "Diagonal Sweep",
-      "description": "Two CCW rotations offset by half ring for diagonal pair stepping on beat",
+      "description": "Two lights half a ring apart step counter-clockwise together on the beat.",
       "mode": "yarg",
       "variables": [
         {
@@ -1070,7 +1070,7 @@
     {
       "id": "effect-star-power-burst",
       "name": "Star Power Burst",
-      "description": "Snaps the lights to full white added over the look, holds it, then fades the white back out.",
+      "description": "Flashes the lights white over the look, holds, then fades the white back out.",
       "mode": "yarg",
       "variables": [
         {

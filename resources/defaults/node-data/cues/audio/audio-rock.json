@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "cueVersion": 4,
+  "cueVersion": 5,
   "mode": "audio",
   "group": {
     "id": "audio-rock",
     "name": "Rock",
-    "description": "Audio-reactive rock concert lighting: power-chord washes, drum isolation, arena strobes, and saturated metal walls"
+    "description": "Rock looks that follow the music, with guitar washes, kick and snare hits, beat flashes and a wall of colour."
   },
   "cues": [
     {
       "id": "cue-rock-power-chord",
       "name": "Power Chord Wash",
-      "description": "Amber warmth from bass guitar (60–300 Hz) on layer 0; red electric guitar (300–3000 Hz) on layer 1. Additive washes across front and back.",
+      "description": "Amber follows the bass guitar (60-300 Hz) and red follows the guitars (300-3000 Hz), on all the lights.",
       "cueTypeId": "audio-rock-power-chord",
       "variables": [
         {
@@ -19,7 +19,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
-          "description": "Current audio-trigger band amplitude (0–1) for opacity"
+          "description": "Current audio-trigger band amplitude (0-1) for opacity"
         }
       ],
       "nodes": {
@@ -276,7 +276,7 @@
     {
       "id": "cue-rock-kick-snare",
       "name": "Kick & Snare Punch",
-      "description": "Kick (spectral gate) on front half-1 red; snare (onset-gated) on front half-2 yellow; hi-hat/cymbal band on back cyan.",
+      "description": "Kick and snare split the front row in red and yellow. Cymbals light the back in cyan.",
       "cueTypeId": "audio-rock-kick-snare",
       "variables": [
         {
@@ -284,7 +284,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
-          "description": "Current audio-trigger band amplitude (0–1) for opacity"
+          "description": "Current audio-trigger band amplitude (0-1) for opacity"
         }
       ],
       "nodes": {
@@ -351,7 +351,7 @@
             "nodeLabel": "Hi-hat / cymbals",
             "outputs": ["enter", "during", "exit"],
             "triggerPresetDirty": true,
-            "label": "Hi-hat / cymbals"
+            "label": "Cymbals"
           }
         ],
         "actions": [
@@ -733,7 +733,7 @@
     {
       "id": "cue-rock-arena-strobe",
       "name": "Arena Flash",
-      "description": "White flash on the front on each beat; amber flash on the back 80 ms later.",
+      "description": "A white flash on the front row on every beat, with an amber flash on the back just after.",
       "cueTypeId": "audio-rock-arena-flash",
       "variables": [
         {
@@ -992,7 +992,7 @@
     {
       "id": "cue-rock-metal-wall",
       "name": "Metal Wall",
-      "description": "Sub-bass red, mid-range vermilion, and high-frequency white in additive layers across all lights.",
+      "description": "Sub, mids and highs add red, vermilion and white across all the lights.",
       "cueTypeId": "audio-rock-metal-wall",
       "variables": [
         {
@@ -1000,7 +1000,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
-          "description": "Current audio-trigger band amplitude (0–1) for opacity"
+          "description": "Current audio-trigger band amplitude (0-1) for opacity"
         }
       ],
       "nodes": {

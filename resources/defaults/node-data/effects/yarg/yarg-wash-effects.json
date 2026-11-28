@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "cueVersion": 3,
+  "cueVersion": 4,
   "mode": "yarg",
   "group": {
     "id": "yarg-wash-effects",
     "name": "Wash Effects",
-    "description": "Three helpers for the Wash cues. A colour pop for hits, a dip for the beat and bar swells, and a hold for the singer."
+    "description": "Three helpers for the Wash cues. A colour pop for hits, a dip for the kick, beat and bar swells, and a hold for the singer."
   },
   "effects": [
     {
@@ -252,7 +252,7 @@
             "label": "Notes",
             "title": "Rest",
             "style": "notes",
-            "note": "The rest after the fade-out keeps the effect busy. A raiser that can't interrupt skips any hit that lands during it."
+            "note": "The rest after the fade-out keeps the pop busy. A hit during it is skipped unless the cue lets it interrupt."
           }
         ]
       },
@@ -296,7 +296,7 @@
       "id": "effect-wash-dip",
       "mode": "yarg",
       "name": "Wash Dip",
-      "description": "Holds a layer of black over the lights. A hit clears it so they pop in their own colour, then it settles back.",
+      "description": "Keeps the lights a little dim, and each hit clears it so they pop in their own colour before settling back.",
       "parameters": [],
       "variables": [
         {
@@ -556,7 +556,7 @@
       "id": "effect-wash-hold",
       "mode": "yarg",
       "name": "Wash Vocal Hold",
-      "description": "Fades a colour in when the singer starts a note, keeps it a little past the note's end, then fades it out.",
+      "description": "Holds a colour while the singer sings and a little past each note, then fades it out.",
       "parameters": [],
       "variables": [
         {

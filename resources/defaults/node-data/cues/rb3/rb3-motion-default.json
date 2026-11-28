@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "cueVersion": 4,
+  "cueVersion": 5,
   "mode": "rb3",
   "group": {
     "id": "rb3-motion-default",
-    "name": "RB3 Default motion",
-    "description": "Time-driven motion programs for RB3 cue mode: the settable-value cues ported from the YARG motion library. Switched on a Light-1 change once the motion timer elapses.",
+    "name": "RB3 Default Motion",
+    "description": "Moving head patterns for RB3 that run off the clock. Once the motion timer runs out, a new one may be picked on an LED 1 change.",
     "isDefault": true
   },
   "cues": [
     {
       "id": "rb3-motion-wave",
       "name": "Wave",
-      "description": "Horizontal linear sweep +/-20 deg from home.",
+      "description": "The lights sweep side to side off the clock, once every two seconds.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -132,7 +132,7 @@
     {
       "id": "rb3-motion-wave-fan",
       "name": "Wave Fan Spread",
-      "description": "Horizontal linear sweep +/-20 deg from home, fanned 360 deg across the fixtures.",
+      "description": "Same as Wave, with each light at a different point in the sweep.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -252,7 +252,7 @@
     {
       "id": "rb3-motion-nod",
       "name": "Nod",
-      "description": "Vertical linear sweep +/-20 deg from home.",
+      "description": "The lights nod up and down off the clock, once a second.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -372,7 +372,7 @@
     {
       "id": "rb3-motion-cw-sync",
       "name": "Clockwise Sync",
-      "description": "Synced clockwise orbit, 30 deg radius.",
+      "description": "All the lights circle clockwise together off the clock, once every four seconds.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -492,7 +492,7 @@
     {
       "id": "rb3-motion-ccw-sync",
       "name": "Counter-Clockwise Sync",
-      "description": "Synced counter-clockwise orbit, 30 deg radius.",
+      "description": "All the lights circle counter-clockwise together off the clock, once every four seconds.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -612,7 +612,7 @@
     {
       "id": "rb3-motion-counter-rotating",
       "name": "Counter Rotating",
-      "description": "Counter rotating orbit, odd lights clockwise and even lights counter-clockwise, 30 deg radius.",
+      "description": "Odd lights circle clockwise and even lights counter-clockwise, off the clock.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -815,7 +815,7 @@
     {
       "id": "rb3-motion-cw-fan",
       "name": "Clockwise Fan Spread",
-      "description": "Clockwise orbit fanned 360 deg across the fixtures.",
+      "description": "Same as Clockwise Sync, with each light at a different point on the circle.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -935,7 +935,7 @@
     {
       "id": "rb3-motion-ccw-fan",
       "name": "Counter-Clockwise Fan Spread",
-      "description": "Counter-clockwise orbit fanned 360 deg across the fixtures.",
+      "description": "Same as Counter-Clockwise Sync, with each light at a different point on the circle.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -1055,7 +1055,7 @@
     {
       "id": "rb3-motion-counter-rotating-fan",
       "name": "Counter Rotating Fan Spread",
-      "description": "Counter rotating orbit fanned 360 deg across the fixtures, odd lights clockwise and even lights counter-clockwise.",
+      "description": "Same as Counter Rotating, with each light at a different point on the circle.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -1258,7 +1258,7 @@
     {
       "id": "rb3-motion-pendulum",
       "name": "Pendulum",
-      "description": "Pendulum swing, 25 deg amplitude.",
+      "description": "The lights swing like a pendulum off the clock, once every two seconds.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -1374,7 +1374,7 @@
     {
       "id": "rb3-motion-pendulum-fan",
       "name": "Pendulum Fan Spread",
-      "description": "Pendulum swing, 25 deg amplitude, fanned 360 deg across the fixtures.",
+      "description": "Same as Pendulum, with each light at a different point in the swing.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -1490,7 +1490,7 @@
     {
       "id": "rb3-motion-figure8",
       "name": "Figure-8",
-      "description": "Figure-8 sweep, 25 deg amplitude.",
+      "description": "The lights trace a figure of eight off the clock, once every two seconds.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -1606,7 +1606,7 @@
     {
       "id": "rb3-motion-still",
       "name": "Still",
-      "description": "Hold the fixtures at their home position (no motion).",
+      "description": "Holds every light still at its home position.",
       "kind": "motion",
       "nodes": {
         "events": [

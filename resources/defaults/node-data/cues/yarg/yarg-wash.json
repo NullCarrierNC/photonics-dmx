@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 6,
+  "cueVersion": 7,
   "mode": "yarg",
   "group": {
     "id": "yarg-wash",
@@ -1972,7 +1972,7 @@
             "label": "Notes",
             "title": "Previous cue",
             "style": "notes",
-            "note": "After Cool Manual or Cool Automatic the wash is cyan, otherwise blue. Either one snaps up in 150 ms."
+            "note": "After Cool Manual or Cool Automatic the wash is cyan, otherwise blue. Either way it snaps up fast."
           },
           {
             "id": "cue-wash-flare-fast-note-2",
@@ -2246,7 +2246,7 @@
     {
       "id": "cue-wash-flare-slow",
       "name": "Flare Slow",
-      "description": "White wash that fades up over half a second, then pops on every beat.",
+      "description": "White wash that fades up over about half a second, then pops on every beat.",
       "cueType": "Flare_Slow",
       "style": "primary",
       "kind": "lighting",
@@ -2442,7 +2442,7 @@
             "label": "Notes",
             "title": "Slow rise",
             "style": "notes",
-            "note": "One bright white wash that fades up over 600 ms, under the beat pop."
+            "note": "One bright white wash that fades up over about half a second, under the beat pop."
           },
           {
             "id": "cue-wash-flare-slow-note-2",
@@ -2844,7 +2844,7 @@
             "label": "Notes",
             "title": "Off the clock",
             "style": "notes",
-            "note": "Runs off the clock, so it keeps moving in the menus. The rows swap bright and dim every two seconds. With no back row, the halves swap."
+            "note": "Runs off the clock, so it keeps moving in the menus. The rows swap bright and dim every two seconds, or the halves with no back row."
           }
         ]
       },
@@ -2986,7 +2986,7 @@
     {
       "id": "cue-wash-score",
       "name": "Score",
-      "description": "Red and yellow swap between the rows every two seconds. Small venues use blue and yellow.",
+      "description": "Red and yellow swap between the rows every two seconds. Small venues use blue for red.",
       "cueType": "Score",
       "style": "primary",
       "kind": "lighting",
@@ -3270,7 +3270,7 @@
             "label": "Notes",
             "title": "Off the clock",
             "style": "notes",
-            "note": "Runs off the clock, so it keeps moving on the score screen. Every two seconds the rows swap colours. With no back row, the halves swap."
+            "note": "Runs off the clock, so it keeps moving on the score screen. The rows swap colours every two seconds, or the halves with no back row."
           }
         ]
       },
@@ -3851,7 +3851,7 @@
             "label": "Notes",
             "title": "Beat swap",
             "style": "notes",
-            "note": "The front row starts red and the back yellow. Every beat they fade over to the other colour. With no back row, the halves swap."
+            "note": "The front row starts red and the back yellow, and every beat they fade to the other colour. With no back row, the halves swap."
           },
           {
             "id": "cue-wash-warm-automatic-note-2",
@@ -5103,9 +5103,9 @@
             "id": "cue-wash-warm-manual-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Keyframe coat",
+            "title": "Keyframe colour",
             "style": "notes",
-            "note": "The front row fades to the new colour and the back follows half a beat later. Both hold until the next keyframe brings the other one. Starts red over yellow."
+            "note": "Each keyframe fades the front row to the next colour and the back follows half a beat later. It opens with red in front and yellow behind."
           },
           {
             "id": "cue-wash-warm-manual-note-2",
@@ -5952,7 +5952,7 @@
             "label": "Notes",
             "title": "Beat swap",
             "style": "notes",
-            "note": "The front row starts blue and the back green. Every beat they fade over to the other colour. With no back row, the halves swap."
+            "note": "The front row starts blue and the back green, and every beat they fade to the other colour. With no back row, the halves swap."
           },
           {
             "id": "cue-wash-cool-automatic-note-2",
@@ -7204,9 +7204,9 @@
             "id": "cue-wash-cool-manual-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Keyframe coat",
+            "title": "Keyframe colour",
             "style": "notes",
-            "note": "The front row fades to the new colour and the back follows half a beat later. Both hold until the next keyframe brings the other one. Starts blue over green."
+            "note": "Each keyframe fades the front row to the next colour and the back follows half a beat later. It opens with blue in front and green behind."
           },
           {
             "id": "cue-wash-cool-manual-note-2",
@@ -11914,7 +11914,7 @@
             "label": "Notes",
             "title": "Row chase",
             "style": "notes",
-            "note": "Large venues swap a bright and a dim red row each beat. Otherwise a bright yellow row swaps with blue, then green. With no back row, the halves swap."
+            "note": "Large venues swap a bright and a dim red row each beat, otherwise bright yellow swaps with blue, then green. With no back row, the halves swap."
           },
           {
             "id": "cue-wash-sweep-note-2",
@@ -13244,7 +13244,7 @@
     {
       "id": "cue-wash-default",
       "name": "Default",
-      "description": "Blue and red swap each keyframe, ducking on the snare. Small venues hold a yellow front.",
+      "description": "Blue and red swap each keyframe, ducking on the red drum. Small venues hold a yellow front.",
       "cueType": "Default",
       "style": "primary",
       "kind": "lighting",
@@ -13835,9 +13835,9 @@
             "id": "cue-wash-default-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Snare duck",
+            "title": "Red drum duck",
             "style": "notes",
-            "note": "Each snare briefly darkens the lights, at most once a beat. Except at large venues it darkens only the yellow front."
+            "note": "Each red drum briefly darkens the lights, at most once a beat. Outside large venues it darkens only the yellow front."
           },
           {
             "id": "cue-wash-default-note-3",
@@ -14321,7 +14321,7 @@
     {
       "id": "cue-wash-stomp",
       "name": "Stomp",
-      "description": "Yellow, red and green dim on one keyframe and come back on the next. Yellow snare flashes.",
+      "description": "Yellow, red and green dim on one keyframe and come back on the next. Yellow flashes on the red drum.",
       "cueType": "Stomp",
       "style": "primary",
       "kind": "lighting",
@@ -15197,15 +15197,15 @@
             "label": "Notes",
             "title": "Keyframe toggle and stompState",
             "style": "notes",
-            "note": "Starts lit, or dim when it takes over a running section that was dim, then each keyframe flips it. It sets stompState (1 lit, 0 dim), shared by every group, for Silhouettes Spotlight and a re-picked Stomp to read."
+            "note": "Starts lit and each keyframe flips it dim or lit. Every group shares that state in stompState, so Silhouettes Spotlight and the next Stomp can carry on from it."
           },
           {
             "id": "cue-wash-stomp-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Re-pick",
+            "title": "Taking over",
             "style": "notes",
-            "note": "An execution count above 1 at cue-started means YARG was already sending Stomp, so this Stomp is taking over a running section and keeps its carried phase."
+            "note": "When YARG was already sending Stomp, this one takes over and starts lit or dim, where the last Stomp left off."
           },
           {
             "id": "cue-wash-stomp-note-4",
@@ -15213,7 +15213,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "Yellow flashes on each snare, at most once a beat, and the kick pops the lights. Both sit under the dim state, so a dim stage stays dim."
+            "note": "Yellow flashes on each red drum, at most once a beat, and the kick pops the lights. A dim stage stays dim through both."
           }
         ]
       },
@@ -16473,7 +16473,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "Each snare flashes red over all the lights, at most once a beat. Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each red drum flashes red over all the lights, at most once a beat. Each kick pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -20294,7 +20294,7 @@
             "label": "Notes",
             "title": "Previous cue",
             "style": "notes",
-            "note": "After Stomp it's white, or off if Stomp ended dark (stompState). After Intro it's a dimmer green with blue snare flashes. Otherwise bright green."
+            "note": "After a lit Stomp it is white, and after a dim one it stays off. After Intro it is a dimmer green with blue flashes on the red drum, otherwise bright green."
           },
           {
             "id": "cue-wash-silspot-note-2",
@@ -20302,7 +20302,7 @@
             "label": "Notes",
             "title": "Spotlight",
             "style": "notes",
-            "note": "The singer lights the front row in the wash colour, and after Dischord blue on every other light too. Stays dark after a dark Stomp."
+            "note": "The singer lights the front row in the wash colour, and after Dischord blue on every other light too. Stays dark after a dim Stomp."
           },
           {
             "id": "cue-wash-silspot-note-3",
@@ -21324,7 +21324,7 @@
             "label": "Notes",
             "title": "Bar swap",
             "style": "notes",
-            "note": "The front row starts blue and the back yellow. Every bar they fade over to the other colour. With no back row, the halves swap."
+            "note": "The front row starts blue and the back yellow, and every bar they fade to the other colour. With no back row, the halves swap."
           },
           {
             "id": "cue-wash-verse-note-2",
@@ -22154,7 +22154,7 @@
             "label": "Notes",
             "title": "Bar swap",
             "style": "notes",
-            "note": "The front row starts red and the back yellow. Every bar they fade over to the other colour. With no back row, the halves swap."
+            "note": "The front row starts red and the back yellow, and every bar they fade to the other colour. With no back row, the halves swap."
           },
           {
             "id": "cue-wash-chorus-note-2",
