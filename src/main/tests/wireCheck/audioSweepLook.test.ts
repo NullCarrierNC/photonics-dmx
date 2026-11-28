@@ -41,7 +41,7 @@ describe('Stage Kit Audio Sweep on four lights', () => {
     fs.rmSync(mockAppData, { recursive: true, force: true })
   })
 
-  it('sweep blue and green across the rig after the yellow pair', async () => {
+  it('sweeps red across four lights with no other colour', async () => {
     const cap = capEffectTriggers(2000)
     try {
       const recording = await runWireScenario(
@@ -66,8 +66,8 @@ describe('Stage Kit Audio Sweep on four lights', () => {
         )
 
       expect(cap.count()).toBeLessThan(200)
-      expect(shows((r, g, b) => b > 150 && r < 80 && g < 80)).toBe(true)
-      expect(shows((r, g, b) => g > 150 && r < 80 && b < 80)).toBe(true)
+      expect(shows((r, g, b) => r > 150 && g < 80 && b < 80)).toBe(true)
+      expect(shows((r, g, b) => g > 80 || b > 80)).toBe(false)
     } finally {
       cap.restore()
     }

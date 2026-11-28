@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cueVersion": 10,
+  "cueVersion": 11,
   "mode": "audio",
   "group": {
     "id": "audio-stagekit",
@@ -3456,7 +3456,7 @@
     {
       "id": "cue-sk-audio-sweep",
       "name": "Sweep",
-      "description": "On 6 or more lights a red sweep crosses the stage diagonally. Smaller setups get layered colour sweeps.",
+      "description": "A red sweep crosses the stage diagonally, a step each beat.",
       "cueTypeId": "audio-sk-sweep",
       "variables": [
         {
@@ -3464,12 +3464,6 @@
           "type": "light-array",
           "scope": "cue",
           "initialValue": []
-        },
-        {
-          "name": "numLights",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 0
         }
       ],
       "effects": [
@@ -3477,11 +3471,6 @@
           "effectId": "effect-audio-diagonal-sweep",
           "effectFileId": "audio-stagekit-effects",
           "name": "Diagonal Sweep"
-        },
-        {
-          "effectId": "effect-audio-sweep-color",
-          "effectFileId": "audio-stagekit-effects",
-          "name": "Sweep Colour"
         }
       ],
       "nodes": {
@@ -3511,27 +3500,6 @@
             "logicType": "config-data",
             "dataProperty": "all-lights-array",
             "assignTo": "allLights"
-          },
-          {
-            "id": "sk_audio_sweep-len",
-            "type": "logic",
-            "logicType": "array-length",
-            "sourceVariable": "allLights",
-            "assignTo": "numLights"
-          },
-          {
-            "id": "sk_audio_sweep-is-large",
-            "type": "logic",
-            "logicType": "conditional",
-            "comparator": ">=",
-            "left": {
-              "source": "variable",
-              "name": "numLights"
-            },
-            "right": {
-              "source": "literal",
-              "value": 6
-            }
           }
         ],
         "eventRaisers": [],
@@ -3560,230 +3528,6 @@
                 "value": 0
               }
             }
-          },
-          {
-            "id": "sk_audio_sweep-ya",
-            "type": "effect-raiser",
-            "isPersistent": true,
-            "effectId": "effect-audio-sweep-color",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "allLights"
-              },
-              "sweepTime": {
-                "source": "literal",
-                "value": 2000
-              },
-              "fadeInDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "fadeOutDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "lightOverlap": {
-                "source": "literal",
-                "value": 0
-              },
-              "betweenDelay": {
-                "source": "literal",
-                "value": 0
-              },
-              "lowBrightness": {
-                "source": "literal",
-                "value": "low"
-              },
-              "lowColor": {
-                "source": "literal",
-                "value": "transparent"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 5
-              },
-              "color": {
-                "source": "literal",
-                "value": "yellow"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "medium"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "add"
-              }
-            }
-          },
-          {
-            "id": "sk_audio_sweep-yb",
-            "type": "effect-raiser",
-            "isPersistent": true,
-            "effectId": "effect-audio-sweep-color",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "allLights"
-              },
-              "sweepTime": {
-                "source": "literal",
-                "value": 2000
-              },
-              "fadeInDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "fadeOutDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "lightOverlap": {
-                "source": "literal",
-                "value": 0
-              },
-              "betweenDelay": {
-                "source": "literal",
-                "value": 0
-              },
-              "lowBrightness": {
-                "source": "literal",
-                "value": "low"
-              },
-              "lowColor": {
-                "source": "literal",
-                "value": "transparent"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 6
-              },
-              "color": {
-                "source": "literal",
-                "value": "yellow"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "medium"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "add"
-              }
-            }
-          },
-          {
-            "id": "sk_audio_sweep-blue",
-            "type": "effect-raiser",
-            "isPersistent": true,
-            "effectId": "effect-audio-sweep-color",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "allLights"
-              },
-              "sweepTime": {
-                "source": "literal",
-                "value": 2000
-              },
-              "fadeInDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "fadeOutDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "lightOverlap": {
-                "source": "literal",
-                "value": 0
-              },
-              "betweenDelay": {
-                "source": "literal",
-                "value": 0
-              },
-              "lowBrightness": {
-                "source": "literal",
-                "value": "low"
-              },
-              "lowColor": {
-                "source": "literal",
-                "value": "transparent"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 10
-              },
-              "color": {
-                "source": "literal",
-                "value": "blue"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "medium"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "add"
-              }
-            }
-          },
-          {
-            "id": "sk_audio_sweep-green",
-            "type": "effect-raiser",
-            "isPersistent": true,
-            "effectId": "effect-audio-sweep-color",
-            "parameterValues": {
-              "lights": {
-                "source": "variable",
-                "name": "allLights"
-              },
-              "sweepTime": {
-                "source": "literal",
-                "value": 2000
-              },
-              "fadeInDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "fadeOutDuration": {
-                "source": "literal",
-                "value": 0
-              },
-              "lightOverlap": {
-                "source": "literal",
-                "value": 0
-              },
-              "betweenDelay": {
-                "source": "literal",
-                "value": 0
-              },
-              "lowBrightness": {
-                "source": "literal",
-                "value": "low"
-              },
-              "lowColor": {
-                "source": "literal",
-                "value": "transparent"
-              },
-              "layer": {
-                "source": "literal",
-                "value": 15
-              },
-              "color": {
-                "source": "literal",
-                "value": "green"
-              },
-              "brightness": {
-                "source": "literal",
-                "value": "medium"
-              },
-              "blendMode": {
-                "source": "literal",
-                "value": "add"
-              }
-            }
           }
         ],
         "notes": []
@@ -3794,34 +3538,8 @@
           "to": "sk_audio_sweep-all"
         },
         {
-          "from": "sk_audio_sweep-all",
-          "to": "sk_audio_sweep-len"
-        },
-        {
           "from": "ev-sk_audio_sweep-beat",
-          "to": "sk_audio_sweep-is-large"
-        },
-        {
-          "from": "sk_audio_sweep-is-large",
-          "to": "sk_audio_sweep-diag",
-          "fromPort": "true"
-        },
-        {
-          "from": "sk_audio_sweep-is-large",
-          "to": "sk_audio_sweep-ya",
-          "fromPort": "false"
-        },
-        {
-          "from": "sk_audio_sweep-ya",
-          "to": "sk_audio_sweep-yb"
-        },
-        {
-          "from": "sk_audio_sweep-yb",
-          "to": "sk_audio_sweep-blue"
-        },
-        {
-          "from": "sk_audio_sweep-blue",
-          "to": "sk_audio_sweep-green"
+          "to": "sk_audio_sweep-diag"
         }
       ],
       "layout": {
@@ -3838,33 +3556,9 @@
             "x": 445.88487697739276,
             "y": 93.62683475797041
           },
-          "sk_audio_sweep-len": {
-            "x": 439.64866119410965,
-            "y": 230.58275137876137
-          },
-          "sk_audio_sweep-is-large": {
-            "x": 17.30993092060089,
-            "y": 94.83435932919383
-          },
           "sk_audio_sweep-diag": {
             "x": -128.25501074737383,
             "y": 224.39431503249386
-          },
-          "sk_audio_sweep-ya": {
-            "x": 127.65480618642141,
-            "y": 208.09917707439467
-          },
-          "sk_audio_sweep-yb": {
-            "x": -41.38816972102245,
-            "y": 542.8240898947145
-          },
-          "sk_audio_sweep-blue": {
-            "x": 215.7674495294508,
-            "y": 855.1767509741796
-          },
-          "sk_audio_sweep-green": {
-            "x": -42.84406243892431,
-            "y": 1147.7766438348158
           }
         },
         "viewport": {

@@ -71,4 +71,11 @@ describe('audio Stage Kit cues on every rig', () => {
       expect(shown.together).toContain('red and yellow')
     },
   )
+
+  it.each(RIGS)('Sweep crosses a %s rig in red alone', async (_rig, front, back) => {
+    const shown = await shownBy('audio-sk-sweep', front, back)
+
+    expect(shown.colours).toEqual(['red'])
+    expect(shown.together).toEqual(['red'])
+  })
 })
