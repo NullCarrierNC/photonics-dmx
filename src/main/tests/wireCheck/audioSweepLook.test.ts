@@ -67,7 +67,7 @@ describe('Stage Kit Audio Sweep on four lights', () => {
 
       expect(cap.count()).toBeLessThan(200)
       expect(shows((r, g, b) => r > 150 && g < 80 && b < 80)).toBe(true)
-      expect(shows((r, g, b) => g > 80 || b > 80)).toBe(false)
+      expect(shows((_r, g, b) => g > 80 || b > 80)).toBe(false)
     } finally {
       cap.restore()
     }
