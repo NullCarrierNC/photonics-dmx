@@ -61,4 +61,14 @@ describe('audio Stage Kit cues on every rig', () => {
     expect(shown.colours).toEqual(['red', 'yellow'])
     expect(shown.together).toContain('red and yellow')
   })
+
+  it.each(RIGS)(
+    'Searchlights chases yellow with red following round a %s rig',
+    async (_rig, front, back) => {
+      const shown = await shownBy('audio-sk-searchlights', front, back)
+
+      expect(shown.colours).toEqual(['red', 'yellow'])
+      expect(shown.together).toContain('red and yellow')
+    },
+  )
 })
