@@ -3,5 +3,5 @@ pushed=$(cat)
 # refuses the push unless each commit pushed is HEAD and nothing is left uncommitted, so the tree
 # the checks read is the one being pushed. type-escape:budget --typecheck is the typecheck and the
 # type-escape budget from one build of each tsconfig project. The bundle, lockfile, overrides and
-# audit checks run in CI only.
-printf '%s\n' "$pushed" | npm run pushed:check && npm run lint:check && npm run format:check && npm run type-escape:budget -- --typecheck && npm run knip:budget && npm run size:budget && npm run paths:check && printf '%s\n' "$pushed" | npm run cue-sim:check -- --pushed && npm run cue-version:manifest && printf '%s\n' "$pushed" | npm run coverage:check -- --pushed && npm run test:coverage -- --randomize
+# audit checks, and the coverage run that holds the thresholds, run in CI only.
+printf '%s\n' "$pushed" | npm run pushed:check && npm run lint:check && npm run format:check && npm run type-escape:budget -- --typecheck && npm run knip:budget && npm run size:budget && npm run paths:check && printf '%s\n' "$pushed" | npm run cue-sim:check -- --pushed && npm run cue-version:manifest && printf '%s\n' "$pushed" | npm run coverage:check -- --pushed && npm test -- --randomize

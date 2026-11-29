@@ -359,7 +359,7 @@ describe('pushGateSteps', () => {
         'npm run cue-sim:check',
         'npm run cue-version:manifest',
         'npm run coverage:check',
-        'npm run test:coverage -- --randomize',
+        'npm test -- --randomize',
       ]),
     )
   })
