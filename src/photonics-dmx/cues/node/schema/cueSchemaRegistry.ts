@@ -18,7 +18,7 @@
 import type { ValidateFunction } from 'ajv'
 import type { CueFamily } from '../../domains'
 import { CUE_DOMAIN_DESCRIPTORS, getCueDomain } from '../../domains'
-import type { NodeCueKind, NodeCueMode } from '../../types/nodeCueTypes'
+import { NODE_FILE_VERSION, type NodeCueKind, type NodeCueMode } from '../../types/nodeCueTypes'
 import { ajv } from './helpers'
 
 /** One kind's definition schema for each family. */
@@ -65,7 +65,7 @@ function buildFileSchema(family: CueFamily): Record<string, unknown> {
     required: ['version', 'mode', 'group', 'cues'],
     additionalProperties: false,
     properties: {
-      version: { type: 'integer', enum: [1, 2] },
+      version: { type: 'integer', minimum: 1, maximum: NODE_FILE_VERSION },
       mode: { type: 'string', enum: familyModes(family) },
       group: groupSchema,
       cues: {
