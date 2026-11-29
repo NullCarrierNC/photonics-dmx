@@ -105,6 +105,32 @@ describe('type-escape budget', () => {
     expect(result.stdout).toContain('Type unchecked-casts: 1 (budget 1) - ok')
   })
 
+  it('fails --typecheck on a compile error before counting', () => {
+    source('const a: number = "text"')
+    writeFileSync(join(dir, 'tsconfig.node.json'), JSON.stringify({ include: ['src/**/*'] }))
+    budget(0, 0)
+
+    const result = run('--typecheck')
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('TS2322')
+    expect(result.stderr).toContain('Typecheck: 1 error')
+    expect(result.stdout).not.toContain('Type escapes')
+  })
+
+  it('passes --typecheck on a clean project and counts the escapes', () => {
+    source('const a: number = 1\nexport { a }')
+    writeFileSync(join(dir, 'tsconfig.node.json'), JSON.stringify({ include: ['src/**/*'] }))
+    budget(0, 0)
+
+    const result = run('--typecheck')
+
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('Typecheck: tsconfig.node.json clean')
+    expect(result.stdout).toContain('Type escapes: 0 (budget 0) - ok')
+  })
+
   it('refuses a budget file that records one count', () => {
     source('const a = x as unknown as number')
     writeFileSync(join(dir, BUDGET), '1\n')
