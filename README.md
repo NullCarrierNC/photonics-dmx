@@ -47,27 +47,25 @@ If the first time you run Photonics on your PC it shows you an error:
 
 > Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.
 
-This is Windows blocking the app because it’s not currently signed. To install, click `More Info` and then `Install Anyway`.
+This is Windows blocking the app because it's not signed. To install, click `More info` and then `Run anyway`.
 
 ### Installing on Mac
 
-If the first time you run Photonics your Mac shows you an error:
+If the first time you run Photonics your Mac shows you an error saying the app is damaged, or that Apple could not verify it:
 
-> “Photonics” is damaged and can’t be opened. You should move it to the Trash.
+> "Photonics" is damaged and can't be opened. You should move it to the Trash.
 
-This is Gatekeeper blocking the app because it’s not currently signed. To bypass this warning you need to open your terminal and run: `xattr -r -d com.apple.quarantine /Applications/Photonics.app`
+This is Gatekeeper blocking the app because it's not signed with an Apple Developer certificate. To bypass this warning you need to open your terminal and run: `xattr -r -d com.apple.quarantine /Applications/Photonics.app`
 
-## Upgrading from Previous Versions
+## Setting Up Your Lights
 
-Alpha 7 modified how lights with extra channels are configured. If your lights support additional colour channels like White, Amber, etc, you can configure these in the light's template under DMX Setup. Once updated these additional channels will be used by Photonics!
+If your lights have extra colour channels such as White or Amber, add them in the light's template under `DMX Setup > Light Templates`. Photonics uses them once they're set.
 
-Alpha 5 introduced a new light layout, `stacked`. This is for lights mounted on a truss or T-bar where some may be up-firing while others are down-firing.
-
-On your first run double-check your light layout, and if necessary, update it to better match your physical layout.
+Pick the layout that matches how your lights are mounted under `DMX Setup > Light Layout`. The `Stacked` layout is for lights on a truss or T-bar where some fire up and others fire down. On your first run, check that the layout matches your real lights.
 
 The only time a mismatch between the light layout and your real lights can become an issue is with moving heads: inverted (down-firing) lights need to interpret the motion data differently than up-firing. If this is not accounted for, your lights may aim right when you expect them to aim left, etc.
 
-If you have regular, non-moving PAR or spot style lights, these will only look incorrect in the 3D preview if not setup correctly.
+If you have regular, non-moving PAR or spot style lights, these will only look incorrect in the 3D preview if not set up correctly.
 
 ## YARG vs. Rock Band 3 (Enhanced)
 
@@ -75,14 +73,11 @@ How Photonics works is a bit different between the games:
 
 ### YARG:
 
-Uses the same YARG UDP data stream and cue triggers as YALCY. You will need to enable the `UDP Data Stream` in `Settings > All Settings > Experimental`. See the [Playing YARG](https://photonics.rocks/docs/playing-yarg/) for more on setting up YARG.
+Uses the same YARG UDP data stream and cue triggers as YALCY. You will need to enable the `UDP Data Stream` in `Settings > All Settings > Experimental`. See [Playing YARG](https://photonics.rocks/docs/playing-yarg/) for more on setting up YARG.
 
-YARG supports multiple banks of cues (the visual effects): the `Stage Kit` group mimmics the original Stage Kit effects. Additional cue banks provide alternative interpretations of these cues - they're inspired by, but do not match, the original Stage Kit. This provides greater variation in
-your light shows as you play. If you're a purist, you can enable `Stage Kit Mode` to restrict Photonics to the SK style lighting cues instead.
+YARG supports multiple groups of cues (the visual effects): the `Stage Kit` group mimics the original Stage Kit effects. Additional cue groups provide alternative interpretations of these cues. They're inspired by, but do not match, the original Stage Kit. This provides greater variation in your light shows as you play. If you're a purist, you can enable `Stage Kit Mode` to restrict Photonics to the SK style lighting cues instead.
 
-As the project evolves more cue groups will be added, creating a growing library of visual effects to keep your lightshows interesting!
-
-You can enable/disable the individual banks and cues you like.
+You can enable/disable the individual cue groups and cues you like. In Advanced Mode you can also set how often each group plays.
 
 ### Rock Band 3:
 
@@ -90,9 +85,12 @@ You will need to be running [Rock Band 3 Enhanced](https://rb3e.rbenhanced.rocks
 
 Before you start playing, you will need to edit the `rb3e.ini` configuration file to enable lighting data over the network.
 
-Unlike YARG, RB3E specifies the specific colours of each of the LEDs found on the original Stage Kit rather than lighting cue names. In previous versions, Photonics maps this data against the available DMX lights in your rig - using colour blending when two or more Stage Kit colour banks enable the same LED. E.g. Green 1 and Blue 1 on the Stage Kit will become Cyan on DMX Light 1.
+Unlike YARG, RB3E specifies the specific colours of each of the LEDs found on the original Stage Kit rather than lighting cue names. Photonics runs RB3E in one of two modes:
 
-As of Alpha 7, Photonics' cue-editor supports RB3! This means there are now additional lighting effects available that go beyond the original Stage Kit look. The setup is the same, but now your lights will have an expanded range of effects.
+- `Cue` mode, the default, plays Photonics' RB3 lighting cues, which go beyond the original Stage Kit look.
+- `Direct (Stage Kit)` mode maps this data against the available DMX lights in your rig, using colour blending when two or more Stage Kit colour banks enable the same LED. E.g. Green 1 and Blue 1 on the Stage Kit will become Cyan on DMX Light 1.
+
+You can also edit the RB3 cues or write your own in the Cue Editor.
 
 Please see [Playing RB3](https://photonics.rocks/docs/playing-rock-band-3-enhanced/) for more information.
 
@@ -100,23 +98,25 @@ Please see [Playing RB3](https://photonics.rocks/docs/playing-rock-band-3-enhanc
 
 Photonics includes audio-reactive cues, acting as a visualizer for music coming from any audio source. This feature is aimed towards visualizing for rhythm games not directly supported (eg. Clone Hero, Frets on Fire, etc), but can also be used as a general purpose music visualizer.
 
+Audio lighting, moving heads and the Cue Editor are in Advanced Mode. Turn it on under `Preferences > Advanced`.
+
 There are two primary audio modes: `Manual` and `Game Mode`. Manual will only run the specific lighting cue you select, good if you just want a specific cue running while listening to music. Game will automatically select different cues and change them on the beat. No two play throughs are exactly the same!
 
 ## DMX Lighting Fixture Support
 
-Photonics supports all DMX lights that use discreet colour channels, such as common RGB PAR lights. Lights with additional colour channels, such as White, Amber, etc, are also supported! You can even add multiple channels for the same colour should your fixture have more than one colour element. For the White channel specifically, you have a choice of setting this to be used in combination with the RGB channels for white (producing the brightest white), or independently (producing a less bright, but as accurate-to-your-fixture white as possible).
+Photonics supports DMX lights that use discrete colour channels, such as common RGB PAR lights. Lights with additional colour channels, such as White, Amber, etc, are also supported! You can even add multiple channels for the same colour should your fixture have more than one colour element. For the White channel specifically, you have a choice of setting this to be used in combination with the RGB channels for white (producing the brightest white), or independently (producing a less bright, but as accurate-to-your-fixture white as possible).
 
 **Gobo / colour wheel based lights are NOT supported.**
 
 ### Moving Head Support
 
-Photonics also support moving head lights, specifically those that provide pan and tilt capabilities. These add an extra dimension to the light show!
+Photonics also supports moving head lights, specifically those that provide pan and tilt capabilities. These add an extra dimension to the light show!
 
 ### Got a Funky DMX Fixture?
 
-There is an almost inifinte number of variations and unusual DMX lights. While Photonics won't support all of their possible features directly, they are almost always still usable with Photonics. They may look a little different, but still create an enjoyable light show.
+There is an almost infinite number of variations and unusual DMX lights. While Photonics won't support all of their possible features directly, they are almost always still usable with Photonics. They may look a little different, but still create an enjoyable light show.
 
-Moving Heads that spin in circles will be the most challenging to implement. You can either use them without motion as regular lights, or allocate a Fixed Value channel that lets you assign a static DMX value to be sent. You can use this to assign a slow rotation to your light (for example). This would cause the light to spin indefinitely while the Photonics is running.
+Moving Heads that spin in circles will be the most challenging to implement. You can either use them without motion as regular lights, or allocate a Fixed Value channel that lets you assign a static DMX value to be sent. You can use this to assign a slow rotation to your light (for example). This would cause the light to spin indefinitely while Photonics is running.
 
 ## Cue Editor
 
@@ -125,7 +125,7 @@ Please see our [Discord Server](https://discord.gg/2Vyqc2hYcK) or [Photonics.roc
 
 ## Status
 
-Photonics is still in its Alpha stages. If you run into any bugs or issues please let us know!
+Photonics is in Beta. If you run into a bug, please [report it on GitHub](https://github.com/NullCarrierNC/photonics-dmx/issues/new) or let us know on [Discord](https://discord.gg/2Vyqc2hYcK).
 
 See the [Project Status](https://photonics.rocks/project-status/) for more details.
 
@@ -143,6 +143,8 @@ Some libraries/assets that are packaged with the source code have licenses that 
 | [sacn](https://github.com/node-dmx/sacn)                                      | Apache 2.0 license | sACN DMX over network                |
 | [enttec-open-dmx-usb](https://github.com/moritzruth/node-enttec-open-dmx-usb) | MIT license        | OpenDMX (FTDI) USB output            |
 | [@electron-toolkit/utils](https://github.com/alex8088/electron-toolkit)       | MIT license        | Electron utilities                   |
+| [react](https://github.com/facebook/react)                                    | MIT license        | UI framework                         |
+| [react-dom](https://github.com/facebook/react)                                | MIT license        | UI rendering                         |
 | [jotai](https://github.com/pmndrs/jotai)                                      | MIT license        | State Management                     |
 | [reactflow](https://github.com/xyflow/xyflow)                                 | MIT license        | Node-based cue editor UI             |
 | [react-resizable-panels](https://github.com/bvaughn/react-resizable-panels)   | MIT license        | Resizable editor panels              |
@@ -158,6 +160,7 @@ Some libraries/assets that are packaged with the source code have licenses that 
 | [chokidar](https://github.com/paulmillr/chokidar)                             | MIT license        | File watching for cue hot-reload     |
 | [react-icons](https://github.com/react-icons/react-icons)                     | MIT license        | UI Icons                             |
 | [fast-deep-equal](https://github.com/epoberezkin/fast-deep-equal)             | MIT license        | Deep equality checks                 |
+| [semver](https://github.com/npm/node-semver)                                  | ISC license        | Version checks for in-app notices    |
 
 ## Building it Yourself
 
@@ -177,7 +180,7 @@ $ npm install
 $ npm run dev
 ```
 
-Electron 42 and later no longer download their binary during `npm install`, so the first `npm run dev` fetches it (roughly 110 MB). Later runs skip the download.
+Electron no longer downloads its binary during `npm install`, so the first `npm run dev` fetches it (roughly 110 MB). Later runs skip the download.
 
 ### Build
 
@@ -188,7 +191,7 @@ $ npm run build:win
 # For macOS
 $ npm run build:mac
 
-# For Linux - completely untested to-date!
+# For Linux (AppImage and deb)
 $ npm run build:linux
 ```
 
