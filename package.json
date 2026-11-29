@@ -1,6 +1,6 @@
 {
   "name": "photonics-dmx",
-  "version": "0.8.0-alpha.8",
+  "version": "0.8.0-beta.1",
   "description": "A DMX sequencer for YARG, RB3E, and music visualization.",
   "main": "./out/main/index.js",
   "author": "Null Carrier",
