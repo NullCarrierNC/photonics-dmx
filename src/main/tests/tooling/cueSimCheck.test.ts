@@ -14,6 +14,7 @@ const TOOLS = [
   'cueSimWatchdog.cjs',
   'cue-sim-worker.cjs',
   'coverageThresholdCore.cjs',
+  'verifyQuickCore.cjs',
 ]
 const LIBRARY = 'resources/defaults/node-data/cues/yarg/yarg-test.json'
 const ZERO = '0'.repeat(40)
@@ -733,5 +734,83 @@ describe('fingerprints recorded in merges', () => {
 
     expect(result.stderr).toBe('')
     expect(result.status).toBe(0)
+  })
+})
+
+describe('cue simulation on a push', () => {
+  /** Runs the pushed check without `--write`, as the pre-push hook does. */
+  const pushed = (stdin: string) =>
+    spawnSync(process.execPath, ['tools/cue-sim-check.mjs', '--pushed'], {
+      cwd: repo,
+      input: stdin,
+      encoding: 'utf8',
+      env: { ...env, NODE_PATH: join(REPO, 'node_modules'), CUE_VERSION_BASE_REF: '' },
+    })
+  const SKIPPED = 'no pushed commit changes a cue file or the source the simulation runs'
+
+  it('skips the simulation when no pushed commit changes a bundled file', () => {
+    const remote = commitLibrary(3, 'Red')
+    writeFileSync(join(repo, 'notes.txt'), 'not a cue\n')
+    git('add', 'notes.txt')
+    git('commit', '--quiet', '--no-verify', '-m', 'notes')
+    const local = git('rev-parse', 'HEAD')
+
+    const result = pushed(pushLine('development', local, remote))
+
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain(SKIPPED)
+  })
+
+  it('simulates when a pushed commit changes a bundled file', () => {
+    const remote = commitLibrary(3, 'Red')
+    const local = commitLibrary(4, 'Blue')
+
+    const result = pushed(pushLine('development', local, remote))
+
+    expect(result.stdout).not.toContain(SKIPPED)
+    expect(result.stderr).toContain(`Missing ${LIST}`)
+  })
+
+  it('simulates when a pushed commit changes source the simulator imports', () => {
+    const sim = join(repo, 'src/photonics-dmx/sim')
+    mkdirSync(sim, { recursive: true })
+    writeFileSync(join(sim, 'CueSimulator.ts'), "import { step } from './step'\nexport { step }\n")
+    writeFileSync(join(sim, 'step.ts'), 'export const step = 1\n')
+    git('add', 'src')
+    const remote = commitLibrary(3, 'Red')
+    writeFileSync(join(sim, 'step.ts'), 'export const step = 2\n')
+    git('commit', '--quiet', '--no-verify', '-am', 'step')
+    const local = git('rev-parse', 'HEAD')
+
+    const result = pushed(pushLine('development', local, remote))
+
+    expect(result.stdout).not.toContain(SKIPPED)
+  })
+
+  it('skips the simulation when the pushed source is outside what the simulator imports', () => {
+    const sim = join(repo, 'src/photonics-dmx/sim')
+    mkdirSync(sim, { recursive: true })
+    writeFileSync(join(sim, 'CueSimulator.ts'), 'export const sim = 1\n')
+    writeFileSync(join(repo, 'src/unrelated.ts'), 'export const other = 1\n')
+    git('add', 'src')
+    const remote = commitLibrary(3, 'Red')
+    writeFileSync(join(repo, 'src/unrelated.ts'), 'export const other = 2\n')
+    git('commit', '--quiet', '--no-verify', '-am', 'other')
+    const local = git('rev-parse', 'HEAD')
+
+    const result = pushed(pushLine('development', local, remote))
+
+    expect(result.stderr).toBe('')
+    expect(result.stdout).toContain(SKIPPED)
+  })
+
+  it('simulates when a pushed commit changes the fingerprint list', () => {
+    const remote = commitLibrary(3, 'Red')
+    const local = commitList(['# settings'], 'list')
+
+    const result = pushed(pushLine('development', local, remote))
+
+    expect(result.stdout).not.toContain(SKIPPED)
   })
 })
