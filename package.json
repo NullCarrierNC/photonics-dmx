@@ -13,7 +13,7 @@
     "overrides:check": "node tools/overrides-check.mjs",
     "audit:check": "node tools/audit-check.mjs",
     "lint": "eslint . --fix",
-    "lint:check": "eslint . --max-warnings 0",
+    "lint:check": "node tools/any-budget.mjs --lint",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck:test": "tsc --noEmit -p tsconfig.test.json --composite false",

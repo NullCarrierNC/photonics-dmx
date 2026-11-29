@@ -16,48 +16,73 @@ import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { tallyRuleReports } = require('./ruleReportsCore.cjs')
+const { tallyRuleReports, reportsAsConfigured } = require('./ruleReportsCore.cjs')
 const { budgetVerdict } = require('./countBudgetCore.cjs')
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /**
- * ESLint's JSON report across src/.
- * @param {string | null} everywhere a rule to switch on in every file, whatever the config says
+ * The files a commit would hold, as repo-relative paths: tracked, or untracked and not ignored,
+ * and on disk. ESLint does not read .gitignore, so `eslint .` also lints ignored folders that
+ * never get committed.
  */
-function lintReports(everywhere) {
-  // Which files are linted is the flat config's to decide, so only src/ is named here.
-  const args = [
-    'eslint',
-    'src',
-    '--format',
-    'json',
-    '--no-error-on-unmatched-pattern',
-    '--max-warnings',
-    '1000000',
-    ...(everywhere === null ? [] : ['--rule', `"${everywhere}: warn"`]),
-  ]
-  // ESLint exits non-zero when anything reports as an error, and still writes its JSON, so the
-  // report is read either way rather than the count depending on how a rule is configured.
-  let raw
-  try {
-    raw = execFileSync('npx', args, {
-      cwd: root,
-      encoding: 'utf8',
-      shell: true,
-      maxBuffer: 64 * 1024 * 1024,
-    })
-  } catch (err) {
-    raw = err?.stdout
-    if (typeof raw !== 'string' || raw.trim() === '') {
-      throw err
-    }
-  }
-  return JSON.parse(raw)
+function committableFiles() {
+  const listed = execFileSync(
+    'git',
+    ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  )
+  return listed.split('\0').filter((path) => path !== '' && existsSync(join(root, path)))
 }
 
 /**
- * Run one rule's budget check, exiting the process with the result.
+ * Reports the lint of the committable files as the config alone gives it, as
+ * `eslint . --max-warnings 0` does, and exits the process when anything reports. Returns when the
+ * lint is clean.
+ *
+ * @param {import('eslint').ESLint} eslint the run's ESLint, for the formatter's rule metadata
+ * @param {import('eslint').ESLint.LintResult[]} reports
+ * @param {string} ruleId
+ * @param {boolean} wasForced whether `reports` came from a run that switched `ruleId` on
+ */
+async function holdToConfig(eslint, reports, ruleId, wasForced) {
+  const { ESLint } = require('eslint')
+  const plain = new ESLint({ cwd: root })
+  /** @type {Map<string, import('eslint').Linter.Config>} */
+  const configs = new Map()
+  if (wasForced) {
+    for (const report of reports) {
+      const touched = [...report.messages, ...(report.suppressedMessages ?? [])].some(
+        (message) => message.ruleId === ruleId,
+      )
+      if (touched) configs.set(report.filePath, await plain.calculateConfigForFile(report.filePath))
+    }
+  }
+  const view = wasForced
+    ? reportsAsConfigured(reports, ruleId, (path) => ({
+        rule: configs.get(path)?.rules?.[ruleId],
+        unusedDirectives: configs.get(path)?.linterOptions?.reportUnusedDisableDirectives,
+      }))
+    : reports
+  const formatter = await plain.loadFormatter('stylish')
+  const text = await formatter.format(view, {
+    cwd: root,
+    rulesMeta: eslint.getRulesMetaForResults(view),
+  })
+  if (text.trim() !== '') console.log(text)
+  const errors = view.reduce((sum, report) => sum + report.errorCount, 0)
+  const warnings = view.reduce((sum, report) => sum + report.warningCount, 0)
+  if (errors > 0) process.exit(1)
+  if (warnings > 0) {
+    console.error('ESLint found too many warnings (maximum: 0).')
+    process.exit(1)
+  }
+  console.log(`Lint: ${view.length} files clean`)
+}
+
+/**
+ * Run one rule's budget check, exiting the process with the result. With `--lint` it first lints
+ * every committable file from the same ESLint run, failing as `eslint . --max-warnings 0` would.
  *
  * @param {object} options
  * @param {string} options.ruleId ESLint rule to count.
@@ -67,12 +92,24 @@ function lintReports(everywhere) {
  * @param {RegExp} [options.tests] The test files, by their path from the repository root. When
  *   given, the rule is on in every file and the tests are held to a count of their own.
  */
-export function runRuleBudget({ ruleId, budgetFile, label, note, tests }) {
-  const reports = lintReports(tests === undefined ? null : ruleId)
-  const inTests = (/** @type {string} */ path) =>
-    tests !== undefined && tests.test(relative(root, path).split(sep).join('/'))
-  const source = tallyRuleReports(reports, ruleId, (path) => !inTests(path))
-  const tested = tallyRuleReports(reports, ruleId, inTests)
+export async function runRuleBudget({ ruleId, budgetFile, label, note, tests }) {
+  const lint = process.argv.includes('--lint')
+  const { ESLint } = require('eslint')
+  // The flat config decides which of the named files it lints.
+  const eslint = new ESLint({
+    cwd: root,
+    errorOnUnmatchedPattern: false,
+    warnIgnored: false,
+    ...(tests === undefined ? {} : { overrideConfig: { rules: { [ruleId]: 'warn' } } }),
+  })
+  const reports = await eslint.lintFiles(lint ? committableFiles() : ['src'])
+  if (lint) await holdToConfig(eslint, reports, ruleId, tests !== undefined)
+
+  const posix = (/** @type {string} */ path) => relative(root, path).split(sep).join('/')
+  const inSrc = (/** @type {string} */ path) => posix(path).startsWith('src/')
+  const inTests = (/** @type {string} */ path) => tests !== undefined && tests.test(posix(path))
+  const source = tallyRuleReports(reports, ruleId, (path) => inSrc(path) && !inTests(path))
+  const tested = tallyRuleReports(reports, ruleId, (path) => inSrc(path) && inTests(path))
   const unjustified = [...source.unjustified, ...tested.unjustified]
 
   if (unjustified.length > 0) {
