@@ -38,6 +38,7 @@ Sequencer   (effects)
 ```
 node/
   cueValueRules.ts    # Value rules the editor fields, the compilers and the migrations share
+  strobeGroupRule.ts  # Which lighting cues draw on the strobe group, and the nodes that name it
   compiler/           # Compilation from JSON to executable form
   loader/             # File loading, validation, file watching
   runtime/            # Execution engine, cue instances
@@ -73,6 +74,13 @@ rather than branching on the mode itself.
 | `NodeCueLoader`         | Extends `BaseNodeFileLoader`: loads cue JSON per mode directory, validates, and registers into the registry for that mode. A build with its own cue kind registers a strategy rather than adding a branch |
 | `EffectLoader`          | Extends `BaseNodeFileLoader`: loads effect JSON; validates; registers with EffectRegistry                                                                                                                 |
 | `migrateLegacyBearings` | Rewrites legacy bearing tokens in literal ValueSources and action payloads as a file loads                                                                                                                |
+| `migrateOlderNodeFile`  | Brings a parsed cue or effect file an older build wrote onto what this build accepts, before validation                                                                                                   |
+| `olderReleaseFiles`     | Tells the stored cue and effect files an older release wrote, which load on the rules that release drew them with                                                                                         |
+| `readRaisersByEffects`  | Reads what a cue file's raisers pass by the effects they raise as those effects are now; a load builds from it and never writes it back                                                                   |
+| `cueGroupBuilders`      | Turns a validated cue file into the group a registry holds, compiling each cue on its own so one bad cue costs only its own row                                                                           |
+| `effectRegistryBuilder` | Compiles the effects a cue raises into the registry its engine looks them up in; a missing or failing effect is logged and left out                                                                       |
+| `shippedNodeFiles`      | The cue and effect libraries a build ships, read from its defaults folder; a file counts as the build's by the name it sits at                                                                            |
+| `nodeFileName`          | The name a saved node file takes in its mode folder, refusing a path and a name Windows cannot hold                                                                                                       |
 
 ### runtime/
 
@@ -106,30 +114,44 @@ rather than branching on the mode itself.
 | `executionTypes`                 | Shared execution type aliases (variable values, completion callbacks, phases)                                                                                                                                                  |
 | `nodeDebugPreview`               | Log-safe truncating view of a value, for node debug output                                                                                                                                                                     |
 | `dataExtractors`                 | Extract game/audio data for node execution                                                                                                                                                                                     |
+| `audioEventRuns`                 | Starts an audio cue's event runs under each event's execution policy, one run in flight per event except `continuous`                                                                                                          |
+| `audioFrameHold`                 | How long a look an audio frame submits holds, so the light keeps it until the next frame replaces it                                                                                                                           |
+| `awaitedEffects`                 | The blocking effects each running context waits on; a run restarted in place hands them to the run that replaces it                                                                                                            |
+| `raisedEffects`                  | The effect engines a cue's raisers have running, with the hold each takes on the context that raised it                                                                                                                        |
+| `setPositionSubmission`          | Resolves a set-position action against its context and builds the state-target effect it submits                                                                                                                               |
+| `heldRunReport`                  | Names the nodes a cue's lifecycle run is held on, for the warning logged when the run expires                                                                                                                                  |
 
 ### schema/
 
-| File                   | Role                                                                                                                       |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `cueSchemaBuilder.ts`  | Builds a cue definition schema from what varies by kind and family (the key field, style values, event item shape)         |
-| `cueSchemaRegistry.ts` | Holds each kind's schema per family and compiles one file validator per mode on first use. Registering after that throws   |
-| `cueFiles.ts`          | Registers the `lighting` and `motion` kinds and exposes the per-mode validators                                            |
-| `validation.ts`        | Semantic checks over one shared body: `validateNodeCueFile`, `validateCueFileForMode`, the mode-pinned validators, effects |
-| `helpers.ts`           | The shared AJV instance, error formatting, the event and operator vocabularies, `checkConditionalValidValues`              |
-| `primitives.ts`        | Leaf schemas: ValueSource, action timing and config, effect references, position and motion-pattern settings               |
-| `nodes.ts`             | Per-node-kind schemas for action, event, audio trigger, event listener, effect raiser and effect event listener            |
-| `logic.ts`             | The logic node union, composed from `logicNodes/`                                                                          |
-| `logicNodes/`          | Logic schemas by theme: `valueSchemas`, `collectionSchemas`, `dataSchemas`, `timingSchemas`                                |
-| `effectFiles.ts`       | The effect file schemas and their group metadata                                                                           |
-| `migrations.ts`        | Backward-compatible rewrites applied as a file loads                                                                       |
+| File                       | Role                                                                                                                       |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `cueSchemaBuilder.ts`      | Builds a cue definition schema from what varies by kind and family (the key field, style values, event item shape)         |
+| `cueSchemaRegistry.ts`     | Holds each kind's schema per family and compiles one file validator per mode on first use. Registering after that throws   |
+| `cueFiles.ts`              | Registers the `lighting` and `motion` kinds and exposes the per-mode validators                                            |
+| `validation.ts`            | Semantic checks over one shared body: `validateNodeCueFile`, `validateCueFileForMode`, the mode-pinned validators, effects |
+| `helpers.ts`               | The shared AJV instance, error formatting, the event and operator vocabularies, `checkConditionalValidValues`              |
+| `primitives.ts`            | Leaf schemas: ValueSource, action timing and config, effect references, position and motion-pattern settings               |
+| `nodes.ts`                 | Per-node-kind schemas for action, event, audio trigger, event listener, effect raiser and effect event listener            |
+| `logic.ts`                 | The logic node union, composed from `logicNodes/`                                                                          |
+| `logicNodes/`              | Logic schemas by theme: `valueSchemas`, `collectionSchemas`, `dataSchemas`, `timingSchemas`                                |
+| `effectFiles.ts`           | The effect file schemas and their group metadata                                                                           |
+| `migrations.ts`            | Backward-compatible rewrites applied as a file loads                                                                       |
+| `strobeGroupCheck.ts`      | Warns about a cue that is not a strobe cue naming the strobe group, which it finds empty                                   |
+| `strobeCueStyleCheck.ts`   | Warns about a strobe cue saved as a primary look                                                                           |
+| `handlerOwnedCueCheck.ts`  | Warns about a lighting cue keyed to a cue type the cue handler plays itself, which loads and never runs                    |
+| `audioEventPolicyCheck.ts` | Warns about a continuous cue-called audio event whose graph reaches a step that waits                                      |
+| `eventForkCheck.ts`        | Warns about a cue whose events raise themselves again more than once per raise                                             |
+| `lightArrayTextCheck.ts`   | Warns about a light-array variable read where a cue takes text, and a groups variable a literal can set to no group        |
 
 ### utils/
 
-| File              | Role                         |
-| ----------------- | ---------------------------- |
-| `eventUtils`      | Event name/id helpers        |
-| `patternUtils`    | Light pattern utilities      |
-| `configDataUtils` | Config data property helpers |
+| File               | Role                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| `eventUtils`       | Event name/id helpers                                                                        |
+| `patternUtils`     | Light pattern utilities                                                                      |
+| `configDataUtils`  | Config data property helpers                                                                 |
+| `graphCycles`      | Finds loops among a graph's connections and which nodes can hold it until a later frame      |
+| `lightArrayGroups` | The rig groups a light-array variable's lights come from, read from the graphs that write it |
 
 ## Types
 

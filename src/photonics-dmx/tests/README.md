@@ -19,7 +19,7 @@ whole source rather than only the files a test happens to import.
 | `cues/`        | Cue registries and selection, cue lifecycle, and the node system under `node/` (compiler, loader, runtime, utils)                                    |
 | `cueHandlers/` | CueHandler, AudioCueHandler, MotionSelectionCoordinator, Rb3MenuCueHandler                                                                           |
 | `audio/`       | Beat detection, chroma analysis, key detection, spectral features                                                                                    |
-| `senders/`     | IpcSender, ArtNetSender, SacnSender, EnttecProSender, OpenDmxSender, usleep                                                                          |
+| `senders/`     | BaseSender, IpcSender, ArtNetSender, SacnSender, EnttecProSender, OpenDmxSender, usleep                                                              |
 | `listeners/`   | YARG and RB3E network listeners, and both packet parsers                                                                                             |
 | `processors/`  | ProcessorManager, the RB3 direct, cue and game modes, and the audio processor                                                                        |
 | `constants/`   | Cue data property metadata                                                                                                                           |
@@ -27,6 +27,9 @@ whole source rather than only the files a test happens to import.
 | `sim/`         | The headless cue simulator and its golden comparisons                                                                                                |
 | `goldens/`     | Golden cue cases and their fixture JSON                                                                                                              |
 | `helpers/`     | Shared harnesses and fixtures                                                                                                                        |
+| `historical/`  | Files release builds left in a user's app data, listed in `manifest.json`, which the older-release tests load                                        |
+| `retired/`     | The last shipped `yarg-alt1` library, which the app does not bundle, for the tests that run it                                                       |
+| `types/`       | Fixture config fields, the moving head check, and the value guards in `types`                                                                        |
 
 `helpers/sequencerHarness.ts` provides an integration test harness for spinning up a Sequencer with
 mock components (`createSequencerHarness`, `ManualTestClock`). Use it when testing cue dispatch,

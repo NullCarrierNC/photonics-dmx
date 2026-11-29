@@ -1,6 +1,6 @@
 # Photonics DMX - Core
 
-This comprises the core Photonics DMX Sequencer. In the future this will be broken out as its own package.
+This comprises the core Photonics DMX Sequencer.
 
 ## Common Terminology
 
@@ -145,9 +145,9 @@ The `Clock` provides a single source of truth for all timing operations in the s
 
 Photonics drives multiple independent rigs at once. A single `ChainFanout` dispatches every listener and cue event to each active rig's `RigChain`, and each `RigChain` owns its own `Sequencer`, `LightTransitionController`, and `LightStateManager`, so rigs render the same cues independently. The shared `Clock` ticks all chains in lockstep to keep them phase-aligned.
 
-This results in each rig running the same cue, but interpreted to the limitations of that specific rig. E.g. if you have two rigs, one with 8 light and one with 4 lights, then when light 5-8 are active on the 8 light rig the colours of rig's 2 lights 1-4 will be a blend of 1-4's regular colours + 5-8's intended colours.
+This results in each rig running the same cue, but interpreted to the limitations of that specific rig. For example, with one rig of 8 lights and one of 4, when lights 5-8 light up on the 8-light rig, lights 1-4 on the 4-light rig show a blend of their own colours and the colours meant for 5-8.
 
-This design is intentional differs from traditional multi-universe designs that expect you to run different effects per universe.
+This design is intentional and differs from traditional multi-universe designs that expect you to run different effects per universe.
 
 **Flow:** listener → `ChainFanout` → per-rig `RigChain` (`Sequencer` → `LightTransitionController` → `LightStateManager`) → `DmxPublisher` (per-rig buffers) → `SenderManager` → rig-routed senders
 
@@ -249,8 +249,7 @@ This allows effects to transition smoothly into another and prevents the lights 
 if there is a gap between effects. Layers above 0 are cleaned up when their effects complete with no
 queued effects to maintain a clean state.
 
-`EffectManager.setEffect`: Clears all running effects on every layer (via `removeAllEffects`) before
-adding the new effect, so it becomes the only thing playing.
+`EffectManager.setEffect`: Clears every running effect not drawn over the look before adding the new one.
 `EffectManager.addEffect`: Adds the effect without clearing other layers. This lets us add effects on
 top of running ones without clearing them inadvertently.
 `EffectManager.addEffectUnblockedName`: Adds an effect only if no effect with the same name is already running. Prevents queue breaking timing issues.
@@ -391,7 +390,7 @@ the system will fall-back to the default group which is guaranteed to contain th
 
 The sequencer includes a consistency throttling mechanism to prevent rapid randomization changes when the same cue is called repeatedly within a short time window. This prevents visual inconsistencies when network data rapidly flips between different cues.
 
-E.g. The network tells us to show cool_automatic -> frenzy -> cool_automatic. If the second cool_automatic was triggered less than 2 seconds (default)
+E.g. The network tells us to show cool_automatic -> frenzy -> cool_automatic. If the second cool_automatic was triggered less than 2.5 seconds (default)
 after the previous use of cool_automatic we will use the same implementation as the previous call. This helps maintain consistency if the game
 switches back and forth between cues rapidly.
 

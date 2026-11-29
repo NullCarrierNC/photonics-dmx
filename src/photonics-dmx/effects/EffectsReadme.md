@@ -1,14 +1,14 @@
 # Effects
 
-Legacy programmatic effect builders, left over from the cue handling that predates the node engine.
-An effect is a group of one or more transitions (timed changes to light state) applied to one or
-more lights. A builder returns an `Effect` object the sequencer can run.
+The programmatic effect builder the RB3 menu look and the audio idle look use. An effect is a
+group of one or more transitions (timed changes to light state) applied to one or more lights. A
+builder returns an `Effect` object the sequencer can run.
 
 Cues are authored as node graphs, not here. See [../cues/node/README.md](../cues/node/README.md) for
 the system that compiles and runs them.
 
-`getEffectSingleColor`, from [`effectSingleColor.ts`](./effectSingleColor.ts), is the only builder
-left. It is called from [`cueHandlers/Rb3MenuCueHandler.ts`](../cueHandlers/Rb3MenuCueHandler.ts)
+`getEffectSingleColor`, from [`effectSingleColor.ts`](./effectSingleColor.ts), is the only builder.
+It is called from [`cueHandlers/Rb3MenuCueHandler.ts`](../cueHandlers/Rb3MenuCueHandler.ts)
 and [`processors/AudioCueProcessor.ts`](../processors/AudioCueProcessor.ts).
 
 ## Base Interface
@@ -47,7 +47,7 @@ interface SingleColorEffectParams extends IEffect {
 
 ```typescript
 const effect = getEffectSingleColor({
-  lights: ['light1', 'light2'],
+  lights: trackedLights, // TrackedLight[] from the rig
   color: { red: 255, green: 0, blue: 0, intensity: 255, opacity: 1.0, blendMode: 'replace' },
   duration: 1000,
   easing: EasingType.SIN_OUT,
