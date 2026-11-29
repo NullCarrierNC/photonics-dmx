@@ -14,26 +14,13 @@ import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join, dirname, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { committableFiles } from './committableFiles.mjs'
 
 const require = createRequire(import.meta.url)
 const { tallyRuleReports, reportsAsConfigured } = require('./ruleReportsCore.cjs')
 const { budgetVerdict } = require('./countBudgetCore.cjs')
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-
-/**
- * The files a commit would hold, as repo-relative paths: tracked, or untracked and not ignored,
- * and on disk. ESLint does not read .gitignore, so `eslint .` also lints ignored folders that
- * never get committed.
- */
-function committableFiles() {
-  const listed = execFileSync(
-    'git',
-    ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
-  )
-  return listed.split('\0').filter((path) => path !== '' && existsSync(join(root, path)))
-}
 
 /**
  * Reports the lint of the committable files as the config alone gives it, as
@@ -102,7 +89,7 @@ export async function runRuleBudget({ ruleId, budgetFile, label, note, tests }) 
     warnIgnored: false,
     ...(tests === undefined ? {} : { overrideConfig: { rules: { [ruleId]: 'warn' } } }),
   })
-  const reports = await eslint.lintFiles(lint ? committableFiles() : ['src'])
+  const reports = await eslint.lintFiles(lint ? committableFiles(root) : ['src'])
   if (lint) await holdToConfig(eslint, reports, ruleId, tests !== undefined)
 
   const posix = (/** @type {string} */ path) => relative(root, path).split(sep).join('/')

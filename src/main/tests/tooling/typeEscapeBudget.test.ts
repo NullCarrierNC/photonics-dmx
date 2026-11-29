@@ -9,6 +9,7 @@ const REPO = join(__dirname, '../../../..')
 const TOOLS = [
   'type-escape-budget.mjs',
   'ruleBudgetCore.mjs',
+  'committableFiles.mjs',
   'ruleReportsCore.cjs',
   'countBudgetCore.cjs',
   'typeEscapesCore.cjs',

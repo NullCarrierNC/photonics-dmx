@@ -8,7 +8,7 @@
   "scripts": {
     "prepare": "husky",
     "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format:check": "node tools/format-check.mjs",
     "lockfile:check": "node tools/lockfile-check.mjs",
     "overrides:check": "node tools/overrides-check.mjs",
     "audit:check": "node tools/audit-check.mjs",
