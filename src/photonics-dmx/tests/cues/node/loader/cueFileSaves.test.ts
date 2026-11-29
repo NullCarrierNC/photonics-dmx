@@ -285,7 +285,10 @@ describe('saving a cue file', () => {
       await expect(loader.saveFile('yarg', 'rock: new.json', other)).rejects.toThrow(
         /Invalid filename/,
       )
-      expect(fs.readdirSync(yargDir())).toEqual([name])
+      expect(fs.readdirSync(yargDir())).toEqual([
+        name,
+        expect.stringMatching(/^rock: live\.json\.v-older-/),
+      ])
     })
   })
 

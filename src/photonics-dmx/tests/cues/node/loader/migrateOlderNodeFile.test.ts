@@ -66,6 +66,7 @@ describe('migrateOlderNodeFile', () => {
     expect(changes).toEqual({
       older: [expect.stringContaining("'beat-count' is now 'beat_count_2'")],
       unknown: [],
+      versionRaised: false,
     })
   })
 
@@ -280,6 +281,7 @@ describe('migrateOlderNodeFile', () => {
       unknown: [
         "Easing 'springOut', 'bounce' in 'Swell' is not one this version knows and plays as sinInOut.",
       ],
+      versionRaised: false,
     })
   })
 
@@ -310,6 +312,7 @@ describe('migrateOlderNodeFile', () => {
         "Initial values their type cannot hold now hold what the cue reads: 'steps' is now 4.",
       ],
       unknown: [],
+      versionRaised: false,
     })
   })
 
@@ -340,6 +343,7 @@ describe('migrateOlderNodeFile', () => {
     expect(changes).toEqual({
       older: ["Retired blend mode multiply or overlay in 'Glow' now reads replace."],
       unknown: [],
+      versionRaised: false,
     })
   })
 
@@ -374,6 +378,7 @@ describe('migrateOlderNodeFile', () => {
     expect(changes).toEqual({
       older: ["Layer 255, 300 in 'Flash' now reads 254, the top layer a cue draws on."],
       unknown: [],
+      versionRaised: false,
     })
   })
 
@@ -393,6 +398,7 @@ describe('migrateOlderNodeFile', () => {
     expect(changes).toEqual({
       older: ['Cues stored with no kind now read as lighting cues.'],
       unknown: [],
+      versionRaised: false,
     })
   })
 
@@ -439,7 +445,22 @@ describe('migrateOlderNodeFile', () => {
     expect(changes).toEqual({
       older: ["A wait count below one on a wait with no condition in 'Stomp' is dropped."],
       unknown: [],
+      versionRaised: false,
     })
+  })
+
+  it('refuses a file of a newer format version and leaves it as it is', () => {
+    const file = {
+      version: NODE_FILE_VERSION + 1,
+      group: { id: 'g', name: 'G' },
+      cues: [{ id: 'c1', name: 'One', nodes: {} }],
+    }
+    const before = structuredClone(file)
+
+    expect(() => migrateOlderNodeFile(file, CUES)).toThrow(
+      `Written by a newer Photonics (file format ${NODE_FILE_VERSION + 1}, this build reads up to ${NODE_FILE_VERSION}). Update Photonics to use it.`,
+    )
+    expect(file).toEqual(before)
   })
 
   it('changes nothing in a file already on the current rules', () => {
@@ -458,7 +479,11 @@ describe('migrateOlderNodeFile', () => {
     }
     const before = structuredClone(file)
 
-    expect(migrateOlderNodeFile(file, CUES)).toEqual({ older: [], unknown: [] })
+    expect(migrateOlderNodeFile(file, CUES)).toEqual({
+      older: [],
+      unknown: [],
+      versionRaised: false,
+    })
     expect(file).toEqual(before)
   })
 })
@@ -528,9 +553,13 @@ describe('migrateOlderNodeFile on transparent in a version 1 user file', () => {
   it('reads it as black through a variable, an indexed slot, a colour or choice list and an effect parameter', () => {
     const file = withTransparentValues()
 
-    expect(migrateOlderNodeFile(file, CUES).older).toEqual([
-      "Transparent through a variable, a colour list or an effect parameter in 'G', 'Sweep' now reads black, as it did in older versions.",
-    ])
+    expect(migrateOlderNodeFile(file, CUES)).toEqual({
+      older: [
+        "Transparent through a variable, a colour list or an effect parameter in 'G', 'Sweep' now reads black, as it did in older versions.",
+      ],
+      unknown: [],
+      versionRaised: true,
+    })
     expect(file.version).toBe(2)
     expect(file.group.variables[0]!.initialValue).toBe('black')
     const [cue] = file.cues
@@ -552,15 +581,30 @@ describe('migrateOlderNodeFile on transparent in a version 1 user file', () => {
     return file
   }
 
-  it.each([
-    ['a version 2 file', withTransparentValues({ version: 2 })],
-    ['a marked file under a group id v0.7.0-alpha.7 did not ship', shippedAs('g', 0)],
-    ['a marked file above the cueVersion v0.7.0-alpha.7 shipped', shippedAs('yarg-stagekit', 11)],
-  ])('leaves the values in %s as they are', (_name, file) => {
+  it('leaves the values in a version 2 file as they are', () => {
+    const file = withTransparentValues({ version: 2 })
     const before = structuredClone(file)
 
-    expect(migrateOlderNodeFile(file, CUES).older).toEqual([])
+    expect(migrateOlderNodeFile(file, CUES)).toEqual({
+      older: [],
+      unknown: [],
+      versionRaised: false,
+    })
     expect(file).toEqual(before)
+  })
+
+  it.each([
+    ['a marked file under a group id v0.7.0-alpha.7 did not ship', shippedAs('g', 0)],
+    ['a marked file above the cueVersion v0.7.0-alpha.7 shipped', shippedAs('yarg-stagekit', 11)],
+  ])('sets %s to the current format version and leaves its values as they are', (_name, file) => {
+    const before = structuredClone(file)
+
+    expect(migrateOlderNodeFile(file, CUES)).toEqual({
+      older: [],
+      unknown: [],
+      versionRaised: true,
+    })
+    expect(file).toEqual({ ...before, version: NODE_FILE_VERSION })
   })
 
   it('reads the values in a library v0.7.0-alpha.7 shipped as an older file', () => {

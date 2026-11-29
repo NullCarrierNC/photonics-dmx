@@ -7,6 +7,7 @@ import {
   type RefusedEffect,
 } from '../schema/validation'
 import { EffectCompiler } from '../compiler/EffectCompiler'
+import { newerFormatRefusal } from './fileFormatVersions'
 import {
   migrateOlderNodeFile,
   variableRenamesOf,
@@ -231,7 +232,8 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
   /**
    * `effects` with the effects a check by effect refuses in the file at `filePath` put back as they
    * are on disk, each at its index in the file where the list reaches it. The editor never holds
-   * those effects, so a save leaves them as they were. A missing or unparsable file has none.
+   * those effects, so a save leaves them as they were. A missing or unparsable file, or one of a
+   * newer format version, has none.
    */
   private async withRefusedEffects(
     mode: EffectMode,
@@ -243,7 +245,7 @@ export class EffectLoader extends BaseNodeFileLoader<EffectMode, EffectFileSumma
       throw error
     })
     const onDisk = raw === null ? undefined : parsedOrUndefined(raw)
-    if (onDisk === undefined) return [...effects]
+    if (onDisk === undefined || newerFormatRefusal(onDisk) !== null) return [...effects]
     const checked = structuredClone(onDisk)
     this.migrateOlderFile(checked)
     const refused = validateEffectFileByEffect(mode, checked).refused ?? []

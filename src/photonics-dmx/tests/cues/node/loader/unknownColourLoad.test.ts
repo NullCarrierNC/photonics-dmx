@@ -8,6 +8,7 @@ import { CueRegistry } from '../../../../cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { CueType } from '../../../../cues/types/cueTypes'
+import { NODE_FILE_VERSION } from '../../../../cues/types/nodeCueTypes'
 import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
 const literal = (value: unknown) => ({ source: 'literal', value })
@@ -42,7 +43,7 @@ const graph = (logic: Record<string, unknown>) => ({
 })
 
 const cueFile = (logic: Record<string, unknown>) => ({
-  version: 1,
+  version: NODE_FILE_VERSION,
   mode: 'yarg',
   group: { id: 'user-colours', name: 'User colours', isDefault: false },
   cues: [
@@ -59,7 +60,7 @@ const cueFile = (logic: Record<string, unknown>) => ({
 })
 
 const effectFile = (logic: Record<string, unknown>) => ({
-  version: 1,
+  version: NODE_FILE_VERSION,
   mode: 'yarg',
   group: { id: 'user-effects', name: 'User effects' },
   effects: [{ id: 'tinted', name: 'Tinted', mode: 'yarg', ...graph(logic) }],

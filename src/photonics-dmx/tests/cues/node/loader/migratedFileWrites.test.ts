@@ -8,7 +8,7 @@ import { EffectLoader } from '../../../../cues/node/loader/EffectLoader'
 import { CueRegistry } from '../../../../cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
-import type { NodeCueFile } from '../../../../cues/types/nodeCueTypes'
+import { NODE_FILE_VERSION, type NodeCueFile } from '../../../../cues/types/nodeCueTypes'
 import { failFolderFlush, restoreFolderFlush } from '../../../helpers/failingFolderFlush'
 import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
@@ -392,15 +392,53 @@ describe('writing back cue and effect files a load brings forward', () => {
       )
     })
 
-    it('refuses a file of a newer file version and leaves it as it is', async () => {
+    it('refuses a cue file of a newer format version and leaves it as it is', async () => {
       const filePath = path.join(cuesDir, 'newer.json')
-      const original = JSON.stringify({ ...olderCueFile('newer'), version: 3 }, null, 2)
+      const original = JSON.stringify(
+        { ...olderCueFile('newer'), version: NODE_FILE_VERSION + 1 },
+        null,
+        2,
+      )
       fs.writeFileSync(filePath, original)
 
       const result = await loader.loadAll()
 
-      expect(result).toEqual(expect.objectContaining({ loaded: 0, failed: 1, migrations: [] }))
+      expect(result).toEqual(
+        expect.objectContaining({
+          loaded: 0,
+          failed: 1,
+          migrations: [],
+          errors: [
+            `newer.json: Written by a newer Photonics (file format ${NODE_FILE_VERSION + 1}, this build reads up to ${NODE_FILE_VERSION}). Update Photonics to use it.`,
+          ],
+        }),
+      )
       expect(fs.readFileSync(filePath, 'utf-8')).toBe(original)
+      expect(olderCopies(cuesDir, 'newer.json')).toEqual([])
+    })
+
+    it('refuses an effect file of a newer format version and leaves it as it is', async () => {
+      const filePath = path.join(effectsDir, 'my-effects.json')
+      const file: LibraryJson = JSON.parse(
+        fs.readFileSync(path.join(HISTORICAL, 'f3f851db', 'my-effects.json'), 'utf-8'),
+      )
+      const original = JSON.stringify({ ...file, version: NODE_FILE_VERSION + 1 }, null, 2)
+      fs.writeFileSync(filePath, original)
+
+      const result = await effectLoader.loadAll()
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          loaded: 0,
+          failed: 1,
+          migrations: [],
+          errors: [
+            `my-effects.json: Written by a newer Photonics (file format ${NODE_FILE_VERSION + 1}, this build reads up to ${NODE_FILE_VERSION}). Update Photonics to use it.`,
+          ],
+        }),
+      )
+      expect(fs.readFileSync(filePath, 'utf-8')).toBe(original)
+      expect((await effectLoader.readEffectFilesByGroupId('yarg')).has('my-effects')).toBe(false)
     })
   })
 
