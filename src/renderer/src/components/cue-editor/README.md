@@ -50,6 +50,8 @@ cue-editor/
 | `useActiveNodes`         | Resolve active (selected) nodes for sidebar, and highlight nodes the runtime is executing             |
 | `useErrorNodes`          | Flags nodes the runtime reported an error on, clearing them after a few seconds                       |
 | `useLevelModeWarnings`   | Warns about nodes that need a stepped path and go inert under an audio level-mode or "during" context |
+| `useStopEffectWarnings`  | Warns about Stop Effect nodes that name an effect raiser the canvas does not hold                     |
+| `useStrobeGroupWarnings` | Warns about nodes that name the strobe group in a cue that is not a strobe cue                        |
 | `useCueJsonEditor`       | Raw JSON editing of the current document, applied back to the flow                                    |
 | `useCueRegistryPanel`    | Variable, event and effect registry panel state                                                       |
 | `useEffectDefinitions`   | Loads effect files so raiser and listener nodes can offer effect names                                |
