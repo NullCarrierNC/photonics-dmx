@@ -576,7 +576,8 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
           </div>
           {notLoaded.has('rb3Duration') && <NotLoadedNote id="rb3-motion-duration" />}
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-            The next RB3 motion switch is scheduled a random time within this range. Default 5–20s.
+            The next RB3 motion switch is scheduled a random time within this range. Default 5 to 20
+            s.
           </p>
         </div>
         <BoundedNumberField

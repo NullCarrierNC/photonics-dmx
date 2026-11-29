@@ -350,7 +350,7 @@ const CuePreviewRb3e: React.FC<CuePreviewRb3eProps> = ({ className = '' }) => {
             <div className="flex items-center justify-between gap-4">
               <p className="min-w-0">
                 <span className="font-medium">Primary Cue:</span>{' '}
-                <span>{directMode ? 'DIRECT MODE' : primaryGroupLabel ?? '—'}</span>
+                <span>{directMode ? 'DIRECT MODE' : primaryGroupLabel ?? 'None'}</span>
               </p>
               <span className="shrink-0 tabular-nums font-medium" aria-live="polite">
                 {schedule?.pending
@@ -364,11 +364,11 @@ const CuePreviewRb3e: React.FC<CuePreviewRb3eProps> = ({ className = '' }) => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
                 <p className="min-w-0">
                   <span className="font-medium">Motion Cue Group:</span>{' '}
-                  <span>{motionGroupLabel ?? '—'}</span>
+                  <span>{motionGroupLabel ?? 'None'}</span>
                 </p>
                 <p className="min-w-0">
                   <span className="font-medium">Motion Cue:</span>{' '}
-                  <span>{motionCueLabel ?? '—'}</span>
+                  <span>{motionCueLabel ?? 'None'}</span>
                 </p>
               </div>
             )}

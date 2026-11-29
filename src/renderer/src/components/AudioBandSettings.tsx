@@ -81,7 +81,7 @@ const AudioBandSettings: React.FC = () => {
       <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
         The gain multiplier will let you increase or decrease the sensitivity of each band. This is
         useful if your mic is not as sensitive across all frequencies. Use the spectrum analyzer to
-        tune gains — you don&apos;t want bands constantly peaking, but you also want to see activity
+        tune gains. You don&apos;t want bands constantly peaking, but you also want to see activity
         across all bands.
       </p>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
@@ -135,9 +135,8 @@ const AudioBandSettings: React.FC = () => {
                   {band.name}
                 </span>
                 <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">
-                  {band.minHz}–
-                  {band.maxHz >= 1000 ? `${(band.maxHz / 1000).toFixed(1)}k` : band.maxHz}
-                  Hz
+                  {band.minHz} to{' '}
+                  {band.maxHz >= 1000 ? `${(band.maxHz / 1000).toFixed(1)}k` : band.maxHz} Hz
                 </span>
               </div>
             </div>

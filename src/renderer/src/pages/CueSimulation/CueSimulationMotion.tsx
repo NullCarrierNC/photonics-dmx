@@ -148,7 +148,7 @@ export const CueSimulationMotion: React.FC<CueSimulationMotionProps> = ({
             className="p-2 border rounded-sm dark:bg-gray-700 dark:text-gray-200"
             style={{ minWidth: '180px' }}
             disabled={disabled}>
-            <option value="">— Select —</option>
+            <option value="">Select...</option>
             {groups.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
@@ -166,7 +166,7 @@ export const CueSimulationMotion: React.FC<CueSimulationMotionProps> = ({
             className="p-2 border rounded-sm dark:bg-gray-700 dark:text-gray-200"
             style={{ minWidth: '180px' }}
             disabled={disabled || !groupId}>
-            <option value="">— Select —</option>
+            <option value="">Select...</option>
             {cues.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}

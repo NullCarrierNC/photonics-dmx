@@ -58,7 +58,7 @@ const EventNode: React.FC<NodeProps<EditorNodeData>> = ({ id, data, selected }) 
         </span>
         {trigger?.frequencyRange && (
           <span className="text-[10px] font-normal opacity-90" style={FONT_COURIER_NEW}>
-            {trigger.frequencyRange.minHz} – {trigger.frequencyRange.maxHz} Hz
+            {trigger.frequencyRange.minHz} to {trigger.frequencyRange.maxHz} Hz
           </span>
         )}
       </div>

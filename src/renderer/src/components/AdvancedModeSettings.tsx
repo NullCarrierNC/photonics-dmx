@@ -30,7 +30,7 @@ const AdvancedModeSettings: React.FC = () => {
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
       <h2 className="text-xl font-semibold mb-4 border-b pb-2 text-gray-800 dark:text-gray-200 border-gray-200 dark:border-gray-600">
-        Enabled Advanced Mode
+        Advanced Mode
       </h2>
       <p id="advanced-mode-description" className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         When Advanced Mode is enabled you gain access to additional, more advanced, features and

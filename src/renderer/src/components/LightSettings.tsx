@@ -194,7 +194,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
         </label>
       )}
 
-      {/* DMX Channels Field — wrapped so its inputs align with the strobe values block below */}
+      {/* DMX Channels Field, wrapped so its inputs align with the strobe values block below */}
       <div className="max-w-[360px]">
         <DmxChannels light={currentLight} onChannelChange={handleChannelChange} />
       </div>
@@ -288,7 +288,7 @@ const LightSettings: React.FC<LightSettingsProps> = ({ currentLight, setCurrentL
             Strobe Speed Values
           </h3>
           <p className="text-xs text-gray-600 dark:text-gray-400">
-            DMX 0–255 written to the fixture&apos;s strobe channel for each strobe cue speed.
+            DMX 0 to 255 written to the fixture&apos;s strobe channel for each strobe cue speed.
           </p>
           {STROBE_VALUE_FIELDS.map(({ key, label }) => {
             const v = currentLight.strobeValues?.[key] ?? DEFAULT_STROBE_CHANNEL_VALUES[key]

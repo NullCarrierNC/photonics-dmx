@@ -90,7 +90,7 @@ describe('nextColorBanks', () => {
     // Every emitter now sends a full snapshot, but on the rare absent frame the banks are kept.
     const lit: Banks = { red: [0], green: [], blue: [], yellow: [] }
     const out = nextColorBanks(lit, frame({ ledBanks: undefined }))
-    expect(out).toBe(lit) // same reference — no update
+    expect(out).toBe(lit) // same reference, no update
   })
 })
 

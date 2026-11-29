@@ -116,7 +116,7 @@ describe('Notifications', () => {
     jest.mocked(ipcApi.checkForNotices).mockResolvedValue({ outcome: 'new', count: 1 })
     const store = renderWith({ enabled: true, permissionAnswered: true, notices: [] })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check for Updates' }))
 
     await waitFor(() =>
       expect(store.get(toastsAtom).map((toast) => toast.message)).toEqual(['1 new notification']),

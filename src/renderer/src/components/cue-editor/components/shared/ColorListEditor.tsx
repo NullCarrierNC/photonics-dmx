@@ -18,7 +18,7 @@ function ColorListEditor<T extends string>({
   colors,
   onColorsChange,
   label = 'Palette (one colour per step, in order)',
-  emptyMessage = 'No colours yet — add at least one.',
+  emptyMessage = 'No colours yet. Add at least one.',
 }: ColorListEditorProps<T>): React.JSX.Element {
   const updateColorAt = (index: number, value: Color): void => {
     const next: Array<T | Color> = [...colors]

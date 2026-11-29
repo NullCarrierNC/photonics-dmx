@@ -69,7 +69,7 @@ const About = () => {
         </p>
 
         <p className="mb-8 text-sm text-gray-600 dark:text-gray-400">
-          And a thank you to the developers of of{' '}
+          And a thank you to the developers of{' '}
           <a
             href="https://rb3e.rbenhanced.rocks/"
             target="_blank"
@@ -80,7 +80,7 @@ const About = () => {
         </p>
 
         <p className="text-sm text-gray-600 dark:text-gray-400">
-          Additional thanks to the creators of various libraries Photonics utilizes under the hood
+          Additional thanks to the creators of various libraries Photonics uses under the hood,
           including:
         </p>
         <ul className="space-y-1 ml-4 mr-4">

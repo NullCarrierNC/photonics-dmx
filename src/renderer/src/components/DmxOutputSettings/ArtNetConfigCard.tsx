@@ -9,7 +9,7 @@ export interface ArtNetConfig {
   subnet: number
   universe: number
   port: number
-  /** Unified refresh rate (Hz); 10–44. */
+  /** Unified refresh rate (Hz), 10 to 44. */
   refreshRateHz: number
 }
 
@@ -119,7 +119,7 @@ export const ArtNetConfigCard: React.FC<ArtNetConfigCardProps> = ({
             min={10}
             max={44}
           />
-          <span className="text-xs text-gray-500 dark:text-gray-400">Hz (10–44)</span>
+          <span className="text-xs text-gray-500 dark:text-gray-400">Hz (10 to 44)</span>
         </div>
         <p className="text-xs text-gray-500 dark:text-gray-400 ml-22 max-w-lg leading-snug">
           If you see flickering, try lowering this value to 20.

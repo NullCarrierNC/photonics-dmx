@@ -41,7 +41,7 @@ const StrobeChannelPreviewNotice: React.FC<StrobeChannelPreviewNoticeProps> = ({
       }`}>
       <strong className="font-semibold">Preview note: </strong>
       {count} {noun} a hardware strobe channel configured. {pronoun} appear <strong>solid</strong>{' '}
-      in this preview during strobe cues — real DMX hardware will strobe them at the configured
+      in this preview during strobe cues. Real DMX hardware will strobe them at the configured
       speed.
     </div>
   )

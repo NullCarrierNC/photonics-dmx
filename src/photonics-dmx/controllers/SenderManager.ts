@@ -1,4 +1,3 @@
-// src/managers/SenderManager.ts
 import { EventEmitter } from 'node:events'
 import { createLogger } from '../../shared/logger'
 import {
@@ -475,7 +474,7 @@ export class SenderManager {
   /**
    * Sends a pre-built universe buffer to the specified wire-sender slot. The publisher decides
    * which slot receives which buffer (per-rig routing happens upstream); this method just
-   * dispatches. Calls for a slot that is not currently enabled are silently dropped — handles
+   * dispatches. Calls for a slot that is not currently enabled are silently dropped. This handles
    * the race where a sender gets disabled between dispatch and send.
    *
    * IPC is **not** a wire sender and is dispatched separately via {@link sendIpc} because its
@@ -513,7 +512,7 @@ export class SenderManager {
   /**
    * Dispatches a {@link DmxValuesPayload} to the IPC preview channel. No-op if IPC is not
    * currently enabled. IPC is handled separately from wire senders because its payload is a
-   * tagged per-rig (or manual) structure rather than a flat channel buffer — keeping it off
+   * tagged per-rig (or manual) structure rather than a flat channel buffer. Keeping it off
    * the per-wire-slot governor pipeline keeps the IPC path simple and free of dirty-skip
    * complexity it doesn't need.
    */
@@ -528,7 +527,7 @@ export class SenderManager {
 
   /**
    * Returns the currently enabled wire-sender ids (i.e. excluding the IPC preview channel).
-   * Used by the publisher to materialise per-rig output routing — rigs with `outputs: undefined`
+   * Used by the publisher to materialise per-rig output routing: rigs with `outputs: undefined`
    * publish to whatever this returns at the current frame.
    */
   public getEnabledWireSenders(): WireSenderId[] {

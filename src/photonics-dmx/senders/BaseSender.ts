@@ -1,4 +1,3 @@
-// src/senders/BaseSender.ts
 import { EventEmitter } from 'events'
 import { monotonicNowMs } from '../../shared/time'
 

@@ -1,4 +1,3 @@
-// src/senders/SacnSender.ts
 import { createLogger } from '../../shared/logger'
 import { hzToThrottleIntervalMs } from '../../shared/dmxOutputRefresh'
 import { blackoutUniverse } from '../helpers/dmxHelpers'

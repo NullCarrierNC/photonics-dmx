@@ -218,14 +218,14 @@ function resolveCueCollisions(
   const next = JSON.parse(JSON.stringify(cue)) as AnyNodeCue
   const notices: string[] = []
 
-  // (a) ID collision — regenerate against any sibling id.
+  // (a) ID collision: regenerate against any sibling id.
   const siblingIds = new Set(siblings.map((c) => c.id))
   if (siblingIds.has(next.id)) {
     next.id = `cue-${createId()}`
-    notices.push(`ID already in use — regenerated to "${next.id}".`)
+    notices.push(`ID already in use, regenerated to "${next.id}".`)
   }
 
-  // (b) Name collision — append " (pasted1)", " (pasted2)", … until unique (case-insensitive).
+  // (b) Name collision: append " (pasted1)", " (pasted2)", … until unique (case-insensitive).
   const siblingNamesLower = new Set(siblings.map((c) => (c.name ?? '').trim().toLowerCase()))
   const originalName = (next.name ?? '').trim()
   if (siblingNamesLower.has(originalName.toLowerCase())) {
@@ -236,10 +236,10 @@ function resolveCueCollisions(
       candidate = `${originalName} (pasted${n})`
     }
     next.name = candidate
-    notices.push(`Name already in use — renamed to "${candidate}".`)
+    notices.push(`Name already in use, renamed to "${candidate}".`)
   }
 
-  // (c) Cue-type collision (lighting cues only) — reassign to a free type.
+  // (c) Cue-type collision (lighting cues only): reassign to a free type.
   const cueType = getCueTypeId(next)
   if (cueType !== null) {
     const inUse = new Set(siblings.map(getCueTypeId).filter((t): t is string => t !== null))
@@ -248,7 +248,7 @@ function resolveCueCollisions(
       if (free) {
         setCueTypeId(next, free)
         notices.push(
-          `Cue type "${cueType}" was already in use — changed to "${free}". You can change this in the main editor.`,
+          `Cue type "${cueType}" was already in use, changed to "${free}". You can change this in the main editor.`,
         )
       } else if ('cueTypeId' in next) {
         // Audio cue types are free-form: synthesise a unique id when the registry has none free.
@@ -260,11 +260,11 @@ function resolveCueCollisions(
         }
         setCueTypeId(next, candidate)
         notices.push(
-          `Cue type "${cueType}" was already in use — changed to "${candidate}". You can change this in the main editor.`,
+          `Cue type "${cueType}" was already in use, changed to "${candidate}". You can change this in the main editor.`,
         )
       } else {
         notices.push(
-          `Cue type "${cueType}" is already in use and no free cue type is available — change it in the main editor.`,
+          `Cue type "${cueType}" is already in use and no free cue type is available. Change it in the main editor.`,
         )
       }
     }

@@ -62,13 +62,13 @@ const CurrentCueSummary: React.FC<CurrentCueSummaryProps> = ({
           <div className="min-w-0">
             <p className="font-medium text-gray-800 dark:text-gray-200">Lighting Cue Group</p>
             <p className="text-sm text-gray-700 dark:text-gray-300">
-              {activeCueForGameMode?.groupName ?? '—'}
+              {activeCueForGameMode?.groupName ?? 'None'}
             </p>
           </div>
           <div className="min-w-0">
             <p className="font-medium text-gray-800 dark:text-gray-200">Primary cue</p>
             <p className="text-sm text-gray-700 dark:text-gray-300">
-              {activeCueForGameMode?.label ?? activeCue ?? '—'}
+              {activeCueForGameMode?.label ?? activeCue ?? 'None'}
             </p>
           </div>
           <div className="min-w-0">
@@ -94,13 +94,13 @@ const CurrentCueSummary: React.FC<CurrentCueSummaryProps> = ({
           <div className="min-w-0">
             <p className="font-medium text-gray-800 dark:text-gray-200">Lighting Cue Group</p>
             <p className="text-sm text-gray-700 dark:text-gray-300">
-              {selectedCue?.groupName ?? selectedGroupInfo?.name ?? '—'}
+              {selectedCue?.groupName ?? selectedGroupInfo?.name ?? 'None'}
             </p>
           </div>
           <div className="min-w-0">
             <p className="font-medium text-gray-800 dark:text-gray-200">Audio Cue</p>
             <p className="text-sm text-gray-700 dark:text-gray-300">
-              {selectedCue?.label ?? selectedCueId ?? activeCue ?? '—'}
+              {selectedCue?.label ?? selectedCueId ?? activeCue ?? 'None'}
             </p>
           </div>
         </div>
@@ -114,13 +114,13 @@ const CurrentCueSummary: React.FC<CurrentCueSummaryProps> = ({
               <div className="min-w-0">
                 <p className="font-medium text-gray-800 dark:text-gray-200">Motion Cue Group</p>
                 <p className="text-sm text-gray-700 dark:text-gray-300">
-                  {motionPlayingGroupLabel ?? '—'}
+                  {motionPlayingGroupLabel ?? 'None'}
                 </p>
               </div>
               <div className="min-w-0">
                 <p className="font-medium text-gray-800 dark:text-gray-200">Motion Cue</p>
                 <p className="text-sm text-gray-700 dark:text-gray-300">
-                  {motionPlayingLabel ?? '—'}
+                  {motionPlayingLabel ?? 'None'}
                 </p>
               </div>
               <div className="min-w-0" aria-hidden />
@@ -131,13 +131,13 @@ const CurrentCueSummary: React.FC<CurrentCueSummaryProps> = ({
               <div className="min-w-0">
                 <p className="font-medium text-gray-800 dark:text-gray-200">Motion Cue Group</p>
                 <p className="text-sm text-gray-700 dark:text-gray-300">
-                  {motionPlayingGroupLabel ?? '—'}
+                  {motionPlayingGroupLabel ?? 'None'}
                 </p>
               </div>
               <div className="min-w-0">
                 <p className="font-medium text-gray-800 dark:text-gray-200">Motion Cue</p>
                 <p className="text-sm text-gray-700 dark:text-gray-300">
-                  {motionPlayingLabel ?? '—'}
+                  {motionPlayingLabel ?? 'None'}
                 </p>
               </div>
             </div>
