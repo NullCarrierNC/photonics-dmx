@@ -3,24 +3,19 @@
  * validation: a cue with no kind reads as lighting, a retired blend mode as replace, an unknown
  * easing as the default, an unused wait count is dropped, `half-beat` reads as `beat`, a variable
  * name the editor once accepted is renamed with every use of it, an initial value other than a
- * colour takes its type, and an action layer above the top cue layer reads as that layer. In a
- * file an older release wrote, transparent reads as black where an action draws it above opacity 0
- * and where a variable, an indexed variable slot, a colour list, a random choice or an effect
- * parameter holds it, and a Wait For delay with any literal count counts once. A file an older
- * release wrote takes this build's format version once brought forward.
- * Values this build does not know are noted apart from what an older build wrote.
+ * colour takes its type, and an action layer above the top cue layer reads as that layer. These
+ * reads apply at every format version. A file of an older format version then runs the steps of
+ * {@link bringForward} and takes this build's format version.
+ * Values this build does not know are noted apart from what an older build wrote, and a file of a
+ * newer format version is refused.
  */
-import {
-  NODE_FILE_VERSION,
-  VARIABLE_NAME_PATTERN,
-  VARIABLE_TYPES,
-  isVariableName,
-} from '../../types/nodeCueTypes'
+import { VARIABLE_NAME_PATTERN, VARIABLE_TYPES, isVariableName } from '../../types/nodeCueTypes'
 import type { VariableType } from '../../types/nodeCueTypes'
 import { MAX_NODE_LAYER } from '../../../constants/nodeConstants'
 import { renameExpressionVariables } from '../runtime/expressionEvaluator'
 import { readHalfBeatAsBeat } from '../schema/migrations'
-import { isOlderReleaseFile } from './olderReleaseFiles'
+import { bringForward, newerFormatRefusal } from './fileFormatVersions'
+import { actionsOf, graphsOf, isObject, labelOf, type JsonObject } from './nodeFileGraphs'
 import type { NodeFileKind } from './shippedNodeFiles'
 import {
   DEFAULT_EASING,
@@ -28,11 +23,6 @@ import {
   initialValueIssue,
   literalIssue,
 } from '../cueValueRules'
-
-type JsonObject = Record<string, unknown>
-
-const isObject = (value: unknown): value is JsonObject =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Blend modes the editor offered up to v0.5.5. Both blend as replace. */
 const RETIRED_BLEND_MODES: ReadonlySet<unknown> = new Set(['multiply', 'overlay'])
@@ -49,6 +39,11 @@ export interface NodeFileChanges {
    * to report. A newer build may have written them, so the file is left as it is on disk.
    */
   unknown: string[]
+  /**
+   * Whether the load raised the file's format version to this build's. A file whose version alone
+   * changed has no note, and a write-back saves it all the same.
+   */
+  versionRaised: boolean
 }
 
 /** Logic node fields that hold one variable name. */
@@ -74,179 +69,12 @@ export const NAME_FIELDS = [
 /** Logic node fields that hold a list of variable names. */
 const NAME_LIST_FIELDS = ['sourceVariables', 'variablesToLog'] as const
 
-/** A cue file's cues, or an effect file's effects. */
-function graphsOf(file: JsonObject): JsonObject[] {
-  const list = Array.isArray(file.cues)
-    ? file.cues
-    : Array.isArray(file.effects)
-      ? file.effects
-      : []
-  return list.filter(isObject)
-}
-
-export const labelOf = (graph: JsonObject): string =>
-  `'${typeof graph.name === 'string' ? graph.name : String(graph.id)}'`
-
-/** The actions of every graph, each with the label of the graph it sits in. */
-function actionsOf(graphs: readonly JsonObject[]): { action: JsonObject; graph: string }[] {
-  return graphs.flatMap((graph) => {
-    const actions = isObject(graph.nodes) ? graph.nodes.actions : undefined
-    return Array.isArray(actions)
-      ? actions.filter(isObject).map((action) => ({ action, graph: labelOf(graph) }))
-      : []
-  })
-}
-
 /** What decides how a file is brought forward. */
 export interface OlderFileRules {
   /** The kind of file, a cue file or an effect file. */
   kind: NodeFileKind
   /** The renames of the effect files a cue raises from. */
   effectFileRenames?: EffectFileRenames
-}
-
-/** Whether a value source is a literal number at or below `ceiling`. */
-const isLiteralAtOrBelow = (source: unknown, ceiling: number): boolean =>
-  isObject(source) &&
-  source.source === 'literal' &&
-  typeof source.value === 'number' &&
-  source.value <= ceiling
-
-/** `value` with transparent read as black, as a colour name or in a list of them. */
-function transparentAsBlack(value: unknown): unknown {
-  if (value === 'transparent') return 'black'
-  return Array.isArray(value) && value.includes('transparent')
-    ? value.map((name) => (name === 'transparent' ? 'black' : name))
-    : value
-}
-
-const logicNodesOf = (nodes: JsonObject): JsonObject[] =>
-  Array.isArray(nodes.logic) ? nodes.logic.filter(isObject) : []
-
-/** Reads transparent as black in a literal value source. Returns whether it held one. */
-function blackenLiteral(source: unknown): boolean {
-  if (!isObject(source) || source.source !== 'literal') return false
-  const value = transparentAsBlack(source.value)
-  if (value === source.value) return false
-  source.value = value
-  return true
-}
-
-/** Reads transparent as black in each declaration's initial value. Returns whether one held it. */
-function blackenInitialValues(declarations: unknown): boolean {
-  let changed = false
-  for (const declaration of Array.isArray(declarations) ? declarations.filter(isObject) : []) {
-    const value = transparentAsBlack(declaration.initialValue)
-    if (value === declaration.initialValue) continue
-    declaration.initialValue = value
-    changed = true
-  }
-  return changed
-}
-
-/** Reads transparent as black in a random node's choice lists. Returns whether one held it. */
-function blackenChoices(node: JsonObject): boolean {
-  let changed = false
-  const rolls = Array.isArray(node.rolls) ? node.rolls.filter(isObject) : []
-  for (const roll of [node, ...rolls]) {
-    const choices = transparentAsBlack(roll.choices)
-    if (choices === roll.choices) continue
-    roll.choices = choices
-    changed = true
-  }
-  return changed
-}
-
-/**
- * The value sources a graph's variable and indexed variable nodes set, its colour lists and its
- * raiser parameters.
- */
-function colourValueSources(nodes: JsonObject): unknown[] {
-  const sources: unknown[] = []
-  for (const node of logicNodesOf(nodes)) {
-    if (node.logicType === 'variable') {
-      sources.push(node.value)
-      const assignments = Array.isArray(node.assignments) ? node.assignments : []
-      for (const assignment of assignments.filter(isObject)) sources.push(assignment.value)
-    } else if (node.logicType === 'indexed-variable') {
-      sources.push(node.value)
-    } else if (node.logicType === 'color-from-index') {
-      sources.push(node.colors)
-    }
-  }
-  for (const raiser of Array.isArray(nodes.effectRaisers) ? nodes.effectRaisers : []) {
-    if (isObject(raiser) && isObject(raiser.parameterValues)) {
-      sources.push(...Object.values(raiser.parameterValues))
-    }
-  }
-  return sources
-}
-
-/**
- * Format version 1 drew transparent as black wherever its name came from, so it reads as black in
- * a variable's initial value, a value a variable or indexed variable node sets, a colour list, a
- * random choice and an effect raiser parameter.
- */
-function holdTransparentAsBlack(file: JsonObject, graphs: readonly JsonObject[]): string | null {
-  const changed = new Set<string>()
-  if (isObject(file.group) && blackenInitialValues(file.group.variables)) {
-    changed.add(labelOf(file.group))
-  }
-  for (const graph of graphs) {
-    const nodes = isObject(graph.nodes) ? graph.nodes : {}
-    let held = blackenInitialValues(graph.variables)
-    for (const source of colourValueSources(nodes)) {
-      held = blackenLiteral(source) || held
-    }
-    for (const node of logicNodesOf(nodes)) {
-      if (node.logicType === 'random') held = blackenChoices(node) || held
-    }
-    if (held) changed.add(labelOf(graph))
-  }
-  return changed.size > 0
-    ? `Transparent through a variable, a colour list or an effect parameter in ${[...changed].join(', ')} now reads black, as it did in older versions.`
-    : null
-}
-
-/**
- * Format version 1 drew a literal transparent at its opacity, which is black, so one at any
- * opacity but a literal 0 or below, or with none, reads as black at that opacity.
- */
-function drawTransparentAsBlack(graphs: readonly JsonObject[]): string | null {
-  const changed = new Set<string>()
-  for (const { action, graph } of actionsOf(graphs)) {
-    const color = isObject(action.color) ? action.color : null
-    const name = color?.name
-    if (!isObject(name) || name.source !== 'literal' || name.value !== 'transparent') continue
-    if (isLiteralAtOrBelow(color?.opacity, 0)) continue
-    name.value = 'black'
-    changed.add(graph)
-  }
-  return changed.size > 0
-    ? `Transparent above opacity 0 in ${[...changed].join(', ')} now reads black at that opacity, as it did in older versions.`
-    : null
-}
-
-/**
- * Format version 1 waited a Wait For delay once whatever its count, so a literal count other than 1
- * on one, 0 and fractions included, reads as 1.
- */
-function countDelayWaitsOnce(graphs: readonly JsonObject[]): string | null {
-  const changed = new Set<string>()
-  for (const { action, graph } of actionsOf(graphs)) {
-    const timing = isObject(action.timing) ? action.timing : null
-    const condition = timing?.waitForCondition
-    if (!isObject(condition) || condition.source !== 'literal' || condition.value !== 'delay')
-      continue
-    const count = timing?.waitForConditionCount
-    if (!isObject(count) || count.source !== 'literal' || typeof count.value !== 'number') continue
-    if (count.value === 1) continue
-    count.value = 1
-    changed.add(graph)
-  }
-  return changed.size > 0
-    ? `A Wait For delay counted other than once in ${[...changed].join(', ')} now waits once, as it did in older versions.`
-    : null
 }
 
 /** Builds before v0.5.3 stored a cue with no kind, and every cue they had was a lighting cue. */
@@ -612,28 +440,26 @@ const notesOf = (notes: ReadonlyArray<string | null>): string[] =>
 
 /**
  * Rewrites a parsed cue or effect file in place onto what this build reads: what an older build
- * wrote, and values this build does not know. Returns the notes for each, and none for a file
- * already on the current rules.
+ * wrote, and values this build does not know. Returns the notes for each, none for a file already
+ * on the current rules, and whether the file took this build's format version. A file of a newer
+ * format version than this build reads is left as it is, and this throws its refusal.
  */
 export function migrateOlderNodeFile(file: unknown, rules: OlderFileRules): NodeFileChanges {
-  if (!isObject(file)) return { older: [], unknown: [] }
-  const { kind, effectFileRenames } = rules
+  const refusal = newerFormatRefusal(file)
+  if (refusal !== null) throw new Error(refusal)
+  if (!isObject(file)) return { older: [], unknown: [], versionRaised: false }
   const graphs = graphsOf(file)
   const unknown = notesOf([replaceUnknownEasings(graphs, false)])
-  const olderFile = isOlderReleaseFile(kind, file)
   const older = notesOf([
     defaultCueKinds(file),
     retireBlendModes(graphs),
     replaceUnknownEasings(graphs, true),
     dropUncountedWaitCounts(graphs),
     readHalfBeatsAsBeats(graphs),
-    ...renameVariables(file, graphs, effectFileRenames),
+    ...renameVariables(file, graphs, rules.effectFileRenames),
     conformInitialValues(declarationsOf(file, graphs)),
     drawActionsOnTopCueLayer(graphs),
-    olderFile ? drawTransparentAsBlack(graphs) : null,
-    olderFile ? holdTransparentAsBlack(file, graphs) : null,
-    olderFile ? countDelayWaitsOnce(graphs) : null,
   ])
-  if (older.length > 0 && olderFile) file.version = NODE_FILE_VERSION
-  return { older, unknown }
+  const { notes, versionRaised } = bringForward(file, rules)
+  return { older: [...older, ...notes], unknown, versionRaised }
 }

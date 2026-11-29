@@ -196,7 +196,11 @@ describe('readRaisersByEffects', () => {
     }
     const before = structuredClone(file)
 
-    expect(migrateOlderNodeFile(file, { kind: 'cues' })).toEqual({ older: [], unknown: [] })
+    expect(migrateOlderNodeFile(file, { kind: 'cues' })).toEqual({
+      older: [],
+      unknown: [],
+      versionRaised: false,
+    })
     expect(file).toEqual(before)
     expect(readRaisersByEffects(file, effects)).toHaveLength(2)
   })

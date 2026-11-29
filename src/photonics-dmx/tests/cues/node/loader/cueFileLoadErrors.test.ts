@@ -7,6 +7,7 @@ import { CueRegistry } from '../../../../cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
 import { shippedLibraries } from '../../../helpers/shippedLibraries'
+import { NODE_FILE_VERSION } from '../../../../cues/types/nodeCueTypes'
 
 const ALT1 = path.join(__dirname, '../../../historical/v0.5.5-alpha.5/yarg-alt1.json')
 const MOTION = path.join(
@@ -81,6 +82,29 @@ describe('reporting a cue file that does not load', () => {
       expect.stringMatching(
         /^user-broken\.json: .*cue 'Dischord'.*'blinding' is not a known Brightness/,
       ),
+    ])
+  })
+
+  it('reports a file of a newer format version with both versions', async () => {
+    const file: CueFileJson = JSON.parse(fs.readFileSync(ALT1, 'utf-8'))
+    file.bundled = false
+    file.group = { id: 'user-newer', name: 'User newer', isDefault: false }
+    const cuesDir = path.join(baseDir, 'node-data', 'cues', 'yarg')
+    fs.mkdirSync(cuesDir, { recursive: true })
+    fs.writeFileSync(
+      path.join(cuesDir, 'user-newer.json'),
+      JSON.stringify({ ...file, version: NODE_FILE_VERSION + 1 }, null, 2),
+    )
+
+    const result = await loader.loadAll()
+
+    expect(result.failed).toBe(1)
+    expect(result.errors).toEqual([
+      `user-newer.json: Written by a newer Photonics (file format ${NODE_FILE_VERSION + 1}, this build reads up to ${NODE_FILE_VERSION}). Update Photonics to use it.`,
+    ])
+    const [summary] = loader.getSummary().yarg
+    expect(summary.errors).toEqual([
+      `Written by a newer Photonics (file format ${NODE_FILE_VERSION + 1}, this build reads up to ${NODE_FILE_VERSION}). Update Photonics to use it.`,
     ])
   })
 

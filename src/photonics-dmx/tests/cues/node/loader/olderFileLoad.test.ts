@@ -16,6 +16,7 @@ import {
 import { waitForDelayMs } from '../../../../controllers/sequencer/waitUntil'
 import { createMockRGBIP } from '../../../helpers/testFixtures'
 import { shippedLibraries } from '../../../helpers/shippedLibraries'
+import { NODE_FILE_VERSION } from '../../../../cues/types/nodeCueTypes'
 
 const HISTORICAL = path.join(__dirname, '../../../historical')
 const BUNDLED_EFFECTS = path.resolve(
@@ -147,6 +148,28 @@ describe('loading cue and effect files older builds wrote', () => {
     jest.restoreAllMocks()
   })
 
+  /**
+   * Loads twice and expects the cue file at `filePath` at this build's format version and
+   * otherwise as `written` holds it, with the original kept beside it and nothing written again on
+   * the second load.
+   */
+  async function expectOnlyVersionRaised(filePath: string, written: string): Promise<void> {
+    const keptCopies = (): string[] =>
+      fs
+        .readdirSync(cuesDir)
+        .filter((name) => name.startsWith(`${path.basename(filePath)}.v-older-`))
+
+    expect((await loader.loadAll()).migrations).toEqual([])
+    const raised = fs.readFileSync(filePath, 'utf-8')
+    expect(JSON.parse(raised)).toEqual({ ...JSON.parse(written), version: NODE_FILE_VERSION })
+    const kept = keptCopies().map((name) => fs.readFileSync(path.join(cuesDir, name), 'utf-8'))
+    expect(kept).toEqual([written])
+
+    expect((await loader.loadAll()).migrations).toEqual([])
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe(raised)
+    expect(keptCopies()).toHaveLength(1)
+  }
+
   describe('with the blend modes v0.5.5 offered and later builds retired', () => {
     beforeEach(() => {
       const multiply = userCopyOfAlt1('user-legacy')
@@ -243,7 +266,7 @@ describe('loading cue and effect files older builds wrote', () => {
     })
 
     it('leaves a file this version wrote with beat as it is on disk', async () => {
-      const file = userAlt1()
+      const file = { ...userAlt1(), version: NODE_FILE_VERSION }
       for (const action of cueOf(file, 'Harmony').nodes.actions) {
         action.timing.easing = { source: 'literal', value: 'sinInOut' }
       }
@@ -339,8 +362,14 @@ describe('loading cue and effect files older builds wrote', () => {
       }
     })
 
-    it('leaves a transparent at opacity 0 as it is on disk', async () => {
+    it('keeps a transparent at opacity 0 and writes the file at version 2 beside the original', async () => {
       writeJson(filePath(), withTransparent(0))
+
+      await expectOnlyVersionRaised(filePath(), fs.readFileSync(filePath(), 'utf-8'))
+    })
+
+    it('leaves a version 2 file as it is on disk', async () => {
+      writeJson(filePath(), { ...withTransparent(1), version: 2 })
       const written = fs.readFileSync(filePath(), 'utf-8')
 
       expect((await loader.loadAll()).migrations).toEqual([])
@@ -348,19 +377,10 @@ describe('loading cue and effect files older builds wrote', () => {
       expect(keptCopies()).toEqual([])
     })
 
-    it.each([
-      ['a version 2 file', (file: LibraryJson) => ({ ...file, version: 2 })],
-      [
-        'a marked file under a group id of its own',
-        (file: LibraryJson) => ({ ...file, bundled: true }),
-      ],
-    ])('leaves %s as it is on disk', async (_name, mark) => {
-      writeJson(filePath(), mark(withTransparent(1)))
-      const written = fs.readFileSync(filePath(), 'utf-8')
+    it('keeps the transparent in a marked file under its own group id and writes it at version 2', async () => {
+      writeJson(filePath(), { ...withTransparent(1), bundled: true })
 
-      expect((await loader.loadAll()).migrations).toEqual([])
-      expect(fs.readFileSync(filePath(), 'utf-8')).toBe(written)
-      expect(keptCopies()).toEqual([])
+      await expectOnlyVersionRaised(filePath(), fs.readFileSync(filePath(), 'utf-8'))
     })
   })
 
@@ -424,14 +444,14 @@ describe('loading cue and effect files older builds wrote', () => {
     it.each([
       ['a version 1 file counting it once', withDelayCount(1)],
       ['a marked file under a group id of its own', { ...withDelayCount(3), bundled: true }],
-    ])('leaves %s as it is on disk', async (_name, file) => {
-      writeJson(filePath(), file)
-      const written = fs.readFileSync(filePath(), 'utf-8')
+    ])(
+      'keeps the count in %s and writes it at version 2 beside the original',
+      async (_name, file) => {
+        writeJson(filePath(), file)
 
-      expect((await loader.loadAll()).migrations).toEqual([])
-      expect(fs.readFileSync(filePath(), 'utf-8')).toBe(written)
-      expect(keptCopies()).toEqual([])
-    })
+        await expectOnlyVersionRaised(filePath(), fs.readFileSync(filePath(), 'utf-8'))
+      },
+    )
 
     it('leaves a version 2 file with it and a transparent at opacity 1 as it is on disk', async () => {
       const file = { ...withDelayCount(3), version: 2 }

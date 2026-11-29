@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "cueVersion": 6,
+  "version": 2,
+  "cueVersion": 7,
   "mode": "yarg",
   "group": {
     "id": "yarg-sweeps-effects",

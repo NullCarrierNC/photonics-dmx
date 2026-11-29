@@ -1,9 +1,10 @@
 import { JSONSchemaType } from 'ajv'
-import type {
-  AudioEffectDefinition,
-  EffectGroupMeta,
-  EffectMode,
-  YargEffectDefinition,
+import {
+  NODE_FILE_VERSION,
+  type AudioEffectDefinition,
+  type EffectGroupMeta,
+  type EffectMode,
+  type YargEffectDefinition,
 } from '../../types/nodeCueTypes'
 import { ajv } from './helpers'
 import { stringIdSchema, variableDefinitionSchema } from './primitives'
@@ -31,7 +32,7 @@ const buildEffectFileSchema = (mode: EffectMode): Record<string, unknown> => ({
   required: ['version', 'mode', 'group', 'effects'],
   additionalProperties: false,
   properties: {
-    version: { type: 'integer', enum: [1, 2] },
+    version: { type: 'integer', minimum: 1, maximum: NODE_FILE_VERSION },
     mode: { type: 'string', const: mode },
     group: effectGroupMetaSchema,
     effects: { type: 'array', minItems: 1, items: { type: 'object' } },

@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "cueVersion": 3,
+  "version": 2,
+  "cueVersion": 4,
   "mode": "rb3",
   "group": {
     "id": "rb3-stagekit-reversed",

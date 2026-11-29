@@ -8,7 +8,8 @@ import { isPlainObject as isObject } from '../../../../shared/plainObject'
 import { parameterRules } from '../cueValueRules'
 import { validateCueFileForMode } from '../schema/validation'
 import { lightArrayVariableGroups } from '../utils/lightArrayGroups'
-import { labelOf, lowerToTopCueLayer, topCueLayerNote } from './migrateOlderNodeFile'
+import { lowerToTopCueLayer, topCueLayerNote } from './migrateOlderNodeFile'
+import { labelOf } from './nodeFileGraphs'
 
 type JsonObject = Record<string, unknown>
 

@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "cueVersion": 11,
+  "version": 2,
+  "cueVersion": 12,
   "mode": "audio",
   "group": {
     "id": "audio-stagekit",

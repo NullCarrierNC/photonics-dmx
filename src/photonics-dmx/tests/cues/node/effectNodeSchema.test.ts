@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals'
 import { validateEffectFile, validateYargEffectFile } from '../../../cues/node/schema/validation'
+import { NODE_FILE_VERSION } from '../../../cues/types/nodeCueTypes'
 
 const lit = (value: unknown): Record<string, unknown> => ({ source: 'literal', value })
 
@@ -96,6 +97,19 @@ describe('effect file node schema', () => {
         variables: [{ name: 'base', type: 'number', scope: 'cue-group', initialValue: 5 }],
       })
       expect(validateEffectFile(file).errors).toEqual([])
+    },
+  )
+
+  it.each([1, NODE_FILE_VERSION])('accepts an effect file of format version %s', (version) => {
+    const file = { ...fileWithLogic({ logicType: 'delay', delayTime: lit(10) }), version }
+    expect(validateEffectFile(file).errors).toEqual([])
+  })
+
+  it.each([0, NODE_FILE_VERSION + 1, 1.5])(
+    'refuses an effect file of format version %s',
+    (version) => {
+      const file = { ...fileWithLogic({ logicType: 'delay', delayTime: lit(10) }), version }
+      expect(validateEffectFile(file).valid).toBe(false)
     },
   )
 })

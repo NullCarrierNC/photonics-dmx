@@ -476,11 +476,10 @@ export abstract class BaseNodeFileLoader<
   }
 
   /**
-   * Write back a file a load brought forward from an older build, with the `changes` the load
-   * made, after keeping a copy of the file as the older build wrote it. The changes are reported as
-   * saved once the write lands. A file holding values this build does not know is left as it is,
-   * and so is one whose copy or write fails. Both are reported as unsaved, and the next load reads
-   * them the same way again.
+   * Write back a file a load brought forward, after keeping a copy of the file as it was. The
+   * `changes` the load noted are reported as saved once the write lands. A file holding values
+   * this build does not know is left as it is, and so is one whose copy or write fails, each
+   * reported as unsaved when the load noted a change. The next load reads them the same way again.
    */
   protected async writeMigratedFile(
     filePath: string,
@@ -495,16 +494,17 @@ export abstract class BaseNodeFileLoader<
         ],
       }
     }
-    if (notes.length === 0) return {}
+    if (notes.length === 0 && !changes.versionRaised) return {}
     try {
       const contents = JSON.stringify(data, null, 2)
       await assertWritableIfPresent(filePath)
       await keepOlderFile(filePath)
       await this.writeFileContents(filePath, contents, false)
       this.savedContents.set(path.resolve(filePath), contents)
-      return { migrations: [...notes] }
+      return notes.length > 0 ? { migrations: [...notes] } : {}
     } catch (error) {
       log.warn('Could not save the brought-forward file', filePath, error)
+      if (notes.length === 0) return {}
       const code = errorCode(error)
       const reason =
         typeof code === 'string' ? code : error instanceof Error ? error.message : String(error)

@@ -7,7 +7,7 @@ import { EffectLoader } from '../../../../cues/node/loader/EffectLoader'
 import { CueRegistry } from '../../../../cues/registries/CueRegistry'
 import { AudioCueRegistry } from '../../../../cues/registries/AudioCueRegistry'
 import { noopRuntimeBroadcaster } from '../../../../runtime/broadcaster'
-import type { EffectFile } from '../../../../cues/types/nodeCueTypes'
+import { NODE_FILE_VERSION, type EffectFile } from '../../../../cues/types/nodeCueTypes'
 import { shippedLibraries } from '../../../helpers/shippedLibraries'
 
 const BUNDLED = path.join(__dirname, '../../../../../../resources/defaults/node-data')
@@ -150,7 +150,7 @@ describe('cue files raising an effect whose parameter is retyped', () => {
     stageKit = bundledText('cues', 'yarg-stagekit')
     userStrobes = JSON.stringify(
       {
-        version: 1,
+        version: NODE_FILE_VERSION,
         mode: 'yarg',
         group: { id: 'user-strobes', name: 'User strobes' },
         cues: [strobe],

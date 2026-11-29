@@ -14,6 +14,7 @@ import {
   setGroupSchema,
   validatorFor,
 } from '../../../cues/node/schema/cueSchemaRegistry'
+import { NODE_FILE_VERSION } from '../../../cues/types/nodeCueTypes'
 
 /** A minimal definition schema, keyed so the two families are distinguishable. */
 const kindSchema = (kind: string, keyField: string) => ({
@@ -124,6 +125,28 @@ describe('cue schema registry', () => {
     expect(
       validatorFor('audio')(file('yarg', [{ id: 'a', kind: 'lighting', cueTypeId: 'o' }])),
     ).toBe(false)
+  })
+
+  it('takes a file format version from 1 up to the one this build writes', () => {
+    registerKindSchema('lighting', {
+      net: kindSchema('lighting', 'cueType'),
+      audio: kindSchema('lighting', 'cueTypeId'),
+    })
+    const validate = validatorFor('yarg')
+    const atVersion = (version: number) => ({
+      ...file('yarg', [{ id: 'a', kind: 'lighting', cueType: 'Chorus' }]),
+      version,
+    })
+
+    expect([1, NODE_FILE_VERSION].map((version) => validate(atVersion(version)))).toEqual([
+      true,
+      true,
+    ])
+    expect([0, NODE_FILE_VERSION + 1, 1.5].map((version) => validate(atVersion(version)))).toEqual([
+      false,
+      false,
+      false,
+    ])
   })
 
   it('refuses to build a validator with no kinds registered', () => {
