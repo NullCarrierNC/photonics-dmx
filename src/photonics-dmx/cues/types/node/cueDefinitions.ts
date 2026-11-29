@@ -12,8 +12,8 @@ import type {
 } from './graph'
 
 /**
- * The file format version this build writes. Version 1 is the format older releases wrote, which
- * the files a build ships keep.
+ * The file format version this build writes and ships its libraries at. A file of an older version
+ * runs the format steps up to it on load.
  */
 export const NODE_FILE_VERSION = 2
 

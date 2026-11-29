@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "cueVersion": 4,
+  "version": 2,
+  "cueVersion": 5,
   "mode": "yarg",
   "group": {
     "id": "yarg-fade-effects",
