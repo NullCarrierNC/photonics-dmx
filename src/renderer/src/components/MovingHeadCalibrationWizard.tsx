@@ -492,7 +492,7 @@ const MovingHeadCalibrationWizard: React.FC<MovingHeadCalibrationWizardProps> = 
         Calibrate {light.name}
       </h2>
       <p className="text-xs text-gray-600 dark:text-gray-400 mb-3">
-        Live DMX console mode — output is manual until you close this wizard.
+        Live DMX console mode: output is manual until you close this wizard.
       </p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
         <span className="text-sm font-medium text-gray-700 dark:text-gray-300">DMX Output</span>

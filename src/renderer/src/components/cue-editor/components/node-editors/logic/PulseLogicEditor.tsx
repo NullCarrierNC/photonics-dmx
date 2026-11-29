@@ -15,7 +15,7 @@ const PulseLogicEditor: React.FC<PulseLogicEditorProps> = ({
 }) => (
   <div className="space-y-2 text-xs">
     <ValueSourceEditor
-      label="Interval (ms per cycle — feed beat-duration-ms for tempo)"
+      label="Interval (ms per cycle, feed beat-duration-ms for tempo)"
       value={node.interval}
       onChange={(next) => updateNode({ interval: next })}
       expected="number"
@@ -38,7 +38,7 @@ const PulseLogicEditor: React.FC<PulseLogicEditorProps> = ({
       showType
     />
     <VariableSelect
-      label="Assign Phase To (optional; fraction 0–1 within the cycle)"
+      label="Assign Phase To (optional; fraction 0 to 1 within the cycle)"
       value={node.assignPhase ?? ''}
       onChange={(name) => updateNode({ assignPhase: name || undefined })}
       variables={availableVariables}

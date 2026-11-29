@@ -511,13 +511,13 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
                 <div className="min-w-0">
                   <p>
                     <span className="font-medium">Motion Cue Group:</span>{' '}
-                    <span className="text-sm">{motionPlayingGroupLabel ?? '—'}</span>
+                    <span className="text-sm">{motionPlayingGroupLabel ?? 'None'}</span>
                   </p>
                 </div>
                 <div className="min-w-0">
                   <p>
                     <span className="font-medium">Motion Cue:</span>{' '}
-                    <span className="text-sm">{motionPlayingLabel ?? '—'}</span>
+                    <span className="text-sm">{motionPlayingLabel ?? 'None'}</span>
                   </p>
                 </div>
               </div>
@@ -531,13 +531,13 @@ const CuePreviewYarg: React.FC<CuePreviewYargProps> = ({
               <div className="min-w-0">
                 <p>
                   <span className="font-medium">Motion Cue Group:</span>{' '}
-                  <span className="text-sm">{motionPlayingGroupLabel ?? '—'}</span>
+                  <span className="text-sm">{motionPlayingGroupLabel ?? 'None'}</span>
                 </p>
               </div>
               <div className="min-w-0">
                 <p>
                   <span className="font-medium">Motion Cue:</span>{' '}
-                  <span className="text-sm">{motionPlayingLabel ?? '—'}</span>
+                  <span className="text-sm">{motionPlayingLabel ?? 'None'}</span>
                 </p>
               </div>
             </div>

@@ -75,7 +75,7 @@ const PacketFormatBanners: React.FC = () => {
               onClick={() => void checkOnNotificationsPage()}
               disabled={checking}
               className={`${BUTTON} disabled:opacity-60`}>
-              {checking ? 'Checking...' : 'Check for updates'}
+              {checking ? 'Checking...' : 'Check for Updates'}
             </button>
             <button
               type="button"

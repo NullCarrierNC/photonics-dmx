@@ -130,7 +130,7 @@ describe('PacketFormatBanners', () => {
     jest.mocked(ipcApi.checkForNotices).mockResolvedValue({ outcome: 'failed' })
     const store = renderWith([{ source: 'yarg' }])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check for Updates' }))
 
     await waitFor(() => expect(store.get(currentPageAtom)).toBe(Pages.Notifications))
 
@@ -145,7 +145,7 @@ describe('PacketFormatBanners', () => {
     const store = renderWith([{ source: 'yarg' }], [], { unsaved: true })
     act(() => store.set(currentPageAtom, Pages.DmxSetup))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check for Updates' }))
     await act(async () => store.get(confirmRequestAtom)!.resolve(false))
 
     expect(store.get(currentPageAtom)).toBe(Pages.DmxSetup)

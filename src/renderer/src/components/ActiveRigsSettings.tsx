@@ -25,7 +25,7 @@ export const WIRE_SENDER_LABELS: Record<WireSenderId, string> = {
 }
 
 /**
- * A rig's wire output is "all" when `outputs` is unset (legacy default — publishes to every
+ * A rig's wire output is "all" when `outputs` is unset (legacy default, publishes to every
  * enabled wire sender). Once the user touches any checkbox we materialise an explicit array; if
  * they tick all of them back on we collapse to undefined so the rig follows future changes to
  * the enabled-sender set automatically.
@@ -185,7 +185,7 @@ const ActiveRigsSettings: React.FC = () => {
       // If disabling multiple active rigs, two things must happen:
       //   1. At most one rig stays active (existing behaviour).
       //   2. The routing UI is about to be hidden, so strip `outputs` on every rig that has it
-      //      — otherwise rigs are silently stuck on a routing choice the user can no longer see.
+      //      Otherwise rigs are silently stuck on a routing choice the user can no longer see.
       if (!enabled) {
         const [kept, ...alsoActive] = rigs.filter((r) => r.active)
         const written = new Map<string, DmxRig>()
@@ -271,8 +271,6 @@ const ActiveRigsSettings: React.FC = () => {
       </h2>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         Manage your DMX rigs. Only active rigs will output DMX data.
-        <br />
-        <strong>CAUTION: multiple rig support is experimental and may not work as intended.</strong>
       </p>
 
       {saveError && (

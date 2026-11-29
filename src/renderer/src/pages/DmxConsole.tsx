@@ -216,7 +216,7 @@ const DmxConsole: React.FC = () => {
     // The rig config loads asynchronously; enabling before it arrives would seed an empty buffer and
     // the loader never re-seeds, leaving pinned fixed/mode channels dark for the whole session.
     if (!selectedRig || selectedRig.id !== selectedRigId) {
-      setActionError('Rig is still loading — try again in a moment')
+      setActionError('Rig is still loading. Try again in a moment.')
       return
     }
     if (enableInFlightRef.current) return
@@ -408,7 +408,7 @@ const DmxConsole: React.FC = () => {
               />
             )
           })}
-          {/* Added channels — template-owned, so the DMX number is read-only here; the value slider
+          {/* Added channels are template-owned, so the DMX number is read-only here; the value slider
               still drives the channel so users can test it. Duplicate types collide by name, hence
               index keys and no remap input. */}
           {alignedExtras.map((extra, i) => (

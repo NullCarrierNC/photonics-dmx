@@ -53,7 +53,7 @@ function isAudioTriggerNode(node: EditorNode | undefined): boolean {
   return (node.data.payload as { eventType?: string }).eventType === 'audio-trigger'
 }
 
-/** The source port of an edge — from the live handle id, or the persisted `data.fromPort` for loaded graphs. */
+/** The source port of an edge: from the live handle id, or the persisted `data.fromPort` for loaded graphs. */
 function edgeFromPort(edge: Edge): string | null {
   if (edge.sourceHandle) return edge.sourceHandle
   const data = edge.data as { fromPort?: string | null } | undefined
@@ -75,9 +75,9 @@ function nodeLabel(node: EditorNode, logicType: LogicNode['logicType']): string 
  * them in a way that breaks their intended single-shot/sequencing behaviour:
  *
  *  - **reachable from a level-mode audio event** (audio-energy/beat/centroid/flatness/hfc with
- *    triggerMode 'level') — the level path holds one look and never steps the graph, so they are
+ *    triggerMode 'level'): the level path holds one look and never steps the graph, so they are
  *    inert; and
- *  - **reachable from an audio-trigger node's "during" port** — that port re-fires every audio frame,
+ *  - **reachable from an audio-trigger node's "during" port**: that port re-fires every audio frame,
  *    so they run continuously instead of once.
  *
  * The audio-trigger "enter"/"exit" ports, edge-mode events, and cue-started/cue-called all run once
@@ -132,10 +132,10 @@ export function findIncompatibleTimingNodes(
   collect(
     nodes.filter(isLevelModeEvent).map((node) => node.id),
     (node, logicType) =>
-      `"${nodeLabel(node, logicType)}" won't run under a level-mode trigger — level cues hold one look continuously and don't sequence or iterate. Use an edge-mode trigger for timed or stepped behaviour.`,
+      `"${nodeLabel(node, logicType)}" won't run under a level-mode trigger. Level cues hold one look continuously and don't sequence or iterate. Use an edge-mode trigger for timed or stepped behaviour.`,
   )
 
-  // Audio-trigger "during" port: seed from the during-edge targets only — "enter"/"exit" fire once
+  // Audio-trigger "during" port: seed from the during-edge targets only. "enter"/"exit" fire once
   // through the engine, where timing works, so they must not be flagged.
   collect(
     edges
@@ -144,7 +144,7 @@ export function findIncompatibleTimingNodes(
       )
       .map((edge) => edge.target),
     (node, logicType) =>
-      `"${nodeLabel(node, logicType)}" re-runs every frame under an audio trigger's "during" port — timing and iteration nodes there fire continuously instead of once. Move it to the trigger's "enter" or "exit" port for timed or stepped behaviour.`,
+      `"${nodeLabel(node, logicType)}" re-runs every frame under an audio trigger's "during" port. Timing and iteration nodes there fire continuously instead of once. Move it to the trigger's "enter" or "exit" port for timed or stepped behaviour.`,
   )
 
   return { nodeIds, messages }

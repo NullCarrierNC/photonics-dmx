@@ -406,7 +406,7 @@ const DmxOutputSettings: React.FC = () => {
               max={DMX_OUTPUT_REFRESH_RATE_HZ_MAX}
             />
             <span className="text-xs text-gray-500 dark:text-gray-400">
-              Hz ({DMX_OUTPUT_REFRESH_RATE_HZ_MIN}–{DMX_OUTPUT_REFRESH_RATE_HZ_MAX})
+              Hz ({DMX_OUTPUT_REFRESH_RATE_HZ_MIN} to {DMX_OUTPUT_REFRESH_RATE_HZ_MAX})
             </span>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 leading-snug">

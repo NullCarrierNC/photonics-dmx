@@ -62,9 +62,9 @@ mac:
   # a hyphen, and only signs ad-hoc when none does.
   identity: null
   extendInfo:
-    NSMicrophoneUsageDescription: Application requests access to the device's microphone.
-    NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+    NSMicrophoneUsageDescription: Photonics listens to an audio input to drive audio-reactive lighting.
+    NSDocumentsFolderUsageDescription: Photonics opens and saves the cue, rig and light files you choose.
+    NSDownloadsFolderUsageDescription: Photonics opens and saves the cue, rig and light files you choose.
   notarize: false
 dmg:
   artifactName: ${name}-${version}.${ext}
