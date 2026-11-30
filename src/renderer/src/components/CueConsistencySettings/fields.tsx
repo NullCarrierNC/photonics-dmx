@@ -1,11 +1,16 @@
 /**
- * The three field shapes the cue consistency panel repeats: a mode select, a percentage slider and
- * a bounded number entry. Each is label, control and help text, and each reports a change only.
- * Saving, and putting a value back when a save is refused, stays with the panel.
+ * The four field shapes the cue consistency panel repeats: a mode select, a percentage slider, a
+ * bounded number entry and an RB3 switch timer range. Each is label, control and help text, and
+ * each reports a change only. Saving, and putting a value back when a save is refused, stays with
+ * the panel.
  */
 import React from 'react'
 import { DraftNumberField } from '../controls/DraftField'
 import { useCommitOnRelease } from '../../hooks/useCommitOnRelease'
+import {
+  RB3_SWITCH_TIMER_SEC_MAX,
+  RB3_SWITCH_TIMER_SEC_MIN,
+} from '../../../../shared/rb3SwitchTimer'
 
 const LABEL_CLASS = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2'
 const HELP_CLASS = 'text-xs text-gray-500 dark:text-gray-400 mt-2'
@@ -188,3 +193,67 @@ export const BoundedNumberField: React.FC<BoundedNumberFieldProps> = ({
     <p className={HELP_CLASS}>{help}</p>
   </div>
 )
+
+interface SwitchTimerRangeFieldProps extends LoadState {
+  /** The lower bound's id, which the label points at. */
+  id: string
+  label: string
+  /** Names the upper bound, which the label does not point at. */
+  upperLabel: string
+  min: number
+  max: number
+  help: React.ReactNode
+  disabled: boolean
+  /** Given both bounds, the edited one held inside the RB3 switch timer range. */
+  onCommit: (min: number, max: number) => void
+}
+
+/** A random range in seconds for an RB3 switch timer, as a lower and an upper bound entry. */
+export const SwitchTimerRangeField: React.FC<SwitchTimerRangeFieldProps> = ({
+  id,
+  label,
+  upperLabel,
+  min,
+  max,
+  help,
+  disabled,
+  notLoaded = false,
+  onCommit,
+}) => {
+  const describedBy = notLoaded ? notLoadedNoteId(id) : undefined
+  return (
+    <div>
+      <label htmlFor={id} className={LABEL_CLASS}>
+        {label}
+      </label>
+      <div className="flex items-center space-x-3">
+        <DraftNumberField
+          id={id}
+          min={RB3_SWITCH_TIMER_SEC_MIN}
+          max={RB3_SWITCH_TIMER_SEC_MAX}
+          step={1}
+          value={min}
+          onCommit={(value) => onCommit(value, max)}
+          className={`w-24 ${INPUT_CLASS}`}
+          disabled={disabled || notLoaded}
+          aria-describedby={describedBy}
+        />
+        <span className="text-sm text-gray-600 dark:text-gray-400">to</span>
+        <DraftNumberField
+          aria-label={upperLabel}
+          min={RB3_SWITCH_TIMER_SEC_MIN}
+          max={RB3_SWITCH_TIMER_SEC_MAX}
+          step={1}
+          value={max}
+          onCommit={(value) => onCommit(min, value)}
+          className={`w-24 ${INPUT_CLASS}`}
+          disabled={disabled || notLoaded}
+          aria-describedby={describedBy}
+        />
+        <span className="text-sm text-gray-600 dark:text-gray-400">seconds</span>
+      </div>
+      {notLoaded && <NotLoadedNote id={id} />}
+      <p className={HELP_CLASS}>{help}</p>
+    </div>
+  )
+}

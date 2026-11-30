@@ -24,16 +24,16 @@ import {
   setRb3MotionCueMinHoldMs,
   getRb3MotionCueDuration,
   setRb3MotionCueDuration,
+  getRb3LightingSwitchTimer,
+  setRb3LightingSwitchTimer,
 } from '../ipcApi'
 import {
   BoundedNumberField,
-  NotLoadedNote,
   ProbabilitySlider,
   SelectionModeField,
-  notLoadedNoteId,
+  SwitchTimerRangeField,
 } from './CueConsistencySettings/fields'
 import { useProbabilitySaver } from './CueConsistencySettings/useProbabilitySaver'
-import { DraftNumberField } from './controls/DraftField'
 import YargCueLifetimeField from './YargCueLifetimeField'
 import { useWriteQueue } from '../hooks/useWriteQueue'
 import { createLogger } from '../../../shared/logger'
@@ -48,12 +48,17 @@ import { RB3_SWITCH_TIMER_SEC_MAX, RB3_SWITCH_TIMER_SEC_MIN } from '../../../sha
 
 const log = createLogger('CueConsistencySettings')
 
+const BLOCK_HEADING_CLASS = 'text-base font-semibold text-gray-800 dark:text-gray-200'
+
 const NUMBER_FIELD_CLASS =
   'w-32 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed'
 
 type CueGroupSelectionMode = 'oncePerSong' | 'withinSong'
 type MotionGroupSelectionMode = 'oncePerSong' | 'perCueChange' | 'none'
 type MinHoldAnswer = Awaited<ReturnType<typeof setMotionCueMinHoldMs>>
+/** An RB3 switch timer's random range, in seconds. */
+type SwitchTimerRange = { min: number; max: number }
+type SwitchTimerAnswer = Awaited<ReturnType<typeof setRb3MotionCueDuration>>
 /** The settings the panel reads, so a failed read marks its own field. */
 type Setting =
   | 'window'
@@ -68,9 +73,10 @@ type Setting =
   | 'audioProbability'
   | 'rb3Probability'
   | 'rb3Duration'
+  | 'rb3LightingTimer'
 
 export interface CueConsistencySettingsProps {
-  /** When false, YARG/audio motion selection mode controls are disabled (global Motion master off). */
+  /** When false, the motion controls are disabled (global Motion master off). Lighting ones are not. */
   motionGloballyEnabled?: boolean
 }
 
@@ -93,8 +99,8 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
     useState<MotionGroupSelectionMode>('perCueChange')
   const [rb3MotionProbability, setRb3MotionProbability] = useState(50)
   const [rb3MotionMinHoldMs, setRb3MotionMinHoldMsState] = useState(5000)
-  const [rb3MotionDurationMin, setRb3MotionDurationMin] = useState(5)
-  const [rb3MotionDurationMax, setRb3MotionDurationMax] = useState(20)
+  const [rb3MotionDuration, setRb3MotionDuration] = useState<SwitchTimerRange>({ min: 5, max: 20 })
+  const [rb3LightingTimer, setRb3LightingTimer] = useState<SwitchTimerRange>({ min: 5, max: 20 })
   const [isLoading, setIsLoading] = useState(true)
   const [notLoaded, setNotLoaded] = useState<ReadonlySet<Setting>>(new Set())
   // A change made while another field is saving still reaches main once that save lands.
@@ -138,6 +144,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
         rb3MinHoldRead,
         rb3DurationRead,
         rb3ModeRead,
+        rb3LightingTimerRead,
       ] = await Promise.allSettled([
         getCueConsistencyWindow(),
         getCueGroupSelectionMode(),
@@ -151,6 +158,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
         getRb3MotionCueMinHoldMs(),
         getRb3MotionCueDuration(),
         getRb3CueGroupSelectionMode(),
+        getRb3LightingSwitchTimer(),
       ])
       const failed = new Set<Setting>()
       /** Applies one read's answer, or records its setting as not loaded. */
@@ -194,10 +202,10 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
         setRb3MotionProbability(percent)
         seedRb3Probability(percent)
       })
-      take('rb3Duration', rb3DurationRead, ({ min, max }) => {
-        setRb3MotionDurationMin(min)
-        setRb3MotionDurationMax(max)
-      })
+      take('rb3Duration', rb3DurationRead, ({ min, max }) => setRb3MotionDuration({ min, max }))
+      take('rb3LightingTimer', rb3LightingTimerRead, ({ min, max }) =>
+        setRb3LightingTimer({ min, max }),
+      )
       setNotLoaded(failed)
       setIsLoading(false)
     }
@@ -315,45 +323,65 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
       'RB3 motion min hold',
     )
 
-  const handleRb3DurationChange = useCallback(
-    (min: number, max: number) => {
+  /**
+   * Shows a switch timer range at once, saves it once any write before it has landed, and shows
+   * what main stored when the save is refused or throws.
+   */
+  const saveSwitchTimer = useCallback(
+    (
+      range: SwitchTimerRange,
+      apply: (range: SwitchTimerRange) => void,
+      save: (range: SwitchTimerRange) => Promise<SwitchTimerAnswer>,
+      read: () => Promise<SwitchTimerAnswer>,
+      what: string,
+    ): Promise<void> => {
       const clamp = (sec: number): number =>
         Math.max(RB3_SWITCH_TIMER_SEC_MIN, Math.min(RB3_SWITCH_TIMER_SEC_MAX, sec))
-      const range = { min: clamp(min), max: clamp(max) }
-      const showStoredRange = async (): Promise<void> => {
+      const next = { min: clamp(range.min), max: clamp(range.max) }
+      apply(next)
+      const showStored = async (): Promise<void> => {
         try {
-          const reload = await getRb3MotionCueDuration()
-          if (reload.success) {
-            setRb3MotionDurationMin(reload.min)
-            setRb3MotionDurationMax(reload.max)
-          }
-        } catch (error) {
-          log.error('Failed to re-read RB3 motion duration:', error)
+          const reload = await read()
+          if (reload.success) apply({ min: reload.min, max: reload.max })
+        } catch (reloadError) {
+          log.error(`Failed to re-read ${what}:`, reloadError)
         }
       }
       return queueWrite(async () => {
         try {
-          const result = await setRb3MotionCueDuration(range)
+          const result = await save(next)
           if (result.success && typeof result.min === 'number' && typeof result.max === 'number') {
-            setRb3MotionDurationMin(result.min)
-            setRb3MotionDurationMax(result.max)
+            apply({ min: result.min, max: result.max })
           } else if (!result.success) {
-            await showStoredRange()
+            log.error(`Failed to save ${what}:`, result.error)
+            await showStored()
           }
         } catch (error) {
-          log.error('Failed to save RB3 motion duration:', error)
-          await showStoredRange()
+          log.error(`Failed to save ${what}:`, error)
+          await showStored()
         }
       })
     },
     [queueWrite],
   )
 
-  const durationDisabled =
-    isLoading || isSaving || !motionGloballyEnabled || notLoaded.has('rb3Duration')
-  const durationNote = notLoaded.has('rb3Duration')
-    ? notLoadedNoteId('rb3-motion-duration')
-    : undefined
+  const handleRb3DurationChange = (min: number, max: number): Promise<void> =>
+    saveSwitchTimer(
+      { min, max },
+      setRb3MotionDuration,
+      setRb3MotionCueDuration,
+      getRb3MotionCueDuration,
+      'RB3 motion switch timer',
+    )
+
+  const handleRb3LightingTimerChange = (min: number, max: number): Promise<void> =>
+    saveSwitchTimer(
+      { min, max },
+      setRb3LightingTimer,
+      setRb3LightingSwitchTimer,
+      getRb3LightingSwitchTimer,
+      'RB3 lighting switch timer',
+    )
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6 dark:border-gray-700">
@@ -370,232 +398,227 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
         the song starts and stays fixed for the entire song.
       </p>
 
-      <div className="space-y-4">
-        <SelectionModeField
-          id="cue-group-selection-mode"
-          label="Cue Group Selection Mode"
-          value={selectionMode}
-          options={[
-            { value: 'withinSong', label: 'Within a Song' },
-            { value: 'oncePerSong', label: 'Once Per Song' },
-          ]}
-          help="Within a Song: the cue group can change among enabled groups during the song (subject to the consistency window). Once Per Song: the group is chosen when the song starts and remains fixed for that song."
-          disabled={isLoading || isSaving}
-          notLoaded={notLoaded.has('mode')}
-          onChange={(mode) =>
-            void saveMode(
-              mode as CueGroupSelectionMode,
-              selectionMode,
-              setSelectionMode,
-              setCueGroupSelectionMode,
-              'cue group selection mode',
-            )
-          }
-        />
-        <BoundedNumberField
-          id="consistency-window"
-          label="Consistency Window"
-          value={consistencyWindow}
-          min={CUE_CONSISTENCY_WINDOW_MS_MIN}
-          max={CUE_CONSISTENCY_WINDOW_MS_MAX}
-          step={100}
-          unit="milliseconds"
-          placeholder={String(CUE_CONSISTENCY_WINDOW_MS_DEFAULT)}
-          help={`Set to 0 to pick a new group every time a cue comes back. Default is ${CUE_CONSISTENCY_WINDOW_MS_DEFAULT}ms (${CUE_CONSISTENCY_WINDOW_MS_DEFAULT / 1000} seconds). Maximum is 300000ms (5 minutes).`}
-          disabled={isLoading || isSaving}
-          notLoaded={notLoaded.has('window')}
-          onCommit={(value) => void handleConsistencyWindowChange(value)}
-        />
-        <YargCueLifetimeField className={NUMBER_FIELD_CLASS} />
-        <SelectionModeField
-          id="yarg-motion-group-selection-mode"
-          label="YARG motion cue selection mode"
-          value={yargMotionSelectionMode}
-          options={[
-            { value: 'perCueChange', label: 'Per Lighting Cue Change' },
-            { value: 'oncePerSong', label: 'Once Per Song' },
-            { value: 'none', label: 'No Motion Cues' },
-          ]}
-          help="Controls when a new motion cue is triggered in YARG mode."
-          disabled={isLoading || isSaving || !motionGloballyEnabled}
-          notLoaded={notLoaded.has('yargMotionMode')}
-          onChange={(mode) =>
-            void saveMode(
-              mode as MotionGroupSelectionMode,
-              yargMotionSelectionMode,
-              setYargMotionSelectionModeState,
-              setYargMotionGroupSelectionMode,
-              'YARG motion group selection mode',
-            )
-          }
-        />
-        <SelectionModeField
-          id="audio-motion-group-selection-mode"
-          label="Audio motion cue selection mode"
-          value={audioMotionSelectionMode}
-          options={[
-            { value: 'perCueChange', label: 'Per Lighting Cue Change' },
-            { value: 'oncePerSong', label: 'Once Per Song' },
-            { value: 'none', label: 'No Audio Motion Cues' },
-          ]}
-          help="Controls when a new motion cue is triggered in audio mode."
-          disabled={isLoading || isSaving || !motionGloballyEnabled}
-          notLoaded={notLoaded.has('audioMotionMode')}
-          onChange={(mode) =>
-            void saveMode(
-              mode as MotionGroupSelectionMode,
-              audioMotionSelectionMode,
-              setAudioMotionSelectionModeState,
-              setAudioMotionGroupSelectionMode,
-              'audio motion group selection mode',
-            )
-          }
-        />
-        <ProbabilitySlider
-          id="yarg-motion-probability"
-          label="YARG motion cue probability"
-          value={yargMotionProbability}
-          help="Chance that a motion cue will play when a new YARG lighting cue starts. At 100% a motion cue is always picked; at 0% motion is suppressed and fixtures return to their home position. Manual motion selection always plays regardless of this value."
-          disabled={isLoading || !motionGloballyEnabled}
-          notLoaded={notLoaded.has('yargProbability')}
-          onChange={yargProbability.onChange}
-          onCommit={yargProbability.onCommit}
-        />
-        <ProbabilitySlider
-          id="audio-motion-probability"
-          label="Audio motion cue probability"
-          value={audioMotionProbability}
-          help="Chance that a motion cue will play when the primary audio cue changes. At 100% a motion cue is always picked; at 0% motion is suppressed and fixtures return to their home position. Manual motion selection always plays regardless of this value."
-          disabled={isLoading || !motionGloballyEnabled}
-          notLoaded={notLoaded.has('audioProbability')}
-          onChange={audioProbability.onChange}
-          onCommit={audioProbability.onCommit}
-        />
-        <BoundedNumberField
-          id="motion-min-hold-ms"
-          label="Motion cue minimum hold time"
-          value={motionMinHoldMs}
-          min={0}
-          max={600000}
-          step={100}
-          unit="milliseconds"
-          placeholder="5000"
-          help="Minimum time to hold a motion cue after it starts. Prevents thrashing if the lighting cue flip-flops very rapidly. Changes faster than this value will be ignored, and the next change will be used."
-          disabled={isLoading || isSaving || !motionGloballyEnabled}
-          notLoaded={notLoaded.has('minHold')}
-          onCommit={(value) => void handleMotionMinHoldChange(value)}
-        />
-        <SelectionModeField
-          id="rb3-cue-group-selection-mode"
-          label="RB3 Cue Group Selection Mode"
-          value={rb3SelectionMode}
-          options={[
-            { value: 'withinSong', label: 'Within a Song' },
-            { value: 'oncePerSong', label: 'Once Per Song' },
-          ]}
-          help="RB3 has no cue-change signal, so the lighting group rotates on a switch timer instead. Within a Song: the group rotates among the enabled RB3 groups as the timer fires. Once Per Song: one group is picked when the song starts and held for the whole song. Applies to RB3 cue mode only."
-          disabled={isLoading || isSaving}
-          notLoaded={notLoaded.has('rb3Mode')}
-          onChange={(mode) =>
-            void saveMode(
-              mode as CueGroupSelectionMode,
-              rb3SelectionMode,
-              setRb3SelectionMode,
-              setRb3CueGroupSelectionMode,
-              'RB3 cue group selection mode',
-            )
-          }
-        />
-        <SelectionModeField
-          id="rb3-motion-group-selection-mode"
-          label="RB3 motion cue selection mode"
-          value={rb3MotionSelectionMode}
-          options={[
-            { value: 'perCueChange', label: 'Per Light-1 Change (on the switch timer)' },
-            { value: 'oncePerSong', label: 'Once Per Song' },
-            { value: 'none', label: 'No RB3 Motion Cues' },
-          ]}
-          help="RB3 has no beat, so a new motion cue is chosen on a Light-1 state change once the switch timer below has elapsed."
-          disabled={isLoading || isSaving || !motionGloballyEnabled}
-          notLoaded={notLoaded.has('rb3MotionMode')}
-          onChange={(mode) =>
-            void saveMode(
-              mode as MotionGroupSelectionMode,
-              rb3MotionSelectionMode,
-              setRb3MotionSelectionModeState,
-              setRb3MotionGroupSelectionMode,
-              'RB3 motion group selection mode',
-            )
-          }
-        />
-        <ProbabilitySlider
-          id="rb3-motion-probability"
-          label="RB3 motion cue probability"
-          value={rb3MotionProbability}
-          help="Chance that a motion cue is picked when the RB3 switch timer fires. At 0% motion is suppressed. Manual motion selection always plays regardless of this value."
-          disabled={isLoading || !motionGloballyEnabled}
-          notLoaded={notLoaded.has('rb3Probability')}
-          onChange={rb3Probability.onChange}
-          onCommit={rb3Probability.onCommit}
-        />
-        <div>
-          <label
-            htmlFor="rb3-motion-duration"
-            className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-            RB3 motion switch timer (random range)
-          </label>
-          <div className="flex items-center space-x-3">
-            <DraftNumberField
-              id="rb3-motion-duration"
-              min={RB3_SWITCH_TIMER_SEC_MIN}
-              max={RB3_SWITCH_TIMER_SEC_MAX}
-              step={1}
-              value={rb3MotionDurationMin}
-              onCommit={(value) => {
-                setRb3MotionDurationMin(value)
-                void handleRb3DurationChange(value, rb3MotionDurationMax)
-              }}
-              className="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={durationDisabled}
-              aria-describedby={durationNote}
-            />
-            <span className="text-sm text-gray-600 dark:text-gray-400">to</span>
-            <DraftNumberField
-              aria-label="RB3 motion switch timer upper bound"
-              min={RB3_SWITCH_TIMER_SEC_MIN}
-              max={RB3_SWITCH_TIMER_SEC_MAX}
-              step={1}
-              value={rb3MotionDurationMax}
-              onCommit={(value) => {
-                setRb3MotionDurationMax(value)
-                void handleRb3DurationChange(rb3MotionDurationMin, value)
-              }}
-              className="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={durationDisabled}
-              aria-describedby={durationNote}
-            />
-            <span className="text-sm text-gray-600 dark:text-gray-400">seconds</span>
-          </div>
-          {notLoaded.has('rb3Duration') && <NotLoadedNote id="rb3-motion-duration" />}
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-            The next RB3 motion switch is scheduled a random time within this range. Default 5 to 20
-            s.
-          </p>
-        </div>
-        <BoundedNumberField
-          id="rb3-motion-min-hold-ms"
-          label="RB3 motion cue minimum hold time"
-          value={rb3MotionMinHoldMs}
-          min={0}
-          max={600000}
-          step={100}
-          unit="milliseconds"
-          placeholder="5000"
-          help="Floor on how soon a switch can re-pick, independent of the switch timer above."
-          disabled={isLoading || isSaving || !motionGloballyEnabled}
-          notLoaded={notLoaded.has('rb3MinHold')}
-          onCommit={(value) => void handleRb3MinHoldChange(value)}
-        />
+      <div className="space-y-8">
+        <section aria-labelledby="cue-settings-yarg" className="space-y-4">
+          <h3 id="cue-settings-yarg" className={BLOCK_HEADING_CLASS}>
+            YARG
+          </h3>
+          <SelectionModeField
+            id="cue-group-selection-mode"
+            label="Cue Group Selection Mode"
+            value={selectionMode}
+            options={[
+              { value: 'withinSong', label: 'Within a Song' },
+              { value: 'oncePerSong', label: 'Once Per Song' },
+            ]}
+            help="Within a Song: the cue group can change among enabled groups during the song (subject to the consistency window). Once Per Song: the group is chosen when the song starts and remains fixed for that song."
+            disabled={isLoading || isSaving}
+            notLoaded={notLoaded.has('mode')}
+            onChange={(mode) =>
+              void saveMode(
+                mode as CueGroupSelectionMode,
+                selectionMode,
+                setSelectionMode,
+                setCueGroupSelectionMode,
+                'cue group selection mode',
+              )
+            }
+          />
+          <BoundedNumberField
+            id="consistency-window"
+            label="Consistency Window"
+            value={consistencyWindow}
+            min={CUE_CONSISTENCY_WINDOW_MS_MIN}
+            max={CUE_CONSISTENCY_WINDOW_MS_MAX}
+            step={100}
+            unit="milliseconds"
+            placeholder={String(CUE_CONSISTENCY_WINDOW_MS_DEFAULT)}
+            help={`Set to 0 to pick a new group every time a cue comes back. Default is ${CUE_CONSISTENCY_WINDOW_MS_DEFAULT}ms (${CUE_CONSISTENCY_WINDOW_MS_DEFAULT / 1000} seconds). Maximum is 300000ms (5 minutes).`}
+            disabled={isLoading || isSaving}
+            notLoaded={notLoaded.has('window')}
+            onCommit={(value) => void handleConsistencyWindowChange(value)}
+          />
+          <YargCueLifetimeField className={NUMBER_FIELD_CLASS} />
+          <SelectionModeField
+            id="yarg-motion-group-selection-mode"
+            label="YARG motion cue selection mode"
+            value={yargMotionSelectionMode}
+            options={[
+              { value: 'perCueChange', label: 'Per Lighting Cue Change' },
+              { value: 'oncePerSong', label: 'Once Per Song' },
+              { value: 'none', label: 'No Motion Cues' },
+            ]}
+            help="Controls when a new motion cue is triggered in YARG mode."
+            disabled={isLoading || isSaving || !motionGloballyEnabled}
+            notLoaded={notLoaded.has('yargMotionMode')}
+            onChange={(mode) =>
+              void saveMode(
+                mode as MotionGroupSelectionMode,
+                yargMotionSelectionMode,
+                setYargMotionSelectionModeState,
+                setYargMotionGroupSelectionMode,
+                'YARG motion group selection mode',
+              )
+            }
+          />
+          <ProbabilitySlider
+            id="yarg-motion-probability"
+            label="YARG motion cue probability"
+            value={yargMotionProbability}
+            help="Chance that a motion cue will play when a new YARG lighting cue starts. At 100% a motion cue is always picked; at 0% motion is suppressed and fixtures return to their home position. Manual motion selection always plays regardless of this value."
+            disabled={isLoading || !motionGloballyEnabled}
+            notLoaded={notLoaded.has('yargProbability')}
+            onChange={yargProbability.onChange}
+            onCommit={yargProbability.onCommit}
+          />
+          <BoundedNumberField
+            id="motion-min-hold-ms"
+            label="YARG and audio motion cue minimum hold time"
+            value={motionMinHoldMs}
+            min={0}
+            max={600000}
+            step={100}
+            unit="milliseconds"
+            placeholder="5000"
+            help="Minimum time to hold a motion cue after it starts. Prevents thrashing if the lighting cue flip-flops very rapidly. Changes faster than this value will be ignored, and the next change will be used."
+            disabled={isLoading || isSaving || !motionGloballyEnabled}
+            notLoaded={notLoaded.has('minHold')}
+            onCommit={(value) => void handleMotionMinHoldChange(value)}
+          />
+        </section>
+
+        <section aria-labelledby="cue-settings-rb3" className="space-y-4">
+          <h3 id="cue-settings-rb3" className={BLOCK_HEADING_CLASS}>
+            RB3
+          </h3>
+          <SelectionModeField
+            id="rb3-cue-group-selection-mode"
+            label="RB3 Cue Group Selection Mode"
+            value={rb3SelectionMode}
+            options={[
+              { value: 'withinSong', label: 'Within a Song' },
+              { value: 'oncePerSong', label: 'Once Per Song' },
+            ]}
+            help="RB3 has no cue-change signal, so the lighting group rotates on a switch timer instead. Within a Song: the group rotates among the enabled RB3 groups as the timer fires. Once Per Song: one group is picked when the song starts and held for the whole song. Applies to RB3 cue mode only."
+            disabled={isLoading || isSaving}
+            notLoaded={notLoaded.has('rb3Mode')}
+            onChange={(mode) =>
+              void saveMode(
+                mode as CueGroupSelectionMode,
+                rb3SelectionMode,
+                setRb3SelectionMode,
+                setRb3CueGroupSelectionMode,
+                'RB3 cue group selection mode',
+              )
+            }
+          />
+          <SwitchTimerRangeField
+            id="rb3-lighting-switch-timer"
+            label="RB3 lighting switch timer (random range)"
+            upperLabel="RB3 lighting switch timer upper bound"
+            min={rb3LightingTimer.min}
+            max={rb3LightingTimer.max}
+            help="The next RB3 lighting group change is scheduled a random time within this range. Default 5 to 20 s."
+            disabled={isLoading || isSaving || rb3SelectionMode === 'oncePerSong'}
+            notLoaded={notLoaded.has('rb3LightingTimer')}
+            onCommit={(min, max) => void handleRb3LightingTimerChange(min, max)}
+          />
+          <SelectionModeField
+            id="rb3-motion-group-selection-mode"
+            label="RB3 motion cue selection mode"
+            value={rb3MotionSelectionMode}
+            options={[
+              { value: 'perCueChange', label: 'Per Light-1 Change (on the switch timer)' },
+              { value: 'oncePerSong', label: 'Once Per Song' },
+              { value: 'none', label: 'No RB3 Motion Cues' },
+            ]}
+            help="RB3 has no beat, so a new motion cue is chosen on a Light-1 state change once the switch timer below has elapsed."
+            disabled={isLoading || isSaving || !motionGloballyEnabled}
+            notLoaded={notLoaded.has('rb3MotionMode')}
+            onChange={(mode) =>
+              void saveMode(
+                mode as MotionGroupSelectionMode,
+                rb3MotionSelectionMode,
+                setRb3MotionSelectionModeState,
+                setRb3MotionGroupSelectionMode,
+                'RB3 motion group selection mode',
+              )
+            }
+          />
+          <ProbabilitySlider
+            id="rb3-motion-probability"
+            label="RB3 motion cue probability"
+            value={rb3MotionProbability}
+            help="Chance that a motion cue is picked when the RB3 motion switch timer fires. At 0% motion is suppressed. Manual motion selection always plays regardless of this value."
+            disabled={isLoading || !motionGloballyEnabled}
+            notLoaded={notLoaded.has('rb3Probability')}
+            onChange={rb3Probability.onChange}
+            onCommit={rb3Probability.onCommit}
+          />
+          <SwitchTimerRangeField
+            id="rb3-motion-duration"
+            label="RB3 motion switch timer (random range)"
+            upperLabel="RB3 motion switch timer upper bound"
+            min={rb3MotionDuration.min}
+            max={rb3MotionDuration.max}
+            help="The next RB3 motion switch is scheduled a random time within this range. Default 5 to 20 s."
+            disabled={isLoading || isSaving || !motionGloballyEnabled}
+            notLoaded={notLoaded.has('rb3Duration')}
+            onCommit={(min, max) => void handleRb3DurationChange(min, max)}
+          />
+          <BoundedNumberField
+            id="rb3-motion-min-hold-ms"
+            label="RB3 motion cue minimum hold time"
+            value={rb3MotionMinHoldMs}
+            min={0}
+            max={600000}
+            step={100}
+            unit="milliseconds"
+            placeholder="5000"
+            help="Floor on how soon a switch can re-pick, independent of the switch timer above."
+            disabled={isLoading || isSaving || !motionGloballyEnabled}
+            notLoaded={notLoaded.has('rb3MinHold')}
+            onCommit={(value) => void handleRb3MinHoldChange(value)}
+          />
+        </section>
+
+        <section aria-labelledby="cue-settings-audio" className="space-y-4">
+          <h3 id="cue-settings-audio" className={BLOCK_HEADING_CLASS}>
+            Audio
+          </h3>
+          <SelectionModeField
+            id="audio-motion-group-selection-mode"
+            label="Audio motion cue selection mode"
+            value={audioMotionSelectionMode}
+            options={[
+              { value: 'perCueChange', label: 'Per Lighting Cue Change' },
+              { value: 'oncePerSong', label: 'Once Per Song' },
+              { value: 'none', label: 'No Audio Motion Cues' },
+            ]}
+            help="Controls when a new motion cue is triggered in audio mode."
+            disabled={isLoading || isSaving || !motionGloballyEnabled}
+            notLoaded={notLoaded.has('audioMotionMode')}
+            onChange={(mode) =>
+              void saveMode(
+                mode as MotionGroupSelectionMode,
+                audioMotionSelectionMode,
+                setAudioMotionSelectionModeState,
+                setAudioMotionGroupSelectionMode,
+                'audio motion group selection mode',
+              )
+            }
+          />
+          <ProbabilitySlider
+            id="audio-motion-probability"
+            label="Audio motion cue probability"
+            value={audioMotionProbability}
+            help="Chance that a motion cue will play when the primary audio cue changes. At 100% a motion cue is always picked; at 0% motion is suppressed and fixtures return to their home position. Manual motion selection always plays regardless of this value."
+            disabled={isLoading || !motionGloballyEnabled}
+            notLoaded={notLoaded.has('audioProbability')}
+            onChange={audioProbability.onChange}
+            onCommit={audioProbability.onCommit}
+          />
+        </section>
       </div>
     </div>
   )
