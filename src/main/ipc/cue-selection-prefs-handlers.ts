@@ -17,7 +17,11 @@ import {
 import { validateCueGroupSelectionMode, validateNumberInRange } from './inputValidation'
 import type { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
 import type { CueDomain } from '../../services/configuration/cueDomainTypes'
-import { readMotionDomainPrefs } from '../controllers/cueRuntimeDomains'
+import {
+  readMotionDomainPrefs,
+  readSwitchTimerRange,
+  type SwitchTimerDomain,
+} from '../controllers/cueRuntimeDomains'
 import { createLogger } from '../../shared/logger'
 import { RB3_SWITCH_TIMER_SEC_MAX, RB3_SWITCH_TIMER_SEC_MIN } from '../../shared/rb3SwitchTimer'
 const log = createLogger('cue-selection-prefs-handlers')
@@ -143,7 +147,67 @@ const LIGHTING_SELECTION_MODES: readonly LightingSelectionModeSpec[] = [
 ]
 
 /**
- * IPC handlers for cue selection preferences (consistency window, motion min-hold, group selection mode).
+ * One RB3 switch timer range: the lighting group rotation or the motion re-roll. Each is stored on
+ * its own domain and read, validated and persisted the same way.
+ */
+interface SwitchTimerSpec {
+  prefsDomain: SwitchTimerDomain
+  /** Prefix of the validation labels, which name the bound that failed. */
+  validationLabel: string
+  channels: { get: string; set: string }
+}
+
+const SWITCH_TIMERS: readonly SwitchTimerSpec[] = [
+  {
+    prefsDomain: 'rb3',
+    validationLabel: 'rb3LightingSwitchTimer',
+    channels: {
+      get: LIGHT.GET_RB3_LIGHTING_SWITCH_TIMER,
+      set: LIGHT.SET_RB3_LIGHTING_SWITCH_TIMER,
+    },
+  },
+  {
+    prefsDomain: 'rb3Motion',
+    validationLabel: 'rb3MotionCueDuration',
+    channels: { get: LIGHT.GET_RB3_MOTION_CUE_DURATION, set: LIGHT.SET_RB3_MOTION_CUE_DURATION },
+  },
+]
+
+/** The get and set handlers for one switch timer range, each bound 1-600 s and stored ordered. */
+function registerSwitchTimerHandlers(
+  ipcMain: IpcMain,
+  controllerManager: ControllerManager,
+  spec: SwitchTimerSpec,
+): void {
+  // The runtime's own reader, so the preferences UI and the runtime report the same range for a
+  // missing key.
+  handleInvoke(ipcMain, spec.channels.get, log, async () => {
+    return {
+      success: true,
+      ...readSwitchTimerRange(controllerManager.getConfig(), spec.prefsDomain),
+    }
+  })
+
+  handleInvoke(ipcMain, spec.channels.set, log, async (_, range: unknown) => {
+    const r = range as { min?: unknown; max?: unknown }
+    const [lo, hi] = [RB3_SWITCH_TIMER_SEC_MIN, RB3_SWITCH_TIMER_SEC_MAX]
+    const minV = validateNumberInRange(r?.min, lo, hi, `${spec.validationLabel}Min`)
+    const maxV = validateNumberInRange(r?.max, lo, hi, `${spec.validationLabel}Max`)
+    if (!minV.ok) return ipcError(new Error(minV.error))
+    if (!maxV.ok) return ipcError(new Error(maxV.error))
+    // Keep the range ordered so the countdown draw never inverts.
+    const min = Math.min(minV.value, maxV.value)
+    const max = Math.max(minV.value, maxV.value)
+    await controllerManager
+      .getConfig()
+      .updateCueDomain(spec.prefsDomain, { cueDurationMin: min, cueDurationMax: max })
+    return { success: true, min, max }
+  })
+}
+
+/**
+ * IPC handlers for cue selection preferences (consistency window, motion min-hold, RB3 switch
+ * timers, group selection mode).
  * Persists via ConfigurationManager and propagates to CueRegistry where applicable.
  */
 export function setupCueSelectionPrefsHandlers(
@@ -230,26 +294,9 @@ export function setupCueSelectionPrefsHandlers(
     return { success: true, lifetimeMs: readCueMaxLifetimeMs() }
   })
 
-  handleInvoke(ipcMain, LIGHT.GET_RB3_MOTION_CUE_DURATION, log, async () => {
-    const domain = controllerManager.getConfig().getPreference('cueDomains').rb3Motion
-    return { success: true, min: domain.cueDurationMin ?? 5, max: domain.cueDurationMax ?? 20 }
-  })
-
-  handleInvoke(ipcMain, LIGHT.SET_RB3_MOTION_CUE_DURATION, log, async (_, range: unknown) => {
-    const r = range as { min?: unknown; max?: unknown }
-    const [lo, hi] = [RB3_SWITCH_TIMER_SEC_MIN, RB3_SWITCH_TIMER_SEC_MAX]
-    const minV = validateNumberInRange(r?.min, lo, hi, 'rb3MotionCueDurationMin')
-    const maxV = validateNumberInRange(r?.max, lo, hi, 'rb3MotionCueDurationMax')
-    if (!minV.ok) return ipcError(new Error(minV.error))
-    if (!maxV.ok) return ipcError(new Error(maxV.error))
-    // Keep the range ordered so the countdown draw never inverts.
-    const min = Math.min(minV.value, maxV.value)
-    const max = Math.max(minV.value, maxV.value)
-    await controllerManager
-      .getConfig()
-      .updateCueDomain('rb3Motion', { cueDurationMin: min, cueDurationMax: max })
-    return { success: true, min, max }
-  })
+  for (const spec of SWITCH_TIMERS) {
+    registerSwitchTimerHandlers(ipcMain, controllerManager, spec)
+  }
 
   for (const spec of LIGHTING_SELECTION_MODES) {
     handleInvoke(ipcMain, spec.channels.get, log, async () => {

@@ -127,6 +127,8 @@ export const LIGHT = {
   SET_RB3_MOTION_CUE_MIN_HOLD_MS: 'set-rb3-motion-cue-min-hold-ms',
   GET_RB3_MOTION_CUE_DURATION: 'get-rb3-motion-cue-duration',
   SET_RB3_MOTION_CUE_DURATION: 'set-rb3-motion-cue-duration',
+  GET_RB3_LIGHTING_SWITCH_TIMER: 'get-rb3-lighting-switch-timer',
+  SET_RB3_LIGHTING_SWITCH_TIMER: 'set-rb3-lighting-switch-timer',
   SET_CUE_GROUP_SELECTION_MODE: 'set-cue-group-selection-mode',
   GET_CUE_GROUP_SELECTION_MODE: 'get-cue-group-selection-mode',
   SET_RB3_CUE_GROUP_SELECTION_MODE: 'set-rb3-cue-group-selection-mode',

@@ -81,6 +81,14 @@ export interface CueSelectionInvokeMap {
     request: { min: number; max: number }
     response: { success: true; min: number; max: number } | IpcErrorResult
   }
+  [LIGHT.GET_RB3_LIGHTING_SWITCH_TIMER]: {
+    request: void
+    response: { success: true; min: number; max: number } | IpcErrorResult
+  }
+  [LIGHT.SET_RB3_LIGHTING_SWITCH_TIMER]: {
+    request: { min: number; max: number }
+    response: { success: true; min: number; max: number } | IpcErrorResult
+  }
   [LIGHT.SET_CUE_GROUP_SELECTION_MODE]: {
     request: 'oncePerSong' | 'withinSong'
     response: { success: true; mode: 'oncePerSong' | 'withinSong' } | IpcErrorResult

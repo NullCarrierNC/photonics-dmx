@@ -65,6 +65,12 @@ export const getRb3MotionCueDuration = () =>
 export const setRb3MotionCueDuration = (range: { min: number; max: number }) =>
   window.api.invoke(LIGHT.SET_RB3_MOTION_CUE_DURATION, range)
 
+export const getRb3LightingSwitchTimer = () =>
+  window.api.invoke(LIGHT.GET_RB3_LIGHTING_SWITCH_TIMER, undefined)
+
+export const setRb3LightingSwitchTimer = (range: { min: number; max: number }) =>
+  window.api.invoke(LIGHT.SET_RB3_LIGHTING_SWITCH_TIMER, range)
+
 export const getCueGroupSelectionMode = () =>
   window.api.invoke(LIGHT.GET_CUE_GROUP_SELECTION_MODE, undefined)
 
