@@ -998,8 +998,9 @@ function runsCoverage(text, texts, following = new Set()) {
 }
 
 /**
- * The scripts, hooks and workflows that run Jest with coverage in the base, since those runs are
- * what hold the thresholds.
+ * The scripts and workflows that run Jest with coverage in the base, since those runs are what
+ * hold the thresholds. A git hook is free to run the tests without coverage, since CI's coverage
+ * run holds them.
  * @param {Map<string, string>} current shell text by where it lives, such as `package.json test`
  *   or `.husky/pre-push`
  * @param {Map<string, string>} base the same, as the base has it
@@ -1009,7 +1010,7 @@ function droppedCoverageRuns(current, base) {
   /** @type {string[]} */
   const lines = []
   for (const [where, text] of base) {
-    if (!runsCoverage(text, base)) continue
+    if (where.startsWith('.husky/') || !runsCoverage(text, base)) continue
     const now = current.get(where)
     if (now === undefined) {
       lines.push(`${where} is gone, and the base runs Jest with coverage there`)
@@ -1023,7 +1024,7 @@ function droppedCoverageRuns(current, base) {
 /**
  * @param {Record<string, string> | undefined} scripts package.json's scripts
  * @returns {string[]} a line when `test:coverage` does not switch coverage on, since that script is
- *   what the pre-push hook and CI run to enforce the thresholds
+ *   what CI runs to enforce the thresholds
  */
 function testCoverageScriptProblems(scripts) {
   const script = scripts?.['test:coverage']

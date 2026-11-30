@@ -95,6 +95,16 @@ function projectsFor(path) {
 const RELATIVE_IMPORT = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g
 
 /**
+ * Whether a changed path is one the cue sim check reads: bundled data, the fingerprints, the tools
+ * that run the simulation, or the source it runs.
+ * @param {string} path
+ * @param {Set<string>} cueSimSources the source the cue sim runs, from importClosure(CUE_SIM_ENTRY)
+ */
+function touchesCueSim(path, cueSimSources) {
+  return (CUE_SIM_INPUTS.test(path) && !isTestPath(path)) || cueSimSources.has(path)
+}
+
+/**
  * The repository paths a module reaches through relative imports, re-exports and requires, itself
  * included. A specifier resolves to the path with .ts or .tsx, its index.ts, or the path itself.
  * @param {string} entry repository path of the module
@@ -162,9 +172,7 @@ function planChecks(changes, cueSimSources) {
     testFiles: present.filter((path) => path.startsWith('src/') && CODE.test(path)),
     signingTests: SIGNING_TESTS,
     dependencyChecks: changes.some(({ path }) => DEPENDENCY_INPUTS.test(path)),
-    cueSim: changes.some(
-      ({ path }) => (CUE_SIM_INPUTS.test(path) && !isTestPath(path)) || cueSimSources.has(path),
-    ),
+    cueSim: changes.some(({ path }) => touchesCueSim(path, cueSimSources)),
     cueVersions: changes.some(({ path }) => CUE_VERSION_INPUTS.test(path)),
     knip: changes.some(({ path }) => KNIP_INPUTS.test(path) || CODE.test(path)),
   }
@@ -242,4 +250,5 @@ module.exports = {
   parseNameStatus,
   projectsFor,
   pushGateSteps,
+  touchesCueSim,
 }

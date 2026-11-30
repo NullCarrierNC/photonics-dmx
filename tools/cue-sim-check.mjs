@@ -4,10 +4,12 @@
  * its fixed run lights, and every changed bundled file to a higher cueVersion, with the rules in
  * cueSimCore.cjs. `--pushed` reads the refs of a push from stdin, CI names its base in
  * `CUE_VERSION_BASE_REF`, and `--write` rewrites the fingerprint list from the fixed runs alone.
- * `--staged` checks only the cueVersion of the staged bundled files.
+ * `--staged` checks only the cueVersion of the staged bundled files. With `--pushed` the cues are
+ * simulated only when a pushed commit changes a path the simulation reads, as touchesCueSim in
+ * verifyQuickCore.cjs decides.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
@@ -33,12 +35,14 @@ const {
 } = require('./cueSimCore.cjs')
 const { readPushedFeed } = require('./coverageThresholdCore.cjs')
 const { runCues } = require('./cueSimWatchdog.cjs')
+const { CUE_SIM_ENTRY, importClosure, touchesCueSim } = require('./verifyQuickCore.cjs')
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const LIST = 'metrics/cue-sim-fingerprints.txt'
 const NODE_DATA = 'resources/defaults/node-data'
 const WRITE = 'npm run cue-sim:check -- --write'
 const STAGED = process.argv.includes('--staged')
+const PUSHED = process.argv.includes('--pushed')
 const WRITING = process.argv.includes('--write')
 /** A cue runs in well under a second, so one past this is stuck. */
 const CUE_TIMEOUT_MS = 30_000
@@ -103,7 +107,7 @@ function stagedFiles() {
  *   cueVersion bump
  */
 function checkCueVersions(staged) {
-  const feed = process.argv.includes('--pushed') ? readPushedFeed(readFileSync(0, 'utf8')) : null
+  const feed = PUSHED ? readPushedFeed(readFileSync(0, 'utf8')) : null
   const {
     bases,
     problems: baseProblems,
@@ -220,6 +224,27 @@ if (baseProblems.length + versionProblems.length + mergeProblems.length > 0) pro
 const held = [...new Set(bases.map(({ against }) => against))].join(', ')
 console.log(`Cue versions: no bundled file changed without a bump against ${held}`)
 if (STAGED) process.exit(0)
+
+/** Whether a pushed commit changes a path the simulation reads, or git cannot say. */
+function pushChangesCueSimInputs() {
+  /** @param {string} path @returns {string | null} */
+  const readSource = (path) => {
+    const file = join(root, path)
+    return existsSync(file) && statSync(file).isFile() ? readFileSync(file, 'utf8') : null
+  }
+  const sources = importClosure(CUE_SIM_ENTRY, readSource)
+  return bases.some(({ base, commit }) => {
+    const diff = git(['diff', '--name-only', '--no-renames', base, ...(commit ? [commit] : [])])
+    if (diff === null) return true
+    return diff.split('\n').some((path) => path !== '' && touchesCueSim(path, sources))
+  })
+}
+if (PUSHED && !WRITING && !pushChangesCueSimInputs()) {
+  console.log(
+    'Cue timelines: no pushed commit changes a cue file or the source the simulation runs',
+  )
+  process.exit(0)
+}
 
 const cues = bundledCues()
 // The odd-row runs record nothing, so `--write` skips them.

@@ -398,7 +398,7 @@ describe('coverage-threshold-check on the tests Jest runs', () => {
     )
   })
 
-  it('fails a pushed hook that runs the tests without coverage', () => {
+  it('passes a pushed hook that runs the tests without coverage', () => {
     const repo = fixture()
     const remote = repo.commit({ '.husky/pre-push': 'npm run test:coverage -- --randomize\n' })
     const head = repo.commit({ '.husky/pre-push': 'npm test -- --randomize\n' })
@@ -408,9 +408,27 @@ describe('coverage-threshold-check on the tests Jest runs', () => {
       `refs/heads/development ${head} refs/heads/development ${remote}\n`,
     )
 
+    expect(out).not.toContain('does not run Jest with coverage')
+    expect(status).toBe(0)
+  })
+
+  it('fails a pushed workflow that runs the tests without coverage', () => {
+    const repo = fixture()
+    const workflow = (command: string): string =>
+      `jobs:\n  test:\n    steps:\n      - run: ${command}\n`
+    const remote = repo.commit({
+      '.github/workflows/verify.yml': workflow('npm run test:coverage'),
+    })
+    const head = repo.commit({ '.github/workflows/verify.yml': workflow('npm test') })
+
+    const { status, out } = repo.run(
+      undefined,
+      `refs/heads/development ${head} refs/heads/development ${remote}\n`,
+    )
+
     expect(status).toBe(1)
     expect(out).toContain(
-      'refs/heads/development: .husky/pre-push does not run Jest with coverage, and the base does, against refs/heads/development on the remote',
+      'refs/heads/development: .github/workflows/verify.yml does not run Jest with coverage, and the base does, against refs/heads/development on the remote',
     )
   })
 

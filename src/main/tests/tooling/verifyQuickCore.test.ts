@@ -354,27 +354,33 @@ describe('pushGateSteps', () => {
       expect.arrayContaining([
         'npm run lint:check',
         'npm run format:check',
-        'npx electron-vite build',
-        'npm run bundle-deps:check',
+        'npm run type-escape:budget -- --typecheck',
         'npm run knip:budget',
         'npm run cue-sim:check',
         'npm run cue-version:manifest',
         'npm run coverage:check',
-        'npm run audit:check',
-        'npm run test:coverage -- --randomize',
+        'npm test -- --randomize',
       ]),
     )
   })
 
-  it('runs every npm script the CI source checks run', () => {
+  it('runs every npm script the CI source checks run, apart from the CI-only ones', () => {
     const workflow = readFileSync(join(repository, '.github/workflows/verify.yml'), 'utf8')
-    const ci = [...workflow.matchAll(/^\s+run: (npm run [\w:-]+)\s*$/gm)].map((match) => match[1])
+    const ci = [
+      ...workflow.matchAll(/^\s+run: (npm run [\w:-]+(?: -- (?:--[\w-]+ ?)+)?)\s*$/gm),
+    ].map((match) => match[1])
     const hook = readFileSync(join(repository, '.husky/pre-push'), 'utf8')
     const names = pushGateSteps(hook).steps.map((step: Step) => step.name)
 
-    expect(ci).toContain('npm run bundle-deps:check')
+    const ciOnly = [
+      'npm run bundle-deps:check',
+      'npm run lockfile:check',
+      'npm run overrides:check',
+      'npm run audit:check',
+    ]
     expect(ci).toContain('npm run cue-version:manifest')
-    expect(names).toEqual(expect.arrayContaining(ci))
+    expect(ci).toEqual(expect.arrayContaining(ciOnly))
+    expect(names).toEqual(expect.arrayContaining(ci.filter((name) => !ciOnly.includes(name))))
   })
 })
 

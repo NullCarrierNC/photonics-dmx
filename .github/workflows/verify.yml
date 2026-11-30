@@ -40,14 +40,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Lint
+      - name: Lint and explicit any budget
         run: npm run lint:check
 
       - name: Format check
         run: npm run format:check
 
-      - name: Typecheck
-        run: npm run typecheck
+      - name: Typecheck and type escape budget
+        run: npm run type-escape:budget -- --typecheck
 
       # Typecheck is not bundling, so a rollup or terser failure is invisible until a version tag
       # asks for an artifact. electron-vite build rather than npm run build, which typechecks again.
@@ -56,12 +56,6 @@ jobs:
 
       - name: The bundle requires no dev-only package as it loads
         run: npm run bundle-deps:check
-
-      - name: Explicit any budget
-        run: npm run any:budget
-
-      - name: Type escape budget
-        run: npm run type-escape:budget
 
       - name: Knip budget
         run: npm run knip:budget
