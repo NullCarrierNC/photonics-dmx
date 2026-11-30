@@ -1,8 +1,8 @@
 /**
- * End-to-end RB3 game mode: the real Rb3StageKitCueProcessor + Rb3GameModeManager drive a primary-cue
- * switch on the first Light-1 (led-1) edge AFTER the dwell timer elapses — never before, and not on any
- * other LED. Each switch rotates the primary group (stamped on the dispatched frame) and re-rolls motion
- * via requestMotionRepick. A controllable clock stands in for the monotonic timer.
+ * End-to-end RB3 game mode: the real Rb3StageKitCueProcessor + Rb3GameModeManager fire each switch on
+ * the first Light-1 (led-1) edge AFTER its own timer elapses, never before, and not on any other LED.
+ * The lighting timer rotates the primary group (stamped on the dispatched frame) and the motion timer
+ * re-rolls motion via requestMotionRepick. A controllable clock stands in for the monotonic timer.
  */
 let mockNowMs = 0
 jest.mock('../../../shared/time', () => ({
@@ -118,6 +118,7 @@ describe('RB3 game-mode integration (processor + manager + runtime)', () => {
     const emitter = new EventEmitter()
     const proc = new Rb3StageKitCueProcessor(runtime, {
       keepaliveMs: null,
+      getLightingSwitchDurationRangeSec: () => DURATION,
       getMotionSwitchDurationRangeSec: () => DURATION,
       getPrimaryGroupPool: () => ['g1', 'g2'],
       onPrimaryCueChange,
@@ -140,6 +141,82 @@ describe('RB3 game-mode integration (processor + manager + runtime)', () => {
     const rb3Frames = handleCue.mock.calls.filter((c) => c[0] === CueType.RB3)
     const lastFrame = rb3Frames.at(-1)![1] as { preferredCueGroup?: string }
     expect(lastFrame.preferredCueGroup).toBe(rotated)
+  })
+
+  function gameModeRuntime() {
+    const requestMotionRepick = jest.fn()
+    const runtime = {
+      notifySongStart: jest.fn(),
+      notifySongEnd: jest.fn(),
+      handleCue: jest.fn(async () => {}),
+      handleSongEvent: jest.fn(),
+      requestMotionRepick,
+    } as unknown as CueRuntime
+    return { runtime, requestMotionRepick }
+  }
+
+  it('rotates the group and re-rolls motion on their own timers', () => {
+    const { runtime, requestMotionRepick } = gameModeRuntime()
+    const onPrimaryCueChange = jest.fn()
+    const onGameModeScheduleChange = jest.fn()
+    mockNowMs = 0
+    const emitter = new EventEmitter()
+    const proc = new Rb3StageKitCueProcessor(runtime, {
+      keepaliveMs: null,
+      getLightingSwitchDurationRangeSec: () => ({ min: 10, max: 10 }),
+      getMotionSwitchDurationRangeSec: () => ({ min: 3, max: 3 }),
+      getPrimaryGroupPool: () => ['g1', 'g2'],
+      onPrimaryCueChange,
+      onGameModeScheduleChange,
+    })
+    proc.startListening(emitter)
+    let lit = false
+    const toggleLight1 = () => {
+      lit = !lit
+      emitter.emit('stagekit:data', colourPacket('red', lit ? [0] : []))
+    }
+
+    toggleLight1() // song start, led-1 on
+    onPrimaryCueChange.mockClear()
+    const shown = onGameModeScheduleChange.mock.calls.length
+
+    mockNowMs = 3500
+    proc.tick()
+    toggleLight1()
+    expect(requestMotionRepick).toHaveBeenCalledTimes(1)
+    expect(onPrimaryCueChange).not.toHaveBeenCalled()
+    expect(onGameModeScheduleChange).toHaveBeenCalledTimes(shown)
+
+    mockNowMs = 10500
+    proc.tick()
+    toggleLight1()
+    expect(onPrimaryCueChange).toHaveBeenCalledTimes(1)
+    expect(requestMotionRepick).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps re-rolling motion with the group held for the whole song', () => {
+    const { runtime, requestMotionRepick } = gameModeRuntime()
+    const onPrimaryCueChange = jest.fn()
+    mockNowMs = 0
+    const emitter = new EventEmitter()
+    const proc = new Rb3StageKitCueProcessor(runtime, {
+      keepaliveMs: null,
+      getLightingSwitchDurationRangeSec: () => DURATION,
+      getMotionSwitchDurationRangeSec: () => DURATION,
+      getPrimaryGroupPool: () => ['g1', 'g2'],
+      getRotationEnabled: () => false,
+      onPrimaryCueChange,
+    })
+    proc.startListening(emitter)
+
+    emitter.emit('stagekit:data', colourPacket('red', [0]))
+    onPrimaryCueChange.mockClear()
+    mockNowMs = 6000
+    proc.tick()
+    emitter.emit('stagekit:data', colourPacket('red', []))
+
+    expect(requestMotionRepick).toHaveBeenCalledTimes(1)
+    expect(onPrimaryCueChange).not.toHaveBeenCalled()
   })
 
   it('reaches a real cue handler through ChainCueRuntime and picks a motion cue', () => {

@@ -4,15 +4,22 @@ import { DwellTimer, type DwellSchedulePayload } from './dwellTimer'
 /** Countdown state pushed to the renderer for the RB3 primary-cue countdown display. */
 export type Rb3GameModeSchedulePayload = DwellSchedulePayload
 
+/** A switch-timer range in seconds, read each time its countdown is drawn. */
+type RangeSec = () => { min: number; max: number }
+
 /** What the game mode manager reads its pool and timing from, and calls on a switch. */
 interface Rb3GameModeOptions {
   getPrimaryGroupPool: () => string[]
-  getDurationRangeSec: () => { min: number; max: number }
+  /** The lighting rotation range. Omitted, the primary group is held for the whole song. */
+  getLightingRangeSec?: RangeSec
+  /** The motion re-roll range. Omitted, motion is never re-rolled. */
+  getMotionRangeSec?: RangeSec
   onSwitchDue: () => void
   /**
    * Read live on every tick and Light-1 edge: false is the RB3 lighting domain's `oncePerSong`
-   * mode, where `start()` still picks a group but no switch is armed or fired and no countdown is
-   * shown. Reading it live means a change mid-song takes effect without a restart. Omitted, true.
+   * mode, where `start()` still picks a group but no lighting switch is armed or fired and no
+   * countdown is shown. Reading it live means a change mid-song takes effect without a restart. It
+   * gates the lighting timer only, so motion keeps re-rolling whatever it returns. Omitted, true.
    */
   getRotationEnabled?: () => boolean
   /** Picks the primary group from a pool, by the RB3 lighting group weights. Omitted, at random. */
@@ -20,29 +27,33 @@ interface Rb3GameModeOptions {
 }
 
 /**
- * Drives RB3 "game mode" primary-cue rotation. RB3E sends no cue-change signal, so a dwell drawn
- * from a [min, max] second range arms a pending switch once it elapses, and the switch fires on the
- * next StageKit Light-1 (led-1) edge. On each switch it rotates the primary cue GROUP, since RB3 has
- * a single cueType, and re-rolls motion via `onSwitchDue`, where the handler owns the probability and
- * min-hold gated re-pick. The countdown is a {@link DwellTimer}, the same one
- * {@link AudioGameModeManager} runs on beats and cue types.
+ * Drives RB3 "game mode" primary-cue rotation and motion re-rolls. RB3E sends no cue-change signal,
+ * so each runs on its own {@link DwellTimer}: a dwell drawn from that timer's [min, max] second
+ * range arms a pending switch once it elapses, and the switch fires on the next StageKit Light-1
+ * (led-1) edge. The lighting timer rotates the primary cue GROUP, since RB3 has a single cueType,
+ * and is the countdown the renderer shows. The motion timer re-rolls motion via `onSwitchDue`, where
+ * the handler owns the probability and min-hold gated re-pick. {@link AudioGameModeManager} runs
+ * the same timer on beats and cue types.
  */
 export class Rb3GameModeManager {
   private started = false
   private primaryGroupId = ''
-  private readonly dwell = new DwellTimer()
+  private readonly lighting = new DwellTimer()
+  private readonly motion = new DwellTimer()
   /** Whether rotation was off when its gate was last read. */
   private lightingPinned = false
   private onPrimaryCueChange: ((groupId: string | null) => void) | null = null
   private readonly getPrimaryGroupPool: () => string[]
-  private readonly getDurationRangeSec: () => { min: number; max: number }
+  private readonly getLightingRangeSec: RangeSec | undefined
+  private readonly getMotionRangeSec: RangeSec | undefined
   private readonly onSwitchDue: () => void
   private readonly getRotationEnabled: () => boolean
   private readonly pickGroup: (pool: string[]) => string | undefined
 
   constructor(options: Rb3GameModeOptions) {
     this.getPrimaryGroupPool = options.getPrimaryGroupPool
-    this.getDurationRangeSec = options.getDurationRangeSec
+    this.getLightingRangeSec = options.getLightingRangeSec
+    this.getMotionRangeSec = options.getMotionRangeSec
     this.onSwitchDue = options.onSwitchDue
     this.getRotationEnabled = options.getRotationEnabled ?? (() => true)
     this.pickGroup = options.pickGroup ?? pickRandom
@@ -52,20 +63,23 @@ export class Rb3GameModeManager {
     this.onPrimaryCueChange = cb
   }
 
+  /** The lighting rotation countdown. The motion timer is not shown. */
   public setOnScheduleChange(cb: ((info: Rb3GameModeSchedulePayload) => void) | null): void {
-    this.dwell.setOnChange(cb)
+    this.lighting.setOnChange(cb)
   }
 
   public getActivePrimaryGroupId(): string {
     return this.primaryGroupId
   }
 
-  /** Begin scheduling (call on song start): pick an initial primary group and arm a fresh countdown. */
+  /** Begin scheduling (call on song start): pick an initial primary group and arm both countdowns. */
   public start(): void {
     this.started = true
-    this.dwell.clearPending()
+    this.lighting.clearPending()
+    this.motion.clearPending()
     this.primaryGroupId = this.pickGroup(this.getPrimaryGroupPool()) ?? ''
-    this.scheduleNext()
+    this.scheduleLighting()
+    this.scheduleMotion()
     this.lightingPinned = !this.getRotationEnabled()
     this.onPrimaryCueChange?.(this.primaryGroupId || null)
     this.emitSchedule()
@@ -74,59 +88,71 @@ export class Rb3GameModeManager {
   /** Stop scheduling (call on song end). Clears the renderer countdown. */
   public stop(): void {
     this.started = false
-    this.dwell.clearPending()
-    this.dwell.emitCleared()
+    this.lighting.clearPending()
+    this.motion.clearPending()
+    this.lighting.emitCleared()
   }
 
-  /** Run on the ~30 Hz keepalive tick: arm a pending switch once the countdown has elapsed. */
+  /** Run on the ~30 Hz keepalive tick: arm each pending switch once its countdown has elapsed. */
   public tick(): void {
     if (!this.started) return
-    if (this.lightingRotatesNow()) {
-      this.dwell.armIfElapsed()
+    if (this.lightingRotatesNow() && this.lighting.isScheduled) {
+      this.lighting.armIfElapsed()
+    }
+    if (this.motion.isScheduled) {
+      this.motion.armIfElapsed()
     }
   }
 
   /**
-   * Read the rotation gate. Pinning the group drops a pending switch and clears the countdown, and
-   * un-pinning it starts a whole fresh dwell, so a switch never fires on a deadline that ran out
-   * while the group was pinned.
+   * Read the rotation gate. Pinning the group drops a pending lighting switch and clears the
+   * countdown, and un-pinning it starts a whole fresh lighting dwell, so a switch never fires on a
+   * deadline that ran out while the group was pinned. The motion timer is not touched.
    */
   private lightingRotatesNow(): boolean {
     const rotates = this.getRotationEnabled()
     if (!rotates && !this.lightingPinned) {
-      this.dwell.clearPending()
-      this.dwell.emitCleared()
+      this.lighting.clearPending()
+      this.lighting.emitCleared()
     } else if (rotates && this.lightingPinned) {
-      this.scheduleNext()
-      this.dwell.emit()
+      this.scheduleLighting()
+      this.lighting.emit()
     }
     this.lightingPinned = !rotates
     return rotates
   }
 
   /**
-   * Run on any Light-1 (led-1 / led-1-off) edge: once the countdown has elapsed, rotate the primary
-   * group, re-arm the timer, and re-roll motion. A no-op until the timer elapses, so edges before the
-   * deadline are ignored, and a no-op while rotation is off. Emission order per switch: primary
-   * change (only when the group actually changes), then schedule, then motion re-roll, matching the
-   * audio flow.
+   * Run on any Light-1 (led-1 / led-1-off) edge: fire each timer whose countdown has elapsed. A due
+   * lighting switch rotates the primary group and re-arms the lighting timer, and a due motion
+   * switch re-arms the motion timer and re-rolls motion. Edges before a deadline are ignored, and
+   * the lighting switch never fires while rotation is off. When both are due on one edge the
+   * emission order is primary change (only when the group actually changes), then schedule, then
+   * motion re-roll, matching the audio flow.
    */
   public notifyLight1Edge(): void {
-    if (!this.started || !this.lightingRotatesNow() || !this.dwell.isPending) return
-    this.dwell.clearPending()
-    const changed = this.switchToNextGroup()
-    this.scheduleNext()
-    if (changed) {
-      this.onPrimaryCueChange?.(this.primaryGroupId || null)
+    if (!this.started) return
+    if (this.lightingRotatesNow() && this.lighting.isPending) {
+      this.lighting.clearPending()
+      const changed = this.switchToNextGroup()
+      this.scheduleLighting()
+      if (changed) {
+        this.onPrimaryCueChange?.(this.primaryGroupId || null)
+      }
+      this.lighting.emit()
     }
-    this.dwell.emit()
-    this.onSwitchDue()
+    if (this.motion.isPending) {
+      this.motion.clearPending()
+      this.scheduleMotion()
+      this.onSwitchDue()
+    }
   }
 
   /**
    * Re-validate the active primary group against the current pool WITHOUT restarting a still-valid
    * run (e.g. after the user toggles enabled groups). Leaves a still-eligible group and its timer
-   * running, and only re-picks and reschedules when the active group left the pool.
+   * running, and only re-picks and reschedules the lighting timer when the active group left the
+   * pool. The motion timer keeps its countdown either way.
    */
   public ensureValidPrimary(): void {
     if (!this.started) return
@@ -136,8 +162,8 @@ export class Rb3GameModeManager {
       return
     }
     this.primaryGroupId = this.pickGroup(pool) ?? ''
-    this.dwell.clearPending()
-    this.scheduleNext()
+    this.lighting.clearPending()
+    this.scheduleLighting()
     this.onPrimaryCueChange?.(this.primaryGroupId || null)
     this.emitSchedule()
   }
@@ -159,14 +185,21 @@ export class Rb3GameModeManager {
   /** Tell the renderer the countdown, or that there is none while the group is pinned. */
   private emitSchedule(): void {
     if (this.lightingPinned) {
-      this.dwell.emitCleared()
+      this.lighting.emitCleared()
     } else {
-      this.dwell.emit()
+      this.lighting.emit()
     }
   }
 
-  private scheduleNext(): void {
-    const { min, max } = this.getDurationRangeSec()
-    this.dwell.schedule(min, max)
+  private scheduleLighting(): void {
+    if (!this.getLightingRangeSec) return
+    const { min, max } = this.getLightingRangeSec()
+    this.lighting.schedule(min, max)
+  }
+
+  private scheduleMotion(): void {
+    if (!this.getMotionRangeSec) return
+    const { min, max } = this.getMotionRangeSec()
+    this.motion.schedule(min, max)
   }
 }

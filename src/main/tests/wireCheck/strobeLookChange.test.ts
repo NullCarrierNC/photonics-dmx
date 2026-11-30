@@ -25,6 +25,7 @@ jest.mock('../../../photonics-dmx/processors/Rb3StageKitCueProcessor', () => {
     ) {
       super(runtime, {
         ...options,
+        getLightingSwitchDurationRangeSec: () => ({ min: 0.3, max: 0.3 }),
         getMotionSwitchDurationRangeSec: () => ({ min: 0.3, max: 0.3 }),
         getPrimaryGroupPool: () => ['rb3-stagekit', 'rb3-glow'],
         getRotationEnabled: () => true,
