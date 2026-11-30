@@ -113,6 +113,8 @@ export const LIGHT = {
   GET_CUE_CONSISTENCY_WINDOW: 'get-cue-consistency-window',
   GET_MOTION_CUE_MIN_HOLD_MS: 'get-motion-cue-min-hold-ms',
   SET_MOTION_CUE_MIN_HOLD_MS: 'set-motion-cue-min-hold-ms',
+  GET_AUDIO_MOTION_CUE_MIN_HOLD_MS: 'get-audio-motion-cue-min-hold-ms',
+  SET_AUDIO_MOTION_CUE_MIN_HOLD_MS: 'set-audio-motion-cue-min-hold-ms',
   GET_YARG_FALLBACK_CUE_TIME_MS: 'get-yarg-fallback-cue-time-ms',
   SET_YARG_FALLBACK_CUE_TIME_MS: 'set-yarg-fallback-cue-time-ms',
   GET_YARG_CUE_MAX_LIFETIME_MS: 'get-yarg-cue-max-lifetime-ms',

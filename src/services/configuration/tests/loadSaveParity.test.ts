@@ -85,8 +85,9 @@ const OUT_OF_RANGE: Array<[string, unknown]> = [
   ['globalDmxPublishingRateHz', 0.001],
   ['globalDmxPublishingRateHz', 1],
   ['globalDmxPublishingRateHz', 500],
-  ['cueConsistencyWindow', 1e9],
-  ['cueConsistencyWindow', -5],
+  ['cueDomains.yarg.consistencyWindowMs', 1e9],
+  ['cueDomains.yarg.consistencyWindowMs', -5],
+  ['cueDomains.yarg.consistencyWindowMs', 2500.6],
   ['yargFallbackCueTimeMs', -5],
   ['yargFallbackCueTimeMs', 9e9],
   ['yargCueMaxLifetimeMs', 1e12],
@@ -117,6 +118,7 @@ const NOT_A_NUMBER: Array<[string, unknown]> = [
   ['globalDmxPublishingRateHz', '30'],
   ['brightness.low', '40'],
   ['brightness.max', null],
+  ['cueDomains.yarg.consistencyWindowMs', '2500'],
   ...WINDOW_KEYS.flatMap(
     (key): Array<[string, unknown]> => [
       [`${key}.width`, '800'],
@@ -212,7 +214,7 @@ describe('a stored preference outside the range the save holds it to', () => {
 
   it.each([
     ['globalDmxPublishingRateHz', 1, 10],
-    ['cueConsistencyWindow', 1e9, 300000],
+    ['cueDomains.yarg.consistencyWindowMs', 1e9, 2500],
     ['brightness.max', -3, 0],
     ['windowState.height', -10, 1],
     ['stageKitPrefs.yargPriority', 'garbage', 'random'],

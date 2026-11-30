@@ -119,6 +119,7 @@ export {
 export {
   getAudioCueGroups,
   getAudioMotionCueGroups,
+  getAudioMotionCueMinHoldMs,
   getAudioMotionCueProbabilityPercent,
   getAudioMotionGroupSelectionMode,
   getAvailableAudioCues,
@@ -147,6 +148,7 @@ export {
   getYargFallbackCueTimeMs,
   getYargMotionCueGroups,
   getYargMotionGroupSelectionMode,
+  setAudioMotionCueMinHoldMs,
   setAudioMotionCueProbabilityPercent,
   setAudioMotionGroupSelectionMode,
   setCueConsistencyWindow,

@@ -1,6 +1,6 @@
 /**
- * IPC tests for the RB3 motion preference channels (probability, min-hold, switch-timer duration)
- * and the RB3 lighting switch timer.
+ * IPC tests for the RB3 motion preference channels (probability, min-hold, switch-timer duration),
+ * the RB3 lighting switch timer, and the minimum hold of each motion domain.
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { LIGHT } from '../../../shared/ipcChannels'
@@ -19,14 +19,22 @@ const rb3Motion: {
 
 const rb3: { cueDurationMin?: number; cueDurationMax?: number } = {}
 
+const yargMotion: { minimumHoldMs?: number } = {}
+const audioMotion: { minimumHoldMs?: number } = {}
+
+const domains: Record<string, Record<string, unknown>> = { rb3, rb3Motion, yargMotion, audioMotion }
+
 const mockConfig = {
   getPreference: jest.fn().mockImplementation((key: unknown) => {
-    if (key === 'cueDomains') return { rb3, rb3Motion }
+    if (key === 'cueDomains') return domains
     return undefined
   }),
   updateCueDomain: jest.fn(async (domain: string, patch: Record<string, unknown>) => {
-    Object.assign(domain === 'rb3' ? rb3 : rb3Motion, patch)
+    Object.assign(domains[domain]!, patch)
   }) as jest.MockedFunction<(domain: string, patch: Record<string, unknown>) => Promise<void>>,
+  setMotionCueMinimumHoldMs: jest.fn(async (domain: string, ms: number) => {
+    Object.assign(domains[domain]!, { minimumHoldMs: Math.round(ms) })
+  }) as jest.MockedFunction<(domain: string, ms: number) => Promise<void>>,
 }
 
 const mockControllerManager = {
@@ -82,7 +90,7 @@ describe('RB3 motion preference IPC', () => {
   it('round-trips the RB3 motion min-hold', async () => {
     const set = await handlers.get(LIGHT.SET_RB3_MOTION_CUE_MIN_HOLD_MS)!({}, 8000)
     expect(set).toEqual({ success: true, minHoldMs: 8000 })
-    expect(mockConfig.updateCueDomain).toHaveBeenCalledWith('rb3Motion', { minimumHoldMs: 8000 })
+    expect(mockConfig.setMotionCueMinimumHoldMs).toHaveBeenCalledWith('rb3Motion', 8000)
   })
 
   it('stores the switch-timer duration and orders min/max', async () => {
@@ -173,5 +181,58 @@ describe('RB3 lighting switch timer IPC', () => {
     const res = await handlers.get(LIGHT.SET_RB3_LIGHTING_SWITCH_TIMER)!({}, 'fast')
     expect(res).toMatchObject({ success: false })
     expect(mockConfig.updateCueDomain).not.toHaveBeenCalled()
+  })
+})
+
+describe('motion minimum hold IPC', () => {
+  let handlers: ReturnType<typeof captureHandlers>
+
+  const HOLDS = [
+    ['yargMotion', LIGHT.SET_MOTION_CUE_MIN_HOLD_MS, LIGHT.GET_MOTION_CUE_MIN_HOLD_MS],
+    ['audioMotion', LIGHT.SET_AUDIO_MOTION_CUE_MIN_HOLD_MS, LIGHT.GET_AUDIO_MOTION_CUE_MIN_HOLD_MS],
+    ['rb3Motion', LIGHT.SET_RB3_MOTION_CUE_MIN_HOLD_MS, LIGHT.GET_RB3_MOTION_CUE_MIN_HOLD_MS],
+  ] as const
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    yargMotion.minimumHoldMs = 5000
+    audioMotion.minimumHoldMs = 5000
+    rb3Motion.minimumHoldMs = 5000
+    handlers = captureHandlers()
+    setupCueSelectionPrefsHandlers(mockIpcMain as never, mockControllerManager as never)
+  })
+
+  it.each(HOLDS)('stores the %s hold on that domain alone', async (domain, set, get) => {
+    const res = await handlers.get(set)!({}, 7300)
+
+    expect(res).toEqual({ success: true, minHoldMs: 7300 })
+    expect(mockConfig.setMotionCueMinimumHoldMs).toHaveBeenCalledTimes(1)
+    expect(mockConfig.setMotionCueMinimumHoldMs).toHaveBeenCalledWith(domain, 7300)
+    expect(await handlers.get(get)!({})).toEqual({ success: true, minHoldMs: 7300 })
+    for (const [other, , otherGet] of HOLDS) {
+      if (other === domain) continue
+      expect(await handlers.get(otherGet)!({})).toEqual({ success: true, minHoldMs: 5000 })
+    }
+  })
+
+  it('leaves the audio hold alone when the YARG hold is set, and the other way round', async () => {
+    await handlers.get(LIGHT.SET_MOTION_CUE_MIN_HOLD_MS)!({}, 1200)
+    await handlers.get(LIGHT.SET_AUDIO_MOTION_CUE_MIN_HOLD_MS)!({}, 9900)
+
+    expect(yargMotion.minimumHoldMs).toBe(1200)
+    expect(audioMotion.minimumHoldMs).toBe(9900)
+  })
+
+  it.each(HOLDS)('refuses a %s hold past 600000 ms', async (_domain, set, _get) => {
+    const res = await handlers.get(set)!({}, 600001)
+
+    expect(res).toMatchObject({ success: false })
+    expect(mockConfig.setMotionCueMinimumHoldMs).not.toHaveBeenCalled()
+  })
+
+  it.each(HOLDS)('reads the default hold when %s stores none', async (domain, _set, get) => {
+    delete domains[domain]!.minimumHoldMs
+
+    expect(await handlers.get(get)!({})).toEqual({ success: true, minHoldMs: 5000 })
   })
 })

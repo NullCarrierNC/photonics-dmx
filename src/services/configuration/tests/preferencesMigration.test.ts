@@ -22,9 +22,11 @@ import type { AppPreferences } from '../configurationDefaults'
 import { validateSenderEnablePayload } from '../../../main/ipc/validation/senderValidation'
 import {
   CUE_DOMAINS,
+  consistencyWindowOf,
   createDefaultCueDomainPrefs,
   createDefaultCueDomains,
 } from '../cueDomainTypes'
+import { CUE_CONSISTENCY_WINDOW_MS_DEFAULT } from '../../../shared/cueConsistencyWindow'
 
 describe('migratePrefsV3ToV4', () => {
   it('maps flat v3 keys into cueDomains and drops legacy top-level fields', () => {
@@ -491,7 +493,10 @@ describe('migratePrefsV12ToV13', () => {
 })
 
 describe('migratePrefsV13ToV14', () => {
-  /** Stored v13 data: the RB3 lighting domain holds no range, the motion domain the one given. */
+  /**
+   * Stored v13 data: the RB3 lighting domain holds no range, the motion domain the one given. The
+   * YARG lighting domain already carries a consistency window, so only the switch timer copy acts.
+   */
   function v13(motionRange: Record<string, unknown>): AppPreferences {
     const domains = createDefaultCueDomains()
     const { cueDurationMin: _min, cueDurationMax: _max, ...rb3 } = domains.rb3
@@ -584,6 +589,149 @@ describe('migratePrefsV13ToV14', () => {
   ])('returns %s as they are', (_, value) => {
     const prefs = JSON.parse(JSON.stringify(value)) as AppPreferences
     expect(migratePrefsV13ToV14(prefs)).toBe(prefs)
+  })
+})
+
+describe('migratePrefsV13ToV14 consistency window', () => {
+  /**
+   * Stored v13 data: the top-level window given, where `undefined` stores none, and no window on
+   * any domain.
+   */
+  function v13(window: unknown): AppPreferences {
+    const domains = createDefaultCueDomains()
+    const { consistencyWindowMs: _y, ...yarg } = domains.yarg
+    const prefs: Record<string, unknown> = JSON.parse(
+      JSON.stringify({ ...DEFAULT_PREFERENCES, cueDomains: { ...domains, yarg } }),
+    )
+    if (window === undefined) delete prefs.cueConsistencyWindow
+    else prefs.cueConsistencyWindow = window
+    return prefs as unknown as AppPreferences
+  }
+
+  it('gives the YARG lighting domain a custom top-level window', () => {
+    const out = migratePrefsV13ToV14(v13(12000))
+
+    expect(out.cueDomains.yarg.consistencyWindowMs).toBe(12000)
+  })
+
+  it('leaves the RB3 lighting domain without a window', () => {
+    const prefs = v13(12000)
+
+    const out = migratePrefsV13ToV14(prefs)
+
+    expect(out.cueDomains.rb3).toBe(prefs.cueDomains.rb3)
+    expect(out.cueDomains.rb3).not.toHaveProperty('consistencyWindowMs')
+  })
+
+  it('keeps the top-level window for v0.7.0-alpha.7', () => {
+    expect(migratePrefsV13ToV14(v13(12000)).cueConsistencyWindow).toBe(12000)
+  })
+
+  it.each([0, 2500, 300000])('copies a top-level window of %i ms', (window) => {
+    const out = migratePrefsV13ToV14(v13(window))
+
+    expect(out.cueDomains.yarg.consistencyWindowMs).toBe(window)
+  })
+
+  it('copies a top-level window that is not a whole number as the nearest one', () => {
+    const out = migratePrefsV13ToV14(v13(1234.6))
+
+    expect(out.cueDomains.yarg.consistencyWindowMs).toBe(1235)
+  })
+
+  it.each<[string, unknown]>([
+    ['no top-level window', undefined],
+    ['a window below 0 ms', -1],
+    ['a window above 300000 ms', 300001],
+    ['a window that is a string', '12000'],
+    ['a window that is null', null],
+  ])('leaves the YARG lighting domain on the default under %s', (_, window) => {
+    const prefs = v13(window)
+
+    const out = migratePrefsV13ToV14(prefs)
+
+    expect(out).toBe(prefs)
+    expect(consistencyWindowOf(repairCueDomains(out).cueDomains.yarg)).toBe(
+      CUE_CONSISTENCY_WINDOW_MS_DEFAULT,
+    )
+  })
+
+  it('keeps a window the YARG lighting domain already stores', () => {
+    const prefs = v13(12000)
+    prefs.cueDomains.yarg.consistencyWindowMs = 4000
+
+    expect(migratePrefsV13ToV14(prefs)).toBe(prefs)
+  })
+
+  it('gives no window to any other domain, and keeps them as stored', () => {
+    const prefs = v13(12000)
+
+    const out = migratePrefsV13ToV14(prefs)
+
+    for (const d of CUE_DOMAINS.filter((domain) => domain !== 'yarg')) {
+      expect(out.cueDomains[d]).toBe(prefs.cueDomains[d])
+      expect(out.cueDomains[d]).not.toHaveProperty('consistencyWindowMs')
+    }
+  })
+
+  it('keeps every other YARG lighting setting as stored', () => {
+    const prefs = v13(12000)
+    prefs.cueDomains.yarg.enabledGroups = ['yarg-wash']
+
+    const out = migratePrefsV13ToV14(prefs)
+
+    expect(out.cueDomains.yarg).toEqual({ ...prefs.cueDomains.yarg, consistencyWindowMs: 12000 })
+  })
+
+  it('does not change the stored domain it reads', () => {
+    const prefs = v13(12000)
+    migratePrefsV13ToV14(prefs)
+    expect(prefs.cueDomains.yarg.consistencyWindowMs).toBeUndefined()
+  })
+
+  it('fills the YARG domain when the RB3 lighting domain is not an object', () => {
+    const prefs = v13(12000)
+    ;(prefs.cueDomains as Record<string, unknown>).rb3 = []
+
+    const out = migratePrefsV13ToV14(prefs)
+
+    expect(out.cueDomains.yarg.consistencyWindowMs).toBe(12000)
+    expect(out.cueDomains.rb3).toEqual([])
+  })
+
+  it('leaves the prefs as they are when the YARG lighting domain is not an object', () => {
+    const prefs = v13(12000)
+    ;(prefs.cueDomains as Record<string, unknown>).yarg = []
+
+    expect(migratePrefsV13ToV14(prefs)).toBe(prefs)
+  })
+})
+
+describe('the steps before v14', () => {
+  it.each<[string, unknown]>([
+    ['a v3 file', 3],
+    ['a v4 file', 4],
+    ['a v5 file', 5],
+  ])('leave the YARG lighting domain of %s without a window for the v14 step', (_, version) => {
+    const defaults = structuredClone(DEFAULT_PREFERENCES)
+    const migrated =
+      version === 3
+        ? migratePrefsV3ToV4({ cueConsistencyWindow: 12000, clockRate: 10 }, defaults)
+        : version === 4
+          ? migratePrefsV4ToV5({ cueConsistencyWindow: 12000, clockRate: 10 }, defaults)
+          : migratePrefsV5ToV6({ cueConsistencyWindow: 12000, clockRate: 10 }, defaults)
+
+    expect(migrated.cueDomains.yarg.consistencyWindowMs).toBeUndefined()
+  })
+
+  it('carry a custom window in a v5 file through to the YARG lighting domain alone', () => {
+    const defaults = structuredClone(DEFAULT_PREFERENCES)
+    const v6 = migratePrefsV5ToV6({ cueConsistencyWindow: 12000, clockRate: 10 }, defaults)
+
+    const out = migratePrefsV13ToV14(v6)
+
+    expect(out.cueDomains.yarg.consistencyWindowMs).toBe(12000)
+    expect(out.cueDomains.rb3.consistencyWindowMs).toBeUndefined()
   })
 })
 
@@ -900,6 +1048,56 @@ describe('repairCueDomains', () => {
     const prefs = { ...DEFAULT_PREFERENCES, cueDomains: createDefaultCueDomains() }
     expect(repairCueDomains(prefs)).toBe(prefs)
   })
+
+  it.each<[string, unknown]>([
+    ['below 0 ms', -5],
+    ['above 300000 ms', 1e9],
+    ['a string', '2500'],
+    ['null', null],
+  ])(
+    'gives a YARG lighting domain whose window is %s the default and keeps the rest',
+    (_, window) => {
+      const all = createDefaultCueDomains()
+      const prefs = {
+        ...DEFAULT_PREFERENCES,
+        cueDomains: {
+          ...all,
+          yarg: { ...all.yarg, enabledGroups: ['yarg-wash'], consistencyWindowMs: window },
+        },
+      } as unknown as AppPreferences
+
+      const out = repairCueDomains(prefs)
+
+      expect(out.cueDomains.yarg).toMatchObject({
+        consistencyWindowMs: CUE_CONSISTENCY_WINDOW_MS_DEFAULT,
+        enabledGroups: ['yarg-wash'],
+      })
+      expect(out.cueDomains.rb3).toBe(prefs.cueDomains.rb3)
+    },
+  )
+
+  it.each([0, 300000])('keeps a stored YARG window of %i ms', (window) => {
+    const all = createDefaultCueDomains()
+    const prefs: AppPreferences = {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: { ...all, yarg: { ...all.yarg, consistencyWindowMs: window } },
+    }
+
+    expect(repairCueDomains(prefs)).toBe(prefs)
+  })
+
+  it.each(['audio', 'rb3'] as const)(
+    'leaves a window stored on the %s domain, which has none, alone',
+    (domain) => {
+      const all = createDefaultCueDomains()
+      const prefs = {
+        ...DEFAULT_PREFERENCES,
+        cueDomains: { ...all, [domain]: { ...all[domain], consistencyWindowMs: 'x' } },
+      } as unknown as AppPreferences
+
+      expect(repairCueDomains(prefs)).toBe(prefs)
+    },
+  )
 
   it('seeds only the missing domains and preserves the rest', () => {
     const all = createDefaultCueDomains()

@@ -5,6 +5,7 @@
 import type { PreferredCueEntry } from '../../photonics-dmx/cues/registries/preferredCueRoll'
 import { CueType } from '../../photonics-dmx/cues/types/cueTypeCatalog'
 import type { CueGroupWeights } from '../../shared/cueGroupWeights'
+import { CUE_CONSISTENCY_WINDOW_MS_DEFAULT } from '../../shared/cueConsistencyWindow'
 
 export const CUE_DOMAINS = [
   'yarg',
@@ -20,6 +21,9 @@ export type CueDomain = (typeof CUE_DOMAINS)[number]
 /** Whether a value names a cue domain. */
 export const isCueDomain = (value: unknown): value is CueDomain =>
   typeof value === 'string' && (CUE_DOMAINS as readonly string[]).includes(value)
+
+/** The motion domains, each with its own motion tunables. */
+export type MotionCueDomain = Extract<CueDomain, 'yargMotion' | 'audioMotion' | 'rb3Motion'>
 
 /**
  * Lighting domains use oncePerSong | withinSong; motion domains use oncePerSong | perCueChange |
@@ -43,6 +47,13 @@ export interface CueDomainPrefs {
   probabilityPercent?: number
   /** Motion domains: minimum time (ms) an automatic pick is held before another can replace it. */
   minimumHoldMs?: number
+  /**
+   * The `yarg` lighting domain alone: how long (ms) a cue called again after another reuses the
+   * group it last got in the YARG registry. RB3 forces its group from the switch timer rotation,
+   * audio lighting picks the first enabled group that has the cue, and the motion domains pick at
+   * random, so none of them stores a window.
+   */
+  consistencyWindowMs?: number
   /** Motion domains and the `rb3` lighting domain: randomized switch-timer range (seconds). RB3 arms
    *  a switch when a countdown drawn from [min, max] elapses, then fires on the next trigger edge.
    *  The `rb3` range times the lighting group rotation and the `rb3Motion` range the motion
@@ -85,7 +96,9 @@ export function createDefaultCueDomainPrefs(
   }
   if (domain === 'yarg' || domain === 'rb3') {
     base.selectionMode = 'withinSong'
-    if (domain === 'rb3') {
+    if (domain === 'yarg') {
+      base.consistencyWindowMs = CUE_CONSISTENCY_WINDOW_MS_DEFAULT
+    } else {
       base.cueDurationMin = 5
       base.cueDurationMax = 20
     }
@@ -102,6 +115,11 @@ export function createDefaultCueDomainPrefs(
     ...overrides,
     disabledCues: overrides.disabledCues ? { ...overrides.disabledCues } : base.disabledCues,
   }
+}
+
+/** The YARG lighting domain's consistency window, with the default where it stores none. */
+export function consistencyWindowOf(prefs: CueDomainPrefs): number {
+  return prefs.consistencyWindowMs ?? CUE_CONSISTENCY_WINDOW_MS_DEFAULT
 }
 
 export function createDefaultCueDomains(): Record<CueDomain, CueDomainPrefs> {

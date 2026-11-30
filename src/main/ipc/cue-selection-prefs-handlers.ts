@@ -3,7 +3,7 @@ import { IpcMain } from 'electron'
 import { ControllerManager } from '../controllers/ControllerManager'
 import type { CueRegistry } from '../../photonics-dmx/cues/registries/CueRegistry'
 import { getCueRegistry } from '../../photonics-dmx/cues/registries/cueRegistries'
-import { applyCueConsistencyWindow } from '../controllers/cueDomainBindings'
+import { cueDomainBinding } from '../controllers/cueDomainBindings'
 import { ipcError } from './ipcResult'
 import { LIGHT } from '../../shared/ipcChannels'
 import {
@@ -16,7 +16,11 @@ import {
 } from '../../shared/yargCueLifetime'
 import { validateCueGroupSelectionMode, validateNumberInRange } from './inputValidation'
 import type { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
-import type { CueDomain } from '../../services/configuration/cueDomainTypes'
+import {
+  consistencyWindowOf,
+  type CueDomain,
+  type MotionCueDomain,
+} from '../../services/configuration/cueDomainTypes'
 import {
   readMotionDomainPrefs,
   readSwitchTimerRange,
@@ -43,30 +47,38 @@ interface MotionNumberPrefSpec {
   channels: { get: string; set: string }
 }
 
+/** One motion domain's minimum hold, stored on that domain alone. */
+function minimumHoldPref(
+  prefsDomain: MotionCueDomain,
+  label: string,
+  validationLabel: string,
+  channels: { get: string; set: string },
+): MotionNumberPrefSpec {
+  return {
+    label,
+    prefsDomain,
+    field: 'minimumHoldMs',
+    resultKey: 'minHoldMs',
+    max: 600000,
+    validationLabel,
+    persist: (config, value) => config.setMotionCueMinimumHoldMs(prefsDomain, value),
+    channels,
+  }
+}
+
 const MOTION_NUMBER_PREFS: readonly MotionNumberPrefSpec[] = [
-  {
-    label: 'motion cue min hold',
-    prefsDomain: 'yargMotion',
-    field: 'minimumHoldMs',
-    resultKey: 'minHoldMs',
-    max: 600000,
-    validationLabel: 'motionCueMinimumHoldMs',
-    persist: (config, value) => config.setMotionCueMinimumHoldMs(value),
-    channels: { get: LIGHT.GET_MOTION_CUE_MIN_HOLD_MS, set: LIGHT.SET_MOTION_CUE_MIN_HOLD_MS },
-  },
-  {
-    label: 'RB3 motion cue min hold',
-    prefsDomain: 'rb3Motion',
-    field: 'minimumHoldMs',
-    resultKey: 'minHoldMs',
-    max: 600000,
-    validationLabel: 'rb3MotionCueMinimumHoldMs',
-    persist: (config, value) => config.updateCueDomain('rb3Motion', { minimumHoldMs: value }),
-    channels: {
-      get: LIGHT.GET_RB3_MOTION_CUE_MIN_HOLD_MS,
-      set: LIGHT.SET_RB3_MOTION_CUE_MIN_HOLD_MS,
-    },
-  },
+  minimumHoldPref('yargMotion', 'YARG motion cue min hold', 'motionCueMinimumHoldMs', {
+    get: LIGHT.GET_MOTION_CUE_MIN_HOLD_MS,
+    set: LIGHT.SET_MOTION_CUE_MIN_HOLD_MS,
+  }),
+  minimumHoldPref('audioMotion', 'audio motion cue min hold', 'audioMotionCueMinimumHoldMs', {
+    get: LIGHT.GET_AUDIO_MOTION_CUE_MIN_HOLD_MS,
+    set: LIGHT.SET_AUDIO_MOTION_CUE_MIN_HOLD_MS,
+  }),
+  minimumHoldPref('rb3Motion', 'RB3 motion cue min hold', 'rb3MotionCueMinimumHoldMs', {
+    get: LIGHT.GET_RB3_MOTION_CUE_MIN_HOLD_MS,
+    set: LIGHT.SET_RB3_MOTION_CUE_MIN_HOLD_MS,
+  }),
   {
     label: 'motion cue probability percent',
     prefsDomain: 'yargMotion',
@@ -206,14 +218,15 @@ function registerSwitchTimerHandlers(
 }
 
 /**
- * IPC handlers for cue selection preferences (consistency window, motion min-hold, RB3 switch
- * timers, group selection mode).
+ * IPC handlers for cue selection preferences (the YARG consistency window, motion min-holds, RB3
+ * switch timers, group selection modes), each stored on its own domain.
  * Persists via ConfigurationManager and propagates to CueRegistry where applicable.
  */
 export function setupCueSelectionPrefsHandlers(
   ipcMain: IpcMain,
   controllerManager: ControllerManager,
 ): void {
+  // The consistency window is stored on the YARG lighting domain and applied to the YARG registry.
   handleInvoke(ipcMain, LIGHT.SET_CUE_CONSISTENCY_WINDOW, log, async (_, windowMs: unknown) => {
     const validated = validateNumberInRange(
       windowMs,
@@ -225,14 +238,14 @@ export function setupCueSelectionPrefsHandlers(
       return ipcError(new Error(validated.error))
     }
     const rounded = Math.round(validated.value)
-    await controllerManager.getConfig().setPreference('cueConsistencyWindow', rounded)
-    applyCueConsistencyWindow(rounded)
+    await controllerManager.getConfig().updateCueDomain('yarg', { consistencyWindowMs: rounded })
+    cueDomainBinding('yarg').applyConsistencyWindow?.(rounded)
     return { success: true, windowMs: rounded }
   })
 
   handleInvoke(ipcMain, LIGHT.GET_CUE_CONSISTENCY_WINDOW, log, async () => {
-    const windowMs = controllerManager.getConfig().getPreference('cueConsistencyWindow')
-    return { success: true, windowMs }
+    const yarg = controllerManager.getConfig().getPreference('cueDomains').yarg
+    return { success: true, windowMs: consistencyWindowOf(yarg) }
   })
 
   for (const spec of MOTION_NUMBER_PREFS) {

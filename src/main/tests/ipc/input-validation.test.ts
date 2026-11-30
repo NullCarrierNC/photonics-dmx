@@ -1265,20 +1265,51 @@ describe('inputValidation', () => {
   })
 
   describe('validatePreferencesPayload', () => {
-    it('holds cueConsistencyWindow to the range the settings box offers', () => {
+    it('holds the yarg consistency window to the range the settings box offers', () => {
       const atCeiling = validatePreferencesPayload(
-        {
-          cueConsistencyWindow: CUE_CONSISTENCY_WINDOW_MS_MAX,
-        },
+        { cueDomains: { yarg: { consistencyWindowMs: CUE_CONSISTENCY_WINDOW_MS_MAX } } },
         shippedGameMode,
       )
-      expect(atCeiling.ok).toBe(true)
+      expect(atCeiling.ok && atCeiling.value.cueDomains).toEqual({
+        yarg: { consistencyWindowMs: CUE_CONSISTENCY_WINDOW_MS_MAX },
+      })
       expect(
         validatePreferencesPayload(
-          { cueConsistencyWindow: CUE_CONSISTENCY_WINDOW_MS_MAX + 1 },
+          { cueDomains: { yarg: { consistencyWindowMs: CUE_CONSISTENCY_WINDOW_MS_MAX + 1 } } },
           shippedGameMode,
         ).ok,
       ).toBe(false)
+    })
+
+    it.each(['audio', 'rb3'])(
+      'drops a consistency window sent for the %s domain, which keeps none',
+      (domain) => {
+        const r = validatePreferencesPayload(
+          { cueDomains: { [domain]: { enabledGroups: ['a'], consistencyWindowMs: 4000 } } },
+          shippedGameMode,
+        )
+        expect(r.ok && r.value.cueDomains).toEqual({ [domain]: { enabledGroups: ['a'] } })
+      },
+    )
+
+    it('drops an out-of-range rb3 consistency window without refusing the payload', () => {
+      const r = validatePreferencesPayload(
+        {
+          cueDomains: {
+            rb3: { enabledGroups: ['a'], consistencyWindowMs: CUE_CONSISTENCY_WINDOW_MS_MAX + 1 },
+          },
+        },
+        shippedGameMode,
+      )
+      expect(r.ok && r.value.cueDomains).toEqual({ rb3: { enabledGroups: ['a'] } })
+    })
+
+    it('drops the top-level cueConsistencyWindow, which only main writes', () => {
+      const r = validatePreferencesPayload(
+        { cueConsistencyWindow: 4000, clockRate: 10 },
+        shippedGameMode,
+      )
+      expect(r.ok && r.value).toEqual({ clockRate: 10 })
     })
 
     it('clamps sacnConfig.refreshRateHz into allowed range', () => {
@@ -1577,20 +1608,14 @@ describe('inputValidation', () => {
       })
     })
 
-    // cueConsistencyWindow and clockRate are required with a declared type by the prefs schema, so
-    // a wrong type reaching disk sends the whole file to corrupt-recovery on the next load.
+    // clockRate is required with a declared type by the prefs schema, so a wrong type reaching disk
+    // sends the whole file to corrupt-recovery on the next load.
     describe('schema-required scalars', () => {
-      it.each([
-        ['cueConsistencyWindow', 'x'],
-        ['clockRate', 'slow'],
-      ])('rejects a wrong-typed %s', (key, badValue) => {
+      it.each([['clockRate', 'slow']])('rejects a wrong-typed %s', (key, badValue) => {
         expect(validatePreferencesPayload({ [key]: badValue }, shippedGameMode).ok).toBe(false)
       })
 
-      it.each([
-        ['cueConsistencyWindow', 250],
-        ['clockRate', 10],
-      ])('accepts a well-typed %s', (key, goodValue) => {
+      it.each([['clockRate', 10]])('accepts a well-typed %s', (key, goodValue) => {
         const r = validatePreferencesPayload({ [key]: goodValue }, shippedGameMode)
         expect(r.ok).toBe(true)
         expect((r as { value: Record<string, unknown> }).value[key]).toBe(goodValue)

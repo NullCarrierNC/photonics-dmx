@@ -164,10 +164,12 @@ const ANSWERS: Api = {
   setCueConsistencyWindow: async (windowMs) => ({ success: true, windowMs }),
   getCueConsistencyWindow: async () => ({
     success: true,
-    windowMs: DEFAULT_PREFERENCES.cueConsistencyWindow,
+    windowMs: DEFAULT_PREFERENCES.cueDomains.yarg.consistencyWindowMs!,
   }),
   getMotionCueMinHoldMs: async () => ({ success: true, minHoldMs: 5000 }),
   setMotionCueMinHoldMs: async (minHoldMs) => ({ success: true, minHoldMs }),
+  getAudioMotionCueMinHoldMs: async () => ({ success: true, minHoldMs: 5000 }),
+  setAudioMotionCueMinHoldMs: async (minHoldMs) => ({ success: true, minHoldMs }),
   getYargFallbackCueTimeMs: async () => ({
     success: true,
     fallbackMs: DEFAULT_PREFERENCES.yargFallbackCueTimeMs,

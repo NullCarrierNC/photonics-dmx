@@ -25,6 +25,14 @@ export interface CueSelectionInvokeMap {
     request: number
     response: { success: true; minHoldMs: number } | IpcErrorResult
   }
+  [LIGHT.GET_AUDIO_MOTION_CUE_MIN_HOLD_MS]: {
+    request: void
+    response: { success: true; minHoldMs: number } | IpcErrorResult
+  }
+  [LIGHT.SET_AUDIO_MOTION_CUE_MIN_HOLD_MS]: {
+    request: number
+    response: { success: true; minHoldMs: number } | IpcErrorResult
+  }
   [LIGHT.GET_YARG_FALLBACK_CUE_TIME_MS]: {
     request: void
     response: { success: true; fallbackMs: number } | IpcErrorResult

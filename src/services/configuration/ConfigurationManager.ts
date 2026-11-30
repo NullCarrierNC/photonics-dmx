@@ -44,7 +44,12 @@ import {
 } from '../../photonics-dmx/listeners/Audio/AudioTypes'
 import { DEFAULT_AUDIO_CONFIG } from '../../photonics-dmx/listeners/Audio'
 import { type AppPreferences } from './configurationDefaults'
-import { type CueDomain, type CueDomainPrefs, mergePartialCueDomains } from './cueDomainTypes'
+import {
+  type CueDomain,
+  type CueDomainPrefs,
+  type MotionCueDomain,
+  mergePartialCueDomains,
+} from './cueDomainTypes'
 import { migrateToDmxRigs, type UserLightsConfig } from './startupMigrations'
 import { isPlainObject } from '../../shared/plainObject'
 import { clampClockRateMs } from '../../shared/clockRate'
@@ -333,9 +338,7 @@ export class ConfigurationManager {
    * to be narrowed here rather than read straight through, or it reaches the renderer outside the
    * union its channel declares.
    */
-  private motionSelectionModeFor(
-    domain: 'yargMotion' | 'audioMotion' | 'rb3Motion',
-  ): 'oncePerSong' | 'perCueChange' | 'none' {
+  private motionSelectionModeFor(domain: MotionCueDomain): 'oncePerSong' | 'perCueChange' | 'none' {
     const m = this.preferences.get().cueDomains?.[domain]?.selectionMode
     if (m === 'oncePerSong' || m === 'perCueChange' || m === 'none') {
       return m
@@ -355,21 +358,10 @@ export class ConfigurationManager {
     return this.motionSelectionModeFor('audioMotion')
   }
 
-  /**
-   * Shared min-hold (ms) for YARG and audio motion; updates both motion domains in one write.
-   */
-  async setMotionCueMinimumHoldMs(ms: number): Promise<void> {
+  /** One motion domain's minimum hold (ms), held to 0-600000 and rounded. */
+  async setMotionCueMinimumHoldMs(domain: MotionCueDomain, ms: number): Promise<void> {
     const clamped = Math.max(0, Math.min(600000, Math.round(ms)))
-    // Read and write in the one turn, so a write that lands in between is not overwritten with the
-    // whole cueDomains object as it was before that write.
-    await this.preferences.mutate((current) => ({
-      ...current,
-      cueDomains: {
-        ...current.cueDomains,
-        yargMotion: { ...current.cueDomains.yargMotion, minimumHoldMs: clamped },
-        audioMotion: { ...current.cueDomains.audioMotion, minimumHoldMs: clamped },
-      },
-    }))
+    await this.updateCueDomain(domain, { minimumHoldMs: clamped })
   }
 
   /**

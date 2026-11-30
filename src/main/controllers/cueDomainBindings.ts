@@ -4,7 +4,11 @@ import { getCueRegistry } from '../../photonics-dmx/cues/registries/cueRegistrie
 import type { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
 import type { ConfigWriteOptions } from '../../services/configuration/ConfigFile'
 import type { ControllerManager } from './ControllerManager'
-import type { CueDomain, CueDomainPrefs } from '../../services/configuration/cueDomainTypes'
+import {
+  consistencyWindowOf,
+  type CueDomain,
+  type CueDomainPrefs,
+} from '../../services/configuration/cueDomainTypes'
 import type { NodeCueKind, NodeCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
 import type { HeldGroupRename } from '../../photonics-dmx/cues/node/loader/NodeCueLoader'
 import type { PreferredCueEntry } from '../../photonics-dmx/cues/registries/preferredCueRoll'
@@ -65,9 +69,9 @@ export interface CueDomainRegistryBinding {
    */
   applyStartupSettings?: (config: ConfigurationManager) => Promise<void> | void
   /**
-   * Push the shared cue consistency window into this domain's registry. Declared by the domains
-   * whose registry throttles cue re-selection, so startup and the preferences handler both drive
-   * that set of registries from this one list.
+   * Push this domain's consistency window into this domain's registry. Declared by the YARG
+   * lighting domain alone, the one domain that stores a window, and called by startup and by the
+   * preferences handler.
    */
   applyConsistencyWindow?: (windowMs: number) => void
   /**
@@ -104,12 +108,12 @@ function motionSelectionMode(
     : fallback
 }
 
-/** The consistency window belongs to the lighting registries; motion and audio have no throttle. */
+/**
+ * The consistency window belongs to the YARG lighting registry. The RB3 registry keeps the
+ * selection policy's built-in window, and motion and audio have no throttle.
+ */
 const applyYargConsistencyWindow = (windowMs: number): void =>
   CueRegistry.getInstance().setCueConsistencyWindow(windowMs)
-
-const applyRb3ConsistencyWindow = (windowMs: number): void =>
-  getCueRegistry('rb3').setCueConsistencyWindow(windowMs)
 
 /** Activate every enabled lighting group, so one enabled at runtime joins cue selection. */
 function activateEnabledGroups(
@@ -142,7 +146,7 @@ const bindings: CueDomainRegistryBinding[] = [
         registry.setEnabledGroups(allGroups)
         log.info('CueRegistry initialized with all groups (no preference set):', allGroups)
       }
-      applyYargConsistencyWindow(config.getPreference('cueConsistencyWindow'))
+      applyYargConsistencyWindow(consistencyWindowOf(config.getPreference('cueDomains').yarg))
       registry.setCueGroupSelectionMode(config.getCueGroupSelectionMode())
       registry.setDisabledCues(config.getPreference('cueDomains').yarg.disabledCues)
       registry.setPreferredCueList(config.getPreference('cueDomains').yarg.preferredCueList ?? [])
@@ -211,14 +215,12 @@ const bindings: CueDomainRegistryBinding[] = [
     setGroupWeights: (weights) => getCueRegistry('rb3').setGroupWeights(weights),
     ...cueDomainStorage('rb3'),
     changedEvent: RENDERER_RECEIVE.RB3_CUE_GROUPS_CHANGED,
-    applyConsistencyWindow: applyRb3ConsistencyWindow,
     afterEnabledChange: (controllerManager) => {
       activateEnabledGroups(getCueRegistry('rb3'))
       controllerManager.refreshRb3CueSelection()
     },
     applyStartupSettings: (config) => {
       const registry = getCueRegistry('rb3')
-      applyRb3ConsistencyWindow(config.getPreference('cueConsistencyWindow'))
       registry.setCueGroupSelectionMode(config.getRb3CueGroupSelectionMode())
       // RB3E carries no autogen track, so every RB3 dispatch is 'tracked' and stage kit priority
       // has nothing to discriminate on. Group choice belongs to the game-mode rotation, which
@@ -295,17 +297,6 @@ export function serializeCueDomainOp<T>(domain: CueDomain, op: () => Promise<T>)
     ),
   )
   return run
-}
-
-/**
- * Apply the cue consistency window to every registry that consumes it. Startup reaches each
- * registry through its own binding and a preference change reaches all of them through here, so
- * both paths land on the same set of registries.
- */
-export function applyCueConsistencyWindow(windowMs: number): void {
-  for (const binding of CUE_DOMAIN_BINDINGS) {
-    binding.applyConsistencyWindow?.(windowMs)
-  }
 }
 
 /**

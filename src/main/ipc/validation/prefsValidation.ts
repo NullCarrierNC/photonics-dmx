@@ -127,6 +127,16 @@ function validateCueDomainsPayload(
       }
       partial.minimumHoldMs = Math.round(r.value)
     }
+    // Only the YARG lighting domain keeps a window.
+    if (o.consistencyWindowMs != null && d === 'yarg') {
+      const { min, max } = PREFERENCE_BOUNDS['cueDomains.yarg.consistencyWindowMs']
+      const label = 'cueDomains.yarg.consistencyWindowMs'
+      const r = validateNumberInRange(o.consistencyWindowMs, min, max, label)
+      if (!r.ok) {
+        return r
+      }
+      partial.consistencyWindowMs = Math.round(r.value)
+    }
     if (Object.keys(partial).length > 0) {
       out[d] = partial
     }
@@ -190,7 +200,6 @@ const APP_PREFERENCES_KEY_MAP: Record<RendererPreferenceKey, true> = {
   sacnConfig: true,
   brightness: true,
   cueDomains: true,
-  cueConsistencyWindow: true,
   clockRate: true,
   yargFallbackCueTimeMs: true,
   yargCueMaxLifetimeMs: true,
@@ -249,13 +258,6 @@ export function validatePreferencesPayload(
 
   if (Object.keys(cleaned).length === 0) {
     return { ok: false, error: 'Preferences payload contains no valid setting keys' }
-  }
-
-  if ('cueConsistencyWindow' in cleaned) {
-    const { min, max } = PREFERENCE_BOUNDS.cueConsistencyWindow
-    const v = validateNumberInRange(cleaned.cueConsistencyWindow, min, max, 'cueConsistencyWindow')
-    if (!v.ok) return v
-    cleaned.cueConsistencyWindow = Math.round(v.value)
   }
 
   if ('cueDomains' in cleaned) {

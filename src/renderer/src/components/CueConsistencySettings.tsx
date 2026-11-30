@@ -12,6 +12,8 @@ import {
   setAudioMotionGroupSelectionMode,
   getMotionCueMinHoldMs,
   setMotionCueMinHoldMs,
+  getAudioMotionCueMinHoldMs,
+  setAudioMotionCueMinHoldMs,
   getMotionCueProbabilityPercent,
   setMotionCueProbabilityPercent,
   getAudioMotionCueProbabilityPercent,
@@ -48,6 +50,9 @@ import { RB3_SWITCH_TIMER_SEC_MAX, RB3_SWITCH_TIMER_SEC_MIN } from '../../../sha
 
 const log = createLogger('CueConsistencySettings')
 
+const MIN_HOLD_HELP =
+  'Minimum time to hold a motion cue after it starts. Prevents thrashing if the lighting cue flip-flops very rapidly.'
+
 const BLOCK_HEADING_CLASS = 'text-base font-semibold text-gray-800 dark:text-gray-200'
 
 const NUMBER_FIELD_CLASS =
@@ -56,6 +61,7 @@ const NUMBER_FIELD_CLASS =
 type CueGroupSelectionMode = 'oncePerSong' | 'withinSong'
 type MotionGroupSelectionMode = 'oncePerSong' | 'perCueChange' | 'none'
 type MinHoldAnswer = Awaited<ReturnType<typeof setMotionCueMinHoldMs>>
+
 /** An RB3 switch timer's random range, in seconds. */
 type SwitchTimerRange = { min: number; max: number }
 type SwitchTimerAnswer = Awaited<ReturnType<typeof setRb3MotionCueDuration>>
@@ -68,6 +74,7 @@ type Setting =
   | 'audioMotionMode'
   | 'rb3MotionMode'
   | 'minHold'
+  | 'audioMinHold'
   | 'rb3MinHold'
   | 'yargProbability'
   | 'audioProbability'
@@ -93,6 +100,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
   const [audioMotionSelectionMode, setAudioMotionSelectionModeState] =
     useState<MotionGroupSelectionMode>('perCueChange')
   const [motionMinHoldMs, setMotionMinHoldMsState] = useState(5000)
+  const [audioMotionMinHoldMs, setAudioMotionMinHoldMsState] = useState(5000)
   const [yargMotionProbability, setYargMotionProbability] = useState(50)
   const [audioMotionProbability, setAudioMotionProbability] = useState(50)
   const [rb3MotionSelectionMode, setRb3MotionSelectionModeState] =
@@ -145,6 +153,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
         rb3DurationRead,
         rb3ModeRead,
         rb3LightingTimerRead,
+        audioMinHoldRead,
       ] = await Promise.allSettled([
         getCueConsistencyWindow(),
         getCueGroupSelectionMode(),
@@ -159,6 +168,7 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
         getRb3MotionCueDuration(),
         getRb3CueGroupSelectionMode(),
         getRb3LightingSwitchTimer(),
+        getAudioMotionCueMinHoldMs(),
       ])
       const failed = new Set<Setting>()
       /** Applies one read's answer, or records its setting as not loaded. */
@@ -189,6 +199,9 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
       take('audioMotionMode', audioMotionRead, ({ mode }) => setAudioMotionSelectionModeState(mode))
       take('rb3MotionMode', rb3MotionRead, ({ mode }) => setRb3MotionSelectionModeState(mode))
       take('minHold', minHoldRead, ({ minHoldMs }) => setMotionMinHoldMsState(minHoldMs))
+      take('audioMinHold', audioMinHoldRead, ({ minHoldMs }) =>
+        setAudioMotionMinHoldMsState(minHoldMs),
+      )
       take('rb3MinHold', rb3MinHoldRead, ({ minHoldMs }) => setRb3MotionMinHoldMsState(minHoldMs))
       take('yargProbability', yargProbabilityRead, ({ percent }) => {
         setYargMotionProbability(percent)
@@ -311,7 +324,16 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
       setMotionMinHoldMsState,
       setMotionCueMinHoldMs,
       getMotionCueMinHoldMs,
-      'motion min hold',
+      'YARG motion min hold',
+    )
+
+  const handleAudioMinHoldChange = (value: number): Promise<void> =>
+    saveMinHold(
+      value,
+      setAudioMotionMinHoldMsState,
+      setAudioMotionCueMinHoldMs,
+      getAudioMotionCueMinHoldMs,
+      'audio motion min hold',
     )
 
   const handleRb3MinHoldChange = (value: number): Promise<void> =>
@@ -473,14 +495,14 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
           />
           <BoundedNumberField
             id="motion-min-hold-ms"
-            label="YARG and audio motion cue minimum hold time"
+            label="YARG motion cue minimum hold time"
             value={motionMinHoldMs}
             min={0}
             max={600000}
             step={100}
             unit="milliseconds"
             placeholder="5000"
-            help="Minimum time to hold a motion cue after it starts. Prevents thrashing if the lighting cue flip-flops very rapidly. Changes faster than this value will be ignored, and the next change will be used."
+            help={`${MIN_HOLD_HELP} Changes faster than this value will be ignored, and the next change will be used.`}
             disabled={isLoading || isSaving || !motionGloballyEnabled}
             notLoaded={notLoaded.has('minHold')}
             onCommit={(value) => void handleMotionMinHoldChange(value)}
@@ -617,6 +639,20 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
             notLoaded={notLoaded.has('audioProbability')}
             onChange={audioProbability.onChange}
             onCommit={audioProbability.onCommit}
+          />
+          <BoundedNumberField
+            id="audio-motion-min-hold-ms"
+            label="Audio motion cue minimum hold time"
+            value={audioMotionMinHoldMs}
+            min={0}
+            max={600000}
+            step={100}
+            unit="milliseconds"
+            placeholder="5000"
+            help={`${MIN_HOLD_HELP} A lighting cue change during the hold picks a new motion cue once the hold ends. Audio game mode ignores the hold.`}
+            disabled={isLoading || isSaving || !motionGloballyEnabled}
+            notLoaded={notLoaded.has('audioMinHold')}
+            onCommit={(value) => void handleAudioMinHoldChange(value)}
           />
         </section>
       </div>

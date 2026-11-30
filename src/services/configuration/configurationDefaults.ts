@@ -98,7 +98,11 @@ export interface AppPreferences {
    * disables the feature, which is the default.
    */
   yargCueMaxLifetimeMs: number
-  cueConsistencyWindow: number
+  /**
+   * Kept in the file so v0.7.0-alpha.7, which requires it, can still read it. Nothing in this build
+   * reads it: the YARG lighting domain stores its own `consistencyWindowMs`.
+   */
+  cueConsistencyWindow?: number
   clockRate: number
   /**
    * Global publisher output rate cap (Hz). Sits upstream of all enabled senders and bounds how
@@ -278,6 +282,7 @@ export function normalizeBlackoutShortcutScope(value: unknown): BlackoutShortcut
  */
 export const MAIN_OWNED_PREFERENCE_KEYS = [
   'notices',
+  'cueConsistencyWindow',
   'effectDebounce',
   'complex',
   'prefsVersion',

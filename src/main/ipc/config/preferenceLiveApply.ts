@@ -176,7 +176,6 @@ export const PREFERENCE_LIVE_APPLY: Record<RendererPreferenceKey, LiveApply | ty
 
     // Applied through channels of their own.
     cueDomains: PERSIST_ONLY,
-    cueConsistencyWindow: PERSIST_ONLY,
     clockRate: PERSIST_ONLY,
     yargFallbackCueTimeMs: PERSIST_ONLY,
     yargCueMaxLifetimeMs: PERSIST_ONLY,

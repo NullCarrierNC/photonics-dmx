@@ -672,7 +672,7 @@ describe('ConfigurationManager', () => {
 
     test('a hold time written beside a domain change keeps both', async () => {
       await Promise.all([
-        configManager.setMotionCueMinimumHoldMs(7000),
+        configManager.setMotionCueMinimumHoldMs('yargMotion', 7000),
         configManager.updateCueDomain('yargMotion', { probabilityPercent: 25 }),
       ])
 
@@ -680,5 +680,22 @@ describe('ConfigurationManager', () => {
       expect(domains.yargMotion.minimumHoldMs).toBe(7000)
       expect(domains.yargMotion.probabilityPercent).toBe(25)
     })
+
+    test.each(['yargMotion', 'audioMotion', 'rb3Motion'] as const)(
+      'a %s hold time is stored on that domain alone',
+      async (domain) => {
+        const before = configManager.getAllPreferences().cueDomains
+
+        await configManager.setMotionCueMinimumHoldMs(domain, 7200.4)
+
+        const after = configManager.getAllPreferences().cueDomains
+        expect(after[domain].minimumHoldMs).toBe(7200)
+        for (const other of ['yargMotion', 'audioMotion', 'rb3Motion'] as const) {
+          if (other !== domain) {
+            expect(after[other].minimumHoldMs).toBe(before[other].minimumHoldMs)
+          }
+        }
+      },
+    )
   })
 })
