@@ -590,7 +590,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(config.get().yargFallbackCueTimeMs).toBe(67)
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
-    expect(stored).toMatchObject({ version: 13, data: { yargCueMaxLifetimeMs: 15000 } })
+    expect(stored).toMatchObject({ version: 14, data: { yargCueMaxLifetimeMs: 15000 } })
   })
 
   it('keeps a lifetime a stored v9 file sets to something other than off', () => {
@@ -629,7 +629,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
     expect(stored).toMatchObject({
-      version: 13,
+      version: 14,
       data: { brightness: { low: 30, medium: 90, high: 200, max: 240 } },
     })
   })
@@ -648,7 +648,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
     expect(stored).toMatchObject({
-      version: 13,
+      version: 14,
       data: { brightness: { low: 30, medium: 90, high: 190, max: 190 } },
     })
   })
@@ -728,7 +728,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     const stored = storedPrefs(appData)
     expect(stored).toMatchObject({
-      version: 13,
+      version: 14,
       data: { cueConsistencyWindow: 4321, effectDebounce: 5, complex: false },
     })
     expect(alpha7PrefsErrors(stored.data)).toEqual([])
@@ -749,7 +749,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(config.get().clockRate).toBe(13)
     const stored = storedPrefs(appData)
     expect(stored).toMatchObject({
-      version: 13,
+      version: 14,
       data: { clockRate: 13, effectDebounce: 0, complex: true },
     })
     expect(alpha7PrefsErrors(stored.data)).toEqual([])
@@ -780,7 +780,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     const stored = storedPrefs(appData)
     expect(stored).toMatchObject({
-      version: 13,
+      version: 14,
       data: { clockRate: 13, effectDebounce: 0, complex: true },
     })
     expect(alpha7PrefsErrors(stored.data)).toEqual([])
@@ -796,7 +796,7 @@ describe('PreferencesConfigFile upgrade path', () => {
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     const stored = storedPrefs(appData)
-    expect(stored).toMatchObject({ version: 13, data: { effectDebounce: 5, complex: true } })
+    expect(stored).toMatchObject({ version: 14, data: { effectDebounce: 5, complex: true } })
     expect(alpha7PrefsErrors(stored.data)).toEqual([])
   })
 
@@ -827,7 +827,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     })
     expect(audio.disabledCues).toEqual({ mine: ['Verse'] })
     expect(storedPrefs(appData)).toMatchObject({
-      version: 13,
+      version: 14,
       data: { cueDomains: { yarg: { disabledCues: yarg.disabledCues } } },
     })
   })
@@ -893,6 +893,88 @@ describe('PreferencesConfigFile upgrade path', () => {
     },
   )
 
+  /** Stored v13 cue domains: the RB3 lighting domain holds no switch timer, motion the one given. */
+  function v13CueDomains(motionRange: Record<string, unknown>): Record<string, unknown> {
+    const all = createDefaultCueDomains()
+    const { cueDurationMin: _min, cueDurationMax: _max, ...rb3 } = all.rb3
+    const { cueDurationMin: _mmin, cueDurationMax: _mmax, ...rb3Motion } = all.rb3Motion
+    return { ...all, rb3, rb3Motion: { ...rb3Motion, ...motionRange } }
+  }
+
+  it('gives the RB3 lighting switch timer the motion range a stored v13 file holds', async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 13, {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: v13CueDomains({ cueDurationMin: 30, cueDurationMax: 90 }),
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const config = new PreferencesConfigFile({ onCorruptRecovery })
+    await config.settled()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    const { rb3, rb3Motion } = config.get().cueDomains
+    expect(rb3).toMatchObject({ cueDurationMin: 30, cueDurationMax: 90 })
+    expect(rb3Motion).toMatchObject({ cueDurationMin: 30, cueDurationMax: 90 })
+    expect(storedPrefs(appData)).toMatchObject({
+      version: 14,
+      data: { prefsVersion: 14, cueDomains: { rb3: { cueDurationMin: 30, cueDurationMax: 90 } } },
+    })
+  })
+
+  it('gives the RB3 lighting switch timer an inverted v13 motion range in order', () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 13, {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: v13CueDomains({ cueDurationMin: 90, cueDurationMax: 30 }),
+    })
+
+    const { rb3, rb3Motion } = new PreferencesConfigFile().get().cueDomains
+
+    expect(rb3).toMatchObject({ cueDurationMin: 30, cueDurationMax: 90 })
+    expect(rb3Motion).toMatchObject({ cueDurationMin: 30, cueDurationMax: 90 })
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    ['no motion range', {}],
+    ['a motion range with a bound outside 1-600 s', { cueDurationMin: 0, cueDurationMax: 90 }],
+  ])(
+    'loads the RB3 lighting switch timer of a stored v13 file with %s as 5 to 20 s',
+    (_, range) => {
+      const appData = freshAppData()
+      seedPrefs(appData, 13, { ...DEFAULT_PREFERENCES, cueDomains: v13CueDomains(range) })
+
+      const { rb3 } = new PreferencesConfigFile().get().cueDomains
+
+      expect({ min: rb3.cueDurationMin ?? 5, max: rb3.cueDurationMax ?? 20 }).toEqual({
+        min: 5,
+        max: 20,
+      })
+    },
+  )
+
+  it('keeps the two RB3 switch timers apart once set, launch after launch', async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 13, {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: v13CueDomains({ cueDurationMin: 30, cueDurationMax: 90 }),
+    })
+    const upgraded = new PreferencesConfigFile()
+    await upgraded.settled()
+    await upgraded.mutate((prefs) => ({
+      ...prefs,
+      cueDomains: {
+        ...prefs.cueDomains,
+        rb3: { ...prefs.cueDomains.rb3, cueDurationMin: 8, cueDurationMax: 12 },
+      },
+    }))
+
+    const { rb3, rb3Motion } = new PreferencesConfigFile().get().cueDomains
+
+    expect(rb3).toMatchObject({ cueDurationMin: 8, cueDurationMax: 12 })
+    expect(rb3Motion).toMatchObject({ cueDurationMin: 30, cueDurationMax: 90 })
+  })
+
   it('writes a file v0.7.0-alpha.7 loads on a fresh install and on each save', async () => {
     const appData = freshAppData()
 
@@ -943,10 +1025,11 @@ describe('PreferencesConfigFile upgrade path', () => {
     ['no version in its data, stored at 10', 10, undefined, choicesAfter(10)],
     ['no version in its data, stored at 11', 11, undefined, choicesAfter(11)],
     ['no version in its data, stored at 12', 12, undefined, choicesAfter(12)],
-    ["this build's version in its data under a file at 6", 6, 13, choicesAfter(13)],
+    ['no version in its data, stored at 13', 13, undefined, choicesAfter(13)],
+    ["this build's version in its data under a file at 6", 6, 14, choicesAfter(14)],
     ["a data version above the file's", 6, 9, choicesAfter(9)],
     ["a data version below the file's", 9, 6, choicesAfter(9)],
-    ['a data version as a string', 6, '13', choicesAfter(6)],
+    ['a data version as a string', 6, '14', choicesAfter(6)],
     ['a data version that is not a whole number', 6, 11.5, choicesAfter(6)],
     ['a negative data version', 6, -1, choicesAfter(6)],
     ['a null data version', 6, null, choicesAfter(6)],
@@ -972,12 +1055,12 @@ describe('PreferencesConfigFile upgrade path', () => {
       lifetime: prefs.yargCueMaxLifetimeMs,
       high: prefs.brightness?.high,
     }).toEqual(after)
-    expect(storedPrefs(appData)).toMatchObject({ version: 13, data: { prefsVersion: 13 } })
+    expect(storedPrefs(appData)).toMatchObject({ version: 14, data: { prefsVersion: 14 } })
   })
 
   it("holds a file whose data carries a version above this build's as a newer build's", async () => {
     const appData = freshAppData()
-    seedPrefs(appData, 6, { ...DEFAULT_PREFERENCES, ...USER_CHOICES, prefsVersion: 14 })
+    seedPrefs(appData, 6, { ...DEFAULT_PREFERENCES, ...USER_CHOICES, prefsVersion: 15 })
     const before = fs.readFileSync(path.join(appData, 'Photonics.rocks', 'prefs.json'), 'utf-8')
 
     const onCorruptRecovery = jest.fn()

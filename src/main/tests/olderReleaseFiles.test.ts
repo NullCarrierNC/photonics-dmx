@@ -98,6 +98,10 @@ const SETTINGS = [
   'cueDomains.yargMotion.enabledGroups',
   'cueDomains.yargMotion.probabilityPercent',
   'cueDomains.audioMotion.probabilityPercent',
+  'cueDomains.rb3.cueDurationMin',
+  'cueDomains.rb3.cueDurationMax',
+  'cueDomains.rb3Motion.cueDurationMin',
+  'cueDomains.rb3Motion.cueDurationMax',
 ] as const
 
 const valueAt = (data: unknown, path: string): unknown =>
@@ -375,6 +379,9 @@ const EXPECTED: Record<string, Expected> = {
   'v0.7.0-alpha.7-user': {
     settings: {
       'rb3Prefs.processingMode': 'cue',
+      // The RB3 lighting switch timer starts on the motion range v0.7.0-alpha.7 rotated groups on.
+      'cueDomains.rb3.cueDurationMin': 30,
+      'cueDomains.rb3.cueDurationMax': 90,
       // Sub Universe 3 is the address this file sends on, so it loads as Subnet 0, Universe 3.
       'artNetConfig': {
         host: expect.any(String),

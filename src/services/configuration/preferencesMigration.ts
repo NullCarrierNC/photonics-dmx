@@ -1,6 +1,7 @@
 import { DEFAULT_PREFERENCES, type AppPreferences } from './configurationDefaults'
 import { isPlainObject } from '../../shared/plainObject'
 import { DEFAULT_BRIGHTNESS_LEVELS } from '../../shared/brightnessLevels'
+import { isRb3SwitchTimerBound } from '../../shared/rb3SwitchTimer'
 import {
   CUE_DOMAINS,
   type CueDomain,
@@ -411,6 +412,44 @@ export function migratePrefsV12ToV13(prefs: AppPreferences): AppPreferences {
   }
 }
 
+/**
+ * Gives the RB3 lighting domain its own switch-timer range, copied from the RB3 motion range that
+ * timed group rotation before settings version 14, so rotation keeps its timing. A one-time step
+ * that fills only a lighting domain storing neither bound, and copies only a motion range whose
+ * bounds are both 1-600 s, put in order. Anything else is left for the load repair and the
+ * defaults, and every other domain and setting stays as stored.
+ */
+export function migratePrefsV13ToV14(prefs: AppPreferences): AppPreferences {
+  if (
+    !isPlainObject(prefs) ||
+    !isPlainObject(prefs.cueDomains) ||
+    !isPlainObject(prefs.cueDomains.rb3) ||
+    !isPlainObject(prefs.cueDomains.rb3Motion)
+  ) {
+    return prefs
+  }
+  const { rb3, rb3Motion } = prefs.cueDomains
+  if (rb3.cueDurationMin !== undefined || rb3.cueDurationMax !== undefined) {
+    return prefs
+  }
+  const storedMin: unknown = rb3Motion.cueDurationMin
+  const storedMax: unknown = rb3Motion.cueDurationMax
+  if (!isRb3SwitchTimerBound(storedMin) || !isRb3SwitchTimerBound(storedMax)) {
+    return prefs
+  }
+  return {
+    ...prefs,
+    cueDomains: {
+      ...prefs.cueDomains,
+      rb3: {
+        ...rb3,
+        cueDurationMin: Math.min(storedMin, storedMax),
+        cueDurationMax: Math.max(storedMin, storedMax),
+      },
+    },
+  }
+}
+
 function pickNonLegacyTopLevel(src: Record<string, unknown>): Partial<AppPreferences> {
   const o: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(src)) {
@@ -543,7 +582,8 @@ function hasAnyFlatV3Key(src: Record<string, unknown>): boolean {
   return false
 }
 
-const MOTION_DOMAINS: readonly CueDomain[] = ['yargMotion', 'audioMotion', 'rb3Motion']
+/** The domains that store a switch-timer range: the motion domains and the RB3 lighting domain. */
+const SWITCH_TIMER_DOMAINS: readonly CueDomain[] = ['rb3', 'yargMotion', 'audioMotion', 'rb3Motion']
 
 function normalizeCueDomains(prefs: AppPreferences): AppPreferences {
   const m = mergePartialCueDomains(prefs.cueDomains, {})
@@ -553,8 +593,8 @@ function normalizeCueDomains(prefs: AppPreferences): AppPreferences {
       ...c,
       disabledCues: c.disabledCues && typeof c.disabledCues === 'object' ? c.disabledCues : {},
     }
-    // Backfill the switch-timer range on motion domains for installs that predate it.
-    if (MOTION_DOMAINS.includes(d)) {
+    // Backfill the switch-timer range for installs that predate it.
+    if (SWITCH_TIMER_DOMAINS.includes(d)) {
       const defaults = createDefaultCueDomainPrefs(d)
       normalized.cueDurationMin = normalized.cueDurationMin ?? defaults.cueDurationMin
       normalized.cueDurationMax = normalized.cueDurationMax ?? defaults.cueDurationMax

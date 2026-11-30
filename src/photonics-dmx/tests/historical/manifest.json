@@ -1050,7 +1050,7 @@
         {
           "file": "v0.7.0-alpha.7-user/prefs.json",
           "to": "prefs.json",
-          "source": "v0.7.0-alpha.7/prefs.json with the senders, brightness, clock rate, publishing rate, cue consistency, Stage Kit priority and YARG cue selection changed in that build's settings pages, and RB3 in direct mode"
+          "source": "v0.7.0-alpha.7/prefs.json with the senders, brightness, clock rate, publishing rate, cue consistency, Stage Kit priority, YARG cue selection and RB3 motion switch timer (30 to 90 s) changed in that build's settings pages, and RB3 in direct mode"
         }
       ]
     },

@@ -43,8 +43,10 @@ export interface CueDomainPrefs {
   probabilityPercent?: number
   /** Motion domains: minimum time (ms) an automatic pick is held before another can replace it. */
   minimumHoldMs?: number
-  /** Motion domains: randomized switch-timer range (seconds). RB3 arms a switch when a countdown
-   *  drawn from [min, max] elapses, then fires on the next trigger edge. */
+  /** Motion domains and the `rb3` lighting domain: randomized switch-timer range (seconds). RB3 arms
+   *  a switch when a countdown drawn from [min, max] elapses, then fires on the next trigger edge.
+   *  The `rb3` range times the lighting group rotation and the `rb3Motion` range the motion
+   *  re-roll. */
   cueDurationMin?: number
   cueDurationMax?: number
   /** Lighting domains: the Preferred Cue List, rolled before the random pick. Absent is empty. */
@@ -83,6 +85,10 @@ export function createDefaultCueDomainPrefs(
   }
   if (domain === 'yarg' || domain === 'rb3') {
     base.selectionMode = 'withinSong'
+    if (domain === 'rb3') {
+      base.cueDurationMin = 5
+      base.cueDurationMax = 20
+    }
   } else if (domain === 'yargMotion' || domain === 'audioMotion' || domain === 'rb3Motion') {
     base.selectionMode = 'perCueChange'
     base.probabilityPercent = 50

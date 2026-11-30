@@ -132,7 +132,7 @@ describe('a stored bounded preference that is not a number', () => {
     const configDir = freshConfigDir()
     fs.writeFileSync(
       path.join(configDir, 'prefs.json'),
-      JSON.stringify({ version: 13, data: { ...prefsWith(keys, stored), clockRate: 7 } }),
+      JSON.stringify({ version: 14, data: { ...prefsWith(keys, stored), clockRate: 7 } }),
     )
     const onCorruptRecovery = jest.fn()
 
@@ -152,7 +152,7 @@ describe('a stored bounded preference that is not a number', () => {
     const configDir = freshConfigDir()
     fs.writeFileSync(
       path.join(configDir, 'prefs.json'),
-      JSON.stringify({ version: 13, data: prefsWith(['globalDmxPublishingRateHz'], '30') }),
+      JSON.stringify({ version: 14, data: prefsWith(['globalDmxPublishingRateHz'], '30') }),
     )
 
     const prefs = new PreferencesConfigFile().get()
@@ -165,7 +165,7 @@ describe('a stored bounded preference that is not a number', () => {
     const brightness = { low: '40', medium: 90, high: 200, max: 240 }
     fs.writeFileSync(
       path.join(configDir, 'prefs.json'),
-      JSON.stringify({ version: 13, data: prefsWith(['brightness'], brightness) }),
+      JSON.stringify({ version: 14, data: prefsWith(['brightness'], brightness) }),
     )
 
     const prefs = new PreferencesConfigFile().get()
@@ -179,7 +179,7 @@ describe('a stored bounded preference that is not a number', () => {
       ...prefsWith(['windowState', 'width'], '800'),
       cueEditorWindowState: { ...STORED_WINDOW },
     }
-    fs.writeFileSync(path.join(configDir, 'prefs.json'), JSON.stringify({ version: 13, data }))
+    fs.writeFileSync(path.join(configDir, 'prefs.json'), JSON.stringify({ version: 14, data }))
 
     const prefs = new PreferencesConfigFile().get()
 
@@ -194,7 +194,7 @@ describe('a stored preference outside the range the save holds it to', () => {
     const configDir = freshConfigDir()
     fs.writeFileSync(
       path.join(configDir, 'prefs.json'),
-      JSON.stringify({ version: 13, data: prefsWith(keys, stored) }),
+      JSON.stringify({ version: 14, data: prefsWith(keys, stored) }),
     )
     const onCorruptRecovery = jest.fn()
 
@@ -221,7 +221,7 @@ describe('a stored preference outside the range the save holds it to', () => {
     const keys = field.split('.')
     const configDir = freshConfigDir()
     const file = path.join(configDir, 'prefs.json')
-    fs.writeFileSync(file, JSON.stringify({ version: 13, data: prefsWith(keys, stored) }))
+    fs.writeFileSync(file, JSON.stringify({ version: 14, data: prefsWith(keys, stored) }))
 
     const config = new PreferencesConfigFile()
 
@@ -236,7 +236,7 @@ describe('a stored preference outside the range the save holds it to', () => {
     const configDir = freshConfigDir()
     const file = path.join(configDir, 'prefs.json')
     const text = JSON.stringify({
-      version: 13,
+      version: 14,
       data: prefsWith(['windowState'], { ...STORED_WINDOW }),
     })
     fs.writeFileSync(file, text)
