@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 5,
+  "cueVersion": 6,
   "mode": "yarg",
   "group": {
     "id": "yarg-fade-effects",
@@ -12,7 +12,7 @@
       "id": "effect-color-cycle",
       "mode": "yarg",
       "name": "Colour Cycle",
-      "description": "Fades through up to four colours, one step per beat or bar.",
+      "description": "Fades through up to four colours, one step per beat or measure.",
       "parameters": [],
       "variables": [
         {

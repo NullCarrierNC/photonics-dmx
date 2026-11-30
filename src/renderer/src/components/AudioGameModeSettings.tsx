@@ -99,8 +99,8 @@ const AudioGameModeSettings: React.FC = () => {
           Cue duration window (seconds)
         </h3>
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
-          After a random time in this range, the next cue switch is scheduled; the cue actually
-          changes on the next beat.
+          After a random time in this range, the next cue switch is scheduled. The cue will actually
+          change on the next beat.
         </p>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div>

@@ -1,11 +1,11 @@
 {
   "version": 2,
-  "cueVersion": 5,
+  "cueVersion": 6,
   "mode": "yarg",
   "group": {
     "id": "yarg-wash-effects",
     "name": "Wash Effects",
-    "description": "Three helpers for the Wash cues. A colour pop for hits, a dip for the kick, beat and bar swells, and a hold for the singer."
+    "description": "Three helpers for the Wash cues. A colour pop for hits, a dip for the kick pedal, beat and measure swells, and a hold for the singer."
   },
   "effects": [
     {

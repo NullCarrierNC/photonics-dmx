@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 10,
+  "cueVersion": 11,
   "mode": "yarg",
   "group": {
     "id": "yarg-core-effects",
@@ -5975,7 +5975,7 @@
       "id": "effect-cross-fade-colors-timed",
       "mode": "yarg",
       "name": "Cross-Fade Colours (Timed)",
-      "description": "Fades the lights back and forth between two colours, off the clock.",
+      "description": "Fades the lights back and forth between two colours on a timer.",
       "parameters": [],
       "variables": [
         {
@@ -6237,7 +6237,7 @@
       "id": "effect-cross-fade-random-timed",
       "mode": "yarg",
       "name": "Cross-Fade to Random Colour (Timed)",
-      "description": "Fades the lights to a new random colour off the clock, rests, then picks another.",
+      "description": "Fades the lights to a new random colour, rests, then picks another.",
       "parameters": [],
       "variables": [
         {

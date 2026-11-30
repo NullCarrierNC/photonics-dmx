@@ -1,18 +1,18 @@
 {
   "version": 2,
-  "cueVersion": 6,
+  "cueVersion": 7,
   "mode": "rb3",
   "group": {
     "id": "rb3-motion-default",
     "name": "RB3 Default Motion",
-    "description": "Moving head patterns for RB3 that run off the clock. Once the motion timer runs out, a new one may be picked on an LED 1 change.",
+    "description": "Moving head patterns for RB3 that run on a timer. Once the motion timer runs out, a new pattern may be picked on an LED 1 change.",
     "isDefault": true
   },
   "cues": [
     {
       "id": "rb3-motion-wave",
       "name": "Wave",
-      "description": "The lights sweep side to side off the clock, once every two seconds.",
+      "description": "The lights sweep side to side, once every two seconds.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -252,7 +252,7 @@
     {
       "id": "rb3-motion-nod",
       "name": "Nod",
-      "description": "The lights nod up and down off the clock, once a second.",
+      "description": "The lights nod up and down, once a second.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -372,7 +372,7 @@
     {
       "id": "rb3-motion-cw-sync",
       "name": "Clockwise Sync",
-      "description": "All the lights circle clockwise together off the clock, once every four seconds.",
+      "description": "All the lights circle clockwise together, once every four seconds.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -492,7 +492,7 @@
     {
       "id": "rb3-motion-ccw-sync",
       "name": "Counter-Clockwise Sync",
-      "description": "All the lights circle counter-clockwise together off the clock, once every four seconds.",
+      "description": "All the lights circle counter-clockwise together, once every four seconds.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -612,7 +612,7 @@
     {
       "id": "rb3-motion-counter-rotating",
       "name": "Counter Rotating",
-      "description": "Odd lights circle clockwise and even lights counter-clockwise, off the clock.",
+      "description": "Odd lights circle clockwise and even lights counter-clockwise, once every four seconds.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -1258,7 +1258,7 @@
     {
       "id": "rb3-motion-pendulum",
       "name": "Pendulum",
-      "description": "The lights swing like a pendulum off the clock, once every two seconds.",
+      "description": "The lights swing like a pendulum, once every two seconds.",
       "kind": "motion",
       "nodes": {
         "events": [
@@ -1490,7 +1490,7 @@
     {
       "id": "rb3-motion-figure8",
       "name": "Figure-8",
-      "description": "The lights trace a figure of eight off the clock, once every two seconds.",
+      "description": "The lights trace a figure of eight, once every two seconds.",
       "kind": "motion",
       "nodes": {
         "events": [

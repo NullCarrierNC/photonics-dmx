@@ -7,17 +7,18 @@ const Status = () => {
 
       <DmxSettingsAccordion startOpen={true} />
 
-      <hr className="mt-8 mb-4 border-gray-200 dark:border-gray-600" />
+      <hr className="mb-4 border-gray-200 dark:border-gray-600" />
 
       <div className="flex flex-col">
         <h2 className="text-xl font-bold mb-4 text-gray-800 dark:text-gray-200">DMX Output</h2>
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-          sACN output is available by default. You can enable other output methods in Preferences.
+          sACN output is available by default. You can enable other output methods in
+          <em> Preferences</em>.
         </p>
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
           You will need to configure your lights in <em>DMX Setup</em> before they will be available
           for use. Once they're setup, you can confirm they're working as expected with the{' '}
-          <em>DMX Console</em> tab there.
+          <em>DMX Console</em> available under DMX Setup.
         </p>
       </div>
 

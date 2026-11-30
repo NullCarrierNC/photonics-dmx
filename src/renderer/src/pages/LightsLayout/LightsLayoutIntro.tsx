@@ -12,11 +12,12 @@ const LightsLayoutIntro: React.FC = () => {
     <>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
         The Light Layout allows you to assign the lights you created in Light Templates to specific
-        lighting fixture positions and to configure their DMX channels.
+        lighting fixture positions and to configure their DMX starting channel, so each light is
+        unique.
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
-        The Master Dimmer channel acts like the light&apos;s index, and all other channels will be
-        calculated for you automatically.
+        The light's first channel, usually the Master Dimmer, acts like the light&apos;s index, and
+        all other channels will be calculated for you automatically.
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         E.g. If you defined your light as MasterDimmer=1, Red=2, Green=3, Blue=4 and here you set

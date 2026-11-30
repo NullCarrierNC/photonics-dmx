@@ -1,11 +1,11 @@
 {
   "version": 2,
-  "cueVersion": 32,
+  "cueVersion": 33,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
     "name": "Stage Kit",
-    "description": "The Rock Band Stage Kit looks on your DMX lights. Chases run round an 8 LED ring, so they keep their shape on 4 to 16 or more lights.",
+    "description": "Mimics the original Rock Band Stage Kit. Chases run round an 8-LED ring, so they keep their shape on 4 to 16 or more lights.",
     "isDefault": true,
     "isStageKit": true
   },
@@ -13,7 +13,7 @@
     {
       "id": "cue-skv2-fallback",
       "name": "Fallback",
-      "description": "Runs off the clock when the game goes quiet, fading to a new random colour every few seconds.",
+      "description": "Runs on a timer when the game goes quiet, fading to a new random colour every few seconds.",
       "cueType": "Fallback",
       "style": "primary",
       "kind": "lighting",
@@ -732,7 +732,7 @@
     {
       "id": "cue-skv2-menu",
       "name": "Menu",
-      "description": "One bright blue light steps round the ring over a dim blue stage, off the clock.",
+      "description": "One bright blue light steps round the ring over a dim blue stage.",
       "cueType": "Menu",
       "style": "primary",
       "kind": "lighting",
@@ -917,7 +917,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "One bright blue light steps clockwise round the ring four times a second, off the clock."
+            "note": "One bright blue light steps clockwise round the ring four times a second."
           }
         ]
       },
@@ -1264,7 +1264,7 @@
             "label": "Notes",
             "title": "Cue called",
             "style": "notes",
-            "note": "Picks the look by venue size, with yellow pairs in both and red pairs or a fast blue chase on top. All three run off the clock."
+            "note": "Picks the look by venue size, with yellow pairs in both and red pairs or a fast blue chase on top. All three run on a timer."
           }
         ]
       },
@@ -7250,7 +7250,7 @@
     {
       "id": "cue-skv2-strobe-slow",
       "name": "Strobe Slow",
-      "description": "White strobe, one flash every 16th note. The first flash holds until it reaches the lights.",
+      "description": "White strobe, one flash every 16th note.",
       "cueType": "Strobe_Slow",
       "style": "secondary",
       "kind": "lighting",
@@ -7685,7 +7685,7 @@
     {
       "id": "cue-skv2-strobe-medium",
       "name": "Strobe Medium",
-      "description": "White strobe, one flash every 24th note. The first flash holds until it reaches the lights.",
+      "description": "White strobe, one flash every 24th note.",
       "cueType": "Strobe_Medium",
       "style": "secondary",
       "kind": "lighting",
@@ -8120,7 +8120,7 @@
     {
       "id": "cue-skv2-strobe-fast",
       "name": "Strobe Fast",
-      "description": "White strobe, one flash every 32nd note. The first flash holds until it reaches the lights.",
+      "description": "White strobe, one flash every 32nd note.",
       "cueType": "Strobe_Fast",
       "style": "secondary",
       "kind": "lighting",
@@ -8555,7 +8555,7 @@
     {
       "id": "cue-skv2-strobe-fastest",
       "name": "Strobe Fastest",
-      "description": "White strobe, one flash every 64th note. The first flash holds until it reaches the lights.",
+      "description": "White strobe, one flash every 64th note.",
       "cueType": "Strobe_Fastest",
       "style": "secondary",
       "kind": "lighting",
@@ -8990,7 +8990,7 @@
     {
       "id": "cue-skv2-star-power",
       "name": "Star Power",
-      "description": "Each player's part of the stage flashes white when their star power starts, then fades back.",
+      "description": "Each player's part of the stage flashes white when their star power starts, then fades back. 1 player: whole stage, 2: half each, 3: thirds, etc.",
       "cueType": "StarPower",
       "style": "secondary",
       "kind": "lighting",

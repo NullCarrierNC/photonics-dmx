@@ -1,11 +1,11 @@
 {
   "version": 2,
-  "cueVersion": 8,
+  "cueVersion": 9,
   "mode": "yarg",
   "group": {
     "id": "yarg-wash",
     "name": "Wash",
-    "description": "Big washes of colour across whole rows. They breathe with the bar and pop on the beat, with the drums and singer on top.",
+    "description": "Big washes of colour across whole rows. They breathe with the measure and pop on the beat, with the drums and singer on top.",
     "isStageKit": false
   },
   "cues": [
@@ -75,9 +75,9 @@
             "id": "cue-wash-fallback-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Off the clock",
+            "title": "On a timer",
             "style": "notes",
-            "note": "Runs off the clock when the game goes quiet. Picks a random colour, fades to it, then rests."
+            "note": "Runs on a timer when the game goes quiet. Picks a random colour, fades to it, then rests."
           }
         ]
       },
@@ -136,7 +136,7 @@
     {
       "id": "cue-wash-intro",
       "name": "Intro",
-      "description": "Green wash that swells once a bar and pops with the kick.",
+      "description": "Green wash that swells once a measure and pops with the kick pedal.",
       "cueType": "Intro",
       "style": "primary",
       "kind": "lighting",
@@ -479,23 +479,23 @@
             "label": "Notes",
             "title": "Wash",
             "style": "notes",
-            "note": "One bright green wash over all the lights, under the bar swell and the kick pop."
+            "note": "One bright green wash over all the lights, under the measure swell and the kick pedal pop."
           },
           {
             "id": "cue-wash-intro-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Bar swell",
+            "title": "Measure swell",
             "style": "notes",
-            "note": "The wash rests at about 40 percent and swells up to full once a bar."
+            "note": "The wash rests at about 40 percent and swells up to full once a measure."
           },
           {
             "id": "cue-wash-intro-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick pop",
+            "title": "Kick pedal pop",
             "style": "notes",
-            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -814,7 +814,7 @@
     {
       "id": "cue-wash-silhouettes",
       "name": "Silhouettes",
-      "description": "Dim green front. The back row swells green once a bar and pops with the kick.",
+      "description": "Dim green front. The back row swells green once a measure and pops with the kick pedal.",
       "cueType": "Silhouettes",
       "style": "primary",
       "kind": "lighting",
@@ -1267,23 +1267,23 @@
             "label": "Notes",
             "title": "Dim front, swelling back",
             "style": "notes",
-            "note": "Dim green front, bright green back with the swell and kick pop, so the band stands out against it. With no back row, the right half is the back."
+            "note": "Dim green front, bright green back with the swell and kick pedal pop, so the band stands out against it. With no back row, the right half is the back."
           },
           {
             "id": "cue-wash-silhouettes-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Bar swell",
+            "title": "Measure swell",
             "style": "notes",
-            "note": "The wash rests at about 40 percent and swells up to full once a bar."
+            "note": "The wash rests at about 40 percent and swells up to full once a measure."
           },
           {
             "id": "cue-wash-silhouettes-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick pop",
+            "title": "Kick pedal pop",
             "style": "notes",
-            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -2842,9 +2842,9 @@
             "id": "cue-wash-menu-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Off the clock",
+            "title": "On a timer",
             "style": "notes",
-            "note": "Runs off the clock, so it keeps moving in the menus. The rows swap bright and dim every two seconds, or the halves with no back row."
+            "note": "Runs on a timer, so it keeps moving in the menus. The rows swap bright and dim every two seconds, or the halves with no back row."
           }
         ]
       },
@@ -3268,9 +3268,9 @@
             "id": "cue-wash-score-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Off the clock",
+            "title": "On a timer",
             "style": "notes",
-            "note": "Runs off the clock, so it keeps moving on the score screen. The rows swap colours every two seconds, or the halves with no back row."
+            "note": "Runs on a timer, so it keeps moving on the score screen. The rows swap colours every two seconds, or the halves with no back row."
           }
         ]
       },
@@ -3456,7 +3456,7 @@
     {
       "id": "cue-wash-warm-automatic",
       "name": "Warm Automatic",
-      "description": "Red and yellow swap between the front and back rows every beat, popping with the kick.",
+      "description": "Red and yellow swap between the front and back rows every beat, popping with the kick pedal.",
       "cueType": "Warm_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -3857,9 +3857,9 @@
             "id": "cue-wash-warm-automatic-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick pop",
+            "title": "Kick pedal pop",
             "style": "notes",
-            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -5111,9 +5111,9 @@
             "id": "cue-wash-warm-manual-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick pop",
+            "title": "Kick pedal pop",
             "style": "notes",
-            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -5557,7 +5557,7 @@
     {
       "id": "cue-wash-cool-automatic",
       "name": "Cool Automatic",
-      "description": "Blue and green swap between the front and back rows every beat, popping with the kick.",
+      "description": "Blue and green swap between the front and back rows every beat, popping with the kick pedal.",
       "cueType": "Cool_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -5958,9 +5958,9 @@
             "id": "cue-wash-cool-automatic-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick pop",
+            "title": "Kick pedal pop",
             "style": "notes",
-            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -7212,9 +7212,9 @@
             "id": "cue-wash-cool-manual-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick pop",
+            "title": "Kick pedal pop",
             "style": "notes",
-            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -7658,7 +7658,7 @@
     {
       "id": "cue-wash-harmony",
       "name": "Harmony",
-      "description": "Yellow left, red right, swapping each bar and popping on the beat. Cyan at small venues.",
+      "description": "Yellow left, red right, swapping each measure and popping on the beat. Cyan at small venues.",
       "cueType": "Harmony",
       "style": "primary",
       "kind": "lighting",
@@ -8218,7 +8218,7 @@
             "label": "Notes",
             "title": "Half against half",
             "style": "notes",
-            "note": "Large venues put the left colour on every light and cover the right half in the other, swapping each bar. Otherwise it is one cyan wash."
+            "note": "Large venues put the left colour on every light and cover the right half in the other, swapping each measure. Otherwise it is one cyan wash."
           },
           {
             "id": "cue-wash-harmony-note-2",
@@ -10339,9 +10339,9 @@
             "id": "cue-wash-searchlights-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick pop",
+            "title": "Kick pedal pop",
             "style": "notes",
-            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -11920,9 +11920,9 @@
             "id": "cue-wash-sweep-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick pop",
+            "title": "Kick pedal pop",
             "style": "notes",
-            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -12920,9 +12920,9 @@
             "id": "cue-wash-bre-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick pop",
+            "title": "Kick pedal pop",
             "style": "notes",
-            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -13843,9 +13843,9 @@
             "id": "cue-wash-default-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick pop",
+            "title": "Kick pedal pop",
             "style": "notes",
-            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -15213,7 +15213,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "Yellow flashes on each red drum, at most once a beat, and the kick pops the lights. A dim stage stays dim through both."
+            "note": "Yellow flashes on each red drum, at most once a beat, and the kick pedal pops the lights. A dim stage stays dim through both."
           }
         ]
       },
@@ -16473,7 +16473,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "Each red drum flashes red over all the lights, at most once a beat. Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each red drum flashes red over all the lights, at most once a beat. Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -18945,9 +18945,9 @@
             "id": "cue-wash-frenzy-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick pop",
+            "title": "Kick pedal pop",
             "style": "notes",
-            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -19547,7 +19547,7 @@
     {
       "id": "cue-wash-silspot",
       "name": "Silhouettes Spotlight",
-      "description": "Green wash that swells each bar, front lit for the singer. Changes with the cue before it.",
+      "description": "Green wash that swells each measure, front lit for the singer. Changes with the cue before it.",
       "cueType": "Silhouettes_Spotlight",
       "style": "primary",
       "kind": "lighting",
@@ -20308,9 +20308,9 @@
             "id": "cue-wash-silspot-note-3",
             "type": "notes",
             "label": "Notes",
-            "title": "Bar swell",
+            "title": "Measure swell",
             "style": "notes",
-            "note": "The wash rests at about 40 percent and swells up to full once a bar."
+            "note": "The wash rests at about 40 percent and swells up to full once a measure."
           }
         ]
       },
@@ -20920,7 +20920,7 @@
     {
       "id": "cue-wash-verse",
       "name": "Verse",
-      "description": "Blue and yellow rows swap each bar and pop on the beat. The singer turns the front yellow.",
+      "description": "Blue and yellow rows swap each measure and pop on the beat. The singer turns the front yellow.",
       "cueType": "Verse",
       "style": "primary",
       "kind": "lighting",
@@ -21322,9 +21322,9 @@
             "id": "cue-wash-verse-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Bar swap",
+            "title": "Measure swap",
             "style": "notes",
-            "note": "The front row starts blue and the back yellow, and every bar they fade to the other colour. With no back row, the halves swap."
+            "note": "The front row starts blue and the back yellow, and every measure they fade to the other colour. With no back row, the halves swap."
           },
           {
             "id": "cue-wash-verse-note-2",
@@ -21750,7 +21750,7 @@
     {
       "id": "cue-wash-chorus",
       "name": "Chorus",
-      "description": "Red and yellow rows swap each bar and pop on the beat. The singer turns the front yellow.",
+      "description": "Red and yellow rows swap each measure and pop on the beat. The singer turns the front yellow.",
       "cueType": "Chorus",
       "style": "primary",
       "kind": "lighting",
@@ -22152,9 +22152,9 @@
             "id": "cue-wash-chorus-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Bar swap",
+            "title": "Measure swap",
             "style": "notes",
-            "note": "The front row starts red and the back yellow, and every bar they fade to the other colour. With no back row, the halves swap."
+            "note": "The front row starts red and the back yellow, and every measure they fade to the other colour. With no back row, the halves swap."
           },
           {
             "id": "cue-wash-chorus-note-2",

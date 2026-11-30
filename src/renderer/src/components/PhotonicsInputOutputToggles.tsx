@@ -46,7 +46,7 @@ const DmxSettingsAccordion = ({ startOpen }: DmxSettingsProps) => {
         <div className="p-4">
           {/* Game Input Listeners */}
           <div className="mb-6">
-            <h3 className="text-md font-medium mb-3 text-gray-700 dark:text-gray-300">Input</h3>
+            <h3 className="text-md font-medium mb-2 text-gray-700 dark:text-gray-300">Input</h3>
             <div className="flex flex-row gap-8 items-start flex-wrap">
               <span title={inputTitle('yarg')}>
                 <ListenerToggle
@@ -72,7 +72,7 @@ const DmxSettingsAccordion = ({ startOpen }: DmxSettingsProps) => {
 
           {/* DMX Output Senders */}
           <div>
-            <h3 className="text-md font-medium mb-3 text-gray-700 dark:text-gray-300">
+            <h3 className="text-md font-medium mb-2 text-gray-700 dark:text-gray-300">
               DMX Output
             </h3>
             <div className="flex flex-row gap-8 items-start flex-wrap">

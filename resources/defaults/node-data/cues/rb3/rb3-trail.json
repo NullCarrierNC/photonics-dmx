@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 4,
+  "cueVersion": 5,
   "mode": "rb3",
   "group": {
     "id": "rb3-trail",
@@ -699,7 +699,7 @@
             "label": "Notes",
             "title": "How the tail is timed",
             "style": "notes",
-            "note": "Each LED position remembers when it was last lit and fades out over a short tail, off the clock. The fade follows a curve so the fall looks even."
+            "note": "Each LED position remembers when it was last lit and fades out over a short tail. The fade follows a curve so the fall looks even."
           },
           {
             "id": "rb3-trail-note-3",

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 14,
+  "cueVersion": 15,
   "mode": "rb3",
   "group": {
     "id": "rb3-stagekit",
@@ -13,7 +13,7 @@
     {
       "id": "cue-skv2-strobe-slow",
       "name": "Strobe Slow",
-      "description": "White strobe, 60 ms on and 60 ms off. The first flash holds until it reaches the lights.",
+      "description": "White strobe, 60 ms on and 60 ms off.",
       "cueType": "Strobe_Slow",
       "style": "secondary",
       "kind": "lighting",
@@ -366,7 +366,7 @@
     {
       "id": "cue-skv2-strobe-medium",
       "name": "Strobe Medium",
-      "description": "White strobe, 45 ms on and 45 ms off. The first flash holds until it reaches the lights.",
+      "description": "White strobe, 45 ms on and 45 ms off.",
       "cueType": "Strobe_Medium",
       "style": "secondary",
       "kind": "lighting",
@@ -719,7 +719,7 @@
     {
       "id": "cue-skv2-strobe-fast",
       "name": "Strobe Fast",
-      "description": "White strobe, 35 ms on and 35 ms off. The first flash holds until it reaches the lights.",
+      "description": "White strobe, 35 ms on and 35 ms off.",
       "cueType": "Strobe_Fast",
       "style": "secondary",
       "kind": "lighting",
@@ -1072,7 +1072,7 @@
     {
       "id": "cue-skv2-strobe-fastest",
       "name": "Strobe Fastest",
-      "description": "White strobe, 30 ms on and 30 ms off. The first flash holds until it reaches the lights.",
+      "description": "White strobe, 30 ms on and 30 ms off.",
       "cueType": "Strobe_Fastest",
       "style": "secondary",
       "kind": "lighting",

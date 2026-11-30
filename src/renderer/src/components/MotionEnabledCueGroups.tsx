@@ -74,7 +74,7 @@ function motionDomain(
         label: 'YARG motion',
         title: 'YARG Motion Cue Groups',
         description:
-          'YARG motion programs run in parallel with YARG lighting cues and control pan/tilt on moving heads. Enable the groups you want in the random pool. You can disable individual motion programs within an enabled group; the group stays enabled if at least one program remains on.',
+          'YARG motion programs run in parallel with YARG lighting cues and control pan/tilt on moving heads. You can disable individual motion programs within an enabled group.',
         getGroups: getYargMotionCueGroups,
         getEnabled: getEnabledYargMotionCueGroups,
         setEnabled: setEnabledYargMotionCueGroups,
@@ -90,7 +90,7 @@ function motionDomain(
         label: 'RB3 motion',
         title: 'RB3 Motion Cue Groups',
         description:
-          'RB3 motion programs run alongside the RB3 StageKit cue-mode look and control pan/tilt on moving heads. Enable the groups you want in the random pool. You can disable individual motion programs within an enabled group; the group stays enabled if at least one program remains on.',
+          'RB3 motion programs run alongside the RB3 StageKit cue-mode look and control pan/tilt on moving heads. You can disable individual motion programs within an enabled group.',
         getGroups: getRb3MotionCueGroups,
         getEnabled: getEnabledRb3MotionCueGroups,
         setEnabled: setEnabledRb3MotionCueGroups,
@@ -107,7 +107,7 @@ function motionDomain(
         label: 'audio motion',
         title: 'Audio Motion Cue Groups',
         description:
-          'Audio motion programs run alongside audio-reactive lighting cues (same timing as your primary/secondary/strobe layers) and control pan/tilt on moving heads. Enable the groups you want in the random pool. You can disable individual motion programs within an enabled group; the group stays enabled if at least one program remains on.',
+          'Audio motion programs run alongside audio-reactive lighting cues and control pan/tilt on moving heads. You can disable individual motion programs within an enabled group.',
         getGroups: getAudioMotionCueGroups,
         getEnabled: getEnabledAudioMotionCueGroups,
         setEnabled: setEnabledAudioMotionCueGroups,

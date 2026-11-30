@@ -13,7 +13,7 @@ const YARG_PREFERRED: PreferredCuesDomain = {
   key: 'yarg',
   title: 'YARG Preferred Cue List',
   description:
-    'Give a cue a set chance of playing from a particular cue group. When a listed cue is called, Photonics rolls against its percentage first. If the roll misses, the cue is picked from the enabled groups at random as usual. A cue that comes back inside the consistency window keeps the group it had. Entries for the same cue can add up to 100%.',
+    'Give a cuefrom a particular cue group a specific probability of playing. When a listed cue is called, Photonics rolls against its percentage first. If the roll misses, the cue is picked from the enabled groups at random as usual. A cue that comes back inside the consistency window keeps the group it had. Entries for the same cue can add up to 100%.',
   getGroups: getCueGroups,
   getEnabled: getEnabledCueGroups,
   getDisabled: getDisabledYargCues,

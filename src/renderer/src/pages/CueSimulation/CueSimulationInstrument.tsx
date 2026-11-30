@@ -71,8 +71,8 @@ const INSTRUMENT_NOTES = [
 ]
 
 /**
- * Instrument selector, note simulation buttons and the controls given as children, such as the
- * star power toggles, for Cue Simulation, in a collapsible panel.
+ * Instrument selector and note simulation buttons for Cue Simulation, in a collapsible panel, with
+ * the controls given as children, such as the star power toggles, on a row below them.
  */
 export const CueSimulationInstrument: React.FC<CueSimulationInstrumentProps> = ({
   selectedInstrument,
@@ -138,8 +138,8 @@ export const CueSimulationInstrument: React.FC<CueSimulationInstrumentProps> = (
                     ))}
               </div>
             </div>
-            {children}
           </div>
+          {children && <div className="mt-4 flex flex-wrap items-end gap-4">{children}</div>}
         </div>
       )}
     </div>

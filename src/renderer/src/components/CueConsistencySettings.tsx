@@ -361,11 +361,13 @@ const CueConsistencySettings: React.FC<CueConsistencySettingsProps> = ({
         Cue Consistency Settings
       </h2>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
-        A cue that keeps playing stays on the group it was given. The consistency window decides
-        what happens when a cue comes back after another one. I.e. if Cue A came from Group B, Cue A
-        called again within this window uses Group B&apos;s version again, and after the window a
-        new group is picked. With &quot;Once Per Song&quot;, the cue group is chosen when the song
-        starts and stays fixed for the entire song.
+        Defines a window where a specific cue implementation will get re-used instead of randomized.
+        Consider a song that switches back and forth between Cool Auto and Dischord very quickly: it
+        would look a bit weird if the lights used radically different effects every time it swapped
+        back and forth within a few seconds. To avoid this, the cue consistency window gets applied.
+        Any cue changes within that period will use the previous instance of that cue instead of
+        randomly selecting a new one. With &quot;Once Per Song&quot;, the cue group is chosen when
+        the song starts and stays fixed for the entire song.
       </p>
 
       <div className="space-y-4">

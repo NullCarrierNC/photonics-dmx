@@ -1,18 +1,18 @@
 {
   "version": 2,
-  "cueVersion": 9,
+  "cueVersion": 10,
   "mode": "yarg",
   "group": {
     "id": "yarg-motion-default",
     "name": "Default Motion",
-    "description": "Moving head patterns that keep time with the beat and the bar.",
+    "description": "Moving head patterns that keep time with the beat and the measure.",
     "isDefault": true
   },
   "cues": [
     {
       "id": "motion-vogue-slow",
       "name": "Vogue (Slow)",
-      "description": "Once a bar, each light swings to point in its own random direction.",
+      "description": "Once a measure, each light swings to point in its own random direction.",
       "variables": [
         {
           "name": "vogueSlowLights",
@@ -250,7 +250,7 @@
     {
       "id": "motion-wave-slow",
       "name": "Wave (Slow)",
-      "description": "The lights sweep side to side, once a bar.",
+      "description": "The lights sweep side to side, once a measure.",
       "variables": [
         {
           "name": "waveBeatMsSlow",
@@ -259,7 +259,7 @@
           "initialValue": 500
         },
         {
-          "name": "waveBarMsSlow",
+          "name": "waveMeasureMsSlow",
           "type": "number",
           "scope": "cue",
           "initialValue": 2000
@@ -362,7 +362,7 @@
             "type": "logic",
             "logicType": "tempo",
             "assignBeatMs": "waveBeatMsSlow",
-            "assignBarMs": "waveBarMsSlow",
+            "assignBarMs": "waveMeasureMsSlow",
             "minBeatMs": {
               "source": "literal",
               "value": 1
@@ -383,7 +383,7 @@
             },
             "right": {
               "source": "variable",
-              "name": "waveBarMsSlow"
+              "name": "waveMeasureMsSlow"
             },
             "assignTo": "waveSpeedSlow"
           }
@@ -446,7 +446,7 @@
           "initialValue": 500
         },
         {
-          "name": "wavefBarMsSlow",
+          "name": "wavefMeasureMsSlow",
           "type": "number",
           "scope": "cue",
           "initialValue": 2000
@@ -549,7 +549,7 @@
             "type": "logic",
             "logicType": "tempo",
             "assignBeatMs": "wavefBeatMsSlow",
-            "assignBarMs": "wavefBarMsSlow",
+            "assignBarMs": "wavefMeasureMsSlow",
             "minBeatMs": {
               "source": "literal",
               "value": 1
@@ -570,7 +570,7 @@
             },
             "right": {
               "source": "variable",
-              "name": "wavefBarMsSlow"
+              "name": "wavefMeasureMsSlow"
             },
             "assignTo": "wavefSpeedSlow"
           }
@@ -804,7 +804,7 @@
     {
       "id": "motion-cw-sync-slow",
       "name": "Clockwise Sync (Slow)",
-      "description": "All the lights circle clockwise together, once every two bars.",
+      "description": "All the lights circle clockwise together, once every two measures.",
       "variables": [
         {
           "name": "cwBeatMsSlow",
@@ -813,7 +813,7 @@
           "initialValue": 500
         },
         {
-          "name": "cwBarMsSlow",
+          "name": "cwMeasureMsSlow",
           "type": "number",
           "scope": "cue",
           "initialValue": 2000
@@ -916,7 +916,7 @@
             "type": "logic",
             "logicType": "tempo",
             "assignBeatMs": "cwBeatMsSlow",
-            "assignBarMs": "cwBarMsSlow",
+            "assignBarMs": "cwMeasureMsSlow",
             "minBeatMs": {
               "source": "literal",
               "value": 1
@@ -937,7 +937,7 @@
             },
             "right": {
               "source": "variable",
-              "name": "cwBarMsSlow"
+              "name": "cwMeasureMsSlow"
             },
             "assignTo": "cwSpeedSlow"
           }
@@ -991,7 +991,7 @@
     {
       "id": "motion-ccw-sync-slow",
       "name": "Counter-Clockwise Sync (Slow)",
-      "description": "All the lights circle counter-clockwise together, once every two bars.",
+      "description": "All the lights circle counter-clockwise together, once every two measures.",
       "variables": [
         {
           "name": "ccwBeatMsSlow",
@@ -1000,7 +1000,7 @@
           "initialValue": 500
         },
         {
-          "name": "ccwBarMsSlow",
+          "name": "ccwMeasureMsSlow",
           "type": "number",
           "scope": "cue",
           "initialValue": 2000
@@ -1103,7 +1103,7 @@
             "type": "logic",
             "logicType": "tempo",
             "assignBeatMs": "ccwBeatMsSlow",
-            "assignBarMs": "ccwBarMsSlow",
+            "assignBarMs": "ccwMeasureMsSlow",
             "minBeatMs": {
               "source": "literal",
               "value": 1
@@ -1124,7 +1124,7 @@
             },
             "right": {
               "source": "variable",
-              "name": "ccwBarMsSlow"
+              "name": "ccwMeasureMsSlow"
             },
             "assignTo": "ccwSpeedSlow"
           }
@@ -1178,7 +1178,7 @@
     {
       "id": "motion-counter-rotating-slow",
       "name": "Counter Rotating (Slow)",
-      "description": "Odd lights circle clockwise and even lights counter-clockwise, once every two bars.",
+      "description": "Odd lights circle clockwise and even lights counter-clockwise, once every two measures.",
       "variables": [
         {
           "name": "crBeatMsSlow",
@@ -1187,7 +1187,7 @@
           "initialValue": 500
         },
         {
-          "name": "crBarMsSlow",
+          "name": "crMeasureMsSlow",
           "type": "number",
           "scope": "cue",
           "initialValue": 2000
@@ -1365,7 +1365,7 @@
             "type": "logic",
             "logicType": "tempo",
             "assignBeatMs": "crBeatMsSlow",
-            "assignBarMs": "crBarMsSlow",
+            "assignBarMs": "crMeasureMsSlow",
             "minBeatMs": {
               "source": "literal",
               "value": 1
@@ -1386,7 +1386,7 @@
             },
             "right": {
               "source": "variable",
-              "name": "crBarMsSlow"
+              "name": "crMeasureMsSlow"
             },
             "assignTo": "crSpeedSlow"
           }
@@ -1457,7 +1457,7 @@
           "initialValue": 500
         },
         {
-          "name": "cwfBarMsSlow",
+          "name": "cwfMeasureMsSlow",
           "type": "number",
           "scope": "cue",
           "initialValue": 2000
@@ -1560,7 +1560,7 @@
             "type": "logic",
             "logicType": "tempo",
             "assignBeatMs": "cwfBeatMsSlow",
-            "assignBarMs": "cwfBarMsSlow",
+            "assignBarMs": "cwfMeasureMsSlow",
             "minBeatMs": {
               "source": "literal",
               "value": 1
@@ -1581,7 +1581,7 @@
             },
             "right": {
               "source": "variable",
-              "name": "cwfBarMsSlow"
+              "name": "cwfMeasureMsSlow"
             },
             "assignTo": "cwfSpeedSlow"
           }
@@ -1644,7 +1644,7 @@
           "initialValue": 500
         },
         {
-          "name": "ccwfBarMsSlow",
+          "name": "ccwfMeasureMsSlow",
           "type": "number",
           "scope": "cue",
           "initialValue": 2000
@@ -1747,7 +1747,7 @@
             "type": "logic",
             "logicType": "tempo",
             "assignBeatMs": "ccwfBeatMsSlow",
-            "assignBarMs": "ccwfBarMsSlow",
+            "assignBarMs": "ccwfMeasureMsSlow",
             "minBeatMs": {
               "source": "literal",
               "value": 1
@@ -1768,7 +1768,7 @@
             },
             "right": {
               "source": "variable",
-              "name": "ccwfBarMsSlow"
+              "name": "ccwfMeasureMsSlow"
             },
             "assignTo": "ccwfSpeedSlow"
           }
@@ -1831,7 +1831,7 @@
           "initialValue": 500
         },
         {
-          "name": "crfBarMsSlow",
+          "name": "crfMeasureMsSlow",
           "type": "number",
           "scope": "cue",
           "initialValue": 2000
@@ -2009,7 +2009,7 @@
             "type": "logic",
             "logicType": "tempo",
             "assignBeatMs": "crfBeatMsSlow",
-            "assignBarMs": "crfBarMsSlow",
+            "assignBarMs": "crfMeasureMsSlow",
             "minBeatMs": {
               "source": "literal",
               "value": 1
@@ -2030,7 +2030,7 @@
             },
             "right": {
               "source": "variable",
-              "name": "crfBarMsSlow"
+              "name": "crfMeasureMsSlow"
             },
             "assignTo": "crfSpeedSlow"
           }
@@ -2092,7 +2092,7 @@
     {
       "id": "motion-pendulum-slow",
       "name": "Pendulum (Slow)",
-      "description": "The lights swing like a pendulum, once a bar.",
+      "description": "The lights swing like a pendulum, once a measure.",
       "variables": [
         {
           "name": "penBeatMsSlow",
@@ -2101,7 +2101,7 @@
           "initialValue": 500
         },
         {
-          "name": "penBarMsSlow",
+          "name": "penMeasureMsSlow",
           "type": "number",
           "scope": "cue",
           "initialValue": 2000
@@ -2200,7 +2200,7 @@
             "type": "logic",
             "logicType": "tempo",
             "assignBeatMs": "penBeatMsSlow",
-            "assignBarMs": "penBarMsSlow",
+            "assignBarMs": "penMeasureMsSlow",
             "minBeatMs": {
               "source": "literal",
               "value": 1
@@ -2221,7 +2221,7 @@
             },
             "right": {
               "source": "variable",
-              "name": "penBarMsSlow"
+              "name": "penMeasureMsSlow"
             },
             "assignTo": "penSpeedSlow"
           }
@@ -2284,7 +2284,7 @@
           "initialValue": 500
         },
         {
-          "name": "penfBarMsSlow",
+          "name": "penfMeasureMsSlow",
           "type": "number",
           "scope": "cue",
           "initialValue": 2000
@@ -2383,7 +2383,7 @@
             "type": "logic",
             "logicType": "tempo",
             "assignBeatMs": "penfBeatMsSlow",
-            "assignBarMs": "penfBarMsSlow",
+            "assignBarMs": "penfMeasureMsSlow",
             "minBeatMs": {
               "source": "literal",
               "value": 1
@@ -2404,7 +2404,7 @@
             },
             "right": {
               "source": "variable",
-              "name": "penfBarMsSlow"
+              "name": "penfMeasureMsSlow"
             },
             "assignTo": "penfSpeedSlow"
           }
@@ -2458,7 +2458,7 @@
     {
       "id": "motion-figure8-slow",
       "name": "Figure-8 (Slow)",
-      "description": "The lights trace a figure of eight, once a bar.",
+      "description": "The lights trace a figure of eight, once a measure.",
       "variables": [
         {
           "name": "fig8BeatMsSlow",
@@ -2467,7 +2467,7 @@
           "initialValue": 500
         },
         {
-          "name": "fig8BarMsSlow",
+          "name": "fig8MeasureMsSlow",
           "type": "number",
           "scope": "cue",
           "initialValue": 2000
@@ -2566,7 +2566,7 @@
             "type": "logic",
             "logicType": "tempo",
             "assignBeatMs": "fig8BeatMsSlow",
-            "assignBarMs": "fig8BarMsSlow",
+            "assignBarMs": "fig8MeasureMsSlow",
             "minBeatMs": {
               "source": "literal",
               "value": 1
@@ -2587,7 +2587,7 @@
             },
             "right": {
               "source": "variable",
-              "name": "fig8BarMsSlow"
+              "name": "fig8MeasureMsSlow"
             },
             "assignTo": "fig8SpeedSlow"
           }

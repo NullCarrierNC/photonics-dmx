@@ -42,7 +42,7 @@ const AudioSensitivityControls: React.FC<AudioSensitivityControlsProps> = ({ com
       />
       <LevelRow
         label="Noise Floor"
-        help="Audio signal below this level is treated as silence. Increase to filter out background noise."
+        help="Audio signal below this level is treated as silence. Increase to filter out background noise. If set too high, you will miss important (but quieter) parts of the audio."
         numberLabel="Noise floor numeric"
         min={0}
         max={255}
