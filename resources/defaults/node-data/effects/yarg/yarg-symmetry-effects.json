@@ -1,11 +1,11 @@
 {
   "version": 2,
-  "cueVersion": 4,
+  "cueVersion": 5,
   "mode": "yarg",
   "group": {
     "id": "yarg-symmetry-effects",
     "name": "Symmetry Effects",
-    "description": "A quick pop in brightness, and a hold on the singer that rides over short gaps."
+    "description": "A quick jump in brightness, and a hold on the singer that rides over short gaps."
   },
   "effects": [
     {

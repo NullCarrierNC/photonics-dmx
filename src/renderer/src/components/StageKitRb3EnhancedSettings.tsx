@@ -52,7 +52,8 @@ const StageKitRb3EnhancedSettings: React.FC = () => {
           RB3E reports the game's Stage Kit LED state over the network. <em>Direct</em> mode maps
           that LED data straight to your DMX lights to re-create the original Stage Kit effects.{' '}
           <em>Cue</em> mode instead feeds the LED state into the node cue system so RB3 gameplay can
-          drive full DMX animations from your enabled cue groups.
+          drive full DMX animations from your enabled cue groups. Cue mode gives you the most range
+          in lighting effects and is the default.
         </p>
 
         <div className="space-y-3 mb-4">

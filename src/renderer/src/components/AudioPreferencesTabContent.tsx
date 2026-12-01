@@ -37,8 +37,8 @@ const AudioPreferencesTabContent: React.FC = () => {
           Game Mode
         </h2>
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-          Randomly selects an audio cue from your enabled audio cue groups. Each cue runs for a
-          random duration between the minimum and maximum values.
+          When in Game Mode, Photonics will randomly select an audio cue from your enabled audio cue
+          groups. Each cue runs for a random duration between the minimum and maximum values.
         </p>
         <AudioGameModeSettings />
         <div className="mt-8 pt-6 border-t border-gray-200 dark:border-gray-600">

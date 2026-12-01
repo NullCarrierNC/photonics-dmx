@@ -65,9 +65,9 @@ export const OpenDmxConfigCard: React.FC<OpenDmxConfigCardProps> = ({
         </span>
       </div>
       <p className="text-xs text-gray-600 dark:text-gray-400">
-        Default is {OPEN_DMX_DEFAULT_REFRESH_RATE_HZ} Hz, which 0 also selects. If you see
-        flickering, try seting your FTDI adapter&apos;s latency timer to 1 ms rather than lowering
-        this rate. Failing that, try turning this down to 20 Hz.
+        Default is {OPEN_DMX_DEFAULT_REFRESH_RATE_HZ} Hz. If you see flickering, try seting your
+        FTDI adapter&apos;s latency timer to 1 ms rather than lowering this rate. Failing that, try
+        turning this down to 20 Hz. (Faster, where possible, is better)
         <br />
         Strobes may not work as expected if the value is too low.
       </p>

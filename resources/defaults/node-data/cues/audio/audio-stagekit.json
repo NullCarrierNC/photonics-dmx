@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 12,
+  "cueVersion": 13,
   "mode": "audio",
   "group": {
     "id": "audio-stagekit",
@@ -1919,7 +1919,7 @@
     {
       "id": "cue-sk-audio-strobe-slow",
       "name": "Strobe Slow",
-      "description": "Slow white strobe that starts on the beat, then keeps a steady pace. The first flash holds until it reaches the lights.",
+      "description": "Slow white strobe that starts on the beat, then keeps a steady pace.",
       "cueTypeId": "audio-sk-strobe-slow",
       "effects": [
         {
@@ -2268,7 +2268,7 @@
     {
       "id": "cue-sk-audio-strobe-medium",
       "name": "Strobe Medium",
-      "description": "Medium white strobe that starts on the beat, then keeps a steady pace. The first flash holds until it reaches the lights.",
+      "description": "Medium white strobe that starts on the beat, then keeps a steady pace.",
       "cueTypeId": "audio-sk-strobe-medium",
       "effects": [
         {
@@ -2617,7 +2617,7 @@
     {
       "id": "cue-sk-audio-strobe-fast",
       "name": "Strobe Fast",
-      "description": "Fast white strobe that starts on the beat, then keeps a steady pace. The first flash holds until it reaches the lights.",
+      "description": "Fast white strobe that starts on the beat, then keeps a steady pace.",
       "cueTypeId": "audio-sk-strobe-fast",
       "effects": [
         {
@@ -2966,7 +2966,7 @@
     {
       "id": "cue-sk-audio-strobe-fastest",
       "name": "Strobe Fastest",
-      "description": "The fastest white strobe. It starts on the beat, then keeps a steady pace. The first flash holds until it reaches the lights.",
+      "description": "The fastest white strobe. It starts on the beat, then keeps a steady pace.",
       "cueTypeId": "audio-sk-strobe-fastest",
       "effects": [
         {

@@ -1,11 +1,11 @@
 {
   "version": 2,
-  "cueVersion": 10,
+  "cueVersion": 11,
   "mode": "yarg",
   "group": {
     "id": "yarg-sweeps",
     "name": "Sweeps",
-    "description": "Comets of light that run across the stage in time with the band. Fast songs drop to half time so the comets stay smooth.",
+    "description": "Comet trails that run across the stage in time with the band. Fast songs drop to half time so the flow stays smooth.",
     "isStageKit": false
   },
   "cues": [
@@ -318,9 +318,9 @@
             "id": "cue-sweeps-fallback-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Off the clock",
+            "title": "On a timer",
             "style": "notes",
-            "note": "Runs off the clock when the game goes quiet. The stage rests a little dimmed, and the comet lifts each light it crosses to full in its own colour."
+            "note": "Runs on a timer when the game goes quiet. The stage rests a little dimmed, and the comet lifts each light it crosses to full in its own colour."
           }
         ]
       },
@@ -557,7 +557,7 @@
     {
       "id": "cue-sweeps-intro",
       "name": "Intro",
-      "description": "A bright green comet glides across a dim green stage every bar, with a pop on each kick.",
+      "description": "A bright green comet glides across a dim green stage every measure, with a pop on each kick pedal hit.",
       "cueType": "Intro",
       "style": "primary",
       "kind": "lighting",
@@ -970,9 +970,9 @@
             "id": "cue-sweeps-intro-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "One comet a bar",
+            "title": "One comet a measure",
             "style": "notes",
-            "note": "Each bar a bright green comet runs along both rows over two beats, and each kick pops the lights."
+            "note": "Each measure a bright green comet runs along both rows over two beats, and each kick pedal hit pops the lights."
           },
           {
             "id": "cue-sweeps-intro-note-2",
@@ -1333,14 +1333,14 @@
         {
           "effectId": "effect-sweep-kick-dip",
           "effectFileId": "yarg-sweeps-effects",
-          "name": "Kick Dip"
+          "name": "Kick Pedal Dip"
         }
       ]
     },
     {
       "id": "cue-sweeps-silhouettes",
       "name": "Silhouettes",
-      "description": "A bright green comet glides along a dim green back row every bar, with a pop on each kick.",
+      "description": "A bright green comet glides along a dim green back row every measure, with a pop on each kick pedal hit.",
       "cueType": "Silhouettes",
       "style": "primary",
       "kind": "lighting",
@@ -1849,9 +1849,9 @@
             "id": "cue-sweeps-silhouettes-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "One comet a bar",
+            "title": "One comet a measure",
             "style": "notes",
-            "note": "Each bar a bright green comet runs along the back row over two beats, and each kick pops the lights. With fewer than two back lights it uses the front row."
+            "note": "Each measure a bright green comet runs along the back row over two beats, and each kick pedal hit pops the lights. With fewer than two back lights it uses the front row."
           },
           {
             "id": "cue-sweeps-silhouettes-note-2",
@@ -2279,14 +2279,14 @@
         {
           "effectId": "effect-sweep-kick-dip",
           "effectFileId": "yarg-sweeps-effects",
-          "name": "Kick Dip"
+          "name": "Kick Pedal Dip"
         }
       ]
     },
     {
       "id": "cue-sweeps-flare-fast",
       "name": "Flare Fast",
-      "description": "Two blue comets race in from both ends, then one crosses every bar. Cyan after a cool cue.",
+      "description": "Two blue comets race in from both ends, then one crosses every measure. Cyan after a cool cue.",
       "cueType": "Flare_Fast",
       "style": "primary",
       "kind": "lighting",
@@ -2959,17 +2959,17 @@
             "id": "cue-sweeps-flare-fast-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Opening and bar",
+            "title": "Opening and measure",
             "style": "notes",
-            "note": "The stage fades up blue as two comets cross from both ends, then each bar sends one across. After Cool Manual or Cool Automatic it is all cyan."
+            "note": "The stage fades up blue as two comets cross from both ends, then each measure sends one across. After Cool Manual or Cool Automatic it is all cyan."
           },
           {
             "id": "cue-sweeps-flare-fast-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick pop",
+            "title": "Kick pedal pop",
             "style": "notes",
-            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -3466,14 +3466,14 @@
         {
           "effectId": "effect-sweep-kick-dip",
           "effectFileId": "yarg-sweeps-effects",
-          "name": "Kick Dip"
+          "name": "Kick Pedal Dip"
         }
       ]
     },
     {
       "id": "cue-sweeps-flare-slow",
       "name": "Flare Slow",
-      "description": "White fades up as two comets cross from both ends, then one glides across every bar.",
+      "description": "White fades up as two comets cross from both ends, then one glides across every measure.",
       "cueType": "Flare_Slow",
       "style": "primary",
       "kind": "lighting",
@@ -3991,9 +3991,9 @@
             "id": "cue-sweeps-flare-slow-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Opening and bar",
+            "title": "Opening and measure",
             "style": "notes",
-            "note": "At the start the white fades up while two comets cross from both ends and meet in the middle. Then each bar sends one comet left to right over two beats."
+            "note": "At the start the white fades up while two comets cross from both ends and meet in the middle. Then each measure sends one comet left to right over two beats."
           },
           {
             "id": "cue-sweeps-flare-slow-note-2",
@@ -4618,9 +4618,9 @@
             "id": "cue-sweeps-menu-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Off the clock",
+            "title": "On a timer",
             "style": "notes",
-            "note": "Runs off the clock, so it keeps moving in the menus. The comet starts again as soon as it lands."
+            "note": "Runs on a timer, so it keeps moving in the menus. The comet starts again as soon as it lands."
           }
         ]
       },
@@ -5562,9 +5562,9 @@
             "id": "cue-sweeps-score-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Off the clock",
+            "title": "On a timer",
             "style": "notes",
-            "note": "Runs off the clock, so it keeps moving on the score screen. Each comet gets two seconds before the other runs, with nothing else lit."
+            "note": "Runs on a timer, so it keeps moving on the score screen. Each comet gets two seconds before the other runs, with nothing else lit."
           }
         ]
       },
@@ -5868,7 +5868,7 @@
     {
       "id": "cue-sweeps-warm-automatic",
       "name": "Warm Automatic",
-      "description": "Red comets cross on the beat and yellow runs back each bar, with drums and singer on top.",
+      "description": "Red comets cross on the beat and yellow runs back each measure, with drums and singer on top.",
       "cueType": "Warm_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -6167,11 +6167,11 @@
             }
           },
           {
-            "id": "cue-sweeps-warm-automatic-beat-bar-start",
+            "id": "cue-sweeps-warm-automatic-beat-measure-start",
             "type": "logic",
             "logicType": "variable",
             "mode": "set",
-            "varName": "beatInBar",
+            "varName": "beatInMeasure",
             "valueType": "number",
             "value": {
               "source": "literal",
@@ -6193,17 +6193,17 @@
             }
           },
           {
-            "id": "cue-sweeps-warm-automatic-beat-in-bar",
+            "id": "cue-sweeps-warm-automatic-beat-in-measure",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar + 1",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure + 1",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-warm-automatic-beat-place",
             "type": "logic",
             "logicType": "expression",
-            "expression": "wrap(beatInBar, timeScale)",
+            "expression": "wrap(beatInMeasure, timeScale)",
             "assignTo": "beatPlace"
           },
           {
@@ -6224,8 +6224,8 @@
             "id": "cue-sweeps-warm-automatic-beat-go",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-warm-automatic-beat-count",
@@ -7002,9 +7002,9 @@
             "id": "cue-sweeps-warm-automatic-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Beat and bar",
+            "title": "Beat and measure",
             "style": "notes",
-            "note": "The front rests dim red and the back dim yellow. Each beat a red comet crosses both rows, and each bar a yellow one runs back along the back row."
+            "note": "The front rests dim red and the back dim yellow. Each beat a red comet crosses both rows, and each measure a yellow one runs back along the back row."
           },
           {
             "id": "cue-sweeps-warm-automatic-note-2",
@@ -7012,7 +7012,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "Each kick pops the lights and each red drum sends a yellow comet back along the back row. The singer holds the front row yellow until a beat after the note."
+            "note": "Each kick pedal hit pops the lights and each red drum sends a yellow comet back along the back row. The singer holds the front row yellow until a beat after the note."
           }
         ]
       },
@@ -7147,7 +7147,7 @@
         },
         {
           "from": "cue-sweeps-warm-automatic-beat-is-measure",
-          "to": "cue-sweeps-warm-automatic-beat-bar-start",
+          "to": "cue-sweeps-warm-automatic-beat-measure-start",
           "fromPort": "true"
         },
         {
@@ -7157,11 +7157,11 @@
         },
         {
           "from": "cue-sweeps-warm-automatic-beat-is-weak",
-          "to": "cue-sweeps-warm-automatic-beat-in-bar",
+          "to": "cue-sweeps-warm-automatic-beat-in-measure",
           "fromPort": "false"
         },
         {
-          "from": "cue-sweeps-warm-automatic-beat-in-bar",
+          "from": "cue-sweeps-warm-automatic-beat-in-measure",
           "to": "cue-sweeps-warm-automatic-beat-place"
         },
         {
@@ -7174,7 +7174,7 @@
           "fromPort": "true"
         },
         {
-          "from": "cue-sweeps-warm-automatic-beat-bar-start",
+          "from": "cue-sweeps-warm-automatic-beat-measure-start",
           "to": "cue-sweeps-warm-automatic-beat-go"
         },
         {
@@ -7422,7 +7422,7 @@
             "x": 900.3638184927404,
             "y": 1460.6263639586978
           },
-          "cue-sweeps-warm-automatic-beat-bar-start": {
+          "cue-sweeps-warm-automatic-beat-measure-start": {
             "x": 763.3014598470181,
             "y": 1584.7666804748587
           },
@@ -7430,7 +7430,7 @@
             "x": 1020.7393416985869,
             "y": 1586.6691224793904
           },
-          "cue-sweeps-warm-automatic-beat-in-bar": {
+          "cue-sweeps-warm-automatic-beat-in-measure": {
             "x": 1178.4681311547756,
             "y": 1708.8364801569842
           },
@@ -7670,7 +7670,7 @@
           "isParameter": false
         },
         {
-          "name": "beatInBar",
+          "name": "beatInMeasure",
           "type": "number",
           "scope": "cue",
           "initialValue": -1,
@@ -7712,7 +7712,7 @@
         {
           "effectId": "effect-sweep-kick-dip",
           "effectFileId": "yarg-sweeps-effects",
-          "name": "Kick Dip"
+          "name": "Kick Pedal Dip"
         }
       ]
     },
@@ -9191,7 +9191,7 @@
     {
       "id": "cue-sweeps-cool-automatic",
       "name": "Cool Automatic",
-      "description": "Blue comets cross on the beat and green runs back each bar, with drums and singer on top.",
+      "description": "Blue comets cross on the beat and green runs back each measure, with drums and singer on top.",
       "cueType": "Cool_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -9490,11 +9490,11 @@
             }
           },
           {
-            "id": "cue-sweeps-cool-automatic-beat-bar-start",
+            "id": "cue-sweeps-cool-automatic-beat-measure-start",
             "type": "logic",
             "logicType": "variable",
             "mode": "set",
-            "varName": "beatInBar",
+            "varName": "beatInMeasure",
             "valueType": "number",
             "value": {
               "source": "literal",
@@ -9516,17 +9516,17 @@
             }
           },
           {
-            "id": "cue-sweeps-cool-automatic-beat-in-bar",
+            "id": "cue-sweeps-cool-automatic-beat-in-measure",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar + 1",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure + 1",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-cool-automatic-beat-place",
             "type": "logic",
             "logicType": "expression",
-            "expression": "wrap(beatInBar, timeScale)",
+            "expression": "wrap(beatInMeasure, timeScale)",
             "assignTo": "beatPlace"
           },
           {
@@ -9547,8 +9547,8 @@
             "id": "cue-sweeps-cool-automatic-beat-go",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-cool-automatic-beat-count",
@@ -10325,9 +10325,9 @@
             "id": "cue-sweeps-cool-automatic-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Beat and bar",
+            "title": "Beat and measure",
             "style": "notes",
-            "note": "The front rests dim blue and the back dim green. Each beat a blue comet crosses both rows, and each bar a green one runs back along the back row."
+            "note": "The front rests dim blue and the back dim green. Each beat a blue comet crosses both rows, and each measure a green one runs back along the back row."
           },
           {
             "id": "cue-sweeps-cool-automatic-note-2",
@@ -10335,7 +10335,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "Each kick pops the lights and each red drum sends a green comet back along the back row. The singer holds the front row green until a beat after the note."
+            "note": "Each kick pedal hit pops the lights and each red drum sends a green comet back along the back row. The singer holds the front row green until a beat after the note."
           }
         ]
       },
@@ -10470,7 +10470,7 @@
         },
         {
           "from": "cue-sweeps-cool-automatic-beat-is-measure",
-          "to": "cue-sweeps-cool-automatic-beat-bar-start",
+          "to": "cue-sweeps-cool-automatic-beat-measure-start",
           "fromPort": "true"
         },
         {
@@ -10480,11 +10480,11 @@
         },
         {
           "from": "cue-sweeps-cool-automatic-beat-is-weak",
-          "to": "cue-sweeps-cool-automatic-beat-in-bar",
+          "to": "cue-sweeps-cool-automatic-beat-in-measure",
           "fromPort": "false"
         },
         {
-          "from": "cue-sweeps-cool-automatic-beat-in-bar",
+          "from": "cue-sweeps-cool-automatic-beat-in-measure",
           "to": "cue-sweeps-cool-automatic-beat-place"
         },
         {
@@ -10497,7 +10497,7 @@
           "fromPort": "true"
         },
         {
-          "from": "cue-sweeps-cool-automatic-beat-bar-start",
+          "from": "cue-sweeps-cool-automatic-beat-measure-start",
           "to": "cue-sweeps-cool-automatic-beat-go"
         },
         {
@@ -10745,7 +10745,7 @@
             "x": 889.4867221172899,
             "y": 1462.3359421836212
           },
-          "cue-sweeps-cool-automatic-beat-bar-start": {
+          "cue-sweeps-cool-automatic-beat-measure-start": {
             "x": 750.5995329618454,
             "y": 1583.2662292225286
           },
@@ -10753,7 +10753,7 @@
             "x": 1022.3364661745727,
             "y": 1581.4906587484293
           },
-          "cue-sweeps-cool-automatic-beat-in-bar": {
+          "cue-sweeps-cool-automatic-beat-in-measure": {
             "x": 1187.4622877836227,
             "y": 1707.5423765624873
           },
@@ -10993,7 +10993,7 @@
           "isParameter": false
         },
         {
-          "name": "beatInBar",
+          "name": "beatInMeasure",
           "type": "number",
           "scope": "cue",
           "initialValue": -1,
@@ -11035,7 +11035,7 @@
         {
           "effectId": "effect-sweep-kick-dip",
           "effectFileId": "yarg-sweeps-effects",
-          "name": "Kick Dip"
+          "name": "Kick Pedal Dip"
         }
       ]
     },
@@ -13007,11 +13007,11 @@
             }
           },
           {
-            "id": "cue-sweeps-harmony-beat-bar-start",
+            "id": "cue-sweeps-harmony-beat-measure-start",
             "type": "logic",
             "logicType": "variable",
             "mode": "set",
-            "varName": "beatInBar",
+            "varName": "beatInMeasure",
             "valueType": "number",
             "value": {
               "source": "literal",
@@ -13033,17 +13033,17 @@
             }
           },
           {
-            "id": "cue-sweeps-harmony-beat-in-bar",
+            "id": "cue-sweeps-harmony-beat-in-measure",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar + 1",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure + 1",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-harmony-beat-place",
             "type": "logic",
             "logicType": "expression",
-            "expression": "wrap(beatInBar, timeScale)",
+            "expression": "wrap(beatInMeasure, timeScale)",
             "assignTo": "beatPlace"
           },
           {
@@ -13064,8 +13064,8 @@
             "id": "cue-sweeps-harmony-beat-go",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-harmony-beat-sung",
@@ -13586,9 +13586,9 @@
             "id": "cue-sweeps-harmony-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Bar comet",
+            "title": "Measure comet",
             "style": "notes",
-            "note": "The front rests dim yellow and the back dim red, and a red comet crosses the front each bar. Outside large venues it is all cyan."
+            "note": "The front rests dim yellow and the back dim red, and a red comet crosses the front each measure. Outside large venues it is all cyan."
           },
           {
             "id": "cue-sweeps-harmony-note-2",
@@ -13830,7 +13830,7 @@
         },
         {
           "from": "cue-sweeps-harmony-beat-is-measure",
-          "to": "cue-sweeps-harmony-beat-bar-start",
+          "to": "cue-sweeps-harmony-beat-measure-start",
           "fromPort": "true"
         },
         {
@@ -13840,11 +13840,11 @@
         },
         {
           "from": "cue-sweeps-harmony-beat-is-weak",
-          "to": "cue-sweeps-harmony-beat-in-bar",
+          "to": "cue-sweeps-harmony-beat-in-measure",
           "fromPort": "false"
         },
         {
-          "from": "cue-sweeps-harmony-beat-in-bar",
+          "from": "cue-sweeps-harmony-beat-in-measure",
           "to": "cue-sweeps-harmony-beat-place"
         },
         {
@@ -13857,7 +13857,7 @@
           "fromPort": "true"
         },
         {
-          "from": "cue-sweeps-harmony-beat-bar-start",
+          "from": "cue-sweeps-harmony-beat-measure-start",
           "to": "cue-sweeps-harmony-beat-go"
         },
         {
@@ -14056,7 +14056,7 @@
             "x": 1028.5283019542694,
             "y": 1461.319478184916
           },
-          "cue-sweeps-harmony-beat-bar-start": {
+          "cue-sweeps-harmony-beat-measure-start": {
             "x": 892.9322871286422,
             "y": 1585.9349245405756
           },
@@ -14064,7 +14064,7 @@
             "x": 1173.8428157530725,
             "y": 1583.79795924481
           },
-          "cue-sweeps-harmony-beat-in-bar": {
+          "cue-sweeps-harmony-beat-in-measure": {
             "x": 1312.604328962043,
             "y": 1707.0670928088948
           },
@@ -14324,7 +14324,7 @@
           "isParameter": false
         },
         {
-          "name": "beatInBar",
+          "name": "beatInMeasure",
           "type": "number",
           "scope": "cue",
           "initialValue": -1,
@@ -14687,11 +14687,11 @@
             }
           },
           {
-            "id": "cue-sweeps-searchlights-beat-bar-start",
+            "id": "cue-sweeps-searchlights-beat-measure-start",
             "type": "logic",
             "logicType": "variable",
             "mode": "set",
-            "varName": "beatInBar",
+            "varName": "beatInMeasure",
             "valueType": "number",
             "value": {
               "source": "literal",
@@ -14713,17 +14713,17 @@
             }
           },
           {
-            "id": "cue-sweeps-searchlights-beat-in-bar",
+            "id": "cue-sweeps-searchlights-beat-in-measure",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar + 1",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure + 1",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-searchlights-beat-place",
             "type": "logic",
             "logicType": "expression",
-            "expression": "wrap(beatInBar, timeScale)",
+            "expression": "wrap(beatInMeasure, timeScale)",
             "assignTo": "beatPlace"
           },
           {
@@ -14744,8 +14744,8 @@
             "id": "cue-sweeps-searchlights-beat-go",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-searchlights-beat-total",
@@ -15388,7 +15388,7 @@
         },
         {
           "from": "cue-sweeps-searchlights-beat-is-measure",
-          "to": "cue-sweeps-searchlights-beat-bar-start",
+          "to": "cue-sweeps-searchlights-beat-measure-start",
           "fromPort": "true"
         },
         {
@@ -15398,11 +15398,11 @@
         },
         {
           "from": "cue-sweeps-searchlights-beat-is-weak",
-          "to": "cue-sweeps-searchlights-beat-in-bar",
+          "to": "cue-sweeps-searchlights-beat-in-measure",
           "fromPort": "false"
         },
         {
-          "from": "cue-sweeps-searchlights-beat-in-bar",
+          "from": "cue-sweeps-searchlights-beat-in-measure",
           "to": "cue-sweeps-searchlights-beat-place"
         },
         {
@@ -15415,7 +15415,7 @@
           "fromPort": "true"
         },
         {
-          "from": "cue-sweeps-searchlights-beat-bar-start",
+          "from": "cue-sweeps-searchlights-beat-measure-start",
           "to": "cue-sweeps-searchlights-beat-go"
         },
         {
@@ -15617,7 +15617,7 @@
             "x": 875.6303648296744,
             "y": 1462.6871093958616
           },
-          "cue-sweeps-searchlights-beat-bar-start": {
+          "cue-sweeps-searchlights-beat-measure-start": {
             "x": 759.9193943738937,
             "y": 1581.1241934620775
           },
@@ -15625,7 +15625,7 @@
             "x": 1028.3694407008588,
             "y": 1585.1854782393202
           },
-          "cue-sweeps-searchlights-beat-in-bar": {
+          "cue-sweeps-searchlights-beat-in-measure": {
             "x": 1167.304929446429,
             "y": 1707.8558801957406
           },
@@ -15821,7 +15821,7 @@
           "isParameter": false
         },
         {
-          "name": "beatInBar",
+          "name": "beatInMeasure",
           "type": "number",
           "scope": "cue",
           "initialValue": -1,
@@ -15888,7 +15888,7 @@
     {
       "id": "cue-sweeps-sweep",
       "name": "Sweep",
-      "description": "A red comet crosses each beat, turning back every bar. Small venues cycle colours.",
+      "description": "A red comet crosses each beat, turning back every measure. Small venues cycle colours.",
       "cueType": "Sweep",
       "style": "primary",
       "kind": "lighting",
@@ -16162,11 +16162,11 @@
             }
           },
           {
-            "id": "cue-sweeps-sweep-beat-bar-start",
+            "id": "cue-sweeps-sweep-beat-measure-start",
             "type": "logic",
             "logicType": "variable",
             "mode": "set",
-            "varName": "beatInBar",
+            "varName": "beatInMeasure",
             "valueType": "number",
             "value": {
               "source": "literal",
@@ -16202,17 +16202,17 @@
             }
           },
           {
-            "id": "cue-sweeps-sweep-beat-in-bar",
+            "id": "cue-sweeps-sweep-beat-in-measure",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar + 1",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure + 1",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-sweep-beat-place",
             "type": "logic",
             "logicType": "expression",
-            "expression": "wrap(beatInBar, timeScale)",
+            "expression": "wrap(beatInMeasure, timeScale)",
             "assignTo": "beatPlace"
           },
           {
@@ -16233,8 +16233,8 @@
             "id": "cue-sweeps-sweep-beat-go",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-sweep-left-to-right",
@@ -16623,7 +16623,7 @@
             "label": "Notes",
             "title": "One comet a beat",
             "style": "notes",
-            "note": "Each beat a comet crosses both rows, and it turns back every bar, starting left to right. Large venues use red, otherwise a bar each of yellow, blue and green."
+            "note": "Each beat a comet crosses both rows, and it turns back every measure, starting left to right. Large venues use red, otherwise a measure each of yellow, blue and green."
           },
           {
             "id": "cue-sweeps-sweep-note-2",
@@ -16758,7 +16758,7 @@
         },
         {
           "from": "cue-sweeps-sweep-beat-is-measure",
-          "to": "cue-sweeps-sweep-beat-bar-start",
+          "to": "cue-sweeps-sweep-beat-measure-start",
           "fromPort": "true"
         },
         {
@@ -16768,11 +16768,11 @@
         },
         {
           "from": "cue-sweeps-sweep-beat-is-weak",
-          "to": "cue-sweeps-sweep-beat-in-bar",
+          "to": "cue-sweeps-sweep-beat-in-measure",
           "fromPort": "false"
         },
         {
-          "from": "cue-sweeps-sweep-beat-in-bar",
+          "from": "cue-sweeps-sweep-beat-in-measure",
           "to": "cue-sweeps-sweep-beat-place"
         },
         {
@@ -16785,7 +16785,7 @@
           "fromPort": "true"
         },
         {
-          "from": "cue-sweeps-sweep-beat-bar-start",
+          "from": "cue-sweeps-sweep-beat-measure-start",
           "to": "cue-sweeps-sweep-turn"
         },
         {
@@ -16991,7 +16991,7 @@
             "x": 880.011689580977,
             "y": 1461.3155912463553
           },
-          "cue-sweeps-sweep-beat-bar-start": {
+          "cue-sweeps-sweep-beat-measure-start": {
             "x": 744.0239685606211,
             "y": 1584.6067607640289
           },
@@ -17007,7 +17007,7 @@
             "x": 1013.6105286553502,
             "y": 1586.2211825000122
           },
-          "cue-sweeps-sweep-beat-in-bar": {
+          "cue-sweeps-sweep-beat-in-measure": {
             "x": 1165.691052440554,
             "y": 1705.5956345177256
           },
@@ -17191,7 +17191,7 @@
           "isParameter": false
         },
         {
-          "name": "beatInBar",
+          "name": "beatInMeasure",
           "type": "number",
           "scope": "cue",
           "initialValue": -1,
@@ -17620,11 +17620,11 @@
             }
           },
           {
-            "id": "cue-sweeps-bre-beat-bar-start",
+            "id": "cue-sweeps-bre-beat-measure-start",
             "type": "logic",
             "logicType": "variable",
             "mode": "set",
-            "varName": "beatInBar",
+            "varName": "beatInMeasure",
             "valueType": "number",
             "value": {
               "source": "literal",
@@ -17646,17 +17646,17 @@
             }
           },
           {
-            "id": "cue-sweeps-bre-beat-in-bar",
+            "id": "cue-sweeps-bre-beat-in-measure",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar + 1",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure + 1",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-bre-beat-place",
             "type": "logic",
             "logicType": "expression",
-            "expression": "wrap(beatInBar, timeScale)",
+            "expression": "wrap(beatInMeasure, timeScale)",
             "assignTo": "beatPlace"
           },
           {
@@ -17677,8 +17677,8 @@
             "id": "cue-sweeps-bre-beat-go",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-bre-relay-go",
@@ -18181,9 +18181,9 @@
             "id": "cue-sweeps-bre-note-2",
             "type": "notes",
             "label": "Notes",
-            "title": "Kick pop",
+            "title": "Kick pedal pop",
             "style": "notes",
-            "note": "Each kick pops the lights brighter in their own colour, so dark lights stay dark."
+            "note": "Each kick pedal hit pops the lights brighter in their own colour, so dark lights stay dark."
           }
         ]
       },
@@ -18310,7 +18310,7 @@
         },
         {
           "from": "cue-sweeps-bre-beat-is-measure",
-          "to": "cue-sweeps-bre-beat-bar-start",
+          "to": "cue-sweeps-bre-beat-measure-start",
           "fromPort": "true"
         },
         {
@@ -18320,11 +18320,11 @@
         },
         {
           "from": "cue-sweeps-bre-beat-is-weak",
-          "to": "cue-sweeps-bre-beat-in-bar",
+          "to": "cue-sweeps-bre-beat-in-measure",
           "fromPort": "false"
         },
         {
-          "from": "cue-sweeps-bre-beat-in-bar",
+          "from": "cue-sweeps-bre-beat-in-measure",
           "to": "cue-sweeps-bre-beat-place"
         },
         {
@@ -18337,7 +18337,7 @@
           "fromPort": "true"
         },
         {
-          "from": "cue-sweeps-bre-beat-bar-start",
+          "from": "cue-sweeps-bre-beat-measure-start",
           "to": "cue-sweeps-bre-beat-go"
         },
         {
@@ -18579,7 +18579,7 @@
             "x": 1086.235108152032,
             "y": 1462.665134712588
           },
-          "cue-sweeps-bre-beat-bar-start": {
+          "cue-sweeps-bre-beat-measure-start": {
             "x": 951.9814639482647,
             "y": 1586.4307785001583
           },
@@ -18587,7 +18587,7 @@
             "x": 1226.844410436228,
             "y": 1581.8628477291204
           },
-          "cue-sweeps-bre-beat-in-bar": {
+          "cue-sweeps-bre-beat-in-measure": {
             "x": 1381.5939388107508,
             "y": 1703.6654212870635
           },
@@ -18795,7 +18795,7 @@
           "isParameter": false
         },
         {
-          "name": "beatInBar",
+          "name": "beatInMeasure",
           "type": "number",
           "scope": "cue",
           "initialValue": -1,
@@ -18846,14 +18846,14 @@
         {
           "effectId": "effect-sweep-kick-dip",
           "effectFileId": "yarg-sweeps-effects",
-          "name": "Kick Dip"
+          "name": "Kick Pedal Dip"
         }
       ]
     },
     {
       "id": "cue-sweeps-default",
       "name": "Default",
-      "description": "Keyframes wipe the stage blue, then red, with a comet in the other colour each bar.",
+      "description": "Keyframes wipe the stage blue, then red, with a comet in the other colour each measure.",
       "cueType": "Default",
       "style": "primary",
       "kind": "lighting",
@@ -19698,9 +19698,9 @@
             "id": "cue-sweeps-default-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Keyframe wipes and the bar",
+            "title": "Keyframe wipes and the measure",
             "style": "notes",
-            "note": "It opens with a blue wipe, and each keyframe wipes in the other colour. Each bar a comet crosses in whichever colour the stage is not, so it always stands out."
+            "note": "It opens with a blue wipe, and each keyframe wipes in the other colour. Each measure a comet crosses in whichever colour the stage is not, so it always stands out."
           },
           {
             "id": "cue-sweeps-default-note-2",
@@ -20219,14 +20219,14 @@
         {
           "effectId": "effect-sweep-kick-dip",
           "effectFileId": "yarg-sweeps-effects",
-          "name": "Kick Dip"
+          "name": "Kick Pedal Dip"
         }
       ]
     },
     {
       "id": "cue-sweeps-stomp",
       "name": "Stomp",
-      "description": "Keyframes wipe the stage yellow, red or green, then dark. Bar comets run while it is lit.",
+      "description": "Keyframes wipe the stage yellow, red or green, then dark. Measure comets run while it is lit.",
       "cueType": "Stomp",
       "style": "primary",
       "kind": "lighting",
@@ -21818,7 +21818,7 @@
             "label": "Notes",
             "title": "One wipe per keyframe",
             "style": "notes",
-            "note": "Each keyframe runs the next wipe, with yellow, red and green taking turns and a dark wipe after each. A bar comet in the lit colour runs only while the stage is lit."
+            "note": "Each keyframe runs the next wipe, with yellow, red and green taking turns and a dark wipe after each. A measure comet in the lit colour runs only while the stage is lit."
           },
           {
             "id": "cue-sweeps-stomp-note-2",
@@ -22961,11 +22961,11 @@
             }
           },
           {
-            "id": "cue-sweeps-dischord-beat-bar-start",
+            "id": "cue-sweeps-dischord-beat-measure-start",
             "type": "logic",
             "logicType": "variable",
             "mode": "set",
-            "varName": "beatInBar",
+            "varName": "beatInMeasure",
             "valueType": "number",
             "value": {
               "source": "literal",
@@ -22987,17 +22987,17 @@
             }
           },
           {
-            "id": "cue-sweeps-dischord-beat-in-bar",
+            "id": "cue-sweeps-dischord-beat-in-measure",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar + 1",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure + 1",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-dischord-beat-place",
             "type": "logic",
             "logicType": "expression",
-            "expression": "wrap(beatInBar, timeScale)",
+            "expression": "wrap(beatInMeasure, timeScale)",
             "assignTo": "beatPlace"
           },
           {
@@ -23018,8 +23018,8 @@
             "id": "cue-sweeps-dischord-beat-go",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-dischord-beat-count",
@@ -23562,9 +23562,9 @@
             "id": "cue-sweeps-dischord-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Beat, bar and keyframe",
+            "title": "Beat, measure and keyframe",
             "style": "notes",
-            "note": "On the back row, yellow comets run left to right on the beat and green ones run back each bar. Blue swaps between odd and even front lights each keyframe."
+            "note": "On the back row, yellow comets run left to right on the beat and green ones run back each measure. Blue swaps between odd and even front lights each keyframe."
           },
           {
             "id": "cue-sweeps-dischord-note-2",
@@ -23719,7 +23719,7 @@
         },
         {
           "from": "cue-sweeps-dischord-beat-is-measure",
-          "to": "cue-sweeps-dischord-beat-bar-start",
+          "to": "cue-sweeps-dischord-beat-measure-start",
           "fromPort": "true"
         },
         {
@@ -23729,11 +23729,11 @@
         },
         {
           "from": "cue-sweeps-dischord-beat-is-weak",
-          "to": "cue-sweeps-dischord-beat-in-bar",
+          "to": "cue-sweeps-dischord-beat-in-measure",
           "fromPort": "false"
         },
         {
-          "from": "cue-sweeps-dischord-beat-in-bar",
+          "from": "cue-sweeps-dischord-beat-in-measure",
           "to": "cue-sweeps-dischord-beat-place"
         },
         {
@@ -23746,7 +23746,7 @@
           "fromPort": "true"
         },
         {
-          "from": "cue-sweeps-dischord-beat-bar-start",
+          "from": "cue-sweeps-dischord-beat-measure-start",
           "to": "cue-sweeps-dischord-beat-go"
         },
         {
@@ -23986,7 +23986,7 @@
             "x": 1399.8179852943867,
             "y": 1461.9222967736423
           },
-          "cue-sweeps-dischord-beat-bar-start": {
+          "cue-sweeps-dischord-beat-measure-start": {
             "x": 1284.663630379364,
             "y": 1584.2750943624415
           },
@@ -23994,7 +23994,7 @@
             "x": 1548.7522471956909,
             "y": 1582.3784985090606
           },
-          "cue-sweeps-dischord-beat-in-bar": {
+          "cue-sweeps-dischord-beat-in-measure": {
             "x": 1704.457612240687,
             "y": 1708.5185596616939
           },
@@ -24210,7 +24210,7 @@
           "isParameter": false
         },
         {
-          "name": "beatInBar",
+          "name": "beatInMeasure",
           "type": "number",
           "scope": "cue",
           "initialValue": -1,
@@ -24663,11 +24663,11 @@
             }
           },
           {
-            "id": "cue-sweeps-frenzy-beat-bar-start",
+            "id": "cue-sweeps-frenzy-beat-measure-start",
             "type": "logic",
             "logicType": "variable",
             "mode": "set",
-            "varName": "beatInBar",
+            "varName": "beatInMeasure",
             "valueType": "number",
             "value": {
               "source": "literal",
@@ -24689,17 +24689,17 @@
             }
           },
           {
-            "id": "cue-sweeps-frenzy-beat-in-bar",
+            "id": "cue-sweeps-frenzy-beat-in-measure",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar + 1",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure + 1",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-frenzy-beat-place",
             "type": "logic",
             "logicType": "expression",
-            "expression": "wrap(beatInBar, timeScale)",
+            "expression": "wrap(beatInMeasure, timeScale)",
             "assignTo": "beatPlace"
           },
           {
@@ -24720,8 +24720,8 @@
             "id": "cue-sweeps-frenzy-beat-go",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-frenzy-beat-venue",
@@ -25409,7 +25409,7 @@
         },
         {
           "from": "cue-sweeps-frenzy-beat-is-measure",
-          "to": "cue-sweeps-frenzy-beat-bar-start",
+          "to": "cue-sweeps-frenzy-beat-measure-start",
           "fromPort": "true"
         },
         {
@@ -25419,11 +25419,11 @@
         },
         {
           "from": "cue-sweeps-frenzy-beat-is-weak",
-          "to": "cue-sweeps-frenzy-beat-in-bar",
+          "to": "cue-sweeps-frenzy-beat-in-measure",
           "fromPort": "false"
         },
         {
-          "from": "cue-sweeps-frenzy-beat-in-bar",
+          "from": "cue-sweeps-frenzy-beat-in-measure",
           "to": "cue-sweeps-frenzy-beat-place"
         },
         {
@@ -25436,7 +25436,7 @@
           "fromPort": "true"
         },
         {
-          "from": "cue-sweeps-frenzy-beat-bar-start",
+          "from": "cue-sweeps-frenzy-beat-measure-start",
           "to": "cue-sweeps-frenzy-beat-go"
         },
         {
@@ -25720,7 +25720,7 @@
             "x": 1097.5447348095477,
             "y": 1462.8767564860173
           },
-          "cue-sweeps-frenzy-beat-bar-start": {
+          "cue-sweeps-frenzy-beat-measure-start": {
             "x": 959.9646472167224,
             "y": 1581.0660275160335
           },
@@ -25728,7 +25728,7 @@
             "x": 1232.0062101166695,
             "y": 1581.2472739065997
           },
-          "cue-sweeps-frenzy-beat-in-bar": {
+          "cue-sweeps-frenzy-beat-in-measure": {
             "x": 1382.8263053521514,
             "y": 1706.6959751429968
           },
@@ -25988,7 +25988,7 @@
           "isParameter": false
         },
         {
-          "name": "beatInBar",
+          "name": "beatInMeasure",
           "type": "number",
           "scope": "cue",
           "initialValue": -1,
@@ -26581,11 +26581,11 @@
             }
           },
           {
-            "id": "cue-sweeps-silspot-beat-bar-start",
+            "id": "cue-sweeps-silspot-beat-measure-start",
             "type": "logic",
             "logicType": "variable",
             "mode": "set",
-            "varName": "beatInBar",
+            "varName": "beatInMeasure",
             "valueType": "number",
             "value": {
               "source": "literal",
@@ -26607,17 +26607,17 @@
             }
           },
           {
-            "id": "cue-sweeps-silspot-beat-in-bar",
+            "id": "cue-sweeps-silspot-beat-in-measure",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar + 1",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure + 1",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-silspot-beat-place",
             "type": "logic",
             "logicType": "expression",
-            "expression": "wrap(beatInBar, timeScale)",
+            "expression": "wrap(beatInMeasure, timeScale)",
             "assignTo": "beatPlace"
           },
           {
@@ -26638,8 +26638,8 @@
             "id": "cue-sweeps-silspot-beat-go",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-silspot-beat-sung",
@@ -27273,7 +27273,7 @@
             "label": "Notes",
             "title": "Singer and red drum",
             "style": "notes",
-            "note": "The singer lights the front in the spot colour until a beat after the note. Each sung bar sends a comet back along it. After Intro the red drum sends a blue one."
+            "note": "The singer lights the front in the spot colour until a beat after the note. Each sung measure sends a comet back along it. After Intro the red drum sends a blue one."
           }
         ]
       },
@@ -27483,7 +27483,7 @@
         },
         {
           "from": "cue-sweeps-silspot-beat-is-measure",
-          "to": "cue-sweeps-silspot-beat-bar-start",
+          "to": "cue-sweeps-silspot-beat-measure-start",
           "fromPort": "true"
         },
         {
@@ -27493,11 +27493,11 @@
         },
         {
           "from": "cue-sweeps-silspot-beat-is-weak",
-          "to": "cue-sweeps-silspot-beat-in-bar",
+          "to": "cue-sweeps-silspot-beat-in-measure",
           "fromPort": "false"
         },
         {
-          "from": "cue-sweeps-silspot-beat-in-bar",
+          "from": "cue-sweeps-silspot-beat-in-measure",
           "to": "cue-sweeps-silspot-beat-place"
         },
         {
@@ -27510,7 +27510,7 @@
           "fromPort": "true"
         },
         {
-          "from": "cue-sweeps-silspot-beat-bar-start",
+          "from": "cue-sweeps-silspot-beat-measure-start",
           "to": "cue-sweeps-silspot-beat-go"
         },
         {
@@ -27734,7 +27734,7 @@
             "x": 1521.072629287839,
             "y": 1460.8014727998525
           },
-          "cue-sweeps-silspot-beat-bar-start": {
+          "cue-sweeps-silspot-beat-measure-start": {
             "x": 1399.9586870148778,
             "y": 1585.301900090184
           },
@@ -27742,7 +27742,7 @@
             "x": 1671.0602774433792,
             "y": 1583.6741808447987
           },
-          "cue-sweeps-silspot-beat-in-bar": {
+          "cue-sweeps-silspot-beat-in-measure": {
             "x": 1814.8243217449635,
             "y": 1703.7801711270586
           },
@@ -28011,7 +28011,7 @@
           "isParameter": false
         },
         {
-          "name": "beatInBar",
+          "name": "beatInMeasure",
           "type": "number",
           "scope": "cue",
           "initialValue": -1,
@@ -28046,14 +28046,14 @@
         {
           "effectId": "effect-sweep-kick-dip",
           "effectFileId": "yarg-sweeps-effects",
-          "name": "Kick Dip"
+          "name": "Kick Pedal Dip"
         }
       ]
     },
     {
       "id": "cue-sweeps-verse",
       "name": "Verse",
-      "description": "Yellow comets cross the blue front each bar and the singer sends blue ones back.",
+      "description": "Yellow comets cross the blue front each measure and the singer sends blue ones back.",
       "cueType": "Verse",
       "style": "primary",
       "kind": "lighting",
@@ -28452,11 +28452,11 @@
             }
           },
           {
-            "id": "cue-sweeps-verse-beat-bar-start",
+            "id": "cue-sweeps-verse-beat-measure-start",
             "type": "logic",
             "logicType": "variable",
             "mode": "set",
-            "varName": "beatInBar",
+            "varName": "beatInMeasure",
             "valueType": "number",
             "value": {
               "source": "literal",
@@ -28478,17 +28478,17 @@
             }
           },
           {
-            "id": "cue-sweeps-verse-beat-in-bar",
+            "id": "cue-sweeps-verse-beat-in-measure",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar + 1",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure + 1",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-verse-beat-place",
             "type": "logic",
             "logicType": "expression",
-            "expression": "wrap(beatInBar, timeScale)",
+            "expression": "wrap(beatInMeasure, timeScale)",
             "assignTo": "beatPlace"
           },
           {
@@ -28509,8 +28509,8 @@
             "id": "cue-sweeps-verse-beat-go",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-verse-beat-sung",
@@ -29031,9 +29031,9 @@
             "id": "cue-sweeps-verse-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Bar comet",
+            "title": "Measure comet",
             "style": "notes",
-            "note": "The front rests dim blue and the back dim yellow, and a yellow comet crosses the front each bar."
+            "note": "The front rests dim blue and the back dim yellow, and a yellow comet crosses the front each measure."
           },
           {
             "id": "cue-sweeps-verse-note-2",
@@ -29234,7 +29234,7 @@
         },
         {
           "from": "cue-sweeps-verse-beat-is-measure",
-          "to": "cue-sweeps-verse-beat-bar-start",
+          "to": "cue-sweeps-verse-beat-measure-start",
           "fromPort": "true"
         },
         {
@@ -29244,11 +29244,11 @@
         },
         {
           "from": "cue-sweeps-verse-beat-is-weak",
-          "to": "cue-sweeps-verse-beat-in-bar",
+          "to": "cue-sweeps-verse-beat-in-measure",
           "fromPort": "false"
         },
         {
-          "from": "cue-sweeps-verse-beat-in-bar",
+          "from": "cue-sweeps-verse-beat-in-measure",
           "to": "cue-sweeps-verse-beat-place"
         },
         {
@@ -29261,7 +29261,7 @@
           "fromPort": "true"
         },
         {
-          "from": "cue-sweeps-verse-beat-bar-start",
+          "from": "cue-sweeps-verse-beat-measure-start",
           "to": "cue-sweeps-verse-beat-go"
         },
         {
@@ -29448,7 +29448,7 @@
             "x": 1033.111787782982,
             "y": 1463.9294033627957
           },
-          "cue-sweeps-verse-beat-bar-start": {
+          "cue-sweeps-verse-beat-measure-start": {
             "x": 898.2398926969618,
             "y": 1583.7200122629292
           },
@@ -29456,7 +29456,7 @@
             "x": 1179.291600516066,
             "y": 1585.5218475116417
           },
-          "cue-sweeps-verse-beat-in-bar": {
+          "cue-sweeps-verse-beat-in-measure": {
             "x": 1326.9327038526535,
             "y": 1707.818087846972
           },
@@ -29696,7 +29696,7 @@
           "isParameter": false
         },
         {
-          "name": "beatInBar",
+          "name": "beatInMeasure",
           "type": "number",
           "scope": "cue",
           "initialValue": -1,
@@ -29775,7 +29775,7 @@
     {
       "id": "cue-sweeps-chorus",
       "name": "Chorus",
-      "description": "Yellow comets cross the red front each bar and the singer sends red ones back.",
+      "description": "Yellow comets cross the red front each measure and the singer sends red ones back.",
       "cueType": "Chorus",
       "style": "primary",
       "kind": "lighting",
@@ -30184,11 +30184,11 @@
             }
           },
           {
-            "id": "cue-sweeps-chorus-beat-bar-start",
+            "id": "cue-sweeps-chorus-beat-measure-start",
             "type": "logic",
             "logicType": "variable",
             "mode": "set",
-            "varName": "beatInBar",
+            "varName": "beatInMeasure",
             "valueType": "number",
             "value": {
               "source": "literal",
@@ -30210,17 +30210,17 @@
             }
           },
           {
-            "id": "cue-sweeps-chorus-beat-in-bar",
+            "id": "cue-sweeps-chorus-beat-in-measure",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar + 1",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure + 1",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-chorus-beat-place",
             "type": "logic",
             "logicType": "expression",
-            "expression": "wrap(beatInBar, timeScale)",
+            "expression": "wrap(beatInMeasure, timeScale)",
             "assignTo": "beatPlace"
           },
           {
@@ -30241,8 +30241,8 @@
             "id": "cue-sweeps-chorus-beat-go",
             "type": "logic",
             "logicType": "expression",
-            "expression": "beatInBar",
-            "assignTo": "beatInBar"
+            "expression": "beatInMeasure",
+            "assignTo": "beatInMeasure"
           },
           {
             "id": "cue-sweeps-chorus-beat-sung",
@@ -30862,9 +30862,9 @@
             "id": "cue-sweeps-chorus-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Bar comet",
+            "title": "Measure comet",
             "style": "notes",
-            "note": "The front rests dim red and the back dim yellow, and a yellow comet crosses the front each bar. The red drum runs yellow along the back and each kick pops the lights."
+            "note": "The front rests dim red and the back dim yellow, and a yellow comet crosses the front each measure. The red drum runs yellow along the back and each kick pedal hit pops the lights."
           },
           {
             "id": "cue-sweeps-chorus-note-2",
@@ -31065,7 +31065,7 @@
         },
         {
           "from": "cue-sweeps-chorus-beat-is-measure",
-          "to": "cue-sweeps-chorus-beat-bar-start",
+          "to": "cue-sweeps-chorus-beat-measure-start",
           "fromPort": "true"
         },
         {
@@ -31075,11 +31075,11 @@
         },
         {
           "from": "cue-sweeps-chorus-beat-is-weak",
-          "to": "cue-sweeps-chorus-beat-in-bar",
+          "to": "cue-sweeps-chorus-beat-in-measure",
           "fromPort": "false"
         },
         {
-          "from": "cue-sweeps-chorus-beat-in-bar",
+          "from": "cue-sweeps-chorus-beat-in-measure",
           "to": "cue-sweeps-chorus-beat-place"
         },
         {
@@ -31092,7 +31092,7 @@
           "fromPort": "true"
         },
         {
-          "from": "cue-sweeps-chorus-beat-bar-start",
+          "from": "cue-sweeps-chorus-beat-measure-start",
           "to": "cue-sweeps-chorus-beat-go"
         },
         {
@@ -31295,7 +31295,7 @@
             "x": 1039.3068330660462,
             "y": 1459.1719113420695
           },
-          "cue-sweeps-chorus-beat-bar-start": {
+          "cue-sweeps-chorus-beat-measure-start": {
             "x": 888.7908719033003,
             "y": 1582.1962035731412
           },
@@ -31303,7 +31303,7 @@
             "x": 1163.6934965103865,
             "y": 1586.8098746887408
           },
-          "cue-sweeps-chorus-beat-in-bar": {
+          "cue-sweeps-chorus-beat-in-measure": {
             "x": 1324.181403234601,
             "y": 1703.8330097980797
           },
@@ -31555,7 +31555,7 @@
           "isParameter": false
         },
         {
-          "name": "beatInBar",
+          "name": "beatInMeasure",
           "type": "number",
           "scope": "cue",
           "initialValue": -1,
@@ -31632,7 +31632,7 @@
         {
           "effectId": "effect-sweep-kick-dip",
           "effectFileId": "yarg-sweeps-effects",
-          "name": "Kick Dip"
+          "name": "Kick Pedal Dip"
         }
       ]
     }

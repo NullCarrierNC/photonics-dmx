@@ -1,18 +1,18 @@
 {
   "version": 2,
-  "cueVersion": 13,
+  "cueVersion": 14,
   "mode": "yarg",
   "group": {
     "id": "yarg-fade",
     "name": "Fade Based",
-    "description": "Everything fades here, with breathing washes, soft beams and colours that melt into each other.",
+    "description": "Fades instead of hard cuts. Breathing washes, soft beams and colours that cross-fade into each other.",
     "isStageKit": false
   },
   "cues": [
     {
       "id": "cue-fade-intro",
       "name": "Intro",
-      "description": "Green wash that breathes gently up and down",
+      "description": "Green wash that breathes gently up and down.",
       "cueType": "Intro",
       "style": "primary",
       "kind": "lighting",
@@ -201,7 +201,7 @@
     {
       "id": "cue-fade-menu",
       "name": "Menu",
-      "description": "Calm wash that drifts between blue and teal and settles",
+      "description": "Calm wash that drifts between blue and teal and settles.",
       "cueType": "Menu",
       "style": "primary",
       "kind": "lighting",
@@ -615,7 +615,7 @@
     {
       "id": "cue-fade-sil",
       "name": "Silhouettes",
-      "description": "Front stays dark while the back glows and breathes green. With no back row, the front breathes green",
+      "description": "Front stays dark while the back glows and breathes green. With no back row, the front breathes green.",
       "cueType": "Silhouettes",
       "style": "primary",
       "kind": "lighting",
@@ -1078,7 +1078,7 @@
     {
       "id": "cue-fade-silsp",
       "name": "Silhouettes Spotlight",
-      "description": "Dim green stage with a soft white bloom on the red drum",
+      "description": "Dim green stage with a soft white bloom on the red drum.",
       "cueType": "Silhouettes_Spotlight",
       "style": "primary",
       "kind": "lighting",
@@ -1297,7 +1297,7 @@
     {
       "id": "cue-fade-verse",
       "name": "Verse",
-      "description": "Blue and yellow fade across the stage each bar, with a dark gap stepping round on the beat",
+      "description": "Blue and yellow fade across the stage each measure, with a dark gap stepping round on the beat.",
       "cueType": "Verse",
       "style": "primary",
       "kind": "lighting",
@@ -1589,7 +1589,7 @@
     {
       "id": "cue-fade-chorus",
       "name": "Chorus",
-      "description": "Yellow and red fade across the stage each bar, with two dark gaps stepping round on the beat",
+      "description": "Yellow and red fade across the stage each measure, with two dark gaps stepping round on the beat.",
       "cueType": "Chorus",
       "style": "primary",
       "kind": "lighting",
@@ -1904,7 +1904,7 @@
     {
       "id": "cue-fade-default",
       "name": "Default",
-      "description": "Front and back rows swap red and blue each keyframe, with a dark gap stepping round on the beat",
+      "description": "Front and back rows swap red and blue each keyframe, with a dark gap stepping round on the beat.",
       "cueType": "Default",
       "style": "primary",
       "kind": "lighting",
@@ -2196,7 +2196,7 @@
     {
       "id": "cue-fade-cool-auto",
       "name": "Cool Automatic",
-      "description": "Blue and green fade gently across the stage each bar",
+      "description": "Blue and green fade gently across the stage each measure.",
       "cueType": "Cool_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -2393,7 +2393,7 @@
     {
       "id": "cue-fade-warm-auto",
       "name": "Warm Automatic",
-      "description": "Red and yellow fade gently across the stage each bar",
+      "description": "Red and yellow fade gently across the stage each measure.",
       "cueType": "Warm_Automatic",
       "style": "primary",
       "kind": "lighting",
@@ -2590,7 +2590,7 @@
     {
       "id": "cue-fade-harmony",
       "name": "Harmony",
-      "description": "Blue and green at the front, red and yellow at the back, with a white bloom on the red drum",
+      "description": "Blue and green at the front, red and yellow at the back, with a white bloom on the red drum.",
       "cueType": "Harmony",
       "style": "primary",
       "kind": "lighting",
@@ -2886,7 +2886,7 @@
     {
       "id": "cue-fade-stomp",
       "name": "Stomp",
-      "description": "A white bloom swells on a dark stage on every keyframe",
+      "description": "A white bloom swells on a dark stage on every keyframe.",
       "cueType": "Stomp",
       "style": "primary",
       "kind": "lighting",
@@ -3106,7 +3106,7 @@
     {
       "id": "cue-fade-score",
       "name": "Score",
-      "description": "Blue stage that swells brighter and dims again in a slow continuous pulse",
+      "description": "Blue stage that swells brighter and dims again in a slow continuous pulse.",
       "cueType": "Score",
       "style": "primary",
       "kind": "lighting",
@@ -3295,7 +3295,7 @@
     {
       "id": "cue-fade-frenzy",
       "name": "Frenzy",
-      "description": "Each light steps through a rainbow of colours on the beat, scrolling it across both rows",
+      "description": "Each light steps through a rainbow of colours on the beat, scrolling it across both rows.",
       "cueType": "Frenzy",
       "style": "primary",
       "kind": "lighting",
@@ -3831,7 +3831,7 @@
     {
       "id": "cue-fade-search",
       "name": "Searchlights",
-      "description": "A yellow beam steps round a dark stage on the beat, with a bright red pulse each bar",
+      "description": "A yellow beam steps round a dark stage on the beat, with a bright red pulse each measure.",
       "cueType": "Searchlights",
       "style": "primary",
       "kind": "lighting",
@@ -4047,7 +4047,7 @@
     {
       "id": "cue-fade-sweep",
       "name": "Sweep",
-      "description": "A soft red beam sweeps across a dark stage",
+      "description": "A soft red beam sweeps across a dark stage.",
       "cueType": "Sweep",
       "style": "primary",
       "kind": "lighting",
@@ -4248,7 +4248,7 @@
     {
       "id": "cue-fade-flare-fast",
       "name": "Flare Fast",
-      "description": "A bright white beam races across a blue stage",
+      "description": "A bright white beam races across a blue stage.",
       "cueType": "Flare_Fast",
       "style": "primary",
       "kind": "lighting",
@@ -4525,7 +4525,7 @@
     {
       "id": "cue-fade-flare-slow",
       "name": "Flare Slow",
-      "description": "A dark gap drifts slowly counter-clockwise across a white stage",
+      "description": "A dark gap drifts slowly counter-clockwise across a white stage.",
       "cueType": "Flare_Slow",
       "style": "primary",
       "kind": "lighting",
@@ -4824,7 +4824,7 @@
     {
       "id": "cue-fade-dischord",
       "name": "Dischord",
-      "description": "Red and green swap each beat with a yellow flash each bar, fading out and back on keyframes",
+      "description": "Red and green swap each beat with a yellow flash each measure, fading out and back on keyframes.",
       "cueType": "Dischord",
       "style": "primary",
       "kind": "lighting",
@@ -5061,7 +5061,7 @@
     {
       "id": "cue-fade-bre",
       "name": "Big Rock Ending",
-      "description": "The whole stage races through white, yellow, red and blue with white hits on the kick",
+      "description": "The whole stage races through white, yellow, red and blue with white hits on the kick pedal.",
       "cueType": "BigRockEnding",
       "style": "primary",
       "kind": "lighting",

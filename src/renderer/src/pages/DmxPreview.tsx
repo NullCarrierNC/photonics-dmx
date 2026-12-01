@@ -25,10 +25,11 @@ const DmxPreview: React.FC = () => {
       <h1 className="text-2xl font-bold mb-4 text-gray-800 dark:text-gray-200">DMX Preview</h1>
 
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-        The DMX Preview allows you to see what your lighting rig should be doing. The preview uses
-        the actual DMX channel data being
-        <em> sent</em> by Photonics This is useful for debugging/testing your setup and confirming
-        the configuration of your lights is correct.
+        The DMX Preview allows you to see what your lighting rig should be doing while a game is
+        running. The preview uses the actual DMX channel data being
+        <em> sent</em> by Photonics. This is useful for debugging/testing your setup and confirming
+        the configuration of your lights is correct. Be sure to enable a game mode (like YARG or
+        RB3) and have the game running.
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         <strong>Note:</strong> It does not monitor for sACN/ArtNet data on the network.

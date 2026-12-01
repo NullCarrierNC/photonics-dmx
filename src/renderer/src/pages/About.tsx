@@ -17,9 +17,9 @@ const About = () => {
 
       <div className="flex flex-col">
         <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">
-          Photonics is a DMX sequencer for YARG, Rock Band 3 Enhanced, and music visualization. It
-          uses the light show data provided by the game, or audio analysis to select and configure
-          different lighting effects that are output to DMX lighting fixtures.
+          Photonics DMX is a DMX sequencer for YARG, Rock Band 3 Enhanced, and music visualization.
+          It uses the light show data provided by the game, or audio analysis to select and
+          configure different lighting effects that are output to DMX lighting fixtures.
         </p>
 
         <h2 className="text-xl font-bold mb-4 mt-4 text-gray-800 dark:text-gray-200">

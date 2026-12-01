@@ -93,7 +93,7 @@ function playerClass(active: boolean): string {
 
 /**
  * The song's player count and one star power toggle per player, laid out like the instrument note
- * buttons beside them. The count holds while any player has star power, and a player past it has
+ * buttons above them. The count holds while any player has star power, and a player past it has
  * no toggle to press.
  */
 const CueSimulationStarPower: React.FC<CueSimulationStarPowerProps> = ({

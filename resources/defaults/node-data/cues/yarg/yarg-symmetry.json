@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 9,
+  "cueVersion": 10,
   "mode": "yarg",
   "group": {
     "id": "yarg-symmetry",
@@ -421,9 +421,9 @@
             "id": "cue-sym-fallback-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Off the clock",
+            "title": "On a timer",
             "style": "notes",
-            "note": "Runs off the clock when the game goes quiet. The centre of each row fades to a random colour every two seconds, and the edges follow a second later."
+            "note": "Runs on a timer when the game goes quiet. The centre of each row fades to a random colour every two seconds, and the edges follow a second later."
           }
         ]
       },
@@ -796,7 +796,7 @@
     {
       "id": "cue-sym-intro",
       "name": "Intro",
-      "description": "Green stage. The edges and the centre swap brightness every bar, with a pop on the beat.",
+      "description": "Green stage. The edges and the centre swap brightness every measure, with a pop on the beat.",
       "cueType": "Intro",
       "style": "primary",
       "kind": "lighting",
@@ -1591,7 +1591,7 @@
             "label": "Notes",
             "title": "Edges and centre",
             "style": "notes",
-            "note": "Every bar the edges and the centre of each row swap brightness. One pair is bright green while the other goes dim."
+            "note": "Every measure the edges and the centre of each row swap brightness. One pair is bright green while the other goes dim."
           },
           {
             "id": "cue-sym-intro-note-2",
@@ -1599,7 +1599,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The blue and green cymbals flash the edges green."
+            "note": "The beat and the kick pedal pop the lights. The blue and green cymbals flash the edges green."
           }
         ]
       },
@@ -2053,7 +2053,7 @@
     {
       "id": "cue-sym-silhouettes",
       "name": "Silhouettes",
-      "description": "Dim green front row. The back row's edges and centre swap brightness every bar.",
+      "description": "Dim green front row. The back row's edges and centre swap brightness every measure.",
       "cueType": "Silhouettes",
       "style": "primary",
       "kind": "lighting",
@@ -3268,7 +3268,7 @@
             "label": "Notes",
             "title": "Edges and centre",
             "style": "notes",
-            "note": "The back row's edges and centre swap bright and medium green every bar over a dim green front row. With no back row, the front row does the swap a bit dimmer."
+            "note": "The back row's edges and centre swap bright and medium green every measure over a dim green front row. With no back row, the front row does the swap a bit dimmer."
           },
           {
             "id": "cue-sym-silhouettes-note-2",
@@ -3276,7 +3276,7 @@
             "label": "Notes",
             "title": "Beat pop",
             "style": "notes",
-            "note": "The beat and the kick pop the lights."
+            "note": "The beat and the kick pedal pop the lights."
           }
         ]
       },
@@ -4306,7 +4306,7 @@
             "label": "Notes",
             "title": "Beat pop",
             "style": "notes",
-            "note": "The beat and the kick pop the lights."
+            "note": "The beat and the kick pedal pop the lights."
           }
         ]
       },
@@ -5258,7 +5258,7 @@
             "label": "Notes",
             "title": "Beat pop",
             "style": "notes",
-            "note": "The beat and the kick pop the lights."
+            "note": "The beat and the kick pedal pop the lights."
           }
         ]
       },
@@ -6370,9 +6370,9 @@
             "id": "cue-sym-menu-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Off the clock",
+            "title": "On a timer",
             "style": "notes",
-            "note": "Runs off the clock, so it keeps moving in the menus. Every two seconds bright blue swaps between the centre and the edges, and the other pair stays dim."
+            "note": "Runs on a timer, so it keeps moving in the menus. Every two seconds bright blue swaps between the centre and the edges, and the other pair stays dim."
           }
         ]
       },
@@ -7873,9 +7873,9 @@
             "id": "cue-sym-score-note-1",
             "type": "notes",
             "label": "Notes",
-            "title": "Off the clock",
+            "title": "On a timer",
             "style": "notes",
-            "note": "Runs off the clock, so it keeps moving on the score screen. Every two seconds the centre and the edges swap colours."
+            "note": "Runs on a timer, so it keeps moving on the score screen. Every two seconds the centre and the edges swap colours."
           }
         ]
       },
@@ -9088,7 +9088,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The red drum flashes the centre red, the blue and green cymbals flash the edges red and the singer holds the centre yellow."
+            "note": "The beat and the kick pedal pop the lights. The red drum flashes the centre red, the blue and green cymbals flash the edges red and the singer holds the centre yellow."
           }
         ]
       },
@@ -11670,7 +11670,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The red drum flashes the centre blue, the blue and green cymbals flash the edges blue and the singer holds the centre green."
+            "note": "The beat and the kick pedal pop the lights. The red drum flashes the centre blue, the blue and green cymbals flash the edges blue and the singer holds the centre green."
           }
         ]
       },
@@ -13511,7 +13511,7 @@
     {
       "id": "cue-sym-harmony",
       "name": "Harmony",
-      "description": "Yellow edges and a red centre swap brightness every bar. All cyan at small venues.",
+      "description": "Yellow edges and a red centre swap brightness every measure. All cyan at small venues.",
       "cueType": "Harmony",
       "style": "primary",
       "kind": "lighting",
@@ -14493,7 +14493,7 @@
             "label": "Notes",
             "title": "Edges and centre",
             "style": "notes",
-            "note": "Yellow sits on the edges and red on the centre, and they swap brightness every bar. Except at large venues it is all cyan, flashes and singer too."
+            "note": "Yellow sits on the edges and red on the centre, and they swap brightness every measure. Except at large venues it is all cyan, flashes and singer too."
           },
           {
             "id": "cue-sym-harmony-note-2",
@@ -14501,7 +14501,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The red drum flashes the centre red, the blue and green cymbals flash the edges yellow and the singer holds the centre red."
+            "note": "The beat and the kick pedal pop the lights. The red drum flashes the centre red, the blue and green cymbals flash the edges yellow and the singer holds the centre red."
           }
         ]
       },
@@ -17490,7 +17490,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The blue and green cymbals flash the edges red."
+            "note": "The beat and the kick pedal pop the lights. The blue and green cymbals flash the edges red."
           }
         ]
       },
@@ -19228,7 +19228,7 @@
             "label": "Notes",
             "title": "Beat pop",
             "style": "notes",
-            "note": "The beat and the kick pop the lights."
+            "note": "The beat and the kick pedal pop the lights."
           }
         ]
       },
@@ -21163,7 +21163,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The red drum flashes the centre red and the blue and green cymbals flash the edges blue."
+            "note": "The beat and the kick pedal pop the lights. The red drum flashes the centre red and the blue and green cymbals flash the edges blue."
           }
         ]
       },
@@ -22562,7 +22562,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The red drum flashes the edges red."
+            "note": "The beat and the kick pedal pop the lights. The red drum flashes the edges red."
           }
         ]
       },
@@ -23802,7 +23802,7 @@
             "label": "Notes",
             "title": "Beat pop",
             "style": "notes",
-            "note": "The beat and the kick pop the lights."
+            "note": "The beat and the kick pedal pop the lights."
           }
         ]
       },
@@ -25343,7 +25343,7 @@
             "label": "Notes",
             "title": "Drums",
             "style": "notes",
-            "note": "Every red drum flashes all the lights red, and fast hits restart the flash. The beat and the kick pop the lights."
+            "note": "Every red drum flashes all the lights red, and fast hits restart the flash. The beat and the kick pedal pop the lights."
           }
         ]
       },
@@ -28791,7 +28791,7 @@
             "label": "Notes",
             "title": "Beat pop",
             "style": "notes",
-            "note": "The beat and the kick pop the lights."
+            "note": "The beat and the kick pedal pop the lights."
           }
         ]
       },
@@ -29520,7 +29520,7 @@
     {
       "id": "cue-sym-silspot",
       "name": "Silhouettes Spotlight",
-      "description": "A dim green swap every bar, with the singer in blue. Changes with the cue before it.",
+      "description": "A dim green swap every measure, with the singer in blue. Changes with the cue before it.",
       "cueType": "Silhouettes_Spotlight",
       "style": "primary",
       "kind": "lighting",
@@ -30671,7 +30671,7 @@
             "label": "Notes",
             "title": "Previous cue",
             "style": "notes",
-            "note": "After Dischord the stage holds a steady green, and after Stomp it copies Stomp's last look, white or dark. Any other cue gets the dim green swap every bar."
+            "note": "After Dischord the stage holds a steady green, and after Stomp it copies Stomp's last look, white or dark. Any other cue gets the dim green swap every measure."
           },
           {
             "id": "cue-sym-silspot-note-2",
@@ -30687,7 +30687,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. After Intro the red drum flashes the centre blue, after Stomp nothing does, and after other cues the singer holds it blue."
+            "note": "The beat and the kick pedal pop the lights. After Intro the red drum flashes the centre blue, after Stomp nothing does, and after other cues the singer holds it blue."
           }
         ]
       },
@@ -31307,7 +31307,7 @@
     {
       "id": "cue-sym-verse",
       "name": "Verse",
-      "description": "Blue edges and a yellow centre swap brightness every bar, with a pop on the beat.",
+      "description": "Blue edges and a yellow centre swap brightness every measure, with a pop on the beat.",
       "cueType": "Verse",
       "style": "primary",
       "kind": "lighting",
@@ -32200,7 +32200,7 @@
             "label": "Notes",
             "title": "Edges and centre",
             "style": "notes",
-            "note": "Blue sits on the edges and yellow on the centre of each row, and they swap brightness every bar."
+            "note": "Blue sits on the edges and yellow on the centre of each row, and they swap brightness every measure."
           },
           {
             "id": "cue-sym-verse-note-2",
@@ -32208,7 +32208,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The red drum flashes the centre yellow, the blue and green cymbals flash the edges blue and the singer holds the centre yellow."
+            "note": "The beat and the kick pedal pop the lights. The red drum flashes the centre yellow, the blue and green cymbals flash the edges blue and the singer holds the centre yellow."
           }
         ]
       },
@@ -32691,7 +32691,7 @@
     {
       "id": "cue-sym-chorus",
       "name": "Chorus",
-      "description": "Red edges and a yellow centre swap brightness every bar, with a pop on the beat.",
+      "description": "Red edges and a yellow centre swap brightness every measure, with a pop on the beat.",
       "cueType": "Chorus",
       "style": "primary",
       "kind": "lighting",
@@ -33584,7 +33584,7 @@
             "label": "Notes",
             "title": "Edges and centre",
             "style": "notes",
-            "note": "Red sits on the edges and yellow on the centre of each row, and they swap brightness every bar."
+            "note": "Red sits on the edges and yellow on the centre of each row, and they swap brightness every measure."
           },
           {
             "id": "cue-sym-chorus-note-2",
@@ -33592,7 +33592,7 @@
             "label": "Notes",
             "title": "Drums and singer",
             "style": "notes",
-            "note": "The beat and the kick pop the lights. The red drum flashes the centre red, the blue and green cymbals flash the edges yellow and the singer holds the centre yellow."
+            "note": "The beat and the kick pedal pop the lights. The red drum flashes the centre red, the blue and green cymbals flash the edges yellow and the singer holds the centre yellow."
           }
         ]
       },

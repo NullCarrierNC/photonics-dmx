@@ -74,7 +74,8 @@ export const SacnConfigCard: React.FC<SacnConfigCardProps> = ({
     <div className="space-y-4">
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         Configure sACN network settings. By default, sACN broadcasts to the entire network. You can
-        specify a network interface or unicast destination for specific targeting.
+        specify unicast destination for specific targeting. If you have multiple network interfaces,
+        be sure to select the one that targets the network your sACN receiver is connected to.
       </p>
       <div className="grid grid-cols-1 gap-4">
         <div className="flex items-center gap-2">
@@ -109,7 +110,7 @@ export const SacnConfigCard: React.FC<SacnConfigCardProps> = ({
             <span className="text-xs text-gray-500 dark:text-gray-400">Hz (10 to 44)</span>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400 ml-22 max-w-lg leading-snug">
-            If you see flickering, try lowering this value to 20.
+            If you see flickering, try lowering this value to 20. (Faster is always better)
           </p>
         </div>
         <div className="flex items-center gap-2">

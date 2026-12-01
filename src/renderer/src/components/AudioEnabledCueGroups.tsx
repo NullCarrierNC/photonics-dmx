@@ -32,7 +32,7 @@ const AUDIO_DOMAIN: CueGroupsDomain<AudioCueGroup, AudioCueInfo> = {
   label: 'audio',
   title: 'Audio Lighting Cue Groups',
   description:
-    'Audio cue groups contain different implementations of the audio-reactive effects. Enable the groups you want available when Audio Reactive mode is running. You can disable individual cues within an enabled group; the group stays enabled if at least one cue remains on.',
+    'Audio cue groups contain different implementations of the audio-reactive effects. Enable the groups you want available when Audio Reactive mode is running. You can disable individual cues within an enabled group.',
   getGroups: getAudioCueGroups,
   getEnabled: getEnabledAudioCueGroups,
   setEnabled: setEnabledAudioCueGroups,

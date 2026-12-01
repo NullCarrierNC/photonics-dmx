@@ -25,7 +25,7 @@ const RB3_DOMAIN: CueGroupsDomain<CueGroup, LightingCueInfo> = {
   label: 'RB3',
   title: 'RB3 Lighting Cue Groups',
   description:
-    'Cue groups contain different implementations of the same cue triggered by the RB3 StageKit stream in cue mode. Having multiple groups enabled allows for a wider range of visual effects during gameplay. You can disable individual cues within an enabled group; the group stays enabled if at least one cue remains on.',
+    'Cue groups contain different implementations of the same cue triggered by the RB3 StageKit stream in cue mode. Having multiple groups enabled allows for a wider range of visual effects during gameplay. You can disable individual cues within an enabled group.',
   getGroups: getRb3CueGroups,
   getEnabled: getEnabledRb3CueGroups,
   setEnabled: setEnabledRb3CueGroups,

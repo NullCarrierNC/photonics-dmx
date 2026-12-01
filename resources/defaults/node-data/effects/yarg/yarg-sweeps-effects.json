@@ -1,11 +1,11 @@
 {
   "version": 2,
-  "cueVersion": 7,
+  "cueVersion": 8,
   "mode": "yarg",
   "group": {
     "id": "yarg-sweeps-effects",
     "name": "Sweeps Effects",
-    "description": "Comets that run along one or two rows, and the kick dip that makes the look pop."
+    "description": "Comets that run along one or two rows with a kick pedal dip for contrast."
   },
   "effects": [
     {
@@ -1169,8 +1169,8 @@
     {
       "id": "effect-sweep-kick-dip",
       "mode": "yarg",
-      "name": "Kick Dip",
-      "description": "Keeps the lights a little dim, and each kick clears it so they pop in their own colour before settling back.",
+      "name": "Kick Pedal Dip",
+      "description": "Keeps the lights a little dim, and each kick pedal hit clears it so they pop in their own colour before settling back.",
       "parameters": [],
       "variables": [
         {
@@ -1194,7 +1194,7 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0.1,
-          "description": "Opacity of the black veil between kicks, 0 to 1",
+          "description": "Opacity of the black veil between kick pedal hits, 0 to 1",
           "isParameter": true
         },
         {
@@ -1399,7 +1399,7 @@
           {
             "id": "dip-listener",
             "type": "effect-listener",
-            "label": "Kick Dip Entry",
+            "label": "Kick Pedal Dip Entry",
             "outputs": []
           }
         ],
@@ -1410,7 +1410,7 @@
             "label": "Notes",
             "title": "Held at its depth",
             "style": "notes",
-            "note": "The veil holds at its depth between kicks. Each kick restarts it from the veil it leaves."
+            "note": "The veil holds at its depth between kick pedal hits. Each kick pedal hit restarts it from the veil it leaves."
           }
         ]
       },

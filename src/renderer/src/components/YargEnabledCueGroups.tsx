@@ -25,7 +25,7 @@ const YARG_DOMAIN: CueGroupsDomain<CueGroup, LightingCueInfo> = {
   label: 'YARG',
   title: 'YARG Lighting Cue Groups',
   description:
-    'Cue groups contain different implementations of the same cue triggered by YARG. Having multiple groups enabled allows for a wider range of visual effects during gameplay. The Stage Kit group is used as a fallback if no other group contains the necessary cue. You can disable individual cues within an enabled group; the group stays enabled if at least one cue remains on.',
+    'Cue groups contain different implementations of the same cue triggered by YARG. Having multiple groups enabled allows for a wider range of visual effects during gameplay. The Stage Kit group is used as a fallback if no other group contains the necessary cue. You can disable individual cues within an enabled group.',
   getGroups: getCueGroups,
   getEnabled: getEnabledCueGroups,
   setEnabled: setEnabledCueGroups,

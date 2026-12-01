@@ -42,6 +42,11 @@ interface AccessoryEditorModalProps {
 
 const millis = (raw: string): number => (raw === '' ? Number.NaN : Math.round(Number(raw) * 1000))
 
+/** A blank name, which the save refuses. */
+function nameProblem(accessory: DmxAccessory): string | null {
+  return accessory.name.trim() === '' ? 'You must set an accessory name.' : null
+}
+
 /** A duration out of range, said in the seconds the fields use, or null. */
 function durationProblem(accessory: DmxAccessory): string | null {
   if (accessory.type !== 'triggered') return null
@@ -175,7 +180,10 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
     const parsed = parseDmxAccessory(accessory, 'Accessory', blackoutShortcutOf(prefs))
     return parsed.ok
       ? channelValueProblem(accessory)
-      : durationProblem(accessory) ?? cueTriggerProblem(accessory) ?? parsed.error
+      : nameProblem(accessory) ??
+          durationProblem(accessory) ??
+          cueTriggerProblem(accessory) ??
+          parsed.error
   }, [accessory, prefs])
 
   return (
@@ -226,7 +234,7 @@ const AccessoryEditorModal: React.FC<AccessoryEditorModalProps> = ({
         <span id="accessory-type-help" className="text-xs text-gray-500 dark:text-gray-400">
           {accessory.type === 'triggered'
             ? 'Fires its channels when a trigger does, for at most the max duration.'
-            : 'Holds its channels at fixed values whenever output runs, such as a hazer level or a fan.'}
+            : 'Holds its channels at fixed values.'}
         </span>
       </div>
 

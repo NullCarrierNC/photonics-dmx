@@ -303,10 +303,9 @@ const ActiveRigsSettings: React.FC = () => {
           {showRouting && (
             <>
               <br />
-              Use the <b>Outputs</b> checkboxes on each rig below to choose which wire senders carry
-              it (e.g. Rig A → sACN, Rig B → OpenDMX). Outputs targeting senders that are not
-              currently enabled in DMX Out are stored but produce no traffic until the sender is
-              enabled. The in-app preview always sees every active rig regardless of routing.
+              Use the <b>Outputs</b> checkboxes on each rig below to choose which rig(s) are
+              assigned to each output (e.g. Rig A to sACN, Rig B to OpenDMX). The in-app preview
+              always sees every active rig regardless of routing.
             </>
           )}
           {!allowMultipleActiveRigs && rigs.length > 1 && (

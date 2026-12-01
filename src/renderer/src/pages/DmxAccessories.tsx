@@ -157,13 +157,18 @@ const DmxAccessories = () => {
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
         Accessories are DMX devices that are not lights, such as smoke machines, cold spark units
         and flame units. A triggered accessory sets its channels when a trigger fires: fog from YARG
-        or RB3, a strobe, a YARG cue, a key, or holding its test button. A fixed value accessory
-        holds its channels at set values, such as a hazer level or a fan.
+        or RB3, a strobe, a YARG cue, a keyboard key, or holding its test button. A fixed value
+        accessory holds its channels at set values all the time.
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         The max duration caps every burst, however long the game asks for, so a long fog does not
         fill a small room. The Accessories switch in Global Output and blackout set every accessory
         channel to 0.
+      </p>
+      <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+        While intended for use with non-lighting devices, you can also use this to trigger advanced
+        features on lights that are not otherwise supported. For example, if you have a spinning
+        style mover, you could enable the spin when a cue like Big YARG Ending fires.
       </p>
 
       {heldReason !== null && (

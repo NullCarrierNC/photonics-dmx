@@ -126,8 +126,8 @@ const BrightnessSettings: React.FC = () => {
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
         Configure the DMX master dimmer values for different brightness levels. These values control
         how bright the lights appear when using low, medium, high, or maximum brightness settings.
-        Most effects will use medium brightness. Max is only used by strobes. Colour blending can
-        cause combined brightness levels to be higher.
+        Most effects will use medium brightness, with high used for highlights. Max is only used by
+        strobes. Colour blending can cause combined brightness levels to be higher.
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">
         If you have powerful lights or a small venue, you may want to decrease the brightness levels

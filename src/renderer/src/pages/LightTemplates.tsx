@@ -215,8 +215,9 @@ const LightTemplates = () => {
       {/* prettier-ignore */}
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         Here you define the types of lights in your setup and map their DMX channels. Create{' '}
-        <em>one</em> light for each unique type of fixture in your setup. The lights you create will
-        be available in the <em>Light Layout</em> where different channels can be assigned.
+        <em>one</em> light for each unique type of fixture in your setup. Follow your light's manual
+        to assign the channels. The light templates you create here will be available in the 
+        <em>Light Layout</em> tab, where you assign the actual starting channel for each light in your rig.
       </p>
 
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
@@ -231,9 +232,10 @@ const LightTemplates = () => {
         Assigning Channels
       </h3>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-        Assign the base channels used for your light. E.g. if your light's manual says that if the
-        Master Dimmer is 1, the Red channel is 2, the Green channel is 3, and the Blue channel is 4,
-        then you would assign 1 to Master Dimmer, 2 to Red, 3 to Green, and 4 to Blue.
+        Refer to your light's manual to get the DMX channel map and apply it here. E.g. if your
+        light's manual says that the Master Dimmer is on channel 1, the Red channel is 2, the Green
+        channel is 3, and the Blue channel is 4, then you would assign 1 to Master Dimmer, 2 to Red,
+        3 to Green, and 4 to Blue in your template.
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         Don't assign the same light twice here: in Light Layout you can assign this template to as
@@ -241,7 +243,7 @@ const LightTemplates = () => {
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
         If your light has additional colour channels like White, Amber, etc, pick RGB as the base
-        and then add the additional channels.
+        and then you can add the additional channels to the base RGB ones.
       </p>
 
       <div className="text-sm text-gray-600 dark:text-gray-400 mb-6">
@@ -268,8 +270,9 @@ const LightTemplates = () => {
                 Strobe Enabled Lights
               </span>
               : Regular RGB PAR lights that also act as strobes. The flashing is achieved by
-              manually flashing the DMX channels. This works for most lights, but the speed of the
-              strobe is limited by your hardware. This is the recommended mode.
+              manually flashing the DMX colour channels. This works for most lights, but the speed
+              of the strobe is limited by your hardware and DMX refresh speeds. This is the
+              recommended mode.
             </li>
             <li className="pl-1">
               <span className="font-medium text-orange-600 dark:text-orange-400">

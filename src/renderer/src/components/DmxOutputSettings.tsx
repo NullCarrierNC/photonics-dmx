@@ -410,18 +410,17 @@ const DmxOutputSettings: React.FC = () => {
             </span>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 leading-snug">
-            Caps how often the publisher hands frames to all enabled DMX outputs. This sits upstream
-            of the individual outputs - each enabled adapter can still be set lower by its own
-            refresh rate. Lower this if you see flicker, dropouts, or sluggishness on cheap USB or
-            low-end sACN/ArtNet adapters that can&apos;t keep up. The default (
-            {DMX_OUTPUT_REFRESH_RATE_HZ_MAX} Hz) is the DMX-512 ceiling.
+            Caps how often updates are sent to all enabled DMX outputs. This sits upstream of the
+            individual outputs - each enabled adapter can still be set lower by its own refresh
+            rate. If you are seeing flicker on a particular adapter type, try updating that adapters
+            settings first.
           </p>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 leading-snug">
             NOTE: This should always be the same or higher than the fastest refresh rate of the
             individual DMX outputs.{' '}
             <em>
               Lower this only as a last resort after lowering the DMX Output you&apos;re
-              using&apos;s refresh rate
+              using&apos;s refresh rate.
             </em>
             .
           </p>
