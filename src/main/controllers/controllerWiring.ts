@@ -21,7 +21,7 @@ import { ConsoleModeController } from './ConsoleModeController'
 import { RegistryInitializer } from './RegistryInitializer'
 import { VenueFrameProcessor } from '../../photonics-dmx/controllers/VenueFrameProcessor'
 import type { AccessoryRuntime } from '../../photonics-dmx/controllers/AccessoryRuntime'
-import { readMotionPrefs } from './cueRuntimeDomains'
+import { readMotionPrefs, readSwitchTimerRange } from './cueRuntimeDomains'
 import type { LifecyclePhase } from '../../shared/ipcTypes'
 import type { LiveInput } from '../../shared/liveInput'
 import { YARG_CUE_MAX_LIFETIME_MS_DEFAULT } from '../../shared/yargCueLifetime'
@@ -140,10 +140,8 @@ export function buildControllerCollaborators(
           readMotionPrefs(host.getConfig(), 'rb3').probabilityPercent,
         getRb3RotationEnabled: () =>
           host.getConfig().getRb3CueGroupSelectionMode() !== 'oncePerSong',
-        getRb3MotionCueDurationRangeSec: () => {
-          const d = readMotionPrefs(host.getConfig(), 'rb3')
-          return { min: d.cueDurationMin, max: d.cueDurationMax }
-        },
+        getRb3MotionCueDurationRangeSec: () => readSwitchTimerRange(host.getConfig(), 'rb3Motion'),
+        getRb3LightingSwitchRangeSec: () => readSwitchTimerRange(host.getConfig(), 'rb3'),
         getFallbackCueTimeMs: () =>
           host.getConfig().getPreference('yargFallbackCueTimeMs') ?? 20000,
         getCueMaxLifetimeMs: () =>

@@ -15,3 +15,12 @@ export function clampCueConsistencyWindowMs(ms: number): number {
     Math.max(CUE_CONSISTENCY_WINDOW_MS_MIN, Math.min(CUE_CONSISTENCY_WINDOW_MS_MAX, ms)),
   )
 }
+
+/** Whether a stored value is a window in range. */
+export function isCueConsistencyWindowMs(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    value >= CUE_CONSISTENCY_WINDOW_MS_MIN &&
+    value <= CUE_CONSISTENCY_WINDOW_MS_MAX
+  )
+}

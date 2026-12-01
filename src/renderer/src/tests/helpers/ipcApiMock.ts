@@ -164,10 +164,12 @@ const ANSWERS: Api = {
   setCueConsistencyWindow: async (windowMs) => ({ success: true, windowMs }),
   getCueConsistencyWindow: async () => ({
     success: true,
-    windowMs: DEFAULT_PREFERENCES.cueConsistencyWindow,
+    windowMs: DEFAULT_PREFERENCES.cueDomains.yarg.consistencyWindowMs!,
   }),
   getMotionCueMinHoldMs: async () => ({ success: true, minHoldMs: 5000 }),
   setMotionCueMinHoldMs: async (minHoldMs) => ({ success: true, minHoldMs }),
+  getAudioMotionCueMinHoldMs: async () => ({ success: true, minHoldMs: 5000 }),
+  setAudioMotionCueMinHoldMs: async (minHoldMs) => ({ success: true, minHoldMs }),
   getYargFallbackCueTimeMs: async () => ({
     success: true,
     fallbackMs: DEFAULT_PREFERENCES.yargFallbackCueTimeMs,
@@ -188,6 +190,8 @@ const ANSWERS: Api = {
   setRb3MotionCueMinHoldMs: async (minHoldMs) => ({ success: true, minHoldMs }),
   getRb3MotionCueDuration: async () => ({ success: true, min: 5, max: 20 }),
   setRb3MotionCueDuration: async (range) => ({ success: true, ...range }),
+  getRb3LightingSwitchTimer: async () => ({ success: true, min: 5, max: 20 }),
+  setRb3LightingSwitchTimer: async (range) => ({ success: true, ...range }),
   getCueGroupSelectionMode: async () => ({ success: true, mode: 'withinSong' }),
   setCueGroupSelectionMode: async (mode) => ({ success: true, mode }),
   getRb3CueGroupSelectionMode: async () => ({ success: true, mode: 'withinSong' }),

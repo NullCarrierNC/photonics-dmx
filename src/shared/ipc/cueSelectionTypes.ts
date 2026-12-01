@@ -25,6 +25,14 @@ export interface CueSelectionInvokeMap {
     request: number
     response: { success: true; minHoldMs: number } | IpcErrorResult
   }
+  [LIGHT.GET_AUDIO_MOTION_CUE_MIN_HOLD_MS]: {
+    request: void
+    response: { success: true; minHoldMs: number } | IpcErrorResult
+  }
+  [LIGHT.SET_AUDIO_MOTION_CUE_MIN_HOLD_MS]: {
+    request: number
+    response: { success: true; minHoldMs: number } | IpcErrorResult
+  }
   [LIGHT.GET_YARG_FALLBACK_CUE_TIME_MS]: {
     request: void
     response: { success: true; fallbackMs: number } | IpcErrorResult
@@ -78,6 +86,14 @@ export interface CueSelectionInvokeMap {
     response: { success: true; min: number; max: number } | IpcErrorResult
   }
   [LIGHT.SET_RB3_MOTION_CUE_DURATION]: {
+    request: { min: number; max: number }
+    response: { success: true; min: number; max: number } | IpcErrorResult
+  }
+  [LIGHT.GET_RB3_LIGHTING_SWITCH_TIMER]: {
+    request: void
+    response: { success: true; min: number; max: number } | IpcErrorResult
+  }
+  [LIGHT.SET_RB3_LIGHTING_SWITCH_TIMER]: {
     request: { min: number; max: number }
     response: { success: true; min: number; max: number } | IpcErrorResult
   }

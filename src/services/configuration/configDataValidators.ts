@@ -47,6 +47,7 @@ const cueDomainEntrySchema = {
     },
     probabilityPercent: { type: 'number' },
     minimumHoldMs: { type: 'number' },
+    consistencyWindowMs: { type: 'number' },
     preferredCueList: {
       type: 'array',
       items: {
@@ -85,14 +86,13 @@ const cueDomainsSchema = (() => {
  * Top-level preference keys the schema demands. A stored file missing any of these fails
  * validation and is moved aside, so the load-time seeding uses this same list to fill them in.
  */
-export const REQUIRED_PREFERENCE_KEYS = ['cueDomains', 'cueConsistencyWindow', 'clockRate'] as const
+export const REQUIRED_PREFERENCE_KEYS = ['cueDomains', 'clockRate'] as const
 
 const appPreferencesDataSchema = {
   type: 'object',
   required: [...REQUIRED_PREFERENCE_KEYS],
   properties: {
     cueDomains: cueDomainsSchema,
-    cueConsistencyWindow: { type: 'number' },
     clockRate: { type: 'number' },
     // Optional so prefs.json from installs predating this field still validate. Its readers in
     // main take 20000 when it is absent.

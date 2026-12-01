@@ -26,6 +26,7 @@ import { ipv4AddressForInterface } from '../../photonics-dmx/senders/sacnInterfa
 import { isPlainObject } from '../../shared/plainObject'
 import { clampClockRateMs } from '../../shared/clockRate'
 import { isRb3SwitchTimerBound } from '../../shared/rb3SwitchTimer'
+import { isCueConsistencyWindowMs } from '../../shared/cueConsistencyWindow'
 import { keptPreferredCueEntries } from '../../shared/preferredCueList'
 import { isCueGroupWeights, keptCueGroupWeights } from '../../shared/cueGroupWeights'
 import { isAudioGameModeDuration } from '../../shared/audioGameModeDuration'
@@ -253,9 +254,9 @@ export function healStoredNotices(prefs: AppPreferences): AppPreferences {
 }
 
 /**
- * Gives `effectDebounce` and `complex`, which v0.7.0-alpha.7 requires to read the file, their
- * defaults when a stored file lacks one or holds one of a type that release refuses, keeping a
- * stored value of the right type.
+ * Gives `effectDebounce`, `complex` and `cueConsistencyWindow`, which v0.7.0-alpha.7 requires to
+ * read the file, their defaults when a stored file lacks one or holds one of a type that release
+ * refuses, keeping a stored value of the right type.
  */
 export function healStoredPreviousReleaseFields(prefs: AppPreferences): AppPreferences {
   if (!isPlainObject(prefs)) {
@@ -263,13 +264,17 @@ export function healStoredPreviousReleaseFields(prefs: AppPreferences): AppPrefe
   }
   const debounceOk = typeof prefs.effectDebounce === 'number'
   const complexOk = typeof prefs.complex === 'boolean'
-  if (debounceOk && complexOk) {
+  const windowOk = typeof prefs.cueConsistencyWindow === 'number'
+  if (debounceOk && complexOk && windowOk) {
     return prefs
   }
   return {
     ...prefs,
     effectDebounce: debounceOk ? prefs.effectDebounce : DEFAULT_PREFERENCES.effectDebounce,
     complex: complexOk ? prefs.complex : DEFAULT_PREFERENCES.complex,
+    cueConsistencyWindow: windowOk
+      ? prefs.cueConsistencyWindow
+      : DEFAULT_PREFERENCES.cueConsistencyWindow,
   }
 }
 
@@ -438,6 +443,16 @@ function hasInvertedDwell(domain: CueDomain, stored: unknown): boolean {
   return typeof min === 'number' && typeof max === 'number' && min > max
 }
 
+/** Whether the stored YARG lighting domain carries a consistency window outside 0 to 300000 ms. */
+function hasBadConsistencyWindow(domain: CueDomain, stored: unknown): boolean {
+  return (
+    domain === 'yarg' &&
+    isPlainObject(stored) &&
+    stored.consistencyWindowMs !== undefined &&
+    !isCueConsistencyWindowMs(stored.consistencyWindowMs)
+  )
+}
+
 /** Whether a stored domain carries a Preferred Cue List with anything it cannot keep. */
 function hasBadPreferredCueList(stored: unknown): boolean {
   if (!isPlainObject(stored) || stored.preferredCueList === undefined) return false
@@ -484,6 +499,9 @@ function repairCueDomain(domain: CueDomain, stored: unknown): CueDomainPrefs {
     delete overrides.cueDurationMin
     delete overrides.cueDurationMax
   }
+  if (hasBadConsistencyWindow(domain, overrides)) {
+    delete overrides.consistencyWindowMs
+  }
   if (overrides.preferredCueList !== undefined) {
     const kept = keptPreferredCueEntries(overrides.preferredCueList)
     if (kept === null) delete overrides.preferredCueList
@@ -514,7 +532,8 @@ function repairCueDomain(domain: CueDomain, stored: unknown): CueDomainPrefs {
  * The shortfalls that get here are a domain added to `CUE_DOMAINS` after the file was written, a
  * write interrupted part way, a hand edit, and any future addition to the required list. A domain
  * whose switch-timer range has a bound outside 1-600 s takes the default range, an inverted range
- * is put in order, and a Preferred Cue List and group weights keep only the entries they can.
+ * is put in order, a YARG consistency window outside 0 to 300000 ms takes the default, and a
+ * Preferred Cue List and group weights keep only the entries they can.
  *
  * Returns the same object when no domain needs repair, because `ConfigFile` compares by
  * reference to decide whether to persist and a fresh object every load would rewrite the file every
@@ -531,6 +550,7 @@ export function repairCueDomains(prefs: AppPreferences): AppPreferences {
       !cueDomainIsComplete(domains[d]) ||
       hasBadDwell(domains[d]) ||
       hasInvertedDwell(d, domains[d]) ||
+      hasBadConsistencyWindow(d, domains[d]) ||
       hasBadPreferredCueList(domains[d]) ||
       hasBadGroupWeights(domains[d]),
   )

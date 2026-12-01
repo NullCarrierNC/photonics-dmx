@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 /**
- * Behaviour of the cue consistency panel, which loads twelve preferences in parallel and writes
+ * Behaviour of the cue consistency panel, which loads fourteen preferences in parallel and writes
  * each back through its own path.
  */
 import { describe, expect, it, jest, beforeEach, afterEach } from '@jest/globals'
@@ -40,6 +40,8 @@ function armDefaults(): void {
   mocks.setRb3MotionGroupSelectionMode.mockImplementation((mode) => ok({ mode }))
   mocks.getMotionCueMinHoldMs.mockImplementation(() => ok({ minHoldMs: 5000 }))
   mocks.setMotionCueMinHoldMs.mockImplementation((minHoldMs: number) => ok({ minHoldMs }))
+  mocks.getAudioMotionCueMinHoldMs.mockImplementation(() => ok({ minHoldMs: 6000 }))
+  mocks.setAudioMotionCueMinHoldMs.mockImplementation((minHoldMs: number) => ok({ minHoldMs }))
   mocks.getRb3MotionCueMinHoldMs.mockImplementation(() => ok({ minHoldMs: 5000 }))
   mocks.setRb3MotionCueMinHoldMs.mockImplementation((minHoldMs: number) => ok({ minHoldMs }))
   mocks.getMotionCueProbabilityPercent.mockImplementation(() => ok({ percent: 50 }))
@@ -50,6 +52,10 @@ function armDefaults(): void {
   mocks.setRb3MotionCueProbabilityPercent.mockImplementation((percent: number) => ok({ percent }))
   mocks.getRb3MotionCueDuration.mockImplementation(() => ok({ min: 5, max: 20 }))
   mocks.setRb3MotionCueDuration.mockImplementation((range: { min: number; max: number }) =>
+    ok(range),
+  )
+  mocks.getRb3LightingSwitchTimer.mockImplementation(() => ok({ min: 5, max: 20 }))
+  mocks.setRb3LightingSwitchTimer.mockImplementation((range: { min: number; max: number }) =>
     ok(range),
   )
 }
@@ -177,6 +183,11 @@ describe('CueConsistencySettings switch timer refusals', () => {
 describe('CueConsistencySettings hold time refusals', () => {
   it.each([
     ['motion-min-hold-ms', mocks.setMotionCueMinHoldMs, mocks.getMotionCueMinHoldMs],
+    [
+      'audio-motion-min-hold-ms',
+      mocks.setAudioMotionCueMinHoldMs,
+      mocks.getAudioMotionCueMinHoldMs,
+    ],
     ['rb3-motion-min-hold-ms', mocks.setRb3MotionCueMinHoldMs, mocks.getRb3MotionCueMinHoldMs],
   ])('shows the stored %s when the save throws', async (id, save, read) => {
     save.mockImplementationOnce(() => Promise.reject(new Error('refused')))
@@ -635,5 +646,229 @@ describe('CueConsistencySettings selection modes', () => {
 
     expect(control<HTMLSelectElement>('yarg-motion-group-selection-mode').disabled).toBe(false)
     expect(control<HTMLSelectElement>('audio-motion-group-selection-mode').disabled).toBe(false)
+  })
+})
+
+describe('CueConsistencySettings layout', () => {
+  it('shows the YARG, RB3 and Audio blocks in that order', async () => {
+    const view = await renderPanel()
+
+    const headings = view.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(headings).toEqual(['YARG', 'RB3', 'Audio'])
+  })
+
+  it.each([
+    [
+      'YARG',
+      [
+        'cue-group-selection-mode',
+        'consistency-window',
+        'yarg-motion-group-selection-mode',
+        'yarg-motion-probability',
+        'motion-min-hold-ms',
+      ],
+    ],
+    [
+      'RB3',
+      [
+        'rb3-cue-group-selection-mode',
+        'rb3-lighting-switch-timer',
+        'rb3-motion-group-selection-mode',
+        'rb3-motion-probability',
+        'rb3-motion-duration',
+        'rb3-motion-min-hold-ms',
+      ],
+    ],
+    [
+      'Audio',
+      ['audio-motion-group-selection-mode', 'audio-motion-probability', 'audio-motion-min-hold-ms'],
+    ],
+  ])('puts the %s fields in their block, in order', async (block, ids) => {
+    const view = await renderPanel()
+    const region = view.getByRole('region', { name: block })
+
+    const inBlock = Array.from(region.querySelectorAll<HTMLElement>('[id]'))
+      .map((el) => el.id)
+      .filter((id) => ids.includes(id))
+    expect(inBlock).toEqual(ids)
+  })
+
+  it.each([
+    ['consistency-window', 'YARG'],
+    ['motion-min-hold-ms', 'YARG'],
+    ['audio-motion-min-hold-ms', 'Audio'],
+  ])('places %s in the %s block only', async (id, block) => {
+    const view = await renderPanel()
+
+    for (const name of ['YARG', 'RB3', 'Audio']) {
+      const region = view.getByRole('region', { name })
+      expect(region.contains(control(id))).toBe(name === block)
+    }
+  })
+
+  it('places every RB3 field before the Audio fields', async () => {
+    await renderPanel()
+    const lastRb3 = control('rb3-motion-min-hold-ms')
+    const firstAudio = control('audio-motion-group-selection-mode')
+
+    expect(lastRb3.compareDocumentPosition(firstAudio) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+})
+
+describe('CueConsistencySettings RB3 lighting switch timer', () => {
+  const upper = (view: Awaited<ReturnType<typeof renderPanel>>): HTMLInputElement =>
+    view.getByLabelText('RB3 lighting switch timer upper bound') as HTMLInputElement
+
+  it('shows the stored range', async () => {
+    mocks.getRb3LightingSwitchTimer.mockReturnValueOnce(ok({ min: 7, max: 33 }))
+    const view = await renderPanel()
+
+    expect(control<HTMLInputElement>('rb3-lighting-switch-timer').value).toBe('7')
+    expect(upper(view).value).toBe('33')
+  })
+
+  it('saves the range when the user leaves a bound', async () => {
+    const view = await renderPanel()
+
+    fireEvent.change(upper(view), { target: { value: '40' } })
+    expect(mocks.setRb3LightingSwitchTimer).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.blur(upper(view))
+    })
+
+    expect(mocks.setRb3LightingSwitchTimer).toHaveBeenCalledWith({ min: 5, max: 40 })
+    expect(mocks.setRb3MotionCueDuration).not.toHaveBeenCalled()
+    expect(upper(view).value).toBe('40')
+  })
+
+  it.each([
+    ['refused', () => fail({})],
+    ['throws', () => Promise.reject(new Error('refused'))],
+  ] as const)('puts the stored range back when the save is %s', async (_label, answer) => {
+    mocks.setRb3LightingSwitchTimer.mockImplementationOnce(answer)
+    await renderPanel()
+    mocks.getRb3LightingSwitchTimer.mockImplementation(() => ok({ min: 6, max: 21 }))
+
+    fireEvent.change(control('rb3-lighting-switch-timer'), { target: { value: '9' } })
+    await act(async () => {
+      fireEvent.blur(control('rb3-lighting-switch-timer'))
+    })
+
+    expect(mocks.setRb3LightingSwitchTimer).toHaveBeenCalledWith({ min: 9, max: 20 })
+    await waitFor(() =>
+      expect(control<HTMLInputElement>('rb3-lighting-switch-timer').value).toBe('6'),
+    )
+  })
+
+  it('is disabled while RB3 lighting is Once Per Song', async () => {
+    mocks.getRb3CueGroupSelectionMode.mockReturnValueOnce(ok({ mode: 'oncePerSong' }))
+    const view = await renderPanel()
+
+    expect(control('rb3-lighting-switch-timer')).toBeDisabled()
+    expect(upper(view)).toBeDisabled()
+  })
+
+  it('turns off when the user picks Once Per Song', async () => {
+    await renderPanel()
+    expect(control('rb3-lighting-switch-timer')).toBeEnabled()
+
+    await act(async () => {
+      fireEvent.change(control('rb3-cue-group-selection-mode'), {
+        target: { value: 'oncePerSong' },
+      })
+    })
+
+    expect(control('rb3-lighting-switch-timer')).toBeDisabled()
+  })
+
+  it('stays enabled when motion is globally off', async () => {
+    const view = await renderPanel({ motionGloballyEnabled: false })
+
+    expect(control('rb3-lighting-switch-timer')).toBeEnabled()
+    expect(upper(view)).toBeEnabled()
+    expect(control('rb3-motion-duration')).toBeDisabled()
+  })
+
+  it('disables and marks the range when its read fails', async () => {
+    mocks.getRb3LightingSwitchTimer.mockReturnValueOnce(Promise.reject(new Error('read failed')))
+    const view = await renderPanel()
+
+    expect(control('rb3-lighting-switch-timer')).toBeDisabled()
+    expect(control('rb3-lighting-switch-timer')).toHaveAccessibleDescription(NOT_LOADED)
+    expect(upper(view)).toBeDisabled()
+    expect(control('rb3-motion-duration')).toBeEnabled()
+  })
+})
+
+describe('CueConsistencySettings audio motion minimum hold', () => {
+  it('shows the stored audio hold beside the YARG one', async () => {
+    mocks.getMotionCueMinHoldMs.mockReturnValueOnce(ok({ minHoldMs: 1200 }))
+    mocks.getAudioMotionCueMinHoldMs.mockReturnValueOnce(ok({ minHoldMs: 9900 }))
+
+    await renderPanel()
+
+    expect(control<HTMLInputElement>('motion-min-hold-ms').value).toBe('1200')
+    expect(control<HTMLInputElement>('audio-motion-min-hold-ms').value).toBe('9900')
+  })
+
+  it('saves through the audio setter only, once the field loses focus', async () => {
+    await renderPanel({ motionGloballyEnabled: true })
+
+    fireEvent.change(control('audio-motion-min-hold-ms'), { target: { value: '8000' } })
+    expect(mocks.setAudioMotionCueMinHoldMs).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.blur(control('audio-motion-min-hold-ms'))
+    })
+
+    expect(mocks.setAudioMotionCueMinHoldMs).toHaveBeenCalledWith(8000)
+    expect(mocks.setMotionCueMinHoldMs).not.toHaveBeenCalled()
+    expect(control<HTMLInputElement>('motion-min-hold-ms').value).toBe('5000')
+  })
+
+  it('leaves the audio hold alone when the YARG one is saved', async () => {
+    await renderPanel({ motionGloballyEnabled: true })
+
+    fireEvent.change(control('motion-min-hold-ms'), { target: { value: '8000' } })
+    await act(async () => {
+      fireEvent.blur(control('motion-min-hold-ms'))
+    })
+
+    expect(mocks.setMotionCueMinHoldMs).toHaveBeenCalledWith(8000)
+    expect(mocks.setAudioMotionCueMinHoldMs).not.toHaveBeenCalled()
+    expect(control<HTMLInputElement>('audio-motion-min-hold-ms').value).toBe('6000')
+  })
+
+  it('shows the stored audio hold when the save is refused', async () => {
+    mocks.setAudioMotionCueMinHoldMs.mockReturnValueOnce(fail({ minHoldMs: 0 }))
+    await renderPanel({ motionGloballyEnabled: true })
+    mocks.getAudioMotionCueMinHoldMs.mockImplementation(() => ok({ minHoldMs: 7000 }))
+
+    fireEvent.change(control('audio-motion-min-hold-ms'), { target: { value: '9000' } })
+    await act(async () => {
+      fireEvent.blur(control('audio-motion-min-hold-ms'))
+    })
+
+    expect(mocks.setAudioMotionCueMinHoldMs).toHaveBeenCalledWith(9000)
+    await waitFor(() =>
+      expect(control<HTMLInputElement>('audio-motion-min-hold-ms').value).toBe('7000'),
+    )
+  })
+
+  it('disables and marks the audio hold alone when its read is refused', async () => {
+    mocks.getAudioMotionCueMinHoldMs.mockReturnValueOnce(fail({ minHoldMs: 0 }))
+
+    await renderPanel({ motionGloballyEnabled: true })
+
+    expect(control('audio-motion-min-hold-ms')).toBeDisabled()
+    expect(control('audio-motion-min-hold-ms')).toHaveAccessibleDescription(NOT_LOADED)
+    expect(control('motion-min-hold-ms')).toBeEnabled()
+  })
+
+  it('is disabled when motion is globally off', async () => {
+    await renderPanel({ motionGloballyEnabled: false })
+
+    expect(control('audio-motion-min-hold-ms')).toBeDisabled()
   })
 })

@@ -85,8 +85,9 @@ const OUT_OF_RANGE: Array<[string, unknown]> = [
   ['globalDmxPublishingRateHz', 0.001],
   ['globalDmxPublishingRateHz', 1],
   ['globalDmxPublishingRateHz', 500],
-  ['cueConsistencyWindow', 1e9],
-  ['cueConsistencyWindow', -5],
+  ['cueDomains.yarg.consistencyWindowMs', 1e9],
+  ['cueDomains.yarg.consistencyWindowMs', -5],
+  ['cueDomains.yarg.consistencyWindowMs', 2500.6],
   ['yargFallbackCueTimeMs', -5],
   ['yargFallbackCueTimeMs', 9e9],
   ['yargCueMaxLifetimeMs', 1e12],
@@ -117,6 +118,7 @@ const NOT_A_NUMBER: Array<[string, unknown]> = [
   ['globalDmxPublishingRateHz', '30'],
   ['brightness.low', '40'],
   ['brightness.max', null],
+  ['cueDomains.yarg.consistencyWindowMs', '2500'],
   ...WINDOW_KEYS.flatMap(
     (key): Array<[string, unknown]> => [
       [`${key}.width`, '800'],
@@ -132,7 +134,7 @@ describe('a stored bounded preference that is not a number', () => {
     const configDir = freshConfigDir()
     fs.writeFileSync(
       path.join(configDir, 'prefs.json'),
-      JSON.stringify({ version: 13, data: { ...prefsWith(keys, stored), clockRate: 7 } }),
+      JSON.stringify({ version: 14, data: { ...prefsWith(keys, stored), clockRate: 7 } }),
     )
     const onCorruptRecovery = jest.fn()
 
@@ -152,7 +154,7 @@ describe('a stored bounded preference that is not a number', () => {
     const configDir = freshConfigDir()
     fs.writeFileSync(
       path.join(configDir, 'prefs.json'),
-      JSON.stringify({ version: 13, data: prefsWith(['globalDmxPublishingRateHz'], '30') }),
+      JSON.stringify({ version: 14, data: prefsWith(['globalDmxPublishingRateHz'], '30') }),
     )
 
     const prefs = new PreferencesConfigFile().get()
@@ -165,7 +167,7 @@ describe('a stored bounded preference that is not a number', () => {
     const brightness = { low: '40', medium: 90, high: 200, max: 240 }
     fs.writeFileSync(
       path.join(configDir, 'prefs.json'),
-      JSON.stringify({ version: 13, data: prefsWith(['brightness'], brightness) }),
+      JSON.stringify({ version: 14, data: prefsWith(['brightness'], brightness) }),
     )
 
     const prefs = new PreferencesConfigFile().get()
@@ -179,7 +181,7 @@ describe('a stored bounded preference that is not a number', () => {
       ...prefsWith(['windowState', 'width'], '800'),
       cueEditorWindowState: { ...STORED_WINDOW },
     }
-    fs.writeFileSync(path.join(configDir, 'prefs.json'), JSON.stringify({ version: 13, data }))
+    fs.writeFileSync(path.join(configDir, 'prefs.json'), JSON.stringify({ version: 14, data }))
 
     const prefs = new PreferencesConfigFile().get()
 
@@ -194,7 +196,7 @@ describe('a stored preference outside the range the save holds it to', () => {
     const configDir = freshConfigDir()
     fs.writeFileSync(
       path.join(configDir, 'prefs.json'),
-      JSON.stringify({ version: 13, data: prefsWith(keys, stored) }),
+      JSON.stringify({ version: 14, data: prefsWith(keys, stored) }),
     )
     const onCorruptRecovery = jest.fn()
 
@@ -212,7 +214,7 @@ describe('a stored preference outside the range the save holds it to', () => {
 
   it.each([
     ['globalDmxPublishingRateHz', 1, 10],
-    ['cueConsistencyWindow', 1e9, 300000],
+    ['cueDomains.yarg.consistencyWindowMs', 1e9, 2500],
     ['brightness.max', -3, 0],
     ['windowState.height', -10, 1],
     ['stageKitPrefs.yargPriority', 'garbage', 'random'],
@@ -221,7 +223,7 @@ describe('a stored preference outside the range the save holds it to', () => {
     const keys = field.split('.')
     const configDir = freshConfigDir()
     const file = path.join(configDir, 'prefs.json')
-    fs.writeFileSync(file, JSON.stringify({ version: 13, data: prefsWith(keys, stored) }))
+    fs.writeFileSync(file, JSON.stringify({ version: 14, data: prefsWith(keys, stored) }))
 
     const config = new PreferencesConfigFile()
 
@@ -236,7 +238,7 @@ describe('a stored preference outside the range the save holds it to', () => {
     const configDir = freshConfigDir()
     const file = path.join(configDir, 'prefs.json')
     const text = JSON.stringify({
-      version: 13,
+      version: 14,
       data: prefsWith(['windowState'], { ...STORED_WINDOW }),
     })
     fs.writeFileSync(file, text)

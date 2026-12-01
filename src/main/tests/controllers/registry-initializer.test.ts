@@ -15,6 +15,7 @@ import { NodeCueLoader } from '../../../photonics-dmx/cues/node/loader/NodeCueLo
 import { RegistryInitializer } from '../../controllers/RegistryInitializer'
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import type { CueFileLoadReport } from '../../../shared/ipcTypes'
+import { CUE_CONSISTENCY_WINDOW_MS_DEFAULT } from '../../../shared/cueConsistencyWindow'
 
 const EMPTY_LOAD = { loaded: 0, failed: 0, errors: [], migrations: [], unsaved: [], renames: [] }
 
@@ -72,10 +73,10 @@ describe('RegistryInitializer', () => {
             disabledCues: { m: [] },
             preferredCueList: [{ cueType: 'Chorus', groupId: 'a', percent: 40 }],
             groupWeights: { a: 80 },
+            consistencyWindowMs: 120,
           },
         }
       }
-      if (k === 'cueConsistencyWindow') return 120
       if (k === 'stageKitPrefs') return { yargPriority: 'never' }
       throw new Error(`unexpected key ${k}`)
     })
@@ -116,7 +117,7 @@ describe('RegistryInitializer', () => {
     expect(registry.setGroupWeights).toHaveBeenCalledWith({ a: 80 })
   })
 
-  it('initializeCueRegistry falls back to random, no preferred cues and no group weights when none are stored', async () => {
+  it('initializeCueRegistry falls back to random, the default window, no preferred cues and no group weights when none are stored', async () => {
     const registry = {
       setEnabledGroups: jest.fn(),
       getAllGroups: jest.fn().mockReturnValue(['g1', 'g2']),
@@ -135,7 +136,6 @@ describe('RegistryInitializer', () => {
           yarg: { enabledGroups: ['a'], knownGroups: [], disabledCues: { m: [] } },
         }
       }
-      if (k === 'cueConsistencyWindow') return 120
       if (k === 'stageKitPrefs') return undefined
       throw new Error(`unexpected key ${k}`)
     })
@@ -166,6 +166,7 @@ describe('RegistryInitializer', () => {
     await init.initializeCueRegistry('yarg')
 
     expect(registry.setStageKitPriority).toHaveBeenCalledWith('random')
+    expect(registry.setCueConsistencyWindow).toHaveBeenCalledWith(CUE_CONSISTENCY_WINDOW_MS_DEFAULT)
     expect(registry.setPreferredCueList).toHaveBeenCalledWith([])
     expect(registry.setGroupWeights).toHaveBeenCalledWith({})
   })

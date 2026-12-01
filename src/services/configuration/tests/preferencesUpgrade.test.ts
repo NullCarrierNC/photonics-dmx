@@ -11,7 +11,7 @@ import { PreferencesConfigFile } from '../PreferencesConfigFile'
 import { isPlainObject } from '../../../shared/plainObject'
 import { DEFAULT_PREFERENCES, normalizeNoticePrefs } from '../configurationDefaults'
 import { DEFAULT_AUDIO_CONFIG } from '../../../photonics-dmx/listeners/Audio'
-import { createDefaultCueDomains } from '../cueDomainTypes'
+import { consistencyWindowOf, createDefaultCueDomains } from '../cueDomainTypes'
 import { normalizeLagCompensationMs } from '../../../shared/lagCompensation'
 import { reconcileEnabledGroups } from '../../../main/controllers/cueGroupReconcile'
 import { validatePreferencesSave } from '../../../main/ipc/validation/prefsSaveValidation'
@@ -55,6 +55,18 @@ function seedPrefs(appData: string, version: number, data: unknown): void {
   fs.writeFileSync(path.join(configDir, 'prefs.json'), JSON.stringify({ version, data }))
 }
 
+/** Cue domains as files before settings version 14 stored them, with no consistency window. */
+function v13WindowlessDomains(): Record<string, unknown> {
+  const all = createDefaultCueDomains()
+  const { consistencyWindowMs: _y, ...yarg } = all.yarg
+  return { ...all, yarg }
+}
+
+/** The shipped defaults as a file before settings version 14 stored them. */
+function defaultsBeforeV14(): Record<string, unknown> {
+  return { ...DEFAULT_PREFERENCES, cueDomains: v13WindowlessDomains() }
+}
+
 /** Settings a user may choose that a one-time migration also moves. */
 const USER_CHOICES = {
   rb3Prefs: { processingMode: 'direct' as const },
@@ -62,11 +74,15 @@ const USER_CHOICES = {
   yargCueMaxLifetimeMs: 0,
 }
 
-/** Those settings, with a High of 180, as a file stored at `version` loads them. */
+/**
+ * Those settings, with a High of 180, as a file stored at `version` loads them. From v14 the YARG
+ * lighting domain stores its own window, so a v14 file keeps the default window that domain carries
+ * and the top-level one does not move it.
+ */
 function choicesAfter(version: number): Record<string, unknown> {
   return {
     rb3Mode: version < 7 ? 'cue' : 'direct',
-    window: version < 9 ? 2500 : 10000,
+    window: version < 9 ? 2500 : version < 14 ? 10000 : 2500,
     lifetime: version < 10 ? 15000 : 0,
     high: version < 11 ? 200 : 180,
   }
@@ -449,7 +465,7 @@ describe('PreferencesConfigFile upgrade path', () => {
   it('resets only the stored notice fields the schema rejects, silently, and keeps the rest', () => {
     const appData = freshAppData()
     seedPrefs(appData, 8, {
-      ...DEFAULT_PREFERENCES,
+      ...defaultsBeforeV14(),
       cueConsistencyWindow: 1234,
       notices: { enabled: 'yes', permissionAnswered: 1, dismissedIds: [1, 2, 3], lastCheckedAt: 5 },
     })
@@ -458,7 +474,8 @@ describe('PreferencesConfigFile upgrade path', () => {
     const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
-    expect(prefs.cueConsistencyWindow).toBe(1234)
+    expect(prefs.cueDomains.yarg.consistencyWindowMs).toBe(1234)
+    expect(prefs.cueDomains.rb3.consistencyWindowMs).toBeUndefined()
     expect(prefs.notices).toEqual({
       enabled: true,
       permissionAnswered: false,
@@ -549,7 +566,7 @@ describe('PreferencesConfigFile upgrade path', () => {
   it('moves a stored v8 window at the old default onto the new one', () => {
     const appData = freshAppData()
     seedPrefs(appData, 8, {
-      ...DEFAULT_PREFERENCES,
+      ...defaultsBeforeV14(),
       cueConsistencyWindow: 10000,
       yargFallbackCueTimeMs: 66,
     })
@@ -559,18 +576,19 @@ describe('PreferencesConfigFile upgrade path', () => {
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     expect(prefs.cueConsistencyWindow).toBe(2500)
+    expect(prefs.cueDomains.yarg.consistencyWindowMs).toBe(2500)
     expect(prefs.yargFallbackCueTimeMs).toBe(66)
   })
 
   it('keeps a 10000 ms window a user sets after the move, launch after launch', () => {
     const appData = freshAppData()
-    seedPrefs(appData, 9, { ...DEFAULT_PREFERENCES, cueConsistencyWindow: 10000 })
+    seedPrefs(appData, 9, { ...defaultsBeforeV14(), cueConsistencyWindow: 10000 })
 
     const first = new PreferencesConfigFile().get()
     const second = new PreferencesConfigFile().get()
 
-    expect(first.cueConsistencyWindow).toBe(10000)
-    expect(second.cueConsistencyWindow).toBe(10000)
+    expect(first.cueDomains.yarg.consistencyWindowMs).toBe(10000)
+    expect(second.cueDomains.yarg.consistencyWindowMs).toBe(10000)
   })
 
   it('moves a stored v9 lifetime at the old off value onto the new default', async () => {
@@ -590,7 +608,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(config.get().yargFallbackCueTimeMs).toBe(67)
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
-    expect(stored).toMatchObject({ version: 13, data: { yargCueMaxLifetimeMs: 15000 } })
+    expect(stored).toMatchObject({ version: 14, data: { yargCueMaxLifetimeMs: 15000 } })
   })
 
   it('keeps a lifetime a stored v9 file sets to something other than off', () => {
@@ -629,7 +647,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
     expect(stored).toMatchObject({
-      version: 13,
+      version: 14,
       data: { brightness: { low: 30, medium: 90, high: 200, max: 240 } },
     })
   })
@@ -648,7 +666,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     const file = path.join(appData, 'Photonics.rocks', 'prefs.json')
     const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
     expect(stored).toMatchObject({
-      version: 13,
+      version: 14,
       data: { brightness: { low: 30, medium: 90, high: 190, max: 190 } },
     })
   })
@@ -714,7 +732,7 @@ describe('PreferencesConfigFile upgrade path', () => {
   it('keeps the settings v0.7.0-alpha.7 requires through the upgrade of a stored v7 file', async () => {
     const appData = freshAppData()
     seedPrefs(appData, 7, {
-      ...DEFAULT_PREFERENCES,
+      ...defaultsBeforeV14(),
       effectDebounce: 5,
       complex: false,
       cueConsistencyWindow: 4321,
@@ -725,10 +743,11 @@ describe('PreferencesConfigFile upgrade path', () => {
     await config.settled()
 
     expect(config.get().cueConsistencyWindow).toBe(4321)
+    expect(config.get().cueDomains.yarg.consistencyWindowMs).toBe(4321)
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     const stored = storedPrefs(appData)
     expect(stored).toMatchObject({
-      version: 13,
+      version: 14,
       data: { cueConsistencyWindow: 4321, effectDebounce: 5, complex: false },
     })
     expect(alpha7PrefsErrors(stored.data)).toEqual([])
@@ -749,7 +768,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(config.get().clockRate).toBe(13)
     const stored = storedPrefs(appData)
     expect(stored).toMatchObject({
-      version: 13,
+      version: 14,
       data: { clockRate: 13, effectDebounce: 0, complex: true },
     })
     expect(alpha7PrefsErrors(stored.data)).toEqual([])
@@ -780,7 +799,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     const stored = storedPrefs(appData)
     expect(stored).toMatchObject({
-      version: 13,
+      version: 14,
       data: { clockRate: 13, effectDebounce: 0, complex: true },
     })
     expect(alpha7PrefsErrors(stored.data)).toEqual([])
@@ -796,7 +815,7 @@ describe('PreferencesConfigFile upgrade path', () => {
 
     expect(onCorruptRecovery).not.toHaveBeenCalled()
     const stored = storedPrefs(appData)
-    expect(stored).toMatchObject({ version: 13, data: { effectDebounce: 5, complex: true } })
+    expect(stored).toMatchObject({ version: 14, data: { effectDebounce: 5, complex: true } })
     expect(alpha7PrefsErrors(stored.data)).toEqual([])
   })
 
@@ -827,7 +846,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     })
     expect(audio.disabledCues).toEqual({ mine: ['Verse'] })
     expect(storedPrefs(appData)).toMatchObject({
-      version: 13,
+      version: 14,
       data: { cueDomains: { yarg: { disabledCues: yarg.disabledCues } } },
     })
   })
@@ -893,6 +912,225 @@ describe('PreferencesConfigFile upgrade path', () => {
     },
   )
 
+  /** Stored v13 cue domains: the RB3 lighting domain holds no switch timer, motion the one given. */
+  function v13CueDomains(motionRange: Record<string, unknown>): Record<string, unknown> {
+    const all = createDefaultCueDomains()
+    const { cueDurationMin: _min, cueDurationMax: _max, ...rb3 } = all.rb3
+    const { cueDurationMin: _mmin, cueDurationMax: _mmax, ...rb3Motion } = all.rb3Motion
+    return { ...all, rb3, rb3Motion: { ...rb3Motion, ...motionRange } }
+  }
+
+  it('gives the RB3 lighting switch timer the motion range a stored v13 file holds', async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 13, {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: v13CueDomains({ cueDurationMin: 30, cueDurationMax: 90 }),
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const config = new PreferencesConfigFile({ onCorruptRecovery })
+    await config.settled()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    const { rb3, rb3Motion } = config.get().cueDomains
+    expect(rb3).toMatchObject({ cueDurationMin: 30, cueDurationMax: 90 })
+    expect(rb3Motion).toMatchObject({ cueDurationMin: 30, cueDurationMax: 90 })
+    expect(storedPrefs(appData)).toMatchObject({
+      version: 14,
+      data: { prefsVersion: 14, cueDomains: { rb3: { cueDurationMin: 30, cueDurationMax: 90 } } },
+    })
+  })
+
+  it('gives the RB3 lighting switch timer an inverted v13 motion range in order', () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 13, {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: v13CueDomains({ cueDurationMin: 90, cueDurationMax: 30 }),
+    })
+
+    const { rb3, rb3Motion } = new PreferencesConfigFile().get().cueDomains
+
+    expect(rb3).toMatchObject({ cueDurationMin: 30, cueDurationMax: 90 })
+    expect(rb3Motion).toMatchObject({ cueDurationMin: 30, cueDurationMax: 90 })
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    ['no motion range', {}],
+    ['a motion range with a bound outside 1-600 s', { cueDurationMin: 0, cueDurationMax: 90 }],
+  ])(
+    'loads the RB3 lighting switch timer of a stored v13 file with %s as 5 to 20 s',
+    (_, range) => {
+      const appData = freshAppData()
+      seedPrefs(appData, 13, { ...DEFAULT_PREFERENCES, cueDomains: v13CueDomains(range) })
+
+      const { rb3 } = new PreferencesConfigFile().get().cueDomains
+
+      expect({ min: rb3.cueDurationMin ?? 5, max: rb3.cueDurationMax ?? 20 }).toEqual({
+        min: 5,
+        max: 20,
+      })
+    },
+  )
+
+  it('keeps the two RB3 switch timers apart once set, launch after launch', async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 13, {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: v13CueDomains({ cueDurationMin: 30, cueDurationMax: 90 }),
+    })
+    const upgraded = new PreferencesConfigFile()
+    await upgraded.settled()
+    await upgraded.mutate((prefs) => ({
+      ...prefs,
+      cueDomains: {
+        ...prefs.cueDomains,
+        rb3: { ...prefs.cueDomains.rb3, cueDurationMin: 8, cueDurationMax: 12 },
+      },
+    }))
+
+    const { rb3, rb3Motion } = new PreferencesConfigFile().get().cueDomains
+
+    expect(rb3).toMatchObject({ cueDurationMin: 8, cueDurationMax: 12 })
+    expect(rb3Motion).toMatchObject({ cueDurationMin: 30, cueDurationMax: 90 })
+  })
+
+  it('gives the YARG lighting domain alone the custom window a stored v13 file holds', async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 13, { ...defaultsBeforeV14(), cueConsistencyWindow: 12000 })
+
+    const onCorruptRecovery = jest.fn()
+    const config = new PreferencesConfigFile({ onCorruptRecovery })
+    await config.settled()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    const { yarg, rb3, audio } = config.get().cueDomains
+    expect(yarg.consistencyWindowMs).toBe(12000)
+    expect(rb3.consistencyWindowMs).toBeUndefined()
+    expect(audio.consistencyWindowMs).toBeUndefined()
+    const stored = storedPrefs(appData)
+    expect(stored).toMatchObject({
+      version: 14,
+      data: {
+        prefsVersion: 14,
+        cueConsistencyWindow: 12000,
+        cueDomains: { yarg: { consistencyWindowMs: 12000 } },
+      },
+    })
+    expect(stored.data).not.toHaveProperty('cueDomains.rb3.consistencyWindowMs')
+    expect(alpha7PrefsErrors(stored.data)).toEqual([])
+  })
+
+  it.each<[string, unknown]>([
+    ['no top-level window', undefined],
+    ['a window above 300000 ms', 300001],
+    ['a window that is a string', 'long'],
+  ])('loads the YARG window of a stored v13 file with %s as the default', (_, window) => {
+    const appData = freshAppData()
+    const data: Record<string, unknown> = {
+      ...DEFAULT_PREFERENCES,
+      cueDomains: v13WindowlessDomains(),
+      yargFallbackCueTimeMs: 61,
+    }
+    if (window === undefined) delete data.cueConsistencyWindow
+    else data.cueConsistencyWindow = window
+    seedPrefs(appData, 13, data)
+
+    const onCorruptRecovery = jest.fn()
+    const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(prefs.yargFallbackCueTimeMs).toBe(61)
+    expect(prefs.cueDomains.yarg.consistencyWindowMs ?? 2500).toBe(2500)
+    expect(prefs.cueDomains.rb3.consistencyWindowMs).toBeUndefined()
+  })
+
+  it('keeps a window the YARG lighting domain of a stored v13 file already holds', () => {
+    const appData = freshAppData()
+    const domains = v13WindowlessDomains()
+    seedPrefs(appData, 13, {
+      ...DEFAULT_PREFERENCES,
+      cueConsistencyWindow: 12000,
+      cueDomains: { ...domains, yarg: { ...(domains.yarg as object), consistencyWindowMs: 4000 } },
+    })
+
+    const { yarg, rb3 } = new PreferencesConfigFile().get().cueDomains
+
+    expect(yarg.consistencyWindowMs).toBe(4000)
+    expect(rb3.consistencyWindowMs).toBeUndefined()
+  })
+
+  it('keeps a YARG window set after the upgrade, launch after launch', async () => {
+    const appData = freshAppData()
+    seedPrefs(appData, 13, { ...defaultsBeforeV14(), cueConsistencyWindow: 12000 })
+    const upgraded = new PreferencesConfigFile()
+    await upgraded.settled()
+    await upgraded.mutate((prefs) => ({
+      ...prefs,
+      cueDomains: {
+        ...prefs.cueDomains,
+        yarg: { ...prefs.cueDomains.yarg, consistencyWindowMs: 500 },
+      },
+    }))
+
+    const { yarg, rb3 } = new PreferencesConfigFile().get().cueDomains
+
+    expect(yarg.consistencyWindowMs).toBe(500)
+    expect(rb3.consistencyWindowMs).toBeUndefined()
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    ['out of range', { consistencyWindowMs: 1e9 }],
+    ['not a number', { consistencyWindowMs: 'wide' }],
+  ])('loads a v14 YARG window that is %s as the default and keeps the rest', (_, window) => {
+    const appData = freshAppData()
+    const all = createDefaultCueDomains()
+    seedPrefs(appData, 14, {
+      ...DEFAULT_PREFERENCES,
+      clockRate: 13,
+      cueDomains: { ...all, yarg: { ...all.yarg, enabledGroups: ['yarg-wash'], ...window } },
+    })
+
+    const onCorruptRecovery = jest.fn()
+    const prefs = new PreferencesConfigFile({ onCorruptRecovery }).get()
+
+    expect(onCorruptRecovery).not.toHaveBeenCalled()
+    expect(prefs.clockRate).toBe(13)
+    expect(prefs.cueDomains.yarg).toMatchObject({
+      consistencyWindowMs: 2500,
+      enabledGroups: ['yarg-wash'],
+    })
+  })
+
+  it.each([13, 14])(
+    'keeps YARG and audio motion holds that differ in a stored v%i file',
+    async (version) => {
+      const appData = freshAppData()
+      const all = createDefaultCueDomains()
+      seedPrefs(appData, version, {
+        ...(version < 14 ? defaultsBeforeV14() : DEFAULT_PREFERENCES),
+        cueDomains: {
+          ...(version < 14 ? v13WindowlessDomains() : all),
+          yargMotion: { ...all.yargMotion, minimumHoldMs: 1200 },
+          audioMotion: { ...all.audioMotion, minimumHoldMs: 9900 },
+        },
+      })
+
+      const onCorruptRecovery = jest.fn()
+      const config = new PreferencesConfigFile({ onCorruptRecovery })
+      await config.settled()
+
+      expect(onCorruptRecovery).not.toHaveBeenCalled()
+      const { yargMotion, audioMotion } = config.get().cueDomains
+      expect(yargMotion.minimumHoldMs).toBe(1200)
+      expect(audioMotion.minimumHoldMs).toBe(9900)
+      expect(storedPrefs(appData)).toMatchObject({
+        data: {
+          cueDomains: { yargMotion: { minimumHoldMs: 1200 }, audioMotion: { minimumHoldMs: 9900 } },
+        },
+      })
+    },
+  )
+
   it('writes a file v0.7.0-alpha.7 loads on a fresh install and on each save', async () => {
     const appData = freshAppData()
 
@@ -917,6 +1155,10 @@ describe('PreferencesConfigFile upgrade path', () => {
       ...prefs,
       ...USER_CHOICES,
       brightness: { ...prefs.brightness!, high: 180 },
+      cueDomains: {
+        ...prefs.cueDomains,
+        yarg: { ...prefs.cueDomains.yarg, consistencyWindowMs: 7000 },
+      },
     }))
     const here = storedPrefs(appData)
     expect(alpha7PrefsErrors(here.data)).toEqual([])
@@ -932,6 +1174,7 @@ describe('PreferencesConfigFile upgrade path', () => {
       ...USER_CHOICES,
       clockRate: 12,
       brightness: { high: 180 },
+      cueDomains: { yarg: { consistencyWindowMs: 7000 } },
     })
   })
 
@@ -943,17 +1186,18 @@ describe('PreferencesConfigFile upgrade path', () => {
     ['no version in its data, stored at 10', 10, undefined, choicesAfter(10)],
     ['no version in its data, stored at 11', 11, undefined, choicesAfter(11)],
     ['no version in its data, stored at 12', 12, undefined, choicesAfter(12)],
-    ["this build's version in its data under a file at 6", 6, 13, choicesAfter(13)],
+    ['no version in its data, stored at 13', 13, undefined, choicesAfter(13)],
+    ["this build's version in its data under a file at 6", 6, 14, choicesAfter(14)],
     ["a data version above the file's", 6, 9, choicesAfter(9)],
     ["a data version below the file's", 9, 6, choicesAfter(9)],
-    ['a data version as a string', 6, '13', choicesAfter(6)],
+    ['a data version as a string', 6, '14', choicesAfter(6)],
     ['a data version that is not a whole number', 6, 11.5, choicesAfter(6)],
     ['a negative data version', 6, -1, choicesAfter(6)],
     ['a null data version', 6, null, choicesAfter(6)],
   ])('migrates a file with %s from the higher whole version', async (_, version, inData, after) => {
     const appData = freshAppData()
     seedPrefs(appData, version, {
-      ...DEFAULT_PREFERENCES,
+      ...defaultsBeforeV14(),
       ...USER_CHOICES,
       brightness: { ...DEFAULT_PREFERENCES.brightness!, high: 180 },
       ...(inData === undefined ? {} : { prefsVersion: inData }),
@@ -968,16 +1212,16 @@ describe('PreferencesConfigFile upgrade path', () => {
     const prefs = config.get()
     expect({
       rb3Mode: prefs.rb3Prefs?.processingMode,
-      window: prefs.cueConsistencyWindow,
+      window: consistencyWindowOf(prefs.cueDomains.yarg),
       lifetime: prefs.yargCueMaxLifetimeMs,
       high: prefs.brightness?.high,
     }).toEqual(after)
-    expect(storedPrefs(appData)).toMatchObject({ version: 13, data: { prefsVersion: 13 } })
+    expect(storedPrefs(appData)).toMatchObject({ version: 14, data: { prefsVersion: 14 } })
   })
 
   it("holds a file whose data carries a version above this build's as a newer build's", async () => {
     const appData = freshAppData()
-    seedPrefs(appData, 6, { ...DEFAULT_PREFERENCES, ...USER_CHOICES, prefsVersion: 14 })
+    seedPrefs(appData, 6, { ...DEFAULT_PREFERENCES, ...USER_CHOICES, prefsVersion: 15 })
     const before = fs.readFileSync(path.join(appData, 'Photonics.rocks', 'prefs.json'), 'utf-8')
 
     const onCorruptRecovery = jest.fn()

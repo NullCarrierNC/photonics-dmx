@@ -49,6 +49,7 @@ function makeCoordinator(
     getRb3MotionCueMinimumHoldMs: () => 5000,
     getRb3MotionCueProbabilityPercent: () => 100,
     getRb3MotionCueDurationRangeSec: () => ({ min: 5, max: 20 }),
+    getRb3LightingSwitchRangeSec: () => ({ min: 5, max: 20 }),
     getRb3RotationEnabled: () => true,
     getFallbackCueTimeMs: () => 0,
     getCueMaxLifetimeMs: () => 0,

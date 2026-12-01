@@ -51,12 +51,16 @@ export interface Rb3StageKitCueProcessorOptions {
   /** Menu-look dispatch (the ChainFanout in production); drives the RB3 menu cue while in menus.
    *  Omitted in unit tests that only exercise the gameplay cue path. */
   menuDispatch?: Rb3MenuCueDispatch
-  /** RB3 primary-cue dwell range (seconds), from the rb3Motion prefs. When set, the processor arms a
-   *  primary-cue switch on the countdown and fires it on the next Light-1 edge — rotating the primary
-   *  group and re-rolling motion. Omitted in tests that don't exercise switching. */
+  /** RB3 lighting switch timer range (seconds), from the rb3 lighting prefs. When set, the processor
+   *  arms a primary-group rotation on its own countdown and fires it on the next Light-1 edge.
+   *  Omitted in tests that don't exercise rotation. */
+  getLightingSwitchDurationRangeSec?: () => { min: number; max: number }
+  /** RB3 motion switch timer range (seconds), from the rb3Motion prefs. When set, the processor arms
+   *  a motion re-roll on its own countdown and fires it on the next Light-1 edge. Omitted in tests
+   *  that don't exercise re-rolls. */
   getMotionSwitchDurationRangeSec?: () => { min: number; max: number }
   /** Enabled primary-cue groups to rotate among (RB3 has one cueType, so rotation is by group).
-   *  Defaults to none, i.e. no visible rotation — the timer then only re-rolls motion. */
+   *  Defaults to none, i.e. no visible rotation. */
   getPrimaryGroupPool?: () => string[]
   /** Picks the primary group from the pool. Defaults to an equal chance for each. */
   pickPrimaryGroup?: (pool: string[]) => string | undefined
@@ -114,7 +118,7 @@ export class Rb3StageKitCueProcessor {
   private readonly boundScreenName = (data: { screenName: string }): void =>
     this.handleScreenName(data)
 
-  /** Primary-cue rotation + dwell timer; null when no duration range was supplied (switching off). */
+  /** Primary-cue rotation and motion re-roll timers; null when neither range was supplied. */
   private readonly gameModeManager: Rb3GameModeManager | null
 
   constructor(
@@ -129,15 +133,17 @@ export class Rb3StageKitCueProcessor {
       options.onQuiet,
     )
     this.menuDispatch = options.menuDispatch ?? null
-    this.gameModeManager = options.getMotionSwitchDurationRangeSec
-      ? new Rb3GameModeManager({
-          getPrimaryGroupPool: options.getPrimaryGroupPool ?? (() => []),
-          getDurationRangeSec: options.getMotionSwitchDurationRangeSec,
-          onSwitchDue: () => this.runtime.requestMotionRepick(),
-          getRotationEnabled: options.getRotationEnabled,
-          pickGroup: options.pickPrimaryGroup,
-        })
-      : null
+    this.gameModeManager =
+      options.getLightingSwitchDurationRangeSec || options.getMotionSwitchDurationRangeSec
+        ? new Rb3GameModeManager({
+            getPrimaryGroupPool: options.getPrimaryGroupPool ?? (() => []),
+            getLightingRangeSec: options.getLightingSwitchDurationRangeSec,
+            getMotionRangeSec: options.getMotionSwitchDurationRangeSec,
+            onSwitchDue: () => this.runtime.requestMotionRepick(),
+            getRotationEnabled: options.getRotationEnabled,
+            pickGroup: options.pickPrimaryGroup,
+          })
+        : null
     if (this.gameModeManager) {
       if (options.onPrimaryCueChange) {
         this.gameModeManager.setOnPrimaryCueChange(options.onPrimaryCueChange)
@@ -190,7 +196,7 @@ export class Rb3StageKitCueProcessor {
   tick(): void {
     if (this.inMenu || !this.started) return
     this.strobeWatchdog.check()
-    // Arm a primary-cue switch once the countdown elapses; it fires on the next Light-1 edge (emitEdges).
+    // Arm each game mode switch once its countdown elapses; it fires on the next Light-1 edge (emitEdges).
     this.gameModeManager?.tick()
     void this.runtime.handleCue(CueType.RB3, this.buildFrame())
     if (this.strobeState !== 'Strobe_Off') {
@@ -352,7 +358,7 @@ export class Rb3StageKitCueProcessor {
       const now = (after & bit) !== 0
       if (now && !was) this.runtime.handleSongEvent(LED_ON[i])
       else if (was && !now) this.runtime.handleSongEvent(LED_OFF[i])
-      // Light 1 (bit 0) gates the primary-cue switch: any change fires a pending switch (RB3 has no beat).
+      // Light 1 (bit 0) gates the game mode switches: any change fires a pending one (RB3 has no beat).
       if (i === 0 && was !== now) this.gameModeManager?.notifyLight1Edge()
     }
     if (this.fogState && !before.fog) this.runtime.handleSongEvent('fog-on')

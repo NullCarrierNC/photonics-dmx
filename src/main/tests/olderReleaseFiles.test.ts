@@ -90,6 +90,7 @@ const SETTINGS = [
   'clockRate',
   'globalDmxPublishingRateHz',
   'cueConsistencyWindow',
+  'cueDomains.yarg.consistencyWindowMs',
   'stageKitPrefs.yargPriority',
   'rb3Prefs.processingMode',
   'cueDomains.yarg.enabledGroups',
@@ -98,6 +99,10 @@ const SETTINGS = [
   'cueDomains.yargMotion.enabledGroups',
   'cueDomains.yargMotion.probabilityPercent',
   'cueDomains.audioMotion.probabilityPercent',
+  'cueDomains.rb3.cueDurationMin',
+  'cueDomains.rb3.cueDurationMax',
+  'cueDomains.rb3Motion.cueDurationMin',
+  'cueDomains.rb3Motion.cueDurationMax',
 ] as const
 
 const valueAt = (data: unknown, path: string): unknown =>
@@ -112,11 +117,16 @@ const STORED_BEFORE_V4: Record<string, string> = {
   'cueDomains.audio.enabledGroups': 'enabledAudioCueGroups',
 }
 
+/** Where the prefs of builds before v14 stored a setting. */
+const STORED_BEFORE_V14: Record<string, string> = {
+  'cueDomains.yarg.consistencyWindowMs': 'cueConsistencyWindow',
+}
+
 /** The settings a prefs file holds, with a field it lacks at its default. */
 function settingsOf(prefs: unknown): Record<string, unknown> {
   return Object.fromEntries(
     SETTINGS.map((path) => {
-      const older = STORED_BEFORE_V4[path]
+      const older = STORED_BEFORE_V4[path] ?? STORED_BEFORE_V14[path]
       const value = valueAt(prefs, path) ?? (older ? valueAt(prefs, older) : undefined)
       const fallback = valueAt(DEFAULT_PREFERENCES, path)
       if (isPlainObject(value) && isPlainObject(fallback)) return [path, { ...fallback, ...value }]
@@ -134,6 +144,7 @@ function storedData(file: CorpusFile): unknown {
 /** Settings whose defaults changed in v5, which the load of an older prefs file puts at them. */
 const v5Defaults = {
   'cueConsistencyWindow': 2500,
+  'cueDomains.yarg.consistencyWindowMs': 2500,
   'stageKitPrefs.yargPriority': 'random',
   'cueDomains.yargMotion.probabilityPercent': 50,
   'cueDomains.audioMotion.probabilityPercent': 50,
@@ -253,6 +264,7 @@ const fromV070: Expected = {
   settings: {
     'rb3Prefs.processingMode': 'cue',
     'cueConsistencyWindow': 2500,
+    'cueDomains.yarg.consistencyWindowMs': 2500,
     ...v11Brightness,
     ...artNetDefaults,
   },
@@ -353,7 +365,12 @@ const EXPECTED: Record<string, Expected> = {
   'v0.6.2-alpha.6': {
     // The v9 prefs upgrade moves a window at the old 10000 ms default onto the new one, and the
     // v11 upgrade does the same for High.
-    settings: { cueConsistencyWindow: 2500, ...v11Brightness, ...artNetDefaults },
+    settings: {
+      'cueConsistencyWindow': 2500,
+      'cueDomains.yarg.consistencyWindowMs': 2500,
+      ...v11Brightness,
+      ...artNetDefaults,
+    },
     fixtures: {
       templates: templatesFromV062,
       rigs: { Stage: [...lightsFromV062, `${strobeRowRig} strobeChannel=35`] },
@@ -375,6 +392,11 @@ const EXPECTED: Record<string, Expected> = {
   'v0.7.0-alpha.7-user': {
     settings: {
       'rb3Prefs.processingMode': 'cue',
+      // The YARG lighting domain starts on the consistency window v0.7.0-alpha.7 applied.
+      'cueDomains.yarg.consistencyWindowMs': 30000,
+      // The RB3 lighting switch timer starts on the motion range v0.7.0-alpha.7 rotated groups on.
+      'cueDomains.rb3.cueDurationMin': 30,
+      'cueDomains.rb3.cueDurationMax': 90,
       // Sub Universe 3 is the address this file sends on, so it loads as Subnet 0, Universe 3.
       'artNetConfig': {
         host: expect.any(String),
@@ -690,6 +712,21 @@ describe.each(sets.map((set) => [set.id, set] as const))('files the %s build wro
     expect(setAside(baseDir)).toEqual([])
     expect(copies).toEqual(changed)
     expect(fs.readdirSync(baseDir).sort()).toEqual(afterFirst)
+  })
+
+  it('leaves the YARG lighting domain its own consistency window in prefs.json, and RB3 none', async () => {
+    seed(baseDir, set, (file) => !isNodeData(file))
+
+    const manager = launch()
+    await settledWrites()
+
+    const stored: unknown = JSON.parse(fs.readFileSync(path.join(baseDir, 'prefs.json'), 'utf-8'))
+    const data = isPlainObject(stored) ? stored.data : undefined
+    const loaded = manager.getAllPreferences().cueDomains.yarg.consistencyWindowMs
+    expect(typeof loaded).toBe('number')
+    expect(valueAt(data, 'cueDomains.yarg.consistencyWindowMs')).toBe(loaded)
+    expect(manager.getAllPreferences().cueDomains.rb3.consistencyWindowMs).toBeUndefined()
+    expect(valueAt(data, 'cueDomains.rb3.consistencyWindowMs')).toBeUndefined()
   })
 
   it('leaves a prefs.json the v0.7.0-alpha.7 build loads', async () => {

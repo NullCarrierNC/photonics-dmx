@@ -32,8 +32,11 @@ export interface ProcessorManagerConfig {
   /** Cue-mode dispatch surface. Defaults to an RB3 chain runtime over the fanout so cue mode
    *  drives the RB3 handler slot. The coordinator passes its own runtime. */
   cueRuntime?: CueRuntime
-  /** RB3 primary-cue dwell range (seconds) from the rb3Motion prefs; passed through to the cue
-   *  processor so it can drive the LED-1-gated primary-cue switch (which also re-rolls motion). */
+  /** RB3 lighting switch timer range (seconds) from the rb3 lighting prefs; passed through to the
+   *  cue processor so it can drive the LED-1-gated primary-group rotation. */
+  getRb3LightingSwitchRangeSec?: () => { min: number; max: number }
+  /** RB3 motion switch timer range (seconds) from the rb3Motion prefs; passed through to the cue
+   *  processor so it can drive the LED-1-gated motion re-roll. */
   getRb3MotionCueDurationRangeSec?: () => { min: number; max: number }
   /** Enabled RB3 primary-cue groups to rotate among (game mode). */
   getRb3PrimaryGroupPool?: () => string[]
@@ -180,6 +183,7 @@ export class ProcessorManager extends EventEmitter {
         this.config.cueRuntime ?? new ChainCueRuntime(this.chainFanout, 'rb3'),
         {
           menuDispatch: this.chainFanout,
+          getLightingSwitchDurationRangeSec: this.config.getRb3LightingSwitchRangeSec,
           getMotionSwitchDurationRangeSec: this.config.getRb3MotionCueDurationRangeSec,
           getPrimaryGroupPool: this.config.getRb3PrimaryGroupPool,
           getRotationEnabled: this.config.getRb3RotationEnabled,

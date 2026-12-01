@@ -60,8 +60,6 @@ export interface MotionPrefsSnapshot {
   activeCueRef: MotionCueRef | null
   minimumHoldMs: number
   probabilityPercent: number
-  cueDurationMin: number
-  cueDurationMax: number
 }
 
 export function readMotionPrefs(
@@ -84,8 +82,25 @@ export function readMotionDomainPrefs(
     activeCueRef: prefs.activeCueRef ?? null,
     minimumHoldMs: prefs.minimumHoldMs ?? seeded.minimumHoldMs!,
     probabilityPercent: prefs.probabilityPercent ?? seeded.probabilityPercent!,
-    cueDurationMin: prefs.cueDurationMin ?? seeded.cueDurationMin!,
-    cueDurationMax: prefs.cueDurationMax ?? seeded.cueDurationMax!,
+  }
+}
+
+/** The preference domains that store an RB3 switch timer range. */
+export type SwitchTimerDomain = Extract<CueDomain, 'rb3' | 'rb3Motion'>
+
+/**
+ * One RB3 switch timer range in seconds, with the defaults applied: `rb3` is the lighting group
+ * rotation and `rb3Motion` the motion re-roll.
+ */
+export function readSwitchTimerRange(
+  config: ConfigurationManager,
+  domain: SwitchTimerDomain,
+): { min: number; max: number } {
+  const prefs = config.getPreference('cueDomains')[domain]
+  const seeded = createDefaultCueDomainPrefs(domain)
+  return {
+    min: prefs.cueDurationMin ?? seeded.cueDurationMin!,
+    max: prefs.cueDurationMax ?? seeded.cueDurationMax!,
   }
 }
 

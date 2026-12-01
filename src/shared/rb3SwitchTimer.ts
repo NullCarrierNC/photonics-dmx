@@ -1,6 +1,6 @@
 /**
- * The range each bound of the RB3 motion switch timer sits in, in seconds, read by main's
- * validator, the prefs load repair and the settings panel alike.
+ * The range each bound of the RB3 lighting and motion switch timers sits in, in seconds, read by
+ * main's validator, the prefs load repair and the settings panel alike.
  */
 
 export const RB3_SWITCH_TIMER_SEC_MIN = 1

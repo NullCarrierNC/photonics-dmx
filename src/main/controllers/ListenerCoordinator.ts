@@ -43,6 +43,8 @@ export interface ListenerCoordinatorDeps {
   getRb3MotionCueMinimumHoldMs: () => number
   getRb3MotionCueProbabilityPercent: () => number
   getRb3MotionCueDurationRangeSec: () => { min: number; max: number }
+  /** The RB3 lighting switch timer range (seconds) the primary-group rotation draws from. */
+  getRb3LightingSwitchRangeSec: () => { min: number; max: number }
   /** False is the RB3 lighting `oncePerSong` mode: hold one primary group for the whole song. */
   getRb3RotationEnabled: () => boolean
   getFallbackCueTimeMs: () => number
@@ -451,6 +453,7 @@ export class ListenerCoordinator {
     this.processorManager = new ProcessorManager(this.deps.getChainFanout(), {
       mode,
       cueRuntime,
+      getRb3LightingSwitchRangeSec: this.deps.getRb3LightingSwitchRangeSec,
       getRb3MotionCueDurationRangeSec: this.deps.getRb3MotionCueDurationRangeSec,
       getRb3PrimaryGroupPool: () => getCueRegistry('rb3').getActiveGroupsImplementing(CueType.RB3),
       pickRb3PrimaryGroup: (pool) => getCueRegistry('rb3').pickGroupByWeight(pool),

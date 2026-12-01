@@ -51,8 +51,8 @@
         "probabilityPercent": 50,
         "minimumHoldMs": 5000,
         "activeCueRef": null,
-        "cueDurationMin": 5,
-        "cueDurationMax": 20
+        "cueDurationMin": 30,
+        "cueDurationMax": 90
       }
     },
     "cueConsistencyWindow": 30000,

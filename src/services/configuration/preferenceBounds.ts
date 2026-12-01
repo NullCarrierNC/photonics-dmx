@@ -37,10 +37,6 @@ export const PREFERENCE_BOUNDS = {
     min: DMX_OUTPUT_REFRESH_RATE_HZ_MIN,
     max: DMX_OUTPUT_REFRESH_RATE_HZ_MAX,
   },
-  'cueConsistencyWindow': {
-    min: CUE_CONSISTENCY_WINDOW_MS_MIN,
-    max: CUE_CONSISTENCY_WINDOW_MS_MAX,
-  },
   'yargFallbackCueTimeMs': { min: 0, max: 600000 },
   'yargCueMaxLifetimeMs': { min: 0, max: YARG_CUE_MAX_LIFETIME_MS_MAX },
   'brightness.low': BRIGHTNESS_LEVEL,
@@ -57,6 +53,10 @@ export const PREFERENCE_BOUNDS = {
   'dmxPreviewWindowState.height': WINDOW_EDGE,
   'cueDomains.*.probabilityPercent': { min: 0, max: 100 },
   'cueDomains.*.minimumHoldMs': { min: 0, max: 600000 },
+  'cueDomains.yarg.consistencyWindowMs': {
+    min: CUE_CONSISTENCY_WINDOW_MS_MIN,
+    max: CUE_CONSISTENCY_WINDOW_MS_MAX,
+  },
   'stageKitPrefs.yargPriority': { choices: STAGE_KIT_PRIORITIES, fallback: 'random' },
 } as const satisfies Record<string, PreferenceRange | PreferenceChoice>
 

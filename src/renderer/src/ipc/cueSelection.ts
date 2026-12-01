@@ -23,6 +23,12 @@ export const getMotionCueMinHoldMs = () =>
 export const setMotionCueMinHoldMs = (minHoldMs: number) =>
   window.api.invoke(LIGHT.SET_MOTION_CUE_MIN_HOLD_MS, minHoldMs)
 
+export const getAudioMotionCueMinHoldMs = () =>
+  window.api.invoke(LIGHT.GET_AUDIO_MOTION_CUE_MIN_HOLD_MS, undefined)
+
+export const setAudioMotionCueMinHoldMs = (minHoldMs: number) =>
+  window.api.invoke(LIGHT.SET_AUDIO_MOTION_CUE_MIN_HOLD_MS, minHoldMs)
+
 export const getYargFallbackCueTimeMs = () =>
   window.api.invoke(LIGHT.GET_YARG_FALLBACK_CUE_TIME_MS, undefined)
 
@@ -64,6 +70,12 @@ export const getRb3MotionCueDuration = () =>
 
 export const setRb3MotionCueDuration = (range: { min: number; max: number }) =>
   window.api.invoke(LIGHT.SET_RB3_MOTION_CUE_DURATION, range)
+
+export const getRb3LightingSwitchTimer = () =>
+  window.api.invoke(LIGHT.GET_RB3_LIGHTING_SWITCH_TIMER, undefined)
+
+export const setRb3LightingSwitchTimer = (range: { min: number; max: number }) =>
+  window.api.invoke(LIGHT.SET_RB3_LIGHTING_SWITCH_TIMER, range)
 
 export const getCueGroupSelectionMode = () =>
   window.api.invoke(LIGHT.GET_CUE_GROUP_SELECTION_MODE, undefined)
