@@ -18,6 +18,7 @@ import { monotonicNowMs } from '../../shared/time'
 import type { MotionCueChangePayload } from '../../shared/ipc/common'
 import type { MotionSelectionCoordinator } from './MotionSelectionCoordinator'
 import { createAudioMotionCoordinator } from './audioMotionCoordinator'
+import { runStopStep } from './stopStep'
 import { createLogger } from '../../shared/logger'
 const log = createLogger('AudioCueHandler')
 
@@ -105,7 +106,7 @@ export class AudioCueHandler extends EventEmitter {
 
   /** Stops the running strobe as a frame with no strobe does, and keeps it off. */
   private refuseRunningStrobe(): void {
-    this.retiringStrobes.endAll((cue) => cue.onStop?.(this.sequencer))
+    this.retiringStrobes.endAll((cue) => this.endStrobe(cue))
     const running = this.currentStrobeCue
     if (!running) return
     this.stopStrobe()
@@ -190,10 +191,8 @@ export class AudioCueHandler extends EventEmitter {
 
   private assignPrimarySlot(cueType: AudioCueType): void {
     if (!cueType) {
-      if (this.currentPrimaryCue) {
-        this.currentPrimaryCue.onStop?.(this.sequencer)
-        this.currentPrimaryCue = null
-      }
+      this.stopSlotCue(this.currentPrimaryCue, 'primary')
+      this.currentPrimaryCue = null
       return
     }
 
@@ -201,17 +200,21 @@ export class AudioCueHandler extends EventEmitter {
     const cue = this.registry.getCueImplementation(cueType)
     if (!cue || isStrobeStyle(cue)) {
       if (!cue) log.warn(`Audio cue not found: ${cueType}`)
-      if (this.currentPrimaryCue) {
-        this.currentPrimaryCue.onStop?.(this.sequencer)
-        this.currentPrimaryCue = null
-      }
+      this.stopSlotCue(this.currentPrimaryCue, 'primary')
+      this.currentPrimaryCue = null
       return
     }
 
     if (this.currentPrimaryCue !== cue) {
-      this.currentPrimaryCue?.onStop?.(this.sequencer)
+      this.stopSlotCue(this.currentPrimaryCue, 'primary')
       this.currentPrimaryCue = cue
     }
+  }
+
+  /** Stops the cue leaving a slot. A stop that throws is logged, so the slot still changes. */
+  private stopSlotCue(cue: IAudioCue | null, slot: 'primary' | 'secondary'): void {
+    if (!cue) return
+    runStopStep(log, `stopping the ${slot} cue`, () => cue.onStop?.(this.sequencer))
   }
 
   /**
@@ -273,10 +276,8 @@ export class AudioCueHandler extends EventEmitter {
 
   private assignSecondarySlot(cueType: AudioCueType | null): void {
     if (cueType == null || cueType === '') {
-      if (this.currentSecondaryCue) {
-        this.currentSecondaryCue.onStop?.(this.sequencer)
-        this.currentSecondaryCue = null
-      }
+      this.stopSlotCue(this.currentSecondaryCue, 'secondary')
+      this.currentSecondaryCue = null
       return
     }
 
@@ -284,16 +285,14 @@ export class AudioCueHandler extends EventEmitter {
     if (!cue || isStrobeStyle(cue)) {
       if (!cue) log.warn(`Audio cue not found: ${cueType}`)
       // Clear the existing overlay when the requested cue is unavailable, matching
-      // assignPrimarySlot — otherwise a stale secondary keeps running indefinitely.
-      if (this.currentSecondaryCue) {
-        this.currentSecondaryCue.onStop?.(this.sequencer)
-        this.currentSecondaryCue = null
-      }
+      // assignPrimarySlot, otherwise a stale secondary keeps running indefinitely.
+      this.stopSlotCue(this.currentSecondaryCue, 'secondary')
+      this.currentSecondaryCue = null
       return
     }
 
     if (this.currentSecondaryCue !== cue) {
-      this.currentSecondaryCue?.onStop?.(this.sequencer)
+      this.stopSlotCue(this.currentSecondaryCue, 'secondary')
       this.currentSecondaryCue = cue
     }
   }
@@ -308,7 +307,7 @@ export class AudioCueHandler extends EventEmitter {
     if (!cue) {
       log.warn(`Audio cue not found: ${cueType}`)
       // Clear the running strobe when the requested cue is unavailable (mirror the null branch and
-      // assignSecondarySlot) — otherwise a stale strobe keeps running with the strobe manager active.
+      // assignSecondarySlot), otherwise a stale strobe keeps running with its manager active.
       this.stopStrobe()
       return
     }
@@ -337,9 +336,15 @@ export class AudioCueHandler extends EventEmitter {
     if (!cue) return
     const flash = this.shownFlash()
     if (flash) cue.retire?.(this.sequencer)
-    this.retiringStrobes.retire(cue, flash, this.flashHoldMs(), (retired) =>
-      retired.onStop?.(this.sequencer),
-    )
+    this.retiringStrobes.retire(cue, flash, this.flashHoldMs(), (old) => this.endStrobe(old))
+  }
+
+  /** Stops a strobe's cue. A stop that throws is logged, so the strobe slot still changes. */
+  private endStrobe(
+    cue: IAudioCue,
+    stop = (c: IAudioCue): void => c.onStop?.(this.sequencer),
+  ): void {
+    runStopStep(log, 'stopping the strobe', () => stop(cue))
   }
 
   /**
@@ -379,7 +384,7 @@ export class AudioCueHandler extends EventEmitter {
     this.strobeStopHold.cancel()
     this.refusal.clear()
     if (!this.currentStrobeCue) return
-    this.currentStrobeCue.onStop?.(this.sequencer)
+    this.endStrobe(this.currentStrobeCue)
     this.currentStrobeCue = null
     this.strobeState.setActive(null, 'audio', this)
   }
@@ -398,13 +403,13 @@ export class AudioCueHandler extends EventEmitter {
    */
   public clearCurrentCue(): void {
     this.strobeStopHold.cancel()
-    this.retiringStrobes.endAll(stopAndClear)
-    stopAndClear(this.currentPrimaryCue)
+    this.retiringStrobes.endAll((cue) => this.endStrobe(cue, stopAndClear))
+    runStopStep(log, 'stopping the primary cue', () => stopAndClear(this.currentPrimaryCue))
     this.currentPrimaryCue = null
-    stopAndClear(this.currentSecondaryCue)
+    runStopStep(log, 'stopping the secondary cue', () => stopAndClear(this.currentSecondaryCue))
     this.currentSecondaryCue = null
     if (this.currentStrobeCue) {
-      stopAndClear(this.currentStrobeCue)
+      this.endStrobe(this.currentStrobeCue, stopAndClear)
       this.currentStrobeCue = null
     }
     this.refusal.clear()
@@ -412,7 +417,7 @@ export class AudioCueHandler extends EventEmitter {
     // no explicit clear) must not leave the shared StrobeStateManager stuck on a slot.
     this.strobeState.setActive(null, 'audio')
     // The motion cue is shared by every chain, and clearing it takes its effects off each one.
-    this.motionCoordinator.stop(stopAndClear)
+    runStopStep(log, 'stopping motion', () => this.motionCoordinator.stop(stopAndClear))
     this.motionCoordinator.resetTracking()
     this.appliedMotionCue = null
     this.executionCount = 0

@@ -1054,6 +1054,156 @@ describe('CueHandler secondary overlay under a primary look', () => {
     expect(handled).toHaveBeenCalledTimes(2)
     expect(entries.some((e) => e.message.includes('Failed stopping the primary cue'))).toBe(true)
   })
+
+  it('plays the next primary and logs the failure when the primary it replaces fails to stop', async () => {
+    const handler = new CueHandler(makeLightManager(), makeSequencer())
+    handler.setMotionEnabled(false)
+    const handled = jest.fn()
+    handler.on('cueHandled', handled)
+
+    const verse = makeFakeCue(CueStyle.Primary, 'primary:Verse')
+    verse.onStop.mockImplementation(() => {
+      throw new Error('stop failed')
+    })
+    const implementation = jest.spyOn(registry, 'getCueImplementation').mockReturnValue(verse)
+    await handler.handleCue(CueType.Verse, gameplayCueData({ lightingCue: CueType.Verse }))
+
+    const chorus = makeFakeCue(CueStyle.Primary, 'primary:Chorus')
+    implementation.mockReturnValue(chorus)
+    const entries: LogEntry[] = []
+    setLogSink((entry) => entries.push(entry))
+    try {
+      await handler.handleCue(CueType.Chorus, gameplayCueData({ lightingCue: CueType.Chorus }))
+    } finally {
+      resetLogConfiguration()
+    }
+
+    expect(chorus.execute).toHaveBeenCalledTimes(1)
+    expect(handled).toHaveBeenCalledTimes(2)
+    expect(entries.some((e) => e.message.includes('Failed stopping the primary cue'))).toBe(true)
+
+    // Chorus is the look now, so the next primary stops Chorus and Verse is not stopped again.
+    const frenzy = makeFakeCue(CueStyle.Primary, 'primary:Frenzy')
+    implementation.mockReturnValue(frenzy)
+    await handler.handleCue(CueType.Frenzy, gameplayCueData({ lightingCue: CueType.Frenzy }))
+
+    expect(verse.onStop).toHaveBeenCalledTimes(1)
+    expect(chorus.onStop).toHaveBeenCalledTimes(1)
+    expect(frenzy.execute).toHaveBeenCalledTimes(1)
+    expect(handled).toHaveBeenCalledTimes(3)
+  })
+
+  it('plays the next secondary and logs the failure when the secondary it replaces fails to stop', async () => {
+    const handler = new CueHandler(makeLightManager(), makeSequencer())
+    handler.setMotionEnabled(false)
+    const handled = jest.fn()
+    handler.on('cueHandled', handled)
+
+    const implementation = jest
+      .spyOn(registry, 'getCueImplementation')
+      .mockReturnValue(makeFakeCue(CueStyle.Primary, 'primary:Verse'))
+    await handler.handleCue(CueType.Verse, gameplayCueData({ lightingCue: CueType.Verse }))
+
+    const sweep = makeFakeCue(CueStyle.Secondary, 'secondary:Sweep')
+    sweep.onStop.mockImplementation(() => {
+      throw new Error('stop failed')
+    })
+    implementation.mockReturnValue(sweep)
+    await handler.handleCue(CueType.Sweep, gameplayCueData({ lightingCue: CueType.Sweep }))
+
+    const frenzy = makeFakeCue(CueStyle.Secondary, 'secondary:Frenzy')
+    implementation.mockReturnValue(frenzy)
+    const entries: LogEntry[] = []
+    setLogSink((entry) => entries.push(entry))
+    try {
+      await handler.handleCue(CueType.Frenzy, gameplayCueData({ lightingCue: CueType.Frenzy }))
+    } finally {
+      resetLogConfiguration()
+    }
+
+    expect(frenzy.execute).toHaveBeenCalledTimes(1)
+    expect(handled).toHaveBeenCalledTimes(3)
+    expect(entries.some((e) => e.message.includes('Failed stopping the secondary cue'))).toBe(true)
+
+    // Frenzy is the overlay now, so a new primary ends Frenzy and Sweep is not stopped again.
+    implementation.mockReturnValue(makeFakeCue(CueStyle.Primary, 'primary:Chorus'))
+    await handler.handleCue(CueType.Chorus, gameplayCueData({ lightingCue: CueType.Chorus }))
+
+    expect(sweep.onStop).toHaveBeenCalledTimes(1)
+    expect(frenzy.onStop).toHaveBeenCalledTimes(1)
+    expect(handled).toHaveBeenCalledTimes(4)
+  })
+
+  it('stops a secondary that fails to stop once when a new look ends it', async () => {
+    const handler = new CueHandler(makeLightManager(), makeSequencer())
+    handler.setMotionEnabled(false)
+    const slotStopped = jest.spyOn(registry, 'slotStopped')
+
+    const implementation = jest
+      .spyOn(registry, 'getCueImplementation')
+      .mockReturnValue(makeFakeCue(CueStyle.Primary, 'primary:Verse'))
+    await handler.handleCue(CueType.Verse, gameplayCueData({ lightingCue: CueType.Verse }))
+
+    const sweep = makeFakeCue(CueStyle.Secondary, 'secondary:Sweep')
+    sweep.onStop.mockImplementation(() => {
+      throw new Error('stop failed')
+    })
+    implementation.mockReturnValue(sweep)
+    await handler.handleCue(CueType.Sweep, gameplayCueData({ lightingCue: CueType.Sweep }))
+
+    const entries: LogEntry[] = []
+    setLogSink((entry) => entries.push(entry))
+    try {
+      for (const next of [CueType.Chorus, CueType.Frenzy, CueType.Verse]) {
+        implementation.mockReturnValue(makeFakeCue(CueStyle.Primary, `primary:${next}`))
+        await handler.handleCue(next, gameplayCueData({ lightingCue: next }))
+      }
+    } finally {
+      resetLogConfiguration()
+    }
+
+    expect(sweep.onStop).toHaveBeenCalledTimes(1)
+    expect(slotStopped.mock.calls).toEqual([['secondary']])
+    expect(entries.some((e) => e.message.includes('Failed stopping the secondary cue'))).toBe(true)
+  })
+
+  it('finishes the dispatch and empties the slot when a secondary with no cue to run fails to stop', async () => {
+    const handler = new CueHandler(makeLightManager(), makeSequencer())
+    handler.setMotionEnabled(false)
+    const handled = jest.fn()
+    handler.on('cueHandled', handled)
+
+    const implementation = jest
+      .spyOn(registry, 'getCueImplementation')
+      .mockReturnValue(makeFakeCue(CueStyle.Primary, 'primary:Verse'))
+    await handler.handleCue(CueType.Verse, gameplayCueData({ lightingCue: CueType.Verse }))
+
+    const sweep = makeFakeCue(CueStyle.Secondary, 'secondary:Sweep')
+    sweep.onStop.mockImplementation(() => {
+      throw new Error('stop failed')
+    })
+    implementation.mockReturnValue(sweep)
+    await handler.handleCue(CueType.Sweep, gameplayCueData({ lightingCue: CueType.Sweep }))
+
+    implementation.mockReturnValue(null)
+    const entries: LogEntry[] = []
+    setLogSink((entry) => entries.push(entry))
+    try {
+      await handler.handleCue(CueType.Sweep, gameplayCueData({ lightingCue: CueType.Sweep }))
+    } finally {
+      resetLogConfiguration()
+    }
+
+    expect(handled).toHaveBeenCalledTimes(3)
+    expect(entries.some((e) => e.message.includes('Failed stopping the secondary cue'))).toBe(true)
+
+    // The slot is empty, so a new look does not stop Sweep again.
+    implementation.mockReturnValue(makeFakeCue(CueStyle.Primary, 'primary:Chorus'))
+    await handler.handleCue(CueType.Chorus, gameplayCueData({ lightingCue: CueType.Chorus }))
+
+    expect(sweep.onStop).toHaveBeenCalledTimes(1)
+    expect(handled).toHaveBeenCalledTimes(4)
+  })
 })
 
 describe('CueHandler cue execution failure', () => {
@@ -1164,5 +1314,72 @@ describe('CueHandler strobes kept off by Strobes Disabled', () => {
 
     expect(strobe.execute).not.toHaveBeenCalled()
     handler.shutdown()
+  })
+})
+
+describe('CueHandler strobe whose cue fails to stop', () => {
+  let registry: CueRegistry
+  let fast: INetCue & CueLifecycleMocks
+  let slow: INetCue & CueLifecycleMocks
+  let handler: CueHandler
+
+  const send = (cue: CueType.Strobe_Fast | CueType.Strobe_Slow): Promise<void> =>
+    handler.handleCue(
+      cue,
+      gameplayCueData({
+        lightingCue: CueType.Chorus,
+        strobeState: cue === CueType.Strobe_Fast ? 'Strobe_Fast' : 'Strobe_Slow',
+      }),
+    )
+
+  async function logged(run: () => void | Promise<void>): Promise<LogEntry[]> {
+    const entries: LogEntry[] = []
+    setLogSink((entry) => entries.push(entry))
+    try {
+      await run()
+    } finally {
+      resetLogConfiguration()
+    }
+    return entries
+  }
+
+  beforeEach(async () => {
+    registry = CueRegistry.getInstance()
+    jest.restoreAllMocks()
+    jest.spyOn(registry, 'getRandomMotionCue').mockReturnValue(null)
+    fast = makeFakeCue(CueStyle.Secondary, 'strobe:Strobe_Fast')
+    slow = makeFakeCue(CueStyle.Secondary, 'strobe:Strobe_Slow')
+    fast.onStop.mockImplementation(() => {
+      throw new Error('stop failed')
+    })
+    const primary = makeFakeCue(CueStyle.Primary, 'primary:Chorus')
+    jest.spyOn(registry, 'getCueImplementation').mockImplementation((cueType) => {
+      if (cueType === CueType.Strobe_Fast) return fast
+      return cueType === CueType.Strobe_Slow ? slow : primary
+    })
+    handler = new CueHandler(makeLightManager(), makeSequencer())
+    handler.setMotionEnabled(false)
+    await send(CueType.Strobe_Fast)
+  })
+
+  afterEach(() => {
+    handler.shutdown()
+  })
+
+  it('plays the strobe that replaces it and logs the failure', async () => {
+    const entries = await logged(() => send(CueType.Strobe_Slow))
+
+    expect(fast.onStop).toHaveBeenCalledTimes(1)
+    expect(slow.execute).toHaveBeenCalledTimes(1)
+    expect(entries.some((e) => e.message.includes('Failed stopping the strobe'))).toBe(true)
+  })
+
+  it('gives up the strobe slot and logs the failure when the strobe is stopped', async () => {
+    const entries = await logged(() => handler.stopActiveStrobe())
+    expect(entries.some((e) => e.message.includes('Failed stopping the strobe'))).toBe(true)
+
+    // The slot is empty, so a second stop has no cue to stop.
+    handler.stopActiveStrobe()
+    expect(fast.onStop).toHaveBeenCalledTimes(1)
   })
 })
