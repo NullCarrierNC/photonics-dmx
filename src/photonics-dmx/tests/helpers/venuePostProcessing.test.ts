@@ -39,6 +39,21 @@ function applyFull(
   return out
 }
 
+/** The light a fixture shows per colour channel: colour times its dimmer over 255. */
+function emitted(out: VenueColor): [number, number, number] {
+  return [
+    (out.r * out.intensity) / 255,
+    (out.g * out.intensity) / 255,
+    (out.b * out.intensity) / 255,
+  ]
+}
+
+/** Within the rounding of one output channel and the dimmer behind it. */
+function expectLevel(actual: number, expected: number): void {
+  expect(actual).toBeGreaterThanOrEqual(expected - 1.5)
+  expect(actual).toBeLessThanOrEqual(expected + 1.5)
+}
+
 describe('venue post-processing colour transforms', () => {
   it('covers every state YARG can report', () => {
     for (const state of POST_PROCESSING_VALUES) {
@@ -412,22 +427,26 @@ describe('venue post-processing colours that put a flash out', () => {
 
   it('keeps every trail visible for long enough to read as a trail', () => {
     // A trail that is gone within a few frames reads as a fast fade, not an afterglow.
-    for (const state of [
+    const states = [
       'Trails',
       'Trails_Long',
       'Trails_Desaturated',
       'Trails_Flickery',
       'Trails_Spacey',
-    ] as const) {
-      const proc = new VenuePostProcessor()
-      proc.setState(state)
-      const out = newColor()
-      proc.transform('light-1', 255, 255, 255, 255, 0, out)
+    ] as const
+    const faint = states
+      .map((state) => {
+        const proc = new VenuePostProcessor()
+        proc.setState(state)
+        const out = newColor()
+        proc.transform('light-1', 255, 255, 255, 255, 0, out)
 
-      // Still clearly lit a third of a second after the source goes dark.
-      proc.transform('light-1', 0, 0, 0, 0, 300, out)
-      expect(out.intensity).toBeGreaterThan(40)
-    }
+        // Still clearly lit a third of a second after the source goes dark.
+        proc.transform('light-1', 0, 0, 0, 0, 300, out)
+        return { state, brightest: Math.max(...emitted(out)) }
+      })
+      .filter(({ brightest }) => brightest <= 40)
+    expect(faint).toEqual([])
   })
 
   it('orders the trail lengths as their names suggest', () => {
@@ -443,7 +462,7 @@ describe('venue post-processing colours that put a flash out', () => {
     expect(remaining('Trails_Spacey')).toBeGreaterThan(remaining('Trails_Long'))
   })
 
-  it('fades a trail to near nothing once its duration has elapsed', () => {
+  it('fades a trail to a tenth of the light once its duration has elapsed', () => {
     const proc = new VenuePostProcessor()
     proc.setState('Trails')
     const out = newColor()
@@ -451,7 +470,9 @@ describe('venue post-processing colours that put a flash out', () => {
 
     const trailMs = VENUE_EFFECT_SPECS.Trails.trailMs!
     proc.transform('light-1', 0, 0, 0, 0, trailMs, out)
-    expect(out.intensity).toBeLessThan(40)
+    for (const channel of emitted(out)) {
+      expectLevel(channel, 25.5)
+    }
   })
 
   it('decays the master dimmer alongside the colour', () => {
@@ -497,6 +518,95 @@ describe('venue post-processing colours that put a flash out', () => {
 
     proc.transform('light-1', 0, 0, 0, 0, 1000, out)
     expect(out.r).toBe(0)
+  })
+})
+
+describe('venue trails on the light a fixture shows', () => {
+  const RED_LIT = [255, 0, 0, 255] as const
+
+  function trailFrom(
+    state: PostProcessing,
+    from: readonly number[],
+    to: readonly number[],
+    atMs: number,
+    liftWithIntensity = false,
+  ): VenueColor {
+    const proc = new VenuePostProcessor()
+    proc.setState(state)
+    const out = newColor()
+    proc.transform(
+      'light-1',
+      from[0]!,
+      from[1]!,
+      from[2]!,
+      from[3]!,
+      0,
+      out,
+      false,
+      liftWithIntensity,
+    )
+    proc.transform('light-1', to[0]!, to[1]!, to[2]!, to[3]!, atMs, out, false, liftWithIntensity)
+    return out
+  }
+
+  describe.each([
+    ['a cue going to black', [0, 0, 0, 0]],
+    ['a cue dropping intensity alone', [255, 0, 0, 0]],
+    ['a cue dropping colour alone', [0, 0, 0, 255]],
+  ] as const)('after %s', (_label, to) => {
+    it.each(['Trails', 'Trails_Long'] as const)(
+      'reaches a tenth of the light at the end of the %s duration',
+      (state) => {
+        const trailMs = VENUE_EFFECT_SPECS[state].trailMs!
+        expectLevel(emitted(trailFrom(state, RED_LIT, to, trailMs))[0], 25.5)
+      },
+    )
+
+    it.each(['Trails', 'Trails_Long'] as const)('follows the %s curve at 300 ms', (state) => {
+      const trailMs = VENUE_EFFECT_SPECS[state].trailMs!
+      const expected = 255 * 0.1 ** (300 / trailMs)
+      expectLevel(emitted(trailFrom(state, RED_LIT, to, 300))[0], expected)
+    })
+  })
+
+  it('keeps the hue of a mixed colour while it trails', () => {
+    for (const atMs of [100, 300, 450]) {
+      const [r, g, b] = emitted(trailFrom('Trails', [255, 128, 0, 255], [0, 0, 0, 0], atMs))
+      expect(g / r).toBeCloseTo(128 / 255, 1)
+      expect(b).toBe(0)
+    }
+  })
+
+  it('passes a steady light through unchanged', () => {
+    const steady = [200, 100, 50, 180] as const
+    expect(trailFrom('Trails', steady, steady, 33)).toEqual({
+      r: 200,
+      g: 100,
+      b: 50,
+      intensity: 180,
+    })
+  })
+
+  it('does not trail a light that gets brighter', () => {
+    expect(trailFrom('Trails', [255, 0, 0, 60], RED_LIT, 33)).toEqual({
+      r: 255,
+      g: 0,
+      b: 0,
+      intensity: 255,
+    })
+  })
+
+  it('shows a new colour at once while the old one trails out beside it', () => {
+    const [r, g, b] = emitted(trailFrom('Trails', RED_LIT, [0, 0, 255, 255], 100))
+    expectLevel(r, 255 * 0.1 ** (100 / 450))
+    expect(g).toBe(0)
+    expect(b).toBe(255)
+  })
+
+  it('trails the colour of a light with no address carrying its intensity', () => {
+    // That light shows its colour channels alone, so its colour carries the trail.
+    const out = trailFrom('Trails', RED_LIT, [0, 0, 0, 0], 450, true)
+    expectLevel(out.r, 25.5)
   })
 })
 

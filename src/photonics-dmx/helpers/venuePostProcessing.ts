@@ -19,9 +19,10 @@ const LUMA_B = 0.114
 const GRAIN_PERIOD_MS = 33
 
 /**
- * How faint an afterglow is once its {@link VenueEffectSpec.trailMs} has elapsed. Trails carry a
- * duration rather than the game's trail-length coefficient, which is a per-frame factor and maps to
- * wildly different durations across a narrow range of values.
+ * How faint an afterglow is once its {@link VenueEffectSpec.trailMs} has elapsed, as a share of the
+ * light the fixture showed (colour times dimmer). Trails carry a duration rather than the game's
+ * trail-length coefficient, which is a per-frame factor and maps to wildly different durations
+ * across a narrow range of values.
  */
 const TRAIL_FLOOR = 0.1
 
@@ -64,7 +65,7 @@ export interface VenueEffectSpec {
   contrast?: number
   /** Quantisation step count. */
   posterize?: number
-  /** How long an afterglow takes to fade to {@link TRAIL_FLOOR} of the colour that cast it. */
+  /** How long an afterglow takes to fade to {@link TRAIL_FLOOR} of the light that cast it. */
   trailMs?: number
   /** Rate at which a held colour is re-sampled. */
   choppyHz?: number
@@ -391,6 +392,7 @@ function hash01(idHash: number, bucket: number): number {
 
 interface PerLightVenueState {
   idHash: number
+  /** Trailed light per colour channel (colour times dimmer over 255), and the trailed dimmer. */
   trailR: number
   trailG: number
   trailB: number
@@ -544,25 +546,33 @@ export class VenuePostProcessor {
     }
 
     if (trailMs !== undefined && trailMs > 0) {
+      // A fixture shows colour times its dimmer, so the trail decays that light once, then the
+      // trailed dimmer is kept and the colour makes up the rest. A light with no address carrying
+      // its intensity shows its colour alone, so its colour carries the trail. A dimmer that rounds
+      // to 0 shows nothing, so the colour stays as the stages above left it.
+      const shown = (liftWithIntensity ? 255 : ti) / 255
       if (light.trailAtMs < 0) {
-        light.trailR = tr
-        light.trailG = tg
-        light.trailB = tb
+        light.trailR = tr * shown
+        light.trailG = tg * shown
+        light.trailB = tb * shown
         light.trailI = ti
       } else {
         const decay = TRAIL_FLOOR ** ((nowMs - light.trailAtMs) / trailMs)
-        light.trailR = Math.max(tr, light.trailR * decay)
-        light.trailG = Math.max(tg, light.trailG * decay)
-        light.trailB = Math.max(tb, light.trailB * decay)
+        light.trailR = Math.max(tr * shown, light.trailR * decay)
+        light.trailG = Math.max(tg * shown, light.trailG * decay)
+        light.trailB = Math.max(tb * shown, light.trailB * decay)
         // A cue switches a fixture off through the master dimmer, so a trail that held colour
         // alone would decay behind a closed shutter and never be seen.
         light.trailI = Math.max(ti, light.trailI * decay)
       }
       light.trailAtMs = nowMs
-      tr = clampByte(light.trailR)
-      tg = clampByte(light.trailG)
-      tb = clampByte(light.trailB)
       ti = clampByte(light.trailI)
+      const splitLevel = liftWithIntensity ? 255 : ti
+      if (splitLevel > 0) {
+        tr = clampByte((light.trailR * 255) / splitLevel)
+        tg = clampByte((light.trailG * 255) / splitLevel)
+        tb = clampByte((light.trailB * 255) / splitLevel)
+      }
     }
 
     if (choppyHz !== undefined && choppyHz > 0) {
