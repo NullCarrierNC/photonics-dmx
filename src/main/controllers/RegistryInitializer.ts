@@ -17,7 +17,8 @@ import {
 import { ShippedNodeFiles } from '../../photonics-dmx/cues/node/loader/shippedNodeFiles'
 import { defaultDataDir } from '../utils/copyDefaultData'
 import { cueDomainBinding, persistHeldGroupRename } from './cueDomainBindings'
-import type { CueDomain } from '../../services/configuration/cueDomainTypes'
+import type { CueActiveRef, CueDomain } from '../../services/configuration/cueDomainTypes'
+import type { NodeCueMode } from '../../photonics-dmx/cues/types/nodeCueTypes'
 import { RENDERER_RECEIVE } from '../../shared/ipcChannels'
 import type { CueFileLoadReport } from '../../shared/ipcTypes'
 import { createLogger } from '../../shared/logger'
@@ -35,6 +36,8 @@ export interface RegistryInitializerContext {
   getConfig: () => ConfigurationManager
   runtimeBroadcaster: RuntimeBroadcaster
   sendToAllWindows: (channel: string, ...args: unknown[]) => void
+  /** Points the running handlers of a mode at a manual motion pick that moved to a new group id. */
+  applyManualMotionRef?: (mode: NodeCueMode, ref: CueActiveRef) => void
   pushValidationError: (report: CueFileLoadReport) => void
   refreshAudioCueSelection: () => void
   getNodeCueLoader: () => NodeCueLoader | null
@@ -119,8 +122,11 @@ export class RegistryInitializer {
       runtimeBroadcaster: this.ctx.runtimeBroadcaster,
     })
     nodeCueLoader.on('groupRenamed', (rename: HeldGroupRename) => {
-      persistHeldGroupRename(this.ctx.getConfig(), rename, (changedEvent) =>
-        this.ctx.sendToAllWindows(changedEvent, undefined),
+      persistHeldGroupRename(
+        this.ctx.getConfig(),
+        rename,
+        (changedEvent) => this.ctx.sendToAllWindows(changedEvent, undefined),
+        this.ctx.applyManualMotionRef,
       ).catch((error: unknown) => {
         log.error(`Failed to save the rename of group '${rename.fromId}':`, error)
       })

@@ -1,4 +1,6 @@
 import type { CueGroupWeights } from '../../shared/cueGroupWeights'
+import type { PreferredCueEntry } from '../../photonics-dmx/cues/registries/preferredCueRoll'
+import type { CueActiveRef } from '../../services/configuration/cueDomainTypes'
 
 export interface ReconciledCueGroups {
   /** Group ids to persist as enabled: the stored selection plus groups never seen before. */
@@ -82,6 +84,57 @@ export function renameGroupWeights(
   const renamed: CueGroupWeights = { ...weights, [toId]: weights[fromId] }
   delete renamed[fromId]
   return renamed
+}
+
+/**
+ * Carry a group's disabled cues over a group id change. Returns null when `fromId` has no entry,
+ * or when `toId` already has one of its own, which is kept as it is.
+ */
+export function renameDisabledCues(
+  disabled: Readonly<Record<string, string[]>>,
+  fromId: string,
+  toId: string,
+): Record<string, string[]> | null {
+  if (!Object.hasOwn(disabled, fromId) || Object.hasOwn(disabled, toId)) {
+    return null
+  }
+  const renamed: Record<string, string[]> = { ...disabled, [toId]: [...disabled[fromId]] }
+  delete renamed[fromId]
+  return renamed
+}
+
+/**
+ * Carry the Preferred Cue List entries naming `fromId` over to `toId`, in place. An entry whose cue
+ * type already has a `toId` entry stays as it is, so the list keeps one entry per cue type and
+ * group. Returns null when no entry moves.
+ */
+export function renamePreferredCueList(
+  entries: readonly PreferredCueEntry[] | undefined,
+  fromId: string,
+  toId: string,
+): PreferredCueEntry[] | null {
+  if (entries === undefined) {
+    return null
+  }
+  const takenByToId = new Set(entries.filter((e) => e.groupId === toId).map((e) => e.cueType))
+  let moved = false
+  const renamed = entries.map((entry) => {
+    if (entry.groupId !== fromId || takenByToId.has(entry.cueType)) {
+      return entry
+    }
+    moved = true
+    return { ...entry, groupId: toId }
+  })
+  return moved ? renamed : null
+}
+
+/** Carry a manual motion pick in `fromId` over to `toId`. Null when it names another group. */
+export function renameActiveCueRef(
+  ref: CueActiveRef | null | undefined,
+  fromId: string,
+  toId: string,
+): CueActiveRef | null {
+  return ref?.groupId === fromId ? { ...ref, groupId: toId } : null
 }
 
 /** Order-sensitive equality of two id lists, so every domain's "already matches stored, do not

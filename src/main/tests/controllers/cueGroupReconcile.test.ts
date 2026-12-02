@@ -1,7 +1,10 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import {
   reconcileEnabledGroups,
+  renameActiveCueRef,
+  renameDisabledCues,
   renameGroupWeights,
+  renamePreferredCueList,
   renameStoredGroup,
 } from '../../controllers/cueGroupReconcile'
 import {
@@ -67,7 +70,7 @@ describe('reconcileEnabledGroups', () => {
   })
 
   it('does not duplicate a stored id that is also treated as new (stale knownGroups)', () => {
-    // enabled has 'b' but known lacks it, so 'b' is also a "new" group — must appear once.
+    // enabled has 'b' but known lacks it, so 'b' is also a "new" group and must appear once.
     const { enabled } = reconcileEnabledGroups(['a', 'b'], ['a'], ['a', 'b'])
     expect(enabled).toEqual(['a', 'b'])
   })
@@ -193,5 +196,97 @@ describe('renameGroupWeights', () => {
     expect(renameGroupWeights({ b: 20 }, 'a', 'z')).toBeNull()
     expect(renameGroupWeights(undefined, 'a', 'z')).toBeNull()
     expect(renameGroupWeights({ b: 20 }, 'constructor', 'z')).toBeNull()
+  })
+})
+
+describe('renameDisabledCues', () => {
+  it('moves the old id disabled cues to the new id', () => {
+    expect(renameDisabledCues({ a: ['Verse'], b: ['Chorus'] }, 'a', 'z')).toEqual({
+      b: ['Chorus'],
+      z: ['Verse'],
+    })
+  })
+
+  it('keeps an empty entry, which leaves every cue of the group on', () => {
+    expect(renameDisabledCues({ a: [] }, 'a', 'z')).toEqual({ z: [] })
+  })
+
+  it('leaves the map alone when the old id has no entry', () => {
+    expect(renameDisabledCues({ b: ['Chorus'] }, 'a', 'z')).toBeNull()
+    expect(renameDisabledCues({ b: ['Chorus'] }, 'constructor', 'z')).toBeNull()
+  })
+
+  it('keeps the new id own entry and leaves the old id entry where it is', () => {
+    expect(renameDisabledCues({ a: ['Verse'], z: ['Stomp'] }, 'a', 'z')).toBeNull()
+  })
+})
+
+describe('renamePreferredCueList', () => {
+  it('moves every entry naming the old id, in place', () => {
+    expect(
+      renamePreferredCueList(
+        [
+          { cueType: 'Stomp', groupId: 'a', percent: 40 },
+          { cueType: 'Stomp', groupId: 'b', percent: 20 },
+          { cueType: 'Verse', groupId: 'a', percent: 10 },
+        ],
+        'a',
+        'z',
+      ),
+    ).toEqual([
+      { cueType: 'Stomp', groupId: 'z', percent: 40 },
+      { cueType: 'Stomp', groupId: 'b', percent: 20 },
+      { cueType: 'Verse', groupId: 'z', percent: 10 },
+    ])
+  })
+
+  it('keeps an entry the new id already has for the cue type, and the old id entry beside it', () => {
+    expect(
+      renamePreferredCueList(
+        [
+          { cueType: 'Stomp', groupId: 'a', percent: 40 },
+          { cueType: 'Stomp', groupId: 'z', percent: 30 },
+          { cueType: 'Verse', groupId: 'a', percent: 10 },
+        ],
+        'a',
+        'z',
+      ),
+    ).toEqual([
+      { cueType: 'Stomp', groupId: 'a', percent: 40 },
+      { cueType: 'Stomp', groupId: 'z', percent: 30 },
+      { cueType: 'Verse', groupId: 'z', percent: 10 },
+    ])
+  })
+
+  it('answers null when no entry moves', () => {
+    expect(renamePreferredCueList(undefined, 'a', 'z')).toBeNull()
+    expect(
+      renamePreferredCueList([{ cueType: 'Stomp', groupId: 'b', percent: 40 }], 'a', 'z'),
+    ).toBeNull()
+    expect(
+      renamePreferredCueList(
+        [
+          { cueType: 'Stomp', groupId: 'a', percent: 40 },
+          { cueType: 'Stomp', groupId: 'z', percent: 30 },
+        ],
+        'a',
+        'z',
+      ),
+    ).toBeNull()
+  })
+})
+
+describe('renameActiveCueRef', () => {
+  it('moves a manual motion pick in the old id to the new id', () => {
+    expect(renameActiveCueRef({ groupId: 'a', cueId: 'sweep' }, 'a', 'z')).toEqual({
+      groupId: 'z',
+      cueId: 'sweep',
+    })
+  })
+
+  it('answers null for a pick in another group, or no pick', () => {
+    expect(renameActiveCueRef({ groupId: 'b', cueId: 'sweep' }, 'a', 'z')).toBeNull()
+    expect(renameActiveCueRef(null, 'a', 'z')).toBeNull()
+    expect(renameActiveCueRef(undefined, 'a', 'z')).toBeNull()
   })
 })

@@ -182,6 +182,15 @@ export function buildControllerCollaborators(
     new RegistryInitializer({
       getConfig: () => host.getConfig(),
       sendToAllWindows,
+      applyManualMotionRef: (mode, ref) => {
+        if (mode === 'audio') {
+          listenerLifecycle.audio.setActiveAudioMotionCueRef(ref)
+          return
+        }
+        for (const chain of host.getRigChains()) {
+          chain.cueHandlers[mode]?.setManualMotionRef(ref)
+        }
+      },
       pushValidationError: (e) => host.pushValidationError(e),
       refreshAudioCueSelection: () => host.refreshAudioCueSelection(),
       getNodeCueLoader: () => host.getNodeCueLoader(),
