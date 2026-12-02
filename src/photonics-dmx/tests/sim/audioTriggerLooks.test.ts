@@ -22,6 +22,45 @@ function briefDrops(timeline: SimTimeline, withinMs: number): string[] {
   })
 }
 
+/** The longest stretch, in ms, each front light stays lit over the run. */
+function longestFrontStretch(timeline: SimTimeline): number[] {
+  return timeline.lightOrder.front.map((id) => {
+    let longest = 0
+    let litSince: number | null = null
+    for (const { timeMs, lights } of timeline.samples) {
+      const light = lights[id]
+      const lit = !!light && light.intensity > 0 && light.red + light.green + light.blue > 0
+      if (lit && litSince === null) litSince = timeMs
+      if (!lit && litSince !== null) {
+        longest = Math.max(longest, timeMs - litSince)
+        litSince = null
+      }
+    }
+    return longest
+  })
+}
+
+describe('a bundled audio quarter chase', () => {
+  it.each([
+    ['audio-70s-light-organs', 'audio-70s-quarter-chase'],
+    ['audio-70s-light-organs', 'audio-70s-quarter-chase-random'],
+    ['audio-disco', 'audio-disco-color-chase'],
+  ])('%s %s holds each of the four quarters for the same time', async (library, cue) => {
+    const random = jest
+      .spyOn(Math, 'random')
+      .mockImplementation(seededRandom(`audio__${library}__${cue}`))
+    const sim = await CueSimulator.create({ library, domain: 'audio', ...SIMULATOR_OPTIONS })
+    try {
+      sim.setCue(cue)
+      const stretches = longestFrontStretch(await sim.run(4000))
+      expect(stretches).toEqual(stretches.map(() => stretches[0]))
+    } finally {
+      sim.dispose()
+      random.mockRestore()
+    }
+  })
+})
+
 describe('a bundled audio trigger look held through each frame', () => {
   it.each([
     ['audio-rock', 'audio-rock-kick-snare'],

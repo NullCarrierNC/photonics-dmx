@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 6,
+  "cueVersion": 7,
   "mode": "audio",
   "group": {
     "id": "audio-70s-light-organs",
@@ -1255,7 +1255,7 @@
               },
               "waitUntilTime": {
                 "source": "literal",
-                "value": 100
+                "value": 500
               },
               "easing": {
                 "source": "literal",
@@ -1822,7 +1822,7 @@
               },
               "waitUntilTime": {
                 "source": "literal",
-                "value": 100
+                "value": 500
               },
               "easing": {
                 "source": "literal",
