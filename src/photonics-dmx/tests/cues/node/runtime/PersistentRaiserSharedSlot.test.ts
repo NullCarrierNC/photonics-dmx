@@ -45,6 +45,66 @@ const heldColour = (id: string, color: string, holdMs: number): YargEffectDefini
   connections: [{ from: `${id}-entry`, to: `${id}-action` }],
 })
 
+/**
+ * A blocking set-position on layer 120 of the front lights, held for `holdMs`, aimed at the next
+ * pan of `pans` on each run. A run that resolves to the aim the lights already hold submits
+ * nothing, so the aim changes every run to keep the loop moving.
+ */
+const sweptAim = (id: string, pans: number[], holdMs: number): YargEffectDefinition => ({
+  id,
+  mode: 'yarg',
+  name: id,
+  variables: [
+    { name: 'run', type: 'number', scope: 'cue', initialValue: 0 },
+    { name: 'pan', type: 'number', scope: 'cue', initialValue: 0 },
+  ],
+  nodes: {
+    events: [],
+    actions: [
+      {
+        id: `${id}-action`,
+        type: 'action',
+        effectType: 'set-position',
+        target: { groups: lit('front'), filter: lit('all') },
+        position: { mode: 'absolute', pan: { source: 'variable', name: 'pan' }, tilt: lit(50) },
+        timing: {
+          waitForCondition: lit('none'),
+          waitForTime: lit(0),
+          duration: lit(0),
+          waitUntilCondition: lit('delay'),
+          waitUntilTime: lit(holdMs),
+        },
+        layer: lit(120),
+      },
+    ],
+    logic: [
+      {
+        id: `${id}-count`,
+        type: 'logic',
+        logicType: 'math',
+        operator: 'add',
+        left: { source: 'variable', name: 'run' },
+        right: lit(1),
+        assignTo: 'run',
+      },
+      {
+        id: `${id}-pick`,
+        type: 'logic',
+        logicType: 'select-from-list',
+        list: pans,
+        index: { source: 'variable', name: 'run' },
+        assignTo: 'pan',
+      },
+    ],
+    effectListeners: [{ id: `${id}-entry`, type: 'effect-listener' }],
+  },
+  connections: [
+    { from: `${id}-entry`, to: `${id}-count` },
+    { from: `${id}-count`, to: `${id}-pick` },
+    { from: `${id}-pick`, to: `${id}-action` },
+  ],
+})
+
 type Raise = { effectId: string; on?: 'cue-started' | 'cue-called' | 'beat'; persistent?: boolean }
 
 /** A cue raising each effect from its event, the cue's start by default, persistent by default. */
@@ -145,6 +205,38 @@ describe('persistent effect raisers', () => {
     expect(cap.count() - settled).toBeGreaterThanOrEqual(4)
     expect(cap.count() - settled).toBeLessThanOrEqual(5)
   })
+
+  // The beat lands in the left aim's second run: the cue's first move clears the look on its way
+  // in, so the slot is taken from a later move, which replaces any move of its name.
+  it('keep an aim that took the slot looping while the aim it displaced waits', async () => {
+    h = createSequencerHarness({ frontCount: 2, backCount: 0, movingHead: true })
+    cue = cueRaising(
+      [sweptAim('left-aim', [10, 20], 200), sweptAim('right-aim', [70, 80], 200)],
+      [{ effectId: 'left-aim' }, { effectId: 'right-aim', on: 'beat' }],
+    )
+    cap = capEffectTriggers(CAP)
+    const harness = h
+    const pans = (): number[] =>
+      harness.frontLightIds.map((id) => harness.getLightState(id)?.pan ?? -1)
+    const leftAt: number[] = []
+    const shown = new Set<number>()
+    let atBeat = 0
+
+    for (let ms = 0; ms <= 1300; ms += 10) {
+      cue.execute(frame(ms === 300 ? 'Strong' : 'Off'), h.sequencer, h.lightManager)
+      await nextFrame(h.sequencer)
+      h.advanceBy(10)
+      if (ms === 300) atBeat = cap.count()
+      if (ms <= 300) continue
+      for (const pan of pans()) shown.add(pan)
+      if (pans().some((pan) => pan < 50)) leftAt.push(ms)
+    }
+
+    expect(leftAt).toEqual([])
+    expect(shown).toEqual(new Set([70, 80]))
+    expect(cap.count() - atBeat).toBeGreaterThanOrEqual(4)
+    expect(cap.count() - atBeat).toBeLessThanOrEqual(6)
+  }, 30_000)
 
   it('bring a look back once a one-shot on its slot ends', async () => {
     h = createSequencerHarness({ frontCount: 2, backCount: 0 })
