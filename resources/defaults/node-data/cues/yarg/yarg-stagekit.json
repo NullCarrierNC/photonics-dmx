@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 33,
+  "cueVersion": 34,
   "mode": "yarg",
   "group": {
     "id": "yarg-stagekit",
@@ -3159,7 +3159,7 @@
           "to": "sk-searchlights-all"
         },
         {
-          "from": "sk-searchlights-all",
+          "from": "event-sk-searchlights-called",
           "to": "sk-searchlights-beat-dur"
         },
         {
@@ -3167,7 +3167,7 @@
           "to": "sk-searchlights-step-dur"
         },
         {
-          "from": "event-sk-searchlights-called",
+          "from": "sk-searchlights-step-dur",
           "to": "sk-searchlights-has-red"
         },
         {
@@ -3189,46 +3189,46 @@
       "layout": {
         "nodePositions": {
           "event-sk-searchlights-start": {
-            "x": 261.80339159071445,
-            "y": 1.1990827694535255
-          },
-          "event-sk-searchlights-called": {
-            "x": 520.1201393995434,
-            "y": -6.86790894344449
+            "x": 21.803391590714455,
+            "y": 0.4496560385450721
           },
           "sk-searchlights-num": {
-            "x": 265.8935543183395,
-            "y": 87.62650177064768
+            "x": 7.4517490435391665,
+            "y": 82.25572162494063
           },
           "sk-searchlights-all": {
-            "x": 256.4145216449624,
-            "y": 203.6432303664177
+            "x": -8.260062530636787,
+            "y": 191.56157902395353
           },
-          "sk-searchlights-has-red": {
-            "x": 528.5939066428691,
-            "y": 117.99012338370085
+          "event-sk-searchlights-called": {
+            "x": 320.1201393995434,
+            "y": -2.575465853791684
           },
           "sk-searchlights-beat-dur": {
-            "x": 256.4145216449624,
-            "y": 320
+            "x": 292.23115411028266,
+            "y": 82.14237551763654
           },
           "sk-searchlights-step-dur": {
-            "x": 256.4145216449624,
-            "y": 436
+            "x": 312.9325370620936,
+            "y": 189.3923147879541
           },
-          "sk-searchlights-yellow": {
-            "x": 680.8908121039353,
-            "y": 323.5132102964461
+          "sk-searchlights-has-red": {
+            "x": 308.5939066428691,
+            "y": 289.3712962688878
           },
           "sk-searchlights-red": {
-            "x": 460.6854608207227,
-            "y": 327.4881406075813
+            "x": 169.1018821951002,
+            "y": 416.36265742080286
+          },
+          "sk-searchlights-yellow": {
+            "x": 430.6852059420198,
+            "y": 416.35551492869854
           }
         },
         "viewport": {
-          "x": 113.07094410940383,
-          "y": 183.80438818130648,
-          "zoom": 0.505576040425652
+          "x": 441.59057122073136,
+          "y": 44.82980316237081,
+          "zoom": 0.75
         }
       },
       "variables": [
@@ -3244,6 +3244,20 @@
           "type": "number",
           "scope": "cue",
           "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "beatDurationMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 500,
+          "isParameter": false
+        },
+        {
+          "name": "stepDurationMs",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 125,
           "isParameter": false
         }
       ],

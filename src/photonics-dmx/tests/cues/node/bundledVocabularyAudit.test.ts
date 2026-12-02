@@ -11,6 +11,7 @@ import { describe, expect, it } from '@jest/globals'
 import * as fs from 'fs'
 import * as path from 'path'
 import { getCueDomain } from '../../../cues/domains'
+import { expressionVariables } from '../../../cues/node/runtime/expressionEvaluator'
 import type { NodeCueMode } from '../../../cues/types/nodeCueTypes'
 
 const SRC = path.resolve(__dirname, '../../..')
@@ -95,7 +96,117 @@ describe('bundled node files', () => {
     })
     expect(offenders).toEqual([])
   })
+
+  it('declare every variable their cues and effects read or write', () => {
+    // An undeclared name falls through to the group store, so a cue that sets it on cue-started and
+    // reads it on cue-called keeps the first value for as long as it runs.
+    const offenders = files.flatMap((file) => {
+      const parsed: {
+        group?: { variables?: VariableJson[] }
+        cues?: GraphJson[]
+        effects?: GraphJson[]
+      } = JSON.parse(fs.readFileSync(path.join(nodeData, file), 'utf8'))
+      const groupNames = (parsed.group?.variables ?? []).map((v) => v.name)
+      return [...(parsed.cues ?? []), ...(parsed.effects ?? [])].flatMap((item) => {
+        const { used, loopLocals } = variableUsage(item)
+        const declared = new Set([
+          ...groupNames,
+          ...(item.variables ?? []).map((v) => v.name),
+          ...loopLocals,
+        ])
+        return [...used]
+          .filter((name) => !declared.has(name))
+          .sort()
+          .map((name) => `${file} ${item.name ?? item.id}: ${name}`)
+      })
+    })
+    expect(offenders).toEqual([])
+  })
 })
+
+interface VariableJson {
+  name: string
+}
+interface GraphJson {
+  id?: string
+  name?: string
+  variables?: VariableJson[]
+  nodes?: Record<string, unknown[] | undefined>
+}
+
+/** Logic node fields that hold a bare variable name the node reads or writes. */
+const NAME_FIELDS = [
+  'assignTo',
+  'varName',
+  'sourceVariable',
+  'assignGroupSize',
+  'anchorVar',
+  'assignPhase',
+  'assignOpenMs',
+  'assignBeatMs',
+  'assignBarMs',
+  'assignPhraseMs',
+  'assignCycles',
+  'assignIndex',
+  'assignColor',
+  'assignEdge',
+]
+/** Logic node fields that hold a list of bare variable names. */
+const NAME_LIST_FIELDS = ['sourceVariables', 'variablesToLog']
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value)
+
+/** The objects in `value` when it is a list, else none. */
+const records = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value) ? value.filter(isRecord) : []
+
+/**
+ * Every variable name a cue or effect graph reads or writes, and the names its for-each-light nodes
+ * bind for their loop body.
+ */
+function variableUsage(item: GraphJson): { used: Set<string>; loopLocals: Set<string> } {
+  const used = new Set<string>()
+  const loopLocals = new Set<string>()
+  const addName = (name: unknown): void => {
+    if (typeof name === 'string' && name) used.add(name)
+  }
+  const addSources = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      value.forEach(addSources)
+    } else if (isRecord(value)) {
+      if (value.source === 'variable') addName(value.name)
+      else Object.values(value).forEach(addSources)
+    }
+  }
+  for (const [category, nodes] of Object.entries(item.nodes ?? {})) {
+    if (category !== 'notes') addSources(nodes)
+  }
+  for (const node of records(item.nodes?.logic)) {
+    for (const field of NAME_FIELDS) addName(node[field])
+    for (const field of NAME_LIST_FIELDS) {
+      const names = node[field]
+      if (Array.isArray(names)) names.forEach(addName)
+    }
+    for (const assignment of records(node.assignments)) {
+      addName(assignment.varName)
+    }
+    for (const roll of records(node.rolls)) {
+      addName(roll.assignTo)
+      addName(roll.sourceVariable)
+    }
+    if (node.logicType === 'expression' && typeof node.expression === 'string') {
+      expressionVariables(node.expression).forEach(addName)
+    }
+    if (node.logicType === 'for-each-light') {
+      for (const field of ['currentLightVariable', 'currentIndexVariable']) {
+        const name = node[field]
+        if (typeof name === 'string' && name) loopLocals.add(name)
+      }
+    }
+  }
+  return { used, loopLocals }
+}
 
 /** Every .ts under the engine, excluding tests. */
 function engineSources(dir = SRC, acc: string[] = []): string[] {

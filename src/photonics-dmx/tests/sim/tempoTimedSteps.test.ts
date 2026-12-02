@@ -94,6 +94,54 @@ describe('the yarg-alt1 strobes', () => {
   })
 })
 
+describe('the yarg-stagekit Searchlights', () => {
+  const TEMPO_CHANGE_MS = 2000
+
+  /** Each yellow span on the front row as [start, length] in ms, with 120 BPM dropping to 60. */
+  async function yellowSpansAcrossTempoChange(): Promise<Array<[number, number]>> {
+    const sim = await CueSimulator.create({
+      library: 'yarg-stagekit',
+      frontCount: 8,
+      backCount: 0,
+      bpm: 120,
+      sampling: 'publish',
+    })
+    try {
+      sim.setCue('Searchlights')
+      sim.schedule({ at: TEMPO_CHANGE_MS, bpm: 60 })
+      const timeline = await sim.run(6000)
+      return timeline.lightOrder.front.flatMap((id) => {
+        const spans: Array<[number, number]> = []
+        let since: number | null = null
+        for (const sample of timeline.samples) {
+          const on = yellow(sample.lights[id] ?? null)
+          if (on && since === null) since = sample.timeMs
+          else if (!on && since !== null) {
+            spans.push([since, sample.timeMs - since])
+            since = null
+          }
+        }
+        return spans
+      })
+    } finally {
+      sim.dispose()
+    }
+  }
+
+  it('steps a quarter beat at the tempo of each lap it starts', async () => {
+    const spans = await yellowSpansAcrossTempoChange()
+    // The lap running when the tempo drops finishes at the old step, so the new step shows from
+    // the first lap started a full old lap after the change.
+    const before = spans.filter(([start]) => start < TEMPO_CHANGE_MS).map(([, ms]) => ms)
+    const after = spans.filter(([start]) => start >= TEMPO_CHANGE_MS + 1200).map(([, ms]) => ms)
+
+    expect(before.length).toBeGreaterThan(7)
+    expect(after.length).toBeGreaterThan(7)
+    for (const ms of before) expect(Math.abs(ms - beatMsAt(120) / 4)).toBeLessThanOrEqual(10)
+    for (const ms of after) expect(Math.abs(ms - beatMsAt(60) / 4)).toBeLessThanOrEqual(10)
+  })
+})
+
 describe('the audio-stagekit Searchlights', () => {
   /** How long each light holds yellow, with a beat every `beatMs` and `bpm` reported. */
   async function yellowSpans(bpm: number, beatMs: number): Promise<number[]> {
