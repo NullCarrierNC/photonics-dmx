@@ -27,9 +27,7 @@ jest.mock('../rendererSessionSecurity', () => ({ denyWebContentsWillNavigate: je
 import { ConfigurationManager } from '../../services/configuration/ConfigurationManager'
 import type { ControllerManager } from '../controllers/ControllerManager'
 import { WindowManager } from '../WindowManager'
-
-// Links need a privilege Windows does not give by default.
-const itWithLinks = process.platform === 'win32' ? it.skip : it
+import { itWithLinks } from '../../photonics-dmx/tests/helpers/symbolicLinks'
 
 describe('WindowManager with prefs.json held', () => {
   beforeEach(() => {

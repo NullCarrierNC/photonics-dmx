@@ -18,15 +18,13 @@ jest.mock('fs', () => {
 
 import { ConfigFile } from '../ConfigFile'
 import type { ConfigCorruptInfo } from '../configCorruptTypes'
+import { itWithLinks } from '../../../photonics-dmx/tests/helpers/symbolicLinks'
 
 type Stored = { token: string }
 
 const actualFs = jest.requireActual<typeof fs>('fs')
 const readFileSyncMock = jest.mocked(fs.readFileSync)
 const renameSyncMock = jest.mocked(fs.renameSync)
-
-// Links need a privilege Windows does not give by default.
-const itWithLinks = process.platform === 'win32' ? it.skip : it
 
 let appData: string
 let configDir: string
