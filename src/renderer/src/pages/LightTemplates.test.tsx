@@ -77,6 +77,13 @@ beforeEach(() => {
 })
 afterEach(() => cleanup())
 
+describe('Light Templates intro', () => {
+  it('names the Light Layout tab with a space before it', () => {
+    renderPage()
+    expect(document.body.textContent).toContain('available in the Light Layout tab')
+  })
+})
+
 describe('Light Templates editor modal', () => {
   it('stays closed until a light is chosen', () => {
     renderPage()

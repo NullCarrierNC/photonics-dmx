@@ -216,7 +216,7 @@ const LightTemplates = () => {
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         Here you define the types of lights in your setup and map their DMX channels. Create{' '}
         <em>one</em> light for each unique type of fixture in your setup. Follow your light's manual
-        to assign the channels. The light templates you create here will be available in the 
+        to assign the channels. The light templates you create here will be available in the{' '}
         <em>Light Layout</em> tab, where you assign the actual starting channel for each light in your rig.
       </p>
 
