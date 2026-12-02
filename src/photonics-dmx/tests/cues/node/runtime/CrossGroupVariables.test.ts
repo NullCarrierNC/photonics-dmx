@@ -7,7 +7,9 @@ import type {
   ActionNode,
   LogicNode,
   NetEventNode,
+  NetMotionNodeCueDefinition,
   NetNodeCueDefinition,
+  NodeCueMode,
   VariableDefinition,
   VariableLogicNode,
   VariableScope,
@@ -15,7 +17,9 @@ import type {
 import { CueType } from '../../../../cues/types/cueTypes'
 import type { CueData } from '../../../../cues/types/cueTypes'
 import type { AudioCueData } from '../../../../cues/types/audioCueTypes'
+import type { BaseNodeCue } from '../../../../cues/node/runtime/BaseNodeCue'
 import { LightingNodeCue } from '../../../../cues/node/runtime/LightingNodeCue'
+import { MotionNodeCue } from '../../../../cues/node/runtime/MotionNodeCue'
 import { AudioNodeCue } from '../../../../cues/node/runtime/AudioNodeCue'
 import { CueSession } from '../../../../cues/node/runtime/CueSession'
 import { ExecutionContext } from '../../../../cues/node/runtime/ExecutionContext'
@@ -144,16 +148,64 @@ function declaringCue(id: string, initialValue: number): NetNodeCueDefinition {
 }
 
 /** The cue, with a look it draws when it starts. */
-function lightingCue(groupId: string, definition: NetNodeCueDefinition): LightingNodeCue {
+function lightingCue(
+  groupId: string,
+  definition: NetNodeCueDefinition,
+  mode: NodeCueMode = 'yarg',
+): LightingNodeCue {
   const withLook: NetNodeCueDefinition = {
     ...definition,
     nodes: { ...definition.nodes, actions: [colourAction('look', 'front')] },
     connections: [...definition.connections, { from: 'ev-start', to: 'look' }],
   }
-  return new LightingNodeCue(groupId, NodeCueCompiler.compileCue(withLook, 'yarg'))
+  return new LightingNodeCue(groupId, NodeCueCompiler.compileCue(withLook, mode))
 }
 
-const seen = (cue: LightingNodeCue, sequencer: ILightingController) =>
+/** Sweeps the front heads in a circle. */
+function sweepAction(id: string): ActionNode {
+  return {
+    id,
+    type: 'action',
+    effectType: 'motion-pattern',
+    target: {
+      groups: { source: 'literal', value: 'front' },
+      filter: { source: 'literal', value: 'all' },
+    },
+    motionPattern: {
+      pattern: { source: 'literal', value: 'circle' },
+      speed: { source: 'literal', value: 1 },
+      size: { source: 'literal', value: 30 },
+    },
+    timing: {
+      waitForCondition: { source: 'literal', value: 'none' },
+      waitForTime: { source: 'literal', value: 0 },
+      duration: { source: 'literal', value: 400 },
+      waitUntilCondition: { source: 'literal', value: 'none' },
+      waitUntilTime: { source: 'literal', value: 0 },
+    },
+    layer: { source: 'literal', value: 120 },
+  }
+}
+
+/** The cue's graph as a motion program for `mode`, with a sweep it starts when it starts. */
+function motionCue(
+  groupId: string,
+  definition: NetNodeCueDefinition,
+  mode: NodeCueMode,
+): MotionNodeCue {
+  const { id, name, nodes, connections, variables } = definition
+  const motion: NetMotionNodeCueDefinition = {
+    id,
+    name,
+    kind: 'motion',
+    nodes: { ...nodes, actions: [sweepAction('sweep')] },
+    connections: [...connections, { from: 'ev-start', to: 'sweep' }],
+    variables,
+  }
+  return new MotionNodeCue(groupId, NodeCueCompiler.compileCue(motion, mode))
+}
+
+const seen = (cue: BaseNodeCue, sequencer: ILightingController) =>
   sessionOf(cue, sequencer).getCueLevelVarStore().get('seen')?.value
 
 describe('cross-group variables on lighting cues', () => {
@@ -257,6 +309,90 @@ describe('cross-group variables on lighting cues', () => {
     expect(sessionOf(b, sequencer).getCrossGroupVarStore().get('phase')?.value).toBe(first)
   })
 })
+
+describe.each<NodeCueMode>(['yarg', 'rb3'])(
+  'cross-group variables between %s lighting and motion cues',
+  (mode) => {
+    let lightManager: DmxLightManager
+    const params = { beat: 'Strong', strobeState: 'Strobe_Off' } as CueData
+
+    beforeEach(() => {
+      lightManager = new DmxLightManager(createMockLightingConfig())
+    })
+
+    it('a motion cue reads what a lighting cue in another group wrote', () => {
+      const writer = lightingCue('groupA', writerCue('cue-writer', 5), mode)
+      const reader = motionCue('groupB', readerCue('motion-reader', 5), mode)
+      const sequencer = fakeLightingController()
+
+      writer.execute(params, sequencer, lightManager)
+      reader.execute(params, sequencer, lightManager)
+
+      expect(seen(reader, sequencer)).toBe(1)
+      expect(sessionOf(reader, sequencer).getCrossGroupVarStore()).toBe(
+        sessionOf(writer, sequencer).getCrossGroupVarStore(),
+      )
+    })
+
+    it('a lighting cue reads what a motion cue in another group wrote', () => {
+      const writer = motionCue('groupA', writerCue('motion-writer', 5), mode)
+      const reader = lightingCue('groupB', readerCue('cue-reader', 5), mode)
+      const sequencer = fakeLightingController()
+
+      writer.execute(params, sequencer, lightManager)
+      reader.execute(params, sequencer, lightManager)
+
+      expect(seen(reader, sequencer)).toBe(1)
+    })
+
+    it('keeps the value through a motion cue stop', () => {
+      const writer = motionCue('groupA', writerCue('motion-writer', 5), mode)
+      const reader = lightingCue('groupB', readerCue('cue-reader', 5), mode)
+      const sequencer = fakeLightingController()
+      writer.execute(params, sequencer, lightManager)
+
+      writer.onStopEveryRig()
+      reader.execute(params, sequencer, lightManager)
+
+      expect(seen(reader, sequencer)).toBe(1)
+    })
+
+    it('a motion cue-group variable stays with its own cue', () => {
+      const writer = lightingCue('groupA', writerCue('cue-writer', 5, 'cue-group'), mode)
+      const reader = motionCue('groupB', readerCue('motion-reader', 5, 'cue-group'), mode)
+      const sequencer = fakeLightingController()
+
+      writer.execute(params, sequencer, lightManager)
+      reader.execute(params, sequencer, lightManager)
+
+      expect(seen(reader, sequencer)).toBe(0)
+    })
+
+    it('keeps each rig to its own value', () => {
+      const writer = lightingCue('groupA', writerCue('cue-writer', 5), mode)
+      const reader = motionCue('groupB', readerCue('motion-reader', 5), mode)
+      const rigA = fakeLightingController()
+      const rigB = fakeLightingController()
+
+      writer.execute(params, rigA, lightManager)
+      reader.execute(params, rigB, lightManager)
+
+      expect(seen(reader, rigB)).toBe(0)
+    })
+
+    it('drops the value with the sequencer when only a motion cue ran on it', () => {
+      const writer = motionCue('groupA', writerCue('motion-writer', 5), mode)
+      const sequencer = fakeLightingController()
+      writer.execute(params, sequencer, lightManager)
+
+      writer.releaseSequencer(sequencer)
+      const reader = lightingCue('groupB', readerCue('cue-reader', 5), mode)
+      reader.execute(params, sequencer, lightManager)
+
+      expect(seen(reader, sequencer)).toBe(0)
+    })
+  },
+)
 
 describe('CueSession cross-group store', () => {
   it('routes each declared scope to its own store, keeping a value already there', () => {
