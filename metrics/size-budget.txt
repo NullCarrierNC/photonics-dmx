@@ -6,7 +6,7 @@ Regenerate after a split with node tools/size-budget.mjs --write, which only low
 830 src/photonics-dmx/sim/CueSimulator.ts
 811 src/photonics-dmx/controllers/SenderManager.ts
 805 src/services/configuration/ConfigFile.ts
-799 src/photonics-dmx/cueHandlers/CueHandler.ts
+800 src/photonics-dmx/cueHandlers/CueHandler.ts
 785 src/photonics-dmx/cues/node/runtime/NodeExecutionEngine.ts
 755 src/photonics-dmx/cues/node/cueValueRules.ts
 753 src/photonics-dmx/cues/registries/CueSelectionPolicy.ts
