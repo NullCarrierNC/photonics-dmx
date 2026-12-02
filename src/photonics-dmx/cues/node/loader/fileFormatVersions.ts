@@ -145,46 +145,20 @@ function drawTransparentAsBlack(graphs: readonly JsonObject[]): string | null {
     : null
 }
 
-/**
- * Format version 1 waited a Wait For delay once whatever its count, so a literal count other than 1
- * on one, 0 and fractions included, reads as 1.
- */
-function countDelayWaitsOnce(graphs: readonly JsonObject[]): string | null {
-  const changed = new Set<string>()
-  for (const { action, graph } of actionsOf(graphs)) {
-    const timing = isObject(action.timing) ? action.timing : null
-    const condition = timing?.waitForCondition
-    if (!isObject(condition) || condition.source !== 'literal' || condition.value !== 'delay')
-      continue
-    const count = timing?.waitForConditionCount
-    if (!isObject(count) || count.source !== 'literal' || typeof count.value !== 'number') continue
-    if (count.value === 1) continue
-    count.value = 1
-    changed.add(graph)
-  }
-  return changed.size > 0
-    ? `A Wait For delay counted other than once in ${[...changed].join(', ')} now waits once, as it did in older versions.`
-    : null
-}
-
 const notesOf = (notes: ReadonlyArray<string | null>): string[] =>
   notes.filter((note): note is string => note !== null)
 
 /**
  * Version 1 to 2. A version 1 file an older release wrote, as {@link isOlderReleaseFile} picks it
- * out, reads transparent as black and counts a Wait For delay once. Any other version 1 file is a
- * library a later build shipped on the version 2 rules, and takes the version alone.
+ * out, reads transparent as black. Any other version 1 file is a library a later build shipped on
+ * the version 2 rules, and takes the version alone.
  */
 const fromVersion1: FormatStep = {
   from: 1,
   apply(file, { kind }) {
     if (!isOlderReleaseFile(kind, file)) return []
     const graphs = graphsOf(file)
-    return notesOf([
-      drawTransparentAsBlack(graphs),
-      holdTransparentAsBlack(file, graphs),
-      countDelayWaitsOnce(graphs),
-    ])
+    return notesOf([drawTransparentAsBlack(graphs), holdTransparentAsBlack(file, graphs)])
   },
 }
 

@@ -10,8 +10,11 @@ const CUES = { kind: 'cues' } as const
 
 const lit = (value: unknown) => ({ source: 'literal', value })
 
-/** A cue file holding each value the version 1 rules read differently from the version 2 rules. */
-const versionOneFile = (fields: object = {}) => ({
+/**
+ * A cue file holding each value the version 1 rules read differently from the version 2 rules, with
+ * a Wait For delay counted `count` times.
+ */
+const versionOneFile = (fields: object = {}, count: object = lit(3)) => ({
   version: 1,
   mode: 'yarg',
   group: {
@@ -32,7 +35,7 @@ const versionOneFile = (fields: object = {}) => ({
             timing: {
               waitForCondition: lit('delay'),
               waitForTime: lit(100),
-              waitForConditionCount: lit(3),
+              waitForConditionCount: count,
             },
           },
         ],
@@ -60,7 +63,6 @@ describe('bringForward', () => {
       notes: [
         "Transparent above opacity 0 in 'Intro' now reads black at that opacity, as it did in older versions.",
         "Transparent through a variable, a colour list or an effect parameter in 'My cues' now reads black, as it did in older versions.",
-        "A Wait For delay counted other than once in 'Intro' now waits once, as it did in older versions.",
       ],
       versionRaised: true,
     })
@@ -68,7 +70,19 @@ describe('bringForward', () => {
     expect(file.group.variables[0]!.initialValue).toBe('black')
     const [action] = file.cues[0]!.nodes.actions
     expect(action!.color.name).toEqual(lit('black'))
-    expect(action!.timing.waitForConditionCount).toEqual(lit(1))
+  })
+
+  it.each([
+    ['a literal count', lit(3)],
+    ['a count a variable holds', { source: 'variable', name: 'repeats' }],
+  ])('keeps %s on a Wait For delay in a version 1 user file', (_name, count) => {
+    const file = versionOneFile({}, count)
+    const [action] = file.cues[0]!.nodes.actions
+    const timingBefore = structuredClone(action!.timing)
+
+    bringForward(file, CUES)
+
+    expect(action!.timing).toEqual(timingBefore)
   })
 
   it('reads a library v0.7.0-alpha.7 shipped on the older rules and sets it to version 2', () => {
@@ -77,7 +91,7 @@ describe('bringForward', () => {
 
     const result = bringForward(file, CUES)
 
-    expect(result.notes).toHaveLength(3)
+    expect(result.notes).toHaveLength(2)
     expect(result.versionRaised).toBe(true)
   })
 
