@@ -17,6 +17,7 @@ import {
   foldStraySenderFlatKeys,
   healStoredAudioConfig,
   healStoredAudioGameMode,
+  healStoredBrightness,
   healStoredClockRate,
   healStoredNotices,
   healStoredPreferenceBounds,
@@ -69,8 +70,10 @@ export class PreferencesConfigFile extends ConfigFile<AppPreferences> {
                   healStoredSenderConfigs(
                     foldStraySenderFlatKeys(
                       healStoredPreferenceBounds(
-                        repairCueDomains(
-                          healStoredPreviousReleaseFields(seedMissingRequiredPrefs(data)),
+                        healStoredBrightness(
+                          repairCueDomains(
+                            healStoredPreviousReleaseFields(seedMissingRequiredPrefs(data)),
+                          ),
                         ),
                       ),
                     ),
