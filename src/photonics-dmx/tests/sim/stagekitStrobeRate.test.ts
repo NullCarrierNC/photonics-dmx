@@ -12,6 +12,12 @@ type FastStrobe = keyof typeof NOTE_VALUE
 const MEASURE_FROM_MS = 1200
 const MEASURE_TO_MS = 3200
 
+/**
+ * The fewest flashes a second a strobe held at the shortest flash shows over the measured span,
+ * a little under the 16.5 it shows, so a strobe that goes dark or slows to a longer note fails.
+ */
+const MIN_CAPPED_RATE = 15
+
 /** The flash rate a strobe asks for at this tempo, in flashes per second. */
 function askedRate(cue: FastStrobe, bpm: number): number {
   const noteMs = ((60000 / bpm) * 4) / NOTE_VALUE[cue]
@@ -82,6 +88,9 @@ describe('yarg-stagekit fast strobes', () => {
       expect(fastest).toBeGreaterThanOrEqual(fast)
       expect(fast).toBeLessThanOrEqual(askedRate('Strobe_Fast', bpm))
       expect(fastest).toBeLessThanOrEqual(askedRate('Strobe_Fastest', bpm))
+      // Both ask for more than the shortest flash allows, which holds them at 16.5 a second here.
+      expect(fast).toBeGreaterThanOrEqual(MIN_CAPPED_RATE)
+      expect(fastest).toBeGreaterThanOrEqual(MIN_CAPPED_RATE)
     },
   )
 })

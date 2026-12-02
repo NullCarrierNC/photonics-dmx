@@ -1,4 +1,6 @@
 /** @jest-environment jsdom */
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import { describe, expect, it, jest } from '@jest/globals'
 import { screen } from '@testing-library/react'
 import { renderWithProviders } from '@renderer/tests/helpers/renderWithProviders'
@@ -15,8 +17,13 @@ jest.mock(
     ).ipcApiMock,
 )
 
-/** The bar App draws the header on. */
-const HEADER_BAR = 'h-16 bg-gray-800 dark:bg-gray-950 text-white'
+/** The classes on the bar App draws the header on, read from App itself. */
+const HEADER_BAR = ((): string => {
+  const app = readFileSync(join(__dirname, '../App.tsx'), 'utf8')
+  const bar = /className="([^"]+)">\s*<HeaderProjects \/>/.exec(app)
+  if (!bar) throw new Error('App.tsx draws no bar around <HeaderProjects />')
+  return bar[1]
+})()
 
 function renderOnBar(): void {
   renderWithProviders(

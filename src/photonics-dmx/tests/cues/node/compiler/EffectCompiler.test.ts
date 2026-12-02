@@ -9,6 +9,7 @@ import type {
   EffectDefinition,
   EffectEventListenerNode,
   NodeGraph,
+  VariableDefinition,
   YargEffectDefinition,
 } from '../../../../cues/types/nodeCueTypes'
 
@@ -178,22 +179,25 @@ describe('EffectCompiler', () => {
       )
     })
 
-    it('should compile effect with parameter variables', () => {
+    it('takes as parameters only the variables marked as parameters', () => {
+      const speedParam: VariableDefinition = {
+        name: 'speedParam',
+        type: 'number',
+        scope: 'cue',
+        initialValue: 100,
+        isParameter: true,
+      }
       const effect = buildYargEffect({
         variables: [
-          {
-            name: 'speedParam',
-            type: 'number',
-            scope: 'cue',
-            initialValue: 100,
-            isParameter: true,
-          },
+          speedParam,
+          { name: 'step', type: 'number', scope: 'cue', initialValue: 0 },
+          { name: 'hold', type: 'number', scope: 'cue', initialValue: 0, isParameter: false },
         ],
       })
 
       const compiled = EffectCompiler.compile(effect)
-      expect(compiled).toBeDefined()
-      // Parameters are derived from variables with isParameter: true
+      expect([...compiled.parameters.keys()]).toEqual(['speedParam'])
+      expect(compiled.parameters.get('speedParam')).toEqual(speedParam)
     })
   })
 

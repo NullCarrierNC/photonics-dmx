@@ -156,7 +156,7 @@ describe('EffectExecutionEngine', () => {
       expect(varStore.get('color')).toEqual({ type: 'string', value: 'blue' })
     })
 
-    it('should use default values when parameters not provided', async () => {
+    it('gives a parameter the caller leaves out its declared initial value', async () => {
       const effect: YargEffectDefinition = {
         id: 'test-effect',
         mode: 'yarg',
@@ -173,48 +173,69 @@ describe('EffectExecutionEngine', () => {
         ],
         nodes: {
           events: [],
-          actions: [],
-          logic: [],
-          eventRaisers: [
+          actions: [
             {
-              id: 'raiser-1',
-              type: 'event-raiser',
-              eventName: 'test-event',
-              label: 'Raise Event',
-              inputs: [],
-              outputs: [],
+              id: 'action-1',
+              type: 'action',
+              effectType: 'set-color',
+              target: {
+                groups: { source: 'literal', value: 'front' },
+                filter: { source: 'literal', value: 'all' },
+              },
+              color: {
+                name: { source: 'literal', value: 'white' },
+                brightness: { source: 'literal', value: 'medium' },
+                blendMode: { source: 'literal', value: 'replace' },
+              },
+              timing: {
+                waitForCondition: { source: 'literal', value: 'none' },
+                waitForTime: { source: 'literal', value: 0 },
+                duration: { source: 'literal', value: 0 },
+                waitUntilCondition: { source: 'literal', value: 'delay' },
+                waitUntilTime: { source: 'variable', name: 'localSpeed' },
+                easing: { source: 'literal', value: 'linear' },
+                level: { source: 'literal', value: 1 },
+              },
+              layer: { source: 'literal', value: 0 },
             },
           ],
+          logic: [],
+          eventRaisers: [],
           eventListeners: [],
           effectListeners: [
             {
               id: 'listener-1',
               type: 'effect-listener',
               label: 'Entry',
-              outputs: ['raiser-1'],
+              outputs: ['action-1'],
             },
           ],
         },
-        events: [{ name: 'test-event', description: '' }],
-        connections: [{ from: 'listener-1', to: 'raiser-1' }],
+        connections: [{ from: 'listener-1', to: 'action-1' }],
         layout: { nodePositions: {} },
       }
 
-      const compiledEffect = EffectCompiler.compile(effect)
-      const parameterValues: Record<string, VariableValue> = {} // Missing 'speed'
+      const holds: number[] = []
+      const record = (_name: string, submitted: { transitions: { waitUntilTime: number }[] }) => {
+        holds.push(...submitted.transitions.map(({ waitUntilTime }) => waitUntilTime))
+        return true
+      }
+      mockSequencer.addEffectUnblockedNameWithCallback.mockImplementation(record)
+      mockSequencer.setEffectUnblockedNameWithCallback.mockImplementation(record)
 
       const engine = new EffectExecutionEngine(
-        compiledEffect,
+        EffectCompiler.compile(effect),
         mockSequencer,
         mockLightManager,
         noopRuntimeBroadcaster(),
-        new Map(Object.entries(parameterValues)),
+        new Map(),
         createCueData(),
         { callerMode: 'yarg', unknownValues: new UnknownValueWarnings('test', true) },
       )
 
-      // Should not throw
-      expect(() => engine.triggerEffect(createCueData())).not.toThrow()
+      await engine.triggerEffect(createCueData())
+
+      expect(holds).toEqual([100])
     })
 
     it('preserves delay timing and color in transitions when params are delay and 500/200', async () => {
