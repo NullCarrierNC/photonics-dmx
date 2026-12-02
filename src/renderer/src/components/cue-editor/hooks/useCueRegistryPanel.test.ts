@@ -1,28 +1,44 @@
 /** @jest-environment jsdom */
-import { act, renderHook } from '@testing-library/react'
+import { createElement } from 'react'
+import { act, render, renderHook, screen } from '@testing-library/react'
 import { describe, expect, it, jest } from '@jest/globals'
 import { useCueRegistryPanel } from './useCueRegistryPanel'
+import VariableSelect from '../components/node-editors/logic/VariableSelect'
 import type { EditorDocument } from '../lib/types'
 import type { VariableDefinition } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 
 type Args = Parameters<typeof useCueRegistryPanel>[0]
 
-const cueDoc = (): EditorDocument =>
+/**
+ * A cue document whose selected cue declares `cueVars`. A second cue with `otherLogic` follows it
+ * when that logic is given.
+ */
+const cueDoc = (
+  cueVars: Record<string, unknown>[] = [
+    { name: 'cvar', type: 'string', scope: 'cue', validValues: ['a'] },
+  ],
+  otherLogic?: Record<string, unknown>[],
+): EditorDocument =>
   ({
     mode: 'cue',
     path: '/cues/file.json',
     file: {
       mode: 'yarg',
-      group: { id: 'g', name: 'Group', variables: [{ name: 'gvar', type: 'number' }] },
+      group: {
+        id: 'g',
+        name: 'Group',
+        variables: [{ name: 'gvar', type: 'number', scope: 'cue-group' }],
+      },
       cues: [
         {
           id: 'cue-1',
           kind: 'lighting',
-          variables: [{ name: 'cvar', type: 'string', validValues: ['a'] }],
+          variables: cueVars,
           events: [{ name: 'evt' }],
           effects: [{ effectId: 'fx-1', name: 'Pulse', effectFileId: 'effects-a' }],
           nodes: { logic: [] },
         },
+        ...(otherLogic ? [{ id: 'cue-2', kind: 'lighting', nodes: { logic: otherLogic } }] : []),
       ],
     },
   }) as unknown as EditorDocument
@@ -74,6 +90,42 @@ describe('useCueRegistryPanel', () => {
           expect.objectContaining({ name: 'gvar', scope: 'cue-group' }),
           expect.objectContaining({ name: 'cvar', scope: 'cue', validValues: ['a'] }),
         ]),
+      )
+    })
+
+    it('carries the scope each cue variable declares', () => {
+      const { rendered } = setup({
+        editorDoc: cueDoc([
+          { name: 'own', type: 'number', scope: 'cue' },
+          { name: 'shared', type: 'number', scope: 'cue-group' },
+          { name: 'phase', type: 'number', scope: 'cross-group' },
+        ]),
+      })
+
+      expect(rendered.result.current.availableVariables).toEqual([
+        expect.objectContaining({ name: 'gvar', scope: 'cue-group' }),
+        expect.objectContaining({ name: 'own', scope: 'cue' }),
+        expect.objectContaining({ name: 'shared', scope: 'cue-group' }),
+        expect.objectContaining({ name: 'phase', scope: 'cross-group' }),
+      ])
+    })
+
+    it('shows a cross-group cue variable as cross-group in a variable picker', () => {
+      const { rendered } = setup({
+        editorDoc: cueDoc([{ name: 'phase', type: 'number', scope: 'cross-group' }]),
+      })
+
+      render(
+        createElement(VariableSelect, {
+          label: 'Variable',
+          value: '',
+          onChange: jest.fn(),
+          variables: rendered.result.current.availableVariables,
+        }),
+      )
+
+      expect(screen.getByRole('option', { name: /^phase/ })).toHaveTextContent(
+        'phase (cross-group)',
       )
     })
 
@@ -155,6 +207,19 @@ describe('useCueRegistryPanel', () => {
       })
       expect(groups).toEqual(['front', 'back'])
     })
+
+    it('reads a cross-group cue variable, as the pickers list it, from every cue of the file', () => {
+      const { rendered } = setup({
+        editorDoc: cueDoc(
+          [{ name: 'allLights', type: 'light-array', scope: 'cross-group' }],
+          [allLights],
+        ),
+      })
+
+      const listed = rendered.result.current.availableVariables.find((v) => v.name === 'allLights')
+      if (!listed) throw new Error('expected the variable in the picker list')
+      expect(rendered.result.current.lightArrayGroups(listed)).toEqual(['front', 'back'])
+    })
   })
 
   describe('derivation in effect mode', () => {
@@ -217,6 +282,22 @@ describe('useCueRegistryPanel', () => {
         variables: [expect.objectContaining({ name: 'cvar', validValues: ['y'] })],
       })
     })
+
+    it.each(['cue-group', 'cross-group'] as const)(
+      'syncs valid values onto a cue variable declared %s in the cue that declares it',
+      (scope) => {
+        const { rendered, updateGroupMeta, updateCueMetadata } = setup({
+          editorDoc: cueDoc([{ name: 'part', type: 'string', scope }]),
+        })
+
+        act(() => rendered.result.current.handleSyncVariableValidValues('part', scope, ['x']))
+
+        expect(updateGroupMeta).not.toHaveBeenCalled()
+        expect(updateCueMetadata).toHaveBeenCalledWith({
+          variables: [expect.objectContaining({ name: 'part', validValues: ['x'] })],
+        })
+      },
+    )
 
     it('writes events and effects onto the cue', () => {
       const { rendered, updateCueMetadata } = setup()

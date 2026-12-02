@@ -2,6 +2,7 @@ import React, { useId } from 'react'
 import type {
   ActionNode,
   NodeCueMode,
+  VariableScope,
 } from '../../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import { literalIssue } from '../../../../../../../photonics-dmx/cues/node/cueValueRules'
 import { getActionWaitOptions } from '../../../lib/options'
@@ -71,7 +72,7 @@ type ActionTimingSectionProps = {
   updateTiming: (partial: Partial<ActionNode['timing']>) => void
   activeMode: NodeCueMode
   selectedActionHasEventParent: boolean
-  availableVariables: { name: string; type: string; scope: 'cue' | 'cue-group' }[]
+  availableVariables: { name: string; type: string; scope: VariableScope }[]
 }
 
 const ActionTimingSection: React.FC<ActionTimingSectionProps> = ({

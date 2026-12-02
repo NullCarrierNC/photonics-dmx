@@ -1,12 +1,13 @@
 import React from 'react'
 import type { ValueIssue } from '../../../../../../photonics-dmx/cues/node/cueValueRules'
+import type { VariableScope } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import { issueAttributes } from './FieldIssue'
 
 /** A variable a field may read, as the file declares it. */
 export interface VariableOption {
   name: string
   type: string
-  scope: 'cue' | 'cue-group'
+  scope: VariableScope
   validValues?: string[]
 }
 

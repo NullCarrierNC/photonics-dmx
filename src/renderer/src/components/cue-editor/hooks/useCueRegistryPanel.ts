@@ -3,6 +3,7 @@ import type { Node } from 'reactflow'
 import type {
   NodeCueMode,
   VariableDefinition,
+  VariableScope,
   EventDefinition,
   EffectReference,
   YargEffectDefinition,
@@ -69,7 +70,7 @@ export function useCueRegistryPanel({
   )
 
   const handleSyncVariableValidValues = useCallback(
-    (varName: string, scope: 'cue' | 'cue-group', validValues: string[]) => {
+    (varName: string, scope: VariableScope, validValues: string[]) => {
       if (!editorDoc) return
 
       if (editorDoc.mode === 'effect') {
@@ -79,7 +80,11 @@ export function useCueRegistryPanel({
         updateEffectMetadata({ variables: vars })
       } else {
         const cueFile = editorDoc.file
-        if (scope === 'cue-group') {
+        // A cue may declare a variable at group scope too, so the group list holds it only when it
+        // names it.
+        const declaredByGroup =
+          scope === 'cue-group' && (cueFile.group.variables ?? []).some((v) => v.name === varName)
+        if (declaredByGroup) {
           const groupVars = (cueFile.group.variables ?? []).map((v) =>
             v.name === varName ? { ...v, validValues: [...validValues] } : v,
           )
@@ -160,7 +165,7 @@ export function useCueRegistryPanel({
     const cueVars = (currentCue?.variables ?? []).map((v) => ({
       name: v.name,
       type: v.type,
-      scope: 'cue' as const,
+      scope: v.scope,
       validValues: v.validValues,
     }))
 

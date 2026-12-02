@@ -17,6 +17,7 @@ import type {
   YargEffectDefinition,
   AudioEffectDefinition,
   NotesNode,
+  VariableScope,
 } from '../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { EditorMode, NotesVariant } from '../lib/types'
 import type { EditorNode, EventOption } from '../lib/types'
@@ -43,7 +44,7 @@ type Props = {
   availableVariables: {
     name: string
     type: string
-    scope: 'cue' | 'cue-group'
+    scope: VariableScope
     validValues?: string[]
   }[]
   availableEvents?: string[]
@@ -54,11 +55,7 @@ type Props = {
   /** The band of kept layers the cue being edited draws on by design. */
   ownedLayer?: ReservedLayerUse
   currentEffect?: YargEffectDefinition | AudioEffectDefinition | null
-  onSyncVariableValidValues?: (
-    varName: string,
-    scope: 'cue' | 'cue-group',
-    validValues: string[],
-  ) => void
+  onSyncVariableValidValues?: (varName: string, scope: VariableScope, validValues: string[]) => void
   addEventNode: (
     option: EventOption<NetEventNode['eventType'] | AudioEventNode['eventType']>,
   ) => void

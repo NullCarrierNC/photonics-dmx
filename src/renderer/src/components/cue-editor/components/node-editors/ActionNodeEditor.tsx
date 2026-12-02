@@ -6,6 +6,7 @@ import type {
   NodeCueMode,
   NodePositionSetting,
   PositionMode,
+  VariableScope,
 } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import { getEffectTypesForCueKind } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import { createDefaultActionTiming } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
@@ -55,7 +56,7 @@ interface ActionNodeEditorProps {
   cueKind: NodeCueKind
   editorMode: EditorMode
   selectedActionHasEventParent: boolean
-  availableVariables: { name: string; type: string; scope: 'cue' | 'cue-group' }[]
+  availableVariables: { name: string; type: string; scope: VariableScope }[]
   /** The band of kept layers the cue draws on by design. */
   ownedLayer?: ReservedLayerUse
   updateNode: (updates: Partial<ActionNode>) => void
