@@ -91,7 +91,10 @@ export class YargNetworkListener extends EventEmitter {
   private lastFallbackFireAt = 0
   /** Polls for the fallback condition independently of incoming packets (covers YARG going silent). */
   private fallbackTimer: NodeJS.Timeout | null = null
-  /** Moves a lighting cue held past its lifetime to another group on the next beat. */
+  /**
+   * Moves a lighting cue held past its lifetime to another group on the next beat, and the
+   * Fallback on the next fallback poll.
+   */
   private readonly cueLifetime: CueLifetime
   /**
    * Stops a strobe once YARG has been silent for the window, in every scene and setting, and
@@ -247,10 +250,12 @@ export class YargNetworkListener extends EventEmitter {
    * Fire the auto Fallback cue when a song is playing and no *driving* YARG lighting cue has been
    * received within the configured window, i.e. YARG has gone silent, or is only streaming a
    * continuing run of blackout / no-cue cues (the first blackout of a run still counts as driving;
-   * see isNonDrivingCueType). Re-fires every window so the registry can re-select a (possibly
-   * different) implementation. Runs independently of incoming packets so it still triggers when
-   * YARG stops sending entirely. Only fires during Gameplay and never while paused; a Fallback Time
-   * of 0 disables it.
+   * see isNonDrivingCueType). Re-fires every window, and each re-fire keeps the implementation the
+   * Fallback already has. Max Cue Time is timed from when the Fallback's current pick began, and
+   * once it has run the poll expires that pick and fires again, so the registry may pick another
+   * library's Fallback. The poll stands in for the beat, since the Fallback runs on wall-clock
+   * time. Runs independently of incoming packets so it still triggers when YARG stops sending
+   * entirely. Only fires during Gameplay and never while paused; a Fallback Time of 0 disables it.
    */
   private checkFallback(): void {
     const fallbackMs = this.getFallbackCueTimeMs()
@@ -265,13 +270,21 @@ export class YargNetworkListener extends EventEmitter {
       return
     }
     const now = monotonicNowMs()
-    const reference = this.fallbackActive ? this.lastFallbackFireAt : this.lastCueReceivedAt
-    if (now - reference < fallbackMs) {
-      return
+    if (this.fallbackActive) {
+      if (this.cueLifetime.expires(CueType.Fallback, true, now)) {
+        this.cueHandler.expireCueSelection(CueType.Fallback)
+      } else if (now - this.lastFallbackFireAt < fallbackMs) {
+        return
+      }
+    } else {
+      if (now - this.lastCueReceivedAt < fallbackMs) {
+        return
+      }
+      this.fallbackActive = true
+      // The Fallback's first pick starts its lifetime.
+      this.cueLifetime.expires(CueType.Fallback, true, now)
     }
-    this.fallbackActive = true
     this.lastFallbackFireAt = now
-    this.cueLifetime.reset()
     log.info('YARG: Fallback cue triggered (no new lighting cue within fallback window)')
     this.cueHandler.stopActiveStrobe()
     this.cueHandler.stopStarPower()
@@ -357,7 +370,7 @@ export class YargNetworkListener extends EventEmitter {
     this.emit('yarg-error', {
       type: 'datagram-version-newer',
       severity: 'warning' as const,
-      message: `YARG datagram version ${datagramVersion} is newer than this build supports (${MAX_KNOWN_DATAGRAM_VERSION}). Lighting may not work correctly — check for a Photonics update.`,
+      message: `YARG datagram version ${datagramVersion} is newer than this build supports (${MAX_KNOWN_DATAGRAM_VERSION}). Lighting may not work correctly. Check for a Photonics update.`,
       datagramVersion,
     })
   }
