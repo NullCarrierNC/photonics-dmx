@@ -1,4 +1,5 @@
 import { DEFAULT_PREFERENCES, type AppPreferences } from './configurationDefaults'
+import { applyLegacySenderFlatToNested, LEGACY_FLAT_SENDER_PREF_KEYS } from './legacySenderFlatKeys'
 import { isPlainObject } from '../../shared/plainObject'
 import { DEFAULT_BRIGHTNESS_LEVELS } from '../../shared/brightnessLevels'
 import { isRb3SwitchTimerBound } from '../../shared/rb3SwitchTimer'
@@ -39,79 +40,6 @@ export const LEGACY_FLAT_CUE_PREF_KEYS = new Set<string>([
   'activeYargMotionCueRef',
   'cueGroupSelectionMode',
 ])
-
-/** v2 flat USB sender fields, merged into `enttecProConfig` / `openDmxConfig` (never left top-level in v4). */
-export const LEGACY_FLAT_SENDER_PREF_KEYS = new Set<string>([
-  'enttecProPort',
-  'openDmxPort',
-  'openDmxSpeed',
-])
-
-/**
- * Merges legacy flat Enttec / OpenDMX port fields from `src` into nested config on `out`.
- * Does not copy `enttecProPort` / `openDmxPort` / `openDmxSpeed` to the return value; callers
- * use this after excluding those keys from top-level `pick` merge, or to fix straggler v4 files.
- */
-export function applyLegacySenderFlatToNested(
-  src: Record<string, unknown>,
-  out: AppPreferences,
-): AppPreferences {
-  const defaultEnttec: NonNullable<AppPreferences['enttecProConfig']> = {
-    port: DEFAULT_PREFERENCES.enttecProConfig!.port,
-    dmxSpeed: DEFAULT_PREFERENCES.enttecProConfig!.dmxSpeed,
-  }
-  const defaultOpen: NonNullable<AppPreferences['openDmxConfig']> = {
-    port: DEFAULT_PREFERENCES.openDmxConfig!.port,
-    dmxSpeed: DEFAULT_PREFERENCES.openDmxConfig!.dmxSpeed,
-  }
-
-  const next: AppPreferences = { ...out }
-
-  const enttec = next.enttecProConfig
-  if (!enttec) {
-    const port = typeof src.enttecProPort === 'string' ? src.enttecProPort : ''
-    next.enttecProConfig = { ...defaultEnttec, port }
-  } else if (typeof enttec.port !== 'string') {
-    const legacyPort = typeof src.enttecProPort === 'string' ? src.enttecProPort : ''
-    next.enttecProConfig = {
-      ...defaultEnttec,
-      ...enttec,
-      port: typeof enttec.port === 'string' ? enttec.port : legacyPort,
-    }
-  } else if (
-    enttec.port === '' &&
-    typeof src.enttecProPort === 'string' &&
-    src.enttecProPort.length > 0
-  ) {
-    next.enttecProConfig = { ...enttec, port: src.enttecProPort }
-  }
-
-  const legacyDmxPort = src.openDmxPort
-  const legacySpeed = src.openDmxSpeed
-  const o = next.openDmxConfig
-    ? { ...next.openDmxConfig }
-    : { port: defaultOpen.port, dmxSpeed: defaultOpen.dmxSpeed }
-  if (typeof o.port !== 'string') {
-    o.port = typeof legacyDmxPort === 'string' ? legacyDmxPort : defaultOpen.port
-  } else if (o.port === '' && typeof legacyDmxPort === 'string' && legacyDmxPort.length > 0) {
-    o.port = legacyDmxPort
-  }
-  if (typeof o.dmxSpeed !== 'number' || Number.isNaN(o.dmxSpeed)) {
-    o.dmxSpeed =
-      typeof legacySpeed === 'number' && !Number.isNaN(legacySpeed)
-        ? Math.round(legacySpeed)
-        : defaultOpen.dmxSpeed
-  } else if (
-    o.dmxSpeed === defaultOpen.dmxSpeed &&
-    typeof legacySpeed === 'number' &&
-    !Number.isNaN(legacySpeed)
-  ) {
-    o.dmxSpeed = Math.round(legacySpeed)
-  }
-  next.openDmxConfig = o
-
-  return next
-}
 
 function isStringArray(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === 'string')
@@ -517,15 +445,6 @@ function pickNonLegacyTopLevel(src: Record<string, unknown>): Partial<AppPrefere
     o[k] = v
   }
   return o as Partial<AppPreferences>
-}
-
-export function hasStraySenderFlatKeys(legacy: Record<string, unknown>): boolean {
-  for (const k of LEGACY_FLAT_SENDER_PREF_KEYS) {
-    if (k in legacy) {
-      return true
-    }
-  }
-  return false
 }
 
 function buildFromFlatV3IfNeeded(

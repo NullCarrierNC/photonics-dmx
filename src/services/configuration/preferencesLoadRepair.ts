@@ -9,7 +9,7 @@ import {
   applyLegacySenderFlatToNested,
   hasStraySenderFlatKeys,
   LEGACY_FLAT_SENDER_PREF_KEYS,
-} from './preferencesMigration'
+} from './legacySenderFlatKeys'
 import {
   normalizeEnttecProDmxSpeedHz,
   normalizeOpenDmxSpeedHz,

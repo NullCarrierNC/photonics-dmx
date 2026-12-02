@@ -1,6 +1,6 @@
 import { DEFAULT_PREFERENCES } from '../configurationDefaults'
+import { applyLegacySenderFlatToNested } from '../legacySenderFlatKeys'
 import {
-  applyLegacySenderFlatToNested,
   migratePrefsV3ToV4,
   migratePrefsV4ToV5,
   migratePrefsV5ToV6,
