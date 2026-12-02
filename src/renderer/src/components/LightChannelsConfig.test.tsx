@@ -265,6 +265,18 @@ describe('LightChannelsConfig master dimmer', () => {
     expect(lastLight(onChange).channels.masterDimmer).toBe(20)
   })
 
+  it('shows a light with no address as an empty box and takes 1 typed into it', () => {
+    const { onChange } = renderCard({
+      light: light({ channels: { masterDimmer: 0, red: 0, green: 0, blue: 0 } }),
+    })
+
+    expect(masterDimmerInput().value).toBe('')
+    commitMasterDimmer('1')
+
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(lastLight(onChange).channels).toEqual({ masterDimmer: 1, red: 2, green: 3, blue: 4 })
+  })
+
   it('does not carry the notice onto a different light', () => {
     const { rerender } = renderCard()
     commitMasterDimmer('999')
@@ -661,5 +673,23 @@ describe('LightChannelsConfig on a custom light', () => {
       { type: 'dimmer', channel: 103 },
     ])
     expect(lastLight(onChange).channels).toEqual({})
+  })
+
+  it('takes 1 as the address of a light with none', () => {
+    const unaddressed = customLight({
+      id: 'l1',
+      fixtureId: 't1',
+      extraChannels: [
+        { type: 'red', channel: 0 },
+        { type: 'green', channel: 0 },
+        { type: 'dimmer', channel: 0 },
+      ],
+    })
+    const { onChange } = renderCard({ light: unaddressed, templates: [customTemplate] })
+
+    expect(masterDimmerInput().value).toBe('')
+    commitMasterDimmer('1')
+
+    expect(lastLight(onChange).extraChannels).toEqual(rows)
   })
 })

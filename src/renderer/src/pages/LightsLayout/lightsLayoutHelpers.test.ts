@@ -58,7 +58,7 @@ describe('lightingConfigsEqual', () => {
   it('treats a light without strobeValues as unequal to one where it is materialized', () => {
     // The editor builds lights without `strobeValues`; the backend materializes that key on read
     // (template-sync). fast-deep-equal treats an absent key as different from a present one, so a
-    // raw config never equals its normalized form — which is why the saved baseline must be taken
+    // raw config never equals its normalized form, which is why the saved baseline must be taken
     // from the backend-canonical read rather than the editor's raw config.
     const base: LightingConfiguration = {
       numLights: 1,
@@ -181,6 +181,31 @@ describe('createDmxLightInstance', () => {
     // Widest offset is +13, so the master must sit at 512 - 13.
     expect(masterOf(light)).toBe(499)
     expect(light.extraChannels).toEqual([{ type: 'amber', channel: 512 }])
+  })
+
+  it('gives a custom light its address when the template has no first channel yet', () => {
+    const custom: SavedFixture = {
+      id: 'tpl-custom',
+      position: 1,
+      fixture: FixtureTypes.CUSTOM,
+      name: 'Bar',
+      label: 'Bar',
+      isStrobeEnabled: false,
+      channels: {},
+      universe: 0,
+      extraChannels: [
+        { type: 'white', channel: 0 },
+        { type: 'red', channel: 2 },
+      ],
+    }
+    const one = place([], custom)
+    const two = place([one], custom)
+
+    expect([masterOf(one), masterOf(two)]).toEqual([1, 11])
+    expect(one.extraChannels).toEqual([
+      { type: 'white', channel: 1 },
+      { type: 'red', channel: 0 },
+    ])
   })
 
   it('bootstraps an initial sequence from one wide template without overlapping channels', () => {

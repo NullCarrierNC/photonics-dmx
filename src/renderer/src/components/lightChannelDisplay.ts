@@ -1,5 +1,6 @@
 import {
   ConfigStrobeType,
+  type ChannelView,
   type DmxFixture,
   type ExtraChannelType,
   type LightingConfiguration,
@@ -108,24 +109,68 @@ export function extraChannelDisplayLabel(fixture: DmxFixture, index: number): st
   return number === 1 ? label : `${label} ${number}`
 }
 
+/** Numbers that appear more than once in `channels`, ascending, with 0 (not used) ignored. */
+function repeatedChannelNumbers(channels: Iterable<number>): number[] {
+  const counts = new Map<number, number>()
+  for (const n of channels) {
+    if (typeof n === 'number' && n > 0) counts.set(n, (counts.get(n) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+    .filter(([, c]) => c > 1)
+    .map(([n]) => n)
+    .sort((a, b) => a - b)
+}
+
+/** Every DMX address a fixture's base and added channels carry, 0 (not used) included. */
+function fixtureChannelNumbers(fixture: DmxFixture): number[] {
+  return [
+    ...Object.values(fixture.channels),
+    ...(fixture.extraChannels ?? []).map((ec) => ec.channel),
+  ]
+}
+
 /**
  * DMX channel numbers ( >0 ) assigned more than once across the base channels and extra channels,
  * ascending. Powers a non-blocking "assigned more than once" warning, and 0 (not used) is
  * ignored.
+ *
+ * The master dimmer's address may also carry the strobe channel, added dimmer channels and one
+ * other channel, which then holds it for a fixture with no dimmer of its own
+ * (`masterDimmerKind`). None of those count against the master, so the address is reported only
+ * when two of the other channels sit on it.
  */
 export function findDuplicateChannelNumbers(fixture: DmxFixture): number[] {
-  return findSharedChannelNumbers([fixture])
+  const channels: ChannelView = fixture.channels
+  const master = channels.masterDimmer ?? 0
+  const counted: number[] = []
+  for (const [name, channel] of Object.entries(fixture.channels)) {
+    if (name === 'masterDimmer') continue
+    if (name === 'strobeChannel' && channel === master) continue
+    counted.push(channel)
+  }
+  for (const ec of fixture.extraChannels ?? []) {
+    if (ec.type === 'dimmer' && ec.channel === master) continue
+    counted.push(ec.channel)
+  }
+  return repeatedChannelNumbers(counted)
 }
 
 /**
- * DMX addresses carried by more than one channel across `fixtures`, counting base and added channels
+ * DMX addresses carried by more than one light across `fixtures`, counting base and added channels
  * on every one. Whichever the publisher writes last wins, so a light on a shared address displays a
- * value that is not its own.
+ * value that is not its own. Each light counts an address once, so channels of one light on one
+ * address, such as the master of a fixture with no dimmer of its own, are not a share.
  *
  * Pass one rig's lights: the publisher builds a channel buffer per rig, so lights within a rig share
  * one address space no matter what `universe` each names, and lights in different rigs cannot
  * collide at all.
  */
+export function findSharedChannelNumbers(fixtures: DmxFixture[]): number[] {
+  return repeatedChannelNumbers(
+    fixtures.flatMap((fixture) => [...new Set(fixtureChannelNumbers(fixture))]),
+  )
+}
+
 /**
  * Authoritative fixture set for per-rig channel occupancy checks. Front and back lights always
  * count; dedicated strobe rows count only in `Dedicated` mode because `strobeLights` is a
@@ -145,19 +190,4 @@ export function findSharedChannelNumbersInConfig(
   config: Pick<LightingConfiguration, 'frontLights' | 'backLights' | 'strobeLights' | 'strobeType'>,
 ): number[] {
   return findSharedChannelNumbers(fixturesForChannelOccupancyCheck(config))
-}
-
-export function findSharedChannelNumbers(fixtures: DmxFixture[]): number[] {
-  const counts = new Map<number, number>()
-  const add = (n: number): void => {
-    if (typeof n === 'number' && n > 0) counts.set(n, (counts.get(n) ?? 0) + 1)
-  }
-  for (const fixture of fixtures) {
-    for (const v of Object.values(fixture.channels)) add(v)
-    for (const ec of fixture.extraChannels ?? []) add(ec.channel)
-  }
-  return [...counts.entries()]
-    .filter(([, c]) => c > 1)
-    .map(([n]) => n)
-    .sort((a, b) => a - b)
 }

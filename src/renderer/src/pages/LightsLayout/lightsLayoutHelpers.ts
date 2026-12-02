@@ -1,6 +1,5 @@
 import equal from 'fast-deep-equal'
 import {
-  anchorChannel,
   isCustomFixture,
   ConfigLightLayoutType,
   ConfigStrobeType,
@@ -13,7 +12,7 @@ import {
 import {
   channelsOutsideUniverse,
   deriveChannelLayoutForMaster,
-  deriveExtraChannelsForMaster,
+  deriveRigLightExtraChannels,
   highestChannelUsed,
   maxMasterDimmerForTemplate,
   templatePlacesRigLights,
@@ -164,11 +163,7 @@ export function createDmxLightInstance(
     [...existingLights, ...otherLights],
     selectedFixture,
   )
-  const extraChannels = deriveExtraChannelsForMaster(
-    selectedFixture.extraChannels,
-    anchorChannel(selectedFixture),
-    newMasterDimmer,
-  )
+  const extraChannels = deriveRigLightExtraChannels(selectedFixture, newMasterDimmer)
 
   return {
     light: {

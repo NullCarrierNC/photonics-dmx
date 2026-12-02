@@ -122,6 +122,19 @@ function deriveCustomChannels(template: DmxFixture, address: number): ExtraChann
 }
 
 /**
+ * A rig light's `extraChannels` placed from its template at `address`, the light's master dimmer
+ * or, on a custom light, its first channel ({@link deriveCustomChannels}).
+ */
+export function deriveRigLightExtraChannels(
+  template: DmxFixture,
+  address: number,
+): ExtraChannel[] | undefined {
+  return isCustomFixture(template)
+    ? deriveCustomChannels(template, address)
+    : deriveExtraChannelsForMaster(template.extraChannels, anchorChannel(template), address)
+}
+
+/**
  * Widest offset above the master dimmer that a template occupies, counting base channels and added
  * channels alike. An unused (0) extra occupies nothing, and a template with no master places
  * nothing above it ({@link channelAtOffset}).
@@ -279,7 +292,6 @@ export function syncDmxLightWithTemplate(
     return syncOrphanedLight(light)
   }
 
-  const templateMaster = anchorChannel(template)
   const rigMaster = anchorChannel(light)
 
   // Channel layout is template-owned. Every channel except masterDimmer is derived from the
@@ -310,9 +322,7 @@ export function syncDmxLightWithTemplate(
 
   // extraChannels: template-owned. Re-derive the channel numbers from this rig light's master
   // dimmer every sync, so template edits (add/remove/renumber an extra) propagate to rig snapshots.
-  const nextExtraChannels = isCustomFixture(template)
-    ? deriveCustomChannels(template, rigMaster)
-    : deriveExtraChannelsForMaster(template.extraChannels, templateMaster, rigMaster)
+  const nextExtraChannels = deriveRigLightExtraChannels(template, rigMaster)
 
   // brightnessScaling: template-owned outright. It describes the emitters, which every rig using
   // the template shares, so there is no per-light override to preserve.

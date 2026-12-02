@@ -5,8 +5,10 @@ import {
   type LightingConfiguration,
 } from '../../../photonics-dmx/types'
 import {
+  customFixture,
   rgbFixture,
   rgbLight,
+  strobeFixture,
   strobeLight,
 } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import {
@@ -122,6 +124,36 @@ describe('findDuplicateChannelNumbers', () => {
     const f = rgbFixture({ channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 } })
     expect(findDuplicateChannelNumbers(f)).toEqual([])
   })
+
+  it('is empty for a par with no dimmer, whose master sits on its red channel', () => {
+    const par = rgbFixture({ channels: { masterDimmer: 1, red: 1, green: 2, blue: 3 } })
+    expect(findDuplicateChannelNumbers(par)).toEqual([])
+  })
+
+  it('is empty for an added dimmer channel or the strobe channel on the master address', () => {
+    const withDimmer = rgbFixture({
+      channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 },
+      extraChannels: [{ type: 'dimmer', channel: 1 }],
+    })
+    const withStrobe = strobeFixture({ channels: { masterDimmer: 1, strobeChannel: 1 } })
+    expect(findDuplicateChannelNumbers(withDimmer)).toEqual([])
+    expect(findDuplicateChannelNumbers(withStrobe)).toEqual([])
+  })
+
+  it('still finds two colour channels on the master address', () => {
+    const f = rgbFixture({ channels: { masterDimmer: 1, red: 1, green: 1, blue: 3 } })
+    expect(findDuplicateChannelNumbers(f)).toEqual([1])
+  })
+
+  it('still finds two channels sharing an address on a custom light', () => {
+    const f = customFixture({
+      extraChannels: [
+        { type: 'red', channel: 1 },
+        { type: 'green', channel: 1 },
+      ],
+    })
+    expect(findDuplicateChannelNumbers(f)).toEqual([1])
+  })
 })
 
 describe('findSharedChannelNumbers', () => {
@@ -140,6 +172,17 @@ describe('findSharedChannelNumbers', () => {
     const a = rgbFixture({ channels: { masterDimmer: 1, red: 2, green: 3, blue: 4 } })
     const b = rgbFixture({ channels: { masterDimmer: 11, red: 12, green: 13, blue: 14 } })
     expect(findSharedChannelNumbers([a, b])).toEqual([])
+  })
+
+  it('is empty for one par with no dimmer, whose master sits on its red channel', () => {
+    const par = rgbFixture({ channels: { masterDimmer: 10, red: 10, green: 11, blue: 12 } })
+    expect(findSharedChannelNumbers([par])).toEqual([])
+  })
+
+  it('still finds two pars with no dimmer placed on one address', () => {
+    const par = rgbFixture({ channels: { masterDimmer: 10, red: 10, green: 11, blue: 12 } })
+    const over = rgbFixture({ channels: { masterDimmer: 12, red: 12, green: 13, blue: 14 } })
+    expect(findSharedChannelNumbers([par, over])).toEqual([12])
   })
 })
 
