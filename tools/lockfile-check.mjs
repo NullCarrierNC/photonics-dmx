@@ -2,10 +2,11 @@
  * Checks that package-lock.json is the lock npm would write for package.json, without touching
  * either tracked file. Both are copied into a temporary directory, npm rewrites the lock there, and
  * the result is compared with the tracked lock. Line endings are ignored, so a Windows checkout
- * with CRLF files compares the same as any other.
+ * with CRLF files compares the same as any other. It runs in CI, and in verify:quick when the
+ * dependency files change.
  *
  * npm needs the registry for this. When it cannot reach it the check says so in one line, and
- * `SKIP_LOCKFILE_CHECK=1` skips it for a push made offline.
+ * `SKIP_LOCKFILE_CHECK=1` skips it for a run made offline.
  */
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
