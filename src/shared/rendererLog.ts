@@ -27,6 +27,13 @@ export const RENDERER_LOG_LIMITS = {
   details: 4,
 } as const
 
+/**
+ * How many times main's limits a page cuts its text to before it sends it. Main writes the home
+ * folder as `~` and then cuts to its own limits, so the page's cut only bounds the size that
+ * crosses and main's cut decides where the text ends.
+ */
+export const PAGE_CLIP_HEADROOM = 4
+
 /** `text` cut to `max` characters, marked when it was cut. */
 export function clipLogText(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)} [truncated]` : text
