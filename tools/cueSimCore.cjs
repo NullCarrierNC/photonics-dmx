@@ -1,7 +1,8 @@
 /**
  * The cue-sim check's rules: the fixed run each bundled cue gets, reducing a simulated timeline to
  * a fingerprint, the committed fingerprint list, describing a cue whose fingerprint moved, a new
- * cue that lights nothing, a cue dark on odd row counts, and the cueVersion guard.
+ * cue that lights nothing, a cue that leaves a row or a colour out on a smaller rig, the list of
+ * known gaps, and the cueVersion guard.
  * cue-sim-check.mjs owns git, the filesystem and the exit code.
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
@@ -457,6 +458,7 @@ function settingsLine() {
 
 const NOTES = [
   'Auto-generated: seeded bundled-cue simulations. Each line holds the cue, its timeline digest, a digest per light in rig order and a digest per window.',
+  'A key ending @front/back/strobe is the same cue run on that smaller rig.',
   'Rewrite with `npm run cue-sim:check -- --write` in the commit whose cue or engine change moved them.',
 ]
 
@@ -583,10 +585,12 @@ function darkNewCueProblems({ cues, reduced, bases }) {
 }
 
 /**
- * The rigs of odd row counts each lighting cue also runs on, with its fixed run's scenario, tempo,
- * level, length and seed. Their runs record no fingerprint.
+ * The smaller rigs each lighting cue also runs on, with its fixed run's scenario, tempo, level,
+ * length and seed: the two-light minimum, two rows of three, and a front row of five alone. Their
+ * fingerprints are recorded beside the fixed run's.
  */
-const ODD_ROW_RIGS = [
+const SMALL_RIGS = [
+  { frontCount: 2, backCount: 0, strobeCount: 0 },
   { frontCount: 3, backCount: 3, strobeCount: 0 },
   { frontCount: 5, backCount: 0, strobeCount: 0 },
 ]
@@ -596,28 +600,31 @@ function rigName({ frontCount, backCount, strobeCount }) {
   return `${frontCount} front, ${backCount} back and ${strobeCount} strobe lights`
 }
 
-/** @param {string} key a cue key @param {Rig} rig @returns {string} the key of its run on `rig` */
-function oddRowKey(key, rig) {
-  return `${key} on ${rigName(rig)}`
+/**
+ * @param {string} key a cue key @param {Rig} rig
+ * @returns {string} the key of its run on `rig`, with the front, back and strobe light counts
+ */
+function smallRigKey(key, { frontCount, backCount, strobeCount }) {
+  return `${key}@${frontCount}/${backCount}/${strobeCount}`
 }
 
 /**
  * @param {SimCue} cue
- * @returns {boolean} whether the odd-row rigs run it: a lighting cue, not a motion cue
+ * @returns {boolean} whether the small rigs run it: a lighting cue, not a motion cue
  */
-function runsOnOddRows({ motion }) {
+function runsOnSmallRigs({ motion }) {
   return !motion
 }
 
 /**
  * @param {SimCue[]} cues the cues the fixed run simulates
- * @returns {SimCue[]} a run of each lighting cue on each odd-row rig
+ * @returns {SimCue[]} a run of each lighting cue on each small rig
  */
-function oddRowRuns(cues) {
+function smallRigRuns(cues) {
   return cues
-    .filter(runsOnOddRows)
+    .filter(runsOnSmallRigs)
     .flatMap((cue) =>
-      ODD_ROW_RIGS.map((rig) => ({ ...cue, key: oddRowKey(cue.key, rig), rig, seed: cue.key })),
+      SMALL_RIGS.map((rig) => ({ ...cue, key: smallRigKey(cue.key, rig), rig, seed: cue.key })),
     )
 }
 
@@ -633,37 +640,243 @@ function inRow(row) {
 }
 
 /**
- * A cue is held, on each odd-row rig, to the rows of that rig its fixed run lights: it must show
- * light somewhere in them. The odd-row rigs have no strobe lights and one has no back row, so a
- * cue that draws on the strobe group alone is held to nothing, and one that lights the back row
- * alone is held to the rig with a back row.
- * @param {{ cues: SimCue[], reduced: Map<string, Reduced> }} run the cues the fixed run simulates,
- *   and the timelines of their fixed runs and their odd-row runs by key
- * @returns {string[]} one problem per odd-row rig a lighting cue leaves dark in every row it is
- *   held to there, unless its cue type is dark by design
+ * The palette as the app draws it (colorMap in dmxHelpers.ts), one name per hue: purple reads as
+ * magenta, teal as cyan and vermilion as red. Black and transparent show no light.
  */
-function oddRowProblems({ cues, reduced }) {
-  /** @type {string[]} */
+const PALETTE = {
+  red: [255, 0, 0],
+  orange: [255, 127, 0],
+  amber: [255, 191, 0],
+  yellow: [255, 255, 0],
+  chartreuse: [127, 255, 0],
+  green: [0, 255, 0],
+  cyan: [0, 255, 255],
+  blue: [0, 0, 255],
+  violet: [138, 43, 226],
+  magenta: [255, 0, 255],
+  white: [255, 255, 255],
+}
+const SAME_HUE = { purple: 'magenta', teal: 'cyan', vermilion: 'red' }
+
+/** @param {number[]} rgb @returns {number | null} its hue in degrees, or null when it is grey */
+function hueOf([red, green, blue]) {
+  const max = Math.max(red, green, blue)
+  const spread = max - Math.min(red, green, blue)
+  // A light within a quarter of its brightest channel on every channel reads as white.
+  if (spread <= max / 4) return null
+  const hue =
+    max === red
+      ? (green - blue) / spread
+      : max === green
+        ? (blue - red) / spread + 2
+        : (red - green) / spread + 4
+  return (hue * 60 + 360) % 360
+}
+
+const HUES = Object.entries(PALETTE).flatMap(([name, rgb]) => {
+  const hue = hueOf(rgb)
+  return hue === null ? [] : [{ name, hue }]
+})
+
+/**
+ * @param {number[]} rgb a lit colour
+ * @returns {string} the palette name nearest its hue, or white when it has none
+ */
+function colourName(rgb) {
+  const hue = hueOf(rgb)
+  if (hue === null) return 'white'
+  const away = (/** @type {number} */ other) => {
+    const apart = Math.abs(other - hue)
+    return Math.min(apart, 360 - apart)
+  }
+  return HUES.reduce((near, next) => (away(next.hue) < away(near.hue) ? next : near)).name
+}
+
+/**
+ * @param {unknown} graph a cue as its library file holds it
+ * @returns {string[]} each palette colour it names anywhere, by its palette name, sorted
+ */
+function coloursNamed(graph) {
+  /** @type {Set<string>} */
+  const named = new Set()
+  const visit = (/** @type {unknown} */ node) => {
+    if (typeof node === 'string') {
+      const name = SAME_HUE[/** @type {keyof typeof SAME_HUE} */ (node)] ?? node
+      if (Object.hasOwn(PALETTE, name)) named.add(name)
+    } else if (Array.isArray(node)) {
+      node.forEach(visit)
+    } else if (node && typeof node === 'object') {
+      Object.values(node).forEach(visit)
+    }
+  }
+  visit(graph)
+  return [...named].sort()
+}
+
+/**
+ * @param {string} domain
+ * @param {string} fileName the library's file name
+ * @param {{ group?: { id?: string }, cues?: Array<Record<string, unknown>> }} library parsed JSON
+ * @returns {Array<[string, string[]]>} the colours each lighting cue names, by cue key
+ */
+function cueColours(domain, fileName, library) {
+  return cuesInLibrary(domain, fileName, library).map(({ key }, index) => [
+    key,
+    coloursNamed(library.cues?.[index]),
+  ])
+}
+
+/**
+ * The colours a light state shows. A colour added over another that reads as neither of the
+ * cue's own colours shows each of the cue's colours it holds, as cyan holds a green chase and
+ * a blue one. A mix that reads as one of the cue's colours, or as white, shows only itself.
+ * @param {string} code a light state as stateCode writes it
+ * @param {ReadonlySet<string>} named the colours the cue names
+ * @returns {string[]}
+ */
+function coloursShown(code, named) {
+  const match = /^rgb ([\d.]+),([\d.]+),([\d.]+) i([\d.]+) o([\d.]+) (\S+)/.exec(code)
+  if (!match || !showsLight(code)) return []
+  const rgb = match.slice(1, 4).map(Number)
+  const name = colourName(rgb)
+  if (match[6] !== 'add' || name === 'white' || named.has(name)) return [name]
+  const max = Math.max(...rgb)
+  const parts = [...named].filter(
+    (colour) =>
+      colour !== 'white' &&
+      PALETTE[/** @type {keyof typeof PALETTE} */ (colour)].every(
+        (level, channel) => level <= (rgb[channel] / max) * 255 + 1,
+      ),
+  )
+  return [name, ...parts]
+}
+
+/**
+ * @param {Reduced} timeline
+ * @param {(light: string) => boolean} counts which lights count
+ * @param {ReadonlySet<string>} named the colours the cue names
+ * @returns {Map<string, number>} how long the lights that count show each colour, summed, in ms
+ */
+function colourTimes(timeline, counts, named) {
+  /** @type {Map<string, number>} */
+  const times = new Map()
+  for (const light of timeline.lights.filter(counts)) {
+    const changes = timeline.changes[light]
+    changes.forEach(([at, code], index) => {
+      const until = index + 1 < changes.length ? changes[index + 1][0] : SETTINGS.durationMs
+      for (const colour of coloursShown(code, named)) {
+        times.set(colour, (times.get(colour) ?? 0) + Math.max(until - at, 1))
+      }
+    })
+  }
+  return times
+}
+
+/**
+ * What a cue's fixed run shows that it leaves out on a smaller rig by design, by cue key.
+ * @type {Record<string, { rows?: string[], colours?: string[] }>}
+ */
+const SMALL_RIG_BY_DESIGN = {
+  // Red joins these searchlights on 8 lights or more, as each description says.
+  'yarg__yarg-stagekit__Searchlights': { colours: ['red'] },
+  'yarg__yarg-wash__Searchlights': { colours: ['red'] },
+  // Star power lights the back row only when it has a light for each player.
+  'yarg__yarg-stagekit__StarPower': { rows: ['back'] },
+}
+
+/**
+ * @typedef {{ gap: string, message: string }} SmallRigProblem `gap` names the run on the small rig
+ *   and the row or colour it leaves out, as a line of the known-gaps list names it
+ */
+
+/**
+ * A lighting cue is held, on each small rig, to the rows of that rig its fixed run lights, and to
+ * each colour the cue names that its fixed run shows in those rows for a window's length or more
+ * in all. Each row must show light and each colour must show at some time. The small rigs have no
+ * strobe lights and two have no back row, so a cue that draws on the strobe group alone is held to
+ * nothing, and one that lights the back row alone is held to the rig with a back row.
+ * @param {{ cues: SimCue[], reduced: Map<string, Reduced>, colours: Map<string, string[]> }} run
+ *   the cues the fixed run simulates, the timelines of their fixed runs and their small-rig runs by
+ *   key, and the colours each cue names by key
+ * @returns {SmallRigProblem[]} one per row and per colour a small rig leaves out, unless its cue
+ *   type is dark by design or SMALL_RIG_BY_DESIGN allows it
+ */
+function smallRigProblems({ cues, reduced, colours }) {
+  /** @type {SmallRigProblem[]} */
   const problems = []
-  for (const cue of cues.filter(runsOnOddRows)) {
+  for (const cue of cues.filter(runsOnSmallRigs)) {
     const fixed = reduced.get(cue.key)
     if (DARK_BY_DESIGN.has(cue.cue) || !fixed) continue
-    for (const rig of ODD_ROW_RIGS) {
-      const timeline = reduced.get(oddRowKey(cue.key, rig))
+    const named = new Set(colours.get(cue.key) ?? [])
+    const allowed = SMALL_RIG_BY_DESIGN[cue.key] ?? {}
+    for (const rig of SMALL_RIGS) {
+      const key = smallRigKey(cue.key, rig)
+      const timeline = reduced.get(key)
       const held = ROWS.filter(
         ([row, count]) => rig[count] > 0 && lightsSomething(fixed, inRow(row)),
       ).map(([row]) => row)
       if (!timeline || held.length === 0) continue
-      if (!held.some((row) => lightsSomething(timeline, inRow(row)))) {
-        const rows = held.length > 1 ? `${held.join(' and ')} rows` : `${held[0]} row`
-        const them = held.length > 1 ? 'them' : 'it'
-        problems.push(
-          `${cue.key}: its fixed run lights the ${rows}, but none of ${them} on ${rigName(rig)}`,
-        )
+      const dark = held.filter((row) => !lightsSomething(timeline, inRow(row)))
+      const unlit = dark.filter((row) => !allowed.rows?.includes(row))
+      for (const row of unlit) {
+        problems.push({
+          gap: `${key} row ${row}`,
+          message: `${cue.key}: its fixed run lights the ${row} row, which stays dark on ${rigName(rig)}`,
+        })
+      }
+      // A row that stays dark shows none of its colours, so its row gap says it all.
+      if (unlit.length > 0) continue
+      const shows = held.filter((row) => !dark.includes(row))
+      const counts = (/** @type {string} */ light) => shows.some((row) => inRow(row)(light))
+      const shown = colourTimes(timeline, counts, named)
+      const wanted = [...colourTimes(fixed, counts, named)]
+        .filter(([colour, ms]) => named.has(colour) && ms >= SETTINGS.windowMs)
+        .map(([colour]) => colour)
+        .sort()
+      for (const colour of wanted) {
+        if (allowed.colours?.includes(colour) || shown.has(colour)) continue
+        problems.push({
+          gap: `${key} colour ${colour}`,
+          message: `${cue.key}: its fixed run shows ${colour}, which never shows on ${rigName(rig)}`,
+        })
       }
     }
   }
   return problems
+}
+
+/** A line of the known-gaps list: a small-rig run and the row or colour it leaves out. */
+const GAP_LINE = /^\S+@\d+\/\d+\/\d+ (?:row (?:front|back)|colour [a-z]+)$/
+
+/**
+ * @param {string} text the known-gaps list: comment lines start with `#`
+ * @returns {{ gaps: Set<string>, malformed: string[] }}
+ */
+function parseKnownGaps(text) {
+  /** @type {Set<string>} */
+  const gaps = new Set()
+  /** @type {string[]} */
+  const malformed = []
+  for (const line of text.split(/\r?\n/).map((entry) => entry.trim())) {
+    if (line === '' || line.startsWith('#')) continue
+    if (GAP_LINE.test(line)) gaps.add(line)
+    else malformed.push(line)
+  }
+  return { gaps, malformed }
+}
+
+/**
+ * @param {SmallRigProblem[]} problems this run's
+ * @param {ReadonlySet<string>} known the known-gaps list
+ * @returns {{ unlisted: SmallRigProblem[], fixed: string[] }} the problems the list does not name,
+ *   and the listed gaps this run no longer shows, sorted
+ */
+function compareGaps(problems, known) {
+  const found = new Set(problems.map(({ gap }) => gap))
+  return {
+    unlisted: problems.filter(({ gap }) => !known.has(gap)),
+    fixed: [...known].filter((gap) => !found.has(gap)).sort(),
+  }
 }
 
 /** How many of a light's changes in the first differing window are printed. */
@@ -952,9 +1165,15 @@ module.exports = {
   compareFingerprints,
   describeMove,
   darkNewCueProblems,
-  ODD_ROW_RIGS,
-  oddRowRuns,
-  oddRowProblems,
+  SMALL_RIGS,
+  smallRigRuns,
+  PALETTE,
+  colourName,
+  coloursNamed,
+  cueColours,
+  smallRigProblems,
+  parseKnownGaps,
+  compareGaps,
   cueVersionProblems,
   cueVersionBases,
   priorCopy,

@@ -31,11 +31,12 @@ const FORMATTED = /\.(?:[cm]?[jt]s|[jt]sx|json|md|ya?ml|css)$/
 const DEPENDENCY_INPUTS = /^(?:package(?:-lock)?\.json|tools\/override-reasons\.json)$/
 
 /**
- * Bundled data the cue sim check simulates, the fingerprints it holds the timelines to, and the
- * tools that run the simulation. The source it runs is the import graph of CUE_SIM_ENTRY.
+ * Bundled data the cue sim check simulates, the fingerprints it holds the timelines to, the gaps it
+ * accepts, and the tools that run the simulation. The source it runs is the import graph of
+ * CUE_SIM_ENTRY.
  */
 const CUE_SIM_INPUTS =
-  /^(?:resources\/|metrics\/cue-sim-fingerprints\.txt$|tools\/(?:cueSim|cue-sim-))/
+  /^(?:resources\/|metrics\/cue-sim-(?:fingerprints|known-gaps)\.txt$|tools\/(?:cueSim|cue-sim-))/
 
 /** The module the cue sim check loads, whose imports are the source a timeline depends on. */
 const CUE_SIM_ENTRY = 'src/photonics-dmx/sim/CueSimulator.ts'

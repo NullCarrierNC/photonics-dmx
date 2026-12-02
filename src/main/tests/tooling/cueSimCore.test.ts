@@ -1,4 +1,6 @@
 import { describe, expect, it } from '@jest/globals'
+import { COLOR_OPTIONS } from '../../../photonics-dmx/types'
+import { getColor } from '../../../photonics-dmx/helpers/dmxHelpers'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const {
@@ -17,9 +19,14 @@ const {
   compareFingerprints,
   describeMove,
   darkNewCueProblems,
-  ODD_ROW_RIGS,
-  oddRowRuns,
-  oddRowProblems,
+  SMALL_RIGS,
+  smallRigRuns,
+  PALETTE,
+  colourName,
+  coloursNamed,
+  smallRigProblems,
+  parseKnownGaps,
+  compareGaps,
   cueVersionProblems,
   cueVersionBases,
   priorCopy,
@@ -240,12 +247,17 @@ describe('new cues that light nothing', () => {
   })
 })
 
-describe('odd-row rigs', () => {
+describe('small rigs', () => {
   type SimCue = { key: string; cue: string; motion?: object }
   type Rig = { frontCount: number; backCount: number; strobeCount: number }
   type Run = SimCue & { rig: Rig; seed: string }
+  type Problem = { gap: string; message: string }
+  type Shown = Record<string, Light>
   const stomp: SimCue = { key: 'yarg__yarg-test__Stomp', cue: 'Stomp' }
-  const lit = colour(0, 255, 0)
+  const GREEN = colour(0, 255, 0)
+  const RED = colour(255, 0, 0)
+  const YELLOW = colour(255, 255, 0)
+  const added = (light: Light): Light => (light ? { ...light, blendMode: 'add' } : null)
   const lightIds = (rig: Rig): string[] => [
     ...Array.from({ length: rig.frontCount }, (_, i) => `front-${i + 1}`),
     ...Array.from({ length: rig.backCount }, (_, i) => `back-${rig.frontCount + i + 1}`),
@@ -254,97 +266,226 @@ describe('odd-row rigs', () => {
       (_, i) => `strobe-${rig.frontCount + rig.backCount + i + 1}`,
     ),
   ]
-  const samples = (lights: string[], shown: string[]): Sample[] =>
-    [0, 4000].map((timeMs) => ({
+  /** A run that holds each light of `shown` in its state from `from` ms, the rest dark. */
+  const samples = (lights: string[], shown: Shown, from = 0): Sample[] =>
+    [...new Set([0, from, 4000])].map((timeMs) => ({
       timeMs,
-      lights: Object.fromEntries(lights.map((id) => [id, shown.includes(id) ? lit : null])),
+      lights: Object.fromEntries(
+        lights.map((id) => [id, timeMs >= from ? shown[id] ?? null : null]),
+      ),
       events: [],
     }))
   const fixedRig = { frontCount: 4, backCount: 4, strobeCount: 2 }
+  const lit = (ids: string[], state: Light = GREEN): Shown =>
+    Object.fromEntries(ids.map((id) => [id, state]))
+  const front = (lights: string[]): Shown => lit(lights.filter((id) => id.startsWith('front-')))
+  const firstLight =
+    (state: Light) =>
+    (lights: string[]): Shown =>
+      lit(lights.slice(0, 1), state)
 
-  /** Timelines of `cue`'s fixed run, lighting `fixedShown`, and of its odd-row runs. */
-  const timelines = (cue: SimCue, fixedShown: string[], oddShown: (lights: string[]) => string[]) =>
+  /** Timelines of `cue`'s fixed run, lighting `fixedShown` from `from` ms, and its small rigs. */
+  const timelines = (
+    cue: SimCue,
+    fixedShown: Shown,
+    smallShown: (lights: string[]) => Shown,
+    from = 0,
+  ) =>
     new Map([
-      [cue.key, reduceTimeline(samples(lightIds(fixedRig), fixedShown))],
-      ...oddRowRuns([cue]).map((run: Run): [string, unknown] => {
+      [cue.key, reduceTimeline(samples(lightIds(fixedRig), fixedShown, from))],
+      ...smallRigRuns([cue]).map((run: Run): [string, unknown] => {
         const lights = lightIds(run.rig)
-        return [run.key, reduceTimeline(samples(lights, oddShown(lights)))]
+        return [run.key, reduceTimeline(samples(lights, smallShown(lights)))]
       }),
     ])
+  const problems = (
+    cue: SimCue,
+    fixedShown: Shown,
+    smallShown: (lights: string[]) => Shown,
+    named: string[] = ['green'],
+    from = 0,
+  ): Problem[] =>
+    smallRigProblems({
+      cues: [cue],
+      reduced: timelines(cue, fixedShown, smallShown, from),
+      colours: new Map([[cue.key, named]]),
+    })
+  const gaps = (found: Problem[]): string[] => found.map(({ gap }) => gap)
 
-  it('runs each lighting cue on each odd-row rig, seeded as its fixed run', () => {
+  it('runs each lighting cue on each small rig, seeded as its fixed run', () => {
     const motion = { key: 'yarg__yarg-motion-test__nod', cue: 'Cool_Automatic', motion: {} }
-    const runs: Run[] = oddRowRuns([stomp, motion])
+    const runs: Run[] = smallRigRuns([stomp, motion])
 
-    expect(runs.map(({ rig }) => rig)).toEqual(ODD_ROW_RIGS)
+    expect(runs.map(({ rig }) => rig)).toEqual(SMALL_RIGS)
+    expect(SMALL_RIGS).toContainEqual({ frontCount: 2, backCount: 0, strobeCount: 0 })
+    expect(runs.map(({ key }) => key)).toEqual([
+      'yarg__yarg-test__Stomp@2/0/0',
+      'yarg__yarg-test__Stomp@3/3/0',
+      'yarg__yarg-test__Stomp@5/0/0',
+    ])
     expect(runs.every(({ cue, seed }) => cue === 'Stomp' && seed === stomp.key)).toBe(true)
-    expect(new Set([stomp.key, ...runs.map(({ key }) => key)]).size).toBe(runs.length + 1)
   })
 
-  it('names a cue that lights its fixed rig and nothing on an odd-row rig, once per rig', () => {
-    expect(
-      oddRowProblems({ cues: [stomp], reduced: timelines(stomp, ['front-1'], () => []) }),
-    ).toEqual([
-      'yarg__yarg-test__Stomp: its fixed run lights the front row, but none of it on 3 front, 3 back and 0 strobe lights',
-      'yarg__yarg-test__Stomp: its fixed run lights the front row, but none of it on 5 front, 0 back and 0 strobe lights',
+  it('names a cue that lights its fixed rig and nothing on a small rig, once per rig', () => {
+    const found = problems(stomp, lit(['front-1']), () => ({}))
+    expect(gaps(found)).toEqual([
+      'yarg__yarg-test__Stomp@2/0/0 row front',
+      'yarg__yarg-test__Stomp@3/3/0 row front',
+      'yarg__yarg-test__Stomp@5/0/0 row front',
     ])
+    expect(found[1].message).toBe(
+      'yarg__yarg-test__Stomp: its fixed run lights the front row, which stays dark on 3 front, 3 back and 0 strobe lights',
+    )
   })
 
-  it('names both rows of a rig that has both when the fixed run lights both', () => {
-    expect(
-      oddRowProblems({
-        cues: [stomp],
-        reduced: timelines(stomp, ['front-1', 'back-5'], () => []),
-      }),
-    ).toEqual([
-      'yarg__yarg-test__Stomp: its fixed run lights the front and back rows, but none of them on 3 front, 3 back and 0 strobe lights',
-      'yarg__yarg-test__Stomp: its fixed run lights the front row, but none of it on 5 front, 0 back and 0 strobe lights',
-    ])
-  })
-
-  it('accepts light in one of the rows a cue is held to', () => {
-    const backOnly = (lights: string[]) => lights.filter((id) => id.startsWith('back-'))
-    expect(
-      oddRowProblems({
-        cues: [stomp],
-        reduced: timelines(stomp, ['front-1', 'back-5'], backOnly),
-      }),
-    ).toEqual([
-      'yarg__yarg-test__Stomp: its fixed run lights the front row, but none of it on 5 front, 0 back and 0 strobe lights',
+  it('names a row the fixed run lights that stays dark while the other row shows', () => {
+    expect(gaps(problems(stomp, lit(['front-1', 'back-5']), front))).toEqual([
+      'yarg__yarg-test__Stomp@3/3/0 row back',
     ])
   })
 
   it('holds a cue that lights the back row alone to the rig with a back row', () => {
-    expect(
-      oddRowProblems({ cues: [stomp], reduced: timelines(stomp, ['back-5'], () => []) }),
-    ).toEqual([
-      'yarg__yarg-test__Stomp: its fixed run lights the back row, but none of it on 3 front, 3 back and 0 strobe lights',
+    expect(gaps(problems(stomp, lit(['back-5']), () => ({})))).toEqual([
+      'yarg__yarg-test__Stomp@3/3/0 row back',
     ])
   })
 
-  it('accepts a cue that lights any one light of a row', () => {
-    const first = (lights: string[]) => lights.slice(0, 1)
-    expect(
-      oddRowProblems({ cues: [stomp], reduced: timelines(stomp, ['front-4'], first) }),
-    ).toEqual([])
+  it('accepts a cue that lights any one light of each row', () => {
+    const firstOfEach = (lights: string[]) =>
+      lit([lights[0], ...lights.filter((id) => id.startsWith('back-')).slice(0, 1)])
+    expect(problems(stomp, lit(['front-4', 'back-5']), firstOfEach)).toEqual([])
+  })
+
+  it('names a colour the cue names and its fixed run shows that a small rig never shows', () => {
+    const fixed = { ...lit(['front-1']), ...lit(['front-2'], RED) }
+    const found = problems(stomp, fixed, front, ['green', 'red'])
+    expect(gaps(found)).toEqual([
+      'yarg__yarg-test__Stomp@2/0/0 colour red',
+      'yarg__yarg-test__Stomp@3/3/0 colour red',
+      'yarg__yarg-test__Stomp@5/0/0 colour red',
+    ])
+    expect(found[0].message).toBe(
+      'yarg__yarg-test__Stomp: its fixed run shows red, which never shows on 2 front, 0 back and 0 strobe lights',
+    )
+  })
+
+  it('holds a cue only to the colours it names', () => {
+    const fixed = { ...lit(['front-1']), ...lit(['front-2'], RED) }
+    expect(problems(stomp, fixed, front, ['green'])).toEqual([])
+  })
+
+  it('holds a cue only to the colours its fixed run shows for a window or more in all', () => {
+    // Front-1 and front-2 show red over the last 100 ms of the run, 200 ms in all.
+    const fixed = lit(['front-1', 'front-2'], RED)
+    expect(problems(stomp, fixed, front, ['green', 'red'], 3900)).toEqual([])
+    expect(gaps(problems(stomp, fixed, front, ['green', 'red'], 3800))).toHaveLength(3)
+  })
+
+  it('reads a colour added over another as each cue colour it holds', () => {
+    const fixed = { ...lit(['front-1']), ...lit(['front-2'], colour(0, 0, 255)) }
+    const cyan = firstLight(added(colour(0, 255, 255)))
+    expect(problems(stomp, fixed, cyan, ['blue', 'green'])).toEqual([])
+  })
+
+  it('reads an added mix that is a cue colour, or white, as that colour alone', () => {
+    const fixed = { ...lit(['front-1'], YELLOW), ...lit(['front-2'], RED) }
+    const named = ['red', 'yellow']
+    expect(gaps(problems(stomp, fixed, firstLight(added(YELLOW)), named))).toEqual([
+      'yarg__yarg-test__Stomp@2/0/0 colour red',
+      'yarg__yarg-test__Stomp@3/3/0 colour red',
+      'yarg__yarg-test__Stomp@5/0/0 colour red',
+    ])
+    const white = firstLight(added(colour(255, 255, 255)))
+    expect(gaps(problems(stomp, fixed, white, named))).toContain(
+      'yarg__yarg-test__Stomp@2/0/0 colour yellow',
+    )
   })
 
   it('leaves a cue dark on its fixed rig to the rule for new dark cues', () => {
-    expect(oddRowProblems({ cues: [stomp], reduced: timelines(stomp, [], () => []) })).toEqual([])
+    expect(problems(stomp, {}, () => ({}))).toEqual([])
   })
 
-  it('holds no cue whose fixed run lights only strobe lights, as the odd-row rigs have none', () => {
+  it('holds no cue whose fixed run lights only strobe lights, as the small rigs have none', () => {
     const strobe = { key: 'yarg__yarg-test__Strobe_Fast', cue: 'Strobe_Fast' }
-    expect(
-      oddRowProblems({ cues: [strobe], reduced: timelines(strobe, ['strobe-9'], () => []) }),
-    ).toEqual([])
+    expect(problems(strobe, lit(['strobe-9']), () => ({}))).toEqual([])
   })
 
   it('holds no cue whose type lights nothing by design', () => {
     const cue = { key: 'yarg__yarg-test__Silhouettes_Spotlight', cue: 'Silhouettes_Spotlight' }
-    expect(oddRowProblems({ cues: [cue], reduced: timelines(cue, ['front-1'], () => []) })).toEqual(
-      [],
+    expect(problems(cue, lit(['front-1']), () => ({}))).toEqual([])
+  })
+
+  it('lets a cue leave out on a small rig what it leaves out there by design', () => {
+    const searchlights = { key: 'yarg__yarg-stagekit__Searchlights', cue: 'Searchlights' }
+    const fixed = { ...lit(['front-1'], YELLOW), ...lit(['front-2'], RED) }
+    expect(problems(searchlights, fixed, firstLight(YELLOW), ['red', 'yellow'])).toEqual([])
+
+    const starPower = { key: 'yarg__yarg-stagekit__StarPower', cue: 'StarPower' }
+    expect(problems(starPower, lit(['front-1', 'back-5']), front)).toEqual([])
+  })
+})
+
+describe('palette colour names', () => {
+  const SAME_HUE: Record<string, string> = { purple: 'magenta', teal: 'cyan', vermilion: 'red' }
+  const drawn = COLOR_OPTIONS.filter((name) => name !== 'black' && name !== 'transparent')
+
+  it.each(drawn)('names %s as the app draws it', (name) => {
+    const { red, green, blue } = getColor(name, 'high')
+    expect(colourName([red, green, blue])).toBe(SAME_HUE[name] ?? name)
+  })
+
+  it('holds one entry per hue of the palette', () => {
+    expect(Object.keys(PALETTE).sort()).toEqual(drawn.filter((name) => !(name in SAME_HUE)))
+  })
+
+  it('names a dimmed colour by its hue, and a near grey as white', () => {
+    expect(colourName([128, 0, 0])).toBe('red')
+    expect(colourName([0, 100, 100])).toBe('cyan')
+    expect(colourName([240, 230, 250])).toBe('white')
+  })
+
+  it('collects every palette colour a cue names, by its palette name', () => {
+    const graph = {
+      nodes: { actions: [{ color: { name: { value: 'teal' } } }, { colors: ['red', 'black'] }] },
+      description: 'red',
+      id: 'green-wash',
+    }
+    expect(coloursNamed(graph)).toEqual(['cyan', 'red'])
+  })
+})
+
+describe('known gaps', () => {
+  const problem = (gap: string) => ({ gap, message: `${gap} message` })
+
+  it('reads the listed gaps, passing over comments and blank lines', () => {
+    const text = [
+      '# Stomp on a row of 2',
+      'yarg__yarg-stagekit__Stomp@2/0/0 colour red',
+      '',
+      'yarg__yarg-stagekit__Stomp@3/3/0 row back',
+      'yarg__yarg-stagekit__Stomp colour red',
+      'yarg__yarg-stagekit__Stomp@2/0/0 colour Red',
+    ].join('\n')
+    expect(parseKnownGaps(text)).toEqual({
+      gaps: new Set([
+        'yarg__yarg-stagekit__Stomp@2/0/0 colour red',
+        'yarg__yarg-stagekit__Stomp@3/3/0 row back',
+      ]),
+      malformed: [
+        'yarg__yarg-stagekit__Stomp colour red',
+        'yarg__yarg-stagekit__Stomp@2/0/0 colour Red',
+      ],
+    })
+  })
+
+  it('passes a listed gap, names one not listed, and names a listed gap that no longer shows', () => {
+    const known = new Set(['a@2/0/0 colour red', 'b@3/3/0 row back'])
+    const { unlisted, fixed } = compareGaps(
+      [problem('a@2/0/0 colour red'), problem('a@2/0/0 colour blue')],
+      known,
     )
+    expect(unlisted).toEqual([problem('a@2/0/0 colour blue')])
+    expect(fixed).toEqual(['b@3/3/0 row back'])
   })
 })
 

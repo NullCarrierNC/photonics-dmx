@@ -132,11 +132,12 @@ describe('planChecks', () => {
     expect(plan(modified('src/main/menu.ts')).dependencyChecks).toBe(false)
   })
 
-  it('runs the cue sim check for a bundled data or fingerprint change', () => {
+  it('runs the cue sim check for a bundled data, fingerprint or known-gaps change', () => {
     expect(plan(modified('resources/defaults/node-data/cues/yarg/yarg-fade.json')).cueSim).toBe(
       true,
     )
     expect(plan(modified('metrics/cue-sim-fingerprints.txt')).cueSim).toBe(true)
+    expect(plan(modified('metrics/cue-sim-known-gaps.txt')).cueSim).toBe(true)
     expect(plan(modified('src/main/menu.ts', 'metrics/size-budget.txt')).cueSim).toBe(false)
   })
 
