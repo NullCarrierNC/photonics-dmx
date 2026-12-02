@@ -13,8 +13,8 @@
  *   --transport <name>    sacn or artnet: also send through that sender and listen with dmx-log
  *   --port <n>            the spare UDP port for --transport (default 5599)
  *
- * Exits 1 when a scenario fails or cannot run, and 2 on a usage error, such as a folder with no
- * .json scenario.
+ * Exits 1 when a scenario fails, expects nothing or cannot run, and 2 on a usage error, such as a
+ * folder with no .json scenario.
  */
 import { spawn } from 'node:child_process'
 import {
@@ -220,10 +220,6 @@ async function runLoopback(scenarios, transport, port) {
 function report(heading, rows, check, table) {
   if (heading) console.log(`\n### ${heading}`)
   if (table) console.log(renderTable(rows, null))
-  if (check === null) {
-    console.log('No expectations')
-    return true
-  }
   check.lines.forEach((line) => console.log(line))
   return check.ok
 }

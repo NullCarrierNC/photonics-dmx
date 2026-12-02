@@ -413,3 +413,170 @@ describe('expectations', () => {
     expect(result.ok).toBe(true)
   })
 })
+
+describe('expectation shape', () => {
+  /** Channel 1 stays at 0 throughout. */
+  const darkRows = (): Row[] => [
+    { ms: 0, u: 1, src: 's', ch: { 1: 0 } },
+    { ms: 100, end: true },
+  ]
+
+  it('fails a state that names an unknown key instead of checking nothing', () => {
+    const misspelled = checkExpectations(darkRows(), { states: [{ chh: { 1: 255 } }] })
+    expect(misspelled).toEqual({
+      ok: false,
+      lines: [
+        "FAIL state 1: unknown key 'chh'",
+        'FAIL state 1: give one of ch, never, always and silent',
+      ],
+    })
+    const always = checkExpectations(darkRows(), { states: [{ alwyas: { 1: 255 } }] })
+    expect(always.ok).toBe(false)
+    expect(always.lines[0]).toBe("FAIL state 1: unknown key 'alwyas'")
+    expect(checkExpectations(darkRows(), { states: [{ ch: { 1: 255 } }] }).ok).toBe(false)
+  })
+
+  it('fails a key that belongs to another kind of state', () => {
+    const result = checkExpectations(darkRows(), {
+      states: [
+        { never: { 1: 255 }, atMs: 10 },
+        { ch: { 1: 0 }, fromMs: 10 },
+        { ch: { 1: 0 }, never: { 1: 255 } },
+      ],
+    })
+    expect(result).toEqual({
+      ok: false,
+      lines: [
+        "FAIL state 1: a never state takes no 'atMs'",
+        "FAIL state 2: a ch state takes no 'fromMs'",
+        'FAIL state 3: give one of ch, never, always and silent',
+      ],
+    })
+  })
+
+  it('fails a state that lists no channels', () => {
+    for (const key of ['ch', 'never', 'always']) {
+      expect(checkExpectations(darkRows(), { states: [{ [key]: {} }] })).toEqual({
+        ok: false,
+        lines: [`FAIL state 1: ${key} must list at least one channel`],
+      })
+    }
+  })
+
+  it('fails an empty state list, a missing one and an unknown block key', () => {
+    expect(checkExpectations(darkRows(), { states: [] })).toEqual({
+      ok: false,
+      lines: ['FAIL expect: states must be a non-empty list'],
+    })
+    expect(checkExpectations(darkRows(), { universe: 1 })).toEqual({
+      ok: false,
+      lines: ['FAIL expect: states must be a non-empty list'],
+    })
+    expect(checkExpectations(darkRows(), { stats: [], states: [{ ch: { 1: 0 } }] })).toEqual({
+      ok: false,
+      lines: ["FAIL expect: unknown key 'stats'"],
+    })
+    expect(checkExpectations(darkRows(), null).ok).toBe(false)
+  })
+
+  it('fails an always or never state over a window with no sends', () => {
+    const noSends: Row[] = [{ ms: 100, end: true }]
+    const states = [{ always: { 1: 0 } }, { never: { 1: 255 } }]
+    expect(checkExpectations(noSends, { states })).toEqual({
+      ok: false,
+      lines: ['FAIL state 1: no sends in its window', 'FAIL state 2: no sends in its window'],
+    })
+    expect(checkExpectations(darkRows(), { states: [{ never: { 1: 255 }, toMs: 0 }] })).toEqual({
+      ok: false,
+      lines: ['FAIL state 1: no sends in its window'],
+    })
+    expect(checkExpectations(darkRows(), { states }).ok).toBe(true)
+  })
+
+  it('fails a state whose window starts once the recording has ended', () => {
+    const afterEnd = [
+      { always: { 1: 0 }, fromMs: 100, toMs: 200 },
+      { never: { 1: 255 }, fromMs: 150 },
+    ]
+    expect(checkExpectations(darkRows(), { states: afterEnd })).toEqual({
+      ok: false,
+      lines: [
+        'FAIL state 1: its window starts at 100 ms, but the recording ended at 100 ms',
+        'FAIL state 2: its window starts at 150 ms, but the recording ended at 100 ms',
+      ],
+    })
+    const noSends: Row[] = [{ ms: 100, end: true }]
+    expect(checkExpectations(noSends, { states: [{ silent: true, fromMs: 120 }] })).toEqual({
+      ok: false,
+      lines: ['FAIL state 1: its window starts at 120 ms, but the recording ended at 100 ms'],
+    })
+  })
+
+  it('passes a state over a value held from an earlier send while the recording runs', () => {
+    const states = [
+      { always: { 1: 0 }, fromMs: 50, toMs: 100 },
+      { never: { 1: 255 }, fromMs: 99, toMs: 500 },
+    ]
+    expect(checkExpectations(darkRows(), { states })).toEqual({
+      ok: true,
+      lines: ['PASS state 1: held throughout', 'PASS state 2: never shown'],
+    })
+  })
+
+  describe('a silent state', () => {
+    /** Nothing is sent until 1000 ms, then channel 1 comes up at 1010. */
+    const lateRows = (): Row[] => [
+      { ms: 1000, u: 1, src: 's', ch: {} },
+      { ms: 1010, u: 1, src: 's', ch: { 1: 200 } },
+      { ms: 2000, end: true },
+    ]
+
+    it('passes over a window in which nothing is sent', () => {
+      const states = [{ silent: true, fromMs: 0, toMs: 1000, label: 'nothing yet' }]
+      expect(checkExpectations(lateRows(), { states })).toEqual({
+        ok: true,
+        lines: ['PASS state 1 (nothing yet): nothing sent'],
+      })
+    })
+
+    it('fails naming the first send in its window, or one held into it', () => {
+      expect(
+        checkExpectations(lateRows(), {
+          states: [
+            { silent: true, fromMs: 0, toMs: 1005 },
+            { silent: true, fromMs: 1500, toMs: 1600 },
+            { silent: true },
+          ],
+        }),
+      ).toEqual({
+        ok: false,
+        lines: [
+          'FAIL state 1: sent at 1000 ms, expected nothing sent',
+          'FAIL state 2: sent at 1010 ms, expected nothing sent',
+          'FAIL state 3: sent at 1000 ms, expected nothing sent',
+        ],
+      })
+    })
+
+    it('is refused beside another kind, with a key of another kind, or with a channel list', () => {
+      expect(
+        checkExpectations(lateRows(), {
+          states: [
+            { silent: true, never: { 1: 255 } },
+            { silent: true, atMs: 10 },
+            { silent: { 1: 0 } },
+            { silent: false },
+          ],
+        }),
+      ).toEqual({
+        ok: false,
+        lines: [
+          'FAIL state 1: give one of ch, never, always and silent',
+          "FAIL state 2: a silent state takes no 'atMs'",
+          'FAIL state 3: silent must be true, with no channel list',
+          'FAIL state 4: silent must be true, with no channel list',
+        ],
+      })
+    })
+  })
+})

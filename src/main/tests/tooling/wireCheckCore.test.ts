@@ -159,7 +159,15 @@ describe('wire check core', () => {
     const { rows, check } = evaluate(scenario, recording())
     expect(rows).toHaveLength(4)
     expect(check).toEqual({ ok: true, lines: ['PASS state 1: reached at 10 ms'] })
-    expect(evaluate({ channels: '1' }, recording()).check).toBeNull()
+  })
+
+  it('fails a scenario that expects nothing, naming it', () => {
+    const failed = {
+      ok: false,
+      lines: ["FAIL scenario 'quiet' has no expect block, so it checks nothing"],
+    }
+    expect(evaluate({ name: 'quiet', channels: '1' }, recording()).check).toEqual(failed)
+    expect(evaluate({ name: 'quiet', expect: [] }, recording()).check).toEqual(failed)
   })
 
   it("puts wire rows on a mark's time zero through the first lit send", () => {

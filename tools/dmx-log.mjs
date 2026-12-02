@@ -34,13 +34,15 @@
  *   --t0 first-change|first-packet   where 0 ms sits (default first-change)
  *   --table               print the rows as a markdown table
  *   --expect <file>       hold the rows to {universe?, states: [...]}, each state being
- *                         {ch, atMs?, holdMs?, label?}, {never: ch, fromMs?, toMs?} or
- *                         {always: ch, fromMs?, toMs?}, where a ch key can be a range ("1-12")
+ *                         {ch, atMs?, holdMs?, label?}, {never: ch, fromMs?, toMs?},
+ *                         {always: ch, fromMs?, toMs?} or {silent: true, fromMs?, toMs?}, where
+ *                         a ch key can be a range ("1-12") and silent means nothing is sent
+ *                         in the window
  *   --time-tol <ms>       tolerance on atMs (default 30)
  *   --value-tol <n>       tolerance on each expected channel value (default 0)
  *
  * Without --out, --table or --expect the rows go to stdout. The run summary goes to stderr.
- * Exits 1 when an expectation fails and 2 on a usage or socket error.
+ * Exits 1 when an expectation fails or is malformed, and 2 on a usage or socket error.
  */
 import { createSocket } from 'node:dgram'
 import { readFileSync, writeFileSync } from 'node:fs'

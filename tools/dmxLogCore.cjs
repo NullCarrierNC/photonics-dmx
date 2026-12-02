@@ -244,6 +244,70 @@ function firstInWindow(states, window, test) {
   )
 }
 
+/** The keys an expectation block takes. */
+const BLOCK_KEYS = new Set(['states', 'universe'])
+/** The keys each kind of expected state takes, by the key that asserts it. */
+const STATE_KEYS = {
+  ch: new Set(['ch', 'atMs', 'holdMs', 'label']),
+  never: new Set(['never', 'fromMs', 'toMs', 'label']),
+  always: new Set(['always', 'fromMs', 'toMs', 'label']),
+  silent: new Set(['silent', 'fromMs', 'toMs', 'label']),
+}
+const ALL_STATE_KEYS = new Set(Object.values(STATE_KEYS).flatMap((keys) => [...keys]))
+
+/** @param {unknown} value */
+function isObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * What stops an expectation block from asserting anything as written: a block or state that is
+ * not an object, an unknown key, an empty or missing state list, a state that gives none or
+ * several of `ch`, `never`, `always` and `silent`, a key that belongs to another kind of state, a
+ * channel list with no channels, and a `silent` that is not `true`.
+ * @param {unknown} expect
+ * @returns {string[]} each as a FAIL line
+ */
+function expectationProblems(expect) {
+  if (!isObject(expect)) {
+    return ['FAIL expect: must be an object with a states list']
+  }
+  const problems = Object.keys(expect)
+    .filter((key) => !BLOCK_KEYS.has(key))
+    .map((key) => `FAIL expect: unknown key '${key}'`)
+  if (!Array.isArray(expect.states) || expect.states.length === 0) {
+    return [...problems, 'FAIL expect: states must be a non-empty list']
+  }
+  expect.states.forEach((entry, index) => {
+    const name = `state ${index + 1}`
+    if (!isObject(entry)) {
+      problems.push(`FAIL ${name}: must be an object`)
+      return
+    }
+    const keys = Object.keys(entry)
+    for (const key of keys.filter((key) => !ALL_STATE_KEYS.has(key))) {
+      problems.push(`FAIL ${name}: unknown key '${key}'`)
+    }
+    const kinds = Object.keys(STATE_KEYS).filter((kind) => entry[kind] !== undefined)
+    if (kinds.length !== 1) {
+      problems.push(`FAIL ${name}: give one of ch, never, always and silent`)
+      return
+    }
+    const [kind] = kinds
+    for (const key of keys.filter((key) => ALL_STATE_KEYS.has(key) && !STATE_KEYS[kind].has(key))) {
+      problems.push(`FAIL ${name}: a ${kind} state takes no '${key}'`)
+    }
+    if (kind === 'silent') {
+      if (entry.silent !== true) {
+        problems.push(`FAIL ${name}: silent must be true, with no channel list`)
+      }
+    } else if (!isObject(entry[kind]) || Object.keys(entry[kind]).length === 0) {
+      problems.push(`FAIL ${name}: ${kind} must list at least one channel`)
+    }
+  })
+  return problems
+}
+
 /**
  * Walks the expected states in order. Each must appear at or after the previous one. `atMs`, when
  * given, must be within `timeTolMs` of when the state appears, and picks that occurrence when the
@@ -251,14 +315,24 @@ function firstInWindow(states, window, test) {
  * states after it are checked as if it had not been listed. `holdMs`, when given, is how long the state must then last before
  * any listed channel leaves it. A `never` entry instead fails when its channels show those values
  * at any time from `fromMs` to `toMs` (the whole recording by default), and an `always` entry fails
- * when any listed channel leaves its value in that window. Neither moves the walk.
+ * when any listed channel leaves its value in that window. Neither moves the walk, and either fails
+ * when no send falls in its window. A `silent: true` entry fails when a send falls in its window,
+ * or when one before it is held into it, and does not move the walk either. A `never`, `always`
+ * or `silent` entry whose window starts at or after the recording's end marker fails, since the
+ * recording holds nothing for it to judge. A window that starts while a value is held from an
+ * earlier send, before that end, is judged on the held value.
  * A channel key can be a range such as "1-12", which expects every channel in it to hold the value.
+ * A block that {@link expectationProblems} finds fault with fails with those problems alone.
  * @param {Array<{ ms: number, u?: number, end?: boolean, ch?: Record<string, number> }>} rows
- * @param {{ universe?: number, states: Array<{ ch?: Record<string, number>, never?: Record<string, number>, always?: Record<string, number>, atMs?: number, holdMs?: number, fromMs?: number, toMs?: number, label?: string }> }} expect
+ * @param {{ universe?: number, states: Array<{ ch?: Record<string, number>, never?: Record<string, number>, always?: Record<string, number>, silent?: true, atMs?: number, holdMs?: number, fromMs?: number, toMs?: number, label?: string }> }} expect
  * @param {{ timeTolMs?: number, valueTol?: number }} [options]
  * @returns {{ ok: boolean, lines: string[] }}
  */
 function checkExpectations(rows, expect, options = {}) {
+  const shapeProblems = expectationProblems(expect)
+  if (shapeProblems.length > 0) {
+    return { ok: false, lines: shapeProblems }
+  }
   const timeTolMs = options.timeTolMs ?? 30
   const valueTol = options.valueTol ?? 0
   const universe = expect.universe ?? universesOf(rows)[0] ?? 1
@@ -268,6 +342,31 @@ function checkExpectations(rows, expect, options = {}) {
   let from = 0
   expect.states.forEach((entry, index) => {
     const name = `state ${index + 1}${entry.label ? ` (${entry.label})` : ''}`
+    if (endMs !== null && entry.fromMs !== undefined && entry.fromMs >= endMs) {
+      ok = false
+      lines.push(
+        `FAIL ${name}: its window starts at ${entry.fromMs} ms, but the recording ended at ${endMs} ms`,
+      )
+      return
+    }
+    if (entry.silent !== undefined) {
+      const sent = firstInWindow(states, entry, () => true)
+      if (sent !== null) {
+        ok = false
+        lines.push(`FAIL ${name}: sent at ${sent.ms} ms, expected nothing sent`)
+      } else {
+        lines.push(`PASS ${name}: nothing sent`)
+      }
+      return
+    }
+    if (
+      (entry.never !== undefined || entry.always !== undefined) &&
+      firstInWindow(states, entry, () => true) === null
+    ) {
+      ok = false
+      lines.push(`FAIL ${name}: no sends in its window`)
+      return
+    }
     if (entry.never !== undefined) {
       const never = expandChannels(entry.never)
       const shown = firstInWindow(states, entry, (values) => matches(values, never, valueTol))
@@ -291,7 +390,7 @@ function checkExpectations(rows, expect, options = {}) {
       }
       return
     }
-    const want = { ...entry, ch: expandChannels(entry.ch ?? {}) }
+    const want = { ...entry, ch: expandChannels(entry.ch) }
     const reached = states
       .map((state, i) => i)
       .filter((i) => i >= from && matches(states[i].values, want.ch, valueTol))
