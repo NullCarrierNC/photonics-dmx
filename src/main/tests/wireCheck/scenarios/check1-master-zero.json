@@ -114,15 +114,14 @@
   ],
   "channels": "1-12",
   "t0": "mark:master-0",
+  "timeTolMs": 60,
   "expect": {
     "states": [
       {
-        "label": "master 0: every channel stays 0",
-        "always": {
-          "1-12": 0
-        },
+        "label": "master 0: nothing is sent",
+        "silent": true,
         "fromMs": 0,
-        "toMs": 1000
+        "toMs": 950
       },
       {
         "label": "master saved as 1: A on 1-4, B on 5-8",

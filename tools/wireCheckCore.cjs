@@ -120,21 +120,23 @@ function checkBlocks(rows, blocks, options) {
 }
 
 /**
- * The rows of one scenario's recording, rebased, and the result of its expectations.
- * @param {{ channels?: string, t0?: string, expect?: object | object[], timeTolMs?: number, valueTol?: number }} scenario
+ * The rows of one scenario's recording, rebased, and the result of its expectations. A scenario
+ * with no expectation block fails, since it would check nothing.
+ * @param {{ name?: string, channels?: string, t0?: string, expect?: object | object[], timeTolMs?: number, valueTol?: number }} scenario
  * @param {{ universe: number, sends: Array<{ ms: number, wireId?: string, universe?: number, buffer: Record<string, number> }>, endMs: number, marks: Record<string, number> }} recording
- * @returns {{ rows: object[], check: { ok: boolean, lines: string[] } | null }}
+ * @returns {{ rows: object[], check: { ok: boolean, lines: string[] } }}
  */
 function evaluate(scenario, recording) {
   const channels = parseChannelSpec(scenario.channels)
   const rows = rebaseRows(recordingRows(recording, channels), scenario.t0, recording.marks)
+  const blocks = expectationBlocks(scenario.expect)
   const check =
-    scenario.expect === undefined
-      ? null
-      : checkBlocks(rows, expectationBlocks(scenario.expect), {
-          timeTolMs: scenario.timeTolMs,
-          valueTol: scenario.valueTol,
-        })
+    blocks.length === 0
+      ? {
+          ok: false,
+          lines: [`FAIL scenario '${scenario.name}' has no expect block, so it checks nothing`],
+        }
+      : checkBlocks(rows, blocks, { timeTolMs: scenario.timeTolMs, valueTol: scenario.valueTol })
   return { rows, check }
 }
 

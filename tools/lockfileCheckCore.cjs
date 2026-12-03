@@ -4,10 +4,10 @@
  * audit check in audit-check.mjs reads its own outages and skip through the same two functions.
  */
 
-/** Set to 1 to skip the check, for a push made offline. */
+/** Set to 1 to skip the check, for a run made offline. */
 const SKIP_ENV = 'SKIP_LOCKFILE_CHECK'
 
-/** Set to 1 to skip the audit, for a push made offline. */
+/** Set to 1 to skip the audit, for a manual run made offline. */
 const AUDIT_SKIP_ENV = 'SKIP_AUDIT_CHECK'
 
 /** npm error codes that mean the registry could not be reached. */

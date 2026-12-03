@@ -94,6 +94,23 @@ describe('wire scenarios', () => {
     expect(scenarioProblems({ ...base, senderRatesHz: { sacn: 10, artnet: 30 } })).toEqual([])
   })
 
+  it('names each key a scenario does not take', () => {
+    const base = { name: 'x', files: {}, steps: [{ type: 'idle', durationMs: 10 }] }
+    expect(scenarioProblems({ ...base, expcet: { states: [] }, timeTolMS: 5 })).toEqual([
+      "unknown key 'expcet'",
+      "unknown key 'timeTolMS'",
+    ])
+    expect(
+      scenarioProblems({
+        ...base,
+        description: 'd',
+        expect: { states: [{ ch: { 1: 0 } }] },
+        timeTolMs: 5,
+        valueTol: 1,
+      }),
+    ).toEqual([])
+  })
+
   it('needs each cue file path to name a file by a non-empty path', () => {
     const base = { name: 'x', files: {}, steps: [{ type: 'idle', durationMs: 10 }] }
     expect(scenarioProblems({ ...base, cueFilePaths: { 'cues/yarg/a.json': '' } })).toEqual([

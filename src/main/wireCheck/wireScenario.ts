@@ -105,16 +105,52 @@ export interface WireScenario {
   wire?: { rateHz?: { min?: number; max?: number }; timeTolMs?: number }
 }
 
+/** Every key of {@link WireScenario}, so a misspelt one is refused rather than ignored. */
+const SCENARIO_KEYS = new Set(
+  Object.keys({
+    name: true,
+    description: true,
+    files: true,
+    rig: true,
+    yargLibrary: true,
+    audioLibrary: true,
+    audioTrigger: true,
+    rb3Library: true,
+    rb3Mode: true,
+    motion: true,
+    cueFiles: true,
+    cueFilePaths: true,
+    outputRateHz: true,
+    lagCompensationMs: true,
+    universe: true,
+    senders: true,
+    senderRatesHz: true,
+    seed: true,
+    steps: true,
+    channels: true,
+    t0: true,
+    expect: true,
+    timeTolMs: true,
+    valueTol: true,
+    wire: true,
+  } satisfies Record<keyof WireScenario, true>),
+)
+
 const STEP_TYPES = new Set(['yarg', 'audio', 'rb3', 'idle', 'console', 'saveTemplates', 'master'])
 /** Steps that act at once, taking no time of their own. */
 const INSTANT_STEPS = new Set(['saveTemplates', 'master'])
 
-/** The problems that stop `raw` from being run as a scenario, or none. */
+/**
+ * The problems that stop `raw` from being run as a scenario, or none. A key the scenario does not
+ * take is one. The expectation blocks are checked when the recording is held to them.
+ */
 export function scenarioProblems(raw: unknown): string[] {
   if (!isPlainObject(raw)) {
     return ['a scenario must be an object']
   }
-  const problems: string[] = []
+  const problems = Object.keys(raw)
+    .filter((key) => !SCENARIO_KEYS.has(key))
+    .map((key) => `unknown key '${key}'`)
   if (typeof raw.name !== 'string' || raw.name === '') {
     problems.push('name must be a non-empty string')
   }
