@@ -24,6 +24,7 @@ import type {
   RandomLogicNode,
   ForEachLightLogicNode,
   StopEffectLogicNode,
+  VariableScope,
 } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { NodeCueMode } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 
@@ -60,17 +61,13 @@ export interface LogicNodeEditorProps {
   availableVariables: {
     name: string
     type: string
-    scope: 'cue' | 'cue-group'
+    scope: VariableScope
     validValues?: string[]
   }[]
   /** The effect raisers of the cue being edited, for a Stop Effect node to pick from. */
   availableRaisers?: readonly EffectRaiserOption[]
   updateNode: (updates: Partial<LogicNode>) => void
-  onSyncVariableValidValues?: (
-    varName: string,
-    scope: 'cue' | 'cue-group',
-    validValues: string[],
-  ) => void
+  onSyncVariableValidValues?: (varName: string, scope: VariableScope, validValues: string[]) => void
 }
 
 const LogicNodeEditor: React.FC<LogicNodeEditorProps> = ({

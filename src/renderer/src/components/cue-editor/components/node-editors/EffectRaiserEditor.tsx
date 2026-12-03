@@ -3,6 +3,7 @@ import type {
   EffectRaiserNode,
   EffectDefinition,
   NodeCueMode,
+  VariableScope,
 } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import {
   effectIdIssue,
@@ -19,7 +20,7 @@ import type { ReservedLayerUse } from '../../../../../../photonics-dmx/controlle
 interface EffectRaiserEditorProps {
   node: EffectRaiserNode
   availableEffects: { id: string; name: string; definition?: EffectDefinition }[]
-  availableVariables: { name: string; type: string; scope: 'cue' | 'cue-group' }[]
+  availableVariables: { name: string; type: string; scope: VariableScope }[]
   updateNode: (updates: Partial<EffectRaiserNode>) => void
   /** When set, enables built-in event-option fallback for params with type "event". */
   activeMode?: NodeCueMode

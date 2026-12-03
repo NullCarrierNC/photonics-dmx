@@ -2,6 +2,7 @@ import React, { useEffect } from 'react'
 import type {
   CueDataLogicNode,
   CueDataProperty,
+  VariableScope,
 } from '../../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import type { NodeCueMode } from '../../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import {
@@ -17,11 +18,7 @@ import VariableSelect from './VariableSelect'
 export interface CueDataLogicEditorProps extends LogicEditorCommonProps {
   node: CueDataLogicNode
   activeMode: NodeCueMode
-  onSyncVariableValidValues?: (
-    varName: string,
-    scope: 'cue' | 'cue-group',
-    validValues: string[],
-  ) => void
+  onSyncVariableValidValues?: (varName: string, scope: VariableScope, validValues: string[]) => void
 }
 
 const CueDataLogicEditor: React.FC<CueDataLogicEditorProps> = ({

@@ -2,6 +2,7 @@ import React from 'react'
 import type {
   ActionNode,
   NodeEffectType,
+  VariableScope,
 } from '../../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import ValueSourceEditor from '../../shared/ValueSourceEditor'
 
@@ -9,7 +10,7 @@ const EFFECT_TYPES_WITH_COLOR: NodeEffectType[] = ['set-color']
 
 type ActionColorFieldsProps = {
   node: ActionNode
-  availableVariables: { name: string; type: string; scope: 'cue' | 'cue-group' }[]
+  availableVariables: { name: string; type: string; scope: VariableScope }[]
   updateNode: (updates: Partial<ActionNode>) => void
 }
 

@@ -168,7 +168,7 @@ const DmxAccessories = () => {
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
         While intended for use with non-lighting devices, you can also use this to trigger advanced
         features on lights that are not otherwise supported. For example, if you have a spinning
-        style mover, you could enable the spin when a cue like Big YARG Ending fires.
+        style mover, you could enable the spin when a cue like Big Rock Ending fires.
       </p>
 
       {heldReason !== null && (

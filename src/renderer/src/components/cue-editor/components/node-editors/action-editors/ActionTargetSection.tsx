@@ -1,11 +1,14 @@
 import React from 'react'
-import type { ActionNode } from '../../../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import type {
+  ActionNode,
+  VariableScope,
+} from '../../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import ValueSourceEditor from '../../shared/ValueSourceEditor'
 import TargetGroupsMultiSelectEditor from '../../shared/TargetGroupsMultiSelectEditor'
 
 type ActionTargetSectionProps = {
   node: ActionNode
-  availableVariables: { name: string; type: string; scope: 'cue' | 'cue-group' }[]
+  availableVariables: { name: string; type: string; scope: VariableScope }[]
   updateNode: (updates: Partial<ActionNode>) => void
 }
 

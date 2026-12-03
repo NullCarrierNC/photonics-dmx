@@ -1,5 +1,8 @@
 import React, { useId } from 'react'
-import type { ValueSource } from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
+import type {
+  ValueSource,
+  VariableScope,
+} from '../../../../../../photonics-dmx/cues/types/nodeCueTypes'
 import { isLocationGroup, LOCATION_OPTIONS } from '../../../../../../photonics-dmx/types'
 import {
   GROUPS_VARIABLE_TYPES,
@@ -14,7 +17,7 @@ interface TargetGroupsMultiSelectEditorProps {
   label: string
   value: ValueSource | undefined
   onChange: (next: ValueSource) => void
-  availableVariables: { name: string; type: string; scope: 'cue' | 'cue-group' }[]
+  availableVariables: { name: string; type: string; scope: VariableScope }[]
 }
 
 const TargetGroupsMultiSelectEditor: React.FC<TargetGroupsMultiSelectEditorProps> = ({

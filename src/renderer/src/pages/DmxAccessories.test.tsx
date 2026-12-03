@@ -16,6 +16,10 @@ import {
   rgbLight,
 } from '../../../photonics-dmx/tests/helpers/testFixtures'
 import type { DmxAccessory } from '../../../photonics-dmx/types/accessories'
+import {
+  ACCESSORY_CUE_TYPE_OPTIONS,
+  cueTypeLabel,
+} from '../components/accessories/accessoryDisplay'
 import type { DmxRig } from '../../../photonics-dmx/types'
 
 if (typeof (globalThis.crypto as Crypto | undefined)?.randomUUID !== 'function') {
@@ -101,6 +105,13 @@ describe('DmxAccessories', () => {
     renderPage([])
 
     expect(screen.getByText('No accessories configured')).toBeInTheDocument()
+  })
+
+  it('names a cue the Lighting cues trigger offers in its intro', () => {
+    renderPage()
+
+    const named = /a cue like (.+?) fires/.exec(document.body.textContent ?? '')?.[1]
+    expect(ACCESSORY_CUE_TYPE_OPTIONS.map(cueTypeLabel)).toContain(named)
   })
 
   it('adds an unnamed accessory with no triggers on the first channel after the rig', async () => {
