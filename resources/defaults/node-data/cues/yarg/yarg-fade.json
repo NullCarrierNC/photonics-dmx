@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 14,
+  "cueVersion": 15,
   "mode": "yarg",
   "group": {
     "id": "yarg-fade",
@@ -2979,6 +2979,65 @@
             "logicType": "config-data",
             "dataProperty": "all-lights-array",
             "assignTo": "allLights"
+          },
+          {
+            "id": "fade-stomp-start-count",
+            "type": "logic",
+            "logicType": "cue-data",
+            "dataProperty": "execution-count",
+            "assignTo": "executionCount"
+          },
+          {
+            "id": "fade-stomp-start-repick",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": ">",
+            "left": {
+              "source": "variable",
+              "name": "executionCount"
+            },
+            "right": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "fade-stomp-lit",
+            "type": "logic",
+            "logicType": "conditional",
+            "comparator": "==",
+            "left": {
+              "source": "variable",
+              "name": "stompState"
+            },
+            "right": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "fade-stomp-seton",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "stompState",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 1
+            }
+          },
+          {
+            "id": "fade-stomp-setoff",
+            "type": "logic",
+            "logicType": "variable",
+            "mode": "set",
+            "varName": "stompState",
+            "valueType": "number",
+            "value": {
+              "source": "literal",
+              "value": 0
+            }
           }
         ],
         "eventRaisers": [],
@@ -3041,7 +3100,16 @@
             "interruptible": true
           }
         ],
-        "notes": []
+        "notes": [
+          {
+            "id": "fade-stomp-note-1",
+            "type": "notes",
+            "label": "Important",
+            "title": "Shared state handoff",
+            "style": "important",
+            "note": "The stage stays dark, but this Stomp keeps the same on or off state as the Stage Kit Stomp. It starts on, and each keyframe turns it off or back on. The state is shared with other cue groups. Silhouettes Spotlight reads it after Stomp, and a Stomp that takes over starts from it."
+          }
+        ]
       },
       "connections": [
         {
@@ -3055,34 +3123,85 @@
         {
           "from": "fade-stomp-all",
           "to": "fade-stomp-bloom"
+        },
+        {
+          "from": "fade-stomp-start",
+          "to": "fade-stomp-start-count"
+        },
+        {
+          "from": "fade-stomp-start-count",
+          "to": "fade-stomp-start-repick"
+        },
+        {
+          "from": "fade-stomp-start-repick",
+          "to": "fade-stomp-seton",
+          "fromPort": "false"
+        },
+        {
+          "from": "fade-stomp-trig",
+          "to": "fade-stomp-lit"
+        },
+        {
+          "from": "fade-stomp-lit",
+          "to": "fade-stomp-setoff",
+          "fromPort": "true"
+        },
+        {
+          "from": "fade-stomp-lit",
+          "to": "fade-stomp-seton",
+          "fromPort": "false"
         }
       ],
       "layout": {
         "nodePositions": {
           "fade-stomp-start": {
-            "x": 0,
-            "y": 0
-          },
-          "fade-stomp-trig": {
-            "x": 434.2947468049824,
-            "y": 0
+            "x": 136.41900178976357,
+            "y": 0.4336975081823766
           },
           "fade-stomp-field": {
-            "x": -21.33333333333337,
-            "y": 89.25395142038667
+            "x": 7.374467695131898,
+            "y": 84.01331165386364
+          },
+          "fade-stomp-start-count": {
+            "x": 249.1495954822749,
+            "y": 86.61410177545622
+          },
+          "fade-stomp-start-repick": {
+            "x": 256.7707317639142,
+            "y": 194.46393786091357
+          },
+          "fade-stomp-seton": {
+            "x": 399.5845957994461,
+            "y": 314.0680327145383
+          },
+          "fade-stomp-trig": {
+            "x": 1019.3571777623147,
+            "y": 0.636228543240577
           },
           "fade-stomp-all": {
-            "x": 437.9228269432982,
-            "y": 89.25395142038667
+            "x": 780.1154797524214,
+            "y": 84.72758394526318
           },
           "fade-stomp-bloom": {
-            "x": 422.58949360996496,
-            "y": 223.9206180870533
+            "x": 786.6519245672971,
+            "y": 191.10646032588556
+          },
+          "fade-stomp-lit": {
+            "x": 1210.3156292773783,
+            "y": 86.07783924881369
+          },
+          "fade-stomp-setoff": {
+            "x": 1058.7168848942965,
+            "y": 205.31133227143437
+          },
+          "fade-stomp-note-1": {
+            "x": 136.41900178976357,
+            "y": -159.56630249181762
           }
         },
         "viewport": {
-          "x": 343.5289398962632,
-          "y": 133.029768217355,
+          "x": 143.36621363530867,
+          "y": 142.06185116647976,
           "zoom": 0.75
         }
       },
@@ -3092,6 +3211,20 @@
           "type": "light-array",
           "scope": "cue",
           "initialValue": [],
+          "isParameter": false
+        },
+        {
+          "name": "executionCount",
+          "type": "number",
+          "scope": "cue",
+          "initialValue": 0,
+          "isParameter": false
+        },
+        {
+          "name": "stompState",
+          "type": "number",
+          "scope": "cross-group",
+          "initialValue": 1,
           "isParameter": false
         }
       ],
