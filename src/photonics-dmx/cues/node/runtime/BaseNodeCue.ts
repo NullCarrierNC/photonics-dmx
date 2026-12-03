@@ -13,6 +13,7 @@ import type { RuntimeBroadcaster } from '../../../runtime/broadcaster'
 import { noopRuntimeBroadcaster } from '../../../runtime/broadcaster'
 import { UnknownValueWarnings } from './valueResolver'
 import { drawsOnStrobeGroup } from '../strobeGroupRule'
+import { sequencerStore } from '../../registries/cueRegistrySupport'
 
 /** Per-sequencer runtime state for one cue. */
 interface NodeCueRunState {
@@ -35,6 +36,13 @@ interface NodeCueRunState {
  * leaves submitted effects in place.
  */
 export abstract class BaseNodeCue implements INetCue {
+  /**
+   * Cross-group variable stores, one per sequencer, shared by every lighting and motion cue in
+   * every group on it. A group's release and a cue's stop keep it, so the value carries across
+   * group rotation. The sequencer's release drops it.
+   */
+  private static crossGroupVarStores = new Map<ILightingController, Map<string, VariableValue>>()
+
   protected readonly groupId: string
   protected readonly compiledCue: CompiledNetCue
   private readonly effectRegistry: EffectRegistry
@@ -74,14 +82,6 @@ export abstract class BaseNodeCue implements INetCue {
     sequencer: ILightingController,
   ): Map<string, VariableValue> | undefined
 
-  /**
-   * The cross-group store this cue's session starts from. Lighting cues share one per sequencer so
-   * a cue can hand state to a cue in another group, motion cues start fresh.
-   */
-  protected abstract crossGroupStoreFor(
-    sequencer: ILightingController,
-  ): Map<string, VariableValue> | undefined
-
   /** Whether a stop leaves already-submitted effects on the sequencer. */
   protected abstract get skipEffectRemovalOnStop(): boolean
 
@@ -117,7 +117,7 @@ export abstract class BaseNodeCue implements INetCue {
         engine: null,
         session: new CueSession(
           this.sessionStoreFor(sequencer),
-          this.crossGroupStoreFor(sequencer),
+          sequencerStore(BaseNodeCue.crossGroupVarStores, sequencer),
         ),
         leftEffects: new Map(),
         leftMotionPatterns: new Set(),
@@ -211,6 +211,9 @@ export abstract class BaseNodeCue implements INetCue {
     if (!state) return
     state.engine?.cancelAll(this.skipEffectRemovalOnStop)
     this.states.delete(sequencer)
+    // Every cue that shared the cross-group store is releasing the same sequencer in the same
+    // teardown, so the first release drops it and later ones find no entry.
+    BaseNodeCue.crossGroupVarStores.delete(sequencer)
     this.onSequencerReleased(sequencer)
   }
 
