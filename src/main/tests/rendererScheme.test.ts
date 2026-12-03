@@ -15,25 +15,10 @@ import {
   rendererResponse,
   serveRendererFromScheme,
 } from '../rendererScheme'
+import { itWithLinks } from '../../photonics-dmx/tests/helpers/symbolicLinks'
 
 let scratch: string
 let rendererDir: string
-
-function canMakeLinks(): boolean {
-  const probe = mkdtempSync(join(tmpdir(), 'renderer-scheme-link-'))
-  try {
-    writeFileSync(join(probe, 'target.txt'), '')
-    symlinkSync(join(probe, 'target.txt'), join(probe, 'link.txt'))
-    return true
-  } catch {
-    return false
-  } finally {
-    rmSync(probe, { recursive: true, force: true })
-  }
-}
-
-// Windows refuses a symbolic link to an account without the right to make one.
-const itWithLinks = process.platform === 'win32' && !canMakeLinks() ? it.skip : it
 
 beforeAll(() => {
   scratch = mkdtempSync(join(tmpdir(), 'renderer-scheme-'))

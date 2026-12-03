@@ -27,6 +27,7 @@ import type {
 } from '../../../cues/types/nodeCueTypes'
 import { CueType } from '../../../cues/types/cueTypes'
 import { noopRuntimeBroadcaster } from '../../../runtime/broadcaster'
+import { itWithLinks } from '../../helpers/symbolicLinks'
 
 /** Set by a test to hand the loader its directory listing back to front. */
 let mockReverseReaddir = false
@@ -42,9 +43,6 @@ jest.mock('fs/promises', () => {
     },
   }
 })
-
-// Links need a privilege Windows does not give by default.
-const itWithLinks = process.platform === 'win32' ? it.skip : it
 
 /** A minimal RB3 lighting cue file (YARG-shaped, mode 'rb3') keyed to a real CueType. */
 function rb3LightingFile(

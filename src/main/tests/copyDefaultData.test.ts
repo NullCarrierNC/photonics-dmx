@@ -24,6 +24,7 @@ import {
   failFolderFlush,
   restoreFolderFlush,
 } from '../../photonics-dmx/tests/helpers/failingFolderFlush'
+import { itWithLinks } from '../../photonics-dmx/tests/helpers/symbolicLinks'
 
 const renameMock = jest.mocked(fsPromises.rename)
 const realRename = jest.requireActual<typeof import('fs/promises')>('fs/promises').rename
@@ -84,9 +85,6 @@ function seedYargFolder(appData: string): string {
 
 const retiredCopies = (dir: string, name: string): string[] =>
   fs.readdirSync(dir).filter((f) => f.startsWith(`${name}.retired-`))
-
-// Links need a privilege Windows does not give by default.
-const itWithLinks = process.platform === 'win32' ? it.skip : it
 
 describe('copyDefaultData', () => {
   let tmp: string

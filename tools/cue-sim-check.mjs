@@ -1,8 +1,9 @@
 /**
- * Holds every bundled cue's simulated timeline to metrics/cue-sim-fingerprints.txt, a cue new
- * since the base to lighting something, a lighting cue to lighting each odd-row rig in the rows
- * its fixed run lights, and every changed bundled file to a higher cueVersion, with the rules in
- * cueSimCore.cjs. `--pushed` reads the refs of a push from stdin, CI names its base in
+ * Holds every bundled cue's simulated timeline, on the fixed rig and on each small rig, to
+ * metrics/cue-sim-fingerprints.txt, a cue new since the base to lighting something, a lighting cue
+ * to showing on each small rig the rows and colours its fixed run shows, apart from the gaps
+ * metrics/cue-sim-known-gaps.txt lists, and every changed bundled file to a higher cueVersion, with
+ * the rules in cueSimCore.cjs. `--pushed` reads the refs of a push from stdin, CI names its base in
  * `CUE_VERSION_BASE_REF`, and `--write` rewrites the fingerprint list from the fixed runs alone.
  * `--staged` checks only the cueVersion of the staged bundled files. With `--pushed` the cues are
  * simulated only when a pushed commit changes a path the simulation reads, as touchesCueSim in
@@ -26,8 +27,11 @@ const {
   compareFingerprints,
   describeMove,
   darkNewCueProblems,
-  oddRowRuns,
-  oddRowProblems,
+  smallRigRuns,
+  cueColours,
+  smallRigProblems,
+  parseKnownGaps,
+  compareGaps,
   cueVersionProblems,
   cueVersionBases,
   priorCopy,
@@ -39,6 +43,7 @@ const { CUE_SIM_ENTRY, importClosure, touchesCueSim } = require('./verifyQuickCo
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const LIST = 'metrics/cue-sim-fingerprints.txt'
+const KNOWN_GAPS = 'metrics/cue-sim-known-gaps.txt'
 const NODE_DATA = 'resources/defaults/node-data'
 const WRITE = 'npm run cue-sim:check -- --write'
 const STAGED = process.argv.includes('--staged')
@@ -174,19 +179,14 @@ function mergesIn(base, commit) {
     })
 }
 
-function bundledCues() {
+/** @returns {Array<{ domain: string, file: string, library: object }>} each bundled cue library */
+function bundledLibraries() {
   return DOMAINS.flatMap((/** @type {string} */ domain) => {
     const dir = join(root, NODE_DATA, 'cues', domain)
     return readdirSync(dir)
       .filter((file) => file.endsWith('.json'))
       .sort()
-      .flatMap((file) => {
-        const library = JSON.parse(readFileSync(join(dir, file), 'utf8'))
-        return [
-          ...cuesInLibrary(domain, file, library),
-          ...motionCuesInLibrary(domain, file, library),
-        ]
-      })
+      .map((file) => ({ domain, file, library: JSON.parse(readFileSync(join(dir, file), 'utf8')) }))
   })
 }
 
@@ -246,12 +246,15 @@ if (PUSHED && !WRITING && !pushChangesCueSimInputs()) {
   process.exit(0)
 }
 
-const cues = bundledCues()
-// The odd-row runs record nothing, so `--write` skips them.
-const oddRuns = WRITING ? [] : oddRowRuns(cues)
+const libraries = bundledLibraries()
+const cues = libraries.flatMap(({ domain, file, library }) => [
+  ...cuesInLibrary(domain, file, library),
+  ...motionCuesInLibrary(domain, file, library),
+])
+const runs = [...cues, ...smallRigRuns(cues)]
 const results = await runCues({
   workerPath: require.resolve('./cue-sim-worker.cjs'),
-  cues: [...cues, ...oddRuns],
+  cues: runs,
   cueTimeoutMs: CUE_TIMEOUT_MS,
   startTimeoutMs: START_TIMEOUT_MS,
 })
@@ -265,7 +268,7 @@ if (failed.length > 0) {
 
 /** @type {Map<string, ReturnType<typeof reduceTimeline>>} */
 const reduced = new Map(results.map(({ key, value }) => [key, reduceTimeline(value)]))
-const actual = new Map(cues.map(({ key }) => [key, fingerprintOf(reduced.get(key))]))
+const actual = new Map(runs.map(({ key }) => [key, fingerprintOf(reduced.get(key))]))
 
 if (WRITING) {
   writeFileSync(join(root, LIST), renderList(actual), 'utf8')
@@ -323,15 +326,25 @@ if (darkProblems.length > 0) {
   process.exit(1)
 }
 
-const oddProblems = oddRowProblems({ cues, reduced })
-if (oddProblems.length > 0) {
-  for (const problem of oddProblems) console.error(problem)
+const colours = new Map(
+  libraries.flatMap(({ domain, file, library }) => cueColours(domain, file, library)),
+)
+const known = parseKnownGaps(
+  existsSync(join(root, KNOWN_GAPS)) ? readFileSync(join(root, KNOWN_GAPS), 'utf8') : '',
+)
+const { unlisted, fixed } = compareGaps(smallRigProblems({ cues, reduced, colours }), known.gaps)
+for (const line of known.malformed) console.error(`${KNOWN_GAPS}: unparseable line: ${line}`)
+for (const { message } of unlisted) console.error(message)
+for (const gap of fixed) console.error(`${gap}: listed in ${KNOWN_GAPS}, but no longer shows`)
+if (unlisted.length > 0) {
   console.error(
-    'A lighting cue must show light on each rig in ODD_ROW_RIGS, in the rows of that rig its fixed run lights. Fix the cue, or add its cue type to DARK_BY_DESIGN in tools/cueSimCore.cjs when it lights nothing there by design.',
+    `A lighting cue must show on each rig in SMALL_RIGS the rows and the colours its fixed run shows. Fix the cue, or add what it leaves out by design to SMALL_RIG_BY_DESIGN in tools/cueSimCore.cjs. A gap to fix later goes in ${KNOWN_GAPS}:`,
   )
-  process.exit(1)
+  for (const { gap } of unlisted) console.error(`  ${gap}`)
 }
+if (fixed.length > 0) console.error(`Remove each line that no longer shows from ${KNOWN_GAPS}.`)
+if (known.malformed.length + unlisted.length + fixed.length > 0) process.exit(1)
 
 console.log(
-  `Cue sim: ${actual.size} bundled cue timelines match ${LIST}, and every lighting cue lights the odd-row rigs`,
+  `Cue sim: ${actual.size} bundled cue timelines match ${LIST}, and every lighting cue shows its rows and colours on the small rigs, apart from ${known.gaps.size} known gaps`,
 )

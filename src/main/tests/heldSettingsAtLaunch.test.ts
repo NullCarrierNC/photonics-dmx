@@ -34,6 +34,7 @@ import {
   CUE_DOMAIN_BINDINGS,
   applyAllEnabledGroupsFromConfig,
 } from '../controllers/cueDomainBindings'
+import { itWithLinks } from '../../photonics-dmx/tests/helpers/symbolicLinks'
 
 jest.setTimeout(60_000)
 
@@ -42,9 +43,6 @@ const actualFs = jest.requireActual<typeof import('fs')>('fs')
 const actualFsp = jest.requireActual<typeof import('fs/promises')>('fs/promises')
 const readSync = jest.mocked(fs.readFileSync)
 const readAsync = jest.mocked(fsp.readFile)
-
-// Links need a privilege Windows does not give by default.
-const itWithLinks = process.platform === 'win32' ? it.skip : it
 
 const lockError = (): Error => Object.assign(new Error('EBUSY: held'), { code: 'EBUSY' })
 

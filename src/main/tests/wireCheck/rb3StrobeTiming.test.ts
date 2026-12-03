@@ -244,6 +244,7 @@ describe('RB3 cue mode strobes', () => {
         { atMs: strobeMs, strobe: 'off' },
       ]
       const spans = whiteSpans(await whiteSends(mode, commands, strobeMs + 500))
+      expect(spans.length).toBeGreaterThan(1)
       // Sends on the 10 ms clock fall up to a frame apart from the 44 Hz grid.
       expect(spans[0].off - spans[0].on).toBeGreaterThanOrEqual(2 * SEND_MS - FRAME_MS)
       spans.slice(1).forEach(({ on, off }, i) => {

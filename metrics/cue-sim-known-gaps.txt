@@ -1,0 +1,42 @@
+# Bundled cues the cue sim check runs on a smaller rig that leave out a row or a colour their
+# fixed run shows, and are not yet fixed. Each line names the cue, the rig as front/back/strobe
+# light counts, and the row or colour. `npm run cue-sim:check` accepts each gap listed here and
+# fails on any other, and on a listed gap that no longer shows: the commit that fixes a cue
+# removes its lines.
+
+# Stage Kit Alt 1 on two lights: its two chases visit the same light on every step, and the
+# chase on the higher layer covers the other.
+yarg__stage-kit-alt-1__Cool_Manual@2/0/0 colour blue
+yarg__stage-kit-alt-1__Harmony@2/0/0 colour green
+yarg__stage-kit-alt-1__Harmony@2/0/0 colour red
+yarg__stage-kit-alt-1__Searchlights@2/0/0 colour blue
+yarg__stage-kit-alt-1__Warm_Manual@2/0/0 colour red
+
+# Stage Kit and Wash Stomp on a row of two: the ends come from the first and last quarters. The
+# last quarter of a row of two is empty, and the inner green on the higher layer covers the first.
+yarg__yarg-stagekit__Stomp@2/0/0 colour red
+yarg__yarg-stagekit__Stomp@2/0/0 colour yellow
+yarg__yarg-wash__Stomp@2/0/0 colour green
+
+# Symmetry on a row of two: its centre and edge filters both take the whole row, so the colour
+# on the higher layer hides the other.
+yarg__yarg-symmetry__Frenzy@2/0/0 colour green
+yarg__yarg-symmetry__Harmony@2/0/0 colour red
+yarg__yarg-symmetry__Stomp@2/0/0 colour green
+yarg__yarg-symmetry__Verse@2/0/0 colour yellow
+
+# 70s Three-Band and Eight-Band on small rows: a row of two has no third third, and a row under
+# four lights leaves some of its quarters empty, so the bands placed there never show.
+audio__audio-70s-light-organs__audio-70s-eight-band@2/0/0 colour green
+audio__audio-70s-light-organs__audio-70s-eight-band@2/0/0 colour yellow
+audio__audio-70s-light-organs__audio-70s-eight-band@3/3/0 colour green
+audio__audio-70s-light-organs__audio-70s-three-band@2/0/0 colour blue
+
+# Quarter chases on a row under four lights: the steps that light an empty quarter show nothing.
+audio__audio-70s-light-organs__audio-70s-quarter-chase-random@2/0/0 colour cyan
+audio__audio-70s-light-organs__audio-70s-quarter-chase-random@2/0/0 colour red
+audio__audio-70s-light-organs__audio-70s-quarter-chase-random@3/3/0 colour red
+audio__audio-70s-light-organs__audio-70s-quarter-chase@2/0/0 colour amber
+audio__audio-70s-light-organs__audio-70s-quarter-chase@2/0/0 colour blue
+audio__audio-70s-light-organs__audio-70s-quarter-chase@3/3/0 colour amber
+audio__audio-disco__audio-disco-color-chase@2/0/0 colour amber

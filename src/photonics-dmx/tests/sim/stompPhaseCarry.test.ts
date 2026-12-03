@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { describe, expect, it, jest } from '@jest/globals'
+import { getCueRegistry } from '../../cues/registries/cueRegistries'
 import { CueSimulator } from '../../sim/CueSimulator'
 import type { ScenarioEntry, SimLightSample, SimTimeline } from '../../sim/types'
 import { readCaptureWindow } from '../../sim/capture/captureSource'
@@ -125,6 +126,99 @@ function songBoundaryCapture(): Buffer {
   }
   return Buffer.from(lines.map((line) => JSON.stringify(line)).join('\n') + '\n')
 }
+
+/** One cue played from one library, seeing `keyframes` keyframes before its look is read. */
+interface Step {
+  library: string
+  cue: string
+  keyframes: number
+}
+
+/**
+ * Plays each step after the last on one rig, as a song does when its cues come from different
+ * enabled cue groups, and gives the mean level at the end of each step.
+ */
+async function levelsAcrossLibraries(steps: Step[]): Promise<number[]> {
+  const sim = await CueSimulator.create({
+    library: steps[0].library,
+    frontCount: 4,
+    backCount: 4,
+    bpm: 100,
+    venue: 'Large',
+    sampleIntervalMs: 25,
+  })
+  const registry = getCueRegistry('yarg')
+  const resolve = registry.getCueImplementationFromGroup.bind(registry)
+  let library = steps[0].library
+  const resolving = jest
+    .spyOn(registry, 'getCueImplementationFromGroup')
+    .mockImplementation((cueType, _group, trackMode) => resolve(cueType, library, trackMode))
+  try {
+    sim.setCue(steps[0].cue)
+    const levels: number[] = []
+    for (const [i, step] of steps.entries()) {
+      library = step.library
+      sim.loadScenario([
+        ...(i > 0 ? [{ at: 0, cue: step.cue }] : []),
+        ...Array.from({ length: step.keyframes }, (_, k) => ({
+          at: (k + 1) * KEYFRAME_MS,
+          event: 'keyframe-next',
+        })),
+      ])
+      const timeline = await sim.run(step.keyframes * KEYFRAME_MS + SETTLED_MS + 50)
+      levels.push(meanLevel(timeline, Infinity))
+    }
+    return levels
+  } finally {
+    resolving.mockRestore()
+    sim.dispose()
+  }
+}
+
+describe('Stomp and Silhouettes Spotlight from different libraries', () => {
+  it.each([
+    ['yarg-wash', 'yarg-stagekit'],
+    ['yarg-stagekit', 'yarg-wash'],
+    ['yarg-sweeps', 'yarg-symmetry'],
+    ['yarg-symmetry', 'yarg-sweeps'],
+  ])(
+    'a %s Stomp on its dark step keeps a %s Spotlight after it unlit',
+    async (stomp, spotlight) => {
+      const [darkStomp, afterDark] = await levelsAcrossLibraries([
+        { library: stomp, cue: 'Stomp', keyframes: 1 },
+        { library: spotlight, cue: 'Silhouettes_Spotlight', keyframes: 0 },
+      ])
+      const [, afterLit] = await levelsAcrossLibraries([
+        { library: stomp, cue: 'Stomp', keyframes: 2 },
+        { library: spotlight, cue: 'Silhouettes_Spotlight', keyframes: 0 },
+      ])
+
+      expect(afterLit).toBeGreaterThan(100)
+      expect(Math.abs(afterDark - darkStomp)).toBeLessThan(Math.abs(afterDark - afterLit))
+    },
+  )
+
+  // The yarg-fade Stomp keeps no stompState, so a Spotlight after it reads the phase the last
+  // Stomp that keeps one left behind, from before the fade Stomp ran.
+  it.each(['yarg-stagekit', 'yarg-wash'])(
+    'a %s Spotlight after a yarg-fade Stomp lights as the Stomp before that one ended',
+    async (library) => {
+      const after = async (keyframes: number): Promise<number> => {
+        const levels = await levelsAcrossLibraries([
+          { library, cue: 'Stomp', keyframes },
+          { library: 'yarg-fade', cue: 'Stomp', keyframes: 1 },
+          { library, cue: 'Silhouettes_Spotlight', keyframes: 0 },
+        ])
+        return levels[2]
+      }
+      const afterLit = await after(2)
+      const afterDark = await after(1)
+
+      expect(afterLit).toBeGreaterThan(100)
+      expect(afterDark).toBeLessThan(afterLit / 2)
+    },
+  )
+})
 
 describe.each(LIBRARIES)('%s Stomp', (library) => {
   it('shares stompState across groups, starting lit, in every cue that declares it', () => {

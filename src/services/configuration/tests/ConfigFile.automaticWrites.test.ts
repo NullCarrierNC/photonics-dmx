@@ -8,11 +8,9 @@ jest.mock('electron', () => ({
 }))
 
 import { ConfigFile } from '../ConfigFile'
+import { itWithLinks } from '../../../photonics-dmx/tests/helpers/symbolicLinks'
 
 type Stored = { token: string }
-
-// Links need a privilege Windows does not give by default.
-const itWithLinks = process.platform === 'win32' ? it.skip : it
 
 let appData: string
 let configDir: string

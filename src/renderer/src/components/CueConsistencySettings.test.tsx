@@ -574,7 +574,7 @@ describe('CueConsistencySettings selection modes', () => {
     expect(control<HTMLSelectElement>('yarg-motion-group-selection-mode').value).toBe('none')
   })
 
-  it('saves a mode chosen while a write is in flight once that write lands', async () => {
+  it('holds the mode disabled while its write is in flight and saves the next one after', async () => {
     let release: (
       value: Awaited<ReturnType<typeof ipcApi.setYargMotionGroupSelectionMode>>,
     ) => void = () => {}
@@ -583,31 +583,29 @@ describe('CueConsistencySettings selection modes', () => {
         release = resolve
       }),
     )
-    await renderPanel()
+    await renderPanel({ motionGloballyEnabled: true })
+    const select = control<HTMLSelectElement>('yarg-motion-group-selection-mode')
 
     // The first change starts a write and holds it open.
     await act(async () => {
-      fireEvent.change(control('yarg-motion-group-selection-mode'), { target: { value: 'none' } })
+      fireEvent.change(select, { target: { value: 'none' } })
     })
-    await act(async () => {
-      fireEvent.change(control('yarg-motion-group-selection-mode'), {
-        target: { value: 'oncePerSong' },
-      })
-    })
-
-    expect(control<HTMLSelectElement>('yarg-motion-group-selection-mode').value).toBe('oncePerSong')
-    expect(mocks.setYargMotionGroupSelectionMode).toHaveBeenCalledTimes(1)
+    expect(select.disabled).toBe(true)
 
     await act(async () => {
       release({ success: true, mode: 'none' })
     })
+    expect(select.disabled).toBe(false)
 
+    await act(async () => {
+      fireEvent.change(select, { target: { value: 'oncePerSong' } })
+    })
     expect(mocks.setYargMotionGroupSelectionMode).toHaveBeenCalledTimes(2)
     expect(mocks.setYargMotionGroupSelectionMode).toHaveBeenLastCalledWith('oncePerSong')
-    expect(control<HTMLSelectElement>('yarg-motion-group-selection-mode').value).toBe('oncePerSong')
+    expect(select.value).toBe('oncePerSong')
   })
 
-  it('saves a switch timer bound left while another field is saving', async () => {
+  it('holds a switch timer bound disabled while another field saves, then saves it', async () => {
     let release: (
       value: Awaited<ReturnType<typeof ipcApi.setCueGroupSelectionMode>>,
     ) => void = () => {}
@@ -617,19 +615,22 @@ describe('CueConsistencySettings selection modes', () => {
       }),
     )
     await renderPanel({ motionGloballyEnabled: true })
+    const lower = control<HTMLInputElement>('rb3-motion-duration')
 
     await act(async () => {
       fireEvent.change(control('cue-group-selection-mode'), { target: { value: 'oncePerSong' } })
     })
-    const lower = control<HTMLInputElement>('rb3-motion-duration')
+    expect(lower.disabled).toBe(true)
+
+    await act(async () => {
+      release({ success: true, mode: 'oncePerSong' })
+    })
+    expect(lower.disabled).toBe(false)
+
     await act(async () => {
       fireEvent.change(lower, { target: { value: '9' } })
       fireEvent.blur(lower)
     })
-    await act(async () => {
-      release({ success: true, mode: 'oncePerSong' })
-    })
-
     expect(mocks.setRb3MotionCueDuration).toHaveBeenCalledWith({ min: 9, max: 20 })
     expect(lower.value).toBe('9')
   })

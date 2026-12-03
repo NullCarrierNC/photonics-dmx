@@ -92,6 +92,7 @@ function litTicks(timeline: SimTimeline): Map<string, number> {
 }
 
 const RIGS: Rig[] = [
+  { front: 2, back: 0 },
   { front: 3, back: 0 },
   { front: 6, back: 0 },
   { front: 3, back: 3 },
@@ -120,7 +121,7 @@ const RING_CHASES: [string, string, VenueSize, string, string[]][] = [
   ['yarg-stagekit', 'Score', 'Small', 'blue', [BLUE, WHITE]],
 ]
 
-describe('ring chases on rigs whose light count does not divide 8', () => {
+describe('ring chases on two lights and on rigs whose light count does not divide 8', () => {
   it.each(
     RING_CHASES.flatMap(([library, cue, venue, chase, shades]) =>
       RIGS.map((rig): [string, string, VenueSize, string, number, number, string[]] => [
