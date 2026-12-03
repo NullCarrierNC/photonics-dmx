@@ -127,11 +127,15 @@ function songBoundaryCapture(): Buffer {
   return Buffer.from(lines.map((line) => JSON.stringify(line)).join('\n') + '\n')
 }
 
-/** One cue played from one library, seeing `keyframes` keyframes before its look is read. */
+/**
+ * One cue played from one library, seeing `keyframes` keyframes before its look is read, and one
+ * more on its first frame when `firstFrameKeyframe` is set.
+ */
 interface Step {
   library: string
   cue: string
   keyframes: number
+  firstFrameKeyframe?: boolean
 }
 
 /**
@@ -160,6 +164,7 @@ async function levelsAcrossLibraries(steps: Step[]): Promise<number[]> {
       library = step.library
       sim.loadScenario([
         ...(i > 0 ? [{ at: 0, cue: step.cue }] : []),
+        ...(step.firstFrameKeyframe ? [{ at: 0, event: 'keyframe-next' }] : []),
         ...Array.from({ length: step.keyframes }, (_, k) => ({
           at: (k + 1) * KEYFRAME_MS,
           event: 'keyframe-next',
@@ -197,27 +202,83 @@ describe('Stomp and Silhouettes Spotlight from different libraries', () => {
       expect(Math.abs(afterDark - darkStomp)).toBeLessThan(Math.abs(afterDark - afterLit))
     },
   )
+})
 
-  // The yarg-fade Stomp keeps no stompState, so a Spotlight after it reads the phase the last
-  // Stomp that keeps one left behind, from before the fade Stomp ran.
-  it.each(['yarg-stagekit', 'yarg-wash'])(
-    'a %s Spotlight after a yarg-fade Stomp lights as the Stomp before that one ended',
-    async (library) => {
-      const after = async (keyframes: number): Promise<number> => {
-        const levels = await levelsAcrossLibraries([
-          { library, cue: 'Stomp', keyframes },
-          { library: 'yarg-fade', cue: 'Stomp', keyframes: 1 },
-          { library, cue: 'Silhouettes_Spotlight', keyframes: 0 },
-        ])
-        return levels[2]
-      }
-      const afterLit = await after(2)
-      const afterDark = await after(1)
+/**
+ * The cues played before the Stomp under test. A fresh Stomp follows an Intro, so it starts lit
+ * whatever the Stomp before the Intro left. A Stomp that takes over follows another library's
+ * Stomp with no other cue between, so it starts from the phase that Stomp left.
+ */
+const before = {
+  litThenIntro: [
+    { library: 'yarg-stagekit', cue: 'Stomp', keyframes: 2 },
+    { library: 'yarg-stagekit', cue: 'Intro', keyframes: 0 },
+  ],
+  darkThenIntro: [
+    { library: 'yarg-stagekit', cue: 'Stomp', keyframes: 1 },
+    { library: 'yarg-stagekit', cue: 'Intro', keyframes: 0 },
+  ],
+  lit: [{ library: 'yarg-wash', cue: 'Stomp', keyframes: 2 }],
+  dark: [{ library: 'yarg-wash', cue: 'Stomp', keyframes: 1 }],
+} satisfies Record<string, Step[]>
 
-      expect(afterLit).toBeGreaterThan(100)
-      expect(afterDark).toBeLessThan(afterLit / 2)
-    },
-  )
+// The yarg-stagekit Stomp is the reference: the yarg-fade Stomp in its place leaves the same
+// stompState, so the Spotlight after it lights or stays dark the same way.
+describe('Silhouettes Spotlight after a yarg-fade Stomp', () => {
+  const spotlightAfter = async (
+    earlier: Step[],
+    stomp: Step,
+    spotlight: string,
+  ): Promise<number> => {
+    const levels = await levelsAcrossLibraries([
+      ...earlier,
+      stomp,
+      { library: spotlight, cue: 'Silhouettes_Spotlight', keyframes: 0 },
+    ])
+    return levels[levels.length - 1]
+  }
+
+  describe.each(['yarg-stagekit', 'yarg-wash'])('a %s Spotlight', (spotlight) => {
+    it.each([
+      ['a fresh Stomp on its dark step', before.litThenIntro, 1, false, 'dark'],
+      ['a fresh Stomp back on its lit step', before.darkThenIntro, 2, false, 'lit'],
+      ['a fresh Stomp whose first frame carries a keyframe', before.litThenIntro, 0, true, 'dark'],
+      [
+        'a fresh Stomp with a first-frame keyframe and one more',
+        before.darkThenIntro,
+        1,
+        true,
+        'lit',
+      ],
+      ['a Stomp that takes over a dark Stomp and sees a keyframe', before.dark, 1, false, 'lit'],
+      ['a Stomp that takes over a lit Stomp and sees a keyframe', before.lit, 1, false, 'dark'],
+      [
+        'a Stomp that takes over a lit Stomp on a first-frame keyframe',
+        before.lit,
+        0,
+        true,
+        'dark',
+      ],
+    ] as const)(
+      'after %s matches the yarg-stagekit Stomp',
+      async (_title, earlier, keyframes, firstFrameKeyframe, expected) => {
+        const fade = await spotlightAfter(
+          earlier,
+          { library: 'yarg-fade', cue: 'Stomp', keyframes, firstFrameKeyframe },
+          spotlight,
+        )
+        const reference = await spotlightAfter(
+          earlier,
+          { library: 'yarg-stagekit', cue: 'Stomp', keyframes, firstFrameKeyframe },
+          spotlight,
+        )
+
+        if (expected === 'lit') expect(reference).toBeGreaterThan(100)
+        else expect(reference).toBeLessThan(50)
+        expect(fade).toBeCloseTo(reference, 0)
+      },
+    )
+  })
 })
 
 describe.each(LIBRARIES)('%s Stomp', (library) => {
