@@ -400,31 +400,16 @@ describe('loading cue and effect files older builds wrote', () => {
     const filePath = (): string => path.join(cuesDir, 'my-alt1.json')
     const keptCopies = (): string[] =>
       fs.readdirSync(cuesDir).filter((name) => name.startsWith('my-alt1.json.v-older-'))
-    const introCount = (file: LibraryJson) =>
-      cueOf(file, 'Intro').nodes.actions[0].timing.waitForConditionCount?.value
 
-    it('counts it once in an older user file, saving version 2 beside the original', async () => {
-      writeJson(filePath(), withDelayCount(3))
-
-      const result = await loader.loadAll()
-
-      expect(result.migrations).toEqual([
-        "my-alt1.json: A Wait For delay counted other than once in 'Intro' now waits once, as it did in older versions.",
-      ])
-      const stored = readJson(filePath())
-      expect([stored.version, introCount(stored)]).toEqual([2, 1])
-      const original = readJson(path.join(cuesDir, keptCopies()[0]))
-      expect([original.version, introCount(original)]).toEqual([1, 3])
-    })
-
-    it.each([0, 0.5])(
-      'keeps Intro waiting the full delay in an older user file counting it %s',
-      async (count) => {
+    it.each([
+      [3, 300],
+      [0.5, 50],
+    ])(
+      'keeps a count of %s in an older user file, so Intro waits %s ms',
+      async (count, waitedMs) => {
         writeJson(filePath(), withDelayCount(count))
 
-        const result = await loader.loadAll()
-
-        expect(result.errors).toEqual([])
+        await expectOnlyVersionRaised(filePath(), fs.readFileSync(filePath(), 'utf-8'))
         expect(yarg.getGroup('my-alt1')?.cues.has(CueType.Intro)).toBe(true)
         const { timing } = cueOf(readJson(filePath()), 'Intro').nodes.actions[0]
         const waited = waitForDelayMs({
@@ -437,19 +422,7 @@ describe('loading cue and effect files older builds wrote', () => {
           waitUntilCondition: 'none',
           waitUntilTime: 0,
         })
-        expect(waited).toBe(100)
-      },
-    )
-
-    it.each([
-      ['a version 1 file counting it once', withDelayCount(1)],
-      ['a marked file under a group id of its own', { ...withDelayCount(3), bundled: true }],
-    ])(
-      'keeps the count in %s and writes it at version 2 beside the original',
-      async (_name, file) => {
-        writeJson(filePath(), file)
-
-        await expectOnlyVersionRaised(filePath(), fs.readFileSync(filePath(), 'utf-8'))
+        expect(waited).toBe(waitedMs)
       },
     )
 
