@@ -5,7 +5,7 @@ import {
   type DmxLight,
   type ExtraChannel,
 } from '../../../photonics-dmx/types'
-import { DraftNumberField } from './controls/DraftField'
+import { DraftOptionalNumberField } from './controls/DraftField'
 import {
   channelNumberText,
   extraChannelDisplayLabel,
@@ -39,12 +39,13 @@ const RigLightChannelList: React.FC<RigLightChannelListProps> = ({
   labelFor,
   onAddressCommit,
 }) => {
-  // No max here: the resolver holds an entry past the universe and says why.
+  // No max here: the resolver holds an entry past the universe and says why. A light with no
+  // address (0) shows an empty box, and emptying the box keeps the address it has.
   const addressField = (address: number): JSX.Element => (
-    <DraftNumberField
+    <DraftOptionalNumberField
       min={1}
-      value={address || 1}
-      onCommit={onAddressCommit}
+      value={address === 0 ? undefined : address}
+      onCommit={(asked) => (asked === undefined ? false : onAddressCommit(asked))}
       className={ADDRESS_FIELD_CLASS}
     />
   )
