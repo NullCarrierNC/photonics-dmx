@@ -6,6 +6,7 @@ import type { ConfigWriteOptions } from '../../services/configuration/ConfigFile
 import type { ControllerManager } from './ControllerManager'
 import {
   consistencyWindowOf,
+  type CueActiveRef,
   type CueDomain,
   type CueDomainPrefs,
 } from '../../services/configuration/cueDomainTypes'
@@ -15,7 +16,10 @@ import type { PreferredCueEntry } from '../../photonics-dmx/cues/registries/pref
 import type { CueGroupWeights } from '../../shared/cueGroupWeights'
 import {
   reconcileEnabledGroups,
+  renameActiveCueRef,
+  renameDisabledCues,
   renameGroupWeights,
+  renamePreferredCueList,
   renameStoredGroup,
   sameIds,
   type ReconciledCueGroups,
@@ -333,43 +337,47 @@ export async function reconcileAndApplyGroups(
 }
 
 /**
- * Persist a group id change the loader moved the held selection for, in each domain of its mode
- * that knows the old id, so the next reconcile reads the new id as the group the user already set.
- * The old id's group weight moves to the new id as well. `notify` gets the change event of each
- * domain that moved anything, so an open panel reads the domain again.
+ * Persist a group id change the loader moved the held selection for, in each domain of its mode,
+ * so the next reconcile reads the new id as the group the user already set. The old id's group
+ * weight, disabled cues, Preferred Cue List entries and manual motion pick move to the new id as
+ * well, in one automatic write per domain, and the registries and running handlers take them at
+ * once. Disabled cues or a preferred entry the new id already has are kept, and the old id's stay
+ * where they are. `notify` gets the change event of each domain that moved anything, so an open
+ * panel reads the domain again.
  */
 export async function persistHeldGroupRename(
   config: ConfigurationManager,
   rename: HeldGroupRename,
   notify: (changedEvent: NonNullable<CueDomainRegistryBinding['changedEvent']>) => void,
+  applyManualMotionRef?: (mode: HeldGroupRename['mode'], ref: CueActiveRef) => void,
 ): Promise<void> {
+  const { fromId, toId } = rename
   for (const domain of Object.values(CUE_DOMAINS_BY_MODE[rename.mode])) {
     const binding = cueDomainBinding(domain)
     await serializeCueDomainOp(domain, async () => {
       const stored = binding.readStored(config)
-      const renamed = renameStoredGroup(
-        stored.enabledGroups,
-        stored.knownGroups,
-        rename.fromId,
-        rename.toId,
-      )
-      if (renamed) {
-        await binding.persist(
-          config,
-          { enabledGroups: renamed.enabled, knownGroups: renamed.known },
-          { automatic: true },
-        )
+      const prefs = config.getPreference('cueDomains')[domain]
+      const renamed = renameStoredGroup(stored.enabledGroups, stored.knownGroups, fromId, toId)
+      const weights = renameGroupWeights(prefs.groupWeights, fromId, toId)
+      const disabled = renameDisabledCues(stored.disabledCues, fromId, toId)
+      const preferred = renamePreferredCueList(prefs.preferredCueList, fromId, toId)
+      const motionRef = renameActiveCueRef(prefs.activeCueRef, fromId, toId)
+      const patch: Partial<CueDomainPrefs> = {
+        ...(renamed && { enabledGroups: renamed.enabled, knownGroups: renamed.known }),
+        ...(weights && { groupWeights: weights }),
+        ...(disabled && { disabledCues: disabled }),
+        ...(preferred && { preferredCueList: preferred }),
+        ...(motionRef && { activeCueRef: motionRef }),
       }
-      const weights = renameGroupWeights(
-        config.getPreference('cueDomains')[domain].groupWeights,
-        rename.fromId,
-        rename.toId,
-      )
-      if (weights) {
-        await binding.persist(config, { groupWeights: weights }, { automatic: true })
-        binding.setGroupWeights?.(weights)
+      if (Object.keys(patch).length === 0) {
+        return
       }
-      if ((renamed || weights) && binding.changedEvent) {
+      await binding.persist(config, patch, { automatic: true })
+      if (weights) binding.setGroupWeights?.(weights)
+      if (disabled) binding.setDisabled(disabled)
+      if (preferred) binding.setPreferredCueList?.(preferred)
+      if (motionRef) applyManualMotionRef?.(rename.mode, motionRef)
+      if (binding.changedEvent) {
         notify(binding.changedEvent)
       }
     })

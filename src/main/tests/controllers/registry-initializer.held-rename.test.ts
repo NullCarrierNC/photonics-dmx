@@ -33,6 +33,9 @@ import { AudioCueRegistry } from '../../../photonics-dmx/cues/registries/AudioCu
 import { noopRuntimeBroadcaster } from '../../../photonics-dmx/runtime/broadcaster'
 import { RETIRED_ALT1 } from '../../../photonics-dmx/tests/helpers/retiredLibraries'
 import { RENDERER_RECEIVE } from '../../../shared/ipcChannels'
+import { CueType } from '../../../photonics-dmx/cues/types/cueTypeCatalog'
+import type { NodeCueMode } from '../../../photonics-dmx/cues/types/nodeCueTypes'
+import type { CueActiveRef } from '../../../services/configuration/cueDomainTypes'
 
 const BUNDLED = path.join(__dirname, '../../../../resources/defaults/node-data')
 const LIBRARY = 'yarg-alt1'
@@ -43,6 +46,7 @@ describe('a disabled library whose group id changes while the app runs', () => {
   let config: ConfigurationManager
   let libraryPath: string
   let sendToAllWindows: jest.Mock<(channel: string, ...args: unknown[]) => void>
+  let applyManualMotionRef: jest.Mock<(mode: NodeCueMode, ref: CueActiveRef) => void>
 
   const reconcileYarg = () =>
     serializeCueDomainOp('yarg', () => reconcileAndApplyGroups(cueDomainBinding('yarg'), config))
@@ -64,12 +68,14 @@ describe('a disabled library whose group id changes while the app runs', () => {
     AudioCueRegistry.getInstance().reset()
     config = new ConfigurationManager()
     sendToAllWindows = jest.fn()
+    applyManualMotionRef = jest.fn()
     nodeCueLoader = null
     effectLoader = null
     await new RegistryInitializer({
       getConfig: () => config,
       runtimeBroadcaster: noopRuntimeBroadcaster(),
       sendToAllWindows,
+      applyManualMotionRef,
       pushValidationError: () => {},
       refreshAudioCueSelection: () => {},
       getNodeCueLoader: () => nodeCueLoader,
@@ -131,5 +137,37 @@ describe('a disabled library whose group id changes while the app runs', () => {
       'my-alt1': 0,
     })
     expect(getCueRegistry('yarg').pickGroupByWeight(['my-alt1', 'other'])).toBe('other')
+  })
+
+  it('carries its disabled cues, preferred cues and the manual motion pick to the new id', async () => {
+    const registry = getCueRegistry('yarg')
+    const motionPick = { groupId: LIBRARY, cueId: 'motion-a' }
+    await config.updateCueDomain('yarg', {
+      enabledGroups: [LIBRARY],
+      disabledCues: { [LIBRARY]: [CueType.Verse, CueType.Chorus] },
+      preferredCueList: [{ cueType: CueType.Stomp, groupId: LIBRARY, percent: 40 }],
+    })
+    await config.updateCueDomain('yargMotion', { activeCueRef: motionPick })
+    await reconcileYarg()
+    expect(registry.getCueImplementation(CueType.Verse)).toBeNull()
+    const setPreferredCueList = jest.spyOn(registry, 'setPreferredCueList')
+
+    renameLibrary('my-alt1')
+    await nodeCueLoader!.reload()
+    await reconcileYarg()
+    await serializeCueDomainOp('yargMotion', async () => undefined)
+
+    const yarg = config.getPreference('cueDomains').yarg
+    expect(yarg.disabledCues[LIBRARY]).toBeUndefined()
+    expect(yarg.disabledCues['my-alt1']).toEqual([CueType.Verse, CueType.Chorus])
+    expect(registry.getEnabledGroups()).toEqual(['my-alt1'])
+    expect(registry.getCueImplementation(CueType.Verse)).toBeNull()
+    expect(registry.getCueImplementation(CueType.Chorus)).toBeNull()
+    const preferred = [{ cueType: CueType.Stomp, groupId: 'my-alt1', percent: 40 }]
+    expect(yarg.preferredCueList).toEqual(preferred)
+    expect(setPreferredCueList).toHaveBeenCalledWith(preferred)
+    const movedPick = { groupId: 'my-alt1', cueId: 'motion-a' }
+    expect(config.getPreference('cueDomains').yargMotion.activeCueRef).toEqual(movedPick)
+    expect(applyManualMotionRef).toHaveBeenCalledWith('yarg', movedPick)
   })
 })
