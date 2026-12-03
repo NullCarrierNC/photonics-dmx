@@ -264,7 +264,9 @@ describe('DmxPublisher venue post-processing', () => {
     expect(ctx.publish({ f1: RED })[2]).toBe(255)
 
     ctx.setNow(100)
-    const decayed = ctx.publish({ f1: rgbio() })[2]
+    const buf = ctx.publish({ f1: rgbio() })
+    // The fixture shows its red times its dimmer.
+    const decayed = (buf[2]! * buf[1]!) / 255
     expect(decayed).toBeGreaterThan(0)
     expect(decayed).toBeLessThan(255)
   })
@@ -724,6 +726,30 @@ describe('DmxPublisher venue post-processing on unlit lights', () => {
         return { level, brightest: Math.max(buf[1]!, buf[2]!, buf[3]!) }
       })
       expect(emitted.filter(({ level, brightest }) => brightest > level)).toEqual([])
+    },
+  )
+
+  it.each([
+    ['a cue going to black', rgbio()],
+    ['a cue dropping intensity alone', rgbio({ red: 255 })],
+  ] as const)(
+    'trails a par of either shape to the same light after %s under Trails',
+    (_label, dark) => {
+      const ctx = setup([DIMMERLESS, DIMMED])
+      ctx.venue.setVenuePostProcessing('Trails')
+      ctx.publish({ a: RED, b: RED })
+
+      // The par with no dimmer of its own shows its red address, the other red times its dimmer.
+      const shown = [300, 450].map((atMs) => {
+        ctx.setNow(atMs)
+        const buf = ctx.publish({ a: dark, b: dark })
+        return { atMs, dimmerless: buf[1]!, dimmed: (buf[11]! * buf[10]!) / 255 }
+      })
+      for (const { atMs, dimmerless, dimmed } of shown) {
+        const expected = 255 * 0.1 ** (atMs / 450)
+        expect(Math.abs(dimmerless - expected)).toBeLessThanOrEqual(1.5)
+        expect(Math.abs(dimmed - expected)).toBeLessThanOrEqual(1.5)
+      }
     },
   )
 
