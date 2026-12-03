@@ -252,6 +252,7 @@ class CueHandler extends EventEmitter {
     }
     this.strobeFlash.resetWithFade(null, 0)
     this.strobeState.setActive(null, 'net', this)
+    this.registry.slotStopped('strobe')
   }
 
   /** Stops the star power overlay, removes what it draws and ends the selection's hold on it. */
