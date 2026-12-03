@@ -5,7 +5,7 @@ import { CueSimulator } from '../../sim/CueSimulator'
 jest.setTimeout(60000)
 
 /** The note value each yarg-stagekit strobe holds lit, then dark. */
-const NOTE_VALUE = { Strobe_Fast: 64, Strobe_Fastest: 128 } as const
+const NOTE_VALUE = { Strobe_Fast: 32, Strobe_Fastest: 64 } as const
 
 type FastStrobe = keyof typeof NOTE_VALUE
 
@@ -88,8 +88,9 @@ describe('yarg-stagekit fast strobes', () => {
       expect(fastest).toBeGreaterThanOrEqual(fast)
       expect(fast).toBeLessThanOrEqual(askedRate('Strobe_Fast', bpm))
       expect(fastest).toBeLessThanOrEqual(askedRate('Strobe_Fastest', bpm))
-      // Both ask for more than the shortest flash allows, which holds them at 16.5 a second here.
-      expect(fast).toBeGreaterThanOrEqual(MIN_CAPPED_RATE)
+      // Fastest asks for more than the shortest flash allows, which holds it at 16.5 a second here.
+      // Fast runs near its asked rate, whole frames apart.
+      expect(fast).toBeGreaterThanOrEqual(0.9 * askedRate('Strobe_Fast', bpm))
       expect(fastest).toBeGreaterThanOrEqual(MIN_CAPPED_RATE)
     },
   )

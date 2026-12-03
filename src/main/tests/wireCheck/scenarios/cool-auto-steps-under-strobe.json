@@ -87,7 +87,7 @@
           "11": 255,
           "12-16": 0
         },
-        "atMs": 90
+        "atMs": 140
       },
       {
         "label": "second beat: B cyan",
@@ -98,7 +98,7 @@
           "7-8": 255,
           "9-16": 0
         },
-        "atMs": 510
+        "atMs": 640
       },
       {
         "label": "third beat: A green, C blue",
@@ -112,7 +112,7 @@
           "12": 255,
           "13-16": 0
         },
-        "atMs": 1010
+        "atMs": 1140
       },
       {
         "label": "fourth beat: C blue, D green",
@@ -126,7 +126,7 @@
           "15": 255,
           "16": 0
         },
-        "atMs": 1510
+        "atMs": 1640
       }
     ]
   }

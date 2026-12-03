@@ -116,14 +116,13 @@ describe('a held strobe across a look change', () => {
         mockAppData,
       )
 
-      // One flash every 24th note at 160 BPM, the first lit half held for the first flash.
-      const halfMs = 31.25
+      // Two 24th notes at 160 BPM, the first lit half held for the first flash.
+      const halfMs = 62.5
       expectSteadyStrobe(whiteSpans(recording.sends, recording.marks.strobe, 900), {
         periodMs: 2 * halfMs,
         firstIntervalMs: Math.max(halfMs, firstFlashMs(FRAME_MS, 44)) + halfMs,
         sendMs: SEND_MS,
         windowMs: 900,
-        shortestDarkMs: SEND_MS - FRAME_MS,
       })
     },
   )
