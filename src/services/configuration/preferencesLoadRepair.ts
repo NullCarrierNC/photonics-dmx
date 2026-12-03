@@ -30,6 +30,7 @@ import { isCueConsistencyWindowMs } from '../../shared/cueConsistencyWindow'
 import { keptPreferredCueEntries } from '../../shared/preferredCueList'
 import { isCueGroupWeights, keptCueGroupWeights } from '../../shared/cueGroupWeights'
 import { isAudioGameModeDuration } from '../../shared/audioGameModeDuration'
+import { DEFAULT_BRIGHTNESS_LEVELS } from '../../shared/brightnessLevels'
 import {
   DEFAULT_AUDIO_CONFIG,
   DEFAULT_AUDIO_IDLE_DETECTION,
@@ -87,6 +88,21 @@ export function healStoredClockRate(prefs: AppPreferences): AppPreferences {
     return prefs
   }
   return { ...prefs, clockRate: rate }
+}
+
+/**
+ * Gives a stored brightness entry each level it lacks at its default and keeps the levels it holds,
+ * and takes the default levels whole for an entry that is not an object, since the engine lights a
+ * missing level at 0. The bounds repair then brings each level held into range. A file with no
+ * brightness entry is left without one.
+ */
+export function healStoredBrightness(prefs: AppPreferences): AppPreferences {
+  if (!isPlainObject(prefs) || !Object.hasOwn(prefs, 'brightness')) return prefs
+  const brightness = prefs.brightness
+  if (!isPlainObject(brightness)) return { ...prefs, brightness: { ...DEFAULT_BRIGHTNESS_LEVELS } }
+  const levels = Object.keys(DEFAULT_BRIGHTNESS_LEVELS)
+  if (levels.every((level) => Object.hasOwn(brightness, level))) return prefs
+  return { ...prefs, brightness: { ...DEFAULT_BRIGHTNESS_LEVELS, ...brightness } }
 }
 
 /**

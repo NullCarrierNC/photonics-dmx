@@ -12,6 +12,8 @@ import { DEFAULT_PREFERENCES } from '../configurationDefaults'
 import { validatePreferencesSave } from '../../../main/ipc/validation/prefsSaveValidation'
 import { isPlainObject } from '../../../shared/plainObject'
 import { DEFAULT_AUDIO_GAME_MODE } from '../../../photonics-dmx/listeners/Audio/AudioTypes'
+import { DEFAULT_BRIGHTNESS_LEVELS } from '../../../shared/brightnessLevels'
+import { getColor, setGlobalBrightnessConfig } from '../../../photonics-dmx/helpers/dmxHelpers'
 
 const createdDirs: string[] = []
 
@@ -187,6 +189,72 @@ describe('a stored bounded preference that is not a number', () => {
 
     expect(prefs.windowState).toBeUndefined()
     expect(prefs.cueEditorWindowState).toEqual(STORED_WINDOW)
+  })
+})
+
+describe('a stored brightness entry missing a level or not an object', () => {
+  afterEach(() => {
+    setGlobalBrightnessConfig({ ...DEFAULT_BRIGHTNESS_LEVELS })
+  })
+
+  it.each<[string, unknown, Record<string, unknown>]>([
+    [
+      'missing High',
+      { low: 30, medium: 90, max: 240 },
+      { low: 30, medium: 90, high: 200, max: 240 },
+    ],
+    ['empty', {}, { ...DEFAULT_BRIGHTNESS_LEVELS }],
+    [
+      'missing High with Low not a number',
+      { low: '30', medium: 90, max: 240 },
+      { low: 40, medium: 90, high: 200, max: 240 },
+    ],
+    [
+      'missing Max with High out of range',
+      { low: 30, medium: 90, high: 999 },
+      { low: 30, medium: 90, high: 255, max: 255 },
+    ],
+    ['a string', 'bright', { ...DEFAULT_BRIGHTNESS_LEVELS }],
+    ['an array', [40, 100, 200, 255], { ...DEFAULT_BRIGHTNESS_LEVELS }],
+    ['null', null, { ...DEFAULT_BRIGHTNESS_LEVELS }],
+  ])(
+    'loads a brightness entry %s with defaults for what it lacks and writes it back',
+    async (_, stored, expected) => {
+      const configDir = freshConfigDir()
+      const file = path.join(configDir, 'prefs.json')
+      const data = { ...prefsWith(['brightness'], stored), clockRate: 7 }
+      fs.writeFileSync(file, JSON.stringify({ version: 14, data }))
+      const onCorruptRecovery = jest.fn()
+
+      const config = new PreferencesConfigFile({ onCorruptRecovery })
+      const prefs = config.get()
+
+      expect(prefs.brightness).toEqual(expected)
+      expect(prefs.clockRate).toBe(7)
+      expect(save(['brightness'], prefs.brightness).ok).toBe(true)
+      setGlobalBrightnessConfig(prefs.brightness!)
+      for (const level of ['low', 'medium', 'high', 'max'] as const) {
+        expect(getColor('red', level).intensity).toBe(expected[level])
+      }
+      await config.settled()
+      const onDisk: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'))
+      expect(getAt(onDisk, ['data', 'brightness'])).toEqual(expected)
+      expect(onCorruptRecovery).not.toHaveBeenCalled()
+    },
+  )
+
+  it('leaves a file with every brightness level stored as it was written', async () => {
+    const configDir = freshConfigDir()
+    const file = path.join(configDir, 'prefs.json')
+    const brightness = { low: 30, medium: 90, high: 180, max: 240 }
+    const text = JSON.stringify({ version: 14, data: prefsWith(['brightness'], brightness) })
+    fs.writeFileSync(file, text)
+
+    const config = new PreferencesConfigFile()
+    await config.settled()
+
+    expect(config.get().brightness).toEqual(brightness)
+    expect(fs.readFileSync(file, 'utf-8')).toBe(text)
   })
 })
 
