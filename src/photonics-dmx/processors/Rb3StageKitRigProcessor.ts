@@ -155,24 +155,23 @@ export class Rb3StageKitRigProcessor {
     }
 
     const white = getColor('white', 'max')
-    // No tempo in RB3E, so fixed halves: slow flashes once per sixteenth note and fastest once per
-    // 32nd note at 125 BPM, with medium and fast between them.
+    // No tempo in RB3E, so fixed halves. A slow lit and dark pair outlasts the game's 200 ms pulse.
     let nominalInterval: number
     switch (strobeType) {
       case 'slow':
-        nominalInterval = 60
+        nominalInterval = 110
         break
       case 'medium':
-        nominalInterval = 45
+        nominalInterval = 80
         break
       case 'fast':
-        nominalInterval = 35
+        nominalInterval = 60
         break
       case 'fastest':
-        nominalInterval = 30
+        nominalInterval = 50
         break
       default:
-        nominalInterval = 45
+        nominalInterval = 80
     }
 
     // Asked to go faster than the frames and the wire can show, the frames or the sends sample
