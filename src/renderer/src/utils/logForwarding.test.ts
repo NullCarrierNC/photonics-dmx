@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { RENDERER_SEND } from '../../../shared/ipcChannels'
 import { createLogger, resetLogConfiguration } from '../../../shared/logger'
-import { RENDERER_LOG_LIMITS } from '../../../shared/rendererLog'
+import { PAGE_CLIP_HEADROOM, RENDERER_LOG_LIMITS } from '../../../shared/rendererLog'
 import { installWindowApi } from '@renderer/tests/helpers/windowApiStub'
 import { installLogForwarding } from './logForwarding'
 
@@ -288,19 +288,33 @@ describe('renderer log forwarding', () => {
 
   it('cuts long text and extra data arguments before they cross', () => {
     const { messageChars, detailChars, details } = RENDERER_LOG_LIMITS
+    const messageMax = messageChars * PAGE_CLIP_HEADROOM
+    const detailMax = detailChars * PAGE_CLIP_HEADROOM
 
     log.error(
-      'm'.repeat(messageChars + 1),
-      ...Array.from({ length: details + 1 }, () => 'd'.repeat(detailChars + 1)),
+      'm'.repeat(messageMax + 1),
+      ...Array.from({ length: details + 1 }, () => 'd'.repeat(detailMax + 1)),
     )
 
     expect(forwarded()).toEqual([
       {
         level: 'error',
         scope: 'CueEditor',
-        message: `${'m'.repeat(messageChars)} [truncated]`,
-        details: Array.from({ length: details }, () => `${'d'.repeat(detailChars)} [truncated]`),
+        message: `${'m'.repeat(messageMax)} [truncated]`,
+        details: Array.from({ length: details }, () => `${'d'.repeat(detailMax)} [truncated]`),
       },
+    ])
+  })
+
+  it("sends text a little past main's limits whole, so main cuts it after the home folder mask", () => {
+    const { messageChars, detailChars } = RENDERER_LOG_LIMITS
+    const message = 'm'.repeat(messageChars + 50)
+    const detail = 'd'.repeat(detailChars + 50)
+
+    log.error(message, detail)
+
+    expect(forwarded()).toEqual([
+      { level: 'error', scope: 'CueEditor', message, details: [detail] },
     ])
   })
 

@@ -6,6 +6,7 @@
 import { consoleLogSink, setLogSink } from '../../../shared/logger'
 import {
   clipLogText,
+  PAGE_CLIP_HEADROOM,
   RENDERER_LOG_LIMITS,
   type ForwardedLogLevel,
   type RendererLogEntry,
@@ -13,6 +14,10 @@ import {
 import { forwardLogEntry } from '../ipc/appShell'
 
 const { burst, windowMs, scopeChars, messageChars, detailChars, details } = RENDERER_LOG_LIMITS
+
+/** `text` cut to `PAGE_CLIP_HEADROOM` times main's `max`, so main's own cut is the one shown. */
+const clipToSend = (text: string, max: number): string =>
+  clipLogText(text, max * PAGE_CLIP_HEADROOM)
 
 /** A data argument as text: an error as its message and stack, anything else as JSON or text. */
 function asText(value: unknown): string {
@@ -37,9 +42,9 @@ function toEntry(
 ): RendererLogEntry {
   return {
     level,
-    scope: clipLogText(scope, scopeChars),
-    message: clipLogText(message, messageChars),
-    details: data.slice(0, details).map((value) => clipLogText(asText(value), detailChars)),
+    scope: clipToSend(scope, scopeChars),
+    message: clipToSend(message, messageChars),
+    details: data.slice(0, details).map((value) => clipToSend(asText(value), detailChars)),
   }
 }
 
