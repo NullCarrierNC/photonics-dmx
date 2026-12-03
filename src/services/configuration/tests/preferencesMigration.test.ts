@@ -25,6 +25,8 @@ import {
   consistencyWindowOf,
   createDefaultCueDomainPrefs,
   createDefaultCueDomains,
+  type CueDomain,
+  type CueDomainPrefs,
 } from '../cueDomainTypes'
 import { CUE_CONSISTENCY_WINDOW_MS_DEFAULT } from '../../../shared/cueConsistencyWindow'
 
@@ -276,7 +278,7 @@ describe('migratePrefsV6ToV7', () => {
     const v6 = {
       ...DEFAULT_PREFERENCES,
       yargFallbackCueTimeMs: 44,
-      rb3Prefs: { processingMode: 'direct' as const },
+      rb3Prefs: { processingMode: 'direct' },
     }
     const out = migratePrefsV6ToV7(v6)
     expect(out.rb3Prefs).toEqual({ processingMode: 'cue' })
@@ -286,7 +288,7 @@ describe('migratePrefsV6ToV7', () => {
 
   it('sets cue mode on a file with no RB3 preferences', () => {
     const { rb3Prefs: _omitted, ...v6 } = DEFAULT_PREFERENCES
-    const out = migratePrefsV6ToV7(v6)
+    const out = migratePrefsV6ToV7<AppPreferences>(v6)
     expect(out.rb3Prefs).toEqual({ processingMode: 'cue' })
   })
 })
@@ -355,7 +357,7 @@ describe('migratePrefsV10ToV11', () => {
       const out = migratePrefsV10ToV11({
         ...DEFAULT_PREFERENCES,
         brightness: { low: 30, medium: 90, high: 180, max },
-      } as unknown as AppPreferences)
+      })
       expect(out.brightness?.high).toBe(200)
     },
   )
@@ -374,7 +376,7 @@ describe('migratePrefsV10ToV11', () => {
   })
 
   it('returns prefs whose brightness is not an object as they are', () => {
-    const prefs = { ...DEFAULT_PREFERENCES, brightness: 180 } as unknown as AppPreferences
+    const prefs = { ...DEFAULT_PREFERENCES, brightness: 180 }
     expect(migratePrefsV10ToV11(prefs)).toBe(prefs)
   })
 })
@@ -405,8 +407,8 @@ describe('migratePrefsV12ToV13', () => {
   }
 
   /** Stored data in any shape, as the load hands it to a migration. */
-  function stored(value: unknown): AppPreferences {
-    return JSON.parse(JSON.stringify(value))
+  function stored<T>(value: T): T {
+    return structuredClone(value)
   }
 
   function withYargDisabled(disabledCues: Record<string, string[]>): AppPreferences {
@@ -587,7 +589,7 @@ describe('migratePrefsV13ToV14', () => {
       { ...DEFAULT_PREFERENCES, cueDomains: { rb3: { enabledGroups: [] }, rb3Motion: null } },
     ],
   ])('returns %s as they are', (_, value) => {
-    const prefs = JSON.parse(JSON.stringify(value)) as AppPreferences
+    const prefs = structuredClone(value)
     expect(migratePrefsV13ToV14(prefs)).toBe(prefs)
   })
 })
@@ -597,15 +599,16 @@ describe('migratePrefsV13ToV14 consistency window', () => {
    * Stored v13 data: the top-level window given, where `undefined` stores none, and no window on
    * any domain.
    */
-  function v13(window: unknown): AppPreferences {
+  function v13(
+    window: unknown,
+  ): Omit<AppPreferences, 'cueConsistencyWindow'> & { cueConsistencyWindow?: unknown } {
     const domains = createDefaultCueDomains()
     const { consistencyWindowMs: _y, ...yarg } = domains.yarg
-    const prefs: Record<string, unknown> = JSON.parse(
-      JSON.stringify({ ...DEFAULT_PREFERENCES, cueDomains: { ...domains, yarg } }),
-    )
-    if (window === undefined) delete prefs.cueConsistencyWindow
-    else prefs.cueConsistencyWindow = window
-    return prefs as unknown as AppPreferences
+    const { cueConsistencyWindow: _w, ...prefs } = structuredClone({
+      ...DEFAULT_PREFERENCES,
+      cueDomains: { ...domains, yarg },
+    })
+    return window === undefined ? prefs : { ...prefs, cueConsistencyWindow: window }
   }
 
   it('gives the YARG lighting domain a custom top-level window', () => {
@@ -1064,7 +1067,7 @@ describe('repairCueDomains', () => {
           ...all,
           yarg: { ...all.yarg, enabledGroups: ['yarg-wash'], consistencyWindowMs: window },
         },
-      } as unknown as AppPreferences
+      }
 
       const out = repairCueDomains(prefs)
 
@@ -1093,7 +1096,7 @@ describe('repairCueDomains', () => {
       const prefs = {
         ...DEFAULT_PREFERENCES,
         cueDomains: { ...all, [domain]: { ...all[domain], consistencyWindowMs: 'x' } },
-      } as unknown as AppPreferences
+      }
 
       expect(repairCueDomains(prefs)).toBe(prefs)
     },
@@ -1101,34 +1104,25 @@ describe('repairCueDomains', () => {
 
   it('seeds only the missing domains and preserves the rest', () => {
     const all = createDefaultCueDomains()
-    const prefs = {
-      ...DEFAULT_PREFERENCES,
-      yargFallbackCueTimeMs: 9,
-      cueDomains: {
-        yarg: { ...all.yarg, enabledGroups: ['stagekit', 'mine'] },
-        audio: all.audio,
-        yargMotion: all.yargMotion,
-        audioMotion: all.audioMotion,
-      },
-    } as unknown as AppPreferences
+    const cueDomains: Partial<Record<CueDomain, CueDomainPrefs>> = {
+      yarg: { ...all.yarg, enabledGroups: ['stagekit', 'mine'] },
+      audio: all.audio,
+      yargMotion: all.yargMotion,
+      audioMotion: all.audioMotion,
+    }
+    const prefs = { ...DEFAULT_PREFERENCES, yargFallbackCueTimeMs: 9, cueDomains }
     const out = repairCueDomains(prefs)
     expect(out).not.toBe(prefs)
     expect(out.yargFallbackCueTimeMs).toBe(9)
-    expect(out.cueDomains.yarg.enabledGroups).toEqual(['stagekit', 'mine'])
+    expect(out.cueDomains.yarg?.enabledGroups).toEqual(['stagekit', 'mine'])
     expect(out.cueDomains.rb3).toEqual(createDefaultCueDomainPrefs('rb3'))
     expect(out.cueDomains.rb3Motion).toEqual(createDefaultCueDomainPrefs('rb3Motion'))
   })
 
   it('completes a domain that is present but short of a required key', () => {
     const all = createDefaultCueDomains()
-    const prefs = {
-      ...DEFAULT_PREFERENCES,
-      clockRate: 42,
-      cueDomains: {
-        ...all,
-        rb3Motion: { enabledGroups: ['mine'], selectionMode: 'none' },
-      },
-    } as unknown as AppPreferences
+    const rb3Motion: Partial<CueDomainPrefs> = { enabledGroups: ['mine'], selectionMode: 'none' }
+    const prefs = { ...DEFAULT_PREFERENCES, clockRate: 42, cueDomains: { ...all, rb3Motion } }
 
     const out = repairCueDomains(prefs)
 
@@ -1141,13 +1135,12 @@ describe('repairCueDomains', () => {
 
   it('replaces a required key stored in the wrong shape', () => {
     const all = createDefaultCueDomains()
-    const prefs = {
-      ...DEFAULT_PREFERENCES,
-      cueDomains: {
-        ...all,
-        audio: { ...all.audio, enabledGroups: 'not-an-array', disabledCues: 7 },
-      },
-    } as unknown as AppPreferences
+    const audio: Record<string, unknown> = {
+      ...all.audio,
+      enabledGroups: 'not-an-array',
+      disabledCues: 7,
+    }
+    const prefs = { ...DEFAULT_PREFERENCES, cueDomains: { ...all, audio } }
 
     const out = repairCueDomains(prefs)
 
@@ -1169,7 +1162,7 @@ describe('repairCueDomains', () => {
   })
 
   it('leaves a malformed cueDomains untouched for validation to reject', () => {
-    const prefs = { ...DEFAULT_PREFERENCES, cueDomains: null } as unknown as AppPreferences
+    const prefs = { ...DEFAULT_PREFERENCES, cueDomains: null }
     expect(repairCueDomains(prefs)).toBe(prefs)
   })
 })

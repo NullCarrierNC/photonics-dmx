@@ -251,11 +251,11 @@ export function migratePrefsV5ToV6(legacy: unknown, defaults: AppPreferences): A
  * object is left for validation to reject. New installs never run this, as they start at the
  * current version with the full DEFAULT_PREFERENCES.
  */
-export function migratePrefsV6ToV7(prefs: AppPreferences): AppPreferences {
+export function migratePrefsV6ToV7<T>(prefs: T): T {
   if (!isPlainObject(prefs)) {
     return prefs
   }
-  return { ...prefs, rb3Prefs: { ...prefs.rb3Prefs, processingMode: 'cue' } }
+  return { ...prefs, rb3Prefs: { ...(prefs.rb3Prefs ?? {}), processingMode: 'cue' } }
 }
 
 /** The consistency window every build shipped as its default until settings version 9. */
@@ -266,7 +266,7 @@ const RETIRED_CUE_CONSISTENCY_WINDOW_MS = 10000
  * overwrite, so any other stored window stays, and data that is not an object is left for
  * validation to reject.
  */
-export function migratePrefsV8ToV9(prefs: AppPreferences): AppPreferences {
+export function migratePrefsV8ToV9<T>(prefs: T): T {
   if (!isPlainObject(prefs) || prefs.cueConsistencyWindow !== RETIRED_CUE_CONSISTENCY_WINDOW_MS) {
     return prefs
   }
@@ -281,7 +281,7 @@ const RETIRED_YARG_CUE_MAX_LIFETIME_MS = 0
  * overwrite, so any other stored lifetime stays, and data that is not an object is left for
  * validation to reject.
  */
-export function migratePrefsV9ToV10(prefs: AppPreferences): AppPreferences {
+export function migratePrefsV9ToV10<T>(prefs: T): T {
   if (!isPlainObject(prefs) || prefs.yargCueMaxLifetimeMs !== RETIRED_YARG_CUE_MAX_LIFETIME_MS) {
     return prefs
   }
@@ -298,7 +298,7 @@ const RETIRED_HIGH_BRIGHTNESS = 180
  * every other level stay, and data that is not an object, or a brightness that is not one, is left
  * for the load repair and validation to handle.
  */
-export function migratePrefsV10ToV11(prefs: AppPreferences): AppPreferences {
+export function migratePrefsV10ToV11<T>(prefs: T): T {
   if (
     !isPlainObject(prefs) ||
     !isPlainObject(prefs.brightness) ||
@@ -319,7 +319,7 @@ export function migratePrefsV10ToV11(prefs: AppPreferences): AppPreferences {
  * defaults where the file lacks one or holds one of a type that release refuses. Every other field
  * stays, and data that is not an object is left for validation to reject.
  */
-export function migratePrefsV11ToV12(prefs: AppPreferences): AppPreferences {
+export function migratePrefsV11ToV12<T>(prefs: T): T {
   if (!isPlainObject(prefs)) {
     return prefs
   }
@@ -339,7 +339,7 @@ export function migratePrefsV11ToV12(prefs: AppPreferences): AppPreferences {
  * on. Every other domain stays, and data that is not an object, down to the YARG disabled-cue map,
  * is left for the load repair and validation to handle.
  */
-export function migratePrefsV12ToV13(prefs: AppPreferences): AppPreferences {
+export function migratePrefsV12ToV13<T>(prefs: T): T {
   if (
     !isPlainObject(prefs) ||
     !isPlainObject(prefs.cueDomains) ||
@@ -349,7 +349,7 @@ export function migratePrefsV12ToV13(prefs: AppPreferences): AppPreferences {
     return prefs
   }
   const stored = prefs.cueDomains.yarg.disabledCues
-  const disabledCues: Record<string, string[]> = { ...stored }
+  const disabledCues: Record<string, unknown> = { ...stored }
   for (const [groupId, cueTypes] of Object.entries(YARG_CUES_SHIPPED_OFF)) {
     const listed: unknown = stored[groupId]
     const kept = Array.isArray(listed) ? listed : []
@@ -367,27 +367,24 @@ export function migratePrefsV12ToV13(prefs: AppPreferences): AppPreferences {
  * lighting domain storing neither bound, and copies only a motion range whose bounds are both
  * 1-600 s, put in order.
  */
-function copyRb3MotionRangeToLighting(prefs: AppPreferences): AppPreferences {
-  if (
-    !isPlainObject(prefs.cueDomains) ||
-    !isPlainObject(prefs.cueDomains.rb3) ||
-    !isPlainObject(prefs.cueDomains.rb3Motion)
-  ) {
+function copyRb3MotionRangeToLighting<T extends Record<string, unknown>>(prefs: T): T {
+  const domains = prefs.cueDomains
+  if (!isPlainObject(domains) || !isPlainObject(domains.rb3) || !isPlainObject(domains.rb3Motion)) {
     return prefs
   }
-  const { rb3, rb3Motion } = prefs.cueDomains
+  const rb3 = domains.rb3
   if (rb3.cueDurationMin !== undefined || rb3.cueDurationMax !== undefined) {
     return prefs
   }
-  const storedMin: unknown = rb3Motion.cueDurationMin
-  const storedMax: unknown = rb3Motion.cueDurationMax
+  const storedMin = domains.rb3Motion.cueDurationMin
+  const storedMax = domains.rb3Motion.cueDurationMax
   if (!isRb3SwitchTimerBound(storedMin) || !isRb3SwitchTimerBound(storedMax)) {
     return prefs
   }
   return {
     ...prefs,
     cueDomains: {
-      ...prefs.cueDomains,
+      ...domains,
       rb3: {
         ...rb3,
         cueDurationMin: Math.min(storedMin, storedMax),
@@ -403,20 +400,21 @@ function copyRb3MotionRangeToLighting(prefs: AppPreferences): AppPreferences {
  * only a top-level window of 0 to 300000 ms. No other domain gets one. The top-level key stays in
  * the file for v0.7.0-alpha.7, which requires it.
  */
-function copyConsistencyWindowToYarg(prefs: AppPreferences): AppPreferences {
-  const stored: unknown = prefs.cueConsistencyWindow
-  const yarg = isPlainObject(prefs.cueDomains) ? prefs.cueDomains.yarg : undefined
+function copyConsistencyWindowToYarg<T extends Record<string, unknown>>(prefs: T): T {
+  const stored = prefs.cueConsistencyWindow
+  const domains = prefs.cueDomains
   if (
     !isCueConsistencyWindowMs(stored) ||
-    !isPlainObject(yarg) ||
-    yarg.consistencyWindowMs !== undefined
+    !isPlainObject(domains) ||
+    !isPlainObject(domains.yarg) ||
+    domains.yarg.consistencyWindowMs !== undefined
   ) {
     return prefs
   }
   const windowMs = clampCueConsistencyWindowMs(stored)
   return {
     ...prefs,
-    cueDomains: { ...prefs.cueDomains, yarg: { ...yarg, consistencyWindowMs: windowMs } },
+    cueDomains: { ...domains, yarg: { ...domains.yarg, consistencyWindowMs: windowMs } },
   }
 }
 
@@ -426,7 +424,7 @@ function copyConsistencyWindowToYarg(prefs: AppPreferences): AppPreferences {
  * copies skip is left for the load repair and the defaults, and every other domain and setting
  * stays as stored.
  */
-export function migratePrefsV13ToV14(prefs: AppPreferences): AppPreferences {
+export function migratePrefsV13ToV14<T>(prefs: T): T {
   if (!isPlainObject(prefs)) {
     return prefs
   }
