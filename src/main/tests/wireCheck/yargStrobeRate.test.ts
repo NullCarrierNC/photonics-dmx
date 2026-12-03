@@ -75,11 +75,11 @@ describe('YARG Stage Kit strobes on the wire', () => {
     ['Strobe_Slow', 16],
     ['Strobe_Medium', 24],
     ['Strobe_Fast', 32],
-  ])('flash %s once every 1/%i note at 60 BPM', async (strobe, noteValue) => {
+  ])('flash %s lit for a 1/%i note then dark for one at 60 BPM', async (strobe, noteValue) => {
     const starts = await flashStarts(strobe, 60)
 
     expect(starts[0]).toBeLessThanOrEqual(SEND_MS)
-    expect(Math.abs(meanPeriod(starts) - 4000 / noteValue)).toBeLessThanOrEqual(FRAME_MS)
+    expect(Math.abs(meanPeriod(starts) - 8000 / noteValue)).toBeLessThanOrEqual(FRAME_MS)
   })
 
   it('flashes Strobe_Fastest no faster than the shortest strobe half lit and one dark', async () => {

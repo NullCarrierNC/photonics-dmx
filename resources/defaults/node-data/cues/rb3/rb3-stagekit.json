@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 15,
+  "cueVersion": 16,
   "mode": "rb3",
   "group": {
     "id": "rb3-stagekit",
@@ -13,7 +13,7 @@
     {
       "id": "cue-skv2-strobe-slow",
       "name": "Strobe Slow",
-      "description": "White strobe, 60 ms on and 60 ms off.",
+      "description": "White strobe, 110 ms on and 110 ms off.",
       "cueType": "Strobe_Slow",
       "style": "secondary",
       "kind": "lighting",
@@ -187,7 +187,7 @@
             "logicType": "clamp",
             "value": {
               "source": "literal",
-              "value": 60
+              "value": 110
             },
             "min": {
               "source": "variable",
@@ -344,7 +344,7 @@
           "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 60,
+          "initialValue": 110,
           "isParameter": false
         },
         {
@@ -358,7 +358,7 @@
           "name": "litMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 60,
+          "initialValue": 110,
           "isParameter": false
         }
       ]
@@ -366,7 +366,7 @@
     {
       "id": "cue-skv2-strobe-medium",
       "name": "Strobe Medium",
-      "description": "White strobe, 45 ms on and 45 ms off.",
+      "description": "White strobe, 80 ms on and 80 ms off.",
       "cueType": "Strobe_Medium",
       "style": "secondary",
       "kind": "lighting",
@@ -540,7 +540,7 @@
             "logicType": "clamp",
             "value": {
               "source": "literal",
-              "value": 45
+              "value": 80
             },
             "min": {
               "source": "variable",
@@ -697,7 +697,7 @@
           "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 45,
+          "initialValue": 80,
           "isParameter": false
         },
         {
@@ -711,7 +711,7 @@
           "name": "litMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 45,
+          "initialValue": 80,
           "isParameter": false
         }
       ]
@@ -719,7 +719,7 @@
     {
       "id": "cue-skv2-strobe-fast",
       "name": "Strobe Fast",
-      "description": "White strobe, 35 ms on and 35 ms off.",
+      "description": "White strobe, 60 ms on and 60 ms off.",
       "cueType": "Strobe_Fast",
       "style": "secondary",
       "kind": "lighting",
@@ -893,7 +893,7 @@
             "logicType": "clamp",
             "value": {
               "source": "literal",
-              "value": 35
+              "value": 60
             },
             "min": {
               "source": "variable",
@@ -1050,7 +1050,7 @@
           "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 35,
+          "initialValue": 60,
           "isParameter": false
         },
         {
@@ -1064,7 +1064,7 @@
           "name": "litMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 35,
+          "initialValue": 60,
           "isParameter": false
         }
       ]
@@ -1072,7 +1072,7 @@
     {
       "id": "cue-skv2-strobe-fastest",
       "name": "Strobe Fastest",
-      "description": "White strobe, 30 ms on and 30 ms off.",
+      "description": "White strobe, 50 ms on and 50 ms off.",
       "cueType": "Strobe_Fastest",
       "style": "secondary",
       "kind": "lighting",
@@ -1246,7 +1246,7 @@
             "logicType": "clamp",
             "value": {
               "source": "literal",
-              "value": 30
+              "value": 50
             },
             "min": {
               "source": "variable",
@@ -1403,7 +1403,7 @@
           "name": "halfMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 30,
+          "initialValue": 50,
           "isParameter": false
         },
         {
@@ -1417,7 +1417,7 @@
           "name": "litMs",
           "type": "number",
           "scope": "cue",
-          "initialValue": 30,
+          "initialValue": 50,
           "isParameter": false
         }
       ]
