@@ -16,7 +16,7 @@ import { ChainCueRuntime } from '../../controllers/ChainCueRuntime'
 import { ChainFanout } from '../../controllers/ChainFanout'
 import { CueHandler } from '../../cueHandlers/CueHandler'
 import { CueRegistry } from '../../cues/registries/CueRegistry'
-import { CueType } from '../../cues/types/cueTypes'
+import { CueType, type CueData } from '../../cues/types/cueTypes'
 import type { CueRuntime } from '../../cueHandlers/CueRuntime'
 import type { RigChain } from '../../controllers/RigChain'
 import type { INetCue } from '../../cues/interfaces/INetCue'
@@ -104,7 +104,7 @@ describe('RB3 game-mode integration (processor + manager + runtime)', () => {
 
   it('rotates the primary group on the switch and stamps it on the dispatched frame', () => {
     const requestMotionRepick = jest.fn()
-    const handleCue = jest.fn(async (_cue: CueType, _frame: unknown) => {})
+    const handleCue = jest.fn(async (_cue: CueType, _frame: CueData) => {})
     const runtime = {
       notifySongStart: jest.fn(),
       notifySongEnd: jest.fn(),
@@ -112,7 +112,7 @@ describe('RB3 game-mode integration (processor + manager + runtime)', () => {
       handleSongEvent: jest.fn(),
       requestMotionRepick,
     } as unknown as CueRuntime
-    const onPrimaryCueChange = jest.fn()
+    const onPrimaryCueChange = jest.fn((_groupId: string | null) => {})
 
     mockNowMs = 0
     const emitter = new EventEmitter()
@@ -128,7 +128,7 @@ describe('RB3 game-mode integration (processor + manager + runtime)', () => {
       emitter.emit('stagekit:data', colourPacket(color, positions))
 
     emit('red', [0]) // song start -> initial primary picked
-    const initial = onPrimaryCueChange.mock.calls[0]![0] as string
+    const initial = onPrimaryCueChange.mock.calls[0]![0]
     expect(['g1', 'g2']).toContain(initial)
 
     mockNowMs = 6000
@@ -136,10 +136,10 @@ describe('RB3 game-mode integration (processor + manager + runtime)', () => {
     emit('red', []) // led-1 edge -> switch
 
     expect(requestMotionRepick).toHaveBeenCalledTimes(1)
-    const rotated = onPrimaryCueChange.mock.calls.at(-1)![0] as string
+    const rotated = onPrimaryCueChange.mock.calls.at(-1)![0]
     expect(rotated).not.toBe(initial) // avoid-repeat rotation across the two groups
     const rb3Frames = handleCue.mock.calls.filter((c) => c[0] === CueType.RB3)
-    const lastFrame = rb3Frames.at(-1)![1] as { preferredCueGroup?: string }
+    const lastFrame = rb3Frames.at(-1)![1]
     expect(lastFrame.preferredCueGroup).toBe(rotated)
   })
 

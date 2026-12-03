@@ -9,7 +9,7 @@ import {
   applyLegacySenderFlatToNested,
   hasStraySenderFlatKeys,
   LEGACY_FLAT_SENDER_PREF_KEYS,
-} from './preferencesMigration'
+} from './legacySenderFlatKeys'
 import {
   normalizeEnttecProDmxSpeedHz,
   normalizeOpenDmxSpeedHz,
@@ -556,11 +556,11 @@ function repairCueDomain(domain: CueDomain, stored: unknown): CueDomainPrefs {
  * launch. A malformed `cueDomains` (not an object at all) is left untouched so a wholly-corrupt
  * file still falls through to validation.
  */
-export function repairCueDomains(prefs: AppPreferences): AppPreferences {
-  const domains = prefs?.cueDomains as Record<string, unknown> | undefined
-  if (!isPlainObject(domains)) {
+export function repairCueDomains<T>(prefs: T): T {
+  if (!isPlainObject(prefs) || !isPlainObject(prefs.cueDomains)) {
     return prefs
   }
+  const domains = prefs.cueDomains
   const needsRepair = CUE_DOMAINS.filter(
     (d) =>
       !cueDomainIsComplete(domains[d]) ||
@@ -573,7 +573,7 @@ export function repairCueDomains(prefs: AppPreferences): AppPreferences {
   if (needsRepair.length === 0) {
     return prefs
   }
-  const repaired = { ...(domains as Record<CueDomain, CueDomainPrefs>) }
+  const repaired = { ...domains }
   for (const d of needsRepair) {
     repaired[d] = repairCueDomain(d, domains[d])
   }

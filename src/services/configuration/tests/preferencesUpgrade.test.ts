@@ -11,7 +11,12 @@ import { PreferencesConfigFile } from '../PreferencesConfigFile'
 import { isPlainObject } from '../../../shared/plainObject'
 import { DEFAULT_PREFERENCES, normalizeNoticePrefs } from '../configurationDefaults'
 import { DEFAULT_AUDIO_CONFIG } from '../../../photonics-dmx/listeners/Audio'
-import { consistencyWindowOf, createDefaultCueDomains } from '../cueDomainTypes'
+import {
+  consistencyWindowOf,
+  createDefaultCueDomains,
+  type CueDomain,
+  type CueDomainPrefs,
+} from '../cueDomainTypes'
 import { normalizeLagCompensationMs } from '../../../shared/lagCompensation'
 import { reconcileEnabledGroups } from '../../../main/controllers/cueGroupReconcile'
 import { validatePreferencesSave } from '../../../main/ipc/validation/prefsSaveValidation'
@@ -33,7 +38,7 @@ function shippedYargGroups(): string[] {
   return fs
     .readdirSync(dir)
     .filter((name) => name.endsWith('.json'))
-    .map((name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf-8')) as unknown)
+    .map((name): unknown => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf-8')))
     .filter(
       (file): file is { group: { id: string } } => isPlainObject(file) && isPlainObject(file.group),
     )
@@ -56,7 +61,7 @@ function seedPrefs(appData: string, version: number, data: unknown): void {
 }
 
 /** Cue domains as files before settings version 14 stored them, with no consistency window. */
-function v13WindowlessDomains(): Record<string, unknown> {
+function v13WindowlessDomains(): Record<CueDomain, CueDomainPrefs> {
   const all = createDefaultCueDomains()
   const { consistencyWindowMs: _y, ...yarg } = all.yarg
   return { ...all, yarg }
@@ -1050,7 +1055,7 @@ describe('PreferencesConfigFile upgrade path', () => {
     seedPrefs(appData, 13, {
       ...DEFAULT_PREFERENCES,
       cueConsistencyWindow: 12000,
-      cueDomains: { ...domains, yarg: { ...(domains.yarg as object), consistencyWindowMs: 4000 } },
+      cueDomains: { ...domains, yarg: { ...domains.yarg, consistencyWindowMs: 4000 } },
     })
 
     const { yarg, rb3 } = new PreferencesConfigFile().get().cueDomains
