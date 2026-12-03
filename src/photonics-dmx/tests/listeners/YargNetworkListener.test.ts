@@ -18,6 +18,9 @@ import { FRAME_KEEPALIVE_MS } from '../../listeners/YARG/yargFrameDispatch'
 import type { CueLifetimeSchedulePayload } from '../../listeners/YARG/cueLifetime'
 import { DEFAULT_STROBE_WATCHDOG_MS } from '../../processors/strobeWatchdog'
 import { resetLogConfiguration, setLogSink, setMinLogLevel } from '../../../shared/logger'
+import { CueRegistry } from '../../cues/registries/CueRegistry'
+import { CueStyle, type INetCue } from '../../cues/interfaces/INetCue'
+import type { ICueGroup } from '../../cues/interfaces/INetCueGroup'
 
 function deserializePacket(listener: YargNetworkListener, buffer: Buffer): void {
   ;(listener as unknown as { deserializePacket(buf: Buffer): void }).deserializePacket(buffer)
@@ -72,7 +75,7 @@ class MockCueHandler implements CueRuntime {
   public resetSessionState = jest.fn()
   public handleSongEvent = jest.fn()
   public requestMotionRepick = jest.fn()
-  public expireCueSelection = jest.fn()
+  public expireCueSelection = jest.fn((_cueType: CueType): void => {})
 }
 
 const mockBind = jest.fn((_port: number, callback: () => void) => {
@@ -1243,14 +1246,29 @@ describe('YargNetworkListener', () => {
       expect(countdown.slice(1)).toEqual([{ deadlineMs: null, pending: false }])
     })
 
-    it('clears the countdown when the Fallback takes over the look', () => {
+    it('times the Fallback from when it takes over the look', () => {
       fallbackMs = 2000
       lifetimeListener.processCueData(frame(CueType.Verse, 'Off'))
 
       jest.advanceTimersByTime(fallbackMs + 500)
 
       expect(cueHandler.cues).toHaveBeenCalledWith(CueType.Fallback, expect.anything())
-      expect(countdown.at(-1)).toEqual({ deadlineMs: null, pending: false })
+      expect(countdown.at(-1)).toEqual({ deadlineMs: fallbackMs + LIFETIME_MS, pending: false })
+    })
+
+    it('expires the Fallback on the poll once its lifetime has run, with no beat', () => {
+      fallbackMs = 5000
+      lifetimeListener.processCueData(frame(CueType.Verse, 'Off'))
+      jest.advanceTimersByTime(fallbackMs)
+      cueHandler.cues.mockClear()
+
+      jest.advanceTimersByTime(LIFETIME_MS)
+
+      expect(cueHandler.expireCueSelection.mock.calls).toEqual([[CueType.Fallback]])
+      expect(cueHandler.expireCueSelection.mock.invocationCallOrder[0]).toBeLessThan(
+        cueHandler.cues.mock.invocationCallOrder[0]!,
+      )
+      expect(cueHandler.cues.mock.calls.map(([cue]) => cue)).toEqual([CueType.Fallback])
     })
 
     it('clears the countdown at song start and times the first cue of the song afresh', () => {
@@ -1416,19 +1434,6 @@ describe('YargNetworkListener', () => {
       expect(dispatchedCues()).not.toContain(CueType.Fallback)
     })
 
-    it('re-fires the Fallback cue after each subsequent window', () => {
-      fbListener.processCueData(gameplayFrame(CueType.Verse))
-      cueHandler.cues.mockClear()
-
-      jest.advanceTimersByTime(FALLBACK_MS + 500)
-      jest.advanceTimersByTime(FALLBACK_MS + 500)
-
-      const fallbackCount = cueHandler.cues.mock.calls.filter(
-        (c) => c[0] === CueType.Fallback,
-      ).length
-      expect(fallbackCount).toBeGreaterThanOrEqual(2)
-    })
-
     it('switches to a new YARG cue immediately, cancelling the fallback', () => {
       fbListener.processCueData(gameplayFrame(CueType.Verse))
       jest.advanceTimersByTime(FALLBACK_MS + 500) // fallback now active
@@ -1536,6 +1541,116 @@ describe('YargNetworkListener', () => {
       jest.advanceTimersByTime(FALLBACK_MS - 500) // older than the window since Verse, but not since the blackout
 
       expect(dispatchedCues()).not.toContain(CueType.Fallback)
+    })
+  })
+
+  describe('Fallback picks under Max Cue Time', () => {
+    const FALLBACK_MS = 2000
+    let registry: CueRegistry
+    let registryHandler: RegistryCueHandler
+    let pickListener: YargNetworkListener
+    let maxCueTimeMs: number
+
+    /** Resolves each Fallback dispatch through a real registry and records the group it picks. */
+    class RegistryCueHandler extends MockCueHandler {
+      public readonly fallbackPicks: string[] = []
+      public override cues = jest.fn(
+        async (cueType: CueType, parameters: CueData): Promise<void> => {
+          if (cueType !== CueType.Fallback) return
+          const cue = registry.getCueImplementation(cueType, parameters.trackMode ?? 'tracked')
+          if (cue) this.fallbackPicks.push(cue.id)
+        },
+      )
+      public override expireCueSelection = jest.fn((cueType: CueType): void =>
+        registry.expireCueSelection(cueType),
+      )
+    }
+
+    const fallbackGroup = (id: string): ICueGroup => ({
+      id,
+      name: id,
+      cues: new Map<CueType, INetCue>([
+        [
+          CueType.Fallback,
+          {
+            cueId: CueType.Fallback,
+            id,
+            style: CueStyle.Primary,
+            execute: () => {},
+            retire: () => {},
+          },
+        ],
+      ]),
+    })
+
+    const startPicking = async (groupIds: string[]): Promise<void> => {
+      registry = CueRegistry.create()
+      for (const id of groupIds) registry.registerGroup(fallbackGroup(id))
+      registry.setStageKitPriority('random')
+      registry.setCueConsistencyWindow(0)
+      registryHandler = new RegistryCueHandler()
+      pickListener = new YargNetworkListener(registryHandler, {
+        getFallbackCueTimeMs: () => FALLBACK_MS,
+        getCueMaxLifetimeMs: () => maxCueTimeMs,
+      })
+      await pickListener.start()
+      pickListener.processCueData({
+        ...defaultCueData,
+        currentScene: 'Gameplay',
+        pauseState: 'Unpaused',
+        lightingCue: CueType.Verse,
+        beat: 'Off',
+        keyframe: 'Off',
+      })
+    }
+
+    beforeEach(() => {
+      jest.useFakeTimers()
+      jest.setSystemTime(0)
+      jest.spyOn(Math, 'random').mockReturnValue(0)
+    })
+
+    afterEach(async () => {
+      await pickListener.shutdown()
+      jest.useRealTimers()
+      jest.restoreAllMocks()
+    })
+
+    it('keeps its pick through each re-fire until Max Cue Time has run since the pick, then moves', async () => {
+      maxCueTimeMs = 10000
+      await startPicking(['a', 'b'])
+
+      // The Fallback takes the look at 2 s, so its Max Cue Time runs out at 12 s.
+      jest.advanceTimersByTime(11500)
+      const held = registryHandler.fallbackPicks.slice()
+      expect(held.length).toBeGreaterThanOrEqual(5)
+      expect(new Set(held).size).toBe(1)
+
+      jest.advanceTimersByTime(500)
+      const after = registryHandler.fallbackPicks.slice(held.length)
+      expect(after.length).toBeGreaterThanOrEqual(1)
+      expect(after[0]).not.toBe(held[0])
+    })
+
+    it('keeps one implementation for the whole silence at Max Cue Time 0', async () => {
+      maxCueTimeMs = 0
+      await startPicking(['a', 'b'])
+
+      jest.advanceTimersByTime(60000)
+
+      expect(registryHandler.fallbackPicks.length).toBeGreaterThanOrEqual(20)
+      expect(new Set(registryHandler.fallbackPicks).size).toBe(1)
+      expect(registryHandler.expireCueSelection).not.toHaveBeenCalled()
+    })
+
+    it('stays on the only library carrying the Fallback when Max Cue Time runs out', async () => {
+      maxCueTimeMs = 3000
+      await startPicking(['a'])
+
+      jest.advanceTimersByTime(20000)
+
+      expect(registryHandler.expireCueSelection).toHaveBeenCalledWith(CueType.Fallback)
+      expect(new Set(registryHandler.fallbackPicks)).toEqual(new Set(['a']))
     })
   })
 
