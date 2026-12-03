@@ -29,6 +29,7 @@ import { MotionSelectionCoordinator, type MotionChangeChannel } from './MotionSe
 import { StarPowerSlot } from './StarPowerSlot'
 import { RigClaimState } from './RigClaimState'
 import { LookHold } from './LookHold'
+import { runStopStep } from './stopStep'
 
 const log = createLogger('CueHandler')
 
@@ -242,10 +243,10 @@ class CueHandler extends EventEmitter {
   /** Stops this rig's strobe as a Strobe_Off does, leaving per-frame edge baselines alone. */
   public stopActiveStrobe(): void {
     this.strobeStopHold.cancel()
-    this.retiringStrobes.endAll((cue) => cue.onStop?.(this._sequencer))
+    this.retiringStrobes.endAll((cue) => this.endStrobe(cue))
     this.refusal.clear()
     if (this.currentStrobeCue) {
-      this.currentStrobeCue.onStop?.(this._sequencer)
+      this.endStrobe(this.currentStrobeCue)
       this.currentStrobeCue = null
       this.currentStrobeType = null
     }
@@ -277,9 +278,12 @@ class CueHandler extends EventEmitter {
     if (!cue) return
     const flash = this.shownFlash()
     if (flash) cue.retire(this._sequencer)
-    this.retiringStrobes.retire(cue, flash, this.firstFlashMs(), (retired) =>
-      retired.onStop?.(this._sequencer),
-    )
+    this.retiringStrobes.retire(cue, flash, this.firstFlashMs(), (old) => this.endStrobe(old))
+  }
+
+  /** Stops a strobe's cue. A stop that throws is logged, so the strobe slot still changes. */
+  private endStrobe(cue: INetCue): void {
+    this.stopStep('stopping the strobe', () => cue.onStop?.(this._sequencer))
   }
 
   private firstFlashMs(): number {
@@ -554,7 +558,7 @@ class CueHandler extends EventEmitter {
         }
         // Non-strobe overlays run concurrently with primary and strobes, but replace the existing secondary overlay.
         if (this.currentSecondaryCue !== cue) {
-          this.stopSecondaryCue()
+          this.stopStep('stopping the secondary cue', () => this.stopSecondaryCue())
         }
         this.currentSecondaryCue = cue
         this.currentSecondaryType = cueType
@@ -569,7 +573,8 @@ class CueHandler extends EventEmitter {
               this._lightManager.getLights(['front', 'back'], 'all'),
             )
           }
-          this.currentPrimaryCue.onStop?.(this._sequencer)
+          const previous = this.currentPrimaryCue
+          this.stopStep('stopping the primary cue', () => previous.onStop?.(this._sequencer))
           this.currentPrimaryCue = null
         }
         this.endSecondaryForLook()
@@ -588,7 +593,7 @@ class CueHandler extends EventEmitter {
       // A strobe speed with no cue to run leaves the strobe slot empty.
       this.stopActiveStrobe()
     } else if (cueType === this.currentSecondaryType) {
-      this.stopSecondaryCue()
+      this.stopStep('stopping the secondary cue', () => this.stopSecondaryCue())
     }
     // The registry logs (and dedups) a missing cue implementation.
 
@@ -717,17 +722,15 @@ class CueHandler extends EventEmitter {
 
   /** Runs one step of a stop. A step that throws is logged and the steps after it still run. */
   private stopStep(what: string, step: () => void): void {
-    try {
-      step()
-    } catch (error) {
-      log.error(`Failed ${what}:`, error)
-    }
+    runStopStep(log, what, step)
   }
 
+  /** Empties the secondary slot before stopping its cue, so a stop that throws leaves it empty. */
   private stopSecondaryCue(): void {
-    this.currentSecondaryCue?.onStop?.(this._sequencer)
+    const secondary = this.currentSecondaryCue
     this.currentSecondaryCue = null
     this.currentSecondaryType = null
+    secondary?.onStop?.(this._sequencer)
   }
 
   /**
