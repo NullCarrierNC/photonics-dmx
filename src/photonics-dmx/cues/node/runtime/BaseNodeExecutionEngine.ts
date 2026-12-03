@@ -3,17 +3,17 @@
  * EffectExecutionEngine for effects). Holds the logic that is identical between them and
  * exposes protected template-method hooks for the genuine behavioral differences:
  *
- * - variable-store model (cue+group stores vs effect-local store) — `getVarStore` / `lookupVar`
- * - re-entry semantics (strict vs relaxed) — `revisitPolicy` / `shouldSkipVisited`
- * - effect naming (`cueId:nodeId` vs `effect_<defId>_<instanceId>_<nodeId>`) — `buildEffectName`,
- *   and action-chain naming (cue inserts `:chain:`) — `buildChainEffectName`
- * - blackout dispatch (cue-only, uses sequencer.blackout()) — `handleBlackoutAction`
- * - motion-pattern dispatch (cue submits a pattern; effect warns + skips) — `handleMotionPatternAction`
- * - blocking-action completion bookkeeping — `onBlockingActionComplete`
- * - pending-callback-effect tracking for isBusy() (effect-only) — `markPendingCallbackEffect`/`clearPendingCallbackEffect`
- * - idle vs context-lifecycle callbacks — `continueOrComplete`/`onContextCancelled`/`onCancelFinish`
- * - effect-raiser dispatch (cue-only) — `dispatchSpecialNode`
- * - debug logging (cue-only) — `debugLog`
+ * - variable-store model (cue+group stores vs effect-local store): `getVarStore` / `lookupVar`
+ * - re-entry semantics (strict vs relaxed): `revisitPolicy` / `shouldSkipVisited`
+ * - effect naming (`cueId:nodeId` vs `effect_<defId>_<instanceId>_<nodeId>`): `buildEffectName`,
+ *   and action-chain naming (cue inserts `:chain:`): `buildChainEffectName`
+ * - blackout dispatch (cue-only, uses sequencer.blackout()): `handleBlackoutAction`
+ * - motion-pattern dispatch (cue submits a pattern; effect warns + skips): `handleMotionPatternAction`
+ * - blocking-action completion bookkeeping: `onBlockingActionComplete`
+ * - pending-callback-effect tracking for isBusy() (effect-only): `markPendingCallbackEffect`/`clearPendingCallbackEffect`
+ * - idle vs context-lifecycle callbacks: `continueOrComplete`/`onContextCancelled`/`onCancelFinish`
+ * - effect-raiser dispatch (cue-only): `dispatchSpecialNode`
+ * - debug logging (cue-only): `debugLog`
  *
  * The shared `executeActionNode` dispatcher lives here; per-engine differences route through the
  * hooks above. The dispatcher is most of the length: one branch per action type, so it stays whole.
@@ -615,7 +615,7 @@ export abstract class BaseNodeExecutionEngine {
    * then run the `each` body once per position whose colour changed (seeding its index / new colour /
    * edge), and finally the `done` branch. Mirrors {@link executeForEachLight}: the per-firing iteration
    * index is the LED POSITION (0..7), so each position's action gets a stable `${cueId}:${nodeId}:${pos}`
-   * effect name — re-firing a position (colour change or clear) overwrites its own effect rather than
+   * effect name, so re-firing a position (colour change or clear) overwrites its own effect rather than
    * stacking a new one. Positions are edge-detected, so an unchanged frame runs zero bodies.
    */
   protected executeLedChanged(
@@ -1192,6 +1192,7 @@ export abstract class BaseNodeExecutionEngine {
         this.onBlockingActionComplete(actionNode.id, context, cancelled)
       }
       const callback = (cancelled = false): void => {
+        if (cancelled) this.onBlockingEffectCancelled(effect)
         this.clearPendingCallbackEffect(effectName)
         this.submittedEffects.delete(effectName)
         settle(cancelled)
