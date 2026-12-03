@@ -26,6 +26,8 @@ import { DEFAULT_AUDIO_CONFIG } from '../../../../listeners/Audio/AudioConfig'
 import type { Effect, TrackedLight } from '../../../../types'
 import { fakeLightingController } from '../../../helpers/fakeLightingController'
 import { createSequencerHarness } from '../../../helpers/sequencerHarness'
+import { shortestShownMs } from '../../../../controllers/outputPacing'
+import { CLOCK_RATE_MS_DEFAULT } from '../../../../../shared/clockRate'
 
 function makeSequencerStub(): ILightingController {
   return fakeLightingController()
@@ -540,6 +542,61 @@ describe('AudioNodeCue level mode', () => {
       effect.transitions.map(() => [30, 750]),
     )
     expect(effect.transitions.length).toBeGreaterThan(0)
+  })
+
+  it('sizes a flash from the pacing of the rig it runs on', async () => {
+    const action = setColor('sc1', { source: 'literal', value: 'front' })
+    const def: AudioLightingNodeCueDefinition = {
+      kind: 'lighting',
+      id: 'level-flash-size',
+      cueTypeId: 'level-flash-size',
+      name: 'Level flash size',
+      style: 'secondary',
+      variables: [{ name: 'flash', type: 'number', scope: 'cue', initialValue: 0 }],
+      nodes: {
+        events: [levelEnergyEvent(0.3)],
+        actions: [
+          {
+            ...action,
+            timing: { ...action.timing, duration: { source: 'variable', name: 'flash' } },
+          } as ActionNode,
+        ],
+        logic: [
+          {
+            id: 'cd-flash',
+            type: 'logic',
+            logicType: 'config-data',
+            dataProperty: 'shortest-flash-ms',
+            assignTo: 'flash',
+          } as LogicNode,
+        ],
+      },
+      connections: [
+        { from: 'ev-energy', to: 'cd-flash' },
+        { from: 'cd-flash', to: 'sc1' },
+      ],
+      layout: { nodePositions: {} },
+    }
+    const frameMs = 25
+    const outputRateHz = 20
+    const rig = fakeLightingController({
+      getFrameIntervalMs: () => frameMs,
+      getOutputRateHz: () => outputRateHz,
+    })
+    const cue = new AudioNodeCue(
+      'g1',
+      NodeCueCompiler.compileCue<AudioEventNodeUnion>(def, 'audio'),
+    )
+
+    await cue.execute(audioCueData(0.8), rig, lightManager)
+
+    const expected = shortestShownMs(frameMs, outputRateHz)
+    expect(expected).not.toBe(shortestShownMs(CLOCK_RATE_MS_DEFAULT, 0))
+    const [, effect] = rig.addEffect.mock.calls[0]!
+    expect(effect.transitions.length).toBeGreaterThan(0)
+    expect(effect.transitions.map((t) => t.transform.duration)).toEqual(
+      effect.transitions.map(() => expected),
+    )
   })
 
   it.each([

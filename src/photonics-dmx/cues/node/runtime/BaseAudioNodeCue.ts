@@ -75,7 +75,7 @@ function endLevelEffect(
 /**
  * Per-rig (per-sequencer) runtime state for an audio node cue. Each rig running the same cue
  * keeps its own event-edge detector state, trigger phase, smoothed band energy, execution
- * engine, and variable stores — sharing them across rigs would mean rig A's events advance
+ * engine, and variable stores. Sharing them across rigs would mean rig A's events advance
  * state that rig B then reads, missing its own events.
  */
 interface AudioCueRunState {
@@ -127,7 +127,7 @@ export abstract class BaseAudioNodeCue {
 
   /**
    * Persisted group-level variable stores keyed by (sequencer, groupId). Per-sequencer so
-   * each rig accumulates its own group-level state — rigs running the same cue in lockstep
+   * each rig accumulates its own group-level state, so rigs running the same cue in lockstep
    * see the same counter values rather than each one's mutations leaking into the others.
    * Per-groupId so different cues in the same group still share state for a given rig
    * (which is the group-var semantic cue authors expect).
@@ -325,7 +325,7 @@ export abstract class BaseAudioNodeCue {
         )
         let actionId: string | null = null
         try {
-          actionId = this.findFirstAction(state, event, execContext, lightManager)
+          actionId = this.findFirstAction(state, event, execContext, sequencer, lightManager)
         } catch (error) {
           this.reportLevelError(event.id, 'findFirstAction', error)
           continue
@@ -579,6 +579,7 @@ export abstract class BaseAudioNodeCue {
     runState: AudioCueRunState,
     event: BaseEventNode,
     execContext: ExecutionContext,
+    sequencer: ILightingController,
     lightManager: DmxLightManager,
   ): string | null {
     const definition = this.compiledCue.definition as AudioNodeCueDefinition
@@ -587,6 +588,7 @@ export abstract class BaseAudioNodeCue {
       // Audio cues are always the audio family; they never route through the net extractor.
       mode: 'audio',
       lightManager,
+      flashTiming: sequencer,
       cueLevelVarStore: runState.cueLevelVarStore,
       groupLevelVarStore: runState.groupLevelVarStore,
       variableDefinitions: definition.variables ?? [],
