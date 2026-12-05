@@ -1,7 +1,8 @@
 /**
  * Runs `npm audit`, so a high or critical advisory in the installed tree fails CI, where this
  * check runs. An advisory listed in audit-accepted.json passes while it reaches only dev packages
- * and npm offers no fix for it, and a listed advisory npm stops reporting fails until it is removed.
+ * and npm offers no fix for it that the packages depending on it allow, and a listed advisory npm
+ * stops reporting fails until it is removed.
  *
  * npm needs the registry for this. When it cannot reach it the check says so in one line, and
  * `SKIP_AUDIT_CHECK=1` skips it for a manual run made offline.

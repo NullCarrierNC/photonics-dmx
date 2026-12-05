@@ -12,7 +12,7 @@ const advisory = (name: string, id: string, severity = 'high') => ({
   title: `${name} advisory`,
   url: `https://github.com/advisories/${id}`,
   severity,
-  range: '<=3.0.3',
+  range: '<4.0.0',
 })
 
 const bracesReport = (fixAvailable: unknown = false) => ({
@@ -20,6 +20,7 @@ const bracesReport = (fixAvailable: unknown = false) => ({
     braces: {
       name: 'braces',
       severity: 'high',
+      range: '<4.0.0',
       via: [advisory('braces', BRACES_ID)],
       nodes: ['node_modules/braces'],
       fixAvailable,
@@ -91,6 +92,32 @@ describe('auditProblems', () => {
     expect(problems).toHaveLength(1)
     expect(problems[0]).toContain(`npm reports a fix for accepted advisory ${BRACES_ID}`)
     expect(passed).toEqual([])
+  })
+
+  it('lets through an accepted advisory whose reported fix no dependent allows', () => {
+    const pinnedLock = {
+      packages: {
+        ...devLock.packages,
+        'node_modules/micromatch': { dev: true, dependencies: { braces: '^3.0.2' } },
+      },
+    }
+
+    expect(auditProblems(bracesReport(true), pinnedLock, accepted).problems).toEqual([])
+  })
+
+  it('fails an accepted advisory once any dependent allows the fixed version', () => {
+    const openLock = {
+      packages: {
+        ...devLock.packages,
+        'node_modules/micromatch': { dev: true, dependencies: { braces: '^3.0.2' } },
+        'node_modules/fill-range': { dev: true, dependencies: { braces: '^3.0.2 || ^4.0.0' } },
+      },
+    }
+
+    const { problems } = auditProblems(bracesReport(true), openLock, accepted)
+
+    expect(problems).toHaveLength(1)
+    expect(problems[0]).toContain(`npm reports a fix for accepted advisory ${BRACES_ID}`)
   })
 
   it('fails an accepted advisory whose package ships with the app', () => {
