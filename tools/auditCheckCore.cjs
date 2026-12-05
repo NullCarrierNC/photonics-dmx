@@ -4,6 +4,9 @@
  * owns npm and the exit code.
  */
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file is CommonJS
+const semver = require('semver')
+
 const FAILING_SEVERITIES = ['high', 'critical']
 
 /**
@@ -34,18 +37,51 @@ function reportedAdvisories(report) {
   return advisories
 }
 
+const DEPENDENCY_FIELDS = [
+  'dependencies',
+  'devDependencies',
+  'optionalDependencies',
+  'peerDependencies',
+]
+
 /**
- * @param {{ fixAvailable?: boolean | { isSemVerMajor?: boolean } } | undefined} vulnerability
- * @returns {boolean} whether `npm audit fix` resolves it without a major version change
+ * @param {string} name a package name
+ * @param {string | undefined} range the versions npm reports as vulnerable
+ * @param {{ packages?: Record<string, Record<string, unknown>> }} lock the parsed package-lock.json
+ * @returns {boolean} whether every package depending on `name` in the lockfile asks for a version
+ *   inside `range`
  */
-function fixOffered(vulnerability) {
+function dependentsPinVulnerable(name, range, lock) {
+  if (!range || !semver.validRange(range)) return false
+  const wanted = []
+  for (const entry of Object.values(lock.packages ?? {})) {
+    for (const field of DEPENDENCY_FIELDS) {
+      const spec = entry[field]?.[name]
+      if (typeof spec === 'string') wanted.push(spec)
+    }
+  }
+  return (
+    wanted.length > 0 &&
+    wanted.every((spec) => semver.validRange(spec) !== null && semver.subset(spec, range))
+  )
+}
+
+/**
+ * @param {string} name the package npm flags
+ * @param {{ range?: string, fixAvailable?: boolean | { isSemVerMajor?: boolean } }} vulnerability
+ * @param {{ packages?: Record<string, Record<string, unknown>> }} lock the parsed package-lock.json
+ * @returns {boolean} whether `npm audit fix` resolves it without a major version change. npm can
+ *   report a fix that no package depending on it allows, and that one does not count.
+ */
+function fixOffered(name, vulnerability, lock) {
   const fix = vulnerability?.fixAvailable
-  return fix === true || (typeof fix === 'object' && fix !== null && !fix.isSemVerMajor)
+  const offered = fix === true || (typeof fix === 'object' && fix !== null && !fix.isSemVerMajor)
+  return offered && !dependentsPinVulnerable(name, vulnerability?.range, lock)
 }
 
 /**
  * @param {{ vulnerabilities?: Record<string, { via?: unknown[], nodes?: string[] }> }} report
- * @param {{ packages?: Record<string, { dev?: boolean }> }} lock the parsed package-lock.json
+ * @param {{ packages?: Record<string, Record<string, unknown>> }} lock the parsed package-lock.json
  * @param {Record<string, { reason: string }>} acceptedList audit-accepted.json, by advisory id
  * @returns {{ problems: string[], accepted: string[] }} one line per failure, and one per
  *   advisory let through
@@ -65,7 +101,7 @@ function auditProblems(report, lock, acceptedList) {
     const shipped = (vulnerability?.nodes ?? []).filter(
       (node) => lock.packages?.[node]?.dev !== true,
     )
-    if (fixOffered(vulnerability)) {
+    if (fixOffered(advisory.name, vulnerability, lock)) {
       problems.push(
         `${advisory.name}: npm reports a fix for accepted advisory ${id}. Take it and remove the entry from tools/audit-accepted.json.`,
       )
