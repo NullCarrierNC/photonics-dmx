@@ -231,6 +231,44 @@ describe('Rb3StageKitRigProcessor strobe runs', () => {
     expect(strobed()).toEqual([0, 1])
   })
 
+  it('turns the first flash dark after one half', () => {
+    proc.applyStrobeEffect('fastest')
+    const strobed = (): number[] => proc.getActiveLightSummary().strobedLights
+
+    jest.advanceTimersByTime(49)
+    expect(strobed()).toEqual([0, 1])
+    jest.advanceTimersByTime(2)
+    expect(strobed()).toEqual([])
+    jest.advanceTimersByTime(50)
+    expect(strobed()).toEqual([0, 1])
+  })
+
+  it('keeps a first flash held inside it lit for the first flash, and leaves a later one', () => {
+    const at44Hz = new Rb3StageKitRigProcessor(
+      'rig-1',
+      makeStrobeLightManager(),
+      fakeLightingController({ setState, getOutputRateHz: () => 44 }),
+      DEFAULT_STAGEKIT_CONFIG,
+    )
+    const strobed = (): number[] => at44Hz.getActiveLightSummary().strobedLights
+    const firstFlashMs = at44Hz.firstFlashMs()
+    expect(firstFlashMs).toBeGreaterThan(50)
+
+    at44Hz.applyStrobeEffect('fastest')
+    jest.advanceTimersByTime(4)
+    at44Hz.holdFirstFlash()
+    jest.advanceTimersByTime(firstFlashMs - 5)
+    expect(strobed()).toEqual([0, 1])
+    jest.advanceTimersByTime(2)
+    expect(strobed()).toEqual([])
+
+    jest.advanceTimersByTime(50)
+    expect(strobed()).toEqual([0, 1])
+    const litUntil = at44Hz.litUntil()
+    at44Hz.holdFirstFlash()
+    expect(at44Hz.litUntil()).toBe(litUntil)
+  })
+
   it('flashes a strobe-row light, leaves a light whose strobe channel chops to it, and darkens the row when the strobe ends', () => {
     const mixed = new Rb3StageKitRigProcessor(
       'rig-1',

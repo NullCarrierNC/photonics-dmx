@@ -120,7 +120,7 @@ export function completingLightingController(
   let blackouts: Array<() => void> = []
   let lastLayer0Name = ''
   const wipeListeners = new Set<() => void>()
-  const appliedListeners = new Set<(effect: Effect) => void>()
+  const appliedListeners = new Set<(effect: Effect, name: string) => void>()
 
   const isRunning = (name: string): boolean =>
     Array.from(slots.values()).some((slot) => slot.name === name)
@@ -159,7 +159,7 @@ export function completingLightingController(
       }
     }
     fireUnscheduled(displaced)
-    for (const listener of Array.from(appliedListeners)) listener(effect)
+    for (const listener of Array.from(appliedListeners)) listener(effect, name)
   }
   const blackoutPending = (): boolean => blackouts.length > 0
   const settleBlackouts = (): void => {

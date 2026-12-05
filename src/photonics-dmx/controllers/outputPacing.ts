@@ -58,8 +58,8 @@ export function shortestShownMs(frameIntervalMs: number, outputRateHz: number): 
 
 /**
  * The shortest half a running strobe holds: the fewest whole frames that last longer than one
- * send, and never under two frames, so each half after the first flash reaches the wire in a send
- * of its own. With every frame sent it is two frames.
+ * send, and never under two frames, so each half reaches the wire in a send of its own. With
+ * every frame sent it is two frames.
  */
 export function shortestStrobeHalfMs(frameIntervalMs: number, outputRateHz: number): number {
   if (!(outputRateHz > 0)) return frameIntervalMs * 2
@@ -72,9 +72,10 @@ export function shortestStrobeHalfMs(frameIntervalMs: number, outputRateHz: numb
 }
 
 /**
- * How long a strobe's first flash stays lit, counted from the strobe command: the frame it is drawn
- * in, a send the frame before can hold it back for, then the shortest flash. Each speed's first
- * lit half and a stop's hold last at least this long, so the flash reaches the wire whole.
+ * How long a strobe's first flash is held when a stop lands inside it, counted from the strobe
+ * command: the frame it is drawn in, a send the frame before can hold it back for, then the
+ * shortest flash, so the flash reaches the wire whole. A cue that reads `first-flash-ms` holds its
+ * first lit half this long too.
  */
 export function firstFlashMs(frameIntervalMs: number, outputRateHz: number): number {
   const sendIntervalMs = outputRateHz > 0 ? 1000 / outputRateHz : 0

@@ -1,5 +1,5 @@
 import { monotonicNowMs } from '../../shared/time'
-import type { Effect } from '../types'
+import type { Effect, EffectTransition } from '../types'
 import type { WaitCondition } from '../types/songEvents'
 import { eventsBeforeStart, holdDelayMs, waitForDelayMs } from './sequencer/waitUntil'
 import { reholdsFor, stopHoldUntil, type StrobeFlash } from './strobeStopPolicy'
@@ -32,6 +32,11 @@ export class StrobeStopHold {
       if (reholdsFor(seenAt, litAt())) this.at(until(), stop)
       else stop()
     })
+  }
+
+  /** Whether a stop is waiting to land. */
+  public get waiting(): boolean {
+    return this.timer !== null
   }
 
   /** Drops a waiting stop. */
@@ -123,6 +128,10 @@ export class StrobeFlashStart {
   private darkAt: number | null = null
   /** How long the waiting lit step holds once it reaches its level, or null for no known time. */
   private waitingHoldMs: number | null = null
+  /** When the first flash since the strobe started over drew, or null before it has. */
+  private firstLitAt: number | null = null
+  /** The latest submission that lights the lights and the name it runs under. */
+  private litEffect: { name: string; effect: Effect } | null = null
 
   /** When the flash started (monotonic ms), or null while the strobe has lit nothing. */
   public get startedAt(): number | null {
@@ -137,9 +146,38 @@ export class StrobeFlashStart {
     return this.darkAt
   }
 
-  /** Notes an effect the strobe's cue put on the sequencer. */
-  public submittedWithFade(effect: Effect): void {
+  /** Whether the flash showing is the first the strobe has drawn since it started over. */
+  public get isFirst(): boolean {
+    return this.litAt !== null && this.litAt === this.firstLitAt
+  }
+
+  /**
+   * The flash showing as one lit step that holds until `until` (monotonic ms) and the name to
+   * submit it under, or null where no submission that lights the lights is known. The flash then
+   * counts as lit with no known end.
+   */
+  public heldUntil(until: number): { name: string; effect: Effect } | null {
+    if (!this.litEffect) return null
+    this.darkAt = null
+    const { name, effect } = this.litEffect
+    const first = effect.transitions[0]
+    const held: EffectTransition = {
+      ...first,
+      waitForCondition: 'none',
+      waitForTime: 0,
+      waitForConditionCount: undefined,
+      transform: { ...first.transform, duration: 0 },
+      waitUntilCondition: 'delay',
+      waitUntilTime: Math.max(0, until - monotonicNowMs()),
+      waitUntilConditionCount: undefined,
+    }
+    return { name, effect: { ...effect, transitions: [held] } }
+  }
+
+  /** Notes an effect the strobe's cue put on the sequencer, and the name it runs under. */
+  public submittedWithFade(effect: Effect, name: string = effect.id): void {
     if (!showsLight(effect)) return
+    this.litEffect = { name, effect }
     const first = effect.transitions[0]
     const fadeMs = first.transform.duration
     const holdMs = holdDelayMs(first) > 0 ? holdDelayMs(first) : null
@@ -192,6 +230,8 @@ export class StrobeFlashStart {
     this.litAt = startedAt
     this.fadeMs = fadeInMs
     this.darkAt = null
+    this.firstLitAt = null
+    this.litEffect = null
     this.waitingOn = null
     this.eventsLeft = 0
   }
@@ -211,10 +251,70 @@ export class StrobeFlashStart {
     const earlierLevelAt = this.litAt === null ? at : this.litAt + this.fadeMs
     const earlierLit = this.litAt !== null && (this.darkAt === null || this.darkAt > at)
     const darkAt = holdMs === null ? null : at + fadeMs + holdMs
+    this.firstLitAt ??= at
     this.litAt = at
     this.fadeMs = Math.max(fadeMs, earlierLevelAt - at)
     if (!earlierLit) this.darkAt = darkAt
     else if (darkAt === null || this.darkAt === null) this.darkAt = null
     else this.darkAt = Math.max(this.darkAt, darkAt)
+  }
+}
+
+/**
+ * Keeps a strobe's first flash lit for the first flash hold when a stop lands inside it, so the
+ * flash reaches the wire whole. Later flashes are left to turn dark on their own.
+ */
+export class FirstFlashHold {
+  private queued = false
+  private submittingHeld = false
+
+  constructor(
+    private readonly flash: StrobeFlashStart,
+    private readonly stopHold: StrobeStopHold,
+  ) {}
+
+  /** Whether {@link hold} is submitting the held flash now. */
+  public get submitting(): boolean {
+    return this.submittingHeld
+  }
+
+  /**
+   * Acts on a first flash that is lit and due to turn dark sooner than `holdMs` after it reached
+   * its level. `retire` stops the cue's graph, and `submit` puts the flash back as one step that
+   * holds until then.
+   */
+  public hold(
+    holdMs: number,
+    retire: () => void,
+    submit: (name: string, effect: Effect) => void,
+  ): void {
+    const shown = this.flash.shown()
+    if (!shown || !this.flash.isFirst || shown.litUntil == null) return
+    const until = shown.litAt + shown.fadeInMs + holdMs
+    if (shown.litUntil >= until || monotonicNowMs() >= shown.litUntil) return
+    retire()
+    const held = this.flash.heldUntil(until)
+    if (!held) return
+    this.submittingHeld = true
+    try {
+      submit(held.name, held.effect)
+    } finally {
+      this.submittingHeld = false
+    }
+  }
+
+  /**
+   * Notes a flash the cue drew. For a first flash drawn while a stop waits, it drops that stop and
+   * calls `stopAgain` once the step that drew the flash has finished, so the stop finds it lit.
+   */
+  public drawn(stopAgain: () => void): void {
+    if (!this.stopHold.waiting || !this.flash.isFirst || this.queued) return
+    this.queued = true
+    setTimeout(() => {
+      this.queued = false
+      if (!this.stopHold.waiting) return
+      this.stopHold.cancel()
+      stopAgain()
+    }, 0)
   }
 }

@@ -296,7 +296,7 @@ export class Sequencer implements ILightingController {
     }
   }
 
-  public onEffectApplied(listener: (effect: Effect) => void): () => void {
+  public onEffectApplied(listener: (effect: Effect, name: string) => void): () => void {
     return this.effectManager.onEffectApplied(listener)
   }
 

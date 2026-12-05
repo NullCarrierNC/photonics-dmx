@@ -455,6 +455,7 @@ export class Rb3StageKitDirectProcessor extends EventEmitter {
       this.clearStrobeEffects()
       return
     }
+    for (const rig of this.rigs.values()) rig.holdFirstFlash()
     this.strobeStopHold.stopAfterFlash(
       () => this.holdUntil(),
       () => this.latestFlash(),

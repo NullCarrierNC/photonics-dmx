@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
-import { StrobeFlashStart, StrobeStopHold } from '../../controllers/strobeStopHold'
+import { FirstFlashHold, StrobeFlashStart, StrobeStopHold } from '../../controllers/strobeStopHold'
 import { monotonicNowMs } from '../../../shared/time'
 import type { Effect, EffectTransition } from '../../types'
 
@@ -363,5 +363,118 @@ describe('StrobeFlashStart', () => {
 
     start.resumeFrom(null)
     expect(start.shown()).toBeNull()
+  })
+})
+
+describe('FirstFlashHold', () => {
+  const lit50 = (): Effect => flash(255, { waitUntilCondition: 'delay', waitUntilTime: 50 })
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('submits a first flash stopped inside it as one step lasting the hold', () => {
+    const start = new StrobeFlashStart()
+    const hold = new FirstFlashHold(start, new StrobeStopHold())
+    const retire = jest.fn()
+    const submit = jest.fn<(name: string, effect: Effect) => void>()
+    start.submittedWithFade(lit50(), 'strobe-lit')
+    jest.advanceTimersByTime(4)
+
+    hold.hold(78, retire, submit)
+
+    expect(retire).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledTimes(1)
+    const [name, effect] = submit.mock.calls[0]
+    expect(name).toBe('strobe-lit')
+    expect(effect.transitions).toHaveLength(1)
+    expect(effect.transitions[0]).toMatchObject({
+      waitForCondition: 'none',
+      waitUntilCondition: 'delay',
+      waitUntilTime: 74,
+    })
+    expect(start.litUntil).toBeNull()
+  })
+
+  it('reports submitting only while it puts the held flash back', () => {
+    const start = new StrobeFlashStart()
+    const hold = new FirstFlashHold(start, new StrobeStopHold())
+    const seen: boolean[] = []
+    start.submittedWithFade(lit50())
+
+    hold.hold(78, jest.fn(), () => seen.push(hold.submitting))
+
+    expect(seen).toEqual([true])
+    expect(hold.submitting).toBe(false)
+  })
+
+  it('leaves a first flash that already lasts the hold', () => {
+    const start = new StrobeFlashStart()
+    const hold = new FirstFlashHold(start, new StrobeStopHold())
+    const retire = jest.fn()
+    start.submittedWithFade(flash(255, { waitUntilCondition: 'delay', waitUntilTime: 110 }))
+
+    hold.hold(78, retire, jest.fn())
+
+    expect(retire).not.toHaveBeenCalled()
+  })
+
+  it('leaves a first flash that has turned dark', () => {
+    const start = new StrobeFlashStart()
+    const hold = new FirstFlashHold(start, new StrobeStopHold())
+    const retire = jest.fn()
+    start.submittedWithFade(lit50())
+    jest.advanceTimersByTime(55)
+
+    hold.hold(78, retire, jest.fn())
+
+    expect(retire).not.toHaveBeenCalled()
+  })
+
+  it('leaves a later flash to turn dark on its own', () => {
+    const start = new StrobeFlashStart()
+    const hold = new FirstFlashHold(start, new StrobeStopHold())
+    const retire = jest.fn()
+    start.submittedWithFade(lit50())
+    jest.advanceTimersByTime(100)
+    start.submittedWithFade(lit50())
+
+    hold.hold(78, retire, jest.fn())
+
+    expect(start.isFirst).toBe(false)
+    expect(retire).not.toHaveBeenCalled()
+  })
+
+  it('calls stopAgain for a first flash drawn while a stop waits', () => {
+    const start = new StrobeFlashStart()
+    const stopHold = new StrobeStopHold()
+    const hold = new FirstFlashHold(start, stopHold)
+    const stopAgain = jest.fn()
+    stopHold.stopAfter(monotonicNowMs(), 78, jest.fn())
+    start.submittedWithFade(lit50())
+
+    hold.drawn(stopAgain)
+    hold.drawn(stopAgain)
+    expect(stopAgain).not.toHaveBeenCalled()
+    jest.advanceTimersByTime(0)
+
+    expect(stopAgain).toHaveBeenCalledTimes(1)
+    expect(stopHold.waiting).toBe(false)
+  })
+
+  it('calls nothing for a flash drawn with no stop waiting', () => {
+    const start = new StrobeFlashStart()
+    const hold = new FirstFlashHold(start, new StrobeStopHold())
+    const stopAgain = jest.fn()
+    start.submittedWithFade(lit50())
+
+    hold.drawn(stopAgain)
+    jest.advanceTimersByTime(0)
+
+    expect(stopAgain).not.toHaveBeenCalled()
   })
 })
