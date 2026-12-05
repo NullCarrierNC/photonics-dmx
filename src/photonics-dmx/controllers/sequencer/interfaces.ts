@@ -478,10 +478,10 @@ export interface ILightingController {
   onMotionPatternsCleared(listener: () => void): () => void
 
   /**
-   * Calls `listener` with each effect a submission puts on the sequencer, when it is accepted.
-   * Returns the unsubscribe.
+   * Calls `listener` with each effect a submission puts on the sequencer and the name it runs
+   * under, when it is accepted. Returns the unsubscribe.
    */
-  onEffectApplied(listener: (effect: Effect) => void): () => void
+  onEffectApplied(listener: (effect: Effect, name: string) => void): () => void
 
   /**
    * Calls `listener` with each song event the sequencer acts on, once the effects waiting on it

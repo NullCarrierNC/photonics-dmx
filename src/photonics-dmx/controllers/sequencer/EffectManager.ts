@@ -63,7 +63,7 @@ export class EffectManager implements IEffectManager {
   private _lastCalled0LayerEffect: string = '' // Tracks the last effect name that targeted layer 0
   private readonly persistentRuns = new PersistentRunRegistry()
   private readonly effectCallbacks = new EffectCallbackRegistry()
-  private readonly appliedListeners = new Set<(effect: Effect) => void>()
+  private readonly appliedListeners = new Set<(effect: Effect, name: string) => void>()
   /** Runs and retires accepted effects across lights, layers and persistent runs. */
   private readonly scheduler: EffectScheduler
   /** Name of the rig this manager drives, appended to the duplicate-name warning. */
@@ -249,7 +249,7 @@ export class EffectManager implements IEffectManager {
   }
 
   /** The listeners behind the sequencer's `onEffectApplied`. Returns the unsubscribe. */
-  public onEffectApplied(listener: (effect: Effect) => void): () => void {
+  public onEffectApplied(listener: (effect: Effect, name: string) => void): () => void {
     this.appliedListeners.add(listener)
     return () => {
       this.appliedListeners.delete(listener)
@@ -372,7 +372,7 @@ export class EffectManager implements IEffectManager {
         persistentRunId,
       )
     }
-    for (const listener of Array.from(this.appliedListeners)) listener(effect)
+    for (const listener of Array.from(this.appliedListeners)) listener(effect, name)
     return 'applied'
   }
 

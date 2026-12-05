@@ -17,7 +17,12 @@ import { HAND_OVER_FADE_MS } from '../controllers/sequencer/lookHandOver'
 import { DmxLightManager } from '../controllers/DmxLightManager'
 import { StrobeStateManager } from '../controllers/StrobeStateManager'
 import { firstFlashMs } from '../controllers/outputPacing'
-import { RetiringStrobes, StrobeFlashStart, StrobeStopHold } from '../controllers/strobeStopHold'
+import {
+  FirstFlashHold,
+  RetiringStrobes,
+  StrobeFlashStart,
+  StrobeStopHold,
+} from '../controllers/strobeStopHold'
 import { StrobeRefusal, stopHoldUntil, type StrobeFlash } from '../controllers/strobeStopPolicy'
 import { INetCue, CueStyle } from '../cues/interfaces/INetCue'
 import { CueRegistry } from '../cues/registries/CueRegistry'
@@ -112,6 +117,7 @@ class CueHandler extends EventEmitter {
   private readonly strobeFlash = new StrobeFlashStart()
   /** Holds a Strobe_Off until the strobe's first flash has been shown. */
   private readonly strobeStopHold = new StrobeStopHold()
+  private readonly firstFlashHold = new FirstFlashHold(this.strobeFlash, this.strobeStopHold)
   private readonly retiringStrobes = new RetiringStrobes<INetCue>()
   /** The strobe Strobes Disabled kept off, which a song's end also lets go. */
   private readonly refusal = new StrobeRefusal<CueType>()
@@ -173,9 +179,13 @@ class CueHandler extends EventEmitter {
       this.onMotionPatternsWiped()
     })
     this.unsubscribeStrobeGate = this.strobeState.onOutputDisabled(() => this.refuseRunningStrobe())
-    this.unsubscribeEffectApplied = this._sequencer.onEffectApplied((effect) => {
+    this.unsubscribeEffectApplied = this._sequencer.onEffectApplied((effect, name) => {
+      if (this.firstFlashHold.submitting) return
       if (this.currentStrobeCue && effect.source === this.currentStrobeCue.id) {
-        this.strobeFlash.submittedWithFade(effect)
+        this.strobeFlash.submittedWithFade(effect, name)
+        this.firstFlashHold.drawn(() => {
+          if (this.currentStrobeCue) this.stopStrobeAfterFirstFlash()
+        })
       }
     })
     this.unsubscribeSongEvent = this._sequencer.onSongEvent((condition) =>
@@ -267,6 +277,12 @@ class CueHandler extends EventEmitter {
       this.stopActiveStrobe()
       return
     }
+    const cue = this.currentStrobeCue
+    this.firstFlashHold.hold(
+      this.firstFlashMs(),
+      () => cue.retire(this._sequencer),
+      (name, effect) => this._sequencer.replaceEffect(name, effect),
+    )
     this.strobeStopHold.stopAfterFlash(
       () => stopHoldUntil(this.strobeStartedAt, this.shownFlash(), this.firstFlashMs()),
       () => this.strobeFlash.startedAt,

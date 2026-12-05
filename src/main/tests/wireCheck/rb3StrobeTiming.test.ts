@@ -228,6 +228,26 @@ describe('RB3 cue mode strobes', () => {
     })
   })
 
+  it.each<Mode>(['cue', 'direct'])(
+    'show two flashes of a fastest strobe the game pulses for 167 ms, the first lasting one half, in %s mode',
+    async (mode) => {
+      const spans = whiteSpans(
+        await whiteSends(
+          mode,
+          [
+            { atMs: 0, strobe: 'fastest' },
+            { atMs: 167, strobe: 'off' },
+          ],
+          800,
+        ),
+      )
+
+      expect(spans).toHaveLength(2)
+      expect(spans[0].off - spans[0].on).toBeLessThanOrEqual(50 + FRAME_MS)
+      expect(spans[1].off - spans[1].on).toBeGreaterThanOrEqual(2 * SEND_MS - FRAME_MS)
+    },
+  )
+
   const stopCases = (['cue', 'direct'] as const).flatMap((mode) =>
     (['slow', 'medium', 'fast', 'fastest'] as const).flatMap((strobe) =>
       [160, 210, 260, 330, 450].map((strobeMs): [Speed, number, Mode] => [strobe, strobeMs, mode]),

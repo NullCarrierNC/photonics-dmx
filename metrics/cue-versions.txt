@@ -12,7 +12,7 @@ resources/defaults/node-data/cues/rb3/rb3-mirror.json 4e6d4a557d808525 5
 resources/defaults/node-data/cues/rb3/rb3-motion-default.json fbe0541966a4a72d 7
 resources/defaults/node-data/cues/rb3/rb3-stagekit-reversed.json cf2e5fae0fd1a651 4
 resources/defaults/node-data/cues/rb3/rb3-stagekit-wash.json cfde18eca1050833 4
-resources/defaults/node-data/cues/rb3/rb3-stagekit.json 52f106a560aacf78 16
+resources/defaults/node-data/cues/rb3/rb3-stagekit.json 48714ae84b0bc496 17
 resources/defaults/node-data/cues/rb3/rb3-trail.json 17cf27352a402e95 5
 resources/defaults/node-data/cues/yarg/stage-kit-alt-1.json 7309c815157b0ed1 4
 resources/defaults/node-data/cues/yarg/yarg-fade.json 5ccc820d8a307e64 15

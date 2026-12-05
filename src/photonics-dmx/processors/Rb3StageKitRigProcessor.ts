@@ -32,6 +32,8 @@ interface ActiveStrobeEffect {
   positions: number[]
   /** Cancels the run's timers. */
   stop?: () => void
+  /** Runs {@link Rb3StageKitRigProcessor.holdFirstFlash} for this run. */
+  holdFirstFlash?: () => void
   targetLights: TrackedLight[]
   /** Strobe-row lights outside the front/back set, which have no colour bank to go back to. */
   dedicatedLights: TrackedLight[]
@@ -228,7 +230,18 @@ export class Rb3StageKitRigProcessor {
     return this.strobeLitUntil
   }
 
-  /** How long a strobe's first flash stays lit on this rig, counted from the strobe command. */
+  /**
+   * Holds the first flash for {@link firstFlashMs} from the strobe command while it is lit, so a
+   * strobe stopped inside it reaches the wire whole. Later flashes are left alone.
+   */
+  public holdFirstFlash(): void {
+    for (const effect of this.activeStrobeEffects.values()) effect.holdFirstFlash?.()
+  }
+
+  /**
+   * How long the first flash of a strobe stopped inside it stays lit on this rig, counted from the
+   * strobe command.
+   */
   public firstFlashMs(): number {
     return firstFlashMs(this.sequencer.getFrameIntervalMs(), this.sequencer.getOutputRateHz())
   }
@@ -387,11 +400,8 @@ export class Rb3StageKitRigProcessor {
     startedAt: number,
   ): void {
     // The strobe starts lit, so a strobe the game holds for a single interval still shows one
-    // flash. The first lit half lasts at least the first flash, which counts the frame it waits to
-    // be drawn in and the send it waits behind. Each later half starts on a multiple of the
-    // interval from its end.
-    const firstLitMs = Math.max(interval, this.firstFlashMs())
-    const sinceFirstLit = Math.max(0, monotonicNowMs() - startedAt) - firstLitMs
+    // flash. Each later half starts on a multiple of the interval from the first one's end.
+    const sinceFirstLit = Math.max(0, monotonicNowMs() - startedAt) - interval
     let isOn = sinceFirstLit < 0 || Math.floor(sinceFirstLit / interval) % 2 === 1
     const untilToggle = sinceFirstLit < 0 ? -sinceFirstLit : interval - (sinceFirstLit % interval)
     const flashing = [...targetLights, ...dedicatedLights]
@@ -429,13 +439,25 @@ export class Rb3StageKitRigProcessor {
       }
     }
     let repeat: NodeJS.Timeout | null = null
-    const first = setTimeout(() => {
+    const firstToggle = (): void => {
+      first = null
       toggle()
       repeat = setInterval(toggle, interval)
-    }, untilToggle)
-    this.activeStrobeEffects.get(effectName)!.stop = () => {
-      clearTimeout(first)
+    }
+    let first: NodeJS.Timeout | null = setTimeout(firstToggle, untilToggle)
+    const effect = this.activeStrobeEffects.get(effectName)!
+    effect.stop = () => {
+      if (first) clearTimeout(first)
       if (repeat) clearInterval(repeat)
+    }
+    if (sinceFirstLit < 0) {
+      effect.holdFirstFlash = () => {
+        const litUntil = startedAt + Math.max(interval, this.firstFlashMs())
+        if (!first || this.strobeLitUntil === null || litUntil <= this.strobeLitUntil) return
+        clearTimeout(first)
+        first = setTimeout(firstToggle, Math.max(0, litUntil - monotonicNowMs()))
+        this.strobeLitUntil = litUntil
+      }
     }
   }
 

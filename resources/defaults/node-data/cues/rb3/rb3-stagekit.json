@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "cueVersion": 16,
+  "cueVersion": 17,
   "mode": "rb3",
   "group": {
     "id": "rb3-stagekit",
@@ -149,7 +149,7 @@
               },
               "waitUntilTime": {
                 "source": "variable",
-                "name": "litMs"
+                "name": "halfMs"
               },
               "easing": {
                 "source": "literal",
@@ -198,43 +198,6 @@
               "value": 1000
             },
             "assignTo": "halfMs"
-          },
-          {
-            "id": "cue-skv2-strobe-slow-first",
-            "type": "logic",
-            "logicType": "config-data",
-            "dataProperty": "first-flash-ms",
-            "assignTo": "firstMs"
-          },
-          {
-            "id": "cue-skv2-strobe-slow-lit-ms",
-            "type": "logic",
-            "logicType": "clamp",
-            "value": {
-              "source": "variable",
-              "name": "halfMs"
-            },
-            "min": {
-              "source": "variable",
-              "name": "firstMs"
-            },
-            "max": {
-              "source": "literal",
-              "value": 1000
-            },
-            "assignTo": "litMs"
-          },
-          {
-            "id": "cue-skv2-strobe-slow-first-done",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "firstMs",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
           }
         ],
         "eventRaisers": [],
@@ -248,10 +211,6 @@
           "to": "cue-skv2-strobe-slow-lights"
         },
         {
-          "from": "cue-skv2-strobe-slow-lights",
-          "to": "cue-skv2-strobe-slow-first"
-        },
-        {
           "from": "cue-skv2-strobe-slow-called",
           "to": "cue-skv2-strobe-slow-floor"
         },
@@ -261,18 +220,10 @@
         },
         {
           "from": "cue-skv2-strobe-slow-half",
-          "to": "cue-skv2-strobe-slow-lit-ms"
-        },
-        {
-          "from": "cue-skv2-strobe-slow-lit-ms",
           "to": "cue-skv2-strobe-slow-lit"
         },
         {
           "from": "cue-skv2-strobe-slow-lit",
-          "to": "cue-skv2-strobe-slow-first-done"
-        },
-        {
-          "from": "cue-skv2-strobe-slow-first-done",
           "to": "cue-skv2-strobe-slow-dark"
         }
       ],
@@ -305,18 +256,6 @@
           "cue-skv2-strobe-slow-lit": {
             "x": 300,
             "y": 480
-          },
-          "cue-skv2-strobe-slow-first": {
-            "x": 0,
-            "y": 240
-          },
-          "cue-skv2-strobe-slow-lit-ms": {
-            "x": 300,
-            "y": 360
-          },
-          "cue-skv2-strobe-slow-first-done": {
-            "x": 300,
-            "y": 600
           }
         },
         "viewport": {
@@ -342,20 +281,6 @@
         },
         {
           "name": "halfMs",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 110,
-          "isParameter": false
-        },
-        {
-          "name": "firstMs",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 0,
-          "isParameter": false
-        },
-        {
-          "name": "litMs",
           "type": "number",
           "scope": "cue",
           "initialValue": 110,
@@ -502,7 +427,7 @@
               },
               "waitUntilTime": {
                 "source": "variable",
-                "name": "litMs"
+                "name": "halfMs"
               },
               "easing": {
                 "source": "literal",
@@ -551,43 +476,6 @@
               "value": 1000
             },
             "assignTo": "halfMs"
-          },
-          {
-            "id": "cue-skv2-strobe-medium-first",
-            "type": "logic",
-            "logicType": "config-data",
-            "dataProperty": "first-flash-ms",
-            "assignTo": "firstMs"
-          },
-          {
-            "id": "cue-skv2-strobe-medium-lit-ms",
-            "type": "logic",
-            "logicType": "clamp",
-            "value": {
-              "source": "variable",
-              "name": "halfMs"
-            },
-            "min": {
-              "source": "variable",
-              "name": "firstMs"
-            },
-            "max": {
-              "source": "literal",
-              "value": 1000
-            },
-            "assignTo": "litMs"
-          },
-          {
-            "id": "cue-skv2-strobe-medium-first-done",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "firstMs",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
           }
         ],
         "eventRaisers": [],
@@ -601,10 +489,6 @@
           "to": "cue-skv2-strobe-medium-lights"
         },
         {
-          "from": "cue-skv2-strobe-medium-lights",
-          "to": "cue-skv2-strobe-medium-first"
-        },
-        {
           "from": "cue-skv2-strobe-medium-called",
           "to": "cue-skv2-strobe-medium-floor"
         },
@@ -614,18 +498,10 @@
         },
         {
           "from": "cue-skv2-strobe-medium-half",
-          "to": "cue-skv2-strobe-medium-lit-ms"
-        },
-        {
-          "from": "cue-skv2-strobe-medium-lit-ms",
           "to": "cue-skv2-strobe-medium-lit"
         },
         {
           "from": "cue-skv2-strobe-medium-lit",
-          "to": "cue-skv2-strobe-medium-first-done"
-        },
-        {
-          "from": "cue-skv2-strobe-medium-first-done",
           "to": "cue-skv2-strobe-medium-dark"
         }
       ],
@@ -658,18 +534,6 @@
           "cue-skv2-strobe-medium-lit": {
             "x": 300,
             "y": 480
-          },
-          "cue-skv2-strobe-medium-first": {
-            "x": 0,
-            "y": 240
-          },
-          "cue-skv2-strobe-medium-lit-ms": {
-            "x": 300,
-            "y": 360
-          },
-          "cue-skv2-strobe-medium-first-done": {
-            "x": 300,
-            "y": 600
           }
         },
         "viewport": {
@@ -695,20 +559,6 @@
         },
         {
           "name": "halfMs",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 80,
-          "isParameter": false
-        },
-        {
-          "name": "firstMs",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 0,
-          "isParameter": false
-        },
-        {
-          "name": "litMs",
           "type": "number",
           "scope": "cue",
           "initialValue": 80,
@@ -855,7 +705,7 @@
               },
               "waitUntilTime": {
                 "source": "variable",
-                "name": "litMs"
+                "name": "halfMs"
               },
               "easing": {
                 "source": "literal",
@@ -904,43 +754,6 @@
               "value": 1000
             },
             "assignTo": "halfMs"
-          },
-          {
-            "id": "cue-skv2-strobe-fast-first",
-            "type": "logic",
-            "logicType": "config-data",
-            "dataProperty": "first-flash-ms",
-            "assignTo": "firstMs"
-          },
-          {
-            "id": "cue-skv2-strobe-fast-lit-ms",
-            "type": "logic",
-            "logicType": "clamp",
-            "value": {
-              "source": "variable",
-              "name": "halfMs"
-            },
-            "min": {
-              "source": "variable",
-              "name": "firstMs"
-            },
-            "max": {
-              "source": "literal",
-              "value": 1000
-            },
-            "assignTo": "litMs"
-          },
-          {
-            "id": "cue-skv2-strobe-fast-first-done",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "firstMs",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
           }
         ],
         "eventRaisers": [],
@@ -954,10 +767,6 @@
           "to": "cue-skv2-strobe-fast-lights"
         },
         {
-          "from": "cue-skv2-strobe-fast-lights",
-          "to": "cue-skv2-strobe-fast-first"
-        },
-        {
           "from": "cue-skv2-strobe-fast-called",
           "to": "cue-skv2-strobe-fast-floor"
         },
@@ -967,18 +776,10 @@
         },
         {
           "from": "cue-skv2-strobe-fast-half",
-          "to": "cue-skv2-strobe-fast-lit-ms"
-        },
-        {
-          "from": "cue-skv2-strobe-fast-lit-ms",
           "to": "cue-skv2-strobe-fast-lit"
         },
         {
           "from": "cue-skv2-strobe-fast-lit",
-          "to": "cue-skv2-strobe-fast-first-done"
-        },
-        {
-          "from": "cue-skv2-strobe-fast-first-done",
           "to": "cue-skv2-strobe-fast-dark"
         }
       ],
@@ -1011,18 +812,6 @@
           "cue-skv2-strobe-fast-lit": {
             "x": 300,
             "y": 480
-          },
-          "cue-skv2-strobe-fast-first": {
-            "x": 0,
-            "y": 240
-          },
-          "cue-skv2-strobe-fast-lit-ms": {
-            "x": 300,
-            "y": 360
-          },
-          "cue-skv2-strobe-fast-first-done": {
-            "x": 300,
-            "y": 600
           }
         },
         "viewport": {
@@ -1048,20 +837,6 @@
         },
         {
           "name": "halfMs",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 60,
-          "isParameter": false
-        },
-        {
-          "name": "firstMs",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 0,
-          "isParameter": false
-        },
-        {
-          "name": "litMs",
           "type": "number",
           "scope": "cue",
           "initialValue": 60,
@@ -1208,7 +983,7 @@
               },
               "waitUntilTime": {
                 "source": "variable",
-                "name": "litMs"
+                "name": "halfMs"
               },
               "easing": {
                 "source": "literal",
@@ -1257,43 +1032,6 @@
               "value": 1000
             },
             "assignTo": "halfMs"
-          },
-          {
-            "id": "cue-skv2-strobe-fastest-first",
-            "type": "logic",
-            "logicType": "config-data",
-            "dataProperty": "first-flash-ms",
-            "assignTo": "firstMs"
-          },
-          {
-            "id": "cue-skv2-strobe-fastest-lit-ms",
-            "type": "logic",
-            "logicType": "clamp",
-            "value": {
-              "source": "variable",
-              "name": "halfMs"
-            },
-            "min": {
-              "source": "variable",
-              "name": "firstMs"
-            },
-            "max": {
-              "source": "literal",
-              "value": 1000
-            },
-            "assignTo": "litMs"
-          },
-          {
-            "id": "cue-skv2-strobe-fastest-first-done",
-            "type": "logic",
-            "logicType": "variable",
-            "mode": "set",
-            "varName": "firstMs",
-            "valueType": "number",
-            "value": {
-              "source": "literal",
-              "value": 0
-            }
           }
         ],
         "eventRaisers": [],
@@ -1307,10 +1045,6 @@
           "to": "cue-skv2-strobe-fastest-lights"
         },
         {
-          "from": "cue-skv2-strobe-fastest-lights",
-          "to": "cue-skv2-strobe-fastest-first"
-        },
-        {
           "from": "cue-skv2-strobe-fastest-called",
           "to": "cue-skv2-strobe-fastest-floor"
         },
@@ -1320,18 +1054,10 @@
         },
         {
           "from": "cue-skv2-strobe-fastest-half",
-          "to": "cue-skv2-strobe-fastest-lit-ms"
-        },
-        {
-          "from": "cue-skv2-strobe-fastest-lit-ms",
           "to": "cue-skv2-strobe-fastest-lit"
         },
         {
           "from": "cue-skv2-strobe-fastest-lit",
-          "to": "cue-skv2-strobe-fastest-first-done"
-        },
-        {
-          "from": "cue-skv2-strobe-fastest-first-done",
           "to": "cue-skv2-strobe-fastest-dark"
         }
       ],
@@ -1364,18 +1090,6 @@
           "cue-skv2-strobe-fastest-lit": {
             "x": 300,
             "y": 480
-          },
-          "cue-skv2-strobe-fastest-first": {
-            "x": 0,
-            "y": 240
-          },
-          "cue-skv2-strobe-fastest-lit-ms": {
-            "x": 300,
-            "y": 360
-          },
-          "cue-skv2-strobe-fastest-first-done": {
-            "x": 300,
-            "y": 600
           }
         },
         "viewport": {
@@ -1401,20 +1115,6 @@
         },
         {
           "name": "halfMs",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 50,
-          "isParameter": false
-        },
-        {
-          "name": "firstMs",
-          "type": "number",
-          "scope": "cue",
-          "initialValue": 0,
-          "isParameter": false
-        },
-        {
-          "name": "litMs",
           "type": "number",
           "scope": "cue",
           "initialValue": 50,

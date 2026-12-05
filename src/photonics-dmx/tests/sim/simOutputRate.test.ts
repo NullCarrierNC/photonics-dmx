@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import { CueSimulator, type CueSimulatorOptions } from '../../sim/CueSimulator'
-import { shortestShownMs } from '../../controllers/outputPacing'
+import { shortestStrobeHalfMs } from '../../controllers/outputPacing'
 import { DMX_OUTPUT_REFRESH_RATE_HZ_MAX } from '../../../shared/dmxOutputRefresh'
 import type { SimTimeline } from '../../sim/types'
 
@@ -47,15 +47,16 @@ async function strobeFastestFirstLitMs(
 }
 
 describe('CueSimulator output rate', () => {
-  it('holds a strobe flash for the shortest the app shows at its default output rate', async () => {
+  it('holds a strobe flash for the shortest half the app shows at its default output rate', async () => {
     expect(await strobeFastestFirstLitMs()).toBeGreaterThanOrEqual(
-      shortestShownMs(FRAME_STEP_MS, DMX_OUTPUT_REFRESH_RATE_HZ_MAX),
+      shortestStrobeHalfMs(FRAME_STEP_MS, DMX_OUTPUT_REFRESH_RATE_HZ_MAX),
     )
   })
 
   it('sizes flashes to the output rate it is given', async () => {
-    expect(await strobeFastestFirstLitMs({ outputRateHz: 20 })).toBeGreaterThanOrEqual(
-      shortestShownMs(FRAME_STEP_MS, 20),
+    // The flash is sampled a frame after its command.
+    expect(await strobeFastestFirstLitMs({ outputRateHz: 10 })).toBeGreaterThanOrEqual(
+      shortestStrobeHalfMs(FRAME_STEP_MS, 10) - FRAME_STEP_MS,
     )
   })
 })
