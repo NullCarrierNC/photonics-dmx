@@ -212,8 +212,9 @@ async function copyDirectory(sourceDir: string, destBase: string): Promise<void>
         const sourceObj = sourceBody
         if (sourceObj.bundled !== true) sourceObj.bundled = true
 
+        // stat follows a link to its target on every platform, Windows included.
         const destExists = await fs
-          .access(destPath)
+          .stat(destPath)
           .then(() => true)
           .catch(() => false)
 
